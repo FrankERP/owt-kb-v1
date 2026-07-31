@@ -189,13 +189,55 @@ describe("unresolvedRuleNames", () => {
     expect(unresolvedRuleNames(config, MEMBERS)).toEqual(["Fantasma", "Otro Ausente"]);
   });
 
+  it("reports BOTH sides of a conflict when conflicts are the ONLY rules in the config", () => {
+    // Conflicts are the rule kind the user actually asked for ("exclude two
+    // people from being together") and the one kind no other surface detects:
+    // on a special no solve runs, so `applySolveResponse`'s accidental
+    // name-miss report never happens. A config carrying conflicts alone — no
+    // restriction, no presence — is the only shape that proves this loop runs.
+    const config: SolverConfig = {
+      ...emptyConfig,
+      conflicts: [
+        { id: "c1", personA: "Fantasma", personB: "Frank", pattern: "*.Lead" },
+        { id: "c2", personA: "Lilí", personB: "Otro Ausente", pattern: "*.BGV" },
+        { id: "c3", personA: "Fantasma", personB: "Otro Ausente", pattern: "*.*" },
+      ],
+    };
+    // personA and personB both reach the report, deduplicated, as written.
+    expect(unresolvedRuleNames(config, MEMBERS)).toEqual(["Fantasma", "Otro Ausente"]);
+  });
+
   it("reports nothing for the seeded config against this member list", () => {
     expect(unresolvedRuleNames(SEEDED, MEMBERS)).toEqual([]);
   });
 
   it("would report EVERY seeded name if the resolver only knew member_name (the shipped-doing-nothing bug)", () => {
     const aliasless = MEMBERS.map(({ alias: _alias, ...rest }) => rest);
-    expect(unresolvedRuleNames(SEEDED, aliasless).length).toBeGreaterThan(0);
+    const reported = unresolvedRuleNames(SEEDED, aliasless);
+    expect(reported.length).toBeGreaterThan(0);
+    // EVERY name, not merely one: the six restriction persons AND the three
+    // people named only by a conflict. Asserting the exact list is what makes
+    // "every" true — `length > 0` is satisfied by the restrictions alone, and
+    // would stay green with the conflicts unread.
+    expect(reported).toEqual([
+      "Frank",
+      "Mau",
+      "Gali",
+      "Lilí",
+      "Lia",
+      "Marisela",
+      "Naye",
+      "Hans",
+      "Jaime",
+    ]);
+    expect(reported).toHaveLength(9);
+    // Naye, Hans and Jaime are named by NO restriction — they exist in this
+    // report only because the conflicts (and, for Hans/Jaime, presence) loops
+    // ran. Named explicitly so the reason the count is 9 cannot rot silently.
+    for (const conflictOnly of ["Naye", "Hans", "Jaime"]) {
+      expect(SEEDED.restrictions.some((r) => r.person === conflictOnly)).toBe(false);
+      expect(reported).toContain(conflictOnly);
+    }
   });
 
   it("returns [] with no config, and ignores a blank person", () => {
@@ -276,6 +318,82 @@ describe("conflicts", () => {
 
   it("does not fire when the other person is not seated on this column", () => {
     expect(check({ member: member("lili"), row: BGV, column: SPECIAL_WED, assigned: [] }).blocked).toBe(false);
+  });
+
+  it("scopes the OCCUPANT's row by the pattern too, not just the candidate's", () => {
+    // Hans/Lilí is `*.Lead`, which binds the `lead` row and nothing else. Both
+    // SIDES of a conflict live inside that scope: a rule about who sings Lead
+    // says nothing about who plays bass or stands in the Coro. Hans parked in a
+    // row the pattern does not bind must therefore leave Lilí's Lead free.
+    //
+    // Widening the occupant side is invisible from the candidate side alone —
+    // every other case here varies only the row Lilí is offered — and it would
+    // hard-refuse her from Lead, with no override, because Hans happens to be on
+    // an instrument.
+    expect(
+      check({
+        member: member("lili"),
+        row: LEAD,
+        column: SPECIAL_WED,
+        assigned: [seat("instrumento:Bass", "hans")],
+      }).blocked,
+    ).toBe(false);
+    expect(
+      check({
+        member: member("lili"),
+        row: LEAD,
+        column: SPECIAL_WED,
+        assigned: [seat("coro", "hans")],
+      }).blocked,
+    ).toBe(false);
+    // The control: the SAME rule, the same candidate, Hans moved into the one
+    // row `*.Lead` does bind — so the two above are scope, not a dead rule.
+    expect(
+      check({
+        member: member("lili"),
+        row: LEAD,
+        column: SPECIAL_WED,
+        assigned: [seat("lead", "hans")],
+      }).blocked,
+    ).toBe(true);
+  });
+
+  it("a self-naming conflict binds NOBODY — both sides resolving to one person is degenerate", () => {
+    // An admin can write the same person twice without noticing, because the two
+    // sides need not be spelled the same: "Hans" is the alias, "Hans Andrés
+    // Prado" the member_name, and both resolve to one member. The solver's
+    // `sum(lt) + sum(rt) <= 1` would count that member's variable twice and
+    // refuse a single legal seat; this must not either.
+    const config: SolverConfig = {
+      ...emptyConfig,
+      conflicts: [{ id: "c", personA: "Hans", personB: "Hans Andrés Prado", pattern: "*.LeadBGV" }],
+    };
+    // Hans seated in BGV, offered Lead: `*.LeadBGV` binds both rows, so without
+    // the self-exemption he would be refused for coinciding with himself.
+    expect(
+      check({
+        member: member("hans"),
+        row: LEAD,
+        column: SPECIAL_WED,
+        assigned: [seat("bgv", "hans")],
+        config,
+      }).blocked,
+    ).toBe(false);
+    // The control: the same rule with a genuinely different second person does
+    // fire, so the case above is the self-naming guard and not an inert config.
+    const real: SolverConfig = {
+      ...emptyConfig,
+      conflicts: [{ id: "c", personA: "Hans", personB: "Jaime", pattern: "*.LeadBGV" }],
+    };
+    expect(
+      check({
+        member: member("hans"),
+        row: LEAD,
+        column: SPECIAL_WED,
+        assigned: [seat("bgv", "jaime")],
+        config: real,
+      }).blocked,
+    ).toBe(true);
   });
 
   it("fires on Sunday and Saturday columns too — `*.` covers every service", () => {
@@ -488,6 +606,42 @@ describe("rankCandidates with rules", () => {
     const gali = ranked.findIndex((c) => c.id === "gali");
     expect(ranked[lili].ruleBlockedReason).not.toBeNull();
     expect(lili).toBeLessThan(gali);
+  });
+
+  it("threads `sundayDates` through, so a WEEK exclusion reaches the weekend grid", () => {
+    // Every other case in this block edits a Wednesday special, where
+    // `weekForColumn` is `null` and the spine is never consulted — so none of
+    // them can tell whether `rankCandidates` forwards `sundayDates` at all.
+    // `rankCandidates` is the boundary the picker consumes, and losing the
+    // spine here would turn the seeded week exclusions into nothing, silently.
+    const weekend = {
+      ...base,
+      seat: LEAD,
+      date: SUN_W3.date,
+      assigned: [] as AssignedSeat[],
+      column: SUN_W3,
+      config: SEEDED,
+    };
+    const lili = rankCandidates({ ...weekend, sundayDates: SUNDAYS }).find((c) => c.id === "lili");
+    expect(lili?.ruleBlockedReason).toContain("semana 3");
+    expect(lili?.eligible).toBe(false);
+    // The control (E7/E21): no spine, no week, so the SAME call blocks nobody —
+    // which is what a dropped passthrough would look like everywhere.
+    const noSpine = rankCandidates(weekend).find((c) => c.id === "lili");
+    expect(noSpine?.ruleBlockedReason).toBeNull();
+    expect(noSpine?.eligible).toBe(true);
+  });
+
+  it("`eligible` folds in the DOUBLE-DUTY block as well — the term nothing else here reads", () => {
+    // Naye already holds Lead of this service while BGV is being ranked, so she
+    // carries a real `blockedReason` and no rule reason at all. Task 7's filler
+    // consumes `eligible`; without this term it would seat one person in two
+    // voice seats of the same service.
+    const naye = rankCandidates(base).find((c) => c.id === "naye");
+    expect(naye?.blockedReason).toBe("Ya asignado en Lead");
+    expect(naye?.ruleBlockedReason).toBeNull();
+    expect(naye?.available).toBe(true);
+    expect(naye?.eligible).toBe(false);
   });
 
   it("`eligible` also folds in availability, which `blockedReason` never does (P8)", () => {
