@@ -593,7 +593,7 @@ describe("rankCandidates with rules", () => {
     expect(gali?.eligible).toBe(true);
   });
 
-  it("changes NOTHING without a config — SeatBoard's shipped behaviour is untouched", () => {
+  it("changes NOTHING without a config — absent rules never become the defaults", () => {
     const lili = rankCandidates(base).find((c) => c.id === "lili");
     expect(lili?.ruleBlockedReason).toBeNull();
     expect(lili?.eligible).toBe(true);
