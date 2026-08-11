@@ -449,7 +449,7 @@ describe("PlannerGrid — ranking (D12)", () => {
     const { container } = render(<PlannerGrid {...baseProps({ columns, savedWindow })} />);
     fireEvent.click(cellFor(container, "coro", "2026-08-23"));
     const liaRow = candidateLi("Lia");
-    const servedMarks = liaRow.querySelectorAll('span[class*="bg-[#00bfff]/70"]');
+    const servedMarks = liaRow.querySelectorAll('span[class*="bg-accent/70"]');
     expect(servedMarks.length).toBeGreaterThan(0);
   });
 });
@@ -503,7 +503,7 @@ describe("PlannerGrid — candidate order frozen while the picker is open", () =
     expect(after).toEqual(before);
     // Anel's OWN row state still updates live — she now reads as selected.
     const anelRow = candidateLi("Anel");
-    expect(anelRow.className).toContain("border-[#00bfff] bg-[#00bfff]/10");
+    expect(anelRow.className).toContain("border-accent bg-accent/10");
   });
 
   it("reopening the picker (a fresh cell) recomputes the order from scratch", () => {
