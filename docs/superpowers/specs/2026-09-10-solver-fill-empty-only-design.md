@@ -1,5 +1,25 @@
 # «Solo llenar vacíos» — pinned assignments in CP-SAT — design spec
 
+> ## ⚠ SUPERSEDED 2026-09-15 — split in two
+>
+> This file is kept as the **historical artifact of eleven adversarial review rounds**, and its
+> review log (`…-review-log.md`) still belongs to it. Do not implement from it, and do not
+> review it: the two files below carry every finding those rounds produced, and they are what
+> a reviewer or implementer should read.
+>
+> - **`2026-09-15-solver-pinned-assignments-design.md`** — the solver contract. **Critical
+>   risk**, two sequential fresh approvals required. Ships first.
+> - **`2026-09-15-fill-empty-only-client-design.md`** — the switch, the «Borrar» menu, the
+>   notices, the toasts. **Standard risk**: spec → Frank's review → implement → gates → fresh
+>   code review of the diff.
+>
+> **Why the split.** Rounds 10 and 11 found nothing in the solver mechanism — both reviewers
+> patched a copy of `owt_solver_v2.py` and executed it — while round 11's three blockers were
+> all UI contract, which CLAUDE.md's retier note assigns to the diff review rather than to plan
+> review. Round 10 had also found a defect introduced by round 9's own fix, the churn signature
+> CLAUDE.md records for the 15- and 19-round loops whose real remedy was a restructure. Frank
+> approved the split on 2026-09-15.
+
 **Date:** 2026-09-10 · **Status:** Decisions E1–E8 approved in chat by Frank 2026-09-10; adversarial review in progress · **Risk tier:** **critical**
 
 Critical, derived from the ladder: the request contract and the hard constraints of a
