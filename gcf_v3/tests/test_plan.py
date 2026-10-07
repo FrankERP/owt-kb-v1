@@ -88,6 +88,29 @@ class SpreadExit(unittest.TestCase):
         self.assertEqual(plan.planned("m-anel", "CORO"), Fraction(2, 3))
         self.assertEqual(plan.planned("m-bea", "CORO"), Fraction(4, 3))
 
+    def test_a_pin_in_a_non_matching_role_cannot_zero_the_pool(self):
+        s = sundays(2, {"Lead": 1, "BGV": 1, "Choir": 0})
+        anel = person("m-anel", {"s1": ["Lead", "BGV"], "s2": ["Lead", "BGV"]}, exempt=True)
+        bea = person("m-bea", {"s1": ["Lead"], "s2": ["Lead"]}, exempt=True)
+        rule = {"id": "cap-a", "kind": "count", "person": "m-anel", "roles": ["Sun.Lead"], "op": "==",
+                "month": "2026-11", "value": 1}
+        _, plan = plan_of(request(s, [anel, bea], rules=[rule], pins=[pin(s[0], "BGV", "m-anel")]))
+        # s2's BGV weight for anel is 0 and she is its only member: equal split, no ZeroDivisionError
+        self.assertGreaterEqual(plan.planned("m-anel", "DB"), 0)
+
+    def test_two_non_matching_pins_clamp_the_weight_at_zero(self):
+        s = sundays(3, {"Lead": 1, "BGV": 1, "Choir": 0})
+        els = {f"s{i}": ["Lead", "BGV"] for i in (1, 2, 3)}
+        anel = person("m-anel", els, exempt=True)
+        bea = person("m-bea", dict(els), exempt=True)
+        rule = {"id": "cap-a", "kind": "count", "person": "m-anel", "roles": ["Sun.Lead"], "op": "==",
+                "month": "2026-11", "value": 2}
+        _, plan = plan_of(request(s, [anel, bea], rules=[rule],
+                                  pins=[pin(s[0], "BGV", "m-anel"), pin(s[1], "BGV", "m-anel")]))
+        for line in ("DL", "DB"):
+            self.assertGreaterEqual(plan.planned("m-anel", line), 0)
+            self.assertGreaterEqual(plan.planned("m-bea", line), 0)
+
 
 class MonthlySetAsides(unittest.TestCase):
     def test_an_exact_count_minus_its_pins_is_spread_C5_9(self):
