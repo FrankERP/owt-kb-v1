@@ -272,6 +272,11 @@ describe("KH-1 through the real writer (no fakes between the tool and ruleEdits)
         { _id: "m-gali", member_name: "Galatea Soto", alias: "Gali", memberType: ["voz", "support"] },
         { _id: "m-pau", member_name: "Pilar Ríos", alias: "Pau", memberType: ["voz", "support"] },
       ],
+      peopleRoster: async () => [
+        { _id: "m-mau", member_name: "Marco Kuri", alias: "Mau" },
+        { _id: "m-gali", member_name: "Galatea Soto", alias: "Gali" },
+        { _id: "m-pau", member_name: "Pilar Ríos", alias: "Pau" },
+      ],
       write: async (rev, fields) => { writes.push({ rev, fields }); },
       month: () => "2026-12",
     };
