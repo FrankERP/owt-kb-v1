@@ -224,7 +224,7 @@ export type AppDraftService = {
 };
 
 /**
- * The admin's «Borradores» list (A-W2): the draft services in the window, as the app names them.
+ * The admin's «Servicios sin publicar» list (A-W2): the draft services in the window, as the app names them.
  * A row with no id, no known type or no day is left out, as the services list leaves it out.
  */
 export function buildAppDraftServices(rows: DraftRoleRow[] | null | undefined): AppDraftService[] {

@@ -613,7 +613,7 @@ export function adminRolesQuery(): BoundQuery {
 
 /**
  * The worship services still in DRAFT (`published == false`) between `$from` and `$to`, for the
- * native app's admin list «Borradores» (A-W2, Frank's decision 2026-11-28): each opens that
+ * native app's admin list «Servicios sin publicar» (A-W2, Frank's decision 2026-11-28): each opens that
  * service's «Mensajes del servicio». Drafts only, by design — the published ones are on the
  * member's own list. Names only for the leads; behind an admin check (`/api/app/v1/admin/draft-services`).
  */

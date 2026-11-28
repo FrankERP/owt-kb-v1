@@ -63,21 +63,21 @@ struct DraftServicesEntry: View {
 
 struct DraftServicesScreen: View {
     let drafts: AppModel.DraftServicesLoad?
-    let reload: () async -> Void
+    /// True when a read landed (the pull's "done" tap); a kept-stale failure shows the banner.
+    let reload: () async -> Bool
     @State private var opened: DraftService?
     @State private var refreshes = 0
 
     var body: some View {
         ScrollView {
-            DraftServicesList(drafts: drafts, open: { opened = $0 }, retry: { Task { await reload() } })
+            DraftServicesList(drafts: drafts, open: { opened = $0 }, retry: { Task { _ = await reload() } })
         }
         .background(BS.base.ignoresSafeArea())
         .navigationTitle("Sin publicar")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .refreshable {
-            await reload()
-            refreshes += 1
+            if await reload() { refreshes += 1 }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
         .sheet(item: $opened) { service in

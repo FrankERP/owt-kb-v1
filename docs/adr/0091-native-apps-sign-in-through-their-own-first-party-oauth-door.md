@@ -213,13 +213,13 @@ Spec `docs/superpowers/specs/2026-11-28-native-service-messages-design.md`, revi
 - **Drafts are reached from a list of their own** (Frank, 2026-11-28: «No, también borradores
   ya»): `GET /api/app/v1/admin/draft-services` (same guard, no id) lists the unpublished services
   today to +95 days from the admin read model (`upcomingDraftRolesQuery`, `serviceReadQueries.ts`),
-  names only, and the Admin tab's «Borradores» opens each one's sheet. The doors already took any
+  names only, and the Admin tab's «Servicios sin publicar» opens each one's sheet. The doors already took any
   canonical role id and the writers already notify nobody while unpublished, so no writer changed.
   A draft list was chosen over letting the member-facing services list carry drafts for admins:
   that list keeps `published != false` like every member read (`draftGatingCoverage.test.ts`), and
   one query serving two audiences is how a draft leaks.
 - **Still unreachable: past services and the rest of what the services list leaves out**
-  (beyond +95 days, a duplicated weekend role, an empty published service).
+  (beyond +95 days, a duplicated PUBLISHED weekend role, an empty published service). Two draft roles for one weekend both show on the draft list, on purpose: an admin should see and fix the duplicate.
 - **Guards:** `serviceMessageDoors.test.ts` (the draft list's door too), `appServiceMessages.test.ts` (with the contract
   fixture `native/contract/service-message-bodies.json`), `serviceCommitCallers.test.ts`,
   `routeMatcher.test.ts`, the XCTests of the sheet's rules and request bodies.
