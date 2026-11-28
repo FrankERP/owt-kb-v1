@@ -12,6 +12,7 @@
 import { messagesOf, type AppThreadMessage } from "./appProposalEditor";
 import { appServiceTitle } from "./appServices";
 import { isThreadOpen } from "./proposalThread";
+import { isServiceTime } from "./serviceTime";
 import type { ThreadMessageRow } from "./proposalMessageRead";
 import { teamNotesTarget, type ConversationRead, type PastorMessageRow } from "./serviceThread";
 import { isMessageKey, offeredProposalPastorMessage, pastorMessageStamp } from "./serviceMessageEdit";
@@ -199,4 +200,43 @@ export function appTeamNotesAnswer(result: { status: number; body: unknown }): {
       observed: { id, rev },
     },
   };
+}
+
+/** A row of `upcomingDraftRolesQuery`. */
+export type DraftRoleRow = {
+  _id?: unknown;
+  _type?: unknown;
+  service_name?: unknown;
+  time?: unknown;
+  date?: unknown;
+  leads?: Array<{ name?: unknown } | null> | null;
+};
+
+export type AppDraftService = {
+  id: string;
+  kind: "sunday" | "saturday" | "special";
+  date: string;
+  /** A special's start time (`HH:mm`), display only; null for a weekend service. */
+  time: string | null;
+  title: string;
+  /** Names only. */
+  leads: string[];
+};
+
+/**
+ * The admin's «Servicios sin publicar» list (A-W2): the draft services in the window, as the app names them.
+ * A row with no id, no known type or no day is left out, as the services list leaves it out.
+ */
+export function buildAppDraftServices(rows: DraftRoleRow[] | null | undefined): AppDraftService[] {
+  const out: AppDraftService[] = [];
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const id = typeof row?._id === "string" ? row._id : null;
+    const kind = typeof row?._type === "string" ? KINDS[row._type] : undefined;
+    const date = text(row?.date)?.slice(0, 10) ?? null;
+    if (!id || !kind || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    const time = kind === "special" && isServiceTime(row.time) ? row.time : null;
+    const leads = (Array.isArray(row.leads) ? row.leads : []).map((l) => text(l?.name)).filter((n): n is string => !!n);
+    out.push({ id, kind, date, time, title: appServiceTitle(kind, row.service_name), leads });
+  }
+  return out;
 }

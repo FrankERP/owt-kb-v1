@@ -380,3 +380,23 @@ struct ServiceMessagesState: Equatable, Sendable {
         data.teamNotes = .target(text: text ?? "", observed: observed)
     }
 }
+
+// MARK: Servicios sin publicar (A-W2 amendment A11)
+
+/// A draft (unpublished) service in the Admin tab's «Servicios sin publicar»: today to +95 days,
+/// names only. A row opens the same «Mensajes del servicio» sheet by its role id.
+struct DraftService: Decodable, Equatable, Identifiable, Sendable {
+    let id: String
+    let kind: AppService.Kind
+    /// `YYYY-MM-DD`, a calendar day: never turned into an instant.
+    let date: String
+    /// A special's start time (`HH:mm`), display only; nil for a weekend service.
+    let time: String?
+    let title: String
+    let leads: [String]
+}
+
+struct DraftServicesResponse: Decodable, Equatable, Sendable {
+    let today: String
+    let services: [DraftService]
+}

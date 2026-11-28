@@ -166,6 +166,9 @@ struct APIClient: Sendable {
 
     // MARK: Admin: «Mensajes del servicio» (A-W2)
 
+    /// The upcoming services that are still drafts, for the Admin tab (amendment A11).
+    func draftServices() async throws -> DraftServicesResponse { try await get("/api/app/v1/admin/draft-services") }
+
     /// One service's pastor's message, team note and conversation with its leads.
     func serviceMessages(roleId: String) async throws -> ServiceMessages {
         try await get(Self.serviceThreadPath(roleId))
