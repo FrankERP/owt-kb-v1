@@ -144,6 +144,21 @@ final class SnapshotTests: XCTestCase {
                     scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
                 )
             }
+            // «Servicios sin publicar» (amendment A11): the entry on the Admin tab, then the list.
+            let drafts = try JSONDecoder().decode(DraftServicesResponse.self, from: Data(ServiceMessagesTests.draftsJSON.utf8)).services
+            try render(
+                VStack(spacing: 0) {
+                    TopBar(me: me) {}
+                    AdminProposalList(proposals: .loaded(reviewList), filter: .constant(.pending), open: { _ in }, retry: {}) {
+                        DraftServicesEntry(drafts: .loaded(drafts)) {}
+                    }
+                },
+                scheme: scheme, to: "\(dir)/19-admin-sin-publicar-entrada-\(suffix).png"
+            )
+            try render(
+                DraftServicesList(drafts: .loaded(drafts), open: { _ in }, retry: {}),
+                scheme: scheme, to: "\(dir)/20-admin-sin-publicar-\(suffix).png"
+            )
         }
     }
 

@@ -397,6 +397,31 @@ final class AppModel {
         case failed(String)
     }
 
+    enum DraftServicesLoad: Equatable {
+        case loaded([DraftService])
+        /// `403`: not an admin (any more).
+        case forbidden
+        case failed(String)
+    }
+
+    /// The Admin tab's «Servicios sin publicar» (amendment A11). A session that ended goes to sign-in.
+    func loadDraftServices() async -> DraftServicesLoad {
+        do {
+            return .loaded(try await api.draftServices().services)
+        } catch APIError.forbidden {
+            return .forbidden
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+                return .failed("")
+            case .network, .unavailable, .server:
+                return .failed(Self.message(for: cause))
+            }
+        }
+    }
+
     /// The sheet's read. A session that ended goes to sign-in, as anywhere else.
     func loadServiceMessages(roleId: String) async -> ServiceMessagesLoad {
         do {

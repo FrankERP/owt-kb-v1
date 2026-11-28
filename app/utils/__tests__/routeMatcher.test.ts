@@ -32,6 +32,7 @@ function appRoutes(): string[] {
  * a route cannot happen as a side effect of widening a regex.
  */
 const PUBLIC_ROUTES = [
+  "/api/app/v1/admin/draft-services", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; the upcoming draft services an admin opens «Mensajes del servicio» from, names only (ADR-0091 A-W2 A11)
   "/api/app/v1/admin/proposal-messages/sample", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; an admin writes in a proposal's thread through the web's one writer (ADR-0091 A-W1)
   "/api/app/v1/admin/proposals", // native-app API — requireAppSession (manager, not content-editor) first; the admin's proposal list (ADR-0091 A-W1)
   "/api/app/v1/admin/proposals/sample", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; an admin decides on a proposal through the web's one writer (ADR-0091 A-W1)
