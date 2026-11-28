@@ -612,6 +612,27 @@ export function adminRolesQuery(): BoundQuery {
 }
 
 /**
+ * The worship services still in DRAFT (`published == false`) between `$from` and `$to`, for the
+ * native app's admin list «Borradores» (A-W2, Frank's decision 2026-11-28): each opens that
+ * service's «Mensajes del servicio». Drafts only, by design — the published ones are on the
+ * member's own list. Names only for the leads; behind an admin check (`/api/app/v1/admin/draft-services`).
+ */
+export function upcomingDraftRolesQuery(from: string, to: string): BoundQuery {
+  return {
+    query: `
+    *[_type in ["sunday_role", "saturday_role", "special_role"] && published == false
+      && coalesce(week, date) >= $from && coalesce(week, date) <= $to]
+    | order(coalesce(week, date) asc, time asc) {
+      _id, _type, service_name, time,
+      "date": coalesce(week, date),
+      "leads": Lead[defined(@->)]{ "name": coalesce(@->alias, @->member_name) }
+    }
+  `,
+    params: { from, to },
+  };
+}
+
+/**
  * One service's whole conversation, for the admin's «Mensajes del servicio»
  * dialog (ADR-0065) — `GET /api/admin/service-threads/[roleId]/messages`, behind
  * an admin check. Drafts are deliberate: an admin may write about a service

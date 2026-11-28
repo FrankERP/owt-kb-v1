@@ -45,6 +45,7 @@ import { POST } from "@/app/api/app/v1/admin/service-threads/[roleId]/messages/r
 import { DELETE, PATCH } from "@/app/api/app/v1/admin/service-threads/[roleId]/messages/[key]/route";
 import { PUT as PUT_PASTOR } from "@/app/api/app/v1/admin/service-threads/[roleId]/pastor-message/route";
 import { PUT as PUT_NOTES } from "@/app/api/app/v1/admin/service-threads/[roleId]/team-notes/route";
+import { GET as DRAFTS } from "@/app/api/app/v1/admin/draft-services/route";
 import { signAppAccessToken } from "../tokens";
 
 const SECRET = "s".repeat(40);
@@ -303,5 +304,51 @@ describe("the write doors' answers", () => {
     const res = await notes();
     expect(saveTeamNotes).toHaveBeenCalledWith(ROLE, { teamNotes: "Ensayo 9:30", observed: { id: "featuredSongs.x", rev: "r1" } });
     expect(await res.json()).toEqual({ teamNotes: "Ensayo 9:30", observed: { id: "featuredSongs.x", rev: "tx2" } });
+  });
+});
+
+describe("GET /api/app/v1/admin/draft-services (A-W2 amendment A11)", () => {
+  const drafts = async (headers?: Record<string, string>) =>
+    DRAFTS(new Request(`${ORIGIN}/api/app/v1/admin/draft-services`, { method: "GET", headers: headers ?? (await bearer()) }));
+
+  it("401s without a token and 403s a member or a content-editor, before any read", async () => {
+    expect((await drafts({ host: "localhost:3000" })).status).toBe(401);
+    getMemberAccess.mockResolvedValueOnce({ ...ADMIN, role: "member" });
+    expect((await drafts()).status).toBe(403);
+    getMemberAccess.mockResolvedValueOnce({ ...ADMIN, role: "content-editor" });
+    expect((await drafts()).status).toBe(403);
+    expect(fetchMemberAccessFresh).not.toHaveBeenCalled();
+    expect(fetchRead).not.toHaveBeenCalled();
+  });
+
+  it("re-reads access fresh before the read: inactive 401, demoted 403, failed 503", async () => {
+    fetchMemberAccessFresh.mockResolvedValueOnce({ ...ADMIN, active: false });
+    expect((await drafts()).status).toBe(401);
+    fetchMemberAccessFresh.mockResolvedValueOnce({ ...ADMIN, role: "member" });
+    expect((await drafts()).status).toBe(403);
+    fetchMemberAccessFresh.mockRejectedValueOnce(new Error("sanity down"));
+    expect((await drafts()).status).toBe(503);
+    expect(fetchRead).not.toHaveBeenCalled();
+  });
+
+  it("reads only drafts in the services window and answers names, never a member id", async () => {
+    fetchRead.mockResolvedValueOnce([
+      { _id: "role-1", _type: "sunday_role", date: "2099-01-04", time: null, service_name: null, leads: [{ name: "Luis" }] },
+    ]);
+    const res = await drafts();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    const [query, params] = fetchRead.mock.calls[0] as [string, { from: string; to: string }];
+    expect(query).toContain("published == false");
+    expect(params.from).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(params.to > params.from).toBe(true);
+    const body = await res.json();
+    expect(body.today).toBe(params.from);
+    expect(body.services).toEqual([{ id: "role-1", kind: "sunday", date: "2099-01-04", time: null, title: "Domingo", leads: ["Luis"] }]);
+  });
+
+  it("a failed read is 503", async () => {
+    fetchRead.mockRejectedValueOnce(new Error("boom"));
+    expect((await drafts()).status).toBe(503);
   });
 });

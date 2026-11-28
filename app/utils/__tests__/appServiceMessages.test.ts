@@ -12,7 +12,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { appPastorAnswer, appServiceMessagesAnswer, appTeamNotesAnswer, buildAppServiceMessages } from "../appServiceMessages";
+import { appPastorAnswer, appServiceMessagesAnswer, appTeamNotesAnswer, buildAppDraftServices, buildAppServiceMessages } from "../appServiceMessages";
+import { upcomingDraftRolesQuery } from "../serviceReadQueries";
 import { parseProposalMessageRequest } from "../proposalMessageWrite";
 import { parseMessageEdit, parsePastorMessageEdit, parseTeamNotesEdit } from "../serviceMessageEdit";
 import type { ConversationRead } from "../serviceThread";
@@ -146,5 +147,40 @@ describe("native/contract/service-message-bodies.json", () => {
     const out = parse(body) as { ok: boolean; value?: unknown };
     expect(out.ok).toBe(true);
     expect(out.value).toMatchObject(parsed as object);
+  });
+});
+
+describe("buildAppDraftServices (A-W2 amendment A11)", () => {
+  it("names each draft as the app names a service: title, special time, lead names", () => {
+    expect(
+      buildAppDraftServices([
+        { _id: "r1", _type: "sunday_role", date: "2099-01-04", time: "11:00", service_name: "x", leads: [{ name: "Luis" }, null, { name: " " }] },
+        { _id: "r2", _type: "special_role", date: "2099-01-06T00:00:00Z", time: "19:30", service_name: "  Noche   de alabanza ", leads: null },
+        { _id: "r3", _type: "special_role", date: "2099-01-07", time: "7pm", service_name: null, leads: [] },
+      ]),
+    ).toEqual([
+      { id: "r1", kind: "sunday", date: "2099-01-04", time: null, title: "Domingo", leads: ["Luis"] },
+      { id: "r2", kind: "special", date: "2099-01-06", time: "19:30", title: "Noche de alabanza", leads: [] },
+      { id: "r3", kind: "special", date: "2099-01-07", time: null, title: expect.any(String), leads: [] },
+    ]);
+  });
+
+  it("drops a row with no id, an unknown type or no day; null rows read as none", () => {
+    expect(
+      buildAppDraftServices([
+        { _type: "sunday_role", date: "2099-01-04" },
+        { _id: "r1", _type: "featuredSongs", date: "2099-01-04" },
+        { _id: "r2", _type: "saturday_role", date: null },
+        { _id: "r3", _type: "saturday_role", date: "pronto" },
+      ]),
+    ).toEqual([]);
+    expect(buildAppDraftServices(null)).toEqual([]);
+  });
+
+  it("the query reads drafts only, in the window, and projects no member id", () => {
+    const { query, params } = upcomingDraftRolesQuery("2099-01-01", "2099-04-06");
+    expect(params).toEqual({ from: "2099-01-01", to: "2099-04-06" });
+    expect(query).toContain("published == false");
+    expect(query).not.toMatch(/_ref|Lead\[\]->\s*_id/);
   });
 });
