@@ -579,6 +579,9 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   — the iPhone's «Mensajes del servicio» wire (A-W2): the read with the two threads APART, names and
   `mine`/`editable` (decided on the stored `_key`), never a member id; and each write's answer (the
   service thread only, the pastor's message with its stamp, the team note with its target).
+  **`buildAppDraftServices(rows)`** (same file) shapes `upcomingDraftRolesQuery`'s rows
+  ([serviceReadQueries.ts](../app/utils/serviceReadQueries.ts)) into the Admin tab's «Servicios sin publicar»
+  (A-W2 amendment A11): id, kind, day, a special's time, title, lead names.
 - **`refuseUnlessFreshAdmin(memberId)`** ([freshAdmin.ts](../app/appAuth/freshAdmin.ts)), **`readJsonBody`**,
   **`actorNameOf`** ([appServiceMessagesDoor.ts](../app/utils/appServiceMessagesDoor.ts)) — the A-W2 doors'
   fresh access read (401 / 403 / 503), JSON read (400 `["json"]`) and the author's live name (`""` on a

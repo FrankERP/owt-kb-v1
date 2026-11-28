@@ -390,3 +390,18 @@ code review checks them in the diff.
   real dataset, and a message on a real service mails its real leads. Frank checks the sheet on the
   TestFlight build. Rollback is a revert of the additive routes and the iOS sheet; no writer or
   data changes.
+- **A11. Drafts now (Frank's decision on the A9 card, 2026-11-28 17:23Z: «No, también borradores
+  ya»).** One more read-only door, `GET /api/app/v1/admin/draft-services`, with the same guard as
+  D2 minus the id (manager, not a content-editor, `refuseUnlessFreshAdmin`), answers
+  `{ today, services: [{ id, kind, date, time, title, leads }] }`: every role with
+  `published == false` dated today (CDMX) to +95 days, the services list's window, earliest first,
+  lead NAMES only. Its query, `upcomingDraftRolesQuery`, lives in `serviceReadQueries.ts`, the admin
+  read model `draftGatingCoverage.test.ts` already exempts (its entry names the new query). The
+  Admin tab gains a «Servicios sin publicar» section listing them; a row opens the same sheet by role id. No
+  writer changes: the D2/D3 doors already take a draft's id, the message POST and the pastor's PUT
+  already notify nobody while unpublished (the writers' own rule), and the sheet already says so
+  in its header («Borrador: los líderes no reciben avisos»). Still unreachable: past services,
+  beyond +95 days, and the two A9 shapes the services list drops (a duplicated PUBLISHED weekend role,
+  an empty published service). Two DRAFT roles for one weekend both show on the draft list, on
+  purpose: the admin sees the duplicate and can fix it. Not re-reviewed adversarially: a read-only list over an existing read
+  model, no writer, no notification; covered by the slice's one code review.
