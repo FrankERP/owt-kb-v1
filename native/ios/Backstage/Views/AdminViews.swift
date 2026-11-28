@@ -14,6 +14,9 @@ struct AdminTab: View {
     @State private var path: [String] = []
     @State private var filter: AdminFilter = .pending
     @State private var refreshes = 0
+    /// «Servicios sin publicar» (A-W2 amendment A11): nil until the first read lands.
+    @State private var drafts: AppModel.DraftServicesLoad?
+    @State private var showDrafts = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -23,14 +26,18 @@ struct AdminTab: View {
                     filter: $filter,
                     open: { path.append($0) },
                     retry: { Task { await model.loadAdminProposals() } }
-                )
+                ) {
+                    DraftServicesEntry(drafts: drafts) { showDrafts = true }
+                }
             }
             .background(BS.base.ignoresSafeArea())
             .safeAreaInset(edge: .top, spacing: 0) {
                 TopBar(me: me, profile: profile)
             }
             .refreshable {
+                let unpublished = Task { await loadDrafts() }
                 await model.loadAdminProposals()
+                _ = await unpublished.value
                 refreshes += 1
             }
             .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
@@ -38,10 +45,36 @@ struct AdminTab: View {
             .navigationDestination(for: String.self) { id in
                 AdminProposalDetail(proposalId: id)
             }
+            .navigationDestination(isPresented: $showDrafts) {
+                DraftServicesScreen(drafts: drafts, reload: loadDrafts)
+            }
         }
         .task {
             if case .idle = model.adminProposals { await model.loadAdminProposals() }
         }
+        .task {
+            // Each visit to the tab: a first read that failed (or found the caller not an admin
+            // yet) is tried again, as the proposals list is.
+            if case .loaded = drafts { return }
+            await loadDrafts()
+        }
+    }
+
+    /// Only the newest read lands; a failed refresh keeps the list already shown and says so (the
+    /// app's banner), and answers false so the pull gives no "done" tap. True when a read landed.
+    @State private var draftReads = 0
+    @discardableResult
+    private func loadDrafts() async -> Bool {
+        draftReads += 1
+        let read = draftReads
+        let answer = await model.loadDraftServices()
+        guard read == draftReads else { return false }
+        if case .failed(let message) = answer, case .loaded = drafts {
+            if !message.isEmpty { model.banner = message }
+            return false
+        }
+        drafts = answer
+        return true
     }
 }
 
@@ -79,11 +112,13 @@ enum AdminFilter: String, CaseIterable, Identifiable {
 
 // MARK: The list
 
-struct AdminProposalList: View {
+struct AdminProposalList<Accessory: View>: View {
     let proposals: AppModel.AdminProposals
     @Binding var filter: AdminFilter
     let open: (String) -> Void
     let retry: () -> Void
+    /// Drawn under the title, above the queue (the tab's «Servicios sin publicar» entry).
+    @ViewBuilder var accessory: () -> Accessory
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -98,6 +133,7 @@ struct AdminProposalList: View {
                     .foregroundStyle(BS.ink)
             }
             .padding(.top, 8)
+            accessory()
             switch proposals {
             case .idle, .loading:
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
@@ -146,6 +182,12 @@ struct AdminProposalList: View {
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 40)
+    }
+}
+
+extension AdminProposalList where Accessory == EmptyView {
+    init(proposals: AppModel.AdminProposals, filter: Binding<AdminFilter>, open: @escaping (String) -> Void, retry: @escaping () -> Void) {
+        self.init(proposals: proposals, filter: filter, open: open, retry: retry) { EmptyView() }
     }
 }
 
