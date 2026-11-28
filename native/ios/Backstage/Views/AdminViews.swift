@@ -37,7 +37,7 @@ struct AdminTab: View {
             .refreshable {
                 let unpublished = Task { await loadDrafts() }
                 await model.loadAdminProposals()
-                await unpublished.value
+                _ = await unpublished.value
                 refreshes += 1
             }
             .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
@@ -53,19 +53,28 @@ struct AdminTab: View {
             if case .idle = model.adminProposals { await model.loadAdminProposals() }
         }
         .task {
-            if drafts == nil { await loadDrafts() }
+            // Each visit to the tab: a first read that failed (or found the caller not an admin
+            // yet) is tried again, as the proposals list is.
+            if case .loaded = drafts { return }
+            await loadDrafts()
         }
     }
 
-    /// Only the newest read lands; a failed refresh keeps the list already shown.
+    /// Only the newest read lands; a failed refresh keeps the list already shown and says so (the
+    /// app's banner), and answers false so the pull gives no "done" tap. True when a read landed.
     @State private var draftReads = 0
-    private func loadDrafts() async {
+    @discardableResult
+    private func loadDrafts() async -> Bool {
         draftReads += 1
         let read = draftReads
         let answer = await model.loadDraftServices()
-        guard read == draftReads else { return }
-        if case .failed = answer, case .loaded = drafts { return }
+        guard read == draftReads else { return false }
+        if case .failed(let message) = answer, case .loaded = drafts {
+            if !message.isEmpty { model.banner = message }
+            return false
+        }
         drafts = answer
+        return true
     }
 }
 
