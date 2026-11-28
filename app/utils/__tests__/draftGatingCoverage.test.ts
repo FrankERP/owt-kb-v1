@@ -104,7 +104,9 @@ const MAY_SEE_DRAFTS: Record<string, string> = {
     "panel's rows (behind `requireActiveManager`; showing an admin their own " +
     "drafts is the draft/publish feature) shared with the MCP month planner, and " +
     "`serviceConversationQuery`, the admin's «Mensajes del servicio» dialog " +
-    "(an admin may write before the month is published; ADR-0065). " +
+    "(an admin may write before the month is published; ADR-0065), and " +
+    "`upcomingDraftRolesQuery`, the native app's «Borradores» list (ADR-0091 " +
+    "A-W2 A11; behind the admin-only `/api/app/v1/admin/draft-services`). " +
     "Do NOT add a member-facing query here.",
   "utils/availabilityFixCommit.ts":
     "The availability proposals' writer (ADR-0079). A conflict on a DRAFT is part " +

@@ -270,4 +270,24 @@ final class ServiceMessagesTests: XCTestCase {
         XCTAssertFalse(outbox.inFlight)
         XCTAssertTrue(outbox.unsettled, "nobody knows whether it landed (A1)")
     }
+
+    // MARK: Servicios sin publicar (amendment A11)
+
+    static let draftsJSON = """
+    {"today":"2026-11-28","services":[
+      {"id":"sun-20","kind":"sunday","date":"2026-12-20","time":null,"title":"Domingo","leads":["Luis","Ana"]},
+      {"id":"spc-24","kind":"special","date":"2026-12-24","time":"19:00","title":"Nochebuena","leads":[]}
+    ]}
+    """
+
+    func testTheDraftListDecodesNamesOnly() throws {
+        let answer = try JSONDecoder().decode(DraftServicesResponse.self, from: Data(Self.draftsJSON.utf8))
+        XCTAssertEqual(answer.today, "2026-11-28")
+        XCTAssertEqual(answer.services.map(\.id), ["sun-20", "spc-24"])
+        XCTAssertEqual(answer.services[0].kind, .sunday)
+        XCTAssertNil(answer.services[0].time)
+        XCTAssertEqual(answer.services[0].leads, ["Luis", "Ana"])
+        XCTAssertEqual(answer.services[1].time, "19:00")
+        XCTAssertEqual(answer.services[1].title, "Nochebuena")
+    }
 }
