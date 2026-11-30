@@ -202,6 +202,42 @@ struct APIClient: Sendable {
         try await serviceWrite(Self.serviceThreadPath(roleId) + "/team-notes", method: "PUT", body: body)
     }
 
+    // MARK: Admin: «Publicar / despublicar» (A-W3)
+
+    /// One service's header, team, verdict and revision, from one server snapshot (spec D2).
+    func publication(roleId: String) async throws -> Publication {
+        try await get(Self.publicationPath(roleId))
+    }
+
+    /// Publishes a draft against the revision its confirmation showed. Never retried by itself: a
+    /// lost answer is `.unknown`, and only a read decides what happened (spec D5).
+    func publish(roleId: String, body: PublishBody) async throws -> PublicationWriteOutcome {
+        try await publicationWrite(Self.publicationPath(roleId) + "/publish", body: body)
+    }
+
+    /// Hides a published service. Notifies nobody; never retried by itself either.
+    func unpublish(roleId: String, body: UnpublishBody) async throws -> PublicationWriteOutcome {
+        try await publicationWrite(Self.publicationPath(roleId) + "/unpublish", body: body)
+    }
+
+    private static func publicationPath(_ roleId: String) -> String {
+        "/api/app/v1/admin/publication/\(segment(roleId))"
+    }
+
+    /// `send` repeats a request only after a `401`, which the door's guard answers before any
+    /// writer runs, so that repeat can never write twice (A7).
+    private func publicationWrite<Body: Encodable>(_ path: String, body: Body) async throws -> PublicationWriteOutcome {
+        // An encoding failure sends nothing: a refusal, never «maybe».
+        guard let encoded = try? JSONEncoder().encode(body) else { return .refused("invalid_request") }
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send(path, method: "POST", body: encoded)
+        } catch APIError.session(.network) {
+            return .unknown
+        }
+        return PublicationWriteOutcome.from(status: status, data: data)
+    }
+
     private static func serviceThreadPath(_ roleId: String) -> String {
         "/api/app/v1/admin/service-threads/\(segment(roleId))"
     }
