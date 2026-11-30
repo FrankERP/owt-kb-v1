@@ -805,7 +805,11 @@ struct ServiceDetailView: View {
         ScrollView {
             VStack(spacing: 14) {
                 ServiceFullCard(service: current, today: today)
-                if isAdmin { ServiceMessagesEntry(service: current) }
+                if isAdmin {
+                    ServiceMessagesEntry(roleId: current.id)
+                    // A-W3 D6: the tap reads the door first, then confirms from that read.
+                    UnpublishRow(roleId: current.id)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
