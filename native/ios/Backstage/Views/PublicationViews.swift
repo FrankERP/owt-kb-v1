@@ -21,17 +21,24 @@ struct DraftServiceDetail: View {
     @State private var problem: AppModel.PublicationLoad?
     @State private var leaving = false
     @State private var refreshes = 0
+    /// A read answered 404 after the page had a read: the service is gone.
+    @State private var gone = false
+    /// The last confirmation shown, so the sheet keeps its content while it animates out.
+    @State private var lastConfirmation: PublicationState.Confirmation?
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                if let read = state.shown {
+                if gone {
+                    quiet(PublicationRules.missingCopy)
+                } else if let read = state.shown {
                     DraftServiceContent(
                         read: read, phase: state.phase, notice: state.notice,
                         open: { write in _ = state.openConfirmation(write) },
                         recheck: { Task { await check(again: true) } }
                     )
-                    ServiceMessagesEntry(roleId: row.id)
+                    // A landed write leaves the page: nothing on it can start another.
+                    .disabled(leaving)
                 } else {
                     switch problem {
                     case .none:
@@ -51,6 +58,8 @@ struct DraftServiceDetail: View {
                         EmptyView()
                     }
                 }
+                // From the row's id, so a failed publication read never hides a draft's messages.
+                if !gone { ServiceMessagesEntry(roleId: row.id) }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -62,7 +71,7 @@ struct DraftServiceDetail: View {
         // One write at a time, and the page stays while it is on its way (D5).
         .navigationBarBackButtonHidden(state.busy)
         .refreshable {
-            guard !state.busy else { return }
+            guard !state.busy, !gone else { return }
             if case .unknown = state.phase {
                 await check(again: true)
             } else if await read() {
@@ -72,7 +81,7 @@ struct DraftServiceDetail: View {
         .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
         .task { await read() }
         .sheet(isPresented: confirmationShown, onDismiss: { if leaving { dismiss() } }) {
-            if let open = state.confirming {
+            if let open = state.confirming ?? lastConfirmation {
                 PublicationConfirmView(
                     confirmation: open, phase: state.phase, notice: state.notice,
                     confirm: { Task { await run() } },
@@ -82,10 +91,15 @@ struct DraftServiceDetail: View {
                 .interactiveDismissDisabled(state.busy)
             }
         }
+        .onChange(of: state.confirming) { _, open in remember(open) }
     }
 
     private var confirmationShown: Binding<Bool> {
         Binding(get: { state.confirming != nil }, set: { if !$0 { state.cancelConfirmation() } })
+    }
+
+    private func remember(_ confirmation: PublicationState.Confirmation?) {
+        if let confirmation { lastConfirmation = confirmation }
     }
 
     /// A read of the door; it lands only if nothing newer did (the ticket rule). True when it landed.
@@ -93,15 +107,26 @@ struct DraftServiceDetail: View {
     private func read() async -> Bool {
         let ticket = state.startRead()
         let answer = await model.loadPublication(roleId: row.id)
-        guard case .loaded(let publication) = answer else {
+        switch answer {
+        case .loaded(let publication):
+            return state.adopt(publication, ticket: ticket)
+        case .missing:
+            if state.shown == nil { problem = answer } else { await serviceGone() }
+        case .forbidden, .failed:
             if state.shown == nil { problem = answer }
             else if case .failed(let message) = answer, !message.isEmpty { model.banner = message }
-            return false
+            else if case .forbidden = answer { state.notice = PublicationRules.forbiddenCopy }
         }
-        return state.adopt(publication, ticket: ticket)
+        return false
+    }
+
+    private func serviceGone() async {
+        gone = true
+        await model.publicationChanged()
     }
 
     private func run() async {
+        let asked = state.confirming?.write
         guard let request = state.beginWrite() else { return }
         let outcome: PublicationWriteOutcome
         switch request {
@@ -112,8 +137,13 @@ struct DraftServiceDetail: View {
         switch state.answered(outcome) {
         case .landed(let write): await leave(after: write, sheetOpen: sheetOpen)
         case .check: await check(again: false)
-        // A refusal: the fresh verdict, under the refusal's line.
-        case .stays: await read()
+        // A refusal: the fresh verdict, under the refusal's line. If that read shows the state
+        // asked for (the first try landed late, or another admin did it), it is a landing.
+        case .stays:
+            if await read(), let write = asked, let now = state.shown, PublicationRules.landed(write, in: now) {
+                state.notice = nil
+                await leave(after: write, sheetOpen: false)
+            }
         }
     }
 
@@ -122,6 +152,11 @@ struct DraftServiceDetail: View {
     private func check(again: Bool) async {
         if again, !state.recheck() { return }
         let answer = await model.loadPublication(roleId: row.id)
+        if case .missing = answer {
+            state.abandonCheck()
+            await serviceGone()
+            return
+        }
         var read: Publication?
         if case .loaded(let publication) = answer { read = publication }
         let sheetOpen = state.confirming != nil
@@ -461,6 +496,7 @@ struct UnpublishRow: View {
     @State private var reading = false
     @State private var line: String?
     @State private var leaving = false
+    @State private var lastConfirmation: PublicationState.Confirmation?
 
     var body: some View {
         Button { Task { await tap() } } label: {
@@ -497,7 +533,7 @@ struct UnpublishRow: View {
         .buttonStyle(CardPressStyle())
         .disabled(reading || state.busy)
         .sheet(isPresented: confirmationShown, onDismiss: { if leaving { dismiss() } }) {
-            if let open = state.confirming {
+            if let open = state.confirming ?? lastConfirmation {
                 PublicationConfirmView(
                     confirmation: open, phase: state.phase, notice: state.notice,
                     confirm: { Task { await run() } },
@@ -507,6 +543,7 @@ struct UnpublishRow: View {
                 .interactiveDismissDisabled(state.busy)
             }
         }
+        .onChange(of: state.confirming) { _, open in remember(open) }
     }
 
     private var subtitle: String {
@@ -517,6 +554,10 @@ struct UnpublishRow: View {
 
     private var confirmationShown: Binding<Bool> {
         Binding(get: { state.confirming != nil }, set: { if !$0 { state.cancelConfirmation() } })
+    }
+
+    private func remember(_ confirmation: PublicationState.Confirmation?) {
+        if let confirmation { lastConfirmation = confirmation }
     }
 
     private func tap() async {
@@ -535,7 +576,7 @@ struct UnpublishRow: View {
             guard state.adopt(read, ticket: ticket) else { return }
             if read.state == .draft {
                 line = PublicationRules.alreadyDraftCopy
-                await model.loadServices()
+                await model.publicationChanged()
             } else if state.openConfirmation(.unpublish) {
                 return
             } else {
@@ -543,7 +584,7 @@ struct UnpublishRow: View {
             }
         case .missing:
             line = PublicationRules.missingCopy
-            await model.loadServices()
+            await model.publicationChanged()
         case .forbidden:
             line = PublicationRules.forbiddenCopy
         case .failed:
@@ -558,14 +599,27 @@ struct UnpublishRow: View {
         switch state.answered(outcome) {
         case .landed(let write): await leave(after: write, sheetOpen: sheetOpen)
         case .check: await check(again: false)
-        // A refusal: its line shows on the row; the next tap reads again before any confirmation.
-        case .stays: break
+        // A refusal: its line shows on the row, and one read says whether the service is already
+        // a draft (another admin, or a late first try): then it is a landing. Otherwise the next
+        // tap reads again before any confirmation.
+        case .stays:
+            let ticket = state.startRead()
+            if case .loaded(let now) = await model.loadPublication(roleId: roleId),
+               state.adopt(now, ticket: ticket), PublicationRules.landed(.unpublish, in: now) {
+                state.notice = nil
+                await leave(after: .unpublish, sheetOpen: false)
+            }
         }
     }
 
     private func check(again: Bool) async {
         if again, !state.recheck() { return }
         let answer = await model.loadPublication(roleId: roleId)
+        if case .missing = answer {
+            state.abandonCheck()
+            await model.publicationChanged()
+            return
+        }
         var read: Publication?
         if case .loaded(let publication) = answer { read = publication }
         let sheetOpen = state.confirming != nil

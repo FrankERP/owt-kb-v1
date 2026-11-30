@@ -174,7 +174,9 @@ enum PublicationRules {
         case "stale_revision": return "El servicio cambió mientras lo veías. Revisa y vuelve a intentar."
         case "integrity_conflict", "ambiguous_target": return "Hay un problema con los datos de este servicio. Revísalo en la web."
         case "not_found": return missingCopy
-        case "bootstrap_completed_reload", "bootstrap_outcome_unknown": return "Se preparó el servicio para guardarse. Vuelve a intentar."
+        case "bootstrap_completed_reload": return "Se preparó el servicio para guardarse. Vuelve a intentar."
+        // The lock's preparation could not be confirmed: reconcile on the web before retrying.
+        case "bootstrap_outcome_unknown": return "No se pudo confirmar la preparación del servicio. Revísalo en la web."
         default: return "No se pudo. Intenta de nuevo."
         }
     }
@@ -189,6 +191,10 @@ enum PublicationRules {
             && shown.canOverride == read.canOverride
             && shown.canUnpublish == read.canUnpublish
             && shown.workflow.map(\.code) == read.workflow.map(\.code)
+            // Not in D6's list, but both are drawn: a setlist that gains songs widens who is
+            // mailed («Setlist listo») without moving the role's revision.
+            && shown.setlist == read.setlist
+            && shown.assignees == read.assignees
     }
 
     /// Whether a read shows the write as landed (D5): published after a publish, draft after an
@@ -367,6 +373,14 @@ struct PublicationState: Equatable, Sendable {
         }
         notice = PublicationRules.notConfirmedCopy
         return .stays
+    }
+
+    /// The check read found the service gone (404): nothing is left to decide, and the write ends.
+    mutating func abandonCheck() {
+        guard case .checking = phase else { return }
+        end()
+        confirming = nil
+        notice = PublicationRules.missingCopy
     }
 
     private mutating func end() {
