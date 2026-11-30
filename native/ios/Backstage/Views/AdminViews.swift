@@ -17,6 +17,8 @@ struct AdminTab: View {
     /// «Servicios sin publicar» (A-W2 amendment A11): nil until the first read lands.
     @State private var drafts: AppModel.DraftServicesLoad?
     @State private var showDrafts = false
+    /// The `publicationChanges` the drafts list was last read after.
+    @State private var draftsSeen = 0
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -52,11 +54,13 @@ struct AdminTab: View {
         .task {
             if case .idle = model.adminProposals { await model.loadAdminProposals() }
         }
-        .task {
+        .task(id: model.publicationChanges) {
             // Each visit to the tab: a first read that failed (or found the caller not an admin
-            // yet) is tried again, as the proposals list is.
-            if case .loaded = drafts { return }
-            await loadDrafts()
+            // yet) is tried again, as the proposals list is. A publish or unpublish anywhere in the
+            // app reads the list again (A-W3 D7).
+            if case .loaded = drafts, draftsSeen == model.publicationChanges { return }
+            let changes = model.publicationChanges
+            if await loadDrafts() { draftsSeen = changes }
         }
     }
 
