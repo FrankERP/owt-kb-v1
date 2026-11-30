@@ -33,6 +33,12 @@ required (`.agents/skills/adversarial-plan-review/`).
 - **No `recover` mode on the phone.** See D5: the read door answers the same question read-only.
 - **No live write on dev by agents.** Dev writes the real dataset and a publish mails real people;
   Frank tests on TestFlight.
+- **No song list on the draft detail.** The phone shows who is seated (names by seat) and the
+  setlist's state («listo», «incompleto», «sin setlist»), not the songs. The readiness sources carry
+  a weekend setlist's content state, not its rows. The web card shows the songs. This narrowing is
+  stated for Frank; songs on the phone come with slice 5 («Editar setlist»).
+- **Reach** stays what the lists show: drafts and services today to +95 days (A-W2 A11). The web
+  can also unpublish a service beyond that window or in the past.
 
 ## Evidence (repository premises)
 
@@ -78,8 +84,10 @@ required (`.agents/skills/adversarial-plan-review/`).
 ## D1. Where it lives on the phone
 
 - **Draft service.** «Admin» → «Servicios sin publicar» (A-W2 A11) → a row now opens a **draft
-  detail** screen, which holds:
-  - the service header (date, title, leads);
+  detail** screen. The row only navigates: everything the screen shows comes from its own D2 read
+  (below), never from the list. The screen holds:
+  - the service header (date, time, title, leads) and the team by seat, from D2;
+  - the setlist's state, from D2;
   - a «Publicación» card (D2's verdict and the action);
   - the existing «Mensajes del servicio» entry.
 - **Published service.** «Servicios» → a service's detail. For an admin only (`me.reviewsProposals`,
@@ -111,10 +119,23 @@ Guard order, exactly A-W2's read door:
 Not wrapped, because it sends nothing. Its source names no delivery-capable module: it imports
 `publishReadyBundle` and `app/mcp/reads/publishRefusal`, neither of which is on the list.
 
-Answer, built by a new pure `buildAppPublication(assembled, refusal)` in `app/utils/appPublication.ts`:
+Answer, built by a new pure `buildAppPublication(sources, roleId, assembled, refusal)` in
+`app/utils/appPublication.ts`. Every field below comes from the ONE `sources` snapshot the door
+loaded, the same one `rev` comes from:
 
 ```
 {
+  service: {                           // the canonical role document, sources.rolesById.get(roleId)
+    id, kind: "sunday" | "saturday" | "special",
+    date: "YYYY-MM-DD",                // coalesce(week, date), first 10 chars
+    time: string | null,               // a special's "HH:mm" (isServiceTime), else null
+    title: string,                     // appServiceTitle(kind, service_name)
+    leads: string[]                    // names, Lead seat order
+  },
+  team: [{ seat: string, names: string[] }],   // see below; [] when the role has no usable record
+  setlist: "none" | "incomplete" | "ready" | "other",   // readiness.setlistStatus, the four
+                                       // integrity states (duplicate, draft_conflict, invalid,
+                                       // unknown) folded into "other"; their words come in `hard`
   state: "draft" | "published",        // assembled.readiness.publishState
   rev: string | null,                  // the canonical role document's _rev (sources.rolesById), see below
   ready: boolean,                      // refusal.ready
@@ -140,13 +161,26 @@ Answer, built by a new pure `buildAppPublication(assembled, refusal)` in `app/ut
 - `canOverride` = all of: `state == "draft"`, `observation != null`, `rev != null`, `hard` empty,
   `workflow` non-empty, and `refusals` equal to exactly `["not_ready"]`. This is the web's
   individual override: workflow blockers only.
-- No member id, no setlist or proposal id leaves the server: codes, Spanish labels, a count, the
-  role `_rev`.
+- **Names.** Every name (`leads`, `team`) is resolved through the members of the role's record in
+  `sources.roleSummary`, the same lookup `assembleService` does (target whose `canonicalIds`
+  contains the id, then its record). The display name is `alias` or `member_name`, as everywhere in
+  the app.
+  - `team` lists, in this order, Lead («Líder»), BGVs («Voces»), Chorus («Coro»), each instrument
+    (its stored `instrument` text) and each FOH seat (its stored `role` text), skipping empty
+    seats.
+  - A reference with no resolvable member is left out of the names. It already shows in `hard` as
+    `dangling_assignment`.
+  - With no record (an invalid role), `leads` and `team` are empty and the header comes from the
+    document alone.
+- No member id, no setlist or proposal id leaves the server: names, codes, Spanish labels, a count,
+  the role `_rev`.
+- `canOverride` is display gating only, and deliberately stricter than the web's
+  `isOverrideEligible`. The writer decides.
 - A failed `roles` source never reaches the builder: step 6 answers 503 first. D5 treats a D2 503
   as "unknown", never as either state. Another failed source reaches it as `source_unready`, under
   `hard`.
-- The service header comes from the list the row was opened from (`DraftService` or `AppService`),
-  not from this door.
+- The header, team and setlist state come from this door, never from the list the screen was
+  opened from. A list row has no `rev`, and its age is unbounded.
 
 ## D3. The publish door: `POST /api/app/v1/admin/publication/[roleId]/publish`
 
@@ -174,7 +208,8 @@ Guard order:
    every refusal and shows the fresh verdict.
 
 Wrapped: `export const POST = withVerificationRunContext(handler)`, whose first statement is the
-guard.
+guard. It exports `maxDuration = 60`, as both web doors do, because publishing fans out mail in
+`after()`.
 
 **Why the phone sends `acknowledgedBlockers`.** They are the workflow codes D2 returned, shown to
 the admin in the confirmation. The writer compares them with its own fresh set and refuses
@@ -190,7 +225,8 @@ what it showed.
   - success → `200 { unpublished: true }`. This includes the writer's already-draft no-op, which is
     the state the admin asked for;
   - refusal → `appRefusal`.
-- Wrapped as in D3: the module is delivery-capable by name, though it sends nothing.
+- Wrapped as in D3, and `maxDuration = 60` for parity with the web door: the module is
+  delivery-capable by name, though it sends nothing.
 
 ## D5. Lost answers and retries
 
@@ -216,20 +252,30 @@ Nothing on the phone ever resends a publish or unpublish by itself.
 - **Refusal** (`409`, `400`, `404`): the phone re-reads D2 and shows the fresh verdict, plus one line
   by code:
   - `stale_revision` → «El servicio cambió mientras lo veías. Revisa y vuelve a intentar.»;
-  - `integrity_conflict` → «Hay un problema con los datos de este servicio. Revísalo en la web.»;
+  - `integrity_conflict` or `ambiguous_target` → «Hay un problema con los datos de este servicio.
+    Revísalo en la web.»;
   - `not_found` → «Este servicio ya no existe.»;
   - anything else → «No se pudo. Intenta de nuevo.»
 - **`401` / `403`:** the app's usual session handling (sign-in, or «solo para admins»).
-- **`503`:** «No se pudo. Intenta de nuevo.» plus a D2 read, as for a lost answer. A 503 from a
-  throw after a commit is possible in principle (`publishReady` throws only on a non-conflict commit
-  error), so a 503 is treated as unknown, never as "not written".
+- **`503` or any other status not listed above** (500, 502, 504, a platform timeout): treated
+  exactly like a lost answer. The phone makes one D2 read and decides on it; it never writes.
+
+  A failure after the commit is possible. A non-conflict commit error throws, and so can the
+  post-commit code (`validateRole`, the notice helpers), which is outside any catch. So no failure
+  status is ever read as "not written".
+- **`401` during the check read.** The app goes to sign-in as usual. When the admin comes back, the
+  screen makes its D2 read on appear, so the true state is what they see; the confirmation never
+  reopens by itself.
 - **Reads land newest-first.** A D2 read started before a write ended never replaces the state the
   write's own follow-up read set. This is the same ticket rule as A-W2's `ServiceMessagesState`: an
   epoch bumped when a write ends, plus a per-read number.
 
 ## D6. The confirmations (what the admin agrees to)
 
-- **Publicar** (`canPublish`): a confirmation sheet, «¿Publicar el <título> <fecha>?». It says:
+- **Everything a confirmation names comes from the D2 answer it was opened from**: title, date,
+  time, leads, the team count, `workflow`, and `rev`.
+- **Publicar** (`canPublish`): a confirmation sheet, «¿Publicar el <título> <fecha>?». It shows the
+  leads and the team by seat from that answer, and says:
   - «Se avisa a las <n> personas asignadas (correo y notificación, según sus preferencias).» When
     `assignees` is 0 this becomes «Nadie está asignado todavía.»;
   - «Si ya tiene canciones, el «Setlist listo» se envía por correo a todo el equipo de alabanza.»
@@ -238,14 +284,26 @@ Nothing on the phone ever resends a publish or unpublish by itself.
 - **Publicar de todos modos** (`canOverride`): the same sheet, plus the list of `workflow` labels
   under «Pendientes:». Its button reads «Publicar de todos modos». It sends exactly those codes as
   `acknowledgedBlockers`, in D2's order.
-- **No action** (neither): the card lists `hard` labels under «No se puede publicar:» with «Arréglalo
-  en la web (Admin → Servicios).». Already published shows «Ya está publicado».
-- **Despublicar** (`canUnpublish`): a destructive confirmation, «¿Despublicar el <título> <fecha>?». It
-  says «El equipo deja de verlo. No se avisa a nadie.» Buttons: «Despublicar» / «Cancelar».
-- **Revision.** Each confirmation carries the `rev` of the D2 read it was opened from. If a newer D2
-  read lands while it is open with a different `rev`, `canPublish`/`canOverride`, or `workflow` set,
-  the confirmation closes and the card shows «El servicio cambió; revísalo de nuevo.». This is the
-  A-W1 rule: a decision only on what was shown.
+- **No action** (neither): the card lists the `hard` labels under «No se puede publicar:». When `hard`
+  is empty (for example `unusable_observation` alone), it lists the `refusals` labels instead, so the
+  list is never empty. Then «Arréglalo en la web (Admin → Servicios).». Already published shows «Ya
+  está publicado».
+- **Despublicar** (`canUnpublish`). On the published detail, tapping «Despublicar» makes the D2 read
+  first («Revisando…»). There is no read on open, because each read loads the whole catalogue.
+  Then:
+  - with `canUnpublish`, a destructive confirmation from that answer: «¿Despublicar el <título>
+    <fecha>?», «El equipo deja de verlo. No se avisa a nadie.» Buttons: «Despublicar» /
+    «Cancelar»;
+  - with `state == "draft"`, «Ya no está publicado» and a services reload;
+  - with `rev == null`, «No se pudo leer el servicio con seguridad. Revísalo en la web.»
+- **Revision.** Each confirmation holds the whole D2 answer it was opened from and sends that
+  answer's `rev`. If a newer D2 read lands while it is open, the confirmation closes and the screen
+  shows «El servicio cambió; revísalo de nuevo.» when anything it displayed differs: `rev`,
+  `service`, `team`, `canPublish`/`canOverride`, or the `workflow` codes.
+
+  This is the A-W1 rule: a decision only on what was shown. Any edit to the role (date, title, any
+  seat) moves `rev`, which the writer asserts. A member's rename does not, but it changes `team`,
+  which the comparison covers.
 
 ## D7. After a success
 
@@ -277,7 +335,8 @@ Nothing on the phone ever resends a publish or unpublish by itself.
 ## D9. Tests
 
 **vitest:**
-- `buildAppPublication`, one case for each of:
+- `buildAppPublication`: the header, team and setlist come from the snapshot, names only, seats in
+  order, a dangling reference left out. Plus one case for each of:
   - draft ready;
   - draft with workflow blockers only;
   - draft with a hard blocker;
@@ -296,6 +355,8 @@ Nothing on the phone ever resends a publish or unpublish by itself.
   - a writer throw 503;
   - the writer body built by the door. An extra client field such as `mode: "recover"` or `roles`
     is ignored, and `acknowledgedBlockers` switches the mode to override;
+  - the wiring, once per POST door: the body the door builds passes the REAL
+    `parsePublishReadyRequest` / `parseUnpublishRequest` with no issues;
   - the success shapes;
   - refusals reduced by `appRefusal`;
   - no member id in any answer.
@@ -304,10 +365,10 @@ Nothing on the phone ever resends a publish or unpublish by itself.
 - D2 decode;
 - the card's action rule (which button, which copy);
 - the lost-answer rule:
-  - one read decides;
+  - one read decides, for a lost answer, a 503 and a 502 alike;
   - a failed read is unknown;
   - the button comes back only after a read that shows the old state;
-- the confirmation closing on a changed read;
+- the confirmation closing on a changed read (`rev`, `service`, `team`, `workflow` each);
 - the ticket rule.
 
 **Snapshots:** the draft detail (ready, override, hard), the publish confirmation, and the
