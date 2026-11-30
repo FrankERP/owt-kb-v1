@@ -480,6 +480,75 @@ final class AppModel {
         }
     }
 
+    // MARK: Admin: «Publicar / despublicar» (A-W3)
+
+    enum PublicationLoad: Equatable {
+        case loaded(Publication)
+        /// `404`: the service is gone.
+        case missing
+        /// `403`: not an admin (any more).
+        case forbidden
+        /// `503`, a lost answer or any other status: neither state (spec D2 step 6).
+        case failed(String)
+    }
+
+    /// Bumped after a publish or unpublish landed: the Admin tab's «Servicios sin publicar» reads
+    /// again when it changes (spec D7).
+    private(set) var publicationChanges = 0
+    /// A short confirmation over the tabs («Publicado», «Despublicado»); it clears itself.
+    var toast: String?
+
+    /// The publication read. A session that ended goes to sign-in, as anywhere else.
+    func loadPublication(roleId: String) async -> PublicationLoad {
+        do {
+            return .loaded(try await api.publication(roleId: roleId))
+        } catch APIError.notFound {
+            return .missing
+        } catch APIError.forbidden {
+            return .forbidden
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+                return .failed("")
+            case .network, .unavailable, .server:
+                return .failed(Self.message(for: cause))
+            }
+        }
+    }
+
+    func publish(roleId: String, body: PublishBody) async -> PublicationWriteOutcome {
+        await publicationWrite { try await self.api.publish(roleId: roleId, body: body) }
+    }
+
+    func unpublish(roleId: String, body: UnpublishBody) async -> PublicationWriteOutcome {
+        await publicationWrite { try await self.api.unpublish(roleId: roleId, body: body) }
+    }
+
+    /// After a landed publish or unpublish: both lists read again, and the toast says so (D7).
+    func publicationLanded(_ write: PublicationWrite) async {
+        publicationChanges += 1
+        toast = write == .unpublish ? "Despublicado" : "Publicado"
+        await loadServices()
+    }
+
+    /// A session that ended goes to sign-in; anything else is «maybe», for one read to settle.
+    private func publicationWrite(_ call: () async throws -> PublicationWriteOutcome) async -> PublicationWriteOutcome {
+        do {
+            return try await call()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+            case .network, .unavailable, .server:
+                break
+            }
+            return .unknown
+        }
+    }
+
     // MARK: Sign-in
 
     /// One sign-in: a fresh verifier and state, the server's page in an ephemeral browser session
