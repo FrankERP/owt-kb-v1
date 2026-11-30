@@ -269,14 +269,14 @@ export const PROTECTED_RUNTIME_WRITERS: readonly AuditExemption[] = [
     file: "app/utils/publishReadyCommit.ts",
     operation: "module",
     reason:
-      "guarded readiness-aware publish (Plan B item 3): reloads the five A1 read domains, recomputes the shared readiness predicate, and commits ONE transaction whose every op asserts an observed revision — role, weekend lock, setlist singleton, proposal singleton and every assigned member — with `published: true` folded into each role's own assertion. The domain body of `POST /api/admin/roles/publish-ready`, moved here so the MCP `publish_service` tool calls the same writer; the route keeps only authorization, and `serviceCommitCallers.test.ts` pins who may import this module",
+      "guarded readiness-aware publish (Plan B item 3): reloads the five A1 read domains, recomputes the shared readiness predicate, and commits ONE transaction whose every op asserts an observed revision — role, weekend lock, setlist singleton, proposal singleton and every assigned member — with `published: true` folded into each role's own assertion. The domain body of `POST /api/admin/roles/publish-ready`, moved here so the MCP `publish_service` tool calls the same writer, and called by the native app's `POST /api/app/v1/admin/publication/[roleId]/publish` too (A-W3, ADR-0091, one service, ready or override, a body the door builds); the route keeps only authorization, and `serviceCommitCallers.test.ts` pins who may import this module",
     removalOwner: "permanent runtime writer (never removed — the ready/override publish surface itself)",
   },
   {
     file: "app/utils/roleUnpublishCommit.ts",
     operation: "module",
     reason:
-      "guarded narrow unpublish (Plan B item 3): proves canonical singleton identity, raw-draft absence, observed revision, target occupancy and weekend lock ownership, then patches `published: false` under that revision and heartbeats each token; deliberately consults no readiness or blocker acknowledgement. The domain body of `POST /api/admin/roles/unpublish`, moved here so the MCP `unpublish_service` tool calls the same writer; the route keeps only authorization, and `serviceCommitCallers.test.ts` pins who may import this module",
+      "guarded narrow unpublish (Plan B item 3): proves canonical singleton identity, raw-draft absence, observed revision, target occupancy and weekend lock ownership, then patches `published: false` under that revision and heartbeats each token; deliberately consults no readiness or blocker acknowledgement. The domain body of `POST /api/admin/roles/unpublish`, moved here so the MCP `unpublish_service` tool calls the same writer, and called by the native app's `POST /api/app/v1/admin/publication/[roleId]/unpublish` too (A-W3, ADR-0091, one service, a body the door builds); the route keeps only authorization, and `serviceCommitCallers.test.ts` pins who may import this module",
     removalOwner: "permanent runtime writer (never removed — the hide-a-service safety surface itself)",
   },
   {

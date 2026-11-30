@@ -159,6 +159,34 @@ final class SnapshotTests: XCTestCase {
                 DraftServicesList(drafts: .loaded(drafts), open: { _ in }, retry: {}),
                 scheme: scheme, to: "\(dir)/20-admin-sin-publicar-\(suffix).png"
             )
+            // «Publicar / despublicar» (A-W3): the draft's page in its three verdicts, then the
+            // publish, override and unpublish confirmations, each drawn from its own read.
+            let decode = { (json: String) in try JSONDecoder().decode(Publication.self, from: Data(json.utf8)) }
+            let pages: [(String, String)] = [
+                ("21-borrador-listo", PublicationTests.draftReadyJSON),
+                ("22-borrador-pendientes", PublicationTests.draftOverrideJSON),
+                ("23-borrador-bloqueado", PublicationTests.draftHardJSON),
+            ]
+            for (name, json) in pages {
+                try render(
+                    DraftServiceContent(read: try decode(json), phase: .idle, notice: nil, open: { _ in }, recheck: {}).padding(16),
+                    scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
+                )
+            }
+            let confirmations: [(String, String, PublicationWrite)] = [
+                ("24-confirmar-publicar", PublicationTests.draftReadyJSON, .publish),
+                ("25-confirmar-de-todos-modos", PublicationTests.draftOverrideJSON, .override),
+                ("26-confirmar-despublicar", PublicationTests.publishedJSON, .unpublish),
+            ]
+            for (name, json, write) in confirmations {
+                try render(
+                    PublicationConfirmContent(
+                        confirmation: PublicationState.Confirmation(read: try decode(json), write: write),
+                        phase: .idle, notice: nil, confirm: {}, cancel: {}, recheck: {}
+                    ),
+                    scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
+                )
+            }
         }
     }
 
