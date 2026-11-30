@@ -43,7 +43,11 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
  * Adding a caller is a reviewed change to this table, never a loosening of the scan.
  */
 const EXPECTED_CALLERS: Record<string, string[]> = {
-  publishReadyCommit: ["app/api/admin/roles/publish-ready/route.ts", "app/mcp/tools/publishService.ts"],
+  publishReadyCommit: [
+    "app/api/admin/roles/publish-ready/route.ts",
+    "app/api/app/v1/admin/publication/[roleId]/publish/route.ts",
+    "app/mcp/tools/publishService.ts",
+  ],
   publishVerdict: ["app/mcp/reads/publishRefusal.ts", "app/utils/publishReadyCommit.ts"],
   // MCP P4: the create writer — the roles POST and `apply_schedule` (D4); `create_service` (S3).
   roleCreateCommit: ["app/api/admin/roles/route.ts", "app/mcp/tools/applySchedule.ts", "app/mcp/tools/createService.ts"],
@@ -79,7 +83,11 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   ],
   // Admin parity phase 2 (T1): the DELETE route and `delete_services`/`delete_services_app`.
   roleDeleteCommit: ["app/api/admin/roles/[id]/route.ts", "app/mcp/tools/serviceDeletes.ts"],
-  roleUnpublishCommit: ["app/api/admin/roles/unpublish/route.ts", "app/mcp/tools/unpublishService.ts"],
+  roleUnpublishCommit: [
+    "app/api/admin/roles/unpublish/route.ts",
+    "app/api/app/v1/admin/publication/[roleId]/unpublish/route.ts",
+    "app/mcp/tools/unpublishService.ts",
+  ],
   setlistSaveCommit: ["app/api/admin/setlists/route.ts", "app/mcp/tools/editSetlist.ts"],
   // The lead's proposal save: the web route and the native app's door (ADR-0091 W1).
   proposalSaveCommit: ["app/api/app/v1/proposals/route.ts", "app/api/me/proposals/route.ts"],
