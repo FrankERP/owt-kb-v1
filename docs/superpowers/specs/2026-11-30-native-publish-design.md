@@ -1,6 +1,6 @@
 # Native «Publicar / despublicar» for admins (A-W3)
 
-Status: draft for adversarial review (critical tier).
+Status: approved (critical tier, two approvals on `876dae3f…1ca481565`; log beside it), plus the post-approval amendments at the end.
 Branch: `claude/project-thread-714bbm`. Base: `main` 8370cdbc (A-W2 in production).
 
 ## Requirement
@@ -424,3 +424,15 @@ checks them in the diff. Each was checked against the cited code first.
   body builder and the writer's real parser.
 - **A9. Narrowings named for Frank** in the release card: no batch publish, no song list on the
   draft detail, and the drafts list's reach (today to +95 days, A-W2's A11).
+- **A10. From the merge-range code review (no HIGH), adopted in the diff:**
+  - a refusal whose re-read shows the state asked for (a late first try, or another admin) is a
+    landing: lists reload, the page leaves, the toast shows (D7 parity);
+  - a 404 on any later read, or on the check read, says «Este servicio ya no existe.», ends the
+    check and reloads both lists; an already-draft «Despublicar» tap reloads both lists too;
+  - the confirmation also closes when `setlist` or `assignees` change (a setlist gaining songs widens
+    who is mailed without moving the role's rev);
+  - the page cannot start anything while it is leaving after a landed write;
+  - the draft's «Mensajes del servicio» opens from the row's id, whatever the publication read did;
+  - the confirmation's question is «¿Publicar este servicio?» («¿Publicar de todos modos?»,
+    «¿Despublicar este servicio?») over the read's own header card, which names the title, date,
+    time and leads D6 lists.

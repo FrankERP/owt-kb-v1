@@ -183,7 +183,8 @@ final class PublicationTests: XCTestCase {
         XCTAssertTrue(PublicationRules.refusalCopy("stale_revision").hasPrefix("El servicio cambió"))
         XCTAssertTrue(PublicationRules.refusalCopy("ambiguous_target").contains("Revísalo en la web"))
         XCTAssertEqual(PublicationRules.refusalCopy("not_found"), PublicationRules.missingCopy)
-        XCTAssertEqual(PublicationRules.refusalCopy("bootstrap_outcome_unknown"), PublicationRules.refusalCopy("bootstrap_completed_reload"))
+        XCTAssertTrue(PublicationRules.refusalCopy("bootstrap_completed_reload").contains("Vuelve a intentar"))
+        XCTAssertTrue(PublicationRules.refusalCopy("bootstrap_outcome_unknown").contains("Revísalo en la web"))
         XCTAssertEqual(PublicationRules.refusalCopy("whatever"), "No se pudo. Intenta de nuevo.")
     }
 
@@ -306,6 +307,30 @@ final class PublicationTests: XCTestCase {
         let ticket = state.startRead()
         XCTAssertTrue(state.adopt(base, ticket: ticket))
         XCTAssertNotNil(state.confirming)
+    }
+
+    func testACheckThatFindsTheServiceGoneEndsTheWrite() throws {
+        var state = adopted(try decode(Self.draftReadyJSON))
+        state.openConfirmation(.publish)
+        _ = state.beginWrite()
+        _ = state.answered(.unknown)
+        state.abandonCheck()
+        XCTAssertEqual(state.phase, .idle)
+        XCTAssertFalse(state.busy)
+        XCTAssertNil(state.confirming)
+        XCTAssertEqual(state.notice, PublicationRules.missingCopy)
+    }
+
+    /// Review LOW-4: a setlist that gains songs widens the mail without moving the role's rev.
+    func testASetlistOrAudienceChangeAlsoClosesTheConfirmation() throws {
+        let base = try decode(Self.draftReadyJSON)
+        for (from, to) in [("\"setlist\": \"ready\"", "\"setlist\": \"incomplete\""), ("\"assignees\": 4", "\"assignees\": 5")] {
+            var state = adopted(base)
+            XCTAssertTrue(state.openConfirmation(.publish))
+            let ticket = state.startRead()
+            XCTAssertTrue(state.adopt(try variant(Self.draftReadyJSON, from, to), ticket: ticket))
+            XCTAssertNil(state.confirming, to)
+        }
     }
 
     // MARK: The tickets
