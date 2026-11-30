@@ -223,3 +223,29 @@ Spec `docs/superpowers/specs/2026-11-28-native-service-messages-design.md`, revi
 - **Guards:** `serviceMessageDoors.test.ts` (the draft list's door too), `appServiceMessages.test.ts` (with the contract
   fixture `native/contract/service-message-bodies.json`), `serviceCommitCallers.test.ts`,
   `routeMatcher.test.ts`, the XCTests of the sheet's rules and request bodies.
+
+## Addendum 2026-11-30: an admin publishes and unpublishes from the app (A-W3)
+
+Spec `docs/superpowers/specs/2026-11-30-native-publish-design.md`, review log beside it.
+
+- **The same two writers, behind a read and two write doors.** Under
+  `/api/app/v1/admin/publication/[roleId]`: a read, `POST …/publish` onto `publishReady`
+  (`publishReadyCommit.ts`) and `POST …/unpublish` onto `unpublishRoles`
+  (`roleUnpublishCommit.ts`), unchanged. The phone gets the web's refusals and the web's notices
+  (every assignee on a publish, «Setlist listo» to the team when the service has songs), because it
+  is the web's code that runs.
+- **The door builds the writer body.** The phone sends `{rev}` (plus `acknowledgedBlockers` for
+  «Publicar de todos modos»); the door turns it into one role's ready or override body. A client can
+  never ask for `recover`, a batch or another role: those stay on the web.
+- **The confirmation names only what its own read returned.** The read answers the header, the team
+  and the verdict from the ONE readiness snapshot the role `_rev` comes from, so the phone never
+  confirms «Domingo 7» from a list row and publishes a role that moved since (review round 1). A
+  newer read that differs closes the confirmation.
+- **Never resent; a lost answer is settled by a read.** A resend after a landed publish meets
+  `already_published` / `stale_revision` before any write or notice, but the phone does not lean on
+  that: any lost answer, `503` or unlisted status is «maybe», and one read decides.
+- **Unpublish only where the writer can.** A role with no observation (a non-groupable record) is
+  one `loadRoleForWrite` always refuses, so the phone does not offer it (amendment A1).
+- **Guards:** `publicationDoors.test.ts`, `appPublication.test.ts` (with the contract fixture
+  `native/contract/publication-bodies.json` and the writers' real parsers),
+  `serviceCommitCallers.test.ts`, `routeMatcher.test.ts`, the XCTests of `PublicationState`.

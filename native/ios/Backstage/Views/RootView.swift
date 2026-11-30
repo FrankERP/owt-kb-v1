@@ -118,6 +118,19 @@ struct MainTabs: View {
         .sheet(isPresented: $showingProfile) {
             ProfileSheet(me: me)
         }
+        // «Publicado» / «Despublicado» (A-W3 D7), over whichever tab is showing.
+        .overlay(alignment: .top) {
+            if let toast = model.toast {
+                PublicationToast(text: toast)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: model.toast)
+        .task(id: model.toast) {
+            guard model.toast != nil else { return }
+            try? await Task.sleep(for: .seconds(2.5))
+            if !Task.isCancelled { model.toast = nil }
+        }
     }
 }
 

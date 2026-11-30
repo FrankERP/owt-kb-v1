@@ -385,7 +385,7 @@ struct ServiceMessagesState: Equatable, Sendable {
 
 /// A draft (unpublished) service in the Admin tab's «Servicios sin publicar»: today to +95 days,
 /// names only. A row opens the same «Mensajes del servicio» sheet by its role id.
-struct DraftService: Decodable, Equatable, Identifiable, Sendable {
+struct DraftService: Decodable, Hashable, Identifiable, Sendable {
     let id: String
     let kind: AppService.Kind
     /// `YYYY-MM-DD`, a calendar day: never turned into an instant.
