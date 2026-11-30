@@ -274,7 +274,9 @@ looks wrong** — several exist to stop a plausible-looking change.
 - **The ten admin write paths** (setlists PUT, roles create, roles PATCH, roles DELETE,
   copy-instruments, swap, publish-ready, unpublish, the fairness PUT, the proposals PATCH) delegate everything after
   authorization to `app/utils/*Commit.ts`; the proposals PATCH's writer is also called by the native app's
-  `PATCH /api/app/v1/admin/proposals/[proposalId]` (A-W1); MCP writes go only through them (`apply_schedule`: roles
+  `PATCH /api/app/v1/admin/proposals/[proposalId]` (A-W1), publish-ready's and unpublish's by its two
+  doors under `/api/app/v1/admin/publication/[roleId]` (A-W3; the door builds the body, never `recover`
+  or a batch); MCP writes go only through them (`apply_schedule`: roles
   create + fairness PUT, ADR-0061; the saved-month editor: PATCH, copy, create, ADR-0066;
   `delete_services`: DELETE, only with the check's echoed list and token, never a past service,
   ADR-0072; the proposal tools: proposals PATCH, its planner in peek for the check, ADR-0076;
