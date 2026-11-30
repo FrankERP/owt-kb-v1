@@ -573,7 +573,13 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   whatever its date plus the rest from `today` on, with the special's name. Both on `operationalClient`.
 - **`buildAppAdminProposals(rows, me, today)`**, **`appRefusal`**, **`appReviewAnswer`** ([appAdminProposals.ts](../app/utils/appAdminProposals.ts))
   — the app's admin list (names and `mine`, no member ids, `/admin`'s order, `threadOpen`), the ONE
-  refusal shape of the app's admin write doors (A-W1's two, A-W2's four), and the decision's answer.
+  refusal shape of the app's admin write doors (A-W1's two, A-W2's four, A-W3's two), and the decision's answer.
+- **`buildAppPublication(sources, roleId, assembled, refusal)`** ([appPublication.ts](../app/utils/appPublication.ts))
+  — the iPhone's «Publicación» answer (A-W3): header, team by seat (names only), setlist state, the
+  role `rev` and the verdict, all from the ONE readiness snapshot the door loaded; `canPublish`/
+  `canOverride`/`canUnpublish` are display gating only (the writers decide). **`appPublishBody`**,
+  **`appUnpublishBody`** ([appPublicationDoor.ts](../app/utils/appPublicationDoor.ts)) — the two write
+  doors' writer bodies, built from `{rev}` (+ `acknowledgedBlockers`), never forwarded from the client.
 - **`buildAppServiceMessages(read, me, today?)`**, **`appPastorMessage`**, **`appServiceMessagesAnswer`**,
   **`appPastorAnswer`**, **`appTeamNotesAnswer`** ([appServiceMessages.ts](../app/utils/appServiceMessages.ts))
   — the iPhone's «Mensajes del servicio» wire (A-W2): the read with the two threads APART, names and

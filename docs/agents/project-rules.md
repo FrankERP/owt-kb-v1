@@ -537,7 +537,11 @@ several exist precisely to stop a plausible-looking change.
   («the tool list's version»).
 - **The ten admin write paths (setlists PUT, roles create, roles PATCH, roles DELETE, copy-instruments,
   swap, publish-ready, unpublish, the fairness PUT, the proposals PATCH) delegate everything after authorization to `app/utils/*Commit.ts`;
-  `serviceCommitCallers.test.ts` pins their callers and `publishVerdict`'s; MCP writes go only
+  `serviceCommitCallers.test.ts` pins their callers and `publishVerdict`'s. The native app reaches
+  three of them: the proposals PATCH (A-W1), and publish-ready and unpublish through
+  `POST /api/app/v1/admin/publication/[roleId]/publish|unpublish` (A-W3, ADR-0091 addendum
+  2026-11-30). Those two doors build the writer body themselves from `{rev}` (plus
+  `acknowledgedBlockers` for an override): a client can never ask for `recover` or a batch; MCP writes go only
   through them; `/api/mcp` buffers SSE so a tool finishes inside the handler.** The MCP's
   `apply_schedule` (P4 on v3, ADR-0061) calls two of them: `createRole` (`roleCreateCommit.ts`, each
   draft, always `published: false`) and `commitFairnessMonths` (the month records, first). It runs

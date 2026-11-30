@@ -8,7 +8,8 @@ import SwiftUI
 /// The row on a service's page that opens the sheet, for an admin (spec D1). The sheet reads the
 /// door when it opens and never before: the page costs no read.
 struct ServiceMessagesEntry: View {
-    let service: AppService
+    /// The service's role id: a published service's page, or a draft's (A-W3 D1).
+    let roleId: String
     @State private var open = false
 
     var body: some View {
@@ -40,7 +41,7 @@ struct ServiceMessagesEntry: View {
         }
         .buttonStyle(CardPressStyle())
         .sheet(isPresented: $open) {
-            ServiceMessagesSheet(roleId: service.id)
+            ServiceMessagesSheet(roleId: roleId)
         }
     }
 }

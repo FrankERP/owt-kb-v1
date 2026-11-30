@@ -1,8 +1,8 @@
 import SwiftUI
 
 // «Admin» → «Servicios sin publicar» (A-W2 amendment A11, Frank 2026-11-28 «No, también borradores
-// ya»): the services that are still drafts, today to +95 days, each opening its «Mensajes del
-// servicio». The «Servicios» list shows only published services (every member read hides drafts),
+// ya»): the services that are still drafts, today to +95 days, each opening its own page, where it
+// is published and its «Mensajes del servicio» open (A-W3 D1, `PublicationViews.swift`). The «Servicios» list shows only published services (every member read hides drafts),
 // so this is the one way a phone reaches a draft's pastor's message, team note and conversation.
 // Named «sin publicar», not «Borradores»: the proposals queue right under it already has a
 // «Borradores» filter, for the leads' unsent proposals, which is another thing.
@@ -50,11 +50,11 @@ struct DraftServicesEntry: View {
         case .loaded(let list):
             switch list.count {
             case 0: return "Ninguno por ahora"
-            case 1: return "1 borrador · mensajes antes de publicar"
-            default: return "\(list.count) borradores · mensajes antes de publicar"
+            case 1: return "1 borrador · revisar y publicar"
+            default: return "\(list.count) borradores · revisar y publicar"
             }
         case .none, .failed, .forbidden:
-            return "Mensajes antes de publicar"
+            return "Revisar y publicar"
         }
     }
 }
@@ -80,8 +80,9 @@ struct DraftServicesScreen: View {
             if await reload() { refreshes += 1 }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
-        .sheet(item: $opened) { service in
-            ServiceMessagesSheet(roleId: service.id)
+        // A-W3 D1: a draft opens its own page (publish, team, messages), not the messages sheet.
+        .navigationDestination(item: $opened) { service in
+            DraftServiceDetail(row: service)
         }
     }
 }
@@ -103,7 +104,7 @@ struct DraftServicesList: View {
                     .font(.bsDisplay(28))
                     .tracking(0.56)
                     .foregroundStyle(BS.ink)
-                Text("Los líderes aún no ven estos servicios ni reciben avisos. Deja el mensaje del pastor o la nota para el equipo listos antes de publicar.")
+                Text("Los líderes aún no ven estos servicios ni reciben avisos. Revisa cada uno, deja sus mensajes listos y publícalo cuando esté.")
                     .font(.bsBody(14))
                     .foregroundStyle(BS.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -164,7 +165,7 @@ struct DraftServiceRow: View {
                 Text(service.leads.isEmpty ? "Sin líder" : joinNames(service.leads))
                     .font(.bsBody(14))
                     .foregroundStyle(BS.inkMuted)
-                Label("Mensajes del servicio", systemImage: "bubble.left.and.text.bubble.right")
+                Label("Revisar y publicar", systemImage: "paperplane")
                     .font(.bsLabel(12))
                     .foregroundStyle(BS.accent)
             }
