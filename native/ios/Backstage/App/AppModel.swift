@@ -528,8 +528,14 @@ final class AppModel {
 
     /// After a landed publish or unpublish: both lists read again, and the toast says so (D7).
     func publicationLanded(_ write: PublicationWrite) async {
-        publicationChanges += 1
         toast = write == .unpublish ? "Despublicado" : "Publicado"
+        await publicationChanged()
+    }
+
+    /// A read found a service's publication other than the lists show (already a draft, or gone):
+    /// both lists read again, with no toast.
+    func publicationChanged() async {
+        publicationChanges += 1
         await loadServices()
     }
 
