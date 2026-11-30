@@ -384,3 +384,43 @@ unpublish confirmation.
 ## Open questions for the review
 
 None. The batch and `recover` are left out deliberately (Non-scope, D5).
+
+## Post-approval amendments (adopted from the reviewers' non-blocking notes, not re-reviewed)
+
+The plan above was approved by two fresh reviewers on digest `876dae3f…1ca481565` (log:
+`2026-11-30-native-publish-design-review-log.md`). These amendments came from their non-blocking
+notes. They were adopted afterwards without a further plan round, and the merge-range code review
+checks them in the diff. Each was checked against the cited code first.
+
+- **A1. `canUnpublish` needs an observation.** D2's rationale was wrong: a draft-conflicted role
+  does have an observation (`serviceReadSummary.ts`), and a role with NO observation is exactly a
+  non-groupable one, which `loadRoleForWrite` always refuses with `integrity_conflict`
+  (`roleWriteOps.ts`). Offering «Despublicar» there would always end in «Revísalo en la web». So
+  `canUnpublish` = `state == "published"`, `observation != null` and `rev != null`. A published
+  service with no observation shows «No se puede despublicar desde el teléfono. Revísalo en la
+  web.» The D9 case "no observation… unpublish still allowed" becomes "…unpublish NOT offered".
+- **A2. The coordination-lock bootstrap gets its own line.** A legacy weekend role without a lock
+  makes the writer create the lock and refuse with `bootstrap_completed_reload` (or
+  `bootstrap_outcome_unknown`), and a second try is expected to succeed. The phone re-reads D2 as
+  for any refusal and shows «Se preparó el servicio para guardarse. Vuelve a intentar.» for both
+  codes.
+- **A3. Neutral wording after a check that shows the old state.** The phone never says «no se
+  publicó» (a late landing is possible). It shows the fresh card plus «No se confirmó el cambio.
+  Revisa y vuelve a intentar.»
+- **A4. Singular copy.** One assignee reads «Se avisa a la persona asignada (correo y
+  notificación, según sus preferencias).»
+- **A5. The «Despublicar» tap's own read failing.** A 404 shows «Este servicio ya no existe.» and
+  reloads the services list; a 503, a network error or any other status shows «No se pudo revisar
+  el servicio. Intenta de nuevo.» Neither opens a confirmation.
+- **A6. An invalid role's header.** `date` may be `""` (an invalid role may lack one); the phone
+  then shows the title alone. A document whose `_type` is not a role type is 404, as before.
+- **A7. D5 wording, two corrections.** (a) `APIClient.send` resends a request once only after a
+  `401`, which the guard answers before any writer runs, so that resend can never write twice.
+  (b) "An unpublish of an already-draft service writes nothing" holds with a matching rev; a
+  resend with the old rev is refused `stale_revision`. No write either way.
+- **A8. A shared request-body fixture.** `native/contract/publication-bodies.json` lists the three
+  bodies the phone sends (publish, publish with acknowledged blockers, unpublish). The iOS XCTest
+  encodes each request type and asserts that JSON; the vitest test feeds each through the door's
+  body builder and the writer's real parser.
+- **A9. Narrowings named for Frank** in the release card: no batch publish, no song list on the
+  draft detail, and the drafts list's reach (today to +95 days, A-W2's A11).

@@ -1,0 +1,8 @@
+{
+  "_comment": "A-W3 spec A8. The request bodies the iPhone sends to the «Publicación» doors (/api/app/v1/admin/publication/{roleId}/publish and /unpublish), and the writer body each door builds from it for role id \"sun-1\". The iOS XCTest encodes each request type and asserts `body` exactly; the vitest test feeds `body` to the door's builder, asserts `writer`, and runs the writer's real parser on it.",
+  "cases": [
+    { "name": "publish a ready draft", "door": "publish", "body": { "rev": "rev-1" }, "writer": { "mode": "ready", "roles": [{ "id": "sun-1", "rev": "rev-1" }] } },
+    { "name": "publish with acknowledged blockers", "door": "publish", "body": { "rev": "rev-1", "acknowledgedBlockers": ["team_empty", "incomplete_setlist"] }, "writer": { "mode": "override", "roles": [{ "id": "sun-1", "rev": "rev-1", "acknowledgedBlockers": ["team_empty", "incomplete_setlist"] }] } },
+    { "name": "unpublish", "door": "unpublish", "body": { "rev": "rev-1" }, "writer": { "roles": [{ "id": "sun-1", "rev": "rev-1" }] } }
+  ]
+}
