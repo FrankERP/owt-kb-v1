@@ -345,7 +345,7 @@ final class AppModel {
         }
     }
 
-    /// The «Pendientes» count on the tab.
+    /// One month of «Anteriores», or why not.
     enum HistoryLoad: Equatable {
         case loaded([AdminProposal])
         case forbidden
@@ -370,6 +370,7 @@ final class AppModel {
         }
     }
 
+    /// The «Pendientes» count on the tab.
     var pendingProposalCount: Int {
         guard case .loaded(let list) = adminProposals else { return 0 }
         return list.filter { $0.status == ProposalStatus.pending.rawValue }.count

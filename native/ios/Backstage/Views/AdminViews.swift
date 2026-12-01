@@ -9,6 +9,7 @@ import SwiftUI
 
 struct AdminTab: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
     let me: Me
     let profile: () -> Void
     @State private var path: [String] = []
@@ -20,7 +21,7 @@ struct AdminTab: View {
     /// The `publicationChanges` the drafts list was last read after.
     @State private var draftsSeen = 0
     /// «Aprobadas»'s past months, loaded when that filter is first shown (Frank, 2026-12-01).
-    @State private var history = ApprovedHistory(current: ApprovedHistory.currentMonth())
+    @State private var history = ApprovedHistory(day: ApprovedHistory.currentDay())
     @State private var archived: ArchivedOpen?
 
     var body: some View {
@@ -46,10 +47,9 @@ struct AdminTab: View {
                 let unpublished = Task { await loadDrafts() }
                 await model.loadAdminProposals()
                 _ = await unpublished.value
-                if filter == .approved {
-                    history = ApprovedHistory(current: ApprovedHistory.currentMonth())
-                    await startHistory()
-                }
+                // Whatever the filter: the history is read again with the list it sits under.
+                history.restart(day: ApprovedHistory.currentDay())
+                if filter == .approved { await startHistory() }
                 refreshes += 1
             }
             .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
@@ -66,6 +66,10 @@ struct AdminTab: View {
             .task(id: filter) {
                 if filter == .approved { await startHistory() }
             }
+            .onChange(of: scenePhase) { _, phase in
+                // Back from the background on «Aprobadas», maybe on another day.
+                if phase == .active, filter == .approved { Task { await startHistory() } }
+            }
         }
         .task {
             if case .idle = model.adminProposals { await model.loadAdminProposals() }
@@ -80,21 +84,36 @@ struct AdminTab: View {
         }
     }
 
-    /// The first look at «Aprobadas»: this month's past services and last month's.
+    /// A look at «Aprobadas»: this month's past services and last month's. A history read on
+    /// another day starts over (the live list has moved on, and the days between belong here);
+    /// an arrival cut short by leaving the filter carries on.
     private func startHistory() async {
-        guard history.months.isEmpty else { return }
-        await loadOlderMonth()
-        if history.months.count == 1 { await loadOlderMonth() }
+        let today = ApprovedHistory.currentDay()
+        if history.day != today { history.restart(day: today) }
+        while history.wantsArrival {
+            guard await loadOlderMonth() else { return }
+        }
     }
 
-    /// One more month back. A month whose read fails shows its line and «Intentar de nuevo».
-    private func loadOlderMonth() async {
-        guard let month = history.begin() else { return }
-        switch await model.loadApprovedHistory(month: month) {
-        case .loaded(let rows): history.landed(month: month, rows)
-        case .forbidden: history.failedRead(month: month, "Revisar propuestas es para los admins.")
-        case .failed(let message): history.failedRead(month: month, message)
+    /// One more month back. A month whose read fails shows its line and «Intentar de nuevo»; a
+    /// read the screen stopped waiting for shows nothing. True when the month landed.
+    @discardableResult
+    private func loadOlderMonth() async -> Bool {
+        guard let read = history.begin() else { return false }
+        let answer = await model.loadApprovedHistory(month: read.month)
+        if Task.isCancelled {
+            history.abandoned(read)
+            return false
         }
+        switch answer {
+        case .loaded(let rows):
+            let current = history.inFlight == read
+            history.landed(read, rows)
+            return current
+        case .forbidden: history.failedRead(read, "Revisar propuestas es para los admins.")
+        case .failed(let message): history.failedRead(read, message)
+        }
+        return false
     }
 
     /// Only the newest read lands; a failed refresh keeps the list already shown and says so (the
@@ -486,10 +505,12 @@ struct AdminProposalContent: View {
             if let pastor = proposal.pastorMessage {
                 VStack(alignment: .leading, spacing: 6) {
                     NoteBox(title: "Mensaje del pastor", text: pastor, symbol: "megaphone", pastor: true)
-                    Text("Al aprobar, pasa al servicio si el servicio no tiene uno.")
-                        .font(.bsBody(12))
-                        .foregroundStyle(BS.inkDim)
-                        .padding(.leading, 44)
+                    if !state.archived {
+                        Text("Al aprobar, pasa al servicio si el servicio no tiene uno.")
+                            .font(.bsBody(12))
+                            .foregroundStyle(BS.inkDim)
+                            .padding(.leading, 44)
+                    }
                 }
             }
             if let team = proposal.teamNotes {
@@ -627,7 +648,7 @@ struct AdminProposalContent: View {
     private var conversationCard: some View {
         ConversationThread(
             messages: proposal.conversation,
-            canCompose: proposal.threadOpen && !state.gone,
+            canCompose: proposal.threadOpen && !state.gone && !state.archived,
             canPostNow: state.canPost,
             hint: "Lo ven el líder y los admins.",
             post: postMessage,

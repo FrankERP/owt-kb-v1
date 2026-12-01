@@ -351,43 +351,86 @@ struct ApprovedHistory: Equatable, Sendable {
         var title: String { ServiceDay.monthHeader(id + "-01") }
     }
 
+    /// One month's read: its month and the number `begin` gave it. Only the read that began
+    /// last lands, so an answer from before a `restart` (same month, older number) never does.
+    struct Read: Equatable, Sendable {
+        let month: String
+        let number: Int
+    }
+
+    /// The CDMX day this history was read for. The server cuts it at that day's `today`, and the
+    /// live list starts on the current day, so a history from an earlier day would lose the
+    /// services in between: the screen restarts it when the day differs.
+    private(set) var day: String
     /// The months loaded so far, newest first.
     private(set) var months: [Month] = []
     /// The month the next «Ver …» loads: older than every loaded one.
     private(set) var next: String
-    /// A month read on its way (one at a time: each one decides the next).
-    private(set) var loading: String?
+    /// The read on its way (one at a time: each one decides the next).
+    private(set) var inFlight: Read?
     /// The last read's failure, for a line and «Intentar de nuevo».
     private(set) var failed: String?
+    /// Counts every `begin`, across restarts.
+    private var reads = 0
 
     /// Proposals exist only since the app has had them: nothing to page back to before this.
     static let floor = "2025-01"
 
-    init(current: String) { next = current }
+    /// The arrival shows this many months (the current one and the one before) before any tap.
+    static let arrivalMonths = 2
 
-    var canLoadOlder: Bool { loading == nil && next >= Self.floor }
+    init(day: String) {
+        self.day = day
+        next = String(day.prefix(7))
+    }
+
+    /// The month on its way, for the spinner.
+    var loading: String? { inFlight?.month }
+
+    var canLoadOlder: Bool { inFlight == nil && next >= Self.floor }
+
+    /// The arrival is incomplete and nothing stops it: no failure shown, and older months remain.
+    var wantsArrival: Bool { months.count < Self.arrivalMonths && failed == nil && next >= Self.floor }
+
+    /// Back to nothing, for `day`. A read still on its way can no longer land.
+    mutating func restart(day: String) {
+        self.day = day
+        months = []
+        next = String(day.prefix(7))
+        inFlight = nil
+        failed = nil
+    }
 
     /// Starts the next month's read; nil while one is on its way or nothing older is left.
-    mutating func begin() -> String? {
+    mutating func begin() -> Read? {
         guard canLoadOlder else { return nil }
-        loading = next
+        reads += 1
+        let read = Read(month: next, number: reads)
+        inFlight = read
         failed = nil
-        return next
+        return read
     }
 
-    /// A month's answer. Only the read that `begin` started lands; its rows go newest first.
-    mutating func landed(month: String, _ proposals: [AdminProposal]) {
-        guard loading == month else { return }
+    /// A month's answer. Only the read that began last lands; its rows go newest first.
+    mutating func landed(_ read: Read, _ proposals: [AdminProposal]) {
+        guard inFlight == read else { return }
         let sorted = proposals.sorted { $0.service.date > $1.service.date }
-        months.append(Month(id: month, proposals: sorted))
-        next = Self.monthBefore(month)
-        loading = nil
+        months.append(Month(id: read.month, proposals: sorted))
+        next = Self.monthBefore(read.month)
+        inFlight = nil
     }
 
-    mutating func failedRead(month: String, _ message: String) {
-        guard loading == month else { return }
-        loading = nil
+    mutating func failedRead(_ read: Read, _ message: String) {
+        guard inFlight == read else { return }
+        inFlight = nil
         failed = message
+    }
+
+    /// A read the screen stopped waiting for (it left the filter): no failure to show, and the
+    /// same month is read again the next time.
+    mutating func abandoned(_ read: Read) {
+        guard inFlight == read else { return }
+        inFlight = nil
     }
 
     /// «Ver octubre 2026».
@@ -400,12 +443,12 @@ struct ApprovedHistory: Equatable, Sendable {
         return m == 1 ? String(format: "%04d-12", y - 1) : String(format: "%04d-%02d", y, m - 1)
     }
 
-    /// The current month in Mexico City, `YYYY-MM`.
-    static func currentMonth(now: Date = Date()) -> String {
+    /// Today in Mexico City, `YYYY-MM-DD`: the server's `today`.
+    static func currentDay(now: Date = Date()) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/Mexico_City") ?? .current
-        let c = calendar.dateComponents([.year, .month], from: now)
-        return String(format: "%04d-%02d", c.year ?? 2026, c.month ?? 1)
+        let c = calendar.dateComponents([.year, .month, .day], from: now)
+        return String(format: "%04d-%02d-%02d", c.year ?? 2026, c.month ?? 1, c.day ?? 1)
     }
 }
 
