@@ -137,6 +137,11 @@ struct APIClient: Sendable {
     /// The proposals an admin reviews: the queue, plus every other one still ahead.
     func adminProposals() async throws -> AdminProposalsResponse { try await get("/api/app/v1/admin/proposals") }
 
+    /// The approved proposals of one past month (`YYYY-MM`), for the «Aprobadas» history.
+    func approvedHistory(month: String) async throws -> AdminProposalsResponse {
+        try await get("/api/app/v1/admin/proposals?month=\(Self.segment(month))")
+    }
+
     /// One decision. Never retried by itself: a lost answer is `.failed`, and the admin's own retry
     /// is what the server judges (an identical decision that had landed is a no-write replay).
     func decideProposal(proposalId: String, body: ProposalDecisionBody) async throws -> ProposalDecisionOutcome {
