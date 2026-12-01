@@ -346,6 +346,30 @@ final class AppModel {
     }
 
     /// The «Pendientes» count on the tab.
+    enum HistoryLoad: Equatable {
+        case loaded([AdminProposal])
+        case forbidden
+        case failed(String)
+    }
+
+    /// One month of the «Aprobadas» history. A session that ended goes to sign-in.
+    func loadApprovedHistory(month: String) async -> HistoryLoad {
+        do {
+            return .loaded(try await api.approvedHistory(month: month).proposals)
+        } catch APIError.forbidden {
+            return .forbidden
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+                return .failed("")
+            case .network, .unavailable, .server:
+                return .failed(Self.message(for: cause))
+            }
+        }
+    }
+
     var pendingProposalCount: Int {
         guard case .loaded(let list) = adminProposals else { return 0 }
         return list.filter { $0.status == ProposalStatus.pending.rawValue }.count

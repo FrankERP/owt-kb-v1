@@ -308,4 +308,67 @@ final class AdminProposalTests: XCTestCase {
         )
         XCTAssertEqual(p.conversation.map(\.key), ["before", "early", "undated", "late"])
     }
+    // MARK: «Anteriores» (the approved history)
+
+    func testAnArchivedProposalNeitherDecidesNorPosts() {
+        let state = ProposalReviewState(proposal: Self.proposal(status: "approved", threadOpen: true), archived: true)
+        XCTAssertFalse(state.canDecide(.reopen), "a past approval is never reopened from the history")
+        XCTAssertFalse(state.canPost)
+        let live = ProposalReviewState(proposal: Self.proposal(status: "approved", threadOpen: true))
+        XCTAssertTrue(live.canDecide(.reopen))
+        XCTAssertTrue(live.canPost)
+    }
+
+    func testTheMonthBeforeRollsOverTheYear() {
+        XCTAssertEqual(ApprovedHistory.monthBefore("2026-12"), "2026-11")
+        XCTAssertEqual(ApprovedHistory.monthBefore("2026-01"), "2025-12")
+        XCTAssertEqual(ApprovedHistory.monthBefore("2026-10"), "2026-09")
+    }
+
+    func testTheCurrentMonthIsMexicoCitys() {
+        // 2026-12-01 03:00Z is still 2026-11-30 in Mexico City.
+        let date = ISO8601DateFormatter().date(from: "2026-12-01T03:00:00Z")!
+        XCTAssertEqual(ApprovedHistory.currentMonth(now: date), "2026-11")
+    }
+
+    func testOneMonthAtATimeNewestFirst() {
+        var history = ApprovedHistory(current: "2026-12")
+        XCTAssertEqual(history.begin(), "2026-12")
+        XCTAssertNil(history.begin(), "a second read waits for the first")
+        let older = Self.proposal(id: "a", status: "approved", date: "2026-12-01")
+        let newer = Self.proposal(id: "b", status: "approved", date: "2026-12-06")
+        history.landed(month: "2026-12", [older, newer])
+        XCTAssertEqual(history.months.map(\.id), ["2026-12"])
+        XCTAssertEqual(history.months.first?.proposals.map(\.id), ["b", "a"])
+        XCTAssertEqual(history.next, "2026-11")
+        XCTAssertEqual(history.begin(), "2026-11")
+    }
+
+    func testOnlyTheReadThatBeganLands() {
+        var history = ApprovedHistory(current: "2026-12")
+        _ = history.begin()
+        history.landed(month: "2026-10", [Self.proposal(status: "approved")])
+        XCTAssertTrue(history.months.isEmpty)
+        history.failedRead(month: "2026-10", "x")
+        XCTAssertNil(history.failed)
+        XCTAssertEqual(history.loading, "2026-12")
+    }
+
+    func testAFailureKeepsTheMonthToRetry() {
+        var history = ApprovedHistory(current: "2026-12")
+        _ = history.begin()
+        history.failedRead(month: "2026-12", "Sin conexión")
+        XCTAssertEqual(history.failed, "Sin conexión")
+        XCTAssertNil(history.loading)
+        XCTAssertEqual(history.begin(), "2026-12")
+        XCTAssertNil(history.failed)
+    }
+
+    func testNothingOlderThanTheFloor() {
+        var history = ApprovedHistory(current: ApprovedHistory.floor)
+        _ = history.begin()
+        history.landed(month: ApprovedHistory.floor, [])
+        XCTAssertFalse(history.canLoadOlder)
+        XCTAssertNil(history.begin())
+    }
 }
