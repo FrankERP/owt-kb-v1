@@ -9,7 +9,12 @@ vi.mock("@/sanity/lib/operationalClient", () => ({ operationalClient: { fetch: (
 
 import { THREAD_MESSAGES } from "@/app/utils/proposalMessageRead";
 import { serviceThreadMessagesOf } from "@/app/utils/serviceThread";
-import { readAdminProposals, readAdminProposalsForApp } from "@/app/utils/adminProposalsRead";
+import {
+  monthAfter,
+  readAdminProposals,
+  readAdminProposalsForApp,
+  readApprovedHistoryForApp,
+} from "@/app/utils/adminProposalsRead";
 
 // The literal the route sent before the move, copied from it.
 const BEFORE = `
@@ -71,5 +76,23 @@ describe("adminProposalsRead", () => {
   it("answers [] for a null read", async () => {
     fetch.mockResolvedValue(null);
     expect(await readAdminProposalsForApp("2026-11-27")).toEqual([]);
+    expect(await readApprovedHistoryForApp("2026-11", "2026-12-01")).toEqual([]);
+  });
+
+  it("the history read: approved only, one month, already past, newest first, same fields", async () => {
+    await readApprovedHistoryForApp("2026-11", "2026-12-01");
+    const [query, params] = fetch.mock.calls[0];
+    expect(params).toEqual({ start: "2026-11-01", end: "2026-12-01", today: "2026-12-01" });
+    expect(query).toContain(
+      '*[_type == "setlistProposal" && status == "approved" && service_date >= $start && service_date < $end && service_date < $today] | order(service_date desc)',
+    );
+    expect(query).toContain('"service_name": service_ref->service_name');
+    expect(query).toContain(THREAD_MESSAGES);
+    expect(query).toContain(serviceThreadMessagesOf("^.service_ref._ref"));
+  });
+
+  it("monthAfter rolls the year over", () => {
+    expect(monthAfter("2026-11")).toBe("2026-12-01");
+    expect(monthAfter("2026-12")).toBe("2027-01-01");
   });
 });
