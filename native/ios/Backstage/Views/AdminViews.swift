@@ -19,6 +19,9 @@ struct AdminTab: View {
     @State private var showDrafts = false
     /// The `publicationChanges` the drafts list was last read after.
     @State private var draftsSeen = 0
+    /// «Aprobadas»'s past months, loaded when that filter is first shown (Frank, 2026-12-01).
+    @State private var history = ApprovedHistory(current: ApprovedHistory.currentMonth())
+    @State private var archived: ArchivedOpen?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -27,7 +30,10 @@ struct AdminTab: View {
                     proposals: model.adminProposals,
                     filter: $filter,
                     open: { path.append($0) },
-                    retry: { Task { await model.loadAdminProposals() } }
+                    retry: { Task { await model.loadAdminProposals() } },
+                    history: history,
+                    loadOlder: { Task { await loadOlderMonth() } },
+                    openArchived: { archived = ArchivedOpen(proposal: $0) }
                 ) {
                     DraftServicesEntry(drafts: drafts) { showDrafts = true }
                 }
@@ -40,6 +46,10 @@ struct AdminTab: View {
                 let unpublished = Task { await loadDrafts() }
                 await model.loadAdminProposals()
                 _ = await unpublished.value
+                if filter == .approved {
+                    history = ApprovedHistory(current: ApprovedHistory.currentMonth())
+                    await startHistory()
+                }
                 refreshes += 1
             }
             .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
@@ -49,6 +59,12 @@ struct AdminTab: View {
             }
             .navigationDestination(isPresented: $showDrafts) {
                 DraftServicesScreen(drafts: drafts, reload: loadDrafts)
+            }
+            .navigationDestination(item: $archived) { open in
+                ArchivedProposalDetail(proposal: open.proposal)
+            }
+            .task(id: filter) {
+                if filter == .approved { await startHistory() }
             }
         }
         .task {
@@ -61,6 +77,23 @@ struct AdminTab: View {
             if case .loaded = drafts, draftsSeen == model.publicationChanges { return }
             let changes = model.publicationChanges
             if await loadDrafts() { draftsSeen = changes }
+        }
+    }
+
+    /// The first look at «Aprobadas»: this month's past services and last month's.
+    private func startHistory() async {
+        guard history.months.isEmpty else { return }
+        await loadOlderMonth()
+        if history.months.count == 1 { await loadOlderMonth() }
+    }
+
+    /// One more month back. A month whose read fails shows its line and «Intentar de nuevo».
+    private func loadOlderMonth() async {
+        guard let month = history.begin() else { return }
+        switch await model.loadApprovedHistory(month: month) {
+        case .loaded(let rows): history.landed(month: month, rows)
+        case .forbidden: history.failedRead(month: month, "Revisar propuestas es para los admins.")
+        case .failed(let message): history.failedRead(month: month, message)
         }
     }
 
@@ -108,7 +141,7 @@ enum AdminFilter: String, CaseIterable, Identifiable {
         switch self {
         case .pending: "No hay propuestas pendientes."
         case .changesRequested: "Ninguna propuesta espera cambios."
-        case .approved: "No hay propuestas aprobadas de aquí en adelante."
+        case .approved: "No hay propuestas aprobadas de hoy en adelante."
         case .draft: "No hay borradores de aquí en adelante."
         }
     }
@@ -121,6 +154,10 @@ struct AdminProposalList<Accessory: View>: View {
     @Binding var filter: AdminFilter
     let open: (String) -> Void
     let retry: () -> Void
+    /// The «Aprobadas» history, drawn under the upcoming approved ones (nil: not shown).
+    var history: ApprovedHistory? = nil
+    var loadOlder: () -> Void = {}
+    var openArchived: (AdminProposal) -> Void = { _ in }
     /// Drawn under the title, above the queue (the tab's «Servicios sin publicar» entry).
     @ViewBuilder var accessory: () -> Accessory
 
@@ -165,6 +202,9 @@ struct AdminProposalList<Accessory: View>: View {
                                 .buttonStyle(CardPressStyle())
                         }
                     }
+                }
+                if filter == .approved, let history {
+                    ApprovedHistorySection(history: history, open: openArchived, loadOlder: loadOlder)
                 }
             }
         }
@@ -456,7 +496,7 @@ struct AdminProposalContent: View {
                 NoteBox(title: "Mensaje para el equipo", text: team, symbol: "text.bubble", pastor: false)
             }
             if !proposal.conversation.isEmpty || proposal.threadOpen { conversationCard }
-            if !state.gone { actions }
+            if !state.gone && !state.archived { actions }
         }
         .padding(.top, 8)
     }
@@ -785,3 +825,110 @@ struct DecisionSheetView: View {
         }
     }
 }
+
+// MARK: «Aprobadas» history (Frank, 2026-12-01)
+
+/// The approved proposals of past services under «Aprobadas», a month at a time, newest first.
+struct ApprovedHistorySection: View {
+    let history: ApprovedHistory
+    let open: (AdminProposal) -> Void
+    let loadOlder: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("ANTERIORES")
+                .font(.bsLabel(11))
+                .tracking(11 * 0.22)
+                .foregroundStyle(BS.sheetTitle)
+                .padding(.top, 10)
+            ForEach(history.months) { month in
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(month.title)
+                        .font(.bsBody(15, .semibold))
+                        .foregroundStyle(BS.inkMuted)
+                    if month.proposals.isEmpty {
+                        Text("Ninguna aprobada.")
+                            .font(.bsBody(14))
+                            .foregroundStyle(BS.inkDim)
+                    } else {
+                        ForEach(month.proposals) { proposal in
+                            Button { open(proposal) } label: { AdminProposalRow(proposal: proposal) }
+                                .buttonStyle(CardPressStyle())
+                        }
+                    }
+                }
+            }
+            if history.loading != nil {
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
+            } else if let failed = history.failed {
+                VStack(spacing: 10) {
+                    Text(failed.isEmpty ? "No se pudo cargar." : failed)
+                        .font(.bsBody(14))
+                        .foregroundStyle(BS.inkMuted)
+                        .multilineTextAlignment(.center)
+                    Button("Intentar de nuevo", action: loadOlder)
+                        .font(.bsBody(15, .semibold))
+                        .foregroundStyle(BS.accent)
+                }
+                .frame(maxWidth: .infinity)
+            } else if history.canLoadOlder {
+                Button(action: loadOlder) {
+                    Label(history.olderLabel, systemImage: "clock.arrow.circlepath")
+                        .font(.bsBody(15, .semibold))
+                        .foregroundStyle(BS.accent)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// A past service's proposal, opened from the history: its songs, notes and conversation, for
+/// reference only. Nothing on it decides or writes (`ProposalReviewState.archived`).
+struct ArchivedProposalDetail: View {
+    @Environment(AppModel.self) private var model
+    @State private var state: ProposalReviewState
+
+    init(proposal: AdminProposal) {
+        _state = State(initialValue: ProposalReviewState(proposal: proposal, archived: true))
+    }
+
+    var body: some View {
+        ScrollView {
+            AdminProposalContent(
+                state: $state,
+                covers: covers,
+                note: "Este servicio ya pasó: la propuesta queda solo para consulta.",
+                reloading: false,
+                decide: { _ in },
+                reload: {},
+                postMessage: { _ in .notSent },
+                verifyThread: { nil }
+            )
+            .padding(.horizontal, 16)
+            .padding(.bottom, 32)
+        }
+        .background(BS.base.ignoresSafeArea())
+        .navigationTitle("Propuesta")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .task { await model.loadCatalogue() }
+    }
+
+    private var covers: [String: String] {
+        guard case .loaded(let songs) = model.catalogue else { return [:] }
+        var map: [String: String] = [:]
+        for song in songs { if let cover = song.cover { map[song.id] = cover } }
+        return map
+    }
+}
+
+/// The navigation value for an archived proposal: one row, identified by its id.
+struct ArchivedOpen: Hashable {
+    let proposal: AdminProposal
+
+    static func == (a: ArchivedOpen, b: ArchivedOpen) -> Bool { a.proposal.id == b.proposal.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(proposal.id) }
+}
+

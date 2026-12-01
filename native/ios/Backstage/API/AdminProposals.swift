@@ -196,13 +196,19 @@ struct ProposalReviewState: Equatable, Sendable {
     private(set) var gone = false
     private(set) var deciding = false
     private(set) var posting = false
+    /// A past service's proposal from the «Aprobadas» history: shown for reference, never decided
+    /// on and never written to (its thread is closed too).
+    private(set) var archived = false
     /// The status a landed decision reported (spec D4, «the admin's own decision»). The next list
     /// read that lands compares the status with it instead of with the one on screen, so the
     /// admin's own decision raises no notice while another admin's decision in between still
     /// does. One landed read disarms it; a read that fails or waits never lands, so it stays.
     private(set) var expectedStatus: String?
 
-    init(proposal: AdminProposal) { self.proposal = proposal }
+    init(proposal: AdminProposal, archived: Bool = false) {
+        self.proposal = proposal
+        self.archived = archived
+    }
 
     /// The revision a decision carries. Written only by a list read (`apply`).
     var heldRev: String { proposal.rev }
@@ -211,7 +217,7 @@ struct ProposalReviewState: Equatable, Sendable {
     var reviewable: Bool { status == .pending || status == .changesRequested }
 
     func canDecide(_ action: ProposalAction) -> Bool {
-        guard !deciding, !posting, !locked, changeSeen, !gone else { return false }
+        guard !archived, !deciding, !posting, !locked, changeSeen, !gone else { return false }
         switch action {
         case .approve: return reviewable && !proposal.songs.isEmpty
         case .requestChanges: return reviewable
@@ -220,7 +226,7 @@ struct ProposalReviewState: Equatable, Sendable {
     }
 
     /// A locked proposal may still take a message, as on the web.
-    var canPost: Bool { !deciding && !posting && !gone && proposal.threadOpen }
+    var canPost: Bool { !archived && !deciding && !posting && !gone && proposal.threadOpen }
 
     /// A list read may land on the detail only when nothing is in flight.
     var canApply: Bool { !deciding && !posting }
@@ -330,3 +336,76 @@ struct ProposalReviewState: Equatable, Sendable {
     /// lock, a message in the thread): they are passed over, and the next read brings the truth.
     mutating func passOver(read: Int) { appliedRead = max(appliedRead, read) }
 }
+
+// MARK: «Aprobadas» history (Frank, 2026-12-01)
+
+/// The approved proposals of past services, loaded a month at a time, newest month first
+/// (`GET /api/app/v1/admin/proposals?month=YYYY-MM`). Read-only: nothing here is ever decided on.
+struct ApprovedHistory: Equatable, Sendable {
+    struct Month: Equatable, Identifiable, Sendable {
+        /// `YYYY-MM`.
+        let id: String
+        let proposals: [AdminProposal]
+
+        /// «Noviembre 2026».
+        var title: String { ServiceDay.monthHeader(id + "-01") }
+    }
+
+    /// The months loaded so far, newest first.
+    private(set) var months: [Month] = []
+    /// The month the next «Ver …» loads: older than every loaded one.
+    private(set) var next: String
+    /// A month read on its way (one at a time: each one decides the next).
+    private(set) var loading: String?
+    /// The last read's failure, for a line and «Intentar de nuevo».
+    private(set) var failed: String?
+
+    /// Proposals exist only since the app has had them: nothing to page back to before this.
+    static let floor = "2025-01"
+
+    init(current: String) { next = current }
+
+    var canLoadOlder: Bool { loading == nil && next >= Self.floor }
+
+    /// Starts the next month's read; nil while one is on its way or nothing older is left.
+    mutating func begin() -> String? {
+        guard canLoadOlder else { return nil }
+        loading = next
+        failed = nil
+        return next
+    }
+
+    /// A month's answer. Only the read that `begin` started lands; its rows go newest first.
+    mutating func landed(month: String, _ proposals: [AdminProposal]) {
+        guard loading == month else { return }
+        let sorted = proposals.sorted { $0.service.date > $1.service.date }
+        months.append(Month(id: month, proposals: sorted))
+        next = Self.monthBefore(month)
+        loading = nil
+    }
+
+    mutating func failedRead(month: String, _ message: String) {
+        guard loading == month else { return }
+        loading = nil
+        failed = message
+    }
+
+    /// «Ver octubre 2026».
+    var olderLabel: String { "Ver " + ServiceDay.monthHeader(next + "-01").lowercased(with: Locale(identifier: "es_MX")) }
+
+    static func monthBefore(_ month: String) -> String {
+        let parts = month.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 2 else { return month }
+        let (y, m) = (parts[0], parts[1])
+        return m == 1 ? String(format: "%04d-12", y - 1) : String(format: "%04d-%02d", y, m - 1)
+    }
+
+    /// The current month in Mexico City, `YYYY-MM`.
+    static func currentMonth(now: Date = Date()) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Mexico_City") ?? .current
+        let c = calendar.dateComponents([.year, .month], from: now)
+        return String(format: "%04d-%02d", c.year ?? 2026, c.month ?? 1)
+    }
+}
+

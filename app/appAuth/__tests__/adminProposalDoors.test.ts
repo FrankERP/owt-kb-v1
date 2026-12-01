@@ -28,8 +28,11 @@ vi.mock("@/app/utils/proposalMessageCommit", () => ({
   postAdminProposalMessage: (...a: unknown[]) => postAdminProposalMessage(...a),
 }));
 const readAdminProposalsForApp = vi.fn();
+const readApprovedHistoryForApp = vi.fn();
 vi.mock("@/app/utils/adminProposalsRead", () => ({
+  HISTORY_MONTH: /^\d{4}-(0[1-9]|1[0-2])$/,
   readAdminProposalsForApp: (...a: unknown[]) => readAdminProposalsForApp(...a),
+  readApprovedHistoryForApp: (...a: unknown[]) => readApprovedHistoryForApp(...a),
 }));
 
 import { GET } from "@/app/api/app/v1/admin/proposals/route";
@@ -69,6 +72,7 @@ beforeEach(() => {
   reviewProposal.mockReset();
   postAdminProposalMessage.mockReset();
   readAdminProposalsForApp.mockReset().mockResolvedValue([]);
+  readApprovedHistoryForApp.mockReset().mockResolvedValue([]);
   consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -78,8 +82,8 @@ async function bearer(): Promise<Record<string, string>> {
   return { host: "localhost:3000", authorization: `Bearer ${token}` };
 }
 
-async function list(headers?: Record<string, string>): Promise<Response> {
-  return GET(new Request(`${ORIGIN}/api/app/v1/admin/proposals`, { headers: headers ?? (await bearer()) }));
+async function list(headers?: Record<string, string>, query = ""): Promise<Response> {
+  return GET(new Request(`${ORIGIN}/api/app/v1/admin/proposals${query}`, { headers: headers ?? (await bearer()) }));
 }
 
 async function decide(opts: { id?: string; body?: string; headers?: Record<string, string> } = {}): Promise<Response> {
@@ -155,6 +159,39 @@ describe("GET /api/app/v1/admin/proposals", () => {
   it("a failed read is 503", async () => {
     readAdminProposalsForApp.mockRejectedValueOnce(new Error("sanity down"));
     expect((await list()).status).toBe(503);
+  });
+
+  it("?month=YYYY-MM answers the approved history of that month instead, in the same shape", async () => {
+    readApprovedHistoryForApp.mockResolvedValueOnce([
+      {
+        _id: PROPOSAL, _rev: "r1", service_type: "sunday", service_date: "2026-11-29", status: "approved",
+        lead_id: "m7", lead_name: "Lali", contributors: [{ id: "m7", name: "Lali" }],
+        messages: [], earlier_messages: null, songs: [],
+      },
+    ]);
+    const res = await list(undefined, "?month=2026-11");
+    expect(res.status).toBe(200);
+    expect(readAdminProposalsForApp).not.toHaveBeenCalled();
+    expect(readApprovedHistoryForApp.mock.calls[0][0]).toBe("2026-11");
+    expect(readApprovedHistoryForApp.mock.calls[0][1]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const body = await res.json();
+    expect(body.proposals[0]).toMatchObject({ id: PROPOSAL, status: "approved", threadOpen: false });
+    expect(JSON.stringify(body)).not.toContain('"m7"');
+  });
+
+  it("a malformed month is 400 before any read; the guard still comes first", async () => {
+    for (const q of ["?month=2026-13", "?month=2026-1", "?month=", "?month=2026-11-01"]) {
+      const res = await list(undefined, q);
+      expect(res.status, q).toBe(400);
+    }
+    expect(readApprovedHistoryForApp).not.toHaveBeenCalled();
+    expect(readAdminProposalsForApp).not.toHaveBeenCalled();
+    expect((await list({ host: "localhost:3000" }, "?month=2026-11")).status).toBe(401);
+  });
+
+  it("a failed history read is 503", async () => {
+    readApprovedHistoryForApp.mockRejectedValueOnce(new Error("sanity down"));
+    expect((await list(undefined, "?month=2026-11")).status).toBe(503);
   });
 });
 
