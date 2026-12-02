@@ -572,6 +572,126 @@ again. Nothing else in the app reads this variable.
 
 ---
 
+## `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (GitHub `testflight` environment — the App Store Connect API key)
+
+**Needed in: GitHub Actions only, as secrets of the `testflight` ENVIRONMENT** (Settings →
+Environments → `testflight`, «Deployment branches and tags» → **Selected branches and tags** →
+`main` only; not «Protected branches», which would also admit `preview` if it is ever protected), read by
+`.github/workflows/ios-testflight.yml`. **Never as repository secrets:** anyone (or any session)
+that can push a branch could add a workflow there that reads a repository secret; an environment
+limited to `main` refuses a job from any other ref. **Not needed in:** Vercel, GCF, the app itself, a
+cloud session, `.env.local`.
+
+**Status: SET** (2026-11-24) by Frank in the `testflight` environment; first successful upload 2026-11-25 (run 4).
+Frank enters the three secrets himself; the `.p8` never passes through a chat or a session. A required
+reviewer on the environment is optional; if one is set, only that person approves a run (a session never
+approves, rejects or bypasses it).
+
+**Purpose.** Lets the TestFlight workflow UPLOAD the iPhone app (`xcodebuild -exportArchive`). Since
+2026-11-26 it signs nothing and creates nothing: the signature comes from `IOS_DIST_P12` and
+`IOS_APPSTORE_PROFILE` (below), manually. Until then the archive used it for automatic signing, which
+made a new development certificate on every run until the account was full (run 13). The workflow writes the key to `$RUNNER_TEMP` and
+deletes it at the end, even on failure.
+
+**Where the values come from.** App Store Connect → ••• → Users and Access → Integrations → App Store
+Connect API → Team Keys → Generate API Key, role **Admin** (chosen when Xcode's automatic signing created certificates and
+profiles through it; with manual signing an **App Manager** key should be enough to upload: try that role at the next rotation and confirm on its first run). The first key needs the Account Holder to request API
+access once. `ASC_KEY_ID` is the key's row, `ASC_ISSUER_ID` is shown above the table, `ASC_KEY_P8` is
+the whole downloaded `AuthKey_<id>.p8` including the `BEGIN`/`END` lines. Apple lets the `.p8` be
+downloaded ONCE.
+
+**How to rotate.** Generate a new key, replace **all three** secrets before the next run (a run
+between them pairs one key's id with the other's `.p8` and fails), then **revoke** the old key on the
+same page. Revoke at once if the `.p8` was ever shown or sent anywhere; after a leak also revoke the
+certificates it created (Certificates, IDs & Profiles → Certificates), which revoking the key does not.
+
+**Blast radius / what breaks mid-rotation.** Only TestFlight uploads: a run between revoking the old
+key and saving the new secrets fails to upload. The app on testers' phones, the web and the server are
+untouched. A leaked Admin key can upload and submit builds, manage the account's apps, users,
+certificates and profiles; that is why it lives only in an environment limited to `main`.
+
+---
+
+## `IOS_DIST_P12`, `IOS_DIST_P12_PASSWORD` (GitHub `testflight` environment — the Apple Distribution certificate)
+
+**Needed in: GitHub Actions only, as secrets of the same `testflight` environment as the `ASC_*`
+key** (limited to `main`), read by `.github/workflows/ios-testflight.yml`. **Not needed in:** Vercel,
+GCF, the app, a cloud session, `.env.local`, repository secrets.
+
+**Status: SET** (2026-11-25) by Frank; first successful upload 2026-11-25 (run 4, build 0.1.0 (4.1)).
+Frank makes the certificate on his Mac and enters both secrets himself; the `.p12` never passes through a
+chat or a session.
+Export from the **login** keychain: a `.cer` double-clicked into «System» sits apart from the CSR's private
+key (login), so the pair never forms an identity and «My Certificates» offers only other certificates.
+
+**Purpose.** The identity the TestFlight archive and export sign with. Xcode's cloud-managed distribution
+signing (what the export uses when no local identity exists) was refused by App Store Connect as
+«Invalid Signature» on the first upload (2026-11-24); with an Apple Distribution certificate in the
+keychain the export signs with it. The workflow imports it into a throwaway keychain with a random
+password and deletes that keychain at the end, even on failure.
+
+**Where the values come from.** An Apple Distribution certificate of team `2NM4872N5S`, made either
+in Xcode → Settings → Accounts → Manage Certificates → + → Apple Distribution, or from a Keychain
+Access CSR uploaded at developer.apple.com → Certificates → + → Apple Distribution. Keychain Access →
+My Certificates → «Apple Distribution: …» → Export as `.p12` with a NEW password.
+`IOS_DIST_P12` = `base64 -i dist.p12 | pbcopy` (one line, straight to the clipboard), `IOS_DIST_P12_PASSWORD` = that password. Delete the
+`.p12` file afterwards.
+
+**How to rotate.** The certificate lasts a year (an expired or revoked one stops the run at the
+identity check, «no VALID distribution identity»). Make a new one the same way, replace BOTH secrets
+AND `IOS_APPSTORE_PROFILE` (a new profile made for the new certificate, below) before the next run, then revoke the old certificate (developer.apple.com → Certificates). A team can
+hold only a few distribution certificates, so revoke the ones nothing uses.
+
+**Reading a failed identity check.** The step first imports Apple's WWDR intermediates (G3–G6) from
+apple.com, which the runner image may lack and without which the chain does not validate (an intermediate is
+never a trust anchor). On failure it prints only counts, `CSSMERR` trust codes and the issuers' CA names, never
+an identity's name: 0 identities = the `.p12` was exported without its private key («Certificates» instead
+of «My Certificates»); a `CSSMERR` code = expired, revoked or untrusted; an issuer OU outside G3–G6 = a newer
+Apple intermediate to add to the step. A legacy «iPhone Distribution» certificate is accepted too.
+
+**Blast radius / what breaks mid-rotation.** Only TestFlight uploads: a run with a mismatched
+`.p12`/password stops at the import step. Revoking the certificate does not affect builds already on
+testers' phones or in TestFlight. A leaked `.p12` plus password lets someone sign apps as this team
+(they would still need the `ASC_*` key or an account login to upload): revoke the certificate at once.
+
+---
+
+## `IOS_APPSTORE_PROFILE` (GitHub `testflight` environment — the App Store provisioning profile)
+
+**Needed in: GitHub Actions only, as a secret of the same `testflight` environment** (limited to
+`main`), read by `.github/workflows/ios-testflight.yml`. **Not needed in:** Vercel, GCF, the app, a
+cloud session, `.env.local`, repository secrets.
+
+**Status: SET** (2026-11-26) by Frank; first successful upload with manual signing 2026-11-26 (run 15,
+build 0.1.0 (15.1)). Frank enters it himself. Without it the run stops at «Install the App Store
+provisioning profile».
+
+**Purpose.** With `IOS_DIST_P12`, the pair the archive and the export sign with, manually. It is why a
+run no longer creates anything in the Apple account: before 2026-11-26 the archive used automatic
+signing and each run, on an empty machine, had Apple issue a new development certificate until the
+account reached its maximum (run 13). The workflow checks the profile is for
+`2NM4872N5S.com.owtBackstage.app` and is an App Store one, prints its app and expiry, installs it for
+the run and removes it at the end.
+
+**Where the value comes from.** developer.apple.com → Certificates, IDs & Profiles → Profiles → + →
+Distribution → **App Store Connect** → App ID `com.owtBackstage.app` → the Apple Distribution
+certificate that is in `IOS_DIST_P12` → a name → Generate → Download. Check first that the App ID has
+**Associated Domains** ticked (Identifiers → `com.owtBackstage.app`): the workflow refuses a profile without it. Then
+`base64 -i <file>.mobileprovision | pbcopy` (one line) into the secret. A profile holds no private
+key: it is not sensitive the way the `.p12` is, but it stays a secret so the workflow has one place
+to read from.
+
+**How to rotate.** The profile lasts a year and is tied to ONE distribution certificate: make a new
+one whenever `IOS_DIST_P12` is replaced (a profile made for the old certificate fails the archive
+with «doesn't include signing certificate»), or when the App ID gains a capability (Push, App
+Groups). Replace the secret; nothing else changes.
+
+**Blast radius / what breaks mid-rotation.** Only TestFlight uploads: an expired, mismatched or
+wrong-kind profile stops the run before anything is uploaded. Builds already on testers' phones are
+untouched.
+
+---
+
 ## `APP_AUTH_DISABLED`
 
 **Needed in: Vercel production and preview, ONLY when switching the native-app sign-in off — leave
