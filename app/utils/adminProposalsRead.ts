@@ -89,3 +89,28 @@ export async function readAdminProposalsForApp(today: string): Promise<AdminProp
   );
   return Array.isArray(rows) ? rows : [];
 }
+
+/** `YYYY-MM`: a calendar month, the history read's only selector. */
+export const HISTORY_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** The first day of the month after `month` (`YYYY-MM`), as `YYYY-MM-DD`. */
+export function monthAfter(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
+}
+
+/**
+ * The phone's «Aprobadas» history: the APPROVED proposals whose service falls in `month`
+ * (`YYYY-MM`) and is already past in CDMX (before `today`), newest first. What the main read
+ * leaves out by design (it keeps today and later), one month per call so the phone pages back.
+ * The same fields as the main read: a past proposal is shown read-only, never decided on.
+ */
+export async function readApprovedHistoryForApp(month: string, today: string): Promise<AdminProposalRow[]> {
+  const rows = await operationalClient.fetch<AdminProposalRow[] | null>(
+    `*[_type == "setlistProposal" && status == "approved" && service_date >= $start && service_date < $end && service_date < $today] | order(service_date desc) {${FIELDS},
+      "service_name": service_ref->service_name
+    }`,
+    { start: `${month}-01`, end: monthAfter(month), today },
+  );
+  return Array.isArray(rows) ? rows : [];
+}
