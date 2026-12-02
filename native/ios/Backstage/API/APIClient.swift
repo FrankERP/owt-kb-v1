@@ -243,6 +243,37 @@ struct APIClient: Sendable {
         return PublicationWriteOutcome.from(status: status, data: data)
     }
 
+    // MARK: Admin: «Editar equipo» (A-W4)
+
+    /// One check of the edit list against the stored month. A lost answer is `.failed`: a check
+    /// writes nothing, and the screen keeps the last board that landed (spec D8).
+    func teamEditCheck(roleId: String, body: Data) async throws -> TeamCheckOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send(Self.teamEditPath(roleId) + "/check", method: "POST", body: body)
+        } catch APIError.session(.network) {
+            return .failed
+        }
+        return TeamCheckOutcome.from(status: status, data: data)
+    }
+
+    /// Saves the one change the check signed. Never retried by itself: a lost answer is `.unknown`,
+    /// and only the SAME body again settles it (the editor answers «ya estaba» for what landed). The
+    /// writer may take up to 45 s, so the wait is longer than a read's.
+    func teamEditSave(roleId: String, body: Data) async throws -> TeamSaveOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send(Self.teamEditPath(roleId) + "/save", method: "POST", body: body, timeout: 75)
+        } catch APIError.session(.network) {
+            return .unknown
+        }
+        return TeamSaveOutcome.from(status: status, data: data)
+    }
+
+    private static func teamEditPath(_ roleId: String) -> String {
+        "/api/app/v1/admin/team-edits/\(segment(roleId))"
+    }
+
     private static func serviceThreadPath(_ roleId: String) -> String {
         "/api/app/v1/admin/service-threads/\(segment(roleId))"
     }
@@ -276,11 +307,12 @@ struct APIClient: Sendable {
     /// One authenticated request, with the same refresh-once rule as `get`; any status other than
     /// a 401 comes back to the caller with its body. A 401 `account_disabled` or a second 401 ends
     /// the session and throws.
-    private func send(_ path: String, method: String, body: Data?) async throws -> (Data, Int) {
+    private func send(_ path: String, method: String, body: Data?, timeout: TimeInterval? = nil) async throws -> (Data, Int) {
         var token = try await sessionCall { try await authority.accessToken() }
         for attempt in 0..<2 {
             var request = URLRequest(url: config.url(path))
             request.httpMethod = method
+            if let timeout { request.timeoutInterval = timeout }
             request.httpBody = body
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             request.setValue("application/json", forHTTPHeaderField: "Accept")
