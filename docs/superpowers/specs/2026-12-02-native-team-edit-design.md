@@ -238,6 +238,8 @@ Why «not written by this attempt» is safe for every `refused: true` save answe
 
 It pushes `TeamEditView(roleId:, date:)`, with `month = date.prefix(7)`. After a save the page reloads through `model.publicationChanged()`'s sibling `model.teamChanged()`, which reloads the services list and, when the drafts list is shown, the drafts.
 
+*Implementation note (2026-12-02):* the row opens a sheet (`TeamEditEntry` → `TeamEditSheet`), as «Mensajes del servicio» does, and the row owns `TeamEditState`, so closing the sheet over an unsettled save keeps its body. The reload is `model.teamSaved(noticesUnconfirmed:)` (the toast, then `publicationChanged()`), and a draft's page reads its publication again. The override prompt and the save confirmation are system alerts, which the snapshot renderer cannot draw; the snapshots cover the board and the candidate sheet.
+
 ### D10. The phone words every screen itself
 
 The phone never shows the editor's text lines. Its strings come from three sources:
