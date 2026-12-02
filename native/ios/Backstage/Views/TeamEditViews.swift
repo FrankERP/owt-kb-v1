@@ -76,6 +76,9 @@ struct TeamEditSheet: View {
     @State private var seat: SeatSheet?
     /// A candidate whose pick breaks a solver rule: «¿Asignar de todos modos?» before anything goes.
     @State private var rulePick: RulePick?
+    /// A rule pick made in the candidate sheet: raised once that sheet has gone, because an alert
+    /// asked for while a child sheet is still dismissing can be dropped.
+    @State private var pickedWhileOpen: RulePick?
     @State private var confirming = false
 
     struct SeatSheet: Identifiable, Equatable {
@@ -131,7 +134,13 @@ struct TeamEditSheet: View {
             }
             await check(state.edits)
         }
-        .sheet(item: $seat, onDismiss: { state.closeSeat() }) { open in
+        .sheet(item: $seat, onDismiss: {
+            state.closeSeat()
+            if let picked = pickedWhileOpen {
+                pickedWhileOpen = nil
+                rulePick = picked
+            }
+        }) { open in
             TeamCandidateSheet(seat: open, pick: { pick($0, row: open.row) })
                 .presentationDetents([.medium, .large])
         }
@@ -324,7 +333,7 @@ struct TeamEditSheet: View {
         seat = nil
         guard candidate.blocked == nil else { return }
         if candidate.rule != nil {
-            rulePick = RulePick(row: row, candidate: candidate)
+            pickedWhileOpen = RulePick(row: row, candidate: candidate)
         } else {
             Task { await check(state.adding(row: row, member: candidate.token)) }
         }

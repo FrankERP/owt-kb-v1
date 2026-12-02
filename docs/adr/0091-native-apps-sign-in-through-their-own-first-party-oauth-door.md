@@ -262,7 +262,9 @@ Spec `docs/superpowers/specs/2026-12-02-native-team-edit-design.md`, review log 
   phone-only judge, because a second judge drifts from the web's and the chat's.
 - **The door narrows to ONE service** before the editor reads anything: `place`, `clear` and
   `exchange` of this service, one change with `unit: [roleId]`. No moves between services, no header
-  edits, no new instrument row: those stay on the web.
+  edits, no new instrument row: those stay on the web. The header narrowing lives at the check door
+  and in what the phone builds; the save door takes any one-service change a check signed (an admin
+  who could sign a header change in the chat could save it there too, so this is no escalation).
 - **The member read is bound to the LIVE role** (a fresh access read on every call): a super-admin's
   token whose live role is admin reads worship only.
 - **The phone never shows the editor's model text.** `appTeamEditAnswer` drops `lines` and keeps a

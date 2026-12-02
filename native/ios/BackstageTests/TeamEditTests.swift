@@ -392,4 +392,43 @@ final class TeamEditTests: XCTestCase {
         XCTAssertEqual(refused.edits, [place], "a refusal checks the same list again")
         XCTAssertNotNil(refused.begin(refused.edits))
     }
+
+    // MARK: Review fixes
+
+    func testAFailedReopenNeverShowsTheOldBoardOrItsChangeAgain() throws {
+        var state = landed([place])
+        _ = try XCTUnwrap(state.beginSave())
+        state.settle(.changed)
+        XCTAssertFalse(state.canSave, "a settled «changed» never saves the stale body")
+        state.dropEdits()
+        XCTAssertNil(state.landed)
+        _ = state.land(try XCTUnwrap(state.begin([])), .failed)
+        XCTAssertNil(state.board)
+        XCTAssertTrue(state.openFailed)
+        XCTAssertEqual(state.edits, [])
+        XCTAssertFalse(state.canSave)
+    }
+
+    func testARefusedEditIsNotPutBackWhenTheNextCheckFails() throws {
+        var state = TeamEditState(roleId: "sun-8", month: "2099-01")
+        let ticket = try XCTUnwrap(state.begin([place, clear]))
+        let rest = try XCTUnwrap(state.land(ticket, Self.answer(changes: 0, extra: "\"refusal\":{\"index\":0,\"code\":\"already_in_cell\"}")))
+        _ = state.land(try XCTUnwrap(state.begin(rest)), .failed)
+        XCTAssertEqual(state.edits, [clear])
+    }
+
+    func testTheFortyFirstEditSaysWhy() {
+        var state = TeamEditState(roleId: "sun-8", month: "2099-01")
+        XCTAssertNil(state.begin(Array(repeating: clear, count: TeamEditState.maxEdits + 1)))
+        XCTAssertEqual(state.notice, TeamEditCopy.byCode["too_many_edits"])
+    }
+
+    func testASettledRefusalHoldsGuardarUntilTheListIsCheckedAgain() throws {
+        var state = landed([place])
+        _ = try XCTUnwrap(state.beginSave())
+        state.settle(.refused(code: "invalid_request", detail: "not_the_checked"))
+        XCTAssertFalse(state.canSave)
+        state.clearSaveResult()
+        XCTAssertTrue(state.canSave)
+    }
 }
