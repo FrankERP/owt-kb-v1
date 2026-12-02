@@ -148,7 +148,7 @@ final class TeamEditTests: XCTestCase {
         for code in fixture.replayCodes + fixture.judgeCodes {
             XCTAssertNotNil(TeamEditCopy.byCode[code], code)
         }
-        for line in TeamEditCopy.byCode.values + TeamEditCopy.saveDetail.values {
+        for line in Array(TeamEditCopy.byCode.values) + Array(TeamEditCopy.saveDetail.values) {
             for word in ["check_service_edits", "save_service_edits", "llamada", "conector", "tarjeta", "chat", "/admin"] {
                 XCTAssertFalse(line.lowercased().contains(word), line)
             }
