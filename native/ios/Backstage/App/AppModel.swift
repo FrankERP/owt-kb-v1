@@ -1,0 +1,724 @@
+import AuthenticationServices
+import Foundation
+import Observation
+import SwiftUI
+
+/// The app's one piece of state: who is signed in, and what the screen should say.
+@MainActor
+@Observable
+final class AppModel {
+    enum Phase: Equatable {
+        case starting
+        case signedOut(notice: String?)
+        case signingIn
+        case signedIn(Me)
+        /// Could not reach the server at launch while holding a session: offer a retry, keep it.
+        case offline
+    }
+
+    /// The «Próximos servicios» list on the home screen.
+    enum Services: Equatable {
+        case loading
+        case loaded(today: String, services: [AppService])
+        /// `403`: the person is not in Alabanza (a Jóvenes or Kids member): no list, no error.
+        case notInWorship
+        /// The first load failed; a later failure keeps the last list and shows the banner.
+        case failed(String)
+    }
+
+    /// The Biblioteca's catalogue.
+    enum Catalogue: Equatable {
+        case idle
+        case loading
+        case loaded([LibrarySong])
+        case notInWorship
+        case failed(String)
+    }
+
+    /// One song's page.
+    enum SongLoad: Equatable {
+        case loaded(SongDetail)
+        case missing
+        case failed(String)
+    }
+
+    /// The admin's «Propuestas» (A-W1).
+    enum AdminProposals: Equatable {
+        case idle
+        case loading
+        case loaded([AdminProposal])
+        /// `403`: not an admin (any more).
+        case forbidden
+        /// The first load failed; a later failure keeps the last list.
+        case failed(String)
+    }
+
+    private(set) var phase: Phase = .starting
+    private(set) var adminProposals: AdminProposals = .idle
+    /// Bumped by every list read: only the newest read's answer lands, so a slow read started
+    /// before a decision can never replace the list read after it.
+    private var adminProposalsRead = 0
+    /// The number of the read that produced the current `.loaded` list. An open proposal applies a
+    /// list only when this is newer than the one it applied last: a read that failed, or was
+    /// superseded, leaves the old list in place and must not land on the detail again (spec D4).
+    private(set) var adminProposalsLanded = 0
+    private(set) var catalogue: Catalogue = .idle
+    /// Songs already opened in this run: a song reopens at once, and offline.
+    private var openedSongs: [String: SongDetail] = [:]
+    private(set) var services: Services = .loading
+    /// When the list last loaded, so coming back to the app refreshes a list left from another day.
+    private var servicesLoadedAt: Date?
+    private var catalogueLoadedAt: Date?
+    /// The last `today` the server sent, so a service page left open keeps its countdown while
+    /// the list reloads or fails.
+    private(set) var lastToday = ""
+    /// A passing problem shown over the signed-in screen («No hay conexión»…).
+    var banner: String?
+
+    let config: AppConfig
+    /// The one audio player, app-wide: a mix outlives the page that started it.
+    let player: MixPlayer
+    private let authority: SessionAuthority
+    private let api: APIClient
+
+    init(config: AppConfig, store: TokenStoring, transport: HTTPTransport) {
+        self.config = config
+        authority = SessionAuthority(config: config, store: store, transport: transport)
+        api = APIClient(config: config, authority: authority, transport: transport)
+        player = MixPlayer()
+        player.resolve = { [weak self] slug, key in
+            await self?.mixSource(slug: slug, key: key) ?? .failed("")
+        }
+    }
+
+    static func live() -> AppModel {
+        AppModel(config: .current, store: KeychainTokenStore(), transport: URLSessionTransport())
+    }
+
+    // MARK: Launch
+
+    func start() async {
+        let hasSession: Bool
+        do {
+            hasSession = try await authority.restore()
+        } catch {
+            // The Keychain could not answer (e.g. the phone was not unlocked yet): not signed out.
+            phase = .offline
+            banner = "No se pudo abrir tu sesión todavía. Intenta de nuevo."
+            return
+        }
+        guard hasSession else {
+            phase = .signedOut(notice: nil)
+            return
+        }
+        await reload()
+    }
+
+    func reload() async {
+        do {
+            let me = try await api.me()
+            banner = nil
+            phase = .signedIn(me)
+        } catch {
+            show(error)
+            return
+        }
+        await loadServices()
+        await loadAdminProposals()
+    }
+
+    /// Loads the upcoming services. A session that ended goes to the sign-in screen as anywhere
+    /// else; a passing failure keeps the list already on screen and says so in the banner.
+    func loadServices() async {
+        do {
+            let answer = try await api.services()
+            services = .loaded(today: answer.today, services: answer.services)
+            lastToday = answer.today
+            servicesLoadedAt = Date()
+        } catch APIError.forbidden {
+            services = .notInWorship
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+            case .network, .unavailable, .server:
+                if case .loaded = services {
+                    banner = Self.message(for: cause)
+                } else {
+                    services = .failed(Self.message(for: cause))
+                }
+            }
+        }
+    }
+
+    // MARK: Biblioteca
+
+    /// Loads the catalogue once; `force` (pull to refresh, «Intentar de nuevo») reads it again.
+    /// A failed refresh keeps the list on screen.
+    func loadCatalogue(force: Bool = false) async {
+        if case .loading = catalogue { return }
+        // A list read a while ago is read again behind what is on screen, so a song added
+        // today shows without a relaunch.
+        let fresh = catalogueLoadedAt.map { Date().timeIntervalSince($0) < 600 } ?? false
+        if case .loaded = catalogue, !force, fresh { return }
+        let had = catalogue
+        if case .loaded = had {} else { catalogue = .loading }
+        do {
+            catalogue = .loaded(try await api.songs().songs)
+            catalogueLoadedAt = Date()
+        } catch APIError.forbidden {
+            catalogue = .notInWorship
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+            case .network, .unavailable, .server:
+                if case .loaded = had {
+                    catalogue = had
+                    banner = Self.message(for: cause)
+                } else {
+                    catalogue = .failed(Self.message(for: cause))
+                }
+            }
+        }
+    }
+
+    /// The song already opened in this run, if any: its page draws without a wait.
+    func openedSong(slug: String) -> SongDetail? { openedSongs[slug] }
+
+    func loadSong(slug: String) async -> SongLoad {
+        do {
+            let detail = try await api.song(slug: slug).song
+            openedSongs[slug] = detail
+            return .loaded(detail)
+        } catch APIError.notFound {
+            return .missing
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+                return .failed("")
+            case .network, .unavailable, .server:
+                if let kept = openedSongs[slug] { return .loaded(kept) }
+                return .failed(Self.message(for: cause))
+            }
+        }
+    }
+
+    /// Where a mix's audio lives, asked for every time one is played: the server answers only
+    /// someone who is in Alabanza right now. Only Sanity's CDN over https is ever played.
+    private func mixSource(slug: String, key: String) async -> MixPlayer.Source {
+        do {
+            let answer = try await api.mixAudio(slug: slug, key: key)
+            guard let url = URL(string: answer.url), url.scheme == "https", url.host == "cdn.sanity.io" else {
+                return .failed("Esta mezcla no está disponible.")
+            }
+            return .url(url)
+        } catch APIError.notFound {
+            return .failed("Esta mezcla ya no está disponible.")
+        } catch APIError.forbidden {
+            return .failed("Las mezclas de ensayo son para el equipo de Alabanza.")
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+                return .failed("")
+            case .network, .unavailable, .server:
+                return .failed(Self.message(for: cause))
+            }
+        }
+    }
+
+    // MARK: Proponer setlist (ADR-0091 W1)
+
+    enum ProposalLoad: Equatable {
+        case loaded(ProposalEditorResponse)
+        /// `404` or `403`: the caller no longer leads this published service.
+        case unavailable
+        case failed(String)
+    }
+
+    /// The editor's read. A session that ended goes to sign-in, as anywhere else.
+    func loadProposalEditor(roleId: String) async -> ProposalLoad {
+        do {
+            return .loaded(try await api.proposalEditor(roleId: roleId))
+        } catch APIError.notFound {
+            return .unavailable
+        } catch APIError.forbidden {
+            return .unavailable
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+                return .failed("")
+            case .network, .unavailable, .server:
+                return .failed(Self.message(for: cause))
+            }
+        }
+    }
+
+    /// «Tonos anteriores» for songs just added; an empty answer when it cannot be read (the
+    /// picker then shows none, as the web shows none on a failed search).
+    func previousKeys(songIds: [String]) async -> [String: [String]] {
+        (try? await api.previousKeys(songIds: songIds)) ?? [:]
+    }
+
+    /// One save. A session that ended goes to sign-in (the in-memory draft is lost then, as when
+    /// iOS ends the app mid-edit); every other answer goes back to the editor. After a save that
+    /// landed, the list refreshes so its «Borrador»/«Enviada» chip follows.
+    func saveProposal(_ body: ProposalSaveBody) async -> ProposalSaveOutcome {
+        let outcome: ProposalSaveOutcome
+        do {
+            outcome = try await api.saveProposal(body)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+            case .network, .unavailable, .server:
+                break
+            }
+            return .failed
+        }
+        // The list's «Propuesta» state follows, without holding the editor's answer behind it.
+        var refreshes = outcome == .forbidden
+        if case .saved = outcome { refreshes = true }
+        if refreshes { Task { await loadServices() } }
+        return outcome
+    }
+
+    /// One message into a saved proposal's thread (W1b). A session that ended goes to sign-in, as
+    /// a save's does; every other answer goes back to the composer.
+    func postProposalMessage(proposalId: String, body: String) async -> ProposalMessageOutcome {
+        do {
+            return try await api.postProposalMessage(proposalId: proposalId, body: body)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+            case .network, .unavailable, .server:
+                break
+            }
+            return .failed
+        }
+    }
+
+    // MARK: Admin: revisar propuestas (A-W1)
+
+    /// Reads the admin's proposals, for an admin only. Only the newest read's answer is kept.
+    func loadAdminProposals() async {
+        guard case .signedIn(let me) = phase, me.reviewsProposals else {
+            adminProposals = .idle
+            return
+        }
+        adminProposalsRead += 1
+        let read = adminProposalsRead
+        if case .idle = adminProposals { adminProposals = .loading }
+        if case .failed = adminProposals { adminProposals = .loading }
+        do {
+            let answer = try await api.adminProposals()
+            guard read == adminProposalsRead else { return }
+            adminProposalsLanded = read
+            adminProposals = .loaded(answer.proposals)
+        } catch APIError.forbidden {
+            guard read == adminProposalsRead else { return }
+            adminProposals = .forbidden
+        } catch {
+            guard read == adminProposalsRead else { return }
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+            case .network, .unavailable, .server:
+                if case .loaded = adminProposals {
+                    banner = Self.message(for: cause)
+                } else {
+                    adminProposals = .failed(Self.message(for: cause))
+                }
+            }
+        }
+    }
+
+    /// One month of «Anteriores», or why not.
+    enum HistoryLoad: Equatable {
+        case loaded([AdminProposal])
+        case forbidden
+        case failed(String)
+    }
+
+    /// One month of the «Aprobadas» history. A session that ended goes to sign-in.
+    func loadApprovedHistory(month: String) async -> HistoryLoad {
+        do {
+            return .loaded(try await api.approvedHistory(month: month).proposals)
+        } catch APIError.forbidden {
+            return .forbidden
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+                return .failed("")
+            case .network, .unavailable, .server:
+                return .failed(Self.message(for: cause))
+            }
+        }
+    }
+
+    /// The «Pendientes» count on the tab.
+    var pendingProposalCount: Int {
+        guard case .loaded(let list) = adminProposals else { return 0 }
+        return list.filter { $0.status == ProposalStatus.pending.rawValue }.count
+    }
+
+    /// One decision. A session that ended goes to sign-in; every other answer goes back to the
+    /// detail. After one that landed, the list reads again.
+    func decideProposal(proposalId: String, body: ProposalDecisionBody) async -> ProposalDecisionOutcome {
+        let outcome: ProposalDecisionOutcome
+        do {
+            outcome = try await api.decideProposal(proposalId: proposalId, body: body)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+            case .network, .unavailable, .server:
+                break
+            }
+            return .failed
+        }
+        return outcome
+    }
+
+    /// One admin message into a proposal's thread.
+    func postAdminProposalMessage(proposalId: String, body: String) async -> ProposalMessageOutcome {
+        do {
+            return try await api.postAdminProposalMessage(proposalId: proposalId, body: body)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+            case .network, .unavailable, .server:
+                break
+            }
+            return .failed
+        }
+    }
+
+    // MARK: Admin: «Mensajes del servicio» (A-W2)
+
+    enum ServiceMessagesLoad: Equatable {
+        case loaded(ServiceMessages)
+        /// `404`: the service is gone.
+        case missing
+        /// `403`: not an admin (any more).
+        case forbidden
+        case failed(String)
+    }
+
+    enum DraftServicesLoad: Equatable {
+        case loaded([DraftService])
+        /// `403`: not an admin (any more).
+        case forbidden
+        case failed(String)
+    }
+
+    /// The Admin tab's «Servicios sin publicar» (amendment A11). A session that ended goes to sign-in.
+    func loadDraftServices() async -> DraftServicesLoad {
+        do {
+            return .loaded(try await api.draftServices().services)
+        } catch APIError.forbidden {
+            return .forbidden
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+                return .failed("")
+            case .network, .unavailable, .server:
+                return .failed(Self.message(for: cause))
+            }
+        }
+    }
+
+    /// The sheet's read. A session that ended goes to sign-in, as anywhere else.
+    func loadServiceMessages(roleId: String) async -> ServiceMessagesLoad {
+        do {
+            return .loaded(try await api.serviceMessages(roleId: roleId))
+        } catch APIError.notFound {
+            return .missing
+        } catch APIError.forbidden {
+            return .forbidden
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+                return .failed("")
+            case .network, .unavailable, .server:
+                return .failed(Self.message(for: cause))
+            }
+        }
+    }
+
+    func postServiceMessage(roleId: String, body: String) async -> ServiceWriteOutcome<ServiceThreadAnswer> {
+        await serviceWrite { try await self.api.postServiceMessage(roleId: roleId, body: body) }
+    }
+
+    func editServiceMessage(roleId: String, key: String, body: String) async -> ServiceWriteOutcome<ServiceThreadAnswer> {
+        await serviceWrite { try await self.api.editServiceMessage(roleId: roleId, key: key, body: body) }
+    }
+
+    func deleteServiceMessage(roleId: String, key: String) async -> ServiceWriteOutcome<ServiceThreadAnswer> {
+        await serviceWrite { try await self.api.deleteServiceMessage(roleId: roleId, key: key) }
+    }
+
+    func setPastorMessage(roleId: String, body: PastorMessageBody) async -> ServiceWriteOutcome<PastorAnswer> {
+        await serviceWrite { try await self.api.setPastorMessage(roleId: roleId, body: body) }
+    }
+
+    func saveTeamNotes(roleId: String, body: TeamNotesBody) async -> ServiceWriteOutcome<TeamNotesAnswer> {
+        await serviceWrite { try await self.api.saveTeamNotes(roleId: roleId, body: body) }
+    }
+
+    /// A session that ended goes to sign-in; every other failure goes back to the sheet as `.failed`.
+    private func serviceWrite<Answer: Decodable & Equatable & Sendable>(
+        _ call: () async throws -> ServiceWriteOutcome<Answer>
+    ) async -> ServiceWriteOutcome<Answer> {
+        do {
+            return try await call()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+            case .network, .unavailable, .server:
+                break
+            }
+            return .failed
+        }
+    }
+
+    // MARK: Admin: «Publicar / despublicar» (A-W3)
+
+    enum PublicationLoad: Equatable {
+        case loaded(Publication)
+        /// `404`: the service is gone.
+        case missing
+        /// `403`: not an admin (any more).
+        case forbidden
+        /// `503`, a lost answer or any other status: neither state (spec D2 step 6).
+        case failed(String)
+    }
+
+    /// Bumped after a publish or unpublish landed: the Admin tab's «Servicios sin publicar» reads
+    /// again when it changes (spec D7).
+    private(set) var publicationChanges = 0
+    /// A short confirmation over the tabs («Publicado», «Despublicado»); it clears itself.
+    var toast: String?
+
+    /// The publication read. A session that ended goes to sign-in, as anywhere else.
+    func loadPublication(roleId: String) async -> PublicationLoad {
+        do {
+            return .loaded(try await api.publication(roleId: roleId))
+        } catch APIError.notFound {
+            return .missing
+        } catch APIError.forbidden {
+            return .forbidden
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+                return .failed("")
+            case .network, .unavailable, .server:
+                return .failed(Self.message(for: cause))
+            }
+        }
+    }
+
+    func publish(roleId: String, body: PublishBody) async -> PublicationWriteOutcome {
+        await publicationWrite { try await self.api.publish(roleId: roleId, body: body) }
+    }
+
+    func unpublish(roleId: String, body: UnpublishBody) async -> PublicationWriteOutcome {
+        await publicationWrite { try await self.api.unpublish(roleId: roleId, body: body) }
+    }
+
+    /// After a landed publish or unpublish: both lists read again, and the toast says so (D7).
+    func publicationLanded(_ write: PublicationWrite) async {
+        toast = write == .unpublish ? "Despublicado" : "Publicado"
+        await publicationChanged()
+    }
+
+    /// A read found a service's publication other than the lists show (already a draft, or gone):
+    /// both lists read again, with no toast.
+    func publicationChanged() async {
+        publicationChanges += 1
+        await loadServices()
+    }
+
+    /// A session that ended goes to sign-in; anything else is «maybe», for one read to settle.
+    private func publicationWrite(_ call: () async throws -> PublicationWriteOutcome) async -> PublicationWriteOutcome {
+        do {
+            return try await call()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+            case .network, .unavailable, .server:
+                break
+            }
+            return .unknown
+        }
+    }
+
+    // MARK: Sign-in
+
+    /// One sign-in: a fresh verifier and state, the server's page in an ephemeral browser session
+    /// (the person signs in and taps «Entrar a la app»), then the code exchange.
+    func signIn(using session: WebAuthenticationSession) async {
+        guard phase != .signingIn else { return }
+        phase = .signingIn
+        let verifier = PKCE.makeVerifier()
+        let state = PKCE.makeState()
+        do {
+            let callbackURL = try await session.authenticate(
+                using: authorizeURL(challenge: PKCE.challenge(for: verifier), state: state),
+                callback: callback,
+                preferredBrowserSession: .ephemeral,
+                additionalHeaderFields: [:]
+            )
+            switch AuthCallback.parse(callbackURL, expectedState: state, expectedIssuer: config.issuer) {
+            case .code(let code):
+                try await authority.exchange(code: code, verifier: verifier)
+                // Signed in from here on: a failure loading the profile is «try again», never the
+                // sign-in screen (a second sign-in would leave this grant behind).
+                phase = .starting
+                await reload()
+            case .denied:
+                phase = .signedOut(notice: nil)
+            case .invalid:
+                phase = .signedOut(notice: "No se pudo terminar de entrar. Intenta de nuevo.")
+            }
+        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
+            phase = .signedOut(notice: nil)
+        } catch SessionError.signedOut {
+            // The code was refused (it lives 60 s, and is good once).
+            phase = .signedOut(notice: "No se pudo terminar de entrar. Intenta de nuevo.")
+        } catch {
+            show(error)
+        }
+    }
+
+    /// The app came back to the foreground: reload a list older than ten minutes, so «Hoy» and
+    /// the setlist never stay from the day the app was last opened.
+    func refreshIfStale() async {
+        // The admin's proposals are read on every return: a lead may have saved meanwhile, and an
+        // open detail must see it before a decision (A-W1 spec D4).
+        if case .signedIn = phase { Task { await loadAdminProposals() } }
+        guard case .signedIn = phase,
+              let loadedAt = servicesLoadedAt,
+              Date().timeIntervalSince(loadedAt) > 600
+        else { return }
+        await reload()
+    }
+
+    /// «Intentar de nuevo» after a failed first load: show the spinner while it tries.
+    func retryServices() async {
+        services = .loading
+        await loadServices()
+    }
+
+    func signOut() async {
+        player.stop()
+        await authority.signOut()
+        ImageStore.shared.clear()
+        banner = nil
+        services = .loading
+        servicesLoadedAt = nil
+        adminProposals = .idle
+        // A read still in flight at sign-out must not land for the next person.
+        adminProposalsRead += 1
+        catalogue = .idle
+        openedSongs = [:]
+        phase = .signedOut(notice: nil)
+    }
+
+    // MARK: Helpers
+
+    private var callback: ASWebAuthenticationSession.Callback {
+        if let host = config.callbackHost {
+            return .https(host: host, path: "/app/callback/ios")
+        }
+        return .customScheme(AppConfig.localScheme)
+    }
+
+    func authorizeURL(challenge: String, state: String) -> URL {
+        var components = URLComponents(url: config.url(config.authorizePath), resolvingAgainstBaseURL: false)!
+        components.queryItems = [
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "client_id", value: AppConfig.clientID),
+            URLQueryItem(name: "redirect_uri", value: config.redirectURI),
+            URLQueryItem(name: "code_challenge", value: challenge),
+            URLQueryItem(name: "code_challenge_method", value: "S256"),
+            URLQueryItem(name: "state", value: state),
+        ]
+        return components.url!
+    }
+
+    private static func sessionError(from error: Error) -> SessionError {
+        if let e = error as? SessionError { return e }
+        if let api = error as? APIError {
+            switch api {
+            case .session(let e): return e
+            case .forbidden: return .server(status: 403)
+            case .notFound: return .server(status: 404)
+            case .decoding: return .server(status: 0)
+            }
+        }
+        return .server(status: 0)
+    }
+
+    private static func message(for error: SessionError) -> String {
+        error == .network
+            ? "No hay conexión. Revisa tu internet e intenta de nuevo."
+            : "Backstage no responde en este momento. Intenta de nuevo en un rato."
+    }
+
+    private func show(_ error: Error) {
+        let sessionError = Self.sessionError(from: error)
+        switch sessionError {
+        case .signedOut:
+            player.stop()
+            services = .loading
+            catalogue = .idle
+            openedSongs = [:]
+            phase = .signedOut(notice: nil)
+        case .accountDisabled:
+            player.stop()
+            services = .loading
+            catalogue = .idle
+            openedSongs = [:]
+            phase = .signedOut(notice: "Tu acceso está desactivado. Habla con un administrador.")
+        case .network, .unavailable, .server:
+            let message = Self.message(for: sessionError)
+            switch phase {
+            case .signedIn:
+                banner = message
+            case .signingIn:
+                phase = .signedOut(notice: message)
+            default:
+                phase = .offline
+                banner = message
+            }
+        }
+    }
+}

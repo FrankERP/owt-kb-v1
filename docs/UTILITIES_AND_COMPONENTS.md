@@ -259,6 +259,13 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   most one `==` count per role key, run by the parser, the rule form, the panel and the client's
   refusal mapping. `parseSolverConfigWrite`/`solverConfigFields`/`solverConfigFromDocument` are the
   only way any writer sets or restores a rule value.
+- **`rulePeopleToNames(doc, roster)` / `rulePeopleToIds(config, stored, roster, setMarker?)`**
+  (`solverConfigWriteRequest.ts`, neutral; ADR-0092) — the ONLY translation between stored rule people
+  (member ids once `personTokens: "id"`) and the names every reader, form and MCP tool works on. The
+  roster is always `rulePeopleRosterQuery()` (`serviceReadQueries.ts`). `solverConfigGetBody(doc, roster)`
+  (`solverConfigRead.ts`) is the read boundary; `prepareSolverConfigWrite`/`writeSolverConfig`/
+  `losslessRules` (`app/utils/solverConfigWrite.ts`, no `server-only`) the one write core, imported only
+  by `solverConfigCommit.ts` and `scripts/lib/rekeySolverRulePeople.ts` (the migration's core).
 - **`ruleCopy.ts`** ([app/components/admin/ruleCopy.ts](../app/components/admin/ruleCopy.ts), pure;
   diseño para admins bloque 2, 2026-10-22) — the ONE Spanish wording of a rule: `restrictionChips`
   (one chip per clause of a person restriction, with its tone and the notation it replaced),
@@ -545,6 +552,65 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   link was wrong.
 
 ### Proposals
+- **`saveProposal({ leadId, raw })`** ([proposalSaveCommit.ts](../app/utils/proposalSaveCommit.ts))
+  — the ONE writer of a Lead's shared `setlistProposal` (A2 §6): parses the raw body, authorizes
+  against the canonical role, resolves the shared proposal through both indexes, one guarded
+  transaction, then the pending notice and the lead-note queue. Answers `{ status, body }`; a
+  route adds only its own authorization and the JSON read. Callers pinned in
+  `serviceCommitCallers.test.ts`.
+- **`postProposalMessage({ leadId, authorName, proposalId, raw })`** ([proposalMessageCommit.ts](../app/utils/proposalMessageCommit.ts))
+  — the ONE writer of a Lead's message in a saved proposal's thread: parses `{ body }`, the
+  canonical proposal, the Lead/published check, `isThreadOpen`, one `setIfMissing` + `append` with
+  no `ifRevisionId`, the PRE-COMMIT lead-notes notice and the approved-only admin push. Answers
+  `{ status, body }`; called by the web route and the native app's door (W1b), pinned in
+  `serviceCommitCallers.test.ts`. `appMessageAnswer` ([appProposalEditor.ts](../app/utils/appProposalEditor.ts))
+  is the app door's answer: the thread by name and `mine`, `rev`, `observedRev`, no member id.
+  **`postAdminProposalMessage({ adminId, proposalId, raw })`** in the same module is the admin's
+  side (A-W1): the same shape, `admin_change_request`, never `admin_notes`, the lead push; called by
+  `/admin`'s route and the app's admin door.
+- **`readAdminProposals()` / `readAdminProposalsForApp(today)` / `readApprovedHistoryForApp(month, today)`** ([adminProposalsRead.ts](../app/utils/adminProposalsRead.ts))
+  — `/admin`'s «Propuestas» list read (`ADMIN_PROPOSAL_PROJECTION`), and the app's: the queue
+  whatever its date plus the rest from `today` on, with the special's name; and the app's «Anteriores»
+  page: one CDMX month's `approved` proposals dated before `today`, newest first (`HISTORY_MONTH`
+  validates the `YYYY-MM`, `monthAfter` is its end). All on `operationalClient`.
+- **`buildAppAdminProposals(rows, me, today)`**, **`appRefusal`**, **`appReviewAnswer`** ([appAdminProposals.ts](../app/utils/appAdminProposals.ts))
+  — the app's admin list (names and `mine`, no member ids, `/admin`'s order, `threadOpen`), the ONE
+  refusal shape of the app's admin write doors (A-W1's two, A-W2's four, A-W3's two), and the decision's answer.
+- **`buildAppPublication(sources, roleId, assembled, refusal)`** ([appPublication.ts](../app/utils/appPublication.ts))
+  — the iPhone's «Publicación» answer (A-W3): header, team by seat (names only), setlist state, the
+  role `rev` and the verdict, all from the ONE readiness snapshot the door loaded; `canPublish`/
+  `canOverride`/`canUnpublish` are display gating only (the writers decide). **`appPublishBody`**,
+  **`appUnpublishBody`** ([appPublicationDoor.ts](../app/utils/appPublicationDoor.ts)) — the two write
+  doors' writer bodies, built from `{rev}` (+ `acknowledgedBlockers`), never forwarded from the client.
+- **`buildAppServiceMessages(read, me, today?)`**, **`appPastorMessage`**, **`appServiceMessagesAnswer`**,
+  **`appPastorAnswer`**, **`appTeamNotesAnswer`** ([appServiceMessages.ts](../app/utils/appServiceMessages.ts))
+  — the iPhone's «Mensajes del servicio» wire (A-W2): the read with the two threads APART, names and
+  `mine`/`editable` (decided on the stored `_key`), never a member id; and each write's answer (the
+  service thread only, the pastor's message with its stamp, the team note with its target).
+  **`buildAppDraftServices(rows)`** (same file) shapes `upcomingDraftRolesQuery`'s rows
+  ([serviceReadQueries.ts](../app/utils/serviceReadQueries.ts)) into the Admin tab's «Servicios sin publicar»
+  (A-W2 amendment A11): id, kind, day, a special's time, title, lead names.
+- **`refuseUnlessFreshAdmin(memberId)`** ([freshAdmin.ts](../app/appAuth/freshAdmin.ts)), **`readJsonBody`**,
+  **`actorNameOf`** ([appServiceMessagesDoor.ts](../app/utils/appServiceMessagesDoor.ts)) — the A-W2 doors'
+  fresh access read (401 / 403 / 503), JSON read (400 `["json"]`) and the author's live name (`""` on a
+  failed read, which the leads' mail words as «Un admin»).
+- **`appServiceTitle(kind, serviceName?)`** ([appServices.ts](../app/utils/appServices.ts)) — the ONE
+  title the app gives a service («Domingo», «Sábado», a special's name); the services list and A-W2 use it.
+- **`offeredProposalPastorMessage(data)`**, **`comparablePastor(text)`** ([serviceMessageEdit.ts](../app/utils/serviceMessageEdit.ts))
+  — «Usar como mensaje del pastor»'s rule (a submitted proposal's text, only when it differs), shared by
+  the web dialog and the app's read; moved out of the `"use client"` dialog so a server module may call it.
+- **`readProposalEditor(roleId, leadId)`** ([proposalEditorRead.ts](../app/utils/proposalEditorRead.ts))
+  — the setlist-proposal editor's reads: the role (caller in `Lead[]`, `published != false`, a valid
+  `serviceDayKey`), its ONE shared proposal (`service_ref`, oldest first) and the service
+  conversation; `null` when the caller may not edit. Shared by the web page and the native app's
+  editor read; imports `operationalClient` itself so the protected-read audit sees its reads.
+- **`buildAppProposalEditor(read, me, previousKeys)`** ([appProposalEditor.ts](../app/utils/appProposalEditor.ts))
+  — the app's editor answer: `observed` from the same document the fields come from, song rows in
+  the save body's spelling (`songId`, `play_key`, `medley_tag` — `null`, never `""`), no member ids.
+  `parsePreviousKeysIds` is its `?ids=` parser (≤ 50 canonical ids).
+- **`previousKeysFor(songIds, today)`** ([songPreviousKeys.ts](../app/utils/songPreviousKeys.ts)) —
+  «Tonos anteriores»: the keys each song was played in at past services, newest first. Called by
+  `/api/me/songs`, the app's editor read and `/api/app/v1/songs/previous-keys`.
 - **`mergeContributor(existing, editorId, newKey)`**, **`describeContributors(contributors, myId)`**
   ([proposalContributors.ts](../app/utils/proposalContributors.ts)) — preserve contributor `_key`s
   + append the current editor once; "con Ana, Beto" label.
@@ -630,7 +696,7 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   writer of `solverConfig` after authorization (ADR-0084): `saveSolverConfig(body, actorId)` (the rules
   POST's body, verbatim) and `checkRuleEdits`/`saveRuleEdits` (the chat: read, `losslessRules` gate,
   apply, judge, then ONE six-field `set` under `ifRevisionId`, only when the save's `verify` accepts
-  the fresh rev and lines).
+  the fresh rev and lines). Both judge the names view and write through `solverConfigWrite.ts` (ADR-0092).
 - **`applyRuleEdits(stored, edits, roster, newId)`** ([ruleEdits.ts](../app/utils/ruleEdits.ts), pure) —
   the chat's rule edits by parts (pools, never/allowAgain, week off/on, counts, «Mes por medio»,
   «Fuera del balance total», pairs and groups), people matched as the solver matches them, only
