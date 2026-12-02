@@ -1,9 +1,18 @@
 // A-W4 «Editar equipo» (spec 2026-12-02-native-team-edit-design.md D4, D5, D10): the door's
 // one-service narrowing and the translation of the server editor's answer for the iPhone.
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it, vi } from "vitest";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { V3_STORED_EDITOR_LINES } from "@/app/components/admin/v3Copy";
+import type { JudgeCode } from "@/app/mcp/monthProposals/storedJudge";
+import type { ReplayCode } from "@/app/mcp/monthProposals/revise";
 import { TEAM_EDIT_MAX_EDITS, appTeamEditAnswer, teamEditCheckIssues, teamEditSaveIssues } from "../appTeamEdit";
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/sanity/env", () => ({ apiVersion: "2024-07-23", dataset: "test", projectId: "test" }));
+const { CHECK_SERVICE_EDITS_APP_INPUT, SAVE_SERVICE_EDITS_INPUT } = await import("@/app/mcp/tools/serviceEditor");
 
 const ROLE = "sun-8";
 const seat = (service: string) => ({ service, row: "bgv", member: "tok" });
@@ -127,5 +136,58 @@ describe("appTeamEditAnswer (D5, D10)", () => {
     const S = V3_STORED_EDITOR_LINES;
     const shown = [S.forced("regla", "domingo 8 · BGV"), S.reforced("regla", "domingo 8 · BGV"), S.baseline("regla", "domingo 8 · BGV"), S.songLeadGone("Noche", "Ana")];
     for (const s of shown) for (const w of MODEL_WORDS) expect(s.toLowerCase(), s).not.toContain(w);
+  });
+});
+
+/** Every code, typed against the unions: a code added to either one fails `tsc` here until listed. */
+const REPLAY_CODES: Record<ReplayCode, true> = {
+  unknown_service: true, column_not_created: true, unknown_row: true, row_not_on_column: true, already_in_cell: true,
+  member_not_in_cell: true, member_not_eligible: true, same_category_double: true, same_seat: true, hard_rule: true,
+  cell_limit: true, too_many_edits: true, judge_disagreement: true, server_error: true,
+};
+const JUDGE_CODES: Record<JudgeCode, true> = {
+  not_editable: true, unknown_service: true, date_changed: true, type_changed: true, header_invalid: true, past_counts: true,
+  unknown_row: true, already_in_cell: true, member_not_eligible: true, same_category_double: true, cell_limit: true,
+  judge_disagreement: true, server_error: true,
+};
+
+describe("the contract fixture native/contract/team-edit-bodies.json (D8, D10)", () => {
+  const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../native/contract/team-edit-bodies.json");
+  const fixture = JSON.parse(readFileSync(file, "utf8")) as {
+    service: string;
+    checkBodies: Array<{ name: string; body: unknown }>;
+    editorCheck: Record<string, unknown>;
+    checkAnswer: Record<string, unknown>;
+    saveBody: unknown;
+    saveAnswer: Record<string, unknown>;
+    replayCodes: string[];
+    judgeCodes: string[];
+  };
+
+  it("every check body passes the editor's schema and the door's narrowing", () => {
+    for (const c of fixture.checkBodies) {
+      const parsed = CHECK_SERVICE_EDITS_APP_INPUT.safeParse(c.body);
+      expect(parsed.success, c.name).toBe(true);
+      if (parsed.success) expect(teamEditCheckIssues(parsed.data, fixture.service), c.name).toEqual([]);
+    }
+  });
+
+  it("the door turns the editor's check into the answer the iPhone decodes", () => {
+    const out = appTeamEditAnswer({ content: [{ type: "text", text: "" }], structuredContent: fixture.editorCheck }, fixture.service, "check");
+    expect(out).toEqual({ status: 200, body: fixture.checkAnswer });
+  });
+
+  it("the save body is the answer's changes as they came, and the door takes it", () => {
+    expect(fixture.saveBody).toEqual({ month: fixture.checkAnswer.month, changes: fixture.checkAnswer.changes });
+    const parsed = SAVE_SERVICE_EDITS_INPUT.safeParse(fixture.saveBody);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(teamEditSaveIssues(parsed.data, fixture.service)).toEqual([]);
+    const out = appTeamEditAnswer({ content: [{ type: "text", text: V3_STORED_EDITOR_LINES.savedHead }], structuredContent: fixture.saveAnswer }, fixture.service, "save");
+    expect(out).toEqual({ status: 200, body: fixture.saveAnswer });
+  });
+
+  it("lists every refusal code the editor answers, for the iPhone's copy table", () => {
+    expect([...fixture.replayCodes].sort()).toEqual(Object.keys(REPLAY_CODES).sort());
+    expect([...fixture.judgeCodes].sort()).toEqual(Object.keys(JUDGE_CODES).sort());
   });
 });

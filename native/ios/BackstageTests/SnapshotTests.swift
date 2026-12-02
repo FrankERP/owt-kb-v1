@@ -187,6 +187,25 @@ final class SnapshotTests: XCTestCase {
                     scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
                 )
             }
+            // «Editar equipo» (A-W4): the landed board with what would be saved and its warnings,
+            // and one row's candidates (available, a rule to force, a seat clash).
+            var team = TeamEditState(roleId: "sun-8", month: "2099-01")
+            if let ticket = team.begin([.place(row: "bgv", member: "tokA", force: true)]) {
+                _ = team.land(ticket, TeamEditTests.answer(extra: TeamEditTests.snapshotExtra))
+            }
+            try render(
+                TeamEditBoardView(state: team, enabled: true, add: { _ in }, remove: { _, _ in }, swap: { _, _ in }).padding(16),
+                scheme: scheme, to: "\(dir)/27-editar-equipo-\(suffix).png"
+            )
+            let candidates = try JSONDecoder().decode([TeamCheckAnswer.Candidate].self, from: Data(TeamEditTests.snapshotCandidates.utf8))
+            try render(
+                TeamCandidateSheet(
+                    seat: TeamEditSheet.SeatSheet(row: "bgv", label: "BGV", number: 1, seated: ["tokA"], candidates: candidates),
+                    pick: { _ in }
+                )
+                .frame(height: 460),
+                scheme: scheme, to: "\(dir)/28-editar-equipo-candidatos-\(suffix).png"
+            )
         }
     }
 
