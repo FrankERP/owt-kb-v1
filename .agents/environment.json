@@ -1,0 +1,3 @@
+{
+  "install": "sed -i '/case \\$- in/,/esac/d' ~/.bashrc 2>/dev/null || true && npm ci --no-audit --no-fund && ([ -x .venv/bin/python ] || \"$(command -v python3.12 || command -v python3)\" -m venv .venv) && .venv/bin/pip install --no-input -r gcf_v3/requirements.txt -r gcf/requirements.txt && line=\"export PATH=\\\"$PWD/.venv/bin:\\$PATH\\\"\" && (grep -qxF \"$line\" ~/.bashrc 2>/dev/null || echo \"$line\" >> ~/.bashrc)"
+}
