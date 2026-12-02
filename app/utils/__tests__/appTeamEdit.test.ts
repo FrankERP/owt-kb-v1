@@ -1,0 +1,131 @@
+// A-W4 «Editar equipo» (spec 2026-12-02-native-team-edit-design.md D4, D5, D10): the door's
+// one-service narrowing and the translation of the server editor's answer for the iPhone.
+import { describe, expect, it } from "vitest";
+import type { CallToolResult } from "@modelcontextprotocol/server";
+import { V3_STORED_EDITOR_LINES } from "@/app/components/admin/v3Copy";
+import { TEAM_EDIT_MAX_EDITS, appTeamEditAnswer, teamEditCheckIssues, teamEditSaveIssues } from "../appTeamEdit";
+
+const ROLE = "sun-8";
+const seat = (service: string) => ({ service, row: "bgv", member: "tok" });
+const change = (over: Record<string, unknown> = {}) => ({
+  service: ROLE,
+  baseRev: "r1",
+  target: { _type: "sunday_role" as const, date: "2099-01-04", countsForFairness: true, leads: [], bgvs: [], chorus: [], instruments: [], foh: [] },
+  diff: { removed: [], added: [] },
+  mac: "m",
+  unit: [ROLE],
+  lines: [],
+  ...over,
+});
+const result = (structured: Record<string, unknown> | undefined, text = ""): CallToolResult => ({
+  content: [{ type: "text", text }],
+  ...(structured ? { structuredContent: structured } : {}),
+});
+
+/** Words that belong to the model's text, never to a phone screen (D10). */
+const MODEL_WORDS = ["check_service_edits", "save_service_edits", "get_integrity_queue", "llamada", "conector", "tarjeta", "chat"];
+const strings = (v: unknown): string[] =>
+  typeof v === "string" ? [v] : Array.isArray(v) ? v.flatMap(strings) : v && typeof v === "object" ? Object.values(v).flatMap(strings) : [];
+
+describe("teamEditCheckIssues (D4)", () => {
+  it("lets place, clear and exchange inside the one service through", () => {
+    const edits = [
+      { op: "place" as const, service: ROLE, row: "bgv", member: "a", force: true },
+      { op: "clear" as const, service: ROLE, row: "lead", member: "b" },
+      { op: "exchange" as const, a: seat(ROLE), b: { ...seat(ROLE), row: "lead" } },
+    ];
+    expect(teamEditCheckIssues({ month: "2099-01", edits, seat: { service: ROLE, row: "bgv" } }, ROLE)).toEqual([]);
+  });
+
+  it("refuses a move, a header edit, another service, a foreign seat and too many edits", () => {
+    expect(teamEditCheckIssues({ month: "2099-01", edits: [{ op: "move", from: seat(ROLE), to: { service: ROLE, row: "lead" } }] }, ROLE)).toEqual(["op"]);
+    expect(teamEditCheckIssues({ month: "2099-01", edits: [{ op: "header", service: ROLE, countsForFairness: false }] }, ROLE)).toEqual(["op"]);
+    expect(teamEditCheckIssues({ month: "2099-01", edits: [{ op: "place", service: "other", row: "bgv", member: "a" }] }, ROLE)).toEqual(["service"]);
+    expect(teamEditCheckIssues({ month: "2099-01", edits: [{ op: "exchange", a: seat(ROLE), b: seat("other") }] }, ROLE)).toEqual(["service"]);
+    expect(teamEditCheckIssues({ month: "2099-01", edits: [], seat: { service: "other", row: "bgv" } }, ROLE)).toEqual(["seat"]);
+    const many = Array.from({ length: TEAM_EDIT_MAX_EDITS + 1 }, () => ({ op: "clear" as const, service: ROLE, row: "bgv", member: "a" }));
+    expect(teamEditCheckIssues({ month: "2099-01", edits: many }, ROLE)).toEqual(["edits"]);
+  });
+});
+
+describe("teamEditSaveIssues (D4)", () => {
+  it("takes exactly one change of this service, saved alone", () => {
+    expect(teamEditSaveIssues({ month: "2099-01", changes: [change()] }, ROLE)).toEqual([]);
+    expect(teamEditSaveIssues({ month: "2099-01", changes: [change(), change()] }, ROLE)).toEqual(["changes"]);
+    expect(teamEditSaveIssues({ month: "2099-01", changes: [change({ service: "other", unit: ["other"] })] }, ROLE)).toEqual(["service", "unit"]);
+    expect(teamEditSaveIssues({ month: "2099-01", changes: [change({ unit: [ROLE, "other"] })] }, ROLE)).toEqual(["unit"]);
+  });
+});
+
+describe("appTeamEditAnswer (D5, D10)", () => {
+  const board = [
+    { service: "sun-1", label: "domingo 1", seats: [] },
+    { service: ROLE, label: "domingo 8", editable: true, seats: [{ row: "bgv", members: [{ token: "t", name: "Ana" }] }] },
+  ];
+
+  it("narrows the board and the warnings to the one service, and never forwards the model's lines", () => {
+    const out = appTeamEditAnswer(
+      result(
+        {
+          ok: true,
+          board,
+          lines: ["x"],
+          warnings: [{ service: ROLE, sentence: "a" }, { service: "sun-1", sentence: "b" }],
+          monthCheck: { checked: true, notes: ["n"], rules: ["r"], services: ["s"], fairness: ["f"] },
+        },
+        "Argumentos para save_service_edits (pásalos tal cual): {}",
+      ),
+      ROLE,
+      "check",
+    );
+    expect(out.status).toBe(200);
+    expect(out.body.board).toEqual([board[1]]);
+    expect(out.body.warnings).toEqual([{ service: ROLE, sentence: "a" }]);
+    expect(out.body.monthCheck).toEqual({ checked: true, rules: ["r"] });
+    expect(out.body).not.toHaveProperty("lines");
+  });
+
+  it("answers 404 when the month's board has no such service, and passes a board-less answer through", () => {
+    expect(appTeamEditAnswer(result({ ok: true, board: [board[0]] }), ROLE, "check")).toEqual({ status: 404, body: { error: "not_found" } });
+    const refusal = { refused: true, code: "integrity_conflict", detail: "sources", retry: true };
+    expect(appTeamEditAnswer(result(refusal, "Faltan fuentes"), ROLE, "check")).toEqual({ status: 200, body: refusal });
+    const saved = { ok: true, month: "2099-01", services: [{ service: ROLE, status: "saved" }] };
+    expect(appTeamEditAnswer(result(saved), ROLE, "save")).toEqual({ status: 200, body: saved });
+  });
+
+  it("keeps a refusal's sentence only for the planner's own reasons", () => {
+    const human = appTeamEditAnswer(result({ ok: true, board, refusal: { index: 0, code: "hard_rule", sentence: "Ana y Dani no juntos", prompt: { rules: [{ sentence: "r" }] } } }), ROLE, "check");
+    expect(human.body.refusal).toEqual({ index: 0, code: "hard_rule", sentence: "Ana y Dani no juntos", prompt: { rules: [{ sentence: "r" }] } });
+    const model = appTeamEditAnswer(result({ ok: true, board, refusal: { code: "unknown_row", sentence: V3_STORED_EDITOR_LINES.judge.unknown_row } }), ROLE, "check");
+    expect(model.body.refusal).toEqual({ code: "unknown_row" });
+  });
+
+  it("flags notices it could not confirm, by the copy constant itself", () => {
+    const saved = { ok: true, services: [{ service: ROLE, status: "saved" }] };
+    const text = [V3_STORED_EDITOR_LINES.savedHead, V3_STORED_EDITOR_LINES.noticesUnknown].join("\n");
+    expect(appTeamEditAnswer(result(saved, text), ROLE, "save").body.noticesUnconfirmed).toBe(true);
+    expect(appTeamEditAnswer(result(saved, V3_STORED_EDITOR_LINES.savedHead), ROLE, "save").body).not.toHaveProperty("noticesUnconfirmed");
+  });
+
+  it("turns an editor throw into 503 on the check and «outcome unknown» on the save", () => {
+    expect(appTeamEditAnswer(result(undefined, "No se pudo revisar el mes"), ROLE, "check")).toEqual({ status: 503, body: { error: "unavailable" } });
+    expect(appTeamEditAnswer(result(undefined, "No pude confirmar qué se guardó. Repite…"), ROLE, "save")).toEqual({ status: 200, body: { refused: true, code: "outcome_unknown" } });
+  });
+
+  it("puts no model wording on the wire for any answer kind", () => {
+    const S = V3_STORED_EDITOR_LINES;
+    const answers = [
+      appTeamEditAnswer(result({ refused: true, code: "invalid_request", detail: "needs_card", lines: [S.needsCard] }, [S.waiverMissingHead, S.needsCard].join("\n")), ROLE, "save"),
+      appTeamEditAnswer(result({ refused: true, code: "stale_revision", detail: "changed", services: [ROLE] }, S.changed(["domingo 8"])), ROLE, "save"),
+      appTeamEditAnswer(result({ ok: false, services: [{ service: ROLE, status: "notSavedRecheck" }], next: "check_again" }, S.recheck), ROLE, "save"),
+      appTeamEditAnswer(result({ ok: true, board, refusal: { code: "not_editable", sentence: S.judge.not_editable }, monthCheck: { checked: false, notes: [S.readOnlyMonth], rules: [] } }), ROLE, "check"),
+    ];
+    for (const a of answers) for (const s of strings(a.body)) for (const w of MODEL_WORDS) expect(s.toLowerCase(), s).not.toContain(w);
+  });
+
+  it("the copy the phone DOES show carries no model wording (D10, second guard)", () => {
+    const S = V3_STORED_EDITOR_LINES;
+    const shown = [S.forced("regla", "domingo 8 · BGV"), S.reforced("regla", "domingo 8 · BGV"), S.baseline("regla", "domingo 8 · BGV"), S.songLeadGone("Noche", "Ana")];
+    for (const s of shown) for (const w of MODEL_WORDS) expect(s.toLowerCase(), s).not.toContain(w);
+  });
+});

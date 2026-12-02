@@ -176,7 +176,7 @@ The board check's answer gains `warnings: [{ service, sentence }]`. These are ex
 
 They are the same strings, built once and used for both the text and the field. The addition is additive: the chat's text and the card's reading are unchanged, and the card ignores an unknown field. Neither changes a judgement, a MAC, a save or a write.
 
-`serviceCommitCallers.test.ts` pins by MODULE import, so the module `app/mcp/tools/serviceEditor.ts` gets its own row. Its allowed importers are `app/mcp/toolList.ts` (the MCP registration, today's importer) and the two new doors, and no other file under `app/**`. The card's `mcp-app/proposal-card/storedModel.ts` also imports it, outside that scan's scope. The phone never imports `editRole`.
+`serviceCommitCallers.test.ts` pins by MODULE import, so the module `app/mcp/tools/serviceEditor.ts` gets its own row. Its allowed importers are `app/mcp/toolList.ts` (the MCP registration), `createService.ts` and `serviceDeletes.ts` (which borrow only its timing helpers today), and the two new doors, and no other file under `app/**`. The card's `mcp-app/proposal-card/storedModel.ts` also imports it, outside that scan's scope. The phone never imports `editRole`.
 
 ### D8. The phone's protocol
 
