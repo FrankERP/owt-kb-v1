@@ -32,9 +32,29 @@ function appRoutes(): string[] {
  * a route cannot happen as a side effect of widening a regex.
  */
 const PUBLIC_ROUTES = [
+  "/api/app/v1/admin/draft-services", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; the upcoming draft services an admin opens «Mensajes del servicio» from, names only (ADR-0091 A-W2 A11)
+  "/api/app/v1/admin/proposal-messages/sample", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; an admin writes in a proposal's thread through the web's one writer (ADR-0091 A-W1)
+  "/api/app/v1/admin/proposals", // native-app API — requireAppSession (manager, not content-editor) first; the admin's proposal list (ADR-0091 A-W1)
+  "/api/app/v1/admin/proposals/sample", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; an admin decides on a proposal through the web's one writer (ADR-0091 A-W1)
+  "/api/app/v1/admin/publication/sample", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; one service's publish verdict, team and revision, names only (ADR-0091 A-W3)
+  "/api/app/v1/admin/publication/sample/publish", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; publishes one service through the web's one writer (ADR-0091 A-W3)
+  "/api/app/v1/admin/publication/sample/unpublish", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; unpublishes one service through the web's one writer (ADR-0091 A-W3)
+  "/api/app/v1/admin/service-threads/sample", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; one service's «Mensajes del servicio», names only (ADR-0091 A-W2)
+  "/api/app/v1/admin/service-threads/sample/messages", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; an admin writes to a service's leads through the web's one writer (ADR-0091 A-W2)
+  "/api/app/v1/admin/service-threads/sample/messages/sample", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; an admin edits or deletes their own service-thread message through the web's writers (ADR-0091 A-W2)
+  "/api/app/v1/admin/service-threads/sample/pastor-message", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; the service's pastor's message through the web's one writer (ADR-0091 A-W2)
+  "/api/app/v1/admin/service-threads/sample/team-notes", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; the live setlist's team note through the web's one writer (ADR-0091 A-W2)
   "/api/app/v1/auth/revoke", // native-app sign-out — authenticated by the refresh token itself; 200 either way (ADR-0091)
   "/api/app/v1/auth/token", // native-app token endpoint — a signed code + PKCE or a signed refresh token, no session (ADR-0091)
   "/api/app/v1/me", // native-app API — requireAppSession (bearer + live access + declared level) first (ADR-0091)
+  "/api/app/v1/proposal-messages/sample", // native-app API — requireAppSession (worship member) first, then a fresh access read; a Lead writes in a saved proposal's thread through the web's one writer (ADR-0091 W1b)
+  "/api/app/v1/proposals", // native-app API — requireAppSession (worship member) first, then a fresh access read; a Lead saves the shared setlist proposal through the web's one writer (ADR-0091 W1)
+  "/api/app/v1/proposals/sample", // native-app API — requireAppSession (worship member) first; the proposal editor's read, 404 unless the caller leads the published service (ADR-0091 W1)
+  "/api/app/v1/services", // native-app API — requireAppSession (worship member) first; «Próximos servicios» (ADR-0091)
+  "/api/app/v1/songs", // native-app API — requireAppSession (worship member) first; the Biblioteca (ADR-0091)
+  "/api/app/v1/songs/previous-keys", // native-app API — requireAppSession (worship member) first; «Tonos anteriores» for at most 50 songs (ADR-0091 W1)
+  "/api/app/v1/songs/sample", // native-app API — requireAppSession (worship member) first; one song (ADR-0091)
+  "/api/app/v1/songs/sample/mixes/sample", // native-app API — requireAppSession (worship member) first; where one rehearsal mix's audio lives (ADR-0091)
   "/api/auth/sample", // NextAuth's own catch-all — it IS the login flow
   "/api/calendar/sample/sample/sample", // member calendar feed — HMAC over member id + generation verified with zero I/O before any read; 404 otherwise (ADR-0057)
   "/api/cron/flush-notifications", // Bearer CRON_SECRET, checked in-handler
