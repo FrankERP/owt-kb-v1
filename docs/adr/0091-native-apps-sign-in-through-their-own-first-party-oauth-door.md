@@ -249,3 +249,31 @@ Spec `docs/superpowers/specs/2026-11-30-native-publish-design.md`, review log be
 - **Guards:** `publicationDoors.test.ts`, `appPublication.test.ts` (with the contract fixture
   `native/contract/publication-bodies.json` and the writers' real parsers),
   `serviceCommitCallers.test.ts`, `routeMatcher.test.ts`, the XCTests of `PublicationState`.
+
+## Addendum 2026-12-02: an admin edits a service's team from the app (A-W4)
+
+Spec `docs/superpowers/specs/2026-12-02-native-team-edit-design.md`, review log beside it.
+
+- **The phone is the chat card's server editor's third client**, not a port of `/admin`'s browser
+  planner. Two doors under `/api/app/v1/admin/team-edits/[roleId]`: `check` onto
+  `checkServiceEditsAppResult` and `save` onto `saveServiceEditsResult` (`serviceEditor.ts`), which
+  replay the edit list on the stored month, judge the target as a diff (`storedJudge.ts`), sign it,
+  mint a waiver per forced rule, and write through `editRole` with its notices. Rejected: a new
+  phone-only judge, because a second judge drifts from the web's and the chat's.
+- **The door narrows to ONE service** before the editor reads anything: `place`, `clear` and
+  `exchange` of this service, one change with `unit: [roleId]`. No moves between services, no header
+  edits, no new instrument row: those stay on the web.
+- **The member read is bound to the LIVE role** (a fresh access read on every call): a super-admin's
+  token whose live role is admin reads worship only.
+- **The phone never shows the editor's model text.** `appTeamEditAnswer` drops `lines` and keeps a
+  refusal's sentence only for the planner's reasons about a person or a rule; the phone words
+  everything else itself (`TeamEditCopy`). The editor's baseline and song-leader lines reach it as
+  data (`warnings`), the one additive change to the editor besides the log labels.
+- **A forced rule is always the admin's tap** («¿Asignar de todos modos?»); a seat clash is never
+  forceable; «no disponible» is information.
+- **A lost save answer is settled by the SAME body**, which the editor answers «ya estaba» for what
+  landed. Offered only for today or later (a UI narrowing; the doors keep the web's reach).
+- **Guards:** `teamEditDoors.test.ts` (with the save door's wrap pinned), `appTeamEdit.test.ts` (with
+  the contract fixture `native/contract/team-edit-bodies.json` and the code lists typed against the
+  unions), `serviceCommitCallers.test.ts` (who may import `serviceEditor.ts`), the XCTests of
+  `TeamEditState`.
