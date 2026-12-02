@@ -162,13 +162,29 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   // Solver v3 C2 WR-1, amended by MCP P4 (D4): the PUT route and `apply_schedule`, both actor
   // `route` through the one executor (ADR-0050).
   fairnessMonthCommit: ["app/api/admin/fairness/months/route.ts", "app/mcp/tools/applySchedule.ts"],
+  // The saved-month editor (ADR-0066) reaches `editRole` and `copyInstruments` one step removed:
+  // its importers are pinned too, so a third surface cannot reach those writers through it unseen.
+  // The MCP registration, the native app's two «Editar equipo» doors (A-W4 D7), and two MCP tools
+  // that borrow only its timing helpers (`SAVE_HARD_STOP_MS`, `beforeStop`, `keepWriteAlive`).
+  serviceEditor: [
+    "app/api/app/v1/admin/team-edits/[roleId]/check/route.ts",
+    "app/api/app/v1/admin/team-edits/[roleId]/save/route.ts",
+    "app/mcp/toolList.ts",
+    "app/mcp/tools/createService.ts",
+    "app/mcp/tools/serviceDeletes.ts",
+  ],
 };
 
 /**
  * Pinned modules whose name does not end in `Commit` — a shared predicate that a
- * writer and a tool must agree on. Each is a repo-relative path.
+ * writer and a tool must agree on, or a module that reaches a writer one step removed
+ * (`serviceEditor`). Each is a repo-relative path.
  */
-const PINNED_BEYOND_COMMIT: string[] = ["app/utils/publishVerdict.ts", "app/utils/fairnessMonthWriteRequest.ts"];
+const PINNED_BEYOND_COMMIT: string[] = [
+  "app/utils/publishVerdict.ts",
+  "app/utils/fairnessMonthWriteRequest.ts",
+  "app/mcp/tools/serviceEditor.ts",
+];
 
 const SOURCE_RE = /\.(ts|tsx|mjs|cjs|js)$/;
 const RESOLVABLE_EXT_RE = /\.(ts|tsx|mjs|cjs|js)$/;

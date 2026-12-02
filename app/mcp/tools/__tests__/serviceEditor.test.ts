@@ -118,6 +118,29 @@ describe("check_service_edits (the chat)", () => {
     expect(changesOf(out).map((c) => c.service)).toEqual(["sun8"]);
     expect(changesOf(out)[0].waivers).toBeUndefined();
     expect(textOf(out)).toContain("ya estaba así antes de este cambio");
+    // A-W4 D7: the same lines as data, by service, for the native app (the text is the model's).
+    const warnings = sc(out).warnings as Array<{ service: string; sentence: string }>;
+    expect(warnings.length).toBeGreaterThan(0);
+    expect(warnings.every((x) => x.service === "sun8" && x.sentence.includes("ya estaba así antes de este cambio"))).toBe(true);
+    for (const x of warnings) expect(textOf(out).split("\n")).toContain(x.sentence);
+  });
+
+  it("a worship night's song leader who leaves the Lead is a warning, as data and in the text", async () => {
+    const rows = [
+      ...NOVEMBER().filter((r) => r._id !== "esp18"),
+      storedRow("esp18", "special_role", "2026-11-18", { leads: ["m-bruno"] }, { format: "worship_night", songs: [{ _key: "s1", leads: [{ _ref: "m-bruno" }] }] }),
+    ];
+    const w = serviceWorld({ rows });
+    const out = await checkServiceEditsAppResult({ month: MONTH, edits: [{ op: "clear", service: "esp18", row: "lead", member: w.tok("m-bruno") }] }, PRINCIPAL, w.deps);
+    const warnings = sc(out).warnings as Array<{ service: string; sentence: string }>;
+    expect(warnings).toEqual([{ service: "esp18", sentence: expect.stringContaining("dirige una canción del setlist y ya no está en el Lead") }]);
+    expect(textOf(out).split("\n")).toContain(warnings[0].sentence);
+  });
+
+  it("a check with nothing to warn about answers an empty warnings list", async () => {
+    const w = serviceWorld();
+    const out = await check(w, [{ op: "place", service: "2026-11-15", seat: "BGV", member: "Carla" }]);
+    expect(sc(out).warnings).toEqual([]);
   });
 
   it("never changes the date, and refuses «Cuenta para equidad» in a past month", async () => {
