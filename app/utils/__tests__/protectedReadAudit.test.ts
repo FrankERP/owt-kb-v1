@@ -489,9 +489,8 @@ describe("A2 handoff allowlist", () => {
         "app/utils/setlistSaveCommit.ts#module",
         "app/utils/fairnessMonthWriteRequest.ts#module",
         "app/utils/fairnessMonthCommit.ts#module",
-        "app/api/me/proposals/route.ts#POST",
-        "app/api/me/proposals/[id]/messages/route.ts#POST",
-        "app/api/admin/proposals/[id]/messages/route.ts#POST",
+        "app/utils/proposalSaveCommit.ts#module",
+        "app/utils/proposalMessageCommit.ts#module",
         "app/utils/serviceThreadCommit.ts#module",
         "app/utils/availabilityFixCommit.ts#module",
       ].sort(),
@@ -661,12 +660,15 @@ describe("git-tracked protected read inventory", () => {
       "app/(client)/page.tsx",
       "app/(client)/schedule/page.tsx",
       "app/(client)/me/page.tsx",
-      "app/(client)/me/propose/[roleId]/page.tsx",
+      // W1 (ADR-0091): the editor's reads moved into the helper the app's editor read shares.
+      "app/utils/proposalEditorRead.ts",
       "app/api/song/[id]/route.ts",
-      "app/api/me/songs/route.ts",
+      // W1: the play-history read moved into the helper the app's «Tonos anteriores» shares.
+      "app/utils/songPreviousKeys.ts",
       "app/api/notifications/count/route.ts",
       "app/api/cue/route.ts",
-      "app/api/admin/proposals/route.ts",
+      // A-W1: the admin list read moved into the helper the app's admin list shares.
+      "app/utils/adminProposalsRead.ts",
       "app/api/me/proposals/route.ts",
     ];
     for (const file of migrated) {

@@ -169,8 +169,12 @@ looks wrong** — several exist to stop a plausible-looking change.
   (`app/utils/solverConfigWriteRequest.ts`), and a field or allowed value an older client would
   drop bumps it (`solverConfigVersion.test.ts`). No writer sets a rule value around
   `solverConfigFromDocument` → `parseSolverConfigWrite` → `solverConfigFields` under
-  `ifRevisionId` in `solverConfigCommit.ts` (the rules POST and the chat, ADR-0084; the only targeted writers: the member DELETE's pool patch, the rule-name
+  `ifRevisionId` in `solverConfigWrite.ts`, called by `solverConfigCommit.ts` (the rules POST and the chat, ADR-0084; the only targeted writers: the member DELETE's pool patch, the rule-name
   repair script, a member rename's person-path `set` in `memberCommit.ts`, ADR-0082). One `==` count per person per role key (`exactCapOverlaps`; C2). ADR-0049.
+  Rule people are member ids once the document carries `personTokens: "id"` (set only by the consented
+  `scripts/rekey-solver-rule-people.ts`); only `rulePeopleToNames`/`rulePeopleToIds` translate, every
+  reader goes through `solverConfigGetBody`, every write through `solverConfigWrite.ts`
+  (`solverConfigReadCoverage.test.ts`). Run `--to-names` BEFORE any revert or rollback (ADR-0092).
 - **The fairness ledger has one definition, and its records one writer** (ADR-0050).
   `app/utils/fairnessLedger.ts` is the only TS definition of F2–F7 and X1;
   `fixtures/fairness/golden.json` is asserted by vitest and `gcf_v3/tests/test_golden.py` and
@@ -246,7 +250,9 @@ looks wrong** — several exist to stop a plausible-looking change.
   on NextAuth's DEFAULT `redirect` callback keeping its query — never add a custom `redirect`
   callback that drops it (`authRedirectCallback.test.ts`; `docs/MCP.md`).
 - **Native apps (ADR-0091):** `/api/app/v1/*` authenticates with `requireAppSession(request, { needs })`
-  as its first statement, with a literal `needs` level (no default; `appAuthStatic.test.ts`). The app
+  as its first statement, with a literal `needs` level (no default; `appAuthStatic.test.ts`), or is
+  exactly `export const METHOD = withVerificationRunContext(<local async function>)` whose first
+  statement is that guard (a route that can send mail; the W1 addendum). The app
   door accepts only the verified `https` redirects on production and preview, and mints a code only
   on the person's visible tap (never on Android ≤ 11); the private scheme exists only on localhost —
   never add it, any auto-submit, or any reduced-power session to a deployed origin. Its own secret
@@ -264,14 +270,24 @@ looks wrong** — several exist to stop a plausible-looking change.
   ask for, and a stale copy gets a refresh note (ADR-0069). Guidance that depends on an answer goes in the answer, not the description.
 - **The ten admin write paths** (setlists PUT, roles create, roles PATCH, roles DELETE,
   copy-instruments, swap, publish-ready, unpublish, the fairness PUT, the proposals PATCH) delegate everything after
-  authorization to `app/utils/*Commit.ts`; MCP writes go only through them (`apply_schedule`: roles
+  authorization to `app/utils/*Commit.ts`; the proposals PATCH's writer is also called by the native app's
+  `PATCH /api/app/v1/admin/proposals/[proposalId]` (A-W1), publish-ready's and unpublish's by its two
+  doors under `/api/app/v1/admin/publication/[roleId]` (A-W3; the door builds the body, never `recover`
+  or a batch); MCP writes go only through them (`apply_schedule`: roles
   create + fairness PUT, ADR-0061; the saved-month editor: PATCH, copy, create, ADR-0066;
   `delete_services`: DELETE, only with the check's echoed list and token, never a past service,
   ADR-0072; the proposal tools: proposals PATCH, its planner in peek for the check, ADR-0076;
   `serviceCommitCallers.test.ts`). The service conversation's writers live in
-  `serviceThreadCommit.ts` too, called by its four routes, the MCP conversation tools (ADR-0073) and the
+  `serviceThreadCommit.ts` too, called by its four routes, the app's four doors under
+  `/api/app/v1/admin/service-threads/[roleId]` (A-W2), the MCP conversation tools (ADR-0073) and the
   proposal approval's post-commit pastor's-message copy (ADR-0087);
   Oasis Kids' in `kidsCommit.ts`, called by the four `/api/kids/*` writes and the MCP Kids tools;
+  a Lead's shared setlist proposal in `proposalSaveCommit.ts`, called by `POST /api/me/proposals`
+  and the native app's `POST /api/app/v1/proposals` (a fresh access read first; ADR-0091 addendum);
+  a Lead's message in a saved proposal's thread in `proposalMessageCommit.ts`, called by
+  `POST /api/me/proposals/[id]/messages` and the app's `POST /api/app/v1/proposal-messages/[proposalId]` (W1b);
+  the admin's message there too (`postAdminProposalMessage`), called by `POST /api/admin/proposals/[id]/messages`
+  and the app's `POST /api/app/v1/admin/proposal-messages/[proposalId]` (A-W1);
   the song library's in `songSaveCommit.ts`, called by the song and author routes and the MCP song
   tools (edits by parts, a lossless lyrics gate, `ifRevisionId`, a token-keyed create; ADR-0077);
   people's in `memberCommit.ts`, called by the three `/api/admin/members` routes, `/me`'s PATCH and
@@ -326,6 +342,7 @@ each one owns, and its rules) and `docs/UTILITIES_AND_COMPONENTS.md`. Most are "
   `resolveSolverEngine` (server only), `SOLVER_HISTORY_SOURCE`, `SOLVER_SENDS_HISTORY`,
   `loadSolverHistory`, `deriveSolverHistory`/`historyWindow`, `fetchDerivedHistory`,
   `useIntegrityQueue`, `ruleCopy.ts` (the ONE Spanish wording of a rule — card, forms, MCP),
+  `rulePeopleToNames`/`rulePeopleToIds` + `rulePeopleRosterQuery` (rule people ↔ member ids, ADR-0092),
   `seatsClash` (the ONE «two seats one person may not hold on a service»: same category, or voz +
   instrumento unless the member is marked «Canta y toca a la vez» — ADR-0078; the four seat writers
   refuse a clash the write ADDS, `addedSeatClashes`, and the month confirm before its records).
@@ -407,7 +424,10 @@ built on `ministryAccess.ts` over ONE snapshot, `accessFromDoc`); worship pages 
   it when the write publishes it or moves its date), plus the music request to the super-admins
   who are people. Both are deliberate. The daily cron's reminders (`ministryEventReminder.ts`, 14
   and 7 days ahead) go only to whoever still owes something on those same meetings (`partGaps`),
-  and to the encargado of a Saturday whose Oración or a dinámica nobody holds.
+  and to the encargado of a Saturday whose Oración or a dinámica nobody holds. A CLASS's writes
+  mail only the seat holders they change (one email per person per write, never the actor; «Nuevo
+  libro» quiet), and its 7- and 2-day reminders read each holder through `readMinistryEvents` with
+  their OWN access — never a no-person group read (ADR-0089 addendum 2026-11-25).
   Unreleased features gate on `rolloutAllows` (`app/utils/rollout.ts`) on the server, not the nav.
 - **The days a Jóvenes pastor marked reach ONE page** (ADR-0090): only `/jovenes/admin` calls
   `readJovenesPeople({ awayFor: access, today })`; bare, that read projects no availability, so the
@@ -424,7 +444,8 @@ honesty gate (empty runs over churn).
 - Lyrics (`body`) and chord charts (`chords`) are independent fields — don't re-entangle them
   on save (ADR-0018). A filled chart hides `body` in both readers (expected).
 - ~15 songs have no lyrics source in the catalog PDF (expected).
-- Android build pending; Apple Developer enrollment waits on the DUNS number (2026-08-27).
+- Android build pending. Apple Developer: Team ID `2NM4872N5S`, paid 2026-11-24, activation pending (App Store
+  Connect keys wait on it). The native iPhone app (`native/ios`) takes over `com.owtBackstage.app` from the never-published Capacitor wrap.
 - **Email templates are LIGHT on purpose**, not `brand.css` — five dark palettes lost to
   Outlook for Mac. Don't "restore the brand colours".
 - `MEASURED_MS_PER_SEND` in `outboxSweep.test.ts` is 500 ms, deliberately not the real number,

@@ -86,9 +86,10 @@ with every export and every MCP test unchanged, and `app/appAuth/grantStore.ts` 
 ## Consequences
 
 - **Devices.** iPhone/iPad iOS 17.4+ (XS/XR or newer), Mac macOS 14.4+, Android 12+ with Chrome 137+
-  (Auth Tab). A physical iPhone signs in only once the Apple Developer account exists (the
-  association file needs the Team ID); until then the apps develop against local `next dev`. Until
-  the association files are published, a production redirect lands on the inert callback page.
+  (Auth Tab). The Apple association is served since 2026-11-24 (Team ID `2NM4872N5S`,
+  `/.well-known/apple-app-site-association`); a physical iPhone signs in through it once a signed
+  build of `native/ios` is installed. The Android association is not published yet. Without the app
+  (or before the OS has the file) a production redirect lands on the inert callback page.
 - **Residuals Frank accepted.** (1) Android 12+: another app receives our redirect only if the person
   approved our domain for it in settings — «No, as far as Android's link rules go; Chrome's Custom
   Tab handling not device-tested». (2) iOS: an unassociated app should not receive an `https`
@@ -101,3 +102,150 @@ with every export and every MCP test unchanged, and `app/appAuth/grantStore.ts` 
   Guards: `app/appAuth/__tests__/*` (the token matrix, the guard, «every `/api/app/v1` route calls
   `requireAppSession` first with a literal level», the `(appauth)` pages' import closure, the
   headers' order in `next.config.mjs`, the sanity-client guard), `routeMatcher.test.ts`.
+
+## Addendum 2026-11-26: the app's first write door (W1)
+
+A Lead proposes a service's setlist from the iPhone (spec
+`docs/superpowers/specs/2026-11-26-native-proposal-save-design.md`, review log beside it).
+
+- **One writer, two doors.** The web route's domain body moved verbatim into
+  `app/utils/proposalSaveCommit.ts` (`saveProposal`, step 1, PR #280). `POST /api/me/proposals` and
+  `POST /api/app/v1/proposals` both call it, so validation, the co-lead concurrency protocol and the
+  notifications cannot drift. A second copy of a 400-line protocol was the rejected alternative.
+- **What the app door adds.** After `requireAppSession` (worship member), a FRESH access read
+  (`fetchMemberAccessFresh`): inactive → 401 `account_disabled`, out of Alabanza → 403, a failed read
+  → 503 and no write. Any throw from the writer answers 503, never a bare 500.
+- **The grant window.** The grant itself is not re-read fresh: a revoked grant can still write for up
+  to 30 s per instance (the grant cache), the same window the MCP write door accepts.
+- **The wrapped handler form.** The SR-verification scan requires
+  `export const POST = withVerificationRunContext(…)` for any route importing a delivery-capable
+  module, which the first-statement rule forbade. `appAuthStatic.test.ts` now accepts exactly that
+  form around an `async function` declared in the same file whose first statement is the guard, with
+  `withVerificationRunContext` imported from `@/app/utils/srVerificationRunContext`; any other
+  `export const` handler is refused (fixtures for each refusal). An unauthenticated caller that sends
+  verification headers gets a harmless reason-code warn line from the wrapper before the 401.
+- **No member id on the wire.** The editor read (`proposalEditorRead.ts` → `appProposalEditor.ts`)
+  answers contributors and thread messages with a name and a server-computed `mine`.
+- **The client is the only place a co-lead's work is protected.** The writer compares id + revision
+  only, so the app's `ProposalDraftState` never discards the lead's draft and never adopts a revision
+  it did not see land; only «Recargar» does. The app never retries a save by itself.
+- **Bound to the parser.** `native/contract/proposal-save-body.json` and `medley-normalize.json` are
+  read by vitest (through `parseProposalSaveRequest` and `normalizeMedleyTags`) and by the XCTest.
+- **Guards:** `appAuthStatic.test.ts` (the wrapped form), `serviceCommitCallers.test.ts`
+  (`proposalSaveCommit`'s two callers; no `/api/app/v1` route imports the write client),
+  `protectedReadAudit.test.ts` (the moved reads), `nativeProposalContract.test.ts`,
+  `proposalsRoute.test.ts`.
+
+## Addendum 2026-11-27: a Lead writes in a saved proposal's conversation (W1b)
+
+Spec `docs/superpowers/specs/2026-11-27-native-proposal-message-design.md`, review log beside it.
+
+- **One writer, two doors, as W1.** The body of `POST /api/me/proposals/[id]/messages` moved into
+  `app/utils/proposalMessageCommit.ts` (`postProposalMessage`); the app's door is
+  `POST /api/app/v1/proposal-messages/[proposalId]`, a top-level path because the writer keys by
+  proposal id and a `proposals/[roleId]` segment would carry an id the door would have to cross-check.
+- **The door adds what W1's adds:** the guard first, a malformed id 404 before any read, a fresh
+  access read (401 / 403 / 503), any writer throw 503, no member id on the wire.
+- **The author's name is read live on the app** (one guarded read of `coalesce(alias, member_name)`,
+  `""` on failure, which is the push's nameless wording); the web keeps the session's snapshot. The
+  same person's push can therefore be worded from a newer alias on the app. Cosmetic, accepted.
+- **The app follows the append's revision only when `observedRev` is the one it holds** (the web's
+  rule), so the lead's own message never makes their next save a 409, and a co-lead's change that
+  landed first is never adopted silently. Saving and «Recargar» wait while a message is in flight,
+  and the composer waits while a reload is (a late reload would erase the sent message on screen).
+- **Guards:** `proposalMessagesRoute.test.ts`, `serviceCommitCallers.test.ts`,
+  `protectedReadAudit.test.ts`, `routeMatcher.test.ts`, the XCTest of `ProposalDraftState`.
+
+## Addendum 2026-11-27: an admin reviews proposals from the app (A-W1)
+
+Spec `docs/superpowers/specs/2026-11-27-native-admin-proposal-review-design.md`, review log beside it.
+
+- **The same writers, three doors.** `GET /api/app/v1/admin/proposals` reads `/admin`'s projection
+  (`adminProposalsRead.ts`); `PATCH /api/app/v1/admin/proposals/[proposalId]` calls `reviewProposal`;
+  `POST /api/app/v1/admin/proposal-messages/[proposalId]` calls `postAdminProposalMessage`, the admin
+  thread writer moved out of its route into `proposalMessageCommit.ts`.
+- **Who: the web's rule exactly** — an active manager who is not a content-editor, no ministry check
+  (FrankERP/owt-kb-v1#8). A door stricter than the route beside it would give two answers to «can this
+  admin act on this proposal». The writes re-read access fresh first. The 30-second window in which a
+  revoked grant still opens the door (accepted for the lead's save in W1) is accepted again here,
+  for a door that publishes and notifies: the fresh access read closes it for a demoted or disabled
+  account, which is the case that matters.
+- **Only `/admin`'s three actions reach the writer.** `reconcile_target` is metadata repair the panel
+  never sends; it stays on the web route and the MCP.
+- **A refusal crosses reduced** to `{ error, conflict, details?: { issues } }`: the writer's details
+  carry revisions and target ids the app does not need, and a coordination refusal's are not audited
+  for member ids.
+- **Rejected: following a message's read-back `rev`** (the W1b rule, and what `/admin` does). The read
+  follows an append that asserts no revision, so a lead's save landing in between is folded into it
+  while the screen still shows the old songs; adopting it would let the next approval publish content
+  the admin never saw. The app's held revision comes only from a list read, every list read that lands
+  on an open proposal compares its content, and a change holds every decision until the admin says
+  they looked again. The one exception is the admin's own decision: the next landed read compares
+  the status with the status that decision reported, not with the one on screen, so another admin's
+  decision in between still raises the notice. `/admin`'s twin of this hole is left as it is in this
+  slice (the owner's call).
+- **Bound to the parser.** `native/contract/proposal-decision-bodies.json` holds the three bodies the
+  phone sends: a dropped `adminNotes` would parse as an empty note and «Pedir cambios» would commit
+  with none.
+- **Rejected: the archive on the phone.** Approved and draft proposals of past services (this
+  month's included, which `/admin` shows by default), the web's «Ver N meses más» and «Todas» stay on
+  the web; the queue is never filtered.
+- **Guards:** `adminProposalDoors.test.ts`, `appAdminProposals.test.ts`, `adminProposalsRead.test.ts`,
+  `serviceCommitCallers.test.ts`, `protectedReadAudit.test.ts`, `routeMatcher.test.ts`,
+  `nativeProposalContract.test.ts`, the XCTest of `ProposalReviewState` and of the decision bodies.
+
+## Addendum 2026-11-28: an admin's «Mensajes del servicio» from the app (A-W2)
+
+Spec `docs/superpowers/specs/2026-11-28-native-service-messages-design.md`, review log beside it.
+
+- **The same five writers, behind a read and four write routes.** Under `/api/app/v1/admin/service-threads/[roleId]`:
+  the read (`serviceConversationQuery`, the web dialog's), and the message POST, own-message
+  PATCH/DELETE, pastor's-message PUT and team-note PUT onto `serviceThreadCommit.ts`, unchanged. No
+  writer moved: they already served the web and the MCP.
+- **Who: the web's rule exactly**, as in A-W1, decided again on a fresh access read
+  (`refuseUnlessFreshAdmin`, `app/appAuth/freshAdmin.ts`).
+- **The two threads travel apart.** A write answer carries the service thread only; merging the
+  threads on the server would drop the leads' rows from the screen after every admin write, and a
+  chat that changes under the admin invites the retype that duplicates an email.
+- **No idempotency key.** The message POST keeps the outbox's verify-before-resend rule (two reads
+  must miss it). The pastor's-message and team-note PUTs need none: a resend after a landed write
+  meets a moved stamp or `_rev` (409) before any write or notice, and the app re-reads.
+- **Drafts are reached from a list of their own** (Frank, 2026-11-28: «No, también borradores
+  ya»): `GET /api/app/v1/admin/draft-services` (same guard, no id) lists the unpublished services
+  today to +95 days from the admin read model (`upcomingDraftRolesQuery`, `serviceReadQueries.ts`),
+  names only, and the Admin tab's «Servicios sin publicar» opens each one's sheet. The doors already took any
+  canonical role id and the writers already notify nobody while unpublished, so no writer changed.
+  A draft list was chosen over letting the member-facing services list carry drafts for admins:
+  that list keeps `published != false` like every member read (`draftGatingCoverage.test.ts`), and
+  one query serving two audiences is how a draft leaks.
+- **Still unreachable: past services and the rest of what the services list leaves out**
+  (beyond +95 days, a duplicated PUBLISHED weekend role, an empty published service). Two draft roles for one weekend both show on the draft list, on purpose: an admin should see and fix the duplicate.
+- **Guards:** `serviceMessageDoors.test.ts` (the draft list's door too), `appServiceMessages.test.ts` (with the contract
+  fixture `native/contract/service-message-bodies.json`), `serviceCommitCallers.test.ts`,
+  `routeMatcher.test.ts`, the XCTests of the sheet's rules and request bodies.
+
+## Addendum 2026-11-30: an admin publishes and unpublishes from the app (A-W3)
+
+Spec `docs/superpowers/specs/2026-11-30-native-publish-design.md`, review log beside it.
+
+- **The same two writers, behind a read and two write doors.** Under
+  `/api/app/v1/admin/publication/[roleId]`: a read, `POST …/publish` onto `publishReady`
+  (`publishReadyCommit.ts`) and `POST …/unpublish` onto `unpublishRoles`
+  (`roleUnpublishCommit.ts`), unchanged. The phone gets the web's refusals and the web's notices
+  (every assignee on a publish, «Setlist listo» to the team when the service has songs), because it
+  is the web's code that runs.
+- **The door builds the writer body.** The phone sends `{rev}` (plus `acknowledgedBlockers` for
+  «Publicar de todos modos»); the door turns it into one role's ready or override body. A client can
+  never ask for `recover`, a batch or another role: those stay on the web.
+- **The confirmation names only what its own read returned.** The read answers the header, the team
+  and the verdict from the ONE readiness snapshot the role `_rev` comes from, so the phone never
+  confirms «Domingo 7» from a list row and publishes a role that moved since (review round 1). A
+  newer read that differs closes the confirmation.
+- **Never resent; a lost answer is settled by a read.** A resend after a landed publish meets
+  `already_published` / `stale_revision` before any write or notice, but the phone does not lean on
+  that: any lost answer, `503` or unlisted status is «maybe», and one read decides.
+- **Unpublish only where the writer can.** A role with no observation (a non-groupable record) is
+  one `loadRoleForWrite` always refuses, so the phone does not offer it (amendment A1).
+- **Guards:** `publicationDoors.test.ts`, `appPublication.test.ts` (with the contract fixture
+  `native/contract/publication-bodies.json` and the writers' real parsers),
+  `serviceCommitCallers.test.ts`, `routeMatcher.test.ts`, the XCTests of `PublicationState`.

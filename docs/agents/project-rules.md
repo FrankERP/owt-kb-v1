@@ -292,6 +292,21 @@ several exist precisely to stop a plausible-looking change.
   person's own transaction — are the only targeted writers). A rule person has at most
   one `==` count per role key: refused at save by `exactCapOverlaps` (by `person` text) and at v3
   build by C2 (by member id). ADR-0049.
+  **Rule people are member ids in storage, names everywhere else (ADR-0092).** Once the document
+  carries `personTokens: "id"` (hidden; set or cleared ONLY by the consented
+  `scripts/rekey-solver-rule-people.ts`, dry run first, `--apply --fingerprint`), the four person fields
+  hold `teamMember._id`s. Exactly two pure functions in `solverConfigWriteRequest.ts` translate:
+  `rulePeopleToNames(doc, roster)` at every read (labels that resolve to exactly their member or to
+  nobody: «(persona repetida)», «(fuera de Alabanza)», «persona que ya no está en Alabanza») and
+  `rulePeopleToIds` in the one write core, `app/utils/solverConfigWrite.ts` (no `server-only`;
+  imported only by `solverConfigCommit.ts` and the migration). A name that names nobody any more
+  refuses the save as a 409 `stale_revision` with `details.detail: "person_changed"` (the rename race),
+  never detaches. The roster is always `rulePeopleRosterQuery()` (every published member, any ministry,
+  with `ministries`). Every reader is listed in `solverConfigReadCoverage.test.ts`; the id canary
+  (`rulePeopleIdCanary.test.ts`) asserts no id reaches the chat or a line. In id mode a rename plans no
+  rule write and no orphan warning. Without the marker both translations are the identity. **Before
+  reverting the PR, an instant rollback to an older deployment, or an ADR-0056 restore of a names-era
+  snapshot, run `--to-names --apply`.**
 - **The fairness ledger has one definition, and its records one writer** (solver v3 C2,
   ADR-0050). `app/utils/fairnessLedger.ts` is the only TypeScript definition of F2–F7 and X1;
   `fixtures/fairness/golden.json` is asserted by both suites (vitest and C5's Python,
@@ -451,6 +466,10 @@ several exist precisely to stop a plausible-looking change.
     level means in the app exactly what it means on the web page. A Jóvenes endpoint also calls
     `rolloutAllows("jovenesEvents", access)` first, like the pages. A handler that writes still goes
     through the matching `*Commit.ts`; a `"self"` handler reads or writes only `session.sanityId`.
+    A route that imports a delivery-capable module (the SR-verification scan) has exactly one other
+    allowed form: `export const METHOD = withVerificationRunContext(<name>)`, where `<name>` is an
+    `async function` declared in the same file whose first statement is that guard (W1 addendum,
+    `POST /api/app/v1/proposals`). A write door also re-reads access fresh before the writer.
   - **Verified redirects only on deployed origins.** `app/appAuth/clients.ts` lists ONE `https`
     callback per client on production and preview; the private scheme
     `app.vercel.owt-backstage:` is returned only for `LOCAL_ORIGIN`. Adding it to a deployed origin,
@@ -508,13 +527,38 @@ several exist precisely to stop a plausible-looking change.
   («the tool list's version»).
 - **The ten admin write paths (setlists PUT, roles create, roles PATCH, roles DELETE, copy-instruments,
   swap, publish-ready, unpublish, the fairness PUT, the proposals PATCH) delegate everything after authorization to `app/utils/*Commit.ts`;
-  `serviceCommitCallers.test.ts` pins their callers and `publishVerdict`'s; MCP writes go only
+  `serviceCommitCallers.test.ts` pins their callers and `publishVerdict`'s. The native app reaches
+  three of them: the proposals PATCH (A-W1), and publish-ready and unpublish through
+  `POST /api/app/v1/admin/publication/[roleId]/publish|unpublish` (A-W3, ADR-0091 addendum
+  2026-11-30). Those two doors build the writer body themselves from `{rev}` (plus
+  `acknowledgedBlockers` for an override): a client can never ask for `recover` or a batch; MCP writes go only
   through them; `/api/mcp` buffers SSE so a tool finishes inside the handler.** The MCP's
   `apply_schedule` (P4 on v3, ADR-0061) calls two of them: `createRole` (`roleCreateCommit.ts`, each
   draft, always `published: false`) and `commitFairnessMonths` (the month records, first). It runs
   `runV3ConfirmAttempt` itself, and `solve_month` runs `planV3Month`, which composes the planner's
   own v3 functions: never re-implement either on the server; `monthToolParity.test.tsx` pins
-  byte-identical solve bodies against `MonthGenerator`. The DELETE route's body is `deleteRole`
+  byte-identical solve bodies against `MonthGenerator`. A Lead's shared setlist proposal save is
+  `saveProposal` (`proposalSaveCommit.ts`): the domain body of `POST /api/me/proposals`, which keeps
+  only worship membership and the JSON read, moved so the native app's door `POST /api/app/v1/proposals` calls the same writer
+  (ADR-0091 and its W1 addendum; spec `docs/superpowers/specs/2026-11-26-native-proposal-save-design.md`). The app's door adds a fresh
+  access read before the writer and answers any throw with 503; the editor's reads are `proposalEditorRead.ts`, shared with the web page. A Lead's message in a saved
+  proposal's thread is `postProposalMessage` (`proposalMessageCommit.ts`, W1b): the domain body of
+  `POST /api/me/proposals/[id]/messages` (no `ifRevisionId` on purpose, the Lead check on the
+  canonical proposal's role, `isThreadOpen`, the PRE-COMMIT notice snapshot, the approved-only admin
+  push), moved so the app's `POST /api/app/v1/proposal-messages/[proposalId]` calls the same writer;
+  each door passes its own author name (the web the session's, the app one guarded live read). The
+  app follows the append's new revision only when `observedRev` is the one it holds, as the web
+  does (spec `docs/superpowers/specs/2026-11-27-native-proposal-message-design.md`). The admin's message is
+  `postAdminProposalMessage` in the same module (A-W1): the domain body of `POST /api/admin/proposals/[id]/messages`,
+  moved so the app's `POST /api/app/v1/admin/proposal-messages/[proposalId]` calls the same writer; the app's
+  `PATCH /api/app/v1/admin/proposals/[proposalId]` calls `reviewProposal` (only `approve`, `request_changes`,
+  `reopen`), and `/admin`'s list read is `adminProposalsRead.ts`, shared with the app's list. Those doors keep
+  the web's rule (an active manager who is not a content-editor, no ministry check, #8), re-read access fresh
+  before a write, and reduce a refusal to code, conflict and issues (`appRefusal`). **The app never adopts a
+  message's read-back revision as the one it decides on**: that read follows an append that asserts none, so a
+  lead's save can be folded into it; the held revision comes only from a list read, and a list read that
+  changes the content under an open detail holds every decision until the admin has looked again (spec
+  `docs/superpowers/specs/2026-11-27-native-admin-proposal-review-design.md`). The DELETE route's body is `deleteRole`
   (`roleDeleteCommit.ts`, admin parity phase 2, ADR-0072): the route uses the default `notices: "deferred"`
   (`after()`), `delete_services` and its card twin `"inline"` (awaited). A chat delete runs only with
   the list and token `check_service_deletes` minted (HMAC over the month and the whole list, label
@@ -526,8 +570,9 @@ several exist precisely to stop a plausible-looking change.
   the notice builder's own audience (`deleteLines.test.ts`). Only contention is told to repeat, once.
   A service's conversation (ADR-0065: the leads' thread, «Mensaje del pastor», «Mensaje para el
   equipo») has its writers in `serviceThreadCommit.ts` (admin parity phase 3, ADR-0073): the four
-  `/api/admin/service-threads/[roleId]/*` routes and the MCP conversation tools
-  (`app/mcp/tools/serviceMessages.ts`) both call them (and `proposalReviewCommit.ts` calls
+  `/api/admin/service-threads/[roleId]/*` routes, the native app's four twins under
+  `/api/app/v1/admin/service-threads/[roleId]/*` (A-W2, ADR-0091) and the MCP conversation tools
+  (`app/mcp/tools/serviceMessages.ts`) all call them (and `proposalReviewCommit.ts` calls
   `adoptProposalPastorMessage` after an approval commits, ADR-0087), so a chat message reaches the leads exactly as
   `/admin`'s does. The acting member is the session's on `/admin` and the bearer's (`principalOf`) in
   the chat, never an argument; no principal refuses before any read.
@@ -817,7 +862,7 @@ read of that history: checked, never throws, `{ ok: false }` on any failure, use
 hook, and by every Auto only while `SOLVER_SENDS_HISTORY` is true), `SOLVER_HISTORY_SOURCE`
 (`app/components/admin/solverHistorySource.ts` — the deployment-wide switch, `"derived"`; `"local"`
 is the rollback until D3), `SOLVER_SENDS_HISTORY` (same file — `false`: Auto sends `history: []`,
-ADR-0046; `true` is the rollback), `countsForFairness`/`countsForFairnessDefault`/`COUNTS_FOR_FAIRNESS_GROQ` (`app/utils/countsForFairness.ts` — the ONE «Cuenta para equidad» read rule; neutral; nothing else spells the fragment or the default), `SOLVER_ENGINE` (`app/components/admin/solverEngine.ts` — the engine constant only, `"v3"` since 2026-10-15, `"v2"` the rollback, ADR-0056; the effective engine is `resolveSolverEngine`'s (`app/utils/solverDeployment.ts`), parent A1), `FairnessSwitch`/`FairnessEngineNote` (`app/components/admin/FairnessSwitch.tsx` — the ONE «Cuenta para equidad» control and its v2 note on all four surfaces; the past-month rule and effective values live in `fairnessToggleModel.ts`), `trailingSaturday`/`rolesOfPattern` (`app/components/admin/plannerModel.ts` — the ONE definition of the Saturday after the last Sunday, solver week `weeks + 1`, ADR-0048; and the ONE pattern → solver-roles map, mirroring the solver's `expand_pattern`, guarded by `patternRolesSync.test.ts`), `rolesOfPatternV3` (`plannerModel.ts` — the ONE v3 six-key pattern map; equals `rolesOfPattern` on the five v2 keys and adds `Sat.Choir`; synced by `patternRolesV3Sync.test.ts`), `capValueForMonth` (`app/components/admin/serviceRuleContext.ts` — the ONE per-month count resolution, over `resolvedCapValue`, a typed result never rounded or clamped), `memberFitsRoleKey` (`plannerModel.ts` — the ONE does-this-Tipo-fit-this-v3-role-key predicate, shared by the eligibility resolver and the record writer), `resolveMonthEligibility` (`app/utils/fairnessEligibility.ts` — the ONE v3 eligibility resolver; client-callable; an `ok` body always passes the record validator), `formatFairnessTenths`/`saldoWords` (`app/utils/fairnessFormat.ts` — the ONLY fairness-figure formatter: one decimal from a tenths figure computed from the exact value, never from hundredths), `resolveSolverEngine` (`app/utils/solverDeployment.ts` — the ONE reader of `OWT_SOLVER_ENGINE`; it overrides `SOLVER_ENGINE` (`app/components/admin/solverEngine.ts`, C1's constant) only on the `preview` branch deployment and locally; never imported by a client module), `parseStoredFairnessMonth` (`app/utils/fairnessMonthWriteRequest.ts` — the ONE record-schema check for `fairnessMonth`; the reader and C4's script both call it), `keepVoiceSeats` (`app/utils/fairnessLedger.ts` — the ONE seat rule: duplicate weekend targets dropped, uncounted services out, one kept seat per person per service), `executeFairnessMonthWrites` (`fairnessMonthWriteRequest.ts` — the only mutation path for `fairnessMonth`, clients injected; every reader of the type carries the read token or fails closed), `ruleCopy.ts` (`app/components/admin/ruleCopy.ts` — the ONE Spanish wording of a solver rule, 2026-10-22: `restrictionChips`, `conflictSentence`, `presenceSentence`, `capSentence`, `patternLabel`; the rules card, its forms, `EXACT_ROLE_LABEL` and the MCP's `get_solver_rules` read it; the notation it replaced stays on each chip's `title` and behind «Mostrar notación del solver» because notices still name a rule by `capCardLabel`; display only, the writer never reads it).
+ADR-0046; `true` is the rollback), `countsForFairness`/`countsForFairnessDefault`/`COUNTS_FOR_FAIRNESS_GROQ` (`app/utils/countsForFairness.ts` — the ONE «Cuenta para equidad» read rule; neutral; nothing else spells the fragment or the default), `SOLVER_ENGINE` (`app/components/admin/solverEngine.ts` — the engine constant only, `"v3"` since 2026-10-15, `"v2"` the rollback, ADR-0056; the effective engine is `resolveSolverEngine`'s (`app/utils/solverDeployment.ts`), parent A1), `FairnessSwitch`/`FairnessEngineNote` (`app/components/admin/FairnessSwitch.tsx` — the ONE «Cuenta para equidad» control and its v2 note on all four surfaces; the past-month rule and effective values live in `fairnessToggleModel.ts`), `trailingSaturday`/`rolesOfPattern` (`app/components/admin/plannerModel.ts` — the ONE definition of the Saturday after the last Sunday, solver week `weeks + 1`, ADR-0048; and the ONE pattern → solver-roles map, mirroring the solver's `expand_pattern`, guarded by `patternRolesSync.test.ts`), `rolesOfPatternV3` (`plannerModel.ts` — the ONE v3 six-key pattern map; equals `rolesOfPattern` on the five v2 keys and adds `Sat.Choir`; synced by `patternRolesV3Sync.test.ts`), `capValueForMonth` (`app/components/admin/serviceRuleContext.ts` — the ONE per-month count resolution, over `resolvedCapValue`, a typed result never rounded or clamped), `memberFitsRoleKey` (`plannerModel.ts` — the ONE does-this-Tipo-fit-this-v3-role-key predicate, shared by the eligibility resolver and the record writer), `resolveMonthEligibility` (`app/utils/fairnessEligibility.ts` — the ONE v3 eligibility resolver; client-callable; an `ok` body always passes the record validator), `formatFairnessTenths`/`saldoWords` (`app/utils/fairnessFormat.ts` — the ONLY fairness-figure formatter: one decimal from a tenths figure computed from the exact value, never from hundredths), `resolveSolverEngine` (`app/utils/solverDeployment.ts` — the ONE reader of `OWT_SOLVER_ENGINE`; it overrides `SOLVER_ENGINE` (`app/components/admin/solverEngine.ts`, C1's constant) only on the `preview` branch deployment and locally; never imported by a client module), `parseStoredFairnessMonth` (`app/utils/fairnessMonthWriteRequest.ts` — the ONE record-schema check for `fairnessMonth`; the reader and C4's script both call it), `keepVoiceSeats` (`app/utils/fairnessLedger.ts` — the ONE seat rule: duplicate weekend targets dropped, uncounted services out, one kept seat per person per service), `executeFairnessMonthWrites` (`fairnessMonthWriteRequest.ts` — the only mutation path for `fairnessMonth`, clients injected; every reader of the type carries the read token or fails closed), `rulePeopleToNames`/`rulePeopleToIds`/`rulePeopleRosterQuery` (`app/utils/solverConfigWriteRequest.ts`, `serviceReadQueries.ts` — the ONLY translation between stored rule people and names, and the one roster it reads, ADR-0092), `ruleCopy.ts` (`app/components/admin/ruleCopy.ts` — the ONE Spanish wording of a solver rule, 2026-10-22: `restrictionChips`, `conflictSentence`, `presenceSentence`, `capSentence`, `patternLabel`; the rules card, its forms, `EXACT_ROLE_LABEL` and the MCP's `get_solver_rules` read it; the notation it replaced stays on each chip's `title` and behind «Mostrar notación del solver» because notices still name a rule by `capCardLabel`; display only, the writer never reads it).
 **Solver v3 planner (C6, behind the engine prop):** `buildV3SolveRequest` (`app/components/admin/v3SolveRequest.ts`
 — the ONE v3 request builder, pure: planner state + ledger GET + roles read + CDMX month in; request, notices,
 refusals and the run snapshot out; C7's rehearsal uses the same code), `runV3Auto` (`v3AutoRun.ts` — refusals
@@ -998,8 +1043,19 @@ pass.
   revision; «Recorrer» moves only CLASSES (a «No hubo clase» row is date-bound and is hopped) and
   refuses unless the ids the screen sends equal the stored roster — so the planner reads the roster
   with NO upper date bound. Its roster read is the writer's one other query shape: never widen it,
-  never return its rows. The «No hubo clase» marker is a DRAFT so no member view shows a cancelled
-  Sunday as a meeting.
+  never return its rows (since 2026-11-25 it also projects `seats`, `title`, `time` and `place`,
+  used only to compute the holders' notices). The «No hubo clase» marker is a DRAFT so no member
+  view shows a cancelled Sunday as a meeting. **Class emails** (ADR-0089, addendum of 2026-11-25;
+  Frank asked for Otro Nivel): create, PATCH, DELETE, «Recorrer» and «Cambiar con…» compute
+  `effects.classNotices` (`ministryLessonNotices.ts`, pure, from the PRE-COMMIT rows) and their
+  routes send it in `after()` (`sendClassNotices`): only the seat holders whose class a write gave,
+  took away or moved, on a published, real (not «No hubo clase»), not-past class; ONE email per
+  person per write; never the actor or a typed name; narrowed at send time by `assignedAddress`
+  AND the class's group read now. «Nuevo libro» sends `announce: false` (it can only quiet a
+  create). The daily cron's Jóvenes step also reminds a class's holders 7 and 2 days ahead,
+  reading each person's classes through `readMinistryEvents` WITH THAT PERSON'S OWN ACCESS — never
+  give `readAnnouncedMeetings` a group arm or add a no-person group read for it (ADR-0081). Widening
+  any of this is a notification-audience change (HIGH).
 - **Rollout registry (`app/utils/rollout.ts`).** A feature built but not for everyone yet has
   one entry (`hidden → superAdmin → admins → all`), keyed by a feature name. `rolloutAllows`
   is the SERVER gate each page and route of the feature calls (a page answers 404); the nav's
@@ -1108,8 +1164,12 @@ honesty gate (empty runs over churn).
   chart hides `body` in both readers until every chart is removed (existing
   reader behavior, not a bug).
 - ~15 songs have no lyrics source in the catalog PDF (expected).
-- Android build pending; Apple Developer Program enrollment is waiting on the DUNS
-  number (confirmed 2026-08-27).
+- Android build pending. Apple Developer Program: Team ID `2NM4872N5S` (Frank,
+  2026-11-24), paid; Apple was still activating the membership, so App Store Connect API keys
+  (TestFlight uploads from CI) wait on it. The native iPhone app (`native/ios`) takes over the
+  bundle id `com.owtBackstage.app`, which the Capacitor wrap reserved but never published: never
+  upload the wrap under that id, or the two would fight over one App Store record and the
+  association file.
 - **Email templates are LIGHT, deliberately not `brand.css`.** Five attempts to
   hold a dark palette against Outlook for Mac failed (spec §6 has the table).
   Client dark-mode transforms assume email is light; there is no reliable hook to
