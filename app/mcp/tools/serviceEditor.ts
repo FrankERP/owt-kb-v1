@@ -738,9 +738,15 @@ async function runStoredMonthCheck(ctx: MonthContext, board: EditorBoard, deps: 
   });
 }
 
+/** One warning line about one service: the text's sentence, kept as data for the native app (A-W4 D7). */
+export interface EditorWarning {
+  service: string;
+  sentence: string;
+}
+
 /** A worship night's song leaders must stay in its Lead (ADR-0036); the role writer does not check it. */
-function songLeadLines(ctx: MonthContext, board: EditorBoard, days?: { from: string; to: string }): string[] {
-  const lines: string[] = [];
+function songLeadWarnings(ctx: MonthContext, board: EditorBoard, days?: { from: string; to: string }): EditorWarning[] {
+  const lines: EditorWarning[] = [];
   for (const column of board.columns) {
     const id = board.localIdOf.get(column.columnId)!;
     if (!board.editable.has(id) || kindOfType(column.type) !== "special" || !isWorshipNightFormat(column.format)) continue;
@@ -748,7 +754,7 @@ function songLeadLines(ctx: MonthContext, board: EditorBoard, days?: { from: str
     const role = ctx.sources.snapshot.roles.find((r) => r._id === id) as { songs?: Array<{ leads?: Array<{ _ref?: string }> }> } | undefined;
     const lead = new Set(board.cells.find((c) => c.columnId === column.columnId && c.rowId === "lead")?.occupants.map((o) => o.memberId) ?? []);
     const leaders = new Set((role?.songs ?? []).flatMap((s) => (s.leads ?? []).map((l) => l._ref).filter((x): x is string => !!x)));
-    for (const m of leaders) if (!lead.has(m)) lines.push(S.songLeadGone(storedLabel(board, id), ctx.namer.nameOf(m)));
+    for (const m of leaders) if (!lead.has(m)) lines.push({ service: id, sentence: S.songLeadGone(storedLabel(board, id), ctx.namer.nameOf(m)) });
   }
   return lines;
 }
@@ -866,14 +872,18 @@ async function checkMonth(
   const calls = options.app || !wire.length || unconfirmed.length ? []
     : tooBig.length ? [...Map.groupBy(wire, (c) => c.unit.join(",")).values()]
       : [wire];
+  // The baseline and song-leader lines, once: in the text for the model, and as data (A-W4 D7).
+  const warnings: EditorWarning[] = [
+    ...changes.flatMap((c) => baselineLines(c.judged).map((sentence) => ({ service: c.service, sentence }))),
+    ...songLeadWarnings(ctx, board, partial ? options.focus : undefined),
+  ];
   const lines = [
     ...notes,
     ...(changes.length ? [S.checkHead(changes.length, calls.length), ...changes.flatMap((c) => c.lines)] : [S.noChanges]),
     ...linked.map((g) => S.groupNote(g.map((id) => labelOf.get(id)!))),
     ...tooBig.map((g) => S.groupTooBig(g.length, MAX_GROUP)),
     ...(unconfirmed.length ? [S.needsCard, ...unconfirmed] : []),
-    ...changes.flatMap((c) => baselineLines(c.judged)),
-    ...songLeadLines(ctx, board, partial ? options.focus : undefined),
+    ...warnings.map((w) => w.sentence),
     ...(check ? [...(partial ? [S.focusHidden] : []), ...monthCheckLines(check, { partial })] : []),
   ];
   for (const part of calls) lines.push(S.saveArgs(JSON.stringify({ month: ctx.month, changes: part })));
@@ -888,6 +898,7 @@ async function checkMonth(
     })),
     changes: wire,
     groups,
+    warnings,
     ...(tooBig.length ? { maxGroup: MAX_GROUP } : {}),
     ...(unconfirmed.length ? { needsCard: true } : {}),
     ...(check ? { monthCheck: check } : {}),
@@ -931,9 +942,11 @@ export async function checkServiceEditsAppResult(
   args: CheckServiceEditsAppArgs,
   principal: MonthPrincipal | null,
   deps: ServiceEditorDeps = defaultServiceEditorDeps(),
+  /** The log label: the chat card's tool, or the native app's check door (A-W4 D7). */
+  tool: "check_service_edits_app" | "app_check_team_edit" = "check_service_edits_app",
 ): Promise<CallToolResult> {
   return runWriteTool(
-    "check_service_edits_app",
+    tool,
     async () => {
       const opened = await openMonth(args.month, principal, deps);
       if (!opened.ok) return opened.result;
@@ -1176,7 +1189,8 @@ export async function saveServiceEditsResult(
   args: SaveServiceEditsArgs,
   principal: MonthPrincipal | null,
   deps: ServiceEditorDeps = defaultServiceEditorDeps(),
-  tool: "save_service_edits" | "save_service_edits_app" = "save_service_edits",
+  /** The log label: the chat, its card, or the native app's save door (A-W4 D7). */
+  tool: "save_service_edits" | "save_service_edits_app" | "app_save_team_edit" = "save_service_edits",
 ): Promise<CallToolResult> {
   return runWriteTool(
     tool,
