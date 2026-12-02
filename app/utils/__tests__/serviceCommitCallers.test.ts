@@ -43,7 +43,11 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
  * Adding a caller is a reviewed change to this table, never a loosening of the scan.
  */
 const EXPECTED_CALLERS: Record<string, string[]> = {
-  publishReadyCommit: ["app/api/admin/roles/publish-ready/route.ts", "app/mcp/tools/publishService.ts"],
+  publishReadyCommit: [
+    "app/api/admin/roles/publish-ready/route.ts",
+    "app/api/app/v1/admin/publication/[roleId]/publish/route.ts",
+    "app/mcp/tools/publishService.ts",
+  ],
   publishVerdict: ["app/mcp/reads/publishRefusal.ts", "app/utils/publishReadyCommit.ts"],
   // MCP P4: the create writer — the roles POST and `apply_schedule` (D4); `create_service` (S3).
   roleCreateCommit: ["app/api/admin/roles/route.ts", "app/mcp/tools/applySchedule.ts", "app/mcp/tools/createService.ts"],
@@ -79,15 +83,34 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   ],
   // Admin parity phase 2 (T1): the DELETE route and `delete_services`/`delete_services_app`.
   roleDeleteCommit: ["app/api/admin/roles/[id]/route.ts", "app/mcp/tools/serviceDeletes.ts"],
-  roleUnpublishCommit: ["app/api/admin/roles/unpublish/route.ts", "app/mcp/tools/unpublishService.ts"],
+  roleUnpublishCommit: [
+    "app/api/admin/roles/unpublish/route.ts",
+    "app/api/app/v1/admin/publication/[roleId]/unpublish/route.ts",
+    "app/mcp/tools/unpublishService.ts",
+  ],
   setlistSaveCommit: ["app/api/admin/setlists/route.ts", "app/mcp/tools/editSetlist.ts"],
-  // Admin parity phase 3: the four service-conversation routes (ADR-0065), the MCP message tools,
-  // and the proposal approval (ADR-0087).
+  // The lead's proposal save: the web route and the native app's door (ADR-0091 W1).
+  proposalSaveCommit: ["app/api/app/v1/proposals/route.ts", "app/api/me/proposals/route.ts"],
+  // The proposal-thread messages: the lead's web route and app door (ADR-0091 W1b), the admin's
+  // web route and app door (A-W1).
+  proposalMessageCommit: [
+    "app/api/admin/proposals/[id]/messages/route.ts",
+    "app/api/app/v1/admin/proposal-messages/[proposalId]/route.ts",
+    "app/api/app/v1/proposal-messages/[proposalId]/route.ts",
+    "app/api/me/proposals/[id]/messages/route.ts",
+  ],
+  // Admin parity phase 3: the four service-conversation routes (ADR-0065), the native app's four
+  // doors (A-W2), the MCP message tools, and the proposal approval (ADR-0087).
   serviceThreadCommit: [
     "app/api/admin/service-threads/[roleId]/messages/[key]/route.ts",
     "app/api/admin/service-threads/[roleId]/messages/route.ts",
     "app/api/admin/service-threads/[roleId]/pastor-message/route.ts",
     "app/api/admin/service-threads/[roleId]/team-notes/route.ts",
+    // A-W2 (ADR-0091): the native app's four doors onto the same writers.
+    "app/api/app/v1/admin/service-threads/[roleId]/messages/[key]/route.ts",
+    "app/api/app/v1/admin/service-threads/[roleId]/messages/route.ts",
+    "app/api/app/v1/admin/service-threads/[roleId]/pastor-message/route.ts",
+    "app/api/app/v1/admin/service-threads/[roleId]/team-notes/route.ts",
     "app/mcp/tools/serviceMessages.ts",
     // ADR-0087: an approval's post-commit copy of the leads' pastor's message
     // (`adoptProposalPastorMessage`), never a route of its own.
@@ -102,7 +125,11 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/mcp/tools/kids.ts",
   ],
   // Admin parity phase 3 (S1): the proposals PATCH route and the MCP proposal-decision tools.
-  proposalReviewCommit: ["app/api/admin/proposals/[id]/route.ts", "app/mcp/tools/setlistProposalReview.ts"],
+  proposalReviewCommit: [
+    "app/api/admin/proposals/[id]/route.ts",
+    "app/api/app/v1/admin/proposals/[proposalId]/route.ts",
+    "app/mcp/tools/setlistProposalReview.ts",
+  ],
   // Admin parity phase 3 (S3): /admin's song and author routes and the MCP song tools.
   songSaveCommit: [
     "app/api/content/authors/route.ts",
@@ -290,5 +317,23 @@ describe("service *Commit modules are imported only by their pinned callers", ()
     const expected: Record<string, string[]> = {};
     for (const [name, callers] of Object.entries(EXPECTED_CALLERS)) expected[name] = [...callers].sort();
     expect(actual).toEqual(expected);
+  });
+});
+
+describe("the native app's API writes only through the domain writers (ADR-0091 W1, spec D7)", () => {
+  // A route under `/api/app/v1` that reached Sanity's write client directly would be a second
+  // writer beside the `*Commit` modules. The sign-in endpoints write through `grantStore`, which
+  // imports the client itself and stays allowed.
+  it("no app route imports the write client", () => {
+    const routes = trackedAppSources().filter((f) => f.startsWith("app/api/app/v1/"));
+    expect(routes.length).toBeGreaterThan(3);
+    const offenders = routes.filter((file) => {
+      const source = readFileSync(path.join(REPO_ROOT, file), "utf8");
+      const importsServerClient = valueImportSpecifiers(source).some(
+        (s) => resolveSpecifier(file, s) === "sanity/lib/serverClient",
+      );
+      return importsServerClient && /\bwriteClient\b/.test(stripComments(source));
+    });
+    expect(offenders).toEqual([]);
   });
 });

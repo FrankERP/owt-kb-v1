@@ -269,14 +269,14 @@ export const PROTECTED_RUNTIME_WRITERS: readonly AuditExemption[] = [
     file: "app/utils/publishReadyCommit.ts",
     operation: "module",
     reason:
-      "guarded readiness-aware publish (Plan B item 3): reloads the five A1 read domains, recomputes the shared readiness predicate, and commits ONE transaction whose every op asserts an observed revision — role, weekend lock, setlist singleton, proposal singleton and every assigned member — with `published: true` folded into each role's own assertion. The domain body of `POST /api/admin/roles/publish-ready`, moved here so the MCP `publish_service` tool calls the same writer; the route keeps only authorization, and `serviceCommitCallers.test.ts` pins who may import this module",
+      "guarded readiness-aware publish (Plan B item 3): reloads the five A1 read domains, recomputes the shared readiness predicate, and commits ONE transaction whose every op asserts an observed revision — role, weekend lock, setlist singleton, proposal singleton and every assigned member — with `published: true` folded into each role's own assertion. The domain body of `POST /api/admin/roles/publish-ready`, moved here so the MCP `publish_service` tool calls the same writer, and called by the native app's `POST /api/app/v1/admin/publication/[roleId]/publish` too (A-W3, ADR-0091, one service, ready or override, a body the door builds); the route keeps only authorization, and `serviceCommitCallers.test.ts` pins who may import this module",
     removalOwner: "permanent runtime writer (never removed — the ready/override publish surface itself)",
   },
   {
     file: "app/utils/roleUnpublishCommit.ts",
     operation: "module",
     reason:
-      "guarded narrow unpublish (Plan B item 3): proves canonical singleton identity, raw-draft absence, observed revision, target occupancy and weekend lock ownership, then patches `published: false` under that revision and heartbeats each token; deliberately consults no readiness or blocker acknowledgement. The domain body of `POST /api/admin/roles/unpublish`, moved here so the MCP `unpublish_service` tool calls the same writer; the route keeps only authorization, and `serviceCommitCallers.test.ts` pins who may import this module",
+      "guarded narrow unpublish (Plan B item 3): proves canonical singleton identity, raw-draft absence, observed revision, target occupancy and weekend lock ownership, then patches `published: false` under that revision and heartbeats each token; deliberately consults no readiness or blocker acknowledgement. The domain body of `POST /api/admin/roles/unpublish`, moved here so the MCP `unpublish_service` tool calls the same writer, and called by the native app's `POST /api/app/v1/admin/publication/[roleId]/unpublish` too (A-W3, ADR-0091, one service, a body the door builds); the route keeps only authorization, and `serviceCommitCallers.test.ts` pins who may import this module",
     removalOwner: "permanent runtime writer (never removed — the hide-a-service safety surface itself)",
   },
   {
@@ -301,31 +301,24 @@ export const PROTECTED_RUNTIME_WRITERS: readonly AuditExemption[] = [
     removalOwner: "permanent runtime writer (never removed — the setlist save surface itself)",
   },
   {
-    file: "app/api/me/proposals/route.ts",
-    operation: "POST",
+    file: "app/utils/proposalSaveCommit.ts",
+    operation: "module",
     reason:
-      "guarded shared proposal writer: one transaction creates the deterministic setlistProposal or patches the observed one, heartbeating the weekend lock or special-role revision (A2 §6)",
+      "guarded shared proposal writer: one transaction creates the deterministic setlistProposal or patches the observed one, heartbeating the weekend lock or special-role revision (A2 §6). The domain body of `POST /api/me/proposals`, moved here so the native app's planned door (W1, ADR-0091) can call the same writer; the route keeps only authorization and the JSON read, and `serviceCommitCallers.test.ts` pins who may import this module",
     removalOwner: "permanent runtime writer (never removed — the proposal save surface itself)",
   },
   {
-    file: "app/api/me/proposals/[id]/messages/route.ts",
-    operation: "POST",
+    file: "app/utils/proposalMessageCommit.ts",
+    operation: "module",
     reason:
-      "guarded lead thread writer: resolves the setlistProposal through `loadCanonicalProposal`, then appends one message. It NO LONGER mirrors `lead_notes` — Child B removed that write, so the thread is the only record of a lead's note and the legacy field is a frozen archive. It carries no `ifRevisionId` ON PURPOSE — two co-leads posting at once must both land — so the usual observed-revision assertion is deliberately absent here and the entry exists to say so out loud (Child A §4)",
-    removalOwner: "permanent runtime writer (never removed — the lead side of the thread)",
-  },
-  {
-    file: "app/api/admin/proposals/[id]/messages/route.ts",
-    operation: "POST",
-    reason:
-      "guarded admin thread writer: same shape as the lead route, and does NOT touch `admin_notes`. Nothing does any more: Child B stopped the transition mirroring it too, so that field is a frozen change-request archive rather than one the transition keeps current. Restoring either write is what a rollback does, and the e2e fixtures move with it (Child A §1, §4)",
-    removalOwner: "permanent runtime writer (never removed — the admin side of the thread)",
+      "guarded thread writers, lead and admin: each resolves the setlistProposal through `loadCanonicalProposal`, then appends one message. (1) the lead's, the domain body of `POST /api/me/proposals/[id]/messages`, moved here so the native app's door (`POST /api/app/v1/proposal-messages/[proposalId]`, W1b, ADR-0091) calls the same writer. (2) the admin's (`postAdminProposalMessage`), the domain body of `POST /api/admin/proposals/[id]/messages`, moved so the native app's door calls the same writer (`POST /api/app/v1/admin/proposal-messages/[proposalId]`, A-W1): same shape as the lead side, and does NOT touch `admin_notes`. Nothing does any more: Child B stopped the transition mirroring it too, so that field is a frozen change-request archive rather than one the transition keeps current. Restoring either write is what a rollback does, and the e2e fixtures move with it (Child A §1, §4). The routes keep only authorization and the JSON read, and `serviceCommitCallers.test.ts` pins who may import this module. It NO LONGER mirrors `lead_notes` — Child B removed that write, so the thread is the only record of a lead's note and the legacy field is a frozen archive. It carries no `ifRevisionId` ON PURPOSE — two co-leads posting at once must both land — so the usual observed-revision assertion is deliberately absent here and the entry exists to say so out loud (Child A §4)",
+    removalOwner: "permanent runtime writer (never removed — both sides of the thread)",
   },
   {
     file: "app/utils/serviceThreadCommit.ts",
     operation: "module",
     reason:
-      "the service conversation's guarded writers (ADR-0065, amended 2026-10-24), moved here from the four `/api/admin/service-threads/[roleId]/…` routes so the MCP message tools call the same code (admin parity phase 3); the routes keep only authorization and their JSON parse, and `serviceCommitCallers.test.ts` pins who may import this module. (1) message append: resolves the role through `loadCanonicalRole` only to read its date and Lead seat, then appends one message to `serviceThread.<roleId>` — never to the role, never to a proposal; `createIfNotExists` + `setIfMissing` + `append` carry no `ifRevisionId` ON PURPOSE (two admins posting at once must both land). (2) own-message edit/delete: ONE `messages[_key==…]` item after checking the caller is its author; no `ifRevisionId` ON PURPOSE (a message's author never changes). (3) pastor's message: compares the admin's observed stamp, then sets or unsets `pastor_message` asserting the thread `_rev` it read (`create` when there is none, so a concurrent thread is told). (4) team note: resolves the live setlist target exactly as the setlist PUT does (fail closed on duplicates and raw drafts), compares the observed target, and writes ONLY `team_notes` under that `_rev`, heartbeating the weekend lock in the same transaction; replaces no songs and notifies nobody. (5) the approval's copy of the leads' pastor's message (`adoptProposalPastorMessage`, ADR-0087; caller: `proposalReviewCommit.ts`, after its commit): reads the thread, writes `pastor_message` ONLY when empty, under the `_rev` it read (`create` when none), one re-read on conflict, never notifies, never throws",
+      "the service conversation's guarded writers (ADR-0065, amended 2026-10-24), moved here from the four `/api/admin/service-threads/[roleId]/…` routes so the MCP message tools call the same code (admin parity phase 3), and called by the native app's four twins under `/api/app/v1/admin/service-threads/[roleId]/…` too (A-W2, ADR-0091); the routes keep only authorization and their JSON parse, and `serviceCommitCallers.test.ts` pins who may import this module. (1) message append: resolves the role through `loadCanonicalRole` only to read its date and Lead seat, then appends one message to `serviceThread.<roleId>` — never to the role, never to a proposal; `createIfNotExists` + `setIfMissing` + `append` carry no `ifRevisionId` ON PURPOSE (two admins posting at once must both land). (2) own-message edit/delete: ONE `messages[_key==…]` item after checking the caller is its author; no `ifRevisionId` ON PURPOSE (a message's author never changes). (3) pastor's message: compares the admin's observed stamp, then sets or unsets `pastor_message` asserting the thread `_rev` it read (`create` when there is none, so a concurrent thread is told). (4) team note: resolves the live setlist target exactly as the setlist PUT does (fail closed on duplicates and raw drafts), compares the observed target, and writes ONLY `team_notes` under that `_rev`, heartbeating the weekend lock in the same transaction; replaces no songs and notifies nobody. (5) the approval's copy of the leads' pastor's message (`adoptProposalPastorMessage`, ADR-0087; caller: `proposalReviewCommit.ts`, after its commit): reads the thread, writes `pastor_message` ONLY when empty, under the `_rev` it read (`create` when none), one re-read on conflict, never notifies, never throws",
     removalOwner: "permanent runtime writer (never removed — the service conversation)",
   },
   {
