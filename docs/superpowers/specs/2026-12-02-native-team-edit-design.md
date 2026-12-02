@@ -134,15 +134,16 @@ The editor still checks everything it checks for the chat. The door only removes
 
 `app/utils/appTeamEdit.ts` (pure, tested) turns a `CallToolResult` into the door's JSON.
 
-- **With `structuredContent`:** `200 { ...structuredContent, lines }`, where `lines` is the text content split on `\n`.
+- **With `structuredContent`:** `200 { ...structuredContent }`, with `lines` NEVER forwarded. The editor's text is written for a model: it names tools, calls, «la tarjeta» and «el chat» (`v3Copy.ts:730-788`). The card needs a pinned filter for it (`storedModel.ts:55-63, 270-293`). The phone gets structured fields only and words every screen itself (D10).
   - When `structuredContent.board` is an array, it is NARROWED to the one entry whose `service === roleId`; the month's other services carry names the phone does not need. If a `board` array is present and has no such entry, the answer is `404 { error: "not_found" }`: the service is not in that month.
   - An answer with no `board` passes through unchanged. Every save answer has none, and neither do the check's refusals from `openMonth`, an unresolvable token or a bad `seat`.
   - The phone reads `refused: true` for a refusal and `ok` for success; `code`/`detail`/`retry` say which.
   - `candidates`, `verdicts`, `changes`, `refusal`, `groups`, `needsCard`, `next`, `services` and `monthCheck` pass through as the editor answered.
-- **Save success flags.** For a save answer, `appTeamEdit` adds `noticesUnconfirmed: true` when any text line is `S.noticesUnknown`. The editor's status stays `saved` and only that line says the mail may not have gone (`serviceEditor.ts:1341-1349`). The flag lets the phone say so without parsing Spanish.
+- **Save success flags.** For a save answer, `appTeamEdit` adds `noticesUnconfirmed: true` when a text line EQUALS `V3_STORED_EDITOR_LINES.noticesUnknown`, imported from `v3Copy.ts`. The comparison is exact equality with the constant itself, so a wording change cannot silently break it. The editor's status stays `saved`, and only that line says the mail may not have gone (`serviceEditor.ts:1341-1349`).
+- **Warnings.** `structuredContent.warnings` (D7) is narrowed to the entries whose `service === roleId`.
 - **Without `structuredContent`:** the editor threw.
   - **check:** `503 { error: "unavailable" }`.
-  - **save:** `200 { refused: true, code: "outcome_unknown", lines }`. A throw inside a write carries the domain-phase text («repite exactamente la misma llamada»); a throw before the domain carries the `pre` text («No se escribió nada»). The phone treats both as a lost answer (D8). Its repeat is safe in both cases.
+  - **save:** `200 { refused: true, code: "outcome_unknown" }`. The phone treats it as a lost answer (D8). A repeat is safe whether the throw was inside a write or before the domain.
 - **Ids on the wire.** Member ids never appear: candidates, the board and verdicts carry tokens and names only. `changes[].target` carries tokens, which is the editor's own wire. `service` is the role id, which the app already holds.
 
 ### D6. Rule overrides need the admin's explicit tap
@@ -164,9 +165,18 @@ Other states are not rules and cannot be forced:
 
 The confirmation before saving shows `changes[0].lines` verbatim. These are the same lines the chat's permission prompt shows, and the save compares them on a fresh read. A forced edit's line already names the rule it breaks.
 
-### D7. One addition to `serviceEditor.ts`: the log label
+### D7. Two additions to `serviceEditor.ts`: the log label, and the check's warnings as data
 
-`saveServiceEditsResult`'s `tool` parameter gains `"app_save_team_edit"`, and `checkServiceEditsAppResult` gains an optional `tool` parameter whose default is today's name, with `"app_check_team_edit"` added. This keeps the phone's calls apart in the timing logs. Only the label changes; `serviceCommitCallers.test.ts` and the protected-writer registry are unchanged, because the phone never imports `editRole`.
+`saveServiceEditsResult`'s `tool` parameter gains `"app_save_team_edit"`, and `checkServiceEditsAppResult` gains an optional `tool` parameter whose default is today's name, with `"app_check_team_edit"` added. This keeps the phone's calls apart in the timing logs. Only the label changes.
+
+The board check's answer gains `warnings: [{ service, sentence }]`. These are exactly the lines it already adds to its text:
+
+- `baselineLines(c.judged)` for each change: a rule that was already broken before this change;
+- `songLeadLines(...)`: a worship night's song leader who is no longer in the Lead. This is ADR-0036's invariant, which the role writer does not check (`serviceEditor.ts:741-754, 875-876`).
+
+They are the same strings, built once and used for both the text and the field. The addition is additive: the chat's text and the card's reading are unchanged, and the card ignores an unknown field. Neither changes a judgement, a MAC, a save or a write.
+
+`serviceCommitCallers.test.ts` pins by MODULE import, so the module `app/mcp/tools/serviceEditor.ts` gets its own row. Its allowed importers are `app/mcp/toolList.ts` (the MCP registration, today's importer) and the two new doors, and no other file under `app/**`. The card's `mcp-app/proposal-card/storedModel.ts` also imports it, outside that scan's scope. The phone never imports `editRole`.
 
 ### D8. The phone's protocol
 
@@ -178,24 +188,27 @@ The confirmation before saving shows `changes[0].lines` verbatim. These are the 
 - `seatNumber`: a SEPARATE counter for candidate checks, as the card's `seatRequest`;
 - `pending`: an unsettled save body (raw bytes) or none.
 
-**Board checks** (`edits` only, no `seat`):
+**Board checks** (`edits` only, no `seat`). Each landed answer records the `edits` list it was checked for (`answer.edits`):
 
 - **Opening** sends a check with `edits: []`. It answers the board, `changes: []` and the month check for the stored state.
 - **Every change** (place, clear, exchange, undo) sends a NEW check with the whole list. Only the newest-numbered answer lands; older ones are dropped. While a check is on its way, «Guardar» is disabled.
-- **A refused check with no `refusal` field** (`openMonth`'s `sources`/`engine_not_v3`/`no_secret`/`forbidden`, an unresolvable token, a 503, a transport failure) keeps the last landed answer on screen with its `edits`. It shows `lines` (or «No se pudo revisar») and offers «Intentar de nuevo», which re-sends the same check. On the OPENING check there is no answer yet, so the screen shows only that line and the retry.
+- **A refused check with no `refusal` field** (`openMonth`'s `sources`/`engine_not_v3`/`no_secret`/`forbidden`, an unresolvable token, a 503, a transport failure) puts `edits` back to `answer.edits`: the edit that could not be checked is dropped, as the card drops it (`useStoredEditor.tsx:129-132`). The last landed answer stays on screen. The phone shows D10's copy for the code (or «No se pudo revisar. Revisa tu conexión.») with «Intentar de nuevo», which re-opens with the same `answer.edits`.
+  - On the OPENING check there is no answer yet, so the screen shows only that line and the retry.
+  - A door 400 on a check is a phone bug, since the phone caps `edits` at 40 like the door: it shows «No se pudo revisar» and drops the edit.
+  - A 404 means the service is gone from that month: «Este servicio ya no existe en ese mes.», with no retry.
 - **A `refusal` with `index = i`:**
   - `code: "hard_rule"` and `i` is the last edit → D6's prompt;
-  - otherwise the phone removes edit `i`, shows `refusal.sentence`, and checks again without it.
+  - otherwise the phone removes edit `i`, shows D10's copy for the code, and checks again without it.
 
   The board on screen is always a landed answer's board, never a local guess.
-- **A `refusal` with no `index`** (the judge refused the result after a clean replay, `serviceEditor.ts:842-851`) lands that answer's board. It shows `refusal.sentence`, disables «Guardar», and keeps «Deshacer» (drop the last edit and check again) available.
+- **A `refusal` with no `index`** (the judge refused the result after a clean replay, `serviceEditor.ts:842-851`) lands that answer's board. It shows D10's copy for the code, disables «Guardar», and keeps «Deshacer» (drop the last edit and check again) available.
 - **`needsCard`** disables «Guardar» with «Hay una regla sin confirmar; vuelve a asignar a esa persona para confirmarla.» The phone always forces through D6, so this should not occur. It is a guard, not a flow.
 
 **Candidate checks** (`seat` set): «Añadir» in a row sends the check with `seat: { service, row }` and the current `edits`, numbered on `seatNumber`. A candidate answer never lands on the board or `answer`, because it carries no month check. The sheet shows only its `candidates`, in the editor's order, with load, «ya asignado», «no disponible» and «no dijo». A refused or failed candidate check closes the sheet with its line. Closing the sheet or picking someone bumps `seatNumber`, so a late answer is dropped.
 
 **Save:**
 
-- **«Guardar»** is enabled only when the last landed answer has `changes.length === 1`, no `refusal`, no `needsCard`, no check in flight and no unsettled save. It shows `changes[0].lines` and asks «¿Guardar?».
+- **«Guardar»** is enabled only when the last landed answer has `changes.length === 1`, no `refusal`, no `needsCard`, `answer.edits == edits` (the answer is for the list on screen), no check in flight and no unsettled save. It shows `changes[0].lines` and asks «¿Guardar?».
 - **The body** is `{ "month": …, "changes": <the raw changes bytes of that answer> }`. It is built from the stored raw JSON, never re-encoded from Swift structs, so the MAC'd target, the lines and the waivers reach the server as the check answered them.
 - The request has a 75 s timeout, above the door's 60 s. The body becomes `pending` until the save settles; leaving the screen keeps it, as A-W3's `Confirmation`. While a save is pending, the screen allows no new edit and no other save.
 
@@ -205,13 +218,16 @@ The save's answers, totally:
 | --- | --- | --- |
 | No `refused`, every `services[].status` `saved` or `already` | done | Toast «Equipo guardado», or «Equipo guardado. No pudimos confirmar los avisos por correo.» when `noticesUnconfirmed`. Then dismiss, and reload this service's page and the lists (D9). |
 | `refused: true`, `code: "stale_revision"` (`detail: "changed"`) | not written | «Alguien cambió este servicio mientras lo editabas.» «Volver a cargar» clears `pending` and `edits` and re-opens. |
-| `refused: true` with `retry: true` (`integrity_conflict`/`sources`) | not written, retryable | Its lines and «Intentar de nuevo», which re-sends the SAME body. |
-| `refused: true`, any other code (`invalid_request` `not_the_checked`/`needs_card`/`not_editable`/`target`/`service`/`unit_incomplete`/`group_too_big`; `integrity_conflict` `engine_not_v3`/`no_secret`; `forbidden`) | not written | Its lines. «Revisar de nuevo» clears `pending` and re-sends the board check with the same `edits`, so the admin sees the current judgement and saves again from a fresh answer. |
-| `next: "check_again"`, or any `notSavedRecheck` / `notSavedGroup` | partly or not written | Its lines. «Revisar de nuevo» clears `pending` and re-opens from the stored state (`edits: []`), never replaying the list, as the card does. |
+| `refused: true` with `retry: true` (`integrity_conflict`/`sources`) | not written by this attempt, retryable | «No se pudo leer el mes. No se guardó nada en este intento.» «Intentar de nuevo» re-sends the SAME body. |
+| `refused: true`, any other code (`invalid_request` `not_the_checked`/`needs_card`/`not_editable`/`target`/`service`/`unit_incomplete`/`group_too_big`; `integrity_conflict` `engine_not_v3`/`no_secret`; `forbidden`) | not written by this attempt | D10's copy for the code. «Revisar de nuevo» clears `pending` and re-sends the board check with the same `edits`, so the admin sees the current judgement and saves again from a fresh answer. |
+| `next: "check_again"`, or any `notSavedRecheck` / `notSavedGroup` | partly or not written | «No se guardó el cambio.» «Revisar de nuevo» clears `pending` and re-opens from the stored state (`edits: []`), never replaying the list, as the card does. |
+| A door 400 (D4/zod) or 404 | not written (the door refuses before the editor) | 400: «No se pudo guardar.»; 404: «Este servicio ya no existe en ese mes.» Both clear `pending`; «Revisar de nuevo» re-opens. |
 | `refused: true`, `code: "outcome_unknown"`; or `unknown`/`pending`/`notSavedRepeat`; or `next: "repeat_same_call"`; or a transport failure, timeout or 5xx | unknown | «No sabemos si se guardó.» «Guardar de nuevo» re-sends the SAME `pending` body. The editor answers `already` for what landed (no second write, no second notice), `stale_revision` if someone changed it since, or saves what had not landed. |
 | 401 / 403 | not written | Sign-in / «Editar equipo es para los admins.» `pending` is cleared. |
 
-Why «not written» is safe for every `refused: true` save answer: every save refusal returns before the first `editRole` (`serviceEditor.ts:1193-1247`). A refusal after the sorting step implies the change was `toSave`: `_rev === baseRev`, and the stored state is not the target. So no earlier attempt of the same body landed either.
+The copy says «en este intento», never «no se guardó»: after a lost answer, a pre-sort refusal (`not_editable`, `sources`, `engine_not_v3`) cannot tell whether the EARLIER attempt landed, and the re-check that follows shows the stored truth.
+
+Why «not written by this attempt» is safe for every `refused: true` save answer: every save refusal returns before the first `editRole` (`serviceEditor.ts:1193-1247`). A refusal after the sorting step implies the change was `toSave`: `_rev === baseRev`, and the stored state is not the target. So no earlier attempt of the same body landed either.
 
 ### D9. Entry points
 
@@ -222,10 +238,34 @@ Why «not written» is safe for every `refused: true` save answer: every save re
 
 It pushes `TeamEditView(roleId:, date:)`, with `month = date.prefix(7)`. After a save the page reloads through `model.publicationChanged()`'s sibling `model.teamChanged()`, which reloads the services list and, when the drafts list is shown, the drafts.
 
+### D10. The phone words every screen itself
+
+The phone never shows the editor's text lines. Its strings come from three sources:
+
+- **The editor's human sentences, used only where they are the planner's reason about a person or a rule.** They contain no tool or chat wording (`revise.ts:161-164, 208-211`):
+  - `refusal.sentence` for `hard_rule`, `same_category_double` and `member_not_eligible`;
+  - `refusal.prompt.rules[].sentence`;
+  - a candidate's `blocked`/`rule`;
+  - `changes[0].lines` (the confirmation, `changeLines`);
+  - `warnings[].sentence`;
+  - `monthCheck.rules`.
+- **The phone's own table, keyed by `code`/`detail`/`status`** in `TeamEditCopy.swift`, for every other refusal code of the replay (`ReplayCode`), the judge (`JudgeCode`), the save's details listed in D8's table, and `openMonth`'s codes. An unknown code shows «No se pudo hacer este cambio.»
+- **`monthCheck.notes`, only when `checked` is false**, replaced by the phone's «Sin revisar las reglas del mes». The notes' own text is not shown.
+
+Guards:
+
+- A vitest renders `appTeamEdit`'s output for a fixture of every answer kind the editor produces and asserts no string contains `check_service_edits`, `save_service_edits`, `get_integrity_queue`, «llamada», «conector», «tarjeta» or «chat».
+- A second vitest walks `changeLines`, `baselineLines`, `songLeadGone` and the three replay reasons' copy and asserts the same list, so a wording change that adds a tool name to a string the phone DOES show fails here.
+- An XCTest asserts every `ReplayCode`/`JudgeCode` literal in the contract fixture has an entry in `TeamEditCopy`.
+
 ## What is NOT protected, said plainly
 
 - A save can take up to ~45 s on a slow month read. The phone shows «Guardando…» and its timeout is 75 s.
-- The month check's lines are month-wide strings. The phone shows `monthCheck.notes` and `monthCheck.rules` (a rule the month breaks), not the per-service or fairness lines, which the web shows in its full month view. When `checked` is false, the phone says «Sin revisar las reglas del mes».
+- The month check's lines are month-wide strings. The phone shows `monthCheck.rules` (a rule the month breaks) and the service's `warnings` (baseline rules and song leaders), not the per-service or fairness lines, which the web shows in its full month view. When `checked` is false, the phone says «Sin revisar las reglas del mes».
+- An exchange's prompt names the rules of the first placement that was refused (`revise.ts:226-229`), while `force` waives both. The confirmation's forced lines name every rule, so the tap before saving is informed, as on the card.
+- **Rollback** is a revert of the PR: the doors and the screen are additive, and the editor's two additions are additive fields and labels. The app's kill switch (`appPreflight`) 503s every door meanwhile.
+- **The first live write** will be Frank's, on a TestFlight build that talks to PRODUCTION (`owt-backstage.vercel.app`). That is the only backend a TestFlight build uses.
+- **Bundle weight.** The two doors import `serviceEditor.ts`, which pulls the MCP card's HTML and `@modelcontextprotocol/server` into those two functions. They work as the MCP route does; splitting the editor core out is a refactor for another day.
 
 ## Tests
 
@@ -242,11 +282,15 @@ It pushes `TeamEditView(roleId:, date:)`, with `month = date.prefix(7)`. After a
 - **The save door's wrap is pinned explicitly.** A new assertion in `teamEditDoors.test.ts` reads the save route's source and requires exactly `export const POST = withVerificationRunContext(postHandler)`, because `appAuthStatic.test.ts` also accepts an unwrapped handler and the SR import scan is not transitive.
 - **The importers of `saveServiceEditsResult` are pinned** in `serviceCommitCallers.test.ts`: the MCP tool registration and the app's save door, and no other module. Without this, the indirection would let a third caller reach `editRole` unseen, which is what that test exists to stop.
 - **`freshAdmin` tests:** the wrapper still answers as before.
+- **The wording guards** of D10 (two vitests and an XCTest).
+- **The `warnings` field** in `serviceEditor` tests: present on a board check, equal to the text's baseline and song-leader lines, and absent from the copy and save answers.
 - **XCTests for `TeamEditState`:**
   - only the newest board check lands, and a candidate answer never lands on the board;
   - a refusal with an index drops its edit, a `hard_rule` on the last edit asks (place and exchange), «Asignar» forces exactly that edit, and «Cancelar» drops it;
   - an index-less refusal keeps Deshacer, and a board-less refused check keeps the last answer;
-  - «Guardar» gating, including `needsCard`;
+  - «Guardar» gating, including `needsCard` and `answer.edits != edits`;
+  - a failed board check reverts `edits` to the landed answer's list;
+  - the 40-edit cap;
   - the save body carries the answer's raw `changes` bytes unchanged;
   - EVERY row of D8's table maps to its screen, including each named `refused` code;
   - an unknown save re-sends the same body, and a «not written» one clears `pending`.
@@ -255,4 +299,4 @@ It pushes `TeamEditView(roleId:, date:)`, with `month = date.prefix(7)`. After a
 
 ## Docs in the same delivery
 
-API_REFERENCE (two rows), MOBILE (a row), UTILITIES (`appTeamEdit`, `freshAdminAccess`), an ADR-0091 addendum (A-W4: the phone is the editor's third client), CLAUDE.md/AGENTS.md (the admin write paths line names the two new doors; the MCP editor line says waiver tokens are minted by `check_service_edits_app` AND the app's check door), and SECRETS.md (`MCP_OAUTH_SECRET` gains a consumer: the app's team edits fail closed without it).
+`docs/agents/project-rules.md` (the long form of every CLAUDE.md line touched), API_REFERENCE (two rows), MOBILE (a row), UTILITIES (`appTeamEdit`, `freshAdminAccess`), an ADR-0091 addendum (A-W4: the phone is the editor's third client), CLAUDE.md/AGENTS.md (the admin write paths line names the two new doors; the MCP editor line says waiver tokens are minted by `check_service_edits_app` AND the app's check door), and SECRETS.md (`MCP_OAUTH_SECRET` gains a consumer: the app's team edits fail closed without it).
