@@ -582,6 +582,14 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   `canOverride`/`canUnpublish` are display gating only (the writers decide). **`appPublishBody`**,
   **`appUnpublishBody`** ([appPublicationDoor.ts](../app/utils/appPublicationDoor.ts)) — the two write
   doors' writer bodies, built from `{rev}` (+ `acknowledgedBlockers`), never forwarded from the client.
+- **`teamEditCheckIssues(args, roleId)`**, **`teamEditSaveIssues(args, roleId)`**, **`appTeamEditAnswer(result, roleId, kind)`**
+  ([appTeamEdit.ts](../app/utils/appTeamEdit.ts)) — the iPhone's «Editar equipo» (A-W4): the door's
+  one-service narrowing (place/clear/exchange inside it, at most `TEAM_EDIT_MAX_EDITS`; one change with
+  `unit: [roleId]`), and the ONE translation of the server editor's answer for the phone (no `lines`,
+  board and warnings narrowed, a refusal's sentence only for the planner's own reasons, `noticesUnconfirmed`
+  by the copy constant, a throw → 503 / `outcome_unknown`). **`openTeamEditDoor`** ([appTeamEditDoor.ts](../app/utils/appTeamEditDoor.ts))
+  — the two doors' shared opening: id 404, fresh access, JSON, the editor's zod schema, the narrowing,
+  and the principal whose `allMembers` is the LIVE role's.
 - **`buildAppServiceMessages(read, me, today?)`**, **`appPastorMessage`**, **`appServiceMessagesAnswer`**,
   **`appPastorAnswer`**, **`appTeamNotesAnswer`** ([appServiceMessages.ts](../app/utils/appServiceMessages.ts))
   — the iPhone's «Mensajes del servicio» wire (A-W2): the read with the two threads APART, names and
@@ -590,7 +598,7 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   **`buildAppDraftServices(rows)`** (same file) shapes `upcomingDraftRolesQuery`'s rows
   ([serviceReadQueries.ts](../app/utils/serviceReadQueries.ts)) into the Admin tab's «Servicios sin publicar»
   (A-W2 amendment A11): id, kind, day, a special's time, title, lead names.
-- **`refuseUnlessFreshAdmin(memberId)`** ([freshAdmin.ts](../app/appAuth/freshAdmin.ts)), **`readJsonBody`**,
+- **`refuseUnlessFreshAdmin(memberId)`** / **`freshAdminAccess(memberId)`** ([freshAdmin.ts](../app/appAuth/freshAdmin.ts)) (the latter also hands back the fresh access, for A-W4's member-read scope), **`readJsonBody`**,
   **`actorNameOf`** ([appServiceMessagesDoor.ts](../app/utils/appServiceMessagesDoor.ts)) — the A-W2 doors'
   fresh access read (401 / 403 / 503), JSON read (400 `["json"]`) and the author's live name (`""` on a
   failed read, which the leads' mail words as «Un admin»).
