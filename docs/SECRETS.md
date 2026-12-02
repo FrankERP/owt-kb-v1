@@ -485,6 +485,12 @@ issue time and the rules revision, edit list and lines `check_rule_edits` answer
 the ids of the rule items an edit creates. Rotating the key voids every pending rules check:
 `save_rule_edits` answers «vuelve a revisar» and writes nothing. Stored rules keep their ids.
 
+**An eighth use: the native app's «Editar equipo»** (A-W4, ADR-0091 addendum 2026-12-02; no new secret).
+The app's two team-edit doors call the same saved-month editor, so its member tokens, change-set MACs
+and waiver tokens are keyed by this value too. Without it, those doors fail closed exactly as the
+editor's tools do (the editor refuses with `no_secret`); the rest of the app is unaffected. Rotating
+it invalidates any check a phone holds: the save is refused and the phone checks again.
+
 **Blast radius.** Every access and refresh token that environment's routes ever signed stops
 verifying the instant the new key is live — a rotated secret cannot check a token signed under
 the old one, by construction. That is **that one environment's grants only**: on production, every

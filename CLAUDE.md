@@ -276,7 +276,8 @@ looks wrong** — several exist to stop a plausible-looking change.
   authorization to `app/utils/*Commit.ts`; the proposals PATCH's writer is also called by the native app's
   `PATCH /api/app/v1/admin/proposals/[proposalId]` (A-W1), publish-ready's and unpublish's by its two
   doors under `/api/app/v1/admin/publication/[roleId]` (A-W3; the door builds the body, never `recover`
-  or a batch); MCP writes go only through them (`apply_schedule`: roles
+  or a batch), the roles PATCH's through the saved-month editor by its two doors under
+  `/api/app/v1/admin/team-edits/[roleId]` (A-W4; one service, the editor's own check and save); MCP writes go only through them (`apply_schedule`: roles
   create + fairness PUT, ADR-0061; the saved-month editor: PATCH, copy, create, ADR-0066;
   `delete_services`: DELETE, only with the check's echoed list and token, never a past service,
   ADR-0072; the proposal tools: proposals PATCH, its planner in peek for the check, ADR-0076;
@@ -310,7 +311,7 @@ looks wrong** — several exist to stop a plausible-looking change.
   (ADR-0066) are change sets judged as diffs by `storedJudge.ts`, written one service at a time
   through `roleEditCommit`; the save sorts first («ya estaba»/«cambió»/«por guardar»), derives move
   groups on the server, compares the prompt's `lines`, and only `check_service_edits_app` (app-only)
-  mints waiver tokens; the card's «Guardar» saves through the app-only twin `save_service_edits_app`
+  and the native app's check door (A-W4) mint waiver tokens; the card's «Guardar» saves through the app-only twin `save_service_edits_app`
   (the same function) after its own confirmation, and never replays its edit list once a save starts.
 - **The admin assistant (`/api/admin/chat`, a bubble on every page) is READ-ONLY**: super-admin or
   worship admin, never impersonating; its tools call the MCP read handlers in process, never a write

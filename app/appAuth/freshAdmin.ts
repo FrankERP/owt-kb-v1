@@ -8,15 +8,26 @@ import { fetchMemberAccessFresh, type MemberAccess } from "@/app/utils/memberAcc
 import { meetsNeeds } from "./levels";
 import { appForbiddenResponse, appUnauthorizedResponse, appUnavailableResponse } from "./responses";
 
-/** Null when the caller is still an admin or super-admin; otherwise the response to send. */
-export async function refuseUnlessFreshAdmin(memberId: string): Promise<Response | null> {
+/**
+ * The same decision, keeping the fresh access for a door that binds something to the LIVE role
+ * (A-W4 D3: whether the team editor reads every ministry's members). Never the token's level.
+ */
+export async function freshAdminAccess(
+  memberId: string,
+): Promise<{ ok: true; access: MemberAccess } | { ok: false; response: Response }> {
   let fresh: MemberAccess;
   try {
     fresh = await fetchMemberAccessFresh(memberId);
   } catch {
-    return appUnavailableResponse();
+    return { ok: false, response: appUnavailableResponse() };
   }
-  if (!fresh.active) return appUnauthorizedResponse("account_disabled");
-  if (!meetsNeeds(fresh, "manager") || fresh.role === "content-editor") return appForbiddenResponse();
-  return null;
+  if (!fresh.active) return { ok: false, response: appUnauthorizedResponse("account_disabled") };
+  if (!meetsNeeds(fresh, "manager") || fresh.role === "content-editor") return { ok: false, response: appForbiddenResponse() };
+  return { ok: true, access: fresh };
+}
+
+/** Null when the caller is still an admin or super-admin; otherwise the response to send. */
+export async function refuseUnlessFreshAdmin(memberId: string): Promise<Response | null> {
+  const fresh = await freshAdminAccess(memberId);
+  return fresh.ok ? null : fresh.response;
 }
