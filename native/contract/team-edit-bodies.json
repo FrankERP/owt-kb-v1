@@ -1,0 +1,133 @@
+{
+  "_comment": "A-W4 spec D8/D10. The «Editar equipo» doors (/api/app/v1/admin/team-edits/{roleId}/check and /save) for role id \"sun-8\". `checkBodies`: what the iPhone sends; the XCTest builds each from `edits` and asserts `body` exactly, the vitest parses each with the editor's schema and the door's narrowing. `editorCheck` is the editor's structured answer; the vitest asserts the door turns it into `checkAnswer`, which the XCTest decodes, and whose raw `changes` become `saveBody` byte for byte (key order aside). `replayCodes`/`judgeCodes`: every refusal code the editor answers; the vitest pins them to the TypeScript unions, the XCTest to TeamEditCopy.",
+  "service": "sun-8",
+  "month": "2099-01",
+  "checkBodies": [
+    { "name": "opening", "edits": [], "body": { "month": "2099-01", "edits": [] } },
+    {
+      "name": "place, clear and a forced exchange",
+      "edits": [
+        { "op": "place", "row": "bgv", "member": "tokA" },
+        { "op": "clear", "row": "lead", "member": "tokB" },
+        { "op": "exchange", "a": { "row": "lead", "member": "tokC" }, "b": { "row": "bgv", "member": "tokD" }, "force": true }
+      ],
+      "body": {
+        "month": "2099-01",
+        "edits": [
+          { "op": "place", "service": "sun-8", "row": "bgv", "member": "tokA" },
+          { "op": "clear", "service": "sun-8", "row": "lead", "member": "tokB" },
+          { "op": "exchange", "a": { "service": "sun-8", "row": "lead", "member": "tokC" }, "b": { "service": "sun-8", "row": "bgv", "member": "tokD" }, "force": true }
+        ]
+      }
+    },
+    {
+      "name": "a forced place, with a seat's candidates",
+      "edits": [{ "op": "place", "row": "bgv", "member": "tokA", "force": true }],
+      "seatRow": "coro",
+      "body": {
+        "month": "2099-01",
+        "edits": [{ "op": "place", "service": "sun-8", "row": "bgv", "member": "tokA", "force": true }],
+        "seat": { "service": "sun-8", "row": "coro" }
+      }
+    }
+  ],
+  "editorCheck": {
+    "ok": true,
+    "month": "2099-01",
+    "edits": [{ "op": "place", "service": "sun-8", "row": "bgv", "member": "tokA", "force": true }],
+    "lines": ["Un servicio cambia:", "domingo 4 ene · BGV: entra Ana (asignado de todos modos: Ana y Dani no juntos)"],
+    "board": [
+      { "service": "sun-1", "label": "domingo 4 ene", "date": "2099-01-04", "type": "sunday_role", "editable": true, "seats": [] },
+      {
+        "service": "sun-8",
+        "label": "domingo 11 ene",
+        "date": "2099-01-11",
+        "type": "sunday_role",
+        "editable": true,
+        "seats": [
+          { "row": "lead", "label": "Lead", "target": 1, "members": [{ "token": "tokC", "name": "Carlos", "unavailable": false }] },
+          { "row": "bgv", "label": "BGV", "target": 2, "members": [{ "token": "tokA", "name": "Ana", "unavailable": true }] },
+          { "row": "coro", "label": "Coro", "target": null, "members": [] }
+        ]
+      }
+    ],
+    "verdicts": [{ "index": 0, "op": "place", "placed": [{ "service": "sun-8", "row": "bgv", "member": "tokA", "unavailable": true }], "forced": true }],
+    "changes": [
+      {
+        "service": "sun-8",
+        "baseRev": "r1",
+        "target": { "_type": "sunday_role", "date": "2099-01-11", "countsForFairness": true, "leads": ["tokC"], "bgvs": ["tokA"], "chorus": [], "instruments": [], "foh": [] },
+        "diff": { "removed": [], "added": [{ "row": "bgv", "member": "tokA" }] },
+        "mac": "m4c",
+        "unit": ["sun-8"],
+        "lines": ["domingo 11 ene · BGV: entra Ana (asignado de todos modos: Ana y Dani no juntos)"],
+        "waivers": ["w41v3r"]
+      }
+    ],
+    "groups": [["sun-8"]],
+    "warnings": [
+      { "service": "sun-8", "sentence": "domingo 11 ene · Lead: Carlos ya rompía «Carlos máximo 2 veces» antes de este cambio." },
+      { "service": "sun-1", "sentence": "domingo 4 ene: otra cosa" }
+    ],
+    "monthCheck": { "checked": true, "notes": ["n"], "rules": ["Ana y Dani no juntos (domingo 11 ene)"], "services": ["s"], "fairness": ["f"] }
+  },
+  "checkAnswer": {
+    "ok": true,
+    "month": "2099-01",
+    "edits": [{ "op": "place", "service": "sun-8", "row": "bgv", "member": "tokA", "force": true }],
+    "board": [
+      {
+        "service": "sun-8",
+        "label": "domingo 11 ene",
+        "date": "2099-01-11",
+        "type": "sunday_role",
+        "editable": true,
+        "seats": [
+          { "row": "lead", "label": "Lead", "target": 1, "members": [{ "token": "tokC", "name": "Carlos", "unavailable": false }] },
+          { "row": "bgv", "label": "BGV", "target": 2, "members": [{ "token": "tokA", "name": "Ana", "unavailable": true }] },
+          { "row": "coro", "label": "Coro", "target": null, "members": [] }
+        ]
+      }
+    ],
+    "verdicts": [{ "index": 0, "op": "place", "placed": [{ "service": "sun-8", "row": "bgv", "member": "tokA", "unavailable": true }], "forced": true }],
+    "changes": [
+      {
+        "service": "sun-8",
+        "baseRev": "r1",
+        "target": { "_type": "sunday_role", "date": "2099-01-11", "countsForFairness": true, "leads": ["tokC"], "bgvs": ["tokA"], "chorus": [], "instruments": [], "foh": [] },
+        "diff": { "removed": [], "added": [{ "row": "bgv", "member": "tokA" }] },
+        "mac": "m4c",
+        "unit": ["sun-8"],
+        "lines": ["domingo 11 ene · BGV: entra Ana (asignado de todos modos: Ana y Dani no juntos)"],
+        "waivers": ["w41v3r"]
+      }
+    ],
+    "groups": [["sun-8"]],
+    "warnings": [{ "service": "sun-8", "sentence": "domingo 11 ene · Lead: Carlos ya rompía «Carlos máximo 2 veces» antes de este cambio." }],
+    "monthCheck": { "checked": true, "rules": ["Ana y Dani no juntos (domingo 11 ene)"] }
+  },
+  "saveBody": {
+    "month": "2099-01",
+    "changes": [
+      {
+        "service": "sun-8",
+        "baseRev": "r1",
+        "target": { "_type": "sunday_role", "date": "2099-01-11", "countsForFairness": true, "leads": ["tokC"], "bgvs": ["tokA"], "chorus": [], "instruments": [], "foh": [] },
+        "diff": { "removed": [], "added": [{ "row": "bgv", "member": "tokA" }] },
+        "mac": "m4c",
+        "unit": ["sun-8"],
+        "lines": ["domingo 11 ene · BGV: entra Ana (asignado de todos modos: Ana y Dani no juntos)"],
+        "waivers": ["w41v3r"]
+      }
+    ]
+  },
+  "saveAnswer": { "ok": true, "month": "2099-01", "services": [{ "service": "sun-8", "status": "saved" }] },
+  "replayCodes": [
+    "already_in_cell", "cell_limit", "column_not_created", "hard_rule", "judge_disagreement", "member_not_eligible", "member_not_in_cell",
+    "row_not_on_column", "same_category_double", "same_seat", "server_error", "too_many_edits", "unknown_row", "unknown_service"
+  ],
+  "judgeCodes": [
+    "already_in_cell", "cell_limit", "date_changed", "header_invalid", "judge_disagreement", "member_not_eligible", "not_editable",
+    "past_counts", "same_category_double", "server_error", "type_changed", "unknown_row", "unknown_service"
+  ]
+}

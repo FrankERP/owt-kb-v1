@@ -806,6 +806,10 @@ struct ServiceDetailView: View {
             VStack(spacing: 14) {
                 ServiceFullCard(service: current, today: today)
                 if isAdmin {
+                    // A-W4 D9: only for today or later; a save reloads the list this page reads.
+                    if TeamEditState.offered(date: current.date, today: today) {
+                        TeamEditEntry(roleId: current.id, date: current.date)
+                    }
                     ServiceMessagesEntry(roleId: current.id)
                     // A-W3 D6: the tap reads the door first, then confirms from that read.
                     UnpublishRow(roleId: current.id)
