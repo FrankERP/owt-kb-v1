@@ -213,12 +213,17 @@ enum TeamSaveOutcome: Equatable, Sendable {
     case notFound
     case forbidden
 
-    private struct Answer: Decodable {
-        struct Status: Decodable { let status: String }
+    /// A refusal's fields, read apart: a refusal's `services` is a list of ids
+    /// (`stale_revision`), a save's is a list of `{service, status}`.
+    private struct Refusal: Decodable {
         let refused: Bool?
         let code: String?
         let detail: String?
         let retry: Bool?
+    }
+
+    private struct Saved: Decodable {
+        struct Status: Decodable { let status: String }
         let next: String?
         let services: [Status]?
         let noticesUnconfirmed: Bool?
@@ -227,16 +232,17 @@ enum TeamSaveOutcome: Equatable, Sendable {
     static func from(status: Int, data: Data) -> TeamSaveOutcome {
         switch status {
         case 200..<300:
-            guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return .unknown }
-            if answer.refused == true {
-                switch answer.code {
+            guard let refusal = try? JSONDecoder().decode(Refusal.self, from: data) else { return .unknown }
+            if refusal.refused == true {
+                switch refusal.code {
                 case "outcome_unknown": return .unknown
                 case "stale_revision": return .changed
                 default:
-                    if answer.retry == true { return .retry }
-                    return .refused(code: answer.code ?? "error", detail: answer.detail)
+                    if refusal.retry == true { return .retry }
+                    return .refused(code: refusal.code ?? "error", detail: refusal.detail)
                 }
             }
+            guard let answer = try? JSONDecoder().decode(Saved.self, from: data) else { return .unknown }
             let statuses = (answer.services ?? []).map(\.status)
             if !statuses.isEmpty, statuses.allSatisfy({ $0 == "saved" || $0 == "already" }) {
                 return .done(noticesUnconfirmed: answer.noticesUnconfirmed == true)
