@@ -436,7 +436,7 @@ struct TeamEditState: Equatable, Sendable {
 
     /// «Guardar»: the landed answer is for the list on screen and has exactly one clean change.
     var canSave: Bool {
-        guard let landed, inFlight == nil, pending == nil, !saving, ask == nil else { return false }
+        guard let landed, inFlight == nil, pending == nil, !saving, ask == nil, saveResult == nil else { return false }
         let answer = landed.answer
         return answer.refusal == nil && answer.needsCard != true && answer.changes?.count == 1
             && landed.changes != nil && landed.edits == edits
@@ -449,7 +449,11 @@ struct TeamEditState: Equatable, Sendable {
 
     /// A check of `next`; nil when no check may start (a save unsettled, or too many edits).
     mutating func begin(_ next: [TeamEdit]) -> Ticket? {
-        guard pending == nil, !saving, next.count <= Self.maxEdits else { return nil }
+        guard pending == nil, !saving else { return nil }
+        guard next.count <= Self.maxEdits else {
+            notice = TeamEditCopy.byCode["too_many_edits"]
+            return nil
+        }
         checks += 1
         let ticket = Ticket(number: checks, edits: next)
         inFlight = ticket
@@ -510,7 +514,10 @@ struct TeamEditState: Equatable, Sendable {
     }
 
     private mutating func revert(_ line: String) {
-        edits = landed?.edits ?? []
+        // The landed list, less the edit its own answer refused: that edit is never put back.
+        var back = landed?.edits ?? []
+        if let index = landed?.answer.refusal?.index, back.indices.contains(index) { back.remove(at: index) }
+        edits = back
         notice = line
         if landed == nil { openFailed = true }
     }
@@ -622,6 +629,8 @@ struct TeamEditState: Equatable, Sendable {
     /// the list is dropped, never replayed.
     mutating func dropEdits() {
         guard pending == nil, !saving else { return }
+        // The old board goes too: a re-open that fails must not show it, or its signed change, as current.
+        landed = nil
         edits = []
         saveResult = nil
         notice = nil
