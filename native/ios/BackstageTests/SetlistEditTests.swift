@@ -110,17 +110,23 @@ final class SetlistEditTests: XCTestCase {
         let fixture = try JSONDecoder().decode(Fixture.self, from: try contractFixture("setlist-edit-bodies.json"))
         XCTAssertEqual(Set(fixture.codes), Set(SetlistEditCopy.codes.keys))
         for (code, notice) in SetlistEditCopy.codes {
-            let status = code == "invalid_request" || code == "key_too_long" || code == "leads_not_allowed" ? 400 : 409
+            let status: Int
+            switch code {
+            case "invalid_request", "key_too_long", "leads_not_allowed": status = 400
+            case "unavailable", "outcome_unknown": status = 503
+            default: status = 409
+            }
             let outcome = SetlistSaveOutcome.from(status: status, data: Data(#"{"refused":true,"code":"\#(code)"}"#.utf8))
-            if let notice {
-                guard case .refused(let s, let c, _) = outcome else {
-                    if code == "unavailable" { continue }
-                    return XCTFail("\(code) should be a refusal")
-                }
+            switch (notice, outcome) {
+            case (nil, _):
+                XCTAssertEqual(outcome, .unknown, code)
+            case (.some(.retry), _):
+                XCTAssertEqual(outcome, .retry, code)
+            case (.some(let notice), .refused(let s, let c, _)):
                 XCTAssertEqual(SetlistEditState.notice(status: s, code: c, position: nil), notice, code)
                 XCTAssertFalse(SetlistEditCopy.line(for: notice).isEmpty)
-            } else {
-                XCTAssertEqual(outcome, .unknown, code)
+            default:
+                XCTFail("\(code) should be a refusal")
             }
         }
     }
