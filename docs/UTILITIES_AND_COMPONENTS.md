@@ -1225,6 +1225,7 @@ Legend: **[C]** client, **[S]** server.
 | `SignOutButton` [C] | Sign out. Clears the theme mirror first — see `themePref.ts`. (`ThemeSwitch` was deleted in `33c6e15`; the theme picker is now `ui/ThemeControl.tsx` at `/me`.) |
 | `NativeAuthBootstrap` [C] | Native cold-start silent Google re-auth. |
 | `TextScaleBootstrap` [C] / `TextSizeControl` [C] | Apply stored text scale / segmented size control. Since the «millones» pass (2026-10-26) `TextSizeControl` is a section in the page's own type — `SHEET_TITLE` «Tamaño de texto», a 15 px hint, the house bar `filled` and full width, a 17 px sample line («Así se lee el setlist del domingo.») — with no card and no `bare` prop; the theme gallery's `SwatchesFixture` renders the same component. |
+| `StatusScreen` [N] | Shared presentational shell (`app/components/StatusScreen.tsx`) for the four transition/dead-end screens (`app/(client)/error.tsx`, `app/(client)/not-found.tsx`, `app/(client)/posts/not-found.tsx`, `app/(client)/auth/not-a-member/page.tsx`). Mirrors `/auth/signin`'s ADR-0070 head: the Backstage mark (`brand-lockup-mark`, `priority`), `PAGE_TITLE`, `PAGE_LEDE`, optional 15 px `detail`, and full-width house `Button` actions as `children`, inside one `revealProps(0)` container. Neutral (no `"use client"`) so both Server Components (the 404s) and Client Components (`error.tsx`, `not-a-member`) share it directly. |
 
 ### Motion primitives (`app/components/ui/`, see [MOTION.md](MOTION.md))
 | Component | Purpose |
