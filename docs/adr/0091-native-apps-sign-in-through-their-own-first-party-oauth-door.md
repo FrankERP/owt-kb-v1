@@ -279,3 +279,32 @@ Spec `docs/superpowers/specs/2026-12-02-native-team-edit-design.md`, review log 
   the contract fixture `native/contract/team-edit-bodies.json` and the code lists typed against the
   unions), `serviceCommitCallers.test.ts` (who may import `serviceEditor.ts`), the XCTests of
   `TeamEditState`.
+
+## Addendum 2026-12-03: an admin edits a service's setlist from the app (A-W5)
+
+Spec `docs/superpowers/specs/2026-12-03-native-setlist-edit-design.md`, review log beside it.
+
+- **The phone is the third client of `/admin`'s live-setlist writer** (`saveSetlist`), after the web
+  editor and the chat's `edit_setlist`. `GET` and `PUT /api/app/v1/admin/setlists/[roleId]`, both
+  wrapped in `withVerificationRunContext`; the door logic is `appSetlistEditDoor.ts`. Rejected: the
+  chat tool's `editSetlistResult`, whose rows are named by `rowKey` and whose save needs the role
+  `_rev` (a team edit between the read and the save would refuse a setlist save the web accepts).
+- **The service names the target.** Kind and week come from the stored role; the phone sends the
+  `date` it read, and a different one is `date_changed`, because a weekend's `none` would otherwise
+  create a setlist at a week the admin never saw.
+- **The web editor's gates travel with the third client**, because the writer has none of them: the
+  read is `/admin`'s own (moved into `setlistEditorRead.ts`) under `canEditSetlistResponse`, and the
+  save re-checks content that went invalid (E1), a song deleted since the read (E4, adopted from the
+  chat's tool) and a worship night's leaders against its Lead.
+- **The wire is A-W4's** `{refused, code, detail?}` (plus `position`), not A-W1's `appRefusal`: the
+  phone words every screen from a closed list of codes, pinned against the writer's
+  `ServiceErrorCode` union by the contract fixture `native/contract/setlist-edit-bodies.json`. The
+  writer's text, `issues` and `details` never reach the phone.
+- **A lost answer is settled by a read, never by guessing**: a writer throw is `outcome_unknown`; the
+  phone calls it saved only when the stored list equals the sent one, and «Guardar de nuevo» sends
+  the SAME body, which the writer refuses as stale if the first attempt had landed. Offered only for
+  today or later (a UI narrowing; the doors keep the web's reach).
+- **Guards:** `setlistEditDoors.test.ts`, `appSetlistEdit.test.ts` (with the fixture),
+  `serviceCommitCallers.test.ts` (the door module imports `setlistSaveCommit`),
+  `DELIVERY_CAPABLE_IMPORTS` (`appSetlistEditDoor`), `routeMatcher.test.ts`, the XCTests of
+  `SetlistEditState`.

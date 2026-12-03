@@ -44,6 +44,7 @@ const PUBLIC_ROUTES = [
   "/api/app/v1/admin/service-threads/sample/messages/sample", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; an admin edits or deletes their own service-thread message through the web's writers (ADR-0091 A-W2)
   "/api/app/v1/admin/service-threads/sample/pastor-message", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; the service's pastor's message through the web's one writer (ADR-0091 A-W2)
   "/api/app/v1/admin/service-threads/sample/team-notes", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; the live setlist's team note through the web's one writer (ADR-0091 A-W2)
+  "/api/app/v1/admin/setlists/sample", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; one service's live setlist read through the web editor's gate, and saved through the web's one writer (ADR-0091 A-W5)
   "/api/app/v1/admin/team-edits/sample/check", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; one service's team edit judged by the saved-month editor, writes nothing (ADR-0091 A-W4)
   "/api/app/v1/admin/team-edits/sample/save", // native-app API — the same guard; one service's change saved by the saved-month editor through editRole (ADR-0091 A-W4)
   "/api/app/v1/auth/revoke", // native-app sign-out — authenticated by the refresh token itself; 200 either way (ADR-0091)
