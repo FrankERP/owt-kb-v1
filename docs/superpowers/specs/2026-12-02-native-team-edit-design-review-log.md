@@ -17,10 +17,17 @@ lost-answer protocol. Two fresh approvals on identical bytes are required.
 | --- | --- | --- | --- |
 | 1 | `92ad8165…9b86` | CHANGES_REQUIRED | 0 |
 | 2 | `9cb0c2d0…aaa44` | CHANGES_REQUIRED | 0 |
+| 3 | `0b5dbf0b…6b54` | APPROVED | 1 |
+| 4 | `0b5dbf0b…6b54` (same snapshot) | APPROVED | 2, done |
 
 **Churn cap reached** after round 2: two rounds with verified blockers. A third round needs Frank's
 go-ahead in advance; it was asked for on 2026-12-02 by a decision card. Meanwhile the implementation
-went ahead on the branch only (reversible), on the plan as fixed after round 2.
+went ahead on the branch only (reversible), on the plan as fixed after round 2. **Frank chose «Tercera
+revisión y luego prod» on 2026-12-03 04:17Z**, which started round 3. The canonical file's digest was
+checked unchanged after round 4 before any amendment was added.
+
+Defect class of rounds 1–2: the phone's handling of the editor's answers left partial (unmapped save
+refusals, then model-facing text and dropped warnings).
 
 ## Round 1 blockers
 
@@ -51,3 +58,10 @@ Non-blocking notes adopted: «Guardar» gated on the answer being for the list o
 check reverts the list; the door's 400/404 rows; the 40-edit cap; the module-level caller pin; the
 «en este intento» copy; the rollback, TestFlight backend and bundle-weight notes; project-rules in
 the docs list.
+
+## Rounds 3 and 4
+
+No blockers. Their non-blocking notes, with the code review's, became the spec's «Post-approval
+amendments» A1–A6 (outside the approval, listed there as not reviewed): the D5 text, an exit after an
+unknown save, where the header narrowing lives, the D8 re-judge row, `needsCard`, and the Tests section.
+Declined for now: a vitest over a real editor answer (follow-up).
