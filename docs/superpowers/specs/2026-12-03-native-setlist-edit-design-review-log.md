@@ -17,6 +17,8 @@ approvals on identical bytes are required.
 | --- | --- | --- | --- |
 | 1 | `86d00eff…8341` | CHANGES_REQUIRED | 0 |
 | 2 | `c02728bc…f6fc` | CHANGES_REQUIRED | 0 |
+| 3 | `a6b43b77…0e23` | APPROVED | 1 |
+| 4 | `a6b43b77…0e23` | APPROVED | 2 |
 
 **Churn cap reached** after round 2: two rounds with verified blockers. A third round needs Frank's
 go-ahead in advance; it was asked for on 2026-12-03 by a decision card. Meanwhile the implementation
@@ -53,3 +55,36 @@ Non-blocking adopted: the 75 s client timeout and «Todavía no aparece guardado
 blocks «Guardar» and keys normalize on load; the special's stale wording; the audit list; the
 special-role read moved into `setlistEditorRead.ts`; where the zod parse sits; the admin check on the
 page; the private views widened; the observation checked before E1; the picker disabling duplicates.
+
+## Frank's go-ahead for round 3
+
+2026-12-03 23:13Z, by the decision card («Tercera revisión»). Between round 2 and round 3 the plan
+changed only by the code review's correction of the protected-read audit lines (the module reads
+through the canonical clients, so the audit needs no entry), giving digest `a6b43b77…0e23`. Round 3
+reviewed a fresh immutable snapshot of those bytes; round 4 confirmed the same snapshot. Both digests
+(snapshot and canonical) were checked equal after each verdict.
+
+## Round 3 — APPROVED
+
+No blockers. Non-blocking: the non-editable re-read in D8 (adopted, A2); D7's step citation and
+`medley_tag` null (A5); «no past services» is a declared narrowing (Frank's call, unchanged); the
+weekend date window (A4); medley adjacency is the phone's `MedleyTags.normalize` only, as on the web
+(declined: parity).
+
+## Round 4 — APPROVED
+
+No blockers. Non-blocking: «stored equals sent» on an editable read only (A2); a first attempt
+answered stale re-reads too (adopted, A1); `bootstrap_completed_reload` offering the same body again
+(declined: the writer never returns it in a business write, verified in `roleWriteOps.ts`); a
+non-bare stored `week` refused rather than disclosed (declined: existing behaviour shared with the MCP
+tool, disclosed); leaving the sheet while «Todavía no aparece guardado» (declined: the leave dialog
+already asks, and the wording is honest); Studio-only stored data looping on a 400 (declined: the
+web's same behaviour); text slips (A5).
+
+**Approved digest:** `a6b43b779734afa473830ea1e1695bc9131b3b645e41f067765b3c1973ef0e23`.
+Approval is not authorization to implement or release; production still needs Frank's OK.
+
+## Post-approval amendments (outside the approval)
+
+A1–A5, listed at the end of the spec. A1 and A3 change phone code (`SetlistEdit.swift`), covered by
+XCTests and the merge-range code review; A2 was already in the code; A4 and A5 are text.

@@ -1,6 +1,6 @@
 # Native «Editar setlist» for admins (A-W5)
 
-Status: draft for adversarial review (critical tier).
+Status: APPROVED (critical tier: rounds 3 and 4 on digest `a6b43b77…0e23`, review log beside this file). The amendments A1–A5 at the end came after that approval and were not reviewed.
 Branch: `claude/project-thread-714bbm`. Base: `main` 685c003b (A-W4 «Editar equipo» and its A7 preview in production).
 
 ## Requirement
@@ -193,7 +193,7 @@ A `single` observation would be caught anyway by `compareObservedTarget`, becaus
 | Writer outcome | Door answer |
 |---|---|
 | `ok` | 200 `{ ok: true, created }` |
-| refusal | the writer's status, with `{ refused: true, code, detail }`. `code` is the `serviceError` code. `detail` is `details.detail` when it is a string, so a weekend's `revision_moved` / `concurrent_creation` can be told apart. A 400 naming `songs[i].leadIds` is 409 `lead_changed` instead (D6 step 5). `bootstrap_outcome_unknown` is passed as it is and the phone treats it as unknown. |
+| refusal | the writer's status, with `{ refused: true, code, detail }`. `code` is the `serviceError` code. `detail` is `details.detail` when it is a string, so a weekend's `revision_moved` / `concurrent_creation` can be told apart. A 400 naming `songs[i].leadIds` is 409 `lead_changed` instead (D6 step 6). `bootstrap_outcome_unknown` is passed as it is and the phone treats it as unknown. |
 | throw | 503 `{ refused: true, code: "outcome_unknown" }` |
 
 **The wire shape** is A-W4's `{ refused, code, detail }`, not A-W1's `appRefusal` (`{ error, conflict, details.issues }`): the phone words every screen from the code (D10), and a code is a closed list the tests can pin, where `issues` are writer paths. The ADR addendum says so.
@@ -244,14 +244,15 @@ The song picker disables a song already in the list, as the web editor does.
 | 403 | «Ya no tienes permiso para editar setlists.» | closes |
 | 404 | «Este servicio ya no existe.» | closes |
 | 503 `outcome_unknown`, a network loss, or an unreadable answer | «No sabemos si se guardó.» | the unknown protocol below |
-| 503 from a gate (nothing written) | «No se pudo guardar; intenta de nuevo.» | «Intentar de nuevo» sends the same body |
+| 503 `unavailable` from a gate (nothing written) | «No se pudo guardar; intenta de nuevo.» | «Intentar de nuevo» sends the same body |
 | any other code | «No se pudo guardar.» | «Volver a cargar» |
 
 **The unknown protocol.** The phone re-reads once with the GET. Then:
-- **The stored list equals the sent list** (row for row: `songId`, `playKey` as the writer normalizes it, medley grouping, leader ids): it is treated as saved («Guardado») and goes on as 200.
+- **The re-read is editable and the stored list equals the sent list** (row for row: `songId`, `playKey` as the writer normalizes it, medley grouping, leader ids): it is treated as saved («Guardado») and goes on as 200.
 - **The observation is unchanged since the phone's read:** nothing has landed YET. The save is sent with a client timeout of 75 s, above the door's `maxDuration` of 60 s (as A-W4), so a lost answer usually means the server is done; still, the phone says «Todavía no aparece guardado» (never «No se guardó»), with «Revisar de nuevo» (another re-read and the same tests) and «Guardar de nuevo», which sends the SAME body. This is safe: the body carries the same observation, so if an earlier attempt had landed in between, the writer refuses it as `stale_revision` and never writes twice.
+- **The re-read is not editable** (a draft overlay or a duplicate appeared): the phone cannot compare, so «No sabemos si se guardó» stays (A2).
 - **Otherwise** someone else wrote: the stale row above.
-- **A resend answered `stale_revision`** first re-reads and applies the «stored equals sent» test again: a first attempt still in flight when the phone re-read may have landed after it. Only a list that differs shows «Tus cambios no se guardaron».
+- **Any save answered `stale_revision` or `bootstrap_completed_reload`**, a first attempt included (A1), first re-reads and applies the «stored equals sent» test again: a first attempt still in flight when the phone re-read may have landed after it. Only a list that differs shows «Tus cambios no se guardaron».
 - **The re-read fails:** «No sabemos si se guardó» stays, with «Revisar de nuevo» (another re-read) and «Descartar y volver a cargar».
 
 **Never the same tap twice.** Every resend is the SAME stored body. The phone never rebuilds it from the list, and never edits the list while a body is unsettled.
@@ -273,6 +274,7 @@ The door's codes are data. `SetlistEditCopy` maps every code the doors can answe
 - **A key over 24 characters.** It is refused by the door. On the web it is silently stored blank (premise 3). That stays as is.
 - **A proposal approved later replaces this edit.** This is the web's behaviour (non-scope).
 - **The notice audience.** It is decided at flush time. The phone's line says only whether a notice is sent, never to whom or by which channel.
+- **A weekend's date moving between the door's date check and the writer's load.** The save can still land at the old week, as on the web, which sends `week` itself (A4).
 - **A weekend role whose stored `week` is not a bare date.** `storedRoleDate` normalizes it, while the writer finds the owning role by an exact `week == $week`, so such a week saves as role-less (no notice). Existing behaviour, shared with the MCP tool.
 
 ## Tests
@@ -314,3 +316,13 @@ The door's codes are data. `SetlistEditCopy` maps every code the doors can answe
 - An ADR-0091 addendum: the phone is a third client of `saveSetlist`.
 - CLAUDE.md, AGENTS.md and `docs/agents/project-rules.md`: the admin write paths line names the new door.
 - `docs/SECRETS.md`: nothing new.
+
+## Post-approval amendments (not reviewed)
+
+Adopted from the non-blocking notes of rounds 3 and 4 and the code review, after the approval of digest `a6b43b77…0e23`:
+
+- **A1.** Every `stale_revision` / `bootstrap_completed_reload` answer settles by one re-read before the phone says «no se guardaron», not only a resend's: a request the network layer sent twice could otherwise report a landed save as lost. Cost: one GET.
+- **A2.** «Stored equals sent» counts only on an editable re-read (a non-editable GET answers `songs: []`, so a clearing save would otherwise read as saved); a non-editable re-read keeps «No sabemos si se guardó».
+- **A3.** Once a save is known stored, the sheet takes no edit, no second «Guardar» and no «¿Salir sin guardar?» while it re-reads the page and closes (code review).
+- **A4.** «What is NOT protected» names the weekend date window, a web parity.
+- **A5.** Text: D7 cites D6 step 6; the gate's 503 is `unavailable`; `medley_tag` is sent as `null` for none and the door accepts `null` or absent.
