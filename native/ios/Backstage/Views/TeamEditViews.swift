@@ -81,6 +81,8 @@ struct TeamEditSheet: View {
     /// asked for while a child sheet is still dismissing can be dropped.
     @State private var pickedWhileOpen: RulePick?
     @State private var confirming = false
+    /// Counts the edits the admin started: the light haptic (never the automatic checks).
+    @State private var taps = 0
 
     struct SeatSheet: Identifiable, Equatable {
         let row: String
@@ -125,8 +127,8 @@ struct TeamEditSheet: View {
         }
         .interactiveDismissDisabled(state.saving)
         // A light tap when an edit goes out; a warning when the server sends one back.
-        .sensoryFeedback(.impact(weight: .light), trigger: state.inFlight?.number) { _, new in new != nil }
-        .sensoryFeedback(trigger: state.notice) { _, new in new == nil ? nil : .warning }
+        .sensoryFeedback(.impact(weight: .light), trigger: taps)
+        .sensoryFeedback(.warning, trigger: state.sentBack)
         .task {
             // Every opening judges the list again on a fresh read. A sheet re-opened over an
             // unsettled save keeps it (only the same body settles it); one re-opened after a save
@@ -137,6 +139,8 @@ struct TeamEditSheet: View {
             case nil: break
             default: state.dropEdits()
             }
+            // A new sitting asks the rows' candidates again: others may have changed who is free.
+            state.forgetCandidates()
             await check(state.edits)
         }
         .sheet(item: $seat, onDismiss: {
@@ -167,6 +171,7 @@ struct TeamEditSheet: View {
         ) { picked in
             Button("Asignar") {
                 rulePick = nil
+                taps += 1
                 Task { await check(state.edits + [.place(row: picked.row, member: picked.candidate.token, force: true)]) }
             }
             Button("Cancelar", role: .cancel) { rulePick = nil }
@@ -195,10 +200,23 @@ struct TeamEditSheet: View {
                 TeamEditBoardView(
                     state: state,
                     enabled: state.canEdit,
-                    add: { openSeat($0) },
-                    remove: { seat, member in Task { await check(state.removing(row: seat.row, member: member.token)) } },
-                    swap: { a, b in Task { await check(state.swapping(a, b)) } }
+                    add: { seat in
+                        guard canEdit else { return }
+                        openSeat(seat)
+                    },
+                    remove: { seat, member in
+                        guard canEdit else { return }
+                        taps += 1
+                        Task { await check(state.removing(row: seat.row, member: member.token)) }
+                    },
+                    swap: { a, b in
+                        guard canEdit else { return }
+                        taps += 1
+                        Task { await check(state.swapping(a, b)) }
+                    }
                 )
+                // Touch waits for the check without greying the board; the guards above stop an
+                // assistive activation too (one check at a time, D8).
                 .allowsHitTesting(canEdit)
             }
         } else if state.openFailed {
@@ -353,6 +371,7 @@ struct TeamEditSheet: View {
         if candidate.rule != nil {
             pickedWhileOpen = RulePick(row: row, candidate: candidate)
         } else {
+            taps += 1
             Task { await check(state.adding(row: row, member: candidate.token)) }
         }
     }
@@ -421,6 +440,9 @@ struct TeamEditBoardView: View {
                         remove: { remove(seat, $0) },
                         swap: swap
                     )
+                    // A check with no preview to draw (the opening one, an edit it cannot draw):
+                    // the rows say so, as before A7.
+                    .opacity(state.checking && shown.revising.isEmpty ? 0.6 : 1)
                 }
                 if board.editable {
                     Text(TeamEditCopy.noNewRow)
@@ -673,6 +695,7 @@ private struct TeamEditSkeleton: View {
                 .background(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).fill(BS.card))
             }
         }
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Cargando el equipo")
     }
 }
@@ -694,6 +717,7 @@ private struct CandidateSkeleton: View {
             Spacer()
         }
         .padding(20)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Buscando a quién poner")
     }
 }

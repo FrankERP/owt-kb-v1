@@ -534,8 +534,60 @@ final class TeamEditTests: XCTestCase {
         let ticket = state.begin([clear])!
         XCTAssertNil(state.cachedCandidates(row: "bgv"), "another list may answer other candidates")
         XCTAssertNil(state.land(ticket, Self.answer(board: Self.boardWithoutCarlos)))
-        _ = state.begin([])
-        XCTAssertNotNil(state.cachedCandidates(row: "bgv"), "back to the list they were asked with")
+        let back = state.begin([])!
+        XCTAssertNil(state.cachedCandidates(row: "bgv"), "not while a check is on its way")
+        XCTAssertNil(state.land(back, Self.answer()))
+        XCTAssertNotNil(state.cachedCandidates(row: "bgv"), "back to the list and the board they were asked over")
+
+        let moved = state.begin([])!
+        XCTAssertNil(state.land(moved, Self.answer(board: Self.boardWithoutCarlos)))
+        XCTAssertNil(state.cachedCandidates(row: "bgv"), "the same list over another read asks again")
+    }
+
+    func testANewSittingOrARefusedSaveAsksTheCandidatesAgain() throws {
+        var state = landed([])
+        let number = state.beginSeat(row: "bgv")
+        let json = "{\"ok\":true,\"month\":\"2099-01\",\"board\":\(Self.board),\"changes\":[],\"candidates\":\(Self.snapshotCandidates)}"
+        _ = state.landSeat(number, TeamCheckOutcome.from(status: 200, data: Data(json.utf8)))
+        XCTAssertNotNil(state.cachedCandidates(row: "bgv"))
+        state.forgetCandidates()
+        XCTAssertNil(state.cachedCandidates(row: "bgv"))
+    }
+
+    func testARefusedEditsLineStaysThroughTheCheckOfTheRest() throws {
+        var state = landed([])
+        let ticket = try XCTUnwrap(state.begin([clear, place]))
+        let refused = Self.answer(changes: 0, extra: "\"refusal\":{\"index\":1,\"code\":\"already_in_cell\"}")
+        XCTAssertEqual(state.land(ticket, refused), [clear])
+        XCTAssertEqual(state.sentBack, 1)
+        let rest = try XCTUnwrap(state.begin([clear]))
+        XCTAssertNil(state.land(rest, Self.answer(board: Self.boardWithoutCarlos)))
+        XCTAssertEqual(state.notice, "Esa persona ya está en ese lugar.", "the admin reads why the person went")
+        XCTAssertEqual(state.sentBack, 1)
+        let next = try XCTUnwrap(state.begin(state.undoing))
+        XCTAssertNil(state.land(next, Self.answer()))
+        XCTAssertNil(state.notice, "the next clean answer clears it")
+    }
+
+    func testApplyRefusesWhatTheBoardCannotShow() throws {
+        guard case .answer(let answer, _) = Self.answer(), let board = answer.service else { return XCTFail("no board") }
+        let known = ["tokA": TeamCheckAnswer.Member(token: "tokA", name: "Ana", unavailable: true)]
+        XCTAssertNil(TeamEditState.apply(.place(row: "bgv", member: "tokA", force: false), to: board, known: known), "already there")
+        XCTAssertNil(TeamEditState.apply(.place(row: "coro", member: "tokA", force: false), to: board, known: known), "no such row")
+        XCTAssertNil(TeamEditState.apply(.exchange(a: TeamSeatRef(row: "lead", member: "tokC"), b: TeamSeatRef(row: "lead", member: "tokC"), force: false), to: board, known: known), "same row")
+        XCTAssertNil(TeamEditState.apply(.exchange(a: TeamSeatRef(row: "lead", member: "tokZ"), b: TeamSeatRef(row: "bgv", member: "tokA"), force: false), to: board, known: known), "not seated")
+        XCTAssertNil(TeamEditState.apply(.clear(row: "lead", member: "tokA"), to: board, known: known), "not in that row")
+    }
+
+    func testACleanForcedListPreviewsForItsUnforcedTwin() throws {
+        var state = landed([])
+        let forced = try XCTUnwrap(state.begin([swap.forced]))
+        // A board the local swap would never draw: only the lookup, `force` aside, can show it.
+        XCTAssertNil(state.land(forced, Self.answer(board: Self.boardWithoutCarlos)))
+        let undo = try XCTUnwrap(state.begin([]))
+        XCTAssertNil(state.land(undo, Self.answer()))
+        _ = state.begin([swap])
+        XCTAssertEqual(members(state.shown, "lead"), [], "the landed board of the forced list")
     }
 
     func testAReopenFromTheStoredStateForgetsThePreviewsAndTheCandidates() throws {
@@ -550,7 +602,7 @@ final class TeamEditTests: XCTestCase {
         XCTAssertNil(state.shown)
         _ = state.begin([clear])
         XCTAssertNil(state.cachedCandidates(row: "bgv"))
-        XCTAssertNil(state.shown, "no board from before the re-open is drawn")
+        XCTAssertNil(state.shown, "nothing is drawn before the re-open lands")
     }
 
 }

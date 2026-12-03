@@ -390,12 +390,15 @@ struct TeamEditState: Equatable, Sendable {
     /// The candidates a row's check answered, for the list it was asked with.
     struct CachedCandidates: Equatable, Sendable {
         let edits: [TeamEdit]
+        /// The landed board they were asked over: another read may answer other candidates.
+        let board: TeamCheckAnswer.Service?
         let list: [TeamCheckAnswer.Candidate]
     }
 
     struct SeatAsk: Equatable, Sendable {
         let row: String
         let edits: [TeamEdit]
+        let board: TeamCheckAnswer.Service?
     }
 
     /// What the board draws: a landed board, or the in-flight edit over a clean one (A7).
@@ -472,6 +475,11 @@ struct TeamEditState: Equatable, Sendable {
     private var candidates: [String: CachedCandidates] = [:]
     /// The row and list the open candidate check was asked with.
     private var seatAsk: SeatAsk?
+    /// The line of an edit the server sent back, kept across the automatic check of the rest, so
+    /// the admin reads why the person they saw appear went again (A7).
+    private var carried: String?
+    /// Counts what the server sent back (a dropped edit, a prompt, a refused list): the warning haptic.
+    private(set) var sentBack = 0
 
     init(roleId: String, month: String) {
         self.roleId = roleId
@@ -560,7 +568,7 @@ struct TeamEditState: Equatable, Sendable {
 
     /// A row's candidates, if they were asked with the list on screen.
     func cachedCandidates(row: String) -> [TeamCheckAnswer.Candidate]? {
-        guard let kept = candidates[row], kept.edits == edits else { return nil }
+        guard let kept = candidates[row], kept.edits == edits, kept.board == board, !checking else { return nil }
         return kept.list
     }
 
@@ -571,6 +579,12 @@ struct TeamEditState: Equatable, Sendable {
     /// The preview bases and the candidates go with the stored state they came from.
     private mutating func forgetBoards() {
         clean = []
+        forgetCandidates()
+    }
+
+    /// A fresh sitting (the sheet opened again) or a refused save: the rows' candidates are asked
+    /// again, since other services may have changed who is free.
+    mutating func forgetCandidates() {
         candidates = [:]
         seatAsk = nil
     }
@@ -600,11 +614,14 @@ struct TeamEditState: Equatable, Sendable {
     mutating func land(_ ticket: Ticket, _ outcome: TeamCheckOutcome) -> [TeamEdit]? {
         guard inFlight == ticket else { return nil }
         inFlight = nil
+        let carry = carried
+        carried = nil
         switch outcome {
         case .answer(let answer, let changes):
             if answer.board == nil {
                 // A refused check with nothing to show (the month unreadable, a bad token): keep the
                 // last landed answer, and drop the edit that could not be checked.
+                sentBack += 1
                 revert(TeamEditCopy.refusedCheck(code: answer.code, detail: answer.detail))
                 if answer.code == "forbidden" { forbidden = true }
                 return nil
@@ -620,9 +637,10 @@ struct TeamEditState: Equatable, Sendable {
                 }
             }
             guard let refusal = answer.refusal else {
-                notice = nil
+                notice = carry
                 return nil
             }
+            sentBack += 1
             if let index = refusal.index {
                 if refusal.code == "hard_rule", index == ticket.edits.count - 1 {
                     ask = ForceAsk(sentence: TeamEditCopy.refusal(refusal), rules: refusal.prompt?.rules.map(\.sentence) ?? [])
@@ -633,6 +651,7 @@ struct TeamEditState: Equatable, Sendable {
                 guard ticket.edits.indices.contains(index) else { return nil }
                 var rest = ticket.edits
                 rest.remove(at: index)
+                carried = notice
                 return rest
             }
             // The judge refused the result as a whole: «Guardar» stays off; «Deshacer» stays.
@@ -676,7 +695,7 @@ struct TeamEditState: Equatable, Sendable {
 
     mutating func beginSeat(row: String? = nil) -> Int {
         seatNumber += 1
-        seatAsk = row.map { SeatAsk(row: $0, edits: edits) }
+        seatAsk = row.map { SeatAsk(row: $0, edits: edits, board: board) }
         return seatNumber
     }
 
@@ -701,7 +720,7 @@ struct TeamEditState: Equatable, Sendable {
                 for c in list where known[c.token] == nil {
                     known[c.token] = TeamCheckAnswer.Member(token: c.token, name: c.name, unavailable: !c.available)
                 }
-                if let ask = seatAsk { candidates[ask.row] = CachedCandidates(edits: ask.edits, list: list) }
+                if let ask = seatAsk { candidates[ask.row] = CachedCandidates(edits: ask.edits, board: ask.board, list: list) }
                 return .candidates(list)
             }
             if answer.code == "forbidden" { forbidden = true }
@@ -803,6 +822,7 @@ struct TeamEditState: Equatable, Sendable {
     mutating func clearSaveResult() {
         guard pending == nil, !saving else { return }
         saveResult = nil
+        forgetCandidates()
     }
 
     // MARK: Building edits
