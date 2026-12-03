@@ -90,17 +90,18 @@ describe("fallback pages", () => {
     expect(link?.className).toMatch(/\bw-full\b/);
   });
 
-  it("reuses the group 404 for missing songs so both 404s stay identical", () => {
-    expect(SongNotFound).toBe(PageNotFound);
-
+  it("reveals the song 404, names the song, and links to the library through a full-width Button", () => {
     const { container } = render(<SongNotFound />);
     const block = revealed(container);
     expect(block).not.toBeNull();
     expect(block!.style.getPropertyValue("--reveal-i")).toBe("0");
 
+    expect(container.querySelector("img.brand-lockup-mark")).not.toBeNull();
+    expect(container.querySelector("h1")?.textContent).toBe("Canción no encontrada");
+
     const link = container.querySelector("a");
-    expect(link?.getAttribute("href")).toBe("/");
-    expect(link?.textContent).toContain("Ir al inicio");
+    expect(link?.getAttribute("href")).toBe("/biblioteca");
+    expect(link?.textContent).toContain("Ir a la biblioteca");
     expect(link?.className).toMatch(/rounded-lg/);
     expect(link?.className).toMatch(/\bw-full\b/);
   });
