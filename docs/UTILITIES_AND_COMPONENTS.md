@@ -590,6 +590,20 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   by the copy constant, a throw → 503 / `outcome_unknown`). **`openTeamEditDoor`** ([appTeamEditDoor.ts](../app/utils/appTeamEditDoor.ts))
   — the two doors' shared opening: id 404, fresh access, JSON, the editor's zod schema, the narrowing,
   and the principal whose `allMembers` is the LIVE role's.
+- **`readSetlistEditor({type, week, specialRole})`**, **`readSpecialRoleForEditor(roleId, date)`**
+  ([setlistEditorRead.ts](../app/utils/setlistEditorRead.ts)) — `/admin`'s live-setlist editor read
+  (recent history, the canonical target(s), the raw drafts → `buildSetlistRead`, plus a special's
+  `format` and `leadRoster`), moved out of `GET /api/admin/setlists` so the native app's door answers
+  from the very same read. Both throw on a failed read.
+- **`buildAppSetlistEditor`**, **`appSetlistAnswer`**, **`setlistWriterBody`**, **`APP_SETLIST_SAVE_BODY`**,
+  **`keyTooLongPosition`** ([appSetlistEdit.ts](../app/utils/appSetlistEdit.ts)) — the iPhone's
+  «Editar setlist» (A-W5): the read under the web editor's own gate (`canEditSetlistResponse`; not
+  editable = no rows, no observation), the strict save body, the web editor's writer body with the
+  identity from the role, and the ONE translation of the writer's outcome (`{ok, created}` or
+  `{refused, code, detail?, position?}`, a row's `leadIds` 400 → `lead_changed`). **`readAppSetlistEditor`**,
+  **`saveAppSetlistEdit`** ([appSetlistEditDoor.ts](../app/utils/appSetlistEditDoor.ts)) — the two
+  doors after their guard: id 404, fresh access, the ONE role, the date check, the writer's own
+  loader, E1, E4, leaders, `saveSetlist` (a throw → 503 `outcome_unknown`).
 - **`buildAppServiceMessages(read, me, today?)`**, **`appPastorMessage`**, **`appServiceMessagesAnswer`**,
   **`appPastorAnswer`**, **`appTeamNotesAnswer`** ([appServiceMessages.ts](../app/utils/appServiceMessages.ts))
   — the iPhone's «Mensajes del servicio» wire (A-W2): the read with the two threads APART, names and
