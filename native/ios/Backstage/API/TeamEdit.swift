@@ -1,0 +1,670 @@
+import Foundation
+
+// An admin changes who serves in ONE service from the app (ADR-0091 A-W4; spec
+// `docs/superpowers/specs/2026-12-02-native-team-edit-design.md`). The server judges everything: the
+// chat card's editor replays the edit list on the stored month, checks the solver's rules, signs what
+// it judged and saves it through `/admin`'s own writer. This file holds the app's side:
+//
+//  - the edits and the two bodies, key for key as `native/contract/team-edit-bodies.json` says;
+//  - what a check or a save answered (`TeamCheckOutcome`, `TeamSaveOutcome`);
+//  - `TeamEditCopy`, the phone's own words for every refusal (the editor's text is a model's, D10);
+//  - `TeamEditState`, the one place that decides what an answer does to the screen (D8). Its rules:
+//    only the newest check lands; the board on screen is always a landed answer's; «Guardar» sends the
+//    landed answer's `changes` as they came; a save whose answer was lost is re-sent as the SAME body,
+//    which the server recognises as «ya estaba» for whatever landed.
+
+// MARK: The edits
+
+/// A seat of the service: its row and the person, by the month's token (never a member id).
+struct TeamSeatRef: Equatable, Hashable, Sendable {
+    let row: String
+    let member: String
+}
+
+/// One change the admin made. Every edit names the one service the screen edits (D4).
+enum TeamEdit: Equatable, Sendable {
+    case place(row: String, member: String, force: Bool)
+    case clear(row: String, member: String)
+    case exchange(a: TeamSeatRef, b: TeamSeatRef, force: Bool)
+
+    /// The same edit with «Asignar de todos modos» (D6); a clear is never forced.
+    var forced: TeamEdit {
+        switch self {
+        case .place(let row, let member, _): .place(row: row, member: member, force: true)
+        case .exchange(let a, let b, _): .exchange(a: a, b: b, force: true)
+        case .clear: self
+        }
+    }
+
+    /// The wire object, as the editor's schema takes it. `force` only when true, as the card sends it.
+    func wire(service: String) -> [String: Any] {
+        switch self {
+        case .place(let row, let member, let force):
+            var out: [String: Any] = ["op": "place", "service": service, "row": row, "member": member]
+            if force { out["force"] = true }
+            return out
+        case .clear(let row, let member):
+            return ["op": "clear", "service": service, "row": row, "member": member]
+        case .exchange(let a, let b, let force):
+            var out: [String: Any] = [
+                "op": "exchange",
+                "a": ["service": service, "row": a.row, "member": a.member],
+                "b": ["service": service, "row": b.row, "member": b.member],
+            ]
+            if force { out["force"] = true }
+            return out
+        }
+    }
+}
+
+enum TeamEditBodies {
+    /// `{ month, edits, seat? }` for the check door.
+    static func check(month: String, service: String, edits: [TeamEdit], seatRow: String? = nil) -> Data? {
+        var body: [String: Any] = ["month": month, "edits": edits.map { $0.wire(service: service) }]
+        if let seatRow { body["seat"] = ["service": service, "row": seatRow] }
+        return try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
+    }
+
+    /// `{ month, changes }` for the save door, with `changes` exactly as the check answered them.
+    static func save(month: String, changes: Any) -> Data? {
+        guard JSONSerialization.isValidJSONObject(["changes": changes]) else { return nil }
+        return try? JSONSerialization.data(withJSONObject: ["month": month, "changes": changes], options: [.sortedKeys])
+    }
+}
+
+// MARK: The answers
+
+struct TeamCheckAnswer: Decodable, Equatable, Sendable {
+    struct Member: Decodable, Equatable, Hashable, Sendable {
+        let token: String
+        let name: String
+        let unavailable: Bool
+    }
+
+    struct Seat: Decodable, Equatable, Sendable, Identifiable {
+        let row: String
+        let label: String
+        /// How many the month's plan wants in this row; nil when it says nothing.
+        let target: Int?
+        let members: [Member]
+        var id: String { row }
+    }
+
+    struct Service: Decodable, Equatable, Sendable {
+        let service: String
+        let label: String
+        let date: String
+        let editable: Bool
+        let seats: [Seat]
+    }
+
+    struct Change: Decodable, Equatable, Sendable {
+        let service: String
+        /// The lines the confirmation shows, as the save compares them on a fresh read.
+        let lines: [String]
+    }
+
+    struct Rule: Decodable, Equatable, Sendable {
+        let sentence: String
+    }
+
+    struct Prompt: Decodable, Equatable, Sendable {
+        let rules: [Rule]
+    }
+
+    struct Refusal: Decodable, Equatable, Sendable {
+        /// The edit the replay refused; nil when the judge refused the result as a whole.
+        let index: Int?
+        let code: String
+        /// Present only for the planner's own reasons (the door drops the rest, D10).
+        let sentence: String?
+        let prompt: Prompt?
+    }
+
+    struct Warning: Decodable, Equatable, Sendable {
+        let service: String
+        let sentence: String
+    }
+
+    struct MonthCheck: Decodable, Equatable, Sendable {
+        let checked: Bool
+        let rules: [String]
+    }
+
+    struct Candidate: Decodable, Equatable, Sendable, Identifiable {
+        let token: String
+        let name: String
+        /// False when they marked this date unavailable: information, never a block (D6).
+        let available: Bool
+        let alreadyAssigned: Bool
+        let undeclared: Bool
+        /// A seat clash: shown, never forceable.
+        let blocked: String?
+        /// A solver rule: forceable after «¿Asignar de todos modos?».
+        let rule: String?
+        let load: Int
+        var id: String { token }
+    }
+
+    let refused: Bool?
+    let code: String?
+    let detail: String?
+    let retry: Bool?
+    let board: [Service]?
+    let changes: [Change]?
+    let refusal: Refusal?
+    let needsCard: Bool?
+    let warnings: [Warning]?
+    let monthCheck: MonthCheck?
+    let candidates: [Candidate]?
+
+    /// The one service's board (the door narrows it, D5).
+    var service: Service? { board?.first }
+}
+
+enum TeamCheckOutcome: Equatable, Sendable {
+    /// A `200`: an answer, or the editor's refusal. `changes` keeps the raw JSON value for the save.
+    case answer(TeamCheckAnswer, changes: Data?)
+    /// `400`: a body the door refused (a phone bug; nothing was judged).
+    case invalid
+    /// `403`: not an admin any more.
+    case forbidden
+    /// `404`: the service is not in that month any more.
+    case notFound
+    /// A lost answer, `503`, or anything unreadable.
+    case failed
+
+    static func from(status: Int, data: Data) -> TeamCheckOutcome {
+        switch status {
+        case 200..<300:
+            guard let answer = try? JSONDecoder().decode(TeamCheckAnswer.self, from: data) else { return .failed }
+            return .answer(answer, changes: rawChanges(data))
+        case 400: return .invalid
+        case 403: return .forbidden
+        case 404: return .notFound
+        default: return .failed
+        }
+    }
+
+    /// The answer's `changes` as JSON bytes, never re-encoded from Swift structs: what the check
+    /// signed reaches the save as it came (D8).
+    static func rawChanges(_ data: Data) -> Data? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let changes = object["changes"], JSONSerialization.isValidJSONObject(["c": changes]) else { return nil }
+        return try? JSONSerialization.data(withJSONObject: changes, options: [.sortedKeys])
+    }
+}
+
+enum TeamSaveOutcome: Equatable, Sendable {
+    /// Every service `saved` or `already`.
+    case done(noticesUnconfirmed: Bool)
+    /// `stale_revision`: someone changed the service since the check.
+    case changed
+    /// The month could not be read (`retry: true`): the same body may go again.
+    case retry
+    /// Any other refusal: not written by this attempt. The code picks the line.
+    case refused(code: String, detail: String?)
+    /// The save stopped with something not written: read the stored state again.
+    case recheck
+    /// It may have landed: only the same body again settles it.
+    case unknown
+    /// The door refused the body before the editor (`400`), or the service is gone (`404`).
+    case invalid
+    case notFound
+    case forbidden
+
+    /// A refusal's fields, read apart: a refusal's `services` is a list of ids
+    /// (`stale_revision`), a save's is a list of `{service, status}`.
+    private struct Refusal: Decodable {
+        let refused: Bool?
+        let code: String?
+        let detail: String?
+        let retry: Bool?
+    }
+
+    private struct Saved: Decodable {
+        struct Status: Decodable { let status: String }
+        let next: String?
+        let services: [Status]?
+        let noticesUnconfirmed: Bool?
+    }
+
+    static func from(status: Int, data: Data) -> TeamSaveOutcome {
+        switch status {
+        case 200..<300:
+            guard let refusal = try? JSONDecoder().decode(Refusal.self, from: data) else { return .unknown }
+            if refusal.refused == true {
+                switch refusal.code {
+                case "outcome_unknown": return .unknown
+                case "stale_revision": return .changed
+                default:
+                    if refusal.retry == true { return .retry }
+                    return .refused(code: refusal.code ?? "error", detail: refusal.detail)
+                }
+            }
+            guard let answer = try? JSONDecoder().decode(Saved.self, from: data) else { return .unknown }
+            let statuses = (answer.services ?? []).map(\.status)
+            if !statuses.isEmpty, statuses.allSatisfy({ $0 == "saved" || $0 == "already" }) {
+                return .done(noticesUnconfirmed: answer.noticesUnconfirmed == true)
+            }
+            if answer.next == "check_again" || statuses.contains(where: { $0 == "notSavedRecheck" || $0 == "notSavedGroup" }) {
+                return .recheck
+            }
+            return .unknown
+        case 400: return .invalid
+        case 403: return .forbidden
+        case 404: return .notFound
+        default: return .unknown
+        }
+    }
+}
+
+// MARK: The phone's words (D10)
+
+enum TeamEditCopy {
+    static let title = "Editar equipo"
+    static let forbidden = "Editar equipo es para los admins."
+    static let gone = "Este servicio ya no existe en ese mes."
+    static let readOnly = "Este servicio no se puede editar aquí; hazlo en la web."
+    static let checkFailed = "No se pudo revisar. Revisa tu conexión."
+    static let checkInvalid = "No se pudo revisar ese cambio."
+    static let unchecked = "Sin revisar las reglas del mes."
+    static let needsCard = "Hay una regla sin confirmar; vuelve a asignar a esa persona para confirmarla."
+    static let noNewRow = "Para agregar otro instrumento, usa la web."
+    static let forceTitle = "¿Asignar de todos modos?"
+    static let saved = "Equipo guardado"
+    static let savedNoticesUnconfirmed = "Equipo guardado. No pudimos confirmar los avisos por correo."
+    static let changed = "Alguien cambió este servicio mientras lo editabas."
+    static let retry = "No se pudo leer el mes. No se guardó nada en este intento."
+    static let recheck = "No se guardó el cambio."
+    static let unknown = "No sabemos si se guardó."
+    static let invalid = "No se pudo guardar."
+
+    /// The replay's refusals whose sentence is the planner's own reason (the door keeps only these).
+    static let humanCodes: Set<String> = ["hard_rule", "same_category_double", "member_not_eligible"]
+
+    /// Every refusal code the editor answers, in the phone's words.
+    static let byCode: [String: String] = [
+        // The replay (`ReplayCode`).
+        "unknown_service": "Ese servicio no es de este mes.",
+        "column_not_created": readOnly,
+        "unknown_row": "Ese lugar no existe en este servicio.",
+        "row_not_on_column": "Ese lugar no existe en este servicio.",
+        "already_in_cell": "Esa persona ya está en ese lugar.",
+        "member_not_in_cell": "Esa persona ya no está en ese lugar.",
+        "member_not_eligible": "Esa persona no puede servir en ese lugar.",
+        "same_category_double": "Esa persona ya tiene otro lugar de ese tipo en este servicio.",
+        "same_seat": "Es el mismo lugar.",
+        "hard_rule": "Ese cambio rompe una regla.",
+        "cell_limit": "Ese lugar ya está lleno.",
+        "too_many_edits": "Son demasiados cambios a la vez; guarda primero.",
+        "server_error": "No se pudo revisar este cambio.",
+        "judge_disagreement": "No se pudo revisar este cambio.",
+        // The judge (`JudgeCode`).
+        "not_editable": readOnly,
+        "date_changed": "Este cambio no se puede hacer desde el iPhone.",
+        "type_changed": "Este cambio no se puede hacer desde el iPhone.",
+        "header_invalid": "Este cambio no se puede hacer desde el iPhone.",
+        "past_counts": "Este cambio no se puede hacer desde el iPhone.",
+        // The editor's own refusals before any judgement.
+        "forbidden": forbidden,
+        "integrity_conflict": "El servidor no puede revisar las reglas ahora.",
+    ]
+
+    /// A save's refusal details, which say more than the code.
+    static let saveDetail: [String: String] = [
+        "not_the_checked": "El servicio o las reglas cambiaron desde que lo revisaste. No se guardó nada en este intento.",
+        "needs_card": "Falta confirmar una regla. No se guardó nada en este intento.",
+        "not_editable": "Este servicio no se puede editar aquí. No se guardó nada en este intento.",
+        "engine_not_v3": "El servidor no puede revisar las reglas ahora. No se guardó nada en este intento.",
+        "no_secret": "El servidor no puede revisar las reglas ahora. No se guardó nada en este intento.",
+        "sources": retry,
+    ]
+
+    static let fallback = "No se pudo hacer este cambio."
+
+    static func refusal(_ refusal: TeamCheckAnswer.Refusal) -> String {
+        if humanCodes.contains(refusal.code), let sentence = refusal.sentence, !sentence.isEmpty { return sentence }
+        return byCode[refusal.code] ?? fallback
+    }
+
+    /// A board-less refused check: the detail when it says more, else the code.
+    static func refusedCheck(code: String?, detail: String?) -> String {
+        if let detail, detail == "sources" { return "No se pudo leer el mes. Intenta de nuevo." }
+        if let detail, let line = saveDetail[detail], detail != "not_the_checked", detail != "needs_card" {
+            return line.replacingOccurrences(of: " No se guardó nada en este intento.", with: "")
+        }
+        return code.flatMap { byCode[$0] } ?? fallback
+    }
+
+    static func savedRefusal(code: String, detail: String?) -> String {
+        if let detail, let line = saveDetail[detail] { return line }
+        return (byCode[code] ?? "No se pudo guardar este cambio.") + " No se guardó nada en este intento."
+    }
+}
+
+// MARK: The rules (D8)
+
+struct TeamEditState: Equatable, Sendable {
+    /// The longest list the door takes (D4).
+    static let maxEdits = 40
+
+    /// A check that landed, with the list it was checked for and its `changes` as JSON bytes.
+    struct Landed: Equatable, Sendable {
+        let answer: TeamCheckAnswer
+        let changes: Data?
+        let edits: [TeamEdit]
+    }
+
+    /// A board check on its way: its number and the list it carries.
+    struct Ticket: Equatable, Sendable {
+        let number: Int
+        let edits: [TeamEdit]
+    }
+
+    /// «¿Asignar de todos modos?» for the last edit (D6).
+    struct ForceAsk: Equatable, Sendable {
+        let sentence: String
+        let rules: [String]
+    }
+
+    /// What the last save came to, for the screen.
+    enum SaveResult: Equatable, Sendable {
+        case done(noticesUnconfirmed: Bool)
+        /// Someone changed the service: «Volver a cargar» re-opens from the stored state.
+        case changed
+        /// The same body may go again («Intentar de nuevo»).
+        case retry
+        /// Not written by this attempt: «Revisar de nuevo» checks the same list again.
+        case refused(String)
+        /// Something was not written: «Revisar de nuevo» re-opens from the stored state.
+        case recheck
+        /// It may have landed: «Guardar de nuevo» sends the same body.
+        case unknown
+        /// The door refused (`400`/`404`): «Revisar de nuevo» re-opens.
+        case failed(String)
+        case forbidden
+
+        var line: String {
+            switch self {
+            case .done(let unconfirmed): unconfirmed ? TeamEditCopy.savedNoticesUnconfirmed : TeamEditCopy.saved
+            case .changed: TeamEditCopy.changed
+            case .retry: TeamEditCopy.retry
+            case .refused(let line): line
+            case .recheck: TeamEditCopy.recheck
+            case .unknown: TeamEditCopy.unknown
+            case .failed(let line): line
+            case .forbidden: TeamEditCopy.forbidden
+            }
+        }
+    }
+
+    let roleId: String
+    let month: String
+
+    /// The list the admin built, in order.
+    private(set) var edits: [TeamEdit] = []
+    private(set) var landed: Landed?
+    private(set) var inFlight: Ticket?
+    private var checks = 0
+    /// Candidate checks count apart: a candidate answer never lands on the board (D8).
+    private(set) var seatNumber = 0
+    /// A line under the board: why the last edit went, or why a check failed.
+    private(set) var notice: String?
+    private(set) var ask: ForceAsk?
+    /// The opening check failed: the screen has only the line and «Intentar de nuevo».
+    private(set) var openFailed = false
+    /// The service is gone from that month (404).
+    private(set) var gone = false
+    private(set) var forbidden = false
+    /// An unsettled save body; leaving the screen keeps it (as A-W3's confirmation).
+    private(set) var pending: Data?
+    private(set) var saving = false
+    private(set) var saveResult: SaveResult?
+
+    init(roleId: String, month: String) {
+        self.roleId = roleId
+        self.month = month
+    }
+
+    /// «Editar equipo» is offered only for a service dated today or later in Mexico City: an edit
+    /// of a past one would mail people about a service that already happened (spec, Reach). A UI
+    /// narrowing only; the doors keep the web's reach.
+    static func offered(date: String, today: String) -> Bool {
+        date.count >= 10 && today.count >= 10 && date.prefix(10) >= today.prefix(10)
+    }
+
+    var board: TeamCheckAnswer.Service? { landed?.answer.service }
+    var editable: Bool { board?.editable == true }
+    var checking: Bool { inFlight != nil }
+    /// No new edit while a save is unsettled or a prompt is open.
+    var canEdit: Bool { editable && pending == nil && !saving && ask == nil && !gone && !forbidden }
+
+    /// «Guardar»: the landed answer is for the list on screen and has exactly one clean change.
+    var canSave: Bool {
+        guard let landed, inFlight == nil, pending == nil, !saving, ask == nil, saveResult == nil else { return false }
+        let answer = landed.answer
+        return answer.refusal == nil && answer.needsCard != true && answer.changes?.count == 1
+            && landed.changes != nil && landed.edits == edits
+    }
+
+    /// The lines the confirmation shows.
+    var confirmationLines: [String] { landed?.answer.changes?.first?.lines ?? [] }
+
+    // MARK: Board checks
+
+    /// A check of `next`; nil when no check may start (a save unsettled, or too many edits).
+    mutating func begin(_ next: [TeamEdit]) -> Ticket? {
+        guard pending == nil, !saving else { return nil }
+        guard next.count <= Self.maxEdits else {
+            notice = TeamEditCopy.byCode["too_many_edits"]
+            return nil
+        }
+        checks += 1
+        let ticket = Ticket(number: checks, edits: next)
+        inFlight = ticket
+        edits = next
+        ask = nil
+        return ticket
+    }
+
+    /// One check's answer. Only the newest lands. Answers the list to check next, if any (a refused
+    /// edit is dropped and the rest judged again, as the card does).
+    mutating func land(_ ticket: Ticket, _ outcome: TeamCheckOutcome) -> [TeamEdit]? {
+        guard inFlight == ticket else { return nil }
+        inFlight = nil
+        switch outcome {
+        case .answer(let answer, let changes):
+            if answer.board == nil {
+                // A refused check with nothing to show (the month unreadable, a bad token): keep the
+                // last landed answer, and drop the edit that could not be checked.
+                revert(TeamEditCopy.refusedCheck(code: answer.code, detail: answer.detail))
+                if answer.code == "forbidden" { forbidden = true }
+                return nil
+            }
+            landed = Landed(answer: answer, changes: changes, edits: ticket.edits)
+            openFailed = false
+            guard let refusal = answer.refusal else {
+                notice = nil
+                return nil
+            }
+            if let index = refusal.index {
+                if refusal.code == "hard_rule", index == ticket.edits.count - 1 {
+                    ask = ForceAsk(sentence: TeamEditCopy.refusal(refusal), rules: refusal.prompt?.rules.map(\.sentence) ?? [])
+                    notice = nil
+                    return nil
+                }
+                notice = TeamEditCopy.refusal(refusal)
+                guard ticket.edits.indices.contains(index) else { return nil }
+                var rest = ticket.edits
+                rest.remove(at: index)
+                return rest
+            }
+            // The judge refused the result as a whole: «Guardar» stays off; «Deshacer» stays.
+            notice = TeamEditCopy.refusal(refusal)
+            return nil
+        case .notFound:
+            gone = true
+            return nil
+        case .forbidden:
+            forbidden = true
+            notice = TeamEditCopy.forbidden
+            return nil
+        case .invalid:
+            revert(TeamEditCopy.checkInvalid)
+            return nil
+        case .failed:
+            revert(TeamEditCopy.checkFailed)
+            return nil
+        }
+    }
+
+    private mutating func revert(_ line: String) {
+        // The landed list, less the edit its own answer refused: that edit is never put back.
+        var back = landed?.edits ?? []
+        if let index = landed?.answer.refusal?.index, back.indices.contains(index) { back.remove(at: index) }
+        edits = back
+        notice = line
+        if landed == nil { openFailed = true }
+    }
+
+    /// «Asignar» forces the last edit; «Cancelar» drops it. Answers the list to check next.
+    mutating func answerAsk(force: Bool) -> [TeamEdit]? {
+        guard ask != nil, let last = edits.last else { return nil }
+        ask = nil
+        var next = edits
+        if force { next[next.count - 1] = last.forced } else { next.removeLast() }
+        return next
+    }
+
+    // MARK: Candidates
+
+    mutating func beginSeat() -> Int {
+        seatNumber += 1
+        return seatNumber
+    }
+
+    /// Closing the sheet or picking someone: a late answer is dropped.
+    mutating func closeSeat() {
+        seatNumber += 1
+    }
+
+    /// What a candidate check did to the sheet; nil for a late answer (the sheet moved on).
+    enum SeatAnswer: Equatable, Sendable {
+        case candidates([TeamCheckAnswer.Candidate])
+        /// The sheet closes; its line is the screen's `notice`.
+        case closed
+    }
+
+    /// One candidate check's answer. It never touches the board or `landed` (D8).
+    mutating func landSeat(_ number: Int, _ outcome: TeamCheckOutcome) -> SeatAnswer? {
+        guard number == seatNumber else { return nil }
+        switch outcome {
+        case .answer(let answer, _):
+            if let candidates = answer.candidates { return .candidates(candidates) }
+            if answer.code == "forbidden" { forbidden = true }
+            notice = answer.refusal.map(TeamEditCopy.refusal) ?? TeamEditCopy.refusedCheck(code: answer.code, detail: answer.detail)
+        case .notFound:
+            gone = true
+        case .forbidden:
+            forbidden = true
+            notice = TeamEditCopy.forbidden
+        case .invalid:
+            notice = TeamEditCopy.checkInvalid
+        case .failed:
+            notice = TeamEditCopy.checkFailed
+        }
+        seatNumber += 1
+        return .closed
+    }
+
+    // MARK: Save
+
+    /// «Guardar» confirmed: the body, built from the landed answer's raw `changes`.
+    mutating func beginSave() -> Data? {
+        guard canSave, let changesData = landed?.changes,
+              let changes = try? JSONSerialization.jsonObject(with: changesData),
+              let body = TeamEditBodies.save(month: month, changes: changes) else { return nil }
+        pending = body
+        saving = true
+        saveResult = nil
+        return body
+    }
+
+    /// «Guardar de nuevo» / «Intentar de nuevo»: the SAME body, never another.
+    mutating func resendSave() -> Data? {
+        guard let pending, !saving else { return nil }
+        saving = true
+        saveResult = nil
+        return pending
+    }
+
+    mutating func settle(_ outcome: TeamSaveOutcome) {
+        saving = false
+        switch outcome {
+        case .done(let unconfirmed):
+            pending = nil
+            saveResult = .done(noticesUnconfirmed: unconfirmed)
+        case .changed:
+            pending = nil
+            saveResult = .changed
+        case .retry:
+            saveResult = .retry
+        case .refused(let code, let detail):
+            pending = nil
+            saveResult = .refused(TeamEditCopy.savedRefusal(code: code, detail: detail))
+        case .recheck:
+            pending = nil
+            saveResult = .recheck
+        case .unknown:
+            saveResult = .unknown
+        case .invalid:
+            pending = nil
+            saveResult = .failed(TeamEditCopy.invalid)
+        case .notFound:
+            pending = nil
+            saveResult = .failed(TeamEditCopy.gone)
+        case .forbidden:
+            pending = nil
+            forbidden = true
+            saveResult = .forbidden
+        }
+    }
+
+    /// After a save result that re-opens from the stored state (`changed`, `recheck`, `failed`):
+    /// the list is dropped, never replayed.
+    mutating func dropEdits() {
+        guard pending == nil, !saving else { return }
+        // The old board goes too: a re-open that fails must not show it, or its signed change, as current.
+        landed = nil
+        edits = []
+        saveResult = nil
+        notice = nil
+    }
+
+    /// «Descartar y volver a cargar» after an answer that stayed unknown: the unsent-again body goes,
+    /// and the screen re-opens from the stored state, which shows whether the first attempt landed.
+    /// Safe: a later save is checked against the stored revision, so a body that had landed meets
+    /// «Alguien cambió…» or «ya estaba», never a second write.
+    mutating func discardPending() {
+        guard pending != nil, !saving else { return }
+        pending = nil
+        saveResult = nil
+        landed = nil
+        edits = []
+        notice = nil
+    }
+
+    /// After a refused save: the result line goes, the list stays for a fresh check.
+    mutating func clearSaveResult() {
+        guard pending == nil, !saving else { return }
+        saveResult = nil
+    }
+
+    // MARK: Building edits
+
+    func adding(row: String, member: String) -> [TeamEdit] { edits + [.place(row: row, member: member, force: false)] }
+    func removing(row: String, member: String) -> [TeamEdit] { edits + [.clear(row: row, member: member)] }
+    func swapping(_ a: TeamSeatRef, _ b: TeamSeatRef) -> [TeamEdit] { edits + [.exchange(a: a, b: b, force: false)] }
+    var undoing: [TeamEdit] { Array(edits.dropLast()) }
+}

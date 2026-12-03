@@ -58,6 +58,11 @@ struct DraftServiceDetail: View {
                         EmptyView()
                     }
                 }
+                // A-W4 D9: a draft's team, today or later; a save reads the draft's page again.
+                if !gone, TeamEditState.offered(date: row.date, today: ApprovedHistory.currentDay()) {
+                    TeamEditEntry(roleId: row.id, date: row.date) { _ = await read() }
+                        .disabled(state.busy || leaving)
+                }
                 // From the row's id, so a failed publication read never hides a draft's messages.
                 if !gone { ServiceMessagesEntry(roleId: row.id) }
             }

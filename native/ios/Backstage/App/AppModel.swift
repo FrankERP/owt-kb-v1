@@ -580,6 +580,37 @@ final class AppModel {
         }
     }
 
+    // MARK: Admin: «Editar equipo» (A-W4)
+
+    /// One check. A session that ended goes to sign-in; anything else lost is `.failed` (a check
+    /// writes nothing, so the screen only keeps its last board).
+    func teamEditCheck(roleId: String, body: Data) async -> TeamCheckOutcome {
+        do {
+            return try await api.teamEditCheck(roleId: roleId, body: body)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
+    /// One save. Anything lost is `.unknown`: only the same body again settles it (spec D8).
+    func teamEditSave(roleId: String, body: Data) async -> TeamSaveOutcome {
+        do {
+            return try await api.teamEditSave(roleId: roleId, body: body)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .unknown
+        }
+    }
+
+    /// After a save landed: the services read again (the team changed), with a toast.
+    func teamSaved(noticesUnconfirmed: Bool) async {
+        toast = noticesUnconfirmed ? TeamEditCopy.savedNoticesUnconfirmed : TeamEditCopy.saved
+        await publicationChanged()
+    }
+
     // MARK: Sign-in
 
     /// One sign-in: a fresh verifier and state, the server's page in an ephemeral browser session
