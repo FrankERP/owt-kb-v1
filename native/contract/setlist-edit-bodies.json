@@ -1,0 +1,443 @@
+{
+  "_comment": "A-W5 spec D5-D8, D10. The «Editar setlist» doors (GET and PUT /api/app/v1/admin/setlists/{roleId}). `reads`: the web GET's body (`read`, as readSetlistEditor answers it), the names of leaders outside Lead and «Tonos anteriores»; the vitest asserts buildAppSetlistEditor turns them into `answer`, which the XCTest decodes. `saveBodies`: the list the phone holds (`rows`, keys as typed) and the body it must send for it, key for key (keys normalized as the writer normalizes them, `medley_tag` null when none, `leadIds` always present); the vitest parses each with the door's schema, the XCTest builds each. `codes`: every code a save can answer; the vitest pins it to the writer's ServiceErrorCode union plus the door's own, the XCTest to SetlistEditCopy.",
+  "reads": [
+    {
+      "name": "weekend",
+      "read": {
+        "targetState": "single",
+        "contentState": "incomplete",
+        "observed": {
+          "state": "single",
+          "id": "featuredSongs.2099-01-04",
+          "rev": "rev1"
+        },
+        "setlistId": "featuredSongs.2099-01-04",
+        "songs": [
+          {
+            "_key": "k1",
+            "play_key": "G",
+            "medley_tag": null,
+            "leadIds": null,
+            "songRef": "song-1",
+            "song": {
+              "_id": "song-1",
+              "title": "Sólo en Jesús",
+              "author": "OWT",
+              "key": "G",
+              "slug": "s"
+            }
+          },
+          {
+            "_key": "k2",
+            "play_key": "A",
+            "medley_tag": "m1",
+            "leadIds": null,
+            "songRef": "song-2",
+            "song": {
+              "_id": "song-2",
+              "title": "Digno",
+              "author": "OWT",
+              "key": "G",
+              "slug": "s"
+            }
+          },
+          {
+            "_key": "k3",
+            "play_key": null,
+            "medley_tag": "m1",
+            "leadIds": null,
+            "songRef": "song-3",
+            "song": {
+              "_id": "song-3",
+              "title": "Santo",
+              "author": "OWT",
+              "key": "G",
+              "slug": "s"
+            }
+          }
+        ],
+        "recentSongs": {
+          "song-2": "2098-12-20"
+        }
+      },
+      "names": {},
+      "previousKeys": {
+        "song-1": [
+          "A",
+          "G"
+        ]
+      },
+      "answer": {
+        "role": {
+          "id": "sun-8",
+          "kind": "sunday",
+          "date": "2099-01-04",
+          "title": "Domingo",
+          "published": true,
+          "worshipNight": false
+        },
+        "editable": true,
+        "issue": null,
+        "observed": {
+          "state": "single",
+          "id": "featuredSongs.2099-01-04",
+          "rev": "rev1"
+        },
+        "songs": [
+          {
+            "songId": "song-1",
+            "title": "Sólo en Jesús",
+            "author": "OWT",
+            "originalKey": "G",
+            "playKey": "G",
+            "medleyTag": null,
+            "leads": []
+          },
+          {
+            "songId": "song-2",
+            "title": "Digno",
+            "author": "OWT",
+            "originalKey": "G",
+            "playKey": "A",
+            "medleyTag": "m1",
+            "leads": []
+          },
+          {
+            "songId": "song-3",
+            "title": "Santo",
+            "author": "OWT",
+            "originalKey": "G",
+            "playKey": "",
+            "medleyTag": "m1",
+            "leads": []
+          }
+        ],
+        "leadRoster": [],
+        "recentSongs": {
+          "song-2": "2098-12-20"
+        },
+        "previousKeys": {
+          "song-1": [
+            "A",
+            "G"
+          ]
+        }
+      }
+    },
+    {
+      "name": "worship night with a stale leader",
+      "read": {
+        "targetState": "single",
+        "contentState": "ready",
+        "observed": {
+          "state": "single",
+          "id": "sp-1",
+          "rev": "rev7"
+        },
+        "setlistId": "sp-1",
+        "songs": [
+          {
+            "_key": "k1",
+            "play_key": "G",
+            "medley_tag": null,
+            "leadIds": [
+              "m-a",
+              "m-gone"
+            ],
+            "songRef": "song-1",
+            "song": {
+              "_id": "song-1",
+              "title": "Sólo en Jesús",
+              "author": "OWT",
+              "key": "G",
+              "slug": "s"
+            }
+          },
+          {
+            "_key": "k2",
+            "play_key": "G",
+            "medley_tag": null,
+            "leadIds": [
+              "m-b"
+            ],
+            "songRef": "song-2",
+            "song": {
+              "_id": "song-2",
+              "title": "Digno",
+              "author": "OWT",
+              "key": "G",
+              "slug": "s"
+            }
+          }
+        ],
+        "recentSongs": {},
+        "format": "worship_night",
+        "leadRoster": [
+          {
+            "id": "m-a",
+            "name": "Ana"
+          },
+          {
+            "id": "m-b",
+            "name": "Beto"
+          }
+        ]
+      },
+      "names": {
+        "m-gone": "Carla"
+      },
+      "previousKeys": {},
+      "answer": {
+        "role": {
+          "id": "sp-1",
+          "kind": "special",
+          "date": "2099-01-10",
+          "title": "Noche de alabanza",
+          "published": false,
+          "worshipNight": true
+        },
+        "editable": true,
+        "issue": null,
+        "observed": {
+          "state": "single",
+          "id": "sp-1",
+          "rev": "rev7"
+        },
+        "songs": [
+          {
+            "songId": "song-1",
+            "title": "Sólo en Jesús",
+            "author": "OWT",
+            "originalKey": "G",
+            "playKey": "G",
+            "medleyTag": null,
+            "leads": [
+              {
+                "id": "m-a",
+                "name": "Ana",
+                "inLead": true
+              },
+              {
+                "id": "m-gone",
+                "name": "Carla",
+                "inLead": false
+              }
+            ]
+          },
+          {
+            "songId": "song-2",
+            "title": "Digno",
+            "author": "OWT",
+            "originalKey": "G",
+            "playKey": "G",
+            "medleyTag": null,
+            "leads": [
+              {
+                "id": "m-b",
+                "name": "Beto",
+                "inLead": true
+              }
+            ]
+          }
+        ],
+        "leadRoster": [
+          {
+            "id": "m-a",
+            "name": "Ana"
+          },
+          {
+            "id": "m-b",
+            "name": "Beto"
+          }
+        ],
+        "recentSongs": {},
+        "previousKeys": {}
+      }
+    },
+    {
+      "name": "not editable",
+      "read": {
+        "targetState": "duplicate",
+        "conflictingIds": [
+          "a",
+          "b"
+        ],
+        "draftIds": [],
+        "setlistId": null,
+        "songs": [],
+        "recentSongs": {}
+      },
+      "names": {},
+      "previousKeys": {},
+      "answer": {
+        "role": {
+          "id": "sat-3",
+          "kind": "saturday",
+          "date": "2099-01-03",
+          "title": "Sábado",
+          "published": true,
+          "worshipNight": false
+        },
+        "editable": false,
+        "issue": "duplicate",
+        "songs": [],
+        "leadRoster": [],
+        "recentSongs": {},
+        "previousKeys": {}
+      }
+    }
+  ],
+  "saveBodies": [
+    {
+      "name": "a weekend, reordered, a medley and a key to normalize",
+      "date": "2099-01-04",
+      "observed": {
+        "state": "single",
+        "id": "featuredSongs.2099-01-04",
+        "rev": "rev1"
+      },
+      "rows": [
+        {
+          "songId": "song-2",
+          "playKey": "A",
+          "medleyTag": "m1",
+          "leadIds": []
+        },
+        {
+          "songId": "song-3",
+          "playKey": "  Bb   m ",
+          "medleyTag": "m1",
+          "leadIds": []
+        },
+        {
+          "songId": "song-1",
+          "playKey": "G",
+          "medleyTag": null,
+          "leadIds": []
+        }
+      ],
+      "body": {
+        "date": "2099-01-04",
+        "observed": {
+          "state": "single",
+          "id": "featuredSongs.2099-01-04",
+          "rev": "rev1"
+        },
+        "songs": [
+          {
+            "songId": "song-2",
+            "play_key": "A",
+            "medley_tag": "m1",
+            "leadIds": []
+          },
+          {
+            "songId": "song-3",
+            "play_key": "Bb m",
+            "medley_tag": "m1",
+            "leadIds": []
+          },
+          {
+            "songId": "song-1",
+            "play_key": "G",
+            "medley_tag": null,
+            "leadIds": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a worship night with leaders",
+      "date": "2099-01-10",
+      "observed": {
+        "state": "single",
+        "id": "sp-1",
+        "rev": "rev7"
+      },
+      "rows": [
+        {
+          "songId": "song-1",
+          "playKey": "G",
+          "medleyTag": null,
+          "leadIds": [
+            "m-a"
+          ]
+        },
+        {
+          "songId": "song-2",
+          "playKey": "",
+          "medleyTag": null,
+          "leadIds": [
+            "m-b",
+            "m-a"
+          ]
+        }
+      ],
+      "body": {
+        "date": "2099-01-10",
+        "observed": {
+          "state": "single",
+          "id": "sp-1",
+          "rev": "rev7"
+        },
+        "songs": [
+          {
+            "songId": "song-1",
+            "play_key": "G",
+            "medley_tag": null,
+            "leadIds": [
+              "m-a"
+            ]
+          },
+          {
+            "songId": "song-2",
+            "play_key": "",
+            "medley_tag": null,
+            "leadIds": [
+              "m-b",
+              "m-a"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a first save of an empty list",
+      "date": "2099-01-03",
+      "observed": {
+        "state": "none"
+      },
+      "rows": [],
+      "body": {
+        "date": "2099-01-03",
+        "observed": {
+          "state": "none"
+        },
+        "songs": []
+      }
+    }
+  ],
+  "codes": [
+    "idempotency_mismatch",
+    "idempotency_key_retired",
+    "bootstrap_completed_reload",
+    "bootstrap_outcome_unknown",
+    "target_has_orphaned_dependencies",
+    "role_date_has_dependencies",
+    "role_has_dependencies",
+    "legacy_approval_unverified",
+    "stale_revision",
+    "ambiguous_target",
+    "integrity_conflict",
+    "invalid_request",
+    "forbidden",
+    "not_found",
+    "date_changed",
+    "invalid_content",
+    "unknown_song",
+    "key_too_long",
+    "leads_not_allowed",
+    "lead_changed",
+    "outcome_unknown",
+    "unavailable"
+  ]
+}
