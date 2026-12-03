@@ -431,4 +431,16 @@ final class TeamEditTests: XCTestCase {
         state.clearSaveResult()
         XCTAssertTrue(state.canSave)
     }
+
+    func testDiscardingAnUnknownSaveReopensFromTheStoredState() throws {
+        var state = landed([place])
+        _ = try XCTUnwrap(state.beginSave())
+        state.settle(.unknown)
+        state.discardPending()
+        XCTAssertNil(state.pending)
+        XCTAssertNil(state.saveResult)
+        XCTAssertNil(state.landed)
+        XCTAssertEqual(state.edits, [])
+        XCTAssertNotNil(state.begin([]), "a fresh opening check may start")
+    }
 }
