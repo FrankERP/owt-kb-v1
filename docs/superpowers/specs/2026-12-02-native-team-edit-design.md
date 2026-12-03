@@ -302,3 +302,15 @@ Guards:
 ## Docs in the same delivery
 
 `docs/agents/project-rules.md` (the long form of every CLAUDE.md line touched), API_REFERENCE (two rows), MOBILE (a row), UTILITIES (`appTeamEdit`, `freshAdminAccess`), an ADR-0091 addendum (A-W4: the phone is the editor's third client), CLAUDE.md/AGENTS.md (the admin write paths line names the two new doors; the MCP editor line says waiver tokens are minted by `check_service_edits_app` AND the app's check door), and SECRETS.md (`MCP_OAUTH_SECRET` gains a consumer: the app's team edits fail closed without it).
+
+## Post-approval amendments (2026-12-03, NOT reviewed)
+
+Rounds 3 and 4 approved the bytes above (SHA-256 `0b5dbf0b…6b54`). These follow-ups from their non-blocking notes and from the code review came after that approval and sit outside it:
+
+- **A1 (D5 text).** `refusal` and `monthCheck` do NOT pass through as the editor answered: a refusal keeps its `sentence` only for `hard_rule`, `same_category_double` and `member_not_eligible`; its `prompt` reaches the phone as `{rules: [{sentence}]}` only (no rule ids, kinds or seat); `monthCheck` is `{checked, rules}`. This is what D10 requires and what `appTeamEdit.ts` does.
+- **A2 (unknown outcome's way out).** Besides «Guardar de nuevo», an unknown save offers «Descartar y volver a cargar»: the body is dropped and the screen re-opens from the stored state (`edits: []`). Safe for the same reason as D8's re-open: a later save is checked against the stored revision, so a body that had landed meets «ya estaba» or `stale_revision`, never a second write. Without it, a deterministic pre-domain throw left no exit short of leaving the page.
+- **A3 (where «no header edits» lives).** The check door refuses a header edit and the phone never builds one; the save door takes any single-service change a check signed (`unit: [roleId]`). An admin who could sign a header change in the chat could save it there, so this is no escalation.
+- **A4 (D8 table).** The «any other code» row also covers the save's re-judge refusals, whose `detail` is a `JudgeCode` (`serviceEditor.ts` re-judge step); they take the generic line and «Revisar de nuevo».
+- **A5 (`needsCard`).** It is a real state on the card; on the phone «Guardar» stays off and «Deshacer» works. The copy's advice may not apply to an added finding no gate prompt names; it is a guard line, not a flow.
+- **A6 (Tests).** The contract fixture also pins the request bodies against the editor's strict zod schemas. The override prompt and the save confirmation are system alerts the snapshot renderer cannot draw (D9 note). The importer pin is by module, with the five importers D7 lists. Line references into `serviceEditor.ts` have drifted by 5–15 lines since the draft.
+- **Not adopted, follow-up:** a vitest that feeds a REAL `checkServiceEditsAppResult` answer through `appTeamEditAnswer` and checks the fields Swift requires (today the fixture is hand-written; a drift would fail closed as «No se pudo revisar»).

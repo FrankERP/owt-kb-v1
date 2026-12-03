@@ -67,12 +67,18 @@ function textLines(result: CallToolResult): string[] {
   return content.flatMap((c) => (isRecord(c) && c.type === "text" && typeof c.text === "string" ? c.text.split("\n") : []));
 }
 
+/** A prompt keeps only its rule sentences: the rule ids and kinds are the card's, never the phone's. */
+function phonePrompt(prompt: unknown): unknown {
+  if (!isRecord(prompt) || !Array.isArray(prompt.rules)) return prompt;
+  return { rules: prompt.rules.filter(isRecord).map((r) => ({ sentence: r.sentence })) };
+}
+
 /** A refusal keeps its sentence only when the phone shows it (D10); its prompt's rule sentences stay. */
 function phoneRefusal(refusal: unknown): unknown {
   if (!isRecord(refusal)) return refusal;
-  if (typeof refusal.code === "string" && HUMAN_REFUSAL_CODES.has(refusal.code)) return refusal;
   const rest = { ...refusal };
-  delete rest.sentence;
+  if ("prompt" in rest) rest.prompt = phonePrompt(rest.prompt);
+  if (!(typeof refusal.code === "string" && HUMAN_REFUSAL_CODES.has(refusal.code))) delete rest.sentence;
   return rest;
 }
 

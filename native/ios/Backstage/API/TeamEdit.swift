@@ -642,6 +642,19 @@ struct TeamEditState: Equatable, Sendable {
         notice = nil
     }
 
+    /// «Descartar y volver a cargar» after an answer that stayed unknown: the unsent-again body goes,
+    /// and the screen re-opens from the stored state, which shows whether the first attempt landed.
+    /// Safe: a later save is checked against the stored revision, so a body that had landed meets
+    /// «Alguien cambió…» or «ya estaba», never a second write.
+    mutating func discardPending() {
+        guard pending != nil, !saving else { return }
+        pending = nil
+        saveResult = nil
+        landed = nil
+        edits = []
+        notice = nil
+    }
+
     /// After a refused save: the result line goes, the list stays for a fresh check.
     mutating func clearSaveResult() {
         guard pending == nil, !saving else { return }
