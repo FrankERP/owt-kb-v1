@@ -69,7 +69,7 @@ Two fresh approvals on identical bytes are required (`.agents/skills/adversarial
    - A-W4's doors use `freshAdminAccess` (`app/appAuth/freshAdmin.ts`) for the live admin re-read.
 9. **Guards that will see the new code:**
    - `serviceCommitCallers.test.ts` pins `saveSetlist`'s importers;
-   - the protected-read audit (`app/utils/protectedReadAudit.ts`) records every module that fetches through `operationalClient`/`rawIntegrityClient`;
+   - the protected-read audit (`app/utils/protectedReadAudit.ts`) flags any protected-type read that does NOT go through the canonical operational clients;
    - `appAuthStatic.test.ts` requires the guard as the first statement, or the `withVerificationRunContext(<local function>)` form;
    - `routeMatcher.test.ts` lists the public route set;
    - the SR verification scan (`srVerificationRunContext.test.ts`) requires every handler of a route file that names a delivery-capable module to be wrapped, and follows no import: a module in `app/utils` that imports `saveSetlist` must join `DELIVERY_CAPABLE_IMPORTS` (`app/utils/__tests__/__fixtures__/deliveryCapableImports.ts`).
@@ -126,7 +126,7 @@ A `single` observation would be caught anyway by `compareObservedTarget`, becaus
 **The move.** The body of `getHandler` after identity validation moves verbatim into `app/utils/setlistEditorRead.ts`, as `readSetlistEditor({ type, week, specialRole })`. The web route keeps identity validation and calls it.
 
 - This follows ADR-0043: a route cannot export helpers.
-- The module imports `operationalClient`/`rawIntegrityClient` itself, so the protected-read audit records its sites. The audit's list is updated in the same change.
+- The module imports `operationalClient`/`rawIntegrityClient` itself, the canonical clients, so the protected-read audit has nothing to list and its test must keep passing.
 - The web route's existing tests must pass unchanged.
 
 **The door.** After D3 and D4, the door:
@@ -161,7 +161,7 @@ A `single` observation would be caught anyway by `compareObservedTarget`, becaus
 
 **One special-role read.** The web route's special-role read (`editorSpecialRoleQuery`, `pickUnique`, the `special_role` type check and the date check) moves into `setlistEditorRead.ts` too, as `readSpecialRoleForEditor(roleId, date)`, called by the web route and the door, so the two cannot drift. The web route's answers stay byte-identical.
 
-**Audit.** `setlistEditorRead.ts` (its reads) joins the protected-read audit's list; `loadMemberNamesByIds` is an existing site in `roleWriteOps.ts`.
+**Audit.** `setlistEditorRead.ts` reads only through the canonical clients, so the protected-read audit needs no entry (its test passes unchanged); `loadMemberNamesByIds` is an existing site in `roleWriteOps.ts`.
 
 ### D6. The save body and the door's gates
 
@@ -288,7 +288,7 @@ The door's codes are data. `SetlistEditCopy` maps every code the doors can answe
 
 **Guards:**
 - `serviceCommitCallers.test.ts` gains the door module;
-- the protected-read audit gains `setlistEditorRead.ts` (the moved GET body and the special-role read); the member names come through the existing `loadMemberNamesByIds` site, and a vitest asserts the names read is `fairnessMembersByIdsQuery` (`teamMembers`), never a hand-written query;
+- the protected-read audit keeps passing with no new entry (the moved GET body and the special-role read use the canonical clients); the member names come through the existing `loadMemberNamesByIds` site, and a vitest asserts the names read is `fairnessMembersByIdsQuery` (`teamMembers`), never a hand-written query;
 - `appAuthStatic.test.ts`, `routeMatcher.test.ts` and the SR scan cover the new route (both handlers wrapped; the door module in `DELIVERY_CAPABLE_IMPORTS`).
 
 **Contract fixture** `native/contract/setlist-edit-bodies.json`: a GET answer for a weekend, a worship night with a stale leader, and a non-editable target; the PUT bodies the phone builds from given lists, including a key the phone must normalize; and every code the doors answer. The vitest pins that code list against the writer's `ServiceErrorCode` union plus the door's own codes (`Record<…, true>`), so a code the writer can answer cannot be missing from the phone's words. The vitest checks the bodies against the door's schema; the XCTest builds them and decodes the answers.

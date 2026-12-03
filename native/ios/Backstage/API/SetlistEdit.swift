@@ -201,6 +201,9 @@ struct SetlistEditState: Equatable, Sendable {
     private(set) var resent = false
     /// Bumped when a save is known stored: the sheet re-reads, toasts and closes.
     private(set) var saves = 0
+    /// A save is known stored and the sheet is closing: nothing is editable or unsaved any more,
+    /// so the page re-read in between can't take a second tap or a «¿Salir sin guardar?».
+    private(set) var done = false
 
     init(loaded: SetlistEditorRead) {
         roleId = loaded.role.id
@@ -232,9 +235,9 @@ struct SetlistEditState: Equatable, Sendable {
     var published: Bool { landed.role.published }
 
     /// Edits are local; none while a body is unsettled (a resend must stay the same body).
-    var canEdit: Bool { editable && pending == nil && !saving && notice != .forbidden && notice != .notFound }
+    var canEdit: Bool { !done && editable && pending == nil && !saving && notice != .forbidden && notice != .notFound }
 
-    var isDirty: Bool { Self.fingerprint(rows) != Self.fingerprint(Self.rows(of: landed)) }
+    var isDirty: Bool { !done && Self.fingerprint(rows) != Self.fingerprint(Self.rows(of: landed)) }
 
     var staleLeaderRows: [Int] { rows.indices.filter { rows[$0].hasStaleLeader } }
     var longKeyRows: [Int] { rows.indices.filter { rows[$0].keyTooLong } }
@@ -384,6 +387,7 @@ struct SetlistEditState: Equatable, Sendable {
         switch outcome {
         case .saved:
             pending = nil
+            done = true
             saves += 1
             return false
         case .retry:
@@ -420,13 +424,19 @@ struct SetlistEditState: Equatable, Sendable {
     /// The read after an unknown answer (or a resend answered «stale»), D8's protocol:
     /// - the stored list equals the sent one → saved;
     /// - the setlist is exactly as the phone read it → nothing landed YET (`notYet`);
+    /// - the setlist can't be compared any more (not editable from the phone) → still «maybe»;
     /// - otherwise someone else wrote → `stale`.
     mutating func settle(with read: SetlistEditorRead) {
         guard let sent = pending, notice == .checking || notice == .notYet || notice == .unknownUnread else { return }
         if read.editable, Self.stored(read) == Self.sent(sent) {
             pending = nil
             notice = nil
+            done = true
             saves += 1
+        } else if !read.editable {
+            // A draft overlay or a duplicate hides the stored list: saying «no se guardaron» would
+            // be a guess. The admin can look again or discard and reload.
+            notice = .unknownUnread
         } else if read.editable, read.observed == sent.observed, read.role.date == sent.date {
             notice = .notYet
         } else {

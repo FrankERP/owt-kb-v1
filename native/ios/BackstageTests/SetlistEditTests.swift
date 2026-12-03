@@ -335,6 +335,31 @@ final class SetlistEditTests: XCTestCase {
         XCTAssertNotNil(unread.pending)
     }
 
+    func testAReadThatCantCompareKeepsMaybe() throws {
+        // A draft overlay appeared before the read: the phone can't tell, so it doesn't say «no se guardaron».
+        var hidden = try edited()
+        _ = hidden.beginSave()
+        hidden.finishSave(.unknown)
+        hidden.settle(with: try Self.read("""
+        {"role":{"id":"sun-8","kind":"sunday","date":"2099-01-04","title":"Domingo","published":true,"worshipNight":false},
+         "editable":false,"issue":"draft_conflict","songs":[],"leadRoster":[],"recentSongs":{},"previousKeys":{}}
+        """))
+        XCTAssertEqual(hidden.notice, .unknownUnread)
+        XCTAssertNotNil(hidden.pending)
+        XCTAssertEqual(hidden.saves, 0)
+    }
+
+    func testASavedSheetTakesNoMoreEditsWhileItCloses() throws {
+        var state = try edited()
+        _ = state.beginSave()
+        state.finishSave(.saved)
+        XCTAssertTrue(state.done)
+        XCTAssertFalse(state.isDirty, "no «¿Salir sin guardar?» over a save that landed")
+        XCTAssertFalse(state.canEdit)
+        XCTAssertFalse(state.canSave)
+        XCTAssertNil(state.beginSave())
+    }
+
     func testAResendAnsweredStaleIsSavedWhenTheReadShowsTheSentList() throws {
         var state = try edited()
         _ = state.beginSave()
