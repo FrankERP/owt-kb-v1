@@ -8,22 +8,22 @@
     "An unrecognised disposition is an error, not a silent inclusion."
   ],
   "summary": {
-    "literalRows": 330,
-    "filesScanned": 723,
-    "filesWithColour": 72,
+    "literalRows": 327,
+    "filesScanned": 724,
+    "filesWithColour": 69,
     "byCategory": {
       "2": 2,
       "4": 64,
       "5": 2,
-      "8": 86,
+      "8": 83,
       "9": 10,
       "11": 20,
       "12": 146
     },
     "byDisposition": {
       "exempt": 60,
-      "B": 123,
       "keep": 241,
+      "B": 120,
       "C": 5,
       "D": 13
     },
@@ -83,18 +83,6 @@
       "line": 189,
       "disposition": "exempt",
       "reason": "Google brand mark — a third-party mark that must not be themed"
-    },
-    {
-      "file": "app/(client)/error.tsx",
-      "category": 8,
-      "categoryName": "svg-attribute",
-      "value": "stroke=\"currentColor\"",
-      "alpha": null,
-      "utility": null,
-      "carrier": "stroke",
-      "line": 26,
-      "disposition": "B",
-      "reason": null
     },
     {
       "file": "app/(client)/globals.css",
@@ -241,18 +229,6 @@
       "reason": null
     },
     {
-      "file": "app/(client)/not-found.tsx",
-      "category": 8,
-      "categoryName": "svg-attribute",
-      "value": "stroke=\"currentColor\"",
-      "alpha": null,
-      "utility": null,
-      "carrier": "stroke",
-      "line": 11,
-      "disposition": "B",
-      "reason": null
-    },
-    {
       "file": "app/(client)/page.tsx",
       "category": 8,
       "categoryName": "svg-attribute",
@@ -309,18 +285,6 @@
       "utility": null,
       "carrier": "stroke",
       "line": 475,
-      "disposition": "B",
-      "reason": null
-    },
-    {
-      "file": "app/(client)/posts/not-found.tsx",
-      "category": 8,
-      "categoryName": "svg-attribute",
-      "value": "stroke=\"currentColor\"",
-      "alpha": null,
-      "utility": null,
-      "carrier": "stroke",
-      "line": 10,
       "disposition": "B",
       "reason": null
     },
@@ -4199,14 +4163,6 @@
       "reason": "Usage site of a compositing class"
     },
     {
-      "file": "app/(client)/auth/not-a-member/page.tsx",
-      "kind": "className",
-      "class": "lockup-mark",
-      "count": 1,
-      "disposition": "keep",
-      "reason": "Usage site of a compositing class"
-    },
-    {
       "file": "app/(client)/auth/signin/page.tsx",
       "kind": "className",
       "class": "lockup-mark",
@@ -4306,6 +4262,14 @@
       "file": "app/components/Navbar.tsx",
       "kind": "className",
       "class": "navbar",
+      "count": 1,
+      "disposition": "keep",
+      "reason": "Usage site of a compositing class"
+    },
+    {
+      "file": "app/components/StatusScreen.tsx",
+      "kind": "className",
+      "class": "lockup-mark",
       "count": 1,
       "disposition": "keep",
       "reason": "Usage site of a compositing class"
