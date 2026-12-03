@@ -531,7 +531,12 @@ several exist precisely to stop a plausible-looking change.
   three of them: the proposals PATCH (A-W1), and publish-ready and unpublish through
   `POST /api/app/v1/admin/publication/[roleId]/publish|unpublish` (A-W3, ADR-0091 addendum
   2026-11-30). Those two doors build the writer body themselves from `{rev}` (plus
-  `acknowledgedBlockers` for an override): a client can never ask for `recover` or a batch; MCP writes go only
+  `acknowledgedBlockers` for an override): a client can never ask for `recover` or a batch. The roles PATCH is
+  also reached through the saved-month editor by `POST /api/app/v1/admin/team-edits/[roleId]/check|save`
+  (A-W4, ADR-0091 addendum 2026-12-02): the doors narrow the call to ONE service (place, clear,
+  exchange; one change with `unit: [roleId]`) before `checkServiceEditsAppResult`/`saveServiceEditsResult`
+  run, bind the member read to the LIVE role, and never forward the editor's model text
+  (`appTeamEditAnswer`); `serviceCommitCallers.test.ts` pins who imports `serviceEditor.ts`; MCP writes go only
   through them; `/api/mcp` buffers SSE so a tool finishes inside the handler.** The MCP's
   `apply_schedule` (P4 on v3, ADR-0061) calls two of them: `createRole` (`roleCreateCommit.ts`, each
   draft, always `published: false`) and `commitFairnessMonths` (the month records, first). It runs
@@ -648,7 +653,7 @@ several exist precisely to stop a plausible-looking change.
   the whole call before any write; else «por guardar»), re-judges with `judgeTarget`, compares
   `lines` as an NFC multiset and verifies waiver tokens, then writes through `roleEditCommit`
   (`notices: "inline"`) one service at a time, groups (derived on the server, ≤ 6) back to back,
-  under a 45 s hard stop and a 30 s start cut-off. Only the app-only check mints waiver tokens; a
+  under a 45 s hard stop and a 30 s start cut-off. Only the app-only check (and the native app's check door, A-W4, which calls the same function) mints waiver tokens; a
   finding the service already had is a warning (re-forced: a line, no token). «Cuenta para equidad»
   in a past CDMX month is refused on the server. `copy_instruments` goes through
   `copyInstrumentsCommit` with lines naming every seat and no waivers (per-seat rules bind voice
