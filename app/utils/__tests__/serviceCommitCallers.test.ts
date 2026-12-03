@@ -88,7 +88,8 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/app/v1/admin/publication/[roleId]/unpublish/route.ts",
     "app/mcp/tools/unpublishService.ts",
   ],
-  setlistSaveCommit: ["app/api/admin/setlists/route.ts", "app/mcp/tools/editSetlist.ts"],
+  // The web route, the chat's tool, and the native app's door module (A-W5, ADR-0091).
+  setlistSaveCommit: ["app/api/admin/setlists/route.ts", "app/mcp/tools/editSetlist.ts", "app/utils/appSetlistEditDoor.ts"],
   // The lead's proposal save: the web route and the native app's door (ADR-0091 W1).
   proposalSaveCommit: ["app/api/app/v1/proposals/route.ts", "app/api/me/proposals/route.ts"],
   // The proposal-thread messages: the lead's web route and app door (ADR-0091 W1b), the admin's

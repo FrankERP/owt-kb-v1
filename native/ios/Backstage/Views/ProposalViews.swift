@@ -935,7 +935,7 @@ struct MedleyLink: View {
 }
 
 /// Long-press a row and drag it: the row under the finger gives up its place at once.
-private struct SongReorder<Preview: View>: ViewModifier {
+struct SongReorder<Preview: View>: ViewModifier {
     let enabled: Bool
     let id: UUID
     @Binding var dragging: UUID?
@@ -1082,7 +1082,7 @@ struct MessageBubble: View {
 
 /// The Biblioteca, to pick songs from: search, tap to add; a song already in the list reads
 /// «En lista». The sheet stays open so a lead can pick the whole set in one go.
-private struct SongPicker: View {
+struct SongPicker: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let chosen: Set<String>
