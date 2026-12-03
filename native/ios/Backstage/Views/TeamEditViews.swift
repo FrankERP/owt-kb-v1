@@ -3,6 +3,7 @@ import SwiftUI
 // «Editar equipo» on the iPhone (ADR-0091 A-W4): an admin adds, removes or swaps who serves in ONE
 // service. The server judges every step (the chat card's editor); `TeamEditState` decides what each
 // answer does (API/TeamEdit.swift). This file draws it and runs the calls, one board check at a time.
+// A tap shows its change at once, marked «Revisando…», while that check is on its way (A7).
 
 // MARK: The row on a service's page
 
@@ -80,6 +81,8 @@ struct TeamEditSheet: View {
     /// asked for while a child sheet is still dismissing can be dropped.
     @State private var pickedWhileOpen: RulePick?
     @State private var confirming = false
+    /// Counts the edits the admin started: the light haptic (never the automatic checks).
+    @State private var taps = 0
 
     struct SeatSheet: Identifiable, Equatable {
         let row: String
@@ -96,7 +99,8 @@ struct TeamEditSheet: View {
         let candidate: TeamCheckAnswer.Candidate
     }
 
-    /// Nothing new starts while a check is on its way: every edit is judged on the last answer.
+    /// Nothing new starts while a check is on its way: every edit is judged on the last answer. The
+    /// board does not grey out for it (the check takes about a second); it only ignores taps.
     private var canEdit: Bool { state.canEdit && !state.checking }
 
     var body: some View {
@@ -122,6 +126,9 @@ struct TeamEditSheet: View {
             .safeAreaInset(edge: .bottom) { bottomBar }
         }
         .interactiveDismissDisabled(state.saving)
+        // A light tap when an edit goes out; a warning when the server sends one back.
+        .sensoryFeedback(.impact(weight: .light), trigger: taps)
+        .sensoryFeedback(.warning, trigger: state.sentBack)
         .task {
             // Every opening judges the list again on a fresh read. A sheet re-opened over an
             // unsettled save keeps it (only the same body settles it); one re-opened after a save
@@ -132,6 +139,8 @@ struct TeamEditSheet: View {
             case nil: break
             default: state.dropEdits()
             }
+            // A new sitting asks the rows' candidates again: others may have changed who is free.
+            state.forgetCandidates()
             await check(state.edits)
         }
         .sheet(item: $seat, onDismiss: {
@@ -162,6 +171,7 @@ struct TeamEditSheet: View {
         ) { picked in
             Button("Asignar") {
                 rulePick = nil
+                taps += 1
                 Task { await check(state.edits + [.place(row: picked.row, member: picked.candidate.token, force: true)]) }
             }
             Button("Cancelar", role: .cancel) { rulePick = nil }
@@ -189,11 +199,25 @@ struct TeamEditSheet: View {
                 saveResult
                 TeamEditBoardView(
                     state: state,
-                    enabled: canEdit,
-                    add: { openSeat($0) },
-                    remove: { seat, member in Task { await check(state.removing(row: seat.row, member: member.token)) } },
-                    swap: { a, b in Task { await check(state.swapping(a, b)) } }
+                    enabled: state.canEdit,
+                    add: { seat in
+                        guard canEdit else { return }
+                        openSeat(seat)
+                    },
+                    remove: { seat, member in
+                        guard canEdit else { return }
+                        taps += 1
+                        Task { await check(state.removing(row: seat.row, member: member.token)) }
+                    },
+                    swap: { a, b in
+                        guard canEdit else { return }
+                        taps += 1
+                        Task { await check(state.swapping(a, b)) }
+                    }
                 )
+                // Touch waits for the check without greying the board; the guards above stop an
+                // assistive activation too (one check at a time, D8).
+                .allowsHitTesting(canEdit)
             }
         } else if state.openFailed {
             VStack(spacing: 14) {
@@ -208,7 +232,7 @@ struct TeamEditSheet: View {
                 saveResult
             }
         } else {
-            ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
+            TeamEditSkeleton()
         }
     }
 
@@ -315,9 +339,13 @@ struct TeamEditSheet: View {
     }
 
     private func openSeat(_ seat: TeamCheckAnswer.Seat) {
-        let number = state.beginSeat()
-        let open = SeatSheet(row: seat.row, label: seat.label, number: number, seated: Set(seat.members.map(\.token)))
+        let number = state.beginSeat(row: seat.row)
+        let kept = state.cachedCandidates(row: seat.row)
+        let open = SeatSheet(row: seat.row, label: seat.label, number: number, seated: Set(seat.members.map(\.token)), candidates: kept)
         self.seat = open
+        // The same list asked again answers the same: the kept candidates show at once (A7). A pick
+        // is judged by its own check either way.
+        guard kept == nil else { return }
         Task {
             let outcome: TeamCheckOutcome
             if let body = TeamEditBodies.check(month: state.month, service: state.roleId, edits: state.edits, seatRow: seat.row) {
@@ -343,6 +371,7 @@ struct TeamEditSheet: View {
         if candidate.rule != nil {
             pickedWhileOpen = RulePick(row: row, candidate: candidate)
         } else {
+            taps += 1
             Task { await check(state.adding(row: row, member: candidate.token)) }
         }
     }
@@ -377,8 +406,10 @@ struct TeamEditSheet: View {
 
 // MARK: The board (presentational, drawn by the snapshots too)
 
-/// The landed answer's service: its rows, what would be saved and what it warns about. Everything
-/// here is a landed answer's, never a local guess (D8).
+/// The service's rows, what would be saved and what it warns about. The rows are `state.shown`: the
+/// landed board, or the edit on its way drawn over a clean one with its rows marked «Revisando…»
+/// (A7). What would be saved and the warnings are always the landed answer's, dimmed while a check
+/// is on its way, and «Guardar» waits for it (D8).
 struct TeamEditBoardView: View {
     let state: TeamEditState
     let enabled: Bool
@@ -387,7 +418,8 @@ struct TeamEditBoardView: View {
     let swap: (TeamSeatRef, TeamSeatRef) -> Void
 
     var body: some View {
-        if let board = state.board {
+        if let shown = state.shown {
+            let board = shown.service
             VStack(alignment: .leading, spacing: 14) {
                 Text(board.label.capitalizedFirst)
                     .font(.bsDisplay(24))
@@ -402,11 +434,15 @@ struct TeamEditBoardView: View {
                     TeamSeatRow(
                         seat: seat,
                         others: board.seats,
+                        revising: shown.revising.contains(seat.row),
                         enabled: enabled,
                         add: { add(seat) },
                         remove: { remove(seat, $0) },
                         swap: swap
                     )
+                    // A check with no preview to draw (the opening one, an edit it cannot draw):
+                    // the rows say so, as before A7.
+                    .opacity(state.checking && shown.revising.isEmpty ? 0.6 : 1)
                 }
                 if board.editable {
                     Text(TeamEditCopy.noNewRow)
@@ -414,7 +450,9 @@ struct TeamEditBoardView: View {
                         .foregroundStyle(BS.inkDim)
                 }
                 changesAndWarnings
+                    .opacity(state.checking ? 0.45 : 1)
             }
+            .animation(.snappy(duration: 0.28), value: shown)
         }
     }
 
@@ -465,6 +503,8 @@ struct TeamEditBoardView: View {
 private struct TeamSeatRow: View {
     let seat: TeamCheckAnswer.Seat
     let others: [TeamCheckAnswer.Seat]
+    /// The check on its way may still change this row (A7).
+    var revising = false
     let enabled: Bool
     let add: () -> Void
     let remove: (TeamCheckAnswer.Member) -> Void
@@ -480,6 +520,13 @@ private struct TeamSeatRow: View {
                     Text("\(seat.members.count) de \(target)")
                         .font(.bsBody(13))
                         .foregroundStyle(seat.members.count < target ? BS.warning : BS.inkDim)
+                        .contentTransition(.numericText())
+                }
+                if revising {
+                    Text("Revisando…")
+                        .font(.bsBody(12))
+                        .foregroundStyle(BS.inkDim)
+                        .transition(.opacity)
                 }
                 Spacer()
                 Button(action: add) {
@@ -528,6 +575,7 @@ private struct TeamSeatRow: View {
                     .disabled(!enabled)
                     .accessibilityLabel("Opciones para \(member.name)")
                 }
+                .transition(.asymmetric(insertion: .move(edge: .leading).combined(with: .opacity), removal: .opacity))
             }
         }
         .padding(14)
@@ -576,7 +624,7 @@ struct TeamCandidateSheet: View {
                         .scrollContentBackground(.hidden)
                     }
                 } else {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    CandidateSkeleton()
                 }
             }
             .background(BS.base.ignoresSafeArea())
@@ -626,5 +674,50 @@ private struct CandidateLine: View {
         if candidate.alreadyAssigned { out.append("Ya asignado") }
         if candidate.undeclared { out.append("No dijo que toca esto") }
         return out
+    }
+}
+
+// MARK: Waiting shapes
+
+/// The board's shape while the first check is on its way: the page does not jump when it lands.
+private struct TeamEditSkeleton: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SkeletonBlock(width: 180, height: 24)
+            ForEach(0..<3, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: 10) {
+                    SkeletonBlock(width: 90, height: 14)
+                    SkeletonBlock(width: 160, height: 14)
+                    SkeletonBlock(width: 130, height: 14)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).fill(BS.card))
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Cargando el equipo")
+    }
+}
+
+/// The candidate list's shape while its check is on its way.
+private struct CandidateSkeleton: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ForEach(0..<6, id: \.self) { i in
+                HStack {
+                    VStack(alignment: .leading, spacing: 6) {
+                        SkeletonBlock(width: i.isMultiple(of: 2) ? 140 : 110, height: 15)
+                        SkeletonBlock(width: 90, height: 11)
+                    }
+                    Spacer()
+                    SkeletonBlock(width: 18, height: 15)
+                }
+            }
+            Spacer()
+        }
+        .padding(20)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Buscando a quién poner")
     }
 }
