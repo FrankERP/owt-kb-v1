@@ -546,7 +546,11 @@ several exist precisely to stop a plausible-looking change.
   (A-W4, ADR-0091 addendum 2026-12-02): the doors narrow the call to ONE service (place, clear,
   exchange; one change with `unit: [roleId]`) before `checkServiceEditsAppResult`/`saveServiceEditsResult`
   run, bind the member read to the LIVE role, and never forward the editor's model text
-  (`appTeamEditAnswer`); `serviceCommitCallers.test.ts` pins who imports `serviceEditor.ts`; MCP writes go only
+  (`appTeamEditAnswer`); `serviceCommitCallers.test.ts` pins who imports `serviceEditor.ts`. The setlists
+  PUT's writer (`saveSetlist`) is also called by `PUT /api/app/v1/admin/setlists/[roleId]` (A-W5, ADR-0091
+  addendum 2026-12-03) from `appSetlistEditDoor.ts`: the door builds the web editor's body with the kind and
+  week from the stored role, refuses a moved `date`, and carries the web editor's gates the writer lacks
+  (E1 invalid content, E4 unknown song, a worship night's leaders in Lead); MCP writes go only
   through them; `/api/mcp` buffers SSE so a tool finishes inside the handler.** The MCP's
   `apply_schedule` (P4 on v3, ADR-0061) calls two of them: `createRole` (`roleCreateCommit.ts`, each
   draft, always `published: false`) and `commitFairnessMonths` (the month records, first). It runs

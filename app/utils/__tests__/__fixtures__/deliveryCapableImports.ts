@@ -56,4 +56,6 @@ export const DELIVERY_CAPABLE_IMPORTS: readonly string[] = [
   "memberCommit",
   // Admin parity phase 4 (slice R): the solver rules writer, extracted from the rules POST; it sends nothing.
   "solverConfigCommit",
+  // A-W5: the native app's «Editar setlist» doors call `saveSetlist` from this module, not their route.
+  "appSetlistEditDoor",
 ];
