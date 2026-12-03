@@ -809,6 +809,8 @@ struct ServiceDetailView: View {
                     // A-W4 D9: only for today or later; a save reloads the list this page reads.
                     if TeamEditState.offered(date: current.date, today: today) {
                         TeamEditEntry(roleId: current.id, date: current.date)
+                        // A-W5 D9: the same admins, the same days; a save reloads the list this page reads.
+                        SetlistEditEntry(roleId: current.id)
                     }
                     ServiceMessagesEntry(roleId: current.id)
                     // A-W3 D6: the tap reads the door first, then confirms from that read.

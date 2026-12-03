@@ -611,6 +611,55 @@ final class AppModel {
         await publicationChanged()
     }
 
+    // MARK: Admin: «Editar setlist» (A-W5)
+
+    enum SetlistLoad: Equatable {
+        case loaded(SetlistEditorRead)
+        /// `403`: not an admin (any more).
+        case forbidden
+        /// `404`: the service is gone.
+        case missing
+        case failed(String)
+    }
+
+    /// The editor's read. A session that ended goes to sign-in, as anywhere else.
+    func loadSetlistEditor(roleId: String) async -> SetlistLoad {
+        do {
+            return .loaded(try await api.setlistEditor(roleId: roleId))
+        } catch APIError.notFound {
+            return .missing
+        } catch APIError.forbidden {
+            return .forbidden
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+                return .failed("")
+            case .network, .unavailable, .server:
+                return .failed(Self.message(for: cause))
+            }
+        }
+    }
+
+    /// One save. A session that ended goes to sign-in; anything else lost is `.unknown`: only a
+    /// read settles it (spec D8).
+    func saveSetlist(roleId: String, body: SetlistSaveBody) async -> SetlistSaveOutcome {
+        do {
+            return try await api.saveSetlist(roleId: roleId, body: body)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .unknown
+        }
+    }
+
+    /// After a save known stored: the services read again (the songs changed), with a toast.
+    func setlistSaved() async {
+        toast = SetlistEditCopy.saved
+        await publicationChanged()
+    }
+
     // MARK: Sign-in
 
     /// One sign-in: a fresh verifier and state, the server's page in an ephemeral browser session

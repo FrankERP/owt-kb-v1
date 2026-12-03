@@ -270,6 +270,34 @@ struct APIClient: Sendable {
         return TeamSaveOutcome.from(status: status, data: data)
     }
 
+    // MARK: Admin: «Editar setlist» (A-W5)
+
+    /// One service's live setlist as `/admin`'s editor reads it, under the web editor's own gate.
+    func setlistEditor(roleId: String) async throws -> SetlistEditorRead {
+        try await get(Self.setlistPath(roleId))
+    }
+
+    /// Saves the whole list against the observation it was read at. Never retried by itself: a
+    /// lost answer is `.unknown`, and only a read settles it (spec D8). The wait is longer than the
+    /// door's 60 s, so a lost answer usually means the server is done.
+    func saveSetlist(roleId: String, body: SetlistSaveBody) async throws -> SetlistSaveOutcome {
+        // An encoding failure sends nothing: a refusal, never «maybe».
+        guard let encoded = try? JSONEncoder().encode(body) else {
+            return .refused(status: 400, code: "invalid_request", position: nil)
+        }
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send(Self.setlistPath(roleId), method: "PUT", body: encoded, timeout: 75)
+        } catch APIError.session(.network) {
+            return .unknown
+        }
+        return SetlistSaveOutcome.from(status: status, data: data)
+    }
+
+    private static func setlistPath(_ roleId: String) -> String {
+        "/api/app/v1/admin/setlists/\(segment(roleId))"
+    }
+
     private static func teamEditPath(_ roleId: String) -> String {
         "/api/app/v1/admin/team-edits/\(segment(roleId))"
     }
