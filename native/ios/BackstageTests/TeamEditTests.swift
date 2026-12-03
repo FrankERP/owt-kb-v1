@@ -25,7 +25,7 @@ final class TeamEditTests: XCTestCase {
     """
 
     /// A board check's answer, through its JSON: `extra` is spliced in as more top-level fields.
-    static func answer(changes: Int = 1, extra: String = "") -> TeamCheckOutcome {
+    static func answer(changes: Int = 1, extra: String = "", board: String = board) -> TeamCheckOutcome {
         let list = Array(repeating: change, count: changes).joined(separator: ",")
         let json = "{\"ok\":true,\"month\":\"2099-01\",\"board\":\(board),\"changes\":[\(list)]\(extra.isEmpty ? "" : "," + extra)}"
         return TeamCheckOutcome.from(status: 200, data: Data(json.utf8))
@@ -443,4 +443,114 @@ final class TeamEditTests: XCTestCase {
         XCTAssertEqual(state.edits, [])
         XCTAssertNotNil(state.begin([]), "a fresh opening check may start")
     }
+
+    // MARK: A7: the change shows at once, the server still decides
+
+    /// The fixture board with Lead emptied: what a landed `clear` of Carlos answers.
+    static let boardWithoutCarlos = """
+    [{"service":"sun-8","label":"domingo 11 ene","date":"2099-01-11","type":"sunday_role","editable":true,"seats":[
+      {"row":"lead","label":"Lead","target":1,"members":[]},
+      {"row":"bgv","label":"BGV","target":2,"members":[{"token":"tokA","name":"Ana","unavailable":true}]}
+    ]}]
+    """
+
+    private func members(_ shown: TeamEditState.Shown?, _ row: String) -> [String] {
+        shown?.service.seats.first { $0.row == row }?.members.map(\.name) ?? ["<no row>"]
+    }
+
+    func testWithNothingOnItsWayTheLandedBoardShows() {
+        let state = landed([])
+        XCTAssertEqual(state.shown?.service, state.board)
+        XCTAssertEqual(state.shown?.revising, [])
+    }
+
+    func testARemovalAndASwapShowAtOnceMarkedRevising() {
+        var state = landed([])
+        _ = state.begin([clear])
+        XCTAssertEqual(members(state.shown, "lead"), [])
+        XCTAssertEqual(state.shown?.revising, ["lead"])
+        XCTAssertEqual(members(state.shown, "bgv"), ["Ana"], "the other row is untouched")
+
+        var swapping = landed([])
+        _ = swapping.begin([swap])
+        XCTAssertEqual(members(swapping.shown, "lead"), ["Ana"])
+        XCTAssertEqual(members(swapping.shown, "bgv"), ["Carlos"])
+        XCTAssertEqual(swapping.shown?.revising, ["lead", "bgv"])
+        XCTAssertFalse(swapping.canSave, "a preview is never saved: «Guardar» waits for the answer")
+    }
+
+    func testAPlacedPersonShowsOnlyOnceTheirNameIsKnown() throws {
+        var state = landed([])
+        _ = state.begin([.place(row: "bgv", member: "tokB", force: false)])
+        XCTAssertEqual(members(state.shown, "bgv"), ["Ana"], "an unknown token is never guessed")
+        XCTAssertEqual(state.shown?.revising, [])
+
+        var named = landed([])
+        let number = named.beginSeat(row: "bgv")
+        let json = "{\"ok\":true,\"month\":\"2099-01\",\"board\":\(Self.board),\"changes\":[],\"candidates\":\(Self.snapshotCandidates)}"
+        _ = named.landSeat(number, TeamCheckOutcome.from(status: 200, data: Data(json.utf8)))
+        _ = named.begin([.place(row: "bgv", member: "tokB", force: false)])
+        XCTAssertEqual(members(named.shown, "bgv"), ["Ana", "Bruno"])
+        XCTAssertEqual(named.shown?.revising, ["bgv"])
+    }
+
+    func testAnEditThatDoesNotFitShowsTheLandedBoard() {
+        var state = landed([])
+        _ = state.begin([.clear(row: "bgv", member: "tokC")])
+        XCTAssertEqual(state.shown?.service, state.board)
+        XCTAssertEqual(state.shown?.revising, [])
+    }
+
+    func testDeshacerShowsTheBoardThatListLandedBefore() {
+        var state = landed([])
+        let ticket = state.begin([clear])!
+        XCTAssertNil(state.land(ticket, Self.answer(board: Self.boardWithoutCarlos)))
+        XCTAssertEqual(members(state.shown, "lead"), [])
+        _ = state.begin(state.undoing)
+        XCTAssertEqual(members(state.shown, "lead"), ["Carlos"])
+        XCTAssertEqual(state.shown?.revising, ["lead"])
+    }
+
+    func testAForcedResendPreviewsTheEditItForces() throws {
+        var state = landed([])
+        let ticket = state.begin([swap])!
+        let refusal = #""refusal":{"index":0,"code":"hard_rule","sentence":"Ana y Carlos no juntos","prompt":{"rules":[]}}"#
+        XCTAssertNil(state.land(ticket, Self.answer(changes: 0, extra: refusal)))
+        XCTAssertNotNil(state.ask)
+        let next = try XCTUnwrap(state.answerAsk(force: true))
+        _ = state.begin(next)
+        XCTAssertEqual(members(state.shown, "lead"), ["Ana"])
+    }
+
+    func testARowsCandidatesAreKeptForTheSameListOnly() throws {
+        var state = landed([])
+        let number = state.beginSeat(row: "bgv")
+        XCTAssertNil(state.cachedCandidates(row: "bgv"))
+        let json = "{\"ok\":true,\"month\":\"2099-01\",\"board\":\(Self.board),\"changes\":[],\"candidates\":\(Self.snapshotCandidates)}"
+        _ = state.landSeat(number, TeamCheckOutcome.from(status: 200, data: Data(json.utf8)))
+        XCTAssertEqual(state.cachedCandidates(row: "bgv")?.map(\.token), ["tokB", "tokD", "tokC"])
+        XCTAssertNil(state.cachedCandidates(row: "lead"))
+
+        let ticket = state.begin([clear])!
+        XCTAssertNil(state.cachedCandidates(row: "bgv"), "another list may answer other candidates")
+        XCTAssertNil(state.land(ticket, Self.answer(board: Self.boardWithoutCarlos)))
+        _ = state.begin([])
+        XCTAssertNotNil(state.cachedCandidates(row: "bgv"), "back to the list they were asked with")
+    }
+
+    func testAReopenFromTheStoredStateForgetsThePreviewsAndTheCandidates() throws {
+        var state = landed([clear])
+        let number = state.beginSeat(row: "bgv")
+        let json = "{\"ok\":true,\"month\":\"2099-01\",\"board\":\(Self.board),\"changes\":[],\"candidates\":\(Self.snapshotCandidates)}"
+        _ = state.landSeat(number, TeamCheckOutcome.from(status: 200, data: Data(json.utf8)))
+        let body = try XCTUnwrap(state.beginSave())
+        XCTAssertFalse(body.isEmpty)
+        state.settle(.recheck)
+        state.dropEdits()
+        XCTAssertNil(state.shown)
+        _ = state.begin([clear])
+        XCTAssertNil(state.cachedCandidates(row: "bgv"))
+        XCTAssertNil(state.shown, "no board from before the re-open is drawn")
+    }
+
 }
