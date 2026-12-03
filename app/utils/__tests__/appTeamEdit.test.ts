@@ -103,7 +103,9 @@ describe("appTeamEditAnswer (D5, D10)", () => {
   });
 
   it("keeps a refusal's sentence only for the planner's own reasons", () => {
-    const human = appTeamEditAnswer(result({ ok: true, board, refusal: { index: 0, code: "hard_rule", sentence: "Ana y Dani no juntos", prompt: { rules: [{ sentence: "r" }] } } }), ROLE, "check");
+    const prompt = { service: ROLE, row: "bgv", member: "tok", rules: [{ kind: "restriction", rule: "restriction[0]", sentence: "r" }] };
+    const human = appTeamEditAnswer(result({ ok: true, board, refusal: { index: 0, code: "hard_rule", sentence: "Ana y Dani no juntos", prompt } }), ROLE, "check");
+    // The prompt reaches the phone as its rule sentences only (no rule ids, kinds or seat).
     expect(human.body.refusal).toEqual({ index: 0, code: "hard_rule", sentence: "Ana y Dani no juntos", prompt: { rules: [{ sentence: "r" }] } });
     const model = appTeamEditAnswer(result({ ok: true, board, refusal: { code: "unknown_row", sentence: V3_STORED_EDITOR_LINES.judge.unknown_row } }), ROLE, "check");
     expect(model.body.refusal).toEqual({ code: "unknown_row" });

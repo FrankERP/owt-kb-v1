@@ -226,6 +226,14 @@ struct TeamEditSheet: View {
                 switch result {
                 case .unknown:
                     action("Guardar de nuevo") { await resend() }
+                    // A way out when the same body keeps coming back unknown.
+                    Button("Descartar y volver a cargar") {
+                        Task {
+                            state.discardPending()
+                            await check([])
+                        }
+                    }
+                    .font(.bsBody(15, .semibold))
                 case .retry:
                     action("Intentar de nuevo") { await resend() }
                 case .changed:
