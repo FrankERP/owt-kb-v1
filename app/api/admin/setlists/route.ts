@@ -5,21 +5,10 @@ import { NextRequest, NextResponse } from "next/server";
 export const maxDuration = 60;
 
 import { requireActiveManager } from "@/app/utils/authGuards";
-import { operationalClient, rawIntegrityClient } from "@/sanity/lib/operationalClient";
 import { isValidServiceDate } from "@/app/utils/serviceReadModel";
-import { pickUnique } from "@/app/utils/serviceReadSelect";
 import { serviceError } from "@/app/utils/serviceMutation";
-import {
-  editorRecentSetlistsQuery,
-  editorSpecialRoleQuery,
-  editorWeekendSetlistQuery,
-  rawRoleDraftForBaseQuery,
-  rawSetlistDraftsForWeekQuery,
-} from "@/app/utils/serviceReadQueries";
-import { buildSetlistRead, type CanonicalSetlistRecord } from "@/app/utils/setlistReadContract";
-import { leadRosterOf } from "@/app/utils/songLeads";
+import { readSetlistEditor, readSpecialRoleForEditor, type EditorSetlistDoc } from "@/app/utils/setlistEditorRead";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
-import { recentSongUses, weeksAgoIso } from "@/app/utils/setlistRecentSongs";
 import { saveSetlist } from "@/app/utils/setlistSaveCommit";
 
 function reject(res: { status: number; body: unknown }) {
@@ -28,33 +17,6 @@ function reject(res: { status: number; body: unknown }) {
 
 const SERVICE_KINDS = ["sunday", "saturday", "special"] as const;
 type ServiceKind = (typeof SERVICE_KINDS)[number];
-
-interface EditorSetlistDoc {
-  _id?: string;
-  _rev?: string;
-  _type?: string;
-  date?: string;
-  hasSongs?: boolean;
-  songs?: unknown;
-  format?: string;
-  leadRoster?: unknown;
-}
-
-function draftIdsOf(rows: unknown): string[] {
-  if (!Array.isArray(rows)) return [];
-  const out: string[] = [];
-  for (const row of rows) {
-    const id = (row as { _id?: unknown } | null)?._id;
-    if (typeof id === "string" && id) out.push(id);
-  }
-  return out;
-}
-
-/** Editor-projected songs; an absent stored field is an empty list, not malformed content. */
-function songsOf(doc: EditorSetlistDoc): unknown {
-  if (doc.hasSongs === false) return [];
-  return doc.songs ?? [];
-}
 
 // ── GET /api/admin/setlists?week=YYYY-MM-DD&type=sunday|saturday|special&roleId=ID
 // Additive canonical read contract (A1 §4): the pre-existing `setlistId`,
@@ -110,87 +72,23 @@ async function getHandler(req: NextRequest) {
   try {
     // For a special service the role document IS the setlist target, so
     // resolving it both validates request identity and carries the content.
+    // The read itself is `app/utils/setlistEditorRead.ts`, shared with the native
+    // app's door (A-W5) so the two answer from the very same read.
     let specialRole: EditorSetlistDoc | null = null;
     if (type === "special" && roleId) {
-      const roleQ = editorSpecialRoleQuery(roleId);
-      const rows = await operationalClient.fetch<EditorSetlistDoc[]>(roleQ.query, roleQ.params);
-      specialRole = pickUnique(rows);
-      if (!specialRole || specialRole._type !== "special_role") {
+      const resolved = await readSpecialRoleForEditor(roleId, serviceDate);
+      if (!resolved.ok) {
         return NextResponse.json(
-          {
-            error: "roleId must resolve to exactly one canonical special_role",
-            code: "special_role_unresolved",
-          },
+          resolved.code === "special_role_unresolved"
+            ? { error: "roleId must resolve to exactly one canonical special_role", code: "special_role_unresolved" }
+            : { error: "roleId does not match the requested service date", code: "special_role_date_mismatch" },
           { status: 400 },
         );
       }
-      if (!isValidServiceDate(specialRole.date) || specialRole.date !== serviceDate) {
-        return NextResponse.json(
-          {
-            error: "roleId does not match the requested service date",
-            code: "special_role_date_mismatch",
-          },
-          { status: 400 },
-        );
-      }
+      specialRole = resolved.role;
     }
 
-    // ── 2. Repeat-song history (past 8 weeks, all three service kinds) ───────
-    const recentQ = editorRecentSetlistsQuery(weeksAgoIso(8));
-    const setlistType = type === "sunday" ? "featuredSongs" : "saturdarSongs";
-
-    let recentRaw: Record<string, { week?: string; songs?: unknown }[]>;
-    let records: CanonicalSetlistRecord[];
-    let draftIds: string[];
-
-    if (type === "special" && specialRole) {
-      const draftQ = rawRoleDraftForBaseQuery(specialRole._id ?? "");
-      const [recent, drafts] = await Promise.all([
-        operationalClient.fetch<Record<string, { week?: string; songs?: unknown }[]>>(
-          recentQ.query,
-          recentQ.params,
-        ),
-        rawIntegrityClient.fetch<unknown[]>(draftQ.query, draftQ.params),
-      ]);
-      recentRaw = recent;
-      draftIds = draftIdsOf(drafts);
-      // A special role with no stored `songs` field is zero setlist targets.
-      records =
-        specialRole.hasSongs === false
-          ? []
-          : [{ id: specialRole._id ?? "", rev: specialRole._rev ?? "", songs: songsOf(specialRole) }];
-    } else {
-      const setlistQ = editorWeekendSetlistQuery(setlistType, serviceDate);
-      const draftQ = rawSetlistDraftsForWeekQuery(setlistType, serviceDate);
-      const [recent, canonical, drafts] = await Promise.all([
-        operationalClient.fetch<Record<string, { week?: string; songs?: unknown }[]>>(
-          recentQ.query,
-          recentQ.params,
-        ),
-        operationalClient.fetch<EditorSetlistDoc[]>(setlistQ.query, setlistQ.params),
-        rawIntegrityClient.fetch<unknown[]>(draftQ.query, draftQ.params),
-      ]);
-      recentRaw = recent;
-      draftIds = draftIdsOf(drafts);
-      records = (canonical ?? []).map((doc) => ({
-        id: doc._id ?? "",
-        rev: doc._rev ?? "",
-        songs: songsOf(doc),
-      }));
-    }
-
-    // Map songId → most recent past use, excluding this service's own date so a
-    // setlist never warns about itself.
-    const recentSongs = recentSongUses(recentRaw, serviceDate);
-
-    const read = buildSetlistRead(records, draftIds, recentSongs);
-    // A special also tells the editor whether it is a worship night and who is
-    // in its Lead — the only people a song may name as leader (spec §6).
-    return NextResponse.json(
-      type === "special" && specialRole
-        ? { ...read, format: specialRole.format ?? null, leadRoster: leadRosterOf(specialRole.leadRoster) }
-        : read,
-    );
+    return NextResponse.json(await readSetlistEditor({ type, week: serviceDate, specialRole }));
   } catch (err) {
     console.error("[admin/setlists] canonical read failed:", err);
     return NextResponse.json({ error: "Setlist read failed" }, { status: 500 });
