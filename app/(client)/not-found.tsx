@@ -1,32 +1,19 @@
-import Button from "../components/ui/Button";
-import { revealProps } from "../utils/reveal";
+import StatusScreen from "@/app/components/StatusScreen";
+import Button from "@/app/components/ui/Button";
 
-// Group-level fallback for every notFound() outside /posts (author and tag
-// slugs, proposal roleIds). Without it Next renders its own English 404
-// outside the app shell. Mirrors posts/not-found.tsx.
+// Group-level fallback for every notFound() inside the client route group
+// (author and tag slugs, proposal roleIds, and re-exported by posts/not-found).
+// Without it Next renders its own English 404 outside the app shell.
 export default function PageNotFound() {
   return (
-    <div className="min-h-[70svh] flex flex-col items-center justify-center gap-6 px-6 text-center" {...revealProps(0)}>
-      <svg
-        width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-        strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"
-        className="text-accent/70" aria-hidden
-      >
-        <circle cx="11" cy="11" r="8" />
-        <line x1="21" y1="21" x2="16.65" y2="16.65" />
-        <line x1="8" y1="11" x2="14" y2="11" />
-      </svg>
-
-      <div className="space-y-2">
-        <h1 className="font-display text-2xl md:text-3xl font-bold">Página no encontrada</h1>
-        <p className="font-body text-sm text-mono-400 max-w-sm mx-auto">
-          Esta página no existe o su enlace cambió. Puede que haya sido movida o eliminada.
-        </p>
-      </div>
-
-      <Button variant="primary" size="lg" href="/">
+    <StatusScreen
+      title="Página no encontrada"
+      lede="Esta página no existe o su enlace cambió."
+      detail="Puede que la hayan movido o eliminado. Vuelve al inicio para seguir desde ahí."
+    >
+      <Button variant="primary" size="lg" className="w-full" href="/">
         Ir al inicio
       </Button>
-    </div>
+    </StatusScreen>
   );
 }
