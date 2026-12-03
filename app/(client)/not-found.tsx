@@ -1,9 +1,9 @@
 import StatusScreen from "@/app/components/StatusScreen";
 import Button from "@/app/components/ui/Button";
 
-// Group-level fallback for every notFound() inside the client route group
-// (author and tag slugs, proposal roleIds, and re-exported by posts/not-found).
-// Without it Next renders its own English 404 outside the app shell.
+// Group-level fallback for every notFound() outside /posts (author and tag
+// slugs, proposal roleIds). Without it Next renders its own English 404
+// outside the app shell.
 export default function PageNotFound() {
   return (
     <StatusScreen
