@@ -197,8 +197,6 @@ struct SetlistEditState: Equatable, Sendable {
     private(set) var pending: SetlistSaveBody?
     private(set) var saving = false
     private(set) var notice: Notice?
-    /// The answer to the last unknown was a resend: a `stale_revision` then needs a read first.
-    private(set) var resent = false
     /// Bumped when a save is known stored: the sheet re-reads, toasts and closes.
     private(set) var saves = 0
     /// A save is known stored and the sheet is closing: nothing is editable or unsaved any more,
@@ -366,7 +364,6 @@ struct SetlistEditState: Equatable, Sendable {
         guard canSave, let body = body() else { return nil }
         pending = body
         saving = true
-        resent = false
         notice = nil
         return body
     }
@@ -375,7 +372,6 @@ struct SetlistEditState: Equatable, Sendable {
     mutating func beginResend() -> SetlistSaveBody? {
         guard let pending, !saving, notice == .notYet || notice == .retry else { return nil }
         saving = true
-        resent = true
         notice = nil
         return pending
     }
@@ -397,8 +393,10 @@ struct SetlistEditState: Equatable, Sendable {
             notice = .checking
             return true
         case .refused(let status, let code, let position):
-            // A resend answered «stale» may be a first attempt that landed meanwhile: a read decides.
-            if resent, code == "stale_revision" || code == "bootstrap_completed_reload" {
+            // «Stale» may be this very body landing first: a resend after an unknown answer, or a
+            // request the network layer sent twice. One read decides before the phone says «no se
+            // guardaron» (A1, post-approval).
+            if code == "stale_revision" || code == "bootstrap_completed_reload" {
                 notice = .checking
                 return true
             }

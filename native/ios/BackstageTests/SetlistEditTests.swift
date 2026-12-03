@@ -247,8 +247,6 @@ final class SetlistEditTests: XCTestCase {
 
     func testEachRefusalsNotice() throws {
         let cases: [(SetlistSaveOutcome, SetlistEditState.Notice)] = [
-            (.refused(status: 409, code: "stale_revision", position: nil), .stale),
-            (.refused(status: 409, code: "bootstrap_completed_reload", position: nil), .stale),
             (.refused(status: 409, code: "date_changed", position: nil), .dateChanged),
             (.refused(status: 409, code: "unknown_song", position: 2), .unknownSong(row: 1)),
             (.refused(status: 409, code: "lead_changed", position: 1), .leadChanged),
@@ -278,7 +276,10 @@ final class SetlistEditTests: XCTestCase {
     func testAStaleRefusalNeedsAReloadAndAnUnknownSongIsFixedInPlace() throws {
         var stale = try edited()
         _ = stale.beginSave()
-        stale.finishSave(.refused(status: 409, code: "stale_revision", position: nil))
+        XCTAssertTrue(stale.finishSave(.refused(status: 409, code: "stale_revision", position: nil)), "a read decides first")
+        XCTAssertEqual(stale.notice, .checking)
+        stale.settle(with: try Self.weekend(songs: "[]", rev: "rev2"))
+        XCTAssertEqual(stale.notice, .stale)
         XCTAssertTrue(stale.reloadNeeded)
         XCTAssertFalse(stale.canSave)
         stale.reload(from: try Self.weekend(songs: "[]", rev: "rev2"))
