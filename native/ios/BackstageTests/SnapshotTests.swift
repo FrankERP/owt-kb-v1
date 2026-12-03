@@ -206,6 +206,26 @@ final class SnapshotTests: XCTestCase {
                 .frame(height: 460),
                 scheme: scheme, to: "\(dir)/28-editar-equipo-candidatos-\(suffix).png"
             )
+            // «Editar setlist» (A-W5): a weekend with a medley and a recent song, a worship night with a
+            // leader who left Lead (Guardar blocked), and a target the web must fix (read-only).
+            var weekend = SetlistEditState(loaded: try SetlistEditTests.read(SetlistEditTests.weekendJSON))
+            weekend.setPlayKey("Bb", at: 0)
+            try render(
+                SetlistEditContent(state: .constant(weekend), covers: [:]).padding(16),
+                scheme: scheme, to: "\(dir)/29-editar-setlist-\(suffix).png"
+            )
+            try render(
+                SetlistEditContent(state: .constant(SetlistEditState(loaded: try SetlistEditTests.read(SetlistEditTests.nightJSON))), covers: [:]).padding(16),
+                scheme: scheme, to: "\(dir)/30-editar-setlist-noche-\(suffix).png"
+            )
+            let locked = try SetlistEditTests.read("""
+            {"role":{"id":"sat-3","kind":"saturday","date":"2099-01-03","title":"Sábado","published":true,"worshipNight":false},
+             "editable":false,"issue":"duplicate","songs":[],"leadRoster":[],"recentSongs":{},"previousKeys":{}}
+            """)
+            try render(
+                SetlistEditContent(state: .constant(SetlistEditState(loaded: locked)), covers: [:]).padding(16),
+                scheme: scheme, to: "\(dir)/31-editar-setlist-bloqueado-\(suffix).png"
+            )
         }
     }
 
