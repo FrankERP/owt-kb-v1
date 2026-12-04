@@ -32,6 +32,8 @@ enum BS {
     static let warning = role(dark: (245, 158, 11), light: (120, 53, 15))
     static let info = role(dark: (167, 139, 250), light: (76, 29, 149))
     static let positive = role(dark: (55, 245, 138), light: (15, 107, 52))
+    /// `--negative-fg`: what a tap takes away («Quitar de Coro»), never a state.
+    static let negative = role(dark: (248, 113, 113), light: (161, 27, 27))
     static let key = role(dark: (227, 155, 198), light: (163, 63, 117))
 
     /// `SHEET_TITLE`'s ink: ink-muted at 50 % in dark, 70 % in light.
