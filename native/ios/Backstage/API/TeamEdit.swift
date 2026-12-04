@@ -118,9 +118,31 @@ struct TeamCheckAnswer: Decodable, Equatable, Sendable {
     }
 
     struct Change: Decodable, Equatable, Sendable {
+        /// Who a change takes in and out of each row, against the stored service.
+        struct Diff: Decodable, Equatable, Sendable {
+            struct Seat: Decodable, Equatable, Hashable, Sendable {
+                let row: String
+                let member: String
+            }
+            let added: [Seat]?
+            let removed: [Seat]?
+        }
+
         let service: String
         /// The lines the confirmation shows, as the save compares them on a fresh read.
         let lines: [String]
+        /// Display only: the board draws «Entra» from it. A missing or unreadable diff draws no
+        /// marks and never fails the answer (the save sends the raw `changes`, not this).
+        let diff: Diff?
+
+        private enum CodingKeys: String, CodingKey { case service, lines, diff }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            service = try c.decode(String.self, forKey: .service)
+            lines = try c.decode([String].self, forKey: .lines)
+            diff = try? c.decodeIfPresent(Diff.self, forKey: .diff)
+        }
     }
 
     struct Rule: Decodable, Equatable, Sendable {
