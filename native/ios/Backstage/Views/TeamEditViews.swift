@@ -1068,6 +1068,7 @@ struct TeamEditBar: View {
             }
             HStack(alignment: .center, spacing: 12) {
                 summary(lines, unchecked: answer?.monthCheck?.checked == false)
+                    .layoutPriority(1)
                 Spacer(minLength: 4)
                 if !state.edits.isEmpty {
                     Button(action: undo) {
@@ -1112,6 +1113,8 @@ struct TeamEditBar: View {
                 Text("\(lines.count) \(lines.count == 1 ? "cambio" : "cambios") por guardar")
                     .font(.bsBody(16, .semibold))
                     .foregroundStyle(BS.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 ForEach(Array(lines.prefix(2).enumerated()), id: \.offset) { _, line in
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark")
@@ -1292,6 +1295,7 @@ struct TeamPersonSheet: View {
                                 }
                             }
                             .padding(.vertical, 2)
+                            .padding(.trailing, 8)
                         }
                         Text("Toca a alguien y cambian de lugar entre sí.")
                             .font(.bsBody(13))
