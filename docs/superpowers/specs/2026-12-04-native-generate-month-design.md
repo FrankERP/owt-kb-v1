@@ -1,6 +1,6 @@
 # Native «Generar mes» for admins (A-M1)
 
-Status: draft for adversarial review (critical tier).
+Status: implemented on the branch (critical tier); adversarial review: two rounds, churn cap reached (review log beside this file); code review APPROVED 2026-12-04 with one MEDIUM and four LOW fixed.
 Branch: `claude/project-thread-714bbm`. Base: `main` 7e940029 (the A-W4 «Editar equipo» redesign in production).
 
 ## Requirement
@@ -175,7 +175,7 @@ The apply's answers, totally:
 | A door 400 or another 4xx | not written (the door refuses before the tool) | «No se pudo crear.» with «Generar de nuevo». `pending` cleared. |
 | A 200 the phone cannot decode | unknown | As a transport failure: «Continuar» re-sends the same proposal; `pending` kept. `status` and `code` decode as open strings, so a new value never breaks the decode: an unknown row status reads «Sin confirmar». |
 
-On every «Continuar» row, «Generar de nuevo» is offered too, as the way out of a create that keeps failing: a new solve plans around what landed, and a late create of the old proposal makes the new one refuse before writing (phase 3).
+On every «Continuar» row, «Generar de nuevo» is offered too, as the way out of a create that keeps failing: a new solve plans around what landed, and a late create of the old proposal makes the new one refuse before writing (phase 3). The earlier create (its rows, «Continuar» and `pending`) stays on screen until the new plan lands; a new solve that fails shows its problem above it, so the safe repeat is never lost to a failed re-solve (code review 2026-12-04). Signing out, or a 401, drops the whole month plan.
 
 «Generar de nuevo» after a partial create is safe because the new solve reads the drafts that landed as stored services and plans around them (`planV3Month`; the same «lo ya creado se respeta» the chat says).
 

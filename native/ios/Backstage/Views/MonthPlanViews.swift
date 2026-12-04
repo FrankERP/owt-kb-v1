@@ -145,6 +145,7 @@ struct GenerateMonthContent: View {
                 if state.solving {
                     SolvingView(dates: state.form.weekendDates.filter(state.form.isIncluded))
                 } else if let plan = state.plan {
+                    if let problem = state.problem { ProblemBox(problem: problem, retry: { act(.generate) }) }
                     PlanView(plan: plan, create: state.create, photos: photos)
                 } else {
                     if let problem = state.problem { ProblemBox(problem: problem, retry: { act(.generate) }) }
