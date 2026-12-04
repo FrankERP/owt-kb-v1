@@ -142,6 +142,12 @@ struct TeamEditSheet: View {
     @State private var afterPrompt: PromptAnswer?
     /// A rule pick made in the candidate sheet: raised once that sheet has gone.
     @State private var pickedWhileOpen: RulePrompt?
+    /// A plain pick made in the candidate sheet: checked once that sheet has gone, so a rule the
+    /// server raises on it never asks for its sheet while the picker is still closing.
+    @State private var placeWhenClosed: [TeamEdit]?
+    /// The «Cambiar por otra persona» pairs sent: a replacement is one change, so when its placing
+    /// is declined or refused, its clearing goes with it (the person who was there stays).
+    @State private var replacements: [Replacement] = []
     @State private var confirming = false
     /// Counts the edits the admin started: the light haptic (never the automatic checks).
     @State private var taps = 0
@@ -187,6 +193,12 @@ struct TeamEditSheet: View {
             case .ask: "ask"
             }
         }
+    }
+
+    struct Replacement: Equatable {
+        let clear: TeamEdit
+        /// Unforced: a forced resend is the same placing.
+        let place: TeamEdit
     }
 
     struct PromptAnswer: Equatable {
@@ -251,6 +263,12 @@ struct TeamEditSheet: View {
                 pickedWhileOpen = nil
                 prompt = picked
             }
+            if let next = placeWhenClosed {
+                placeWhenClosed = nil
+                guard canEdit else { return }
+                taps += 1
+                Task { await check(next) }
+            }
         }) { open in
             TeamCandidateSheet(seat: open, dayLine: context.dayLine) { pick($0, in: open) }
                 .presentationDetents([.medium, .large])
@@ -261,7 +279,7 @@ struct TeamEditSheet: View {
                 seat: open.seat,
                 member: open.member,
                 partners: partners(for: open),
-                photo: context.photos[open.member.name],
+                photo: TeamEditBoardView.entering(state).contains(TeamSeatRef(row: open.seat.row, member: open.member.token)) ? nil : context.photos[open.member.name],
                 dayLine: context.dayLine,
                 entering: TeamEditBoardView.entering(state).contains(TeamSeatRef(row: open.seat.row, member: open.member.token))
             ) { action in
@@ -388,6 +406,7 @@ struct TeamEditSheet: View {
     /// Everyone seated in ANOTHER row of this service (an exchange swaps two filled seats).
     private func partners(for open: PersonSheet) -> [TeamPartner] {
         guard let board = state.shown?.service else { return [] }
+        let entering = TeamEditBoardView.entering(state)
         return board.seats.filter { $0.row != open.seat.row }.flatMap { other in
             other.members.filter { $0.token != open.member.token }.map {
                 TeamPartner(
@@ -395,7 +414,7 @@ struct TeamEditSheet: View {
                     name: $0.name,
                     label: other.label,
                     section: TeamSection.of(row: other.row),
-                    photo: context.photos[$0.name]
+                    photo: entering.contains(TeamSeatRef(row: other.row, member: $0.token)) ? nil : context.photos[$0.name]
                 )
             }
         }
@@ -412,12 +431,30 @@ struct TeamEditSheet: View {
         } else {
             outcome = .invalid
         }
-        if let again = state.land(ticket, outcome) { await check(again) }
+        guard var again = state.land(ticket, outcome) else { return }
+        // A refused edit was dropped: if it was a replacement's placing, its clearing goes too.
+        if again.count + 1 == ticket.edits.count {
+            let index = ticket.edits.indices.first { $0 >= again.count || ticket.edits[$0] != again[$0] } ?? again.count
+            again = withoutOrphanedClear(again, dropped: ticket.edits[index], at: index)
+        }
+        await check(again)
     }
 
     private func answerAsk(force: Bool) async {
-        guard let next = state.answerAsk(force: force) else { return }
+        let last = state.edits.last
+        guard var next = state.answerAsk(force: force) else { return }
+        if !force, let last { next = withoutOrphanedClear(next, dropped: last, at: next.count) }
         await check(next)
+    }
+
+    /// `list` once `dropped` left it at `index`: when `dropped` placed someone in a replacement,
+    /// the clearing just before it leaves too, so declining a change never leaves a plain removal.
+    private func withoutOrphanedClear(_ list: [TeamEdit], dropped: TeamEdit, at index: Int) -> [TeamEdit] {
+        guard index > 0, index <= list.count,
+              replacements.contains(Replacement(clear: list[index - 1], place: dropped.unforced)) else { return list }
+        var out = list
+        out.remove(at: index - 1)
+        return out
     }
 
     /// The row's candidates. «Cambiar por otra persona» asks them with the leaving person already
@@ -457,20 +494,26 @@ struct TeamEditSheet: View {
     /// both go in one check and «Deshacer» takes back the placing first.
     private func placing(_ token: String, in row: String, replacing: TeamCheckAnswer.Member?, force: Bool) -> [TeamEdit] {
         var next = state.edits
-        if let replacing { next.append(.clear(row: row, member: replacing.token)) }
-        next.append(.place(row: row, member: token, force: force))
+        let place = TeamEdit.place(row: row, member: token, force: force)
+        if let replacing {
+            let clear = TeamEdit.clear(row: row, member: replacing.token)
+            next.append(clear)
+            replacements.append(Replacement(clear: clear, place: place.unforced))
+        }
+        next.append(place)
         return next
     }
 
     private func pick(_ candidate: TeamCheckAnswer.Candidate, in open: SeatSheet) {
+        // One pick per sheet: a second tap while it closes does nothing.
+        guard seat?.number == open.number else { return }
         state.closeSeat()
         seat = nil
         guard candidate.blocked == nil else { return }
         if candidate.rule != nil {
             pickedWhileOpen = .pick(RulePick(row: open.row, label: open.label, candidate: candidate, replacing: open.replacing))
         } else {
-            taps += 1
-            Task { await check(placing(candidate.token, in: open.row, replacing: open.replacing, force: false)) }
+            placeWhenClosed = placing(candidate.token, in: open.row, replacing: open.replacing, force: false)
         }
     }
 
@@ -735,6 +778,13 @@ struct TeamEditBoardView: View {
         }
     }
 
+    /// The photos are the stored service's, by name: someone a change brings in, or a row the check
+    /// on its way may change, may only share a name with a person there, so they show initials.
+    static func photo(_ photos: [String: String], _ member: TeamCheckAnswer.Member, row: String, entering: Set<TeamSeatRef>, revising: Set<String>) -> String? {
+        guard !revising.contains(row), !entering.contains(TeamSeatRef(row: row, member: member.token)) else { return nil }
+        return photos[member.name]
+    }
+
     /// Who the landed answer brings into a row that the stored service did not have there.
     static func entering(_ state: TeamEditState) -> Set<TeamSeatRef> {
         let added = state.landed?.answer.changes?.first?.diff?.added ?? []
@@ -799,7 +849,7 @@ private struct TeamSectionView: View {
                                 if let member = cell.member {
                                     TeamMemberCell(
                                         member: member,
-                                        photo: photos[member.name],
+                                        photo: TeamEditBoardView.photo(photos, member, row: cell.seat.row, entering: entering, revising: revising),
                                         badge: section.badge(cell.seat.label),
                                         seatLabel: cell.seat.label,
                                         entering: entering.contains(TeamSeatRef(row: cell.seat.row, member: member.token)),
@@ -902,7 +952,7 @@ private struct TeamVoiceRow: View {
                     ForEach(seat.members, id: \.token) { member in
                         TeamMemberCell(
                             member: member,
-                            photo: photos[member.name],
+                            photo: TeamEditBoardView.photo(photos, member, row: seat.row, entering: entering, revising: revising ? [seat.row] : []),
                             badge: nil,
                             seatLabel: seat.label,
                             showsSeat: false,
@@ -977,10 +1027,8 @@ private struct TeamMemberCell: View {
         }
         .buttonStyle(CardPressStyle())
         .disabled(!enabled)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel([member.name, seatLabel, entering ? "entra" : nil, member.unavailable ? "no disponible" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(enabled ? "Cambiar, intercambiar o quitar" : "")
-        .accessibilityAddTraits(.isButton)
     }
 
     private var detail: String? {
