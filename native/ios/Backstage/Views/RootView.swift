@@ -310,8 +310,7 @@ struct HomeScreen: View {
                 }
             if adminActions {
                 // This card opens no page, so its admin rows live here (the same as on its page).
-                ServiceAdminActions(service: next, today: today)
-                    .padding(.top, 14)
+                ServiceAdminActions(service: next, today: today, topPadding: 14)
             }
             let rest = Array(list.dropFirst()).filter { !onlyMine || $0.isMine }
             HStack(spacing: 12) {
