@@ -31,6 +31,20 @@ final class TeamEditTests: XCTestCase {
         return TeamCheckOutcome.from(status: 200, data: Data(json.utf8))
     }
 
+    /// The snapshot's board (SnapshotTests): every part of a team, an empty instrument, someone
+    /// unavailable, and Anel coming into BGV (the change's diff).
+    static let snapshotBoard = """
+    [{"service":"sun-8","label":"domingo 11 ene","date":"2099-01-11","type":"sunday_role","editable":true,"seats":[
+      {"row":"lead","label":"Lead","target":2,"members":[{"token":"tokC","name":"Carlos","unavailable":false},{"token":"tokR","name":"Romina","unavailable":false}]},
+      {"row":"bgv","label":"BGV","target":3,"members":[{"token":"tokL","name":"Lilí","unavailable":false},{"token":"tokA","name":"Anel","unavailable":false}]},
+      {"row":"coro","label":"Coro","target":3,"members":[{"token":"tokM","name":"Marisela","unavailable":true},{"token":"tokT","name":"Tito","unavailable":false},{"token":"tokI","name":"Luli","unavailable":false}]},
+      {"row":"instrumento:Bass","label":"Bass","target":1,"members":[{"token":"tokK","name":"Mau","unavailable":false}]},
+      {"row":"instrumento:Drums","label":"Drums","target":1,"members":[]},
+      {"row":"instrumento:Keys","label":"Keys","target":1,"members":[{"token":"tokS","name":"Mely","unavailable":false}]},
+      {"row":"foh:Console","label":"Console","target":1,"members":[{"token":"tokV","name":"Velasco","unavailable":false}]}
+    ]}]
+    """
+
     /// The snapshot's warnings and month check (SnapshotTests).
     static let snapshotExtra = """
     "warnings":[{"service":"sun-8","sentence":"domingo 11 ene · Lead: Carlos ya rompía «Carlos máximo 2 veces» antes de este cambio."}],"monthCheck":{"checked":true,"rules":["Anel y Dani no juntos (domingo 11 ene)"]}
@@ -605,4 +619,77 @@ final class TeamEditTests: XCTestCase {
         XCTAssertNil(state.shown, "nothing is drawn before the re-open lands")
     }
 
+
+    // MARK: The redesigned editor's pure pieces (2026-12)
+
+    @MainActor
+    func testTheChangesDiffMarksWhoComesIn() {
+        let state = landed([place])
+        XCTAssertEqual(TeamEditBoardView.entering(state), [TeamSeatRef(row: "bgv", member: "tokA")])
+        XCTAssertEqual(TeamEditBoardView.entering(landed([], Self.answer(changes: 0))), [])
+    }
+
+    func testAnUnreadableDiffDrawsNoMarksAndNeverFailsTheAnswer() throws {
+        let change = #"{"service":"sun-8","lines":["x"],"diff":{"added":"nope"}}"#
+        let decoded = try JSONDecoder().decode(TeamCheckAnswer.Change.self, from: Data(change.utf8))
+        XCTAssertEqual(decoded.lines, ["x"])
+        XCTAssertNil(decoded.diff)
+        let bare = try JSONDecoder().decode(TeamCheckAnswer.Change.self, from: Data(#"{"service":"sun-8","lines":[]}"#.utf8))
+        XCTAssertNil(bare.diff)
+    }
+
+    func testRowsFallIntoTheCardsThreeParts() {
+        XCTAssertEqual(TeamSection.of(row: "lead"), .voces)
+        XCTAssertEqual(TeamSection.of(row: "coro"), .voces)
+        XCTAssertEqual(TeamSection.of(row: "instrumento:Bass"), .banda)
+        XCTAssertEqual(TeamSection.of(row: "foh:Console"), .cabina)
+        XCTAssertNil(TeamSection.voces.badge("Lead"))
+        XCTAssertEqual(TeamSection.banda.badge("Drums"), "SeatDrum")
+    }
+
+    @MainActor
+    func testCandidatesGroupByWhatStopsThem() throws {
+        let list = try JSONDecoder().decode([TeamCheckAnswer.Candidate].self, from: Data(Self.snapshotCandidates.utf8))
+        XCTAssertEqual(list.map { TeamCandidateSheet.Kind.of($0) }, [.can, .warned, .blocked])
+        let undeclared = #"{"token":"t","name":"Eli","available":true,"alreadyAssigned":true,"undeclared":true,"blocked":null,"rule":null,"load":0}"#
+        XCTAssertEqual(TeamCandidateSheet.Kind.of(try JSONDecoder().decode(TeamCheckAnswer.Candidate.self, from: Data(undeclared.utf8))), .warned)
+    }
+
+    @MainActor
+    func testTheSearchFoldsCaseAndAccents() throws {
+        let list = try JSONDecoder().decode([TeamCheckAnswer.Candidate].self, from: Data(Self.snapshotCandidates.utf8))
+        XCTAssertEqual(TeamCandidateSheet.matching(list, "  ").map(\.name), ["Bruno", "Dani", "Carlos"])
+        XCTAssertEqual(TeamCandidateSheet.matching(list, "DÁN").map(\.name), ["Dani"])
+        XCTAssertEqual(TeamCandidateSheet.matching(list, "zz"), [])
+    }
+
+    @MainActor
+    func testTheBarDropsTheServiceItIsAlreadyIn() {
+        XCTAssertEqual(TeamEditBar.trim("domingo 11 ene · BGV: entra Anel", label: "domingo 11 ene"), "BGV: entra Anel")
+        XCTAssertEqual(TeamEditBar.trim("Anel y Dani no juntos (domingo 11 ene)", label: "domingo 11 ene"), "Anel y Dani no juntos (domingo 11 ene)")
+        XCTAssertEqual(TeamEditBar.trim("x", label: ""), "x")
+    }
+
+    func testAPhotoGoesOnlyWhereTheNameHasOne() {
+        let people = [
+            AppPerson(name: "Anel", seat: "BGV", photo: "https://a", mine: false),
+            AppPerson(name: "Anel", seat: "Keys", photo: "https://a", mine: false),
+            AppPerson(name: "Leo", seat: "Lead", photo: "https://l", mine: false),
+            AppPerson(name: "Leo", seat: "Coro", photo: nil, mine: false),
+            AppPerson(name: "Sol", seat: "Bass", photo: nil, mine: false),
+        ]
+        let service = AppService(
+            id: "x", kind: .saturday, date: "2099-01-10", time: "18:00", title: "Sábado", worshipNight: false,
+            seated: false, mySeats: [], sections: [AppSection(id: "voces", label: "Voces", people: people)],
+            songs: [], teamNotes: nil, pastorMessage: nil
+        )
+        let context = TeamEditContext(date: "2099-01-10", service: service)
+        XCTAssertEqual(context.photos, ["Anel": "https://a"])
+        XCTAssertEqual(context.tone, .saturday)
+        XCTAssertEqual(context.dayLine, "Sábado 10 ene, 18:00")
+        let bare = TeamEditContext(date: "2099-01-11")
+        XCTAssertEqual(bare.title, "Domingo")
+        XCTAssertEqual(bare.tone, .sunday)
+        XCTAssertEqual(bare.dayLine, "Domingo 11 ene")
+    }
 }
