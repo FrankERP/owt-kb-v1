@@ -250,6 +250,43 @@ final class SnapshotTests: XCTestCase {
                 SetlistEditContent(state: .constant(SetlistEditState(loaded: locked)), covers: [:]).padding(16),
                 scheme: scheme, to: "\(dir)/31-editar-setlist-bloqueado-\(suffix).png"
             )
+            // A-M1 «Generar mes»: the form, the plan, the create on its way and its end.
+            var form = MonthPlanState(current: "2026-12")
+            form.form.toggle("2027-01-23")
+            form.form.add(MonthPlanSpecial(date: "2027-01-06", name: "Noche de Reyes", countsForFairness: true))
+            let stored: Set<String> = ["2027-01-03"]
+            try render(
+                GenerateMonthContent(state: form, storedDates: stored, photos: [:], act: { _ in }, scrolls: false),
+                scheme: scheme, to: "\(dir)/32-generar-mes-\(suffix).png"
+            )
+            var planned = MonthPlanState(current: "2026-12")
+            let started = try XCTUnwrap(planned.beginSolve())
+            planned.solveLanded(MonthSolveOutcome.from(status: 200, data: Data(Fixture.monthPlanJSON.utf8)), ticket: started.ticket)
+            try render(
+                GenerateMonthContent(state: planned, storedDates: stored, photos: [:], act: { _ in }, scrolls: false),
+                scheme: scheme, to: "\(dir)/33-propuesta-mes-\(suffix).png"
+            )
+            var creating = planned
+            _ = creating.beginCreate()
+            _ = creating.createLanded(MonthApplyOutcome.from(status: 200, data: Data(Fixture.monthApplyJSON.utf8)))
+            try render(
+                GenerateMonthContent(state: creating, storedDates: stored, photos: [:], act: { _ in }, scrolls: false),
+                scheme: scheme, to: "\(dir)/34-creando-mes-\(suffix).png"
+            )
+            var done = planned
+            _ = done.beginCreate()
+            _ = done.createLanded(MonthApplyOutcome.from(status: 200, data: Data(Fixture.monthDoneJSON.utf8)))
+            try render(
+                GenerateMonthContent(state: done, storedDates: stored, photos: [:], act: { _ in }, scrolls: false),
+                scheme: scheme, to: "\(dir)/35-mes-creado-\(suffix).png"
+            )
+            var failed = MonthPlanState(current: "2026-12")
+            let tried = try XCTUnwrap(failed.beginSolve())
+            failed.solveLanded(.refused(MonthRefusal(code: "solve_failed", detail: nil, retry: true, reasons: ["No encontró un plan dentro de su límite."], next: nil)), ticket: tried.ticket)
+            try render(
+                GenerateMonthContent(state: failed, storedDates: stored, photos: [:], act: { _ in }, scrolls: false),
+                scheme: scheme, to: "\(dir)/36-mes-sin-plan-\(suffix).png"
+            )
         }
     }
 
@@ -284,6 +321,35 @@ final class SnapshotTests: XCTestCase {
 }
 
 private enum Fixture {
+    static let monthPlanJSON = """
+    {"ok":true,"outcome":"stored","proposal":"0123456789abcdefghjkmnpqrs","expiresAt":"2027-01-08T00:00:00.000Z","months":["2027-01"],
+     "runLine":"Plan óptimo en 3 etapas.","stages":["Etapa 1: probado","Etapa 2: probado"],"notices":[],
+     "services":[
+      {"service":"Sábado 2 de enero","date":"2027-01-02","type":"saturday_role","planned":true,"lead":["Jakey"],"bgv":["Lali","Sara"],"coro":[],
+       "instruments":[{"seat":"Keys","person":"Mkz"},{"seat":"Drums","person":"Toño"},{"seat":"Bass","person":"Beto"}],"foh":[{"seat":"Console","person":"Dani"}]},
+      {"service":"Domingo 3 de enero","date":"2027-01-03","type":"sunday_role","planned":false,"lead":[],"bgv":[],"coro":[],"instruments":[],"foh":[]},
+      {"service":"Noche de Reyes","date":"2027-01-06","type":"special_role","planned":true,"lead":["Frank","Ana"],"bgv":["Lali"],"coro":["Coro 1","Coro 2"],
+       "instruments":[{"seat":"Keys","person":"Mkz"},{"seat":"EG","person":"Luis"}],"foh":[]},
+      {"service":"Domingo 10 de enero","date":"2027-01-10","type":"sunday_role","planned":true,"lead":["Ana"],"bgv":["Sara"],"coro":[],
+       "instruments":[{"seat":"Keys","person":"Mkz"},{"seat":"Drums","person":"Toño"}],"foh":[{"seat":"Console","person":"Dani"}]}],
+     "unfilled":[{"service":"Domingo 10 de enero","seat":"Bass"}],
+     "refusedSpecials":[],
+     "leftOut":[{"service":"Domingo 3 de enero","reasons":["Ya existe un servicio guardado para este destino."]}],
+     "unavailability":[{"name":"Beto","date":"2027-01-10","service":"Domingo"}],
+     "fairness":[{"name":"Ana","tabs":[{"tab":"Lead","enEstePlan":2,"queda":"a la par"}]},{"name":"Jakey","tabs":[{"tab":"Lead","enEstePlan":1,"queda":"1 a favor"}]}]}
+    """
+    static let monthApplyJSON = """
+    {"ok":true,"complete":false,"months":["2027-01"],"recordsSaved":true,"next":"apply_schedule","retry":true,
+     "services":[{"month":"2027-01","service":"Sábado 2 de enero","date":"2027-01-02","status":"created"},
+                 {"month":"2027-01","service":"Noche de Reyes","date":"2027-01-06","status":"pending"},
+                 {"month":"2027-01","service":"Domingo 10 de enero","date":"2027-01-10","status":"pending"}]}
+    """
+    static let monthDoneJSON = """
+    {"ok":true,"complete":true,"months":["2027-01"],"recordsSaved":true,
+     "services":[{"month":"2027-01","service":"Sábado 2 de enero","date":"2027-01-02","status":"created"},
+                 {"month":"2027-01","service":"Noche de Reyes","date":"2027-01-06","status":"created"},
+                 {"month":"2027-01","service":"Domingo 10 de enero","date":"2027-01-10","status":"created"}]}
+    """
     static let serviceMessagesEmptyJSON = """
     {"service":{"id":"sun-6","kind":"sunday","date":"2026-12-06","title":"Domingo","published":true,"leads":[]},
      "open":true,"pastorMessage":null,"teamNotes":{"text":"","observed":{"id":"featuredSongs.sun-6","rev":"r1"}},

@@ -270,6 +270,34 @@ struct APIClient: Sendable {
         return TeamSaveOutcome.from(status: status, data: data)
     }
 
+    // MARK: Admin: «Generar mes» (A-M1)
+
+    /// One solve. A lost answer is `.failed`: nothing the admin can reach was stored (spec D4). The
+    /// solve's own budget ends at 52 s, so the wait is longer than a read's.
+    func solveMonth(_ body: MonthPlanRequest) async throws -> MonthSolveOutcome {
+        let encoded = try JSONEncoder().encode(body)
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send("/api/app/v1/admin/month-plans", method: "POST", body: encoded, timeout: 75)
+        } catch APIError.session(.network) {
+            return .failed
+        }
+        return MonthSolveOutcome.from(status: status, data: data)
+    }
+
+    /// One create call. Never retried here: a lost answer is `.unknown`, and the same proposal
+    /// again settles it (receipts: nothing is created twice).
+    func applyMonth(proposal: String) async throws -> MonthApplyOutcome {
+        let encoded = try JSONEncoder().encode(["proposal": proposal])
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send("/api/app/v1/admin/month-plans/apply", method: "POST", body: encoded, timeout: 75)
+        } catch APIError.session(.network) {
+            return .unknown
+        }
+        return MonthApplyOutcome.from(status: status, data: data)
+    }
+
     // MARK: Admin: «Editar setlist» (A-W5)
 
     /// One service's live setlist as `/admin`'s editor reads it, under the web editor's own gate.

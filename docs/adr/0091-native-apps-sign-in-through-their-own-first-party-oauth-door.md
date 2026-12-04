@@ -308,3 +308,35 @@ Spec `docs/superpowers/specs/2026-12-03-native-setlist-edit-design.md`, review l
   `serviceCommitCallers.test.ts` (the door module imports `setlistSaveCommit`),
   `DELIVERY_CAPABLE_IMPORTS` (`appSetlistEditDoor`), `routeMatcher.test.ts`, the XCTests of
   `SetlistEditState`.
+
+## Addendum 2026-12-04: an admin generates a month from the app (A-M1)
+
+Spec `docs/superpowers/specs/2026-12-04-native-generate-month-design.md`, review log beside it.
+
+- **The phone is the second client of the chat's month tools** (`solveMonthResult`,
+  `applyScheduleResult`), called in process by `POST /api/app/v1/admin/month-plans` and
+  `POST /api/app/v1/admin/month-plans/apply`, with their own timing labels (`app_solve_month`,
+  `app_apply_month`). Rejected: a Swift port of `/admin`'s browser planner (a second planner kept in
+  step by hand) and a phone door that posts the records and drafts itself (a second copy of the
+  confirm's ordering, receipts and recovery, the critical contract). The tools already run the
+  planner's own functions and the browser's own `runV3ConfirmAttempt` on the server.
+- **Who may generate is the web's rule, not the chat's tier**: an active admin or super-admin,
+  never a content-editor, re-read fresh on every call (`freshAdminAccess`); the member read binds to
+  the LIVE role (`allMembers` only for a super-admin), as in A-W4. The chat additionally requires
+  worship membership (ADR-0083); the phone follows the writers it reaches.
+- **The doors are not wrapped in `withVerificationRunContext`** because they cannot send mail: the
+  drafts are `published: false` and the records write notifies nobody. The apply door builds
+  `{ proposal }` itself and never forwards `waivers` (a waived chat edit is refused before any
+  write). A later slice that publishes through these doors must wrap them.
+- **The tools' text never reaches the phone.** It is written for a model and names tools.
+  `appMonthPlan.ts` copies structured fields by name; a refused row's `detail` (the chat's copy) is
+  replaced by its `code` and seat-clash sentences. The phone words its own screens and shows the
+  browser's own lines (`runLine`, `stages`, `notices`, `reasons`). The tools gained only additive
+  fields (a service's date, type and seats as fields; a refusal's `reasons`; a row's `date`, `code`,
+  `clash`), so the chat's answers are unchanged.
+- **A lost answer is a repeat**: the apply is safe to call again with the same proposal (receipts);
+  the phone continues a «pendiente» answer by itself up to three calls, then offers «Continuar».
+- **Guards:** `monthPlanDoors.test.ts`, `appMonthPlan.test.ts` (with the contract fixture
+  `native/contract/month-plan-bodies.json` and the wording guards), `serviceCommitCallers.test.ts`
+  (`applySchedule.ts`'s importers: the tool list and the apply door), `routeMatcher.test.ts`, the
+  XCTests of `MonthPlanState`.
