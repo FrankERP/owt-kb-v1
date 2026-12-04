@@ -783,6 +783,44 @@ private struct PersonCell: View {
 
 // MARK: The service's page
 
+/// What an admin can do with one published service: on its page, and under «Próximo servicio» on
+/// Inicio, which shows that service unfolded and opens no page of its own. Nothing for anyone else.
+struct ServiceAdminActions: View {
+    @Environment(AppModel.self) private var model
+    let service: AppService
+    let today: String
+    /// Space above the rows, only when there are rows (Inicio; the page's stack spaces them itself).
+    var topPadding: CGFloat = 0
+
+    /// An admin or super-admin (the Admin tab's rule): the server decides again on every call.
+    private var isAdmin: Bool {
+        if case .signedIn(let me) = model.phase { return me.reviewsProposals }
+        return false
+    }
+
+    var body: some View {
+        if isAdmin {
+            VStack(spacing: 14) {
+                // A-W4 D9: only for today or later; a save reloads the list this page reads.
+                if TeamEditState.offered(date: service.date, today: today) {
+                    TeamEditEntry(roleId: service.id, date: service.date)
+                    // A-W5 D9: the same admins, the same days; a save reloads the list this page reads.
+                    SetlistEditEntry(roleId: service.id)
+                }
+                ServiceMessagesEntry(roleId: service.id)
+                // A-W3 D6: the tap reads the door first, then confirms from that read.
+                UnpublishRow(roleId: service.id)
+            }
+            // Each row seeds its state (and an open sheet its body) from ONE service. On Inicio the
+            // next service can change under this spot (an unpublish, a new day, a refresh): a new
+            // identity starts the rows over and closes any sheet, so nothing of the old service is
+            // ever checked or saved under the new one's card.
+            .id(service.id)
+            .padding(.top, topPadding)
+        }
+    }
+}
+
 struct ServiceDetailView: View {
     @Environment(AppModel.self) private var model
     let service: AppService
@@ -795,27 +833,11 @@ struct ServiceDetailView: View {
         return service
     }
 
-    /// An admin or super-admin (the Admin tab's rule): the server decides again on every call.
-    private var isAdmin: Bool {
-        if case .signedIn(let me) = model.phase { return me.reviewsProposals }
-        return false
-    }
-
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
                 ServiceFullCard(service: current, today: today)
-                if isAdmin {
-                    // A-W4 D9: only for today or later; a save reloads the list this page reads.
-                    if TeamEditState.offered(date: current.date, today: today) {
-                        TeamEditEntry(roleId: current.id, date: current.date)
-                        // A-W5 D9: the same admins, the same days; a save reloads the list this page reads.
-                        SetlistEditEntry(roleId: current.id)
-                    }
-                    ServiceMessagesEntry(roleId: current.id)
-                    // A-W3 D6: the tap reads the door first, then confirms from that read.
-                    UnpublishRow(roleId: current.id)
-                }
+                ServiceAdminActions(service: current, today: today)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
