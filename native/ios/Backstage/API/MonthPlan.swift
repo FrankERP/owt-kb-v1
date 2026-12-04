@@ -553,7 +553,8 @@ struct MonthPlanState: Equatable, Sendable {
 
     /// «Continuar»: the same proposal again, by the admin's tap.
     mutating func continueCreate() -> String? {
-        guard var c = create, !c.inFlight, case .again = c.end else { return nil }
+        // Never during a re-solve: its plan would replace a create on its way (review round 3).
+        guard !solving, var c = create, !c.inFlight, case .again = c.end else { return nil }
         c.inFlight = true
         c.automatic = 1
         c.end = nil
