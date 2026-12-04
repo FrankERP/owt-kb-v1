@@ -630,7 +630,7 @@ final class AppModel {
     /// The plan, started on first use (or when the month it was made in has passed).
     func openMonthPlan() {
         let current = currentMonth
-        if let plan = monthPlan, plan.form.current == current || plan.pending != nil { return }
+        if let plan = monthPlan, plan.form.current == current || plan.pending != nil || !plan.canEdit { return }
         monthPlan = MonthPlanState(current: current)
     }
 
@@ -807,6 +807,8 @@ final class AppModel {
         adminProposalsRead += 1
         catalogue = .idle
         openedSongs = [:]
+        // The month plan is this admin's: the next person starts with none.
+        monthPlan = nil
         phase = .signedOut(notice: nil)
     }
 
@@ -859,12 +861,14 @@ final class AppModel {
             services = .loading
             catalogue = .idle
             openedSongs = [:]
+            monthPlan = nil
             phase = .signedOut(notice: nil)
         case .accountDisabled:
             player.stop()
             services = .loading
             catalogue = .idle
             openedSongs = [:]
+            monthPlan = nil
             phase = .signedOut(notice: "Tu acceso está desactivado. Habla con un administrador.")
         case .network, .unavailable, .server:
             let message = Self.message(for: sessionError)

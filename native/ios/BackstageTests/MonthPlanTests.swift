@@ -266,11 +266,34 @@ final class MonthPlanTests: XCTestCase {
         _ = try XCTUnwrap(state.beginCreate())
         XCTAssertNil(state.regenerate(), "not while a call is on its way")
         _ = state.createLanded(.unknown)
+        let handle = try XCTUnwrap(state.pending)
         let again = try XCTUnwrap(state.regenerate(), "the way out of a create that keeps failing")
         XCTAssertEqual(again.request.excludeSundays, ["2027-01-03"])
-        XCTAssertNil(state.create)
-        XCTAssertNil(state.plan)
         XCTAssertTrue(state.solving)
+        XCTAssertEqual(state.pending, handle, "the create stays until a new plan lands")
+
+        // A failed new solve keeps the earlier create, its rows and «Continuar».
+        state.solveLanded(.failed, ticket: again.ticket)
+        XCTAssertNotNil(state.plan)
+        XCTAssertEqual(state.pending, handle)
+        XCTAssertEqual(state.problem?.line, MonthPlanCopy.solveNetwork)
+        XCTAssertNotNil(state.continueCreate())
+        _ = state.createLanded(.unknown)
+
+        // A new plan replaces it.
+        let third = try XCTUnwrap(state.regenerate())
+        state.solveLanded(try solved("solveStored"), ticket: third.ticket)
+        XCTAssertNil(state.create)
+        XCTAssertNil(state.pending)
+        XCTAssertNil(state.problem)
+    }
+
+    func testAFailedFirstSolveShowsTheForm() throws {
+        var state = MonthPlanState(current: "2026-12")
+        let started = try XCTUnwrap(state.beginSolve())
+        state.solveLanded(.refused(MonthRefusal(code: "solve_failed", detail: nil, retry: true, reasons: nil, next: nil)), ticket: started.ticket)
+        XCTAssertNil(state.plan)
+        XCTAssertNotNil(state.problem)
     }
 
     func testEveryCodeOfTheFixtureHasItsWords() throws {

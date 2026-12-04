@@ -516,7 +516,6 @@ struct MonthPlanState: Equatable, Sendable {
             create = nil
             problem = nil
         case .refused(let r):
-            plan = nil
             switch r.code {
             case "solve_refused": problem = SolveProblem(line: MonthPlanCopy.solveRefused, reasons: r.reasons ?? [], retry: true)
             case "solve_failed": problem = SolveProblem(line: MonthPlanCopy.solveFailed, reasons: r.reasons ?? [], retry: r.retry == true)
@@ -529,6 +528,10 @@ struct MonthPlanState: Equatable, Sendable {
         case .failed:
             problem = SolveProblem(line: MonthPlanCopy.solveNetwork, retry: true)
         }
+        // A failed «Generar de nuevo» after a create keeps that create on screen: its rows, its
+        // «Continuar» and the proposal a safe repeat needs (review 2026-12-04). Only a new plan
+        // replaces them.
+        if case .plan = outcome {} else if create == nil { plan = nil }
     }
 
     /// «Cambiar fechas»: back to the form with the same choices.
@@ -597,10 +600,9 @@ struct MonthPlanState: Equatable, Sendable {
     }
 
     /// «Generar de nuevo»: the same form, a new solve (also the way out of a create that kept failing).
+    /// The earlier plan and create stay until the new plan lands (`solveLanded`).
     mutating func regenerate() -> (ticket: Int, request: MonthPlanRequest)? {
         guard canEdit else { return nil }
-        create = nil
-        plan = nil
         return beginSolve()
     }
 
