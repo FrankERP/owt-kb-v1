@@ -271,6 +271,7 @@ final class MonthPlanTests: XCTestCase {
         XCTAssertEqual(again.request.excludeSundays, ["2027-01-03"])
         XCTAssertTrue(state.solving)
         XCTAssertEqual(state.pending, handle, "the create stays until a new plan lands")
+        XCTAssertNil(state.continueCreate(), "no «Continuar» while the new solve is on its way")
 
         // A failed new solve keeps the earlier create, its rows and «Continuar».
         state.solveLanded(.failed, ticket: again.ticket)
