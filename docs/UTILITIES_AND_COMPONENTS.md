@@ -604,6 +604,13 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   **`saveAppSetlistEdit`** ([appSetlistEditDoor.ts](../app/utils/appSetlistEditDoor.ts)) — the two
   doors after their guard: id 404, fresh access, the ONE role, the date check, the writer's own
   loader, E1, E4, leaders, `saveSetlist` (a throw → 503 `outcome_unknown`).
+- **`appMonthSolveAnswer`**, **`appMonthApplyAnswer`** ([appMonthPlan.ts](../app/utils/appMonthPlan.ts)) — the
+  iPhone's «Generar mes» (A-M1): the ONE translation of `solve_month`'s and `apply_schedule`'s
+  `CallToolResult` into the doors' JSON. Structured fields copied by name, never the tools' text, never a
+  spread of `structuredContent`, never a row's `detail` (the chat's copy can name tools); a refused row
+  carries `code` and `clash` instead. **`openMonthPlanDoor`**, **`APP_APPLY_MONTH_INPUT`**
+  ([appMonthPlanDoor.ts](../app/utils/appMonthPlanDoor.ts)) — the two doors after their guard: fresh
+  access, JSON, schema, and the principal from the LIVE role.
 - **`buildAppServiceMessages(read, me, today?)`**, **`appPastorMessage`**, **`appServiceMessagesAnswer`**,
   **`appPastorAnswer`**, **`appTeamNotesAnswer`** ([appServiceMessages.ts](../app/utils/appServiceMessages.ts))
   — the iPhone's «Mensajes del servicio» wire (A-W2): the read with the two threads APART, names and
