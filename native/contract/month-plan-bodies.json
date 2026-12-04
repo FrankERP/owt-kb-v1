@@ -1,0 +1,860 @@
+{
+  "_comment": "A-M1 «Generar mes» (spec 2026-12-04-native-generate-month-design.md). `tool` is what solve_month/apply_schedule answer as structuredContent; `door` is appMonthPlan's translation of it (asserted by app/utils/__tests__/appMonthPlan.test.ts) and what the iPhone decodes (MonthPlanTests). `solveRequest` passes SOLVE_MONTH_INPUT (monthPlanDoors.test.ts).",
+  "solveRequest": {
+    "month": "2099-01",
+    "months": 2,
+    "excludeSundays": [
+      "2099-01-04"
+    ],
+    "excludeSaturdays": [
+      "2099-02-28"
+    ],
+    "specials": [
+      {
+        "date": "2099-01-07",
+        "name": "Bautizos",
+        "countsForFairness": true
+      }
+    ]
+  },
+  "tool": {
+    "solveStored": {
+      "ok": true,
+      "proposal": "0123456789abcdefghjkmnpqrs",
+      "expiresAt": "2099-01-08T00:00:00.000Z",
+      "stored": true,
+      "months": [
+        "2099-01"
+      ],
+      "runLine": "Plan óptimo.",
+      "stages": [
+        "Etapa 1: probado"
+      ],
+      "notices": [
+        "Aviso del plan."
+      ],
+      "services": [
+        {
+          "service": "Domingo 4 de enero",
+          "planned": true,
+          "seats": {
+            "Lead": [
+              "Ana"
+            ],
+            "BGV": [
+              "Beto"
+            ],
+            "Coro": [],
+            "instrumentos": [
+              "Bajo: Carla"
+            ],
+            "FOH": [
+              "Consola: Dani"
+            ]
+          },
+          "date": "2099-01-04",
+          "type": "sunday_role",
+          "lead": [
+            "Ana"
+          ],
+          "bgv": [
+            "Beto"
+          ],
+          "coro": [],
+          "instruments": [
+            {
+              "seat": "Bajo",
+              "person": "Carla"
+            }
+          ],
+          "foh": [
+            {
+              "seat": "Consola",
+              "person": "Dani"
+            }
+          ]
+        },
+        {
+          "service": "Sábado 10 de enero",
+          "planned": false,
+          "seats": {
+            "Lead": [
+              "Ana"
+            ],
+            "BGV": [
+              "Beto"
+            ],
+            "Coro": [],
+            "instrumentos": [
+              "Bajo: Carla"
+            ],
+            "FOH": [
+              "Consola: Dani"
+            ]
+          },
+          "date": "2099-01-10",
+          "type": "saturday_role",
+          "lead": [
+            "Ana"
+          ],
+          "bgv": [
+            "Beto"
+          ],
+          "coro": [],
+          "instruments": [
+            {
+              "seat": "Bajo",
+              "person": "Carla"
+            }
+          ],
+          "foh": [
+            {
+              "seat": "Consola",
+              "person": "Dani"
+            }
+          ]
+        }
+      ],
+      "unfilled": [
+        {
+          "service": "Domingo 4 de enero",
+          "seat": "Coro"
+        }
+      ],
+      "refusedSpecials": [
+        {
+          "date": "2099-01-07",
+          "name": "Bautizos",
+          "reason": "Ya hay un servicio ese día."
+        }
+      ],
+      "leftOut": [
+        {
+          "service": "Domingo 11 de enero",
+          "reasons": [
+            "Ya existe un servicio guardado para este destino."
+          ]
+        }
+      ],
+      "unavailability": [
+        {
+          "name": "Ana",
+          "date": "2099-01-11",
+          "service": "Domingo"
+        }
+      ],
+      "fairness": [
+        {
+          "name": "Ana",
+          "tabs": [
+            {
+              "tab": "Lead",
+              "enEstePlan": 2,
+              "queda": "a la par"
+            }
+          ]
+        }
+      ]
+    },
+    "solveRefused": {
+      "refused": true,
+      "code": "solve_refused",
+      "retry": false,
+      "reasons": [
+        "No se pudo leer el historial de equidad. Vuelve a intentar."
+      ]
+    },
+    "applyInProgress": {
+      "ok": true,
+      "complete": false,
+      "months": [
+        "2099-01"
+      ],
+      "revision": 1,
+      "recordsSaved": true,
+      "services": [
+        {
+          "month": "2099-01",
+          "service": "Domingo 4 de enero",
+          "date": "2099-01-04",
+          "status": "created"
+        },
+        {
+          "month": "2099-01",
+          "service": "Sábado 10 de enero",
+          "date": "2099-01-10",
+          "status": "pending"
+        }
+      ],
+      "next": "apply_schedule",
+      "retry": true
+    },
+    "applyComplete": {
+      "ok": true,
+      "complete": true,
+      "months": [
+        "2099-01"
+      ],
+      "revision": 1,
+      "recordsSaved": false,
+      "services": [
+        {
+          "month": "2099-01",
+          "service": "Domingo 4 de enero",
+          "date": "2099-01-04",
+          "status": "already"
+        },
+        {
+          "month": "2099-01",
+          "service": "Sábado 10 de enero",
+          "date": "2099-01-10",
+          "status": "created"
+        }
+      ]
+    },
+    "applyNothingPending": {
+      "ok": true,
+      "complete": false,
+      "months": [
+        "2099-01"
+      ],
+      "revision": 1,
+      "services": [
+        {
+          "month": "2099-01",
+          "service": "Domingo 4 de enero",
+          "date": "2099-01-04",
+          "status": "deleted"
+        }
+      ],
+      "next": "solve_month"
+    },
+    "applyRefused": {
+      "refused": true,
+      "code": "stale_revision",
+      "detail": "rules_changed",
+      "next": "solve_month"
+    },
+    "applyPartial": {
+      "ok": true,
+      "complete": false,
+      "months": [
+        "2099-01"
+      ],
+      "revision": 1,
+      "recordsSaved": true,
+      "services": [
+        {
+          "month": "2099-01",
+          "service": "Domingo 4 de enero",
+          "date": "2099-01-04",
+          "status": "created"
+        },
+        {
+          "month": "2099-01",
+          "service": "Sábado 10 de enero",
+          "date": "2099-01-10",
+          "status": "refused",
+          "detail": "El servicio cambió desde que lo leíste; vuelve a leer con get_service.",
+          "code": "stale_revision"
+        },
+        {
+          "month": "2099-01",
+          "service": "Domingo 11 de enero",
+          "date": "2099-01-11",
+          "status": "refused",
+          "detail": "Beto no puede tener BGV y Bajo a la vez.",
+          "code": "invalid_request",
+          "clash": "Beto no puede tener BGV y Bajo a la vez."
+        },
+        {
+          "month": "2099-01",
+          "service": "Sábado 17 de enero",
+          "date": "2099-01-17",
+          "status": "blocked"
+        }
+      ],
+      "next": "solve_month",
+      "retry": false
+    }
+  },
+  "door": {
+    "solveStored": {
+      "ok": true,
+      "outcome": "stored",
+      "proposal": "0123456789abcdefghjkmnpqrs",
+      "expiresAt": "2099-01-08T00:00:00.000Z",
+      "months": [
+        "2099-01"
+      ],
+      "runLine": "Plan óptimo.",
+      "stages": [
+        "Etapa 1: probado"
+      ],
+      "notices": [
+        "Aviso del plan."
+      ],
+      "services": [
+        {
+          "service": "Domingo 4 de enero",
+          "date": "2099-01-04",
+          "type": "sunday_role",
+          "planned": true,
+          "lead": [
+            "Ana"
+          ],
+          "bgv": [
+            "Beto"
+          ],
+          "coro": [],
+          "instruments": [
+            {
+              "seat": "Bajo",
+              "person": "Carla"
+            }
+          ],
+          "foh": [
+            {
+              "seat": "Consola",
+              "person": "Dani"
+            }
+          ]
+        },
+        {
+          "service": "Sábado 10 de enero",
+          "date": "2099-01-10",
+          "type": "saturday_role",
+          "planned": false,
+          "lead": [
+            "Ana"
+          ],
+          "bgv": [
+            "Beto"
+          ],
+          "coro": [],
+          "instruments": [
+            {
+              "seat": "Bajo",
+              "person": "Carla"
+            }
+          ],
+          "foh": [
+            {
+              "seat": "Consola",
+              "person": "Dani"
+            }
+          ]
+        }
+      ],
+      "unfilled": [
+        {
+          "service": "Domingo 4 de enero",
+          "seat": "Coro"
+        }
+      ],
+      "refusedSpecials": [
+        {
+          "date": "2099-01-07",
+          "name": "Bautizos",
+          "reason": "Ya hay un servicio ese día."
+        }
+      ],
+      "leftOut": [
+        {
+          "service": "Domingo 11 de enero",
+          "reasons": [
+            "Ya existe un servicio guardado para este destino."
+          ]
+        }
+      ],
+      "unavailability": [
+        {
+          "name": "Ana",
+          "date": "2099-01-11",
+          "service": "Domingo"
+        }
+      ],
+      "fairness": [
+        {
+          "name": "Ana",
+          "tabs": [
+            {
+              "tab": "Lead",
+              "enEstePlan": 2,
+              "queda": "a la par"
+            }
+          ]
+        }
+      ]
+    },
+    "solveRefused": {
+      "refused": true,
+      "code": "solve_refused",
+      "retry": false,
+      "reasons": [
+        "No se pudo leer el historial de equidad. Vuelve a intentar."
+      ]
+    },
+    "applyInProgress": {
+      "ok": true,
+      "complete": false,
+      "months": [
+        "2099-01"
+      ],
+      "services": [
+        {
+          "month": "2099-01",
+          "service": "Domingo 4 de enero",
+          "date": "2099-01-04",
+          "status": "created"
+        },
+        {
+          "month": "2099-01",
+          "service": "Sábado 10 de enero",
+          "date": "2099-01-10",
+          "status": "pending"
+        }
+      ],
+      "recordsSaved": true,
+      "next": "apply_schedule",
+      "retry": true
+    },
+    "applyComplete": {
+      "ok": true,
+      "complete": true,
+      "months": [
+        "2099-01"
+      ],
+      "services": [
+        {
+          "month": "2099-01",
+          "service": "Domingo 4 de enero",
+          "date": "2099-01-04",
+          "status": "already"
+        },
+        {
+          "month": "2099-01",
+          "service": "Sábado 10 de enero",
+          "date": "2099-01-10",
+          "status": "created"
+        }
+      ],
+      "recordsSaved": false
+    },
+    "applyNothingPending": {
+      "ok": true,
+      "complete": false,
+      "months": [
+        "2099-01"
+      ],
+      "services": [
+        {
+          "month": "2099-01",
+          "service": "Domingo 4 de enero",
+          "date": "2099-01-04",
+          "status": "deleted"
+        }
+      ],
+      "next": "solve_month"
+    },
+    "applyRefused": {
+      "refused": true,
+      "code": "stale_revision",
+      "detail": "rules_changed",
+      "next": "solve_month"
+    },
+    "applyPartial": {
+      "ok": true,
+      "complete": false,
+      "months": [
+        "2099-01"
+      ],
+      "services": [
+        {
+          "month": "2099-01",
+          "service": "Domingo 4 de enero",
+          "date": "2099-01-04",
+          "status": "created"
+        },
+        {
+          "month": "2099-01",
+          "service": "Sábado 10 de enero",
+          "date": "2099-01-10",
+          "status": "refused",
+          "code": "stale_revision"
+        },
+        {
+          "month": "2099-01",
+          "service": "Domingo 11 de enero",
+          "date": "2099-01-11",
+          "status": "refused",
+          "code": "invalid_request",
+          "clash": "Beto no puede tener BGV y Bajo a la vez."
+        },
+        {
+          "month": "2099-01",
+          "service": "Sábado 17 de enero",
+          "date": "2099-01-17",
+          "status": "blocked"
+        }
+      ],
+      "recordsSaved": true,
+      "next": "solve_month",
+      "retry": false
+    }
+  },
+  "weekends": {
+    "2026-12": {
+      "sundays": [
+        "2026-12-06",
+        "2026-12-13",
+        "2026-12-20",
+        "2026-12-27"
+      ],
+      "saturdays": [
+        "2026-12-05",
+        "2026-12-12",
+        "2026-12-19",
+        "2026-12-26"
+      ]
+    },
+    "2027-01": {
+      "sundays": [
+        "2027-01-03",
+        "2027-01-10",
+        "2027-01-17",
+        "2027-01-24",
+        "2027-01-31"
+      ],
+      "saturdays": [
+        "2027-01-02",
+        "2027-01-09",
+        "2027-01-16",
+        "2027-01-23",
+        "2027-01-30"
+      ]
+    },
+    "2027-02": {
+      "sundays": [
+        "2027-02-07",
+        "2027-02-14",
+        "2027-02-21",
+        "2027-02-28"
+      ],
+      "saturdays": [
+        "2027-02-06",
+        "2027-02-13",
+        "2027-02-20",
+        "2027-02-27"
+      ]
+    },
+    "2027-03": {
+      "sundays": [
+        "2027-03-07",
+        "2027-03-14",
+        "2027-03-21",
+        "2027-03-28"
+      ],
+      "saturdays": [
+        "2027-03-06",
+        "2027-03-13",
+        "2027-03-20",
+        "2027-03-27"
+      ]
+    },
+    "2027-04": {
+      "sundays": [
+        "2027-04-04",
+        "2027-04-11",
+        "2027-04-18",
+        "2027-04-25"
+      ],
+      "saturdays": [
+        "2027-04-03",
+        "2027-04-10",
+        "2027-04-17",
+        "2027-04-24"
+      ]
+    },
+    "2027-05": {
+      "sundays": [
+        "2027-05-02",
+        "2027-05-09",
+        "2027-05-16",
+        "2027-05-23",
+        "2027-05-30"
+      ],
+      "saturdays": [
+        "2027-05-01",
+        "2027-05-08",
+        "2027-05-15",
+        "2027-05-22",
+        "2027-05-29"
+      ]
+    },
+    "2027-06": {
+      "sundays": [
+        "2027-06-06",
+        "2027-06-13",
+        "2027-06-20",
+        "2027-06-27"
+      ],
+      "saturdays": [
+        "2027-06-05",
+        "2027-06-12",
+        "2027-06-19",
+        "2027-06-26"
+      ]
+    },
+    "2027-07": {
+      "sundays": [
+        "2027-07-04",
+        "2027-07-11",
+        "2027-07-18",
+        "2027-07-25"
+      ],
+      "saturdays": [
+        "2027-07-03",
+        "2027-07-10",
+        "2027-07-17",
+        "2027-07-24",
+        "2027-07-31"
+      ]
+    },
+    "2027-08": {
+      "sundays": [
+        "2027-08-01",
+        "2027-08-08",
+        "2027-08-15",
+        "2027-08-22",
+        "2027-08-29"
+      ],
+      "saturdays": [
+        "2027-08-07",
+        "2027-08-14",
+        "2027-08-21",
+        "2027-08-28"
+      ]
+    },
+    "2027-09": {
+      "sundays": [
+        "2027-09-05",
+        "2027-09-12",
+        "2027-09-19",
+        "2027-09-26"
+      ],
+      "saturdays": [
+        "2027-09-04",
+        "2027-09-11",
+        "2027-09-18",
+        "2027-09-25"
+      ]
+    },
+    "2027-10": {
+      "sundays": [
+        "2027-10-03",
+        "2027-10-10",
+        "2027-10-17",
+        "2027-10-24",
+        "2027-10-31"
+      ],
+      "saturdays": [
+        "2027-10-02",
+        "2027-10-09",
+        "2027-10-16",
+        "2027-10-23",
+        "2027-10-30"
+      ]
+    },
+    "2027-11": {
+      "sundays": [
+        "2027-11-07",
+        "2027-11-14",
+        "2027-11-21",
+        "2027-11-28"
+      ],
+      "saturdays": [
+        "2027-11-06",
+        "2027-11-13",
+        "2027-11-20",
+        "2027-11-27"
+      ]
+    },
+    "2027-12": {
+      "sundays": [
+        "2027-12-05",
+        "2027-12-12",
+        "2027-12-19",
+        "2027-12-26"
+      ],
+      "saturdays": [
+        "2027-12-04",
+        "2027-12-11",
+        "2027-12-18",
+        "2027-12-25"
+      ]
+    },
+    "2028-01": {
+      "sundays": [
+        "2028-01-02",
+        "2028-01-09",
+        "2028-01-16",
+        "2028-01-23",
+        "2028-01-30"
+      ],
+      "saturdays": [
+        "2028-01-01",
+        "2028-01-08",
+        "2028-01-15",
+        "2028-01-22",
+        "2028-01-29"
+      ]
+    },
+    "2028-02": {
+      "sundays": [
+        "2028-02-06",
+        "2028-02-13",
+        "2028-02-20",
+        "2028-02-27"
+      ],
+      "saturdays": [
+        "2028-02-05",
+        "2028-02-12",
+        "2028-02-19",
+        "2028-02-26"
+      ]
+    },
+    "2028-03": {
+      "sundays": [
+        "2028-03-05",
+        "2028-03-12",
+        "2028-03-19",
+        "2028-03-26"
+      ],
+      "saturdays": [
+        "2028-03-04",
+        "2028-03-11",
+        "2028-03-18",
+        "2028-03-25"
+      ]
+    },
+    "2028-04": {
+      "sundays": [
+        "2028-04-02",
+        "2028-04-09",
+        "2028-04-16",
+        "2028-04-23",
+        "2028-04-30"
+      ],
+      "saturdays": [
+        "2028-04-01",
+        "2028-04-08",
+        "2028-04-15",
+        "2028-04-22",
+        "2028-04-29"
+      ]
+    },
+    "2028-05": {
+      "sundays": [
+        "2028-05-07",
+        "2028-05-14",
+        "2028-05-21",
+        "2028-05-28"
+      ],
+      "saturdays": [
+        "2028-05-06",
+        "2028-05-13",
+        "2028-05-20",
+        "2028-05-27"
+      ]
+    },
+    "2028-06": {
+      "sundays": [
+        "2028-06-04",
+        "2028-06-11",
+        "2028-06-18",
+        "2028-06-25"
+      ],
+      "saturdays": [
+        "2028-06-03",
+        "2028-06-10",
+        "2028-06-17",
+        "2028-06-24"
+      ]
+    },
+    "2028-07": {
+      "sundays": [
+        "2028-07-02",
+        "2028-07-09",
+        "2028-07-16",
+        "2028-07-23",
+        "2028-07-30"
+      ],
+      "saturdays": [
+        "2028-07-01",
+        "2028-07-08",
+        "2028-07-15",
+        "2028-07-22",
+        "2028-07-29"
+      ]
+    },
+    "2028-08": {
+      "sundays": [
+        "2028-08-06",
+        "2028-08-13",
+        "2028-08-20",
+        "2028-08-27"
+      ],
+      "saturdays": [
+        "2028-08-05",
+        "2028-08-12",
+        "2028-08-19",
+        "2028-08-26"
+      ]
+    },
+    "2028-09": {
+      "sundays": [
+        "2028-09-03",
+        "2028-09-10",
+        "2028-09-17",
+        "2028-09-24"
+      ],
+      "saturdays": [
+        "2028-09-02",
+        "2028-09-09",
+        "2028-09-16",
+        "2028-09-23",
+        "2028-09-30"
+      ]
+    },
+    "2028-10": {
+      "sundays": [
+        "2028-10-01",
+        "2028-10-08",
+        "2028-10-15",
+        "2028-10-22",
+        "2028-10-29"
+      ],
+      "saturdays": [
+        "2028-10-07",
+        "2028-10-14",
+        "2028-10-21",
+        "2028-10-28"
+      ]
+    },
+    "2028-11": {
+      "sundays": [
+        "2028-11-05",
+        "2028-11-12",
+        "2028-11-19",
+        "2028-11-26"
+      ],
+      "saturdays": [
+        "2028-11-04",
+        "2028-11-11",
+        "2028-11-18",
+        "2028-11-25"
+      ]
+    }
+  }
+}
