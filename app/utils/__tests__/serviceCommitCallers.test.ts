@@ -167,6 +167,9 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   // its importers are pinned too, so a third surface cannot reach those writers through it unseen.
   // The MCP registration, the native app's two «Editar equipo» doors (A-W4 D7), and two MCP tools
   // that borrow only its timing helpers (`SAVE_HARD_STOP_MS`, `beforeStop`, `keepWriteAlive`).
+  // `apply_schedule` reaches `createRole` and `commitFairnessMonths` one step removed: the MCP
+  // registration and the native app's «Crear borradores» door (A-M1 D7), and nothing else.
+  applySchedule: ["app/api/app/v1/admin/month-plans/apply/route.ts", "app/mcp/toolList.ts"],
   serviceEditor: [
     "app/api/app/v1/admin/team-edits/[roleId]/check/route.ts",
     "app/api/app/v1/admin/team-edits/[roleId]/save/route.ts",
@@ -185,6 +188,7 @@ const PINNED_BEYOND_COMMIT: string[] = [
   "app/utils/publishVerdict.ts",
   "app/utils/fairnessMonthWriteRequest.ts",
   "app/mcp/tools/serviceEditor.ts",
+  "app/mcp/tools/applySchedule.ts",
 ];
 
 const SOURCE_RE = /\.(ts|tsx|mjs|cjs|js)$/;

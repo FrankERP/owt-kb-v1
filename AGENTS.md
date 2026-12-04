@@ -276,7 +276,8 @@ looks wrong** — several exist to stop a plausible-looking change.
   or a batch), the roles PATCH's through the saved-month editor by its two doors under
   `/api/app/v1/admin/team-edits/[roleId]` (A-W4; one service, the editor's own check and save), the setlists PUT's by
   `PUT /api/app/v1/admin/setlists/[roleId]` (A-W5; the web editor's body and gates, identity from the role); MCP writes go only through them (`apply_schedule`: roles
-  create + fairness PUT, ADR-0061; the saved-month editor: PATCH, copy, create, ADR-0066;
+  create + fairness PUT, ADR-0061, also reached by the app's `POST /api/app/v1/admin/month-plans/apply`
+  through the tool's own function, A-M1; the saved-month editor: PATCH, copy, create, ADR-0066;
   `delete_services`: DELETE, only with the check's echoed list and token, never a past service,
   ADR-0072; the proposal tools: proposals PATCH, its planner in peek for the check, ADR-0076;
   `serviceCommitCallers.test.ts`). The service conversation's writers live in
