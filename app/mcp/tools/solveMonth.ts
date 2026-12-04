@@ -128,9 +128,11 @@ export async function solveMonthResult(
   args: SolveMonthArgs,
   principal: MonthPrincipal | null,
   deps: SolveMonthDeps = defaultSolveMonthDeps(),
+  /** The timing log's label: the native app's door passes its own (A-M1 D7). */
+  tool: "solve_month" | "app_solve_month" = "solve_month",
 ): Promise<CallToolResult> {
   return runWriteTool(
-    "solve_month",
+    tool,
     async ({ callDomain }) => {
       const startedAt = deps.nowMs();
       const elapsedMs = () => deps.nowMs() - startedAt;
@@ -170,9 +172,10 @@ export async function solveMonthResult(
         case "time_budget":
           return refusalLines([L.timeBudget], { code: "time_budget", retry: true });
         case "refused":
-          return refusalLines([...out.lines, L.noProposalStored], { code: "solve_refused", retry: false });
+          // `reasons` (A-M1 D7, additive): the browser's own lines, for a client that never reads the text.
+          return refusalLines([...out.lines, L.noProposalStored], { code: "solve_refused", retry: false, reasons: out.lines });
         case "failed":
-          return refusalLines([...out.lines, L.noProposalStored], { code: "solve_failed", retry: out.retry });
+          return refusalLines([...out.lines, L.noProposalStored], { code: "solve_failed", retry: out.retry, reasons: out.lines });
         case "success":
           break;
       }
