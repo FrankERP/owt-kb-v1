@@ -803,7 +803,7 @@ struct ServiceAdminActions: View {
             VStack(spacing: 14) {
                 // A-W4 D9: only for today or later; a save reloads the list this page reads.
                 if TeamEditState.offered(date: service.date, today: today) {
-                    TeamEditEntry(roleId: service.id, date: service.date)
+                    TeamEditEntry(roleId: service.id, date: service.date, service: service)
                     // A-W5 D9: the same admins, the same days; a save reloads the list this page reads.
                     SetlistEditEntry(roleId: service.id)
                 }
