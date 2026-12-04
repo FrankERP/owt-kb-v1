@@ -789,6 +789,8 @@ struct ServiceAdminActions: View {
     @Environment(AppModel.self) private var model
     let service: AppService
     let today: String
+    /// Space above the rows, only when there are rows (Inicio; the page's stack spaces them itself).
+    var topPadding: CGFloat = 0
 
     /// An admin or super-admin (the Admin tab's rule): the server decides again on every call.
     private var isAdmin: Bool {
@@ -809,6 +811,12 @@ struct ServiceAdminActions: View {
                 // A-W3 D6: the tap reads the door first, then confirms from that read.
                 UnpublishRow(roleId: service.id)
             }
+            // Each row seeds its state (and an open sheet its body) from ONE service. On Inicio the
+            // next service can change under this spot (an unpublish, a new day, a refresh): a new
+            // identity starts the rows over and closes any sheet, so nothing of the old service is
+            // ever checked or saved under the new one's card.
+            .id(service.id)
+            .padding(.top, topPadding)
         }
     }
 }
