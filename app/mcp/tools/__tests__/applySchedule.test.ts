@@ -111,6 +111,10 @@ describe("the happy path and its replay", () => {
     expect(w.deps.createRole.mock.calls.every(([body]) => body.published === false)).toBe(true);
     expect(w.roles).toHaveLength(creatableCount(proposal));
     expect(out.structuredContent).toMatchObject({ ok: true, complete: true, recordsSaved: true });
+    // A-M1 D7: each row carries its draft's date.
+    const rows = (out.structuredContent as { services: Array<{ month: string; date: string }> }).services;
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) expect(r.date.slice(0, 7)).toBe(r.month);
     // The records were written before the first draft.
     expect(w.deps.commitRecords.mock.invocationCallOrder[0]).toBeLessThan(w.deps.createRole.mock.invocationCallOrder[0]);
     expect(w.deps.writeState).toHaveBeenCalledTimes(1);
@@ -527,5 +531,24 @@ describe("R-CALL and key hygiene, over every answer above", () => {
       expect(all).not.toMatch(/\brole-(\d+|x|old)\b/);
       expect(all).not.toContain("rules-rev");
     }
+  });
+});
+
+describe("A-M1 D4: a refused row carries its code and clash as data", () => {
+  it("a create the domain refuses for a clash: `code` and `clash` beside the chat's `detail`", async () => {
+    const { w } = await setup();
+    const sentence = "Beto no puede tener BGV y Bajo a la vez.";
+    w.deps.createRole.mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      body: { error: "invalid_request", conflict: false, details: { seatClashes: [{ sentence }] } },
+    } as never);
+    const out = await apply(w);
+    const rows = (out.structuredContent as { services: Array<{ status: string; code?: string; clash?: string; detail?: string }> }).services;
+    const refused = rows.filter((r) => r.status === "refused");
+    expect(refused).toHaveLength(1);
+    expect(refused[0]).toMatchObject({ code: "invalid_request", clash: sentence });
+    expect(refused[0].detail).toContain(sentence);
+    expect(rows.filter((r) => r.status !== "refused").every((r) => r.code === undefined && r.clash === undefined)).toBe(true);
   });
 });
