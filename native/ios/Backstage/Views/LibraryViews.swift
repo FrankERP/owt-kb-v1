@@ -270,9 +270,16 @@ struct LibraryScreen: View {
 }
 
 /// The web's hairline search: a glass, the words, a line under them. 17 pt, so iOS never zooms.
-private struct SearchLine: View {
+/// The Biblioteca's, and «Editar equipo»'s picker.
+struct SearchLine: View {
     @Binding var query: String
+    let prompt: String
     @FocusState private var focused: Bool
+
+    init(query: Binding<String>, prompt: String = "Buscar por título, artista o tono") {
+        _query = query
+        self.prompt = prompt
+    }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -280,7 +287,7 @@ private struct SearchLine: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 15))
                     .foregroundStyle(focused ? BS.accent : BS.inkDim)
-                TextField("", text: $query, prompt: Text("Buscar por título, artista o tono").foregroundStyle(BS.inkDim))
+                TextField("", text: $query, prompt: Text(prompt).foregroundStyle(BS.inkDim))
                     .font(.bsBody(17))
                     .foregroundStyle(BS.ink)
                     .tint(BS.accent)
