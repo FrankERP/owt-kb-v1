@@ -17,10 +17,14 @@ protocol on the phone. Two fresh approvals on identical bytes are required.
 | --- | --- | --- | --- |
 | 1 | `7158b0e6…abb9` | CHANGES_REQUIRED | 0 |
 | 2 | `d6bbc4eb…7fc7` | CHANGES_REQUIRED | 0 |
+| 3 | `a19132d3…f852` | APPROVED | 1 |
+| 4 | `a19132d3…f852` | APPROVED | 2 |
 
 **Churn cap reached** after round 2: two rounds with verified blockers. A third round needs Frank's
-go-ahead in advance; it was asked for on 2026-12-04 by a decision card. Meanwhile the implementation
-goes ahead on the branch only (reversible), on the plan as fixed after round 2.
+go-ahead in advance; it was asked for on 2026-12-04 by a decision card, and Frank chose «Sí, tercera
+revisión». Meanwhile the implementation went ahead on the branch only (reversible). Rounds 3 and 4
+reviewed the plan as committed after the code review (its status line and one paragraph on a failed
+«Generar de nuevo» changed since round 2) and approved the identical bytes.
 
 Defect class of rounds 1–2: what text the phone may show. Round 1 mislabelled a refusal's meaning;
 round 2 found model-facing copy leaking through a field assumed to be browser copy.
@@ -53,3 +57,26 @@ Declined (follow-up): building `appMonthPlan`'s fixtures from real tool runs wit
 
 Process note: implementation started on the branch before approval (reversible, branch-only), as
 in A-W5.
+
+## Round 3 — APPROVED
+
+Refuted candidates: a regenerate after a partial create dead-ending on `month_has_services` (the
+record answers `unchanged`); two racing applies creating twice (receipt mutex and phase 3); mail
+through the unwrapped door (`published: false`); a wider trust boundary (guard order, live role,
+origin binding).
+
+Non-blocking adopted: `continueCreate` now refuses during a re-solve in the state machine itself,
+not only in the view, with an XCTest. Accepted as stated: `solve_refused` always retryable; a 401
+mid-create drops the plan.
+
+## Round 4 — APPROVED
+
+Refuted candidates: the same two as round 3, plus an endless automatic continue (a refused row
+leaves no `pending` row; `unknown` stops at three calls), model-facing copy reaching the phone,
+`waivers` or a foreign proposal reaching the writer, and a late create by an old proposal.
+
+Non-blocking, follow-ups (the plan's bytes were left as approved): two first applies of one handle
+racing the records create can show «No se pudo guardar el registro del mes» while the other call
+still creates drafts (recovery through «Generar de nuevo» works; add it to «NOT protected» on the
+next revision); a web pointer for a lasting `solve_refused`; the special's date picker could hide
+past days and dates that already hold a service (the server refuses them safely).
