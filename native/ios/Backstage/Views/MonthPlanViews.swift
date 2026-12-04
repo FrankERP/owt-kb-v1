@@ -1,0 +1,767 @@
+import SwiftUI
+
+// «Generar mes» on the iPhone (ADR-0091 A-M1, spec `2026-12-04-native-generate-month-design.md` D8):
+// the form (month, weekends, specials), the plan as service cards with faces, and the create as each
+// service's status. The state lives in `AppModel.monthPlan` (D5); everything drawn here is
+// presentational, so the snapshots draw it without a network.
+
+// MARK: The entry
+
+/// The Admin tab's «Generar mes» row, above «Servicios sin publicar».
+struct GenerateMonthEntry: View {
+    /// A create that is on its way or may continue: the row says so.
+    let pending: Bool
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 12) {
+                Image(systemName: "calendar.badge.plus")
+                    .font(.system(size: 15))
+                    .foregroundStyle(BS.accent)
+                    .frame(width: 32, height: 32)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.14)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Generar mes")
+                        .font(.bsBody(16, .semibold))
+                        .foregroundStyle(BS.ink)
+                    Text(pending ? "Creación sin terminar · continuar" : "Planear con el solver y crear borradores")
+                        .font(.bsBody(13))
+                        .foregroundStyle(pending ? BS.warning : BS.inkDim)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(BS.inkDim)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.accent.opacity(0.05)))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.accent.opacity(0.25), lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(CardPressStyle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: The screen
+
+struct GenerateMonthScreen: View {
+    @Environment(AppModel.self) private var model
+    /// Dates that already hold a service in the lists the app has (D5: information only).
+    let storedDates: Set<String>
+    /// Photos by unique name across the services the app holds.
+    let photos: [String: String]
+    let openDrafts: () -> Void
+    @State private var confirming = false
+    @State private var addingSpecial = false
+
+    var body: some View {
+        Group {
+            if let state = model.monthPlan {
+                GenerateMonthContent(
+                    state: state,
+                    storedDates: storedDates,
+                    photos: photos,
+                    act: act
+                )
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .background(BS.base.ignoresSafeArea())
+        .navigationTitle("Generar mes")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .onAppear { model.openMonthPlan() }
+        .alert("¿Crear los borradores?", isPresented: $confirming) {
+            Button("Cancelar", role: .cancel) {}
+            Button("Crear") { Task { await model.createMonthDrafts() } }
+        } message: {
+            Text(MonthPlanCopy.confirm(model.monthPlan?.plan?.creatable.count ?? 0))
+        }
+        .sheet(isPresented: $addingSpecial) {
+            if let form = model.monthPlan?.form {
+                SpecialSheet(days: form.specialDays, current: form.current) { special in
+                    model.monthPlan?.form.add(special)
+                }
+                .presentationDetents([.medium, .large])
+            }
+        }
+        .sensoryFeedback(.success, trigger: model.monthPlan?.create?.end == .done)
+    }
+
+    private func act(_ action: GenerateMonthAction) {
+        switch action {
+        case .chooseMonth(let month): model.monthPlan?.form.choose(first: month)
+        case .chooseLength(let length): model.monthPlan?.form.choose(length: length)
+        case .toggle(let date): model.monthPlan?.form.toggle(date)
+        case .addSpecial: addingSpecial = true
+        case .removeSpecial(let id): model.monthPlan?.form.remove(id)
+        case .generate: Task { await model.generateMonth() }
+        case .backToForm: model.monthPlan?.backToForm()
+        case .create: confirming = true
+        case .continueCreate: Task { await model.continueMonthDrafts() }
+        case .regenerate: Task { await model.regenerateMonth() }
+        case .openDrafts:
+            model.monthPlan?.finish()
+            openDrafts()
+        case .newMonth: model.monthPlan?.finish()
+        }
+    }
+}
+
+enum GenerateMonthAction {
+    case chooseMonth(String), chooseLength(Int), toggle(String), addSpecial, removeSpecial(UUID)
+    case generate, backToForm, create, continueCreate, regenerate, openDrafts, newMonth
+}
+
+/// Presentational: the whole screen for one state.
+struct GenerateMonthContent: View {
+    let state: MonthPlanState
+    let storedDates: Set<String>
+    let photos: [String: String]
+    let act: (GenerateMonthAction) -> Void
+    /// False for the snapshots, which cannot size a scroll view: the content, then the bar.
+    var scrolls = true
+
+    var body: some View {
+        if scrolls {
+            ScrollView { content }
+                .safeAreaInset(edge: .bottom, spacing: 0) { bar }
+                .animation(.snappy(duration: 0.25), value: state)
+        } else {
+            VStack(spacing: 0) {
+                content
+                bar
+            }
+        }
+    }
+
+    private var content: some View {
+            VStack(alignment: .leading, spacing: 18) {
+                header
+                if state.solving {
+                    SolvingView(dates: state.form.weekendDates.filter(state.form.isIncluded))
+                } else if let plan = state.plan {
+                    PlanView(plan: plan, create: state.create, photos: photos)
+                } else {
+                    if let problem = state.problem { ProblemBox(problem: problem, retry: { act(.generate) }) }
+                    MonthForm(form: state.form, storedDates: storedDates, act: act)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 32)
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("ADMIN")
+                .font(.bsLabel(11))
+                .tracking(11 * 0.22)
+                .foregroundStyle(BS.sheetTitle)
+            Text("GENERAR MES")
+                .font(.bsDisplay(28))
+                .tracking(0.56)
+                .foregroundStyle(BS.ink)
+            Text(subtitle)
+                .font(.bsBody(14))
+                .foregroundStyle(BS.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 8)
+    }
+
+    private var subtitle: String {
+        if state.plan != nil {
+            let months = state.form.horizon.map { MonthCalendar.label($0, current: state.form.current) }
+            return "Propuesta del solver para \(joinNames(months)). Los servicios ya guardados se respetan tal cual."
+        }
+        return "El mismo solver que «Generar mes» en la web. Los servicios se crean como borradores: nadie recibe aviso hasta que los publiques."
+    }
+
+    @ViewBuilder
+    private var bar: some View {
+        if state.solving {
+            BottomBar { waiting("Generando… puede tardar hasta un minuto") }
+        } else if let plan = state.plan {
+            planBar(plan)
+        } else {
+            BottomBar {
+                Text(countLine)
+                    .font(.bsBody(15, .semibold))
+                    .foregroundStyle(BS.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 8)
+                Button("Generar") { act(.generate) }
+                    .buttonStyle(PillButtonStyle())
+                    .disabled(state.form.serviceCount == 0)
+                    .opacity(state.form.serviceCount == 0 ? 0.4 : 1)
+            }
+        }
+    }
+
+    private var countLine: String {
+        let n = state.form.serviceCount
+        return n == 1 ? "1 servicio por planear" : "\(n) servicios por planear"
+    }
+
+    @ViewBuilder
+    private func planBar(_ plan: MonthPlanAnswer) -> some View {
+        if let create = state.create {
+            BottomBar {
+                if create.inFlight {
+                    waiting("Creando borradores…")
+                    Spacer(minLength: 0)
+                } else {
+                    switch create.end {
+                    case .done:
+                        Text(MonthPlanCopy.done(create.createdCount))
+                            .font(.bsBody(15, .semibold))
+                            .foregroundStyle(BS.positive)
+                            .lineLimit(2)
+                        Spacer(minLength: 8)
+                        Button("Ver borradores") { act(.openDrafts) }.buttonStyle(PillButtonStyle())
+                    case .again(let line):
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(line).font(.bsBody(14)).foregroundStyle(BS.warning).fixedSize(horizontal: false, vertical: true)
+                            HStack {
+                                Button("Generar de nuevo") { act(.regenerate) }.buttonStyle(QuietButtonStyle())
+                                Spacer(minLength: 8)
+                                Button("Continuar") { act(.continueCreate) }.buttonStyle(PillButtonStyle())
+                            }
+                        }
+                    case .regenerate(let line):
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(line).font(.bsBody(14)).foregroundStyle(BS.warning).fixedSize(horizontal: false, vertical: true)
+                            HStack {
+                                Button("Ver borradores") { act(.openDrafts) }.buttonStyle(QuietButtonStyle())
+                                Spacer(minLength: 8)
+                                Button("Generar de nuevo") { act(.regenerate) }.buttonStyle(PillButtonStyle())
+                            }
+                        }
+                    case nil:
+                        EmptyView()
+                    }
+                }
+            }
+        } else {
+            BottomBar {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let line = outcomeLine(plan) {
+                        Text(line).font(.bsBody(14)).foregroundStyle(BS.warning).fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack {
+                        Button("Cambiar fechas") { act(.backToForm) }.buttonStyle(QuietButtonStyle())
+                        Spacer(minLength: 8)
+                        if plan.handle != nil {
+                            Button(createLabel(plan.creatable.count)) { act(.create) }.buttonStyle(PillButtonStyle())
+                        } else if plan.outcome == "store_failed" {
+                            Button("Generar de nuevo") { act(.generate) }.buttonStyle(PillButtonStyle())
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func outcomeLine(_ plan: MonthPlanAnswer) -> String? {
+        switch plan.outcome {
+        case "stored": plan.handle == nil ? MonthPlanCopy.nothingToCreate : nil
+        case "nothing_to_create": MonthPlanCopy.nothingToCreate
+        default: MonthPlanCopy.storeFailed
+        }
+    }
+
+    private func createLabel(_ n: Int) -> String { n == 1 ? "Crear 1 borrador" : "Crear \(n) borradores" }
+
+    private func waiting(_ text: String) -> some View {
+        HStack(spacing: 10) {
+            ProgressView().tint(BS.accent)
+            Text(text).font(.bsBody(15)).foregroundStyle(BS.inkMuted).lineLimit(1).minimumScaleFactor(0.8)
+        }
+    }
+}
+
+// MARK: The form
+
+private struct MonthForm: View {
+    let form: MonthPlanForm
+    let storedDates: Set<String>
+    let act: (GenerateMonthAction) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 10) {
+                SheetTitle(text: "Mes")
+                BrandSegments(
+                    segments: form.choices.map { BrandSegments<String>.Segment(value: $0, label: MonthCalendar.label($0, current: form.current)) },
+                    selection: Binding(get: { form.first }, set: { act(.chooseMonth($0)) })
+                )
+                BrandSegments(
+                    segments: [BrandSegments<Int>.Segment(value: 1, label: "1 mes"), BrandSegments<Int>.Segment(value: 2, label: "2 meses")],
+                    selection: Binding(get: { form.length }, set: { act(.chooseLength($0)) })
+                )
+            }
+            ForEach(form.horizon, id: \.self) { month in
+                weekends(month)
+            }
+            specials
+        }
+    }
+
+    private func weekends(_ month: String) -> some View {
+        let dates = form.weekendDates.filter { $0.hasPrefix(month) }
+        return VStack(alignment: .leading, spacing: 10) {
+            SheetTitle(text: "Fines de semana · \(MonthCalendar.label(month, current: form.current))", hairline: true)
+            Text("Toca una fecha para quitarla del plan.")
+                .font(.bsBody(13))
+                .foregroundStyle(BS.inkDim)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 8)], spacing: 8) {
+                ForEach(dates, id: \.self) { date in
+                    WeekendChip(date: date, included: form.isIncluded(date), stored: storedDates.contains(date)) {
+                        act(.toggle(date))
+                    }
+                }
+            }
+        }
+    }
+
+    private var specials: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SheetTitle(text: "Especiales", hairline: true, count: form.specials.isEmpty ? nil : form.specials.count)
+            ForEach(form.specials) { special in
+                HStack(spacing: 12) {
+                    DateLeaf(date: special.date, tone: .special)
+                        .scaleEffect(0.8)
+                        .frame(width: 48, height: 64)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(special.name).font(.bsBody(16, .semibold)).foregroundStyle(BS.ink)
+                        Text(special.countsForFairness ? "Cuenta para equidad" : "No cuenta para equidad")
+                            .font(.bsBody(13))
+                            .foregroundStyle(BS.inkDim)
+                    }
+                    Spacer(minLength: 4)
+                    Button { act(.removeSpecial(special.id)) } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(BS.inkMuted)
+                            .frame(width: 36, height: 36)
+                            .background(Circle().fill(BS.raised))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Quitar \(special.name)")
+                }
+                .padding(10)
+                .cardSurface(tone: .special)
+            }
+            if form.canAddSpecial {
+                Button { act(.addSpecial) } label: {
+                    Label("Agregar especial", systemImage: "plus")
+                        .font(.bsBody(15, .semibold))
+                        .foregroundStyle(BS.accent)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(BS.accent.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// One weekend date: in the plan (the day's colour) or out (dim, struck).
+private struct WeekendChip: View {
+    let date: String
+    let included: Bool
+    let stored: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        let leaf = ServiceDay.leaf(date)
+        let tone: ServiceTone = MonthCalendar.weekday(date) == 0 ? .sunday : .saturday
+        Button(action: toggle) {
+            VStack(spacing: 2) {
+                Text(leaf.weekday.uppercased())
+                    .font(.bsLabel(10))
+                    .tracking(10 * 0.16)
+                    .foregroundStyle(included ? tone.color : BS.inkDim)
+                Text(leaf.day)
+                    .font(.bsDisplay(22))
+                    .monospacedDigit()
+                    .foregroundStyle(included ? BS.ink : BS.inkDim)
+                    .strikethrough(!included, color: BS.inkDim)
+                Text(stored ? "Guardado" : included ? "En el plan" : "Fuera")
+                    .font(.bsBody(10))
+                    .foregroundStyle(stored ? BS.positive : BS.inkDim)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, minHeight: 72)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(included ? tone.wash : BS.raised.opacity(0.5)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(included ? tone.color.opacity(0.35) : BS.ink.opacity(0.08), lineWidth: 1))
+        }
+        .buttonStyle(CardPressStyle())
+        .sensoryFeedback(.selection, trigger: included)
+        .accessibilityLabel("\(ServiceDay.longLabel(date)), \(included ? "en el plan" : "fuera del plan")\(stored ? ", ya guardado" : "")")
+    }
+}
+
+/// «Agregar especial»: a date of the horizon, a name, and «Cuenta para equidad».
+struct SpecialSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let days: [String]
+    let current: String
+    let add: (MonthPlanSpecial) -> Void
+    @State private var date = ""
+    @State private var name = ""
+    @State private var counts = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Picker("Fecha", selection: $date) {
+                    ForEach(days, id: \.self) { day in
+                        Text(ServiceDay.longLabel(day).capitalizedFirst).tag(day)
+                    }
+                }
+                TextField("Nombre (p. ej. Bautizos)", text: $name)
+                    .font(.bsBody(16))
+                    .onChange(of: name) { _, value in
+                        if value.count > MonthPlanForm.maxNameLength { name = String(value.prefix(MonthPlanForm.maxNameLength)) }
+                    }
+                Toggle("Cuenta para equidad", isOn: $counts)
+                    .tint(BS.accent)
+            }
+            .navigationTitle("Especial")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Agregar") {
+                        add(MonthPlanSpecial(date: date, name: name, countsForFairness: counts))
+                        dismiss()
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || !days.contains(date))
+                }
+            }
+            .onAppear { if date.isEmpty { date = days.first ?? "" } }
+        }
+    }
+}
+
+// MARK: The plan
+
+private struct ProblemBox: View {
+    let problem: MonthPlanState.SolveProblem
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(problem.line, systemImage: "exclamationmark.triangle")
+                .font(.bsBody(15, .semibold))
+                .foregroundStyle(BS.warning)
+            ForEach(Array(problem.reasons.enumerated()), id: \.offset) { _, reason in
+                Text(reason).font(.bsBody(14)).foregroundStyle(BS.inkMuted).fixedSize(horizontal: false, vertical: true)
+            }
+            if problem.retry {
+                Button("Intentar de nuevo", action: retry).buttonStyle(QuietButtonStyle())
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.warning.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.warning.opacity(0.3), lineWidth: 1))
+    }
+}
+
+private struct SolvingView: View {
+    let dates: [String]
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ForEach(dates.prefix(6), id: \.self) { date in
+                HStack(alignment: .top, spacing: 14) {
+                    DateLeaf(date: date, tone: MonthCalendar.weekday(date) == 0 ? .sunday : .saturday)
+                    VStack(alignment: .leading, spacing: 10) {
+                        SkeletonBlock(width: 140, height: 16)
+                        HStack(spacing: -8) {
+                            ForEach(0..<5, id: \.self) { _ in SkeletonBlock(width: 30, height: 30, radius: 15) }
+                        }
+                        SkeletonBlock(width: 200, height: 12)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(14)
+                .cardSurface()
+            }
+        }
+        .accessibilityLabel("Generando el mes")
+    }
+}
+
+private struct PlanView: View {
+    let plan: MonthPlanAnswer
+    let create: MonthPlanState.Create?
+    let photos: [String: String]
+    @State private var showFairness = false
+    @State private var showDetails = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ForEach(groups, id: \.month) { group in
+                SheetTitle(text: ServiceDay.monthHeader(group.month + "-01"), hairline: true, count: group.services.count)
+                ForEach(group.services) { service in
+                    PlannedCard(
+                        service: service,
+                        unfilled: plan.unfilled(in: service),
+                        photos: photos,
+                        row: create?.rows.first(where: { $0.date == service.date && $0.service == service.service }),
+                        creating: create?.inFlight == true && service.planned
+                    )
+                }
+            }
+            if !plan.leftOut.isEmpty || !plan.refusedSpecials.isEmpty {
+                notes("No se planearon", plan.leftOut.map { "\($0.service): \($0.reasons.joined(separator: " "))" }
+                    + plan.refusedSpecials.map { "\($0.name) (\(ServiceDay.longLabel($0.date))): \($0.reason)" })
+            }
+            if !plan.unavailability.isEmpty {
+                notes("No disponibles", plan.unavailability.map { "\($0.name) · \($0.service) \(ServiceDay.leaf($0.date).day) \(ServiceDay.leaf($0.date).month)" })
+            }
+            if !plan.fairness.isEmpty {
+                fold("Equidad", open: $showFairness) {
+                    ForEach(plan.fairness, id: \.self) { person in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(person.name).font(.bsBody(15, .semibold)).foregroundStyle(BS.ink)
+                            Text(person.tabs.map { "\($0.tab) \($0.enEstePlan) en este plan · queda \($0.queda)" }.joined(separator: "\n"))
+                                .font(.bsBody(13))
+                                .foregroundStyle(BS.inkMuted)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            let details = ([plan.runLine] + plan.stages + plan.notices).filter { !$0.isEmpty }
+            if !details.isEmpty {
+                fold("Detalles del solver", open: $showDetails) {
+                    ForEach(Array(details.enumerated()), id: \.offset) { _, line in
+                        Text(line).font(.bsBody(13)).foregroundStyle(BS.inkMuted).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+    }
+
+    private var groups: [(month: String, services: [PlannedService])] {
+        let sorted = plan.services.sorted { $0.date == $1.date ? $0.service < $1.service : $0.date < $1.date }
+        var out: [(month: String, services: [PlannedService])] = []
+        for service in sorted {
+            let month = String(service.date.prefix(7))
+            if out.last?.month == month { out[out.count - 1].services.append(service) } else { out.append((month, [service])) }
+        }
+        return out
+    }
+
+    private func notes(_ title: String, _ lines: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SheetTitle(text: title, hairline: true, count: lines.count)
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                Text(line).font(.bsBody(14)).foregroundStyle(BS.inkMuted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func fold<Content: View>(_ title: String, open: Binding<Bool>, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button { open.wrappedValue.toggle() } label: {
+                HStack {
+                    SheetTitle(text: title)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(BS.inkDim)
+                        .rotationEffect(.degrees(open.wrappedValue ? 180 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if open.wrappedValue { content() }
+        }
+        .padding(14)
+        .cardSurface()
+    }
+}
+
+/// One planned service: the date leaf, the label, the team by section with faces, the empty seats,
+/// and, once a create answered, its status.
+struct PlannedCard: View {
+    let service: PlannedService
+    let unfilled: [String]
+    let photos: [String: String]
+    let row: AppliedService?
+    var creating = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            DateLeaf(date: service.date, tone: service.tone)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(service.service.uppercased())
+                        .font(.bsDisplay(17))
+                        .tracking(0.34)
+                        .foregroundStyle(BS.ink)
+                        .lineLimit(2)
+                    Spacer(minLength: 4)
+                    status
+                }
+                section("Voces", "voces", voices)
+                section("Banda", "banda", service.instruments.map { ($0.seat, $0.person) })
+                section("Cabina", "cabina", service.foh.map { ($0.seat, $0.person) })
+                if !unfilled.isEmpty {
+                    HStack(spacing: 6) {
+                        Image(systemName: "circle.dashed").font(.system(size: 12))
+                        Text("Sin cubrir: \(unfilled.joined(separator: ", "))").font(.bsBody(13))
+                    }
+                    .foregroundStyle(BS.warning)
+                }
+                if let clash = row?.clash {
+                    Text(clash).font(.bsBody(13)).foregroundStyle(BS.negative).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(.vertical, 14)
+        .padding(.leading, 16)
+        .padding(.trailing, 14)
+        .cardSurface(tone: service.tone)
+        .opacity(service.planned ? 1 : 0.55)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var voices: [(String, String)] {
+        service.lead.map { ("Lead", $0) } + service.bgv.map { ("BGV", $0) } + service.coro.map { ("Coro", $0) }
+    }
+
+    @ViewBuilder
+    private var status: some View {
+        if !service.planned {
+            pill("No se creará", BS.inkDim)
+        } else if let row {
+            pill(MonthPlanCopy.status(row.status), color(row.status))
+        } else if creating {
+            ProgressView().controlSize(.small).tint(BS.accent)
+        }
+    }
+
+    private func color(_ status: String) -> Color {
+        switch status {
+        case "created", "already": BS.positive
+        case "refused", "blocked", "deleted": BS.negative
+        default: BS.warning
+        }
+    }
+
+    private func pill(_ text: String, _ color: Color) -> some View {
+        Text(text)
+            .font(.bsLabel(11))
+            .foregroundStyle(color)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(color.opacity(0.12)))
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ id: String, _ seats: [(String, String)]) -> some View {
+        if !seats.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title.uppercased())
+                    .font(.bsLabel(10))
+                    .tracking(10 * 0.18)
+                    .foregroundStyle(BS.inkDim)
+                FlowRows(seats: seats, section: id, photos: photos)
+            }
+        }
+    }
+}
+
+/// The seats of one section as face + name + seat, wrapping.
+private struct FlowRows: View {
+    let seats: [(String, String)]
+    let section: String
+    let photos: [String: String]
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 118), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
+            ForEach(Array(seats.enumerated()), id: \.offset) { _, seat in
+                HStack(spacing: 8) {
+                    FaceView(name: seat.1, photo: photos[seat.1], size: 30, badge: section == "voces" ? nil : SeatGlyph.asset(for: seat.0, section: section))
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(seat.1).font(.bsBody(14, .semibold)).foregroundStyle(BS.ink).lineLimit(1)
+                        Text(seat.0).font(.bsBody(11)).foregroundStyle(BS.inkDim).lineLimit(1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: Pieces
+
+private struct BottomBar<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) { content() }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(BS.card.ignoresSafeArea(edges: .bottom))
+            .overlay(alignment: .top) { Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1) }
+    }
+}
+
+private struct PillButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.bsBody(17, .semibold))
+            .foregroundStyle(BS.base)
+            .lineLimit(1)
+            .padding(.horizontal, 24)
+            .frame(minHeight: 50)
+            .background(Capsule().fill(BS.accent))
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+private struct QuietButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.bsBody(15, .semibold))
+            .foregroundStyle(BS.accent)
+            .lineLimit(1)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(Capsule().strokeBorder(BS.accent.opacity(0.35), lineWidth: 1))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
+/// Photos by name across the services the app holds, only where a name has exactly one photo
+/// (`TeamEditContext`'s rule): never a wrong face.
+enum MonthPlanPhotos {
+    static func from(_ services: [AppService]) -> [String: String] {
+        var seen: [String: Set<String>] = [:]
+        for person in services.flatMap(\.people) {
+            seen[person.name, default: []].insert(person.photo ?? "")
+        }
+        return seen.compactMapValues { photos in
+            guard photos.count == 1, let only = photos.first, !only.isEmpty else { return nil }
+            return only
+        }
+    }
+}

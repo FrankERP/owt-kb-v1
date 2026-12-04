@@ -44,6 +44,14 @@ export function solveReport(
       instrumentos: draft.instruments.map((s) => `${s.instrument}: ${person(s.personId)}`),
       FOH: draft.foh.map((s) => `${s.role}: ${person(s.personId)}`),
     },
+    // A-M1 D7 (additive): the same team as fields, so the native app never splits «seat: person».
+    date: draft.date,
+    type: draft._type,
+    lead: draft.leads.map(person),
+    bgv: draft.bgvs.map(person),
+    coro: draft.chorus.map(person),
+    instruments: draft.instruments.map((s) => ({ seat: s.instrument, person: person(s.personId) })),
+    foh: draft.foh.map((s) => ({ seat: s.role, person: person(s.personId) })),
   }));
   const serviceLines = services.map((s) => {
     const parts = Object.entries(s.seats)

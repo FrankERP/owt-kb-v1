@@ -611,6 +611,84 @@ final class AppModel {
         await publicationChanged()
     }
 
+    // MARK: Admin: «Generar mes» (A-M1)
+
+    /// The month plan in progress: kept here, not on the screen, so leaving and coming back shows
+    /// a create on its way or one that may continue (spec D5).
+    var monthPlan: MonthPlanState?
+
+    /// The current CDMX month: the server's last `today`, else the phone's clock read in CDMX.
+    var currentMonth: String {
+        if lastToday.count >= 7 { return String(lastToday.prefix(7)) }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "America/Mexico_City")
+        f.dateFormat = "yyyy-MM"
+        return f.string(from: Date())
+    }
+
+    /// The plan, started on first use (or when the month it was made in has passed).
+    func openMonthPlan() {
+        let current = currentMonth
+        if let plan = monthPlan, plan.form.current == current || plan.pending != nil { return }
+        monthPlan = MonthPlanState(current: current)
+    }
+
+    /// «Generar» (and «Intentar de nuevo»).
+    func generateMonth() async {
+        guard let started = monthPlan?.beginSolve() else { return }
+        await solve(started)
+    }
+
+    /// «Generar de nuevo» after a create: the same form, a new solve.
+    func regenerateMonth() async {
+        guard let started = monthPlan?.regenerate() else { return }
+        await solve(started)
+    }
+
+    private func solve(_ started: (ticket: Int, request: MonthPlanRequest)) async {
+        let outcome: MonthSolveOutcome
+        do {
+            outcome = try await api.solveMonth(started.request)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            outcome = .failed
+        }
+        monthPlan?.solveLanded(outcome, ticket: started.ticket)
+    }
+
+    /// «Crear N borradores».
+    func createMonthDrafts() async {
+        guard let handle = monthPlan?.beginCreate() else { return }
+        await apply(handle)
+    }
+
+    /// «Continuar»: the same proposal again.
+    func continueMonthDrafts() async {
+        guard let handle = monthPlan?.continueCreate() else { return }
+        await apply(handle)
+    }
+
+    /// One call, then the automatic continue (at most three in a row, spec D5). The drafts lists
+    /// are read again once a create settles.
+    private func apply(_ first: String) async {
+        var handle: String? = first
+        while let next = handle {
+            let outcome: MonthApplyOutcome
+            do {
+                outcome = try await api.applyMonth(proposal: next)
+            } catch {
+                let cause = Self.sessionError(from: error)
+                if cause == .signedOut || cause == .accountDisabled { show(cause) }
+                outcome = .unknown
+            }
+            handle = monthPlan?.createLanded(outcome)
+        }
+        if monthPlan?.create?.end == .done { toast = MonthPlanCopy.done(monthPlan?.create?.createdCount ?? 0) }
+        await publicationChanged()
+    }
+
     // MARK: Admin: «Editar setlist» (A-W5)
 
     enum SetlistLoad: Equatable {
