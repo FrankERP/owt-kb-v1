@@ -164,6 +164,7 @@ struct HomeView: View {
                     zoom: zoom,
                     open: { path.append(.service($0)) },
                     addToCalendar: { calendarEvent = ServiceEvent.make($0).map(CalendarDraft.init) },
+                    adminActions: true,
                     retry: { Task { await model.retryServices() } }
                 )
             }
@@ -249,6 +250,8 @@ struct HomeScreen: View {
     let open: (AppService) -> Void
     /// Hands a service to the calendar sheet; nil where there is none to show it (a test).
     var addToCalendar: ((AppService) -> Void)?
+    /// The admin rows under «Próximo servicio» (they read the app model); off where there is none (a test).
+    var adminActions = false
     let retry: () -> Void
 
     var body: some View {
@@ -305,6 +308,11 @@ struct HomeScreen: View {
                         Button { addToCalendar(next) } label: { Label("Agregar al calendario", systemImage: "calendar.badge.plus") }
                     }
                 }
+            if adminActions {
+                // This card opens no page, so its admin rows live here (the same as on its page).
+                ServiceAdminActions(service: next, today: today)
+                    .padding(.top, 14)
+            }
             let rest = Array(list.dropFirst()).filter { !onlyMine || $0.isMine }
             HStack(spacing: 12) {
                 SheetTitle(text: "Después")
