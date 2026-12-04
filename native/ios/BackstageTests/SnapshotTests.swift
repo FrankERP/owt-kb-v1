@@ -187,25 +187,49 @@ final class SnapshotTests: XCTestCase {
                     scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
                 )
             }
-            // «Editar equipo» (A-W4): the landed board with what would be saved and its warnings,
-            // and one row's candidates (available, a rule to force, a seat clash).
+            // «Editar equipo» (A-W4, redesigned 2026-12): the landed board in Voces, Banda and
+            // Cabina with what would be saved by «Guardar»; one row's candidates in their three
+            // groups; a tapped person; a pick that breaks a rule.
             var team = TeamEditState(roleId: "sun-8", month: "2099-01")
             if let ticket = team.begin([.place(row: "bgv", member: "tokA", force: true)]) {
-                _ = team.land(ticket, TeamEditTests.answer(extra: TeamEditTests.snapshotExtra))
+                _ = team.land(ticket, TeamEditTests.answer(extra: TeamEditTests.snapshotExtra, board: TeamEditTests.snapshotBoard))
             }
             try render(
-                TeamEditBoardView(state: team, enabled: true, add: { _ in }, remove: { _, _ in }, swap: { _, _ in }).padding(16),
+                VStack(spacing: 0) {
+                    TeamEditBoardView(state: team, enabled: true, add: { _ in }, open: { _, _ in }).padding(16)
+                    TeamEditBar(state: team, undo: {}, save: {})
+                },
                 scheme: scheme, to: "\(dir)/27-editar-equipo-\(suffix).png"
             )
             let candidates = try JSONDecoder().decode([TeamCheckAnswer.Candidate].self, from: Data(TeamEditTests.snapshotCandidates.utf8))
             try render(
                 TeamCandidateSheet(
                     seat: TeamEditSheet.SeatSheet(row: "bgv", label: "BGV", number: 1, seated: ["tokA"], candidates: candidates),
+                    dayLine: "Domingo 11 ene, 11:00",
                     pick: { _ in }
                 )
-                .frame(height: 460),
+                .frame(height: 760),
                 scheme: scheme, to: "\(dir)/28-editar-equipo-candidatos-\(suffix).png"
             )
+            if let board = team.board, let coro = board.seats.first(where: { $0.row == "coro" }), let marianne = coro.members.first {
+                let partners = board.seats.filter { $0.row != "coro" }.flatMap { other in
+                    other.members.map {
+                        TeamPartner(ref: TeamSeatRef(row: other.row, member: $0.token), name: $0.name, label: other.label, section: TeamSection.of(row: other.row), photo: nil)
+                    }
+                }
+                try render(
+                    TeamPersonSheet(seat: coro, member: marianne, partners: partners, photo: nil, dayLine: "Domingo 11 ene, 11:00", entering: false, act: { _ in })
+                        .frame(height: 620),
+                    scheme: scheme, to: "\(dir)/28b-editar-equipo-persona-\(suffix).png"
+                )
+            }
+            if let dani = candidates.first(where: { $0.rule != nil }) {
+                try render(
+                    TeamRuleSheet(prompt: .pick(TeamEditSheet.RulePick(row: "bgv", label: "BGV", candidate: dani, replacing: nil)), answer: { _ in })
+                        .frame(height: 600),
+                    scheme: scheme, to: "\(dir)/28c-editar-equipo-regla-\(suffix).png"
+                )
+            }
             // «Editar setlist» (A-W5): a weekend with a medley and a recent song, a worship night with a
             // leader who left Lead (Guardar blocked), and a target the web must fix (read-only).
             var weekend = SetlistEditState(loaded: try SetlistEditTests.read(SetlistEditTests.weekendJSON))
