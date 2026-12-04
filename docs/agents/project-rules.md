@@ -550,7 +550,15 @@ several exist precisely to stop a plausible-looking change.
   PUT's writer (`saveSetlist`) is also called by `PUT /api/app/v1/admin/setlists/[roleId]` (A-W5, ADR-0091
   addendum 2026-12-03) from `appSetlistEditDoor.ts`: the door builds the web editor's body with the kind and
   week from the stored role, refuses a moved `date`, and carries the web editor's gates the writer lacks
-  (E1 invalid content, E4 unknown song, a worship night's leaders in Lead); MCP writes go only
+  (E1 invalid content, E4 unknown song, a worship night's leaders in Lead). The roles create's and the
+  fairness PUT's writers are also reached by the native app's «Generar mes» (A-M1, ADR-0091 addendum
+  2026-12-04) one step removed: `POST /api/app/v1/admin/month-plans` calls `solveMonthResult` and
+  `POST /api/app/v1/admin/month-plans/apply` calls `applyScheduleResult` (the chat's own functions, labels
+  `app_solve_month`/`app_apply_month`), with exactly `{ proposal }` (never `waivers`); the drafts stay
+  `published: false`, so neither door sends mail and neither is wrapped — a slice that publishes through
+  them must wrap them. `appMonthPlan.ts` forwards structured fields only, never the tools' text or a row's
+  `detail`; `serviceCommitCallers.test.ts` pins `applySchedule.ts`'s importers (the tool list and the
+  apply door). MCP writes go only
   through them; `/api/mcp` buffers SSE so a tool finishes inside the handler.** The MCP's
   `apply_schedule` (P4 on v3, ADR-0061) calls two of them: `createRole` (`roleCreateCommit.ts`, each
   draft, always `published: false`) and `commitFairnessMonths` (the month records, first). It runs

@@ -18,6 +18,8 @@ struct AdminTab: View {
     /// «Servicios sin publicar» (A-W2 amendment A11): nil until the first read lands.
     @State private var drafts: AppModel.DraftServicesLoad?
     @State private var showDrafts = false
+    /// «Generar mes» (A-M1).
+    @State private var showGenerate = false
     /// The `publicationChanges` the drafts list was last read after.
     @State private var draftsSeen = 0
     /// «Aprobadas»'s past months, loaded when that filter is first shown (Frank, 2026-12-01).
@@ -36,6 +38,7 @@ struct AdminTab: View {
                     loadOlder: { Task { await loadOlderMonth() } },
                     openArchived: { archived = ArchivedOpen(proposal: $0) }
                 ) {
+                    GenerateMonthEntry(pending: model.monthPlan?.pending != nil) { showGenerate = true }
                     DraftServicesEntry(drafts: drafts) { showDrafts = true }
                 }
             }
@@ -60,6 +63,12 @@ struct AdminTab: View {
             .navigationDestination(isPresented: $showDrafts) {
                 DraftServicesScreen(drafts: drafts, reload: loadDrafts)
             }
+            .navigationDestination(isPresented: $showGenerate) {
+                GenerateMonthScreen(storedDates: storedDates, photos: photos) {
+                    showGenerate = false
+                    showDrafts = true
+                }
+            }
             .navigationDestination(item: $archived) { open in
                 ArchivedProposalDetail(proposal: open.proposal)
             }
@@ -83,6 +92,20 @@ struct AdminTab: View {
             if await loadDrafts() { draftsSeen = changes }
         }
     }
+
+    /// The services the app holds, for «Generar mes»'s faces and «Guardado» marks (information only).
+    private var heldServices: [AppService] {
+        if case .loaded(_, let list) = model.services { return list }
+        return []
+    }
+
+    private var storedDates: Set<String> {
+        var dates = Set(heldServices.map(\.date))
+        if case .loaded(let list) = drafts { dates.formUnion(list.map(\.date)) }
+        return dates
+    }
+
+    private var photos: [String: String] { MonthPlanPhotos.from(heldServices) }
 
     /// A look at «Aprobadas»: this month's past services and last month's. A history read on
     /// another day starts over (the live list has moved on, and the days between belong here);
