@@ -41,6 +41,7 @@ import { resolveSolverEngine } from "@/app/utils/solverDeployment";
 import { loadV3PlanSources } from "@/app/utils/v3MonthPlanReads";
 import type { FairnessMonthsPut } from "@/app/utils/fairnessVocabulary";
 import { confirmMembersFrom, type DraftPostOutcome, type draftCreateBody } from "@/app/utils/monthDraftCreate";
+import { seatClashSentencesOf } from "@/app/utils/seatClashGuard";
 import { serviceRefusalLine, type DomainRefusal } from "../writes/refusals";
 import { runWriteTool, type WriteFailureCopy } from "../writes/runWriteTool";
 import { isProposalHandle } from "../monthProposals/handle";
@@ -145,8 +146,14 @@ type ServiceStatus = "created" | "already" | "deleted" | "modified" | "refused" 
 interface ServiceRow {
   month: string;
   service: string;
+  /** The draft's `YYYY-MM-DD` (A-M1 D7, additive): the native app draws a date tile from it. */
+  date: string;
   status: ServiceStatus;
   detail?: string;
+  /** A refused row's domain code, and its seat-clash sentences (names and seats only, ADR-0078),
+   *  as data for a client that never reads `detail` (A-M1 D4: `detail` is model-facing copy). */
+  code?: string;
+  clash?: string;
 }
 
 const STATUS_LINE: Record<Exclude<ServiceStatus, "refused">, (s: string) => string> = {
@@ -175,6 +182,7 @@ function serviceRows(
       const post = posts.get(draft.creationRequestId);
       let status: ServiceStatus;
       let detail: string | undefined;
+      let refusedAs: { code?: string; clash?: string } = {};
       if (atSolve !== "creatable") status = "not_planned";
       else if (obs.deleted.has(draft.localId)) status = "deleted";
       else if (obs.modified.has(draft.localId)) status = "modified";
@@ -183,11 +191,14 @@ function serviceRows(
       else if (post?.kind === "refused") {
         status = "refused";
         detail = serviceRefusalLine(post.outcome);
+        const body = post.outcome.body as { error?: unknown } | null;
+        const clash = seatClashSentencesOf(post.outcome.body).join(" ");
+        refusedAs = { ...(typeof body?.error === "string" ? { code: body.error } : {}), ...(clash ? { clash } : {}) };
         refusedHere = true;
       } else if (post?.kind === "unknown") status = "unknown";
       else if (post?.kind === "deferred") status = "pending";
       else status = refusedEarlier ? "blocked" : "pending";
-      rows.push({ month, service, status, ...(detail ? { detail } : {}) });
+      rows.push({ month, service, date: draft.date, status, ...(detail ? { detail } : {}), ...refusedAs });
     }
     if (refusedHere) refusedEarlier = true;
   }
@@ -223,9 +234,11 @@ export async function applyScheduleResult(
   args: ApplyScheduleArgs,
   principal: MonthPrincipal | null,
   deps: ApplyScheduleDeps = defaultApplyScheduleDeps(),
+  /** The timing log's label: the native app's door passes its own (A-M1 D7). */
+  tool: "apply_schedule" | "app_apply_month" = "apply_schedule",
 ): Promise<CallToolResult> {
   return runWriteTool(
-    "apply_schedule",
+    tool,
     async ({ callDomain }) => {
       const startedAt = deps.nowMs();
       const elapsedMs = () => deps.nowMs() - startedAt;

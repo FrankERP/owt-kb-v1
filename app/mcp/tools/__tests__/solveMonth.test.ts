@@ -60,6 +60,10 @@ describe("D8 — every exit but success stores nothing", () => {
     expect(out.isError).toBe(true);
     expect(textOf(out)).toContain(L.noProposalStored);
     expect(out.structuredContent).toMatchObject({ code: "solve_failed", retry: true });
+    // A-M1 D7: the browser's own lines, as data, for a client that never reads the text.
+    const reasons = (out.structuredContent as { reasons: string[] }).reasons;
+    expect(reasons.length).toBeGreaterThan(0);
+    for (const line of reasons) expect(textOf(out)).toContain(line);
     expect(d.createProposal).not.toHaveBeenCalled();
     expect(d.sweepExpired).not.toHaveBeenCalled();
   });
@@ -116,6 +120,22 @@ describe("success", () => {
     expect(text.split("\n")[0]).toContain(`Propuesta ${HANDLE}`);
     expect(text).toContain("Ana");
     expect(out.structuredContent).toMatchObject({ ok: true, proposal: HANDLE, stored: true, months: ["2026-11"] });
+
+    // A-M1 D7: each service's team as fields, the same values `seats` joins.
+    type Svc = {
+      seats: { Lead: string[]; BGV: string[]; Coro: string[]; instrumentos: string[]; FOH: string[] };
+      date: string; type: string; lead: string[]; bgv: string[]; coro: string[];
+      instruments: Array<{ seat: string; person: string }>; foh: Array<{ seat: string; person: string }>;
+    };
+    const services = (out.structuredContent as { services: Svc[] }).services;
+    expect(services.length).toBeGreaterThan(0);
+    for (const s of services) {
+      expect(s.date).toMatch(/^2026-11-\d{2}$/);
+      expect(["sunday_role", "saturday_role", "special_role"]).toContain(s.type);
+      expect([s.lead, s.bgv, s.coro]).toEqual([s.seats.Lead, s.seats.BGV, s.seats.Coro]);
+      expect(s.instruments.map((i) => `${i.seat}: ${i.person}`)).toEqual(s.seats.instrumentos);
+      expect(s.foh.map((i) => `${i.seat}: ${i.person}`)).toEqual(s.seats.FOH);
+    }
 
     // Key hygiene: no member id, rule key, role id or caller id in what the model reads.
     const all = `${text}\n${JSON.stringify(out.structuredContent)}`;

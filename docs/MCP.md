@@ -709,6 +709,13 @@ the decisions and the rejected alternatives are
   claim is about the current call only («En esta llamada no se escribió nada.»); an answer that was lost
   is «sin confirmar», never «falló». Nothing names a member id, a rule key, a role id or a rules
   revision; people are named by alias or name.
+- **The native app is their second client** (A-M1, ADR-0091 addendum 2026-12-04): its two doors call
+  `solveMonthResult` and `applyScheduleResult` in process with the labels `app_solve_month` and
+  `app_apply_month` (the default label is the tool's name). For it, both answers gained ADDITIVE
+  structured fields, which the chat's text does not use: each `solve_month` service has `date`, `type`,
+  `lead`, `bgv`, `coro`, `instruments`/`foh` as `[{seat, person}]`; a `solve_refused`/`solve_failed`
+  refusal has `reasons` (the solver's own lines); each `apply_schedule` row has `date`, and a refused
+  row `code` and `clash` (its seat-clash sentences). The phone never receives the tools' text.
 - **Logs.** The timing line, one line per solve (`{route:"mcp/solve_month", engine, outcome,
   status, ms}`) and fixed tags on a store, state or sweep failure. Never an id, a name, a rule key
   or a body.
