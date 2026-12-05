@@ -26,9 +26,12 @@ import {
   canonicalSpecialRolesForDateQuery,
   canonicalWeekendRolesForTargetQuery,
   documentsReferencingRoleQuery,
+  documentsReferencingRolesQuery,
   fairnessMembersByIdsQuery,
   proposalsForRoleOrDatesQuery,
+  proposalsForRolesOrDatesQuery,
   rawProposalDraftsForRoleOrDatesQuery,
+  rawProposalDraftsForRolesOrDatesQuery,
   rawRoleDraftForBaseQuery,
   rawRoleDraftsForBaseIdsQuery,
   rawRoleDraftsForTargetQuery,
@@ -59,6 +62,7 @@ import {
 } from "./roleWriteRequest";
 import {
   inventoryRoleDependencies,
+  type MonthDependencyFacts,
   type RoleDependencyInventory,
   type RoleDependencyOperation,
 } from "./roleDependencies";
@@ -589,6 +593,33 @@ export async function loadDependencies(input: {
     rawProposalDrafts,
     unknownReferences,
   });
+}
+
+/**
+ * What `loadDependencies` reads, for every role of a month at once (A-M3 D4g, A3): setlists and
+ * proposals by every affected date, proposals by every role's reference, and each role's strong
+ * references. STRICT: a failed or malformed read throws (the editor then treats every service as
+ * locked). The pure half is `monthRoleDependencies` (`roleDependencies.ts`).
+ */
+export async function loadMonthDependencyFacts(input: { roleIds: readonly string[]; dates: readonly string[] }): Promise<MonthDependencyFacts> {
+  const roleIds = [...new Set(input.roleIds)];
+  const dates = [...new Set(input.dates)];
+  const [canonicalSetlists, rawSetlistDrafts, canonicalProposals, rawProposalDrafts, references] = await Promise.all([
+    runStrict<unknown>(canonicalSetlistsForWeeksQuery(dates)),
+    runRawStrict<unknown>(rawSetlistDraftsForWeeksQuery(dates)),
+    runStrict<unknown>(proposalsForRolesOrDatesQuery(roleIds, dates)),
+    runRawStrict<unknown>(rawProposalDraftsForRolesOrDatesQuery(roleIds, dates)),
+    roleIds.length
+      ? operationalClient.fetch<Record<string, unknown>>(documentsReferencingRolesQuery(roleIds).query, documentsReferencingRolesQuery(roleIds).params)
+      : Promise.resolve({} as Record<string, unknown>),
+  ]);
+  const referencesByRole: Record<string, unknown[]> = {};
+  for (let i = 0; i < roleIds.length; i++) {
+    const rows = (references as Record<string, unknown> | null)?.[`r${i}`];
+    if (!Array.isArray(rows)) throw new Error("role references read: not an array");
+    referencesByRole[roleIds[i]] = rows;
+  }
+  return { canonicalSetlists, rawSetlistDrafts, canonicalProposals, rawProposalDrafts, referencesByRole };
 }
 
 // ── Legacy lock bootstrap (§1 maintenance boundary) ─────────────────────────
