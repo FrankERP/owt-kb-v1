@@ -1,6 +1,6 @@
 # Native «Editar mes» for a saved month (A-M3)
 
-Status: draft for adversarial review (critical tier).
+Status: APPROVED (rounds 8 and 9 on `4e536fc2`, review log beside this file); post-approval amendments A1–A14 at the end are not reviewed.
 Branch: `claude/project-thread-714bbm`. Base: `main` de12dca4 (A-M2 «Editar la propuesta» in production).
 Screen design: `2026-12-05-native-edit-month-ux.md` (made with Fable 5.2; mockup published to Frank).
 
@@ -733,3 +733,45 @@ door, a third caller beside the web PUT and `apply_schedule`; also CLAUDE.md's f
 which names its callers); the «MCP proposal editor» paragraph: the month check door also mints waiver tokens),
 the spec's review log. **Release note** (PR body and MCP.md): a chat or card change set signed before
 this release fails its save once with `not_the_checked` (D4a's canonical diff); a fresh check re-signs it.
+
+## Post-approval amendments (not reviewed)
+
+From the non-blocking notes of rounds 8 and 9. Where an amendment and the text above differ, the
+amendment wins.
+
+- **A1. `dateLocked` passes a `newDate`.** `inventoryRoleDependencies` with `operation: "move"` and no
+  `newDate` reports the issue `new_date` and fails closed. The board flag passes the role's own date; the
+  role's date is read as `coalesce(week, date)`, as `adminRoles` does.
+- **A2. Destination dependencies at the check.** `applyHeader`, for a date edit, runs
+  `inventoryRoleDependencies({ operation: "move", role, newDate: <destination> })` over the facts the
+  loader read, so a setlist or proposal keyed to the destination date is refused `date_invalid` at the
+  check, before any write.
+- **A3. The loader's scope.** `loadMonthDependencyFacts` reads what `loadDependencies` reads for each
+  role of the month AND for an `incoming` role at its own (source) date: setlists and proposals by target
+  key, proposals by `service_ref`, and the documents referencing each role. An `incoming` role that is
+  `dateLocked` is refused at the check (D4l).
+- **A4. A dropped date step drops that service's later steps.** When a check refuses a date step and the
+  phone drops it, every later step naming that service is dropped with it («Quité también los cambios
+  de {servicio} que dependían de la nueva fecha.»), so no `force` is re-judged at the old date.
+- **A5. Fill is worship-only.** `fill` ranks only worship members (`WORSHIP_MEMBER_GROQ_FILTER`'s rule,
+  as `targets` and `candidates`).
+- **A6. The register door reads rules with `readRules`** (`v3MonthPlanReads.ts`, a `SolverConfig` with the
+  defaults for an absent document), not `solverConfigGetBody` directly.
+- **A7. No one-time `not_the_checked`.** The save canonicalises BOTH its recomputed diff and the given
+  diff before the compare; the MAC is verified over the given bytes as today. Change sets signed before
+  the release still save. The release note of the Docs section is dropped.
+- **A8. Case fold in `withTargetRows`.** Rows implied by targets match stored rows with the same
+  `normalizeLabel` + case fold as the `row` op, so a case-variant stored between check and save is the
+  same row, not a second one.
+- **A9. Register statuses** on the wire are the commit's: `created | replaced | unchanged`.
+- **A10. «Sin cubrir · N»** is computed on the phone from `target` versus occupants, pinned against
+  `summarizeUnfilledSeats` by a vitest over the contract fixture.
+- **A11. After a swap**, the month re-opens and its check's `warnings` (song-leader orphans on a worship
+  night included) are drawn on the Servicios lens.
+- **A12. Fairness tokens** are the board's month-scoped member tokens (`monthMemberTokens`), so the
+  Personas lens joins rows with `participation`.
+- **A13. D9 wording.** In stored mode the web panel has no plan either (`MonthGenerator.tsx:5602`), so
+  «Según lo guardado» is parity, not a difference; it leaves D12's list.
+- **A14. D12 additions.** «Nuevo servicio» reaches today through +3 (the web takes any date); the
+  200-edit and 31-service caps; no «Pantalla completa» (the lenses are full screen). Non-scope's «the
+  doors add no date test» reads «except D3's for swap and create».
