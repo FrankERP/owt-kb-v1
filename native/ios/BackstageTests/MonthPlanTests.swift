@@ -292,7 +292,7 @@ final class MonthPlanTests: XCTestCase {
             (refusal("record_refused", "invalid", next: "solve_month"), MonthPlanCopy.recordRefused),
             (refusal("not_found", "proposal"), MonthPlanCopy.expired),
             (refusal("invalid_request", "waivers"), MonthPlanCopy.createFailed),
-            (refusal("stale_revision", "superseded"), MonthPlanCopy.createFailed),
+            (refusal("stale_revision", "superseded"), MonthPlanCopy.superseded),
             (refusal("server_error"), MonthPlanCopy.createFailed),
             (refusal("forbidden", "no_principal"), MonthPlanCopy.createFailed),
             (refusal("integrity_conflict", "engine_not_v3"), MonthPlanCopy.createFailed),

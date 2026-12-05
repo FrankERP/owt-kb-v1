@@ -544,7 +544,9 @@ several exist precisely to stop a plausible-looking change.
   fairness PUT's writers are also reached by the native app's «Generar mes» (A-M1, ADR-0091 addendum
   2026-12-04) one step removed: `POST /api/app/v1/admin/month-plans` calls `solveMonthResult` and
   `POST /api/app/v1/admin/month-plans/apply` calls `applyScheduleResult` (the chat's own functions, labels
-  `app_solve_month`/`app_apply_month`), with exactly `{ proposal }` (never `waivers`); the drafts stay
+  `app_solve_month`/`app_apply_month`), the apply door with exactly `{ proposal, waivers? }` (the tool's
+  own `APPLY_SCHEDULE_INPUT`; A-M2 D5 added `waivers`, so an edited version's forced seats repeat on
+  every call); the drafts stay
   `published: false`, so neither door sends mail and neither is wrapped — a slice that publishes through
   them must wrap them. `appMonthPlan.ts` forwards structured fields only, never the tools' text or a row's
   `detail`; `serviceCommitCallers.test.ts` pins `applySchedule.ts`'s importers (the tool list and the
@@ -651,7 +653,9 @@ several exist precisely to stop a plausible-looking change.
   rule judged without its inputs passes silently and the solver cannot catch it. A saved edit is a
   NEW `mcpProposal` record (`parent`/`revision`/`root`, a v2 payload) whose base gets `supersededBy`
   in the same transaction — never mutate a stored payload. `force` lives only on the app-only
-  `save_proposal_edits`; every confirmed force stores a waiver, and `apply_schedule` refuses a
+  `save_proposal_edits` and on the native app's two doors under `/api/app/v1/admin/month-plans/edits`
+  (A-M2, ADR-0091 addendum 2026-12-05: one service per call, after the phone's own «¿Asignar de todos
+  modos?»); every confirmed force stores a waiver, and `apply_schedule` refuses a
   version with waivers unless its `waivers` argument repeats each one (`sameWaiverItems`), so a
   forced seat reaches the permission prompt. «Cargar» goes through the chat (`sendMessage`), never
   a direct `apply_schedule` call from the frame. The month check (`monthCheck.ts`) judges the rules

@@ -40,12 +40,22 @@ function refusal(sc: Obj, extras: readonly string[]): Obj {
   for (const key of extras) {
     if (key === "reasons" && Array.isArray(sc.reasons)) out.reasons = strs(sc.reasons);
     if (key === "next" && typeof sc.next === "string") out.next = sc.next;
+    // A-M2 D5: apply's «repeat these waivers», the same three strings, nothing else of the item.
+    if (key === "expectedWaivers" && Array.isArray(sc.expectedWaivers)) out.expectedWaivers = waiverList(sc.expectedWaivers);
   }
   return out;
 }
 
-function solveServices(v: unknown): Obj[] {
+/** A waiver as `apply_schedule` compares it (Q1): `{ service, members, rule }`, copied by name. */
+export function waiverList(v: unknown): Array<{ service: string; members: string[]; rule: string }> {
+  return objs(v).map((w) => ({ service: str(w.service) ?? "", members: strs(w.members), rule: str(w.rule) ?? "" }));
+}
+
+export function solveServices(v: unknown): Obj[] {
   return objs(v).map((s) => ({
+    // A-M2 D3: the proposal editor's name for the service (the draft's `localId`); absent on an
+    // answer without it, so the phone shows no «Editar».
+    ...(typeof s.id === "string" ? { id: s.id } : {}),
     service: str(s.service) ?? "",
     date: str(s.date) ?? "",
     type: str(s.type) ?? "",
@@ -104,7 +114,7 @@ export function appMonthApplyAnswer(result: CallToolResult): AppMonthAnswer {
   // The tool threw: a repeat with the same proposal is safe in every phase (receipts), so the
   // phone treats it as a lost answer (D5).
   if (!isObj(sc)) return { status: 200, body: { refused: true, code: "outcome_unknown" } };
-  if (sc.ok !== true) return { status: 200, body: refusal(sc, ["next"]) };
+  if (sc.ok !== true) return { status: 200, body: refusal(sc, ["next", "expectedWaivers"]) };
 
   const body: Obj = {
     ok: true,
