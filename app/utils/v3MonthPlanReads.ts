@@ -85,6 +85,22 @@ export interface V3PlanReadScope {
   allMembers: boolean;
 }
 
+/** The members read the editor uses (`adminMembersQuery`), strict: a non-array answer throws (A-M3 D11). */
+export async function readMembers(scope: V3PlanReadScope): Promise<MemberOption[]> {
+  const members = adminMembersQuery(scope.allMembers);
+  const rows: unknown = await operationalClient.fetch(members.query, members.params);
+  if (!Array.isArray(rows)) throw new Error("members");
+  return viaJson<MemberOption[]>(rows);
+}
+
+/** The admin roles read the editor uses (`adminRolesQuery`), strict (A-M3: the Equidad sheet's month services). */
+export async function readAdminRoles(): Promise<ServiceRole[]> {
+  const roles = adminRolesQuery();
+  const rows: unknown = await operationalClient.fetch(roles.query, roles.params);
+  if (!Array.isArray(rows)) throw new Error("roles");
+  return viaJson<ServiceRole[]>(rows);
+}
+
 export async function loadV3PlanSources(scope: V3PlanReadScope): Promise<V3PlanSourcesResult> {
   const roles = adminRolesQuery();
   const members = adminMembersQuery(scope.allMembers);

@@ -283,6 +283,31 @@ export function documentsReferencingRoleQuery(roleId: string): BoundQuery {
   };
 }
 
+/**
+ * A-M3 (the native app's month editor): the month-wide twins of the two queries above, ONE read for
+ * every role of a month — proposals through any of the roles' references or any affected date.
+ */
+export function proposalsForRolesOrDatesQuery(roleIds: string[], dates: string[]): BoundQuery {
+  return {
+    query: `*[_type == "setlistProposal" && (service_ref._ref in $roleIds || service_date in $dates)] ${PROPOSAL_PROJECTION}`,
+    params: { roleIds, dates },
+  };
+}
+
+/**
+ * Documents holding a strong reference to each role, keyed by the role's position in `roleIds`
+ * (`{ "r0": [...], "r1": [...] }`): one request, still per role, so a reference counts only against
+ * the role it names.
+ */
+export function documentsReferencingRolesQuery(roleIds: string[]): BoundQuery {
+  const params: Record<string, unknown> = {};
+  const parts = roleIds.map((id, i) => {
+    params[`r${i}`] = id;
+    return `"r${i}": *[references($r${i})]{ _id, _type }`;
+  });
+  return { query: `{ ${parts.join(", ")} }`, params };
+}
+
 // ── Raw-draft inventory (raw perspective, drafts.* only) ─────────────────────
 
 export function rawRoleDraftsQuery(): BoundQuery {
@@ -356,6 +381,14 @@ export function rawProposalDraftsForRoleOrDatesQuery(
   return {
     query: `*[_type == "setlistProposal" && ${DRAFTS_ONLY} && (service_ref._ref == $roleId || service_date in $dates)] ${PROPOSAL_PROJECTION}`,
     params: { roleId, dates },
+  };
+}
+
+/** A-M3: the raw twin of `proposalsForRolesOrDatesQuery`. */
+export function rawProposalDraftsForRolesOrDatesQuery(roleIds: string[], dates: string[]): BoundQuery {
+  return {
+    query: `*[_type == "setlistProposal" && ${DRAFTS_ONLY} && (service_ref._ref in $roleIds || service_date in $dates)] ${PROPOSAL_PROJECTION}`,
+    params: { roleIds, dates },
   };
 }
 
