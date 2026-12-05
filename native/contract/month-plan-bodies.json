@@ -1,5 +1,5 @@
 {
-  "_comment": "A-M1 «Generar mes» (spec 2026-12-04-native-generate-month-design.md). `tool` is what solve_month/apply_schedule answer as structuredContent; `door` is appMonthPlan's translation of it (asserted by app/utils/__tests__/appMonthPlan.test.ts) and what the iPhone decodes (MonthPlanTests). `solveRequest` passes SOLVE_MONTH_INPUT (monthPlanDoors.test.ts).",
+  "_comment": "A-M1 «Generar mes» (spec 2026-12-04-native-generate-month-design.md). `tool` is what solve_month/apply_schedule answer as structuredContent; `door` is appMonthPlan's translation of it (asserted by app/utils/__tests__/appMonthPlan.test.ts) and what the iPhone decodes (MonthPlanTests). `solveRequest` passes SOLVE_MONTH_INPUT (monthPlanDoors.test.ts). A-M2: each solve service carries `id` (the proposal editor's draft id), and `applyWaivers` is the refusal whose `expectedWaivers` the phone re-confirms (spec 2026-12-05 D5).",
   "solveRequest": {
     "month": "2099-01",
     "months": 2,
@@ -72,7 +72,8 @@
               "seat": "Consola",
               "person": "Dani"
             }
-          ]
+          ],
+          "id": "d4ene01"
         },
         {
           "service": "Sábado 10 de enero",
@@ -112,7 +113,8 @@
               "seat": "Consola",
               "person": "Dani"
             }
-          ]
+          ],
+          "id": "s10ene2"
         }
       ],
       "unfilled": [
@@ -276,6 +278,21 @@
       ],
       "next": "solve_month",
       "retry": false
+    },
+    "applyWaivers": {
+      "refused": true,
+      "code": "invalid_request",
+      "detail": "waivers",
+      "expectedWaivers": [
+        {
+          "service": "domingo 4 ene · Lead",
+          "members": [
+            "Ana"
+          ],
+          "rule": "Regla: excluido de Sun.Lead"
+        }
+      ],
+      "next": "apply_schedule"
     }
   },
   "door": {
@@ -318,7 +335,8 @@
               "seat": "Consola",
               "person": "Dani"
             }
-          ]
+          ],
+          "id": "d4ene01"
         },
         {
           "service": "Sábado 10 de enero",
@@ -343,7 +361,8 @@
               "seat": "Consola",
               "person": "Dani"
             }
-          ]
+          ],
+          "id": "s10ene2"
         }
       ],
       "unfilled": [
@@ -501,6 +520,21 @@
       "recordsSaved": true,
       "next": "solve_month",
       "retry": false
+    },
+    "applyWaivers": {
+      "refused": true,
+      "code": "invalid_request",
+      "detail": "waivers",
+      "next": "apply_schedule",
+      "expectedWaivers": [
+        {
+          "service": "domingo 4 ene · Lead",
+          "members": [
+            "Ana"
+          ],
+          "rule": "Regla: excluido de Sun.Lead"
+        }
+      ]
     }
   },
   "weekends": {

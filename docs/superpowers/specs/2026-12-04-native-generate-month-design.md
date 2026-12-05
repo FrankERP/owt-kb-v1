@@ -84,7 +84,7 @@ Guard order for both, each a statement before any read:
 
 Both are plain `export async function POST` with `maxDuration = 60` and `dynamic = "force-dynamic"`. Neither can send mail (Evidence, «Drafts are silent»), so neither needs `withVerificationRunContext`; a test pins that the apply door calls `applyScheduleResult` with no `waivers` (D4), and that `applySchedule.ts` still passes `published: false` to `runV3ConfirmAttempt`. The apply route's header says so: a later slice that publishes through this door must wrap it.
 
-The apply door builds `{ proposal }` itself from the parsed body. It never forwards `waivers`. An edited proposal (made in the chat) that carries waivers is refused by the tool's Q1 before any write, and the phone shows its generic line (D6).
+*Superseded by A-M2 D5 (spec 2026-12-05-native-edit-month-proposal-design.md): the apply door now forwards exactly `{ proposal, waivers? }`.* The apply door builds `{ proposal }` itself from the parsed body. It never forwards `waivers`. An edited proposal (made in the chat) that carries waivers is refused by the tool's Q1 before any write, and the phone shows its generic line (D6).
 
 ### D3. The principal comes from the live access read
 

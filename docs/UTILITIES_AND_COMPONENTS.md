@@ -608,9 +608,19 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   iPhone's «Generar mes» (A-M1): the ONE translation of `solve_month`'s and `apply_schedule`'s
   `CallToolResult` into the doors' JSON. Structured fields copied by name, never the tools' text, never a
   spread of `structuredContent`, never a row's `detail` (the chat's copy can name tools); a refused row
-  carries `code` and `clash` instead. **`openMonthPlanDoor`**, **`APP_APPLY_MONTH_INPUT`**
-  ([appMonthPlanDoor.ts](../app/utils/appMonthPlanDoor.ts)) — the two doors after their guard: fresh
-  access, JSON, schema, and the principal from the LIVE role.
+  carries `code` and `clash` instead. **`openMonthPlanDoor`** ([appMonthPlanDoor.ts](../app/utils/appMonthPlanDoor.ts))
+  — the doors after their guard: fresh access, JSON, and the principal from the LIVE role (the apply
+  door parses with the tool's own `APPLY_SCHEDULE_INPUT`, A-M2).
+- **`proposalCheckIssues`**, **`proposalSaveIssues`**, **`proposalSaveId`**, **`proposalChanges`**,
+  **`proposalCheckAnswer`**, **`saveRefusalAnswer`**, **`freshSaveAnswer`**, **`replayedSaveAnswer`**
+  ([appProposalEdit.ts](../app/utils/appProposalEdit.ts), pure) — the iPhone's «Editar la propuesta»
+  (A-M2): the narrowing to one service (`place`/`clear`/`exchange`, ≤ 40, never `move`), the
+  body-derived `saveId`, the check's `changes` measured against the proposal as saved, and the
+  editor's answers in A-W4's wire (never `successor`, `next`, lineage or rule keys; an unknown store
+  outcome is `outcome_unknown`). **`runProposalCheck`**, **`runProposalSave`**,
+  **`APP_PROPOSAL_CHECK_INPUT`**, **`APP_PROPOSAL_SAVE_INPUT`** ([appProposalEditDoor.ts](../app/utils/appProposalEditDoor.ts))
+  — the two doors' editor calls: the base call, the save's one re-ask on `superseded`, the replay
+  completion on the child.
 - **`buildAppServiceMessages(read, me, today?)`**, **`appPastorMessage`**, **`appServiceMessagesAnswer`**,
   **`appPastorAnswer`**, **`appTeamNotesAnswer`** ([appServiceMessages.ts](../app/utils/appServiceMessages.ts))
   — the iPhone's «Mensajes del servicio» wire (A-W2): the read with the two threads APART, names and

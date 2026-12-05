@@ -67,13 +67,15 @@ const SERVICE = z.string().max(64);
 const ROW = z.string().max(80);
 const TOKEN = z.string().max(32);
 const SEAT = z.object({ service: SERVICE, row: ROW, member: TOKEN }).strict();
-const TOKEN_EDIT = z.discriminatedUnion("op", [
+/** A token edit; the native app's door (A-M2) narrows it to one service and no `move`. */
+export const TOKEN_EDIT = z.discriminatedUnion("op", [
   z.object({ op: z.literal("place"), service: SERVICE, row: ROW, member: TOKEN, force: z.boolean().optional() }).strict(),
   z.object({ op: z.literal("move"), from: SEAT, to: z.object({ service: SERVICE, row: ROW }).strict(), force: z.boolean().optional() }).strict(),
   z.object({ op: z.literal("clear"), service: SERVICE, row: ROW, member: TOKEN }).strict(),
   z.object({ op: z.literal("exchange"), a: SEAT, b: SEAT, force: z.boolean().optional() }).strict(),
 ]);
-const KEY = z
+/** A finding key as the screen echoes it in `confirms` (A5); the native app's save door parses it too (A-M2). */
+export const KEY = z
   .object({
     kind: z.enum(["exclusion", "week_exclusion", "pair"]),
     rule: z.string().max(40),
@@ -475,9 +477,11 @@ export async function checkProposalEditsResult(
   args: CheckProposalEditsArgs,
   principal: MonthPrincipal | null,
   deps: EditorDeps = defaultEditorDeps(),
+  /** The timing log's label: the native app's doors pass their own (A-M2 D8). */
+  tool: "check_proposal_edits" | "app_check_proposal_edits" = "check_proposal_edits",
 ): Promise<CallToolResult> {
   return runWriteTool(
-    "check_proposal_edits",
+    tool,
     async () => {
       const opened = await openProposal(args.proposal, principal, deps);
       if (!opened.ok) return opened.result;
@@ -701,9 +705,11 @@ export async function saveProposalEditsResult(
   args: SaveProposalEditsArgs,
   principal: MonthPrincipal | null,
   deps: EditorDeps = defaultEditorDeps(),
+  /** The timing log's label: the native app's save door passes its own (A-M2 D8). */
+  tool: "save_proposal_edits" | "app_save_proposal_edits" = "save_proposal_edits",
 ): Promise<CallToolResult> {
   return runWriteTool(
-    "save_proposal_edits",
+    tool,
     async ({ callDomain }) => {
       const startedAt = deps.nowMs();
       const opened = await openProposal(args.proposal, principal, deps);
