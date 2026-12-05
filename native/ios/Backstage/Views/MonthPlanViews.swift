@@ -56,6 +56,18 @@ struct GenerateMonthScreen: View {
     let openDrafts: () -> Void
     @State private var confirming = false
     @State private var addingSpecial = false
+    /// «Crear de todos modos» after the forced seats' names changed (A-M2 D5).
+    @State private var confirmingWaivers = false
+    /// The proposal's service being edited (A-M2), and its sheet's state: kept here so closing the
+    /// sheet over an unsettled save hands its body to the plan.
+    @State private var editing: ProposalEditOpen?
+    @State private var editState = TeamEditState(target: .proposal(handle: "", service: ""))
+
+    struct ProposalEditOpen: Identifiable, Equatable {
+        let service: PlannedService
+        let target: TeamEditTarget
+        var id: String { "\(service.draftId ?? service.id)|\(target)" }
+    }
 
     var body: some View {
         Group {
@@ -79,7 +91,21 @@ struct GenerateMonthScreen: View {
             Button("Cancelar", role: .cancel) {}
             Button("Crear") { Task { await model.createMonthDrafts() } }
         } message: {
-            Text(MonthPlanCopy.confirm(model.monthPlan?.plan?.creatable.count ?? 0))
+            Text(model.monthPlan?.createConfirmation ?? MonthPlanCopy.confirm(0))
+        }
+        .alert(ProposalEditCopy.waiversChangedTitle, isPresented: $confirmingWaivers) {
+            Button("Cancelar", role: .cancel) {}
+            Button(ProposalEditCopy.createAnyway) { Task { await model.acceptMonthWaivers() } }
+        } message: {
+            Text(waiversMessage)
+        }
+        .sheet(item: $editing, onDismiss: {
+            // A save whose answer never came stays with the plan (A-M2 D6: «Confirmar cambio»).
+            if let body = editState.pending, !editState.saving, case .proposal(let handle, let service) = editState.target {
+                model.keepUnsettledProposalEdit(handle: handle, service: service, body: body)
+            }
+        }) { open in
+            TeamEditSheet(state: $editState, context: TeamEditContext(planned: open.service, photos: photos), onSaved: {})
         }
         .sheet(isPresented: $addingSpecial) {
             if let form = model.monthPlan?.form {
@@ -103,6 +129,13 @@ struct GenerateMonthScreen: View {
         case .backToForm: model.monthPlan?.backToForm()
         case .create: confirming = true
         case .continueCreate: Task { await model.continueMonthDrafts() }
+        case .acceptWaivers: confirmingWaivers = true
+        case .confirmEdit: Task { await model.confirmUnsettledProposalEdit() }
+        case .edit(let service):
+            guard let state = model.monthPlan, state.canEdit(service), let handle = state.currentHandle, let id = service.draftId else { return }
+            let target = TeamEditTarget.proposal(handle: handle, service: id)
+            editState = TeamEditState(target: target)
+            editing = ProposalEditOpen(service: service, target: target)
         case .regenerate: Task { await model.regenerateMonth() }
         case .openDrafts:
             model.monthPlan?.finish()
@@ -110,11 +143,18 @@ struct GenerateMonthScreen: View {
         case .newMonth: model.monthPlan?.finish()
         }
     }
+
+    private var waiversMessage: String {
+        guard case .waiversChanged(let list) = model.monthPlan?.create?.end else { return "" }
+        return ([ProposalEditCopy.waiversChanged] + list.map(\.line)).joined(separator: "\n")
+    }
 }
 
 enum GenerateMonthAction {
     case chooseMonth(String), chooseLength(Int), toggle(String), addSpecial, removeSpecial(UUID)
     case generate, backToForm, create, continueCreate, regenerate, openDrafts, newMonth
+    /// A-M2: «Editar» on a card, «Confirmar cambio», «Crear de todos modos».
+    case edit(PlannedService), confirmEdit, acceptWaivers
 }
 
 /// Presentational: the whole screen for one state.
@@ -146,7 +186,7 @@ struct GenerateMonthContent: View {
                     SolvingView(dates: state.form.weekendDates.filter(state.form.isIncluded))
                 } else if let plan = state.plan {
                     if let problem = state.problem { ProblemBox(problem: problem, retry: { act(.generate) }) }
-                    PlanView(plan: plan, create: state.create, photos: photos)
+                    PlanView(plan: plan, state: state, photos: photos, act: act)
                 } else {
                     if let problem = state.problem { ProblemBox(problem: problem, retry: { act(.generate) }) }
                     MonthForm(form: state.form, storedDates: storedDates, act: act)
@@ -243,6 +283,15 @@ struct GenerateMonthContent: View {
                                 Button("Generar de nuevo") { act(.regenerate) }.buttonStyle(PillButtonStyle())
                             }
                         }
+                    case .waiversChanged:
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(ProposalEditCopy.waiversChanged).font(.bsBody(14)).foregroundStyle(BS.warning).fixedSize(horizontal: false, vertical: true)
+                            HStack {
+                                Button("Generar de nuevo") { act(.regenerate) }.buttonStyle(QuietButtonStyle())
+                                Spacer(minLength: 8)
+                                Button(ProposalEditCopy.createAnyway) { act(.acceptWaivers) }.buttonStyle(PillButtonStyle())
+                            }
+                        }
                     case nil:
                         EmptyView()
                     }
@@ -251,14 +300,21 @@ struct GenerateMonthContent: View {
         } else {
             BottomBar {
                 VStack(alignment: .leading, spacing: 8) {
-                    if let line = outcomeLine(plan) {
+                    ForEach(barLines(plan), id: \.self) { line in
                         Text(line).font(.bsBody(14)).foregroundStyle(BS.warning).fixedSize(horizontal: false, vertical: true)
                     }
                     HStack {
                         Button("Cambiar fechas") { act(.backToForm) }.buttonStyle(QuietButtonStyle())
                         Spacer(minLength: 8)
-                        if plan.handle != nil {
-                            Button(createLabel(plan.creatable.count)) { act(.create) }.buttonStyle(PillButtonStyle())
+                        if state.ended != nil {
+                            Button("Generar de nuevo") { act(.generate) }.buttonStyle(PillButtonStyle())
+                        } else if state.confirmingEdit {
+                            waiting("Confirmando…")
+                        } else if state.unsettledEdit != nil {
+                            // Never «Crear» over a save that may have landed (A-M2 D6).
+                            Button(ProposalEditCopy.confirmUnsettled) { act(.confirmEdit) }.buttonStyle(PillButtonStyle())
+                        } else if state.currentHandle != nil {
+                            Button(createLabel(state.creatable.count)) { act(.create) }.buttonStyle(PillButtonStyle())
                         } else if plan.outcome == "store_failed" {
                             Button("Generar de nuevo") { act(.generate) }.buttonStyle(PillButtonStyle())
                         }
@@ -266,6 +322,20 @@ struct GenerateMonthContent: View {
                 }
             }
         }
+    }
+
+    /// The lines over «Crear»: the solve's outcome, then what the edits left to say (A-M2 D6).
+    private func barLines(_ plan: MonthPlanAnswer) -> [String] {
+        if let ended = state.ended { return [ended] }
+        var lines: [String] = []
+        if let line = outcomeLine(plan) { lines.append(line) }
+        if state.unsettledEdit != nil { lines.append(ProposalEditCopy.unsettled) }
+        if let line = state.editLine { lines.append(line) }
+        if let edited = state.edited {
+            if !edited.checked { lines.append(ProposalEditCopy.unchecked) }
+            if let left = ProposalEditCopy.remaining(revision: edited.revision) { lines.append(left) }
+        }
+        return lines
     }
 
     private func outcomeLine(_ plan: MonthPlanAnswer) -> String? {
@@ -504,12 +574,16 @@ private struct SolvingView: View {
 
 private struct PlanView: View {
     let plan: MonthPlanAnswer
-    let create: MonthPlanState.Create?
+    let state: MonthPlanState
     let photos: [String: String]
+    let act: (GenerateMonthAction) -> Void
     @State private var showFairness = false
     @State private var showDetails = false
 
-    private var fohLabels: Set<String> { Set(plan.services.flatMap { $0.foh.map(\.seat) }) }
+    private var create: MonthPlanState.Create? { state.create }
+    private var fohLabels: Set<String> { Set(state.services.flatMap { $0.foh.map(\.seat) }) }
+    /// The solve's panels after an edit: what the solver saw, said so (A-M2 D6).
+    private var before: String? { state.edited == nil ? nil : ProposalEditCopy.beforeEdits }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -518,11 +592,12 @@ private struct PlanView: View {
                 ForEach(group.services) { service in
                     PlannedCard(
                         service: service,
-                        unfilled: plan.unfilled(in: service),
+                        unfilled: state.unfilled(in: service),
                         photos: photos,
                         row: create?.rows.first(where: { $0.date == service.date && $0.service == service.service }),
                         creating: create?.inFlight == true && service.planned,
-                        fohLabels: fohLabels
+                        fohLabels: fohLabels,
+                        edit: state.canEdit(service) ? { act(.edit(service)) } : nil
                     )
                 }
             }
@@ -531,10 +606,10 @@ private struct PlanView: View {
                     + plan.refusedSpecials.map { "\($0.name) (\(ServiceDay.longLabel($0.date))): \($0.reason)" })
             }
             if !plan.unavailability.isEmpty {
-                notes("No disponibles", plan.unavailability.map { "\($0.name) · \($0.service) \(ServiceDay.leaf($0.date).day) \(ServiceDay.leaf($0.date).month)" })
+                notes("No disponibles", subtitle: before, plan.unavailability.map { "\($0.name) · \($0.service) \(ServiceDay.leaf($0.date).day) \(ServiceDay.leaf($0.date).month)" })
             }
             if !plan.fairness.isEmpty {
-                fold("Equidad", open: $showFairness) {
+                fold("Equidad", subtitle: before, open: $showFairness) {
                     ForEach(plan.fairness, id: \.self) { person in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(person.name).font(.bsBody(15, .semibold)).foregroundStyle(BS.ink)
@@ -548,7 +623,7 @@ private struct PlanView: View {
             }
             let details = ([plan.runLine] + plan.stages + plan.notices).filter { !$0.isEmpty }
             if !details.isEmpty {
-                fold("Detalles del solver", open: $showDetails) {
+                fold("Detalles del solver", subtitle: before, open: $showDetails) {
                     ForEach(Array(details.enumerated()), id: \.offset) { _, line in
                         Text(line).font(.bsBody(13)).foregroundStyle(BS.inkMuted).fixedSize(horizontal: false, vertical: true)
                     }
@@ -558,7 +633,7 @@ private struct PlanView: View {
     }
 
     private var groups: [(month: String, services: [PlannedService])] {
-        let sorted = plan.services.sorted { $0.date == $1.date ? $0.service < $1.service : $0.date < $1.date }
+        let sorted = state.services.sorted { $0.date == $1.date ? $0.service < $1.service : $0.date < $1.date }
         var out: [(month: String, services: [PlannedService])] = []
         for service in sorted {
             let month = String(service.date.prefix(7))
@@ -567,20 +642,24 @@ private struct PlanView: View {
         return out
     }
 
-    private func notes(_ title: String, _ lines: [String]) -> some View {
+    private func notes(_ title: String, subtitle: String? = nil, _ lines: [String]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             SheetTitle(text: title, hairline: true, count: lines.count)
+            if let subtitle { Text(subtitle).font(.bsBody(13)).foregroundStyle(BS.inkDim) }
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 Text(line).font(.bsBody(14)).foregroundStyle(BS.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
-    private func fold<Content: View>(_ title: String, open: Binding<Bool>, @ViewBuilder content: () -> Content) -> some View {
+    private func fold<Content: View>(_ title: String, subtitle: String? = nil, open: Binding<Bool>, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Button { open.wrappedValue.toggle() } label: {
                 HStack {
-                    SheetTitle(text: title)
+                    VStack(alignment: .leading, spacing: 2) {
+                        SheetTitle(text: title)
+                        if let subtitle { Text(subtitle).font(.bsBody(13)).foregroundStyle(BS.inkDim) }
+                    }
                     Spacer()
                     Image(systemName: "chevron.down")
                         .font(.system(size: 13, weight: .semibold))
@@ -607,6 +686,8 @@ struct PlannedCard: View {
     var creating = false
     /// The booth's seats across the plan, so an empty one is shown under Cabina.
     var fohLabels: Set<String> = []
+    /// «Editar» (A-M2): offered only while the proposal can still change.
+    var edit: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -642,7 +723,8 @@ struct PlannedCard: View {
         .padding(.trailing, 14)
         .cardSurface(tone: service.tone)
         .opacity(service.planned ? 1 : 0.55)
-        .accessibilityElement(children: .combine)
+        // With «Editar» the card keeps its button reachable on its own.
+        .accessibilityElement(children: edit == nil ? .combine : .contain)
     }
 
     private var sections: [PlannedRoles.Section] {
@@ -659,7 +741,21 @@ struct PlannedCard: View {
 
     @ViewBuilder
     private var status: some View {
-        if !service.planned {
+        if let edit, service.planned {
+            Button(action: edit) {
+                HStack(spacing: 4) {
+                    Image(systemName: "pencil").font(.system(size: 11, weight: .semibold))
+                    Text(ProposalEditCopy.edit).font(.bsBody(13, .semibold))
+                }
+                .foregroundStyle(BS.accent)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(BS.accent.opacity(0.12)))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Editar \(service.service)")
+        } else if !service.planned {
             pill("No se creará", BS.inkDim)
         } else if let row {
             pill(MonthPlanCopy.status(row.status), color(row.status))

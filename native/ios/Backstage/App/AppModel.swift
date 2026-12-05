@@ -605,6 +605,70 @@ final class AppModel {
         }
     }
 
+    /// The sheet's check, at its target's door.
+    func teamEditCheck(target: TeamEditTarget, body: Data) async -> TeamCheckOutcome {
+        switch target {
+        case .service(_, let roleId): return await teamEditCheck(roleId: roleId, body: body)
+        case .proposal: return await proposalEditCheck(body: body)
+        }
+    }
+
+    // MARK: Admin: «Editar la propuesta» (A-M2)
+
+    /// One check of a proposal's service. Lost: `.failed` (a check stores nothing).
+    func proposalEditCheck(body: Data) async -> TeamCheckOutcome {
+        do {
+            return try await api.proposalEditCheck(body: body)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
+    /// One save of the proposal sent for `handle`. A landed version replaces the plan's cards at
+    /// once (only if `handle` is still the plan's, D6). Lost: `.unknown`, the same body again.
+    func proposalEditSave(handle: String, body: Data) async -> ProposalSaveOutcome {
+        let outcome: ProposalSaveOutcome
+        do {
+            outcome = try await api.proposalEditSave(body: body)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            outcome = .unknown
+        }
+        if case .saved(let answer) = outcome, monthPlan?.proposalEdited(answer, sentFor: handle) == true {
+            toast = ProposalEditCopy.saved
+        }
+        return outcome
+    }
+
+    /// The sheet said the version is over: the plan shows the line and «Generar de nuevo».
+    func proposalEditEnded(_ line: String, handle: String) {
+        monthPlan?.editEnded(line, handle: handle)
+    }
+
+    /// The sheet closed over a save whose answer never came: the plan keeps the body.
+    func keepUnsettledProposalEdit(handle: String, service: String, body: Data) {
+        monthPlan?.keepUnsettled(handle: handle, service: service, body: body)
+    }
+
+    /// «Confirmar cambio»: the unsettled body again.
+    func confirmUnsettledProposalEdit() async {
+        guard let sent = monthPlan?.beginConfirmEdit() else { return }
+        let before = monthPlan?.edited
+        let outcome: ProposalSaveOutcome
+        do {
+            outcome = try await api.proposalEditSave(body: sent.body)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            outcome = .unknown
+        }
+        monthPlan?.confirmEditLanded(outcome, for: sent)
+        if case .saved = outcome, let now = monthPlan?.edited, now != before { toast = ProposalEditCopy.saved }
+    }
+
     /// After a save landed: the services read again (the team changed), with a toast.
     func teamSaved(noticesUnconfirmed: Bool) async {
         toast = noticesUnconfirmed ? TeamEditCopy.savedNoticesUnconfirmed : TeamEditCopy.saved
@@ -670,6 +734,12 @@ final class AppModel {
         await apply(handle)
     }
 
+    /// «Crear de todos modos» after the forced seats' names changed (A-M2 D5).
+    func acceptMonthWaivers() async {
+        guard let handle = monthPlan?.acceptWaivers() else { return }
+        await apply(handle)
+    }
+
     /// One call, then the automatic continue (at most three in a row, spec D5). The drafts lists
     /// are read again once a create settles.
     private func apply(_ first: String) async {
@@ -677,7 +747,8 @@ final class AppModel {
         while let next = handle {
             let outcome: MonthApplyOutcome
             do {
-                outcome = try await api.applyMonth(proposal: next)
+                // Every call of the version carries its waivers (A-M2 D5).
+                outcome = try await api.applyMonth(proposal: next, waivers: monthPlan?.create?.waivers ?? [])
             } catch {
                 let cause = Self.sessionError(from: error)
                 if cause == .signedOut || cause == .accountDisabled { show(cause) }

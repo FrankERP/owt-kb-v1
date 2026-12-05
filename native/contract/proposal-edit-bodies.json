@@ -1,0 +1,1289 @@
+{
+  "_comment": "A-M2 «Editar la propuesta» (spec 2026-12-05-native-edit-month-proposal-design.md). The doors /api/app/v1/admin/month-plans/edits/check and /save for proposal `proposal` and service `service`. `checkBodies`: what the iPhone sends; the XCTest builds each from `edits` and asserts `body` exactly, the vitest parses each with the door's schema and narrowing. `editor*` are the proposal editor's structured answers; the vitest asserts the doors turn them into `checkAnswer` (base `editorBase`, request `editorCheck`), `promptAnswer` (`editorUnforced`) and `saveAnswer` (`editorSave`), which the XCTest decodes; `saveBody` is `checkAnswer.changes` sent back as they came. `saveRefusals`/`checkRefusals`: each editor refusal, the door's body for it (`door`), and what the phone does (`phone`, keyed on code AND detail, A1).",
+  "proposal": "0123456789abcdefghjkmnpqrs",
+  "service": "d8nov03",
+  "checkBodies": [
+    {
+      "name": "opening",
+      "edits": [],
+      "body": {
+        "proposal": "0123456789abcdefghjkmnpqrs",
+        "service": "d8nov03",
+        "edits": []
+      }
+    },
+    {
+      "name": "a forced place",
+      "edits": [
+        {
+          "op": "place",
+          "row": "lead",
+          "member": "tokA",
+          "force": true
+        }
+      ],
+      "body": {
+        "proposal": "0123456789abcdefghjkmnpqrs",
+        "service": "d8nov03",
+        "edits": [
+          {
+            "op": "place",
+            "service": "d8nov03",
+            "row": "lead",
+            "member": "tokA",
+            "force": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "a clear and an exchange",
+      "edits": [
+        {
+          "op": "clear",
+          "row": "bgv",
+          "member": "tokB"
+        },
+        {
+          "op": "exchange",
+          "a": {
+            "row": "lead",
+            "member": "tokA"
+          },
+          "b": {
+            "row": "instrumento:Keys",
+            "member": "tokC"
+          }
+        }
+      ],
+      "body": {
+        "proposal": "0123456789abcdefghjkmnpqrs",
+        "service": "d8nov03",
+        "edits": [
+          {
+            "op": "clear",
+            "service": "d8nov03",
+            "row": "bgv",
+            "member": "tokB"
+          },
+          {
+            "op": "exchange",
+            "a": {
+              "service": "d8nov03",
+              "row": "lead",
+              "member": "tokA"
+            },
+            "b": {
+              "service": "d8nov03",
+              "row": "instrumento:Keys",
+              "member": "tokC"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "one row's candidates",
+      "edits": [],
+      "seatRow": "coro",
+      "body": {
+        "proposal": "0123456789abcdefghjkmnpqrs",
+        "service": "d8nov03",
+        "edits": [],
+        "seat": {
+          "service": "d8nov03",
+          "row": "coro"
+        }
+      }
+    }
+  ],
+  "checkArgs": {
+    "proposal": "0123456789abcdefghjkmnpqrs",
+    "service": "d8nov03",
+    "edits": [
+      {
+        "op": "place",
+        "service": "d8nov03",
+        "row": "lead",
+        "member": "tokA",
+        "force": true
+      }
+    ]
+  },
+  "editorBase": {
+    "ok": true,
+    "proposal": "0123456789abcdefghjkmnpqrs",
+    "revision": 1,
+    "expiresAt": "2099-11-01T18:00:00.000Z",
+    "board": [
+      {
+        "service": "s7nov02",
+        "label": "sábado 7 nov",
+        "date": "2099-11-07",
+        "type": "saturday_role",
+        "editable": true,
+        "seats": [
+          {
+            "row": "lead",
+            "label": "Lead",
+            "target": 2,
+            "members": [
+              {
+                "token": "tokA",
+                "name": "Ana",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "bgv",
+            "label": "BGV",
+            "target": 3,
+            "members": []
+          },
+          {
+            "row": "instrumento:Keys",
+            "label": "Keys",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "foh:Console",
+            "label": "Console",
+            "target": 1,
+            "members": []
+          }
+        ]
+      },
+      {
+        "service": "d8nov03",
+        "label": "domingo 8 nov",
+        "date": "2099-11-08",
+        "type": "sunday_role",
+        "editable": true,
+        "seats": [
+          {
+            "row": "lead",
+            "label": "Lead",
+            "target": 2,
+            "members": []
+          },
+          {
+            "row": "bgv",
+            "label": "BGV",
+            "target": 3,
+            "members": [
+              {
+                "token": "tokB",
+                "name": "Bruno",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "coro",
+            "label": "Coro",
+            "target": 3,
+            "members": []
+          },
+          {
+            "row": "instrumento:Keys",
+            "label": "Keys",
+            "target": 1,
+            "members": [
+              {
+                "token": "tokC",
+                "name": "Carla",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "foh:Console",
+            "label": "Console",
+            "target": 1,
+            "members": []
+          }
+        ]
+      }
+    ],
+    "verdicts": [],
+    "rules": {
+      "waivers": [],
+      "dormant": [],
+      "dropped": [],
+      "solver": [],
+      "appeared": [],
+      "diff": []
+    },
+    "candidates": [
+      {
+        "token": "tokA",
+        "name": "Ana",
+        "available": true,
+        "alreadyAssigned": true,
+        "undeclared": false,
+        "blocked": null,
+        "rule": "Regla: excluido de Sun.Lead",
+        "load": 2,
+        "recent": 1
+      }
+    ]
+  },
+  "editorCheck": {
+    "ok": true,
+    "proposal": "0123456789abcdefghjkmnpqrs",
+    "revision": 1,
+    "expiresAt": "2099-11-01T18:00:00.000Z",
+    "board": [
+      {
+        "service": "s7nov02",
+        "label": "sábado 7 nov",
+        "date": "2099-11-07",
+        "type": "saturday_role",
+        "editable": true,
+        "seats": [
+          {
+            "row": "lead",
+            "label": "Lead",
+            "target": 2,
+            "members": [
+              {
+                "token": "tokA",
+                "name": "Ana",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "bgv",
+            "label": "BGV",
+            "target": 3,
+            "members": []
+          },
+          {
+            "row": "instrumento:Keys",
+            "label": "Keys",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "foh:Console",
+            "label": "Console",
+            "target": 1,
+            "members": []
+          }
+        ]
+      },
+      {
+        "service": "d8nov03",
+        "label": "domingo 8 nov",
+        "date": "2099-11-08",
+        "type": "sunday_role",
+        "editable": true,
+        "seats": [
+          {
+            "row": "lead",
+            "label": "Lead",
+            "target": 2,
+            "members": [
+              {
+                "token": "tokA",
+                "name": "Ana",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "bgv",
+            "label": "BGV",
+            "target": 3,
+            "members": [
+              {
+                "token": "tokB",
+                "name": "Bruno",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "coro",
+            "label": "Coro",
+            "target": 3,
+            "members": []
+          },
+          {
+            "row": "instrumento:Keys",
+            "label": "Keys",
+            "target": 1,
+            "members": [
+              {
+                "token": "tokC",
+                "name": "Carla",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "foh:Console",
+            "label": "Console",
+            "target": 1,
+            "members": []
+          }
+        ]
+      }
+    ],
+    "verdicts": [
+      {
+        "index": 0,
+        "op": "place",
+        "placed": [
+          {
+            "service": "d8nov03",
+            "row": "lead",
+            "member": "tokA",
+            "unavailable": false
+          }
+        ],
+        "forced": true
+      }
+    ],
+    "rules": {
+      "waivers": [
+        {
+          "kind": "exclusion",
+          "rule": "restriction[0].pattern[0]",
+          "service": "d8nov03",
+          "row": "lead",
+          "members": [
+            "tokA"
+          ],
+          "where": "domingo 8 nov · Lead",
+          "names": [
+            "Ana"
+          ],
+          "sentence": "Regla: excluido de Sun.Lead"
+        }
+      ],
+      "dormant": [],
+      "dropped": [],
+      "solver": [
+        {
+          "kind": "exclusion",
+          "rule": "restriction[0].pattern[0]",
+          "service": "s7nov02",
+          "row": "lead",
+          "members": [
+            "tokA"
+          ],
+          "where": "sábado 7 nov · Lead",
+          "names": [
+            "Ana"
+          ],
+          "sentence": "Regla: excluido de Sun.Lead"
+        },
+        {
+          "kind": "cap",
+          "rule": "restriction[0].pattern[0]",
+          "service": "d8nov03",
+          "row": "lead",
+          "members": [
+            "tokA"
+          ],
+          "where": "domingo 8 nov · Lead",
+          "names": [
+            "Ana"
+          ],
+          "sentence": "Regla: Ana a lo más 1 Lead al mes"
+        }
+      ],
+      "appeared": [],
+      "diff": [
+        {
+          "kind": "exclusion",
+          "rule": "restriction[0].pattern[0]",
+          "service": "d8nov03",
+          "row": "lead",
+          "members": [
+            "tokA"
+          ],
+          "where": "domingo 8 nov · Lead",
+          "names": [
+            "Ana"
+          ],
+          "sentence": "Regla: excluido de Sun.Lead"
+        }
+      ]
+    },
+    "monthCheck": {
+      "checked": true,
+      "notes": [],
+      "rules": [
+        "Ana dirige 2 domingos en noviembre; lo normal es uno."
+      ],
+      "services": [
+        "domingo 8 nov: BGV 1 de 3."
+      ],
+      "fairness": [
+        "Ana en noviembre: 2 lugares; le tocaban 1.0."
+      ]
+    }
+  },
+  "editorUnforced": {
+    "ok": true,
+    "proposal": "0123456789abcdefghjkmnpqrs",
+    "revision": 1,
+    "expiresAt": "2099-11-01T18:00:00.000Z",
+    "board": [
+      {
+        "service": "s7nov02",
+        "label": "sábado 7 nov",
+        "date": "2099-11-07",
+        "type": "saturday_role",
+        "editable": true,
+        "seats": [
+          {
+            "row": "lead",
+            "label": "Lead",
+            "target": 2,
+            "members": [
+              {
+                "token": "tokA",
+                "name": "Ana",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "bgv",
+            "label": "BGV",
+            "target": 3,
+            "members": []
+          },
+          {
+            "row": "instrumento:Keys",
+            "label": "Keys",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "foh:Console",
+            "label": "Console",
+            "target": 1,
+            "members": []
+          }
+        ]
+      },
+      {
+        "service": "d8nov03",
+        "label": "domingo 8 nov",
+        "date": "2099-11-08",
+        "type": "sunday_role",
+        "editable": true,
+        "seats": [
+          {
+            "row": "lead",
+            "label": "Lead",
+            "target": 2,
+            "members": []
+          },
+          {
+            "row": "bgv",
+            "label": "BGV",
+            "target": 3,
+            "members": [
+              {
+                "token": "tokB",
+                "name": "Bruno",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "coro",
+            "label": "Coro",
+            "target": 3,
+            "members": []
+          },
+          {
+            "row": "instrumento:Keys",
+            "label": "Keys",
+            "target": 1,
+            "members": [
+              {
+                "token": "tokC",
+                "name": "Carla",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "foh:Console",
+            "label": "Console",
+            "target": 1,
+            "members": []
+          }
+        ]
+      }
+    ],
+    "verdicts": [],
+    "refusal": {
+      "index": 0,
+      "code": "hard_rule",
+      "sentence": "Regla: excluido de Sun.Lead",
+      "prompt": {
+        "service": "d8nov03",
+        "row": "lead",
+        "member": "tokA",
+        "rules": [
+          {
+            "kind": "exclusion",
+            "rule": "restriction[0].pattern[0]",
+            "sentence": "Regla: excluido de Sun.Lead"
+          }
+        ]
+      }
+    },
+    "prompt": {
+      "diff": [
+        {
+          "kind": "exclusion",
+          "rule": "restriction[0].pattern[0]",
+          "service": "d8nov03",
+          "row": "lead",
+          "members": [
+            "tokA"
+          ],
+          "where": "domingo 8 nov · Lead",
+          "names": [
+            "Ana"
+          ],
+          "sentence": "Regla: excluido de Sun.Lead"
+        }
+      ]
+    }
+  },
+  "editorSave": {
+    "ok": true,
+    "proposal": "1123456789abcdefghjkmnpqrs",
+    "revision": 2,
+    "expiresAt": "2099-11-01T18:00:00.000Z",
+    "checked": true,
+    "board": [
+      {
+        "service": "s7nov02",
+        "label": "sábado 7 nov",
+        "date": "2099-11-07",
+        "type": "saturday_role",
+        "editable": true,
+        "seats": [
+          {
+            "row": "lead",
+            "label": "Lead",
+            "target": 2,
+            "members": [
+              {
+                "token": "tokA",
+                "name": "Ana",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "bgv",
+            "label": "BGV",
+            "target": 3,
+            "members": []
+          },
+          {
+            "row": "instrumento:Keys",
+            "label": "Keys",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "foh:Console",
+            "label": "Console",
+            "target": 1,
+            "members": []
+          }
+        ]
+      },
+      {
+        "service": "d8nov03",
+        "label": "domingo 8 nov",
+        "date": "2099-11-08",
+        "type": "sunday_role",
+        "editable": true,
+        "seats": [
+          {
+            "row": "lead",
+            "label": "Lead",
+            "target": 2,
+            "members": [
+              {
+                "token": "tokA",
+                "name": "Ana",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "bgv",
+            "label": "BGV",
+            "target": 3,
+            "members": [
+              {
+                "token": "tokB",
+                "name": "Bruno",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "coro",
+            "label": "Coro",
+            "target": 3,
+            "members": []
+          },
+          {
+            "row": "instrumento:Keys",
+            "label": "Keys",
+            "target": 1,
+            "members": [
+              {
+                "token": "tokC",
+                "name": "Carla",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "foh:Console",
+            "label": "Console",
+            "target": 1,
+            "members": []
+          }
+        ]
+      }
+    ],
+    "waivers": [
+      {
+        "service": "domingo 8 nov · Lead",
+        "members": [
+          "Ana"
+        ],
+        "rule": "Regla: excluido de Sun.Lead"
+      }
+    ],
+    "lines": [
+      "Un servicio cambia:"
+    ]
+  },
+  "saveRefusals": [
+    {
+      "editor": {
+        "refused": true,
+        "code": "stale_revision",
+        "detail": "superseded",
+        "successor": "2123456789abcdefghjkmnpqrs",
+        "next": "check_proposal_edits"
+      },
+      "phone": "gone",
+      "door": {
+        "refused": true,
+        "code": "stale_revision",
+        "detail": "superseded"
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "stale_revision",
+        "detail": "started_applying"
+      },
+      "phone": "gone",
+      "door": {
+        "refused": true,
+        "code": "stale_revision",
+        "detail": "started_applying"
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "stale_revision",
+        "detail": "target_lost",
+        "next": "solve_month"
+      },
+      "phone": "gone",
+      "door": {
+        "refused": true,
+        "code": "stale_revision",
+        "detail": "target_lost"
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "stale_revision",
+        "detail": "rules_changed",
+        "next": "solve_month"
+      },
+      "phone": "gone",
+      "door": {
+        "refused": true,
+        "code": "stale_revision",
+        "detail": "rules_changed"
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "not_found",
+        "detail": "proposal"
+      },
+      "phone": "gone",
+      "door": {
+        "refused": true,
+        "code": "not_found",
+        "detail": "proposal"
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "invalid_request",
+        "detail": "revision_limit",
+        "next": "solve_month"
+      },
+      "phone": "gone",
+      "door": {
+        "refused": true,
+        "code": "invalid_request",
+        "detail": "revision_limit"
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "invalid_request",
+        "detail": "needs_confirmation",
+        "diff": [
+          {
+            "kind": "exclusion",
+            "rule": "restriction[0].pattern[0]",
+            "service": "d8nov03",
+            "row": "lead",
+            "members": [
+              "tokA"
+            ],
+            "where": "domingo 8 nov · Lead",
+            "names": [
+              "Ana"
+            ],
+            "sentence": "Regla: excluido de Sun.Lead"
+          }
+        ]
+      },
+      "phone": "recheck",
+      "door": {
+        "refused": true,
+        "code": "invalid_request",
+        "detail": "needs_confirmation",
+        "diff": [
+          {
+            "sentence": "Regla: excluido de Sun.Lead"
+          }
+        ]
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "invalid_request",
+        "detail": "stale_check",
+        "diff": [
+          {
+            "kind": "exclusion",
+            "rule": "restriction[0].pattern[0]",
+            "service": "d8nov03",
+            "row": "lead",
+            "members": [
+              "tokA"
+            ],
+            "where": "domingo 8 nov · Lead",
+            "names": [
+              "Ana"
+            ],
+            "sentence": "Regla: excluido de Sun.Lead"
+          }
+        ]
+      },
+      "phone": "recheck",
+      "door": {
+        "refused": true,
+        "code": "invalid_request",
+        "detail": "stale_check",
+        "diff": [
+          {
+            "sentence": "Regla: excluido de Sun.Lead"
+          }
+        ]
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "read_failed",
+        "retry": true
+      },
+      "phone": "retry",
+      "door": {
+        "refused": true,
+        "code": "read_failed",
+        "retry": true
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "conflict",
+        "retry": true
+      },
+      "phone": "retry",
+      "door": {
+        "refused": true,
+        "code": "conflict",
+        "retry": true
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "integrity_conflict",
+        "detail": "sources",
+        "retry": true
+      },
+      "phone": "retry",
+      "door": {
+        "refused": true,
+        "code": "integrity_conflict",
+        "detail": "sources",
+        "retry": true
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "server_error",
+        "detail": "unknown",
+        "retry": true
+      },
+      "phone": "unknown",
+      "door": {
+        "refused": true,
+        "code": "outcome_unknown"
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "integrity_conflict",
+        "detail": "engine_not_v3"
+      },
+      "phone": "refused",
+      "door": {
+        "refused": true,
+        "code": "integrity_conflict",
+        "detail": "engine_not_v3"
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "integrity_conflict",
+        "detail": "no_secret"
+      },
+      "phone": "refused",
+      "door": {
+        "refused": true,
+        "code": "integrity_conflict",
+        "detail": "no_secret"
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "forbidden",
+        "detail": "no_principal"
+      },
+      "phone": "refused",
+      "door": {
+        "refused": true,
+        "code": "forbidden",
+        "detail": "no_principal"
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "invalid_request",
+        "detail": "edits"
+      },
+      "phone": "refused",
+      "door": {
+        "refused": true,
+        "code": "invalid_request",
+        "detail": "edits"
+      }
+    }
+  ],
+  "checkRefusals": [
+    {
+      "editor": {
+        "refused": true,
+        "code": "stale_revision",
+        "detail": "superseded",
+        "successor": "2123456789abcdefghjkmnpqrs"
+      },
+      "phone": "ended",
+      "door": {
+        "refused": true,
+        "code": "stale_revision",
+        "detail": "superseded"
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "stale_revision",
+        "detail": "started_applying"
+      },
+      "phone": "ended",
+      "door": {
+        "refused": true,
+        "code": "stale_revision",
+        "detail": "started_applying"
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "not_found",
+        "detail": "proposal"
+      },
+      "phone": "ended",
+      "door": {
+        "refused": true,
+        "code": "not_found",
+        "detail": "proposal"
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "read_failed",
+        "retry": true
+      },
+      "phone": "kept",
+      "door": {
+        "refused": true,
+        "code": "read_failed",
+        "retry": true
+      }
+    },
+    {
+      "editor": {
+        "refused": true,
+        "code": "invalid_request",
+        "detail": "seat"
+      },
+      "phone": "kept",
+      "door": {
+        "refused": true,
+        "code": "invalid_request",
+        "detail": "seat"
+      }
+    }
+  ],
+  "checkAnswer": {
+    "ok": true,
+    "board": [
+      {
+        "service": "d8nov03",
+        "label": "domingo 8 nov",
+        "date": "2099-11-08",
+        "type": "sunday_role",
+        "editable": true,
+        "seats": [
+          {
+            "row": "lead",
+            "label": "Lead",
+            "target": 2,
+            "members": [
+              {
+                "token": "tokA",
+                "name": "Ana",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "bgv",
+            "label": "BGV",
+            "target": 3,
+            "members": [
+              {
+                "token": "tokB",
+                "name": "Bruno",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "coro",
+            "label": "Coro",
+            "target": 3,
+            "members": []
+          },
+          {
+            "row": "instrumento:Keys",
+            "label": "Keys",
+            "target": 1,
+            "members": [
+              {
+                "token": "tokC",
+                "name": "Carla",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "foh:Console",
+            "label": "Console",
+            "target": 1,
+            "members": []
+          }
+        ]
+      }
+    ],
+    "changes": [
+      {
+        "service": "d8nov03",
+        "lines": [
+          "domingo 8 nov · Lead: entra Ana"
+        ],
+        "diff": {
+          "added": [
+            {
+              "row": "lead",
+              "member": "tokA"
+            }
+          ],
+          "removed": []
+        },
+        "edits": [
+          {
+            "op": "place",
+            "service": "d8nov03",
+            "row": "lead",
+            "member": "tokA",
+            "force": true
+          }
+        ],
+        "confirms": [
+          {
+            "kind": "exclusion",
+            "rule": "restriction[0].pattern[0]",
+            "service": "d8nov03",
+            "row": "lead",
+            "members": [
+              "tokA"
+            ]
+          }
+        ]
+      }
+    ],
+    "warnings": [
+      {
+        "service": "d8nov03",
+        "sentence": "domingo 8 nov · Lead: Regla: excluido de Sun.Lead"
+      },
+      {
+        "service": "d8nov03",
+        "sentence": "domingo 8 nov · Lead: Regla: Ana a lo más 1 Lead al mes"
+      }
+    ],
+    "monthCheck": {
+      "checked": true,
+      "rules": [
+        "Ana dirige 2 domingos en noviembre; lo normal es uno."
+      ]
+    }
+  },
+  "promptAnswer": {
+    "ok": true,
+    "board": [
+      {
+        "service": "d8nov03",
+        "label": "domingo 8 nov",
+        "date": "2099-11-08",
+        "type": "sunday_role",
+        "editable": true,
+        "seats": [
+          {
+            "row": "lead",
+            "label": "Lead",
+            "target": 2,
+            "members": []
+          },
+          {
+            "row": "bgv",
+            "label": "BGV",
+            "target": 3,
+            "members": [
+              {
+                "token": "tokB",
+                "name": "Bruno",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "coro",
+            "label": "Coro",
+            "target": 3,
+            "members": []
+          },
+          {
+            "row": "instrumento:Keys",
+            "label": "Keys",
+            "target": 1,
+            "members": [
+              {
+                "token": "tokC",
+                "name": "Carla",
+                "unavailable": false
+              }
+            ]
+          },
+          {
+            "row": "foh:Console",
+            "label": "Console",
+            "target": 1,
+            "members": []
+          }
+        ]
+      }
+    ],
+    "changes": [],
+    "warnings": [],
+    "refusal": {
+      "index": 0,
+      "code": "hard_rule",
+      "sentence": "Regla: excluido de Sun.Lead",
+      "prompt": {
+        "rules": [
+          {
+            "sentence": "Regla: excluido de Sun.Lead"
+          }
+        ]
+      }
+    }
+  },
+  "saveBody": {
+    "proposal": "0123456789abcdefghjkmnpqrs",
+    "service": "d8nov03",
+    "changes": [
+      {
+        "service": "d8nov03",
+        "lines": [
+          "domingo 8 nov · Lead: entra Ana"
+        ],
+        "diff": {
+          "added": [
+            {
+              "row": "lead",
+              "member": "tokA"
+            }
+          ],
+          "removed": []
+        },
+        "edits": [
+          {
+            "op": "place",
+            "service": "d8nov03",
+            "row": "lead",
+            "member": "tokA",
+            "force": true
+          }
+        ],
+        "confirms": [
+          {
+            "kind": "exclusion",
+            "rule": "restriction[0].pattern[0]",
+            "service": "d8nov03",
+            "row": "lead",
+            "members": [
+              "tokA"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "saveAnswer": {
+    "ok": true,
+    "proposal": "1123456789abcdefghjkmnpqrs",
+    "revision": 2,
+    "expiresAt": "2099-11-01T18:00:00.000Z",
+    "checked": true,
+    "services": [
+      {
+        "id": "s7nov02",
+        "service": "sábado 7 nov",
+        "date": "2099-11-07",
+        "type": "saturday_role",
+        "planned": true,
+        "lead": [
+          "Ana"
+        ],
+        "bgv": [],
+        "coro": [],
+        "instruments": [],
+        "foh": []
+      },
+      {
+        "id": "d8nov03",
+        "service": "domingo 8 nov",
+        "date": "2099-11-08",
+        "type": "sunday_role",
+        "planned": true,
+        "lead": [
+          "Ana"
+        ],
+        "bgv": [
+          "Bruno"
+        ],
+        "coro": [],
+        "instruments": [
+          {
+            "seat": "Keys",
+            "person": "Carla"
+          }
+        ],
+        "foh": []
+      }
+    ],
+    "waivers": [
+      {
+        "service": "domingo 8 nov · Lead",
+        "members": [
+          "Ana"
+        ],
+        "rule": "Regla: excluido de Sun.Lead"
+      }
+    ]
+  }
+}

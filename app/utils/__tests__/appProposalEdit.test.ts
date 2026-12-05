@@ -1,10 +1,21 @@
 // The native app's «Editar la propuesta» door rules (A-M2, spec
 // `2026-12-05-native-edit-month-proposal-design.md` D2–D3): the narrowing, the derived `saveId`, the
-// check's `changes` and `warnings`, and the save's answer in the solve's shape. Pure.
-import { describe, expect, it } from "vitest";
+// check's `changes` and `warnings`, and the save's answer in the solve's shape; and the contract
+// fixture the iPhone decodes (`native/contract/proposal-edit-bodies.json`).
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/sanity/env", () => ({ apiVersion: "2024-07-23", dataset: "test", projectId: "test" }));
 
 import {
+  editableService,
   firstEditRow,
+  freshSaveAnswer,
+  proposalCheckAnswer,
+  proposalRefusalBody,
   proposalChanges,
   proposalCheckIssues,
   proposalSaveId,
@@ -17,6 +28,10 @@ import {
   type ProposalServiceView,
 } from "../appProposalEdit";
 import { solveServices } from "../appMonthPlan";
+import { APP_PROPOSAL_CHECK_INPUT, APP_PROPOSAL_SAVE_INPUT } from "../appProposalEditDoor";
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const CONTRACT = JSON.parse(readFileSync(path.join(REPO_ROOT, "native/contract/proposal-edit-bodies.json"), "utf8"));
 
 const SVC = "draft-1";
 const place = (row: string, member: string) => ({ op: "place" as const, service: SVC, row, member });
@@ -117,5 +132,38 @@ describe("the save's answer (D3)", () => {
     expect(saveRefusalAnswer({ refused: true, code: "stale_revision", detail: "superseded", successor: "z", next: "solve_month" }).body).toEqual({
       refused: true, code: "stale_revision", detail: "superseded",
     });
+  });
+});
+
+describe("the contract fixture (native/contract/proposal-edit-bodies.json)", () => {
+  const f = CONTRACT;
+  const result = (sc: unknown) => ({ content: [], structuredContent: sc as Record<string, unknown> });
+
+  it("every body the phone sends passes the door's schema and narrowing", () => {
+    for (const { name, body } of f.checkBodies) {
+      const parsed = APP_PROPOSAL_CHECK_INPUT.safeParse(body);
+      expect(parsed.success, name).toBe(true);
+      expect(proposalCheckIssues(parsed.data!), name).toEqual([]);
+    }
+    const save = APP_PROPOSAL_SAVE_INPUT.safeParse(f.saveBody);
+    expect(save.success).toBe(true);
+    expect(proposalSaveIssues(save.data!)).toEqual([]);
+    expect(f.saveBody).toEqual({ proposal: f.proposal, service: f.service, changes: f.checkAnswer.changes });
+  });
+
+  it("its door answers are exactly the doors' translation of its editor answers", () => {
+    const base = editableService(f.editorBase, f.service)!;
+    expect(proposalCheckAnswer(result(f.editorCheck), f.checkArgs, base).body).toEqual(f.checkAnswer);
+    expect(proposalCheckAnswer(result(f.editorUnforced), f.checkArgs, base).body).toEqual(f.promptAnswer);
+    expect(freshSaveAnswer(f.editorSave).body).toEqual(f.saveAnswer);
+    for (const x of f.saveRefusals) expect(saveRefusalAnswer(x.editor).body, JSON.stringify(x.editor)).toEqual(x.door);
+    for (const x of f.checkRefusals) expect(proposalRefusalBody(x.editor), JSON.stringify(x.editor)).toEqual(x.door);
+  });
+
+  it("no answer carries lineage, rule keys or the editor's lines", () => {
+    const shown = JSON.stringify([f.checkAnswer, f.promptAnswer, f.saveAnswer, f.saveRefusals.map((x: { door: unknown }) => x.door)]);
+    for (const word of ["successor", "supersededBy", "\"lines\":[\"Un servicio", "\"next\""]) expect(shown).not.toContain(word);
+    // The confirms are the editor's keys (an ordinal, never a rule key), carried back opaque.
+    expect(f.checkAnswer.changes[0].confirms[0].rule).toMatch(/^restriction\[\d+\]/);
   });
 });
