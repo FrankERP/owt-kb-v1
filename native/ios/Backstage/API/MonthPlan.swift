@@ -82,6 +82,80 @@ struct PlannedService: Decodable, Equatable, Identifiable, Sendable {
     var people: [String] { lead + bgv + coro + instruments.map(\.person) + foh.map(\.person) }
 }
 
+/// A planned service's team as the card reads it: one row per seat, its label first, grouped in
+/// Voces, Banda and Cabina, with the seats the solver left empty in their own row (Frank
+/// 2026-12-05: «que se entienda quiénes son lead, bgv, coro»). Presentation only.
+enum PlannedRoles {
+    struct Row: Equatable, Sendable {
+        let label: String
+        let people: [String]
+        /// Places in this row nobody covers.
+        let open: Int
+    }
+
+    struct Section: Equatable, Sendable {
+        let id: String
+        let title: String
+        let rows: [Row]
+    }
+
+    private static func key(_ label: String) -> String { label.lowercased().trimmingCharacters(in: .whitespaces) }
+
+    private static let voiceKeys: [String: String] = ["lead": "lead", "bgv": "bgv", "bgvs": "bgv", "coro": "coro", "chorus": "coro"]
+
+    /// `fohLabels`: the seats any service of the plan holds in the booth, so an empty one lands there.
+    static func sections(_ service: PlannedService, unfilled: [String], fohLabels: Set<String> = []) -> [Section] {
+        var open: [String: Int] = [:]
+        var openOrder: [String] = []
+        for seat in unfilled {
+            let k = voiceKeys[key(seat)] ?? key(seat)
+            if open[k] == nil { openOrder.append(seat) }
+            open[k, default: 0] += 1
+        }
+        var used: Set<String> = []
+        func row(_ label: String, _ people: [String], key k: String) -> Row? {
+            used.insert(k)
+            let n = open[k] ?? 0
+            return people.isEmpty && n == 0 ? nil : Row(label: label, people: people, open: n)
+        }
+
+        let voices = [
+            row("Lead", service.lead, key: "lead"),
+            row("BGV", service.bgv, key: "bgv"),
+            row("Coro", service.coro, key: "coro"),
+        ].compactMap { $0 }
+
+        func grouped(_ seats: [SeatPerson]) -> [Row] {
+            var order: [String] = []
+            var people: [String: [String]] = [:]
+            var label: [String: String] = [:]
+            for s in seats {
+                let k = key(s.seat)
+                if people[k] == nil { order.append(k); label[k] = s.seat }
+                people[k, default: []].append(s.person)
+            }
+            return order.compactMap { row(label[$0] ?? $0, people[$0] ?? [], key: $0) }
+        }
+        var band = grouped(service.instruments)
+        var booth = grouped(service.foh)
+
+        let booths = Set(fohLabels.map(key)).union(service.foh.map { key($0.seat) })
+        for seat in openOrder {
+            let k = voiceKeys[key(seat)] ?? key(seat)
+            guard !used.contains(k) else { continue }
+            used.insert(k)
+            let r = Row(label: seat, people: [], open: open[k] ?? 0)
+            if booths.contains(k) || k == "console" || k.hasPrefix("foh") { booth.append(r) } else { band.append(r) }
+        }
+
+        return [
+            Section(id: "voces", title: "Voces", rows: voices),
+            Section(id: "banda", title: "Banda", rows: band),
+            Section(id: "cabina", title: "Cabina", rows: booth),
+        ].filter { !$0.rows.isEmpty }
+    }
+}
+
 struct MonthPlanAnswer: Decodable, Equatable, Sendable {
     struct Unfilled: Decodable, Equatable, Hashable, Sendable { let service: String; let seat: String }
     struct RefusedSpecial: Decodable, Equatable, Hashable, Sendable { let date: String; let name: String; let reason: String }
