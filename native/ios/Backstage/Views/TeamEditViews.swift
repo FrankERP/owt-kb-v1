@@ -692,7 +692,11 @@ private struct TeamSaveStyle: ButtonStyle {
         configuration.label
             .font(.bsBody(17, .semibold))
             .foregroundStyle(BS.base)
-            .padding(.horizontal, 28)
+            .lineLimit(1)
+            // The summary beside it has the higher layout priority; the word never breaks (it
+            // rendered «Guarda / r» beside a long summary in the 2026-12-04 snapshots).
+            .fixedSize()
+            .padding(.horizontal, 24)
             .frame(minHeight: 50)
             .background(Capsule().fill(BS.accent))
             .opacity(configuration.isPressed ? 0.85 : 1)

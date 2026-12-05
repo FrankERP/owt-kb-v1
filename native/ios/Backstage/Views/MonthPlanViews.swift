@@ -509,6 +509,8 @@ private struct PlanView: View {
     @State private var showFairness = false
     @State private var showDetails = false
 
+    private var fohLabels: Set<String> { Set(plan.services.flatMap { $0.foh.map(\.seat) }) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             ForEach(groups, id: \.month) { group in
@@ -519,7 +521,8 @@ private struct PlanView: View {
                         unfilled: plan.unfilled(in: service),
                         photos: photos,
                         row: create?.rows.first(where: { $0.date == service.date && $0.service == service.service }),
-                        creating: create?.inFlight == true && service.planned
+                        creating: create?.inFlight == true && service.planned,
+                        fohLabels: fohLabels
                     )
                 }
             }
@@ -602,33 +605,37 @@ struct PlannedCard: View {
     let photos: [String: String]
     let row: AppliedService?
     var creating = false
+    /// The booth's seats across the plan, so an empty one is shown under Cabina.
+    var fohLabels: Set<String> = []
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            DateLeaf(date: service.date, tone: service.tone)
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                DateLeaf(date: service.date, tone: service.tone)
+                VStack(alignment: .leading, spacing: 3) {
                     Text(service.service.uppercased())
                         .font(.bsDisplay(17))
                         .tracking(0.34)
                         .foregroundStyle(BS.ink)
                         .lineLimit(2)
-                    Spacer(minLength: 4)
-                    status
-                }
-                section("Voces", "voces", voices)
-                section("Banda", "banda", service.instruments.map { ($0.seat, $0.person) })
-                section("Cabina", "cabina", service.foh.map { ($0.seat, $0.person) })
-                if !unfilled.isEmpty {
-                    HStack(spacing: 6) {
-                        Image(systemName: "circle.dashed").font(.system(size: 12))
-                        Text("Sin cubrir: \(unfilled.joined(separator: ", "))").font(.bsBody(13))
+                    if service.planned {
+                        Text(countLine)
+                            .font(.bsBody(13))
+                            .foregroundStyle(BS.inkDim)
                     }
-                    .foregroundStyle(BS.warning)
                 }
-                if let clash = row?.clash {
-                    Text(clash).font(.bsBody(13)).foregroundStyle(BS.negative).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                status
+            }
+            if service.planned {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(sections, id: \.id) { section in
+                        RoleSectionView(section: section, photos: photos)
+                    }
                 }
+            }
+            if let clash = row?.clash {
+                Text(clash).font(.bsBody(13)).foregroundStyle(BS.negative).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.vertical, 14)
@@ -639,8 +646,16 @@ struct PlannedCard: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var voices: [(String, String)] {
-        service.lead.map { ("Lead", $0) } + service.bgv.map { ("BGV", $0) } + service.coro.map { ("Coro", $0) }
+    private var sections: [PlannedRoles.Section] {
+        PlannedRoles.sections(service, unfilled: unfilled, fohLabels: fohLabels)
+    }
+
+    private var countLine: String {
+        let n = Set(service.people).count
+        let people = n == 1 ? "1 persona" : "\(n) personas"
+        let empty = unfilled.count
+        guard empty > 0 else { return people }
+        return people + (empty == 1 ? " · 1 lugar sin cubrir" : " · \(empty) lugares sin cubrir")
     }
 
     @ViewBuilder
@@ -672,39 +687,81 @@ struct PlannedCard: View {
             .lineLimit(1)
             .fixedSize()
     }
+}
 
-    @ViewBuilder
-    private func section(_ title: String, _ id: String, _ seats: [(String, String)]) -> some View {
-        if !seats.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title.uppercased())
+/// One section of a planned team: its name over a hairline, then one row per seat with the seat
+/// first («LEAD», «BGV», «KEYS») and its people beside it.
+private struct RoleSectionView: View {
+    let section: PlannedRoles.Section
+    let photos: [String: String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                LineIcon(name: SeatGlyph.section(section.id), size: 12)
+                    .foregroundStyle(BS.inkDim)
+                Text(section.title.uppercased())
                     .font(.bsLabel(10))
                     .tracking(10 * 0.18)
                     .foregroundStyle(BS.inkDim)
-                FlowRows(seats: seats, section: id, photos: photos)
+                Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
+            }
+            .accessibilityAddTraits(.isHeader)
+            ForEach(Array(section.rows.enumerated()), id: \.offset) { _, row in
+                RoleLine(row: row, section: section.id, photos: photos)
             }
         }
     }
 }
 
-/// The seats of one section as face + name + seat, wrapping.
-private struct FlowRows: View {
-    let seats: [(String, String)]
+private struct RoleLine: View {
+    let row: PlannedRoles.Row
     let section: String
     let photos: [String: String]
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 118), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
-            ForEach(Array(seats.enumerated()), id: \.offset) { _, seat in
-                HStack(spacing: 8) {
-                    FaceView(name: seat.1, photo: photos[seat.1], size: 30, badge: section == "voces" ? nil : SeatGlyph.asset(for: seat.0, section: section))
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(seat.1).font(.bsBody(14, .semibold)).foregroundStyle(BS.ink).lineLimit(1)
-                        Text(seat.0).font(.bsBody(11)).foregroundStyle(BS.inkDim).lineLimit(1)
+        HStack(alignment: .top, spacing: 10) {
+            Text(row.label)
+                .font(.bsBody(13, .semibold))
+                .foregroundStyle(BS.inkMuted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(width: 62, alignment: .leading)
+                .padding(.top, 6)
+            FlowLayout(lineSpacing: 6) {
+                ForEach(Array(row.people.enumerated()), id: \.offset) { _, name in
+                    HStack(spacing: 6) {
+                        FaceView(name: name, photo: photos[name], size: 28, badge: section == "voces" ? nil : SeatGlyph.asset(for: row.label, section: section))
+                        Text(name)
+                            .font(.bsBody(14, .semibold))
+                            .foregroundStyle(BS.ink)
+                            .lineLimit(1)
                     }
+                    .padding(.trailing, 12)
+                }
+                ForEach(0..<row.open, id: \.self) { _ in
+                    HStack(spacing: 6) {
+                        Circle()
+                            .strokeBorder(BS.warning, style: StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
+                            .frame(width: 28, height: 28)
+                        Text("Sin cubrir")
+                            .font(.bsBody(14))
+                            .foregroundStyle(BS.warning)
+                            .lineLimit(1)
+                    }
+                    .padding(.trailing, 12)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibility)
+    }
+
+    private var accessibility: String {
+        var parts = [row.label + ":"] + [row.people.joined(separator: ", ")]
+        if row.open > 0 { parts.append(row.open == 1 ? "un lugar sin cubrir" : "\(row.open) lugares sin cubrir") }
+        return parts.filter { !$0.isEmpty }.joined(separator: " ")
     }
 }
 
