@@ -9,9 +9,6 @@ import { jsonNoStore } from "@/app/appAuth/responses";
 import { readJsonBody } from "@/app/utils/appServiceMessagesDoor";
 import type { MonthPrincipal } from "@/app/mcp/monthProposals/principal";
 
-/** The apply door's body: the proposal only. Never `waivers` — the phone never edits a proposal (D2). */
-export const APP_APPLY_MONTH_INPUT = z.object({ proposal: z.string().max(64) }).strict();
-
 export type MonthPlanOpened<T> = { ok: true; principal: MonthPrincipal; args: T } | { ok: false; response: Response };
 
 export async function openMonthPlanDoor<T>(request: Request, session: AppSession, schema: z.ZodType<T>): Promise<MonthPlanOpened<T>> {

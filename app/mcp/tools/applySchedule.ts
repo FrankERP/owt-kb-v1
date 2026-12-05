@@ -58,7 +58,8 @@ export const APPLY_CREATE_CUTOFF_MS = 40_000;
 /** D12: no sweep once this much of the call has passed. */
 export const APPLY_SWEEP_DEADLINE_MS = 45_000;
 
-/** Q1: one item per waiver the proposal carries, repeated from save_proposal_edits' answer or apply's refusal. */
+/** Q1: one item per waiver the proposal carries, repeated from save_proposal_edits' answer or apply's refusal.
+ *  The native app's apply door parses its body with `APPLY_SCHEDULE_INPUT` itself (A-M2 D5). */
 const WAIVER_ITEM = z
   .object({
     service: z.string().max(200),
