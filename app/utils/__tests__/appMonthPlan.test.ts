@@ -128,13 +128,19 @@ describe("the apply answer", () => {
     expect((a.body.services as Array<{ status: string }>)[0].status).toBe("unknown");
   });
 
-  it("a refusal copies code, detail, retry and next only", () => {
+  it("a refusal copies code, detail, retry, next and the expected waivers' three strings only (A-M2 D5)", () => {
     const a = appMonthApplyAnswer({
       isError: true,
       content: text("Vuelve a correr solve_month."),
-      structuredContent: { refused: true, code: "invalid_request", detail: "waivers", expectedWaivers: [{ service: "x", members: ["a"], rule: "r" }], next: "apply_schedule" },
+      structuredContent: {
+        refused: true, code: "invalid_request", detail: "waivers", next: "apply_schedule",
+        expectedWaivers: [{ service: "x", members: ["a"], rule: "r", key: "secret" }],
+      },
     });
-    expect(a.body).toEqual({ refused: true, code: "invalid_request", detail: "waivers", next: "apply_schedule" });
+    expect(a.body).toEqual({
+      refused: true, code: "invalid_request", detail: "waivers", next: "apply_schedule",
+      expectedWaivers: [{ service: "x", members: ["a"], rule: "r" }],
+    });
   });
 
   it("a throw is a lost outcome", () => {
