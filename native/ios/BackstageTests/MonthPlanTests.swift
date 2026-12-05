@@ -27,6 +27,52 @@ final class MonthPlanTests: XCTestCase {
     private func solved(_ key: String) throws -> MonthSolveOutcome { MonthSolveOutcome.from(status: 200, data: try door(key)) }
     private func applied(_ key: String) throws -> MonthApplyOutcome { MonthApplyOutcome.from(status: 200, data: try door(key)) }
 
+    // MARK: The card's rows
+
+    func testPlannedRolesPutEachSeatOnItsOwnRow() {
+        let service = PlannedService(
+            service: "Domingo 10 de enero", date: "2027-01-10", type: "sunday_role", planned: true,
+            lead: ["Ana"], bgv: ["Sara", "Lali"], coro: [],
+            instruments: [SeatPerson(seat: "Keys", person: "Mkz"), SeatPerson(seat: "EG", person: "Luis"), SeatPerson(seat: "EG", person: "Beto")],
+            foh: [SeatPerson(seat: "Console", person: "Dani")]
+        )
+        let sections = PlannedRoles.sections(service, unfilled: ["Coro", "Bass", "Video"], fohLabels: ["Video"])
+        XCTAssertEqual(sections.map(\.id), ["voces", "banda", "cabina"])
+        XCTAssertEqual(sections[0].rows, [
+            .init(label: "Lead", people: ["Ana"], open: 0),
+            .init(label: "BGV", people: ["Sara", "Lali"], open: 0),
+            .init(label: "Coro", people: [], open: 1),
+        ])
+        XCTAssertEqual(sections[1].rows, [
+            .init(label: "Keys", people: ["Mkz"], open: 0),
+            .init(label: "EG", people: ["Luis", "Beto"], open: 0),
+            .init(label: "Bass", people: [], open: 1),
+        ])
+        XCTAssertEqual(sections[2].rows, [
+            .init(label: "Console", people: ["Dani"], open: 0),
+            .init(label: "Video", people: [], open: 1),
+        ])
+    }
+
+    func testPlannedRolesCountRepeatedEmptySeatsBesidePeople() {
+        let service = PlannedService(service: "Sábado", date: "2027-01-09", type: "saturday_role", planned: true,
+                                     lead: [], bgv: ["Sara"], coro: [], instruments: [], foh: [])
+        let sections = PlannedRoles.sections(service, unfilled: ["BGV", "BGV", "Lead"])
+        XCTAssertEqual(sections[0].rows, [
+            .init(label: "Lead", people: [], open: 1),
+            .init(label: "BGV", people: ["Sara"], open: 2),
+        ])
+    }
+
+    func testPlannedRolesLeaveOutEmptySections() {
+        let service = PlannedService(service: "Noche", date: "2027-01-06", type: "special_role", planned: true,
+                                     lead: ["Frank"], bgv: [], coro: [], instruments: [], foh: [])
+        let sections = PlannedRoles.sections(service, unfilled: ["bgv"])
+        XCTAssertEqual(sections.map(\.id), ["voces"])
+        XCTAssertEqual(sections[0].rows.map(\.label), ["Lead", "BGV"])
+        XCTAssertEqual(sections[0].rows[1].open, 1)
+    }
+
     // MARK: The calendar and the form
 
     func testWeekendsAreThePlannersOwn() throws {
