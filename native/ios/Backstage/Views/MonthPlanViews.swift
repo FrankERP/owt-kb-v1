@@ -725,8 +725,11 @@ private struct RoleLine: View {
                 .font(.bsBody(13, .semibold))
                 .foregroundStyle(BS.inkMuted)
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                // A fixed column that never shrinks: with a scale factor the flow beside it took
+                // the width first and «Keys», «Coro» drew smaller than «Lead» (snapshots 2026-12-05).
+                .fixedSize()
                 .frame(width: 62, alignment: .leading)
+                .layoutPriority(1)
                 .padding(.top, 6)
             FlowLayout(lineSpacing: 6) {
                 ForEach(Array(row.people.enumerated()), id: \.offset) { _, name in
