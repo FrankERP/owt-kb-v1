@@ -4,7 +4,7 @@ import Foundation
 // admin changes who serves in ONE service of a month proposal before «Crear». The phone reuses
 // A-W4's sheet (`TeamEditSheet` with a `TeamEditTarget.proposal`); the server answers with the
 // chat card's proposal editor. This file holds what is the proposal's own: the waivers a forced seat
-// leaves on the version, the save's answer (`ProposalSaveOutcome`, keyed on code AND detail, A1)
+// leaves on the version, the save's answer (`MonthProposalSaveOutcome`, keyed on code AND detail, A1)
 // and the phone's words for it (D6).
 
 /// A seat the admin assigned «de todos modos»: `apply_schedule` wants the version's exact list back
@@ -29,7 +29,7 @@ struct ProposalEdited: Decodable, Equatable, Sendable {
     let waivers: [MonthWaiver]
 }
 
-enum ProposalSaveOutcome: Equatable, Sendable {
+enum MonthProposalSaveOutcome: Equatable, Sendable {
     case saved(ProposalEdited)
     /// It may have landed (`outcome_unknown`, a lost answer, a 5xx): only the same body settles it.
     case unknown
@@ -49,11 +49,11 @@ enum ProposalSaveOutcome: Equatable, Sendable {
         let detail: String?
     }
 
-    static func from(status: Int, data: Data) -> ProposalSaveOutcome {
+    static func from(status: Int, data: Data) -> MonthProposalSaveOutcome {
         switch status {
         case 200..<300:
             guard let flag = try? JSONDecoder().decode(Refusal.self, from: data) else { return .unknown }
-            if flag.refused == true { return refused(code: flag.code ?? "", detail: flag.detail) }
+            if flag.refused == true { return fromRefusal(code: flag.code ?? "", detail: flag.detail) }
             guard let saved = try? JSONDecoder().decode(ProposalEdited.self, from: data) else { return .unknown }
             return .saved(saved)
         case 403: return .forbidden
@@ -63,7 +63,7 @@ enum ProposalSaveOutcome: Equatable, Sendable {
     }
 
     /// A refused save, by code AND detail (A1).
-    static func refused(code: String, detail: String?) -> ProposalSaveOutcome {
+    static func fromRefusal(code: String, detail: String?) -> MonthProposalSaveOutcome {
         if code == "outcome_unknown" { return .unknown }
         if let line = ProposalEditCopy.gone(code: code, detail: detail) { return .gone(line) }
         switch (code, detail ?? "") {

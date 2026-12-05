@@ -122,7 +122,7 @@ final class ProposalEditTests: XCTestCase {
     }
 
     func testTheSaveAnswerAndEveryRefusalHaveTheirOutcome() throws {
-        guard case .saved(let saved) = ProposalSaveOutcome.from(status: 200, data: try data(try raw()["saveAnswer"])) else {
+        guard case .saved(let saved) = MonthProposalSaveOutcome.from(status: 200, data: try data(try raw()["saveAnswer"])) else {
             return XCTFail("the fixture's save did not decode")
         }
         XCTAssertEqual(saved.proposal, "1123456789abcdefghjkmnpqrs")
@@ -134,7 +134,7 @@ final class ProposalEditTests: XCTestCase {
         let f = try fixture()
         let doors = try XCTUnwrap(try raw()["saveRefusals"] as? [[String: Any]])
         for (row, door) in zip(f.saveRefusals, doors) {
-            let outcome = ProposalSaveOutcome.from(status: 200, data: try data(door["door"]))
+            let outcome = MonthProposalSaveOutcome.from(status: 200, data: try data(door["door"]))
             let tag: String = switch outcome {
             case .saved: "saved"
             case .unknown: "unknown"
@@ -146,10 +146,10 @@ final class ProposalEditTests: XCTestCase {
             }
             XCTAssertEqual(tag, row.phone, "\(door["door"] ?? "")")
         }
-        XCTAssertEqual(ProposalSaveOutcome.from(status: 200, data: Data("{".utf8)), .unknown)
-        XCTAssertEqual(ProposalSaveOutcome.from(status: 502, data: Data()), .unknown)
-        XCTAssertEqual(ProposalSaveOutcome.from(status: 403, data: Data()), .forbidden)
-        XCTAssertEqual(ProposalSaveOutcome.from(status: 400, data: Data()), .refused(ProposalEditCopy.failed))
+        XCTAssertEqual(MonthProposalSaveOutcome.from(status: 200, data: Data("{".utf8)), .unknown)
+        XCTAssertEqual(MonthProposalSaveOutcome.from(status: 502, data: Data()), .unknown)
+        XCTAssertEqual(MonthProposalSaveOutcome.from(status: 403, data: Data()), .forbidden)
+        XCTAssertEqual(MonthProposalSaveOutcome.from(status: 400, data: Data()), .refused(ProposalEditCopy.failed))
     }
 
     func testTheWordsForEveryCode() {
@@ -162,8 +162,8 @@ final class ProposalEditTests: XCTestCase {
         // A1: the detail decides, never the code alone.
         XCTAssertNil(ProposalEditCopy.gone(code: "invalid_request", detail: "needs_confirmation"))
         XCTAssertNil(ProposalEditCopy.gone(code: "integrity_conflict", detail: "sources"))
-        XCTAssertEqual(ProposalSaveOutcome.refused(code: "integrity_conflict", detail: "engine_not_v3"), .refused(ProposalEditCopy.failed))
-        XCTAssertEqual(ProposalSaveOutcome.refused(code: "integrity_conflict", detail: "sources"), .retry)
+        XCTAssertEqual(MonthProposalSaveOutcome.fromRefusal(code: "integrity_conflict", detail: "engine_not_v3"), .refused(ProposalEditCopy.failed))
+        XCTAssertEqual(MonthProposalSaveOutcome.fromRefusal(code: "integrity_conflict", detail: "sources"), .retry)
 
         XCTAssertNil(ProposalEditCopy.remaining(revision: 26))
         XCTAssertEqual(ProposalEditCopy.remaining(revision: 27), "Te quedan 3 cambios en esta propuesta.")
@@ -210,7 +210,7 @@ final class ProposalEditTests: XCTestCase {
     func testASavedOrRefusedSaveSettles() throws {
         var saved = try landedSheet()
         _ = try XCTUnwrap(saved.beginSave())
-        guard case .saved(let answer) = ProposalSaveOutcome.from(status: 200, data: try data(try raw()["saveAnswer"])) else { return XCTFail() }
+        guard case .saved(let answer) = MonthProposalSaveOutcome.from(status: 200, data: try data(try raw()["saveAnswer"])) else { return XCTFail() }
         saved.settleProposal(.saved(answer))
         XCTAssertNil(saved.pending)
         XCTAssertEqual(saved.saveResult, .done(noticesUnconfirmed: false))
