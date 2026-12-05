@@ -327,7 +327,7 @@ Spec `docs/superpowers/specs/2026-12-04-native-generate-month-design.md`, review
 - **The doors are not wrapped in `withVerificationRunContext`** because they cannot send mail: the
   drafts are `published: false` and the records write notifies nobody. The apply door builds
   `{ proposal }` itself and never forwards `waivers` (a waived chat edit is refused before any
-  write). A later slice that publishes through these doors must wrap them.
+  write). *A-M2 (2026-12-05) changed this: it forwards exactly `{ proposal, waivers? }`.* A later slice that publishes through these doors must wrap them.
 - **The tools' text never reaches the phone.** It is written for a model and names tools.
   `appMonthPlan.ts` copies structured fields by name; a refused row's `detail` (the chat's copy) is
   replaced by its `code` and seat-clash sentences. The phone words its own screens and shows the
@@ -340,3 +340,36 @@ Spec `docs/superpowers/specs/2026-12-04-native-generate-month-design.md`, review
   `native/contract/month-plan-bodies.json` and the wording guards), `serviceCommitCallers.test.ts`
   (`applySchedule.ts`'s importers: the tool list and the apply door), `routeMatcher.test.ts`, the
   XCTests of `MonthPlanState`.
+
+## Addendum 2026-12-05: an admin edits the month proposal before creating it (A-M2)
+
+Spec `docs/superpowers/specs/2026-12-05-native-edit-month-proposal-design.md`, review log beside it.
+
+- **The phone is the second client of the card's proposal editor** (`checkProposalEditsResult`,
+  `saveProposalEditsResult`, ADR-0062), called in process by
+  `POST /api/app/v1/admin/month-plans/edits/check` and `…/edits/save` under their own labels
+  (`app_check_proposal_edits`, `app_save_proposal_edits`). Same guard order as A-M1. Rejected:
+  re-solving with the admin's pins (a different plan each time) and editing on the phone then
+  sending the whole board (a second judge of the planner's gate).
+- **One service per call, narrowed before the editor runs** (`appProposalEdit.ts`): `place`,
+  `clear` and `exchange` inside the one service, at most 40; never `move`. The check door measures
+  `changes` against a no-edit call on the proposal as saved (`seat` = the first edit's row), so
+  «Guardar» stays off for a list that changes nothing and no revision is spent.
+- **The save is idempotent by its body**: `saveId` = `app-` + 40 hex of
+  `sha256([proposal, service, edits, confirms])`. A `superseded` answer is asked once more (an
+  overlapping resend may have won the transaction; only the second ask reaches the lost-answer
+  branch); a replayed answer is completed by a no-edit check on the child. A lost answer on the
+  phone is «Guardar de nuevo» with the same body, and a sheet closed over one keeps it as the plan's
+  «Confirmar cambio», which «Crear» waits behind: creating over a save that landed unseen would
+  apply a superseded version.
+- **The apply door now forwards `waivers`** (`{ proposal, waivers? }`, the tool's own schema), and
+  its refusal copies `expectedWaivers`. A forced seat reaches production only with its rule in the
+  arguments of every create call, as from the chat (ADR-0062's guarantee 2); the phone sends them on
+  every call of that version, and re-confirms the list when a rename changed it.
+- **The phone never adopts another version**: `successor`, `next`, lineage and rule keys never reach
+  it. A version that ended (edited elsewhere, started, expired, at its limit) closes the sheet and
+  offers only «Generar de nuevo».
+- **Guards:** `proposalEditDoors.test.ts`, `appProposalEdit.test.ts` (with the contract fixture
+  `native/contract/proposal-edit-bodies.json`), `appProposalEditWorld.test.ts` (the real editor and
+  `apply_schedule` end to end), `monthPlanDoors.test.ts`, `routeMatcher.test.ts`, the XCTests of
+  `TeamEditState` on a proposal target and `MonthPlanState`'s edited version.
