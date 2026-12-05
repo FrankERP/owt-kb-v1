@@ -902,7 +902,7 @@ struct TeamEditState: Equatable, Sendable {
 
     /// A proposal save's answer (A-M2 D6): saved closes the sheet; a version that is over closes it
     /// with its line; an answer that may have landed keeps the SAME body for «Guardar de nuevo».
-    mutating func settleProposal(_ outcome: ProposalSaveOutcome) {
+    mutating func settleProposal(_ outcome: MonthProposalSaveOutcome) {
         saving = false
         switch outcome {
         case .saved:

@@ -829,7 +829,7 @@ struct MonthPlanState: Equatable, Sendable {
         return kept
     }
 
-    mutating func confirmEditLanded(_ outcome: ProposalSaveOutcome, for sent: UnsettledEdit) {
+    mutating func confirmEditLanded(_ outcome: MonthProposalSaveOutcome, for sent: UnsettledEdit) {
         guard confirmingEdit else { return }
         confirmingEdit = false
         guard unsettledEdit == sent else { return }
