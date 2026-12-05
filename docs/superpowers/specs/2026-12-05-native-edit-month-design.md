@@ -40,8 +40,9 @@ the web's stored-mode «Editar mes» (`MonthGenerator.tsx` in stored mode, `Plan
 
 ## Risk tier
 
-**Critical.** New mutation doors onto three production writers (`editRole` through the saved-month
-editor's save, `createRole` through `create_service`, the role DELETE through `delete_services`), and
+**Critical.** New mutation doors onto four production writers (`editRole` through the saved-month
+editor's save, `createRole` through `create_service`, the role DELETE through `delete_services`,
+`swapRoles` through `swap_assignment`'s function), and
 changes INSIDE the saved-month editor's judge and save (D4: a header date, a new row): a production
 writer's trust boundary and a full-roster serializer. Two fresh approvals on identical bytes
 (`.agents/skills/adversarial-plan-review/`). Frank's standing go-ahead: as many rounds as needed.
@@ -112,6 +113,13 @@ writer's trust boundary and a full-roster serializer. Two fresh approvals on ide
   `{month, deletes, token}` → per service `gone | deleted | unknown | pending | notDeleted |
   notDeletedRepeat | notDeletedRecheck`, refusals `stale_revision`/`changed`, `past`, `line`,
   `not_the_checked`). It refuses past services; the web's «Limpiar mes» does not.
+- **Swaps** («Intercambiar», items 10 and 11): NOT a draft edit on the web. `MonthGenerator.tsx:3834` and
+  `:3961` POST `{ kind: "team" | "section", path?, roles: [{id, rev}, {id, rev}] }` to
+  `/api/admin/roles/swap` → `swapRoles` (`roleSwapCommit.ts`), one of the ten admin write paths: it asserts
+  both revisions and locks in ONE transaction (a partial swap is impossible), refuses a Saturday ↔ other
+  team swap and a Saturday Chorus section, judges no rule, and queues each published service's notices.
+  The MCP tool `swap_assignment` (`swapAssignmentResult`, `swapAssignment.ts`) calls it with the
+  planner's admission first (`writes/swapAdmission.ts`) and answers a structured report.
 - **Fill** (`fillSpecialGroup`, `groupFill.ts:42`): pure, over planner `GridColumn/GridRow/GridCell`,
   `RankMember[]` and `SolverConfig`; answers the filled cells and the unfilled seats.
 - **Participation** (`computeParticipation(roles)`, `cellsToParticipantRoles`): pure; the web sidebar
@@ -136,6 +144,12 @@ as A-W4 does for one service, now without the one-service narrowing.
 - **Rejected: the web's save** (N raw PATCHes, no rule check on the server, «the loop continues» past a
   refusal). The editor's save re-judges on a fresh read, signs what the admin confirmed, refuses half a
   move, and a repeat is idempotent. That is the «mejor» part of «igual o mejor».
+- **Swaps are the exception, on purpose: they keep the web's writer** (D7). Rejected: synthesizing a
+  swap as clears and places through the editor. It would be weaker than the web twice: not atomic (two
+  `editRole` writes, each mailing its team, so half a swap could land and mail before the other half),
+  and not always possible (every `place` goes through the pick gate, so a team carrying a breach the
+  web would swap is refused whole and cannot be forced). `swapRoles` is one transaction and is what the
+  web and the chat already call.
 - **Rejected: N calls of A-W4's per-service doors.** A move between services is ONE signed unit; split
   across two calls, one half could land without the other (ADR-0066 review finding 1).
 
@@ -151,21 +165,25 @@ tool's own zod schema, the door's narrowing (D3). Every door that can write or m
 | `POST month-edits/check` | `{ month, edits, seat?, targets?, fill? }` | `checkServiceEditsAppResult(…, "app_check_month_edit")` | nothing |
 | `POST month-edits/save` | `{ month, changes }` | `saveServiceEditsResult(…, "app_save_month_edit")` | `editRole` per service, notices inline |
 | `POST month-services` | `CREATE_SERVICE_INPUT` | `createServiceResult` (label `app_create_service`) | `createRole` |
+| `POST month-swaps` | `{ month, kind: "team" \| "section", path?, services: [{serviceId, rev}, {serviceId, rev}] }` (the door takes `month` off and parses the rest with `SWAP_ASSIGNMENT_INPUT`) | `swapAssignmentResult` (label `app_swap_month_services`) | `swapRoles`, one transaction, notices |
 | `POST month-deletes/check` | `{ month, include }` | `checkServiceDeletesResult` (label `app_check_month_deletes`) | nothing |
 | `POST month-deletes/delete` | `{ month, deletes, token }` | `deleteServicesResult` (label `app_delete_month_services`) | role DELETE per service, notices |
-| `GET fairness?month=` | — | `assembleFairnessLedger` (the web GET's own call), horizon 1 | nothing |
+| `GET fairness?month=` | — | `loadFairnessLedger` (the web GET's own call, which ends in `assembleFairnessLedger`), horizon 1 | nothing |
 
-The fairness GET's guard is the same with `needs: "manager"`; it returns the web GET's JSON unchanged
-(member ids are already the web panel's wire; the phone shows names and tenths).
+The fairness GET's guard is the same with `needs: "manager"`. It does NOT return the web GET's JSON: it
+answers a projection (D5) with members as tokens and names, the figures the panel shows, and no member
+id and no availability note, keeping ADR-0091's «no member id on the wire» (recorded in its addendum).
 
 ### D3. What the doors narrow
 
 - **check:** `edits.length ≤ 200` (the schema's). The phone never sends more: a step that would take the
   list past 200 is not added, and the bar says «Guarda tus cambios antes de seguir: ya son muchos para
-  revisarlos juntos.» (a full-team swap costs about two edits per person). No narrowing of ops: `move`, `header` and the new
-  `row` (D4) are the phone's. `seat`, `targets` and `fill` are mutually exclusive (400).
+  revisarlos juntos.» No narrowing of ops: `move`, `header` and the new
+  `row` (D4) are the phone's. `seat`, `targets`, `fill` and `copy` are mutually exclusive (400).
 - **save:** none beyond the schema: `changes` is whatever one check signed. The editor refuses a half
   unit, a group over 6, a stale or unsigned change.
+- **swap:** the tool's own schema (`kind` team or section, never a seat; two services); both services
+  must be of the body's `month` (checked against the two stored dates before the call, 400 otherwise). The tool's admission and `swapRoles`' topology rules do the rest.
 - **create:** `date` within the current CDMX month to +3 and not before today (the phone's own range;
   the tool itself accepts any date).
 - **deletes check:** `services` is not accepted (the phone deletes the month's set, as «Limpiar mes»);
@@ -181,9 +199,12 @@ board when the month has no row of that kind whose label equals it under `normal
 fold (`rowFor` matches without the fold; the fold makes «bajo» a duplicate of «Bajo» instead of a second
 row); a duplicate is refused `row_exists`, an empty or over-long label `header_invalid`. The new row's
 id is the builder's own (`prefix:writeLabel`), so a later `place` can target it. A row with nobody in it writes nothing: it exists only inside the edit list.
-The SAVE's fresh board is extended with the rows the targets' instrument and FOH labels imply, before
-the sort and the judge (`withTargetRows(board, targets)`, built through the same row builder from the
-labels). This also closes ADR-0066 «review finding 7»: a repeat after half a move onto a custom row
+BOTH judges' boards are extended with the rows the targets' instrument and FOH labels imply
+(`withTargetRows(board, targets)`, built through the same row builder from the labels): the check's
+`changeSets` judges on the stored board (`serviceEditor.ts:652`), which lacks a new row too, and the
+save's fresh board, before the sort and the judge. A label is accepted only when `prefix:label` fits
+`ROW` (80 characters) and `serializeStoredColumn`'s write-label check passes it; otherwise the `row` op
+is refused `header_invalid` with its index, never a later `server_error`. This also closes ADR-0066 «review finding 7»: a repeat after half a move onto a custom row
 now finds its row instead of answering `unknown_row`.
 Why not a row list in the save body: the rows a save needs are exactly those its signed targets name;
 deriving them from the targets keeps the save stateless (F3) and adds nothing to sign.
@@ -198,16 +219,27 @@ member token, by code unit. The MAC is computed over that canonical diff. `lines
 as an NFC multiset (F4), so their order needs nothing. A change set signed before this release fails
 the save's compare once (`not_the_checked` → «Revisar de nuevo»), which a fresh check re-signs.
 
-**D4b. A header date (`header.date`, `header.force`).** `HEADER` gains `date?: "YYYY-MM-DD"` and, in
-`TOKEN_EDIT` only, `force?`. `applyHeader` accepts a date when: the service is editable; the date is
-in the check's month; it is today or later (CDMX); a `sunday_role` lands on a Sunday and a
-`saturday_role` on a Saturday (`kindOfType`; a special any day); no other column of the month holds
-the same identity at that date (a weekend type, or a special with the same normalized name). Otherwise
-`date_invalid` with the phone's sentence. `judgeTarget` receives the stored board (check) or the fresh
-board (save), never the replayed one, so `headerRefusal` decides a date STATELESSLY from the target
-itself: `target.date` in the call's month, today or later, and on the weekday its type requires; on
-the save, the MAC vouches that the check accepted the identity, and `editRole` refuses a taken
-destination. Then `judgeTarget` treats a moved service's every occupant as an addition at the new date
+**D4b. A header date (`header.date`, `header.force`).** The shared `HEADER` object (`serviceEditor.ts:141`,
+which both `TOKEN_EDIT` and `NAME_EDIT` spread) is UNTOUCHED. `TOKEN_EDIT`'s header variant alone becomes
+`z.object({ ...HEADER, date: <a YYYY-MM-DD string>.optional(), force: z.boolean().optional() }).strict()`, so only the
+app-only check (the card's `check_service_edits_app` and the phone's door) can carry a date.
+`applyHeader` accepts a date when: the service is editable; the date is in the check's month; it is
+today or later (CDMX); a `sunday_role` lands on a Sunday and a `saturday_role` on a Saturday
+(`kindOfType`; a special any day); and the identity at that date (a weekend type, or a special with the
+same normalized name) is held by NO column other than the service itself, neither on the replayed board
+NOR on the STORED month. The stored test is what keeps a signed set of moves completable: `editRole`
+checks the stored destination (`roleEditCommit.ts:205-228`), so a chain (the 3rd → 10th while the 10th
+→ 17th) would pass a replay-only test and fail at the write. A destination a stored service still holds
+is refused `date_invalid` with «Esa fecha ya la tiene {servicio}. Si también lo vas a mover, guarda ese
+cambio primero.» (two dates are exchanged in two saves). Otherwise `date_invalid` with the phone's
+sentence for the rule that failed.
+**When the date rules run.** `judgeTarget` receives the stored board (check) or the fresh board (save),
+never the replayed one, so `headerRefusal` decides a date STATELESSLY, and ONLY when `target.date !==
+stored.date`: then the target's date must be in the call's month, today or later, on the weekday its
+type requires, and the move must be allowed for the caller (below). An unmoved target is judged exactly
+as today, so an edit to a past service, the F7 `past_counts` path and a legacy weekend role stored on an
+off weekday are unchanged. On the save, the MAC vouches that the check accepted the identity, and
+`editRole` still refuses a destination taken since. Then `judgeTarget` treats a moved service's every occupant as an addition at the new date
 (its removals board is the column emptied, with the final header): the planner's pick judge runs for
 each, so a hard rule, a clash and the whole-board safety net see the service at its new date.
 A finding the move adds needs a waiver like any other. A forced header covers the findings ADDED on
@@ -224,12 +256,16 @@ sheet («Mover la fecha rompe estas reglas: …», «No mover» / «Mover de tod
 todos modos» re-sends the step with `header.force: true`. So every finding a force waives was shown to
 the admin first.
 
-**The chat is unchanged.** `NAME_EDIT` gets no `date`: the model-visible check keeps refusing a date
-(«La fecha de un servicio no se cambia desde aquí», `S.judge.date_changed`, its tool description and
-the tool-list digest stay as they are). Only `TOKEN_EDIT`, the card's and the phone's, carries it; the
-card does not build one today.
-The SAVE accepts `target.date !== column.date` when the change is signed (the MAC covers the target),
-still refuses a date outside the month or before today, and hands `editRole` the new date, which
+**The chat is unchanged.** `NAME_EDIT` gets no `date`: the model-visible check's strict schema rejects
+a `date` key as an unknown property before the handler runs (as it does today), and its description,
+schema and tool-list digest stay as they are. The model-visible SAVE (`saveServiceEditsResult` with
+`tool = "save_service_edits"`) keeps refusing any moved target with `date_changed` («Desde el chat no
+se cambia la fecha de un servicio; hazlo en /admin.», `v3Copy.ts:724`): `judgeTarget` gains an option
+`allowDateMove`, passed true only by the app-only check, the app-only save (`save_service_edits_app`)
+and the phone's two doors; the model-visible check and save pass nothing. Only `TOKEN_EDIT`, the card's
+and the phone's, carries a date; the card does not build one today.
+With `allowDateMove`, the SAVE accepts `target.date !== column.date` when the change is signed (the MAC
+covers the target), refuses a moved date outside the month or before today, and hands `editRole` the new date, which
 refuses a service with a setlist or proposal (`dependency_conflict`), a taken destination
 (`ambiguous_target`/integrity) and moves the weekend lock. Groups: `deriveGroups` orders by date. The check (`changeSets`, today `column.date`) and the save (today `column.date` of the fresh board) both pass the TARGET's date instead, so a moved service is ordered by its new date on both sides and the signed `unit` order matches.
 
@@ -240,11 +276,19 @@ the same `serverPickCandidates` it runs for `seat` and answers that member's ent
 (only worship members, as `candidates`). It is a forecast for the move sheet; the move itself is still
 judged by its own check.
 
-**D4d. `fill` (Llenar especiales).** The app check takes `fill: { services: [id…] }` (specials of the
-month, editable, at most 10). After the replay it runs `fillSpecialGroup` over the replayed board for
-those columns with the month's members and rules, and answers `fill: { edits: [place…], unfilled:
-[{service, row}] }` as token edits the phone appends to its list and checks like any other edit. It
-writes nothing and skips the month check. A fill over a refused replay answers the refusal.
+**D4d. `fill` (Llenar especiales) and `copy` (Copiar a todo el mes), computed and pre-judged by the
+server.** The app check takes `fill: { services: [id…] }` (specials of the month, editable, at most 10)
+or `copy: { service, row }` (an instrument or FOH row). After the replay it builds the candidate edits:
+for `fill`, `fillSpecialGroup` over the replayed board for those columns with the month's members and
+rules; for `copy`, for every OTHER editable, not-past service showing the row, `clear` its occupants not
+in the source's and `place` the source's occupants not in it. Then it REPLAYS the candidate edits on the
+replayed board in the order it will answer them, service by service: a service whose edits a gate
+refuses is left out whole (copy: `skipped: [{service, sentence}]`; fill: its seats join `unfilled`). It
+answers `{ edits, skipped }` (copy) or `{ edits, unfilled: [{service, row}] }` (fill): token edits, in
+that order, that the phone appends as one step and checks like any other step, so the step's own check
+is expected to pass. It writes nothing and skips the month check. A fill or copy over a refused replay
+answers the refusal. Why: the web's copy has no gate, so one refused service must not cost the other
+eleven; the phone shows «No se copió a {fechas}: {regla}» for `skipped`.
 
 **D4e. `participation`.** The app board check (no `seat`/`targets`/`fill`) adds `participation`:
 `computeParticipation(cellsToParticipantRoles(replayed board))` plus the saved services of the month
@@ -258,18 +302,30 @@ seat: `[{ service, row, members: [token], sentence, waived }]`, `waived` when th
 the stored baseline) cover it. Same findings the whole-board safety net computes; the phone shows them
 as the web's «⚠ X: {regla}» / «Regla anulada — X: {regla}».
 
-**D4g. `published` on the stored board.** `boardView` adds `published: boolean` for a stored column (the
-proposal editor's board leaves it out). The phone needs it to say who gets mail.
+**D4g. `published` and `rev` on the stored board.** `boardView` adds `published: boolean` and `rev` (the
+stored `_rev` the check read) for a stored column (the proposal editor's board leaves both out). The
+phone needs `published` to say who gets mail and `rev` for a swap's body (D7): a swap asserts the
+revisions the admin saw, so a service changed since is refused `stale_revision`, never swapped blind.
 
-**D4h. Labels.** The four new tool labels of D2 join the editor's `tool` unions.
+**D4h. Labels.** The two editor labels of D2 join the editor's `tool` unions. `createServiceResult`
+hard-codes `"create_service"` today: it gains a `tool` parameter (default `"create_service"`, the
+phone's `"app_create_service"`), as `serviceDeletes` already takes one. `swapAssignmentResult`
+hard-codes `runWriteTool("swap_assignment", …)` and gains the same optional parameter.
+
+**D4j. The month-only inputs and answers are the month door's alone.** `checkServiceEditsAppResult`
+gains an option `{ month: true }`, passed only by the phone's month check door. Without it, `targets`,
+`fill` and `copy` are refused (400 at a door, `invalid_request` at the card) and the answer carries no
+`participation`, `seatFindings`, `unconfirmed`, `published` or `rev`; the card's and A-W4's answers are
+byte-identical to today's (`allowDateMove` aside, which the card's check may use but does not build).
 
 ### D4i. A-W4's door refuses what it never offered
 
 `teamEditCheckIssues` (A-W4) is a `switch` with no default, so once `TOKEN_EDIT` gains `row` the
 one-service door would admit a new row. It gains `case "row": issues.add("op")`, a `header` already adds
 `"op"`, and an exhaustive `default` that adds `"op"` for any op it does not name, so a future op is
-refused until a door opts in. A door test sends `row` and a header with `date` to the A-W4 check and
-expects 400.
+refused until a door opts in. A header carrying `date` or `force` adds `"op"` too, and the door refuses
+the body keys `targets`, `fill` and `copy` (400). A door test sends each to the A-W4 check and expects
+400.
 
 ### D5. The answers, translated once (`app/utils/appMonthEdit.ts`, pure)
 
@@ -282,6 +338,11 @@ A-W4's `appTeamEditAnswer` rules, without the one-service narrowing:
   «llamada» or «conector», over a fixture of every line builder (`boardLines`, `fairnessLines`, the `E`
   strings they use).
 - `noticesUnconfirmed` as A-W4. A throw: 503 (check), `outcome_unknown` (save).
+- **swap:** success → `{ ok: true, services: [{service, rev?}] }` (the tool's `freshRevs`; no text lines);
+  a refusal → `{ refused, code }` with the phone's copy (`stale_revision`, the two topology codes,
+  `integrity_conflict` with its `detail`); a throw or a lost answer → `outcome_unknown`.
+- **fairness:** `{ month, tabs: [{ tab, rows: [{ token, name, figures… }] }] }`, the panel's `tabRows`
+  values without ids, availability or notes.
 - **create:** `{ status: created|already, service }`, `{ status: unknown }` → `outcome_unknown`;
   refusals `{ refused, code, detail }` without lines.
 - **deletes:** check → `{ deletes: [{service, baseRev, line}], token, kept: [{service, reason}],
@@ -300,17 +361,25 @@ the cases they did (their doors still narrow), so their wire is byte-identical (
 
 - `board` is the answer's `[Service]` (one entry for `.service`/`.proposal`, the month for `.month`).
 - **Batches.** `edits` is a list of steps; a step is ONE admin action and holds one or more edits (a
-  swap, a copy, a fill, a move). «Deshacer» drops the last step. A refusal with `index = i` drops the
+  copy, a fill, a «Reemplazarlo», a move). «Deshacer» drops the last step. A refusal with `index = i` drops the
   STEP holding edit `i`; D6 of A-W4 (`hard_rule` on the last edit → «¿Asignar de todos modos?») applies
   when edit `i` is the last edit of the last step and that step is a single edit; a multi-edit step
-  refused by a rule shows the sentence and is dropped, with the step's own words: a swap «Ese
-  intercambio rompe una regla: …», a copy «Esa copia rompe una regla: …», a fill «El llenado propuso a
-  alguien que rompe una regla: …», each followed by «Hazlo persona por persona para asignarlo de todos
-  modos.» A replay judges edits in order, so a swap can be refused on an intermediate state its final
-  board would not break; person by person is the way out.
+  refused by a rule shows the sentence and is dropped, with the step's own words: a copy «Esa copia rompe
+  una regla: …», a fill «El llenado propuso a alguien que rompe una regla: …», each followed by «Hazlo
+  persona por persona para asignarlo de todos modos.» (A copy or fill is pre-judged by D4d, so this
+  happens only when an earlier step changed between the two checks.)
+- **Header first.** The replay applies every header edit before any seat edit, so a later date step can
+  make an earlier, unsaved place in that service fail. The refusal's `index` is the PLACE, so the step
+  dropped is the place's, never the date move; the admin sees «Con la nueva fecha, {nombre} ya no puede
+  ir en {fila}» and can redo it. A stored occupant the move breaks goes to the forcing sheet (D4b).
+- **A re-shown force.** A forced header waives the findings its move adds on its column. After «Revisar
+  de nuevo», if the check's `unconfirmed` for that service holds a finding the admin did not see, the
+  phone drops the step's `force` and shows the sheet again; the confirmation's `lines` list every
+  waived finding as well.
 - **Save** sends ALL `changes` of the landed answer (raw bytes). Enabled when `changes` is non-empty,
   no refusal, no `needsCard`, no `maxGroup`, the answer is for the steps on screen, nothing in flight,
-  no unsettled save. With `maxGroup`: «Estos cambios mueven gente entre más de 6 servicios a la vez.
+  no unsettled save, and at most 31 `changes` (`MAX_CHANGES`; over it the bar says «Son más de 31
+servicios con cambios. Deshaz algunos y guarda por partes.»). With `maxGroup`: «Estos cambios mueven gente entre más de 6 servicios a la vez.
   Deshaz algunos y guarda por partes.» (the card's parts are not ported: rare, and a part's failure
   leaves the others saved, which the phone would have to explain).
 
@@ -336,13 +405,25 @@ admin redoes the rest on the stored month, which now shows what landed. That is 
 
 ### D7. Immediate writes never mix with a draft
 
-«Nuevo servicio» and «Limpiar mes…» write at once (as on the web). They are offered only with no steps,
+«Nuevo servicio», «Intercambiar» and «Limpiar mes…» write at once (as on the web). They are offered only with no steps,
 no check in flight and no unsettled save («Guarda o descarta tus N cambios antes de …»), so a write never
 races the draft. After either one the month re-opens from stored.
 
 - **Create:** the sheet sends the body; `created`/`already` → the new service opens; `outcome_unknown` →
   «No sabemos si se creó.» + «Crear de nuevo» (same body: the tool's receipt answers `already`);
-  `ambiguous_target` → «Ya hay un {tipo} ese día.»; other refusals → the phone's copy.
+  `ambiguous_target` → «Ya hay un {tipo} ese día.»; a date that became past since the sheet opened
+  (midnight) → «Esa fecha ya pasó.»; other refusals → the phone's copy.
+- **Swap** (whole team between two dates, not Saturday ↔ other; or one section: Lead, BGV, Coro,
+  instrumentos, FOH; Coro never with a Saturday): the sheet picks the two services and the section, shows
+  both teams side by side and who moves, and for each PUBLISHED service «{nombres} reciben el aviso del
+  cambio». «Intercambiar» sends the two services with the `rev`s of the board the admin is looking at.
+  Success → the month re-opens from stored, and the month check's `seatFindings` show any rule the
+  swapped teams break where they landed (the web judges no rule on a swap either; the phone shows them
+  after). `stale_revision` → «{fecha} cambió mientras lo veías. No se intercambió nada.» + «Volver a
+  cargar»; a topology refusal → its sentence; `outcome_unknown`/transport → «No sabemos si se
+  intercambió.» + «Volver a cargar» only (never a resend: the swap is one transaction, so the month
+  re-opened from stored shows either both teams moved or neither, and a resend with the old `rev`s would
+  be refused anyway).
 - **Delete:** the sheet runs the deletes check with `include` from its switch («Incluir los N
   publicados» off by default; on, it says «Su equipo recibe el correo «ya no participas».»), lists the
   `line`s and `kept` reasons, and «Mantén para borrar N servicios» (hold 1 s) sends `{month, deletes,
@@ -355,14 +436,8 @@ races the draft. After either one the month re-opens from stored.
 
 The phone builds these as ONE step of plain edits and checks them; the server judges each edit.
 
-- **Swap a whole team** between two services A and B (not Saturday ↔ other: the phone disables it,
-  and the replay would refuse a row the column does not show anyway): for every row both show, `clear`
-  every occupant of A and of B, then `place` B's former occupants in A and A's in B, keeping order. A
-  person in both stays (no clear, no place for them on that row).
-- **Swap a section** (Lead, BGV, Coro, instrumentos, FOH): the same over that section's rows only.
-- **Copy to the month** (an instrument or FOH row of service S): for every OTHER editable, not-past
-  service T showing the row, `clear` T's occupants not in S's, `place` S's occupants not in T's.
-- **Fill specials:** the `fill` answer's edits.
+- **Copy to the month** (an instrument or FOH row of service S): the `copy` answer's edits (D4d).
+- **Fill specials:** the `fill` answer's edits (D4d).
 - **Move** (person sheet «Llevar a otro servicio»): one `move` to a free seat; «Intercambiar con X» is
   one `exchange`; «Reemplazarlo» is `clear` X then `move`.
 - **New row:** one `row` edit; «Quitar {fila} del mes» is only offered for a row this draft added and
@@ -394,7 +469,10 @@ sentences only where A-W4 allows them plus D5's additions; never a tool's text l
 
 - A month check judges the whole month and reads the fairness ledger: 1–3 s on a full month. A7's
   preview applies (the board draws the step at once, «Revisando…»), extended to `move` and to steps.
-- A swap or copy refused by a rule cannot be forced as a whole: the admin forces person by person.
+- A copy or fill leaves out a service a rule refuses (D4d); the admin forces that one person by person.
+- A swap judges no rule (the web's writer, unchanged): the phone shows the findings after it lands.
+- A swap asserts the board's `rev`s; it never retries on its own after a lost answer.
+- Moves into a date another stored service holds cannot be signed together (D4b): two saves.
 - `targets` is a forecast on the board the check saw; the move's own check is the judgement.
 - A date move cannot be forced past `editRole`'s own refusals (setlist, proposal, taken date).
 - A date move judges every occupant as an addition, so a service holding a stranded occupant (Tipo no
@@ -414,18 +492,25 @@ sentences only where A-W4 allows them plus D5's additions; never a tool's text l
   at mint and compare; `header.date` (weekday, month, past, identity taken, every occupant judged
   at the new date, a forced move's waivers, the save hands `editRole` the new date, the MAC binds it,
   the date line in `changeLines` and its compare, `unconfirmed` as data, the chat's `NAME_EDIT` still
-  refusing a date); `targets`; `fill` (edits equal `fillSpecialGroup`'s cells as places);
+  refusing a date, the model-visible save still answering `date_changed` for a moved target, a chain of
+  moves into stored-held dates refused at the check, an unmoved PAST service still saving, a stored
+  off-weekday weekend role still saving unmoved); `copy` and `fill` (a refused service skipped whole, the
+  answered edits re-checked in order pass); D4j (no month option: the new inputs refused, the answer
+  byte-identical to a fixture of today's); `targets`; `fill` (edits equal `fillSpecialGroup`'s cells as places);
   `participation` equals the sidebar's for the same roles; `seatFindings` waived flags; `published`.
+- **Swap door:** the tool's admission and topology refusals pass through, the month check of D3, a lost
+  answer maps to `outcome_unknown`, never a resend.
 - **Doors:** the guards before any read, the principal from the live role, D3's narrowings, the exact
   `withVerificationRunContext` wrap on every writing door (source assertion), `serviceCommitCallers`
-  pins (the editor module, `createService`, `serviceDeletes` importers).
+  pins (the editor module, `createService`, `serviceDeletes`, `swapAssignment` importers).
 - **Translation and wording:** `appMonthEdit` over fixtures of every answer kind; the wording guard over
   `monthCheck.services/fairness` builders and delete lines.
 - **Contract fixture** `native/contract/month-edit-bodies.json`: check/save bodies (each op), answers,
   create and delete bodies and answers, decoded by vitest and XCTest; A-W4's and A-M2's fixtures
   unchanged (their bodies are byte-identical after D6).
 - **XCTests:** steps and undo; a refusal drops its step; the forced-last-edit rule only for single-edit
-  steps; save gating incl. `maxGroup`; every row of D6's table; swap/section/copy edit synthesis
+  steps; save gating incl. `maxGroup`; every row of D6's table; the swap sheet's body (the board's `rev`s, team vs section, Saturday and Coro disabled), copy and fill
+  appended as one step with `skipped`/`unfilled` shown
   (persons in both, order, Saturday); create and delete outcomes; D7's gating.
 - **Snapshots:** the three lenses, one service with the date strip, the move sheet, the month actions,
   «Nuevo servicio», the save confirmation, a partial-save result.
@@ -434,6 +519,6 @@ sentences only where A-W4 allows them plus D5's additions; never a tool's text l
 
 ADR-0066 addendum (D4: rows, dates, the phone as a client, finding 7 closed), ADR-0091 addendum (A-M3),
 API_REFERENCE (six rows), MOBILE, UTILITIES (`appMonthEdit`), MCP.md (the app-only check's `row`, `header.date`, `targets`, `fill`, and the new answer fields), CLAUDE.md /
-AGENTS.md / project-rules (the admin write paths line: the new doors onto `editRole`, `createRole`
-and the DELETE; the «MCP proposal editor» paragraph: the month check door also mints waiver tokens),
+AGENTS.md / project-rules (the admin write paths line: the new doors onto `editRole`, `createRole`,
+the DELETE and `swapRoles` (through `swap_assignment`'s function); the «MCP proposal editor» paragraph: the month check door also mints waiver tokens),
 the spec's review log.
