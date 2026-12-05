@@ -61,7 +61,8 @@ export const APP_PROPOSAL_SAVE_INPUT = z
         z
           .object({
             service: SERVICE,
-            lines: z.array(z.string().max(300)).max(TEAM_EDIT_MAX_EDITS).optional(),
+            // One line per row, every name entering and leaving it: a whole Coro replaced is long.
+            lines: z.array(z.string().max(4000)).max(TEAM_EDIT_MAX_EDITS).optional(),
             diff: z.object({ added: SEAT_DIFF.optional(), removed: SEAT_DIFF.optional() }).strict().optional(),
             edits: EDITS,
             confirms: z.array(KEY).max(PROPOSAL_MAX_WAIVERS).optional(),

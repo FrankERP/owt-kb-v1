@@ -208,6 +208,8 @@ struct TeamCheckAnswer: Decodable, Equatable, Sendable {
     struct Warning: Decodable, Equatable, Sendable {
         let service: String
         let sentence: String
+        /// A proposal's check (A-M2): true on the findings the save confirms.
+        var confirm: Bool? = nil
     }
 
     struct MonthCheck: Decodable, Equatable, Sendable {
@@ -670,12 +672,12 @@ struct TeamEditState: Equatable, Sendable {
     var confirmationLines: [String] { landed?.answer.changes?.first?.lines ?? [] }
 
     /// The rule findings the save confirms (A-M2 A2): when the landed change carries `confirms`, the
-    /// sentences on the strip, so every confirmed finding is on screen at the tap.
+    /// strip's sentences the check marked `confirm`, so every confirmed finding is on screen at the tap.
     var confirmedSentences: [String] {
         guard let data = landed?.changes,
               let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
               let confirms = list.first?["confirms"] as? [Any], !confirms.isEmpty else { return [] }
-        return landed?.answer.warnings?.map(\.sentence) ?? []
+        return landed?.answer.warnings?.filter { $0.confirm == true }.map(\.sentence) ?? []
     }
 
     /// The «Guardar» confirmation's title and message, by target.

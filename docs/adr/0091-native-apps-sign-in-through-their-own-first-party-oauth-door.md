@@ -349,8 +349,9 @@ Spec `docs/superpowers/specs/2026-12-05-native-edit-month-proposal-design.md`, r
   `saveProposalEditsResult`, ADR-0062), called in process by
   `POST /api/app/v1/admin/month-plans/edits/check` and `…/edits/save` under their own labels
   (`app_check_proposal_edits`, `app_save_proposal_edits`). Same guard order as A-M1. Rejected:
-  re-solving with the admin's pins (a different plan each time) and editing on the phone then
-  sending the whole board (a second judge of the planner's gate).
+  the model-visible `revise_proposal` (names, no check, no candidates, no «Asignar de todos
+  modos»), and editing only after creating (each change a separate service edit once the drafts
+  exist; Frank asked for the opposite).
 - **One service per call, narrowed before the editor runs** (`appProposalEdit.ts`): `place`,
   `clear` and `exchange` inside the one service, at most 40; never `move`. The check door measures
   `changes` against a no-edit call on the proposal as saved (`seat` = the first edit's row), so

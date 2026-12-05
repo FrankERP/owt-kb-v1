@@ -102,7 +102,7 @@ final class ProposalEditTests: XCTestCase {
         XCTAssertTrue(state.canSave)
         // A2: a save that confirms findings lists them, then says nobody is told.
         XCTAssertEqual(state.confirmationTitle, ProposalEditCopy.confirmTitle)
-        XCTAssertEqual(state.confirmedSentences.count, 2)
+        XCTAssertEqual(state.confirmedSentences, ["domingo 8 nov · Lead: Regla: excluido de Sun.Lead"], "only what the save confirms (A11)")
         XCTAssertTrue(state.confirmationMessage.contains(ProposalEditCopy.forcedHeader))
         XCTAssertTrue(state.confirmationMessage.contains("Regla: excluido de Sun.Lead"))
         XCTAssertTrue(state.confirmationMessage.hasSuffix(ProposalEditCopy.nobodyNotified))
@@ -350,6 +350,14 @@ final class ProposalEditTests: XCTestCase {
         XCTAssertEqual(state.ended, ProposalEditCopy.superseded)
         XCTAssertNil(state.beginCreate())
         XCTAssertFalse(state.canEditProposal)
+
+        // A refused «Confirmar cambio» ends it too: the first attempt may have landed (A11).
+        var refused = try planned()
+        refused.keepUnsettled(handle: handle, service: "d4ene01", body: Data("{}".utf8))
+        let tried = try XCTUnwrap(refused.beginConfirmEdit())
+        refused.confirmEditLanded(.refused(ProposalEditCopy.failed), for: tried)
+        XCTAssertEqual(refused.ended, ProposalEditCopy.unsettledRefused)
+        XCTAssertNil(refused.beginCreate())
 
         // The sheet's own end (a check refused as superseded) does the same.
         var other = try planned()

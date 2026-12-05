@@ -95,7 +95,7 @@ describe("the check's change (D3, D4)", () => {
     const f = (service: string, sentence: string) => ({ service, where: `w-${service}`, sentence });
     const w = proposalWarnings({ rules: { diff: [f("other", "d")], appeared: [f("other", "a")], solver: [f(SVC, "s1"), f("other", "s2")] } }, SVC);
     expect(w).toEqual([
-      { service: "other", sentence: "w-other: d" },
+      { service: "other", sentence: "w-other: d", confirm: true },
       { service: "other", sentence: "w-other: a" },
       { service: SVC, sentence: `w-${SVC}: s1` },
     ]);
@@ -149,6 +149,19 @@ describe("the contract fixture (native/contract/proposal-edit-bodies.json)", () 
     expect(save.success).toBe(true);
     expect(proposalSaveIssues(save.data!)).toEqual([]);
     expect(f.saveBody).toEqual({ proposal: f.proposal, service: f.service, changes: f.checkAnswer.changes });
+  });
+
+  it("a check's change for a whole row replaced (40 long names) still passes the save's schema", () => {
+    const tokens = Array.from({ length: 20 }, (_, i) => `tok${i}`);
+    const view = (who: string[]): ProposalServiceView => {
+      const v = service({ coro: who });
+      v.seats[0].members = v.seats[0].members.map((m) => ({ ...m, name: `${m.token} Apellido Largo De Ejemplo` }));
+      return v;
+    };
+    const [change] = proposalChanges({ base: view(tokens), after: view(tokens.map((t) => `n${t}`)), edits: [place("coro", "ana")], confirms: [] });
+    expect(change.lines[0].length).toBeGreaterThan(300);
+    const body = { proposal: "p", service: SVC, changes: [change] };
+    expect(APP_PROPOSAL_SAVE_INPUT.safeParse(body).success).toBe(true);
   });
 
   it("its door answers are exactly the doors' translation of its editor answers", () => {
