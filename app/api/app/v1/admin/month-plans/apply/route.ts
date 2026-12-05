@@ -8,15 +8,16 @@
 // in `applySchedule.ts`, pinned by `monthPlanDoors.test.ts`) and the records write sends nothing. A
 // later slice that publishes through this door must wrap it.
 //
-// The body is `{ proposal }` only — the handle in the body, never the path, so it stays out of
-// request logs; never `waivers` (the phone never edits a proposal). The answer is
+// The body is `{ proposal, waivers? }` — the handle in the body, never the path, so it stays out of
+// request logs. `waivers` (A-M2 D5) is what the phone's save of a forced seat answered, forwarded
+// exactly: the tool compares it with the version's own before any write. The answer is
 // `appMonthApplyAnswer`'s: structured fields only, never the tool's text (D4).
 
 import { requireAppSession } from "@/app/appAuth/requireAppSession";
 import { appForbiddenResponse, jsonNoStore } from "@/app/appAuth/responses";
-import { applyScheduleResult } from "@/app/mcp/tools/applySchedule";
+import { APPLY_SCHEDULE_INPUT, applyScheduleResult } from "@/app/mcp/tools/applySchedule";
 import { appMonthApplyAnswer } from "@/app/utils/appMonthPlan";
-import { APP_APPLY_MONTH_INPUT, openMonthPlanDoor } from "@/app/utils/appMonthPlanDoor";
+import { openMonthPlanDoor } from "@/app/utils/appMonthPlanDoor";
 
 export const dynamic = "force-dynamic";
 // The tool starts no create after 40 s and stops sweeping at 45 s.
@@ -27,10 +28,12 @@ export async function POST(request: Request): Promise<Response> {
   if (!auth.ok) return auth.response;
   if (auth.session.access.role === "content-editor") return appForbiddenResponse();
 
-  const opened = await openMonthPlanDoor(request, auth.session, APP_APPLY_MONTH_INPUT);
+  // The tool's own strict schema: `{ proposal, waivers? }`, the waivers its own `WAIVER_ITEM`s.
+  const opened = await openMonthPlanDoor(request, auth.session, APPLY_SCHEDULE_INPUT);
   if (!opened.ok) return opened.response;
 
-  const result = await applyScheduleResult({ proposal: opened.args.proposal }, opened.principal, undefined, "app_apply_month");
+  const { proposal, waivers } = opened.args;
+  const result = await applyScheduleResult({ proposal, ...(waivers ? { waivers } : {}) }, opened.principal, undefined, "app_apply_month");
   const answer = appMonthApplyAnswer(result);
   return jsonNoStore(answer.body, answer.status);
 }

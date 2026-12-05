@@ -2,8 +2,8 @@
 // spec `2026-12-04-native-generate-month-design.md` D2–D4): the solve and the apply onto the chat's
 // `solve_month` / `apply_schedule`. Who may use them is the web's rule (an active manager who is not a
 // content-editor); both re-read access fresh, bind the member-read scope to the LIVE role, call the
-// tool under their own log label, and never forward the tool's model text. The apply never forwards
-// `waivers`, and stays unwrapped only because drafts send nothing (D2).
+// tool under their own log label, and never forward the tool's model text. The apply forwards
+// `waivers` verbatim (A-M2 D5), and stays unwrapped only because drafts send nothing (D2).
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -176,11 +176,15 @@ describe("the solve door", () => {
 });
 
 describe("the apply door", () => {
-  it("calls the tool with exactly { proposal } — never waivers (D2)", async () => {
+  it("calls the tool with exactly { proposal, waivers? } — the waivers forwarded verbatim (A-M2 D5)", async () => {
     await apply();
     expect(applyTool.mock.calls[0][0]).toEqual({ proposal: HANDLE });
-    expect((await apply({ body: { proposal: HANDLE, waivers: [] } })).status).toBe(400);
-    expect(applyTool).toHaveBeenCalledTimes(1);
+    const waivers = [{ service: "domingo 10 ene · BGV", members: ["Ana"], rule: "Ana no canta en BGV" }];
+    await apply({ body: { proposal: HANDLE, waivers } });
+    expect(applyTool.mock.calls[1][0]).toEqual({ proposal: HANDLE, waivers });
+    expect((await apply({ body: { proposal: HANDLE, waivers: [{ ...waivers[0], key: "x" }] } })).status).toBe(400);
+    expect((await apply({ body: { proposal: HANDLE, extra: 1 } })).status).toBe(400);
+    expect(applyTool).toHaveBeenCalledTimes(2);
   });
 
   it("answers a lost outcome when the tool threw", async () => {
