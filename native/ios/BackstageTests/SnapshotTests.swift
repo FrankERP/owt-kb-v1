@@ -280,6 +280,39 @@ final class SnapshotTests: XCTestCase {
                 GenerateMonthContent(state: done, storedDates: stored, photos: [:], act: { _ in }, scrolls: false),
                 scheme: scheme, to: "\(dir)/35-mes-creado-\(suffix).png"
             )
+            // A-M2 «Editar la propuesta»: the planned cards above carry «Editar»; here, a version the
+            // admin edited (Bass filled on the 10th, a forced Lead) near its limit, whose last save
+            // never answered: «Confirmar cambio» in place of «Crear».
+            var edited = planned
+            if let handle = edited.currentHandle {
+                let sunday = PlannedService(
+                    service: "Domingo 10 de enero", date: "2027-01-10", type: "sunday_role", planned: true,
+                    lead: ["Ana", "Jakey"], bgv: ["Sara"], coro: [],
+                    instruments: [SeatPerson(seat: "Keys", person: "Mkz"), SeatPerson(seat: "Drums", person: "Toño"), SeatPerson(seat: "Bass", person: "Beto")],
+                    foh: [SeatPerson(seat: "Console", person: "Dani")], draftId: "d10ene04"
+                )
+                let services = edited.services.map { $0.draftId == "d10ene04" ? sunday : $0 }
+                edited.proposalEdited(ProposalEdited(
+                    proposal: "1123456789abcdefghjkmnpqrs", revision: 28, expiresAt: nil, checked: false, services: services,
+                    waivers: [MonthWaiver(service: "domingo 10 ene · Lead", members: ["Jakey"], rule: "Regla: Jakey solo sábados")]
+                ), sentFor: handle)
+                edited.keepUnsettled(handle: "1123456789abcdefghjkmnpqrs", service: "d10ene04", body: Data("{}".utf8))
+            }
+            try render(
+                GenerateMonthContent(state: edited, storedDates: stored, photos: [:], act: { _ in }, scrolls: false),
+                scheme: scheme, to: "\(dir)/37-propuesta-editada-\(suffix).png"
+            )
+            var proposalSheet = TeamEditState(target: .proposal(handle: "0123456789abcdefghjkmnpqrs", service: "sun-8"))
+            if let ticket = proposalSheet.begin([.place(row: "bgv", member: "tokA", force: true)]) {
+                _ = proposalSheet.land(ticket, TeamEditTests.answer(extra: TeamEditTests.snapshotExtra, board: TeamEditTests.snapshotBoard))
+            }
+            try render(
+                VStack(spacing: 0) {
+                    TeamEditBoardView(state: proposalSheet, enabled: true, add: { _ in }, open: { _, _ in }).padding(16)
+                    TeamEditBar(state: proposalSheet, undo: {}, save: {})
+                },
+                scheme: scheme, to: "\(dir)/38-editar-propuesta-\(suffix).png"
+            )
             var failed = MonthPlanState(current: "2026-12")
             let tried = try XCTUnwrap(failed.beginSolve())
             failed.solveLanded(.refused(MonthRefusal(code: "solve_failed", detail: nil, retry: true, reasons: ["No encontró un plan dentro de su límite."], next: nil)), ticket: tried.ticket)
@@ -326,12 +359,12 @@ private enum Fixture {
      "runLine":"Plan óptimo en 3 etapas.","stages":["Etapa 1: probado","Etapa 2: probado"],"notices":[],
      "services":[
       {"service":"Sábado 2 de enero","date":"2027-01-02","type":"saturday_role","planned":true,"lead":["Jakey"],"bgv":["Lali","Sara"],"coro":[],
-       "instruments":[{"seat":"Keys","person":"Mkz"},{"seat":"Drums","person":"Toño"},{"seat":"Bass","person":"Beto"}],"foh":[{"seat":"Console","person":"Dani"}]},
-      {"service":"Domingo 3 de enero","date":"2027-01-03","type":"sunday_role","planned":false,"lead":[],"bgv":[],"coro":[],"instruments":[],"foh":[]},
+       "instruments":[{"seat":"Keys","person":"Mkz"},{"seat":"Drums","person":"Toño"},{"seat":"Bass","person":"Beto"}],"foh":[{"seat":"Console","person":"Dani"}],"id":"s2ene01"},
+      {"service":"Domingo 3 de enero","date":"2027-01-03","type":"sunday_role","planned":false,"lead":[],"bgv":[],"coro":[],"instruments":[],"foh":[],"id":"d3ene02"},
       {"service":"Noche de Reyes","date":"2027-01-06","type":"special_role","planned":true,"lead":["Frank","Ana"],"bgv":["Lali"],"coro":["Coro 1","Coro 2"],
-       "instruments":[{"seat":"Keys","person":"Mkz"},{"seat":"EG","person":"Luis"}],"foh":[]},
+       "instruments":[{"seat":"Keys","person":"Mkz"},{"seat":"EG","person":"Luis"}],"foh":[],"id":"r6ene03"},
       {"service":"Domingo 10 de enero","date":"2027-01-10","type":"sunday_role","planned":true,"lead":["Ana"],"bgv":["Sara"],"coro":[],
-       "instruments":[{"seat":"Keys","person":"Mkz"},{"seat":"Drums","person":"Toño"}],"foh":[{"seat":"Console","person":"Dani"}]}],
+       "instruments":[{"seat":"Keys","person":"Mkz"},{"seat":"Drums","person":"Toño"}],"foh":[{"seat":"Console","person":"Dani"}],"id":"d10ene04"}],
      "unfilled":[{"service":"Domingo 10 de enero","seat":"Bass"}],
      "refusedSpecials":[],
      "leftOut":[{"service":"Domingo 3 de enero","reasons":["Ya existe un servicio guardado para este destino."]}],
