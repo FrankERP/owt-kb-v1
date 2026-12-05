@@ -1,6 +1,6 @@
 # «Editar mes» on the iPhone — screen design (A-M3)
 
-Made with Fable 5.2 on 2026-12-05; mockup published to Frank (https://claude.ai/artifact/PSags361qh5sF8sBpKyP1f, 11 frames, dark theme). Where this file and the spec differ (a partial save drops the draft, D6; «Registrar elegibilidad» stays on the web, Non-scope), the spec wins. Copy is Spanish and final unless marked.
+Made with Fable 5.2 on 2026-12-05; mockup published to Frank (https://claude.ai/artifact/PSags361qh5sF8sBpKyP1f, 11 frames, dark theme). Where this file and the spec differ, the spec wins; the spec’s D9 lists the known differences (an immediate «Intercambiar», «Registrar elegibilidad» with the saved rules per D11, a partial save dropping the draft, and others). Copy is Spanish and final unless marked.
 
 ## 1. The idea: three lenses, one draft, one «Guardar»
 
