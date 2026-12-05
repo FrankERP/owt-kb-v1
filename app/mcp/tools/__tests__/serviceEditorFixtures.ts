@@ -23,6 +23,10 @@ import { memberToken } from "../../monthProposals/memberTokens";
 import type { EditorMember } from "../../monthProposals/revise";
 import { MEMBERS, RULES } from "../../monthProposals/__tests__/editorFixtures";
 import type { ServiceEditorDeps } from "../serviceEditor";
+import type { MonthDependencyFacts } from "@/app/utils/roleDependencies";
+
+/** Nothing depends on any role: every date may move. */
+export const NO_FACTS = (): MonthDependencyFacts => ({ canonicalSetlists: [], rawSetlistDrafts: [], canonicalProposals: [], rawProposalDrafts: [], referencesByRole: {} });
 
 export const TOKEN_KEY = new TextEncoder().encode("t".repeat(32));
 export const MONTH = "2026-11";
@@ -114,10 +118,12 @@ export interface ServiceWorld {
   summary: { current: ((rows: StoredRow[]) => RoleDomainSummary) | null };
   /** Runs inside the next write, before it commits: another writer acting meanwhile. */
   beforeWrite: Array<((id: string) => void) | null>;
+  /** What the month door's dependency read answers (A-M3 D4g); a function may throw (an unreadable read). */
+  facts: { current: MonthDependencyFacts | (() => MonthDependencyFacts) };
   /** The order things happened: `write:<id>`, `copy:<id>`, `notices:<id>`. */
   log: string[];
   clock: { now: number };
-  deps: ServiceEditorDeps & { editRole: ReturnType<typeof vi.fn>; copyInstruments: ReturnType<typeof vi.fn>; rereadRole: ReturnType<typeof vi.fn>; reads: ReturnType<typeof vi.fn> };
+  deps: ServiceEditorDeps & { monthDependencyFacts: ReturnType<typeof vi.fn>; editRole: ReturnType<typeof vi.fn>; copyInstruments: ReturnType<typeof vi.fn>; rereadRole: ReturnType<typeof vi.fn>; reads: ReturnType<typeof vi.fn> };
   tok(memberId: string): string;
 }
 
@@ -129,6 +135,7 @@ export function applyPatch(row: StoredRow, request: ParsedEditRequest): StoredRo
   return {
     ...row,
     _rev: nextRev(row._rev),
+    date: request.date,
     ...(row._type === "special_role" ? { service_name: request.serviceName ?? row.service_name } : {}),
     ...(row._type === "special_role" ? (request.time ? { time: request.time } : { time: undefined }) : {}),
     ...(request.countsForFairness !== undefined ? { countsForFairness: request.countsForFairness } : {}),
@@ -150,6 +157,7 @@ export function serviceWorld(opts: { rows?: StoredRow[]; config?: SolverConfig; 
   const beforeWrite: ServiceWorld["beforeWrite"] = [];
   const log: string[] = [];
   const clock = { now: 1_000_000 };
+  const facts: ServiceWorld["facts"] = { current: NO_FACTS() };
   const rows = () => [...store.values()];
 
   const deps = {
@@ -206,6 +214,7 @@ export function serviceWorld(opts: { rows?: StoredRow[]; config?: SolverConfig; 
       return { ok: true, status: 200, body: { ok: true }, effects: { noticesQueued: options?.notices === "inline" ? true : null } };
     }),
     keepAlive: vi.fn(),
+    monthDependencyFacts: vi.fn(async () => (typeof facts.current === "function" ? facts.current() : facts.current)),
     rereadRole: vi.fn(async (id: string) => {
       const row = store.get(id);
       return row ? viaJson(row) : null;
@@ -213,7 +222,7 @@ export function serviceWorld(opts: { rows?: StoredRow[]; config?: SolverConfig; 
   } as unknown as ServiceWorld["deps"];
 
   return {
-    store, config, members, summary, beforeWrite, log, clock, deps,
+    store, config, members, summary, beforeWrite, log, clock, deps, facts,
     tok: (id) => memberToken(TOKEN_KEY, `month|${MONTH}`, id),
   };
 }
