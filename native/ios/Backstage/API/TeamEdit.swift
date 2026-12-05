@@ -76,18 +76,61 @@ enum TeamEdit: Equatable, Sendable {
     }
 }
 
+/// What the sheet edits: a saved service of a month (A-W4), or a service of a month proposal not
+/// created yet (A-M2). Only the bodies' keys, the doors and the save's outcome differ.
+enum TeamEditTarget: Equatable, Hashable, Sendable {
+    case service(month: String, roleId: String)
+    /// The proposal's handle and the service's draft id (`PlannedService.draftId`).
+    case proposal(handle: String, service: String)
+
+    /// The service every edit names.
+    var service: String {
+        switch self {
+        case .service(_, let roleId): roleId
+        case .proposal(_, let service): service
+        }
+    }
+
+    var isProposal: Bool {
+        if case .proposal = self { return true }
+        return false
+    }
+
+    /// The body's keys that say where: `{ month }` or `{ proposal, service }` (A-M2 D2).
+    fileprivate var whereKeys: [String: Any] {
+        switch self {
+        case .service(let month, _): ["month": month]
+        case .proposal(let handle, let service): ["proposal": handle, "service": service]
+        }
+    }
+}
+
 enum TeamEditBodies {
     /// `{ month, edits, seat? }` for the check door.
     static func check(month: String, service: String, edits: [TeamEdit], seatRow: String? = nil) -> Data? {
-        var body: [String: Any] = ["month": month, "edits": edits.map { $0.wire(service: service) }]
-        if let seatRow { body["seat"] = ["service": service, "row": seatRow] }
-        return try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
+        check(target: .service(month: month, roleId: service), edits: edits, seatRow: seatRow)
     }
 
     /// `{ month, changes }` for the save door, with `changes` exactly as the check answered them.
     static func save(month: String, changes: Any) -> Data? {
+        save(target: .service(month: month, roleId: ""), changes: changes)
+    }
+
+    /// `{ month | proposal + service, edits, seat? }` for the target's check door.
+    static func check(target: TeamEditTarget, edits: [TeamEdit], seatRow: String? = nil) -> Data? {
+        let service = target.service
+        var body = target.whereKeys
+        body["edits"] = edits.map { $0.wire(service: service) }
+        if let seatRow { body["seat"] = ["service": service, "row": seatRow] }
+        return try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
+    }
+
+    /// `{ month | proposal + service, changes }` for the target's save door, `changes` as they came.
+    static func save(target: TeamEditTarget, changes: Any) -> Data? {
         guard JSONSerialization.isValidJSONObject(["changes": changes]) else { return nil }
-        return try? JSONSerialization.data(withJSONObject: ["month": month, "changes": changes], options: [.sortedKeys])
+        var body = target.whereKeys
+        body["changes"] = changes
+        return try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
     }
 }
 
@@ -165,6 +208,8 @@ struct TeamCheckAnswer: Decodable, Equatable, Sendable {
     struct Warning: Decodable, Equatable, Sendable {
         let service: String
         let sentence: String
+        /// A proposal's check (A-M2): true on the findings the save confirms.
+        var confirm: Bool? = nil
     }
 
     struct MonthCheck: Decodable, Equatable, Sendable {
@@ -467,8 +512,14 @@ struct TeamEditState: Equatable, Sendable {
         }
     }
 
-    let roleId: String
-    let month: String
+    let target: TeamEditTarget
+    /// The service the edits name (a role id, or a proposal's draft id).
+    var roleId: String { target.service }
+    /// The month a saved service's doors read; empty for a proposal.
+    var month: String {
+        if case .service(let month, _) = target { return month }
+        return ""
+    }
 
     /// The list the admin built, in order.
     private(set) var edits: [TeamEdit] = []
@@ -502,10 +553,16 @@ struct TeamEditState: Equatable, Sendable {
     private var carried: String?
     /// Counts what the server sent back (a dropped edit, a prompt, a refused list): the warning haptic.
     private(set) var sentBack = 0
+    /// A proposal target only: the version is over (A-M2 D6). The sheet closes with this line and
+    /// the plan offers «Generar de nuevo».
+    private(set) var ended: String?
 
     init(roleId: String, month: String) {
-        self.roleId = roleId
-        self.month = month
+        target = .service(month: month, roleId: roleId)
+    }
+
+    init(target: TeamEditTarget) {
+        self.target = target
     }
 
     /// «Editar equipo» is offered only for a service dated today or later in Mexico City: an edit
@@ -519,7 +576,7 @@ struct TeamEditState: Equatable, Sendable {
     var editable: Bool { board?.editable == true }
     var checking: Bool { inFlight != nil }
     /// No new edit while a save is unsettled or a prompt is open.
-    var canEdit: Bool { editable && pending == nil && !saving && ask == nil && !gone && !forbidden }
+    var canEdit: Bool { editable && pending == nil && !saving && ask == nil && !gone && !forbidden && ended == nil }
 
     /// «Guardar»: the landed answer is for the list on screen and has exactly one clean change.
     var canSave: Bool {
@@ -614,6 +671,27 @@ struct TeamEditState: Equatable, Sendable {
     /// The lines the confirmation shows.
     var confirmationLines: [String] { landed?.answer.changes?.first?.lines ?? [] }
 
+    /// The rule findings the save confirms (A-M2 A2): when the landed change carries `confirms`, the
+    /// strip's sentences the check marked `confirm`, so every confirmed finding is on screen at the tap.
+    var confirmedSentences: [String] {
+        guard let data = landed?.changes,
+              let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
+              let confirms = list.first?["confirms"] as? [Any], !confirms.isEmpty else { return [] }
+        return landed?.answer.warnings?.filter { $0.confirm == true }.map(\.sentence) ?? []
+    }
+
+    /// The «Guardar» confirmation's title and message, by target.
+    var confirmationTitle: String { target.isProposal ? ProposalEditCopy.confirmTitle : "¿Guardar?" }
+
+    var confirmationMessage: String {
+        guard target.isProposal else { return confirmationLines.joined(separator: "\n") }
+        var parts = confirmationLines
+        let forced = confirmedSentences
+        if !forced.isEmpty { parts += ["", ProposalEditCopy.forcedHeader] + forced }
+        parts += ["", ProposalEditCopy.nobodyNotified]
+        return parts.joined(separator: "\n")
+    }
+
     // MARK: Board checks
 
     /// A check of `next`; nil when no check may start (a save unsettled, or too many edits).
@@ -641,6 +719,11 @@ struct TeamEditState: Equatable, Sendable {
         switch outcome {
         case .answer(let answer, let changes):
             if answer.board == nil {
+                // A proposal that is over (edited elsewhere, started, expired): the sheet closes (A-M2 D6).
+                if target.isProposal, answer.refused == true, let line = ProposalEditCopy.gone(code: answer.code, detail: answer.detail) {
+                    ended = line
+                    return nil
+                }
                 // A refused check with nothing to show (the month unreadable, a bad token): keep the
                 // last landed answer, and drop the edit that could not be checked.
                 sentBack += 1
@@ -745,6 +828,11 @@ struct TeamEditState: Equatable, Sendable {
                 if let ask = seatAsk { candidates[ask.row] = CachedCandidates(edits: ask.edits, board: ask.board, list: list) }
                 return .candidates(list)
             }
+            if target.isProposal, answer.refused == true, let line = ProposalEditCopy.gone(code: answer.code, detail: answer.detail) {
+                ended = line
+                seatNumber += 1
+                return .closed
+            }
             if answer.code == "forbidden" { forbidden = true }
             notice = answer.refusal.map(TeamEditCopy.refusal) ?? TeamEditCopy.refusedCheck(code: answer.code, detail: answer.detail)
         case .notFound:
@@ -767,7 +855,7 @@ struct TeamEditState: Equatable, Sendable {
     mutating func beginSave() -> Data? {
         guard canSave, let changesData = landed?.changes,
               let changes = try? JSONSerialization.jsonObject(with: changesData),
-              let body = TeamEditBodies.save(month: month, changes: changes) else { return nil }
+              let body = TeamEditBodies.save(target: target, changes: changes) else { return nil }
         pending = body
         saving = true
         saveResult = nil
@@ -814,6 +902,35 @@ struct TeamEditState: Equatable, Sendable {
         }
     }
 
+    /// A proposal save's answer (A-M2 D6): saved closes the sheet; a version that is over closes it
+    /// with its line; an answer that may have landed keeps the SAME body for «Guardar de nuevo».
+    mutating func settleProposal(_ outcome: MonthProposalSaveOutcome) {
+        saving = false
+        switch outcome {
+        case .saved:
+            pending = nil
+            saveResult = .done(noticesUnconfirmed: false)
+        case .unknown:
+            saveResult = .unknown
+        case .retry:
+            saveResult = .retry
+        case .gone(let line):
+            pending = nil
+            saveResult = nil
+            ended = line
+        case .recheck:
+            pending = nil
+            saveResult = .refused(ProposalEditCopy.recheck)
+        case .refused(let line):
+            pending = nil
+            saveResult = .refused(line)
+        case .forbidden:
+            pending = nil
+            forbidden = true
+            saveResult = .forbidden
+        }
+    }
+
     /// After a save result that re-opens from the stored state (`changed`, `recheck`, `failed`):
     /// the list is dropped, never replayed.
     mutating func dropEdits() {
@@ -831,7 +948,9 @@ struct TeamEditState: Equatable, Sendable {
     /// Safe: a later save is checked against the stored revision, so a body that had landed meets
     /// «Alguien cambió…» or «ya estaba», never a second write.
     mutating func discardPending() {
-        guard pending != nil, !saving else { return }
+        // Never on a proposal (D6): a landed save has superseded the base, so a fresh check would
+        // answer «superseded» and lose the body. Only «Generar de nuevo» / «Cambiar fechas» drop it.
+        guard pending != nil, !saving, !target.isProposal else { return }
         pending = nil
         saveResult = nil
         landed = nil

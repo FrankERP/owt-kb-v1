@@ -91,6 +91,15 @@ struct TeamEditContext: Equatable {
         photos = Self.photosOf(service)
     }
 
+    /// A service of a month proposal (A-M2): its label and colour; photos by the plan's names.
+    init(planned: PlannedService, photos: [String: String]) {
+        date = planned.date
+        title = planned.service
+        time = nil
+        tone = planned.tone
+        self.photos = photos
+    }
+
     /// «Domingo 6 dic», then the time.
     var dayLine: String {
         let leaf = ServiceDay.leaf(date)
@@ -231,7 +240,14 @@ struct TeamEditSheet: View {
             }
         }
         .presentationDragIndicator(.visible)
-        .interactiveDismissDisabled(state.saving)
+        // A proposal save whose answer is unknown leaves only by «Cerrar», which keeps its body (A-M2 D6).
+        .interactiveDismissDisabled(state.saving || (state.target.isProposal && state.pending != nil))
+        // The proposal is over (A-M2 D6): the sheet closes and the plan shows why.
+        .onChange(of: state.ended) { _, line in
+            guard let line, case .proposal(let handle, _) = state.target else { return }
+            model.proposalEditEnded(line, handle: handle)
+            dismiss()
+        }
         // A light tap when an edit goes out; a warning when the server sends one back.
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
         .sensoryFeedback(.warning, trigger: state.sentBack)
@@ -295,11 +311,11 @@ struct TeamEditSheet: View {
                 prompt = nil
             }
         }
-        .alert("¿Guardar?", isPresented: $confirming) {
+        .alert(state.confirmationTitle, isPresented: $confirming) {
             Button("Guardar") { Task { await save() } }
             Button("Cancelar", role: .cancel) {}
         } message: {
-            Text(state.confirmationLines.joined(separator: "\n"))
+            Text(state.confirmationMessage)
         }
     }
 
@@ -308,7 +324,7 @@ struct TeamEditSheet: View {
     @ViewBuilder
     private var content: some View {
         if state.gone {
-            quiet(TeamEditCopy.gone)
+            quiet(state.target.isProposal ? ProposalEditCopy.serviceGone : TeamEditCopy.gone)
         } else if state.forbidden {
             quiet(TeamEditCopy.forbidden)
         } else if state.board != nil {
@@ -362,15 +378,19 @@ struct TeamEditSheet: View {
                 switch result {
                 case .unknown:
                     action("Guardar de nuevo") { await resend() }
-                    // A way out when the same body keeps coming back unknown.
-                    Button("Descartar y volver a cargar") {
-                        Task {
-                            state.discardPending()
-                            await check([])
+                    // A way out when the same body keeps coming back unknown. Never on a proposal
+                    // (A-M2 D6): a landed save superseded the base, so re-reading it loses the body;
+                    // «Cerrar» keeps it for the plan's «Confirmar cambio» instead.
+                    if !state.target.isProposal {
+                        Button("Descartar y volver a cargar") {
+                            Task {
+                                state.discardPending()
+                                await check([])
+                            }
                         }
+                        .font(.bsBody(15, .semibold))
+                        .frame(maxWidth: .infinity)
                     }
-                    .font(.bsBody(15, .semibold))
-                    .frame(maxWidth: .infinity)
                 case .retry:
                     action("Intentar de nuevo") { await resend() }
                 case .changed:
@@ -426,8 +446,8 @@ struct TeamEditSheet: View {
     private func check(_ next: [TeamEdit]) async {
         guard let ticket = state.begin(next) else { return }
         let outcome: TeamCheckOutcome
-        if let body = TeamEditBodies.check(month: state.month, service: state.roleId, edits: ticket.edits) {
-            outcome = await model.teamEditCheck(roleId: state.roleId, body: body)
+        if let body = TeamEditBodies.check(target: state.target, edits: ticket.edits) {
+            outcome = await model.teamEditCheck(target: state.target, body: body)
         } else {
             outcome = .invalid
         }
@@ -474,8 +494,8 @@ struct TeamEditSheet: View {
         let asked = replacing.map { state.removing(row: seat.row, member: $0.token) } ?? state.edits
         Task {
             let outcome: TeamCheckOutcome
-            if let body = TeamEditBodies.check(month: state.month, service: state.roleId, edits: asked, seatRow: seat.row) {
-                outcome = await model.teamEditCheck(roleId: state.roleId, body: body)
+            if let body = TeamEditBodies.check(target: state.target, edits: asked, seatRow: seat.row) {
+                outcome = await model.teamEditCheck(target: state.target, body: body)
             } else {
                 outcome = .invalid
             }
@@ -549,18 +569,33 @@ struct TeamEditSheet: View {
 
     private func save() async {
         guard let body = state.beginSave() else { return }
-        state.settle(await model.teamEditSave(roleId: state.roleId, body: body))
-        await afterSave()
+        await send(body)
     }
 
     private func resend() async {
         guard let body = state.resendSave() else { return }
-        state.settle(await model.teamEditSave(roleId: state.roleId, body: body))
+        await send(body)
+    }
+
+    /// One save at the target's door; a proposal's landed version reaches the plan in the model.
+    private func send(_ body: Data) async {
+        switch state.target {
+        case .service(_, let roleId):
+            state.settle(await model.teamEditSave(roleId: roleId, body: body))
+        case .proposal(let handle, _):
+            state.settleProposal(await model.proposalEditSave(handle: handle, body: body))
+        }
         await afterSave()
     }
 
     private func afterSave() async {
         guard case .done(let unconfirmed) = state.saveResult else { return }
+        if state.target.isProposal {
+            // The plan already shows the new version (`AppModel.proposalEditSave`).
+            state = TeamEditState(target: state.target)
+            dismiss()
+            return
+        }
         let landedOn = state.roleId
         state = TeamEditState(roleId: landedOn, month: state.month)
         dismiss()

@@ -1,7 +1,9 @@
 // What `solve_month` says (D14, D15): the browser's report, re-used through the same functions
 // and copy, as Spanish text plus `structuredContent`. Nothing is composed from a rule key, a
 // member id or a service id (key hygiene): people by alias or name (`V3Names`), services by the
-// planner's own label, seats by the grid row's label.
+// planner's own label, seats by the grid row's label. Each service's `id` is the draft's `localId`:
+// a random uid local to the proposal (the planner's `uid()`), never a Sanity id — the proposal
+// editor's name for the service, which the native app sends back to edit it (A-M2 D3).
 
 import { TABS } from "@/app/components/admin/fairnessPreviewModel";
 import { describePreflightReason } from "@/app/components/admin/serviceCardModel";
@@ -52,6 +54,8 @@ export function solveReport(
     coro: draft.chorus.map(person),
     instruments: draft.instruments.map((s) => ({ seat: s.instrument, person: person(s.personId) })),
     foh: draft.foh.map((s) => ({ seat: s.role, person: person(s.personId) })),
+    // A-M2 D3 (additive): the editor's name for this service.
+    id: draft.localId,
   }));
   const serviceLines = services.map((s) => {
     const parts = Object.entries(s.seats)
