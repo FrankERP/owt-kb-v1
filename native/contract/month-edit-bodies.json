@@ -1,0 +1,1972 @@
+{
+  "_comment": "A-M3 spec D5/D6. The «Editar mes» doors under /api/app/v1/admin. A GOLDEN of real outputs: app/utils/__tests__/appMonthEdit.test.ts rebuilds it by running the saved-month editor and the delete tools over the editor suites' November 2026 world (tokens are that world's month tokens) and asserts this file equals it; the XCTest decodes it. `checkBody`/`checkAnswer`: every op and a date move with its confirm; `saveBody` is `checkAnswer.changes` byte for byte. `lookups[].answer` keeps only the lookup's own fields (the board is in `checkAnswer`). `createBody`, `swapBody`, `registerBody` are what the phone sends; their answers are pinned by the unit tests above.",
+  "month": "2026-11",
+  "checkBody": {
+    "month": "2026-11",
+    "edits": [
+      {
+        "op": "place",
+        "service": "sun15",
+        "row": "bgv",
+        "member": "FLCKAlwCjVHYzoHlL8NnTQ"
+      },
+      {
+        "op": "place",
+        "service": "sun15",
+        "row": "lead",
+        "member": "6846Dh98wFZRF_zp45dKbw",
+        "force": true
+      },
+      {
+        "op": "move",
+        "from": {
+          "service": "sun1",
+          "row": "coro",
+          "member": "yiZfg8-I44X36Xlpok3ryQ"
+        },
+        "to": {
+          "service": "esp18",
+          "row": "coro"
+        }
+      },
+      {
+        "op": "exchange",
+        "a": {
+          "service": "sun1",
+          "row": "lead",
+          "member": "I9w7JmLeRc6Q7R89AjMb7A"
+        },
+        "b": {
+          "service": "sun1",
+          "row": "bgv",
+          "member": "FLCKAlwCjVHYzoHlL8NnTQ"
+        }
+      },
+      {
+        "op": "clear",
+        "service": "sun1",
+        "row": "instrumento:Bass",
+        "member": "IB4FK894DrdLNhtBNkX48Q"
+      },
+      {
+        "op": "row",
+        "kind": "instrument",
+        "label": "Violín"
+      },
+      {
+        "op": "place",
+        "service": "sun15",
+        "row": "instrumento:Violín",
+        "member": "IB4FK894DrdLNhtBNkX48Q"
+      },
+      {
+        "op": "header",
+        "service": "sat7",
+        "date": "2026-11-28",
+        "confirms": [
+          {
+            "kind": "week_exclusion",
+            "rule": "restriction[1].week[0]",
+            "service": "sat7",
+            "row": "lead",
+            "members": [
+              "FLCKAlwCjVHYzoHlL8NnTQ"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "checkAnswer": {
+    "ok": true,
+    "month": "2026-11",
+    "edits": [
+      {
+        "op": "place",
+        "service": "sun15",
+        "row": "bgv",
+        "member": "FLCKAlwCjVHYzoHlL8NnTQ"
+      },
+      {
+        "op": "place",
+        "service": "sun15",
+        "row": "lead",
+        "member": "6846Dh98wFZRF_zp45dKbw",
+        "force": true
+      },
+      {
+        "op": "move",
+        "from": {
+          "service": "sun1",
+          "row": "coro",
+          "member": "yiZfg8-I44X36Xlpok3ryQ"
+        },
+        "to": {
+          "service": "esp18",
+          "row": "coro"
+        }
+      },
+      {
+        "op": "exchange",
+        "a": {
+          "service": "sun1",
+          "row": "lead",
+          "member": "I9w7JmLeRc6Q7R89AjMb7A"
+        },
+        "b": {
+          "service": "sun1",
+          "row": "bgv",
+          "member": "FLCKAlwCjVHYzoHlL8NnTQ"
+        }
+      },
+      {
+        "op": "clear",
+        "service": "sun1",
+        "row": "instrumento:Bass",
+        "member": "IB4FK894DrdLNhtBNkX48Q"
+      },
+      {
+        "op": "row",
+        "kind": "instrument",
+        "label": "Violín"
+      },
+      {
+        "op": "place",
+        "service": "sun15",
+        "row": "instrumento:Violín",
+        "member": "IB4FK894DrdLNhtBNkX48Q"
+      },
+      {
+        "op": "header",
+        "service": "sat7",
+        "date": "2026-11-28",
+        "confirms": [
+          {
+            "kind": "week_exclusion",
+            "rule": "restriction[1].week[0]",
+            "service": "sat7",
+            "row": "lead",
+            "members": [
+              "FLCKAlwCjVHYzoHlL8NnTQ"
+            ]
+          }
+        ]
+      }
+    ],
+    "coherent": true,
+    "untranslated": 0,
+    "board": [
+      {
+        "service": "sun1",
+        "label": "domingo 1 nov",
+        "date": "2026-11-01",
+        "type": "sunday_role",
+        "editable": true,
+        "seats": [
+          {
+            "row": "lead",
+            "label": "Lead",
+            "target": 2,
+            "members": [
+              {
+                "token": "FLCKAlwCjVHYzoHlL8NnTQ",
+                "name": "Carla",
+                "unavailable": false,
+                "tipoMismatch": false,
+                "undeclared": false,
+                "unknown": false
+              }
+            ]
+          },
+          {
+            "row": "bgv",
+            "label": "BGV",
+            "target": 3,
+            "members": [
+              {
+                "token": "I9w7JmLeRc6Q7R89AjMb7A",
+                "name": "Bruno",
+                "unavailable": false,
+                "tipoMismatch": false,
+                "undeclared": false,
+                "unknown": false
+              }
+            ]
+          },
+          {
+            "row": "coro",
+            "label": "Coro",
+            "target": 3,
+            "members": []
+          },
+          {
+            "row": "instrumento:Bass",
+            "label": "Bass",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:Keys",
+            "label": "Keys",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:Drums",
+            "label": "Drums",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:EG",
+            "label": "EG",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:AG",
+            "label": "AG",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "foh:Console",
+            "label": "Console",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:Violín",
+            "label": "Violín",
+            "target": 1,
+            "members": []
+          }
+        ],
+        "published": true,
+        "rev": "sun1-r1",
+        "dateLocked": false
+      },
+      {
+        "service": "sat7",
+        "label": "sábado 28 nov",
+        "date": "2026-11-28",
+        "type": "saturday_role",
+        "editable": true,
+        "seats": [
+          {
+            "row": "lead",
+            "label": "Lead",
+            "target": 2,
+            "members": [
+              {
+                "token": "FLCKAlwCjVHYzoHlL8NnTQ",
+                "name": "Carla",
+                "unavailable": false,
+                "tipoMismatch": false,
+                "undeclared": false,
+                "unknown": false
+              }
+            ]
+          },
+          {
+            "row": "bgv",
+            "label": "BGV",
+            "target": 3,
+            "members": [
+              {
+                "token": "6846Dh98wFZRF_zp45dKbw",
+                "name": "Ana",
+                "unavailable": false,
+                "tipoMismatch": false,
+                "undeclared": false,
+                "unknown": false
+              }
+            ]
+          },
+          {
+            "row": "instrumento:Bass",
+            "label": "Bass",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:Keys",
+            "label": "Keys",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:Drums",
+            "label": "Drums",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:EG",
+            "label": "EG",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:AG",
+            "label": "AG",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "foh:Console",
+            "label": "Console",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:Violín",
+            "label": "Violín",
+            "target": 1,
+            "members": []
+          }
+        ],
+        "published": true,
+        "rev": "sat7-r1",
+        "dateLocked": false
+      },
+      {
+        "service": "sun8",
+        "label": "domingo 8 nov",
+        "date": "2026-11-08",
+        "type": "sunday_role",
+        "editable": true,
+        "seats": [
+          {
+            "row": "lead",
+            "label": "Lead",
+            "target": 2,
+            "members": [
+              {
+                "token": "I9w7JmLeRc6Q7R89AjMb7A",
+                "name": "Bruno",
+                "unavailable": false,
+                "tipoMismatch": false,
+                "undeclared": false,
+                "unknown": false
+              }
+            ]
+          },
+          {
+            "row": "bgv",
+            "label": "BGV",
+            "target": 3,
+            "members": [
+              {
+                "token": "6846Dh98wFZRF_zp45dKbw",
+                "name": "Ana",
+                "unavailable": false,
+                "tipoMismatch": false,
+                "undeclared": false,
+                "unknown": false
+              }
+            ]
+          },
+          {
+            "row": "coro",
+            "label": "Coro",
+            "target": 3,
+            "members": []
+          },
+          {
+            "row": "instrumento:Bass",
+            "label": "Bass",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:Keys",
+            "label": "Keys",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:Drums",
+            "label": "Drums",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:EG",
+            "label": "EG",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:AG",
+            "label": "AG",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "foh:Console",
+            "label": "Console",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:Violín",
+            "label": "Violín",
+            "target": 1,
+            "members": []
+          }
+        ],
+        "published": true,
+        "rev": "sun8-r1",
+        "dateLocked": false
+      },
+      {
+        "service": "sun15",
+        "label": "domingo 15 nov",
+        "date": "2026-11-15",
+        "type": "sunday_role",
+        "editable": true,
+        "seats": [
+          {
+            "row": "lead",
+            "label": "Lead",
+            "target": 2,
+            "members": [
+              {
+                "token": "I9w7JmLeRc6Q7R89AjMb7A",
+                "name": "Bruno",
+                "unavailable": false,
+                "tipoMismatch": false,
+                "undeclared": false,
+                "unknown": false
+              },
+              {
+                "token": "6846Dh98wFZRF_zp45dKbw",
+                "name": "Ana",
+                "unavailable": false,
+                "tipoMismatch": false,
+                "undeclared": false,
+                "unknown": false
+              }
+            ]
+          },
+          {
+            "row": "bgv",
+            "label": "BGV",
+            "target": 3,
+            "members": [
+              {
+                "token": "FLCKAlwCjVHYzoHlL8NnTQ",
+                "name": "Carla",
+                "unavailable": false,
+                "tipoMismatch": false,
+                "undeclared": false,
+                "unknown": false
+              }
+            ]
+          },
+          {
+            "row": "coro",
+            "label": "Coro",
+            "target": 3,
+            "members": []
+          },
+          {
+            "row": "instrumento:Bass",
+            "label": "Bass",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:Keys",
+            "label": "Keys",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:Drums",
+            "label": "Drums",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:EG",
+            "label": "EG",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:AG",
+            "label": "AG",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "foh:Console",
+            "label": "Console",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:Violín",
+            "label": "Violín",
+            "target": 1,
+            "members": [
+              {
+                "token": "IB4FK894DrdLNhtBNkX48Q",
+                "name": "Tomás",
+                "unavailable": false,
+                "tipoMismatch": false,
+                "undeclared": false,
+                "unknown": false
+              }
+            ]
+          }
+        ],
+        "published": true,
+        "rev": "sun15-r1",
+        "dateLocked": false
+      },
+      {
+        "service": "esp18",
+        "label": "Noche de alabanza 18 nov",
+        "date": "2026-11-18",
+        "type": "special_role",
+        "editable": true,
+        "seats": [
+          {
+            "row": "lead",
+            "label": "Lead",
+            "target": 2,
+            "members": []
+          },
+          {
+            "row": "bgv",
+            "label": "BGV",
+            "target": 3,
+            "members": []
+          },
+          {
+            "row": "coro",
+            "label": "Coro",
+            "target": 3,
+            "members": [
+              {
+                "token": "yiZfg8-I44X36Xlpok3ryQ",
+                "name": "Dani",
+                "unavailable": false,
+                "tipoMismatch": false,
+                "undeclared": false,
+                "unknown": false
+              }
+            ]
+          },
+          {
+            "row": "instrumento:Bass",
+            "label": "Bass",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:Keys",
+            "label": "Keys",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:Drums",
+            "label": "Drums",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:EG",
+            "label": "EG",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:AG",
+            "label": "AG",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "foh:Console",
+            "label": "Console",
+            "target": 1,
+            "members": []
+          },
+          {
+            "row": "instrumento:Violín",
+            "label": "Violín",
+            "target": 1,
+            "members": []
+          }
+        ],
+        "published": true,
+        "rev": "esp18-r1",
+        "dateLocked": false
+      }
+    ],
+    "verdicts": [
+      {
+        "index": 0,
+        "op": "place",
+        "placed": [
+          {
+            "service": "sun15",
+            "row": "bgv",
+            "member": "FLCKAlwCjVHYzoHlL8NnTQ",
+            "unavailable": false
+          }
+        ],
+        "forced": false
+      },
+      {
+        "index": 1,
+        "op": "place",
+        "placed": [
+          {
+            "service": "sun15",
+            "row": "lead",
+            "member": "6846Dh98wFZRF_zp45dKbw",
+            "unavailable": false
+          }
+        ],
+        "forced": true
+      },
+      {
+        "index": 2,
+        "op": "move",
+        "placed": [
+          {
+            "service": "esp18",
+            "row": "coro",
+            "member": "yiZfg8-I44X36Xlpok3ryQ",
+            "unavailable": false
+          }
+        ],
+        "forced": false
+      },
+      {
+        "index": 3,
+        "op": "exchange",
+        "placed": [
+          {
+            "service": "sun1",
+            "row": "bgv",
+            "member": "I9w7JmLeRc6Q7R89AjMb7A",
+            "unavailable": false
+          },
+          {
+            "service": "sun1",
+            "row": "lead",
+            "member": "FLCKAlwCjVHYzoHlL8NnTQ",
+            "unavailable": false
+          }
+        ],
+        "forced": false
+      },
+      {
+        "index": 4,
+        "op": "clear",
+        "placed": [],
+        "forced": false
+      },
+      {
+        "index": 5,
+        "op": "place",
+        "placed": [
+          {
+            "service": "sun15",
+            "row": "instrumento:Violín",
+            "member": "IB4FK894DrdLNhtBNkX48Q",
+            "unavailable": false
+          }
+        ],
+        "forced": false
+      }
+    ],
+    "changes": [
+      {
+        "service": "sun1",
+        "baseRev": "sun1-r1",
+        "target": {
+          "_type": "sunday_role",
+          "date": "2026-11-01",
+          "countsForFairness": true,
+          "leads": [
+            "FLCKAlwCjVHYzoHlL8NnTQ"
+          ],
+          "bgvs": [
+            "I9w7JmLeRc6Q7R89AjMb7A"
+          ],
+          "chorus": [],
+          "instruments": [],
+          "foh": []
+        },
+        "diff": {
+          "removed": [
+            {
+              "row": "bgv",
+              "member": "FLCKAlwCjVHYzoHlL8NnTQ"
+            },
+            {
+              "row": "coro",
+              "member": "yiZfg8-I44X36Xlpok3ryQ"
+            },
+            {
+              "row": "instrumento:Bass",
+              "member": "IB4FK894DrdLNhtBNkX48Q"
+            },
+            {
+              "row": "lead",
+              "member": "I9w7JmLeRc6Q7R89AjMb7A"
+            }
+          ],
+          "added": [
+            {
+              "row": "bgv",
+              "member": "I9w7JmLeRc6Q7R89AjMb7A"
+            },
+            {
+              "row": "lead",
+              "member": "FLCKAlwCjVHYzoHlL8NnTQ"
+            }
+          ]
+        },
+        "mac": "B8JMigLdJLtpXuB5EgarTToaY8C1Ur1hHjoy13Ce0ss",
+        "unit": [
+          "sun1",
+          "sun15",
+          "esp18"
+        ],
+        "lines": [
+          "domingo 1 nov · Lead: entra Carla; sale Bruno",
+          "domingo 1 nov · BGV: entra Bruno; sale Carla",
+          "domingo 1 nov · Coro: sale Dani",
+          "domingo 1 nov · Bass: sale Tomás"
+        ]
+      },
+      {
+        "service": "sat7",
+        "baseRev": "sat7-r1",
+        "target": {
+          "_type": "saturday_role",
+          "date": "2026-11-28",
+          "countsForFairness": true,
+          "leads": [
+            "FLCKAlwCjVHYzoHlL8NnTQ"
+          ],
+          "bgvs": [
+            "6846Dh98wFZRF_zp45dKbw"
+          ],
+          "chorus": [],
+          "instruments": [],
+          "foh": []
+        },
+        "diff": {
+          "removed": [],
+          "added": []
+        },
+        "mac": "q-1AZ1WxOr5Lgv_oyT3GKS-GPggl7ioEzlFOG2N7q94",
+        "unit": [
+          "sat7"
+        ],
+        "lines": [
+          "sábado 7 nov: la fecha cambia del 7 nov al 28 nov",
+          "sábado 28 nov · Lead: Regla: excluido en la semana 5 (Sat.Lead) (asignado de todos modos)."
+        ],
+        "waivers": [
+          "Gz0tclz3zh09BBSzGxWaKg"
+        ]
+      },
+      {
+        "service": "sun15",
+        "baseRev": "sun15-r1",
+        "target": {
+          "_type": "sunday_role",
+          "date": "2026-11-15",
+          "countsForFairness": true,
+          "leads": [
+            "I9w7JmLeRc6Q7R89AjMb7A",
+            "6846Dh98wFZRF_zp45dKbw"
+          ],
+          "bgvs": [
+            "FLCKAlwCjVHYzoHlL8NnTQ"
+          ],
+          "chorus": [],
+          "instruments": [
+            {
+              "instrument": "Violín",
+              "member": "IB4FK894DrdLNhtBNkX48Q"
+            }
+          ],
+          "foh": []
+        },
+        "diff": {
+          "removed": [],
+          "added": [
+            {
+              "row": "bgv",
+              "member": "FLCKAlwCjVHYzoHlL8NnTQ"
+            },
+            {
+              "row": "instrumento:Violín",
+              "member": "IB4FK894DrdLNhtBNkX48Q"
+            },
+            {
+              "row": "lead",
+              "member": "6846Dh98wFZRF_zp45dKbw"
+            }
+          ]
+        },
+        "mac": "b7IS8N0qiiBobeEkDACkcLzga_EYi0Yiix9il5jNlF4",
+        "unit": [
+          "sun1",
+          "sun15",
+          "esp18"
+        ],
+        "lines": [
+          "domingo 15 nov · Lead: entra Ana",
+          "domingo 15 nov · BGV: entra Carla",
+          "domingo 15 nov · Violín: entra Tomás",
+          "domingo 15 nov · Lead: Regla: excluido de Sun.Lead (asignado de todos modos)."
+        ],
+        "waivers": [
+          "mqOX0x9Mp7IhJPOSb5rvRQ"
+        ]
+      },
+      {
+        "service": "esp18",
+        "baseRev": "esp18-r1",
+        "target": {
+          "_type": "special_role",
+          "date": "2026-11-18",
+          "service_name": "Noche de alabanza",
+          "time": "19:00",
+          "countsForFairness": false,
+          "leads": [],
+          "bgvs": [],
+          "chorus": [
+            "yiZfg8-I44X36Xlpok3ryQ"
+          ],
+          "instruments": [],
+          "foh": []
+        },
+        "diff": {
+          "removed": [],
+          "added": [
+            {
+              "row": "coro",
+              "member": "yiZfg8-I44X36Xlpok3ryQ"
+            }
+          ]
+        },
+        "mac": "r2Ced-WZtSAaGjqTUx3vBP-mmfW649xgq-UmTXHYwcw",
+        "unit": [
+          "sun1",
+          "sun15",
+          "esp18"
+        ],
+        "lines": [
+          "Noche de alabanza 18 nov · Coro: entra Dani"
+        ]
+      }
+    ],
+    "groups": [
+      [
+        "sun1",
+        "sun15",
+        "esp18"
+      ],
+      [
+        "sat7"
+      ]
+    ],
+    "warnings": [],
+    "monthCheck": {
+      "checked": true,
+      "rules": [],
+      "services": [
+        "domingo 1 nov: Lead 1 de 2.",
+        "domingo 1 nov: BGV 1 de 3.",
+        "domingo 1 nov: Coro 0 de 3.",
+        "sábado 28 nov: Lead 1 de 2.",
+        "sábado 28 nov: BGV 1 de 3.",
+        "domingo 8 nov: Lead 1 de 2.",
+        "domingo 8 nov: BGV 1 de 3.",
+        "domingo 8 nov: Coro 0 de 3.",
+        "domingo 15 nov: BGV 1 de 3.",
+        "domingo 15 nov: Coro 0 de 3.",
+        "El Noche de alabanza 18 nov quedó sin Lead.",
+        "Noche de alabanza 18 nov: BGV 0 de 3.",
+        "Noche de alabanza 18 nov: Coro 1 de 3."
+      ],
+      "fairness": []
+    },
+    "participation": {
+      "people": [
+        {
+          "token": "6846Dh98wFZRF_zp45dKbw",
+          "name": "Ana",
+          "sunLead": 1,
+          "satLead": 0,
+          "sunBGV": 1,
+          "satBGV": 1,
+          "coro": 0,
+          "especial": 0,
+          "total": 3,
+          "instrWeeks": 0,
+          "fohWeeks": 0
+        },
+        {
+          "token": "I9w7JmLeRc6Q7R89AjMb7A",
+          "name": "Bruno",
+          "sunLead": 2,
+          "satLead": 0,
+          "sunBGV": 1,
+          "satBGV": 0,
+          "coro": 0,
+          "especial": 0,
+          "total": 3,
+          "instrWeeks": 0,
+          "fohWeeks": 0
+        },
+        {
+          "token": "FLCKAlwCjVHYzoHlL8NnTQ",
+          "name": "Carla",
+          "sunLead": 1,
+          "satLead": 1,
+          "sunBGV": 1,
+          "satBGV": 0,
+          "coro": 0,
+          "especial": 0,
+          "total": 3,
+          "instrWeeks": 0,
+          "fohWeeks": 0
+        },
+        {
+          "token": "yiZfg8-I44X36Xlpok3ryQ",
+          "name": "Dani",
+          "sunLead": 0,
+          "satLead": 0,
+          "sunBGV": 0,
+          "satBGV": 0,
+          "coro": 0,
+          "especial": 1,
+          "total": 1,
+          "instrWeeks": 0,
+          "fohWeeks": 0
+        },
+        {
+          "token": "IB4FK894DrdLNhtBNkX48Q",
+          "name": "Tomás",
+          "sunLead": 0,
+          "satLead": 0,
+          "sunBGV": 0,
+          "satBGV": 0,
+          "coro": 0,
+          "especial": 0,
+          "total": 0,
+          "instrWeeks": 1,
+          "fohWeeks": 0
+        }
+      ],
+      "weekendPeople": [
+        {
+          "token": "6846Dh98wFZRF_zp45dKbw",
+          "name": "Ana",
+          "sunLead": 1,
+          "satLead": 0,
+          "sunBGV": 1,
+          "satBGV": 1,
+          "coro": 0,
+          "especial": 0,
+          "total": 3,
+          "instrWeeks": 0,
+          "fohWeeks": 0
+        },
+        {
+          "token": "I9w7JmLeRc6Q7R89AjMb7A",
+          "name": "Bruno",
+          "sunLead": 2,
+          "satLead": 0,
+          "sunBGV": 1,
+          "satBGV": 0,
+          "coro": 0,
+          "especial": 0,
+          "total": 3,
+          "instrWeeks": 0,
+          "fohWeeks": 0
+        },
+        {
+          "token": "FLCKAlwCjVHYzoHlL8NnTQ",
+          "name": "Carla",
+          "sunLead": 1,
+          "satLead": 1,
+          "sunBGV": 1,
+          "satBGV": 0,
+          "coro": 0,
+          "especial": 0,
+          "total": 3,
+          "instrWeeks": 0,
+          "fohWeeks": 0
+        },
+        {
+          "token": "IB4FK894DrdLNhtBNkX48Q",
+          "name": "Tomás",
+          "sunLead": 0,
+          "satLead": 0,
+          "sunBGV": 0,
+          "satBGV": 0,
+          "coro": 0,
+          "especial": 0,
+          "total": 0,
+          "instrWeeks": 1,
+          "fohWeeks": 0
+        }
+      ],
+      "saturdays": [
+        {
+          "token": "FLCKAlwCjVHYzoHlL8NnTQ",
+          "services": 1
+        },
+        {
+          "token": "6846Dh98wFZRF_zp45dKbw",
+          "services": 1
+        }
+      ],
+      "pool": [
+        {
+          "token": "6846Dh98wFZRF_zp45dKbw",
+          "name": "Ana",
+          "voces": true,
+          "instrumentos": false,
+          "unavailable": false
+        },
+        {
+          "token": "I9w7JmLeRc6Q7R89AjMb7A",
+          "name": "Bruno",
+          "voces": true,
+          "instrumentos": false,
+          "unavailable": false
+        },
+        {
+          "token": "FLCKAlwCjVHYzoHlL8NnTQ",
+          "name": "Carla",
+          "voces": true,
+          "instrumentos": false,
+          "unavailable": false
+        },
+        {
+          "token": "yiZfg8-I44X36Xlpok3ryQ",
+          "name": "Dani",
+          "voces": true,
+          "instrumentos": false,
+          "unavailable": false
+        },
+        {
+          "token": "IB4FK894DrdLNhtBNkX48Q",
+          "name": "Tomás",
+          "voces": false,
+          "instrumentos": true,
+          "unavailable": false
+        }
+      ]
+    },
+    "seatFindings": [
+      {
+        "service": "sat7",
+        "row": "lead",
+        "members": [
+          "FLCKAlwCjVHYzoHlL8NnTQ"
+        ],
+        "sentence": "Regla: excluido en la semana 5 (Sat.Lead)",
+        "waived": true
+      },
+      {
+        "service": "sun8",
+        "row": "lead",
+        "members": [
+          "I9w7JmLeRc6Q7R89AjMb7A"
+        ],
+        "sentence": "Regla: excluido en la semana 2 (Sun.*)",
+        "waived": true
+      },
+      {
+        "service": "sun15",
+        "row": "lead",
+        "members": [
+          "6846Dh98wFZRF_zp45dKbw"
+        ],
+        "sentence": "Regla: excluido de Sun.Lead",
+        "waived": true
+      }
+    ]
+  },
+  "saveBody": {
+    "month": "2026-11",
+    "changes": [
+      {
+        "service": "sun1",
+        "baseRev": "sun1-r1",
+        "target": {
+          "_type": "sunday_role",
+          "date": "2026-11-01",
+          "countsForFairness": true,
+          "leads": [
+            "FLCKAlwCjVHYzoHlL8NnTQ"
+          ],
+          "bgvs": [
+            "I9w7JmLeRc6Q7R89AjMb7A"
+          ],
+          "chorus": [],
+          "instruments": [],
+          "foh": []
+        },
+        "diff": {
+          "removed": [
+            {
+              "row": "bgv",
+              "member": "FLCKAlwCjVHYzoHlL8NnTQ"
+            },
+            {
+              "row": "coro",
+              "member": "yiZfg8-I44X36Xlpok3ryQ"
+            },
+            {
+              "row": "instrumento:Bass",
+              "member": "IB4FK894DrdLNhtBNkX48Q"
+            },
+            {
+              "row": "lead",
+              "member": "I9w7JmLeRc6Q7R89AjMb7A"
+            }
+          ],
+          "added": [
+            {
+              "row": "bgv",
+              "member": "I9w7JmLeRc6Q7R89AjMb7A"
+            },
+            {
+              "row": "lead",
+              "member": "FLCKAlwCjVHYzoHlL8NnTQ"
+            }
+          ]
+        },
+        "mac": "B8JMigLdJLtpXuB5EgarTToaY8C1Ur1hHjoy13Ce0ss",
+        "unit": [
+          "sun1",
+          "sun15",
+          "esp18"
+        ],
+        "lines": [
+          "domingo 1 nov · Lead: entra Carla; sale Bruno",
+          "domingo 1 nov · BGV: entra Bruno; sale Carla",
+          "domingo 1 nov · Coro: sale Dani",
+          "domingo 1 nov · Bass: sale Tomás"
+        ]
+      },
+      {
+        "service": "sat7",
+        "baseRev": "sat7-r1",
+        "target": {
+          "_type": "saturday_role",
+          "date": "2026-11-28",
+          "countsForFairness": true,
+          "leads": [
+            "FLCKAlwCjVHYzoHlL8NnTQ"
+          ],
+          "bgvs": [
+            "6846Dh98wFZRF_zp45dKbw"
+          ],
+          "chorus": [],
+          "instruments": [],
+          "foh": []
+        },
+        "diff": {
+          "removed": [],
+          "added": []
+        },
+        "mac": "q-1AZ1WxOr5Lgv_oyT3GKS-GPggl7ioEzlFOG2N7q94",
+        "unit": [
+          "sat7"
+        ],
+        "lines": [
+          "sábado 7 nov: la fecha cambia del 7 nov al 28 nov",
+          "sábado 28 nov · Lead: Regla: excluido en la semana 5 (Sat.Lead) (asignado de todos modos)."
+        ],
+        "waivers": [
+          "Gz0tclz3zh09BBSzGxWaKg"
+        ]
+      },
+      {
+        "service": "sun15",
+        "baseRev": "sun15-r1",
+        "target": {
+          "_type": "sunday_role",
+          "date": "2026-11-15",
+          "countsForFairness": true,
+          "leads": [
+            "I9w7JmLeRc6Q7R89AjMb7A",
+            "6846Dh98wFZRF_zp45dKbw"
+          ],
+          "bgvs": [
+            "FLCKAlwCjVHYzoHlL8NnTQ"
+          ],
+          "chorus": [],
+          "instruments": [
+            {
+              "instrument": "Violín",
+              "member": "IB4FK894DrdLNhtBNkX48Q"
+            }
+          ],
+          "foh": []
+        },
+        "diff": {
+          "removed": [],
+          "added": [
+            {
+              "row": "bgv",
+              "member": "FLCKAlwCjVHYzoHlL8NnTQ"
+            },
+            {
+              "row": "instrumento:Violín",
+              "member": "IB4FK894DrdLNhtBNkX48Q"
+            },
+            {
+              "row": "lead",
+              "member": "6846Dh98wFZRF_zp45dKbw"
+            }
+          ]
+        },
+        "mac": "b7IS8N0qiiBobeEkDACkcLzga_EYi0Yiix9il5jNlF4",
+        "unit": [
+          "sun1",
+          "sun15",
+          "esp18"
+        ],
+        "lines": [
+          "domingo 15 nov · Lead: entra Ana",
+          "domingo 15 nov · BGV: entra Carla",
+          "domingo 15 nov · Violín: entra Tomás",
+          "domingo 15 nov · Lead: Regla: excluido de Sun.Lead (asignado de todos modos)."
+        ],
+        "waivers": [
+          "mqOX0x9Mp7IhJPOSb5rvRQ"
+        ]
+      },
+      {
+        "service": "esp18",
+        "baseRev": "esp18-r1",
+        "target": {
+          "_type": "special_role",
+          "date": "2026-11-18",
+          "service_name": "Noche de alabanza",
+          "time": "19:00",
+          "countsForFairness": false,
+          "leads": [],
+          "bgvs": [],
+          "chorus": [
+            "yiZfg8-I44X36Xlpok3ryQ"
+          ],
+          "instruments": [],
+          "foh": []
+        },
+        "diff": {
+          "removed": [],
+          "added": [
+            {
+              "row": "coro",
+              "member": "yiZfg8-I44X36Xlpok3ryQ"
+            }
+          ]
+        },
+        "mac": "r2Ced-WZtSAaGjqTUx3vBP-mmfW649xgq-UmTXHYwcw",
+        "unit": [
+          "sun1",
+          "sun15",
+          "esp18"
+        ],
+        "lines": [
+          "Noche de alabanza 18 nov · Coro: entra Dani"
+        ]
+      }
+    ]
+  },
+  "saveAnswer": {
+    "ok": true,
+    "month": "2026-11",
+    "services": [
+      {
+        "service": "sun1",
+        "status": "saved"
+      },
+      {
+        "service": "sun15",
+        "status": "saved"
+      },
+      {
+        "service": "esp18",
+        "status": "saved"
+      },
+      {
+        "service": "sat7",
+        "status": "saved"
+      }
+    ]
+  },
+  "lookups": [
+    {
+      "name": "seat",
+      "body": {
+        "month": "2026-11",
+        "edits": [],
+        "seat": {
+          "service": "sun15",
+          "row": "bgv"
+        }
+      },
+      "answer": {
+        "ok": true,
+        "changes": [],
+        "candidates": [
+          {
+            "token": "yiZfg8-I44X36Xlpok3ryQ",
+            "name": "Dani",
+            "available": true,
+            "alreadyAssigned": false,
+            "undeclared": false,
+            "blocked": null,
+            "rule": null,
+            "load": 1,
+            "recent": [
+              true,
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "token": "6846Dh98wFZRF_zp45dKbw",
+            "name": "Ana",
+            "available": true,
+            "alreadyAssigned": false,
+            "undeclared": false,
+            "blocked": null,
+            "rule": null,
+            "load": 2,
+            "recent": [
+              false,
+              true,
+              false,
+              false
+            ]
+          },
+          {
+            "token": "FLCKAlwCjVHYzoHlL8NnTQ",
+            "name": "Carla",
+            "available": true,
+            "alreadyAssigned": false,
+            "undeclared": false,
+            "blocked": null,
+            "rule": null,
+            "load": 2,
+            "recent": [
+              true,
+              true,
+              false,
+              false
+            ]
+          },
+          {
+            "token": "I9w7JmLeRc6Q7R89AjMb7A",
+            "name": "Bruno",
+            "available": true,
+            "alreadyAssigned": true,
+            "undeclared": false,
+            "blocked": "Ya asignado en Lead",
+            "rule": null,
+            "load": 3,
+            "recent": [
+              true,
+              true,
+              true,
+              false
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "targets",
+      "body": {
+        "month": "2026-11",
+        "edits": [],
+        "targets": {
+          "member": "yiZfg8-I44X36Xlpok3ryQ",
+          "row": "coro"
+        }
+      },
+      "answer": {
+        "ok": true,
+        "changes": [],
+        "targets": [
+          {
+            "service": "sun1",
+            "row": "coro",
+            "occupants": [
+              "yiZfg8-I44X36Xlpok3ryQ"
+            ],
+            "available": true,
+            "alreadyAssigned": false,
+            "undeclared": false,
+            "blocked": null,
+            "rule": null
+          },
+          {
+            "service": "sun8",
+            "row": "coro",
+            "occupants": [],
+            "available": true,
+            "alreadyAssigned": false,
+            "undeclared": false,
+            "blocked": null,
+            "rule": "Regla: no puede coincidir con Ana"
+          },
+          {
+            "service": "sun15",
+            "row": "coro",
+            "occupants": [],
+            "available": true,
+            "alreadyAssigned": false,
+            "undeclared": false,
+            "blocked": null,
+            "rule": null
+          },
+          {
+            "service": "esp18",
+            "row": "coro",
+            "occupants": [],
+            "available": true,
+            "alreadyAssigned": false,
+            "undeclared": false,
+            "blocked": null,
+            "rule": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "fill",
+      "body": {
+        "month": "2026-11",
+        "edits": [],
+        "fill": {
+          "services": [
+            "esp18"
+          ]
+        }
+      },
+      "answer": {
+        "ok": true,
+        "changes": [],
+        "fill": {
+          "edits": [
+            {
+              "op": "place",
+              "service": "esp18",
+              "row": "lead",
+              "member": "6846Dh98wFZRF_zp45dKbw"
+            },
+            {
+              "op": "place",
+              "service": "esp18",
+              "row": "lead",
+              "member": "I9w7JmLeRc6Q7R89AjMb7A"
+            },
+            {
+              "op": "place",
+              "service": "esp18",
+              "row": "bgv",
+              "member": "FLCKAlwCjVHYzoHlL8NnTQ"
+            },
+            {
+              "op": "place",
+              "service": "esp18",
+              "row": "instrumento:Bass",
+              "member": "IB4FK894DrdLNhtBNkX48Q"
+            }
+          ],
+          "unfilled": [
+            {
+              "service": "esp18",
+              "row": "bgv"
+            },
+            {
+              "service": "esp18",
+              "row": "bgv"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "copy",
+      "body": {
+        "month": "2026-11",
+        "edits": [
+          {
+            "op": "row",
+            "kind": "instrument",
+            "label": "Violín"
+          },
+          {
+            "op": "place",
+            "service": "sun15",
+            "row": "instrumento:Violín",
+            "member": "IB4FK894DrdLNhtBNkX48Q"
+          }
+        ],
+        "copy": {
+          "service": "sun15",
+          "row": "instrumento:Violín"
+        }
+      },
+      "answer": {
+        "ok": true,
+        "changes": [],
+        "copy": {
+          "edits": [
+            {
+              "op": "place",
+              "service": "sat7",
+              "row": "instrumento:Violín",
+              "member": "IB4FK894DrdLNhtBNkX48Q"
+            },
+            {
+              "op": "place",
+              "service": "sun8",
+              "row": "instrumento:Violín",
+              "member": "IB4FK894DrdLNhtBNkX48Q"
+            },
+            {
+              "op": "place",
+              "service": "esp18",
+              "row": "instrumento:Violín",
+              "member": "IB4FK894DrdLNhtBNkX48Q"
+            }
+          ],
+          "skipped": [
+            {
+              "service": "sun1",
+              "sentence": "Ya asignado en Bass"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "unconfirmed move",
+      "body": {
+        "month": "2026-11",
+        "edits": [
+          {
+            "op": "header",
+            "service": "sat7",
+            "date": "2026-11-28"
+          }
+        ]
+      },
+      "answer": {
+        "ok": true,
+        "changes": [
+          {
+            "service": "sat7",
+            "baseRev": "sat7-r1",
+            "target": {
+              "_type": "saturday_role",
+              "date": "2026-11-28",
+              "countsForFairness": true,
+              "leads": [
+                "FLCKAlwCjVHYzoHlL8NnTQ"
+              ],
+              "bgvs": [
+                "6846Dh98wFZRF_zp45dKbw"
+              ],
+              "chorus": [],
+              "instruments": [],
+              "foh": []
+            },
+            "diff": {
+              "removed": [],
+              "added": []
+            },
+            "mac": "q-1AZ1WxOr5Lgv_oyT3GKS-GPggl7ioEzlFOG2N7q94",
+            "unit": [
+              "sat7"
+            ],
+            "lines": [
+              "sábado 7 nov: la fecha cambia del 7 nov al 28 nov",
+              "sábado 28 nov · Lead: Regla: excluido en la semana 5 (Sat.Lead) (asignado de todos modos)."
+            ]
+          }
+        ],
+        "needsCard": true,
+        "unconfirmed": [
+          {
+            "service": "sat7",
+            "key": {
+              "kind": "week_exclusion",
+              "rule": "restriction[1].week[0]",
+              "service": "sat7",
+              "row": "lead",
+              "members": [
+                "FLCKAlwCjVHYzoHlL8NnTQ"
+              ]
+            },
+            "sentence": "Regla: excluido en la semana 5 (Sat.Lead)",
+            "where": "sábado 28 nov · Lead"
+          }
+        ]
+      }
+    },
+    {
+      "name": "date refused",
+      "body": {
+        "month": "2026-11",
+        "edits": [
+          {
+            "op": "header",
+            "service": "sun8",
+            "date": "2026-11-21"
+          }
+        ]
+      },
+      "answer": {
+        "ok": true,
+        "refusal": {
+          "index": 0,
+          "code": "date_invalid",
+          "sentence": "Un domingo solo se puede pasar a otro domingo."
+        },
+        "changes": []
+      }
+    }
+  ],
+  "deletesCheckBody": {
+    "month": "2026-11",
+    "include": "drafts"
+  },
+  "deletesCheckAnswer": {
+    "ok": true,
+    "month": "2026-11",
+    "deletes": [
+      {
+        "service": "esp18",
+        "baseRev": "esp18-r2",
+        "line": "Noche de alabanza 18 nov · especial · borrador"
+      }
+    ],
+    "token": "CQsT6jMaXba2FhSWh_zzoekamZgBOBA-TwBHnp9zQrs",
+    "kept": [],
+    "publishedSkipped": 4,
+    "overflow": 0
+  },
+  "deleteBody": {
+    "month": "2026-11",
+    "deletes": [
+      {
+        "service": "esp18",
+        "baseRev": "esp18-r2",
+        "line": "Noche de alabanza 18 nov · especial · borrador"
+      }
+    ],
+    "token": "CQsT6jMaXba2FhSWh_zzoekamZgBOBA-TwBHnp9zQrs"
+  },
+  "deleteAnswer": {
+    "ok": true,
+    "month": "2026-11",
+    "services": [
+      {
+        "service": "esp18",
+        "status": "deleted"
+      }
+    ]
+  },
+  "fairnessAnswer": {
+    "month": "2026-11",
+    "engine": "v3",
+    "environment": "local",
+    "registrable": true,
+    "recordBinds": true,
+    "record": {
+      "rev": "rev-2026-11",
+      "recordedAt": "2026-11-02T18:00:00.000Z"
+    },
+    "storedServices": 4,
+    "recordsSince": null,
+    "balanceStart": null,
+    "span": "",
+    "chips": [],
+    "diagnostics": [],
+    "tabs": [
+      {
+        "tab": "DL",
+        "label": "Dom Lead",
+        "rows": [
+          {
+            "token": "I9w7JmLeRc6Q7R89AjMb7A",
+            "name": "Bruno",
+            "leTocaba": "2.5",
+            "tuvo": 3,
+            "saldo": "le deben 0.5",
+            "desde": "le deben 0.5",
+            "motivo": "",
+            "canto": 3,
+            "balance": 5
+          },
+          {
+            "token": "6846Dh98wFZRF_zp45dKbw",
+            "name": "Ana",
+            "leTocaba": "1.5",
+            "tuvo": 1,
+            "saldo": "0.5 de más",
+            "desde": "0.5 de más",
+            "motivo": "",
+            "canto": 2,
+            "balance": -5
+          }
+        ],
+        "out": [
+          {
+            "token": "FLCKAlwCjVHYzoHlL8NnTQ",
+            "name": "Carla",
+            "leTocaba": "—",
+            "tuvo": 0,
+            "saldo": "—",
+            "desde": "—",
+            "motivo": "",
+            "canto": 0,
+            "balance": 0
+          }
+        ]
+      },
+      {
+        "tab": "SL",
+        "label": "Sáb Lead",
+        "rows": [],
+        "out": [
+          {
+            "token": "6846Dh98wFZRF_zp45dKbw",
+            "name": "Ana",
+            "leTocaba": "—",
+            "tuvo": 0,
+            "saldo": "—",
+            "desde": "—",
+            "motivo": "",
+            "canto": 2,
+            "balance": 0
+          },
+          {
+            "token": "I9w7JmLeRc6Q7R89AjMb7A",
+            "name": "Bruno",
+            "leTocaba": "—",
+            "tuvo": 0,
+            "saldo": "—",
+            "desde": "—",
+            "motivo": "",
+            "canto": 3,
+            "balance": 0
+          },
+          {
+            "token": "FLCKAlwCjVHYzoHlL8NnTQ",
+            "name": "Carla",
+            "leTocaba": "—",
+            "tuvo": 0,
+            "saldo": "—",
+            "desde": "—",
+            "motivo": "",
+            "canto": 0,
+            "balance": 0
+          }
+        ]
+      },
+      {
+        "tab": "BGV",
+        "label": "BGV",
+        "rows": [],
+        "out": [
+          {
+            "token": "6846Dh98wFZRF_zp45dKbw",
+            "name": "Ana",
+            "leTocaba": "—",
+            "tuvo": 0,
+            "saldo": "—",
+            "desde": "—",
+            "motivo": "",
+            "canto": 2,
+            "balance": 0
+          },
+          {
+            "token": "I9w7JmLeRc6Q7R89AjMb7A",
+            "name": "Bruno",
+            "leTocaba": "—",
+            "tuvo": 0,
+            "saldo": "—",
+            "desde": "—",
+            "motivo": "",
+            "canto": 3,
+            "balance": 0
+          },
+          {
+            "token": "FLCKAlwCjVHYzoHlL8NnTQ",
+            "name": "Carla",
+            "leTocaba": "—",
+            "tuvo": 0,
+            "saldo": "—",
+            "desde": "—",
+            "motivo": "",
+            "canto": 0,
+            "balance": 0
+          }
+        ]
+      },
+      {
+        "tab": "CORO",
+        "label": "Coro",
+        "rows": [],
+        "out": [
+          {
+            "token": "6846Dh98wFZRF_zp45dKbw",
+            "name": "Ana",
+            "leTocaba": "—",
+            "tuvo": 0,
+            "saldo": "—",
+            "desde": "—",
+            "motivo": "",
+            "canto": 2,
+            "balance": 0
+          },
+          {
+            "token": "I9w7JmLeRc6Q7R89AjMb7A",
+            "name": "Bruno",
+            "leTocaba": "—",
+            "tuvo": 0,
+            "saldo": "—",
+            "desde": "—",
+            "motivo": "",
+            "canto": 3,
+            "balance": 0
+          },
+          {
+            "token": "FLCKAlwCjVHYzoHlL8NnTQ",
+            "name": "Carla",
+            "leTocaba": "—",
+            "tuvo": 0,
+            "saldo": "—",
+            "desde": "—",
+            "motivo": "",
+            "canto": 0,
+            "balance": 0
+          }
+        ]
+      },
+      {
+        "tab": "TOTAL",
+        "label": "Total",
+        "rows": [],
+        "out": [
+          {
+            "token": "6846Dh98wFZRF_zp45dKbw",
+            "name": "Ana",
+            "leTocaba": "—",
+            "tuvo": 0,
+            "saldo": "—",
+            "desde": "—",
+            "motivo": "",
+            "canto": 2,
+            "balance": 0
+          },
+          {
+            "token": "I9w7JmLeRc6Q7R89AjMb7A",
+            "name": "Bruno",
+            "leTocaba": "—",
+            "tuvo": 0,
+            "saldo": "—",
+            "desde": "—",
+            "motivo": "",
+            "canto": 3,
+            "balance": 0
+          },
+          {
+            "token": "FLCKAlwCjVHYzoHlL8NnTQ",
+            "name": "Carla",
+            "leTocaba": "—",
+            "tuvo": 0,
+            "saldo": "—",
+            "desde": "—",
+            "motivo": "",
+            "canto": 0,
+            "balance": 0
+          }
+        ]
+      }
+    ]
+  },
+  "createBody": {
+    "date": "2026-11-21",
+    "type": "special",
+    "name": "Bautizos",
+    "time": "17:00",
+    "worshipNight": false
+  },
+  "createAnswer": {
+    "status": "created",
+    "service": "new-1"
+  },
+  "swapBody": {
+    "month": "2026-11",
+    "kind": "section",
+    "path": "BGVs",
+    "services": [
+      {
+        "serviceId": "sun8",
+        "rev": "sun8-r1"
+      },
+      {
+        "serviceId": "sun15",
+        "rev": "sun15-r2"
+      }
+    ]
+  },
+  "swapAnswer": {
+    "ok": true,
+    "services": [
+      {
+        "service": "sun8",
+        "rev": "sun8-r2"
+      },
+      {
+        "service": "sun15",
+        "rev": "sun15-r3"
+      }
+    ]
+  },
+  "registerBody": {
+    "month": "2026-11",
+    "expectedRev": "rev-2026-11"
+  },
+  "registerAnswer": {
+    "status": "replaced"
+  },
+  "humanRefusalCodes": [
+    "date_invalid",
+    "hard_rule",
+    "member_not_eligible",
+    "row_exists",
+    "same_category_double"
+  ]
+}
