@@ -287,14 +287,14 @@ struct APIClient: Sendable {
     /// Saves the one change the check answered, as a new version of the proposal. Never retried by
     /// itself: a lost answer is `.unknown`, and the SAME body again finds what a lost attempt saved
     /// (the door derives the save's id from the body, D3).
-    func proposalEditSave(body: Data) async throws -> ProposalSaveOutcome {
+    func proposalEditSave(body: Data) async throws -> MonthProposalSaveOutcome {
         let (data, status): (Data, Int)
         do {
             (data, status) = try await send("/api/app/v1/admin/month-plans/edits/save", method: "POST", body: body, timeout: 75)
         } catch APIError.session(.network) {
             return .unknown
         }
-        return ProposalSaveOutcome.from(status: status, data: data)
+        return MonthProposalSaveOutcome.from(status: status, data: data)
     }
 
     // MARK: Admin: «Generar mes» (A-M1)

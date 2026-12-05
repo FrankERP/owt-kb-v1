@@ -628,8 +628,8 @@ final class AppModel {
 
     /// One save of the proposal sent for `handle`. A landed version replaces the plan's cards at
     /// once (only if `handle` is still the plan's, D6). Lost: `.unknown`, the same body again.
-    func proposalEditSave(handle: String, body: Data) async -> ProposalSaveOutcome {
-        let outcome: ProposalSaveOutcome
+    func proposalEditSave(handle: String, body: Data) async -> MonthProposalSaveOutcome {
+        let outcome: MonthProposalSaveOutcome
         do {
             outcome = try await api.proposalEditSave(body: body)
         } catch {
@@ -657,7 +657,7 @@ final class AppModel {
     func confirmUnsettledProposalEdit() async {
         guard let sent = monthPlan?.beginConfirmEdit() else { return }
         let before = monthPlan?.edited
-        let outcome: ProposalSaveOutcome
+        let outcome: MonthProposalSaveOutcome
         do {
             outcome = try await api.proposalEditSave(body: sent.body)
         } catch {
