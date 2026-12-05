@@ -116,3 +116,11 @@ wherever they exist.
 
 Since ADR-0083's addendum (2026-11-09), these tools are also registered for a worship admin's
 claude.ai grant made after `ADMIN_WRITES_CUTOFF`; still never for another agent's grant.
+
+## Addendum — ADR-0091 A-M2, 2026-12-05
+
+Forcing is no longer the card's alone: the native app's «Editar la propuesta» calls
+`saveProposalEditsResult` in process (label `app_save_proposal_edits`) after its own
+«¿Asignar de todos modos?» and a «Guardar» confirmation that lists the findings it confirms. Both
+guarantees hold: the phone's doors are a person's taps on a first-party app (never a model), and the
+apply door forwards the version's `waivers`, which `apply_schedule` still requires on every call.

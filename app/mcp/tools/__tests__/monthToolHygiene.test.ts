@@ -147,7 +147,14 @@ describe("TZ — identical answers in both zones", () => {
     const utc = await run("UTC");
     expect(new Date(AT).getDate()).toBe(21);                          // the zone did switch
     expect(textOf(utc.solved)).toBe(textOf(cdmx.solved));
-    expect(utc.solved.structuredContent).toEqual(cdmx.solved.structuredContent);
+    // A service's `id` is the draft's `localId`, a random uid per solve (A-M2 D3): present on both,
+    // compared apart from it. It is not a Sanity id, and the hygiene sweep above passes it.
+    const withoutIds = (sc: unknown) => {
+      const c = sc as { services: Array<Record<string, unknown>> };
+      for (const s of c.services) expect(s.id).toEqual(expect.any(String));
+      return { ...c, services: c.services.map(({ id: _id, ...rest }) => rest) };
+    };
+    expect(withoutIds(utc.solved.structuredContent)).toEqual(withoutIds(cdmx.solved.structuredContent));
     expect(textOf(utc.applied)).toBe(textOf(cdmx.applied));
     expect(utc.applied.structuredContent).toEqual(cdmx.applied.structuredContent);
     expect(utc.created).toEqual(cdmx.created);

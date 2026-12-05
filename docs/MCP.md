@@ -716,6 +716,9 @@ the decisions and the rejected alternatives are
   `lead`, `bgv`, `coro`, `instruments`/`foh` as `[{seat, person}]`; a `solve_refused`/`solve_failed`
   refusal has `reasons` (the solver's own lines); each `apply_schedule` row has `date`, and a refused
   row `code` and `clash` (its seat-clash sentences). The phone never receives the tools' text.
+  A-M2 (2026-12-05) added each `solve_month` service's `id` (the draft's proposal-local uid, the
+  editor's name for it, never a Sanity id), and the apply door forwards `waivers` (`{ proposal,
+  waivers? }`, the tool's own schema) with the refusal's `expectedWaivers`.
 - **Logs.** The timing line, one line per solve (`{route:"mcp/solve_month", engine, outcome,
   status, ms}`) and fixed tags on a store, state or sweep failure. Never an id, a name, a rule key
   or a body.
@@ -774,6 +777,7 @@ Three tools, in production since 2026-10-21 (PR #160, `main` `2e075190`; live pr
 |---|---|---|
 | `check_proposal_edits` | the card only (`_meta.ui.visibility: ["app"]`) | Replays a list of edits (place, clear, move, exchange; members as tokens) from the stored proposal through the planner's own gate and answers the board, the per-seat rule lines, the month check and, for one seat, its candidates. Stores nothing. `readOnlyHint: true` |
 | `save_proposal_edits` | the card only | The same replay, then stores it as a NEW version: `mcpProposal.<new handle>` with `parent`/`revision`/`root`, and marks the base `supersededBy` in the same transaction. Takes `force` (a C4 Frank chose to assign anyway) with `confirms` (the keys the last check showed) and a `saveId` (a retry after a lost answer finds its own child) |
+| (the native app) | `POST /api/app/v1/admin/month-plans/edits/check` and `…/save` (A-M2) | `checkProposalEditsResult` / `saveProposalEditsResult` in process, labels `app_check_proposal_edits` / `app_save_proposal_edits`: one service per call, `place`/`clear`/`exchange` only, `force` after the phone's own «¿Asignar de todos modos?», `saveId` derived from the body (ADR-0091 addendum 2026-12-05) |
 | `revise_proposal` | the model (chat) | The same save from names and dates («pon a Dani en el BGV del 22»). Never forces: a per-seat rule refuses |
 
 - **The server judges; the screen shows (E1).** The card holds a list of edits, never a board;
