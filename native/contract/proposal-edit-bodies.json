@@ -1108,7 +1108,8 @@
     "warnings": [
       {
         "service": "d8nov03",
-        "sentence": "domingo 8 nov · Lead: Regla: excluido de Sun.Lead"
+        "sentence": "domingo 8 nov · Lead: Regla: excluido de Sun.Lead",
+        "confirm": true
       },
       {
         "service": "d8nov03",

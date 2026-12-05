@@ -544,7 +544,9 @@ several exist precisely to stop a plausible-looking change.
   fairness PUT's writers are also reached by the native app's «Generar mes» (A-M1, ADR-0091 addendum
   2026-12-04) one step removed: `POST /api/app/v1/admin/month-plans` calls `solveMonthResult` and
   `POST /api/app/v1/admin/month-plans/apply` calls `applyScheduleResult` (the chat's own functions, labels
-  `app_solve_month`/`app_apply_month`), with exactly `{ proposal }` (never `waivers`); the drafts stay
+  `app_solve_month`/`app_apply_month`), the apply door with exactly `{ proposal, waivers? }` (the tool's
+  own `APPLY_SCHEDULE_INPUT`; A-M2 D5 added `waivers`, so an edited version's forced seats repeat on
+  every call); the drafts stay
   `published: false`, so neither door sends mail and neither is wrapped — a slice that publishes through
   them must wrap them. `appMonthPlan.ts` forwards structured fields only, never the tools' text or a row's
   `detail`; `serviceCommitCallers.test.ts` pins `applySchedule.ts`'s importers (the tool list and the
