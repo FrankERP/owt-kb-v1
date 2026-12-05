@@ -96,6 +96,9 @@ month tools.
 - `POST /api/app/v1/admin/month-plans/edits/check` — `{ proposal, service, edits, seat? }`
 - `POST /api/app/v1/admin/month-plans/edits/save` — `{ proposal, service, changes }`
 
+Both `maxDuration = 60` and `dynamic = "force-dynamic"`, as the sibling doors (a check and a replayed
+save each make two editor calls).
+
 Guard order as A-M1 (`openMonthPlanDoor`): `requireAppSession({ needs: "manager" })` first, the
 content-editor 403, `freshAdminAccess` (which binds the principal from the LIVE role), the JSON body,
 then a strict zod schema. The handle stays out of the path and out of logs, as in A-M1.
@@ -117,8 +120,9 @@ neither is wrapped in `withVerificationRunContext`, like A-M1's.
 already decodes. The tool's `text` is never forwarded, nor `lines`.
 
 **Naming the service.** `solveReport`'s `services[]` gains `id` (the draft's `localId`), copied by
-`appMonthSolveAnswer` (A-M1's translation) and decoded by the phone's `PlannedService` (optional, so
-an older answer still decodes: such a card has no «Editar»). The save answer's `services` (below)
+`appMonthSolveAnswer` (A-M1's translation) and decoded by the phone's `PlannedService` as `draftId`
+(its computed `id` stays the `Identifiable` key), optional, so an older answer still decodes: such a
+card has no «Editar». The save answer's `services` (below)
 carries it too. The phone sends it as `service`.
 
 **Check, `ok`:** `{ ok, board, candidates?, refusal?, monthCheck, changes, warnings }` where
@@ -126,22 +130,25 @@ carries it too. The phone sends it as `service`.
 - `board` is the editor's `board` narrowed to `service` (404 `not_found` when absent or not
   `editable`);
 - `refusal` keeps its sentence only for the three human codes and its `prompt` only its rule
-  sentences (A-W4's `phoneRefusal`, reused). The editor's TOP-level `prompt` (`{ diff }`, finding
+  sentences (A-W4's `phoneRefusal`, exported from `appTeamEdit.ts` to be reused, as is
+  `phoneMonthCheck`). The editor's TOP-level `prompt` (`{ diff }`, finding
   views) is dropped: the phone's «¿Asignar de todos modos?» reads `refusal.prompt.rules`;
 - `monthCheck` is `{ checked, rules }` (A-W4's `phoneMonthCheck`);
-- `warnings` is every finding of the editor's `rules.diff` (whatever service it names: a save confirms
-  them all, so the strip shows them all) plus the `rules.solver` findings on `service`, as
+- `warnings` is every finding of the editor's `rules.diff` and `rules.appeared` (whatever service they
+  name: a save confirms the diff, so the strip shows it all) plus the `rules.solver` findings on
+  `service`, as
   `[{ service, sentence }]` with `sentence` = «where: sentence»;
 - `changes` is built by the door, one entry: `{ service, lines, diff: { added, removed }, edits,
-  confirms }`. `diff` compares the service's seats in the answer's board with the base (D4); `lines`
+  confirms }`, `added` / `removed` as `[{ row, member }]` (member = the token, the shape the phone's
+  `Change.Diff` decodes). `diff` compares the service's seats in the answer's board with the base (D4); `lines`
   use the stored editor's own copy (`V3_STORED_EDITOR_LINES.seatChange`, «Domingo 10 de enero · BGV:
   entra Ana; sale Toño»), names from the boards; `edits` are the request's edits; `confirms` are
   `rules.diff`'s keys as the editor gave them (`KeyView`: kind, the rule's ORDINAL in the bound
   config such as `restriction[2]`, service, row, member tokens; no rule key, no member id). The phone
   carries `changes` back opaque, as A-W4 does.
 
-**Check, refused:** any refusal of either editor call (D4) is `{ refused, code, detail?, retry?,
-successor? }` (`not_found`, `stale_revision` with `superseded` / `started_applying` / `target_lost`,
+**Check, refused:** any refusal of either editor call (D4) is `{ refused, code, detail?, retry? }`
+(`successor` is dropped: the phone never adopts another version) (`not_found`, `stale_revision` with `superseded` / `started_applying` / `target_lost`,
 `engine_not_v3`, `integrity_conflict/sources`, `invalid_request` with its detail, `server_error`). A
 tool throw is `503 { error: "unavailable" }`.
 
@@ -150,20 +157,23 @@ first 40 hex of `sha256(JSON([proposal, service, edits, confirms]))`, so the sam
 the same `saveId` and «Guardar de nuevo» finds the child a lost first attempt stored. Then:
 
 - **`ok` with a board** (a fresh save): `{ ok, proposal, revision, expiresAt, checked, services,
-  unfilled, waivers }`. `services` are built from the saved board in A-M1's solve shape plus `id`:
-  `planned` = `editable`, `lead`/`bgv`/`coro` from rows `lead`/`bgv`/`coro`, `instruments` /
-  `foh` from rows `instrumento:` / `foh:` as `{ seat: label, person: name }`. `unfilled` is every
-  editable service's row with a target and fewer people than it (the board's own target, which is
-  the solver's `unfilled` rule for an unedited row, said in «NOT protected»). `waivers` verbatim.
+  waivers }`. `services` are built from the saved board in A-M1's solve shape plus `id`: `planned` =
+  `editable`, `lead`/`bgv`/`coro` from rows `lead`/`bgv`/`coro`, `instruments` / `foh` from rows
+  `instrumento:` / `foh:` as `{ seat: label, person: name }`. `waivers` verbatim. **No `unfilled`:**
+  the board's targets are not the solver's rule (FOH rows carry a target nothing fills, undeclared
+  instruments are not reported, a worship night's Lead has no target, a voice row short by two is two
+  entries), so the phone keeps the solve's list and moves it by the edit only (D6).
 - **`ok` with `replayed: true`** (a lost answer found): the door completes it with one more editor
   call, a check with `edits: []` and `seat` (no month check) on the CHILD handle, and builds
   `services`/`unfilled` from that board and `waivers` from that answer's `rules.waivers` as `{ service:
   where, members: names, rule: sentence }` — the very mapping `waiverItems` uses (`whereOf`, live
-  names, the bound sentence); a test pins the two equal over one board. If that call refuses, the
-  answer is `outcome_unknown` and the phone sends the same body again.
+  names, the bound sentence); a test pins the two equal over one board. If that call refuses with
+  `stale_revision` or `not_found` (the child was itself superseded, started, or expired), the answer
+  is that refusal (the phone's `.gone`, never a loop); any other refusal or a throw is
+  `outcome_unknown` and the phone sends the same body again.
 - **`server_error` with `detail: "unknown"`, `retry: true`** (the store could not say): answered as
   `outcome_unknown` too, so the phone repeats and the next call finds the child or saves it.
-- **refused:** `{ refused, code, detail?, retry?, successor?, diff? }` (`needs_confirmation` /
+- **refused:** `{ refused, code, detail?, retry?, diff? }` (`needs_confirmation` /
   `stale_check` carry the finding sentences as `diff: [{ sentence }]` only).
 - **a throw:** `{ refused: true, code: "outcome_unknown" }`.
 
@@ -197,6 +207,10 @@ partial list is refused exactly as from the chat. A version with no waivers is a
   strings). The phone shows them in a new confirmation («Los cambios forzados ahora se ven así:») and,
   on «Crear de todos modos», sends the same proposal with those waivers. This is the chat's own
   recovery (it repeats `expectedWaivers`), with the admin's confirmation in between.
+- **`stale_revision/superseded` on apply** (newly reachable: the phone applies a version the chat or
+  another phone has since edited) reads «La propuesta cambió en otro lado. Genera de nuevo.»
+  (`regenerate`-class, `pending` cleared). The phone's own unseen save never reaches it (D6,
+  `unsettledEdit`).
 - The A-M1 guards that pinned «the apply door never forwards `waivers`» (`monthPlanDoors.test.ts`,
   the `appMonthPlanDoor.ts` comment, the apply route's header, A-M1's spec D2/D4) change to «forwards
   exactly `{ proposal, waivers? }`».
@@ -213,6 +227,23 @@ partial list is refused exactly as from the chat. A version with no waivers is a
   `superseded` / `started_applying` / `target_lost` / `not_found` / `revision_limit`, `.refused(...)`
   for the rest), and `TeamEditState` settles it through the same `settle` with these cases mapped:
   `.saved` → done (the sheet closes), `.retry` → «Guardar de nuevo», `.gone` → closed with D6's line.
+  Codes and their lines: `superseded` «La propuesta cambió en otro lado. Genera de nuevo.»,
+  `started_applying` «Ya se empezó a crear este mes.», `target_lost` / `rules_changed` «Cambiaron los
+  servicios o las reglas desde que generaste el mes. Genera de nuevo.», `not_found` «La propuesta ya
+  venció. Genera de nuevo.», `revision_limit` «Llegaste al límite de cambios de esta propuesta. Genera
+  de nuevo.» (all `.gone`); `read_failed`, `conflict`, `integrity_conflict/sources` (`.retry`, the same
+  body); `needs_confirmation` / `stale_check` (`.recheck`: the sheet checks again); anything else
+  «No se pudo guardar el cambio.».
+- **An unsettled save never leaves silently.** While a save's answer is unknown the sheet cannot be
+  swiped away; its «Cerrar» keeps the body as the plan's `unsettledEdit`, and the plan then shows «Tu
+  último cambio no se confirmó» with «Confirmar cambio» (the same body again) in place of «Crear»,
+  until it settles (`.saved` replaces the proposal; `.gone` / a refusal clears it with its line).
+  So a save that landed unseen is recognised by its `saveId`, never reported as «cambió en otro
+  lado», and never applied over.
+- **«Sin cubrir» after an edit.** The phone keeps the solve's `unfilled` and moves only the edited
+  service's rows by the edit: for each seat label, open = max(0, open before + people before − people
+  after), people counted from the card before and the saved `services` after. An untouched row keeps
+  the solver's value exactly; filling an open seat closes it; emptying one opens it.
 - **Save.** The sheet's «Guardar» confirmation reads «Guardar cambios en la propuesta» and «Nadie
   recibe aviso: todavía no se crea nada.». On `ok` the plan's handle, `expiresAt`, services, unfilled
   and waivers are replaced (`MonthPlanState.proposalEdited`), and the sheet closes. A lost answer is
@@ -253,9 +284,9 @@ writes proposals only); the apply door's row is unchanged.
 - **A forced seat** is created as forced: the waiver is the admin's confirmation, as on the web.
 - **Two editor calls per check** (D4) double the check's latency; a check is ~1 s today.
 - **No end-to-end run before Frank's first use**, as in A-M1.
-- **«Sin cubrir» after an edit is the board's targets**, not the solver's list: a row with a target
-  and fewer people. For an unedited row this is the solver's own rule; an edited service that empties
-  a row shows it empty, which is what the admin did.
+- **«Sin cubrir» after an edit is the solve's list moved by the edit** (D6), not a fresh solver
+  judgement: emptying a row the solver had filled shows it open, adding someone to a row the solver
+  had not reported as short (a second Keys) changes nothing.
 - **The `confirms` keys carry a rule's ordinal** in the bound config (`restriction[2]`), never a key
   or a name; the phone never shows them, only echoes them.
 
@@ -275,7 +306,8 @@ writes proposals only); the apply door's row is unchanged.
   the translation copies it; the replay completion (a `replayed` save → the child's board and waivers;
   `waivers` derived from `rules.waivers` equal `waiverItems` over the same board).
 - XCTests: `TeamEditBodies` for both targets; `ProposalSaveOutcome` for every code; `MonthPlanState.proposalEdited` (handle and services
-  replaced, `pending` untouched, waivers kept); every apply call of the version sends the waivers
+  replaced, `pending` untouched, waivers kept; `unfilled` moved by the edit only, and a no-net-change
+  save leaves it equal to the solve's); `unsettledEdit` blocks «Crear» until settled; every apply call of the version sends the waivers
   (first, automatic continue, «Continuar»); `expectedWaivers` re-confirmed and resent; the D6 copy for every
   refusal code.
 - Snapshots: the proposal with «Editar», the sheet on a proposal service, the create confirmation
