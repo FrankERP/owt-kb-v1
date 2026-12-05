@@ -270,6 +270,33 @@ struct APIClient: Sendable {
         return TeamSaveOutcome.from(status: status, data: data)
     }
 
+    // MARK: Admin: «Editar la propuesta» (A-M2)
+
+    /// One check of the edit list against the proposal as saved. A lost answer is `.failed`: a
+    /// check stores nothing.
+    func proposalEditCheck(body: Data) async throws -> TeamCheckOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send("/api/app/v1/admin/month-plans/edits/check", method: "POST", body: body, timeout: 75)
+        } catch APIError.session(.network) {
+            return .failed
+        }
+        return TeamCheckOutcome.from(status: status, data: data)
+    }
+
+    /// Saves the one change the check answered, as a new version of the proposal. Never retried by
+    /// itself: a lost answer is `.unknown`, and the SAME body again finds what a lost attempt saved
+    /// (the door derives the save's id from the body, D3).
+    func proposalEditSave(body: Data) async throws -> MonthProposalSaveOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send("/api/app/v1/admin/month-plans/edits/save", method: "POST", body: body, timeout: 75)
+        } catch APIError.session(.network) {
+            return .unknown
+        }
+        return MonthProposalSaveOutcome.from(status: status, data: data)
+    }
+
     // MARK: Admin: «Generar mes» (A-M1)
 
     /// One solve. A lost answer is `.failed`: nothing the admin can reach was stored (spec D4). The
@@ -287,8 +314,8 @@ struct APIClient: Sendable {
 
     /// One create call. Never retried here: a lost answer is `.unknown`, and the same proposal
     /// again settles it (receipts: nothing is created twice).
-    func applyMonth(proposal: String) async throws -> MonthApplyOutcome {
-        let encoded = try JSONEncoder().encode(["proposal": proposal])
+    func applyMonth(proposal: String, waivers: [MonthWaiver] = []) async throws -> MonthApplyOutcome {
+        let encoded = try JSONEncoder().encode(MonthApplyBody(proposal: proposal, waivers: waivers))
         let (data, status): (Data, Int)
         do {
             (data, status) = try await send("/api/app/v1/admin/month-plans/apply", method: "POST", body: encoded, timeout: 75)
