@@ -96,7 +96,7 @@ enum ProposalEditCopy {
     // The plan
     static let unsettled = "Tu último cambio no se confirmó."
     static let confirmUnsettled = "Confirmar cambio"
-    static let unsettledRefused = "Tu último cambio no se guardó."
+    static let unsettledRefused = "No se pudo confirmar tu último cambio. Genera de nuevo para seguir."
     static let unchecked = "No se pudo revisar todo el mes después de tu cambio."
     static let beforeEdits = "Antes de tus cambios"
     static let createForced = "Se asignó de todos modos:"

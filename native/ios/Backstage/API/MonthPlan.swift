@@ -841,12 +841,11 @@ struct MonthPlanState: Equatable, Sendable {
         case .gone(let line):
             unsettledEdit = nil
             ended = line
-        case .recheck:
+        case .recheck, .refused:
+            // The first attempt may still have landed (a resend can be refused before the editor
+            // finds it), so «Crear» on this base is never offered again: only a new solve (A11).
             unsettledEdit = nil
-            editLine = ProposalEditCopy.unsettledRefused
-        case .refused(let line):
-            unsettledEdit = nil
-            editLine = "\(ProposalEditCopy.unsettledRefused) \(line)"
+            ended = ProposalEditCopy.unsettledRefused
         case .forbidden:
             unsettledEdit = nil
             editLine = MonthPlanCopy.forbidden

@@ -411,3 +411,8 @@ native app's two doors under `/api/app/v1/admin/month-plans/edits`»).
   pin in `appMonthPlan.test.ts` and adds a case to `native/contract/month-plan-bodies.json`).
 - **A10.** The phone sorts a save's `services` into the solve's order (by `draftId`), so cards and
   seats never reorder after a save.
+- **A11 (code review, 2026-12-05).** The save door bounds an echoed `lines` entry at 4000 characters,
+  not 300: the check builds one line per row with every name entering and leaving it, so a whole row
+  replaced must still pass. The check marks `rules.diff`'s warnings `confirm: true`, and «Guardar»
+  lists only those (A2). A «Confirmar cambio» answered with a refusal or `.recheck` ends the version
+  («Generar de nuevo»): the first attempt may have landed, so «Crear» on the base is never offered.

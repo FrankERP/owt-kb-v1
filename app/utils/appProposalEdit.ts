@@ -214,11 +214,12 @@ export function confirmKeys(content: Obj): ProposalConfirmKey[] {
  * edit made appear (`rules.appeared`), wherever they are, plus the solver's own findings on this
  * service — each as «where: sentence» (D3).
  */
-export function proposalWarnings(content: Obj, service: string): Array<{ service: string; sentence: string }> {
+export function proposalWarnings(content: Obj, service: string): Array<{ service: string; sentence: string; confirm?: true }> {
   const rules = isObj(content.rules) ? content.rules : {};
   const line = (f: Obj) => ({ service: str(f.service) ?? "", sentence: `${str(f.where) ?? ""}: ${str(f.sentence) ?? ""}` });
   return [
-    ...objs(rules.diff).map(line),
+    // `confirm`: what the save confirms, so «Guardar» lists exactly these (A2).
+    ...objs(rules.diff).map((f) => ({ ...line(f), confirm: true as const })),
     ...objs(rules.appeared).map(line),
     ...objs(rules.solver).filter((f) => f.service === service).map(line),
   ];
