@@ -53,8 +53,13 @@ writer's trust boundary and a full-roster serializer. Two fresh approvals on ide
   in the native plan («reglas, equidad, disponibilidad»). It is a fourth writer (`fairnessMonthCommit`)
   whose body the web builds in the browser from the eligibility resolver; it deserves its own review.
   The phone shows the panel's balances (D9) and, when the month is registrable, the line «Falta
-  registrar la elegibilidad de {mes}. Hazlo en la web por ahora.» That is the ONE web function this
-  slice leaves to the web, said to Frank in the delivery message.
+  registrar la elegibilidad de {mes}. Hazlo en la web por ahora.» It is one of the two web
+  functions this slice leaves to the web (with a move to another month, below), said to Frank in the
+  delivery message.
+- **A date move to another month.** The web's header `DateField` takes any date (`PlannerGrid.tsx:2739`);
+  the phone moves a service only within its month, today or later (D4b), because the editor judges one
+  month at a time. Moving a service to another month stays on the web, the second function this slice
+  leaves there, said to Frank with the first.
 - **«Pantalla completa»** has no phone equivalent: the phone's lenses are full screen.
 - **Past months** are not offered (the phone lists this month to +3, as A-M1). Past SERVICES inside an
   offered month are shown read-only and never named in an edit the phone builds (A-W4's reach rule:
@@ -155,7 +160,9 @@ The fairness GET's guard is the same with `needs: "manager"`; it returns the web
 
 ### D3. What the doors narrow
 
-- **check:** `edits.length ≤ 200` (the schema's). No narrowing of ops: `move`, `header` and the new
+- **check:** `edits.length ≤ 200` (the schema's). The phone never sends more: a step that would take the
+  list past 200 is not added, and the bar says «Guarda tus cambios antes de seguir: ya son muchos para
+  revisarlos juntos.» (a full-team swap costs about two edits per person). No narrowing of ops: `move`, `header` and the new
   `row` (D4) are the phone's. `seat`, `targets` and `fill` are mutually exclusive (400).
 - **save:** none beyond the schema: `changes` is whatever one check signed. The editor refuses a half
   unit, a group over 6, a stale or unsigned change.
@@ -170,9 +177,10 @@ Each is additive for the chat and the card unless said; each is in the editor (o
 
 **D4a. A new row (`op: "row"`).** `TOKEN_EDIT` (the app schema only; the chat's `NAME_EDIT` is
 unchanged) gains `{ op: "row", kind: "instrument" | "foh", label }`. The replay adds the row to the
-board when the month has none with that label (normalized as `buildStoredGridRows` does; a duplicate
-is refused `row_exists`, an empty or over-long label `header_invalid`), so a later `place` can target
-it. A row with nobody in it writes nothing: it exists only inside the edit list.
+board when the month has no row of that kind whose label equals it under `normalizeLabel` AND a case
+fold (`rowFor` matches without the fold; the fold makes «bajo» a duplicate of «Bajo» instead of a second
+row); a duplicate is refused `row_exists`, an empty or over-long label `header_invalid`. The new row's
+id is the builder's own (`prefix:writeLabel`), so a later `place` can target it. A row with nobody in it writes nothing: it exists only inside the edit list.
 The SAVE's fresh board is extended with the rows the targets' instrument and FOH labels imply, before
 the sort and the judge (`withTargetRows(board, targets)`, built through the same row builder from the
 labels). This also closes ADR-0066 «review finding 7»: a repeat after half a move onto a custom row
@@ -180,24 +188,50 @@ now finds its row instead of answering `unknown_row`.
 Why not a row list in the save body: the rows a save needs are exactly those its signed targets name;
 deriving them from the targets keeps the save stateless (F3) and adds nothing to sign.
 
+**Row order no longer matters to a signed diff.** `diffTargets` emits `removed`/`added` in `board.rows`
+order, and the save refuses `canonicalJson(diff) !== canonicalJson(change.diff)`. With rows that exist
+only in an edit list, the check's order (stored rows, then `row` ops in list order) and the save's (stored
+rows, then rows implied by the targets) can differ, and after half a group lands a new label becomes a
+STORED row at another position. So the wire diff is made canonical where it is minted (`wireDiff` in
+`changeSets`) and where it is compared (the save): `removed` and `added` each sorted by `row`, then by
+member token, by code unit. The MAC is computed over that canonical diff. `lines` are already compared
+as an NFC multiset (F4), so their order needs nothing. A change set signed before this release fails
+the save's compare once (`not_the_checked` → «Revisar de nuevo»), which a fresh check re-signs.
+
 **D4b. A header date (`header.date`, `header.force`).** `HEADER` gains `date?: "YYYY-MM-DD"` and, in
 `TOKEN_EDIT` only, `force?`. `applyHeader` accepts a date when: the service is editable; the date is
 in the check's month; it is today or later (CDMX); a `sunday_role` lands on a Sunday and a
 `saturday_role` on a Saturday (`kindOfType`; a special any day); no other column of the month holds
 the same identity at that date (a weekend type, or a special with the same normalized name). Otherwise
-`date_invalid` with the phone's sentence. `headerRefusal` compares the target's date with the
-HEADER-EDITED column (the replayed board), not with the stored one, and `judgeTarget` treats a moved
-service's every occupant as an addition at the new date (its removals board is the column emptied):
-the planner's pick judge runs for each, so a hard rule, a clash and the whole-board safety net see the
-service at its new date. A finding the move adds needs a waiver like any other; a forced header covers
-the findings on its own service (`findingIsRule` over every seat of that column).
+`date_invalid` with the phone's sentence. `judgeTarget` receives the stored board (check) or the fresh
+board (save), never the replayed one, so `headerRefusal` decides a date STATELESSLY from the target
+itself: `target.date` in the call's month, today or later, and on the weekday its type requires; on
+the save, the MAC vouches that the check accepted the identity, and `editRole` refuses a taken
+destination. Then `judgeTarget` treats a moved service's every occupant as an addition at the new date
+(its removals board is the column emptied, with the final header): the planner's pick judge runs for
+each, so a hard rule, a clash and the whole-board safety net see the service at its new date.
+A finding the move adds needs a waiver like any other. A forced header covers the findings ADDED on
+its own service (`findingIsRule` over every seat of that column).
+
+**The line.** `changeLines` gains `S.date(label, from, to)` («{label}: la fecha cambia del {from} al
+{to}»), rendered from the STORED label and the two dates, first among the header lines; the save
+compares it like every line (F4). The confirmation therefore names every date move.
+
+**The forcing flow (phone).** A date move is first checked unforced. When the answer carries
+`needsCard`, the app answer also carries the uncovered findings as data, `unconfirmed: [{ service,
+sentence, where }]` (the same `E.needsConfirm` inputs the text uses); the phone shows them in the rule
+sheet («Mover la fecha rompe estas reglas: …», «No mover» / «Mover de todos modos») and only «Mover de
+todos modos» re-sends the step with `header.force: true`. So every finding a force waives was shown to
+the admin first.
+
+**The chat is unchanged.** `NAME_EDIT` gets no `date`: the model-visible check keeps refusing a date
+(«La fecha de un servicio no se cambia desde aquí», `S.judge.date_changed`, its tool description and
+the tool-list digest stay as they are). Only `TOKEN_EDIT`, the card's and the phone's, carries it; the
+card does not build one today.
 The SAVE accepts `target.date !== column.date` when the change is signed (the MAC covers the target),
 still refuses a date outside the month or before today, and hands `editRole` the new date, which
 refuses a service with a setlist or proposal (`dependency_conflict`), a taken destination
-(`ambiguous_target`/integrity) and moves the weekend lock. The chat's `NAME_EDIT` gets `date` too
-(without `force`): the chat could ask for a move and gets the same judgement, which it could not
-before; that is said in the ADR-0066 addendum.
-Groups: `deriveGroups` orders by date. The check (`changeSets`, today `column.date`) and the save (today `column.date` of the fresh board) both pass the TARGET's date instead, so a moved service is ordered by its new date on both sides and the signed `unit` order matches.
+(`ambiguous_target`/integrity) and moves the weekend lock. Groups: `deriveGroups` orders by date. The check (`changeSets`, today `column.date`) and the save (today `column.date` of the fresh board) both pass the TARGET's date instead, so a moved service is ordered by its new date on both sides and the signed `unit` order matches.
 
 **D4c. `targets` (where can this person go).** The app check takes `targets: { member, row }` and, like
 `seat`, skips the month check. For every editable column that shows `row` (`columnShowsRowId`), it runs
@@ -228,6 +262,14 @@ as the web's «⚠ X: {regla}» / «Regla anulada — X: {regla}».
 proposal editor's board leaves it out). The phone needs it to say who gets mail.
 
 **D4h. Labels.** The four new tool labels of D2 join the editor's `tool` unions.
+
+### D4i. A-W4's door refuses what it never offered
+
+`teamEditCheckIssues` (A-W4) is a `switch` with no default, so once `TOKEN_EDIT` gains `row` the
+one-service door would admit a new row. It gains `case "row": issues.add("op")`, a `header` already adds
+`"op"`, and an exhaustive `default` that adds `"op"` for any op it does not name, so a future op is
+refused until a door opts in. A door test sends `row` and a header with `date` to the A-W4 check and
+expects 400.
 
 ### D5. The answers, translated once (`app/utils/appMonthEdit.ts`, pure)
 
@@ -261,24 +303,30 @@ the cases they did (their doors still narrow), so their wire is byte-identical (
   swap, a copy, a fill, a move). «Deshacer» drops the last step. A refusal with `index = i` drops the
   STEP holding edit `i`; D6 of A-W4 (`hard_rule` on the last edit → «¿Asignar de todos modos?») applies
   when edit `i` is the last edit of the last step and that step is a single edit; a multi-edit step
-  refused by a rule shows the sentence and is dropped («Ese intercambio rompe una regla: … Hazlo
-  persona por persona para asignarlo de todos modos.»).
+  refused by a rule shows the sentence and is dropped, with the step's own words: a swap «Ese
+  intercambio rompe una regla: …», a copy «Esa copia rompe una regla: …», a fill «El llenado propuso a
+  alguien que rompe una regla: …», each followed by «Hazlo persona por persona para asignarlo de todos
+  modos.» A replay judges edits in order, so a swap can be refused on an intermediate state its final
+  board would not break; person by person is the way out.
 - **Save** sends ALL `changes` of the landed answer (raw bytes). Enabled when `changes` is non-empty,
   no refusal, no `needsCard`, no `maxGroup`, the answer is for the steps on screen, nothing in flight,
   no unsettled save. With `maxGroup`: «Estos cambios mueven gente entre más de 6 servicios a la vez.
   Deshaz algunos y guarda por partes.» (the card's parts are not ported: rare, and a part's failure
   leaves the others saved, which the phone would have to explain).
 
-**The save's answers (month).**
+**The save's answers (month).** `next` decides first (`repeat_same_call` → the same body,
+`check_again` → drop the steps), then the statuses; an answer with no `next` and every status `saved` or
+`already` is done.
 
 | Answer | Screen | Next |
 | --- | --- | --- |
 | every status `saved`/`already` | sheet closes; toast «Se guardaron N servicios» (+ «No pudimos confirmar los avisos por correo.» when `noticesUnconfirmed`) | re-open from stored (`edits: []`) |
-| `stale_revision` (`services` ids) | «{fechas} cambió mientras editabas. No se guardó nada.» | «Descartar y volver a cargar» |
+| `stale_revision` (`services` ids) | «{fechas} cambió mientras editabas. No se guardó nada.» | «Revisar de nuevo» (same steps, fresh check: a whole-call refusal before any write, so nothing to drop); «Descartar y volver a cargar» also offered |
 | `retry: true` | «No se pudo leer el mes. No se guardó nada en este intento.» | «Intentar de nuevo» (same body) |
 | other refusal (pre-write) | the phone's copy for the code | «Revisar de nuevo» (same steps, fresh check) |
-| `next: check_again`, or any `notSavedRecheck`/`notSavedGroup` | «SE GUARDARON k DE N»: each service with its status in words; for a stopped group, who is where now (the board after the re-open shows it) | the steps are DROPPED and the month re-opens from stored (ADR-0066: a list is never replayed after a save started) |
-| `outcome_unknown`, `unknown`/`pending`/`notSavedRepeat`, `next: repeat_same_call`, transport, timeout, 5xx | «No sabemos si se guardó todo.» | «Guardar de nuevo» (same body: what landed answers `already`) or «Descartar y volver a cargar» |
+| `next: check_again` | «SE GUARDARON k DE N»: each service with its status in words; for a stopped group, who is where now (the board after the re-open shows it) | the steps are DROPPED and the month re-opens from stored (ADR-0066: a list is never replayed after a save started) |
+| `next: repeat_same_call` with no `unknown` status (the 30 s start cut-off left services `pending`, or a lock contention left `notSavedRepeat`) | «Se guardaron k de N. Falta terminar.» with each service's status | «Terminar de guardar» (same body: what landed answers `already`) |
+| `outcome_unknown`, any `unknown` status, transport, timeout, 5xx | «No sabemos si se guardó todo.» | «Guardar de nuevo» (same body) or «Descartar y volver a cargar» |
 | 401/403 | sign-in / «Editar mes es para los admins.» | — |
 
 Why a partial save drops the steps: some services were written (and mailed); replaying the list would
@@ -322,7 +370,8 @@ The phone builds these as ONE step of plain edits and checks them; the server ju
 
 The confirmation before saving shows every change's `lines` grouped by service, then the warnings, then
 who gets mail: for each PUBLISHED service in `changes`, the names in its `diff` (added and removed),
-«reciben el aviso del cambio»; drafts mail nobody (ADR-0054).
+«reciben el aviso del cambio»; drafts mail nobody (ADR-0054). A published service whose date moves adds «Su equipo no recibe aviso del
+cambio de fecha.» (`docs/NOTIFICATIONS.md`: a date move does not notify).
 
 ### D9. Screens
 
@@ -348,17 +397,24 @@ sentences only where A-W4 allows them plus D5's additions; never a tool's text l
 - A swap or copy refused by a rule cannot be forced as a whole: the admin forces person by person.
 - `targets` is a forecast on the board the check saw; the move's own check is the judgement.
 - A date move cannot be forced past `editRole`'s own refusals (setlist, proposal, taken date).
-- The chat gains `header.date` (D4b) and the card could send `row` (it does not today). Both are judged
-  the same way.
+- A date move judges every occupant as an addition, so a service holding a stranded occupant (Tipo no
+  longer fits: `member_not_eligible`) or a stored double (`same_category_double`) cannot move until that
+  seat is fixed; `editRole` alone would only refuse a clash the write ADDS. The phone's copy: «{nombre}
+  ya no puede estar en {fila}; quítalo antes de cambiar la fecha.»
+- The card's app-only check accepts `row` and `header.date`/`force` (it does not build them today); both
+  are judged the same way. The model-visible chat is unchanged (D4b).
 - Rollback is a revert of the PR; the editor additions are additive except D4b's relaxed date checks and
   D4a's extended save rows, which a revert removes with them.
 
 ## Tests
 
-- **Editor (vitest):** `row` (added, duplicate, place onto it, save onto a fresh board without it, the
-  ADR-0066 finding-7 repeat); `header.date` (weekday, month, past, identity taken, every occupant judged
+- **Editor (vitest):** `row` (added, duplicate incl. case, place onto it, save onto a fresh board without
+  it, the ADR-0066 finding-7 repeat; two new rows, one instrument and one FOH, on one service; two
+  services naming them in opposite order; the half-group repeat with two new rows), the canonical diff
+  at mint and compare; `header.date` (weekday, month, past, identity taken, every occupant judged
   at the new date, a forced move's waivers, the save hands `editRole` the new date, the MAC binds it,
-  the chat's name edit); `targets`; `fill` (edits equal `fillSpecialGroup`'s cells as places);
+  the date line in `changeLines` and its compare, `unconfirmed` as data, the chat's `NAME_EDIT` still
+  refusing a date); `targets`; `fill` (edits equal `fillSpecialGroup`'s cells as places);
   `participation` equals the sidebar's for the same roles; `seatFindings` waived flags; `published`.
 - **Doors:** the guards before any read, the principal from the live role, D3's narrowings, the exact
   `withVerificationRunContext` wrap on every writing door (source assertion), `serviceCommitCallers`
@@ -377,6 +433,7 @@ sentences only where A-W4 allows them plus D5's additions; never a tool's text l
 ## Docs in the same delivery
 
 ADR-0066 addendum (D4: rows, dates, the phone as a client, finding 7 closed), ADR-0091 addendum (A-M3),
-API_REFERENCE (six rows), MOBILE, UTILITIES (`appMonthEdit`), MCP.md (`header.date`), CLAUDE.md /
+API_REFERENCE (six rows), MOBILE, UTILITIES (`appMonthEdit`), MCP.md (the app-only check's `row`, `header.date`, `targets`, `fill`, and the new answer fields), CLAUDE.md /
 AGENTS.md / project-rules (the admin write paths line: the new doors onto `editRole`, `createRole`
-and the DELETE), the spec's review log.
+and the DELETE; the «MCP proposal editor» paragraph: the month check door also mints waiver tokens),
+the spec's review log.
