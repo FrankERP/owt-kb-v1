@@ -27,8 +27,6 @@ final class MonthPlanTests: XCTestCase {
     private func solved(_ key: String) throws -> MonthSolveOutcome { MonthSolveOutcome.from(status: 200, data: try door(key)) }
     private func applied(_ key: String) throws -> MonthApplyOutcome { MonthApplyOutcome.from(status: 200, data: try door(key)) }
 
-    // MARK: The calendar and the form
-
     // MARK: The card's rows
 
     func testPlannedRolesPutEachSeatOnItsOwnRow() {
@@ -56,6 +54,16 @@ final class MonthPlanTests: XCTestCase {
         ])
     }
 
+    func testPlannedRolesCountRepeatedEmptySeatsBesidePeople() {
+        let service = PlannedService(service: "Sábado", date: "2027-01-09", type: "saturday_role", planned: true,
+                                     lead: [], bgv: ["Sara"], coro: [], instruments: [], foh: [])
+        let sections = PlannedRoles.sections(service, unfilled: ["BGV", "BGV", "Lead"])
+        XCTAssertEqual(sections[0].rows, [
+            .init(label: "Lead", people: [], open: 1),
+            .init(label: "BGV", people: ["Sara"], open: 2),
+        ])
+    }
+
     func testPlannedRolesLeaveOutEmptySections() {
         let service = PlannedService(service: "Noche", date: "2027-01-06", type: "special_role", planned: true,
                                      lead: ["Frank"], bgv: [], coro: [], instruments: [], foh: [])
@@ -64,6 +72,8 @@ final class MonthPlanTests: XCTestCase {
         XCTAssertEqual(sections[0].rows.map(\.label), ["Lead", "BGV"])
         XCTAssertEqual(sections[0].rows[1].open, 1)
     }
+
+    // MARK: The calendar and the form
 
     func testWeekendsAreThePlannersOwn() throws {
         let contract = try JSONDecoder().decode(Contract.self, from: try contractFixture("month-plan-bodies.json"))

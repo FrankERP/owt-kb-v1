@@ -618,7 +618,7 @@ struct PlannedCard: View {
                         .tracking(0.34)
                         .foregroundStyle(BS.ink)
                         .lineLimit(2)
-                    if service.planned {
+                    if !sections.isEmpty {
                         Text(countLine)
                             .font(.bsBody(13))
                             .foregroundStyle(BS.inkDim)
@@ -627,11 +627,10 @@ struct PlannedCard: View {
                 Spacer(minLength: 4)
                 status
             }
-            if service.planned {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(sections, id: \.id) { section in
-                        RoleSectionView(section: section, photos: photos)
-                    }
+            // A service that will not be created still shows the team the solver gave it, dimmed.
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(sections, id: \.id) { section in
+                    RoleSectionView(section: section, photos: photos)
                 }
             }
             if let clash = row?.clash {
@@ -706,7 +705,6 @@ private struct RoleSectionView: View {
                     .foregroundStyle(BS.inkDim)
                 Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
             }
-            .accessibilityAddTraits(.isHeader)
             ForEach(Array(section.rows.enumerated()), id: \.offset) { _, row in
                 RoleLine(row: row, section: section.id, photos: photos)
             }
@@ -718,6 +716,8 @@ private struct RoleLine: View {
     let row: PlannedRoles.Row
     let section: String
     let photos: [String: String]
+    /// The seat column grows with Dynamic Type; a longer name truncates instead of covering a face.
+    @ScaledMetric(relativeTo: .body) private var labelWidth: CGFloat = 62
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -725,11 +725,10 @@ private struct RoleLine: View {
                 .font(.bsBody(13, .semibold))
                 .foregroundStyle(BS.inkMuted)
                 .lineLimit(1)
-                // A fixed column that never shrinks: with a scale factor the flow beside it took
-                // the width first and «Keys», «Coro» drew smaller than «Lead» (snapshots 2026-12-05).
-                .fixedSize()
-                .frame(width: 62, alignment: .leading)
-                .layoutPriority(1)
+                .truncationMode(.tail)
+                // A fixed column, never a scale factor: with one the flow beside it took the width
+                // first and «Keys», «Coro» drew smaller than «Lead» (snapshots 2026-12-05).
+                .frame(width: labelWidth, alignment: .leading)
                 .padding(.top, 6)
             FlowLayout(lineSpacing: 6) {
                 ForEach(Array(row.people.enumerated()), id: \.offset) { _, name in
@@ -762,9 +761,9 @@ private struct RoleLine: View {
     }
 
     private var accessibility: String {
-        var parts = [row.label + ":"] + [row.people.joined(separator: ", ")]
+        var parts = row.people
         if row.open > 0 { parts.append(row.open == 1 ? "un lugar sin cubrir" : "\(row.open) lugares sin cubrir") }
-        return parts.filter { !$0.isEmpty }.joined(separator: " ")
+        return "\(row.label): " + parts.joined(separator: ", ")
     }
 }
 
