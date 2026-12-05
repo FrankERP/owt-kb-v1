@@ -74,7 +74,7 @@ function phonePrompt(prompt: unknown): unknown {
 }
 
 /** A refusal keeps its sentence only when the phone shows it (D10); its prompt's rule sentences stay. */
-function phoneRefusal(refusal: unknown): unknown {
+export function phoneRefusal(refusal: unknown): unknown {
   if (!isRecord(refusal)) return refusal;
   const rest = { ...refusal };
   if ("prompt" in rest) rest.prompt = phonePrompt(rest.prompt);
@@ -83,7 +83,7 @@ function phoneRefusal(refusal: unknown): unknown {
 }
 
 /** Only what the phone shows of the month check: whether it ran, and the rules the month breaks. */
-function phoneMonthCheck(check: unknown): unknown {
+export function phoneMonthCheck(check: unknown): unknown {
   if (!isRecord(check)) return check;
   return { checked: check.checked === true, rules: Array.isArray(check.rules) ? check.rules : [] };
 }
