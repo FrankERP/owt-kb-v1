@@ -116,9 +116,11 @@ export async function createServiceResult(
   args: CreateServiceArgs,
   principal: McpPrincipal | null,
   deps: CreateServiceDeps = defaultCreateServiceDeps(),
+  /** The log label: the chat's tool, or the native app's «Nuevo servicio» door (A-M3 D4h). */
+  tool: "create_service" | "app_create_service" = "create_service",
 ): Promise<CallToolResult> {
   return runWriteTool(
-    "create_service",
+    tool,
     async ({ callDomain }) => {
       const startedAt = deps.nowMs();
       if (!principal) return answer(true, [L.noPrincipal], { refused: true, code: "forbidden", detail: "no_principal" });

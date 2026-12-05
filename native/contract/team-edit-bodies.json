@@ -127,7 +127,7 @@
     "row_not_on_column", "same_category_double", "same_seat", "server_error", "too_many_edits", "unknown_row", "unknown_service"
   ],
   "judgeCodes": [
-    "already_in_cell", "cell_limit", "date_changed", "header_invalid", "judge_disagreement", "member_not_eligible", "not_editable",
-    "past_counts", "same_category_double", "server_error", "type_changed", "unknown_row", "unknown_service"
+    "already_in_cell", "cell_limit", "date_changed", "date_invalid", "header_invalid", "judge_disagreement", "member_not_eligible", "not_editable",
+    "past_counts", "row_exists", "same_category_double", "server_error", "type_changed", "unknown_row", "unknown_service"
   ]
 }

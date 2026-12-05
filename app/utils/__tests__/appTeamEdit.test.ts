@@ -150,7 +150,7 @@ const REPLAY_CODES: Record<ReplayCode, true> = {
 const JUDGE_CODES: Record<JudgeCode, true> = {
   not_editable: true, unknown_service: true, date_changed: true, type_changed: true, header_invalid: true, past_counts: true,
   unknown_row: true, already_in_cell: true, member_not_eligible: true, same_category_double: true, cell_limit: true,
-  judge_disagreement: true, server_error: true,
+  judge_disagreement: true, server_error: true, date_invalid: true, row_exists: true,
 };
 
 describe("the contract fixture native/contract/team-edit-bodies.json (D8, D10)", () => {
