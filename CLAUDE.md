@@ -305,7 +305,8 @@ looks wrong** — several exist to stop a plausible-looking change.
 - **The MCP proposal editor: the server judges, the card only shows** (ADR-0062). Every check and
   save replays the whole edit list through the planner's gate in `editorBoard.ts` only; a saved edit
   is a NEW `mcpProposal` (base `supersededBy` in the same transaction), never a mutated payload;
-  `force` only on the app-only save, every force a waiver `apply_schedule` makes the call repeat;
+  `force` only on the app-only save and the native app's two doors under
+  `/api/app/v1/admin/month-plans/edits` (A-M2), every force a waiver `apply_schedule` makes the call repeat;
   «Cargar» goes through the chat. Members on the wire are tokens, never ids. A SAVED month's edits
   (ADR-0066) are change sets judged as diffs by `storedJudge.ts`, written one service at a time
   through `roleEditCommit`; the save sorts first («ya estaba»/«cambió»/«por guardar»), derives move
