@@ -387,10 +387,13 @@ Spec `docs/superpowers/specs/2026-12-05-native-edit-month-design.md`, screens
   fairness PUT's writer (`…/fairness/register`). Same guard order as A-W4: `requireAppSession` (a manager),
   not a content-editor, a fresh access read binding the member read to the LIVE role, the door's schema,
   then D3's narrowings. Every door that can write is wrapped in `withVerificationRunContext`.
-- **D3, the phone's reach:** this CDMX month to +3; a past service is read-only (A-W4's rule); create and
-  swap only on dates of the body's month from today; a delete only of the check's echoed set; `incoming`
-  only with exactly its own header date. Rejected: letting the doors take any month (the web's reach),
-  because a past month's fairness record is history.
+- **D3, the phone's reach:** the phone offers this CDMX month to +3, and a past service is read-only
+  (A-W4's rule). The doors add only what a write needs beyond the editor's own tests: create on a date of
+  this month to +3, not before today; swap only between two STORED dates of the body's month, not past; a
+  delete only of the check's echoed set (`delete_services` never deletes a past service); `incoming` only
+  with exactly its own header date. The check, save, delete and register doors take any `YYYY-MM`, as the
+  web does: the editor refuses a move from or onto a past date, and a month the phone never offers is not a
+  new power.
 - **The phone never sends a model's words or receives them.** `appMonthEdit.ts` copies structured fields by
   name; the editor's `lines`, the tools' text and rule keys never reach it; a refusal keeps its sentence
   only for `MONTH_HUMAN_REFUSAL_CODES`.

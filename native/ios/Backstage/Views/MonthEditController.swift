@@ -44,7 +44,7 @@ struct MonthCopyOpen: Equatable {
 enum MonthSheet: Identifiable, Equatable {
     case candidates(MonthSeatOpen, number: Int)
     case person(MonthPersonOpen)
-    case targets(MonthPersonOpen)
+    case targets(MonthPersonOpen, number: Int)
     case question(MonthRuleQuestion)
     /// The state's own question (`MonthEditState.ask`).
     case ask
@@ -66,7 +66,7 @@ enum MonthSheet: Identifiable, Equatable {
         switch self {
         case .candidates(let open, let number): "candidates|\(open.service)|\(open.row)|\(number)"
         case .person(let open): "person|\(open.service.service)|\(open.seat.row)|\(open.member.token)"
-        case .targets(let open): "targets|\(open.service.service)|\(open.seat.row)|\(open.member.token)"
+        case .targets(let open, let number): "targets|\(number)|\(open.service.service)|\(open.seat.row)|\(open.member.token)"
         case .question(let q): "question|\(q.title)|\(q.lead)"
         case .ask: "ask"
         case .header(let id): "header|\(id)"
@@ -98,6 +98,9 @@ final class MonthEditController {
     let today: String
     private(set) var month: String
     var state: MonthEditState
+    /// Counts month switches: an answer for the month on screen before a switch never lands on the
+    /// new month's state (each state numbers its checks from 1).
+    @ObservationIgnored private var generation = 0
     /// The service page pushed over the month, if any: sheets are presented from the top view.
     var openService: MonthServiceOpen?
     private(set) var sheet: MonthSheet?
@@ -179,6 +182,7 @@ final class MonthEditController {
 
     /// Opens `next` from stored. The caller asks first when a draft would be lost.
     func open(_ next: String) async {
+        generation += 1
         month = next
         state = MonthEditState(month: next, today: today)
         openService = nil
@@ -197,12 +201,14 @@ final class MonthEditController {
     /// One board check of `next`; a refused step is dropped and the rest judged again.
     func check(_ next: [MonthStep]) async {
         guard let ticket = state.begin(next) else { return }
+        let asked = generation
         let outcome: MonthCheckOutcome
         if let body = MonthEditBodies.check(month: state.month, edits: ticket.steps.flatMap(\.edits), incoming: state.incoming) {
             outcome = await model.monthEditCheck(body: body)
         } else {
             outcome = .invalid
         }
+        guard asked == generation else { return }
         if let again = state.land(ticket, outcome) {
             await check(again)
             return
@@ -210,12 +216,14 @@ final class MonthEditController {
         if state.ask != nil { present(.ask) }
     }
 
-    /// A new step from the admin.
-    func add(_ step: MonthStep) {
-        guard state.canEdit else { return }
+    /// A new step from the admin; false when the draft cannot take one now.
+    @discardableResult
+    func add(_ step: MonthStep) -> Bool {
+        guard state.canEdit else { return false }
         taps += 1
         info = nil
         Task { await check(state.adding(step)) }
+        return true
     }
 
     func undo() {
@@ -247,6 +255,7 @@ final class MonthEditController {
         present(.candidates(open, number: number))
         var asked = state.edits
         if let replacing = open.replacing { asked.append(.clear(service: open.service, row: open.row, member: replacing.token)) }
+        let current = generation
         Task {
             let outcome: MonthCheckOutcome
             if let body = MonthEditBodies.check(month: state.month, edits: asked, lookup: .seat(service: open.service, row: open.row), incoming: state.incoming) {
@@ -254,6 +263,7 @@ final class MonthEditController {
             } else {
                 outcome = .invalid
             }
+            guard current == generation else { return }
             if let answer = state.landLookup(number, outcome) {
                 if case .candidates(_, let shown) = sheet, shown == number { candidates = answer.candidates ?? [] }
             } else if case .candidates(_, let shown) = sheet, shown == number {
@@ -316,7 +326,8 @@ final class MonthEditController {
         guard state.canEdit else { return }
         let number = state.beginLookup()
         targets = nil
-        present(.targets(open))
+        present(.targets(open, number: number))
+        let current = generation
         Task {
             let outcome: MonthCheckOutcome
             if let body = MonthEditBodies.check(month: state.month, edits: state.edits, lookup: .targets(member: open.member.token, row: open.seat.row), incoming: state.incoming) {
@@ -324,9 +335,10 @@ final class MonthEditController {
             } else {
                 outcome = .invalid
             }
+            guard current == generation else { return }
             if let answer = state.landLookup(number, outcome) {
-                targets = answer.targets ?? []
-            } else if case .targets = sheet {
+                if case .targets(_, let shown) = sheet, shown == number { targets = answer.targets ?? [] }
+            } else if case .targets(_, let shown) = sheet, shown == number {
                 close()
             }
         }
@@ -387,6 +399,7 @@ final class MonthEditController {
     func copy(service: MonthBoard.Service, seat: MonthBoard.Seat) {
         guard state.canEdit else { return }
         let number = state.beginLookup()
+        let current = generation
         Task {
             let outcome: MonthCheckOutcome
             if let body = MonthEditBodies.check(month: state.month, edits: state.edits, lookup: .copy(service: service.service, row: seat.row), incoming: state.incoming) {
@@ -394,6 +407,7 @@ final class MonthEditController {
             } else {
                 outcome = .invalid
             }
+            guard current == generation else { return }
             guard let answer = state.landLookup(number, outcome), let copy = answer.copy else { return }
             guard let edits = copy.monthEdits else {
                 state.closeLookup()
@@ -410,10 +424,10 @@ final class MonthEditController {
 
     func confirmCopy(_ open: MonthCopyOpen) {
         close {
+            guard self.add(MonthStep(kind: .copy, edits: open.edits)) else { return }
             if !open.skipped.isEmpty {
                 self.info = "No se copió a " + MonthEditCopy.joined(open.skipped.map { "\(self.label(of: $0.service)) (\($0.sentence))" }) + "."
             }
-            self.add(MonthStep(kind: .copy, edits: open.edits))
         }
     }
 
@@ -422,6 +436,7 @@ final class MonthEditController {
         close {
             guard self.state.canEdit else { return }
             let number = self.state.beginLookup()
+            let current = self.generation
             Task {
                 let outcome: MonthCheckOutcome
                 if let body = MonthEditBodies.check(month: self.state.month, edits: self.state.edits, lookup: .fill(services: services), incoming: self.state.incoming) {
@@ -429,14 +444,15 @@ final class MonthEditController {
                 } else {
                     outcome = .invalid
                 }
+                guard current == self.generation else { return }
                 guard let answer = self.state.landLookup(number, outcome), let fill = answer.fill, let edits = fill.monthEdits else { return }
                 let empty = fill.unfilled.count
                 if edits.isEmpty {
                     self.info = "No hay a quién proponer para esos especiales."
                     return
                 }
+                guard self.add(MonthStep(kind: .fill, edits: edits)) else { return }
                 self.info = "Propuesta lista: revisa y guarda." + (empty > 0 ? " Quedan \(empty) \(empty == 1 ? "lugar" : "lugares") sin nadie que pueda." : "")
-                self.add(MonthStep(kind: .fill, edits: edits))
             }
         }
     }
