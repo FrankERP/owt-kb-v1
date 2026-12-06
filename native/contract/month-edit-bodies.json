@@ -244,7 +244,9 @@
         ],
         "published": true,
         "rev": "sun1-r1",
-        "dateLocked": false
+        "dateLocked": false,
+        "storedDate": "2026-11-01",
+        "countsForFairness": true
       },
       {
         "service": "sat7",
@@ -328,7 +330,9 @@
         ],
         "published": true,
         "rev": "sat7-r1",
-        "dateLocked": false
+        "dateLocked": false,
+        "storedDate": "2026-11-07",
+        "countsForFairness": true
       },
       {
         "service": "sun8",
@@ -418,7 +422,9 @@
         ],
         "published": true,
         "rev": "sun8-r1",
-        "dateLocked": false
+        "dateLocked": false,
+        "storedDate": "2026-11-08",
+        "countsForFairness": true
       },
       {
         "service": "sun15",
@@ -525,7 +531,9 @@
         ],
         "published": true,
         "rev": "sun15-r1",
-        "dateLocked": false
+        "dateLocked": false,
+        "storedDate": "2026-11-15",
+        "countsForFairness": true
       },
       {
         "service": "esp18",
@@ -606,7 +614,11 @@
         ],
         "published": true,
         "rev": "esp18-r1",
-        "dateLocked": false
+        "dateLocked": false,
+        "storedDate": "2026-11-18",
+        "countsForFairness": false,
+        "name": "Noche de alabanza",
+        "time": "19:00"
       }
     ],
     "verdicts": [
