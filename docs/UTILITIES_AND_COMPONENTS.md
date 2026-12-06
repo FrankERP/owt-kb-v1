@@ -621,6 +621,18 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   **`APP_PROPOSAL_CHECK_INPUT`**, **`APP_PROPOSAL_SAVE_INPUT`** ([appProposalEditDoor.ts](../app/utils/appProposalEditDoor.ts))
   — the two doors' editor calls: the base call, the save's one re-ask on `superseded`, the replay
   completion on the child.
+- **`monthCheckIssues`**, **`inPhoneRange`**, **`createIssues`**, **`swapIssues`**, **`appMonthEditAnswer`**,
+  **`appSwapAnswer`**, **`appCreateAnswer`**, **`appDeletesAnswer`**, **`appRegisterAnswer`**,
+  **`fairnessProjection`**, **`registerBody`** ([appMonthEdit.ts](../app/utils/appMonthEdit.ts), pure) — the
+  iPhone's «Editar mes» (A-M3): the doors' narrowings (one lookup at most; `incoming` only with its own
+  header date; create in this CDMX month to +3 from today; swap between two stored dates of the body's
+  month, not past), the ONE translation of the editor's,
+  `create_service`'s, `swap_assignment`'s, the delete tools' and the register commit's answers (never the
+  tools' text; a refusal's sentence only for `MONTH_HUMAN_REFUSAL_CODES`), and the fairness rows with the
+  month's member tokens instead of ids. **`openMonthEditDoor`**, **`monthFairnessView`**, **`registerMonth`**
+  ([appMonthEditDoor.ts](../app/utils/appMonthEditDoor.ts)) — the doors after their guard: fresh access, JSON,
+  the door's schema and issues, the principal from the LIVE role; the fairness read; the register body built
+  on the server over fresh reads.
 - **`buildAppServiceMessages(read, me, today?)`**, **`appPastorMessage`**, **`appServiceMessagesAnswer`**,
   **`appPastorAnswer`**, **`appTeamNotesAnswer`** ([appServiceMessages.ts](../app/utils/appServiceMessages.ts))
   — the iPhone's «Mensajes del servicio» wire (A-W2): the read with the two threads APART, names and

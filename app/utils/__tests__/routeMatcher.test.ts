@@ -33,10 +33,18 @@ function appRoutes(): string[] {
  */
 const PUBLIC_ROUTES = [
   "/api/app/v1/admin/draft-services", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; the upcoming draft services an admin opens «Mensajes del servicio» from, names only (ADR-0091 A-W2 A11)
+  "/api/app/v1/admin/fairness", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; «Equidad» of a saved month: the web's ledger read, members as tokens, writes nothing (ADR-0091 A-M3)
+  "/api/app/v1/admin/fairness/register", // native-app API — same guard; «Registrar elegibilidad»: the fairness PUT's one writer, the body built on the server (ADR-0091 A-M3)
+  "/api/app/v1/admin/month-deletes/check", // native-app API — same guard; «Eliminar» in «Editar mes»: check_service_deletes in process, writes nothing (ADR-0091 A-M3)
+  "/api/app/v1/admin/month-deletes/delete", // native-app API — same guard; deletes the checked services through the roles DELETE's one writer, never a past one (ADR-0091 A-M3)
+  "/api/app/v1/admin/month-edits/check", // native-app API — same guard; «Editar mes»: the saved-month editor's check in process, stores and sends nothing (ADR-0091 A-M3)
+  "/api/app/v1/admin/month-edits/save", // native-app API — same guard; «Guardar» in «Editar mes»: the saved-month editor's save, one service at a time through the roles PATCH's writer (ADR-0091 A-M3)
   "/api/app/v1/admin/month-plans", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; «Generar mes»: solve_month in process, a private proposal, no service written (ADR-0091 A-M1)
   "/api/app/v1/admin/month-plans/apply", // native-app API — same guard; «Crear borradores»: apply_schedule in process, drafts only, nothing sent (ADR-0091 A-M1)
   "/api/app/v1/admin/month-plans/edits/check", // native-app API — same guard; «Editar» on the proposal: the proposal editor's check in process, stores and sends nothing (ADR-0091 A-M2)
   "/api/app/v1/admin/month-plans/edits/save", // native-app API — same guard; «Guardar» on the proposal: the proposal editor's save, a new private version, no service written, nothing sent (ADR-0091 A-M2)
+  "/api/app/v1/admin/month-services", // native-app API — same guard; «+ Nuevo servicio» in «Editar mes»: create_service in process, an empty draft (ADR-0091 A-M3)
+  "/api/app/v1/admin/month-swaps", // native-app API — same guard; «Intercambiar» in «Editar mes»: the swap's one writer, both services of the month (ADR-0091 A-M3)
   "/api/app/v1/admin/proposal-messages/sample", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; an admin writes in a proposal's thread through the web's one writer (ADR-0091 A-W1)
   "/api/app/v1/admin/proposals", // native-app API — requireAppSession (manager, not content-editor) first; the admin's proposal list (ADR-0091 A-W1)
   "/api/app/v1/admin/proposals/sample", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; an admin decides on a proposal through the web's one writer (ADR-0091 A-W1)

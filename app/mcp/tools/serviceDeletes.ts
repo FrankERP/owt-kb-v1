@@ -183,9 +183,11 @@ export async function checkServiceDeletesResult(
   args: CheckServiceDeletesArgs,
   principal: McpPrincipal | null,
   deps: ServiceDeleteDeps = defaultServiceDeleteDeps(),
+  /** The log label: the chat's tool, or the native app's «Limpiar mes» check door (A-M3 D4h). */
+  tool: "check_service_deletes" | "app_check_month_deletes" = "check_service_deletes",
 ): Promise<CallToolResult> {
   return runWriteTool(
-    "check_service_deletes",
+    tool,
     async () => {
       const ok = admitted(principal, deps);
       if (!ok.ok) return ok.result;
@@ -269,7 +271,7 @@ export async function deleteServicesResult(
   args: DeleteServicesArgs,
   principal: McpPrincipal | null,
   deps: ServiceDeleteDeps = defaultServiceDeleteDeps(),
-  tool: "delete_services" | "delete_services_app" = "delete_services",
+  tool: "delete_services" | "delete_services_app" | "app_delete_month_services" = "delete_services",
 ): Promise<CallToolResult> {
   return runWriteTool(
     tool,

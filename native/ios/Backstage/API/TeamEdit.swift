@@ -367,7 +367,7 @@ enum TeamEditCopy {
     static let invalid = "No se pudo guardar."
 
     /// The replay's refusals whose sentence is the planner's own reason (the door keeps only these).
-    static let humanCodes: Set<String> = ["hard_rule", "same_category_double", "member_not_eligible"]
+    static let humanCodes: Set<String> = ["hard_rule", "same_category_double", "member_not_eligible", "date_invalid", "row_exists"]
 
     /// Every refusal code the editor answers, in the phone's words.
     static let byCode: [String: String] = [
@@ -391,7 +391,9 @@ enum TeamEditCopy {
         "date_changed": "Este cambio no se puede hacer desde el iPhone.",
         "type_changed": "Este cambio no se puede hacer desde el iPhone.",
         "header_invalid": "Este cambio no se puede hacer desde el iPhone.",
-        "past_counts": "Este cambio no se puede hacer desde el iPhone.",
+        "past_counts": "«Cuenta para equidad» no se puede cambiar en un mes que ya pasó.",
+        "date_invalid": "Esa fecha no es válida para este servicio.",
+        "row_exists": "Ese lugar ya existe en este mes.",
         // The editor's own refusals before any judgement.
         "forbidden": forbidden,
         "integrity_conflict": "El servidor no puede revisar las reglas ahora.",
