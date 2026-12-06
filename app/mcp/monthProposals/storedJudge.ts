@@ -76,11 +76,47 @@ function removeOne(board: EditorBoard, columnId: string, rowId: string, memberId
   }));
 }
 
+/**
+ * Who may move a service's date, and where (A-M3 D4b). Only the native app's month doors pass
+ * `allowDateMove`; every other caller (the chat, the card, A-W4's doors) keeps `date_changed`.
+ */
+export interface DateMoveOptions {
+  allowDateMove?: boolean;
+  /** The call's month (`YYYY-MM`): a new date must be in it. */
+  month?: string;
+}
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** 0 = Sunday … 6 = Saturday, read at UTC noon so no zone can shift the day. */
+export const weekdayOf = (iso: string) => new Date(`${iso}T12:00:00Z`).getUTCDay();
+const realDay = (iso: string) => DAY_RE.test(iso) && new Date(`${iso}T12:00:00Z`).toISOString().slice(0, 10) === iso;
+
+/**
+ * Why a service cannot move from `from` to `to` (A-M3 D4b), or `null`. Stateless: the month, today
+ * (CDMX), a service that already happened, and the weekday its type requires. Who holds the new
+ * date and what depends on the service are the replay's (`applyHeader`), with the reads they need.
+ */
+export function dateMoveRefusal(input: { type: string; from: string; to: string; month?: string; todayIso: string }): string | null {
+  const { type, from, to, month, todayIso } = input;
+  if (!realDay(to)) return S.judge.date_invalid;
+  if (month !== undefined && to.slice(0, 7) !== month) return S.dateRule.notInMonth;
+  if (from < todayIso) return S.dateRule.sourcePast;
+  if (to < todayIso) return S.dateRule.past;
+  const kind = kindOfType(type);
+  if (kind === "sunday" && weekdayOf(to) !== 0) return S.dateRule.sunday;
+  if (kind === "saturday" && weekdayOf(to) !== 6) return S.dateRule.saturday;
+  return null;
+}
+
 /** The header half (1): `null` = allowed. */
-function headerRefusal(board: EditorBoard, roleId: string, stored: ServiceTarget, target: ServiceTarget, todayIso: string): TargetVerdict | null {
+function headerRefusal(board: EditorBoard, roleId: string, stored: ServiceTarget, target: ServiceTarget, todayIso: string, options: DateMoveOptions): TargetVerdict | null {
   const column = storedColumn(board, roleId)!;
   if (target._type !== stored._type) return no("type_changed", S.judge.type_changed);
-  if (target.date !== stored.date) return no("date_changed", S.judge.date_changed);
+  if (target.date !== stored.date) {
+    if (!options.allowDateMove) return no("date_changed", S.judge.date_changed);
+    const why = dateMoveRefusal({ type: stored._type, from: stored.date, to: target.date, month: options.month, todayIso });
+    if (why) return no("date_invalid", why);
+  }
   if (kindOfType(target._type) === "special") {
     if (!normalizeServiceName(target.service_name)) return no("header_invalid", S.judge.header_invalid);
     if (target.time !== undefined && !isServiceTime(target.time)) return no("header_invalid", S.judge.header_invalid);
@@ -100,15 +136,21 @@ export function judgeTarget(input: {
   members: EditorMember[];
   config: SolverConfig | null;
   todayIso: string;
+  /** A-M3: the native app's month doors only. */
+  options?: DateMoveOptions;
 }): TargetVerdict {
   const { board, roleId, target, members, config, todayIso } = input;
+  const options = input.options ?? {};
   const column = storedColumn(board, roleId);
   if (!column) return no("unknown_service", S.judge.unknown_service);
   if (!board.editable.has(roleId)) return no("not_editable", S.judge.not_editable);
   const stored = columnTarget(board, roleId, todayIso);
   if (!stored) return no("not_editable", S.judge.not_editable);
-  const header = headerRefusal(board, roleId, stored, target, todayIso);
+  const header = headerRefusal(board, roleId, stored, target, todayIso, options);
   if (header) return header;
+  // A-M3 D4b: a moved service is judged as if every occupant entered at the new date. The signed
+  // diff, the lines and who gets mail stay the REAL seat diff (`diff` below).
+  const moved = target.date !== stored.date;
 
   const diff = diffTargets(board.rows, stored, target);
   const final = withTarget(board, roleId, target);
@@ -118,11 +160,24 @@ export function judgeTarget(input: {
   }
 
   // (2) Removals, on the final header; (3) each addition on that board, without any addition.
-  let removedBoard = withTarget(board, roleId, stored)!;
-  removedBoard = { ...removedBoard, columns: final.columns };
-  for (const r of diff.removed) removedBoard = removeOne(removedBoard, column.columnId, r.row, r.member);
+  // A move: the column emptied, with the final header, and every occupant is an addition.
+  let removedBoard: EditorBoard;
+  let additions: ServiceDiff["added"];
+  if (moved) {
+    const empty: ServiceTarget = { ...target, leads: [], bgvs: [], chorus: [], instruments: [], foh: [] };
+    const emptied = withTarget(board, roleId, empty);
+    const seats = targetSeats(board.rows, target);
+    if (!emptied || !seats) return no("unknown_row", S.judge.unknown_row);
+    removedBoard = emptied;
+    additions = seats.flatMap((s) => s.members.map((member) => ({ row: s.rowId, member })));
+  } else {
+    removedBoard = withTarget(board, roleId, stored)!;
+    removedBoard = { ...removedBoard, columns: final.columns };
+    for (const r of diff.removed) removedBoard = removeOne(removedBoard, column.columnId, r.row, r.member);
+    additions = diff.added;
+  }
   const prompts: Array<{ seat: SeatRef; rules: RuleRefusal[] }> = [];
-  for (const a of diff.added) {
+  for (const a of additions) {
     const seat: SeatRef = { service: roleId, row: a.row, member: a.member };
     const verdict = serverJudgePick({ board: removedBoard, columnId: column.columnId, rowId: a.row, members, config }, a.member);
     if (!verdict) return no("server_error", REPLAY_SENTENCES.server_error, seat);
@@ -140,7 +195,8 @@ export function judgeTarget(input: {
   }
 
   // (4) The safety net.
-  const before = columnFindings(board, column.columnId, members, config);
+  // A moved service has no baseline: at its new date every finding is one the move makes.
+  const before = moved ? [] : columnFindings(board, column.columnId, members, config);
   const after = columnFindings(final, column.columnId, members, config);
   if (!before || !after) return no("server_error", REPLAY_SENTENCES.server_error);
   for (const { seat, rules } of prompts) {
@@ -179,6 +235,8 @@ export function changeLines(input: { board: EditorBoard; roleId: string; target:
   const label = storedLabel(board, roleId);
   const { stored, diff } = judged;
   const lines: string[] = [];
+  // A-M3 D4b: a date move, first among the header lines (the label is the STORED one).
+  if (stored.date !== target.date) lines.push(S.date(label, stored.date, target.date));
   if (kindOfType(stored._type) === "special") {
     const from = normalizeServiceName(stored.service_name);
     const to = normalizeServiceName(target.service_name);

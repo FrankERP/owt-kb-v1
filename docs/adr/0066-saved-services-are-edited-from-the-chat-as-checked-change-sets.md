@@ -203,3 +203,28 @@ wherever they exist.
 
 Since ADR-0083's addendum (2026-11-09), these tools are also registered for a worship admin's
 claude.ai grant made after `ADMIN_WRITES_CUTOFF`; still never for another agent's grant.
+
+## Addendum — ADR-0091 A-M3, 2026-12-06: the phone edits a whole saved month
+
+Spec `docs/superpowers/specs/2026-12-05-native-edit-month-design.md` (D1, D4), review log beside it.
+
+- **The native app is this editor's whole-month client.** `POST /api/app/v1/admin/month-edits/check|save`
+  call `checkServiceEditsAppResult` with the month option and `saveServiceEditsResult` with
+  `allowDateMove`, in process. Rejected: a second judge on the phone, and the web's PATCH per cell (no
+  move groups, no waivers, no signed lines). One judge stays: every addition below lives in the editor,
+  never in a door.
+- **New rows** (`op: "row"`): a row exists only in the edit list until someone is placed on it. Both
+  judges' boards add the rows the targets' labels imply (`withTargetRows`), so the save stays stateless.
+  The `row` op's duplicate test folds case («bajo» = «Bajo»); `withTargetRows` matches exactly by
+  `normalizeLabel`, as `rowFor` and `targetSeats` do, because the writer keeps the stored label and a
+  folded match there would seat people on a row `targetSeats` cannot find (amendment A8 as built). This
+  closes «review finding 7»: a repeat after half a move onto a custom row finds its row.
+- **Dates** (`header.date`, `header.confirms`, the month schema only): a moved service is judged at its
+  new date with every occupant as an addition; a finding no confirm covers comes back as `unconfirmed`
+  with `needsCard`, and its key in `confirms` waives it; `dateLocked` (a setlist, a proposal or a reference
+  keyed to the date) refuses at the check, and `editRole` still refuses at the save. A chain of moves into
+  dates other stored services hold is refused at the check: two saves.
+- **The signed diff is canonical** (`removed`/`added` sorted by row, then member token) where it is minted
+  and where it is compared, so row order never breaks a signature.
+- The chat's and the card's tools, schemas and answers are unchanged; `TOOL_LIST_VERSIONS` too.
+

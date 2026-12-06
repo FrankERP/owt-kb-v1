@@ -825,6 +825,7 @@ decisions and the rejected alternatives:
 | `check_service_edits_app` | the card only (`_meta.ui.visibility: ["app"]`) | The same with members as month tokens, `force` per edit (mints a waiver token for each finding the forced edit creates) and a seat's candidates. Read-only |
 | `save_service_edits` | the model | Writes the change sets as the check answered them, one service at a time through `/admin`'s PATCH writer (`roleEditCommit.ts`), notices queued inline. Destructive |
 | `save_service_edits_app` | the card only (`_meta.ui.visibility: ["app"]`) | The same save (one function), called by the card after its own confirmation (ADR-0066 addendum, 2026-10-23); it logs under its own name. Destructive |
+| (the native app) | `POST /api/app/v1/admin/team-edits/[roleId]/check|save` (A-W4, one service) and `POST /api/app/v1/admin/month-edits/check|save` (A-M3, the whole month) | `checkServiceEditsAppResult` / `saveServiceEditsResult` in process, labels `app_check_team_edit`/`app_save_team_edit` and `app_check_month_edit`/`app_save_month_edit`. Only the month doors pass the month option (below). No tool changed |
 | `copy_instruments` | the model | One service's instruments onto another through `/admin`'s copy writer, after `check_service_edits` with `copy`. Destructive |
 | `create_service` | the model | One empty, unpublished service (Sunday, Saturday, special or «Noche de alabanza»), as «+ Nuevo servicio» does, through the roles POST's writer. Destructive |
 
@@ -849,6 +850,17 @@ decisions and the rejected alternatives:
   guarantee rests on the host hiding app-only tools, which is why they are registered only for a
   claude.ai grant (ADR-0083).
 - **Time.** Every write races a 45 s hard stop; no group starts after 30 s («pendiente»).
+- **The native app's month option** (A-M3, ADR-0066 addendum 2026-12-06, ADR-0091 addendum
+  2026-12-06). `checkServiceEditsAppResult(…, { month: true })` takes the month door's own schema
+  (`APP_MONTH_CHECK_INPUT`): a header `date` with `confirms`, a new row (`op: "row"`), `move` between
+  services, and one lookup (`seat`, `targets`, `fill` or `copy`) or `incoming` (a service of another month
+  moving in). Its board adds, per service, `published`, `rev`, `dateLocked`, `storedDate`,
+  `countsForFairness` and a special's `name`/`time`, and the answer adds `participation`,
+  `seatFindings` and `unconfirmed`. `saveServiceEditsResult(…, { allowDateMove: true })` lets a
+  SIGNED target carry a new date, which `editRole` moves. Neither option is reachable from a registered
+  tool: the chat's and the card's schemas, answers and `TOOL_LIST_VERSIONS` are unchanged. The signed
+  `diff` is canonical (sorted by row, then member) where it is minted and where it is compared, so a
+  change set signed before this release still saves (amendment A7: no one-time `not_the_checked`).
 - **The card** (`mcp-app/proposal-card/useStoredEditor.tsx`) opens on a `check_service_edits`
   answer with its edits and edits seats like the proposal editor. **«Guardar» saves from the card**
   (2026-10-23, Frank: «¿por qué para guardar a fuerzas tiene que ser un prompt explícito mío?»; plan

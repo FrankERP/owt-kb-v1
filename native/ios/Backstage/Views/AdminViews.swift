@@ -20,6 +20,9 @@ struct AdminTab: View {
     @State private var showDrafts = false
     /// «Generar mes» (A-M1).
     @State private var showGenerate = false
+    /// «Editar mes» (A-M3): one controller per visit, made on the tap.
+    @State private var editMonth: MonthEditController?
+    @State private var showEditMonth = false
     /// The `publicationChanges` the drafts list was last read after.
     @State private var draftsSeen = 0
     /// «Aprobadas»'s past months, loaded when that filter is first shown (Frank, 2026-12-01).
@@ -39,6 +42,10 @@ struct AdminTab: View {
                     openArchived: { archived = ArchivedOpen(proposal: $0) }
                 ) {
                     GenerateMonthEntry(pending: model.monthPlan?.pending != nil) { showGenerate = true }
+                    EditMonthEntry {
+                        editMonth = MonthEditController(model: model)
+                        showEditMonth = true
+                    }
                     DraftServicesEntry(drafts: drafts) { showDrafts = true }
                 }
             }
@@ -67,6 +74,11 @@ struct AdminTab: View {
                 GenerateMonthScreen(storedDates: storedDates, photos: photos) {
                     showGenerate = false
                     showDrafts = true
+                }
+            }
+            .navigationDestination(isPresented: $showEditMonth) {
+                if let controller = editMonth {
+                    EditMonthScreen(controller: controller, photos: photos)
                 }
             }
             .navigationDestination(item: $archived) { open in

@@ -162,7 +162,9 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   ],
   // Solver v3 C2 WR-1, amended by MCP P4 (D4): the PUT route and `apply_schedule`, both actor
   // `route` through the one executor (ADR-0050).
-  fairnessMonthCommit: ["app/api/admin/fairness/months/route.ts", "app/mcp/tools/applySchedule.ts"],
+  // A-M3 D11: «Registrar elegibilidad» on the phone, through the door helper that builds the body
+  // on the server (a third caller beside the web PUT and `apply_schedule`).
+  fairnessMonthCommit: ["app/api/admin/fairness/months/route.ts", "app/mcp/tools/applySchedule.ts", "app/utils/appMonthEditDoor.ts"],
   // The saved-month editor (ADR-0066) reaches `editRole` and `copyInstruments` one step removed:
   // its importers are pinned too, so a third surface cannot reach those writers through it unseen.
   // The MCP registration, the native app's two «Editar equipo» doors (A-W4 D7), and two MCP tools
@@ -170,12 +172,35 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   // `apply_schedule` reaches `createRole` and `commitFairnessMonths` one step removed: the MCP
   // registration and the native app's «Crear borradores» door (A-M1 D7), and nothing else.
   applySchedule: ["app/api/app/v1/admin/month-plans/apply/route.ts", "app/mcp/toolList.ts"],
+  // A-M3 (D2): the native app's two «Editar mes» doors.
   serviceEditor: [
+    "app/api/app/v1/admin/month-edits/check/route.ts",
+    "app/api/app/v1/admin/month-edits/save/route.ts",
     "app/api/app/v1/admin/team-edits/[roleId]/check/route.ts",
     "app/api/app/v1/admin/team-edits/[roleId]/save/route.ts",
     "app/mcp/toolList.ts",
     "app/mcp/tools/createService.ts",
     "app/mcp/tools/serviceDeletes.ts",
+  ],
+  // A-M3 (D2): three MCP tools that reach `createRole`, the roles DELETE and `swapRoles` one step
+  // removed, now also through the native app's «Editar mes» doors — and nothing else.
+  createService: ["app/api/app/v1/admin/month-services/route.ts", "app/mcp/toolList.ts"],
+  serviceDeletes: [
+    "app/api/app/v1/admin/month-deletes/check/route.ts",
+    "app/api/app/v1/admin/month-deletes/delete/route.ts",
+    "app/mcp/toolList.ts",
+  ],
+  swapAssignment: ["app/api/app/v1/admin/month-swaps/route.ts", "app/mcp/toolList.ts"],
+  // The «Editar mes» door helper reaches `commitFairnessMonths` (the register door): only those doors.
+  appMonthEditDoor: [
+    "app/api/app/v1/admin/fairness/register/route.ts",
+    "app/api/app/v1/admin/fairness/route.ts",
+    "app/api/app/v1/admin/month-deletes/check/route.ts",
+    "app/api/app/v1/admin/month-deletes/delete/route.ts",
+    "app/api/app/v1/admin/month-edits/check/route.ts",
+    "app/api/app/v1/admin/month-edits/save/route.ts",
+    "app/api/app/v1/admin/month-services/route.ts",
+    "app/api/app/v1/admin/month-swaps/route.ts",
   ],
 };
 
@@ -189,6 +214,10 @@ const PINNED_BEYOND_COMMIT: string[] = [
   "app/utils/fairnessMonthWriteRequest.ts",
   "app/mcp/tools/serviceEditor.ts",
   "app/mcp/tools/applySchedule.ts",
+  "app/mcp/tools/createService.ts",
+  "app/mcp/tools/serviceDeletes.ts",
+  "app/mcp/tools/swapAssignment.ts",
+  "app/utils/appMonthEditDoor.ts",
 ];
 
 const SOURCE_RE = /\.(ts|tsx|mjs|cjs|js)$/;
