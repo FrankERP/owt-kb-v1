@@ -625,7 +625,8 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   **`appSwapAnswer`**, **`appCreateAnswer`**, **`appDeletesAnswer`**, **`appRegisterAnswer`**,
   **`fairnessProjection`**, **`registerBody`** ([appMonthEdit.ts](../app/utils/appMonthEdit.ts), pure) — the
   iPhone's «Editar mes» (A-M3): the doors' narrowings (one lookup at most; `incoming` only with its own
-  header date; create and swap in this CDMX month to +3, not past), the ONE translation of the editor's,
+  header date; create in this CDMX month to +3 from today; swap between two stored dates of the body's
+  month, not past), the ONE translation of the editor's,
   `create_service`'s, `swap_assignment`'s, the delete tools' and the register commit's answers (never the
   tools' text; a refusal's sentence only for `MONTH_HUMAN_REFUSAL_CODES`), and the fairness rows with the
   month's member tokens instead of ids. **`openMonthEditDoor`**, **`monthFairnessView`**, **`registerMonth`**

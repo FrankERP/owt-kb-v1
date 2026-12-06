@@ -384,6 +384,46 @@ final class MonthEditTests: XCTestCase {
         XCTAssertEqual(unfinished.resendSave(), body)
     }
 
+    func testAFailedRereadAfterASaveNeverBringsTheDraftBack() throws {
+        var (state, _) = try landed([place("sun15", "bgv", "a")], try answer())
+        _ = try XCTUnwrap(state.beginSave())
+        state.settle(.checkAgain(statuses: [MonthSaveStatus(service: "sun1", status: "saved"), MonthSaveStatus(service: "sun15", status: "notSaved")]))
+        // The month re-opens from stored, and that read fails.
+        state.forgetBoards()
+        let ticket = try XCTUnwrap(state.begin([]))
+        _ = state.land(ticket, .failed)
+        XCTAssertTrue(state.steps.isEmpty)
+        XCTAssertNil(state.board)
+        XCTAssertTrue(state.openFailed)
+        XCTAssertFalse(state.canSave)
+        // «Intentar de nuevo» reads it again from stored.
+        let retry = try XCTUnwrap(state.begin(state.steps))
+        _ = state.land(retry, try answer())
+        XCTAssertFalse(state.openFailed)
+        XCTAssertTrue(state.steps.isEmpty)
+    }
+
+    func testAFailedUndoStillPutsTheDraftBack() throws {
+        let steps = [place("sun15", "bgv", "a")]
+        var (state, _) = try landed(steps, try answer())
+        let ticket = try XCTUnwrap(state.begin(state.undoing))
+        _ = state.land(ticket, .failed)
+        XCTAssertEqual(state.steps, steps)
+        XCTAssertNotNil(state.board)
+    }
+
+    func testAHeaderStepKeepsItsOtherFieldsWhenMerged() throws {
+        var state = MonthEditState(month: "2026-11", today: "2026-11-01")
+        _ = state.begin(state.withHeader(MonthHeader(service: "esp18", name: "Vigilia")))
+        var next = try XCTUnwrap(state.header(of: "esp18"))
+        next.countsForFairness = true
+        let steps = state.withHeader(next)
+        XCTAssertEqual(steps.count, 1)
+        guard case .header(let merged) = steps[0].edits[0] else { return XCTFail("no header") }
+        XCTAssertEqual(merged.name, "Vigilia")
+        XCTAssertEqual(merged.countsForFairness, true)
+    }
+
     func testTheImmediateWritesWaitForAnEmptyDraft() throws {
         let (empty, _) = try landed([], try answer())
         XCTAssertTrue(empty.canWriteNow)

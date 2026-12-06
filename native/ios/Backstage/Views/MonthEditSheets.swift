@@ -153,7 +153,7 @@ struct MonthSheetView: View {
             MonthPersonSheet(controller: controller, open: open, photos: photos)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
-        case .targets(let open):
+        case .targets(let open, _):
             MonthTargetsSheet(controller: controller, open: open)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
@@ -718,6 +718,11 @@ struct MonthHeaderSheet: View {
     @State private var time = ""
     @State private var counts = true
     @State private var loaded = false
+    /// What the sheet opened on (the board as the draft replays it): only a field the admin changes
+    /// here goes into the step; the rest of the service's header step is kept.
+    @State private var shownName = ""
+    @State private var shownTime = ""
+    @State private var shownCounts = true
 
     var body: some View {
         let state = controller.state
@@ -730,10 +735,12 @@ struct MonthHeaderSheet: View {
                         SheetTitle(text: "Fecha", hairline: true)
                         if service.dateLocked {
                             TeamStrip(text: "Algo depende de esta fecha (otro documento la nombra): no se puede cambiar desde aquí.", tone: BS.warning)
-                        } else if let blocker, date == service.storedDate || !state.steps.contains(where: { $0.kind == .date && $0.headerService == serviceId }) {
+                        } else if let blocker {
                             TeamStrip(text: blocker, tone: BS.warning)
                         }
-                        dates(service, enabled: !service.dateLocked && (blocker == nil || state.header(of: serviceId)?.date != nil))
+                        // With unsaved seat steps on this service, its date (new, changed or back to
+                        // stored) stays as the draft has it: those steps were judged at that date (D6).
+                        dates(service, enabled: !service.dateLocked && blocker == nil)
                         if date != service.storedDate {
                             Text(dateLine(service))
                                 .font(.bsBody(14)).foregroundStyle(BS.accent)
@@ -795,6 +802,9 @@ struct MonthHeaderSheet: View {
         name = service.name ?? ""
         time = service.time ?? ""
         counts = service.countsForFairness
+        shownName = name
+        shownTime = time
+        shownCounts = counts
     }
 
     private func dateLine(_ service: MonthBoard.Service) -> String {
@@ -864,28 +874,24 @@ struct MonthHeaderSheet: View {
             controller.present(.moveMonth(service.service, date: date))
             return
         }
-        var header = MonthHeader(service: service.service)
-        if date != service.storedDate {
-            if let blocker = controller.state.dateBlocker(service: service.service, label: service.label), controller.state.header(of: service.service)?.date == nil {
-                controller.info = blocker
-                controller.close()
-                return
-            }
-            header.date = date
-            // A re-shown move keeps the findings the admin already confirmed for it.
-            if let kept = controller.state.header(of: service.service), kept.date == date { header.confirms = kept.confirms }
+        // The service's header step so far is the base; this sheet changes only what the admin touched.
+        let kept = controller.state.header(of: service.service)
+        var header = kept ?? MonthHeader(service: service.service)
+        let draftDate = kept?.date ?? service.storedDate
+        if date != draftDate, let blocker = controller.state.dateBlocker(service: service.service, label: service.label) {
+            controller.info = blocker
+            controller.close()
+            return
         }
+        header.date = date != service.storedDate ? date : nil
+        // A re-shown move keeps the findings the admin already confirmed for it; another date asks again.
+        if header.date == nil || header.date != kept?.date { header.confirms = [] }
         if service.kind == .special {
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed != (service.name ?? "") { header.name = trimmed }
-            if time != (service.time ?? "") { header.time = time }
+            if trimmed != shownName { header.name = trimmed }
+            if time != shownTime { header.time = time }
         }
-        if counts != service.countsForFairness { header.countsForFairness = counts }
-        // The service's stored header is the base: the step says only what differs from stored.
-        if let kept = controller.state.header(of: service.service) {
-            if header.name == nil, kept.name != nil, name == (service.name ?? "") { header.name = nil }
-            if header.time == nil, kept.time != nil, time == (service.time ?? "") { header.time = nil }
-        }
+        if counts != shownCounts { header.countsForFairness = counts }
         controller.setHeader(header)
     }
 }
@@ -1281,7 +1287,8 @@ struct MonthSwapSheet: View {
             .padding(.bottom, 24)
         }
         .background(BS.base.ignoresSafeArea())
-        .interactiveDismissDisabled(sending)
+        // After an answer that may have written, only «Volver a cargar» leaves (the board's revs are old).
+        .interactiveDismissDisabled(sending || settled)
         .onAppear { if a == nil { a = first } }
     }
 
@@ -1363,6 +1370,8 @@ struct MonthDeletesSheet: View {
     /// The body of an attempt to repeat; one «Borrar de nuevo», then only a fresh check (the card's rule).
     @State private var unsettled: Data?
     @State private var repeats = 0
+    /// A delete was sent and did not finish cleanly: the month must be read again on the way out.
+    @State private var touched = false
 
     var body: some View {
         ScrollView {
@@ -1424,13 +1433,18 @@ struct MonthDeletesSheet: View {
                     TeamStrip(text: line, tone: BS.warning)
                     Button("Intentar de nuevo") { Task { await runCheck() } }.buttonStyle(BrandButtonStyle())
                 }
+                if touched, !sending {
+                    Button("Volver al mes") { controller.close { Task { await controller.written(toast: nil) } } }
+                        .font(.bsBody(15, .semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.top, 24)
             .padding(.bottom, 24)
         }
         .background(BS.base.ignoresSafeArea())
-        .interactiveDismissDisabled(sending)
+        .interactiveDismissDisabled(sending || touched)
         .task(id: includePublished) { await runCheck() }
     }
 
@@ -1460,6 +1474,7 @@ struct MonthDeletesSheet: View {
         line = nil
         let outcome = await controller.model.monthDelete(body: body)
         sending = false
+        if case .done = outcome {} else { touched = true }
         switch outcome {
         case .done(let count):
             controller.close { Task { await controller.written(toast: count == 1 ? "Se borró 1 servicio" : "Se borraron \(count) servicios") } }
@@ -1543,8 +1558,16 @@ struct MonthFairnessSheet: View {
                 if registering {
                     HStack(spacing: 10) { ProgressView(); Text("Registrando…").font(.bsBody(15)).foregroundStyle(BS.inkMuted) }
                 } else {
+                    let now = controller.state.canWriteNow
                     Button("Registrar elegibilidad de \(controller.monthLabel(controller.month).lowercased())") { confirming = true }
                         .buttonStyle(BrandButtonStyle())
+                        .disabled(!now)
+                        .opacity(now ? 1 : 0.4)
+                    // D7: a write never lands under a draft (its month check and changes predate it).
+                    if !now, !controller.state.steps.isEmpty {
+                        Text(MonthEditCopy.finishFirst(controller.state.steps.count, before: "registrar"))
+                            .font(.bsBody(13)).foregroundStyle(BS.inkDim)
+                    }
                 }
             }
             .padding(12)
@@ -1588,7 +1611,7 @@ struct MonthFairnessSheet: View {
     }
 
     private func register() async {
-        guard let f = fairness, let body = MonthEditBodies.register(month: controller.month, expectedRev: f.record?.rev) else { return }
+        guard controller.state.canWriteNow, let f = fairness, let body = MonthEditBodies.register(month: controller.month, expectedRev: f.record?.rev) else { return }
         registering = true
         line = nil
         lines = []
@@ -1604,6 +1627,11 @@ struct MonthFairnessSheet: View {
         }
         // Never retried on the refused revision (WR-15): the sheet reads the record again first.
         await read()
+        // The month's check judges fairness against the record: read the month again under the sheet.
+        switch outcome {
+        case .done, .unknown: await controller.reopen()
+        default: break
+        }
     }
 }
 
