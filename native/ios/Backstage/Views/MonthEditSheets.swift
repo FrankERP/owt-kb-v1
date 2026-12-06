@@ -1306,7 +1306,7 @@ struct MonthSwapSheet: View {
             ForEach([sa, sb].filter(\.published), id: \.service) { service in
                 let names = (service.service == sa.service ? ta + tb : tb + ta).filter { !both.contains($0.token) }.map(\.name)
                 if !names.isEmpty {
-                    Text("\(service.label.capitalizedFirst) está publicado: \(MonthEditCopy.joined(Array(NSOrderedSet(array: names)).compactMap { $0 as? String })) reciben el aviso del cambio.")
+                    Text("\(service.label.capitalizedFirst) está publicado: \(MonthEditCopy.joined(names.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } })) reciben el aviso del cambio.")
                         .font(.bsBody(13)).foregroundStyle(BS.inkMuted)
                 }
             }
@@ -1339,7 +1339,7 @@ struct MonthSwapSheet: View {
             line = MonthEditCopy.swapUnknown
         case .refused(let code, let detail, let service):
             settled = code == "stale_revision"
-            let label = service.flatMap { id in [sa, sb].first { $0.service == id }?.label.capitalizedFirst } ?? (code == "stale_revision" ? nil : nil)
+            let label = service.flatMap { id in [sa, sb].first { $0.service == id }?.label.capitalizedFirst }
             line = MonthEditCopy.swapRefusal(code: code, detail: detail, label: label)
         case .invalid:
             settled = true
