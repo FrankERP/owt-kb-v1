@@ -675,6 +675,68 @@ final class AppModel {
         await publicationChanged()
     }
 
+    // MARK: Admin: «Editar mes» (A-M3)
+
+    /// A session that ended goes to sign-in, as anywhere else; the caller's `lost` stands for the rest.
+    private func monthCall<T>(_ lost: T, _ call: () async throws -> T) async -> T {
+        do {
+            return try await call()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return lost
+        }
+    }
+
+    func monthEditCheck(body: Data) async -> MonthCheckOutcome {
+        await monthCall(.failed) { try await self.api.monthEditCheck(body: body) }
+    }
+
+    func monthEditSave(body: Data) async -> MonthSaveOutcome {
+        await monthCall(.unknown(statuses: [])) { try await self.api.monthEditSave(body: body) }
+    }
+
+    func monthCreate(body: Data) async -> MonthCreateOutcome {
+        await monthCall(.unknown) { try await self.api.monthCreate(body: body) }
+    }
+
+    func monthSwap(body: Data) async -> MonthSwapOutcome {
+        await monthCall(.unknown) { try await self.api.monthSwap(body: body) }
+    }
+
+    func monthDeletesCheck(body: Data) async -> MonthDeletesCheckOutcome {
+        await monthCall(.failed) { try await self.api.monthDeletesCheck(body: body) }
+    }
+
+    func monthDelete(body: Data) async -> MonthDeleteOutcome {
+        await monthCall(.repeatSame) { try await self.api.monthDelete(body: body) }
+    }
+
+    func monthFairness(month: String) async -> MonthFairnessOutcome {
+        await monthCall(.failed) { try await self.api.monthFairness(month: month) }
+    }
+
+    func monthRegister(body: Data) async -> MonthRegisterOutcome {
+        await monthCall(.unknown) { try await self.api.monthRegister(body: body) }
+    }
+
+    /// Today in Mexico City: the server's last `today`, else the phone's clock read there.
+    var todayIso: String {
+        if lastToday.count >= 10 { return String(lastToday.prefix(10)) }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "America/Mexico_City")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Date())
+    }
+
+    /// After a write to a month landed (a save, a create, a swap, a delete): the app's lists read
+    /// again, with the toast the screen chose.
+    func monthChanged(toast line: String?) async {
+        if let line { toast = line }
+        await publicationChanged()
+    }
+
     // MARK: Admin: «Generar mes» (A-M1)
 
     /// The month plan in progress: kept here, not on the screen, so leaving and coming back shows

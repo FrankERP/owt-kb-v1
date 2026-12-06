@@ -323,7 +323,8 @@ several exist precisely to stop a plausible-looking change.
   `gcf_v3/tests/test_golden.py`) and its expected values are hand-computed — never regenerated from either implementation's output.
   `fairnessMonth` records are written only through `fairnessMonthCommit` (actor `route`: the PUT,
   and the MCP's `apply_schedule`, which runs the browser's own v3 confirm with `recordedBy` the
-  grant's member id — ADR-0061) or the reconstruction actor (C4's consented script), both through `executeFairnessMonthWrites` —
+  grant's member id — ADR-0061, and the native app's `POST /api/app/v1/admin/fairness/register`, A-M3 D11, which
+  builds the body on the server with `resolveMonthEligibility` over fresh reads, `recordedBy` the principal) or the reconstruction actor (C4's consented script), both through `executeFairnessMonthWrites` —
   the ONLY mutation path of the type (`createOrReplace` never; the reconstruction actor's guarded
   delete the only delete). Every reader of `fairnessMonth` carries `SANITY_API_READ_TOKEN` or fails
   closed: the ids are dotted, so private, and an untokened read answers «no record» with no error.
@@ -560,7 +561,16 @@ several exist precisely to stop a plausible-looking change.
   `published: false`, so neither door sends mail and neither is wrapped — a slice that publishes through
   them must wrap them. `appMonthPlan.ts` forwards structured fields only, never the tools' text or a row's
   `detail`; `serviceCommitCallers.test.ts` pins `applySchedule.ts`'s importers (the tool list and the
-  apply door). MCP writes go only
+  apply door). «Editar mes» (A-M3, ADR-0091 addendum 2026-12-06) reaches five more one step removed, each door
+  wrapped in `withVerificationRunContext` when it can write: the roles PATCH through the saved-month editor in
+  month mode (`POST /api/app/v1/admin/month-edits/check|save`: `checkServiceEditsAppResult(…, { month: true })`
+  and `saveServiceEditsResult(…, { allowDateMove: true })`, whole-month edit lists with dates and new rows),
+  the roles create through `createServiceResult` (`…/month-services`), the roles DELETE through
+  `deleteServicesResult` (`…/month-deletes/delete`, only the check's echoed list and token), the swap through
+  `swapAssignmentResult` (`…/month-swaps`, both stored dates in the month and not past, the board's `rev`s)
+  and the fairness PUT's writer through `commitFairnessMonths` (`…/fairness/register`, the body built on the
+  server). `appMonthEdit.ts` translates every answer by name, never the tools' text;
+  `serviceCommitCallers.test.ts` pins each new importer. MCP writes go only
   through them; `/api/mcp` buffers SSE so a tool finishes inside the handler.** The MCP's
   `apply_schedule` (P4 on v3, ADR-0061) calls two of them: `createRole` (`roleCreateCommit.ts`, each
   draft, always `published: false`) and `commitFairnessMonths` (the month records, first). It runs
@@ -665,7 +675,8 @@ several exist precisely to stop a plausible-looking change.
   in the same transaction — never mutate a stored payload. `force` lives only on the app-only
   `save_proposal_edits` and on the native app's two doors under `/api/app/v1/admin/month-plans/edits`
   (A-M2, ADR-0091 addendum 2026-12-05: one service per call, after the phone's own «¿Asignar de todos
-  modos?»); every confirmed force stores a waiver, and `apply_schedule` refuses a
+  modos?»); for a SAVED month, waiver tokens are minted only by `check_service_edits_app` and the native
+  app's two check doors (A-W4's one service, A-M3's whole month); every confirmed force stores a waiver, and `apply_schedule` refuses a
   version with waivers unless its `waivers` argument repeats each one (`sameWaiverItems`), so a
   forced seat reaches the permission prompt. «Cargar» goes through the chat (`sendMessage`), never
   a direct `apply_schedule` call from the frame. The month check (`monthCheck.ts`) judges the rules

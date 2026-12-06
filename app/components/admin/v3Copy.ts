@@ -726,6 +726,23 @@ export const V3_STORED_EDITOR_LINES = {
     header_invalid: "El nombre o la hora del servicio no son válidos (solo un especial lleva nombre y hora).",
     past_counts: "«Cuenta para equidad» no se puede cambiar en un mes que ya pasó.",
     unknown_row: "Ese lugar no existe en este mes (desde el chat solo se editan los lugares que ya existen).",
+    // A-M3 (the native app's month door only; the chat and the card never move a date or add a row)
+    date_invalid: "Esa fecha no es válida para este servicio.",
+    row_exists: "Ese lugar ya existe en este mes.",
+  },
+  /** A-M3 D4b: a date move's own line, first among the header lines. */
+  date: (service: string, from: string, to: string) => `${service}: la fecha cambia del ${dayLabel(from)} al ${dayLabel(to)}`,
+  /** A-M3 D4b: why a new date is refused (`date_invalid`); human sentences, the phone shows them. */
+  dateRule: {
+    notInMonth: "Esa fecha no es de este mes.",
+    past: "Esa fecha ya pasó.",
+    sourcePast: "Ese servicio ya pasó; no se le cambia la fecha.",
+    sunday: "Un domingo solo se puede pasar a otro domingo.",
+    saturday: "Un sábado solo se puede pasar a otro sábado.",
+    taken: (service: string) => `Esa fecha ya la tiene ${service}. Si también lo vas a mover, guarda ese cambio primero.`,
+    locked: "Tiene setlist o propuesta; no se le puede cambiar la fecha.",
+    destinationLocked: "Esa fecha ya tiene setlist o propuesta; no se puede mover ahí.",
+    unreadable: "No se pudo revisar si tiene setlist o propuesta; vuelve a intentarlo.",
   },
   needsCard: "Forzar una regla por lugar solo se puede desde la tarjeta («Asignar de todos modos»); desde el chat no se fuerza nada.",
   noChanges: "No hay cambios: así está guardado.",
