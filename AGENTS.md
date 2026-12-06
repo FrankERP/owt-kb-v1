@@ -182,7 +182,8 @@ looks wrong** — several exist to stop a plausible-looking change.
   `app/utils/fairnessLedger.ts` is the only TS definition of F2–F7 and X1;
   `fixtures/fairness/golden.json` is asserted by vitest and `gcf_v3/tests/test_golden.py` and
   is hand-computed — never regenerated from output. `fairnessMonth` is mutated only through
-  `executeFairnessMonthWrites` (`fairnessMonthCommit` — the PUT and the MCP's `apply_schedule` —
+  `executeFairnessMonthWrites` (`fairnessMonthCommit` — the PUT, the MCP's `apply_schedule` and the
+  app's `POST /api/app/v1/admin/fairness/register`, A-M3, which builds the record on the server —
   or C4's consented reconstruction script; never `createOrReplace`; the reconstruction actor's guarded delete is the only delete). Every reader carries `SANITY_API_READ_TOKEN` or fails
   closed — the dotted ids are private, and an untokened read answers «no record» with no error.
   Balances count from `FAIRNESS_BALANCE_START` (`2026-11`, ADR-0055), passed only by
@@ -278,7 +279,11 @@ looks wrong** — several exist to stop a plausible-looking change.
   doors under `/api/app/v1/admin/publication/[roleId]` (A-W3; the door builds the body, never `recover`
   or a batch), the roles PATCH's through the saved-month editor by its two doors under
   `/api/app/v1/admin/team-edits/[roleId]` (A-W4; one service, the editor's own check and save), the setlists PUT's by
-  `PUT /api/app/v1/admin/setlists/[roleId]` (A-W5; the web editor's body and gates, identity from the role); MCP writes go only through them (`apply_schedule`: roles
+  `PUT /api/app/v1/admin/setlists/[roleId]` (A-W5; the web editor's body and gates, identity from the role); «Editar mes»
+  (A-M3) reaches the roles PATCH, create, DELETE and swap and the fairness PUT one step removed, through the
+  editor in month mode (`…/month-edits/check|save`), `create_service`'s, `delete_services`' and
+  `swap_assignment`'s own functions (`…/month-services`, `…/month-deletes/*`, `…/month-swaps`) and
+  `commitFairnessMonths` (`…/fairness/register`); MCP writes go only through them (`apply_schedule`: roles
   create + fairness PUT, ADR-0061, also reached by the app's `POST /api/app/v1/admin/month-plans/apply`
   through the tool's own function, A-M1; the saved-month editor: PATCH, copy, create, ADR-0066;
   `delete_services`: DELETE, only with the check's echoed list and token, never a past service,
@@ -314,7 +319,7 @@ looks wrong** — several exist to stop a plausible-looking change.
   (ADR-0066) are change sets judged as diffs by `storedJudge.ts`, written one service at a time
   through `roleEditCommit`; the save sorts first («ya estaba»/«cambió»/«por guardar»), derives move
   groups on the server, compares the prompt's `lines`, and only `check_service_edits_app` (app-only)
-  and the native app's check door (A-W4) mint waiver tokens; the card's «Guardar» saves through the app-only twin `save_service_edits_app`
+  and the native app's two check doors (A-W4's, A-M3's month check) mint waiver tokens; the card's «Guardar» saves through the app-only twin `save_service_edits_app`
   (the same function) after its own confirmation, and never replays its edit list once a save starts.
 - **The admin assistant (`/api/admin/chat`, a bubble on every page) is READ-ONLY**: super-admin or
   worship admin, never impersonating; its tools call the MCP read handlers in process, never a write
