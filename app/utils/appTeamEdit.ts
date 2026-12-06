@@ -25,6 +25,10 @@ const HUMAN_REFUSAL_CODES = new Set(["hard_rule", "same_category_double", "membe
 /** Why a check body is outside the phone's one-service scope; empty when it is inside. */
 export function teamEditCheckIssues(args: CheckServiceEditsAppArgs, roleId: string): string[] {
   const issues = new Set<string>();
+  // A-M3 D4i: a header date/confirms, a row, or a month-only lookup never reaches this door (its
+  // schema refuses them); refused here too, as a second line.
+  const extra = args as Record<string, unknown>;
+  if (["targets", "fill", "copy", "incoming"].some((k) => extra[k] !== undefined)) issues.add("op");
   if (args.edits.length > TEAM_EDIT_MAX_EDITS) issues.add("edits");
   for (const e of args.edits) {
     switch (e.op) {
@@ -37,6 +41,10 @@ export function teamEditCheckIssues(args: CheckServiceEditsAppArgs, roleId: stri
         break;
       case "move":
       case "header":
+        issues.add("op");
+        break;
+      default:
+        // A-M3 D4i: an op this door never offered (a future one) is refused until it opts in.
         issues.add("op");
         break;
     }
@@ -74,19 +82,31 @@ function phonePrompt(prompt: unknown): unknown {
 }
 
 /** A refusal keeps its sentence only when the phone shows it (D10); its prompt's rule sentences stay. */
-export function phoneRefusal(refusal: unknown): unknown {
+export function phoneRefusalOf(refusal: unknown, human: ReadonlySet<string>): unknown {
   if (!isRecord(refusal)) return refusal;
   const rest = { ...refusal };
   if ("prompt" in rest) rest.prompt = phonePrompt(rest.prompt);
-  if (!(typeof refusal.code === "string" && HUMAN_REFUSAL_CODES.has(refusal.code))) delete rest.sentence;
+  if (!(typeof refusal.code === "string" && human.has(refusal.code))) delete rest.sentence;
   return rest;
 }
 
-/** Only what the phone shows of the month check: whether it ran, and the rules the month breaks. */
-export function phoneMonthCheck(check: unknown): unknown {
+export const phoneRefusal = (refusal: unknown): unknown => phoneRefusalOf(refusal, HUMAN_REFUSAL_CODES);
+
+/**
+ * Only what the phone shows of the month check: whether it ran, and the rules the month breaks; the
+ * month door (A-M3 D5) also keeps the per-service and fairness lines, which name no tool.
+ */
+export function phoneMonthCheckOf(check: unknown, month: boolean): unknown {
   if (!isRecord(check)) return check;
-  return { checked: check.checked === true, rules: Array.isArray(check.rules) ? check.rules : [] };
+  const list = (v: unknown) => (Array.isArray(v) ? v : []);
+  return {
+    checked: check.checked === true,
+    rules: list(check.rules),
+    ...(month ? { services: list(check.services), fairness: list(check.fairness) } : {}),
+  };
 }
+
+export const phoneMonthCheck = (check: unknown): unknown => phoneMonthCheckOf(check, false);
 
 /** The door's answer for one editor result (D5). */
 export function appTeamEditAnswer(result: CallToolResult, roleId: string, kind: "check" | "save"): TeamEditAnswer {

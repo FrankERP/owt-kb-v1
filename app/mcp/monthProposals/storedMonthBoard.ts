@@ -42,6 +42,11 @@ export interface StoredMonthBoard extends EditorBoard {
   coherent: boolean;
   /** Services of the month the grid could not translate (shown nowhere, never edited). */
   untranslated: number;
+  /**
+   * Services of ANOTHER month grafted onto this board (A-M3 D4l: a move into this month, the phone's
+   * month door only). Judged here at their new date; empty for every other caller.
+   */
+  incoming: Set<string>;
 }
 
 function sortColumns(a: StoredGridColumn, b: StoredGridColumn): number {
@@ -54,9 +59,12 @@ export function storedMonthBoard(input: {
   adminRoles: readonly unknown[];
   summary: RoleDomainSummary | null;
   todayIso?: string;
+  /** Role ids of other months to graft onto this board (A-M3 D4l); the caller has vetted them. */
+  incoming?: readonly string[];
 }): StoredMonthBoard {
   const inventory = joinStoredRoleInventory(input.adminRoles, input.summary);
-  const inMonth = inventory.roles.filter((o) => o.role.date.slice(0, 7) === input.month);
+  const grafted = new Set(input.incoming ?? []);
+  const inMonth = inventory.roles.filter((o) => o.role.date.slice(0, 7) === input.month || grafted.has(o.role._id));
   const translated = inMonth.map(translateStoredRole);
   const translations = translated.filter((t): t is StoredGridTranslation => t !== null);
   const rows = buildStoredGridRows(translations);
@@ -78,6 +86,7 @@ export function storedMonthBoard(input: {
     moveMode: "stored",
     coherent: inventory.coherent,
     untranslated: translated.length - translations.length,
+    incoming: new Set(columns.filter((c) => grafted.has(c.roleId) && c.date.slice(0, 7) !== input.month).map((c) => c.roleId)),
   };
 }
 
@@ -163,6 +172,8 @@ export function withTarget(board: EditorBoard, roleId: string, target: ServiceTa
     .map((r) => ({ columnId: column.columnId, rowId: r.id, occupants: (byRow.get(r.id) ?? []).map((memberId) => ({ memberId })), origin: "manual" as const }));
   const header: StoredGridColumn = {
     ...column,
+    // A-M3 D4b: a moved service is judged at its new date (equal to the stored one for every other caller).
+    date: target.date,
     countsForFairness: target.countsForFairness,
     ...(kindOfType(column.type) === "special" ? { serviceName: normalizeServiceName(target.service_name) } : {}),
   };
@@ -178,7 +189,7 @@ export function withTarget(board: EditorBoard, roleId: string, target: ServiceTa
 export function withHeader(
   board: EditorBoard,
   roleId: string,
-  header: { serviceName?: string; time?: string | null; countsForFairness?: boolean },
+  header: { serviceName?: string; time?: string | null; countsForFairness?: boolean; date?: string },
 ): EditorBoard {
   return {
     ...board,
@@ -191,9 +202,62 @@ export function withHeader(
         else delete next.time;
       }
       if (header.countsForFairness !== undefined) next.countsForFairness = header.countsForFairness;
+      // A-M3 D4b (the phone's month door only): `storedFairness` keeps the stored date.
+      if (header.date !== undefined) next.date = header.date;
       return next;
     }),
   };
+}
+
+// ── Rows (A-M3 D4a) ──────────────────────────────────────────────────────────
+
+const ROW_PREFIX = { instrument: "instrumento", foh: "foh" } as const;
+/** A row id fits the wire's `ROW` (80 characters). */
+export const ROW_ID_LIMIT = 80;
+const caseFold = (s: string) => s.toLocaleLowerCase("es");
+
+function newRow(category: "instrumento" | "foh", writeLabel: string): StoredGridRow {
+  return { id: `${category}:${writeLabel}`, label: writeLabel, writeLabel, category, target: 1 };
+}
+
+/**
+ * A new instrument or FOH row («+ Agregar fila»). Refused `row_exists` when the board has a row of
+ * that kind whose label equals it under `normalizeLabel` AND a case fold («bajo» is «Bajo»), and
+ * `header_invalid` when the label is empty or its row id would not fit the wire.
+ */
+export function withNewRow(
+  board: EditorBoard,
+  kind: "instrument" | "foh",
+  label: string,
+): { ok: true; board: EditorBoard; rowId: string } | { ok: false; code: "row_exists" | "header_invalid" } {
+  const category = ROW_PREFIX[kind];
+  const writeLabel = normalizeLabel(label);
+  if (!writeLabel || `${category}:${writeLabel}`.length > ROW_ID_LIMIT) return { ok: false, code: "header_invalid" };
+  const taken = board.rows.some((r) => r.category === category && caseFold(normalizeLabel((r as StoredGridRow).writeLabel ?? r.label) ?? "") === caseFold(writeLabel));
+  if (taken) return { ok: false, code: "row_exists" };
+  const row = newRow(category, writeLabel);
+  return { ok: true, board: { ...board, rows: [...board.rows, row] }, rowId: row.id };
+}
+
+/**
+ * The board with a row for every instrument and FOH label the targets name that no row writes
+ * (`rowFor`, exact as the serializer writes). A row that exists only in an edit list (`withNewRow`)
+ * is then on the judge's board at the check AND at the save, which derives it from the signed
+ * targets alone (D4a). Labels that cannot be a row are left out: `targetSeats` then refuses them.
+ */
+export function withTargetRows<B extends EditorBoard>(board: B, targets: ReadonlyArray<ServiceTarget>): B {
+  const rows = [...board.rows];
+  const add = (category: "instrumento" | "foh", label: string) => {
+    const writeLabel = normalizeLabel(label);
+    if (!writeLabel || `${category}:${writeLabel}`.length > ROW_ID_LIMIT || rowFor(rows, category, writeLabel)) return;
+    if (rows.some((r) => r.id === `${category}:${writeLabel}`)) return;
+    rows.push(newRow(category, writeLabel));
+  };
+  for (const t of targets) {
+    for (const i of t.instruments) add("instrumento", i.instrument);
+    for (const f of t.foh) add("foh", f.role);
+  }
+  return rows.length === board.rows.length ? board : { ...board, rows };
 }
 
 // ── Diff ─────────────────────────────────────────────────────────────────────
@@ -206,6 +270,16 @@ export interface SeatChange {
 export interface ServiceDiff {
   removed: SeatChange[];
   added: SeatChange[];
+}
+
+/**
+ * A diff in ONE order, whatever the board's row order (A-M3 D4a): `removed` and `added` each sorted
+ * by row, then by member, by code unit. Minted and compared in this form, so a row that exists only
+ * in an edit list, or became stored at another position, never changes a signed diff.
+ */
+export function canonicalDiff<T extends { row: string; member: string }>(d: { removed: readonly T[]; added: readonly T[] }): { removed: T[]; added: T[] } {
+  const by = (a: T, b: T) => (a.row < b.row ? -1 : a.row > b.row ? 1 : a.member < b.member ? -1 : a.member > b.member ? 1 : 0);
+  return { removed: [...d.removed].sort(by), added: [...d.added].sort(by) };
 }
 
 /** Who leaves and who enters each row, as multisets, rows in board order. `null` when a label has no row. */

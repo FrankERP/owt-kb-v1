@@ -177,8 +177,10 @@ export function isKnownInstrument(label: unknown): boolean {
  * declares nothing — `instruments` is a refinement of the Tipo, never a second
  * axis. Absent or empty `instruments` is "declares nothing" (spec D6).
  *
- * Read in exactly two places besides the backfill script: `rankCandidates`
- * (the `undeclared` flag) and `PlannerGrid`'s declaration warning.
+ * Read in exactly three places besides the backfill script: `rankCandidates`
+ * (the `undeclared` flag), `PlannerGrid`'s declaration warning, and the
+ * saved-month editor's month board for the native app (`monthBoardView`, the
+ * same warning per occupant — A-M3 D4f).
  */
 export function occupantDeclaresInstrument(
   member: { memberType?: string[]; instruments?: string[] } | undefined,

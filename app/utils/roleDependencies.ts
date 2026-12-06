@@ -314,3 +314,42 @@ export function inventoryRoleDependencies(input: RoleDependencyInput): RoleDepen
 
   return { code, usable, issues, scopes, dependencies, hasDependencies: dependencies.length > 0 };
 }
+
+// ── A month at once (A-M3 D4g, A1–A3) ───────────────────────────────────────
+
+/** `loadMonthDependencyFacts`' read (`roleWriteOps.ts`): the same documents `loadDependencies` reads, for a whole month. */
+export interface MonthDependencyFacts {
+  canonicalSetlists: unknown[];
+  rawSetlistDrafts: unknown[];
+  canonicalProposals: unknown[];
+  rawProposalDrafts: unknown[];
+  referencesByRole: Record<string, unknown[]>;
+}
+
+/**
+ * Whether a date move of `role` to `newDate` is blocked, by the move rule's own function over a
+ * month-wide read. `newDate` = the role's own date asks only «does anything depend on it now» (the
+ * board's `dateLocked`, A1); a destination also asks about that date (A2). The role's date is read
+ * as `coalesce(week, date)`, as the admin roles read does. Fail-closed: an unusable inventory is
+ * blocked at both ends.
+ */
+export function monthRoleDependencies(
+  facts: MonthDependencyFacts,
+  role: { _id: string; _type: string; date: string },
+  newDate: string,
+): { blocked: boolean; atSource: boolean; atDestination: boolean } {
+  const inventory = inventoryRoleDependencies({
+    operation: "move",
+    role: { _id: role._id, _type: role._type, date: role.date, week: role.date },
+    newDate,
+    canonicalSetlists: facts.canonicalSetlists,
+    rawSetlistDrafts: facts.rawSetlistDrafts,
+    canonicalProposals: facts.canonicalProposals,
+    rawProposalDrafts: facts.rawProposalDrafts,
+    unknownReferences: facts.referencesByRole[role._id] ?? [],
+  });
+  if (!inventory.usable) return { blocked: true, atSource: true, atDestination: true };
+  const atDestination = inventory.dependencies.some((d) => d.scope === "new");
+  const atSource = inventory.dependencies.some((d) => d.scope !== "new");
+  return { blocked: inventory.hasDependencies, atSource, atDestination };
+}

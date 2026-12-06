@@ -106,6 +106,18 @@ import {
   type TargetJudgement,
 } from "../monthProposals/storedJudge";
 import { PROPOSAL_CARD_TOOL_META } from "../apps/proposalCard";
+import { KEY } from "./proposalEditor";
+import { findingKeyText, type FindingKey } from "../monthProposals/proposalDocument";
+import { boardFindings } from "../monthProposals/editorBoard";
+import { keyView } from "../monthProposals/editorView";
+import { canonicalDiff, withNewRow, withTargetRows } from "../monthProposals/storedMonthBoard";
+import { dateMoveRefusal } from "../monthProposals/storedJudge";
+import { monthRoleDependencies, type MonthDependencyFacts } from "@/app/utils/roleDependencies";
+import { loadMonthDependencyFacts } from "@/app/utils/roleWriteOps";
+import { computeParticipation } from "@/app/utils/computeParticipation";
+import { DEFAULT_INSTRUMENT_SEATS, occupantDeclaresInstrument, occupantFitsSeat } from "@/app/components/admin/seatModel";
+import { columnShowsRowId, type GridCell } from "@/app/components/admin/plannerModel";
+import { fillSpecialGroup, orderGroup } from "@/app/components/admin/groupFill";
 import { entryFromRecord } from "../monthProposals/storedEntries";
 import { draftLabel } from "../monthProposals/labels";
 import { kindOfType } from "@/app/components/admin/v3Services";
@@ -141,13 +153,44 @@ const HEADER = {
   time: z.string().max(5).nullable().optional(),
   countsForFairness: z.boolean().optional(),
 };
-const TOKEN_EDIT = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("place"), service: SERVICE, row: ROW, member: TOKEN, force: z.boolean().optional() }).strict(),
-  z.object({ op: z.literal("move"), from: SEAT, to: z.object({ service: SERVICE, row: ROW }).strict(), force: z.boolean().optional() }).strict(),
-  z.object({ op: z.literal("clear"), service: SERVICE, row: ROW, member: TOKEN }).strict(),
-  z.object({ op: z.literal("exchange"), a: SEAT, b: SEAT, force: z.boolean().optional() }).strict(),
-  z.object(HEADER).strict(),
+const PLACE_EDIT = z.object({ op: z.literal("place"), service: SERVICE, row: ROW, member: TOKEN, force: z.boolean().optional() }).strict();
+const MOVE_EDIT = z.object({ op: z.literal("move"), from: SEAT, to: z.object({ service: SERVICE, row: ROW }).strict(), force: z.boolean().optional() }).strict();
+const CLEAR_EDIT = z.object({ op: z.literal("clear"), service: SERVICE, row: ROW, member: TOKEN }).strict();
+const EXCHANGE_EDIT = z.object({ op: z.literal("exchange"), a: SEAT, b: SEAT, force: z.boolean().optional() }).strict();
+const TOKEN_EDIT = z.discriminatedUnion("op", [PLACE_EDIT, MOVE_EDIT, CLEAR_EDIT, EXCHANGE_EDIT, z.object(HEADER).strict()]);
+
+/**
+ * A-M3 (the native app's «Editar mes», spec `2026-12-05-native-edit-month-design.md` D4j): the month
+ * door's edits — `TOKEN_EDIT`'s, a header that may move the DATE and confirm the findings the move
+ * makes (`confirms`, the proposal editor's key form, D4b), and a new instrument or FOH row (D4a).
+ * Registered with NO tool: `TOKEN_EDIT`, `NAME_EDIT` and both tools' inputs stay byte for byte, so
+ * the tool-list digest does not move and no chat or card can send a date, a row or a confirm.
+ */
+export const MONTH_EDIT = z.discriminatedUnion("op", [
+  PLACE_EDIT,
+  MOVE_EDIT,
+  CLEAR_EDIT,
+  EXCHANGE_EDIT,
+  z.object({ ...HEADER, date: z.string().regex(DAY).optional(), confirms: z.array(KEY).max(50).optional() }).strict(),
+  z.object({ op: z.literal("row"), kind: z.enum(["instrument", "foh"]), label: LABEL }).strict(),
 ]);
+
+/** A-M3 D4j: the month door's check body (`POST /api/app/v1/admin/month-edits/check`). No tool takes it. */
+export const APP_MONTH_CHECK_INPUT = z
+  .object({
+    month: MONTH,
+    edits: z.array(MONTH_EDIT).max(200),
+    seat: z.object({ service: SERVICE, row: ROW }).strict().optional(),
+    /** D4c: where can this person go — every editable, not-past seat of `row` in the month. */
+    targets: z.object({ member: TOKEN, row: ROW }).strict().optional(),
+    /** D4d: «Llenar especiales…», computed and pre-judged here; answered as edits. */
+    fill: z.object({ services: z.array(SERVICE).min(1).max(10) }).strict().optional(),
+    /** D4d: «Copiar a todo el mes» for one instrument or FOH row; answered as edits. */
+    copy: z.object({ service: SERVICE, row: ROW }).strict().optional(),
+    /** D4l: a service of ANOTHER month moving into this one (its one header date edit). */
+    incoming: z.array(SERVICE).max(1).optional(),
+  })
+  .strict();
 
 export const CHECK_SERVICE_EDITS_APP_INPUT = z
   .object({
@@ -229,14 +272,21 @@ export const COPY_INSTRUMENTS_INPUT = z
 
 export type CheckServiceEditsArgs = z.infer<typeof CHECK_SERVICE_EDITS_INPUT>;
 export type CheckServiceEditsAppArgs = z.infer<typeof CHECK_SERVICE_EDITS_APP_INPUT>;
+export type AppMonthCheckArgs = z.infer<typeof APP_MONTH_CHECK_INPUT>;
 export type SaveServiceEditsArgs = z.infer<typeof SAVE_SERVICE_EDITS_INPUT>;
 export type CopyInstrumentsArgs = z.infer<typeof COPY_INSTRUMENTS_INPUT>;
 type WireTarget = z.infer<typeof WIRE_TARGET>;
 type WireDiff = z.infer<typeof WIRE_DIFF>;
 type Change = z.infer<typeof CHANGE>;
-type TokenEdit = z.infer<typeof TOKEN_EDIT>;
+type MonthEdit = z.infer<typeof MONTH_EDIT>;
 type NameEdit = z.infer<typeof NAME_EDIT>;
-type HeaderEdit = Extract<TokenEdit, { op: "header" }>;
+type WireHeader = Extract<MonthEdit, { op: "header" }>;
+type RowEdit = Extract<MonthEdit, { op: "row" }>;
+/** A header edit with its `confirms` resolved to ids (A-M3 D4b); `wire` is what the card or phone sent. */
+type HeaderEdit = Omit<WireHeader, "confirms"> & { confirms?: FindingKey[]; wireConfirms?: WireHeader["confirms"] };
+type AnyEdit = EditorEdit | HeaderEdit | RowEdit;
+/** A replay refusal, with the three codes only the month door's header and row edits answer. */
+type StoredRefusal = Omit<ReplayRefusal, "code"> & { code: ReplayRefusal["code"] | "date_invalid" | "row_exists" | "header_invalid" };
 
 export const SERVICE_EDITOR_COPY: WriteFailureCopy = {
   pre: "No se pudo revisar el mes; vuelve a intentarlo. No se escribió nada.",
@@ -292,6 +342,8 @@ export interface ServiceEditorDeps {
    * hard stop may still commit, and its inline notices must land with it (Next's `after`).
    */
   keepAlive: (p: Promise<unknown>) => void;
+  /** A-M3 D4g: what the move rule reads, for a whole month (the native app's month door only). Throws on a failed read. */
+  monthDependencyFacts?: typeof loadMonthDependencyFacts;
 }
 
 /** `after()` keeps a write that outlived the answer running to the end, notices included. */
@@ -319,6 +371,7 @@ export function defaultServiceEditorDeps(): ServiceEditorDeps {
     copyInstruments,
     rereadRole,
     keepAlive: keepWriteAlive,
+    monthDependencyFacts: loadMonthDependencyFacts,
   };
 }
 
@@ -345,6 +398,13 @@ interface MonthContext {
   key: Uint8Array;
   tokens: MemberTokens;
   namer: Namer;
+  /**
+   * A-M3: the native app's month door. Turns on date moves, new rows and the month extras; the
+   * chat, the card and A-W4's doors never set it (D4j).
+   */
+  monthMode: boolean;
+  /** A-M3 D4g: the month's dependency facts; `null` = the read failed (every service is date-locked). */
+  facts: MonthDependencyFacts | null;
 }
 
 const displayName = (m: { alias?: string; member_name: string }) => m.alias?.trim() || m.member_name;
@@ -373,6 +433,8 @@ async function openMonth(
   month: string,
   principal: MonthPrincipal | null,
   deps: ServiceEditorDeps,
+  /** A-M3 D4l: the services of other months to graft onto this month's board (vetted by the caller). */
+  incomingOf?: (sources: V3PlanSources, todayIso: string) => string[],
 ): Promise<{ ok: true; ctx: MonthContext } | { ok: false; result: CallToolResult }> {
   const fail = (result: CallToolResult) => ({ ok: false as const, result });
   if (!principal) return fail(refusal([L.noPrincipal], { code: "forbidden", detail: "no_principal" }));
@@ -389,7 +451,8 @@ async function openMonth(
   const unready = (Object.keys(states) as (keyof typeof states)[]).filter((k) => states[k] !== "ready");
   if (unready.length) return fail(refusal([L.sources(unready)], { code: "integrity_conflict", detail: "sources", retry: true }));
   const todayIso = deps.todayIso();
-  const board = storedMonthBoard({ month, adminRoles: sources.adminRoles, summary: sources.snapshot.readiness.roleSummary, todayIso });
+  const incoming = incomingOf ? incomingOf(sources, todayIso) : [];
+  const board = storedMonthBoard({ month, adminRoles: sources.adminRoles, summary: sources.snapshot.readiness.roleSummary, todayIso, ...(incoming.length ? { incoming } : {}) });
   const members = sources.members as EditorMember[];
   const tokens = monthMemberTokens(key.key, month, [...members.map((m) => m._id), ...seatedIds(board.cells)]);
   const byId = new Map(members.map((m) => [m._id, m]));
@@ -398,7 +461,7 @@ async function openMonth(
     nameOf: personNamer(members),
     unavailableOn: (id, date) => (byId.get(id)?.unavailableDates ?? []).includes(date),
   };
-  return { ok: true, ctx: { month, todayIso, sources, board, members, key: key.key, tokens, namer } };
+  return { ok: true, ctx: { month, todayIso, sources, board, members, key: key.key, tokens, namer, monthMode: false, facts: null } };
 }
 
 // ── Wire ↔ ids ───────────────────────────────────────────────────────────────
@@ -436,25 +499,64 @@ function idTarget(w: WireTarget, tokens: MemberTokens): ServiceTarget | null {
   };
 }
 
-const wireDiff = (d: ServiceDiff, tokens: MemberTokens): WireDiff => ({
-  removed: d.removed.map((r) => ({ row: r.row, member: tokens.tokenOf(r.member) })),
-  added: d.added.map((a) => ({ row: a.row, member: tokens.tokenOf(a.member) })),
-});
+/** The wire diff, in ONE order whatever the board's row order (A-M3 D4a): minted and compared canonical. */
+const wireDiff = (d: ServiceDiff, tokens: MemberTokens): WireDiff =>
+  canonicalDiff({
+    removed: d.removed.map((r) => ({ row: r.row, member: tokens.tokenOf(r.member) })),
+    added: d.added.map((a) => ({ row: a.row, member: tokens.tokenOf(a.member) })),
+  });
 
 // ── Edits ────────────────────────────────────────────────────────────────────
 
-/** A header edit's refusal, or `null`; on success the board carries it. */
-function applyHeader(board: EditorBoard, e: HeaderEdit, todayIso: string): { ok: true; board: EditorBoard } | { ok: false; sentence: string } {
+type HeaderOutcome = { ok: true; board: EditorBoard } | { ok: false; sentence: string; code: "column_not_created" | "date_invalid" };
+
+/**
+ * Who holds a service's identity at `date` besides `roleId` (A-M3 D4b): the replayed board, AND the
+ * month's STORED roles the editor read (translated or not). `editRole` checks the stored destination,
+ * so a chain of moves the replay alone would allow could not be written; it is refused here.
+ */
+function dateHolder(ctx: MonthContext, board: EditorBoard, roleId: string, type: string, date: string, name: string): string | null {
+  const special = kindOfType(type) === "special";
+  const same = (t: string, n: unknown) => t === type && (!special || normalizeServiceName(n) === normalizeServiceName(name));
+  for (const c of board.columns) {
+    const id = board.localIdOf.get(c.columnId)!;
+    if (id !== roleId && c.date === date && same(c.type, c.serviceName)) return storedLabel(ctx.board, id);
+  }
+  for (const r of ctx.sources.adminRoles) {
+    if (r._id !== roleId && r.date.slice(0, 10) === date && same(r._type, r.service_name)) {
+      return draftLabel({ _type: r._type, date: r.date.slice(0, 10), service_name: r.service_name });
+    }
+  }
+  return null;
+}
+
+/** A header edit's refusal, or the board carrying it. */
+function applyHeader(board: EditorBoard, e: HeaderEdit, ctx: MonthContext): HeaderOutcome {
+  const no = (sentence: string): HeaderOutcome => ({ ok: false, sentence, code: "column_not_created" });
+  const noDate = (sentence: string): HeaderOutcome => ({ ok: false, sentence, code: "date_invalid" });
   const column = storedColumn(board, e.service);
-  if (!column) return { ok: false, sentence: S.judge.unknown_service };
-  if (!board.editable.has(e.service)) return { ok: false, sentence: S.judge.not_editable };
+  if (!column) return no(S.judge.unknown_service);
+  if (!board.editable.has(e.service)) return no(S.judge.not_editable);
   const special = kindOfType(column.type) === "special";
-  if ((e.name !== undefined || e.time !== undefined) && !special) return { ok: false, sentence: S.headerOnlySpecial };
-  if (e.name !== undefined && !normalizeServiceName(e.name)) return { ok: false, sentence: S.judge.header_invalid };
-  if (e.time !== undefined && e.time !== null && e.time !== "" && !isServiceTime(e.time)) return { ok: false, sentence: S.judge.header_invalid };
+  if ((e.name !== undefined || e.time !== undefined) && !special) return no(S.headerOnlySpecial);
+  if (e.name !== undefined && !normalizeServiceName(e.name)) return no(S.judge.header_invalid);
+  if (e.time !== undefined && e.time !== null && e.time !== "" && !isServiceTime(e.time)) return no(S.judge.header_invalid);
   // F7: the planner's Switch is client-only (C1-D7); here the server refuses.
-  if (e.countsForFairness !== undefined && isStoredColumnPast(column, todayIso) && e.countsForFairness !== effectiveStoredCounts(column, todayIso)) {
-    return { ok: false, sentence: S.judge.past_counts };
+  if (e.countsForFairness !== undefined && isStoredColumnPast(column, ctx.todayIso) && e.countsForFairness !== effectiveStoredCounts(column, ctx.todayIso)) {
+    return no(S.judge.past_counts);
+  }
+  // A-M3 D4b: a new date, only from the month door, only when it differs from the STORED one.
+  const stored = storedColumn(ctx.board, e.service);
+  if (e.date !== undefined && stored && e.date !== stored.date) {
+    if (!ctx.monthMode) return no(S.judge.date_changed);
+    const why = dateMoveRefusal({ type: stored.type, from: stored.date, to: e.date, month: ctx.month, todayIso: ctx.todayIso });
+    if (why) return noDate(why);
+    if (!ctx.facts) return noDate(S.dateRule.unreadable);
+    const deps = monthRoleDependencies(ctx.facts, { _id: e.service, _type: stored.type, date: stored.date }, e.date);
+    if (deps.atSource) return noDate(S.dateRule.locked);
+    if (deps.atDestination) return noDate(S.dateRule.destinationLocked);
+    const holder = dateHolder(ctx, board, e.service, stored.type, e.date, e.name !== undefined ? e.name : column.serviceName ?? "");
+    if (holder) return noDate(S.dateRule.taken(holder));
   }
   return {
     ok: true,
@@ -462,18 +564,46 @@ function applyHeader(board: EditorBoard, e: HeaderEdit, todayIso: string): { ok:
       ...(e.name !== undefined ? { serviceName: normalizeServiceName(e.name) } : {}),
       ...(e.time !== undefined ? { time: e.time || null } : {}),
       ...(e.countsForFairness !== undefined ? { countsForFairness: e.countsForFairness } : {}),
+      ...(e.date !== undefined && ctx.monthMode ? { date: e.date } : {}),
     }),
   };
 }
 
-type Resolved = { ok: true; edits: Array<EditorEdit | HeaderEdit> } | { ok: false; lines: string[]; refusal?: ReplayRefusal };
+type Resolved = { ok: true; edits: AnyEdit[] } | { ok: false; lines: string[]; refusal?: ReplayRefusal };
 
-function resolveTokenEdits(edits: readonly TokenEdit[], tokens: MemberTokens): Resolved {
-  const out: Array<EditorEdit | HeaderEdit> = [];
+/** A header's `confirms` (members as tokens) as finding keys; `null` when a token names nobody of this month. */
+function resolveKeys(keys: ReadonlyArray<z.infer<typeof KEY>>, tokens: MemberTokens): FindingKey[] | null {
+  const out: FindingKey[] = [];
+  for (const k of keys) {
+    const members = k.members.map((t) => tokens.idOf(t));
+    if (members.some((m) => m === null)) return null;
+    const ids = members as string[];
+    out.push({ kind: k.kind, rule: k.rule, service: k.service, row: k.row, members: k.kind === "pair" ? [...ids].sort() : ids });
+  }
+  return out;
+}
+
+function resolveTokenEdits(edits: readonly MonthEdit[], tokens: MemberTokens): Resolved {
+  const out: AnyEdit[] = [];
   for (let index = 0; index < edits.length; index++) {
     const e = edits[index];
-    if (e.op === "header") {
+    const unknownMember = (): Resolved => {
+      const r: ReplayRefusal = { index, code: "member_not_eligible", sentence: NOT_ELIGIBLE_SENTENCE };
+      return { ok: false, lines: [E.editRefused(index, r.sentence)], refusal: r };
+    };
+    if (e.op === "row") {
       out.push(e);
+      continue;
+    }
+    if (e.op === "header") {
+      const { confirms, ...rest } = e;
+      if (!confirms) {
+        out.push(rest);
+        continue;
+      }
+      const keys = resolveKeys(confirms, tokens);
+      if (!keys) return unknownMember();
+      out.push({ ...rest, confirms: keys, wireConfirms: confirms });
       continue;
     }
     const id = (t: string) => tokens.idOf(t);
@@ -489,10 +619,7 @@ function resolveTokenEdits(edits: readonly TokenEdit[], tokens: MemberTokens): R
       const b = id(e.b.member);
       if (a && b) edit = { op: "exchange", a: { ...e.a, member: a }, b: { ...e.b, member: b }, force: e.force };
     }
-    if (!edit) {
-      const r: ReplayRefusal = { index, code: "member_not_eligible", sentence: NOT_ELIGIBLE_SENTENCE };
-      return { ok: false, lines: [E.editRefused(index, r.sentence)], refusal: r };
-    }
+    if (!edit) return unknownMember();
     out.push(edit);
   }
   return { ok: true, edits: out };
@@ -524,10 +651,14 @@ function anyServiceOf(ctx: MonthContext, s: string): ServiceRef {
 }
 
 /** The resolved edits as the card sends them (members as the month's tokens): the card continues from them (S4). */
-function tokenEditsOf(edits: ReadonlyArray<EditorEdit | HeaderEdit>, tokens: MemberTokens): TokenEdit[] {
+function tokenEditsOf(edits: readonly AnyEdit[], tokens: MemberTokens): MonthEdit[] {
   const seat = (x: { service: string; row: string; member: string }) => ({ service: x.service, row: x.row, member: tokens.tokenOf(x.member) });
-  return edits.map((e): TokenEdit => {
-    if (e.op === "header") return e;
+  return edits.map((e): MonthEdit => {
+    if (e.op === "row") return e;
+    if (e.op === "header") {
+      const { confirms: _keys, wireConfirms, ...rest } = e;
+      return { ...rest, ...(wireConfirms ? { confirms: wireConfirms } : {}) };
+    }
     if (e.op === "place") return { op: "place", service: e.service, row: e.row, member: tokens.tokenOf(e.member), ...(e.force ? { force: true } : {}) };
     if (e.op === "clear") return { op: "clear", service: e.service, row: e.row, member: tokens.tokenOf(e.member) };
     if (e.op === "move") return { op: "move", from: seat(e.from), to: { service: e.to.service, row: e.to.row }, ...(e.force ? { force: true } : {}) };
@@ -549,7 +680,7 @@ function resolveNameEdits(edits: readonly NameEdit[], ctx: MonthContext): Resolv
     const options = (exact.length ? exact : audience.filter((m) => fold(displayName(m)).includes(want) || fold(m.member_name).includes(want))).map((m) => nameOf(m._id));
     return { ok: false, line: E.ambiguousName(name, [...new Set(options)].slice(0, 8)) };
   };
-  const out: Array<EditorEdit | HeaderEdit> = [];
+  const out: AnyEdit[] = [];
   for (let index = 0; index < edits.length; index++) {
     const e = edits[index];
     const fail = (line: string): Resolved => ({ ok: false, lines: [E.editRefused(index, line)] });
@@ -594,6 +725,7 @@ function resolveNameEdits(edits: readonly NameEdit[], ctx: MonthContext): Resolv
 interface CheckedChange {
   service: string;
   label: string;
+  /** The TARGET's date: a moved service is grouped and ordered by its new date (A-M3 D4b). */
   date: string;
   baseRev: string;
   target: WireTarget;
@@ -606,31 +738,55 @@ interface CheckedChange {
   judged: TargetJudgement;
   /** New findings no forced edit covers: the save would refuse them. */
   unconfirmed: string[];
+  /** The same findings as data (A-M3 D4b: the phone's forcing sheet re-sends their keys as `confirms`). */
+  unconfirmedFindings: Array<{ service: string; key: ReturnType<typeof keyView>; sentence: string; where: string }>;
+  /** Their keys (`findingKeyText`), for D4f's `waived`. */
+  openKeys: string[];
 }
 
 type Replayed =
   | { ok: true; board: EditorBoard; verdicts: EditVerdict[] }
-  | { ok: false; board: EditorBoard; refusal: ReplayRefusal };
+  | { ok: false; board: EditorBoard; refusal: StoredRefusal };
 
-/** Header edits in order, then the seat edits through the planner's gates (stored mode). */
-function replayStored(ctx: MonthContext, edits: ReadonlyArray<EditorEdit | HeaderEdit>): Replayed {
+/** Header and row edits in order, then the seat edits through the planner's gates (stored mode). */
+function replayStored(ctx: MonthContext, edits: readonly AnyEdit[]): Replayed {
   let board: EditorBoard = ctx.board;
   const seatEdits: EditorEdit[] = [];
   const indexOf: number[] = [];
   for (let index = 0; index < edits.length; index++) {
     const e = edits[index];
+    if (e.op === "row") {
+      // A-M3 D4a: a row with nobody in it writes nothing; it exists only inside the edit list.
+      const added = ctx.monthMode ? withNewRow(board, e.kind, e.label) : ({ ok: false, code: "header_invalid" } as const);
+      if (!added.ok) return { ok: false, board, refusal: { index, code: added.code, sentence: S.judge[added.code] } };
+      board = added.board;
+      continue;
+    }
     if (e.op !== "header") {
       seatEdits.push(e);
       indexOf.push(index);
       continue;
     }
-    const applied = applyHeader(board, e, ctx.todayIso);
-    if (!applied.ok) return { ok: false, board, refusal: { index, code: "column_not_created", sentence: applied.sentence } };
+    const applied = applyHeader(board, e, ctx);
+    if (!applied.ok) return { ok: false, board, refusal: { index, code: applied.code, sentence: applied.sentence } };
     board = applied.board;
   }
   const replay = replayEdits({ board, edits: seatEdits, members: ctx.members, config: ctx.sources.rules.config });
   if (!replay.ok) return { ok: false, board: replay.board, refusal: { ...replay.refusal, index: indexOf[replay.refusal.index] ?? replay.refusal.index } };
   return { ok: true, board: replay.board, verdicts: replay.verdicts };
+}
+
+/** Every header's `confirms`, by the service it names (A-M3 D4b: two headers on one service are a union). */
+function confirmsOf(edits: readonly AnyEdit[]): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const e of edits) {
+    if (e.op !== "header" || !e.confirms) continue;
+    const set = out.get(e.service) ?? new Set<string>();
+    // A key covers a finding of ITS service only.
+    for (const k of e.confirms) if (k.service === e.service) set.add(findingKeyText(k));
+    out.set(e.service, set);
+  }
+  return out;
 }
 
 /** Each changed service's change set (F3), judged by the save's own judge; or the first refusal. */
@@ -639,39 +795,54 @@ function changeSets(
   board: EditorBoard,
   verdicts: readonly EditVerdict[],
   app: boolean,
-): { ok: true; changes: CheckedChange[] } | { ok: false; lines: string[]; refusal: JudgeRefusal } {
+  confirms: Map<string, Set<string>> = new Map(),
+): { ok: true; changes: CheckedChange[] } | { ok: false; lines: string[]; refusal: JudgeRefusal; service: string | null } {
   const forced = verdicts.flatMap((v) => v.forced);
-  const changes: CheckedChange[] = [];
+  const serverError = { ok: false as const, lines: [E.replay.server_error], refusal: { code: "server_error" as const, sentence: E.replay.server_error }, service: null };
+  const changed: Array<{ id: string; date: string; target: ServiceTarget }> = [];
   for (const column of ctx.board.columns) {
     const id = ctx.board.localIdOf.get(column.columnId)!;
     if (!ctx.board.editable.has(id)) continue;
     const before = columnTarget(ctx.board, id, ctx.todayIso);
     const target = columnTarget(board, id, ctx.todayIso);
-    if (!before || !target) return { ok: false, lines: [E.replay.server_error], refusal: { code: "server_error", sentence: E.replay.server_error } };
+    if (!before || !target) return serverError;
     if (sameRoleSemantics(targetSnapshot(before), targetSnapshot(target))) continue;
-    const verdict = judgeTarget({ board: ctx.board, roleId: id, target, members: ctx.members, config: ctx.sources.rules.config, todayIso: ctx.todayIso });
+    changed.push({ id, date: column.date, target });
+  }
+  // A-M3 D4a: rows that exist only in the edit list, on the judge's board (the stored one).
+  const judgeBoard = withTargetRows(ctx.board, changed.map((c) => c.target));
+  const changes: CheckedChange[] = [];
+  for (const { id, target } of changed) {
+    const verdict = judgeTarget({
+      board: judgeBoard, roleId: id, target, members: ctx.members, config: ctx.sources.rules.config, todayIso: ctx.todayIso,
+      options: { allowDateMove: ctx.monthMode, month: ctx.month },
+    });
     const label = storedLabel(ctx.board, id);
-    if (!verdict.ok) return { ok: false, lines: [S.refusedAll(label, verdict.refusal.sentence)], refusal: verdict.refusal };
+    if (!verdict.ok) return { ok: false, lines: [S.refusedAll(label, verdict.refusal.sentence)], refusal: verdict.refusal, service: id };
     const judged = verdict.judged;
     const baseRev = storedColumn(ctx.board, id)!.rev;
-    const covered = (f: { key: Parameters<typeof findingIsRule>[0] }) => forced.some(({ seat, rules }) => rules.some((r) => findingIsRule(f.key, seat, r)));
+    const confirmed = confirms.get(id) ?? new Set<string>();
+    const covered = (f: { key: FindingKey }) =>
+      forced.some(({ seat, rules }) => rules.some((r) => findingIsRule(f.key, seat, r))) || confirmed.has(findingKeyText(f.key));
     const waivers = app ? judged.added.filter(covered).map((f) => waiverToken(ctx.key, { service: id, baseRev, finding: f.key, sentence: f.sentence })) : [];
-    const unconfirmed = judged.added.filter((f) => !app || !covered(f)).map((f) => E.needsConfirm(f.sentence, findingView(judged.board, f, ctx.namer).where));
-    const wt = wireTarget(target, ctx.tokens);
-    const wd = wireDiff(judged.diff, ctx.tokens);
+    const open = judged.added.filter((f) => !app || !covered(f));
+    const unconfirmed = open.map((f) => E.needsConfirm(f.sentence, findingView(judged.board, f, ctx.namer).where));
+    const unconfirmedFindings = open.map((f) => ({ service: id, key: keyView(f.key, ctx.namer), sentence: f.sentence, where: findingView(judged.board, f, ctx.namer).where }));
     changes.push({
       service: id,
       label,
-      date: column.date,
+      date: target.date,
       baseRev,
-      target: wt,
-      diff: wd,
+      target: wireTarget(target, ctx.tokens),
+      diff: wireDiff(judged.diff, ctx.tokens),
       unit: [],
       mac: "",
-      lines: changeLines({ board: ctx.board, roleId: id, target, judged, nameOf: ctx.namer.nameOf }),
+      lines: changeLines({ board: judgeBoard, roleId: id, target, judged, nameOf: ctx.namer.nameOf }),
       waivers,
       judged,
       unconfirmed,
+      unconfirmedFindings,
+      openKeys: open.map((f) => findingKeyText(f.key)),
     });
   }
   // The units are signed with each change, so a save that names half of one is refused (F3).
@@ -759,7 +930,7 @@ function songLeadWarnings(ctx: MonthContext, board: EditorBoard, days?: { from: 
   return lines;
 }
 
-function refusalView(r: ReplayRefusal, ctx: MonthContext) {
+function refusalView(r: StoredRefusal, ctx: MonthContext) {
   return {
     index: r.index,
     code: r.code,
@@ -777,6 +948,221 @@ function refusalView(r: ReplayRefusal, ctx: MonthContext) {
   };
 }
 
+/** A seat's candidates in the planner's order (`seat`, and A-M3's `targets`); `null` = no such service. */
+function rankedFor(ctx: MonthContext, board: EditorBoard, service: string, row: string) {
+  const columnId = board.columnIdOf.get(service);
+  if (!columnId) return null;
+  const onBoard = new Set(board.columns.map((c) => c.columnId));
+  const [year, month] = ctx.month.split("-").map(Number);
+  return serverPickCandidates({
+    board,
+    columnId,
+    rowId: row,
+    members: ctx.members,
+    config: ctx.sources.rules.config,
+    windowRoles: [
+      ...savedWindowFor(year, month, ctx.sources.adminRoles).filter((r) => !onBoard.has((r as { _id?: string })._id ?? "")),
+      ...cellsToParticipantRoles(board.cells, board.columns, ctx.members),
+    ],
+  });
+}
+
+// ── The month door's extras (A-M3 D4c–D4g; `ctx.monthMode` only) ─────────────
+
+const isPastDate = (date: string, todayIso: string) => date < todayIso;
+const cellOf = (board: EditorBoard, columnId: string, rowId: string) => board.cells.find((c) => c.columnId === columnId && c.rowId === rowId);
+
+/**
+ * D4g: the board with what the phone needs beside A-W4's view — each stored service's `published`,
+ * its `rev` (a swap asserts it), `dateLocked`, `incoming`, and per occupant the web grid's own marks:
+ * `tipoMismatch` (`occupantFitsSeat`), `undeclared` (`occupantDeclaresInstrument` on a known
+ * instrument row) and `unknown` (an id that is no current member).
+ */
+function monthBoardView(board: EditorBoard, ctx: MonthContext) {
+  const byId = new Map(ctx.members.map((m) => [m._id, m]));
+  return boardView(board, ctx.namer).map((view) => {
+    const column = storedColumn(board, view.service);
+    const stored = storedColumn(ctx.board, view.service);
+    const locked = !ctx.facts || !stored ? true : monthRoleDependencies(ctx.facts, { _id: view.service, _type: stored.type, date: stored.date }, stored.date).blocked;
+    return {
+      ...view,
+      published: column?.published !== false,
+      rev: stored?.rev ?? "",
+      dateLocked: locked,
+      // A-M3 «Editar fecha y datos»: the header as replayed (a header edit shows), and the stored
+      // date a date move starts from. The phone's sheet starts from these; the server judges the edit.
+      storedDate: stored?.date ?? column?.date ?? view.date,
+      countsForFairness: column?.countsForFairness !== false,
+      ...(column?.serviceName ? { name: column.serviceName } : {}),
+      ...(column?.time ? { time: column.time } : {}),
+      ...(ctx.board.incoming.has(view.service) ? { incoming: true } : {}),
+      seats: view.seats.map((seat) => {
+        const row = board.rows.find((r) => r.id === seat.row);
+        const ids = cellOf(board, board.columnIdOf.get(view.service)!, seat.row)?.occupants.map((o) => o.memberId) ?? [];
+        return {
+          ...seat,
+          members: seat.members.map((m, i) => {
+            const member = byId.get(ids[i]);
+            const known = !!member;
+            return {
+              ...m,
+              tipoMismatch: known && !!row && !occupantFitsSeat(member, row.category),
+              undeclared: known && !!row && row.category === "instrumento" && DEFAULT_INSTRUMENT_SEATS.includes(row.label) && !occupantDeclaresInstrument(member, row.label),
+              unknown: !known,
+            };
+          }),
+        };
+      }),
+    };
+  });
+}
+
+/**
+ * D4e: the participation sidebar over the replayed board plus the month's saved services that are not
+ * on it (by id, so a moved service is never counted twice), and the pool «Sin participar» reads.
+ */
+function participationOf(ctx: MonthContext, board: EditorBoard) {
+  const onBoard = new Set(board.columns.map((c) => board.localIdOf.get(c.columnId)!));
+  const saved = ctx.sources.adminRoles.filter((r) => r.date.slice(0, 7) === ctx.month && !onBoard.has(r._id));
+  const roles = [...(saved as unknown as Parameters<typeof computeParticipation>[0]), ...cellsToParticipantRoles(board.cells, board.columns, ctx.members)];
+  const row = (p: ReturnType<typeof computeParticipation>[number]) => ({
+    token: ctx.namer.tokenOf(p.id), name: ctx.namer.nameOf(p.id),
+    sunLead: p.sunLead, satLead: p.satLead, sunBGV: p.sunBGV, satBGV: p.satBGV, coro: p.coro, especial: p.especial,
+    total: p.total, instrWeeks: p.instrWeeks, fohWeeks: p.fohWeeks,
+  });
+  const satVoices = new Map<string, number>();
+  for (const r of roles) {
+    if (kindOfType(r._type) !== "saturday") continue;
+    for (const id of new Set([...(r.leads ?? []), ...(r.bgvs ?? []), ...(r.chorus ?? [])].map((m) => m._id))) satVoices.set(id, (satVoices.get(id) ?? 0) + 1);
+  }
+  const dates = [...new Set(board.columns.map((c) => c.date))];
+  return {
+    people: computeParticipation(roles).map(row),
+    /** The sidebar's «Incluir especiales» off: specials leave the counts entirely. */
+    weekendPeople: computeParticipation(roles.filter((r) => kindOfType(r._type) !== "special")).map(row),
+    saturdays: [...satVoices].map(([id, n]) => ({ token: ctx.namer.tokenOf(id), services: n })),
+    pool: ctx.members.filter(isWorship).map((m) => {
+      const types = m.memberType ?? [];
+      const off = new Set(m.unavailableDates ?? []);
+      return {
+        token: ctx.namer.tokenOf(m._id),
+        name: ctx.namer.nameOf(m._id),
+        voces: types.some((t) => t === "voz" || t === "sunday_lead" || t === "saturday_lead"),
+        instrumentos: types.some((t) => t === "instrumento" || t === "foh"),
+        unavailable: dates.length > 0 && dates.every((d) => off.has(d)),
+      };
+    }),
+  };
+}
+
+/** D4f: every rule finding on the replayed month, `waived` unless it is one no waiver covers yet. */
+function seatFindingsOf(ctx: MonthContext, board: EditorBoard, open: ReadonlySet<string>) {
+  const found = boardFindings(board, ctx.members, ctx.sources.rules.config) ?? [];
+  return found.map((f) => ({
+    service: f.key.service,
+    row: f.key.row,
+    members: f.key.members.map((m) => ctx.namer.tokenOf(m)),
+    sentence: f.sentence,
+    waived: !open.has(findingKeyText(f.key)),
+  }));
+}
+
+/** D4c: where this person could go — `row` in every editable, not-past service that shows it. */
+function targetsOf(ctx: MonthContext, board: EditorBoard, memberId: string, row: string) {
+  const out: unknown[] = [];
+  for (const column of board.columns) {
+    const id = board.localIdOf.get(column.columnId)!;
+    if (!board.editable.has(id) || isPastDate(column.date, ctx.todayIso) || !columnShowsRowId(column.type, row)) continue;
+    if (!board.rows.some((r) => r.id === row)) continue;
+    const ranked = rankedFor(ctx, board, id, row);
+    const c = ranked?.find((x) => x.id === memberId);
+    if (!c) continue;
+    out.push({
+      service: id,
+      row,
+      occupants: (cellOf(board, column.columnId, row)?.occupants ?? []).map((o) => ctx.namer.tokenOf(o.memberId)),
+      available: c.available,
+      alreadyAssigned: c.alreadyAssigned,
+      undeclared: c.undeclared,
+      blocked: c.blockedReason,
+      rule: c.ruleBlockedReason,
+    });
+  }
+  return out;
+}
+
+/**
+ * D4d: candidate edits, replayed service by service on the replayed board in the order answered; a
+ * service whose edits a gate refuses is left out whole. The answered edits, appended as one step,
+ * are then checked like any other step.
+ */
+function preJudge(ctx: MonthContext, board: EditorBoard, perService: ReadonlyArray<{ service: string; edits: EditorEdit[] }>) {
+  let current = board;
+  const accepted: EditorEdit[] = [];
+  const refused: Array<{ service: string; sentence: string }> = [];
+  for (const { service, edits } of perService) {
+    if (!edits.length) continue;
+    const replay = replayEdits({ board: current, edits, members: ctx.members, config: ctx.sources.rules.config });
+    if (!replay.ok) {
+      refused.push({ service, sentence: replay.refusal.sentence });
+      continue;
+    }
+    current = replay.board;
+    accepted.push(...edits);
+  }
+  return { accepted, refused };
+}
+
+/** D4d «Llenar especiales…»: `fillSpecialGroup` over the replayed board, with the month's worship members and rules. */
+function fillAnswer(ctx: MonthContext, board: EditorBoard, services: readonly string[]) {
+  const columns = [];
+  for (const id of new Set(services)) {
+    const column = storedColumn(board, id);
+    if (!column || kindOfType(column.type) !== "special" || !board.editable.has(id) || isPastDate(column.date, ctx.todayIso) || ctx.board.incoming.has(id)) return null;
+    columns.push(column);
+  }
+  const worship = ctx.members.filter(isWorship);
+  const filled = fillSpecialGroup({ group: columns, rows: board.rows, cells: board.cells, members: worship, config: ctx.sources.rules.config! });
+  const perService = orderGroup(columns).map((column) => {
+    const id = board.localIdOf.get(column.columnId)!;
+    const edits: EditorEdit[] = [];
+    for (const cell of filled.cells.filter((c: GridCell) => c.columnId === column.columnId)) {
+      const before = new Set(cellOf(board, column.columnId, cell.rowId)?.occupants.map((o) => o.memberId) ?? []);
+      for (const o of cell.occupants) if (!before.has(o.memberId)) edits.push({ op: "place", service: id, row: cell.rowId, member: o.memberId });
+    }
+    return { service: id, edits };
+  });
+  const { accepted, refused } = preJudge(ctx, board, perService);
+  const refusedIds = new Set(refused.map((r) => r.service));
+  const unfilled = [
+    ...filled.unfilled.map((u) => ({ service: board.localIdOf.get(u.columnId)!, row: u.rowId })),
+    ...perService.filter((p) => refusedIds.has(p.service)).flatMap((p) => p.edits.map((e) => ({ service: p.service, row: (e as { row: string }).row }))),
+  ];
+  return { edits: tokenEditsOf(accepted, ctx.tokens), unfilled };
+}
+
+/** D4d «Copiar a todo el mes»: the source row's people into every other editable, not-past service that shows it. */
+function copyAnswer(ctx: MonthContext, board: EditorBoard, service: string, row: string) {
+  const source = storedColumn(board, service);
+  const rowDef = board.rows.find((r) => r.id === row);
+  if (!source || !rowDef || (rowDef.category !== "instrumento" && rowDef.category !== "foh")) return null;
+  const want = cellOf(board, source.columnId, row)?.occupants.map((o) => o.memberId) ?? [];
+  const perService = board.columns
+    .filter((c) => c.columnId !== source.columnId)
+    .map((column) => {
+      const id = board.localIdOf.get(column.columnId)!;
+      if (!board.editable.has(id) || isPastDate(column.date, ctx.todayIso) || !columnShowsRowId(column.type, row)) return { service: id, edits: [] };
+      const have = cellOf(board, column.columnId, row)?.occupants.map((o) => o.memberId) ?? [];
+      const edits: EditorEdit[] = [
+        ...have.filter((m) => !want.includes(m)).map((m): EditorEdit => ({ op: "clear", service: id, row, member: m })),
+        ...want.filter((m) => !have.includes(m)).map((m): EditorEdit => ({ op: "place", service: id, row, member: m })),
+      ];
+      return { service: id, edits };
+    });
+  const { accepted, refused } = preJudge(ctx, board, perService);
+  return { edits: tokenEditsOf(accepted, ctx.tokens), skipped: refused };
+}
+
 /** The card's dates: in order, inside the month, and holding at least one of its services. */
 function focusOf(ctx: MonthContext, focus: { from: string; to: string }): { ok: true; value: { from: string; to: string } } | { ok: false; line: string } {
   const inMonth = (d: string) => d.slice(0, 7) === ctx.month;
@@ -785,38 +1171,35 @@ function focusOf(ctx: MonthContext, focus: { from: string; to: string }): { ok: 
   return { ok: true, value: focus };
 }
 
-async function checkMonth(
-  ctx: MonthContext,
-  edits: ReadonlyArray<EditorEdit | HeaderEdit>,
-  deps: ServiceEditorDeps,
-  options: { app: boolean; seat?: { service: string; row: string }; focus?: { from: string; to: string } },
-): Promise<CallToolResult> {
-  const head = { ok: true, month: ctx.month, edits: tokenEditsOf(edits, ctx.tokens), ...(options.focus ? { focus: options.focus } : {}) };
+interface CheckOptions {
+  app: boolean;
+  seat?: { service: string; row: string };
+  focus?: { from: string; to: string };
+  /** A-M3 (month mode only). */
+  targets?: { member: string; row: string };
+  fill?: { services: string[] };
+  copy?: { service: string; row: string };
+}
+
+async function checkMonth(ctx: MonthContext, edits: readonly AnyEdit[], deps: ServiceEditorDeps, options: CheckOptions): Promise<CallToolResult> {
+  const head = {
+    ok: true,
+    month: ctx.month,
+    edits: tokenEditsOf(edits, ctx.tokens),
+    ...(options.focus ? { focus: options.focus } : {}),
+    ...(ctx.monthMode ? { coherent: ctx.board.coherent, untranslated: ctx.board.untranslated } : {}),
+  };
   const notes = [
     ...(ctx.board.coherent ? [] : [S.readOnlyMonth]),
     ...(ctx.board.untranslated ? [S.untranslated(ctx.board.untranslated)] : []),
   ];
   const replay = replayStored(ctx, edits);
   const board = replay.board;
+  const viewOf = (b: EditorBoard) => (ctx.monthMode ? monthBoardView(b, ctx) : boardView(b, ctx.namer));
 
   let candidates: unknown[] | undefined;
   if (options.seat) {
-    const columnId = board.columnIdOf.get(options.seat.service);
-    const onBoard = new Set(board.columns.map((c) => c.columnId));
-    const [year, month] = ctx.month.split("-").map(Number);
-    const ranked = columnId
-      ? serverPickCandidates({
-          board,
-          columnId,
-          rowId: options.seat.row,
-          members: ctx.members,
-          config: ctx.sources.rules.config,
-          windowRoles: [
-            ...savedWindowFor(year, month, ctx.sources.adminRoles).filter((r) => !onBoard.has((r as { _id?: string })._id ?? "")),
-            ...cellsToParticipantRoles(board.cells, board.columns, ctx.members),
-          ],
-        })
-      : null;
+    const ranked = rankedFor(ctx, board, options.seat.service, options.seat.row);
     if (!ranked) return refusal([S.judge.unknown_service], { code: "invalid_request", detail: "seat" });
     const worship = new Set(ctx.members.filter(isWorship).map((m) => m._id));
     candidates = ranked.filter((c) => worship.has(c.id)).map((c) => ({
@@ -831,28 +1214,55 @@ async function checkMonth(
       recent: c.recent,
     }));
   }
+  // A-M3 D4c: a forecast for the move sheet (only worship members, as `candidates`).
+  let targets: unknown[] | undefined;
+  if (options.targets) {
+    const id = ctx.tokens.idOf(options.targets.member);
+    if (!id || !ctx.members.some((m) => m._id === id && isWorship(m))) return refusal([NOT_ELIGIBLE_SENTENCE], { code: "invalid_request", detail: "targets" });
+    targets = targetsOf(ctx, board, id, options.targets.row);
+  }
+  const lookups = { ...(candidates ? { candidates } : {}), ...(targets ? { targets } : {}) };
 
   if (!replay.ok) {
     const r = replay.refusal;
     return answer(false, [...notes, E.editRefused(r.index, r.sentence)], {
       ...head,
-      board: boardView(board, ctx.namer),
+      board: viewOf(board),
       refusal: refusalView(r, ctx),
       changes: [],
       groups: [],
-      ...(candidates ? { candidates } : {}),
+      ...lookups,
     });
   }
 
-  const sets = changeSets(ctx, board, replay.verdicts, options.app);
+  // A-M3 D4d: a fill or a copy answers edits for the phone to append as one step; nothing else.
+  if (options.fill) {
+    const out = fillAnswer(ctx, board, options.fill.services);
+    if (!out) return refusal([S.judge.not_editable], { code: "invalid_request", detail: "fill" });
+    return answer(false, [], { ...head, board: viewOf(board), changes: [], groups: [], fill: out });
+  }
+  if (options.copy) {
+    const out = copyAnswer(ctx, board, options.copy.service, options.copy.row);
+    if (!out) return refusal([S.judge.unknown_row], { code: "invalid_request", detail: "copy" });
+    return answer(false, [], { ...head, board: viewOf(board), changes: [], groups: [], copy: out });
+  }
+
+  const sets = changeSets(ctx, board, replay.verdicts, options.app, confirmsOf(edits));
   if (!sets.ok) {
+    const seat = sets.refusal.seat;
     return answer(false, [...notes, ...sets.lines], {
       ...head,
-      board: boardView(board, ctx.namer),
-      refusal: { code: sets.refusal.code, sentence: sets.refusal.sentence },
+      board: viewOf(board),
+      refusal: {
+        code: sets.refusal.code,
+        sentence: sets.refusal.sentence,
+        // A-M3 D4b: which service, and the stored occupant a date move cannot carry.
+        ...(ctx.monthMode && sets.service ? { service: sets.service } : {}),
+        ...(ctx.monthMode && seat ? { seat: { row: seat.row, member: ctx.namer.tokenOf(seat.member) } } : {}),
+      },
       changes: [],
       groups: [],
-      ...(candidates ? { candidates } : {}),
+      ...lookups,
     });
   }
   const changes = sets.changes;
@@ -863,7 +1273,8 @@ async function checkMonth(
   const unconfirmed = changes.flatMap((c) => c.unconfirmed);
   // A focus narrows the per-service lines to its days (the month's rules and fairness stay whole).
   const partial = focusNarrows(board, options.focus);
-  const check = options.seat ? null : await runStoredMonthCheck(ctx, board, deps, partial ? options.focus : undefined);
+  const lookup = !!(options.seat || options.targets);
+  const check = lookup ? null : await runStoredMonthCheck(ctx, board, deps, partial ? options.focus : undefined);
 
   // What save_service_edits takes, as is (F3) — in the structured answer for the card, and in the
   // text for the model, which never sees `structuredContent`: one line per call, so a group too big
@@ -887,9 +1298,20 @@ async function checkMonth(
     ...(check ? [...(partial ? [S.focusHidden] : []), ...monthCheckLines(check, { partial })] : []),
   ];
   for (const part of calls) lines.push(S.saveArgs(JSON.stringify({ month: ctx.month, changes: part })));
+  // A-M3: the month door's extras, on a board check only (no lookup).
+  const open = changes.flatMap((c) => c.unconfirmedFindings);
+  const extras = ctx.monthMode
+    ? {
+        ...(open.length ? { unconfirmed: open } : {}),
+        ...(lookup ? {} : {
+          participation: participationOf(ctx, board),
+          seatFindings: seatFindingsOf(ctx, board, new Set(changes.flatMap((c) => c.openKeys))),
+        }),
+      }
+    : {};
   return answer(false, lines, {
     ...head,
-    board: boardView(board, ctx.namer),
+    board: viewOf(board),
     verdicts: replay.verdicts.map((v) => ({
       index: v.index,
       op: v.op,
@@ -902,7 +1324,8 @@ async function checkMonth(
     ...(tooBig.length ? { maxGroup: MAX_GROUP } : {}),
     ...(unconfirmed.length ? { needsCard: true } : {}),
     ...(check ? { monthCheck: check } : {}),
-    ...(candidates ? { candidates } : {}),
+    ...lookups,
+    ...extras,
   });
 }
 
@@ -938,23 +1361,81 @@ export async function checkServiceEditsResult(
   );
 }
 
+/** Whether an app check body asks for anything only the month door may (A-M3 D4j). */
+function asksMonthOnly(args: CheckServiceEditsAppArgs | AppMonthCheckArgs): boolean {
+  const a = args as AppMonthCheckArgs;
+  if (a.targets || a.fill || a.copy || a.incoming) return true;
+  return a.edits.some((e) => e.op === "row" || (e.op === "header" && (e.date !== undefined || e.confirms !== undefined)));
+}
+
+/**
+ * A-M3 D4l: which service of another month this check grafts (`incoming`), vetted: an existing role of
+ * this month to +3, not past and not of this month; its one edit is a date into this month.
+ */
+function incomingAllowed(sources: V3PlanSources, todayIso: string, month: string, id: string): boolean {
+  const role = sources.adminRoles.find((r) => r._id === id);
+  if (!role) return false;
+  const date = role.date.slice(0, 10);
+  const first = todayIso.slice(0, 7);
+  return date.slice(0, 7) !== month && date >= todayIso && date.slice(0, 7) >= first && date.slice(0, 7) <= shiftMonth(first, 3);
+}
+
 export async function checkServiceEditsAppResult(
-  args: CheckServiceEditsAppArgs,
+  args: CheckServiceEditsAppArgs | AppMonthCheckArgs,
   principal: MonthPrincipal | null,
   deps: ServiceEditorDeps = defaultServiceEditorDeps(),
-  /** The log label: the chat card's tool, or the native app's check door (A-W4 D7). */
-  tool: "check_service_edits_app" | "app_check_team_edit" = "check_service_edits_app",
+  /** The log label: the chat card's tool, or one of the native app's check doors (A-W4 D7, A-M3). */
+  tool: "check_service_edits_app" | "app_check_team_edit" | "app_check_month_edit" = "check_service_edits_app",
+  /** A-M3 D4j: `{ month: true }` only from the native app's month check door (it also allows date moves). */
+  options: { month?: boolean } = {},
 ): Promise<CallToolResult> {
   return runWriteTool(
     tool,
     async () => {
-      const opened = await openMonth(args.month, principal, deps);
-      if (!opened.ok) return opened.result;
-      const resolved = resolveTokenEdits(args.edits, opened.ctx.tokens);
-      if (!resolved.ok) {
-        return refusal(resolved.lines, { code: "invalid_request", detail: resolved.refusal?.code ?? "edit", ...(resolved.refusal ? { refusal: refusalView(resolved.refusal, opened.ctx) } : {}) });
+      const month = options.month === true;
+      const m = args as AppMonthCheckArgs;
+      if (!month && asksMonthOnly(args)) return refusal([S.nothingToCheck], { code: "invalid_request", detail: "month_only" });
+      if ([m.seat, m.targets, m.fill, m.copy].filter(Boolean).length > 1) return refusal([S.nothingToCheck], { code: "invalid_request", detail: "modes" });
+      const incoming = m.incoming ?? [];
+      if (incoming.length) {
+        const [id] = incoming;
+        const only = m.edits.length === 1 && m.edits[0].op === "header" && m.edits[0].service === id && m.edits[0].date !== undefined;
+        if (!only || m.seat || m.targets || m.fill || m.copy) return refusal([S.judge.unknown_service], { code: "invalid_request", detail: "incoming" });
       }
-      return checkMonth(opened.ctx, resolved.edits, deps, { app: true, seat: args.seat });
+      const opened = await openMonth(args.month, principal, deps, incoming.length
+        ? (sources, todayIso) => incoming.filter((id) => incomingAllowed(sources, todayIso, args.month, id))
+        : undefined);
+      if (!opened.ok) return opened.result;
+      let ctx = opened.ctx;
+      if (incoming.some((id) => !ctx.board.incoming.has(id) || !ctx.board.editable.has(id))) {
+        return refusal([S.judge.unknown_service], { code: "invalid_request", detail: "incoming" });
+      }
+      if (month) {
+        // D4g: one month-wide read of what the move rule reads; a failed read locks every date.
+        const roleIds = ctx.board.columns.map((c) => ctx.board.localIdOf.get(c.columnId)!);
+        const dates = [
+          ...ctx.board.columns.map((c) => c.date),
+          ...m.edits.flatMap((e) => (e.op === "header" && e.date ? [e.date] : [])),
+        ];
+        let facts: MonthDependencyFacts | null = null;
+        try {
+          facts = await (deps.monthDependencyFacts ?? loadMonthDependencyFacts)({ roleIds, dates });
+        } catch {
+          console.error("[mcp-service-editor] dependency read failed");
+        }
+        ctx = { ...ctx, monthMode: true, facts };
+        if (incoming.length) {
+          const column = storedColumn(ctx.board, incoming[0])!;
+          if (!facts || monthRoleDependencies(facts, { _id: incoming[0], _type: column.type, date: column.date }, column.date).blocked) {
+            return refusal([S.dateRule.locked], { code: "invalid_request", detail: "incoming" });
+          }
+        }
+      }
+      const resolved = resolveTokenEdits(args.edits, ctx.tokens);
+      if (!resolved.ok) {
+        return refusal(resolved.lines, { code: "invalid_request", detail: resolved.refusal?.code ?? "edit", ...(resolved.refusal ? { refusal: refusalView(resolved.refusal, ctx) } : {}) });
+      }
+      return checkMonth(ctx, resolved.edits, deps, { app: true, seat: m.seat, ...(month ? { targets: m.targets, fill: m.fill, copy: m.copy } : {}) });
     },
     SERVICE_EDITOR_COPY,
   );
@@ -1189,15 +1670,24 @@ export async function saveServiceEditsResult(
   args: SaveServiceEditsArgs,
   principal: MonthPrincipal | null,
   deps: ServiceEditorDeps = defaultServiceEditorDeps(),
-  /** The log label: the chat, its card, or the native app's save door (A-W4 D7). */
-  tool: "save_service_edits" | "save_service_edits_app" | "app_save_team_edit" = "save_service_edits",
+  /** The log label: the chat, its card, or one of the native app's save doors (A-W4 D7, A-M3). */
+  tool: "save_service_edits" | "save_service_edits_app" | "app_save_team_edit" | "app_save_month_edit" = "save_service_edits",
+  /**
+   * A-M3 D4b: `allowDateMove` only from the native app's month save door. A signed target may then
+   * carry a new date (the check judged it); every other caller keeps refusing it with `date_changed`.
+   */
+  options: { allowDateMove?: boolean } = {},
 ): Promise<CallToolResult> {
+  const allowDateMove = options.allowDateMove === true;
   return runWriteTool(
     tool,
     async ({ callDomain }) => {
       const startedAt = deps.nowMs();
       const elapsed = () => deps.nowMs() - startedAt;
-      const opened = await openMonth(args.month, principal, deps);
+      // D4l: a change naming a service of another month (this month to +3) is grafted from this read.
+      const opened = await openMonth(args.month, principal, deps, allowDateMove
+        ? (sources, todayIso) => args.changes.map((c) => c.service).filter((id) => incomingAllowed(sources, todayIso, args.month, id))
+        : undefined);
       if (!opened.ok) return opened.result;
       const ctx = opened.ctx;
       const { board } = ctx;
@@ -1215,15 +1705,23 @@ export async function saveServiceEditsResult(
         if (!sameMac(change.mac, changeMac(ctx.key, change))) return notChecked(label);
         const target = idTarget(change.target, ctx.tokens);
         if (!target) return notChecked(label);
-        // The PATCH contract, with the STORED date and no `lockRev` (the writer reads the lock fresh).
+        // The PATCH contract, with no `lockRev` (the writer reads the lock fresh) and the STORED date,
+        // unless the month door allows a signed move (A-M3 D4b): `editRole` then moves it.
         const parsed = parseEditRequest({ ...target, rev: change.baseRev });
-        if (!parsed.ok || parsed.value.lockRev !== null || target.date !== column.date) {
+        const moved = target.date !== column.date;
+        if (!parsed.ok || parsed.value.lockRev !== null || (moved && !allowDateMove)) {
           return refusal([S.refusedAll(label, S.judge.date_changed)], { code: "invalid_request", detail: "target" });
+        }
+        if (moved) {
+          const why = dateMoveRefusal({ type: column.type, from: column.date, to: target.date, month: args.month, todayIso: ctx.todayIso });
+          if (why) return refusal([S.refusedAll(label, why)], { code: "invalid_request", detail: "date_invalid" });
+        } else if (board.incoming.has(change.service)) {
+          return refusal([S.judge.unknown_service], { code: "invalid_request", detail: "service" });
         }
         const stored = columnTarget(board, change.service, ctx.todayIso);
         if (!stored) return refusal([S.refusedAll(label, S.judge.not_editable)], { code: "invalid_request", detail: "not_editable" });
         const state = sameRoleSemantics(targetSnapshot(stored), targetSnapshot(target)) ? "already" : column.rev !== change.baseRev ? "changed" : "toSave";
-        sorted.push({ change, id: change.service, label, date: column.date, target, state });
+        sorted.push({ change, id: change.service, label, date: target.date, target, state });
       }
       // A signed unit must be saved whole: never one half of a move without the other (F3).
       const missingFromUnit = [...new Set(sorted.flatMap((s) => s.change.unit.filter((u) => !seen.has(u))))];
@@ -1242,15 +1740,44 @@ export async function saveServiceEditsResult(
       const big = groups.find((g) => g.length > MAX_GROUP);
       if (big) return refusal([S.groupTooBig(big.length, MAX_GROUP)], { code: "invalid_request", detail: "group_too_big", maxGroup: MAX_GROUP });
 
-      // (3) Judge every «por guardar» service on the fresh read; any failure refuses all.
+      // A-M3 D4g: a move re-reads what depends on the service, at both dates, before any write.
+      const moves = sorted.filter((x) => x.state === "toSave" && x.target.date !== storedColumn(board, x.id)!.date);
+      if (moves.length) {
+        let facts: MonthDependencyFacts | null = null;
+        try {
+          facts = await (deps.monthDependencyFacts ?? loadMonthDependencyFacts)({
+            roleIds: moves.map((x) => x.id),
+            dates: moves.flatMap((x) => [storedColumn(board, x.id)!.date, x.target.date]),
+          });
+        } catch {
+          console.error("[mcp-service-editor] dependency read failed");
+        }
+        if (!facts) return refusal([L.sources(["roles"])], { code: "integrity_conflict", detail: "sources", retry: true });
+        for (const x of moves) {
+          const column = storedColumn(board, x.id)!;
+          const found = monthRoleDependencies(facts, { _id: x.id, _type: column.type, date: column.date }, x.target.date);
+          if (found.blocked) {
+            const why = found.atSource ? S.dateRule.locked : S.dateRule.destinationLocked;
+            return refusal([S.refusedAll(x.label, why)], { code: "invalid_request", detail: "date_invalid" });
+          }
+        }
+      }
+
+      // (3) Judge every «por guardar» service on the fresh read; any failure refuses all. The judge's
+      // board carries the rows the signed targets name (A-M3 D4a: a row added in the edit list).
+      const judgeBoard = withTargetRows(board, sorted.map((x) => x.target));
       const missing: string[] = [];
       for (const s of sorted.filter((x) => x.state === "toSave")) {
-        const verdict = judgeTarget({ board, roleId: s.id, target: s.target, members: ctx.members, config: ctx.sources.rules.config, todayIso: ctx.todayIso });
+        const verdict = judgeTarget({
+          board: judgeBoard, roleId: s.id, target: s.target, members: ctx.members, config: ctx.sources.rules.config, todayIso: ctx.todayIso,
+          options: { allowDateMove, month: args.month },
+        });
         if (!verdict.ok) return refusal([S.refusedAll(s.label, verdict.refusal.sentence)], { code: "invalid_request", detail: verdict.refusal.code });
         const judged = verdict.judged;
+        // D4a/A7: both sides canonical, so a diff signed in another row order still matches.
         const diff = wireDiff(judged.diff, ctx.tokens);
-        if (canonicalJson(diff) !== canonicalJson(s.change.diff)) return notChecked(s.label);
-        if (!sameLines(s.change.lines, changeLines({ board, roleId: s.id, target: s.target, judged, nameOf: ctx.namer.nameOf }))) return notChecked(s.label);
+        if (canonicalJson(diff) !== canonicalJson(canonicalDiff(s.change.diff))) return notChecked(s.label);
+        if (!sameLines(s.change.lines, changeLines({ board: judgeBoard, roleId: s.id, target: s.target, judged, nameOf: ctx.namer.nameOf }))) return notChecked(s.label);
         const given = new Set(s.change.waivers ?? []);
         for (const f of judged.added) {
           if (!given.has(waiverToken(ctx.key, { service: s.id, baseRev: s.change.baseRev, finding: f.key, sentence: f.sentence }))) {
@@ -1362,10 +1889,13 @@ export async function saveServiceEditsResult(
         ...(anyRecheck ? [S.recheck] : []),
       ];
       const failed = all.some((x) => x.kind !== "saved" && x.kind !== "already");
+      // A-M3 D4k: the month door's statuses carry the writer's refusal code.
+      const codeOf = (x: SaveStatus) =>
+        !allowDateMove ? {} : x.kind === "notSavedRecheck" ? { code: x.code } : x.kind === "notSavedRepeat" ? { code: "stale_revision" } : {};
       return answer(failed, lines, {
         ok: !failed,
         month: ctx.month,
-        services: ordered.map((id) => ({ service: id, status: status.get(id)!.kind })),
+        services: ordered.map((id) => ({ service: id, status: status.get(id)!.kind, ...codeOf(status.get(id)!) })),
         ...(repeatAdvised ? { next: "repeat_same_call" } : anyRecheck ? { next: "check_again" } : {}),
       });
     },

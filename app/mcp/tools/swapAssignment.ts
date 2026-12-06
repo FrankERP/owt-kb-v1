@@ -374,8 +374,12 @@ function orphanCandidates(effects: RoleSwapEffects): OrphanCandidate[] {
 // ── The tool ────────────────────────────────────────────────────────────────
 
 /** The tool's whole behaviour, callable without a server (the route registers it below). */
-export async function swapAssignmentResult(args: SwapAssignmentArgs): Promise<CallToolResult> {
-  return runWriteTool("swap_assignment", async ({ callDomain }) => {
+export async function swapAssignmentResult(
+  args: SwapAssignmentArgs,
+  /** The log label: the chat's tool, or the native app's month swap door (A-M3 D4h). */
+  tool: "swap_assignment" | "app_swap_month_services" = "swap_assignment",
+): Promise<CallToolResult> {
+  return runWriteTool(tool, async ({ callDomain }) => {
     const shape = inputRefusal(args);
     if (shape) return shape;
 
