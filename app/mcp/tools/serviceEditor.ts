@@ -989,6 +989,12 @@ function monthBoardView(board: EditorBoard, ctx: MonthContext) {
       published: column?.published !== false,
       rev: stored?.rev ?? "",
       dateLocked: locked,
+      // A-M3 «Editar fecha y datos»: the header as replayed (a header edit shows), and the stored
+      // date a date move starts from. The phone's sheet starts from these; the server judges the edit.
+      storedDate: stored?.date ?? column?.date ?? view.date,
+      countsForFairness: column?.countsForFairness !== false,
+      ...(column?.serviceName ? { name: column.serviceName } : {}),
+      ...(column?.time ? { time: column.time } : {}),
       ...(ctx.board.incoming.has(view.service) ? { incoming: true } : {}),
       seats: view.seats.map((seat) => {
         const row = board.rows.find((r) => r.id === seat.row);

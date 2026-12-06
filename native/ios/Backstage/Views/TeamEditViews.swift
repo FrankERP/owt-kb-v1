@@ -673,7 +673,7 @@ private struct TeamEditHeader: View {
 }
 
 /// A small tracked caption over a title («EDITAR EQUIPO», «AÑADIR A»).
-private struct TeamEyebrow: View {
+struct TeamEyebrow: View {
     let text: String
     var tone: Color = BS.sheetTitle
 
@@ -687,7 +687,7 @@ private struct TeamEyebrow: View {
 }
 
 /// A one-line message on a tinted card, with the warning glyph.
-private struct TeamStrip: View {
+struct TeamStrip: View {
     let text: String
     let tone: Color
 
@@ -708,7 +708,7 @@ private struct TeamStrip: View {
 }
 
 /// «Cerrar»: a quiet capsule.
-private struct TeamCapsuleStyle: ButtonStyle {
+struct TeamCapsuleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.bsBody(15, .semibold))
@@ -722,7 +722,7 @@ private struct TeamCapsuleStyle: ButtonStyle {
 }
 
 /// «Guardar»: the house button's fill, sized to its word.
-private struct TeamSaveStyle: ButtonStyle {
+struct TeamSaveStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.bsBody(17, .semibold))
@@ -742,7 +742,7 @@ private struct TeamSaveStyle: ButtonStyle {
 
 /// A face with the editor's ring: amber for someone who marked the day unavailable, green for
 /// someone this change brings in.
-private struct TeamFace: View {
+struct TeamFace: View {
     let name: String
     let photo: String?
     var size: CGFloat = 44
@@ -772,21 +772,52 @@ private struct TeamFace: View {
 /// the edit on its way drawn over a clean one with its rows marked «Revisando…» (A7). Who a change
 /// brings in comes from the landed answer's diff, against the stored service.
 struct TeamEditBoardView: View {
-    let state: TeamEditState
+    let shown: TeamEditState.Shown?
+    /// Who the landed answer brings in (green rings, «Entra»).
+    let entering: Set<TeamSeatRef>
+    let notice: String?
+    let checking: Bool
+    /// The strip over a service that cannot be edited here.
+    var readOnlyLine: String = TeamEditCopy.readOnly
+    /// The line under the rows («Para agregar otro instrumento, usa la web.»); nil draws none.
+    var footer: String? = TeamEditCopy.noNewRow
     var photos: [String: String] = [:]
     let enabled: Bool
     let add: (TeamCheckAnswer.Seat) -> Void
     let open: (TeamCheckAnswer.Seat, TeamCheckAnswer.Member) -> Void
 
+    /// One service's sheet (A-W4, A-M2): everything from its state.
+    init(state: TeamEditState, photos: [String: String] = [:], enabled: Bool, add: @escaping (TeamCheckAnswer.Seat) -> Void, open: @escaping (TeamCheckAnswer.Seat, TeamCheckAnswer.Member) -> Void) {
+        self.init(shown: state.shown, entering: Self.entering(state), notice: state.notice, checking: state.checking, photos: photos, enabled: enabled, add: add, open: open)
+    }
+
+    /// The same board from plain values: one service of «Editar mes» (A-M3) draws through it, so the
+    /// admin learns one board.
+    init(
+        shown: TeamEditState.Shown?, entering: Set<TeamSeatRef>, notice: String?, checking: Bool,
+        readOnlyLine: String = TeamEditCopy.readOnly, footer: String? = TeamEditCopy.noNewRow, photos: [String: String] = [:],
+        enabled: Bool, add: @escaping (TeamCheckAnswer.Seat) -> Void, open: @escaping (TeamCheckAnswer.Seat, TeamCheckAnswer.Member) -> Void
+    ) {
+        self.shown = shown
+        self.entering = entering
+        self.notice = notice
+        self.checking = checking
+        self.readOnlyLine = readOnlyLine
+        self.footer = footer
+        self.photos = photos
+        self.enabled = enabled
+        self.add = add
+        self.open = open
+    }
+
     var body: some View {
-        if let shown = state.shown {
+        if let shown {
             let board = shown.service
-            let entering = Self.entering(state)
             VStack(alignment: .leading, spacing: 20) {
                 if !board.editable {
-                    TeamStrip(text: TeamEditCopy.readOnly, tone: BS.warning)
+                    TeamStrip(text: readOnlyLine, tone: BS.warning)
                 }
-                if let notice = state.notice {
+                if let notice {
                     TeamStrip(text: notice, tone: BS.warning)
                 }
                 ForEach(TeamSection.allCases, id: \.self) { section in
@@ -804,15 +835,15 @@ struct TeamEditBoardView: View {
                         )
                     }
                 }
-                if board.editable {
-                    Text(TeamEditCopy.noNewRow)
+                if board.editable, let footer {
+                    Text(footer)
                         .font(.bsBody(13))
                         .foregroundStyle(BS.inkDim)
                 }
             }
             // A check with no preview to draw (the opening one, an edit it cannot draw): the rows
             // say so, as before A7.
-            .opacity(state.checking && shown.revising.isEmpty ? 0.6 : 1)
+            .opacity(checking && shown.revising.isEmpty ? 0.6 : 1)
             .animation(.snappy(duration: 0.28), value: shown)
         }
     }
