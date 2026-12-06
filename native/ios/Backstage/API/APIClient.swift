@@ -270,6 +270,106 @@ struct APIClient: Sendable {
         return TeamSaveOutcome.from(status: status, data: data)
     }
 
+    // MARK: Admin: «Editar mes» (A-M3)
+
+    private static let monthDoors = "/api/app/v1/admin"
+
+    /// One check of the month's steps (or one lookup). A lost answer is `.failed`: a check writes
+    /// nothing. A full month's check reads the ledger too, so the wait is longer than a read's.
+    func monthEditCheck(body: Data) async throws -> MonthCheckOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send(Self.monthDoors + "/month-edits/check", method: "POST", body: body, timeout: 75)
+        } catch APIError.session(.network) {
+            return .failed
+        }
+        return MonthCheckOutcome.from(status: status, data: data)
+    }
+
+    /// Saves every change one check signed. Never retried by itself: a lost answer is `.unknown`,
+    /// and only the SAME body again settles it (spec D6).
+    func monthEditSave(body: Data) async throws -> MonthSaveOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send(Self.monthDoors + "/month-edits/save", method: "POST", body: body, timeout: 75)
+        } catch APIError.session(.network) {
+            return .unknown(statuses: [])
+        }
+        return MonthSaveOutcome.from(status: status, data: data)
+    }
+
+    /// «Nuevo servicio». A lost answer is `.unknown`: the same body again answers «ya estaba».
+    func monthCreate(body: Data) async throws -> MonthCreateOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send(Self.monthDoors + "/month-services", method: "POST", body: body, timeout: 75)
+        } catch APIError.session(.network) {
+            return .unknown
+        }
+        return MonthCreateOutcome.from(status: status, data: data)
+    }
+
+    /// «Intercambiar». A lost answer is `.unknown`, and is never resent: the month re-read settles it.
+    func monthSwap(body: Data) async throws -> MonthSwapOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send(Self.monthDoors + "/month-swaps", method: "POST", body: body, timeout: 75)
+        } catch APIError.session(.network) {
+            return .unknown
+        }
+        return MonthSwapOutcome.from(status: status, data: data)
+    }
+
+    /// «Limpiar mes»'s check: what would be deleted. Writes nothing.
+    func monthDeletesCheck(body: Data) async throws -> MonthDeletesCheckOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send(Self.monthDoors + "/month-deletes/check", method: "POST", body: body, timeout: 75)
+        } catch APIError.session(.network) {
+            return .failed
+        }
+        return MonthDeletesCheckOutcome.from(status: status, data: data)
+    }
+
+    /// «Limpiar mes»'s delete, the check's list untouched. A lost answer: the same body again.
+    func monthDelete(body: Data) async throws -> MonthDeleteOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send(Self.monthDoors + "/month-deletes/delete", method: "POST", body: body, timeout: 75)
+        } catch APIError.session(.network) {
+            return .repeatSame
+        }
+        return MonthDeleteOutcome.from(status: status, data: data)
+    }
+
+    /// «Equidad»: the month's ledger as the web panel shows it, members as tokens.
+    func monthFairness(month: String) async throws -> MonthFairnessOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send(Self.monthDoors + "/fairness?month=\(Self.segment(month))", method: "GET", body: nil)
+        } catch APIError.session(.network) {
+            return .failed
+        }
+        switch status {
+        case 200..<300:
+            guard let fairness = try? JSONDecoder().decode(MonthFairness.self, from: data) else { return .failed }
+            return .loaded(fairness)
+        case 403: return .forbidden
+        default: return .failed
+        }
+    }
+
+    /// «Registrar elegibilidad». A lost answer is `.unknown`: the sheet reads the record again.
+    func monthRegister(body: Data) async throws -> MonthRegisterOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send(Self.monthDoors + "/fairness/register", method: "POST", body: body, timeout: 75)
+        } catch APIError.session(.network) {
+            return .unknown
+        }
+        return MonthRegisterOutcome.from(status: status, data: data)
+    }
+
     // MARK: Admin: «Editar la propuesta» (A-M2)
 
     /// One check of the edit list against the proposal as saved. A lost answer is `.failed`: a
