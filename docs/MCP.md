@@ -856,7 +856,7 @@ decisions and the rejected alternatives:
   services, and one lookup (`seat`, `targets`, `fill` or `copy`) or `incoming` (a service of another month
   moving in). Its board adds, per service, `published`, `rev`, `dateLocked`, `storedDate`,
   `countsForFairness` and a special's `name`/`time`, and the answer adds `participation`,
-  `seatFindings`, `unconfirmed` and `maxGroup`. `saveServiceEditsResult(…, { allowDateMove: true })` lets a
+  `seatFindings` and `unconfirmed`. `saveServiceEditsResult(…, { allowDateMove: true })` lets a
   SIGNED target carry a new date, which `editRole` moves. Neither option is reachable from a registered
   tool: the chat's and the card's schemas, answers and `TOOL_LIST_VERSIONS` are unchanged. The signed
   `diff` is canonical (sorted by row, then member) where it is minted and where it is compared, so a

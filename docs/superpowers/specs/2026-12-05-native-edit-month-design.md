@@ -1,6 +1,6 @@
 # Native «Editar mes» for a saved month (A-M3)
 
-Status: APPROVED (rounds 8 and 9 on `4e536fc2`, review log beside this file); post-approval amendments A1–A14 at the end are not reviewed.
+Status: APPROVED (rounds 8 and 9 on `4e536fc2`, review log beside this file); post-approval amendments A1–A18 at the end are not reviewed (A15–A18 written at delivery).
 Branch: `claude/project-thread-714bbm`. Base: `main` de12dca4 (A-M2 «Editar la propuesta» in production).
 Screen design: `2026-12-05-native-edit-month-ux.md` (made with Fable 5.2; mockup published to Frank).
 

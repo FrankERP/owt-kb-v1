@@ -130,6 +130,9 @@ struct MonthEditState: Equatable, Sendable {
     private var known: [String: MonthBoard.Member] = [:]
     /// The line of a step the server sent back, kept across the automatic check of the rest.
     private var carried: String?
+    /// The month is being read again from stored (after a save, a write or «Descartar»): the landed
+    /// steps no longer describe it, so a failed read never puts them back.
+    private var rereading = false
 
     init(month: String, today: String, incoming: String? = nil) {
         self.month = month
@@ -384,6 +387,7 @@ struct MonthEditState: Equatable, Sendable {
             }
             landed = Landed(answer: answer, changes: changes, steps: ticket.steps)
             openFailed = false
+            rereading = false
             remember(services)
             if answer.refusal == nil {
                 let list = ticket.steps.flatMap(\.edits)
@@ -471,11 +475,20 @@ struct MonthEditState: Equatable, Sendable {
     }
 
     private mutating func revert(_ line: String) {
+        notice = line
+        // A failed read from stored: the old board and its steps (already saved, written over or
+        // discarded) never come back, or «Guardar» would offer a body that was never re-checked.
+        if rereading {
+            steps = []
+            landed = nil
+            clean = []
+            openFailed = true
+            return
+        }
         // The landed steps, less the step its own answer refused: that step is never put back.
         var back = landed?.steps ?? []
         if let index = landed?.answer.refusal?.index, let (si, _) = Self.locate(index, in: back) { back.remove(at: si) }
         steps = back
-        notice = line
         if landed == nil { openFailed = true }
     }
 
@@ -671,6 +684,7 @@ struct MonthEditState: Equatable, Sendable {
     /// with the stored state they came from.
     mutating func forgetBoards() {
         clean = []
+        rereading = true
     }
 
     /// «Revisar de nuevo» after a first-attempt refusal: the line goes, the steps stay.
