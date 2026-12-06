@@ -374,3 +374,40 @@ Spec `docs/superpowers/specs/2026-12-05-native-edit-month-proposal-design.md`, r
   `native/contract/proposal-edit-bodies.json`), `appProposalEditWorld.test.ts` (the real editor and
   `apply_schedule` end to end), `monthPlanDoors.test.ts`, `routeMatcher.test.ts`, the XCTests of
   `TeamEditState` on a proposal target and `MonthPlanState`'s edited version.
+
+## Addendum 2026-12-06: an admin edits a saved month from the app (A-M3)
+
+Spec `docs/superpowers/specs/2026-12-05-native-edit-month-design.md`, screens
+`2026-12-05-native-edit-month-ux.md`, review log beside the spec.
+
+- **Eight doors, each the web's or the chat's own function, called in process** under its own label:
+  the saved-month editor in month mode (`…/month-edits/check|save`, ADR-0066 addendum 2026-12-06),
+  `create_service` (`…/month-services`), `swap_assignment` (`…/month-swaps`), `check_service_deletes` and
+  `delete_services` (`…/month-deletes/check|delete`), the ledger GET's read (`GET …/fairness`) and the
+  fairness PUT's writer (`…/fairness/register`). Same guard order as A-W4: `requireAppSession` (a manager),
+  not a content-editor, a fresh access read binding the member read to the LIVE role, the door's schema,
+  then D3's narrowings. Every door that can write is wrapped in `withVerificationRunContext`.
+- **D3, the phone's reach:** this CDMX month to +3; a past service is read-only (A-W4's rule); create and
+  swap only on dates of the body's month from today; a delete only of the check's echoed set; `incoming`
+  only with exactly its own header date. Rejected: letting the doors take any month (the web's reach),
+  because a past month's fairness record is history.
+- **The phone never sends a model's words or receives them.** `appMonthEdit.ts` copies structured fields by
+  name; the editor's `lines`, the tools' text and rule keys never reach it; a refusal keeps its sentence
+  only for `MONTH_HUMAN_REFUSAL_CODES`.
+- **«Registrar elegibilidad» builds its record on the server** (D11): the resolver needs the full roster
+  with ids and unavailable dates, which the phone never holds. The door runs `resolveMonthEligibility`
+  over fresh reads of the SAVED rules and calls `commitFairnessMonths`, a third caller beside the web PUT
+  and `apply_schedule`; `recordedBy` is the principal. The fairness read projects rows with the month's
+  member tokens: no member id on the wire.
+- **The draft is one state machine on the phone, apart from A-W4's and A-M2's** (`MonthEditState`, spec
+  amendment A15): it carries steps (a step may hold several edits, a date or a new row), lookups that never
+  land on the board, a «may have written» mark across resends, and D6's save table. Rejected: generalising
+  `TeamEditState`, which would have changed two shipped slices' behaviour for this one.
+- **Immediate writes never mix with a draft** (D7): create, swap, delete, register and a move to another
+  month are offered only with no steps, so a save never signs a board a write already changed. A swap's
+  lost answer is settled by a re-read, never a resend (it asserts the board's revisions).
+- **Guards:** `monthEditDoors.test.ts`, `appMonthEdit.test.ts` (with the contract golden
+  `native/contract/month-edit-bodies.json`, which it rebuilds from real editor output),
+  `serviceEditorMonth.test.ts`, `serviceCommitCallers.test.ts` (the new importers), `routeMatcher.test.ts`,
+  and the XCTests of `MonthEditState` and the month bodies (`MonthEditTests.swift`).
+
