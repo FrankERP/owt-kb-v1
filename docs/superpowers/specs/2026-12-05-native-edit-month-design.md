@@ -775,3 +775,18 @@ amendment wins.
 - **A14. D12 additions.** «Nuevo servicio» reaches today through +3 (the web takes any date); the
   200-edit and 31-service caps; no «Pantalla completa» (the lenses are full screen). Non-scope's «the
   doors add no date test» reads «except D3's for swap and create».
+- **A15. A separate Swift state.** The phone's draft is `MonthEditState` (with `MonthEdit`, `MonthStep` and
+  the month bodies in `MonthEdit.swift`), not a generalised `TeamEditState`: A-W4's and A-M2's state,
+  bodies and fixtures stay byte-identical. D6's "one state machine for a service, a proposal and a month"
+  reads "the same rules in two state machines".
+- **A16. A8 as built: exact match in `withTargetRows`.** The `row` op's duplicate test folds case;
+  `withTargetRows` matches by `normalizeLabel` alone, as `rowFor` and `targetSeats` do, because the
+  writer keeps the stored label: a folded match would seat people on a row `targetSeats` cannot find.
+- **A17. `participation`'s shape.** `{people, weekendPeople, saturdays, pool}`: `people` and
+  `weekendPeople` (specials left out, the sidebar's «Incluir especiales» off) are `computeParticipation`'s
+  rows with tokens; `saturdays` counts each person's Saturday voice services; `pool` is every worship member
+  with `voces`, `instrumentos` and `unavailable` (on every date of the board) for «Sin participar».
+- **A18. The board's header fields.** Each month board service also carries `storedDate`,
+  `countsForFairness` and a special's `name` and `time` (as replayed), so the phone's header sheet starts
+  from the stored values and marks a moved service.
+
