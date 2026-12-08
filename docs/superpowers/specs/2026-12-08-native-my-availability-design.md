@@ -1,7 +1,9 @@
 # Native «Mi disponibilidad» (M-D1)
 
-Status: DRAFT (critical tier: a new mutation door onto the member's own `unavailableDates`/`unavailabilityNotes`,
-two whole-array fields with three writers; see the review log beside this file).
+Status: APPROVED (rounds 7 and 8 on identical bytes, 2ebefd60404a7b00; see the review log beside this file),
+then amended A1–A13 below from the two approvals' non-blocking notes. Where an amendment and the text above it
+differ, the amendment wins. Critical tier: a new mutation door onto the member's own
+`unavailableDates`/`unavailabilityNotes`, two whole-array fields with three writers.
 Branch: `claude/project-thread-714bbm`. Base: `main` bd31e4c2 (A-M5 in production).
 Screen design: `2026-12-08-native-my-availability-ux.md` (Fable 5.2). Where the two differ, this spec wins; D10
 lists the differences.
@@ -349,7 +351,7 @@ have one writer, `memberAvailabilityCommit.ts`, called by the web PATCH and the 
   commit throw → 500 unknown; the trigger receives exactly the commit's delta; repeat of the same body →
   no write; GET answer shape (tones order with a Jóvenes splice, meetings unavailable → none, rehearsal and
   notice flags, normalized days, `upcoming`); no id in any answer or log.
-- `appAuthStatic.test.ts`, `routeMatcher.test.ts`, `serviceCommitCallers.test.ts`,
+- `appAuthStatic.test.ts`, `serviceCommitCallers.test.ts`,
   `deliveryCapableImports` updated (add `myAvailabilityDoor`, remove nothing); the contract golden test.
 - Door tests also: the fresh access read (not active → 401 `account_disabled`, failed → 503, before any write).
 - XCTests: sign-out (and each `show(_:)` arm) during a flight or the lock resets the store and sends no repeat;
@@ -366,3 +368,43 @@ lock and prunes; `addCdmxDays` dates; a drag over an
 already-marked day creates no entry; all-past pending sends nothing; auto-repeat once
   then «No pudimos confirmar», a failed refresh keeps content and allows saving, the generation counter, past
   pending dropped; the series expansion (1/2/4 weeks, first date) against fixed dates.
+
+## Amendments after approval (A1–A13)
+
+From the non-blocking notes of rounds 7 and 8; none changes the design.
+
+- **A1. Guard list.** `serviceCommitCallers.test.ts`'s `DELIVERY_CAPABLE_IMPORTS` gains BOTH
+  `memberAvailabilityCommit` (every `*Commit` module must be listed) and `myAvailabilityDoor`; nothing is removed.
+  `routeMatcher.test.ts` needs no change (`/api/app/v1` is already excluded); it is dropped from the Tests list.
+- **A2. 403/404 are known.** The guard's own JSON refusals (403 `{error: …}`, 404 `{error: "not_found"}`) are
+  KNOWN outcomes (answered before any write): «No se pudo guardar.» with no auto-repeat and no lock. A 404 or 403
+  whose body is not that JSON (a foreign host, an HTML page) is UNKNOWN, as every non-door body. The Unknown bullet's
+  «a 404 from a foreign host included» means exactly that.
+- **A3. «Descartar cambios»** (UX §9, leaving with pending changes) clears `pending` only — never `sent`, never
+  `expiry` — and does not lift the lock. One XCTest: discard during the lock, then «Guardar» of a new edit is still
+  refused until `expiry`.
+- **A4. Undo** restores the pending value the day had before the undone action (or its absence), never just
+  deletes the entry, so a reason edited before a swipe-removal survives its undo.
+- **A5. One projection.** The Jóvenes meeting-day read and the tone grouping + splice move out of
+  `app/(client)/me/disponibilidad/page.tsx` into `app/utils/availabilityCalendar.ts` (`jovenesMeetingDays`,
+  `serviceDayTones`), called by the page and the door, so the dots cannot drift. The door reads
+  `SERVICE_DATES_QUERY` and `horizon()` from `app/(client)/me/queries.ts` (a neutral module; no second copy).
+- **A6. Return shape.** `saveMyAvailability` returns `{ response, delta }` (`delta` = `{added, removed}` or
+  `null` when nothing was written); the route schedules `after(memberTick(...))` when `delta` is non-empty.
+- **A7. Not protected:** a stored entry that is not `YYYY-MM-DD` (e.g. a datetime string written by hand) is
+  invisible to the GET and cannot be removed from the phone (the door's normalization drops it from the model,
+  so the door's next write drops it from the document, as the web's next save does). Same as the web.
+- **A8. Naming.** The 503 body is `{error: "temporarily_unavailable"}` everywhere (D5's Outcomes said
+  `unavailable`); the golden pins the real body (`appUnavailableResponse`).
+- **A9. Prune by representation on a 200.** The «not edited during the flight» check on a 200 compares the pending
+  entry with the value SENT by representation (`.keep` ≠ `.set("")`), so an explicit empty reason typed during
+  the flight over a sent `.keep` stays pending. Every other comparison stays by drawn value.
+- **A10.** The route exports `dynamic = "force-dynamic"`, as A-M5's.
+- **A11.** `normalizeOwnAvailability` keeps the web's rule as is (`ISO_RE.test(d)`, which coerces a non-string);
+  the door's own read model additionally keeps only strings (`typeof d === "string"`, as `kidsCommit.ts`), so a
+  non-string stored entry is never a day on the phone.
+- **A12. One horizon.** GET's `today`/`until` are `horizon()`'s `today`/`limit` (the web page's); the POST's
+  limit is `addCdmxDays(today, 366)`. The two agree because CDMX has no DST (since 2022); a test pins
+  `addCdmxDays(today, 365) === horizon().limit` for a fixed clock.
+- **A13.** Tests add: A3's discard XCTest, A4's undo XCTest, A9's representation XCTest, and a page test that the
+  page still draws the same tones (through `serviceDayTones`).
