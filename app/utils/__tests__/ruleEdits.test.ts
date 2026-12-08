@@ -9,8 +9,12 @@ import { rolesOfPatternV3 } from "@/app/components/admin/plannerModel";
 import {
   RULE_DAYS,
   RULE_SEATS,
+  addableRulePerson,
   applyRuleEdits,
+  cardsNamingSamePerson,
   judgeRuleEdits,
+  lineText,
+  poolNameVerdict,
   wirePatternCode,
   type NewRuleId,
   type RuleEdit,
@@ -66,6 +70,8 @@ const SAT_LEAD = { day: "sábado", seat: "líder" } as const;
 function ok(config: SolverConfig, edits: RuleEdit[]) {
   const r = applyRuleEdits(config, edits, ROSTER, ids);
   if (!r.ok) throw new Error(r.message);
+  // A-M4 D5a: every existing case also pins that the typed items word exactly the lines (the token binds them).
+  expect(r.lines).toEqual(r.items.map(lineText));
   return r;
 }
 function refused(config: SolverConfig, edits: RuleEdit[]): string {
@@ -384,5 +390,61 @@ describe("judgeRuleEdits (R9, R11)", () => {
     const v = judge(stored, [{ op: "never", person: "Gaby", pattern: SUN }]);
     expect(v.ok).toBe(true);
     expect(v.ok && v.existing.some((e) => /Nadie Existe/.test(e))).toBe(true);
+  });
+});
+
+// A-M4 (native rules): typed line items and the verdicts the app's view runs.
+describe("typed line items (A-M4 D5a)", () => {
+  it("types each line and words it byte for byte as before", () => {
+    const stored = base({
+      restrictions: [card("Gaby", { excludedPatterns: ["Sat.*"] }), card("Tony", { excludedPatterns: ["Sun.*"] })],
+      conflicts: [{ id: "c-1", personA: "Gaby", personB: "Tony", pattern: "*.Lead" }],
+    });
+    const r = ok(stored, [
+      { op: "pool", pool: "soporte", add: ["Valeria Ruiz"] },
+      { op: "never", person: "Gaby", pattern: SUN_LEAD },
+      { op: "removePerson", person: "Tony" },
+      { op: "never", person: "Pau", pattern: SUN },
+      { op: "removeNotTogether", a: "Gaby", b: "Tony", pattern: { day: "ambos", seat: "líder" } },
+    ]);
+    expect(r.items.map((i) => i.kind)).toEqual(["pool", "changed", "removed", "new", "removed"]);
+    expect(r.items[0]).toMatchObject({ kind: "pool", list: "Soporte", sign: "+", person: "Vale" });
+    expect(r.items[1]).toMatchObject({ kind: "changed", person: "Gaby" });
+    expect(r.lines[1]).toMatch(/^Regla: «Gaby: .*» → «Gaby: .*»$/);
+    expect(r.lines[2]).toMatch(/^Se quita: «Tony: /);
+    expect(r.lines[3]).toMatch(/^Nueva regla: «Pau: /);
+  });
+});
+
+describe("addableRulePerson / poolNameVerdict / cardsNamingSamePerson (A-M4 D4)", () => {
+  const byId = (id: string) => ROSTER.find((x) => x._id === id) as RuleRosterMember;
+
+  it("answers the text an ADD would store, or why it is refused", () => {
+    expect(addableRulePerson(byId("m-gaby"), ROSTER)).toEqual({ ok: true, send: "Gaby" });
+    const drum = addableRulePerson(byId("m-drum"), ROSTER);
+    expect(drum.ok).toBe(false);
+    // «Vale» names Valeria (alias) and the member called Vale: neither can be added by that text.
+    expect(addableRulePerson(byId("m-vale2"), ROSTER).ok).toBe(false);
+  });
+
+  it("finds a pool text the pool op resolves to this member, or says why not", () => {
+    expect(poolNameVerdict(byId("m-gaby"), "support", base(), ROSTER)).toEqual({ ok: true, send: "Gaby" });
+    // Valeria: her alias is shared, her full name is not.
+    expect(poolNameVerdict(byId("m-vale"), "support", base(), ROSTER)).toEqual({ ok: true, send: "Valeria Ruiz" });
+    const shared = poolNameVerdict(byId("m-vale2"), "support", base(), ROSTER);
+    expect(shared.ok).toBe(false);
+  });
+
+  it("the pool verdict's text really is what the pool op accepts", () => {
+    const v = poolNameVerdict(byId("m-vale"), "support", base(), ROSTER);
+    if (!v.ok) throw new Error(v.why);
+    const r = ok(base(), [{ op: "pool", pool: "soporte", add: [v.send] }]);
+    expect(r.config.support).toContain("m-vale");
+  });
+
+  it("counts the cards the server treats as one person's (alias and full name alike)", () => {
+    const config = base({ restrictions: [card("Gaby"), card("Gabriela Soto", { id: "r-2" }), card("Tony")] });
+    expect(cardsNamingSamePerson(config, "Gaby", ROSTER).map((r) => r.id)).toEqual(["r-Gaby", "r-2"]);
+    expect(cardsNamingSamePerson(config, "Tony", ROSTER)).toHaveLength(1);
   });
 });

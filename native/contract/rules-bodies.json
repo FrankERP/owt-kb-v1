@@ -1,0 +1,1716 @@
+{
+  "_comment": "A-M4 spec D4–D6. The «Reglas del planeador» doors under /api/app/v1/admin/rules. `readAnswer` is a real GET body over app/utils/__tests__/appRulesContract.test.ts's world; `draft` is a per-clause intent map over its view (`blocked` lists the keys it cannot send); `checkBody` is the op list the phone must derive from them, written by hand in D6c's order and proven by that test to parse and to apply (`lines`). The answers are the doors' own translations of the real result. Regenerate with UPDATE_RULES_CONTRACT=1.",
+  "readAnswer": {
+    "present": true,
+    "editable": true,
+    "rev": "rev-1",
+    "view": {
+      "vocabulary": {
+        "patterns": [
+          {
+            "day": "sábado",
+            "seat": "todo",
+            "code": "Sat.*",
+            "label": "Sábado (todo)",
+            "pill": "Sábado"
+          },
+          {
+            "day": "domingo",
+            "seat": "todo",
+            "code": "Sun.*",
+            "label": "Domingo (todo)",
+            "pill": "Domingo"
+          },
+          {
+            "day": "ambos",
+            "seat": "todo",
+            "code": "*.*",
+            "label": "Ambos servicios",
+            "pill": "Ambos"
+          },
+          {
+            "day": "domingo",
+            "seat": "líder",
+            "code": "Sun.Lead",
+            "label": "Líder en domingo",
+            "pill": "Líder dom"
+          },
+          {
+            "day": "domingo",
+            "seat": "BGV",
+            "code": "Sun.BGV",
+            "label": "BGV en domingo",
+            "pill": "BGV dom"
+          },
+          {
+            "day": "domingo",
+            "seat": "coro",
+            "code": "Sun.Choir",
+            "label": "Coro en domingo",
+            "pill": "Coro dom"
+          },
+          {
+            "day": "sábado",
+            "seat": "líder",
+            "code": "Sat.Lead",
+            "label": "Líder en sábado",
+            "pill": "Líder sáb"
+          },
+          {
+            "day": "sábado",
+            "seat": "BGV",
+            "code": "Sat.BGV",
+            "label": "BGV en sábado",
+            "pill": "BGV sáb"
+          },
+          {
+            "day": "ambos",
+            "seat": "líder",
+            "code": "*.Lead",
+            "label": "Líder (ambos)",
+            "pill": "Líder"
+          },
+          {
+            "day": "ambos",
+            "seat": "BGV",
+            "code": "*.BGV",
+            "label": "BGV (ambos)",
+            "pill": "BGV"
+          },
+          {
+            "day": "ambos",
+            "seat": "líder o BGV",
+            "code": "*.LeadBGV",
+            "label": "Líder o BGV (ambos)",
+            "pill": "Líder o BGV"
+          }
+        ],
+        "limits": [
+          {
+            "limit": "como máximo",
+            "op": "<=",
+            "word": "como máximo"
+          },
+          {
+            "limit": "al menos",
+            "op": ">=",
+            "word": "al menos"
+          },
+          {
+            "limit": "exactamente",
+            "op": "==",
+            "word": "exactamente"
+          }
+        ]
+      },
+      "lists": [
+        {
+          "list": "líder domingo",
+          "title": "Líder Domingo",
+          "members": [
+            {
+              "pkey": "zR0mwRnuGZ9XjLd3",
+              "send": "Mkz",
+              "name": "Mkz",
+              "photo": "https://cdn.sanity.io/images/p/d/mkz.jpg?w=144&h=144&fit=crop&fm=jpg",
+              "fits": true,
+              "toggle": true
+            }
+          ],
+          "candidates": [
+            {
+              "pkey": "zR0mwRnuGZ9XjLd3",
+              "send": "Mkz",
+              "name": "Mkz",
+              "photo": "https://cdn.sanity.io/images/p/d/mkz.jpg?w=144&h=144&fit=crop&fm=jpg",
+              "in": true,
+              "toggle": true
+            }
+          ],
+          "outside": 0
+        },
+        {
+          "list": "líder sábado",
+          "title": "Líder Sábado",
+          "members": [],
+          "candidates": [
+            {
+              "pkey": "wl0DnG1xrpYtOwjS",
+              "send": "Tony Ruiz",
+              "name": "Tony Ruiz",
+              "photo": null,
+              "in": false,
+              "toggle": true
+            }
+          ],
+          "outside": 0
+        },
+        {
+          "list": "soporte",
+          "title": "Soporte",
+          "members": [
+            {
+              "pkey": "j4ZdOfyI7Lh_oIQE",
+              "send": "Gaby",
+              "name": "Gaby",
+              "photo": null,
+              "fits": true,
+              "toggle": true
+            },
+            {
+              "pkey": "6688MUPjwYkGPEfu",
+              "send": "Liu Chen",
+              "name": "Liu Chen",
+              "photo": null,
+              "fits": true,
+              "toggle": true
+            }
+          ],
+          "candidates": [
+            {
+              "pkey": "Tyt6swWDUotmicPr",
+              "send": "Ana Paz",
+              "name": "Ana Paz",
+              "photo": null,
+              "in": false,
+              "toggle": true
+            },
+            {
+              "pkey": "j4ZdOfyI7Lh_oIQE",
+              "send": "Gaby",
+              "name": "Gaby",
+              "photo": null,
+              "in": true,
+              "toggle": true
+            },
+            {
+              "pkey": "6688MUPjwYkGPEfu",
+              "send": "Liu Chen",
+              "name": "Liu Chen",
+              "photo": null,
+              "in": true,
+              "toggle": true
+            }
+          ],
+          "outside": 0
+        }
+      ],
+      "voices": [
+        {
+          "pkey": "Tyt6swWDUotmicPr",
+          "send": "Ana Paz",
+          "name": "Ana Paz",
+          "photo": null,
+          "card": false,
+          "addable": true
+        },
+        {
+          "pkey": "j4ZdOfyI7Lh_oIQE",
+          "send": "Gaby",
+          "name": "Gaby",
+          "photo": null,
+          "card": true,
+          "addable": true
+        },
+        {
+          "pkey": "6688MUPjwYkGPEfu",
+          "send": "Liu Chen",
+          "name": "Liu Chen",
+          "photo": null,
+          "card": true,
+          "addable": true
+        },
+        {
+          "pkey": "zR0mwRnuGZ9XjLd3",
+          "send": "Mkz",
+          "name": "Mkz",
+          "photo": "https://cdn.sanity.io/images/p/d/mkz.jpg?w=144&h=144&fit=crop&fm=jpg",
+          "card": true,
+          "addable": true
+        },
+        {
+          "pkey": "wl0DnG1xrpYtOwjS",
+          "send": "Tony Ruiz",
+          "name": "Tony Ruiz",
+          "photo": null,
+          "card": false,
+          "addable": true
+        }
+      ],
+      "cards": [
+        {
+          "id": "r-gaby",
+          "pkey": "j4ZdOfyI7Lh_oIQE",
+          "person": "Gaby",
+          "member": {
+            "name": "Gaby",
+            "photo": null
+          },
+          "canAdd": true,
+          "chips": [
+            {
+              "key": "x:0:Sat.*",
+              "tone": "no",
+              "text": "Nunca en sábado",
+              "notation": "!Sat.*"
+            },
+            {
+              "key": "w:w-1",
+              "tone": "no",
+              "text": "Semana 3 libre",
+              "notation": "sem.3 *.*"
+            },
+            {
+              "key": "c:cap-1",
+              "tone": "num",
+              "text": "Líder en domingo: al menos 1 al mes",
+              "notation": "Sun.Lead >= 1"
+            },
+            {
+              "key": "c:cap-2",
+              "tone": "num",
+              "text": "Líder en sábado: como máximo 1 al mes",
+              "notation": "Sat.Lead <= 1"
+            }
+          ],
+          "clauses": {
+            "never": [
+              {
+                "day": "sábado",
+                "seat": "todo"
+              }
+            ],
+            "weeks": [
+              {
+                "week": 3,
+                "pattern": {
+                  "day": "ambos",
+                  "seat": "todo"
+                }
+              }
+            ],
+            "counts": [
+              {
+                "pattern": {
+                  "day": "domingo",
+                  "seat": "líder"
+                },
+                "limit": "al menos",
+                "value": 1
+              },
+              {
+                "pattern": {
+                  "day": "sábado",
+                  "seat": "líder"
+                },
+                "limit": "como máximo",
+                "value": 1
+              }
+            ],
+            "cadence": false,
+            "exempt": false,
+            "slack": null
+          },
+          "keyless": false,
+          "locked": null,
+          "countsLocked": null,
+          "flags": {}
+        },
+        {
+          "id": "r-liu",
+          "pkey": "6688MUPjwYkGPEfu",
+          "person": "Liu Chen",
+          "member": {
+            "name": "Liu Chen",
+            "photo": null
+          },
+          "canAdd": true,
+          "chips": [
+            {
+              "key": "x:0:Sun.Choir",
+              "tone": "no",
+              "text": "No coro en domingo",
+              "notation": "!Sun.Choir"
+            }
+          ],
+          "clauses": {
+            "never": [
+              {
+                "day": "domingo",
+                "seat": "coro"
+              }
+            ],
+            "weeks": [],
+            "counts": [],
+            "cadence": false,
+            "exempt": false,
+            "slack": null
+          },
+          "keyless": false,
+          "locked": null,
+          "countsLocked": null,
+          "flags": {}
+        },
+        {
+          "id": "r-mkz",
+          "pkey": "zR0mwRnuGZ9XjLd3",
+          "person": "Mkz",
+          "member": {
+            "name": "Mkz",
+            "photo": "https://cdn.sanity.io/images/p/d/mkz.jpg?w=144&h=144&fit=crop&fm=jpg"
+          },
+          "canAdd": true,
+          "chips": [
+            {
+              "key": "x:0:Sat.*",
+              "tone": "no",
+              "text": "Nunca en sábado",
+              "notation": "!Sat.*"
+            },
+            {
+              "key": "f:slack",
+              "tone": "stale",
+              "text": "Holgura 2",
+              "notation": "fairness_slack 2",
+              "note": "el solver la ignora; solo pesa al llenar especiales"
+            },
+            {
+              "key": "cadence",
+              "tone": "cad",
+              "text": "Mes por medio",
+              "notation": "sundayCadence: alternate"
+            }
+          ],
+          "clauses": {
+            "never": [
+              {
+                "day": "sábado",
+                "seat": "todo"
+              }
+            ],
+            "weeks": [],
+            "counts": [],
+            "cadence": true,
+            "exempt": false,
+            "slack": 2
+          },
+          "keyless": false,
+          "locked": null,
+          "countsLocked": null,
+          "flags": {}
+        }
+      ],
+      "pairs": [
+        {
+          "id": "c-1",
+          "a": {
+            "pkey": "j4ZdOfyI7Lh_oIQE",
+            "send": "Gaby",
+            "name": "Gaby",
+            "photo": null
+          },
+          "b": {
+            "pkey": "zR0mwRnuGZ9XjLd3",
+            "send": "Mkz",
+            "name": "Mkz",
+            "photo": "https://cdn.sanity.io/images/p/d/mkz.jpg?w=144&h=144&fit=crop&fm=jpg"
+          },
+          "pattern": {
+            "day": "ambos",
+            "seat": "líder"
+          },
+          "sentence": [
+            {
+              "text": "Gaby y Mkz"
+            },
+            {
+              "text": "no coinciden como",
+              "dim": true
+            },
+            {
+              "text": "Lead"
+            },
+            {
+              "text": "en ningún servicio",
+              "dim": true
+            }
+          ],
+          "notation": "Gaby ≠ Mkz en *.Lead",
+          "locked": null
+        }
+      ],
+      "groups": [
+        {
+          "id": "p-1",
+          "persons": [
+            {
+              "pkey": "j4ZdOfyI7Lh_oIQE",
+              "send": "Gaby",
+              "name": "Gaby",
+              "photo": null
+            },
+            {
+              "pkey": "6688MUPjwYkGPEfu",
+              "send": "Liu Chen",
+              "name": "Liu Chen",
+              "photo": null
+            }
+          ],
+          "pattern": {
+            "day": "domingo",
+            "seat": "BGV"
+          },
+          "sentence": [
+            {
+              "text": "Gaby o Liu Chen"
+            },
+            {
+              "text": "en",
+              "dim": true
+            },
+            {
+              "text": "BGV de domingo"
+            },
+            {
+              "text": "cada semana",
+              "dim": true
+            }
+          ],
+          "notation": "Gaby, Liu Chen en Sun.BGV c/sem",
+          "locked": null
+        }
+      ],
+      "warnings": []
+    }
+  },
+  "readAbsent": {
+    "present": false
+  },
+  "draft": [
+    {
+      "key": {
+        "kind": "pool",
+        "list": "líder domingo",
+        "pkey": "zR0mwRnuGZ9XjLd3"
+      },
+      "value": {
+        "on": true
+      }
+    },
+    {
+      "key": {
+        "kind": "pool",
+        "list": "líder sábado",
+        "pkey": "wl0DnG1xrpYtOwjS"
+      },
+      "value": {
+        "on": true
+      }
+    },
+    {
+      "key": {
+        "kind": "pool",
+        "list": "soporte",
+        "pkey": "Tyt6swWDUotmicPr"
+      },
+      "value": {
+        "on": true
+      }
+    },
+    {
+      "key": {
+        "kind": "pool",
+        "list": "soporte",
+        "pkey": "6688MUPjwYkGPEfu"
+      },
+      "value": {
+        "on": false
+      }
+    },
+    {
+      "key": {
+        "kind": "never",
+        "pkey": "j4ZdOfyI7Lh_oIQE",
+        "pattern": {
+          "day": "sábado",
+          "seat": "todo"
+        }
+      },
+      "value": {
+        "on": false
+      }
+    },
+    {
+      "key": {
+        "kind": "never",
+        "pkey": "j4ZdOfyI7Lh_oIQE",
+        "pattern": {
+          "day": "domingo",
+          "seat": "líder"
+        }
+      },
+      "value": {
+        "on": true
+      }
+    },
+    {
+      "key": {
+        "kind": "week",
+        "pkey": "j4ZdOfyI7Lh_oIQE",
+        "week": 3,
+        "pattern": {
+          "day": "ambos",
+          "seat": "todo"
+        }
+      },
+      "value": {
+        "on": false
+      }
+    },
+    {
+      "key": {
+        "kind": "week",
+        "pkey": "j4ZdOfyI7Lh_oIQE",
+        "week": 2,
+        "pattern": {
+          "day": "domingo",
+          "seat": "BGV"
+        }
+      },
+      "value": {
+        "on": true
+      }
+    },
+    {
+      "key": {
+        "kind": "count",
+        "pkey": "j4ZdOfyI7Lh_oIQE",
+        "pattern": {
+          "day": "domingo",
+          "seat": "líder"
+        },
+        "limit": "al menos"
+      },
+      "value": {
+        "value": 2
+      }
+    },
+    {
+      "key": {
+        "kind": "count",
+        "pkey": "j4ZdOfyI7Lh_oIQE",
+        "pattern": {
+          "day": "domingo",
+          "seat": "todo"
+        },
+        "limit": "como máximo"
+      },
+      "value": {
+        "minus": 1
+      }
+    },
+    {
+      "key": {
+        "kind": "count",
+        "pkey": "j4ZdOfyI7Lh_oIQE",
+        "pattern": {
+          "day": "sábado",
+          "seat": "líder"
+        },
+        "limit": "como máximo"
+      },
+      "value": {
+        "none": true
+      }
+    },
+    {
+      "key": {
+        "kind": "never",
+        "pkey": "6688MUPjwYkGPEfu",
+        "pattern": {
+          "day": "domingo",
+          "seat": "coro"
+        }
+      },
+      "value": {
+        "on": false
+      }
+    },
+    {
+      "key": {
+        "kind": "cadence",
+        "pkey": "zR0mwRnuGZ9XjLd3"
+      },
+      "value": {
+        "on": false
+      }
+    },
+    {
+      "key": {
+        "kind": "balance",
+        "pkey": "zR0mwRnuGZ9XjLd3"
+      },
+      "value": {
+        "balance": "none"
+      }
+    },
+    {
+      "key": {
+        "kind": "cadence",
+        "pkey": "Tyt6swWDUotmicPr"
+      },
+      "value": {
+        "on": true
+      }
+    },
+    {
+      "key": {
+        "kind": "balance",
+        "pkey": "Tyt6swWDUotmicPr"
+      },
+      "value": {
+        "balance": "exempt"
+      }
+    },
+    {
+      "key": {
+        "kind": "pair",
+        "pkeys": [
+          "j4ZdOfyI7Lh_oIQE",
+          "zR0mwRnuGZ9XjLd3"
+        ],
+        "pattern": {
+          "day": "ambos",
+          "seat": "líder"
+        }
+      },
+      "value": {
+        "on": false
+      }
+    },
+    {
+      "key": {
+        "kind": "pair",
+        "pkeys": [
+          "Tyt6swWDUotmicPr",
+          "wl0DnG1xrpYtOwjS"
+        ],
+        "pattern": {
+          "day": "domingo",
+          "seat": "BGV"
+        }
+      },
+      "value": {
+        "on": true
+      }
+    },
+    {
+      "key": {
+        "kind": "group",
+        "pkeys": [
+          "6688MUPjwYkGPEfu",
+          "j4ZdOfyI7Lh_oIQE"
+        ],
+        "pattern": {
+          "day": "domingo",
+          "seat": "BGV"
+        }
+      },
+      "value": {
+        "on": false
+      }
+    },
+    {
+      "key": {
+        "kind": "group",
+        "pkeys": [
+          "Tyt6swWDUotmicPr",
+          "j4ZdOfyI7Lh_oIQE",
+          "wl0DnG1xrpYtOwjS"
+        ],
+        "pattern": {
+          "day": "ambos",
+          "seat": "BGV"
+        }
+      },
+      "value": {
+        "on": true
+      }
+    },
+    {
+      "key": {
+        "kind": "never",
+        "pkey": "_yTw6-8L-EglP8Ur",
+        "pattern": {
+          "day": "sábado",
+          "seat": "todo"
+        }
+      },
+      "value": {
+        "on": true
+      }
+    }
+  ],
+  "blocked": [
+    "_yTw6-8L-EglP8Ur"
+  ],
+  "checkBody": {
+    "edits": [
+      {
+        "op": "removeNotTogether",
+        "a": "Gaby",
+        "b": "Mkz",
+        "pattern": {
+          "day": "ambos",
+          "seat": "líder"
+        }
+      },
+      {
+        "op": "removeTogether",
+        "persons": [
+          "Gaby",
+          "Liu Chen"
+        ],
+        "pattern": {
+          "day": "domingo",
+          "seat": "BGV"
+        }
+      },
+      {
+        "op": "allowAgain",
+        "person": "Gaby",
+        "pattern": {
+          "day": "sábado",
+          "seat": "todo"
+        }
+      },
+      {
+        "op": "weekOn",
+        "person": "Gaby",
+        "week": 3,
+        "pattern": {
+          "day": "ambos",
+          "seat": "todo"
+        }
+      },
+      {
+        "op": "removeCount",
+        "person": "Gaby",
+        "pattern": {
+          "day": "sábado",
+          "seat": "líder"
+        },
+        "limit": "como máximo"
+      },
+      {
+        "op": "removePerson",
+        "person": "Liu Chen"
+      },
+      {
+        "op": "pool",
+        "pool": "líder sábado",
+        "add": [
+          "Tony Ruiz"
+        ]
+      },
+      {
+        "op": "pool",
+        "pool": "soporte",
+        "add": [
+          "Ana Paz"
+        ],
+        "remove": [
+          "Liu Chen"
+        ]
+      },
+      {
+        "op": "never",
+        "person": "Gaby",
+        "pattern": {
+          "day": "domingo",
+          "seat": "líder"
+        }
+      },
+      {
+        "op": "weekOff",
+        "person": "Gaby",
+        "week": 2,
+        "pattern": {
+          "day": "domingo",
+          "seat": "BGV"
+        }
+      },
+      {
+        "op": "count",
+        "person": "Gaby",
+        "pattern": {
+          "day": "domingo",
+          "seat": "todo"
+        },
+        "limit": "como máximo",
+        "relative": {
+          "minus": 1
+        }
+      },
+      {
+        "op": "count",
+        "person": "Gaby",
+        "pattern": {
+          "day": "domingo",
+          "seat": "líder"
+        },
+        "limit": "al menos",
+        "value": 2
+      },
+      {
+        "op": "cadence",
+        "person": "Ana Paz",
+        "alternate": true
+      },
+      {
+        "op": "cadence",
+        "person": "Mkz",
+        "alternate": false
+      },
+      {
+        "op": "balance",
+        "person": "Ana Paz",
+        "exempt": true
+      },
+      {
+        "op": "balance",
+        "person": "Mkz",
+        "exempt": false
+      },
+      {
+        "op": "notTogether",
+        "a": "Ana Paz",
+        "b": "Tony Ruiz",
+        "pattern": {
+          "day": "domingo",
+          "seat": "BGV"
+        }
+      },
+      {
+        "op": "together",
+        "persons": [
+          "Ana Paz",
+          "Gaby",
+          "Tony Ruiz"
+        ],
+        "pattern": {
+          "day": "ambos",
+          "seat": "BGV"
+        }
+      }
+    ]
+  },
+  "lines": [
+    "Líder Sábado: + Tony Ruiz (empieza a poder: líder sábado, BGV domingo, BGV sábado, coro domingo, coro sábado)",
+    "Soporte: + Ana Paz (empieza a poder: BGV domingo, BGV sábado, coro domingo, coro sábado)",
+    "Soporte: − Liu Chen (deja de poder: BGV domingo, BGV sábado, coro domingo, coro sábado)",
+    "Regla: «Gaby: Nunca en sábado · Semana 3 libre · Líder en domingo: al menos 1 al mes · Líder en sábado: como máximo 1 al mes» → «Gaby: No líder en domingo · Semana 2: sin BGV en domingo · Líder en domingo: al menos 2 al mes · Domingos: como máximo los domingos del mes menos 1»",
+    "Se quita: «Liu Chen: No coro en domingo»",
+    "Regla: «Mkz: Nunca en sábado · Holgura 2 (el solver la ignora; solo pesa al llenar especiales) · Mes por medio» → «Mkz: Nunca en sábado»",
+    "Nueva regla: «Ana Paz: Fuera del balance total · Mes por medio»",
+    "Se quita: «Gaby y Mkz no coinciden como Lead en ningún servicio»",
+    "Nueva regla: «Ana Paz y Tony Ruiz no coinciden como BGV en domingo»",
+    "Se quita: «Gaby o Liu Chen en BGV de domingo cada semana»",
+    "Nueva regla: «Ana Paz, Gaby o Tony Ruiz en BGV (sábado o domingo) cada semana»"
+  ],
+  "checkAnswer": {
+    "ok": true,
+    "unchanged": false,
+    "rev": "rev-2",
+    "items": [
+      {
+        "kind": "pool",
+        "list": "Líder Sábado",
+        "sign": "+",
+        "person": "Tony Ruiz",
+        "effect": "empieza a poder: líder sábado, BGV domingo, BGV sábado, coro domingo, coro sábado"
+      },
+      {
+        "kind": "pool",
+        "list": "Soporte",
+        "sign": "+",
+        "person": "Ana Paz",
+        "effect": "empieza a poder: BGV domingo, BGV sábado, coro domingo, coro sábado"
+      },
+      {
+        "kind": "pool",
+        "list": "Soporte",
+        "sign": "−",
+        "person": "Liu Chen",
+        "effect": "deja de poder: BGV domingo, BGV sábado, coro domingo, coro sábado"
+      },
+      {
+        "kind": "changed",
+        "person": "Gaby",
+        "before": "Gaby: Nunca en sábado · Semana 3 libre · Líder en domingo: al menos 1 al mes · Líder en sábado: como máximo 1 al mes",
+        "after": "Gaby: No líder en domingo · Semana 2: sin BGV en domingo · Líder en domingo: al menos 2 al mes · Domingos: como máximo los domingos del mes menos 1"
+      },
+      {
+        "kind": "removed",
+        "text": "Liu Chen: No coro en domingo"
+      },
+      {
+        "kind": "changed",
+        "person": "Mkz",
+        "before": "Mkz: Nunca en sábado · Holgura 2 (el solver la ignora; solo pesa al llenar especiales) · Mes por medio",
+        "after": "Mkz: Nunca en sábado"
+      },
+      {
+        "kind": "new",
+        "text": "Ana Paz: Fuera del balance total · Mes por medio"
+      },
+      {
+        "kind": "removed",
+        "text": "Gaby y Mkz no coinciden como Lead en ningún servicio"
+      },
+      {
+        "kind": "new",
+        "text": "Ana Paz y Tony Ruiz no coinciden como BGV en domingo"
+      },
+      {
+        "kind": "removed",
+        "text": "Gaby o Liu Chen en BGV de domingo cada semana"
+      },
+      {
+        "kind": "new",
+        "text": "Ana Paz, Gaby o Tony Ruiz en BGV (sábado o domingo) cada semana"
+      }
+    ],
+    "noops": [],
+    "notes": [
+      "Ana Paz tiene «Mes por medio» pero no está en Líder Domingo: no hace nada hasta que dirija domingos.",
+      "Si un mes ya tiene su registro de equidad guardado, ese mes conserva «Fuera del balance» y «Mes por medio» como estaban: generar juntos ese mes y uno nuevo pedirá que coincidan; genera el mes nuevo solo."
+    ],
+    "existing": [
+      "Auto no puede correr: ejemplo de un problema que ya estaba."
+    ],
+    "token": "1765000000.sample-token",
+    "after": {
+      "vocabulary": {
+        "patterns": [
+          {
+            "day": "sábado",
+            "seat": "todo",
+            "code": "Sat.*",
+            "label": "Sábado (todo)",
+            "pill": "Sábado"
+          },
+          {
+            "day": "domingo",
+            "seat": "todo",
+            "code": "Sun.*",
+            "label": "Domingo (todo)",
+            "pill": "Domingo"
+          },
+          {
+            "day": "ambos",
+            "seat": "todo",
+            "code": "*.*",
+            "label": "Ambos servicios",
+            "pill": "Ambos"
+          },
+          {
+            "day": "domingo",
+            "seat": "líder",
+            "code": "Sun.Lead",
+            "label": "Líder en domingo",
+            "pill": "Líder dom"
+          },
+          {
+            "day": "domingo",
+            "seat": "BGV",
+            "code": "Sun.BGV",
+            "label": "BGV en domingo",
+            "pill": "BGV dom"
+          },
+          {
+            "day": "domingo",
+            "seat": "coro",
+            "code": "Sun.Choir",
+            "label": "Coro en domingo",
+            "pill": "Coro dom"
+          },
+          {
+            "day": "sábado",
+            "seat": "líder",
+            "code": "Sat.Lead",
+            "label": "Líder en sábado",
+            "pill": "Líder sáb"
+          },
+          {
+            "day": "sábado",
+            "seat": "BGV",
+            "code": "Sat.BGV",
+            "label": "BGV en sábado",
+            "pill": "BGV sáb"
+          },
+          {
+            "day": "ambos",
+            "seat": "líder",
+            "code": "*.Lead",
+            "label": "Líder (ambos)",
+            "pill": "Líder"
+          },
+          {
+            "day": "ambos",
+            "seat": "BGV",
+            "code": "*.BGV",
+            "label": "BGV (ambos)",
+            "pill": "BGV"
+          },
+          {
+            "day": "ambos",
+            "seat": "líder o BGV",
+            "code": "*.LeadBGV",
+            "label": "Líder o BGV (ambos)",
+            "pill": "Líder o BGV"
+          }
+        ],
+        "limits": [
+          {
+            "limit": "como máximo",
+            "op": "<=",
+            "word": "como máximo"
+          },
+          {
+            "limit": "al menos",
+            "op": ">=",
+            "word": "al menos"
+          },
+          {
+            "limit": "exactamente",
+            "op": "==",
+            "word": "exactamente"
+          }
+        ]
+      },
+      "lists": [
+        {
+          "list": "líder domingo",
+          "title": "Líder Domingo",
+          "members": [
+            {
+              "pkey": "zR0mwRnuGZ9XjLd3",
+              "send": "Mkz",
+              "name": "Mkz",
+              "photo": "https://cdn.sanity.io/images/p/d/mkz.jpg?w=144&h=144&fit=crop&fm=jpg",
+              "fits": true,
+              "toggle": true
+            }
+          ],
+          "candidates": [
+            {
+              "pkey": "zR0mwRnuGZ9XjLd3",
+              "send": "Mkz",
+              "name": "Mkz",
+              "photo": "https://cdn.sanity.io/images/p/d/mkz.jpg?w=144&h=144&fit=crop&fm=jpg",
+              "in": true,
+              "toggle": true
+            }
+          ],
+          "outside": 0
+        },
+        {
+          "list": "líder sábado",
+          "title": "Líder Sábado",
+          "members": [
+            {
+              "pkey": "wl0DnG1xrpYtOwjS",
+              "send": "Tony Ruiz",
+              "name": "Tony Ruiz",
+              "photo": null,
+              "fits": true,
+              "toggle": true
+            }
+          ],
+          "candidates": [
+            {
+              "pkey": "wl0DnG1xrpYtOwjS",
+              "send": "Tony Ruiz",
+              "name": "Tony Ruiz",
+              "photo": null,
+              "in": true,
+              "toggle": true
+            }
+          ],
+          "outside": 0
+        },
+        {
+          "list": "soporte",
+          "title": "Soporte",
+          "members": [
+            {
+              "pkey": "Tyt6swWDUotmicPr",
+              "send": "Ana Paz",
+              "name": "Ana Paz",
+              "photo": null,
+              "fits": true,
+              "toggle": true
+            },
+            {
+              "pkey": "j4ZdOfyI7Lh_oIQE",
+              "send": "Gaby",
+              "name": "Gaby",
+              "photo": null,
+              "fits": true,
+              "toggle": true
+            }
+          ],
+          "candidates": [
+            {
+              "pkey": "Tyt6swWDUotmicPr",
+              "send": "Ana Paz",
+              "name": "Ana Paz",
+              "photo": null,
+              "in": true,
+              "toggle": true
+            },
+            {
+              "pkey": "j4ZdOfyI7Lh_oIQE",
+              "send": "Gaby",
+              "name": "Gaby",
+              "photo": null,
+              "in": true,
+              "toggle": true
+            },
+            {
+              "pkey": "6688MUPjwYkGPEfu",
+              "send": "Liu Chen",
+              "name": "Liu Chen",
+              "photo": null,
+              "in": false,
+              "toggle": true
+            }
+          ],
+          "outside": 0
+        }
+      ],
+      "voices": [
+        {
+          "pkey": "Tyt6swWDUotmicPr",
+          "send": "Ana Paz",
+          "name": "Ana Paz",
+          "photo": null,
+          "card": true,
+          "addable": true
+        },
+        {
+          "pkey": "j4ZdOfyI7Lh_oIQE",
+          "send": "Gaby",
+          "name": "Gaby",
+          "photo": null,
+          "card": true,
+          "addable": true
+        },
+        {
+          "pkey": "6688MUPjwYkGPEfu",
+          "send": "Liu Chen",
+          "name": "Liu Chen",
+          "photo": null,
+          "card": false,
+          "addable": true
+        },
+        {
+          "pkey": "zR0mwRnuGZ9XjLd3",
+          "send": "Mkz",
+          "name": "Mkz",
+          "photo": "https://cdn.sanity.io/images/p/d/mkz.jpg?w=144&h=144&fit=crop&fm=jpg",
+          "card": true,
+          "addable": true
+        },
+        {
+          "pkey": "wl0DnG1xrpYtOwjS",
+          "send": "Tony Ruiz",
+          "name": "Tony Ruiz",
+          "photo": null,
+          "card": false,
+          "addable": true
+        }
+      ],
+      "cards": [
+        {
+          "id": "r-gaby",
+          "pkey": "j4ZdOfyI7Lh_oIQE",
+          "person": "Gaby",
+          "member": {
+            "name": "Gaby",
+            "photo": null
+          },
+          "canAdd": true,
+          "chips": [
+            {
+              "key": "x:0:Sun.Lead",
+              "tone": "no",
+              "text": "No líder en domingo",
+              "notation": "!Sun.Lead"
+            },
+            {
+              "key": "w:we-new-1",
+              "tone": "no",
+              "text": "Semana 2: sin BGV en domingo",
+              "notation": "sem.2 Sun.BGV"
+            },
+            {
+              "key": "c:cap-1",
+              "tone": "num",
+              "text": "Líder en domingo: al menos 2 al mes",
+              "notation": "Sun.Lead >= 2"
+            },
+            {
+              "key": "c:cap-new-2",
+              "tone": "num",
+              "text": "Domingos: como máximo los domingos del mes menos 1",
+              "notation": "Sun.* <= sem−1"
+            }
+          ],
+          "clauses": {
+            "never": [
+              {
+                "day": "domingo",
+                "seat": "líder"
+              }
+            ],
+            "weeks": [
+              {
+                "week": 2,
+                "pattern": {
+                  "day": "domingo",
+                  "seat": "BGV"
+                }
+              }
+            ],
+            "counts": [
+              {
+                "pattern": {
+                  "day": "domingo",
+                  "seat": "líder"
+                },
+                "limit": "al menos",
+                "value": 2
+              },
+              {
+                "pattern": {
+                  "day": "domingo",
+                  "seat": "todo"
+                },
+                "limit": "como máximo",
+                "minus": 1
+              }
+            ],
+            "cadence": false,
+            "exempt": false,
+            "slack": null
+          },
+          "keyless": false,
+          "locked": null,
+          "countsLocked": null,
+          "flags": {}
+        },
+        {
+          "id": "r-mkz",
+          "pkey": "zR0mwRnuGZ9XjLd3",
+          "person": "Mkz",
+          "member": {
+            "name": "Mkz",
+            "photo": "https://cdn.sanity.io/images/p/d/mkz.jpg?w=144&h=144&fit=crop&fm=jpg"
+          },
+          "canAdd": true,
+          "chips": [
+            {
+              "key": "x:0:Sat.*",
+              "tone": "no",
+              "text": "Nunca en sábado",
+              "notation": "!Sat.*"
+            }
+          ],
+          "clauses": {
+            "never": [
+              {
+                "day": "sábado",
+                "seat": "todo"
+              }
+            ],
+            "weeks": [],
+            "counts": [],
+            "cadence": false,
+            "exempt": false,
+            "slack": null
+          },
+          "keyless": false,
+          "locked": null,
+          "countsLocked": null,
+          "flags": {}
+        },
+        {
+          "id": "r-new-3",
+          "pkey": "Tyt6swWDUotmicPr",
+          "person": "Ana Paz",
+          "member": {
+            "name": "Ana Paz",
+            "photo": null
+          },
+          "canAdd": true,
+          "chips": [
+            {
+              "key": "f:exempt",
+              "tone": "cad",
+              "text": "Fuera del balance total",
+              "notation": "fairness_exempt"
+            },
+            {
+              "key": "cadence",
+              "tone": "cad",
+              "text": "Mes por medio",
+              "notation": "sundayCadence: alternate"
+            }
+          ],
+          "clauses": {
+            "never": [],
+            "weeks": [],
+            "counts": [],
+            "cadence": true,
+            "exempt": true,
+            "slack": null
+          },
+          "keyless": false,
+          "locked": null,
+          "countsLocked": null,
+          "flags": {}
+        }
+      ],
+      "pairs": [
+        {
+          "id": "c-new-4",
+          "a": {
+            "pkey": "Tyt6swWDUotmicPr",
+            "send": "Ana Paz",
+            "name": "Ana Paz",
+            "photo": null
+          },
+          "b": {
+            "pkey": "wl0DnG1xrpYtOwjS",
+            "send": "Tony Ruiz",
+            "name": "Tony Ruiz",
+            "photo": null
+          },
+          "pattern": {
+            "day": "domingo",
+            "seat": "BGV"
+          },
+          "sentence": [
+            {
+              "text": "Ana Paz y Tony Ruiz"
+            },
+            {
+              "text": "no coinciden como",
+              "dim": true
+            },
+            {
+              "text": "BGV en domingo"
+            }
+          ],
+          "notation": "Ana Paz ≠ Tony Ruiz en Sun.BGV",
+          "locked": null
+        }
+      ],
+      "groups": [
+        {
+          "id": "p-new-5",
+          "persons": [
+            {
+              "pkey": "Tyt6swWDUotmicPr",
+              "send": "Ana Paz",
+              "name": "Ana Paz",
+              "photo": null
+            },
+            {
+              "pkey": "j4ZdOfyI7Lh_oIQE",
+              "send": "Gaby",
+              "name": "Gaby",
+              "photo": null
+            },
+            {
+              "pkey": "wl0DnG1xrpYtOwjS",
+              "send": "Tony Ruiz",
+              "name": "Tony Ruiz",
+              "photo": null
+            }
+          ],
+          "pattern": {
+            "day": "ambos",
+            "seat": "BGV"
+          },
+          "sentence": [
+            {
+              "text": "Ana Paz, Gaby o Tony Ruiz"
+            },
+            {
+              "text": "en",
+              "dim": true
+            },
+            {
+              "text": "BGV (sábado o domingo)"
+            },
+            {
+              "text": "cada semana",
+              "dim": true
+            }
+          ],
+          "notation": "Ana Paz, Gaby, Tony Ruiz en *.BGV c/sem",
+          "locked": null
+        }
+      ],
+      "warnings": [
+        {
+          "kind": "cadenceOutside",
+          "text": "Ana Paz no tiene «Voz» y «Líder Domingo» a la vez en su Tipo: este mes no dirige domingo ni sábado de compensación.",
+          "target": "card:r-new-3"
+        }
+      ]
+    }
+  },
+  "unchangedAnswer": {
+    "ok": true,
+    "unchanged": true,
+    "rev": "rev-1",
+    "noops": [
+      "Tony Ruiz ya estaba en la lista líder sábado."
+    ],
+    "notes": [],
+    "existing": []
+  },
+  "refusalAnswer": {
+    "ok": false,
+    "code": "edit",
+    "message": "Diego Bat no canta en Alabanza."
+  },
+  "saveBody": {
+    "edits": [
+      {
+        "op": "removeNotTogether",
+        "a": "Gaby",
+        "b": "Mkz",
+        "pattern": {
+          "day": "ambos",
+          "seat": "líder"
+        }
+      },
+      {
+        "op": "removeTogether",
+        "persons": [
+          "Gaby",
+          "Liu Chen"
+        ],
+        "pattern": {
+          "day": "domingo",
+          "seat": "BGV"
+        }
+      },
+      {
+        "op": "allowAgain",
+        "person": "Gaby",
+        "pattern": {
+          "day": "sábado",
+          "seat": "todo"
+        }
+      },
+      {
+        "op": "weekOn",
+        "person": "Gaby",
+        "week": 3,
+        "pattern": {
+          "day": "ambos",
+          "seat": "todo"
+        }
+      },
+      {
+        "op": "removeCount",
+        "person": "Gaby",
+        "pattern": {
+          "day": "sábado",
+          "seat": "líder"
+        },
+        "limit": "como máximo"
+      },
+      {
+        "op": "removePerson",
+        "person": "Liu Chen"
+      },
+      {
+        "op": "pool",
+        "pool": "líder sábado",
+        "add": [
+          "Tony Ruiz"
+        ]
+      },
+      {
+        "op": "pool",
+        "pool": "soporte",
+        "add": [
+          "Ana Paz"
+        ],
+        "remove": [
+          "Liu Chen"
+        ]
+      },
+      {
+        "op": "never",
+        "person": "Gaby",
+        "pattern": {
+          "day": "domingo",
+          "seat": "líder"
+        }
+      },
+      {
+        "op": "weekOff",
+        "person": "Gaby",
+        "week": 2,
+        "pattern": {
+          "day": "domingo",
+          "seat": "BGV"
+        }
+      },
+      {
+        "op": "count",
+        "person": "Gaby",
+        "pattern": {
+          "day": "domingo",
+          "seat": "todo"
+        },
+        "limit": "como máximo",
+        "relative": {
+          "minus": 1
+        }
+      },
+      {
+        "op": "count",
+        "person": "Gaby",
+        "pattern": {
+          "day": "domingo",
+          "seat": "líder"
+        },
+        "limit": "al menos",
+        "value": 2
+      },
+      {
+        "op": "cadence",
+        "person": "Ana Paz",
+        "alternate": true
+      },
+      {
+        "op": "cadence",
+        "person": "Mkz",
+        "alternate": false
+      },
+      {
+        "op": "balance",
+        "person": "Ana Paz",
+        "exempt": true
+      },
+      {
+        "op": "balance",
+        "person": "Mkz",
+        "exempt": false
+      },
+      {
+        "op": "notTogether",
+        "a": "Ana Paz",
+        "b": "Tony Ruiz",
+        "pattern": {
+          "day": "domingo",
+          "seat": "BGV"
+        }
+      },
+      {
+        "op": "together",
+        "persons": [
+          "Ana Paz",
+          "Gaby",
+          "Tony Ruiz"
+        ],
+        "pattern": {
+          "day": "ambos",
+          "seat": "BGV"
+        }
+      }
+    ],
+    "token": "1765000000.sample-token"
+  },
+  "saveAnswer": {
+    "ok": true,
+    "saved": true,
+    "items": [
+      {
+        "kind": "pool",
+        "list": "Líder Sábado",
+        "sign": "+",
+        "person": "Tony Ruiz",
+        "effect": "empieza a poder: líder sábado, BGV domingo, BGV sábado, coro domingo, coro sábado"
+      },
+      {
+        "kind": "pool",
+        "list": "Soporte",
+        "sign": "+",
+        "person": "Ana Paz",
+        "effect": "empieza a poder: BGV domingo, BGV sábado, coro domingo, coro sábado"
+      },
+      {
+        "kind": "pool",
+        "list": "Soporte",
+        "sign": "−",
+        "person": "Liu Chen",
+        "effect": "deja de poder: BGV domingo, BGV sábado, coro domingo, coro sábado"
+      },
+      {
+        "kind": "changed",
+        "person": "Gaby",
+        "before": "Gaby: Nunca en sábado · Semana 3 libre · Líder en domingo: al menos 1 al mes · Líder en sábado: como máximo 1 al mes",
+        "after": "Gaby: No líder en domingo · Semana 2: sin BGV en domingo · Líder en domingo: al menos 2 al mes · Domingos: como máximo los domingos del mes menos 1"
+      },
+      {
+        "kind": "removed",
+        "text": "Liu Chen: No coro en domingo"
+      },
+      {
+        "kind": "changed",
+        "person": "Mkz",
+        "before": "Mkz: Nunca en sábado · Holgura 2 (el solver la ignora; solo pesa al llenar especiales) · Mes por medio",
+        "after": "Mkz: Nunca en sábado"
+      },
+      {
+        "kind": "new",
+        "text": "Ana Paz: Fuera del balance total · Mes por medio"
+      },
+      {
+        "kind": "removed",
+        "text": "Gaby y Mkz no coinciden como Lead en ningún servicio"
+      },
+      {
+        "kind": "new",
+        "text": "Ana Paz y Tony Ruiz no coinciden como BGV en domingo"
+      },
+      {
+        "kind": "removed",
+        "text": "Gaby o Liu Chen en BGV de domingo cada semana"
+      },
+      {
+        "kind": "new",
+        "text": "Ana Paz, Gaby o Tony Ruiz en BGV (sábado o domingo) cada semana"
+      }
+    ]
+  },
+  "saveUnchanged": {
+    "ok": true,
+    "saved": false
+  },
+  "expiredAnswer": {
+    "ok": false,
+    "code": "expired",
+    "message": "La revisión venció: revísalos otra vez."
+  }
+}

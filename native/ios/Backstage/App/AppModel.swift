@@ -737,6 +737,20 @@ final class AppModel {
         await publicationChanged()
     }
 
+    // MARK: Admin: «Reglas del planeador» (A-M4)
+
+    func rulesRead() async -> RulesReadOutcome {
+        await monthCall(.failed) { try await self.api.rulesRead() }
+    }
+
+    func rulesCheck(_ ops: [RuleOp]) async -> RulesCheckOutcome {
+        await monthCall(.failed) { try await self.api.rulesCheck(body: RulesBody.check(ops)) }
+    }
+
+    func rulesSave(_ ops: [RuleOp], token: String) async -> RulesSaveOutcome {
+        await monthCall(.unknown) { try await self.api.rulesSave(body: RulesBody.save(ops, token: token)) }
+    }
+
     // MARK: Admin: «Generar mes» (A-M1)
 
     /// The month plan in progress: kept here, not on the screen, so leaving and coming back shows
