@@ -257,3 +257,25 @@ export function restrictionText(r: PersonRestriction): string {
 /** The notation each card shows behind «Mostrar notación del solver» — `conflictCardLabel`/`presenceCardLabel`'s shape. */
 export const conflictNotation = (c: ConflictRule) => `${c.personA} ≠ ${c.personB} en ${c.pattern}`;
 export const presenceNotation = (r: PresenceRule) => `${r.persons.join(", ")} en ${r.pattern} c/sem`;
+
+// Moved here verbatim from `MonthGenerator.tsx` (A-M4 D4) so the native app's rules view, a server
+// module, can word the same chip (a server module may not import the "use client" panel, ADR-0028).
+
+/**
+ * Why a «Mes por medio» card's name does not name exactly one worship member
+ * (C3 §6.5–§6.6) — over the planner's UNFILTERED roster, never the form's
+ * `voz`-filtered list. `n` is the number of matches.
+ */
+export type CadenceNameIssue = { reason: "unresolved" | "ambiguous"; n: number };
+
+/**
+ * The chip for a `CadenceNameIssue`. Shown under both engines: it is about the
+ * data, not behaviour. The `unresolved` chip is the plan's addition (C3 review
+ * item 10): v2's first-match banner resolves a name that only a kids-only member
+ * carries in a super-admin's roster, so without it that name would be silent here.
+ */
+export function cadenceNameChip(issue: CadenceNameIssue): string {
+  return issue.reason === "ambiguous"
+    ? `Nombre ambiguo: coincide con ${issue.n} personas`
+    : "Nombre no reconocido en Alabanza";
+}
