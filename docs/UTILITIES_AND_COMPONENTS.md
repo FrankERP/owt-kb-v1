@@ -643,6 +643,20 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   reads and lossless gate as the chat's plan. **`addableRulePerson`**, **`poolNameVerdict`**,
   **`cardsNamingSamePerson`**, **`RuleLineItem`**/**`lineText`** (`ruleEdits.ts`) — the server's own verdicts
   on who an op can name, and the lines typed (`lines = items.map(lineText)`).
+- **`projectAvailability`**, **`overviewWindow`**, **`seatsOf`**, **`panelMemberIds`**,
+  **`AVAILABILITY_TOKEN_ROOT`** ([appAvailability.ts](../app/utils/appAvailability.ts), pure apart from
+  `node:crypto`) — the iPhone's «Disponibilidad» (A-M5): the web panel and the next 14 services as the phone
+  draws them, people as `"app-availability"` tokens, never ids; each option's `replacements` the exact body
+  slice the phone echoes; each fallback's break keys sealed into `waive`. **`sealWaive`**, **`openWaive`**,
+  **`appliedId`** ([availabilitySeal.ts](../app/appAuth/availabilitySeal.ts)) — the seal (AES-256-GCM under a
+  key HMAC-derived from `MCP_OAUTH_SECRET`, ≤ 12 KB; confidentiality only, the writer re-judges the keys) and the
+  applied list's opaque id. **`getAvailability`**, **`applyAvailability`**, **`keepAvailability`**,
+  **`sweepAvailability`** ([appAvailabilityDoor.ts](../app/utils/appAvailabilityDoor.ts)) — the four doors
+  after their guard: token reversal over the fresh roster plus the role's seated ids, then the web's own
+  writers in `availabilityFixCommit.ts`. **`NONE_COPY`**, **`NONE_COPY_PHONE`**, **`BLOCKED_COPY`**,
+  **`CONFLICT_COPY`**, **`SWEEP_COPY`** ([availabilityCopy.ts](../app/utils/availabilityCopy.ts)) — the ONE home of
+  the availability panel's Spanish, imported by the web tab and the doors (the phone's «no one» sentences are
+  the web's minus «en Servicios»).
 - **`buildAppServiceMessages(read, me, today?)`**, **`appPastorMessage`**, **`appServiceMessagesAnswer`**,
   **`appPastorAnswer`**, **`appTeamNotesAnswer`** ([appServiceMessages.ts](../app/utils/appServiceMessages.ts))
   — the iPhone's «Mensajes del servicio» wire (A-W2): the read with the two threads APART, names and
@@ -951,7 +965,8 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   (Production acts, elsewhere dry), its triggers `memberTick` / `availabilityTick`,
   `applyAvailabilityFix` («Aplicar»: re-judge, then `editRole`; with `waive`, «Aplicar de todos
   modos»: the option re-derived with exactly those breaks), `setConflictKept`
-  («Mantener»/«Deshacer») and `readConflictPanel` (the panel's GET). Every I/O is an injectable
+  («Mantener»/«Deshacer») and `readConflictPanel` (the panel's GET); the iPhone's four doors
+  (`appAvailabilityDoor.ts`, A-M5) call the same functions. Every I/O is an injectable
   `AvailabilityDeps`. `transition` is the record table (plan §5.2).
 - **`buildConflictEmail(lines)`** ([availabilityConflictEmail.ts](../app/utils/availabilityConflictEmail.ts))
   — the admins' «Conflictos de disponibilidad (N)» email, pure, light palette.

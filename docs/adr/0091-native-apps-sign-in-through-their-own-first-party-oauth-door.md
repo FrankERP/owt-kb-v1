@@ -440,3 +440,31 @@ review log beside the spec.
   `native/contract/rules-bodies.json`: the op list a draft must derive, proven to parse and apply),
   `solverConfigCommit.test.ts`, `ruleEdits.test.ts`, `routeMatcher.test.ts`, `serviceCommitCallers.test.ts`,
   and the XCTests of the draft and the controller (`RulesTests.swift`).
+
+
+## Addendum 2026-12-08: an admin resolves availability conflicts from the app (A-M5)
+
+Spec `docs/superpowers/specs/2026-12-08-native-availability-design.md`, screens
+`2026-12-08-native-availability-ux.md`, review log beside the spec.
+
+- **Four doors, the web tab's own writers and read called in process** (ADR-0079 addendum 2026-12-08):
+  `GET /api/app/v1/admin/availability` (the panel read plus a 14-service overview, projected by
+  `projectAvailability`), `POST …/apply` (`applyAvailabilityFix`), `POST …/keep` (`setConflictKept`) and
+  `POST …/sweep` (the web route's sweep). Same guard order as A-M4: `requireAppSession` (a manager), not a
+  content-editor, a fresh access read, then the token key (`MCP_OAUTH_SECRET`; 503 without it, except the
+  sweep, which names nobody), the body schema, the call. All four are wrapped in `withVerificationRunContext`
+  (apply and sweep can send mail).
+- **No member id on the wire.** People are `"app-availability"` tokens, reversed on each write over the
+  fresh roster (the web tab's scope: every ministry for a LIVE super-admin) plus the ids seated on the named
+  role; a token that maps to nobody is 409 «El servicio cambió». A fallback's break keys contain member ids,
+  so they cross only inside `waive`, sealed with AES-256-GCM under a key derived from the token secret; the
+  seal is for confidentiality, not authority: the writer re-judges the keys exactly as for the web.
+- **Every write sends what the read gave.** Each option's `replacements` is the exact body slice; the
+  phone builds nothing. «Mantener así» is checked against the role as read (day, type, person seated) and
+  takes `published` from the role, stricter than the web route. A throw is 500 `unknown`; the phone never
+  retries a write and settles an unknown only on a reread that could judge.
+- **Guards:** `availabilityDoors.test.ts`, `availabilitySeal.test.ts`, `appAvailability.test.ts`,
+  `appAvailabilityHygiene.test.ts` (no id or record id in any serialized answer), `availabilityCopy.test.ts`,
+  `appAvailabilityContract.test.ts` (the golden `native/contract/availability-bodies.json`),
+  `routeMatcher.test.ts`, `serviceCommitCallers.test.ts`, and the XCTests of the bodies and the controller
+  (`AvailabilityTests.swift`).
