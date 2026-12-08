@@ -23,6 +23,8 @@ struct AdminTab: View {
     /// «Editar mes» (A-M3): one controller per visit, made on the tap.
     @State private var editMonth: MonthEditController?
     @State private var showEditMonth = false
+    /// «Reglas del planeador» (A-M4): a new screen (and an empty draft) per visit.
+    @State private var showRules = false
     /// The `publicationChanges` the drafts list was last read after.
     @State private var draftsSeen = 0
     /// «Aprobadas»'s past months, loaded when that filter is first shown (Frank, 2026-12-01).
@@ -46,6 +48,7 @@ struct AdminTab: View {
                         editMonth = MonthEditController(model: model)
                         showEditMonth = true
                     }
+                    RulesEntry { showRules = true }
                     DraftServicesEntry(drafts: drafts) { showDrafts = true }
                 }
             }
@@ -80,6 +83,9 @@ struct AdminTab: View {
                 if let controller = editMonth {
                     EditMonthScreen(controller: controller, photos: photos)
                 }
+            }
+            .navigationDestination(isPresented: $showRules) {
+                RulesScreenHost()
             }
             .navigationDestination(item: $archived) { open in
                 ArchivedProposalDetail(proposal: open.proposal)

@@ -35,6 +35,10 @@ const planOk = (over: Partial<Extract<RuleEditsPlan, { ok: true }>> = {}): RuleE
   notes: [],
   existing: [],
   fields: {},
+  config: { sundayLeads: [], saturdayLeads: [], support: [], restrictions: [], conflicts: [], presence: [] } as unknown as Extract<RuleEditsPlan, { ok: true }>["config"],
+  roster: [],
+  back: new Map(),
+  items: [],
   ...over,
 });
 
@@ -47,11 +51,11 @@ function deps(world: { rev?: string; lines?: string[] } = {}, over: Partial<Fake
     written,
     check: vi.fn<RuleToolDeps["check"]>(async () => planOk({ rev, lines })),
     save: vi.fn<RuleToolDeps["save"]>(async (_edits, _ids, opts): Promise<SaveRuleEditsOutcome> => {
-      if (!lines.length) return { ok: true, unchanged: true, lines: [] };
+      if (!lines.length) return { ok: true, unchanged: true, lines: [], items: [] };
       const refused = opts.verify(rev, lines);
-      if (refused) return { ok: false, status: 409, code: "not_the_checked", message: refused };
+      if (refused) return { ok: false, status: 409, code: "not_the_checked", message: typeof refused === "string" ? refused : refused.message };
       written(opts.actorId);
-      return { ok: true, unchanged: false, lines };
+      return { ok: true, unchanged: false, lines, items: [] };
     }),
     tokenKey: vi.fn<RuleToolDeps["tokenKey"]>(() => ({ ok: true, key: KEY })),
     nowS: vi.fn<RuleToolDeps["nowS"]>(() => NOW),
