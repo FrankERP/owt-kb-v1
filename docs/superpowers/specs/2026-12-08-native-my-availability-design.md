@@ -90,7 +90,8 @@ ROUTE (it needs the request scope), fed by `availabilityDelta`.
 `needs: "self"`, as the web page (ministry-neutral: a Kids-only volunteer or a Jóvenes pastor too). The doors
 read and write ONLY `session.sanityId`; no id is accepted from the client. Impersonation does not exist on the
 app (ADR-0091). The POST re-reads access FRESH right after the guard (`fetchMemberAccessFresh(sanityId)`;
-not active → 401 `{error: "account_disabled"}`, a failed read → 503), so a member disabled seconds ago cannot
+not active → 401 `{error: "account_disabled"}`, a failed read → 503; performed by the door, before the body is
+parsed, as `app/api/app/v1/proposals/route.ts:36-51`), so a member disabled seconds ago cannot
 write or fire the trigger (stricter than the web, whose session rides the same 30 s cache). The GET is a read
 of the caller's own data and uses the guard's access, also for the Jóvenes condition (E4).
 
@@ -102,7 +103,10 @@ Files: `app/api/app/v1/me/availability/route.ts` (GET and the wrapped POST; it s
 
 ### D3. `GET /api/app/v1/me/availability`
 
-First statement the guard (read-only, not wrapped). Then, in parallel: the member read (D1), the service dates
+`export const GET = withVerificationRunContext(getHandler)` with the guard as `getHandler`'s first statement,
+as A-M5 does (`app/api/app/v1/admin/availability/route.ts`): the route file imports `availabilityFixCommit`
+(D2), a delivery-capable import, so every request-taking handler in it is wrapped
+(`srVerificationRunContext.test.ts`). Then, in parallel: the member read (D1), the service dates
 (E4's query, same client), and the Jóvenes meeting days under E4's exact condition (same reader, member mode;
 `MinistryEventReadUnavailable` → none; any other throw → 503, as every other read here). Answer 200:
 
@@ -118,7 +122,7 @@ First statement the guard (read-only, not wrapped). Then, in parallel: the membe
 
 `days` is the door's set-and-map model of the read (D4: well-formed, deduplicated, sorted), so the phone never
 sees a duplicate or a malformed entry. The member read null, or any read but the meetings failing → 503
-`{error: "unavailable"}`. No `_rev` crosses (D4 does not need one). Log `[app-my-availability] door=get ms= status=`.
+`{error: "temporarily_unavailable"}` (`appUnavailableResponse`, the app's one 503 body). No `_rev` crosses (D4 does not need one). Log `[app-my-availability] door=get ms= status=`.
 
 ### D4. `POST /api/app/v1/me/availability` — changes, not arrays
 
@@ -182,6 +186,10 @@ guard that matters, between the door's read and its commit, is the fresh `ifRevi
 truth and one read): `base` (the last answer's days), `pending: [date: End]` (End = marked(note) | cleared),
 `phase` (loading / failed / ready), `stale`, `saving`, `saveLine`, `mergeNotice`.
 
+- **Trim.** The phone trims with JavaScript's `trim()` set (Unicode `White_Space` plus U+FEFF, not U+0085),
+  implemented once and tested against contract strings, so its length check and equality match the server's.
+- **Real days only.** The phone never emits `marked: true` for a date that is not a real calendar day (a stored
+  unreal date can only be removed); an undo removes the pending entry it created.
 - **Values.** A pending entry is `cleared` or `marked(.keep)` or `marked(.set(text))`. `.keep` is used ONLY for a
   mark on a day that is UNMARKED in `reference` and not `cleared` in pending, while the person has not touched
   the reason field: it is sent with `note` absent, and is drawn and compared as «marked, no reason». Any edit of
@@ -192,6 +200,8 @@ truth and one read): `base` (the last answer's days), `pending: [date: End]` (En
   `pending`.
 - **The reference.** `reference` = `base` when nothing is unconfirmed; = `base ⊕ sent` while a save is in flight
   and after an unknown outcome. `sent` is the body's changes, captured by value when the save starts.
+- **Known refusals, exactly.** 400 `{error: "invalid_request"}`, 409 `{ok: false, code: "busy"}`, 503
+  `{error: "temporarily_unavailable"}`, 401 `{error: …}`, and the guard's 403/404 JSON. Pinned in the D9 golden.
 - **Outcomes.** The phone's request timeout is 75 s; an attempt is ABANDONED when it times out or fails. A
   request's outcome is KNOWN only for a 200 with the door's body, the door's own JSON refusals (400
   `invalid_request`, 409 `busy`, 503 `unavailable`, 401), or a token-refresh failure after a 401 (the request was
@@ -206,7 +216,7 @@ truth and one read): `base` (the last answer's days), `pending: [date: End]` (En
   same-body attempt does NOT lift the lock, because it proves only that attempt landed; (2) nothing is pruned
   (not at an edit, not on a read, not on a 200), so every edit stays pending; (3) `reference` = `base ⊕ sent`.
   A 200 during the lock still sets `base` to its answer. At `expiry` the store starts a confirming read by
-  itself; the lock lifts when a read that STARTED at or after `expiry` lands; that read prunes (the rules below).
+  itself (a failed one is retried after 30 s, and «Reintentar» on the strip starts one at once); the lock lifts when a read that STARTED at or after `expiry` lands; that read prunes (the rules below).
 - **Edits** set `pending[date]`; marking a day that is already marked in the shown state (a tap's mark, a run or
   drag crossing it, a series) creates NO entry (as the web's `mark`, useAvailability.ts:143-144); an entry equal to `reference` is removed only when no save is in flight and the store is
   not locked (otherwise it stays pending and costs one harmless change).
@@ -314,7 +324,9 @@ have one writer, `memberAvailabilityCommit.ts`, called by the web PATCH and the 
 - A change to a day someone else changed meanwhile overwrites it (D4: the person's own latest word).
 - Pending edits live in memory only; force-quitting the app loses them. The lock is in memory too: a force-quit
   during the 90 s, a relaunch and a different save for the same day can be overtaken by the late older request;
-  so can a save from the person's own web session. The next read shows the truth.
+  so can a save from the person's own web session. A late duplicate (the automatic repeat stretches «meanwhile» to
+  about two minutes) can also undo another writer's change to a day the person named in that body (a Kids
+  manager re-marking a day the person had just cleared). The next read shows the truth.
 - The phone's past-day rule uses the phone's clock between reads; the server's drop is the guarantee.
 - A commit that lands just before a 500 loses its trigger (the repeat finds nothing to change). Same as the web,
   but the phone's automatic repeat makes it more frequent; the cron's `availabilityTick` sweeps it later
@@ -338,7 +350,7 @@ have one writer, `memberAvailabilityCommit.ts`, called by the web PATCH and the 
   no write; GET answer shape (tones order with a Jóvenes splice, meetings unavailable → none, rehearsal and
   notice flags, normalized days, `upcoming`); no id in any answer or log.
 - `appAuthStatic.test.ts`, `routeMatcher.test.ts`, `serviceCommitCallers.test.ts`,
-  `deliveryCapableImports` updated; the contract golden test.
+  `deliveryCapableImports` updated (add `myAvailabilityDoor`, remove nothing); the contract golden test.
 - Door tests also: the fresh access read (not active → 401 `account_disabled`, failed → 503, before any write).
 - XCTests: sign-out (and each `show(_:)` arm) during a flight or the lock resets the store and sends no repeat;
   a save under another signed-in member id is refused; decode the golden; the body built from the fixed edit list equals the golden's; each answer maps to
