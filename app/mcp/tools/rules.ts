@@ -140,6 +140,7 @@ const CODE: Record<RuleEditsRefusal["code"], string> = {
   edit: "invalid_request",
   changed: "stale_revision",
   not_the_checked: "invalid_request",
+  expired: "invalid_request",
 };
 
 // ── check_rule_edits ─────────────────────────────────────────────────────────
