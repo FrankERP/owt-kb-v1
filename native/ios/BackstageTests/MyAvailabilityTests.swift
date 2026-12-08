@@ -161,7 +161,11 @@ final class MyAvailabilityTests: XCTestCase {
 
     @MainActor
     private func loaded(_ fake: Fake, _ days: [MyAvailabilityDay]? = nil) async throws -> MyAvailabilityStore {
-        fake.reads = [days.map { read($0) } ?? .loaded(try readAnswer())]
+        if let days {
+            fake.reads = [read(days)]
+        } else {
+            fake.reads = [.loaded(try readAnswer())]
+        }
         let store = MyAvailabilityStore(calls: fake.calls)
         await store.read()
         XCTAssertEqual(store.phase, .ready)
