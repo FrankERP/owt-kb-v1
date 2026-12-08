@@ -35,6 +35,8 @@ enum BS {
     /// `--negative-fg`: what a tap takes away («Quitar de Coro»), never a state.
     static let negative = role(dark: (248, 113, 113), light: (161, 27, 27))
     static let key = role(dark: (227, 155, 198), light: (163, 63, 117))
+    /// The web's `--availability-fg`: the one meaning «no puedo» (M-D1 D8). Never Saturday's `warning`.
+    static let availability = role(dark: (249, 115, 22), light: (234, 88, 12))
 
     /// `SHEET_TITLE`'s ink: ink-muted at 50 % in dark, 70 % in light.
     static let sheetTitle = Color(uiColor: UIColor { traits in

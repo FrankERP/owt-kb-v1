@@ -319,6 +319,22 @@ describe("PATCH /api/me/availability — the lost update", () => {
     ]);
   });
 
+  it("skips a null note entry instead of failing the save (M-D1 D1 hardening)", async () => {
+    const snapshot = await memberSnapshot();
+    const res = await availabilityPATCH(
+      req({ _rev: snapshot._rev, unavailableDates: ["2026-10-04"], unavailabilityNotes: [null, { date: "2026-10-04", note: "Viaje" }] }),
+    );
+    expect(res.status).toBe(200);
+    expect(docById("dual")!.unavailabilityNotes).toEqual([{ _key: "2026-10-04", date: "2026-10-04", note: "Viaje" }]);
+  });
+
+  it("writes through the shared own-days writer (M-D1 D1)", () => {
+    const route = readFileSync(new URL("../me/availability/route.ts", import.meta.url), "utf8");
+    expect(route).toMatch(/from "@\/app\/utils\/memberAvailabilityCommit"/);
+    expect(route).toMatch(/commitOwnAvailability\(/);
+    expect(route).not.toMatch(/writeClient/);
+  });
+
   it("reports a sibling write to the same document as a conflict too", async () => {
     // `ProfilePanel` writes alias/email/photo/password/prefs on the SAME `/me`
     // page and bumps the revision without touching availability. The route
