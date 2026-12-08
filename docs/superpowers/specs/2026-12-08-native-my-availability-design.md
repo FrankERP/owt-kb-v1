@@ -196,14 +196,14 @@ truth and one read): `base` (the last answer's days), `pending: [date: End]` (En
   A 200 during the lock still sets `base` to its answer. At `expiry` the store starts a confirming read by
   itself; the lock lifts when a read that STARTED at or after `expiry` lands; that read prunes (the rules below).
 - **Edits** set `pending[date]`; marking a day that is already marked in the shown state (a tap's mark, a run or
-  drag crossing it, a series) creates NO entry (as the web's `mark`, useAvailability.ts:143-144); an entry equal to `reference` is removed only when nothing is unconfirmed (no
-  pruning during a flight or after an unknown outcome; such an entry stays pending and costs one harmless change).
+  drag crossing it, a series) creates NO entry (as the web's `mark`, useAvailability.ts:143-144); an entry equal to `reference` is removed only when no save is in flight and the store is
+  not locked (otherwise it stays pending and costs one harmless change).
   The count shown is the number of pending entries that differ from `reference` (the web's rule: a day marked and
   unmarked again counts zero).
 - **Save** sends `pending` (days from today on only; a past one is dropped with «1 cambio era de un día que ya
   pasó.»; if nothing remains, no request). One save at a time; starting a save bumps the read generation. On 200: `base = answer.days`; a
   pending entry is removed if its value EQUALS the value sent for that day (it was not edited during the flight);
-  an entry edited during the flight stays; then, nothing being unconfirmed, entries equal to the new `base` are
+  an entry edited during the flight stays; then, if the store is not locked, entries equal to the new `base` are
   pruned. `mergeNotice` lists the days from today on whose answer state differs from `expected` = old `base` ⊕
   `sent`, where a sent `.keep` expects «marked, no reason» (so a `.keep` day that came back with someone else's
   reason is named too) — at most five named, then «y N más»: «Guardado. Además cambiaron 2 días desde otro
