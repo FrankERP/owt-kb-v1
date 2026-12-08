@@ -500,6 +500,14 @@ with an unsaved draft rereads and its keys no longer match anyone. A key that tu
 equals the rules as read and drops; a key that turned something ON stays in the draft, listed as «No se
 puede aplicar», until the admin taps «Quitar» (and redoes the change). Nothing stored holds a `pkey`.
 
+**A tenth use: the native app's «Disponibilidad»** (A-M5, ADR-0091 addendum 2026-12-08; no new secret).
+Three derivations of this value: the person tokens (`memberToken(key, "app-availability", id)`), the
+seal key of a fallback's `waive` (HMAC-SHA256 under `app-availability-seal|`, then AES-256-GCM;
+`app/appAuth/availabilitySeal.ts`) and the applied list's opaque ids (`app-availability-id|`). Without it the
+GET, apply and keep doors answer 503 before any data read (the sweep needs no token). Rotating it changes
+every token and voids every seal: a phone holding an old answer gets 409 «El servicio cambió» on its next
+write and rereads. Nothing stored holds a token or a seal.
+
 **Blast radius.** Every access and refresh token that environment's routes ever signed stops
 verifying the instant the new key is live — a rotated secret cannot check a token signed under
 the old one, by construction. That is **that one environment's grants only**: on production, every
