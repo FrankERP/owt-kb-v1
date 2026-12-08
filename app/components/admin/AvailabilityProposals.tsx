@@ -21,27 +21,12 @@ import Skeleton, { SkeletonGroup } from "@/app/components/ui/Skeleton";
 import { SHEET_TITLE } from "@/app/utils/homeHero";
 import { seatClashSentencesOf } from "@/app/utils/seatClashGuard";
 import type { BlockedReason, PanelConflict, PanelRead } from "@/app/utils/availabilityFixCommit";
-import type { NoneReason } from "@/app/utils/availabilityConflicts";
+import { BLOCKED_COPY, CONFLICT_COPY, NONE_COPY, SWEEP_COPY } from "@/app/utils/availabilityCopy";
 
 const ENDPOINT = "/api/admin/availability-conflicts";
 
-const NONE_COPY: Record<NoneReason, string> = {
-  no_candidate: "Nadie disponible pasa las reglas. Reasígnalo a mano en Servicios.",
-  song_lead: "Dirige canciones en la noche de alabanza: cámbialo a mano en Servicios.",
-  unchecked: "No se pudo revisar este servicio (falta el registro de equidad del mes, o el servicio no se puede editar).",
-};
-
 /** Nobody passes every rule, but some options break only a few (plan 2026-11-05). */
 const FALLBACK_INTRO = "Nadie pasa todas las reglas. Estas opciones rompen alguna; aplícala solo si estás de acuerdo:";
-
-const BLOCKED_COPY: Record<BlockedReason, string> = {
-  no_token: "El servidor no puede leer los registros privados.",
-  sources: "No se pudieron leer los servicios o las reglas.",
-  incoherent: "Algún mes tiene servicios duplicados o incompletos; revísalo en Servicios.",
-  engine: "El planificador no está en solver v3.",
-};
-
-const CONFLICT_COPY = "El servicio cambió; vuelve a revisar.";
 
 type Load =
   | { state: "loading" }
@@ -122,13 +107,11 @@ export default function AvailabilityProposals({ fallback, onChanged }: {
       const res = await fetch(`${ENDPOINT}/sweep`, { method: "POST" });
       const report = (await res.json().catch(() => null)) as { ok?: boolean; mode?: string; reason?: BlockedReason } | null;
       if (!res.ok || !report?.ok) {
-        setMessage({ tone: "error", text: report?.reason ? `No se pudo revisar: ${BLOCKED_COPY[report.reason]}` : "No se pudo revisar. Intenta de nuevo." });
+        setMessage({ tone: "error", text: report?.reason ? SWEEP_COPY.blocked(report.reason) : SWEEP_COPY.failed });
       } else {
         setMessage({
           tone: "ok",
-          text: report.mode === "dry"
-            ? "Revisado. Fuera de producción no se guarda ni se envía correo."
-            : "Revisado.",
+          text: report.mode === "dry" ? SWEEP_COPY.dry : SWEEP_COPY.done,
         });
       }
     } catch {
