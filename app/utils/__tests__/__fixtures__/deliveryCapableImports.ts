@@ -62,4 +62,8 @@ export const DELIVERY_CAPABLE_IMPORTS: readonly string[] = [
   "appRulesDoor",
   // A-M5: the native «Disponibilidad» doors' module (imports `availabilityFixCommit`).
   "appAvailabilityDoor",
+  // M-D1: the member's own-days writer (every `*Commit` module is listed) and the native «Mi disponibilidad»
+  // door module that calls it.
+  "memberAvailabilityCommit",
+  "myAvailabilityDoor",
 ];
