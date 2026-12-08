@@ -1,7 +1,13 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { requireActiveSession } from "@/app/utils/authGuards";
-import { serverClient, writeClient } from "@/sanity/lib/serverClient";
-import { sanityConflictKind } from "@/app/utils/roleWriteRequest";
+import {
+  availabilityDelta,
+  commitOwnAvailability,
+  normalizeOwnAvailability,
+  readOwnAvailability,
+  type CommittedAvailability,
+  type OwnAvailability,
+} from "@/app/utils/memberAvailabilityCommit";
 import { memberTick } from "@/app/utils/availabilityFixCommit";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 
@@ -9,23 +15,10 @@ import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext
 // member's conflicts, so the function needs the room.
 export const maxDuration = 60;
 
-const CURRENT_QUERY = `*[_type == "teamMembers" && _id == $id][0] {
-    _rev,
-    "unavailableDates": coalesce(unavailableDates, []),
-    "unavailabilityNotes": coalesce(unavailabilityNotes, [])
-  }`;
-
-interface CurrentMember {
-  _rev?: string;
-  unavailableDates: string[];
-  unavailabilityNotes: { date: string; note: string }[];
-}
-
-interface PatchedMember {
-  _rev?: string;
-  unavailableDates?: string[];
-  unavailabilityNotes?: { date: string; note: string }[];
-}
+// The read, the validation, the commit and the delta live in `memberAvailabilityCommit.ts` (the one writer of
+// the member's own days, shared with the native app's door; spec 2026-12-08-native-my-availability D1). This
+// route keeps its order, statuses and bodies byte for byte.
+type CurrentMember = OwnAvailability;
 
 /** The 409 body: the member's edit did NOT land, and this is the state that did. */
 function staleRevision(current: CurrentMember | null) {
@@ -46,9 +39,7 @@ export async function GET() {
 
   // `_rev` rides along because the PATCH below requires it: a reader that cannot
   // learn the revision it read at cannot save.
-  const member = await serverClient.fetch<CurrentMember | null>(CURRENT_QUERY, {
-    id: session.user.sanityId,
-  });
+  const member = await readOwnAvailability(session.user.sanityId);
 
   return NextResponse.json({
     _rev:                member?._rev                 ?? null,
@@ -106,46 +97,24 @@ async function patchHandler(req: NextRequest) {
   // refuse before writing anything. `ifRevisionId` below closes the remaining
   // window between this read and the commit; this arm exists so the common case
   // answers with fresh arrays instead of burning a mutation.
-  const current = await serverClient.fetch<CurrentMember | null>(CURRENT_QUERY, { id });
+  const current = await readOwnAvailability(id);
   if (current?._rev !== body._rev) return staleRevision(current);
 
-  const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+  // Dates kept only if `YYYY-MM-DD`; a note only for a kept date, non-empty trimmed, first per date,
+  // `_key = date` (Sanity needs a key per object array item).
+  const { dates: valid, notes: validNotes } = normalizeOwnAvailability(body.unavailableDates, body.unavailabilityNotes);
 
-  // Validate dates
-  const valid = body.unavailableDates.filter(d => ISO_RE.test(d));
-  const validSet = new Set(valid);
-
-  // Validate notes: must reference a valid date, have a non-empty note string,
-  // and be unique per date. Each item gets a _key (required by Sanity for
-  // object array items); the date is unique per note so it makes a stable key.
-  const seenDates = new Set<string>();
-  const validNotes = (body.unavailabilityNotes ?? [])
-    .filter(n => ISO_RE.test(n.date) && validSet.has(n.date) && typeof n.note === "string" && n.note.trim())
-    .filter(n => (seenDates.has(n.date) ? false : (seenDates.add(n.date), true)))
-    .map(n => ({ _key: n.date, date: n.date, note: n.note.trim() }));
-
-  let doc: PatchedMember;
-  try {
-    doc = await writeClient
-      .patch(id)
-      .ifRevisionId(body._rev)
-      .set({ unavailableDates: valid, unavailabilityNotes: validNotes })
-      .commit();
-  } catch (err) {
-    // ONLY a genuine Content Lake 409 is a lost race. A missing write token, a
-    // network fault or a schema complaint must surface as itself — reporting
-    // those as "someone else changed it" sends the member to reload, get the
-    // SAME revision back, and fail identically forever.
-    if (!sanityConflictKind(err)) throw err;
-    const fresh = await serverClient.fetch<CurrentMember | null>(CURRENT_QUERY, { id });
-    return staleRevision(fresh);
-  }
+  // ONLY a genuine Content Lake 409 is a lost race (the commit re-reads and hands back that state). A
+  // missing write token, a network fault or a schema complaint surfaces as itself — reporting those as
+  // "someone else changed it" sends the member to reload, get the SAME revision back, and fail
+  // identically forever.
+  const committed = await commitOwnAvailability({ memberId: id, rev: body._rev, dates: valid, notes: validNotes });
+  if (!committed.ok) return staleRevision(committed.conflict);
+  const doc: CommittedAvailability = committed.state;
 
   // The availability proposals (ADR-0079): a date this member serves on, added or cleared, may open
   // a sweep of THIS member's conflicts. After the response; a failure is logged, never answered.
-  const before = new Set(current.unavailableDates);
-  const addedDates = valid.filter((d) => !before.has(d));
-  const removedDates = [...before].filter((d) => !validSet.has(d));
+  const { added: addedDates, removed: removedDates } = availabilityDelta(current.unavailableDates, valid);
   if (addedDates.length || removedDates.length) {
     after(async () => {
       try {
