@@ -13,7 +13,7 @@ vi.mock("@/sanity/lib/operationalClient", () => ({ operationalClient: {}, rawInt
 import type { SolverConfig } from "@/app/components/admin/plannerModel";
 import { parseSolverConfigWrite } from "@/app/utils/solverConfigWriteRequest";
 import type { NewRuleId, RuleEdit, RuleRosterMember } from "@/app/utils/ruleEdits";
-import { RULES_MESSAGE, checkRuleEdits, losslessRules, saveRuleEdits, type RuleEditsDeps } from "../solverConfigCommit";
+import { RULES_MESSAGE, checkRuleEdits, losslessRules, readRulesForApp, saveRuleEdits, type RuleEditsDeps } from "../solverConfigCommit";
 
 const ROSTER: RuleRosterMember[] = [
   { _id: "m-mkz", member_name: "Marco Kuri", alias: "Mkz", memberType: ["voz", "sunday_lead", "saturday_lead"] },
@@ -148,7 +148,7 @@ describe("saveRuleEdits", () => {
     const { d, write } = deps();
     const verify = vi.fn(() => "should not be asked");
     const out = await saveRuleEdits([{ op: "never", person: "Pau", pattern: { day: "sábado", seat: "todo" } }], newIdFor, { actorId: "m-admin", verify }, d);
-    expect(out).toEqual({ ok: true, unchanged: true, lines: [] });
+    expect(out).toEqual({ ok: true, unchanged: true, lines: [], items: [] });
     expect(verify).not.toHaveBeenCalled();
     expect(write).not.toHaveBeenCalled();
   });
@@ -199,5 +199,61 @@ describe("the chat's writer in id mode (ADR-0092)", () => {
     const out = await saveRuleEdits([{ op: "never", person: "Pau", pattern: { day: "domingo", seat: "líder" } }], newIdFor, { actorId: "m-admin", verify: () => null }, d);
     expect(out).toMatchObject({ ok: false, status: 409, code: "changed" });
     expect(write).not.toHaveBeenCalled();
+  });
+});
+
+// A-M4 (native rules): the plan's extra answers, the verify codes, and the app's view read.
+describe("the native app's half (A-M4)", () => {
+  it("the check also answers the edited rules, the roster read, typed items and the base's label map", async () => {
+    const { d } = deps();
+    const plan = await checkRuleEdits(NEVER_SUN_LEAD, newIdFor, d);
+    if (!plan.ok) throw new Error(plan.message);
+    expect(plan.items).toHaveLength(plan.lines.length);
+    expect(plan.config.restrictions.map((r) => r.person)).toEqual(["Pau", "Gaby"]);
+    expect(plan.roster).toBe(ROSTER);
+    expect(plan.back).toBeInstanceOf(Map);
+  });
+
+  it("a verify that answers a code refuses with that code; a string is not_the_checked", async () => {
+    const { d, write } = deps();
+    const expired = await saveRuleEdits(NEVER_SUN_LEAD, newIdFor, { actorId: "m-admin", verify: () => ({ code: "expired", message: "venció" }) }, d);
+    expect(expired).toEqual({ ok: false, status: 409, code: "expired", message: "venció" });
+    const plain = await saveRuleEdits(NEVER_SUN_LEAD, newIdFor, { actorId: "m-admin", verify: () => "no" }, d);
+    expect(plain).toMatchObject({ code: "not_the_checked", message: "no" });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("a save answers its typed items", async () => {
+    const { d } = deps();
+    const out = await saveRuleEdits(NEVER_SUN_LEAD, newIdFor, { actorId: "m-admin", verify: () => null }, d);
+    if (!out.ok) throw new Error(out.message);
+    expect(out.items.map((i) => i.kind)).toEqual(["new"]);
+  });
+
+  it("reads the view's base through the same lossless gate, with the existing problems", async () => {
+    const out = await readRulesForApp(deps().d);
+    expect(out).toMatchObject({ present: true, editable: true, rev: "rev-1", existing: [] });
+    if (!out.present) return;
+    expect(out.config.restrictions[0]!.person).toBe("Pau");
+  });
+
+  it("answers absent, and a lossy document as shown but not editable", async () => {
+    expect(await readRulesForApp(deps(null).d)).toEqual({ present: false });
+    const lossy = { ...storedDoc(), restrictions: [{ ...CONFIG.restrictions[0], _key: "r-pau", excludedPatterns: ["Sat.*"], fairness: "rare" }] };
+    const out = await readRulesForApp(deps(lossy).d);
+    expect(out).toMatchObject({ present: true, editable: false });
+  });
+
+  it("names an id-mode document's people and keeps the label map on the server", async () => {
+    const ID_CONFIG: SolverConfig = { ...CONFIG, restrictions: [{ ...CONFIG.restrictions[0], person: "m-pau" }] };
+    const out = await readRulesForApp(deps({ ...storedDoc(ID_CONFIG), personTokens: "id" }).d);
+    if (!out.present) throw new Error("absent");
+    expect(out.config.restrictions[0]!.person).toBe("Pau");
+    expect(out.back.get("pau")).toBe("m-pau");
+  });
+
+  it("throws on a failed read (the door answers 503)", async () => {
+    const { d } = deps(storedDoc(), { roster: vi.fn(async () => { throw new Error("down"); }) });
+    await expect(readRulesForApp(d)).rejects.toThrow("down");
   });
 });
