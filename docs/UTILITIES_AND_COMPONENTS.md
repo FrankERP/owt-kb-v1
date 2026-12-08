@@ -968,6 +968,18 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   («Mantener»/«Deshacer») and `readConflictPanel` (the panel's GET); the iPhone's four doors
   (`appAvailabilityDoor.ts`, A-M5) call the same functions. Every I/O is an injectable
   `AvailabilityDeps`. `transition` is the record table (plan §5.2).
+- **`readOwnAvailability`**, **`normalizeOwnAvailability`**, **`commitOwnAvailability`**,
+  **`availabilityDelta`** ([memberAvailabilityCommit.ts](../app/utils/memberAvailabilityCommit.ts)) — the ONE
+  writer of a member's own days, `server-only`: the read (`OWN_AVAILABILITY_QUERY`), the date-keyed
+  normalisation, the commit under `ifRevisionId` (a conflict re-reads and returns the winner; anything
+  else rethrows) and the added/removed delta `memberTick` takes. Called by `PATCH /api/me/availability`
+  and the app door. **`getMyAvailability`**, **`saveMyAvailability`**
+  ([myAvailabilityDoor.ts](../app/utils/myAvailabilityDoor.ts)) — the iPhone's «Mi disponibilidad» (M-D1)
+  after its guard: the calendar read, and the changes applied to a fresh read (one re-apply on a
+  conflict), returning `{response, delta}` so the route schedules the trigger. Every I/O is an injectable
+  `MyAvailabilityDoorDeps`. **`jovenesMeetingDays`**, **`serviceDayTones`**
+  ([availabilityCalendar.ts](../app/utils/availabilityCalendar.ts)) — the calendar's service dots and Jóvenes
+  meeting days, shared by `/me/disponibilidad` and the door so the two cannot drift.
 - **`buildConflictEmail(lines)`** ([availabilityConflictEmail.ts](../app/utils/availabilityConflictEmail.ts))
   — the admins' «Conflictos de disponibilidad (N)» email, pure, light palette.
 - **`assignedSeatsByRoleQuery(roleFilter)`** ([notifyTargets.ts](../app/utils/notifyTargets.ts)) —
