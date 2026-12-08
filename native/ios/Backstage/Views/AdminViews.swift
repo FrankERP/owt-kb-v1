@@ -25,6 +25,8 @@ struct AdminTab: View {
     @State private var showEditMonth = false
     /// «Reglas del planeador» (A-M4): a new screen (and an empty draft) per visit.
     @State private var showRules = false
+    /// «Disponibilidad» (A-M5): a new screen (and a fresh read) per visit.
+    @State private var showAvailability = false
     /// The `publicationChanges` the drafts list was last read after.
     @State private var draftsSeen = 0
     /// «Aprobadas»'s past months, loaded when that filter is first shown (Frank, 2026-12-01).
@@ -49,6 +51,7 @@ struct AdminTab: View {
                         showEditMonth = true
                     }
                     RulesEntry { showRules = true }
+                    AvailabilityEntry { showAvailability = true }
                     DraftServicesEntry(drafts: drafts) { showDrafts = true }
                 }
             }
@@ -86,6 +89,9 @@ struct AdminTab: View {
             }
             .navigationDestination(isPresented: $showRules) {
                 RulesScreenHost()
+            }
+            .navigationDestination(isPresented: $showAvailability) {
+                AvailabilityScreenHost()
             }
             .navigationDestination(item: $archived) { open in
                 ArchivedProposalDetail(proposal: open.proposal)
