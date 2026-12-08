@@ -1,0 +1,1362 @@
+import SwiftUI
+
+// «Mi disponibilidad» (ADR-0091 M-D1; screens in `2026-12-08-native-my-availability-ux.md`, rules in the spec
+// beside it): the days the signed-in person cannot serve. Looking never edits: a tap opens the day's sheet,
+// a press-and-hold marks (a drag after the hold marks a run). Every edit stays local until «Guardar»; the
+// state lives in `MyAvailabilityStore` on the app model, so Inicio's row and the profile's say the same.
+
+// MARK: Entry rows (Inicio, «Tu perfil»)
+
+struct MyAvailabilityEntry: View {
+    @Environment(AppModel.self) private var model
+    let open: () -> Void
+
+    var body: some View {
+        let line = Self.subtitle(model.myAvailability.summary)
+        Button(action: open) {
+            HStack(spacing: 12) {
+                Image(systemName: "calendar.badge.minus")
+                    .font(.system(size: 15))
+                    .foregroundStyle(BS.availability)
+                    .frame(width: 32, height: 32)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.availability.opacity(0.14)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(MyAvailabilityCopy.title)
+                        .font(.bsBody(16, .semibold))
+                        .foregroundStyle(BS.ink)
+                    Text(line.text)
+                        .font(.bsBody(13))
+                        .foregroundStyle(line.tone)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(BS.inkDim)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.availability.opacity(0.05)))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.availability.opacity(0.25), lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(CardPressStyle())
+        .accessibilityElement(children: .combine)
+    }
+
+    /// UX §2: never «Sin días marcados» on a guess.
+    static func subtitle(_ summary: MyAvailabilityStore.Summary) -> (text: String, tone: Color) {
+        switch summary {
+        case .unsaved(let n): (MyAvailabilityCopy.changes(n), BS.warning)
+        case .days(let n): n > 0 ? (MyAvailabilityCopy.days(n), BS.availability) : ("Sin días marcados", BS.inkDim)
+        case .unknown: (MyAvailabilityCopy.entrySubtitle, BS.inkDim)
+        }
+    }
+}
+
+// MARK: The screen
+
+enum MyAvailabilityLens: Hashable {
+    case calendar, list
+}
+
+enum MyAvailabilitySheet: Identifiable, Equatable {
+    /// S1: a day or a run, with what a drag just marked (to undo it).
+    case days([String], MyAvailabilityUndo?)
+    /// S2.
+    case repeatSeries
+    case legend
+
+    var id: String {
+        switch self {
+        case .days(let dates, _): "days|" + dates.joined(separator: ",")
+        case .repeatSeries: "repeat"
+        case .legend: "legend"
+        }
+    }
+}
+
+/// «49 días marcados · Deshacer», for six seconds.
+struct MyAvailabilityUndoToast: Equatable, Identifiable {
+    let id = UUID()
+    let text: String
+    let undo: MyAvailabilityUndo
+}
+
+/// A hold-and-drag in progress: the day it started on and the day under the finger.
+private struct DragRun: Equatable {
+    var anchor: String?
+    var current: String?
+
+    var dates: [String] {
+        guard let anchor, let current else { return [] }
+        return DayMath.run(min(anchor, current), max(anchor, current))
+    }
+}
+
+private struct DayFrameKey: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+private struct MonthTopKey: PreferenceKey {
+    static let defaultValue: [String: CGFloat] = [:]
+    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+struct MyAvailabilityScreen: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var lens: MyAvailabilityLens = .calendar
+    @State private var sheet: MyAvailabilitySheet?
+    @State private var undoToast: MyAvailabilityUndoToast?
+    @State private var leaving = false
+    @State private var confirmDiscard = false
+    @State private var visibleMonth: String?
+    @State private var drag = DragRun()
+    @State private var frames: [String: CGRect] = [:]
+    @State private var armed = 0
+    @State private var stepped = 0
+    @State private var marks = 0
+    @State private var leaveAfterSave = false
+
+    private var store: MyAvailabilityStore { model.myAvailability }
+
+    var body: some View {
+        content
+            .background(BS.base.ignoresSafeArea())
+            .safeAreaInset(edge: .top, spacing: 0) { topBar }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 8) {
+                    if let toast = undoToast { undoView(toast) }
+                    MyAvailabilitySaveBar(store: store, save: { Task { await store.save() } }, retry: { Task { await store.retry() } })
+                }
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationBarBackButtonHidden(true)
+            .sheet(item: $sheet) { which in
+                sheetView(which)
+                    .presentationDetents(which == .legend ? [.medium] : [.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
+            .confirmationDialog(leavingTitle, isPresented: $leaving, titleVisibility: .visible) {
+                Button("Guardar y salir") {
+                    leaveAfterSave = true
+                    Task { await store.save() }
+                }
+                Button("Descartar cambios", role: .destructive) {
+                    store.discard()
+                    dismiss()
+                }
+                Button("Seguir editando", role: .cancel) {}
+            }
+            .confirmationDialog("¿Descartar los cambios sin guardar?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                Button("Descartar cambios", role: .destructive) { store.discard() }
+                Button("Seguir editando", role: .cancel) {}
+            }
+            .task {
+                if typeSize.isAccessibilitySize { lens = .list }
+                await store.loadIfNeeded()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { Task { await store.refreshIfStale() } }
+            }
+            .onChange(of: store.toast) { _, line in
+                guard let line else { return }
+                model.toast = line
+                store.toast = nil
+            }
+            .onChange(of: store.saving) { _, saving in
+                // «Guardar y salir» leaves only after a good answer (UX §9).
+                guard !saving, leaveAfterSave else { return }
+                leaveAfterSave = false
+                if store.pendingCount == 0, store.saveLine == nil, !store.locked { dismiss() }
+            }
+            .task(id: undoToast?.id) {
+                guard undoToast != nil else { return }
+                try? await Task.sleep(nanoseconds: 6_000_000_000)
+                if !Task.isCancelled { undoToast = nil }
+            }
+            .sensoryFeedback(.success, trigger: store.savedCount)
+            .sensoryFeedback(.error, trigger: store.failedCount)
+            .sensoryFeedback(.impact(weight: .medium), trigger: armed)
+            .sensoryFeedback(.selection, trigger: stepped)
+            .sensoryFeedback(.impact(weight: .light), trigger: marks)
+    }
+
+    private var leavingTitle: String {
+        let n = store.pendingCount
+        return n == 1 ? "Tienes 1 cambio sin guardar" : "Tienes \(n) cambios sin guardar"
+    }
+
+    // MARK: Frame
+
+    private var topBar: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Button {
+                    if store.pendingCount > 0 { leaving = true } else { dismiss() }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(BS.accent)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Atrás")
+                Spacer()
+                Text(MyAvailabilityCopy.title.uppercased())
+                    .font(.bsDisplay(20))
+                    .foregroundStyle(BS.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Menu {
+                    Button { sheet = .repeatSeries } label: { Label("Repetir…", systemImage: "repeat") }
+                        .disabled(store.phase != .ready)
+                    Button { sheet = .legend } label: { Label("Qué significa cada marca", systemImage: "questionmark.circle") }
+                    Button(role: .destructive) { confirmDiscard = true } label: { Label("Descartar cambios", systemImage: "arrow.uturn.backward") }
+                        .disabled(store.pending.isEmpty)
+                    Button { Task { await store.reread() } } label: { Label("Volver a cargar", systemImage: "arrow.clockwise") }
+                        .disabled(store.saving)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 19))
+                        .foregroundStyle(BS.accent)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Más")
+            }
+            .padding(.horizontal, 8)
+            Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
+        }
+        .background(BS.base.opacity(0.45).background(.ultraThinMaterial).ignoresSafeArea(edges: .top))
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch store.phase {
+        case .idle, .loading:
+            loadingView
+        case .failed:
+            failedView
+        case .ready:
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                switch lens {
+                case .calendar: calendar
+                case .list:
+                    MyAvailabilityListLens(
+                        store: store,
+                        open: { sheet = .days($0, nil) },
+                        removed: { text, undo in undoToast = MyAvailabilityUndoToast(text: text, undo: undo) },
+                        toCalendar: { lens = .calendar }
+                    )
+                }
+            }
+        }
+    }
+
+    private var loadingView: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            SkeletonBlock(width: 220, height: 22)
+            SkeletonBlock(width: 160, height: 16)
+            SkeletonBlock(height: 260, radius: 16)
+            SkeletonBlock(height: 260, radius: 16)
+        }
+        .padding(20)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Cargando tu disponibilidad")
+    }
+
+    private var failedView: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("SIN DATOS")
+                .font(.bsDisplay(30))
+                .foregroundStyle(BS.negative)
+            Text(MyAvailabilityCopy.readFailed)
+                .font(.bsBody(16))
+                .foregroundStyle(BS.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Reintentar") { Task { await store.reread() } }
+                .buttonStyle(BrandButtonStyle())
+        }
+        .padding(24)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    // MARK: Header (lede, segments, strips)
+
+    private var header: some View {
+        let count = store.upcomingMarked.count
+        return VStack(alignment: .leading, spacing: 10) {
+            ledeText(count: count)
+                .font(.bsBody(17))
+                .foregroundStyle(BS.inkMuted)
+                .accessibilityAddTraits(.updatesFrequently)
+            if store.jovenesNotice {
+                Text(MyAvailabilityCopy.jovenesNotice)
+                    .font(.bsBody(15))
+                    .foregroundStyle(BS.inkDim)
+            }
+            HStack(spacing: 10) {
+                BrandSegments(
+                    segments: [
+                        .init(value: MyAvailabilityLens.calendar, label: "Calendario"),
+                        .init(value: MyAvailabilityLens.list, label: "Lista", count: count),
+                    ],
+                    selection: $lens
+                )
+                Spacer(minLength: 0)
+                Button { sheet = .repeatSeries } label: {
+                    Label("Repetir…", systemImage: "repeat")
+                        .font(.bsBody(14, .semibold))
+                        .foregroundStyle(BS.accent)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 44)
+                        .background(Capsule().fill(BS.accent.opacity(0.10)))
+                }
+                .buttonStyle(.plain)
+            }
+            if lens == .calendar {
+                Text(MyAvailabilityCopy.hint)
+                    .font(.bsBody(14))
+                    .foregroundStyle(BS.inkDim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let notice = store.mergeNotice {
+                strip(text: notice, tone: BS.accent, action: "Entendido") { store.dismissMerge() }
+            }
+            if store.stale {
+                strip(text: MyAvailabilityCopy.staleLine(readTime), tone: BS.warning, action: "Reintentar") {
+                    Task { await store.reread() }
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+    }
+
+    private func ledeText(count: Int) -> Text {
+        let lead = count > 0 ? Text(MyAvailabilityCopy.days(count)).foregroundColor(BS.availability).bold()
+            : Text("Sin días marcados").bold()
+        return store.rehearsal ? lead + Text(" · el viernes es ensayo") : lead
+    }
+
+    private var readTime: String {
+        guard let readAt = store.readAt else { return "--:--" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "es_MX")
+        f.timeZone = TimeZone(identifier: "America/Mexico_City")
+        f.dateFormat = "HH:mm"
+        return f.string(from: readAt)
+    }
+
+    private func strip(text: String, tone: Color, action: String, perform: @escaping () -> Void) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(text)
+                .font(.bsBody(14))
+                .foregroundStyle(BS.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button(action, action: perform)
+                .font(.bsBody(14, .semibold))
+                .foregroundStyle(tone)
+                .frame(minHeight: 32)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(tone.opacity(0.06))
+        .overlay(alignment: .leading) { Rectangle().fill(tone).frame(width: 2) }
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: M1 — «Calendario»
+
+    private var months: [String] { DayMath.months(from: store.today) }
+
+    private var calendar: some View {
+        ScrollViewReader { proxy in
+            VStack(spacing: 0) {
+                monthStrip(proxy)
+                weekdayRow
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 20) {
+                        ForEach(months, id: \.self) { month in
+                            monthBlock(month)
+                                .id(month)
+                        }
+                        MyAvailabilityLegend(showsJovenes: store.services.values.contains { $0.contains("jovenes") })
+                            .padding(.top, 8)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 24)
+                }
+                .coordinateSpace(name: "myCal")
+                .scrollDisabled(drag.anchor != nil)
+                .onPreferenceChange(DayFrameKey.self) { frames = $0 }
+                .onPreferenceChange(MonthTopKey.self) { tops in
+                    let current = tops.filter { $0.value <= 60 }.max { $0.value < $1.value }?.key
+                    if let current, current != visibleMonth { visibleMonth = current }
+                }
+            }
+        }
+    }
+
+    private func monthStrip(_ proxy: ScrollViewProxy) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(months, id: \.self) { month in
+                    let on = month == (visibleMonth ?? months.first)
+                    let hasDays = store.markedDays.contains { $0.hasPrefix(month) && $0 >= store.today }
+                    Button {
+                        withAnimation(.snappy) { proxy.scrollTo(month, anchor: .top) }
+                    } label: {
+                        VStack(spacing: 3) {
+                            Text(Self.monthShort(month))
+                                .font(.bsLabel(12))
+                                .foregroundStyle(on ? BS.ink : BS.inkDim)
+                            Circle().fill(hasDays ? BS.availability : .clear).frame(width: 4, height: 4)
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 36)
+                        .overlay(alignment: .bottom) {
+                            if on { Rectangle().fill(BS.ink).frame(height: 1.5) }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Self.monthName(month))
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private var weekdayRow: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(["L", "M", "M", "J", "V", "S", "D"].enumerated()), id: \.offset) { item in
+                Text(item.element)
+                    .font(.bsLabel(12))
+                    .foregroundStyle(BS.inkDim)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .accessibilityHidden(true)
+    }
+
+    static func monthShort(_ month: String) -> String {
+        guard let m = Int(month.suffix(2)), (1...12).contains(m) else { return month }
+        return String(DayMath.monthNames[m - 1].prefix(3)).uppercased()
+    }
+
+    static func monthName(_ month: String) -> String {
+        guard let m = Int(month.suffix(2)), (1...12).contains(m) else { return month }
+        return DayMath.monthNames[m - 1]
+    }
+
+    private func monthBlock(_ month: String) -> some View {
+        let first = "\(month)-01"
+        let offset = DayMath.weekday(first)
+        var days: [String] = []
+        var day = first
+        while day.hasPrefix(month), days.count < 31 {
+            days.append(day)
+            day = DayMath.add(day, 1)
+        }
+        let count = days.filter { store.isMarked($0) }.count
+        // The year from the first January on («ENERO 2027»).
+        let firstYear = months.first.map { String($0.prefix(4)) } ?? ""
+        let year = String(month.prefix(4))
+        let title = Self.monthName(month).uppercased() + (year > firstYear ? " \(year)" : "")
+        let cells: [String?] = Array(repeating: nil, count: offset) + days.map { Optional($0) }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(title)
+                    .font(.bsDisplay(22))
+                    .foregroundStyle(BS.sheetTitle)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                if count > 0 {
+                    Text(count == 1 ? "1 día" : "\(count) días")
+                        .font(.bsBody(14, .semibold))
+                        .foregroundStyle(BS.availability)
+                }
+            }
+            .padding(.horizontal, 8)
+            .background(GeometryReader { geo in
+                Color.clear.preference(key: MonthTopKey.self, value: [month: geo.frame(in: .named("myCal")).minY])
+            })
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 0) {
+                ForEach(Array(cells.enumerated()), id: \.offset) { item in
+                    if let iso = item.element {
+                        dayCell(iso)
+                    } else {
+                        Color.clear.frame(height: 52).accessibilityHidden(true)
+                    }
+                }
+            }
+        }
+    }
+
+    private func dayCell(_ iso: String) -> some View {
+        let today = store.today
+        let past = iso < today
+        let editable = store.canEdit(iso)
+        let shown = store.shown(iso)
+        let pendingEnd = store.pending[iso]
+        let unsaved = store.isUnsaved(iso)
+        let lit = drag.dates.contains(iso) && editable
+        let tones = store.services[iso] ?? []
+        return MyDayCell(
+            day: DayMath.parts(iso)?.d ?? 0,
+            marked: shown != nil,
+            hasReason: !(shown ?? "").isEmpty,
+            unsavedMark: unsaved && shown != nil,
+            unsavedRemoval: unsaved && shown == nil && pendingEnd == .cleared,
+            isToday: iso == today,
+            past: past,
+            lit: lit,
+            pulse: store.mergePulse.contains(iso),
+            tones: tones
+        )
+        .background(GeometryReader { geo in
+            Color.clear.preference(key: DayFrameKey.self, value: [iso: geo.frame(in: .named("myCal"))])
+        })
+        .contentShape(Rectangle())
+        .onTapGesture { tap(iso) }
+        .gesture(holdDrag(iso), including: editable ? .all : .none)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.accessibilityLabel(iso, shown: shown, tones: tones, unsaved: unsaved, today: today))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityActions {
+            if editable {
+                if shown == nil {
+                    Button("Marcar como no disponible") { store.mark([iso]); marks += 1 }
+                } else {
+                    Button("Quitar esta fecha") { store.unmark([iso]); marks += 1 }
+                    Button("Escribir la razón") { sheet = .days([iso], nil) }
+                }
+                Button("Marcar varios días") { sheet = .days([iso], nil) }
+            }
+        }
+    }
+
+    static func accessibilityLabel(_ iso: String, shown: String?, tones: [String], unsaved: Bool, today: String) -> String {
+        var parts = [DayMath.dayLabel(iso).lowercased()]
+        parts.append(shown == nil ? "disponible" : "no disponible")
+        if tones.contains(where: { $0 != "jovenes" }) { parts.append("hay servicio") }
+        if tones.contains("jovenes") { parts.append("hay reunión de Jóvenes") }
+        if let shown, !shown.isEmpty { parts.append("con nota") }
+        if unsaved { parts.append("sin guardar") }
+        if iso == today { parts.append("hoy") }
+        if iso < today { parts.append("ya pasó") }
+        return parts.joined(separator: ", ")
+    }
+
+    private func tap(_ iso: String) {
+        if store.canEdit(iso) {
+            sheet = .days([iso], nil)
+        } else if iso < store.today, store.isMarked(iso) {
+            sheet = .days([iso], nil)
+        }
+    }
+
+    private func holdDrag(_ iso: String) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.35)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("myCal")))
+            .onChanged { value in
+                switch value {
+                case .first(true):
+                    if drag.anchor == nil {
+                        drag = DragRun(anchor: iso, current: iso)
+                        armed += 1
+                    }
+                case .second(true, let moved):
+                    if drag.anchor == nil {
+                        drag = DragRun(anchor: iso, current: iso)
+                        armed += 1
+                    }
+                    if let moved, let hit = dayAt(moved.location), store.canEdit(hit), hit != drag.current {
+                        drag.current = hit
+                        stepped += 1
+                    }
+                default:
+                    break
+                }
+            }
+            .onEnded { _ in finishDrag() }
+    }
+
+    private func dayAt(_ point: CGPoint) -> String? {
+        frames.first { $0.value.contains(point) }?.key
+    }
+
+    private func finishDrag() {
+        let run = drag.dates.filter { store.canEdit($0) }
+        drag = DragRun()
+        guard !run.isEmpty else { return }
+        let undo = store.mark(run)
+        marks += 1
+        if run.count > 1 { sheet = .days(run, undo) }
+    }
+
+    // MARK: Sheets and toasts
+
+    @ViewBuilder
+    private func sheetView(_ which: MyAvailabilitySheet) -> some View {
+        switch which {
+        case .days(let dates, let undo):
+            MyAvailabilityDaySheet(store: store, dates: dates, undo: undo)
+        case .repeatSeries:
+            MyAvailabilityRepeatSheet(store: store) { text, undo in
+                undoToast = MyAvailabilityUndoToast(text: text, undo: undo)
+            }
+        case .legend:
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    MonthSheetHeading(eyebrow: nil, title: "Qué significa cada marca")
+                    MyAvailabilityLegend(showsJovenes: true)
+                }
+                .padding(20)
+            }
+            .background(BS.base.ignoresSafeArea())
+        }
+    }
+
+    private func undoView(_ toast: MyAvailabilityUndoToast) -> some View {
+        HStack(spacing: 12) {
+            Text(toast.text)
+                .font(.bsBody(15, .semibold))
+                .foregroundStyle(BS.ink)
+            Spacer(minLength: 4)
+            Button("Deshacer") {
+                store.restore(toast.undo)
+                undoToast = nil
+            }
+            .font(.bsBody(15, .semibold))
+            .foregroundStyle(BS.accent)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
+        .padding(.horizontal, 16)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: A day cell
+
+private struct MyDayCell: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let day: Int
+    let marked: Bool
+    let hasReason: Bool
+    let unsavedMark: Bool
+    let unsavedRemoval: Bool
+    let isToday: Bool
+    let past: Bool
+    let lit: Bool
+    let pulse: Bool
+    let tones: [String]
+
+    var body: some View {
+        VStack(spacing: 3) {
+            ZStack(alignment: .topTrailing) {
+                Circle()
+                    .fill(marked || lit ? BS.availability.opacity(lit ? 0.40 : (past ? 0.08 : 0.18)) : Color.clear)
+                    .overlay { ring }
+                    .overlay {
+                        if isToday { Circle().strokeBorder(BS.accent, lineWidth: 1.5) }
+                    }
+                    .overlay {
+                        if pulse { Circle().strokeBorder(BS.accent.opacity(0.5), lineWidth: 2).padding(-3) }
+                    }
+                    .frame(width: 38, height: 38)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: marked)
+                Text("\(day)")
+                    .font(.bsBody(16, isToday ? .semibold : .regular))
+                    .monospacedDigit()
+                    .foregroundStyle(numberColor)
+                    .frame(width: 38, height: 38)
+                if marked && hasReason {
+                    Circle().fill(BS.availability).frame(width: 6, height: 6).offset(x: 1, y: -1)
+                }
+            }
+            HStack(spacing: 3) {
+                ForEach(Array(tones.prefix(3).enumerated()), id: \.offset) { item in
+                    Circle().fill(Self.toneColor(item.element)).frame(width: 5, height: 5)
+                }
+            }
+            .frame(height: 5)
+            .opacity(past ? 0.45 : 1)
+        }
+        .frame(maxWidth: .infinity, minHeight: 52)
+    }
+
+    @ViewBuilder
+    private var ring: some View {
+        if unsavedMark {
+            Circle().strokeBorder(BS.availability, style: StrokeStyle(lineWidth: lit ? 2 : 1.2, dash: [3, 2.5]))
+        } else if unsavedRemoval {
+            Circle().strokeBorder(BS.inkDim, style: StrokeStyle(lineWidth: 1.2, dash: [3, 2.5]))
+        } else if marked || lit {
+            Circle().strokeBorder(BS.availability.opacity(past ? 0.25 : 0.6), lineWidth: lit ? 2 : 1)
+        }
+    }
+
+    private var numberColor: Color {
+        if past { return BS.inkDim.opacity(0.45) }
+        return marked ? BS.availability : BS.ink
+    }
+
+    static func toneColor(_ tone: String) -> Color {
+        switch tone {
+        case "sun": BS.accent
+        case "sat": BS.warning
+        case "special": BS.info
+        default: BS.inkMuted
+        }
+    }
+}
+
+// MARK: Legend
+
+struct MyAvailabilityLegend: View {
+    let showsJovenes: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            row("No puedo") { Circle().fill(BS.availability.opacity(0.18)).overlay(Circle().strokeBorder(BS.availability.opacity(0.6), lineWidth: 1)) }
+            row("Con razón") {
+                ZStack(alignment: .topTrailing) {
+                    Circle().fill(BS.availability.opacity(0.18)).overlay(Circle().strokeBorder(BS.availability.opacity(0.6), lineWidth: 1))
+                    Circle().fill(BS.availability).frame(width: 6, height: 6)
+                }
+            }
+            row("Sin guardar") { Circle().strokeBorder(BS.availability, style: StrokeStyle(lineWidth: 1.2, dash: [3, 2.5])) }
+            row("Hoy") { Circle().strokeBorder(BS.accent, lineWidth: 1.5) }
+            dot("Domingo", BS.accent)
+            dot("Sábado", BS.warning)
+            dot("Especial", BS.info)
+            if showsJovenes { dot("Jóvenes", BS.inkMuted) }
+        }
+        .padding(.horizontal, 12)
+    }
+
+    private func row<Mark: View>(_ label: String, @ViewBuilder mark: () -> Mark) -> some View {
+        HStack(spacing: 12) {
+            mark().frame(width: 22, height: 22)
+            Text(label).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func dot(_ label: String, _ colour: Color) -> some View {
+        HStack(spacing: 12) {
+            Circle().fill(colour).frame(width: 6, height: 6).frame(width: 22, height: 22)
+            Text(label).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: The save bar (UX §9)
+
+struct MyAvailabilitySaveBar: View {
+    let store: MyAvailabilityStore
+    let save: () -> Void
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ForEach(store.notes, id: \.self) { line in
+                Text(line)
+                    .font(.bsBody(13))
+                    .foregroundStyle(BS.inkMuted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            bar
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, hasContent ? 10 : 0)
+        .background(hasContent ? AnyShapeStyle(BS.base.opacity(0.97)) : AnyShapeStyle(Color.clear))
+        .animation(.easeOut(duration: 0.2), value: store.pendingCount)
+    }
+
+    private var hasContent: Bool {
+        store.saving || store.saveLine != nil || store.pendingCount > 0 || store.locked || !store.notes.isEmpty
+    }
+
+    @ViewBuilder
+    private var bar: some View {
+        if store.saving {
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Guardando…").font(.bsBody(16)).foregroundStyle(BS.inkMuted)
+                Spacer()
+            }
+            .frame(minHeight: 50)
+        } else if let line = store.saveLine {
+            HStack(spacing: 12) {
+                Text(Self.text(line))
+                    .font(.bsBody(15, .semibold))
+                    .foregroundStyle(BS.negative)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                if line != .invalid {
+                    Button("Reintentar", action: retry)
+                        .buttonStyle(BrandButtonStyle())
+                        .frame(maxWidth: 150)
+                }
+            }
+        } else if store.locked {
+            HStack(spacing: 10) {
+                ProgressView()
+                Text(MyAvailabilityCopy.confirming).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
+                Spacer()
+            }
+            .frame(minHeight: 50)
+        } else if store.pendingCount > 0 {
+            HStack(spacing: 12) {
+                Text(MyAvailabilityCopy.changes(store.pendingCount))
+                    .font(.bsBody(16, .semibold))
+                    .foregroundStyle(BS.ink)
+                Spacer(minLength: 4)
+                Button("Guardar", action: save)
+                    .buttonStyle(BrandButtonStyle())
+                    .frame(maxWidth: 150)
+                    .disabled(!store.canSave)
+            }
+        }
+    }
+
+    static func text(_ line: MyAvailabilityStore.Line) -> String {
+        switch line {
+        case .notSaved: MyAvailabilityCopy.notSaved
+        case .unconfirmed: MyAvailabilityCopy.unconfirmed
+        case .invalid: MyAvailabilityCopy.invalid
+        }
+    }
+}
+
+// MARK: S1 — a day, or several
+
+struct MyAvailabilityDaySheet: View {
+    let store: MyAvailabilityStore
+    let undo: MyAvailabilityUndo?
+    @Environment(\.dismiss) private var dismiss
+    @State private var dates: [String]
+    @State private var reason: String
+    @State private var mixed: Bool
+    @State private var extending = false
+    @State private var through: Date
+
+    @MainActor
+    init(store: MyAvailabilityStore, dates: [String], undo: MyAvailabilityUndo?) {
+        self.store = store
+        self.undo = undo
+        _dates = State(initialValue: dates)
+        let reasons = Set(dates.compactMap { store.shown($0) })
+        _reason = State(initialValue: reasons.count == 1 ? (reasons.first ?? "") : "")
+        _mixed = State(initialValue: reasons.count > 1)
+        _through = State(initialValue: DayMath.date(dates.last ?? store.today) ?? Date())
+    }
+
+    private var single: Bool { dates.count == 1 }
+    private var allMarked: Bool { dates.allSatisfy { store.isMarked($0) } }
+    private var readOnly: Bool { single && !store.canEdit(dates[0]) }
+    private var tooLong: Bool { JSTrim.length(reason) > DayMath.maxNote }
+
+    private var title: String {
+        guard let first = dates.first, let last = dates.last else { return "" }
+        return single ? DayMath.dayLabel(first) : DayMath.rangeLabel(first, last)
+    }
+
+    private var fact: String? {
+        let tones = dates.map { store.services[$0] ?? [] }
+        if single {
+            let service = tones[0].contains { $0 != "jovenes" }
+            let jovenes = tones[0].contains("jovenes")
+            if service && jovenes { return "Hay servicio y reunión de Jóvenes." }
+            if service { return "Hay servicio." }
+            if jovenes { return "Hay reunión de Jóvenes." }
+            return nil
+        }
+        let n = tones.filter { $0.contains { $0 != "jovenes" } }.count
+        if n == 0 { return nil }
+        return n == 1 ? "1 de estos días tiene servicio." : "\(n) de estos días tienen servicio."
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    TeamEyebrow(text: allMarked ? "No puedo" : "Disponible", tone: allMarked ? BS.availability : BS.sheetTitle)
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(title)
+                            .font(.bsDisplay(24))
+                            .foregroundStyle(BS.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !single {
+                            Text("\(dates.count) días").font(.bsBody(15, .semibold)).foregroundStyle(BS.availability)
+                        }
+                    }
+                }
+                if let fact {
+                    Text(fact).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
+                }
+                if readOnly {
+                    readOnlyBody
+                } else if !allMarked {
+                    unmarkedBody
+                } else {
+                    markedBody
+                }
+            }
+            .padding(20)
+        }
+        .background(BS.base.ignoresSafeArea())
+        .environment(\.timeZone, TimeZone(identifier: "UTC") ?? .current)
+    }
+
+    private var readOnlyBody: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Este día ya pasó; no se puede cambiar.")
+                .font(.bsBody(15))
+                .foregroundStyle(BS.inkDim)
+            if let reason = store.shown(dates[0]), !reason.isEmpty {
+                Text("«\(reason)»").font(.bsBody(16)).foregroundStyle(BS.inkMuted)
+            }
+        }
+    }
+
+    private var unmarkedBody: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Button(single ? "No puedo este día" : "No puedo estos \(dates.count) días") {
+                store.mark(dates)
+                let reasons = Set(dates.compactMap { store.shown($0) })
+                if reasons.count == 1, let only = reasons.first, only != reason { reason = only }
+                mixed = reasons.count > 1
+            }
+            .buttonStyle(BrandButtonStyle())
+            if single || extending {
+                Button {
+                    withAnimation(.snappy) { extending.toggle() }
+                } label: {
+                    Label("Varios días seguidos", systemImage: "calendar.day.timeline.left")
+                        .font(.bsBody(15, .semibold))
+                        .foregroundStyle(BS.accent)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
+            if extending, let start = dates.first, let first = DayMath.date(start), let last = DayMath.date(store.until.isEmpty ? start : store.until) {
+                DatePicker("Hasta el", selection: $through, in: first...max(first, last), displayedComponents: .date)
+                    .font(.bsBody(16))
+                    .onChange(of: through) { _, value in
+                        let end = DayMath.iso(value)
+                        let run = DayMath.run(start, max(start, end)).filter { store.canEdit($0) }
+                        if !run.isEmpty { dates = run }
+                    }
+            }
+        }
+    }
+
+    private var reasonBinding: Binding<String> {
+        Binding(
+            get: { reason },
+            set: { text in
+                reason = text
+                mixed = false
+                // Only what the person typed is written, and only while it fits (the server's limit).
+                if JSTrim.length(text) <= DayMath.maxNote { store.setReason(dates, text) }
+            }
+        )
+    }
+
+    private var markedBody: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Razón").font(.bsLabel(12)).foregroundStyle(BS.sheetTitle)
+                TextField(mixed ? "Varias razones; escribe para reemplazarlas" : "Razón (opcional)…", text: reasonBinding, axis: .vertical)
+                    .lineLimit(1...3)
+                    .font(.bsBody(17))
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.card))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tooLong ? BS.negative : BS.ink.opacity(0.12), lineWidth: 1))
+                if tooLong {
+                    Text(MyAvailabilityCopy.tooLong).font(.bsBody(13)).foregroundStyle(BS.negative)
+                }
+            }
+            Button {
+                store.unmark(dates)
+                dismiss()
+            } label: {
+                Text(single ? "Quitar esta fecha" : "Quitar estas fechas")
+                    .font(.bsBody(17, .semibold))
+                    .foregroundStyle(BS.negative)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .overlay(Capsule().strokeBorder(BS.negative.opacity(0.4), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            if let undo, undo.count > 0 {
+                Button {
+                    store.restore(undo)
+                    dismiss()
+                } label: {
+                    Text("Deshacer lo marcado")
+                        .font(.bsBody(15, .semibold))
+                        .foregroundStyle(BS.accent)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
+            Button("Listo") { dismiss() }
+                .buttonStyle(BrandButtonStyle())
+                .disabled(tooLong)
+                .opacity(tooLong ? 0.5 : 1)
+        }
+    }
+}
+
+// MARK: S2 — «Repetir»
+
+struct MyAvailabilityRepeatSheet: View {
+    let store: MyAvailabilityStore
+    let done: (String, MyAvailabilityUndo) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var weekday = 6
+    @State private var every = 1
+    @State private var startIndex = 0
+    @State private var reason = ""
+
+    private static let letters = ["L", "M", "M", "J", "V", "S", "D"]
+    private static let plural = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábados", "domingos"]
+
+    private var firsts: [String] { DayMath.firstDates(weekday: weekday, count: every, from: store.today) }
+
+    private var series: [String] {
+        let start = firsts[min(startIndex, max(0, firsts.count - 1))]
+        let until = store.until.isEmpty ? DayMath.add(store.today, 365) : store.until
+        return DayMath.series(start: start, every: every, until: until).filter { store.canEdit($0) }
+    }
+
+    private var already: Int { series.filter { store.isMarked($0) }.count }
+    private var adds: Int { series.count - already }
+    private var tooLong: Bool { JSTrim.length(reason) > DayMath.maxNote }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                MonthSheetHeading(eyebrow: nil, title: "Repetir")
+                Text("Marca un día de la semana como no disponible durante los próximos 12 meses.")
+                    .font(.bsBody(15))
+                    .foregroundStyle(BS.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                section("Día") {
+                    HStack(spacing: 6) {
+                        ForEach(0..<7, id: \.self) { i in
+                            Button {
+                                weekday = i
+                                startIndex = 0
+                            } label: {
+                                Text(Self.letters[i])
+                                    .font(.bsBody(15, .semibold))
+                                    .foregroundStyle(weekday == i ? BS.base : BS.inkMuted)
+                                    .frame(maxWidth: .infinity, minHeight: 40)
+                                    .background(Capsule().fill(weekday == i ? BS.accent : BS.ink.opacity(0.06)))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(DayMath.weekdayNames[i])
+                            .accessibilityAddTraits(weekday == i ? .isSelected : [])
+                        }
+                    }
+                }
+                section("Cada") {
+                    BrandSegments(
+                        segments: [.init(value: 1, label: "Semana"), .init(value: 2, label: "2 semanas"), .init(value: 4, label: "4 semanas")],
+                        selection: Binding(get: { every }, set: { every = $0; startIndex = 0 })
+                    )
+                }
+                if every > 1 {
+                    section("A partir del") {
+                        HStack(spacing: 6) {
+                            ForEach(Array(firsts.enumerated()), id: \.offset) { item in
+                                Button { startIndex = item.offset } label: {
+                                    Text(DayMath.chipLabel(item.element))
+                                        .font(.bsBody(14, .semibold))
+                                        .foregroundStyle(startIndex == item.offset ? BS.base : BS.inkMuted)
+                                        .padding(.horizontal, 12)
+                                        .frame(minHeight: 36)
+                                        .background(Capsule().fill(startIndex == item.offset ? BS.accent : BS.ink.opacity(0.06)))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                section("Razón") {
+                    TextField("Razón (opcional)…", text: $reason, axis: .vertical)
+                        .lineLimit(1...3)
+                        .font(.bsBody(17))
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.card))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tooLong ? BS.negative : BS.ink.opacity(0.12), lineWidth: 1))
+                    if tooLong {
+                        Text(MyAvailabilityCopy.tooLong).font(.bsBody(13)).foregroundStyle(BS.negative)
+                    }
+                }
+                preview
+                Button(adds > 0 ? "Marcar \(adds) \(adds == 1 ? "día" : "días")" : "Ya están todos marcados") {
+                    let undo = store.markSeries(series, reason: reason)
+                    dismiss()
+                    done(undo.count == 1 ? "1 día marcado" : "\(undo.count) días marcados", undo)
+                }
+                .buttonStyle(BrandButtonStyle())
+                .disabled(adds == 0 || tooLong)
+                .opacity(adds == 0 || tooLong ? 0.5 : 1)
+                Button {
+                    let undo = store.unmark(series)
+                    dismiss()
+                    done(undo.count == 1 ? "1 día quitado" : "\(undo.count) días quitados", undo)
+                } label: {
+                    Text("Quitar serie")
+                        .font(.bsBody(17, .semibold))
+                        .foregroundStyle(BS.negative)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .overlay(Capsule().strokeBorder(BS.negative.opacity(0.4), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .disabled(already == 0)
+                .opacity(already == 0 ? 0.5 : 1)
+                Text("Puedes ajustar días sueltos después. Nada se guarda hasta «Guardar».")
+                    .font(.bsBody(13))
+                    .foregroundStyle(BS.inkDim)
+            }
+            .padding(20)
+        }
+        .background(BS.base.ignoresSafeArea())
+    }
+
+    private var preview: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let first = series.first, let last = series.last {
+                (Text("Marca ") + Text("\(series.count) \(Self.plural[weekday])").bold()
+                    + Text(", del \(DayMath.shortLabel(first, withYear: true)) al \(DayMath.shortLabel(last, withYear: true))."))
+                    .font(.bsBody(15))
+                    .foregroundStyle(BS.ink)
+                if already > 0 {
+                    Text(already == 1 ? "1 ya estaba marcado." : "\(already) ya estaban marcados.")
+                        .font(.bsBody(14))
+                        .foregroundStyle(BS.inkMuted)
+                }
+                if already > 0 {
+                    (Text("Quitar serie quitaría ") + Text("\(already)").bold() + Text(already == 1 ? " que hoy está marcado." : " que hoy están marcados."))
+                        .font(.bsBody(14))
+                        .foregroundStyle(BS.inkMuted)
+                }
+            } else {
+                Text("No hay días de este tipo en los próximos 12 meses.").font(.bsBody(15)).foregroundStyle(BS.inkMuted)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SheetTitle(text: title)
+            content()
+        }
+    }
+}
+
+// MARK: M2 — «Lista»
+
+/// Consecutive marked days with the same reason: one row.
+struct MyAvailabilityRun: Identifiable, Equatable {
+    let dates: [String]
+    let reason: String
+    var id: String { dates.first ?? "" }
+
+    static func runs(_ days: [String], reason: (String) -> String) -> [MyAvailabilityRun] {
+        var out: [MyAvailabilityRun] = []
+        for day in days.sorted() {
+            let r = reason(day)
+            if let last = out.last, let end = last.dates.last, DayMath.add(end, 1) == day, last.reason == r {
+                out[out.count - 1] = MyAvailabilityRun(dates: last.dates + [day], reason: r)
+            } else {
+                out.append(MyAvailabilityRun(dates: [day], reason: r))
+            }
+        }
+        return out
+    }
+}
+
+struct MyAvailabilityListLens: View {
+    let store: MyAvailabilityStore
+    let open: ([String]) -> Void
+    let removed: (String, MyAvailabilityUndo) -> Void
+    let toCalendar: () -> Void
+
+    private struct MonthGroup: Identifiable {
+        let month: String
+        let runs: [MyAvailabilityRun]
+        var id: String { month }
+    }
+
+    private var groups: [MonthGroup] {
+        let runs = MyAvailabilityRun.runs(store.upcomingMarked) { store.shown($0) ?? "" }
+        var out: [MonthGroup] = []
+        for run in runs {
+            let month = String((run.dates.first ?? "").prefix(7))
+            if let last = out.last, last.month == month {
+                out[out.count - 1] = MonthGroup(month: month, runs: last.runs + [run])
+            } else {
+                out.append(MonthGroup(month: month, runs: [run]))
+            }
+        }
+        return out
+    }
+
+    private var pastThisMonth: [String] {
+        let today = store.today
+        let month = String(today.prefix(7))
+        return store.markedDays.filter { $0 < today && $0.hasPrefix(month) }
+    }
+
+    var body: some View {
+        if store.upcomingMarked.isEmpty {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("No tienes días marcados.").font(.bsBody(16)).foregroundStyle(BS.inkMuted)
+                Button("Ir al calendario", action: toCalendar).buttonStyle(BrandButtonStyle())
+            }
+            .padding(20)
+            .frame(maxHeight: .infinity, alignment: .top)
+        } else {
+            List {
+                ForEach(groups) { group in
+                    Section {
+                        ForEach(group.runs) { run in
+                            row(run)
+                                .listRowBackground(Color.clear)
+                                .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
+                                .listRowSeparator(.hidden)
+                                .contentShape(Rectangle())
+                                .onTapGesture { open(run.dates) }
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    Button(role: .destructive) {
+                                        let undo = store.unmark(run.dates)
+                                        removed("Quitado", undo)
+                                    } label: {
+                                        Label("Quitar", systemImage: "trash")
+                                    }
+                                }
+                                .accessibilityAction(named: "Quitar") {
+                                    let undo = store.unmark(run.dates)
+                                    removed("Quitado", undo)
+                                }
+                        }
+                    } header: {
+                        SheetTitle(text: MyAvailabilityScreen.monthName(group.month), hairline: true)
+                    }
+                }
+                if !pastThisMonth.isEmpty {
+                    Section {
+                        DisclosureGroup("Días anteriores") {
+                            ForEach(pastThisMonth, id: \.self) { day in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(DayMath.dayLabel(day)).font(.bsBody(15)).foregroundStyle(BS.inkDim)
+                                    let r = store.shown(day) ?? ""
+                                    Text(r.isEmpty ? "Sin razón" : r).font(.bsBody(13)).foregroundStyle(BS.inkDim)
+                                }
+                            }
+                        }
+                        .font(.bsBody(15, .semibold))
+                        .foregroundStyle(BS.inkMuted)
+                        .listRowBackground(Color.clear)
+                    }
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+        }
+    }
+
+    private func row(_ run: MyAvailabilityRun) -> some View {
+        let first = run.dates.first ?? ""
+        let last = run.dates.last ?? first
+        let tones = Array(Set(run.dates.flatMap { store.services[$0] ?? [] })).sorted()
+        let unsaved = run.dates.contains { store.isUnsaved($0) }
+        return HStack(alignment: .top, spacing: 14) {
+            Text("\(DayMath.parts(first)?.d ?? 0)")
+                .font(.bsDisplay(22))
+                .foregroundStyle(BS.availability)
+                .frame(width: 44, height: 44)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BS.availability.opacity(0.12)))
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(run.dates.count == 1 ? DayMath.dayLabel(first) : "\(DayMath.rangeLabel(first, last)) · \(run.dates.count) días")
+                        .font(.bsBody(16, .semibold))
+                        .foregroundStyle(BS.ink)
+                    if unsaved {
+                        Text("sin guardar")
+                            .font(.bsBody(11, .semibold))
+                            .foregroundStyle(BS.warning)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .overlay(Capsule().strokeBorder(BS.warning.opacity(0.5), lineWidth: 1))
+                    }
+                }
+                if !tones.isEmpty {
+                    HStack(spacing: 4) {
+                        ForEach(tones, id: \.self) { tone in
+                            Circle().fill(MyDayCellColours.tone(tone)).frame(width: 5, height: 5)
+                        }
+                        Text(tones.map(Self.toneWord).joined(separator: ", "))
+                            .font(.bsBody(13))
+                            .foregroundStyle(BS.inkDim)
+                    }
+                }
+                Text(run.reason.isEmpty ? "Sin razón" : "«\(run.reason)»")
+                    .font(.bsBody(14))
+                    .foregroundStyle(run.reason.isEmpty ? BS.inkDim : BS.inkMuted)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: 56)
+        .accessibilityElement(children: .combine)
+    }
+
+    static func toneWord(_ tone: String) -> String {
+        switch tone {
+        case "sun": "domingo"
+        case "sat": "sábado"
+        case "special": "especial"
+        default: "Jóvenes"
+        }
+    }
+}
+
+/// The tone colours outside the private cell.
+enum MyDayCellColours {
+    static func tone(_ tone: String) -> Color {
+        switch tone {
+        case "sun": BS.accent
+        case "sat": BS.warning
+        case "special": BS.info
+        default: BS.inkMuted
+        }
+    }
+}
