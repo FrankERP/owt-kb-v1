@@ -358,7 +358,7 @@ enum MyAvailabilityCopy {
     static let saved = "Guardado"
     static let readFailed = "No se pudo cargar tu disponibilidad. No sabemos qué días tienes marcados."
     static let jovenesNotice = "Quien planea en Jóvenes ve estos días, sin tu nota."
-    static let hint = "Toca un día para verlo. Mantén presionado para marcarlo; arrastra para marcar varios."
+    static let hint = "Toca un día para marcarlo o verlo. Deslizar solo mueve el calendario."
     static let tooLong = "Máximo 2 000 caracteres"
 
     static func days(_ n: Int) -> String { n == 1 ? "1 día marcado" : "\(n) días marcados" }

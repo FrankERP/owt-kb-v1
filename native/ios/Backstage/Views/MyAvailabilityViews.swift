@@ -1,8 +1,9 @@
 import SwiftUI
 
 // «Mi disponibilidad» (ADR-0091 M-D1; screens in `2026-12-08-native-my-availability-ux.md`, rules in the spec
-// beside it): the days the signed-in person cannot serve. Looking never edits: a tap opens the day's sheet,
-// a press-and-hold marks (a drag after the hold marks a run). Every edit stays local until «Guardar»; the
+// beside it): the days the signed-in person cannot serve. Sliding only scrolls (Frank 2026-12-08: a drag
+// that marked days marked them by accident): a tap opens the day's sheet, and «Marcar varios días» marks a
+// run of days from two dates. Every edit stays local until «Guardar»; the
 // state lives in `MyAvailabilityStore` on the app model, so Inicio's row and the profile's say the same.
 
 // MARK: Entry rows (Inicio, «Tu perfil»)
@@ -60,16 +61,19 @@ enum MyAvailabilityLens: Hashable {
 }
 
 enum MyAvailabilitySheet: Identifiable, Equatable {
-    /// S1: a day or a run, with what a drag just marked (to undo it).
+    /// S1: a day or a run, with what was just marked (to undo it).
     case days([String], MyAvailabilityUndo?)
     /// S2.
     case repeatSeries
+    /// «Marcar varios días»: a run from two dates.
+    case range
     case legend
 
     var id: String {
         switch self {
         case .days(let dates, _): "days|" + dates.joined(separator: ",")
         case .repeatSeries: "repeat"
+        case .range: "range"
         case .legend: "legend"
         }
     }
@@ -80,33 +84,6 @@ struct MyAvailabilityUndoToast: Equatable, Identifiable {
     let id = UUID()
     let text: String
     let undo: MyAvailabilityUndo
-}
-
-/// A hold-and-drag in progress: the day it started on and the day under the finger.
-private struct DragRun: Equatable {
-    var anchor: String?
-    var current: String?
-
-    var dates: [String] {
-        guard let anchor, let current else { return [] }
-        return DayMath.run(min(anchor, current), max(anchor, current))
-    }
-}
-
-/// Each month grid's frame in the calendar's CONTENT space ("myCal" sits on the scrolled stack, not on the
-/// ScrollView), so the frames do not move while scrolling and nothing re-renders per scroll frame.
-private struct MonthGridKey: PreferenceKey {
-    static let defaultValue: [String: CGRect] = [:]
-    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
-    }
-}
-
-/// Where the month grids are, for the drag's hit test. A plain reference held in `@State`: writing it
-/// never invalidates the view (a frames dictionary in `@State` re-drew the whole calendar on every
-/// scroll frame, which is what made scrolling stutter).
-private final class MonthGrids {
-    var frames: [String: CGRect] = [:]
 }
 
 struct MyAvailabilityScreen: View {
@@ -120,10 +97,6 @@ struct MyAvailabilityScreen: View {
     @State private var leaving = false
     @State private var confirmDiscard = false
     @State private var visibleMonth: String?
-    @State private var drag = DragRun()
-    @State private var grids = MonthGrids()
-    @State private var armed = 0
-    @State private var stepped = 0
     @State private var marks = 0
 
     private var store: MyAvailabilityStore { model.myAvailability }
@@ -186,8 +159,6 @@ struct MyAvailabilityScreen: View {
             }
             .sensoryFeedback(.success, trigger: store.savedCount)
             .sensoryFeedback(.error, trigger: store.failedCount)
-            .sensoryFeedback(.impact(weight: .medium), trigger: armed)
-            .sensoryFeedback(.selection, trigger: stepped)
             .sensoryFeedback(.impact(weight: .light), trigger: marks)
     }
 
@@ -219,6 +190,8 @@ struct MyAvailabilityScreen: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Menu {
+                    Button { sheet = .range } label: { Label("Marcar varios días", systemImage: "calendar.badge.plus") }
+                        .disabled(store.phase != .ready)
                     Button { sheet = .repeatSeries } label: { Label("Repetir…", systemImage: "repeat") }
                         .disabled(store.phase != .ready)
                     Button { sheet = .legend } label: { Label("Qué significa cada marca", systemImage: "questionmark.circle") }
@@ -316,15 +289,11 @@ struct MyAvailabilityScreen: View {
                     selection: $lens
                 )
                 Spacer(minLength: 0)
-                Button { sheet = .repeatSeries } label: {
-                    Label("Repetir…", systemImage: "repeat")
-                        .font(.bsBody(14, .semibold))
-                        .foregroundStyle(BS.accent)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 44)
-                        .background(Capsule().fill(BS.accent.opacity(0.10)))
-                }
-                .buttonStyle(.plain)
+            }
+            HStack(spacing: 8) {
+                actionChip("Marcar varios días", systemImage: "calendar.badge.plus") { sheet = .range }
+                actionChip("Repetir…", systemImage: "repeat") { sheet = .repeatSeries }
+                Spacer(minLength: 0)
             }
             if lens == .calendar {
                 Text(MyAvailabilityCopy.hint)
@@ -380,6 +349,20 @@ struct MyAvailabilityScreen: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func actionChip(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.bsBody(14, .semibold))
+                .foregroundStyle(BS.accent)
+                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .background(Capsule().fill(BS.accent.opacity(0.10)))
+        }
+        .buttonStyle(.plain)
+        .disabled(store.phase != .ready)
+    }
+
     // MARK: M1 — «Calendario»
 
     private var months: [String] { DayMath.months(from: store.today) }
@@ -400,12 +383,9 @@ struct MyAvailabilityScreen: View {
                 .scrollTargetLayout()
                 .padding(.horizontal, 8)
                 .padding(.bottom, 24)
-                .coordinateSpace(name: "myCal")
-                .onPreferenceChange(MonthGridKey.self) { grids.frames.merge($0, uniquingKeysWith: { _, new in new }) }
             }
             // The visible month comes from the scroll view itself (iOS 17), not from per-frame geometry.
             .scrollPosition(id: $visibleMonth, anchor: .top)
-            .scrollDisabled(drag.anchor != nil)
         }
     }
 
@@ -516,9 +496,6 @@ struct MyAvailabilityScreen: View {
                     }
                 }
             }
-            .background(GeometryReader { geo in
-                Color.clear.preference(key: MonthGridKey.self, value: [month: geo.frame(in: .named("myCal"))])
-            })
         }
     }
 
@@ -529,7 +506,6 @@ struct MyAvailabilityScreen: View {
         let shown = store.shown(iso)
         let pendingEnd = store.pending[iso]
         let unsaved = store.isUnsaved(iso)
-        let lit = drag.dates.contains(iso) && editable
         let tones = store.services[iso] ?? []
         return MyDayCell(
             day: DayMath.parts(iso)?.d ?? 0,
@@ -539,13 +515,12 @@ struct MyAvailabilityScreen: View {
             unsavedRemoval: unsaved && shown == nil && pendingEnd == .cleared,
             isToday: iso == today,
             past: past,
-            lit: lit,
+            lit: false,
             pulse: store.mergePulse.contains(iso),
             tones: tones
         )
         .contentShape(Rectangle())
         .onTapGesture { tap(iso) }
-        .gesture(holdDrag(iso), including: editable ? .all : .none)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.accessibilityLabel(iso, shown: shown, tones: tones, unsaved: unsaved, today: today))
         .accessibilityAddTraits(.isButton)
@@ -582,64 +557,6 @@ struct MyAvailabilityScreen: View {
         }
     }
 
-    private func holdDrag(_ iso: String) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.35)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("myCal")))
-            .onChanged { value in
-                switch value {
-                case .first(true):
-                    if drag.anchor == nil {
-                        drag = DragRun(anchor: iso, current: iso)
-                        armed += 1
-                    }
-                case .second(true, let moved):
-                    if drag.anchor == nil {
-                        drag = DragRun(anchor: iso, current: iso)
-                        armed += 1
-                    }
-                    if let moved, let hit = dayAt(moved.location), store.canEdit(hit), hit != drag.current {
-                        drag.current = hit
-                        stepped += 1
-                    }
-                default:
-                    break
-                }
-            }
-            .onEnded { _ in finishDrag() }
-    }
-
-    /// The day under the finger, by arithmetic over the month grid it is in (seven equal columns,
-    /// equal rows), so no cell carries its own geometry reader.
-    private func dayAt(_ point: CGPoint) -> String? {
-        guard let hit = grids.frames.first(where: { $0.value.contains(point) }) else { return nil }
-        let month = hit.key
-        let frame = hit.value
-        let first = "\(month)-01"
-        let offset = DayMath.weekday(first)
-        var count = 0
-        var day = first
-        while day.hasPrefix(month), count < 31 {
-            count += 1
-            day = DayMath.add(day, 1)
-        }
-        let rows = (offset + count + 6) / 7
-        guard rows > 0, frame.width > 0, frame.height > 0 else { return nil }
-        let column = min(6, max(0, Int((point.x - frame.minX) / (frame.width / 7))))
-        let row = min(rows - 1, max(0, Int((point.y - frame.minY) / (frame.height / CGFloat(rows)))))
-        let index = row * 7 + column - offset
-        guard index >= 0, index < count else { return nil }
-        return DayMath.add(first, index)
-    }
-
-    private func finishDrag() {
-        let run = drag.dates.filter { store.canEdit($0) }
-        drag = DragRun()
-        guard !run.isEmpty else { return }
-        let undo = store.mark(run)
-        marks += 1
-        if run.count > 1 { sheet = .days(run, undo) }
-    }
-
     // MARK: Sheets and toasts
 
     @ViewBuilder
@@ -649,6 +566,10 @@ struct MyAvailabilityScreen: View {
             MyAvailabilityDaySheet(store: store, dates: dates, undo: undo)
         case .repeatSeries:
             MyAvailabilityRepeatSheet(store: store) { text, undo in
+                undoToast = MyAvailabilityUndoToast(text: text, undo: undo)
+            }
+        case .range:
+            MyAvailabilityRangeSheet(store: store) { text, undo in
                 undoToast = MyAvailabilityUndoToast(text: text, undo: undo)
             }
         case .legend:
@@ -1067,6 +988,99 @@ struct MyAvailabilityDaySheet: View {
 }
 
 // MARK: S2 — «Repetir»
+
+/// «Marcar varios días»: the days from one date to another, marked at once (the drag's replacement).
+struct MyAvailabilityRangeSheet: View {
+    let store: MyAvailabilityStore
+    let done: (String, MyAvailabilityUndo) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var from: Date
+    @State private var through: Date
+    @State private var reason = ""
+
+    init(store: MyAvailabilityStore, done: @escaping (String, MyAvailabilityUndo) -> Void) {
+        self.store = store
+        self.done = done
+        let start = DayMath.date(store.today) ?? Date()
+        _from = State(initialValue: start)
+        _through = State(initialValue: start)
+    }
+
+    private var bounds: ClosedRange<Date> {
+        let first = DayMath.date(store.today) ?? Date()
+        let last = DayMath.date(store.until.isEmpty ? DayMath.add(store.today, 365) : store.until) ?? first
+        return first...max(first, last)
+    }
+
+    private var run: [String] {
+        let a = DayMath.iso(from)
+        let b = DayMath.iso(through)
+        return DayMath.run(min(a, b), max(a, b)).filter { store.canEdit($0) }
+    }
+
+    private var already: Int { run.filter { store.isMarked($0) }.count }
+    private var adds: Int { run.count - already }
+    private var tooLong: Bool { JSTrim.length(reason) > DayMath.maxNote }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                MonthSheetHeading(eyebrow: nil, title: "Marcar varios días")
+                Text("Marca de una vez los días seguidos que no puedes servir, por ejemplo un viaje.")
+                    .font(.bsBody(15))
+                    .foregroundStyle(BS.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: 4) {
+                    DatePicker("Desde el", selection: $from, in: bounds, displayedComponents: .date)
+                        .font(.bsBody(16))
+                        .onChange(of: from) { _, value in
+                            if through < value { through = value }
+                        }
+                    DatePicker("Hasta el", selection: $through, in: max(from, bounds.lowerBound)...bounds.upperBound, displayedComponents: .date)
+                        .font(.bsBody(16))
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Razón").font(.bsLabel(12)).foregroundStyle(BS.sheetTitle)
+                    TextField("Razón (opcional)…", text: $reason, axis: .vertical)
+                        .lineLimit(1...3)
+                        .font(.bsBody(17))
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.card))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tooLong ? BS.negative : BS.ink.opacity(0.12), lineWidth: 1))
+                    if tooLong {
+                        Text(MyAvailabilityCopy.tooLong).font(.bsBody(13)).foregroundStyle(BS.negative)
+                    }
+                }
+                if let first = run.first, let last = run.last {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(run.count == 1 ? DayMath.dayLabel(first) : DayMath.rangeLabel(first, last))
+                            .font(.bsBody(15, .semibold))
+                            .foregroundStyle(BS.ink)
+                        if already > 0 {
+                            Text(already == 1 ? "1 ya estaba marcado." : "\(already) ya estaban marcados.")
+                                .font(.bsBody(14))
+                                .foregroundStyle(BS.inkMuted)
+                        }
+                    }
+                }
+                Button(adds > 0 ? "Marcar \(adds) \(adds == 1 ? "día" : "días")" : "Ya están todos marcados") {
+                    let undo = store.markSeries(run, reason: reason)
+                    dismiss()
+                    done(undo.count == 1 ? "1 día marcado" : "\(undo.count) días marcados", undo)
+                }
+                .buttonStyle(BrandButtonStyle())
+                .disabled(adds == 0 || tooLong)
+                .opacity(adds == 0 || tooLong ? 0.5 : 1)
+                Text("Nada se guarda hasta «Guardar».")
+                    .font(.bsBody(13))
+                    .foregroundStyle(BS.inkDim)
+            }
+            .padding(20)
+        }
+        .background(BS.base.ignoresSafeArea())
+        .interactiveDismissDisabled(tooLong)
+    }
+}
 
 struct MyAvailabilityRepeatSheet: View {
     let store: MyAvailabilityStore
