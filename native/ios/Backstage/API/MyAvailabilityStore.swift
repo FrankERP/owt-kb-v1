@@ -361,6 +361,8 @@ final class MyAvailabilityStore {
                     pending[date] = nil
                 }
             }
+            // A failed repeat of a request that had landed: nothing is left unsaved, so no failure line (review MEDIUM 1).
+            if pending.isEmpty, saveLine == .notSaved { saveLine = nil }
         }
         guard wasReady else { return }
         let t = today
@@ -384,7 +386,10 @@ final class MyAvailabilityStore {
             for date in past { pending[date] = nil }
             notes = [MyAvailabilityCopy.pastDropped(past.count)]
         }
-        guard !pending.isEmpty else { return }
+        guard !pending.isEmpty else {
+            if saveLine == .notSaved { saveLine = nil }
+            return
+        }
         let body = MyAvailabilityBody.of(pending)
         if locked {
             // A different body is refused locally until the unconfirmed one is settled.

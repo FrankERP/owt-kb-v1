@@ -487,6 +487,10 @@ Spec `docs/superpowers/specs/2026-12-08-native-my-availability-design.md`, scree
   `account_disabled`. Both handlers are wrapped in `withVerificationRunContext`: the POST schedules
   `memberTick` in `after()` with the write's added/removed days, as the web PATCH does, and that trigger can
   mail admins.
+- **Known limits, kept on purpose.** A commit that lands but throws answers 500 `unknown` and schedules no
+  `memberTick` (the web PATCH has the same gap); the flush cron's `availabilityTick` sweep catches the
+  conflict later. The phone's 90 s lock lives in memory: killing the app ends it, like the unsaved changes
+  (the spec keeps offline persistence out of scope).
 - **The calendar's dots have one source.** `availabilityCalendar.ts` (`jovenesMeetingDays`,
   `serviceDayTones`) is called by `/me/disponibilidad` and the GET.
 - **Guards:** `memberAvailabilityCommit.test.ts`, `myAvailabilityDoor.test.ts`,

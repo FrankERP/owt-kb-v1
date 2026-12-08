@@ -258,6 +258,25 @@ final class MyAvailabilityTests: XCTestCase {
     }
 
     @MainActor
+    func testAFailedRepeatOfALandedSaveClearsItsLineOnTheConfirmingRead() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [])
+        store.mark(["2026-12-14"])
+        // The first attempt landed but its answer was lost; the automatic repeat is refused.
+        fake.saves = [.unknown, .busy]
+        await store.save()
+        XCTAssertTrue(store.locked)
+        XCTAssertEqual(store.saveLine, .notSaved)
+        // The confirming read shows the day saved: nothing is unsaved, so no failure line is left.
+        fake.now = fake.now.addingTimeInterval(MyAvailabilityStore.lockSeconds + 1)
+        fake.reads = [read([day("2026-12-14")])]
+        await store.confirmIfDue()
+        XCTAssertFalse(store.locked)
+        XCTAssertTrue(store.pending.isEmpty)
+        XCTAssertNil(store.saveLine)
+    }
+
+    @MainActor
     func testAReadThatStartedBeforeExpiryKeepsTheLock() async throws {
         let fake = Fake()
         let store = try await loaded(fake, [])
