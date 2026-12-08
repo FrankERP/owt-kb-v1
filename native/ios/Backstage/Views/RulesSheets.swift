@@ -1324,7 +1324,7 @@ struct RulesReviewSheet: View {
                         }
                     }
                     .buttonStyle(BrandButtonStyle())
-                    .disabled(controller.saving || controller.unknownSave || controller.checking)
+                    .disabled(controller.saving || controller.unknownSave || !controller.canSave)
                     Button(RulesCopy.keepEditing) { controller.sheet = nil }
                         .font(.bsBody(15, .semibold))
                         .foregroundStyle(BS.inkMuted)

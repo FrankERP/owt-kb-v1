@@ -527,26 +527,26 @@ struct RulesDraft: Equatable, Sendable {
 
         // Pools: one op per list, in the view's order.
         for list in v.lists {
-            var add: [String] = []
-            var remove: [String] = []
+            var adds: [String] = []
+            var removes: [String] = []
             for (key, value) in wanted {
                 guard case .pool(let name, let pkey) = key, name == list.list, case .flag(let on) = value else { continue }
                 if on {
                     if let row = list.candidates.first(where: { $0.pkey == pkey }), row.toggle == .ok {
-                        add.append(row.send)
+                        adds.append(row.send)
                     } else {
                         block(key, list.candidates.first { $0.pkey == pkey }?.toggle.why ?? RulesCopy.notThisList)
                     }
                 } else if let row = list.members.first(where: { $0.pkey == pkey }), row.toggle == .ok {
-                    remove.append(row.send)
+                    removes.append(row.send)
                 } else {
                     block(key, list.members.first { $0.pkey == pkey }?.toggle.why ?? RulesCopy.notThisList)
                 }
             }
-            if !add.isEmpty || !remove.isEmpty {
+            if !adds.isEmpty || !removes.isEmpty {
                 var op = RuleOp(op: "pool", pool: list.list)
-                if !add.isEmpty { op.add = add.sorted() }
-                if !remove.isEmpty { op.remove = remove.sorted() }
+                if !adds.isEmpty { op.add = adds.sorted() }
+                if !removes.isEmpty { op.remove = removes.sorted() }
                 add(.pool, pad(v.lists.firstIndex { $0.list == list.list } ?? 0), op)
             }
         }
@@ -853,6 +853,7 @@ enum RulesCopy {
     static let keepEditing = "Seguir editando"
     static let saved = "Reglas guardadas"
     static let alreadySo = "Ya estaba así"
+    static let savedStale = "Reglas guardadas. No se pudieron volver a cargar: desliza hacia abajo para verlas."
     static let unknown = "No sabemos si se guardó."
     static let verify = "Comprobar"
     static let verified = "Sí se guardó."

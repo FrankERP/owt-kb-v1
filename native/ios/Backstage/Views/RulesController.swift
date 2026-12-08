@@ -128,7 +128,9 @@ final class RulesController {
     }
 
     var canSave: Bool {
-        guard editable, !checking, strip == nil, !saving else { return false }
+        // A blocked key keeps the save shut: saving the rest could keep only one half of an edit
+        // (a removal whose matching add cannot be sent), which the person never asked for.
+        guard editable, !checking, strip == nil, !saving, derivation.blocked.isEmpty else { return false }
         if case .changed = answer { return true }
         return false
     }
@@ -295,8 +297,12 @@ final class RulesController {
             rereadSinceListo = true
             let before = base
             let mine = generation
+            // The previous answer no longer stands for this draft: nothing may save it while we reread.
+            answer = nil
+            checking = true
             let outcome = await calls.read()
             guard mine == generation else { return }
+            checking = false
             if case .loaded(.present(_, _, let newRev, let view)) = outcome {
                 if newRev != rev {
                     land(outcome)
@@ -334,7 +340,7 @@ final class RulesController {
         guard mine == generation else { return }
         checking = false
         guard land(outcome) else {
-            strip = .network
+            if case .forbidden = outcome { strip = .forbidden } else { strip = .network }
             return
         }
         guard phase == .ready, !draft.isEmpty else {
@@ -369,7 +375,10 @@ final class RulesController {
     /// «Guardar reglas»: the very ops the shown answer judged, with its token. Returns whether S4 closes.
     @discardableResult
     func save() async -> Bool {
-        guard case .changed(let result, let ops, _) = answer, !saving else { return false }
+        guard case .changed(let result, let ops, _) = answer, !saving, !checking, strip == nil,
+              derivation.blocked.isEmpty else { return false }
+        // Any check or reread still in flight answers for a draft this save is about to settle.
+        generation += 1
         saving = true
         saveLine = nil
         let outcome = await calls.save(ops, result.token)
@@ -378,11 +387,11 @@ final class RulesController {
         case .saved:
             saves += 1
             draftLanded(toast: RulesCopy.saved)
-            await load()
+            await reloadAfterSave()
             return true
         case .unchanged:
             draftLanded(toast: RulesCopy.alreadySo)
-            await load()
+            await reloadAfterSave()
             return true
         case .refused(let code, let message):
             switch code {
@@ -420,6 +429,13 @@ final class RulesController {
         }
     }
 
+    /// After a save: the new rules, or a line saying the screen still shows the old ones.
+    private func reloadAfterSave() async {
+        if !land(await calls.read()) {
+            toast = RulesCopy.savedStale
+        }
+    }
+
     /// The token ran out: check again; the same lines keep S4 with the new token.
     private func expired(was items: [RuleLineItem]) async {
         await check(afterListo: false)
@@ -438,7 +454,8 @@ final class RulesController {
             return
         }
         unknownSave = false
-        if draft.ops(base: base).ops.isEmpty {
+        let left = draft.ops(base: base)
+        if left.ops.isEmpty && left.blocked.isEmpty {
             draftLanded(toast: RulesCopy.verified)
             sheet = nil
         } else {
