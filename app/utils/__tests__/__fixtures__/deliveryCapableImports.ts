@@ -60,4 +60,6 @@ export const DELIVERY_CAPABLE_IMPORTS: readonly string[] = [
   "appSetlistEditDoor",
   // A-M4: the native rules doors' module (imports `solverConfigCommit`).
   "appRulesDoor",
+  // A-M5: the native «Disponibilidad» doors' module (imports `availabilityFixCommit`).
+  "appAvailabilityDoor",
 ];
