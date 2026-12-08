@@ -2,7 +2,8 @@
 
 Status: APPROVED (critical tier: rounds 3 and 4 on 12567a6b, see the review log), plus the post-approval
 amendments at the end (not reviewed). BUILT 2026-12-08 on `claude/project-thread-714bbm` (server dc6e39ae,
-iOS f1630866); release state in the PR.
+iOS f1630866, review fixes 6f5f8858 + f56e6f62: a blocked key keeps «Guardar» shut; iOS CI green on f56e6f62);
+release state in the PR.
 Branch: `claude/project-thread-714bbm`. Base: `main` a4013b0f (A-M3 «Editar mes» in production).
 Screen design: `2026-12-08-native-rules-ux.md` (Fable 5.2). Where the two differ, this spec wins; D9 lists
 the differences.
