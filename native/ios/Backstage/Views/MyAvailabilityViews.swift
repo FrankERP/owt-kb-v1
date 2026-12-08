@@ -123,7 +123,6 @@ struct MyAvailabilityScreen: View {
     @State private var armed = 0
     @State private var stepped = 0
     @State private var marks = 0
-    @State private var leaveAfterSave = false
 
     private var store: MyAvailabilityStore { model.myAvailability }
 
@@ -146,8 +145,11 @@ struct MyAvailabilityScreen: View {
             }
             .confirmationDialog(leavingTitle, isPresented: $leaving, titleVisibility: .visible) {
                 Button("Guardar y salir") {
-                    leaveAfterSave = true
-                    Task { await store.save() }
+                    Task {
+                        await store.save()
+                        // Leaves only after a good answer (UX §9); a refused or unsent save stays.
+                        if store.pendingCount == 0, store.saveLine == nil, !store.saving { dismiss() }
+                    }
                 }
                 Button("Descartar cambios", role: .destructive) {
                     store.discard()
@@ -172,10 +174,8 @@ struct MyAvailabilityScreen: View {
                 store.toast = nil
             }
             .onChange(of: store.saving) { _, saving in
-                // «Guardar y salir» leaves only after a good answer (UX §9).
-                guard !saving, leaveAfterSave else { return }
-                leaveAfterSave = false
-                if store.pendingCount == 0, store.saveLine == nil, !store.locked { dismiss() }
+                // An undo offered before a save would restore nothing after it (review LOW 5).
+                if saving { undoToast = nil }
             }
             .task(id: undoToast?.id) {
                 guard undoToast != nil else { return }
@@ -819,7 +819,7 @@ struct MyAvailabilitySaveBar: View {
                         .frame(maxWidth: 150)
                 }
             }
-        } else if store.locked {
+        } else if store.locked, store.pendingCount > 0 {
             HStack(spacing: 10) {
                 ProgressView()
                 Text(MyAvailabilityCopy.confirming).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
@@ -898,6 +898,11 @@ struct MyAvailabilityDaySheet: View {
     }
 
     var body: some View {
+        // A reason past the limit is not written; the sheet cannot be swiped away over it (review LOW 6).
+        sheetBody.interactiveDismissDisabled(tooLong)
+    }
+
+    private var sheetBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -976,6 +981,7 @@ struct MyAvailabilityDaySheet: View {
         Binding(
             get: { reason },
             set: { text in
+                guard text != reason else { return }
                 reason = text
                 mixed = false
                 // Only what the person typed is written, and only while it fits (the server's limit).
