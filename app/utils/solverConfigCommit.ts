@@ -21,6 +21,9 @@
 //
 // No notification and no revalidation (R10): the route has none and needs none (its header says why).
 //
+// The native app (A-M4) is the chat's by-parts pair's second client: its doors call `checkRuleEdits` /
+// `saveRuleEdits` and read the rules view through `readRulesForApp`, never the route's whole-document POST.
+//
 // Rule people (ADR-0092): both writers judge the NAMES view (`rulePeopleToNames`) and write through the
 // one core (`solverConfigWrite.ts`), which turns names back into what is stored: names, or member ids
 // once the document carries `personTokens: "id"`. No id reaches a message, a line or a response body.
@@ -44,7 +47,15 @@ import {
   type RulePersonRefusal,
 } from "@/app/utils/solverConfigWriteRequest";
 import { commitSolverConfigFields, losslessRules, prepareSolverConfigWrite } from "@/app/utils/solverConfigWrite";
-import { applyRuleEdits, judgeRuleEdits, type NewRuleId, type RuleEdit, type RuleRosterMember } from "@/app/utils/ruleEdits";
+import {
+  applyRuleEdits,
+  judgeRuleEdits,
+  type NewRuleId,
+  type RuleEdit,
+  type RuleLineItem,
+  type RuleRosterMember,
+} from "@/app/utils/ruleEdits";
+import type { SolverConfig } from "@/app/components/admin/plannerModel";
 
 // ── The route's write (R1, verbatim) ─────────────────────────────────────────
 
@@ -191,7 +202,12 @@ export function defaultRuleEditsDeps(): RuleEditsDeps {
   };
 }
 
-export type RuleEditsRefusal = { ok: false; status: 404 | 409 | 422; code: "absent" | "lossy" | "edit" | "changed" | "not_the_checked"; message: string };
+export type RuleEditsRefusal = {
+  ok: false;
+  status: 404 | 409 | 422;
+  code: "absent" | "lossy" | "edit" | "changed" | "not_the_checked" | "expired";
+  message: string;
+};
 
 export type RuleEditsPlan =
   | {
@@ -204,6 +220,11 @@ export type RuleEditsPlan =
       /** Problems the stored rules already have (R9, R11): shown, never blocking. */
       existing: string[];
       fields: Record<string, unknown>;
+      /** A-M4 D5: the edited rules (names), the roster read, the base's label → stored token map, typed lines. */
+      config: SolverConfig;
+      roster: RuleRosterMember[];
+      back: Map<string, string>;
+      items: RuleLineItem[];
     }
   | RuleEditsRefusal;
 
@@ -227,7 +248,19 @@ async function plan(edits: readonly RuleEdit[], newIdFor: (rev: string) => NewRu
   }
   // `judgeRuleEdits` already refused a config the parser refuses; this keeps the types honest.
   if (!prepared.ok) return { ok: false, status: 422, code: "edit", message: "Con estos cambios las reglas no serían válidas." };
-  return { ok: true, rev, lines: applied.lines, noops: applied.noops, notes: applied.notes, existing: verdict.existing, fields: prepared.fields };
+  return {
+    ok: true,
+    rev,
+    lines: applied.lines,
+    noops: applied.noops,
+    notes: applied.notes,
+    existing: verdict.existing,
+    fields: prepared.fields,
+    config: applied.config,
+    roster,
+    back: rulePeopleToNames(raw, people).back,
+    items: applied.items,
+  };
 }
 
 /** `check_rule_edits`: everything the save will do, nothing written. */
@@ -236,8 +269,11 @@ export async function checkRuleEdits(edits: readonly RuleEdit[], newIdFor: (rev:
 }
 
 export type SaveRuleEditsOutcome =
-  | { ok: true; unchanged: boolean; lines: string[] }
+  | { ok: true; unchanged: boolean; lines: string[]; items: RuleLineItem[] }
   | RuleEditsRefusal;
+
+/** What `verify` answers: `null` = accepted; a string = `not_the_checked`; or a code with its text (A-M4 A14). */
+export type RuleEditsVerifyRefusal = string | { code: "not_the_checked" | "expired"; message: string };
 
 /**
  * `save_rule_edits`: re-read, re-apply, re-judge, and write ONLY when `verify` accepts the fresh
@@ -246,19 +282,55 @@ export type SaveRuleEditsOutcome =
 export async function saveRuleEdits(
   edits: readonly RuleEdit[],
   newIdFor: (rev: string) => NewRuleId,
-  opts: { actorId: string; verify: (rev: string, lines: readonly string[]) => string | null },
+  opts: { actorId: string; verify: (rev: string, lines: readonly string[]) => RuleEditsVerifyRefusal | null },
   deps: RuleEditsDeps = defaultRuleEditsDeps(),
 ): Promise<SaveRuleEditsOutcome> {
   const p = await plan(edits, newIdFor, deps);
   if (!p.ok) return p;
-  if (!p.lines.length) return { ok: true, unchanged: true, lines: [] };
+  if (!p.lines.length) return { ok: true, unchanged: true, lines: [], items: [] };
   const refusal = opts.verify(p.rev, p.lines);
-  if (refusal) return { ok: false, status: 409, code: "not_the_checked", message: refusal };
+  if (refusal) {
+    return typeof refusal === "string"
+      ? { ok: false, status: 409, code: "not_the_checked", message: refusal }
+      : { ok: false, status: 409, code: refusal.code, message: refusal.message };
+  }
   try {
     await deps.write(p.rev, p.fields, opts.actorId);
   } catch (err) {
     if (!sanityConflictKind(err)) throw err;
     return { ok: false, status: 409, code: "changed", message: RULES_MESSAGE.changed };
   }
-  return { ok: true, unchanged: false, lines: p.lines };
+  return { ok: true, unchanged: false, lines: p.lines, items: p.items };
+}
+
+// ── The native app's rules view read (A-M4 D4) ───────────────────────────────
+
+export type RulesForApp =
+  | { present: false }
+  | {
+      present: true;
+      editable: boolean;
+      rev: string | null;
+      /** The names view (`losslessRules`, or the plain names view when the gate fails). */
+      config: SolverConfig;
+      roster: RuleRosterMember[];
+      /** Label → stored token (`rulePeopleToNames`); stays on the server (D4: no id on the wire). */
+      back: Map<string, string>;
+      /** Problems the stored rules already have; empty when not editable. */
+      existing: string[];
+    };
+
+/**
+ * The rules as the app's GET shows them: the same three reads and the same lossless gate as `plan`, so the
+ * view the phone edits is the base a check applies to. A failed read THROWS (the door answers 503).
+ */
+export async function readRulesForApp(deps: RuleEditsDeps = defaultRuleEditsDeps()): Promise<RulesForApp> {
+  const [raw, roster, people] = await Promise.all([deps.loadRaw(), deps.roster(), deps.peopleRoster()]);
+  if (!raw) return { present: false };
+  const named = rulePeopleToNames(raw, people);
+  const rev = typeof raw._rev === "string" ? raw._rev : null;
+  const stored = rev ? losslessRules(raw, people) : null;
+  if (!stored) return { present: true, editable: false, rev, config: named.config, roster, back: named.back, existing: [] };
+  const verdict = judgeRuleEdits(stored, stored, roster, deps.month());
+  return { present: true, editable: true, rev, config: stored, roster, back: named.back, existing: verdict.ok ? verdict.existing : [] };
 }

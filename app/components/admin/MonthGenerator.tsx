@@ -79,7 +79,7 @@ import SegmentedControl from "@/app/components/ui/SegmentedControl";
 import Switch from "@/app/components/ui/Switch";
 import {
   CAP_OP_WORD, EXCLUSION_PATTERN_ORDER, RULE_PATTERNS, conflictNotation, conflictSentence, exclusionSentence, patternLabel, patternPill, presenceNotation,
-  presenceSentence, capSentence, restrictionChips, SLACK_STALE_NOTE, type RuleChip, type RuleSentence, type RuleTone,
+  presenceSentence, capSentence, restrictionChips, SLACK_STALE_NOTE, cadenceNameChip, type CadenceNameIssue, type RuleChip, type RuleSentence, type RuleTone,
 } from "./ruleCopy";
 import {
   CADENCE_OUTSIDE_HEADING,
@@ -627,24 +627,6 @@ function MemberPool({ field, label, pool, config, onToggle, onSelectAll, search,
 
 // ─── Rule builder — display cards ─────────────────────────────────────────────
 
-/**
- * Why a «Mes por medio» card's name does not name exactly one worship member
- * (C3 §6.5–§6.6) — over the planner's UNFILTERED roster, never the form's
- * `voz`-filtered list. `n` is the number of matches.
- */
-type CadenceNameIssue = { reason: "unresolved" | "ambiguous"; n: number };
-
-/**
- * The chip for a `CadenceNameIssue`. Shown under both engines: it is about the
- * data, not behaviour. The `unresolved` chip is the plan's addition (C3 review
- * item 10): v2's first-match banner resolves a name that only a kids-only member
- * carries in a super-admin's roster, so without it that name would be silent here.
- */
-function cadenceNameChip(issue: CadenceNameIssue): string {
-  return issue.reason === "ambiguous"
-    ? `Nombre ambiguo: coincide con ${issue.n} personas`
-    : "Nombre no reconocido en Alabanza";
-}
 
 /**
  * The chip tones of the rules mock (`reglas.html`, bloque 2): a refusal reads red, a count
