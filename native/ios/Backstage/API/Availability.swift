@@ -331,7 +331,7 @@ enum AvailabilitySweepOutcome: Equatable, Sendable {
 // MARK: Copy (the phone's own words; every other sentence is the server's)
 
 enum AvailabilityCopy {
-    static let title = "Disponibilidad"
+    static let title = "Disponibilidad del equipo"
     static let entrySubtitle = "Quién no puede y quién lo cubre"
     static let loading = "Cargando disponibilidad"
     static let noData = "SIN DATOS"

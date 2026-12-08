@@ -1,0 +1,266 @@
+{
+  "_comment": "M-D1 spec D3, D4, D9. The «Mi disponibilidad» doors under /api/app/v1/me/availability. `readAnswer` is a real GET body over app/utils/__tests__/__fixtures__/myAvailabilityWorld.ts (today 2026-12-08); `bodies.changes` is what the phone sends for the fixed edit list (10 marked with its reason untouched → note absent; 20's reason cleared → note \"\"; 24 marked «Boda»; 27 removed); `answers` are the door's answers (status + JSON); `guard` the guard's known refusals. Regenerate with UPDATE_MY_AVAILABILITY_CONTRACT=1.",
+  "readAnswer": {
+    "readAt": "2026-12-08T18:00:00.000Z",
+    "today": "2026-12-08",
+    "until": "2027-12-08",
+    "days": [
+      {
+        "date": "2026-12-13",
+        "note": "Viaje"
+      },
+      {
+        "date": "2026-12-20",
+        "note": "Cita"
+      },
+      {
+        "date": "2026-12-27",
+        "note": null
+      }
+    ],
+    "services": [
+      {
+        "date": "2026-12-12",
+        "tones": [
+          "sat"
+        ]
+      },
+      {
+        "date": "2026-12-13",
+        "tones": [
+          "sun"
+        ]
+      },
+      {
+        "date": "2026-12-24",
+        "tones": [
+          "special"
+        ]
+      }
+    ],
+    "rehearsal": true,
+    "jovenesNotice": false,
+    "upcoming": 3
+  },
+  "bodies": {
+    "changes": {
+      "changes": [
+        {
+          "date": "2026-12-10",
+          "marked": true
+        },
+        {
+          "date": "2026-12-20",
+          "marked": true,
+          "note": ""
+        },
+        {
+          "date": "2026-12-24",
+          "marked": true,
+          "note": "Boda"
+        },
+        {
+          "date": "2026-12-27",
+          "marked": false
+        }
+      ]
+    }
+  },
+  "answers": {
+    "saved": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "days": [
+          {
+            "date": "2026-12-10",
+            "note": null
+          },
+          {
+            "date": "2026-12-13",
+            "note": "Viaje"
+          },
+          {
+            "date": "2026-12-20",
+            "note": null
+          },
+          {
+            "date": "2026-12-24",
+            "note": "Boda"
+          }
+        ],
+        "upcoming": 4,
+        "droppedPast": [],
+        "droppedOutside": []
+      }
+    },
+    "savedMerged": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "days": [
+          {
+            "date": "2026-12-10",
+            "note": null
+          },
+          {
+            "date": "2026-12-13",
+            "note": "Viaje"
+          },
+          {
+            "date": "2026-12-20",
+            "note": null
+          },
+          {
+            "date": "2026-12-24",
+            "note": "Boda"
+          },
+          {
+            "date": "2026-12-31",
+            "note": null
+          }
+        ],
+        "upcoming": 5,
+        "droppedPast": [],
+        "droppedOutside": []
+      }
+    },
+    "nothingToDo": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "days": [
+          {
+            "date": "2026-12-10",
+            "note": null
+          },
+          {
+            "date": "2026-12-13",
+            "note": "Viaje"
+          },
+          {
+            "date": "2026-12-20",
+            "note": null
+          },
+          {
+            "date": "2026-12-24",
+            "note": "Boda"
+          }
+        ],
+        "upcoming": 4,
+        "droppedPast": [],
+        "droppedOutside": []
+      }
+    },
+    "droppedPast": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "days": [
+          {
+            "date": "2026-12-10",
+            "note": null
+          },
+          {
+            "date": "2026-12-13",
+            "note": "Viaje"
+          },
+          {
+            "date": "2026-12-20",
+            "note": null
+          },
+          {
+            "date": "2026-12-24",
+            "note": "Boda"
+          }
+        ],
+        "upcoming": 4,
+        "droppedPast": [
+          "2026-12-01"
+        ],
+        "droppedOutside": []
+      }
+    },
+    "droppedOutside": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "days": [
+          {
+            "date": "2026-12-10",
+            "note": null
+          },
+          {
+            "date": "2026-12-13",
+            "note": "Viaje"
+          },
+          {
+            "date": "2026-12-20",
+            "note": null
+          },
+          {
+            "date": "2026-12-24",
+            "note": "Boda"
+          }
+        ],
+        "upcoming": 4,
+        "droppedPast": [],
+        "droppedOutside": [
+          "2028-01-15"
+        ]
+      }
+    },
+    "busy": {
+      "status": 409,
+      "body": {
+        "ok": false,
+        "code": "busy",
+        "message": "Alguien más está guardando tus días. Intenta de nuevo."
+      }
+    },
+    "invalid": {
+      "status": 400,
+      "body": {
+        "error": "invalid_request"
+      }
+    },
+    "unavailable": {
+      "status": 503,
+      "body": {
+        "error": "temporarily_unavailable"
+      }
+    },
+    "unknown": {
+      "status": 500,
+      "body": {
+        "error": "unknown"
+      }
+    }
+  },
+  "guard": {
+    "accountDisabled": {
+      "status": 401,
+      "body": {
+        "error": "account_disabled"
+      }
+    },
+    "invalidToken": {
+      "status": 401,
+      "body": {
+        "error": "invalid_token"
+      }
+    },
+    "forbidden": {
+      "status": 403,
+      "body": {
+        "error": "forbidden"
+      }
+    },
+    "notFound": {
+      "status": 404,
+      "body": {
+        "error": "not_found"
+      }
+    }
+  }
+}

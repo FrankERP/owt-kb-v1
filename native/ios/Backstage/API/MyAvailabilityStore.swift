@@ -1,0 +1,575 @@
+import Foundation
+import Observation
+
+// «Mi disponibilidad»'s state (ADR-0091 M-D1, spec D5): ONE store, owned by `AppModel`, so Inicio's row,
+// the profile row and the screen read one truth. Edits are local `pending` end states over the last read's
+// `base`; a save sends them as changes; the server applies them to a fresh read (D4), so nothing here ever
+// discards the person's edits.
+//
+// The rules that keep a lost answer safe (D5 «The lock»): an answer that never came (or is not the door's
+// JSON) may still commit, up to 60 s after the phone gave up (the door's `maxDuration` counts from arrival).
+// So from the first unknown outcome until a read that STARTED at or after `expiry` lands, the store is
+// LOCKED: only the same body may be sent again (it is idempotent, whatever order the copies land in),
+// nothing is pruned, and the reference the edits are compared with is `base ⊕ sent`.
+
+/// The store's calls, injected so the tests drive it without a network or a clock.
+struct MyAvailabilityCalls {
+    let read: @MainActor () async -> MyAvailabilityReadOutcome
+    let save: @MainActor (MyAvailabilityBody) async -> MyAvailabilitySaveOutcome
+    /// The signed-in member's id (nil when signed out).
+    let memberId: @MainActor () -> String?
+    let now: @MainActor () -> Date
+    /// Runs `work` after `delay` seconds (the confirming read).
+    let after: @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Void
+
+    @MainActor
+    static func live(_ model: AppModel) -> MyAvailabilityCalls {
+        MyAvailabilityCalls(
+            read: { [weak model] in await model?.myAvailabilityRead() ?? .failed },
+            save: { [weak model] body in await model?.myAvailabilitySave(body) ?? .notSent },
+            memberId: { [weak model] in model?.signedInId },
+            now: { Date() },
+            after: { delay, work in
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: UInt64(max(0, delay) * 1_000_000_000))
+                    work()
+                }
+            }
+        )
+    }
+
+    /// Before `AppModel` hands the store its live calls: does nothing.
+    static let inert = MyAvailabilityCalls(
+        read: { .failed },
+        save: { _ in .notSent },
+        memberId: { nil },
+        now: { Date() },
+        after: { _, _ in }
+    )
+}
+
+/// The pending values an edit replaced, so «Deshacer» puts each back (A4): `nil` = the day had none.
+struct MyAvailabilityUndo: Equatable {
+    let before: [String: DayEnd?]
+    let count: Int
+}
+
+@MainActor
+@Observable
+final class MyAvailabilityStore {
+    enum Phase: Equatable {
+        case idle
+        case loading
+        /// The first read failed: «SIN DATOS», never an empty calendar.
+        case failed
+        case ready
+    }
+
+    /// The save bar's line after a save that did not land.
+    enum Line: Equatable {
+        /// 409 busy, 503, the guard's 403/404, or never sent: «No se pudo guardar.» · «Reintentar».
+        case notSaved
+        /// Two unknown outcomes in a row: «No pudimos confirmar el guardado.» · «Reintentar» (the same body).
+        case unconfirmed
+        /// 400: a bug, not the person's input.
+        case invalid
+    }
+
+    /// What Inicio's and the profile's rows say under «Mi disponibilidad» (UX §2).
+    enum Summary: Equatable {
+        case unknown
+        case days(Int)
+        case unsaved(Int)
+    }
+
+    /// The seconds an unknown attempt keeps the store locked (the door's 60 s plus 30 s of margin).
+    static let lockSeconds: TimeInterval = 90
+    /// A failed confirming read is retried after this long.
+    static let confirmRetrySeconds: TimeInterval = 30
+
+    @ObservationIgnored var calls: MyAvailabilityCalls
+
+    private(set) var phase: Phase = .idle
+    /// The member this store was loaded for: a save under anyone else is refused.
+    private(set) var owner: String?
+    /// The last answer's days: date → reason (`""` = marked with no reason). Past days included.
+    private(set) var base: [String: String] = [:]
+    private(set) var pending: [String: DayEnd] = [:]
+    /// The changes of the save in flight, or of an unconfirmed one (captured by value).
+    private(set) var sent: [String: DayEnd] = [:]
+    private(set) var lastBody: MyAvailabilityBody?
+    /// Set by an unknown outcome; cleared only by a read that started at or after it.
+    private(set) var expiry: Date?
+    private(set) var saving = false
+    private(set) var saveLine: Line?
+    /// «Guardado. Además cambiaron…» or, after a read, «Cambiaron…».
+    private(set) var mergeNotice: String?
+    /// The days the notice names (and pending days whose stored state moved), drawn with a pulse once.
+    private(set) var mergePulse: Set<String> = []
+    /// One-off lines under the bar: dropped changes.
+    private(set) var notes: [String] = []
+    /// A refresh after a good read failed: the content stays.
+    private(set) var stale = false
+    private(set) var readToday = ""
+    private(set) var until = ""
+    private(set) var readAt: Date?
+    /// date → tones (`sun`, `sat`, `special`, `jovenes`).
+    private(set) var services: [String: [String]] = [:]
+    private(set) var rehearsal = false
+    private(set) var jovenesNotice = false
+    /// Bumped by each save that landed, each failure: the screen's haptics.
+    private(set) var savedCount = 0
+    private(set) var failedCount = 0
+    /// «Guardado», handed to the app's toast once.
+    var toast: String?
+
+    private var generation = 0
+    private var confirmTicket = 0
+    private var wantsRead = false
+    private var lastReadStart: Date?
+
+    init(calls: MyAvailabilityCalls = .inert) {
+        self.calls = calls
+    }
+
+    // MARK: Derived
+
+    var locked: Bool { expiry != nil }
+
+    /// CDMX today: the read's, advanced by the phone's clock at midnight (the server drops past changes anyway).
+    var today: String {
+        let phone = DayMath.cdmxToday(calls.now())
+        return max(readToday, phone)
+    }
+
+    /// The drawn value of an end state: nil = not marked; `""` = marked with no reason.
+    static func drawn(_ end: DayEnd) -> String? {
+        switch end {
+        case .cleared: nil
+        case .marked(.keep): ""
+        case .marked(.set(let text)): JSTrim.trim(text)
+        }
+    }
+
+    /// What the edits are compared with: `base`, or `base ⊕ sent` while a save is in flight or unconfirmed.
+    func reference(_ date: String) -> String? {
+        if saving || locked, let end = sent[date] { return Self.drawn(end) }
+        return base[date]
+    }
+
+    /// The day as shown: `base ⊕ pending`.
+    func shown(_ date: String) -> String? {
+        if let end = pending[date] { return Self.drawn(end) }
+        return base[date]
+    }
+
+    func isMarked(_ date: String) -> Bool { shown(date) != nil }
+
+    /// A pending change that differs from the reference: drawn dashed, counted.
+    func isUnsaved(_ date: String) -> Bool {
+        guard let end = pending[date] else { return false }
+        return Self.drawn(end) != reference(date)
+    }
+
+    /// The web's rule: a day marked and unmarked again counts zero.
+    var pendingCount: Int { pending.keys.filter { isUnsaved($0) }.count }
+
+    /// Every day shown marked, sorted.
+    var markedDays: [String] {
+        Set(base.keys).union(pending.keys).filter { isMarked($0) }.sorted()
+    }
+
+    var upcomingMarked: [String] {
+        let t = today
+        return markedDays.filter { $0 >= t }
+    }
+
+    var summary: Summary {
+        let unsaved = pendingCount
+        if unsaved > 0 { return .unsaved(unsaved) }
+        guard phase == .ready else { return .unknown }
+        return .days(upcomingMarked.count)
+    }
+
+    /// From today through the read's last day, and a real calendar day.
+    func canEdit(_ date: String) -> Bool {
+        phase == .ready && date >= today && (until.isEmpty || date <= until) && DayMath.isRealDay(date)
+    }
+
+    /// A different body may be sent only when nothing is unconfirmed.
+    var canSave: Bool {
+        guard !saving, pendingCount > 0 || (!pending.isEmpty && locked) else { return false }
+        if locked { return MyAvailabilityBody.of(pending) == lastBody }
+        return true
+    }
+
+    // MARK: Edits
+
+    /// One pending entry. An entry equal to the reference is dropped, but only when nothing is in flight or
+    /// unconfirmed (otherwise it stays and costs one harmless change).
+    private func put(_ date: String, _ end: DayEnd) {
+        if !saving, !locked, Self.drawn(end) == reference(date) {
+            pending[date] = nil
+        } else {
+            pending[date] = end
+        }
+    }
+
+    private func clearLineAfterEdit() {
+        // An edit clears a refusal's line, as on the web; an unconfirmed save keeps its «Reintentar».
+        if saveLine == .notSaved || saveLine == .invalid { saveLine = nil }
+    }
+
+    /// The value a new mark gets (D5 «Values»): `.keep` only for a day unmarked in the reference and not
+    /// cleared in pending; otherwise the reference's reason (a re-mark), or `""` after an unmark.
+    func markValue(_ date: String) -> DayEnd {
+        if let reason = reference(date) { return .marked(.set(reason)) }
+        if pending[date] == .cleared { return .marked(.set("")) }
+        return .marked(.keep)
+    }
+
+    private func edit(_ dates: [String], _ change: (String) -> DayEnd?) -> MyAvailabilityUndo {
+        var before: [String: DayEnd?] = [:]
+        for date in dates {
+            guard canEdit(date), before[date] == nil, let end = change(date) else { continue }
+            before[date] = .some(pending[date])
+            put(date, end)
+        }
+        if !before.isEmpty { clearLineAfterEdit() }
+        return MyAvailabilityUndo(before: before, count: before.count)
+    }
+
+    /// Marks every editable day not already marked (a hold, a run, a series); a marked day creates no entry.
+    @discardableResult
+    func mark(_ dates: [String]) -> MyAvailabilityUndo {
+        edit(dates) { isMarked($0) ? nil : markValue($0) }
+    }
+
+    /// «Quitar»: removes the day and its reason.
+    @discardableResult
+    func unmark(_ dates: [String]) -> MyAvailabilityUndo {
+        edit(dates) { isMarked($0) ? .cleared : nil }
+    }
+
+    /// The reason field, as typed, for every marked day given.
+    @discardableResult
+    func setReason(_ dates: [String], _ text: String) -> MyAvailabilityUndo {
+        edit(dates) { isMarked($0) ? .marked(.set(text)) : nil }
+    }
+
+    /// «Repetir»'s «Marcar»: marks the series and writes `reason` only on the days this marks newly.
+    @discardableResult
+    func markSeries(_ dates: [String], reason: String) -> MyAvailabilityUndo {
+        let trimmed = JSTrim.trim(reason)
+        return edit(dates) { date in
+            guard !isMarked(date) else { return nil }
+            return trimmed.isEmpty ? markValue(date) : .marked(.set(reason))
+        }
+    }
+
+    /// «Deshacer»: every day back to the pending value it had (A4).
+    func restore(_ undo: MyAvailabilityUndo) {
+        for (date, value) in undo.before {
+            pending[date] = value
+        }
+        clearLineAfterEdit()
+    }
+
+    /// «Descartar cambios» (A3): the pending edits only — never `sent`, never the lock.
+    func discard() {
+        pending = [:]
+        clearLineAfterEdit()
+    }
+
+    func dismissMerge() {
+        mergeNotice = nil
+        mergePulse = []
+    }
+
+    func dismissNotes() {
+        notes = []
+    }
+
+    // MARK: Reads
+
+    /// On Inicio's first appearance and the screen's: one read when nothing was read yet.
+    func loadIfNeeded() async {
+        guard let me = calls.memberId() else { return }
+        if owner != me || phase == .idle || phase == .failed { await read() }
+    }
+
+    /// Back to the foreground: at most once a minute.
+    func refreshIfStale() async {
+        guard phase == .ready, let last = lastReadStart, calls.now().timeIntervalSince(last) >= 60 else { return }
+        await read()
+    }
+
+    func read() async {
+        guard let me = calls.memberId() else { return }
+        if owner != me {
+            reset()
+            owner = me
+        }
+        // No read while a save is in flight: it would be overtaken anyway. It runs when the save ends.
+        if saving {
+            wantsRead = true
+            return
+        }
+        generation += 1
+        let mine = generation
+        let started = calls.now()
+        if phase != .ready { phase = .loading }
+        let outcome = await calls.read()
+        guard mine == generation, owner == me else { return }
+        lastReadStart = started
+        switch outcome {
+        case .loaded(let answer):
+            land(answer, started: started)
+        case .failed:
+            if phase == .ready { stale = true } else { phase = .failed }
+            if let expiry, calls.now() >= expiry { scheduleConfirm(after: Self.confirmRetrySeconds) }
+        }
+    }
+
+    private func land(_ answer: MyAvailabilityRead, started: Date) {
+        let wasReady = phase == .ready
+        let oldBase = base
+        base = Self.dictionary(answer.days)
+        readToday = answer.today
+        until = answer.until
+        services = Dictionary(answer.services.map { ($0.date, $0.tones) }, uniquingKeysWith: { a, _ in a })
+        rehearsal = answer.rehearsal
+        jovenesNotice = answer.jovenesNotice
+        readAt = ISO8601DateFormatter.withFractions.date(from: answer.readAt) ?? started
+        stale = false
+        phase = .ready
+
+        // The person's own days are not «changed elsewhere».
+        var own = Set(pending.keys)
+        if saving || locked { own.formUnion(sent.keys) }
+        if let expiry, started >= expiry {
+            // The confirming read: whatever the lost request did, it has done (D5 «The lock»).
+            own.formUnion(sent.keys)
+            self.expiry = nil
+            sent = [:]
+            lastBody = nil
+            if saveLine == .unconfirmed { saveLine = nil }
+        }
+        if !locked, !saving {
+            for (date, end) in pending {
+                if Self.drawn(end) == base[date] || (end == .marked(.keep) && base[date] != nil) {
+                    pending[date] = nil
+                }
+            }
+            // A failed repeat of a request that had landed: nothing is left unsaved, so no failure line (review MEDIUM 1).
+            if pending.isEmpty, saveLine == .notSaved { saveLine = nil }
+        }
+        guard wasReady else { return }
+        let t = today
+        let moved = Set(oldBase.keys).union(base.keys).filter { $0 >= t && oldBase[$0] != base[$0] }
+        let elsewhere = moved.filter { !own.contains($0) }.sorted()
+        if !elsewhere.isEmpty {
+            mergeNotice = MyAvailabilityCopy.merged(elsewhere, afterSave: false)
+        }
+        let pulse = Set(elsewhere).union(moved.filter { pending[$0] != nil })
+        if !pulse.isEmpty { mergePulse = pulse }
+    }
+
+    // MARK: Save
+
+    /// «Guardar»: the pending changes from today on. While locked, only the unconfirmed body (D5).
+    func save() async {
+        guard !saving, let me = calls.memberId(), me == owner else { return }
+        let t = today
+        let past = pending.keys.filter { $0 < t }
+        if !past.isEmpty {
+            for date in past { pending[date] = nil }
+            notes = [MyAvailabilityCopy.pastDropped(past.count)]
+        }
+        guard !pending.isEmpty else {
+            if saveLine == .notSaved { saveLine = nil }
+            return
+        }
+        let body = MyAvailabilityBody.of(pending)
+        if locked {
+            // A different body is refused locally until the unconfirmed one is settled.
+            guard body == lastBody else { return }
+        }
+        await send(body, ends: pending)
+    }
+
+    /// «Reintentar»: the same body while locked, else a fresh save of everything pending.
+    func retry() async {
+        if locked, let last = lastBody {
+            guard !saving, let me = calls.memberId(), me == owner else { return }
+            await send(last, ends: sent)
+        } else {
+            await save()
+        }
+    }
+
+    /// «Reintentar» on the stale strip, or the confirming read by hand.
+    func reread() async {
+        await read()
+    }
+
+    private func send(_ body: MyAvailabilityBody, ends: [String: DayEnd]) async {
+        let me = owner
+        saving = true
+        saveLine = nil
+        generation += 1
+        let mine = generation
+        sent = ends
+        lastBody = body
+        var outcome = await calls.save(body)
+        guard mine == generation, owner == me else { return }
+        if outcome == .unknown {
+            lockAfterUnknown()
+            // A repeat of the same body is harmless (D4): once, by itself.
+            outcome = await calls.save(body)
+            guard mine == generation, owner == me else { return }
+        }
+        switch outcome {
+        case .saved(let answer):
+            landSave(answer)
+        case .unknown:
+            lockAfterUnknown()
+            saving = false
+            saveLine = .unconfirmed
+            failedCount += 1
+        case .invalid:
+            failed(.invalid)
+        case .busy, .unavailable, .refused, .notSent:
+            failed(.notSaved)
+        }
+        afterSave()
+    }
+
+    private func failed(_ line: Line) {
+        saving = false
+        saveLine = line
+        if !locked { sent = [:] }
+        failedCount += 1
+    }
+
+    private func lockAfterUnknown() {
+        expiry = calls.now().addingTimeInterval(Self.lockSeconds)
+        scheduleConfirm(after: Self.lockSeconds)
+    }
+
+    private func landSave(_ answer: MyAvailabilitySaved) {
+        let oldBase = base
+        base = Self.dictionary(answer.days)
+        let dropped = Set(answer.droppedPast).union(answer.droppedOutside)
+        if !locked {
+            // Not edited during the flight: compared by REPRESENTATION (A9), so `.keep` ≠ `.set("")`.
+            for (date, end) in sent where pending[date] == end {
+                pending[date] = nil
+            }
+            for (date, end) in pending where Self.drawn(end) == base[date] {
+                pending[date] = nil
+            }
+        }
+        // What the phone expected: its last read plus what it sent, minus what the server dropped.
+        let t = today
+        var expected = oldBase
+        for (date, end) in sent where !dropped.contains(date) {
+            expected[date] = Self.drawn(end)
+        }
+        let differing = Set(expected.keys).union(base.keys).filter { $0 >= t && expected[$0] != base[$0] }.sorted()
+        if differing.isEmpty {
+            mergeNotice = nil
+            toast = MyAvailabilityCopy.saved
+        } else {
+            mergeNotice = MyAvailabilityCopy.merged(differing, afterSave: true)
+            mergePulse = Set(differing)
+        }
+        var lines: [String] = []
+        if !answer.droppedPast.isEmpty { lines.append(MyAvailabilityCopy.droppedPast(answer.droppedPast.count)) }
+        if !answer.droppedOutside.isEmpty { lines.append(MyAvailabilityCopy.droppedOutside(answer.droppedOutside.count)) }
+        notes = lines
+        if !locked {
+            sent = [:]
+            lastBody = nil
+        }
+        saving = false
+        saveLine = nil
+        savedCount += 1
+    }
+
+    private func afterSave() {
+        if wantsRead {
+            wantsRead = false
+            Task { await self.read() }
+        } else if let expiry, calls.now() >= expiry {
+            Task { await self.confirmIfDue() }
+        }
+    }
+
+    // MARK: The confirming read
+
+    private func scheduleConfirm(after delay: TimeInterval) {
+        confirmTicket += 1
+        let ticket = confirmTicket
+        calls.after(delay) { [weak self] in
+            guard let self, ticket == self.confirmTicket else { return }
+            Task { await self.confirmIfDue() }
+        }
+    }
+
+    /// At `expiry`, a read; it lifts the lock if it started at or after `expiry` (D5).
+    func confirmIfDue() async {
+        guard let expiry, calls.now() >= expiry, !saving else { return }
+        await read()
+    }
+
+    // MARK: Ownership
+
+    /// Sign-out and both of `AppModel.show(_:)`'s session arms: everything goes, and an answer in flight is
+    /// dropped by the generation (D5 «One owner»).
+    func reset() {
+        generation += 1
+        confirmTicket += 1
+        phase = .idle
+        owner = nil
+        base = [:]
+        pending = [:]
+        sent = [:]
+        lastBody = nil
+        expiry = nil
+        saving = false
+        saveLine = nil
+        mergeNotice = nil
+        mergePulse = []
+        notes = []
+        stale = false
+        readToday = ""
+        until = ""
+        readAt = nil
+        services = [:]
+        rehearsal = false
+        jovenesNotice = false
+        toast = nil
+        wantsRead = false
+        lastReadStart = nil
+    }
+
+    // MARK: Helpers
+
+    static func dictionary(_ days: [MyAvailabilityDay]) -> [String: String] {
+        var out: [String: String] = [:]
+        for day in days where out[day.date] == nil {
+            out[day.date] = day.note ?? ""
+        }
+        return out
+    }
+}
+
+extension ISO8601DateFormatter {
+    /// `2026-12-08T18:00:00.000Z`, the server's `toISOString()`.
+    static let withFractions: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+}

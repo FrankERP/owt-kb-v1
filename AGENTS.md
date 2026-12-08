@@ -309,8 +309,12 @@ looks wrong** — several exist to stop a plausible-looking change.
   native app's three doors under `/api/app/v1/admin/rules` (A-M4; the chat's by-parts pair, never the
   whole-document POST) (edits by parts on a fresh read, a lossless gate, only problems the edit ADDS
   refused; ADR-0084);
+  a member's OWN days (`unavailableDates`/`unavailabilityNotes`) in `memberAvailabilityCommit.ts`, called by
+  `PATCH /api/me/availability` and the app's `POST /api/app/v1/me/availability` (M-D1; changes by day on a
+  fresh read under `ifRevisionId`, one re-apply on a conflict; `setKidsAvailability` stays the Kids writer);
   the availability proposals' in `availabilityFixCommit.ts`, called by the four
-  `/api/admin/availability-conflicts` routes, the member's availability PATCH, the flush cron and the
+  `/api/admin/availability-conflicts` routes, the member's availability PATCH and the app's
+  `POST /api/app/v1/me/availability` (their `after()` trigger), the flush cron and the
   native app's four doors under `/api/app/v1/admin/availability` (A-M5; tokens, sealed waivers), never
   by an MCP tool — its sweep NEVER writes a service, only «Aplicar» does, through `editRole`
   (ADR-0079); `/api/mcp` buffers SSE so a tool finishes in the handler.
