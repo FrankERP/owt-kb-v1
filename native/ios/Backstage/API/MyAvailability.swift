@@ -345,10 +345,6 @@ enum DayMath {
     }
 }
 
-extension String {
-    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
-}
-
 // MARK: Copy (the phone's own words)
 
 enum MyAvailabilityCopy {

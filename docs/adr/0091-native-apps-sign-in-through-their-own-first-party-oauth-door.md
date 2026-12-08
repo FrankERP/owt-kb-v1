@@ -468,3 +468,28 @@ Spec `docs/superpowers/specs/2026-12-08-native-availability-design.md`, screens
   `appAvailabilityContract.test.ts` (the golden `native/contract/availability-bodies.json`),
   `routeMatcher.test.ts`, `serviceCommitCallers.test.ts`, and the XCTests of the bodies and the controller
   (`AvailabilityTests.swift`).
+
+## Addendum 2026-12-08: a member marks their own days from the app (M-D1)
+
+Spec `docs/superpowers/specs/2026-12-08-native-my-availability-design.md`, screens
+`2026-12-08-native-my-availability-ux.md`, review log beside the spec.
+
+- **One writer for a member's own days.** The web PATCH's read, normalisation and `ifRevisionId` commit
+  moved verbatim into `memberAvailabilityCommit.ts`; the web route keeps its bodies and statuses byte for
+  byte, and the app's `POST /api/app/v1/me/availability` (`myAvailabilityDoor.ts`) is its second caller.
+- **The app sends changes, not arrays.** `{changes: [{date, marked, note?}]}` is applied to a FRESH read,
+  so a phone that read an hour ago cannot erase what another device (or `setKidsAvailability`) wrote since;
+  a whole-array PUT from the phone was rejected for exactly that reason. A conflict at the commit re-applies
+  the same changes once on the winner's state; a second is 409 `busy`. A result equal to the stored state
+  writes nothing, so repeating a body whose answer was lost is harmless; that is what lets the phone repeat
+  it once by itself and hold only that body for 90 s until a later read settles it.
+- **`needs: "self"`, a fresh access read before the body.** Any active member; inactive is 401
+  `account_disabled`. Both handlers are wrapped in `withVerificationRunContext`: the POST schedules
+  `memberTick` in `after()` with the write's added/removed days, as the web PATCH does, and that trigger can
+  mail admins.
+- **The calendar's dots have one source.** `availabilityCalendar.ts` (`jovenesMeetingDays`,
+  `serviceDayTones`) is called by `/me/disponibilidad` and the GET.
+- **Guards:** `memberAvailabilityCommit.test.ts`, `myAvailabilityDoor.test.ts`,
+  `myAvailabilityContract.test.ts` (the golden `native/contract/my-availability-bodies.json`),
+  `meAvailabilityConflict.test.ts` (the web route on the shared writer), `routeMatcher.test.ts`,
+  `serviceCommitCallers.test.ts`, the delivery-capable import list, and `MyAvailabilityTests.swift`.

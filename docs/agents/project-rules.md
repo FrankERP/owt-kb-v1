@@ -647,9 +647,19 @@ several exist precisely to stop a plausible-looking change.
   the solver matches them (`resolveRulePersonId`, Tipo Voz, the stored text resolves back to the same
   person); pools take only a Tipo that fits; only the panel's eleven patterns; a pool line says what
   the person can do after. Nobody is notified.
+  A member's OWN days (`unavailableDates`, `unavailabilityNotes`) have one writer,
+  `memberAvailabilityCommit.ts` (M-D1, ADR-0091 addendum 2026-12-08 «Mi disponibilidad»): the web's
+  `PATCH /api/me/availability` (moved there verbatim; bodies and statuses unchanged) and the app's
+  `POST /api/app/v1/me/availability` (`myAvailabilityDoor.ts`, `needs: "self"`, a fresh access read).
+  The app sends CHANGES by day (`{date, marked, note?}`, ≤ 800), never the arrays: the door applies them
+  to a fresh read, drops days before today and marks past a year, writes nothing when the result equals
+  the stored state, and commits under `ifRevisionId`, re-applying once on the conflict's re-read (a
+  second conflict is 409 `busy`; a throw at the commit 500 `unknown`, which only a read settles). Both
+  schedule `memberTick` in `after()` with the same delta. `setKidsAvailability` stays the Kids writer.
   The availability proposals' writer is `availabilityFixCommit.ts` (ADR-0079): the four
   `/api/admin/availability-conflicts` routes (the GET and its `apply`/`keep`/`sweep` POSTs) (`requireActiveManager`, never a content-editor, never
-  impersonating), the member's `PATCH /api/me/availability` (its `after()` trigger, that member only)
+  impersonating), the member's `PATCH /api/me/availability` and the app's `POST /api/app/v1/me/availability`
+  (their `after()` trigger, that member only)
   and layer 1's flush cron (`availabilityTick`, every third bucket) call it, and so do the native app's
   four doors under `/api/app/v1/admin/availability` (A-M5, `appAvailabilityDoor.ts`; ADR-0079 and ADR-0091
   addenda 2026-12-08: worship admins and super-admins, a fresh access read, people as tokens reversed
