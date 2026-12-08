@@ -255,7 +255,7 @@ export async function applyAvailability(session: AppSession, request: Request, d
   try {
     out = await deps.apply({ roleId: args.key.roleId, rev: args.rev, memberId, replacements, ...(waive ? { waive } : {}), actor: session.sanityId });
   } catch (err) {
-    console.error("[app-availability] apply threw", err instanceof Error ? err.message : "unknown");
+    console.error("[app-availability] apply threw", err instanceof Error ? err.name : "unknown");
     return done(unknown());
   }
   if (out.ok) return done(jsonNoStore({ ok: true, recorded: out.body.recorded === true }, 200));
@@ -307,7 +307,7 @@ export async function keepAvailability(session: AppSession, request: Request, de
       ...(args.rev ? { rev: args.rev } : {}),
     });
   } catch (err) {
-    console.error("[app-availability] keep threw", err instanceof Error ? err.message : "unknown");
+    console.error("[app-availability] keep threw", err instanceof Error ? err.name : "unknown");
     return done(unknown());
   }
   if (out.ok) return done(jsonNoStore({ ok: true }, 200));
@@ -331,7 +331,7 @@ export async function sweepAvailability(session: AppSession, startedAt: number, 
   try {
     report = await deps.sweep({ trigger: "manual", deadlineMs: startedAt + SWEEP_WINDOW_MS, mode });
   } catch (err) {
-    console.error("[app-availability] sweep threw", err instanceof Error ? err.message : "unknown");
+    console.error("[app-availability] sweep threw", err instanceof Error ? err.name : "unknown");
     return done(jsonNoStore({ ok: false, mode, message: SWEEP_COPY.failed }, 500));
   }
   if (!report.ok) {
