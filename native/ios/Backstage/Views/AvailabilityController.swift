@@ -158,6 +158,9 @@ final class AvailabilityController {
         busy == nil && checking == nil && !stale && phase == .ready && answer?.blocked == nil
     }
 
+    /// One conflict's writes: also off while its last write is unknown, until «Comprobar» settles it (D8).
+    func canWrite(_ id: String) -> Bool { canWrite && pending[id] == nil }
+
     /// «Revisar ahora» stays available when the read is blocked or stale (it re-judges everything).
     var canSweep: Bool { busy == nil && checking == nil && phase == .ready }
 
@@ -168,8 +171,8 @@ final class AvailabilityController {
         if answer == nil { phase = .loading }
         refreshing = true
         let outcome = await calls.read()
-        guard mine == generation else { return }
         refreshing = false
+        guard mine == generation else { return }
         land(outcome)
     }
 
@@ -189,7 +192,8 @@ final class AvailabilityController {
             phase = .ready
             // A refusal whose card is gone moves to the top of the lens (UX §8); a settled line stays.
             for (id, strip) in strips where pending[id] == nil {
-                if case .refused = strip, !fresh.open.contains(where: { $0.id == id }) {
+                if case .refused = strip, id != Self.top,
+                   !fresh.open.contains(where: { $0.id == id }), !fresh.kept.contains(where: { $0.id == id }) {
                     strips[id] = nil
                     strips[Self.top] = strip
                 }
@@ -211,18 +215,18 @@ final class AvailabilityController {
     /// «Aplicar», «Aplicar esta», «Aplicar de todos modos»: the captured body, nothing looked up again.
     func apply(_ body: AvailabilityApplyBody, service: String) async {
         let id = body.key.id
-        guard canWrite else { return }
+        guard canWrite(id) else { return }
         await write(id: id, pending: .apply(body.key), call: { await self.calls.apply(body) }, success: AvailabilityCopy.applied(service))
     }
 
     func keep(_ conflict: AvailabilityOpen) async {
-        guard canWrite else { return }
+        guard canWrite(conflict.id) else { return }
         let body = AvailabilityKeepBody.keep(conflict)
         await write(id: conflict.id, pending: .keep(conflict.key), call: { await self.calls.keep(body) }, success: AvailabilityCopy.keptToast)
     }
 
     func undo(_ kept: AvailabilityKept) async {
-        guard canWrite else { return }
+        guard canWrite(kept.id) else { return }
         let body = AvailabilityKeepBody.undo(kept)
         await write(id: kept.id, pending: .undo(kept.key), call: { await self.calls.keep(body) }, success: AvailabilityCopy.undoneToast)
     }
@@ -265,8 +269,9 @@ final class AvailabilityController {
         checking = nil
         guard mine == generation else { return }
         guard case .loaded(let fresh) = outcome, fresh.blocked == nil else {
-            // A blocked or failed reread proves nothing: the unknown stays.
-            if case .loaded = outcome { land(outcome) }
+            // A blocked or failed reread proves nothing: the unknown stays (and a failed one marks the
+            // shown answer stale, as any failed refresh does).
+            land(outcome)
             return
         }
         let key = what.key

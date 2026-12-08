@@ -354,7 +354,7 @@ private struct AvailabilityConflictsLens: View {
                         }
                     }
                     Spacer(minLength: 4)
-                    AvailabilityWriteButton(title: "Deshacer", busy: controller.busy == row.id, enabled: controller.canWrite) {
+                    AvailabilityWriteButton(title: "Deshacer", busy: controller.busy == row.id, enabled: controller.canWrite(row.id)) {
                         Task { await controller.undo(row) }
                     }
                 }
@@ -469,7 +469,7 @@ struct AvailabilityConflictCard: View {
             TeamEyebrow(text: "Propuesta")
             AvailabilitySeatRows(seats: option.seats, answer: answer)
             HStack(spacing: 10) {
-                AvailabilityWriteButton(title: "Aplicar", primary: true, busy: busy, enabled: controller.canWrite) {
+                AvailabilityWriteButton(title: "Aplicar", primary: true, busy: busy, enabled: controller.canWrite(conflict.id)) {
                     let body = AvailabilityApplyBody.of(conflict, option: option)
                     Task { await controller.apply(body, service: conflict.service) }
                 }
@@ -497,7 +497,7 @@ struct AvailabilityConflictCard: View {
         HStack(spacing: 10) {
             Button(AvailabilityCopy.openService) { controller.sheet = .team(roleId: conflict.key.roleId, date: conflict.key.date) }
                 .buttonStyle(RulesQuietStyle())
-            AvailabilityWriteButton(title: AvailabilityCopy.keep, busy: busy, enabled: controller.canWrite) {
+            AvailabilityWriteButton(title: AvailabilityCopy.keep, busy: busy, enabled: controller.canWrite(conflict.id)) {
                 Task { await controller.keep(conflict) }
             }
         }
@@ -520,8 +520,8 @@ struct AvailabilityConflictCard: View {
                         controller.sheet = .confirm(AvailabilityConfirm(conflict, fallback: fallback, person: person?.name ?? AvailabilityCopy.nobody))
                     }
                     .buttonStyle(RulesQuietStyle(tone: BS.warning))
-                    .disabled(!controller.canWrite)
-                    .opacity(controller.canWrite ? 1 : 0.4)
+                    .disabled(!controller.canWrite(conflict.id))
+                    .opacity(controller.canWrite(conflict.id) ? 1 : 0.4)
                     .accessibilityHint("Pide confirmación")
                 }
                 .padding(.leading, 10)
