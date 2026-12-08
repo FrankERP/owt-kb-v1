@@ -106,7 +106,10 @@ const MAY_SEE_DRAFTS: Record<string, string> = {
     "`serviceConversationQuery`, the admin's «Mensajes del servicio» dialog " +
     "(an admin may write before the month is published; ADR-0065), and " +
     "`upcomingDraftRolesQuery`, the native app's «Servicios sin publicar» list (ADR-0091 " +
-    "A-W2 A11; behind the admin-only `/api/app/v1/admin/draft-services`). " +
+    "A-W2 A11; behind the admin-only `/api/app/v1/admin/draft-services`), and " +
+    "`appAvailabilityRolesQuery`/`appAvailabilityRoleQuery`, the native app's «Disponibilidad» " +
+    "overview and its apply/keep role check (A-M5; behind the admin-only " +
+    "`/api/app/v1/admin/availability` doors — a conflict on a draft is part of the feature). " +
     "Do NOT add a member-facing query here.",
   "utils/availabilityFixCommit.ts":
     "The availability proposals' writer (ADR-0079). A conflict on a DRAFT is part " +
