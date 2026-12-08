@@ -355,7 +355,9 @@ final class RulesTests: XCTestCase {
         await controller.commit(try goldenChanges(), touched: nil)
         XCTAssertEqual(fake.checked.count, 1)
         XCTAssertEqual(fake.checked.first, try goldenDraft(base).ops(base: base).ops)
-        XCTAssertTrue(controller.canSave)
+        // The golden carries one blocked key (Drum), so the answer shows but «Guardar» stays shut (M1).
+        XCTAssertEqual(controller.derivation.blocked.count, 1)
+        XCTAssertFalse(controller.canSave)
         XCTAssertEqual(controller.changeCount, (contract["lines"] as? [String])?.count)
     }
 
