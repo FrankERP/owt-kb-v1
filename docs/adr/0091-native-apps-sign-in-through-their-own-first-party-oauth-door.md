@@ -414,3 +414,29 @@ Spec `docs/superpowers/specs/2026-12-05-native-edit-month-design.md`, screens
   `serviceEditorMonth.test.ts`, `serviceCommitCallers.test.ts` (the new importers), `routeMatcher.test.ts`,
   and the XCTests of `MonthEditState` and the month bodies (`MonthEditTests.swift`).
 
+
+## Addendum 2026-12-08: an admin edits the planner rules from the app (A-M4)
+
+Spec `docs/superpowers/specs/2026-12-08-native-rules-design.md`, screens `2026-12-08-native-rules-ux.md`,
+review log beside the spec.
+
+- **Three doors, the chat's own by-parts pair called in process** (ADR-0084 addendum 2026-12-08):
+  `GET /api/app/v1/admin/rules` (`readRulesForApp` → `rulesView`), `POST …/rules/check` (`checkRuleEdits`,
+  the chat's `CHECK_RULE_EDITS_INPUT` and `cleanRuleEdits`, a token over `{rev, edits, lines}`) and
+  `POST …/rules/save` (`saveRuleEdits` with that token). Same guard order as A-M3: `requireAppSession`
+  (a manager), not a content-editor, a fresh access read, then the token key (`MCP_OAUTH_SECRET`; 503
+  without it), the body schema, the call. All three are wrapped in `withVerificationRunContext`.
+- **Not the web's whole-document POST.** It refuses any `SOLVER_CONFIG_VERSION` but the server's, so a
+  version bump would break every installed phone, and the phone would have to carry the panel's
+  serializer: a second writer of a destructive full-document contract.
+- **People on the wire are `send` strings and opaque `pkey`s** (16 chars of HMAC over the member, or an
+  orphan's folded text), never a member id. The phone's draft is a per-clause intent map keyed by `pkey`;
+  it derives the ops against the rules as READ each time it checks, so a draft replays on rules another
+  admin changed and a key someone else already applied drops.
+- **The phone words no rule.** The view ships the server's chips and sentences, the check ships typed line
+  items (`RuleLineItem`) and the rules as they would read (`after`); the phone only labels and lays them
+  out. `ruleCopy.ts` stays the one wording.
+- **Guards:** `rulesDoors.test.ts`, `appRules.test.ts`, `appRulesContract.test.ts` (the contract golden
+  `native/contract/rules-bodies.json`: the op list a draft must derive, proven to parse and apply),
+  `solverConfigCommit.test.ts`, `ruleEdits.test.ts`, `routeMatcher.test.ts`, `serviceCommitCallers.test.ts`,
+  and the XCTests of the draft and the controller (`RulesTests.swift`).

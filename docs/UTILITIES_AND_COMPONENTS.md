@@ -633,6 +633,16 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   ([appMonthEditDoor.ts](../app/utils/appMonthEditDoor.ts)) — the doors after their guard: fresh access, JSON,
   the door's schema and issues, the principal from the LIVE role; the fairness read; the register body built
   on the server over fresh reads.
+- **`rulesView`**, **`personKey`**, **`personWho`**, **`wirePatternOf`**, **`PATTERN_WIRE`**, the answer
+  translations **`refusalAnswer`**, **`unchangedCheckBody`**, **`changedCheckBody`**, **`saveBody`**
+  ([appRules.ts](../app/utils/appRules.ts), pure apart from `node:crypto`) — the iPhone's «Reglas del planeador»
+  (A-M4): the rules as the phone draws them (server chips and sentences, clauses in wire words, people as
+  `send` strings and opaque `pkey`s, never ids; cards locked or keyless where the ops cannot express them).
+  **`getRules`**, **`checkRules`**, **`saveRules`** ([appRulesDoor.ts](../app/utils/appRulesDoor.ts)) — the three
+  doors after their guard. **`readRulesForApp`** (`solverConfigCommit.ts`) — the GET's read, the same three
+  reads and lossless gate as the chat's plan. **`addableRulePerson`**, **`poolNameVerdict`**,
+  **`cardsNamingSamePerson`**, **`RuleLineItem`**/**`lineText`** (`ruleEdits.ts`) — the server's own verdicts
+  on who an op can name, and the lines typed (`lines = items.map(lineText)`).
 - **`buildAppServiceMessages(read, me, today?)`**, **`appPastorMessage`**, **`appServiceMessagesAnswer`**,
   **`appPastorAnswer`**, **`appTeamNotesAnswer`** ([appServiceMessages.ts](../app/utils/appServiceMessages.ts))
   — the iPhone's «Mensajes del servicio» wire (A-W2): the read with the two threads APART, names and
