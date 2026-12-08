@@ -1,5 +1,7 @@
 # «Mi disponibilidad» on the iPhone — screen design
 
+> **Changed after Frank's TestFlight look (2026-12-08, spec A15):** the press-and-hold and the drag that marked days are REMOVED (a slide marked days by accident). Sliding only scrolls; a tap opens the day's sheet; «Marcar fechas» (beside «Repetir…» and in «···») marks «Un día» or a «Rango de fechas» («Desde el» / «Hasta el»); the hint reads «Toca un día para marcarlo o verlo. Deslizar solo mueve el calendario.» Where this document describes the hold, the drag or their haptics, A15 wins.
+
 Made with Fable 5.2 on 2026-12-08. No mockup was drawn. This is the screen design only; the slice's spec owns the doors, the wire and the tests, and wins where the two differ. Copy is Spanish and final unless marked. Every colour is a `BS` role from `Theme.swift` (one new role is asked for in §12).
 
 The web screen this brings to the phone is `/me/disponibilidad` (`MyAvailabilityPanel`, `AvailabilityGrid`, `NotePopover`, `useAvailability`): any active member of any ministry marks the days they cannot serve, with an optional reason per day. It is NOT the admin screen «Disponibilidad» (A-M5), which shows who cannot serve and who covers.
