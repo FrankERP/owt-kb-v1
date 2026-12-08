@@ -491,6 +491,14 @@ and waiver tokens are keyed by this value too. Without it, those doors fail clos
 editor's tools do (the editor refuses with `no_secret`); the rest of the app is unaffected. Rotating
 it invalidates any check a phone holds: the save is refused and the phone checks again.
 
+**A ninth use: the native app's «Reglas del planeador»** (A-M4, ADR-0091 addendum 2026-12-08; no new
+secret). The app's three rules doors call the chat's rule pair, so its `mcp-rule-edits|` token and
+`mcp-rule-ids|` ids are keyed by this value, and so is each person's `pkey` in the rules view
+(`app-rule-person|`, `app/utils/appRules.ts`). Without it all three doors answer 503. Rotating it voids
+any rules check a phone holds (the save answers «revísalos otra vez») and changes every `pkey`: a phone
+with an unsaved draft rereads, its keys no longer match anyone, so they equal the rules as read and drop
+(the admin redoes those changes). Nothing stored holds a `pkey`.
+
 **Blast radius.** Every access and refresh token that environment's routes ever signed stops
 verifying the instant the new key is live — a rotated secret cannot check a token signed under
 the old one, by construction. That is **that one environment's grants only**: on production, every

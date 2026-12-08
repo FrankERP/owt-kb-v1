@@ -173,7 +173,8 @@ looks wrong** — several exist to stop a plausible-looking change.
   repair script, a member rename's person-path `set` in `memberCommit.ts`, ADR-0082). One `==` count per person per role key (`exactCapOverlaps`; C2). ADR-0049.
   Rule people are member ids once the document carries `personTokens: "id"` (set only by the consented
   `scripts/rekey-solver-rule-people.ts`); only `rulePeopleToNames`/`rulePeopleToIds` translate, every
-  reader goes through `solverConfigGetBody`, every write through `solverConfigWrite.ts`
+  reader goes through `solverConfigGetBody` (or, for the app's rules view, `readRulesForApp` through
+  `losslessRules` as the chat's plan does), every write through `solverConfigWrite.ts`
   (`solverConfigReadCoverage.test.ts`). Run `--to-names` BEFORE any revert or rollback (ADR-0092).
 - **The fairness ledger has one definition, and its records one writer** (ADR-0050).
   `app/utils/fairnessLedger.ts` is the only TS definition of F2–F7 and X1;
@@ -301,8 +302,10 @@ looks wrong** — several exist to stop a plausible-looking change.
   people's in `memberCommit.ts`, called by the three `/api/admin/members` routes, `/me`'s PATCH and
   the MCP people tools (a taken email or name refused, a rename renames its rules in the same
   transaction, the chat grants but never revokes management; ADR-0082);
-  the solver rules' in `solverConfigCommit.ts`, called by the rules POST and the MCP rule tools (edits
-  by parts on a fresh read, a lossless gate, only problems the edit ADDS refused; ADR-0084);
+  the solver rules' in `solverConfigCommit.ts`, called by the rules POST, the MCP rule tools and the
+  native app's three doors under `/api/app/v1/admin/rules` (A-M4; the chat's by-parts pair, never the
+  whole-document POST) (edits by parts on a fresh read, a lossless gate, only problems the edit ADDS
+  refused; ADR-0084);
   the availability proposals' in `availabilityFixCommit.ts`, called by the four
   `/api/admin/availability-conflicts` routes, the member's availability PATCH and the flush cron,
   never by an MCP tool — its sweep NEVER writes a service, only «Aplicar» does, through `editRole`
