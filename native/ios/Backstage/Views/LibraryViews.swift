@@ -55,6 +55,8 @@ enum Route: Hashable {
     case song(SongSeed)
     /// «Proponer setlist» for a service the caller leads (ADR-0091 W1).
     case proposal(AppService)
+    /// «Mi disponibilidad» (M-D1), pushed on Inicio.
+    case myAvailability
 }
 
 private struct OpenSongKey: EnvironmentKey {
@@ -140,6 +142,8 @@ struct RouteDestination: View {
                 .zoomDestination(id: service.id, in: zoom)
         case .proposal(let service):
             ProposalEditorView(service: service)
+        case .myAvailability:
+            MyAvailabilityScreen()
         case .song(let seed):
             // The page grows from the very row or tile that was tapped and returns to it;
             // opened from somewhere that names no origin, it slides in like any page.

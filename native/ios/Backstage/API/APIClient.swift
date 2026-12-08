@@ -40,6 +40,9 @@ struct Me: Decodable, Equatable, Sendable {
     }
 }
 
+/// A save's request left and no answer came back: it may have landed (`myAvailabilitySave`).
+struct MyAvailabilityAnswerLost: Error {}
+
 enum APIError: Error, Equatable {
     case session(SessionError)
     /// `403`: the person lacks the level this endpoint needs.
@@ -456,6 +459,36 @@ struct APIClient: Sendable {
         return AvailabilityWriteOutcome.from(status: status, data: data)
     }
 
+    // MARK: «Mi disponibilidad» (M-D1)
+
+    /// The person's own days and the calendar's dots. A lost answer is `.failed` (a read changes nothing).
+    func myAvailabilityRead() async throws -> MyAvailabilityReadOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send("/api/app/v1/me/availability", method: "GET", body: nil, timeout: 30)
+        } catch APIError.session(let cause) where cause != .signedOut && cause != .accountDisabled {
+            return .failed
+        }
+        return MyAvailabilityReadOutcome.from(status: status, data: data)
+    }
+
+    /// A save of changes (spec D4, D5). Only a request that may have reached the server is `.unknown`: a token
+    /// call that failed, before the first send or after a 401, sent nothing (`.notSent`). A session that ended
+    /// throws, so the app signs out as on every call. 75 s covers the door's `maxDuration` of 60 s.
+    func myAvailabilitySave(body: Data) async throws -> MyAvailabilitySaveOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send("/api/app/v1/me/availability", method: "POST", body: body, timeout: 75, lostAs: MyAvailabilityAnswerLost())
+        } catch is MyAvailabilityAnswerLost {
+            return .unknown
+        } catch APIError.session(let cause) where cause == .signedOut || cause == .accountDisabled {
+            throw APIError.session(cause)
+        } catch {
+            return .notSent
+        }
+        return MyAvailabilitySaveOutcome.from(status: status, data: data)
+    }
+
     // MARK: Admin: «Editar la propuesta» (A-M2)
 
     /// One check of the edit list against the proposal as saved. A lost answer is `.failed`: a
@@ -576,7 +609,9 @@ struct APIClient: Sendable {
     /// One authenticated request, with the same refresh-once rule as `get`; any status other than
     /// a 401 comes back to the caller with its body. A 401 `account_disabled` or a second 401 ends
     /// the session and throws.
-    private func send(_ path: String, method: String, body: Data?, timeout: TimeInterval? = nil) async throws -> (Data, Int) {
+    /// `lostAs`: what a transport failure throws (default `.session(.network)`), so a caller can tell a request
+    /// that may have reached the server from one that never left (the token calls throw their own errors).
+    private func send(_ path: String, method: String, body: Data?, timeout: TimeInterval? = nil, lostAs: Error? = nil) async throws -> (Data, Int) {
         var token = try await sessionCall { try await authority.accessToken() }
         for attempt in 0..<2 {
             var request = URLRequest(url: config.url(path))
@@ -591,7 +626,7 @@ struct APIClient: Sendable {
             do {
                 (data, response) = try await transport.send(request)
             } catch {
-                throw APIError.session(.network)
+                throw lostAs ?? APIError.session(.network)
             }
             guard response.statusCode == 401 else { return (data, response.statusCode) }
             if APIUnauthorized.classify(body: data) == .accountDisabled {

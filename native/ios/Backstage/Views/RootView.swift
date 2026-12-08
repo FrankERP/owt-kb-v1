@@ -86,30 +86,41 @@ struct SignInView: View {
 /// another. The Biblioteca is Alabanza's: someone outside it would only meet a refusal there.
 /// «Admin» is for admins and super-admins (A-W1), Alabanza or not, as `/admin`'s «Propuestas» is.
 /// The profile sheet lives here because every tab's top bar opens the same one.
+/// The tabs, named so the profile's «Mi disponibilidad» row can bring Inicio forward.
+enum MainTab: Hashable {
+    case home, library, admin
+}
+
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
     let me: Me
     @State private var showingProfile = false
+    @State private var tab: MainTab = .home
 
     private var showsLibrary: Bool { me.ministries.contains("worship") || me.role == "super-admin" }
 
     var body: some View {
         Group {
             if showsLibrary || me.reviewsProposals {
-                TabView {
+                TabView(selection: $tab) {
                     HomeView(me: me) { showingProfile = true }
                         .tabItem { Label("Inicio", systemImage: "house") }
+                        .tag(MainTab.home)
                     if showsLibrary {
                         LibraryView(me: me) { showingProfile = true }
                             .tabItem { Label("Biblioteca", systemImage: "music.note.list") }
+                            .tag(MainTab.library)
                     }
                     if me.reviewsProposals {
                         AdminTab(me: me) { showingProfile = true }
                             .tabItem { Label("Admin", systemImage: "checkmark.seal") }
                             .badge(model.pendingProposalCount)
+                            .tag(MainTab.admin)
                     }
                 }
                 .miniPlayerAccessory()
+                // The profile's «Mi disponibilidad» row: Inicio, where the screen is pushed (M-D1 D6).
+                .onChange(of: model.myAvailabilityRequests) { _, _ in tab = .home }
             } else {
                 // One destination needs no tab bar.
                 HomeView(me: me) { showingProfile = true }
@@ -165,6 +176,7 @@ struct HomeView: View {
                     open: { path.append(.service($0)) },
                     addToCalendar: { calendarEvent = ServiceEvent.make($0).map(CalendarDraft.init) },
                     adminActions: true,
+                    myAvailability: { openMyAvailability() },
                     retry: { Task { await model.retryServices() } }
                 )
             }
@@ -193,6 +205,15 @@ struct HomeView: View {
             ServiceEventEditor(event: draft.event)
                 .ignoresSafeArea()
         }
+        // Inicio's row reads the person's days once, when Inicio first appears (M-D1 D6).
+        .task { await model.myAvailability.loadIfNeeded() }
+        .onChange(of: model.myAvailabilityRequests) { _, _ in openMyAvailability() }
+    }
+
+    /// One «Mi disponibilidad» on the stack: a second request while it shows changes nothing.
+    private func openMyAvailability() {
+        guard path.last != .myAvailability else { return }
+        path.append(.myAvailability)
     }
 
     /// The server's CDMX today, once the list has loaded.
@@ -252,6 +273,8 @@ struct HomeScreen: View {
     var addToCalendar: ((AppService) -> Void)?
     /// The admin rows under «Próximo servicio» (they read the app model); off where there is none (a test).
     var adminActions = false
+    /// «Mi disponibilidad» under the greeting, in every state (it reads the app model); nil in a test.
+    var myAvailability: (() -> Void)?
     let retry: () -> Void
 
     var body: some View {
@@ -271,12 +294,15 @@ struct HomeScreen: View {
             switch services {
             case .loading:
                 greetingBlock(HomeGreeting(hello: helloLine, lead: "Hola", day: "", sub: nil, serviceID: nil), hideLead: true)
+                availabilityRow
                 ServicesSkeleton()
             case .notInWorship:
                 greetingBlock(HomeGreeting(hello: helloLine, lead: "Bienvenido", day: "", sub: nil, serviceID: nil), hideLead: false)
+                availabilityRow
                 quiet("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.")
             case .failed(let message):
                 greetingBlock(HomeGreeting(hello: helloLine, lead: "Hola", day: "", sub: nil, serviceID: nil), hideLead: true)
+                availabilityRow
                 VStack(alignment: .leading, spacing: 16) {
                     quiet(message)
                     Button("Intentar de nuevo", action: retry)
@@ -290,6 +316,14 @@ struct HomeScreen: View {
         .padding(.bottom, 48)
     }
 
+    @ViewBuilder
+    private var availabilityRow: some View {
+        if let myAvailability {
+            MyAvailabilityEntry(open: myAvailability)
+                .padding(.top, 16)
+        }
+    }
+
     private var helloLine: String? {
         me.displayName.split(whereSeparator: \.isWhitespace).first.map { "Hola, \($0)" }
     }
@@ -298,6 +332,7 @@ struct HomeScreen: View {
     private func loaded(today: String, list: [AppService]) -> some View {
         let greeting = HomeGreeting.make(name: me.displayName, today: today, services: list)
         greetingBlock(greeting, hideLead: false, showSub: greeting.serviceID != list.first?.id)
+        availabilityRow
         if let next = list.first {
             SheetTitle(text: "Próximo servicio", hairline: true)
                 .padding(.top, 28)
@@ -565,6 +600,11 @@ private struct ProfileSheet: View {
                                 .foregroundStyle(BS.ink)
                                 .padding(.vertical, 6)
                         }
+                    }
+                    // The profile's way to the person's own days: the sheet closes, Inicio pushes the screen.
+                    MyAvailabilityEntry {
+                        dismiss()
+                        model.openMyAvailability()
                     }
                     Button(role: .destructive) {
                         dismiss()
