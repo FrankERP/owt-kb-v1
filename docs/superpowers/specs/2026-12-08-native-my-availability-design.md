@@ -72,7 +72,8 @@ admins (ADR-0079 `memberTick`).
   output (D4); deduplication and sorting are the door's, never the shared function's;
 - `commitOwnAvailability({memberId, rev, dates, notes}) → {ok: true, state} | {ok: false, conflict:
   state|null}` — the `ifRevisionId` commit; a `sanityConflictKind` error → re-read → `conflict`; any other throw
-  propagates. It computes no delta;
+  propagates. It computes no delta. `conflict` is the re-read's state with its `rev` and the RAW stored
+  arrays (D4's delta depends on them);
 - `availabilityDelta(beforeRawDates, writtenDates) → {added, removed}` — exactly the route's lines 146-148:
   `before` is the RAW stored `unavailableDates` of the read whose `rev` the successful commit ran under (the
   web: its pre-read `current`; the door: the read of the attempt that succeeded, D4), `written` the dates
@@ -93,7 +94,7 @@ app (ADR-0091).
 
 First statement the guard (read-only, not wrapped). Then, in parallel: the member read (D1), the service dates
 (E4's query, same client), and the Jóvenes meeting days under E4's exact condition (same reader, member mode;
-unavailable → none). Answer 200:
+`MinistryEventReadUnavailable` → none; any other throw → 503, as every other read here). Answer 200:
 
 ```
 {
@@ -114,7 +115,8 @@ malformed entry the writer would drop). The member read null, or any read but th
 `export const POST = withVerificationRunContext(postHandler)`, the guard first, `maxDuration = 60`.
 
 Body (zod, strict): `{ changes: [{ date, marked: boolean, note?: string }] }`, 1–800 changes, dates
-`YYYY-MM-DD`, a real calendar day, unique; `note` only with `marked: true`, at most
+`YYYY-MM-DD` (a `marked: true` date must also be a real calendar day; a `marked: false` date need only match the
+pattern, so a stored unreal date such as `2026-02-30` can still be removed), unique; `note` only with `marked: true`, at most
 2,000 UTF-16 units AFTER trimming (the phone counts `utf16` after trimming, the same rule). 400
 `{error: "invalid_request"}` otherwise.
 
@@ -122,13 +124,14 @@ Each change is a DAY'S END STATE: `marked: false` → the day is not marked and 
 day is marked; with `note` present its note is `note` trimmed (blank → no note); with `note` ABSENT the stored
 note is kept if the day is already marked (a mark the person did not annotate never erases a reason someone
 else wrote meanwhile) and there is none otherwise. Changes for days before CDMX today are dropped first and
-counted (`droppedPast`); a `marked: true` change after CDMX today + 366 is dropped and counted too
+counted (`droppedPast`); a `marked: true` change after CDMX today + 366 (calendar days, computed at CDMX noon,
+the `horizon()` arithmetic) is dropped and counted too
 (`droppedOutside`) — never a 400, so one odd day cannot block a save. A `marked: false` change is valid for ANY
 date from today on, so a stored day beyond the window (nothing caps stored days: route.ts:115, kidsCommit.ts)
 can still be removed.
 
 **The model the door applies to.** The fresh read is normalized into a SET of dates and a date→note MAP
-(D1's validation: well-formed dates, deduplicated; a note only for a kept date, trimmed, non-empty, first per
+(D1's validation: well-formed dates, deduplicated by the door; a note only for a kept date, trimmed, non-empty, first per
 date). Changes apply to that set and map. Two states are EQUAL when their sets and maps are equal (the web's
 `snapshot()` rule, `useAvailability.ts:44-51`). A write writes the set SORTED ascending and the notes sorted by
 date, each with `_key = date`. A stored array that is not normalized (a duplicate or malformed entry, possible
@@ -143,6 +146,9 @@ member's unchanged arrays): take the conflict's re-read state (`commitOwnAvailab
 → 503), re-apply and re-compare (equal → 200, no write) ONCE; a second conflict → 409 `{ok: false,
 code: "busy", message: "Alguien más está guardando tus días. Intenta de nuevo."}`. A throw at or after the commit
 → 500 `{error: "unknown"}` (the write may have landed).
+
+The door calls no `revalidate*`: no cached page reads these fields (the web PATCH calls none either; the page
+is dynamic). Trimming is JavaScript's `trim()`; the phone's trim is a convenience, the server's is the truth.
 
 200 `{ok: true, days, upcoming, droppedPast, droppedOutside}` (the normalized state after the save, sorted). Then, as the web,
 `after(memberTick({memberId, addedDates, removedDates, startedAt}))` with `availabilityDelta(raw dates of the read
@@ -174,9 +180,17 @@ truth and one read): `base` (the last answer's days), `pending: [date: End]` (En
   reason»; `.set(t)` equals a day marked with reason `trim(t)` (empty = no reason). The shown state = `base` ⊕
   `pending`.
 - **The reference.** `reference` = `base` when nothing is unconfirmed; = `base ⊕ sent` while a save is in flight
-  and after an unknown outcome, until a read or a save succeeds. `sent` is the body's changes, captured by value
-  when the save starts.
-- **Edits** set `pending[date]`; an entry equal to `reference` is removed only when nothing is unconfirmed (no
+  and after an unknown outcome. `sent` is the body's changes, captured by value when the save starts.
+- **The unconfirmed window.** After an unknown outcome (the auto-repeat included) the store records
+  `expiry` = the time it abandoned the LAST unknown request + 90 s (the door's 60 s `maxDuration` counts from
+  ARRIVAL, so a request that arrives late can still commit up to 60 s after the phone gave up; 30 s margin).
+  Until `expiry`: «Reintentar» re-sends the SAME body only (idempotent: same end states whatever order they land
+  in); a save with a DIFFERENT body is refused locally («Confirmando el guardado anterior…», «Guardar» disabled),
+  so a late older request can never undo a newer one; edits stay pending. At `expiry` the store starts a
+  confirming read by itself. Only a read that STARTED after `expiry`, or a 200 to the same body, clears the
+  unconfirmed state; a 200 to the same body then makes `base` its answer.
+- **Edits** set `pending[date]`; marking a day that is already marked in the shown state (a tap's mark, a run or
+  drag crossing it, a series) creates NO entry (as the web's `mark`, useAvailability.ts:143-144); an entry equal to `reference` is removed only when nothing is unconfirmed (no
   pruning during a flight or after an unknown outcome; such an entry stays pending and costs one harmless change).
   The count shown is the number of pending entries that differ from `reference` (the web's rule: a day marked and
   unmarked again counts zero).
@@ -184,21 +198,26 @@ truth and one read): `base` (the last answer's days), `pending: [date: End]` (En
   pasó.»; if nothing remains, no request). One save at a time; starting a save bumps the read generation. On 200: `base = answer.days`; a
   pending entry is removed if its value EQUALS the value sent for that day (it was not edited during the flight);
   an entry edited during the flight stays; then, nothing being unconfirmed, entries equal to the new `base` are
-  pruned. `mergeNotice` lists the future days NOT in `sent` whose answer state differs from the old `base` —
-  at most five named, then «y N más».
+  pruned. `mergeNotice` lists the days from today on whose answer state differs from `expected` = old `base` ⊕
+  `sent`, where a sent `.keep` expects «marked, no reason» (so a `.keep` day that came back with someone else's
+  reason is named too) — at most five named, then «y N más»: «Guardado. Además cambiaron 2 días desde otro
+  lugar: 14 y 21 de diciembre.». Dropped changes get their own line under the toast: «1 cambio no se aplicó
+  porque ese día ya pasó.» / «1 cambio no se aplicó porque está fuera de los próximos 12 meses.»
 - **400**: «No se pudo enviar. Actualiza la app o avísale a un administrador.» (no auto-repeat; a repeat of the
-  same body cannot succeed). **409 busy, 503**: «No se pudo guardar.» + «Reintentar» (pending untouched). **401**: the app's existing
-sign-out path. **403**: «Ya no tienes acceso a Backstage.» (pending untouched).
-  **No answer / timeout (75 s) / 500 / non-JSON**: the store repeats the SAME body once by itself; a second
-  unknown → «No pudimos confirmar el guardado.» + «Reintentar» (pending untouched; a retry is harmless, D4).
+  same body cannot succeed; the phone validates every note's length, UTF-16 units after trimming, before
+  sending, so a 400 means a bug, not the person's input). **409 busy, 503, 404** (a foreign host) and any other
+  status: «No se pudo guardar.» + «Reintentar» (pending untouched). **401** (including `account_disabled`): the
+  app's existing sign-out path. **No answer / timeout (75 s) / 500 / non-JSON**: the store repeats the SAME body
+  once by itself; a second unknown → «No pudimos confirmar el guardado.» + «Reintentar» (pending untouched; the
+  same-body retry is harmless, D4; see the unconfirmed window).
 - **Reads**: on first open, pull to refresh, foreground (at most once a minute) and «Reintentar». A read that
-  lands replaces `base`; it clears the unconfirmed state only if it STARTED at least 75 s after the unconfirmed
-  request was sent (the door's `maxDuration` is 60 s, so a late commit cannot land after such a read); an
-  earlier read keeps `sent` unconfirmed (no pruning against it). It and prunes pending entries equal
-  to it. The merge notice (without «Guardado.») lists future days outside `pending` and outside an unconfirmed
-  `sent` whose state differs from the old `base`. A failed first read = «SIN DATOS»; a failed refresh keeps the
-  content with «No se pudo actualizar. Lo que ves es de las HH:mm.» and saving stays allowed (D4 is applied on
-  fresh data). A pending day whose base changed on a read is drawn with the merge pulse too.
+  lands replaces `base`; it clears the unconfirmed state only if it STARTED after `expiry`; an earlier read keeps
+  `sent` unconfirmed (no pruning against it). It prunes pending entries equal to it, and a pending `.keep` whose
+  new base is marked (any reason; D4 makes it a no-op). The merge notice (without «Guardado.») lists days from
+  today on outside `pending` and outside an unconfirmed `sent` whose state differs from the old `base`. A failed
+  first read = «SIN DATOS»; a failed refresh keeps the content with «No se pudo actualizar. Lo que ves es de las
+  HH:mm.» and saving stays allowed (D4 is applied on fresh data). A pending day whose base changed on a read is
+  drawn with the merge pulse too.
 - A generation counter drops a read answer that a newer read or a save has overtaken; no read starts while a
   save is in flight (a foreground or pull waits for it).
 - Leaving the screen with pending changes asks (UX §9); switching tabs or backgrounding keeps them in memory;
@@ -289,7 +308,9 @@ have one writer, `memberAvailabilityCommit.ts`, called by the web PATCH and the 
   its outcome; the store: pending pruning; an edit during a flight in BOTH directions (cleared→re-marked,
 marked→cleared) survives the 200; after an unknown outcome an edit back to the old base is not pruned; merge
 notice excludes sent days; clearing a reason sends `note: ""`; unmark → re-mark sends `.set("")`, never `.keep`;
-`.keep` equality with a «marked, no reason» base; a read that started under 75 s after a lost request keeps it
-unconfirmed; all-past pending sends nothing; auto-repeat once
+`.keep` equality with a «marked, no reason» base; a read that started before `expiry` keeps the lost request
+unconfirmed; an unknown body X, then an edit and «Guardar» before `expiry` is refused locally and only the same
+body can be re-sent; a 200 to the same body clears; the confirming read at `expiry`; a drag over an
+already-marked day creates no entry; all-past pending sends nothing; auto-repeat once
   then «No pudimos confirmar», a failed refresh keeps content and allows saving, the generation counter, past
   pending dropped; the series expansion (1/2/4 weeks, first date) against fixed dates.
