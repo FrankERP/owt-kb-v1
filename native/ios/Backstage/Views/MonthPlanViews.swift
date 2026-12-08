@@ -62,6 +62,8 @@ struct GenerateMonthScreen: View {
     /// sheet over an unsettled save hands its body to the plan.
     @State private var editing: ProposalEditOpen?
     @State private var editState = TeamEditState(target: .proposal(handle: "", service: ""))
+    /// «Ver reglas» (A-M4 D6a): the rules Auto uses, one tap from the plan.
+    @State private var showRules = false
 
     struct ProposalEditOpen: Identifiable, Equatable {
         let service: PlannedService
@@ -87,6 +89,15 @@ struct GenerateMonthScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .onAppear { model.openMonthPlan() }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Ver reglas") { showRules = true }
+                    .font(.bsBody(15, .semibold))
+            }
+        }
+        .navigationDestination(isPresented: $showRules) {
+            RulesScreenHost()
+        }
         .alert("¿Crear los borradores?", isPresented: $confirming) {
             Button("Cancelar", role: .cancel) {}
             Button("Crear") { Task { await model.createMonthDrafts() } }

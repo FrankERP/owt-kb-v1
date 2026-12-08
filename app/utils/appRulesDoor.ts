@@ -29,7 +29,7 @@ import { readJsonBody } from "@/app/utils/appServiceMessagesDoor";
 import { memberTokenKey } from "@/app/mcp/monthProposals/memberTokens";
 import { checkRuleEditsToken, ruleEditsToken, ruleItemIds } from "@/app/mcp/rules/ruleTokens";
 import { CHECK_RULE_EDITS_INPUT, SAVE_RULE_EDITS_INPUT, cleanRuleEdits } from "@/app/mcp/tools/rules";
-import { checkRuleEdits, readRulesForApp, saveRuleEdits } from "@/app/utils/solverConfigCommit";
+import { RULES_MESSAGE, checkRuleEdits, readRulesForApp, saveRuleEdits } from "@/app/utils/solverConfigCommit";
 import { changedCheckBody, refusalAnswer, rulesView, saveBody, unchangedCheckBody, type AppRulesAnswer } from "@/app/utils/appRules";
 import type { RuleEdit } from "@/app/utils/ruleEdits";
 
@@ -88,7 +88,7 @@ export async function getRules(session: AppSession, deps: AppRulesDoorDeps = def
     const rules = await deps.read();
     if (!rules.present) return jsonNoStore({ present: false }, 200);
     const view = rulesView({ config: rules.config, roster: rules.roster, back: rules.back, existing: rules.existing, key: key.key });
-    return jsonNoStore({ present: true, editable: rules.editable, rev: rules.rev, view }, 200);
+    return jsonNoStore({ present: true, editable: rules.editable, ...(rules.editable ? {} : { message: RULES_MESSAGE.lossy }), rev: rules.rev, view }, 200);
   } catch (err) {
     console.error("[app-rules] read failed", err instanceof Error ? err.message : "unknown");
     return unavailable();
