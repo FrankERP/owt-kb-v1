@@ -7,6 +7,8 @@ import "server-only";
 // One MAC, not slice M's two halves: the rules document's `_rev` moves only when the rules are saved, so a
 // save that landed answers «no cambiaría nada» on its own (its lines are empty) and needs no «ya estaba
 // guardado» path. `rev` travels only inside the MAC — never in a line or the tool's text (KH-1).
+// The native app's rules doors (A-M4, ADR-0084 addendum 2026-12-08) also answer `rev` as a plain field, so
+// the phone can tell a check ran on other rules than the ones it drew; never in a sentence, nor in the chat's text.
 //
 // New rule items take `<prefix>-` + 12 hex of HMAC(`mcp-rule-ids|rev|edits|i/j`) (R8). The ids do NOT
 // depend on the token, so the check (which has none yet) and the save build the same document.
