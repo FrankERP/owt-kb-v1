@@ -66,7 +66,10 @@ admins (ADR-0079 `memberTick`).
 `app/utils/memberAvailabilityCommit.ts` (server-only) takes the route's body verbatim:
 
 - `readOwnAvailability(id) → {rev, dates, notes} | null` (the route's `CURRENT_QUERY`, serverClient);
-- `normalizeOwnAvailability(dates, notes)` (E1's validation, unchanged, pure);
+- `normalizeOwnAvailability(dates, notes)` (E1's validation, unchanged and pure: it keeps the input's order and
+  does NOT deduplicate dates, so the web's written arrays stay byte for byte; one hardening, said plainly: a
+  `null` or non-object note entry is skipped instead of throwing). The door builds its set and map FROM this
+  output (D4); deduplication and sorting are the door's, never the shared function's;
 - `commitOwnAvailability({memberId, rev, dates, notes}) → {ok: true, state} | {ok: false, conflict:
   state|null}` — the `ifRevisionId` commit; a `sanityConflictKind` error → re-read → `conflict`; any other throw
   propagates. It computes no delta;
@@ -111,7 +114,7 @@ malformed entry the writer would drop). The member read null, or any read but th
 `export const POST = withVerificationRunContext(postHandler)`, the guard first, `maxDuration = 60`.
 
 Body (zod, strict): `{ changes: [{ date, marked: boolean, note?: string }] }`, 1–800 changes, dates
-`YYYY-MM-DD`, a real calendar day, not after CDMX today + 366, unique; `note` only with `marked: true`, at most
+`YYYY-MM-DD`, a real calendar day, unique; `note` only with `marked: true`, at most
 2,000 UTF-16 units AFTER trimming (the phone counts `utf16` after trimming, the same rule). 400
 `{error: "invalid_request"}` otherwise.
 
@@ -119,7 +122,10 @@ Each change is a DAY'S END STATE: `marked: false` → the day is not marked and 
 day is marked; with `note` present its note is `note` trimmed (blank → no note); with `note` ABSENT the stored
 note is kept if the day is already marked (a mark the person did not annotate never erases a reason someone
 else wrote meanwhile) and there is none otherwise. Changes for days before CDMX today are dropped first and
-counted (`droppedPast`).
+counted (`droppedPast`); a `marked: true` change after CDMX today + 366 is dropped and counted too
+(`droppedOutside`) — never a 400, so one odd day cannot block a save. A `marked: false` change is valid for ANY
+date from today on, so a stored day beyond the window (nothing caps stored days: route.ts:115, kidsCommit.ts)
+can still be removed.
 
 **The model the door applies to.** The fresh read is normalized into a SET of dates and a date→note MAP
 (D1's validation: well-formed dates, deduplicated; a note only for a kept date, trimmed, non-empty, first per
@@ -132,11 +138,13 @@ save would; a no-op request does not write just to clean it.
 Then: `readOwnAvailability` (null → 503; a throw → 503), apply, and if the result EQUALS the normalized fresh
 state → 200 with that state, no write, no trigger (so a repeat of a request that landed writes nothing).
 Otherwise `commitOwnAvailability` under the read's `rev`. On `conflict` (another writer between the read and the
-commit): read again, re-apply and re-compare (equal → 200, no write) ONCE; a second conflict → 409 `{ok: false,
+commit; e.g. the person on the web, a Kids manager, or `publishReadyTransaction`'s rev-asserted rewrite of a
+member's unchanged arrays): take the conflict's re-read state (`commitOwnAvailability` already re-reads; `null`
+→ 503), re-apply and re-compare (equal → 200, no write) ONCE; a second conflict → 409 `{ok: false,
 code: "busy", message: "Alguien más está guardando tus días. Intenta de nuevo."}`. A throw at or after the commit
 → 500 `{error: "unknown"}` (the write may have landed).
 
-200 `{ok: true, days, upcoming, droppedPast}` (the normalized state after the save, sorted). Then, as the web,
+200 `{ok: true, days, upcoming, droppedPast, droppedOutside}` (the normalized state after the save, sorted). Then, as the web,
 `after(memberTick({memberId, addedDates, removedDates, startedAt}))` with `availabilityDelta(raw dates of the read
 the successful commit ran under, written dates)` when it is non-empty.
 
@@ -157,8 +165,14 @@ guard that matters, between the door's read and its commit, is the fresh `ifRevi
 truth and one read): `base` (the last answer's days), `pending: [date: End]` (End = marked(note) | cleared),
 `phase` (loading / failed / ready), `stale`, `saving`, `saveLine`, `mergeNotice`.
 
-- **Values.** A pending entry is `marked(note: String?)` (nil = the person did not write a reason: sent with
-  `note` absent, D4) or `cleared`. Comparisons are BY VALUE. The shown state = `base` ⊕ `pending`.
+- **Values.** A pending entry is `cleared` or `marked(.keep)` or `marked(.set(text))`. `.keep` is used ONLY for a
+  mark on a day that is UNMARKED in `reference` and not `cleared` in pending, while the person has not touched
+  the reason field: it is sent with `note` absent, and is drawn and compared as «marked, no reason». Any edit of
+  the field (including to empty), and any mark on a day that is marked in `reference` or was `cleared` in
+  pending (unmark → re-mark), is `.set(shown text)` and sent with `note` (possibly `""`, which removes a stored
+  reason). Comparisons are BY VALUE over the drawn state: `marked(.keep)` equals a `reference` day «marked, no
+  reason»; `.set(t)` equals a day marked with reason `trim(t)` (empty = no reason). The shown state = `base` ⊕
+  `pending`.
 - **The reference.** `reference` = `base` when nothing is unconfirmed; = `base ⊕ sent` while a save is in flight
   and after an unknown outcome, until a read or a save succeeds. `sent` is the body's changes, captured by value
   when the save starts.
@@ -166,18 +180,21 @@ truth and one read): `base` (the last answer's days), `pending: [date: End]` (En
   pruning during a flight or after an unknown outcome; such an entry stays pending and costs one harmless change).
   The count shown is the number of pending entries that differ from `reference` (the web's rule: a day marked and
   unmarked again counts zero).
-- **Save** sends `pending` (future days only; a past one is dropped with «1 cambio era de un día que ya
-  pasó.»). One save at a time; starting a save bumps the read generation. On 200: `base = answer.days`; a
+- **Save** sends `pending` (days from today on only; a past one is dropped with «1 cambio era de un día que ya
+  pasó.»; if nothing remains, no request). One save at a time; starting a save bumps the read generation. On 200: `base = answer.days`; a
   pending entry is removed if its value EQUALS the value sent for that day (it was not edited during the flight);
   an entry edited during the flight stays; then, nothing being unconfirmed, entries equal to the new `base` are
   pruned. `mergeNotice` lists the future days NOT in `sent` whose answer state differs from the old `base` —
   at most five named, then «y N más».
 - **400**: «No se pudo enviar. Actualiza la app o avísale a un administrador.» (no auto-repeat; a repeat of the
-  same body cannot succeed). **409 busy, 503**: «No se pudo guardar.» + «Reintentar» (pending untouched).
+  same body cannot succeed). **409 busy, 503**: «No se pudo guardar.» + «Reintentar» (pending untouched). **401**: the app's existing
+sign-out path. **403**: «Ya no tienes acceso a Backstage.» (pending untouched).
   **No answer / timeout (75 s) / 500 / non-JSON**: the store repeats the SAME body once by itself; a second
   unknown → «No pudimos confirmar el guardado.» + «Reintentar» (pending untouched; a retry is harmless, D4).
 - **Reads**: on first open, pull to refresh, foreground (at most once a minute) and «Reintentar». A read that
-  lands replaces `base`, clears the unconfirmed state (the read is the truth), and prunes pending entries equal
+  lands replaces `base`; it clears the unconfirmed state only if it STARTED at least 75 s after the unconfirmed
+  request was sent (the door's `maxDuration` is 60 s, so a late commit cannot land after such a read); an
+  earlier read keeps `sent` unconfirmed (no pruning against it). It and prunes pending entries equal
   to it. The merge notice (without «Guardado.») lists future days outside `pending` and outside an unconfirmed
   `sent` whose state differs from the old `base`. A failed first read = «SIN DATOS»; a failed refresh keeps the
   content with «No se pudo actualizar. Lo que ves es de las HH:mm.» and saving stays allowed (D4 is applied on
@@ -197,7 +214,8 @@ truth and one read): `base` (the last answer's days), `pending: [date: End]` (En
 
 ### D7. Calendar and gestures
 
-As the UX doc §4–§8: 12 months in one vertical scroll from the current CDMX month to `until`'s month; tap opens
+As the UX doc §4–§8: exactly twelve months in one vertical scroll from the current CDMX month (the web's
+`TOTAL_MONTHS`); a day is editable when `today <= day <= until` from the READ; tap opens
 the day sheet; press-and-hold (0.35 s) marks and a drag after the hold marks a run of dates (calendar order,
 auto-scroll at the edges, past days skipped); «Varios días seguidos» gives the same run without a drag; the
 sheet edits a day's or run's reason; «Repetir» (weekday, every 1/2/4 weeks, first date for 2/4, optional
@@ -213,8 +231,10 @@ one meaning «no puedo». Never Saturday's `warning`.
 ### D9. Contract
 
 `native/contract/my-availability-bodies.json`, rebuilt by the server suite (`UPDATE_MY_AVAILABILITY_CONTRACT=1`)
-and decoded by the XCTests: `readAnswer`, a `changes` body built from a fixed edit list, and every answer
-`{status, body}` (saved, savedMerged, nothingToDo, droppedPast, busy, invalid, unavailable, unknown).
+and decoded by the XCTests: `readAnswer`, a `changes` body built from a fixed edit list (it carries a `.keep`
+mark with `note` absent, a `.set` with a reason, a `.set("")` that removes a reason, and a removal), and every
+answer `{status, body}` (saved, savedMerged, nothingToDo, droppedPast, droppedOutside, busy, invalid,
+unavailable, unknown).
 
 ### D10. Differences from the UX doc and the web
 
@@ -252,10 +272,12 @@ have one writer, `memberAvailabilityCommit.ts`, called by the web PATCH and the 
 - `memberAvailabilityCommit.test.ts`: normalize (E1's rules), delta, commit ok / conflict / other throw.
 - E2's web tests unchanged and green; one more asserting the route calls the moved commit.
 - `myAvailabilityDoor.test.ts` (fakes, no network): guard first and `needs: "self"`; strict schema (unknown
-  keys, duplicate dates, bad dates, a date after today + 366, note without `marked`, note length after trim in
+  keys, duplicate dates, bad dates, note without `marked`, note length after trim in
   UTF-16 units, 0 and 801 changes); `note` absent keeps a stored note, blank removes it; a non-normalized stored
   array (duplicate, malformed, orphan note) + `marked: false` clears the day entirely, and a no-op request on it
-  does not write; the trigger's delta against the RAW read of the successful attempt; past changes
+  does not write; a mark after today + 366 dropped and counted while the rest saves; a removal of a stored day
+  beyond the window saves; a null stored note entry is skipped (web and door); the conflict's re-read state is
+  reused and `null` → 503; the trigger's delta against the RAW read of the successful attempt; past changes
   dropped and counted; nothing to change → no commit, no trigger; changes applied on the FRESH arrays keep an
   unnamed day another writer added; one conflict → re-read and re-apply; two → 409 busy; read null → 503;
   commit throw → 500 unknown; the trigger receives exactly the commit's delta; repeat of the same body →
@@ -266,6 +288,8 @@ have one writer, `memberAvailabilityCommit.ts`, called by the web PATCH and the 
 - XCTests: decode the golden; the body built from the fixed edit list equals the golden's; each answer maps to
   its outcome; the store: pending pruning; an edit during a flight in BOTH directions (cleared→re-marked,
 marked→cleared) survives the 200; after an unknown outcome an edit back to the old base is not pruned; merge
-notice excludes sent days; auto-repeat once
+notice excludes sent days; clearing a reason sends `note: ""`; unmark → re-mark sends `.set("")`, never `.keep`;
+`.keep` equality with a «marked, no reason» base; a read that started under 75 s after a lost request keeps it
+unconfirmed; all-past pending sends nothing; auto-repeat once
   then «No pudimos confirmar», a failed refresh keeps content and allows saving, the generation counter, past
   pending dropped; the series expansion (1/2/4 weeks, first date) against fixed dates.
