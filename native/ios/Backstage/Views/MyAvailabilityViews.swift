@@ -93,18 +93,20 @@ private struct DragRun: Equatable {
     }
 }
 
-private struct DayFrameKey: PreferenceKey {
+/// Each month grid's frame in the calendar's CONTENT space ("myCal" sits on the scrolled stack, not on the
+/// ScrollView), so the frames do not move while scrolling and nothing re-renders per scroll frame.
+private struct MonthGridKey: PreferenceKey {
     static let defaultValue: [String: CGRect] = [:]
     static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
         value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }
 
-private struct MonthTopKey: PreferenceKey {
-    static let defaultValue: [String: CGFloat] = [:]
-    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
-    }
+/// Where the month grids are, for the drag's hit test. A plain reference held in `@State`: writing it
+/// never invalidates the view (a frames dictionary in `@State` re-drew the whole calendar on every
+/// scroll frame, which is what made scrolling stutter).
+private final class MonthGrids {
+    var frames: [String: CGRect] = [:]
 }
 
 struct MyAvailabilityScreen: View {
@@ -119,7 +121,7 @@ struct MyAvailabilityScreen: View {
     @State private var confirmDiscard = false
     @State private var visibleMonth: String?
     @State private var drag = DragRun()
-    @State private var frames: [String: CGRect] = [:]
+    @State private var grids = MonthGrids()
     @State private var armed = 0
     @State private var stepped = 0
     @State private var marks = 0
@@ -383,41 +385,39 @@ struct MyAvailabilityScreen: View {
     private var months: [String] { DayMath.months(from: store.today) }
 
     private var calendar: some View {
-        ScrollViewReader { proxy in
-            VStack(spacing: 0) {
-                monthStrip(proxy)
-                weekdayRow
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 20) {
-                        ForEach(months, id: \.self) { month in
-                            monthBlock(month)
-                                .id(month)
-                        }
-                        MyAvailabilityLegend(showsJovenes: store.services.values.contains { $0.contains("jovenes") })
-                            .padding(.top, 8)
+        VStack(spacing: 0) {
+            monthStrip
+            weekdayRow
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 20) {
+                    ForEach(months, id: \.self) { month in
+                        monthBlock(month)
+                            .id(month)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 24)
+                    MyAvailabilityLegend(showsJovenes: store.services.values.contains { $0.contains("jovenes") })
+                        .padding(.top, 8)
                 }
+                .scrollTargetLayout()
+                .padding(.horizontal, 8)
+                .padding(.bottom, 24)
                 .coordinateSpace(name: "myCal")
-                .scrollDisabled(drag.anchor != nil)
-                .onPreferenceChange(DayFrameKey.self) { frames = $0 }
-                .onPreferenceChange(MonthTopKey.self) { tops in
-                    let current = tops.filter { $0.value <= 60 }.max { $0.value < $1.value }?.key
-                    if let current, current != visibleMonth { visibleMonth = current }
-                }
+                .onPreferenceChange(MonthGridKey.self) { grids.frames.merge($0, uniquingKeysWith: { _, new in new }) }
             }
+            // The visible month comes from the scroll view itself (iOS 17), not from per-frame geometry.
+            .scrollPosition(id: $visibleMonth, anchor: .top)
+            .scrollDisabled(drag.anchor != nil)
         }
     }
 
-    private func monthStrip(_ proxy: ScrollViewProxy) -> some View {
+    private var monthStrip: some View {
+        ScrollViewReader { strip in
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(months, id: \.self) { month in
                     let on = month == (visibleMonth ?? months.first)
                     let hasDays = store.markedDays.contains { $0.hasPrefix(month) && $0 >= store.today }
                     Button {
-                        withAnimation(.snappy) { proxy.scrollTo(month, anchor: .top) }
+                        withAnimation(.snappy) { visibleMonth = month }
                     } label: {
                         VStack(spacing: 3) {
                             Text(Self.monthShort(month))
@@ -433,9 +433,16 @@ struct MyAvailabilityScreen: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Self.monthName(month))
+                    .id(month)
                 }
             }
             .padding(.horizontal, 16)
+        }
+        // The chip of the month on screen stays in view as the calendar scrolls.
+        .onChange(of: visibleMonth) { _, month in
+            guard let month else { return }
+            withAnimation(.snappy) { strip.scrollTo(month, anchor: .center) }
+        }
         }
     }
 
@@ -477,7 +484,9 @@ struct MyAvailabilityScreen: View {
         let firstYear = months.first.map { String($0.prefix(4)) } ?? ""
         let year = String(month.prefix(4))
         let title = Self.monthName(month).uppercased() + (year > firstYear ? " \(year)" : "")
-        let cells: [String?] = Array(repeating: nil, count: offset) + days.map { Optional($0) }
+        var cells: [String?] = Array(repeating: nil, count: offset) + days.map { Optional($0) }
+        while cells.count % 7 != 0 { cells.append(nil) }
+        let weeks: [[String?]] = stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0 ..< $0 + 7]) }
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(title)
@@ -492,18 +501,24 @@ struct MyAvailabilityScreen: View {
                 }
             }
             .padding(.horizontal, 8)
-            .background(GeometryReader { geo in
-                Color.clear.preference(key: MonthTopKey.self, value: [month: geo.frame(in: .named("myCal")).minY])
-            })
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 0) {
-                ForEach(Array(cells.enumerated()), id: \.offset) { item in
-                    if let iso = item.element {
-                        dayCell(iso)
-                    } else {
-                        Color.clear.frame(height: 52).accessibilityHidden(true)
+            // A plain grid of week rows, not a LazyVGrid: a lazy grid nested in the lazy month stack has
+            // estimated heights that change as it scrolls in, which made the scroll jump.
+            VStack(spacing: 0) {
+                ForEach(0..<weeks.count, id: \.self) { row in
+                    HStack(spacing: 0) {
+                        ForEach(0..<7, id: \.self) { column in
+                            if let iso = weeks[row][column] {
+                                dayCell(iso)
+                            } else {
+                                Color.clear.frame(maxWidth: .infinity, minHeight: 52).accessibilityHidden(true)
+                            }
+                        }
                     }
                 }
             }
+            .background(GeometryReader { geo in
+                Color.clear.preference(key: MonthGridKey.self, value: [month: geo.frame(in: .named("myCal"))])
+            })
         }
     }
 
@@ -528,9 +543,6 @@ struct MyAvailabilityScreen: View {
             pulse: store.mergePulse.contains(iso),
             tones: tones
         )
-        .background(GeometryReader { geo in
-            Color.clear.preference(key: DayFrameKey.self, value: [iso: geo.frame(in: .named("myCal"))])
-        })
         .contentShape(Rectangle())
         .onTapGesture { tap(iso) }
         .gesture(holdDrag(iso), including: editable ? .all : .none)
@@ -596,8 +608,27 @@ struct MyAvailabilityScreen: View {
             .onEnded { _ in finishDrag() }
     }
 
+    /// The day under the finger, by arithmetic over the month grid it is in (seven equal columns,
+    /// equal rows), so no cell carries its own geometry reader.
     private func dayAt(_ point: CGPoint) -> String? {
-        frames.first { $0.value.contains(point) }?.key
+        guard let hit = grids.frames.first(where: { $0.value.contains(point) }) else { return nil }
+        let month = hit.key
+        let frame = hit.value
+        let first = "\(month)-01"
+        let offset = DayMath.weekday(first)
+        var count = 0
+        var day = first
+        while day.hasPrefix(month), count < 31 {
+            count += 1
+            day = DayMath.add(day, 1)
+        }
+        let rows = (offset + count + 6) / 7
+        guard rows > 0, frame.width > 0, frame.height > 0 else { return nil }
+        let column = min(6, max(0, Int((point.x - frame.minX) / (frame.width / 7))))
+        let row = min(rows - 1, max(0, Int((point.y - frame.minY) / (frame.height / CGFloat(rows)))))
+        let index = row * 7 + column - offset
+        guard index >= 0, index < count else { return nil }
+        return DayMath.add(first, index)
     }
 
     private func finishDrag() {
