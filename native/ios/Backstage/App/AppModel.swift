@@ -76,6 +76,10 @@ final class AppModel {
     var banner: String?
 
     let config: AppConfig
+    /// «Mi disponibilidad» (M-D1): one store for Inicio's row, the profile's and the screen.
+    let myAvailability: MyAvailabilityStore
+    /// Bumped by the profile's «Mi disponibilidad» row: Inicio is selected and the screen pushed on it.
+    private(set) var myAvailabilityRequests = 0
     /// The one audio player, app-wide: a mix outlives the page that started it.
     let player: MixPlayer
     private let authority: SessionAuthority
@@ -85,10 +89,12 @@ final class AppModel {
         self.config = config
         authority = SessionAuthority(config: config, store: store, transport: transport)
         api = APIClient(config: config, authority: authority, transport: transport)
+        myAvailability = MyAvailabilityStore()
         player = MixPlayer()
         player.resolve = { [weak self] slug, key in
             await self?.mixSource(slug: slug, key: key) ?? .failed("")
         }
+        myAvailability.calls = .live(self)
     }
 
     static func live() -> AppModel {
@@ -769,6 +775,27 @@ final class AppModel {
         await monthCall(.failed(AvailabilityCopy.sweepFailed)) { try await self.api.availabilitySweep() }
     }
 
+    // MARK: «Mi disponibilidad» (M-D1)
+
+    /// The signed-in member's id: the store's owner check.
+    var signedInId: String? {
+        if case .signedIn(let me) = phase { return me.id }
+        return nil
+    }
+
+    func myAvailabilityRead() async -> MyAvailabilityReadOutcome {
+        await monthCall(.failed) { try await self.api.myAvailabilityRead() }
+    }
+
+    func myAvailabilitySave(_ body: MyAvailabilityBody) async -> MyAvailabilitySaveOutcome {
+        await monthCall(.notSent) { try await self.api.myAvailabilitySave(body: body.encoded()) }
+    }
+
+    /// The profile's row: Inicio, then the screen.
+    func openMyAvailability() {
+        myAvailabilityRequests += 1
+    }
+
     // MARK: Admin: «Generar mes» (A-M1)
 
     /// The month plan in progress: kept here, not on the screen, so leaving and coming back shows
@@ -947,6 +974,7 @@ final class AppModel {
         // The admin's proposals are read on every return: a lead may have saved meanwhile, and an
         // open detail must see it before a decision (A-W1 spec D4).
         if case .signedIn = phase { Task { await loadAdminProposals() } }
+        if case .signedIn = phase { Task { await myAvailability.refreshIfStale() } }
         guard case .signedIn = phase,
               let loadedAt = servicesLoadedAt,
               Date().timeIntervalSince(loadedAt) > 600
@@ -974,6 +1002,8 @@ final class AppModel {
         openedSongs = [:]
         // The month plan is this admin's: the next person starts with none.
         monthPlan = nil
+        // So are the days being marked: nothing pending, sent or locked reaches the next person (M-D1 D5).
+        myAvailability.reset()
         phase = .signedOut(notice: nil)
     }
 
@@ -1027,6 +1057,7 @@ final class AppModel {
             catalogue = .idle
             openedSongs = [:]
             monthPlan = nil
+            myAvailability.reset()
             phase = .signedOut(notice: nil)
         case .accountDisabled:
             player.stop()
@@ -1034,6 +1065,7 @@ final class AppModel {
             catalogue = .idle
             openedSongs = [:]
             monthPlan = nil
+            myAvailability.reset()
             phase = .signedOut(notice: "Tu acceso está desactivado. Habla con un administrador.")
         case .network, .unavailable, .server:
             let message = Self.message(for: sessionError)
