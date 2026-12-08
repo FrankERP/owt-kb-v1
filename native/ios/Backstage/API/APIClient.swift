@@ -411,6 +411,51 @@ struct APIClient: Sendable {
         return RulesSaveOutcome.from(status: status, data: data)
     }
 
+    // MARK: Admin: «Disponibilidad» (A-M5)
+
+    /// The one read of the screen. A lost answer is `.failed`. The judge can take ~30 s: 75 s covers the
+    /// door's `maxDuration` of 60 s (spec D9).
+    func availabilityRead() async throws -> AvailabilityReadOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send(Self.monthDoors + "/availability", method: "GET", body: nil, timeout: 75)
+        } catch APIError.session(.network) {
+            return .failed
+        }
+        return AvailabilityReadOutcome.from(status: status, data: data)
+    }
+
+    /// «Aplicar» (any of its three forms). Never retried by itself: a lost answer is `.unknown` (D8).
+    func availabilityApply(body: Data) async throws -> AvailabilityWriteOutcome {
+        try await availabilityWrite("/availability/apply", body: body)
+    }
+
+    /// «Mantener así» or «Deshacer». A lost answer is `.unknown` (D8).
+    func availabilityKeep(body: Data) async throws -> AvailabilityWriteOutcome {
+        try await availabilityWrite("/availability/keep", body: body)
+    }
+
+    /// «Revisar ahora». A lost answer reads as a failed review: the sweep re-judges and is safe to run again.
+    func availabilitySweep() async throws -> AvailabilitySweepOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send(Self.monthDoors + "/availability/sweep", method: "POST", body: Data("{}".utf8), timeout: 75)
+        } catch APIError.session(.network) {
+            return .failed(AvailabilityCopy.sweepFailed)
+        }
+        return AvailabilitySweepOutcome.from(status: status, data: data)
+    }
+
+    private func availabilityWrite(_ path: String, body: Data) async throws -> AvailabilityWriteOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send(Self.monthDoors + path, method: "POST", body: body, timeout: 75)
+        } catch APIError.session(.network) {
+            return .unknown
+        }
+        return AvailabilityWriteOutcome.from(status: status, data: data)
+    }
+
     // MARK: Admin: «Editar la propuesta» (A-M2)
 
     /// One check of the edit list against the proposal as saved. A lost answer is `.failed`: a
