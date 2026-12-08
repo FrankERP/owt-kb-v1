@@ -307,8 +307,9 @@ looks wrong** — several exist to stop a plausible-looking change.
   whole-document POST) (edits by parts on a fresh read, a lossless gate, only problems the edit ADDS
   refused; ADR-0084);
   the availability proposals' in `availabilityFixCommit.ts`, called by the four
-  `/api/admin/availability-conflicts` routes, the member's availability PATCH and the flush cron,
-  never by an MCP tool — its sweep NEVER writes a service, only «Aplicar» does, through `editRole`
+  `/api/admin/availability-conflicts` routes, the member's availability PATCH, the flush cron and the
+  native app's four doors under `/api/app/v1/admin/availability` (A-M5; tokens, sealed waivers), never
+  by an MCP tool — its sweep NEVER writes a service, only «Aplicar» does, through `editRole`
   (ADR-0079); `/api/mcp` buffers SSE so a tool finishes in the handler.
 - **The MCP proposal editor: the server judges, the card only shows** (ADR-0062). Every check and
   save replays the whole edit list through the planner's gate in `editorBoard.ts` only; a saved edit

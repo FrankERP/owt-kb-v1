@@ -32,6 +32,10 @@ function appRoutes(): string[] {
  * a route cannot happen as a side effect of widening a regex.
  */
 const PUBLIC_ROUTES = [
+  "/api/app/v1/admin/availability", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; the availability panel + overview, people as tokens, waivers sealed (ADR-0091 A-M5, ADR-0079)
+  "/api/app/v1/admin/availability/apply", // native-app API — same guard; «Aplicar» through applyAvailabilityFix after reversing tokens and opening the seal (ADR-0091 A-M5, ADR-0079)
+  "/api/app/v1/admin/availability/keep", // native-app API — same guard; «Mantener así»/«Deshacer» through setConflictKept (ADR-0091 A-M5, ADR-0079)
+  "/api/app/v1/admin/availability/sweep", // native-app API — same guard; «Revisar ahora» through sweepAvailabilityConflicts, acting only on Production (ADR-0091 A-M5, ADR-0079)
   "/api/app/v1/admin/draft-services", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; the upcoming draft services an admin opens «Mensajes del servicio» from, names only (ADR-0091 A-W2 A11)
   "/api/app/v1/admin/fairness", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; «Equidad» of a saved month: the web's ledger read, members as tokens, writes nothing (ADR-0091 A-M3)
   "/api/app/v1/admin/fairness/register", // native-app API — same guard; «Registrar elegibilidad»: the fairness PUT's one writer, the body built on the server (ADR-0091 A-M3)
