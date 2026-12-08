@@ -370,6 +370,47 @@ struct APIClient: Sendable {
         return MonthRegisterOutcome.from(status: status, data: data)
     }
 
+    // MARK: Admin: «Reglas del planeador» (A-M4)
+
+    /// The rules as the server draws them. A lost answer or a `503` is `.failed`.
+    func rulesRead() async throws -> RulesReadOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send(Self.monthDoors + "/rules", method: "GET", body: nil)
+        } catch APIError.session(.network) {
+            return .failed
+        }
+        switch status {
+        case 200..<300:
+            guard let read = RulesRead.decode(data) else { return .failed }
+            return .loaded(read)
+        case 403: return .forbidden
+        default: return .failed
+        }
+    }
+
+    /// One check of the derived ops. Writes nothing: a lost answer is `.failed`.
+    func rulesCheck(body: Data) async throws -> RulesCheckOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send(Self.monthDoors + "/rules/check", method: "POST", body: body, timeout: 45)
+        } catch APIError.session(.network) {
+            return .failed
+        }
+        return RulesCheckOutcome.from(status: status, data: data)
+    }
+
+    /// The save of exactly the checked ops. Never retried by itself: a lost answer is `.unknown` (D6h).
+    func rulesSave(body: Data) async throws -> RulesSaveOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send(Self.monthDoors + "/rules/save", method: "POST", body: body, timeout: 45)
+        } catch APIError.session(.network) {
+            return .unknown
+        }
+        return RulesSaveOutcome.from(status: status, data: data)
+    }
+
     // MARK: Admin: «Editar la propuesta» (A-M2)
 
     /// One check of the edit list against the proposal as saved. A lost answer is `.failed`: a
