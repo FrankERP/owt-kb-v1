@@ -1,7 +1,7 @@
 # Native «Mi disponibilidad» (M-D1)
 
 Status: APPROVED (rounds 7 and 8 on identical bytes, 2ebefd60404a7b00; see the review log beside this file),
-then amended A1–A14 below (A1–A13 from the two approvals' non-blocking notes, A14 at build).
+then amended A1–A15 below (A1–A13 from the two approvals' non-blocking notes, A14 at build, A15 after Frank's look).
 BUILT 2026-12-08 (server d7c85089, iOS 66f6358c, fixes after). Where an amendment and the text above it
 differ, the amendment wins. Critical tier: a new mutation door onto the member's own
 `unavailableDates`/`unavailabilityNotes`, two whole-array fields with three writers.
@@ -370,7 +370,7 @@ already-marked day creates no entry; all-past pending sends nothing; auto-repeat
   then «No pudimos confirmar», a failed refresh keeps content and allows saving, the generation counter, past
   pending dropped; the series expansion (1/2/4 weeks, first date) against fixed dates.
 
-## Amendments after approval (A1–A14)
+## Amendments after approval (A1–A15)
 
 From the non-blocking notes of rounds 7 and 8; none changes the design.
 
@@ -413,3 +413,9 @@ From the non-blocking notes of rounds 7 and 8; none changes the design.
   scroll under the finger. A range longer than what is visible is a second drag after scrolling, or «Repetir…».
   Recorded as a difference from the web grid, which scrolls the page as the pointer nears an edge; a SwiftUI
   drag inside a `ScrollView` that also scrolls itself fights the scroll gesture and was left out on purpose.
+- **A15. No marking by gesture (Frank, 2026-12-08, after TestFlight).** Frank found the scroll bad because a
+  slide marked days he did not mean to mark («Marca días sin querer»). The press-and-hold and the drag are
+  removed: sliding only scrolls, a tap opens the day's sheet, and «Marcar varios días» (beside «Repetir…» and
+  in «···») marks the days between two dates, with an optional reason, through `markSeries` (only the days it
+  marks newly take the reason). A14 is moot. The scroll itself was also smoothed: no per-cell geometry, the
+  visible month from `scrollPosition`, and fixed week rows instead of a nested `LazyVGrid`.
