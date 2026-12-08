@@ -650,7 +650,10 @@ several exist precisely to stop a plausible-looking change.
   The availability proposals' writer is `availabilityFixCommit.ts` (ADR-0079): the four
   `/api/admin/availability-conflicts` routes (the GET and its `apply`/`keep`/`sweep` POSTs) (`requireActiveManager`, never a content-editor, never
   impersonating), the member's `PATCH /api/me/availability` (its `after()` trigger, that member only)
-  and layer 1's flush cron (`availabilityTick`, every third bucket) call it; no MCP tool does. Its
+  and layer 1's flush cron (`availabilityTick`, every third bucket) call it, and so do the native app's
+  four doors under `/api/app/v1/admin/availability` (A-M5, `appAvailabilityDoor.ts`; ADR-0079 and ADR-0091
+  addenda 2026-12-08: worship admins and super-admins, a fresh access read, people as tokens reversed
+  over the fresh roster plus the role's seated ids, a fallback's break keys sealed in `waive`); no MCP tool does. Its
   sweep writes ONLY its own `availabilityConflict.<sha256>` records and the admin email, and only on
   Production (`fairnessRecordEnvironment`; dry elsewhere; `AVAILABILITY_SWEEP_DISABLED=1` stops it).
   The one service write is «Aplicar», a person's click, which re-judges on a fresh read under the
