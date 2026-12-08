@@ -2,8 +2,8 @@ import SwiftUI
 
 // «Mi disponibilidad» (ADR-0091 M-D1; screens in `2026-12-08-native-my-availability-ux.md`, rules in the spec
 // beside it): the days the signed-in person cannot serve. Sliding only scrolls (Frank 2026-12-08: a drag
-// that marked days marked them by accident): a tap opens the day's sheet, and «Marcar varios días» marks a
-// run of days from two dates. Every edit stays local until «Guardar»; the
+// that marked days marked them by accident): a tap opens the day's sheet, and «Marcar fechas» marks one
+// date or a range from a start date to an end date. Every edit stays local until «Guardar»; the
 // state lives in `MyAvailabilityStore` on the app model, so Inicio's row and the profile's say the same.
 
 // MARK: Entry rows (Inicio, «Tu perfil»)
@@ -65,7 +65,7 @@ enum MyAvailabilitySheet: Identifiable, Equatable {
     case days([String], MyAvailabilityUndo?)
     /// S2.
     case repeatSeries
-    /// «Marcar varios días»: a run from two dates.
+    /// «Marcar fechas»: one date or a range from a start date to an end date.
     case range
     case legend
 
@@ -368,8 +368,9 @@ struct MyAvailabilityScreen: View {
     private var months: [String] { DayMath.months(from: store.today) }
 
     private var calendar: some View {
+        ScrollViewReader { calendarProxy in
         VStack(spacing: 0) {
-            monthStrip
+            monthStrip(calendarProxy)
             weekdayRow
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
@@ -385,11 +386,13 @@ struct MyAvailabilityScreen: View {
                 .padding(.bottom, 24)
             }
             // The visible month comes from the scroll view itself (iOS 17), not from per-frame geometry.
-            .scrollPosition(id: $visibleMonth, anchor: .top)
+            // The legend at the foot has no id: reaching it keeps the last month instead of going nil.
+            .scrollPosition(id: Binding(get: { visibleMonth }, set: { if let month = $0 { visibleMonth = month } }), anchor: .top)
+        }
         }
     }
 
-    private var monthStrip: some View {
+    private func monthStrip(_ calendarProxy: ScrollViewProxy) -> some View {
         ScrollViewReader { strip in
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
@@ -397,7 +400,9 @@ struct MyAvailabilityScreen: View {
                     let on = month == (visibleMonth ?? months.first)
                     let hasDays = store.markedDays.contains { $0.hasPrefix(month) && $0 >= store.today }
                     Button {
-                        withAnimation(.snappy) { visibleMonth = month }
+                        // Always scrolls, also back to the top of the month already on screen.
+                        withAnimation(.snappy) { calendarProxy.scrollTo(month, anchor: .top) }
+                        visibleMonth = month
                     } label: {
                         VStack(spacing: 3) {
                             Text(Self.monthShort(month))
@@ -422,6 +427,10 @@ struct MyAvailabilityScreen: View {
         .onChange(of: visibleMonth) { _, month in
             guard let month else { return }
             withAnimation(.snappy) { strip.scrollTo(month, anchor: .center) }
+        }
+        .onAppear {
+            // Back from «Lista»: the strip is rebuilt at its start, so bring the current chip into view.
+            if let visibleMonth { strip.scrollTo(visibleMonth, anchor: .center) }
         }
         }
     }
@@ -1042,7 +1051,7 @@ struct MyAvailabilityRangeSheet: View {
                             if through < value { through = value }
                         }
                     if isRange {
-                        DatePicker("Hasta el", selection: $through, in: max(from, bounds.lowerBound)...bounds.upperBound, displayedComponents: .date)
+                        DatePicker("Hasta el", selection: $through, in: min(max(from, bounds.lowerBound), bounds.upperBound)...bounds.upperBound, displayedComponents: .date)
                             .font(.bsBody(16))
                     }
                 }
@@ -1085,6 +1094,8 @@ struct MyAvailabilityRangeSheet: View {
             .padding(20)
         }
         .background(BS.base.ignoresSafeArea())
+        // `DayMath` dates are UTC noon: the pickers must read them in UTC too (as the day sheet does).
+        .environment(\.timeZone, TimeZone(identifier: "UTC") ?? .current)
         .interactiveDismissDisabled(tooLong)
     }
 }
