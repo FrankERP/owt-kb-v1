@@ -1,6 +1,7 @@
 # Native «Reglas del planeador» (A-M4)
 
-Status: DRAFT (critical tier; adversarial review pending).
+Status: APPROVED (critical tier: rounds 3 and 4 on 12567a6b, see the review log), plus the post-approval
+amendments at the end (not reviewed).
 Branch: `claude/project-thread-714bbm`. Base: `main` a4013b0f (A-M3 «Editar mes» in production).
 Screen design: `2026-12-08-native-rules-ux.md` (Fable 5.2). Where the two differ, this spec wins; D9 lists
 the differences.
@@ -475,3 +476,60 @@ equal the absent base and drop; without it all three doors answer 503), the head
 `app/mcp/rules/ruleTokens.ts` (`rev` now also reaches the app's answers, never a sentence or the
 chat's text), the spec's status line, and the review log beside this
 file.
+
+## Post-approval amendments (adopted from the approving rounds' non-blocking notes; NOT reviewed)
+
+- **A1. Tests wording.** Drop «`card` absent suppresses» (there is no card key) and «a removed card's
+  clause removal stays an op»: per D6c, a clause removal for a card absent from the CURRENT base drops.
+- **A2. The base a sheet is opened on** is the last GET view (the stored rules the map is compared
+  with), never a check's `after`. A sheet shows base + map; its «Listo» compares each key with the GET
+  base. After a D6g reread the new GET view is the base.
+- **A3. Orphan `pkey` fold** is `cardsOf`'s own criterion: trim + lower case (`names` in `ruleEdits.ts`),
+  not the accent-stripping `fold`. Pinned in `appRules.test.ts` («José» and «Jose» orphans differ).
+- **A4. `twoCards`** is computed with `cardsOf`'s predicate (for each card, the cards whose text names
+  the same member by `rulePersonNamesMember`, or the same exact text for an orphan), not by `pkey`
+  equality.
+- **A5. Pairs and groups whose stored pattern is outside the eleven** are `locked` like such cards: no
+  keys, no ops, shown with the same «cámbiala en la web» sentence.
+- **A6. A list row's `send`** is the text `poolNameVerdict` settles on: the display name when it
+  resolves to this member, else `member_name` when that does; otherwise `toggle.why`.
+- **A7. Keyless clauses.** Each card carries `keyless: boolean` — it holds a clause the phone has no key
+  for (a stored week above 5, a duplicate count, anything a later server adds). D6c never derives
+  `removePerson` for a `keyless` card; «Quitar todas las reglas» is not offered on it. An already-empty
+  card (the chat can leave one) has nothing to key: the phone cannot remove it (added to D9).
+- **A8. Status codes from check and save.** 401 → the app's usual signed-out path; 403 → «Ya no tienes
+  permiso para cambiar las reglas.» and the screen becomes read-only; 400 → «No se pudo revisar este
+  cambio.» with «Deshacer el último cambio» / «Descartar mis cambios»; 503 → D6d's network branch.
+  «Todos» in a list may not make one `pool` op name more than 40 people in `add` or `remove`
+  (`rules.ts` limit): the R2 «Listo» is disabled with «Como máximo 40 a la vez en una lista.»
+- **A9. S2 / S3 on a rule naming a person who is not addable** (no «Voz», shared name, orphan) offer
+  only «Quitar esta regla»; the in-place edit (removal + add) is not offered, so a save can never delete
+  such a rule while meaning to edit it.
+- **A10. `after` carries no `existing`.** The «Auto ya tiene este problema» warnings stay the GET base's
+  until a save rereads; the check's `existing` shows in S4 as before.
+- **A11. One silent reread on an `edit` refusal.** Before showing a refusal strip, if no reread has run
+  since the last «Listo», the phone GETs once: a changed `rev` → D6g; the same `rev` but a different
+  view (a rename or a lost «Voz» moves no `rev`) → re-derive with the new strings and re-check once.
+  Only then is the strip shown.
+- **A12. D9, from the UX doc:** after a rebase, keys equal to the new base drop silently (the intent is
+  already met), so «repetimos tus N cambios» counts what remains. Also added to D9's web list: an
+  already-empty card cannot be removed from the phone.
+- **A13. `present: false` copy:** «Todavía no hay reglas guardadas.» (the rules POST never creates the
+  document; `RULES_MESSAGE.absent` is the chat's and is not shown).
+- **A14. Refusal codes.** `verify` may return `string | { code: "not_the_checked" | "expired", message }`
+  (a string is `not_the_checked`); `RuleEditsRefusal.code` gains `expired`; `rules.ts`'s `CODE` maps it
+  to `invalid_request` and the chat's text is unchanged. The door reads `code`, never the message. Non-
+  scope's «`plan` keeps its behaviour» also covers its four new return fields (`config`, `roster`,
+  `back`, `items`).
+- **A15. CLAUDE.md / project-rules:** the `solverConfig` bullet's «every reader goes through
+  `solverConfigGetBody`» gains «or, for the app's rules view, `readRulesForApp` through `losslessRules`
+  as `plan` does».
+- **A16. Rollback.** Additive: reverting removes the three doors and the phone's screen answers its
+  load error; no data moves, no `--to-names` step (no rule person changes form).
+- **A17. Proof addendum.** No agent holds an app session, so the GET and check doors are first
+  exercised live by Frank's TestFlight build. Round 4's reviewer ran a no-op `check_rule_edits` through
+  the chat (read-only, answered «no cambiaría nada»): the live document passes the lossless gate today,
+  so the GET will answer `editable: true`.
+- **A18. D2 put to Frank** (2026-12-08, decision card): admins and super-admins (recommended, web
+  parity) or super-admins only. Built as recommended; if he picks the other, the check and save doors
+  add a super-admin test after `freshAdminAccess` (the GET stays manager).
