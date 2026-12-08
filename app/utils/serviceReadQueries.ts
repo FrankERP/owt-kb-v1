@@ -11,6 +11,7 @@ import { COUNTS_FOR_FAIRNESS_GROQ } from "@/app/utils/countsForFairness";
 import { SOLVER_CONFIG_DOC_ID } from "@/app/utils/solverConfigWriteRequest";
 import { THREAD_MESSAGES } from "@/app/utils/proposalMessageRead";
 import { PASTOR_MESSAGE } from "@/app/utils/serviceThread";
+import { assignedSeatsByRoleQuery } from "@/app/utils/notifyTargets";
 
 export interface BoundQuery {
   query: string;
@@ -699,6 +700,48 @@ export function serviceConversationQuery(roleId: string, threadId: string): Boun
       }
     }`,
     params: { roleId, threadId },
+  };
+}
+
+/**
+ * The native app's «Disponibilidad» overview (A-M5 spec D5): the next 14 worship services from CDMX
+ * `$today` (weekend roles store `week`, specials `date`), drafts included as the web tab's roles read
+ * (an admin decides on drafts too), with the person in each of the FIVE member seats and the seat's
+ * label source. Ids stay on the server: `appAvailability.ts` turns them into tokens. Behind the
+ * admin-only `GET /api/app/v1/admin/availability`.
+ */
+export function appAvailabilityRolesQuery(today: string): BoundQuery {
+  return {
+    query: `
+    *[_type in ["sunday_role", "saturday_role", "special_role"] && coalesce(week, date) >= $today]
+    | order(coalesce(week, date) asc, time asc, _type asc, _id asc)[0...14] {
+      _id, _type, service_name, time,
+      "date": coalesce(week, date),
+      "published": coalesce(published, true),
+      "lead": Lead[]._ref,
+      "bgv": BGVs[]._ref,
+      "coro": Chorus[]._ref,
+      "instruments": instruments[]{ instrument, "person": person._ref },
+      "foh": foh_team[]{ role, "person": person._ref }
+    }
+  `,
+    params: { today },
+  };
+}
+
+/**
+ * One role's type, day, publish state and seated member ids (the five seats, `assignedSeatsByRoleQuery`),
+ * for the native «Disponibilidad» apply and keep doors (A-M5 spec D3, D7, A6): a token is reversed over
+ * the roster plus these ids, and «Mantener así» checks the role still matches what the phone saw.
+ */
+export function appAvailabilityRoleQuery(roleId: string): BoundQuery {
+  const filter = `_type in ["sunday_role", "saturday_role", "special_role"] && _id == $roleId`;
+  return {
+    query: `{
+      "seated": ${assignedSeatsByRoleQuery(filter)}[0],
+      "meta": *[${filter}][0]{ _type, "published": coalesce(published, true) }
+    }`,
+    params: { roleId },
   };
 }
 

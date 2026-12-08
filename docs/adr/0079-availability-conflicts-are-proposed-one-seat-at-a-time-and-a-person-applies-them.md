@@ -121,3 +121,14 @@ Accepted costs, told to Frank:
 Undoing it: set `AVAILABILITY_SWEEP_DISABLED=1` to stop the sweeps; the panel still reads. Removing
 the feature means deleting the four routes, the two triggers and the writer (pinned in
 `serviceCommitCallers.test.ts`); the records are internal and can stay.
+
+## Addendum 2026-12-08: the iPhone is a second client (A-M5)
+
+The native app's four doors under `/api/app/v1/admin/availability` (ADR-0091 addendum 2026-12-08) call
+`readConflictPanel`, `applyAvailabilityFix`, `setConflictKept` and the sweep in process, through
+`app/utils/appAvailabilityDoor.ts`, and add no writer: proposals are still re-judged on a fresh read at
+«Aplicar», the sweep still never writes a service, and no MCP tool reaches any of them. The doors admit
+worship admins and super-admins, as the web tab. Two differences, both deliberate: «Mantener así» from
+the phone is refused when the role no longer matches the conflict (the web forwards it and lets the next
+sweep end a stray record), and a fallback's break keys cross sealed (they contain member ids). The
+Spanish of the panel moved, unchanged, to `app/utils/availabilityCopy.ts`, shared by the web and the doors.
