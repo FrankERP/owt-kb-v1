@@ -54,8 +54,9 @@ admins (ADR-0079 `memberTick`).
   "jovenes") !== null`. A null member read shows «No pudimos cargar tu perfil», never an empty calendar.
 - E5. The grid: 12 months from the current one; past days (`iso < todayIso`, CDMX) are not editable;
   «Repetir…» expands a weekday every 1/2/4 weeks over the next 365 days, today on; a removal drops the note.
-- E6. The app guard: `requireAppSession(request, { needs: "self" })` = any ACTIVE member, live access re-read
-  per request (`app/appAuth/levels.ts`); a route that can send mail is
+- E6. The app guard: `requireAppSession(request, { needs: "self" })` = any ACTIVE member (`app/appAuth/levels.ts`),
+  on access read through `getMemberAccess`'s 30 s cache (`requireAppSession.ts:13-19, 72`); a mail-capable
+  writer door adds `fetchMemberAccessFresh` (`app/api/app/v1/proposals/route.ts:37-44`); a route that can send mail is
   `export const METHOD = withVerificationRunContext(<local fn>)` whose first statement is the guard
   (`appAuthStatic.test.ts`). `GET /api/app/v1/me` already reads the caller's own `teamMembers` doc.
 
@@ -81,14 +82,23 @@ admins (ADR-0079 `memberTick`).
 
 The web route keeps its order, statuses and bodies byte for byte and calls these (E2's tests stay green
 unchanged). `serviceCommitCallers.test.ts` pins the callers: the web PATCH and the app door (D4), and the app
-door joins the `availabilityFixCommit` list (it imports `memberTick`). The `after(memberTick(...))` stays in each
+route joins the `availabilityFixCommit` list (D2's files). The `after(memberTick(...))` stays in each
 ROUTE (it needs the request scope), fed by `availabilityDelta`.
 
 ### D2. Who
 
 `needs: "self"`, as the web page (ministry-neutral: a Kids-only volunteer or a Jóvenes pastor too). The doors
 read and write ONLY `session.sanityId`; no id is accepted from the client. Impersonation does not exist on the
-app (ADR-0091).
+app (ADR-0091). The POST re-reads access FRESH right after the guard (`fetchMemberAccessFresh(sanityId)`;
+not active → 401 `{error: "account_disabled"}`, a failed read → 503), so a member disabled seconds ago cannot
+write or fire the trigger (stricter than the web, whose session rides the same 30 s cache). The GET is a read
+of the caller's own data and uses the guard's access, also for the Jóvenes condition (E4).
+
+Files: `app/api/app/v1/me/availability/route.ts` (GET and the wrapped POST; it schedules
+`after(memberTick(...))` from the delta the door returns) and `app/utils/myAvailabilityDoor.ts` (`getMyAvailability`,
+`saveMyAvailability`; injectable deps as `appAvailabilityDoor.ts`). `serviceCommitCallers.test.ts` pins
+`memberAvailabilityCommit` callers = the web route and `myAvailabilityDoor.ts`, and adds the app route to the
+`availabilityFixCommit` (`memberTick`) list.
 
 ### D3. `GET /api/app/v1/me/availability`
 
@@ -151,7 +161,7 @@ code: "busy", message: "Alguien más está guardando tus días. Intenta de nuevo
 The door calls no `revalidate*`: no cached page reads these fields (the web PATCH calls none either; the page
 is dynamic). Trimming is JavaScript's `trim()`; the phone's trim is a convenience, the server's is the truth.
 
-200 `{ok: true, days, upcoming, droppedPast, droppedOutside}` (the normalized state after the save, sorted). Then, as the web,
+200 `{ok: true, days, upcoming, droppedPast: [date], droppedOutside: [date]}` (the dropped dates themselves) (the normalized state after the save, sorted). Then, as the web,
 `after(memberTick({memberId, addedDates, removedDates, startedAt}))` with `availabilityDelta(raw dates of the read
 the successful commit ran under, written dates)` when it is non-empty.
 
@@ -182,8 +192,10 @@ truth and one read): `base` (the last answer's days), `pending: [date: End]` (En
   `pending`.
 - **The reference.** `reference` = `base` when nothing is unconfirmed; = `base ⊕ sent` while a save is in flight
   and after an unknown outcome. `sent` is the body's changes, captured by value when the save starts.
-- **Outcomes.** A request's outcome is KNOWN only for a 200 with the door's body or the door's own JSON
-  refusals: 400 `invalid_request`, 409 `busy`, 503 `unavailable`, 401. Everything else — no answer, a timeout,
+- **Outcomes.** The phone's request timeout is 75 s; an attempt is ABANDONED when it times out or fails. A
+  request's outcome is KNOWN only for a 200 with the door's body, the door's own JSON refusals (400
+  `invalid_request`, 409 `busy`, 503 `unavailable`, 401), or a token-refresh failure after a 401 (the request was
+  not re-sent). Everything else — no answer, a timeout,
   a 500, a 502/504 or any status whose body is not the door's JSON — is UNKNOWN: it may still commit.
 - **The lock (unknown attempts).** The moment an attempt's outcome is unknown (before the auto-repeat is sent),
   the store sets `expiry` = now + 90 s, and moves it to now + 90 s again for every later unknown attempt (the
@@ -200,12 +212,17 @@ truth and one read): `base` (the last answer's days), `pending: [date: End]` (En
   not locked (otherwise it stays pending and costs one harmless change).
   The count shown is the number of pending entries that differ from `reference` (the web's rule: a day marked and
   unmarked again counts zero).
+- **One owner.** The store holds the member id it was loaded for. All three of `AppModel`'s per-person reset
+  paths — `signOut()` and both arms of `show(_:)` (`AppModel.swift`) — reset it entirely (base, pending, sent,
+  expiry, notices, phase), bump its generation (an in-flight read or save answer is then dropped) and cancel a
+  scheduled auto-repeat or confirming read. A save also refuses locally if the signed-in member id is not the
+  store's owner.
 - **Save** sends `pending` (days from today on only; a past one is dropped with «1 cambio era de un día que ya
-  pasó.»; if nothing remains, no request). One save at a time; starting a save bumps the read generation. On 200: `base = answer.days`; a
-  pending entry is removed if its value EQUALS the value sent for that day (it was not edited during the flight);
+  pasó.»; if nothing remains, no request). One save at a time; starting a save bumps the read generation. On 200: `base = answer.days`; when the store is
+  NOT locked, a pending entry is removed if its value EQUALS the value sent for that day (it was not edited during the flight);
   an entry edited during the flight stays; then, if the store is not locked, entries equal to the new `base` are
   pruned. `mergeNotice` lists the days from today on whose answer state differs from `expected` = old `base` ⊕
-  `sent`, where a sent `.keep` expects «marked, no reason» (so a `.keep` day that came back with someone else's
+  `sent` minus the answer's dropped dates, where a sent `.keep` expects «marked, no reason» (so a `.keep` day that came back with someone else's
   reason is named too) — at most five named, then «y N más»: «Guardado. Además cambiaron 2 días desde otro
   lugar: 14 y 21 de diciembre.». Dropped changes get their own line under the toast: «1 cambio no se aplicó
   porque ese día ya pasó.» / «1 cambio no se aplicó porque está fuera de los próximos 12 meses.»
@@ -263,6 +280,11 @@ unavailable, unknown).
 
 ### D10. Differences from the UX doc and the web
 
+- The door writes the dates sorted and the notes sorted by date; the web writes them in the client's order. No
+  reader depends on the order.
+- A stored reason longer than 2,000 units is shown whole; editing it is allowed, and «Listo» stays disabled with
+  «Máximo 2 000 caracteres» until it fits.
+
 - UX §9 says a retry «sends the same changes plus any made since»: the phone sends only the same body while
   locked (D5), and the full pending set only when not locked.
 
@@ -290,7 +312,9 @@ have one writer, `memberAvailabilityCommit.ts`, called by the web PATCH and the 
 ## What is NOT protected, said plainly
 
 - A change to a day someone else changed meanwhile overwrites it (D4: the person's own latest word).
-- Pending edits live in memory only; force-quitting the app loses them.
+- Pending edits live in memory only; force-quitting the app loses them. The lock is in memory too: a force-quit
+  during the 90 s, a relaunch and a different save for the same day can be overtaken by the late older request;
+  so can a save from the person's own web session. The next read shows the truth.
 - The phone's past-day rule uses the phone's clock between reads; the server's drop is the guarantee.
 - A commit that lands just before a 500 loses its trigger (the repeat finds nothing to change). Same as the web,
   but the phone's automatic repeat makes it more frequent; the cron's `availabilityTick` sweeps it later
@@ -315,7 +339,9 @@ have one writer, `memberAvailabilityCommit.ts`, called by the web PATCH and the 
   notice flags, normalized days, `upcoming`); no id in any answer or log.
 - `appAuthStatic.test.ts`, `routeMatcher.test.ts`, `serviceCommitCallers.test.ts`,
   `deliveryCapableImports` updated; the contract golden test.
-- XCTests: decode the golden; the body built from the fixed edit list equals the golden's; each answer maps to
+- Door tests also: the fresh access read (not active → 401 `account_disabled`, failed → 503, before any write).
+- XCTests: sign-out (and each `show(_:)` arm) during a flight or the lock resets the store and sends no repeat;
+  a save under another signed-in member id is refused; decode the golden; the body built from the fixed edit list equals the golden's; each answer maps to
   its outcome; the store: pending pruning; an edit during a flight in BOTH directions (cleared→re-marked,
 marked→cleared) survives the 200; after an unknown outcome an edit back to the old base is not pruned; merge
 notice excludes sent days; clearing a reason sends `note: ""`; unmark → re-mark sends `.set("")`, never `.keep`;
