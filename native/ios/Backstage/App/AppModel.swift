@@ -751,6 +751,24 @@ final class AppModel {
         await monthCall(.unknown) { try await self.api.rulesSave(body: RulesBody.save(ops, token: token)) }
     }
 
+    // MARK: Admin: «Disponibilidad» (A-M5)
+
+    func availabilityRead() async -> AvailabilityReadOutcome {
+        await monthCall(.failed) { try await self.api.availabilityRead() }
+    }
+
+    func availabilityApply(_ body: AvailabilityApplyBody) async -> AvailabilityWriteOutcome {
+        await monthCall(.unknown) { try await self.api.availabilityApply(body: AvailabilityBody.encode(body)) }
+    }
+
+    func availabilityKeep(_ body: AvailabilityKeepBody) async -> AvailabilityWriteOutcome {
+        await monthCall(.unknown) { try await self.api.availabilityKeep(body: AvailabilityBody.encode(body)) }
+    }
+
+    func availabilitySweep() async -> AvailabilitySweepOutcome {
+        await monthCall(.failed(AvailabilityCopy.sweepFailed)) { try await self.api.availabilitySweep() }
+    }
+
     // MARK: Admin: «Generar mes» (A-M1)
 
     /// The month plan in progress: kept here, not on the screen, so leaving and coming back shows
