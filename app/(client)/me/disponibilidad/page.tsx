@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { requireActiveSession } from "@/app/utils/authGuards";
 import { getMemberAccess } from "@/app/utils/memberAccess";
 import { isMinistryMember, levelIn } from "@/app/utils/ministryAccess";
-import { MinistryEventReadUnavailable, readMinistryEvents } from "@/app/utils/ministryEventReads";
+import { jovenesMeetingDays, serviceDayTones } from "@/app/utils/availabilityCalendar";
 import { rolloutAllows } from "@/app/utils/rollout";
 import { serverClient } from "@/sanity/lib/serverClient";
 import { operationalClient } from "@/sanity/lib/operationalClient";
@@ -11,7 +11,6 @@ import Navbar from "@/app/components/Navbar";
 import Button from "@/app/components/ui/Button";
 import { ArrowLeftIcon } from "@/app/components/ui/icons";
 import MyAvailabilityPanel from "@/app/components/availability/MyAvailabilityPanel";
-import { serviceDayKey } from "@/app/utils/serviceReadSelect";
 import { revealProps } from "@/app/utils/reveal";
 import { PAGE_TITLE } from "@/app/utils/homeHero";
 import type { Tone } from "@/app/utils/agenda";
@@ -88,26 +87,11 @@ export default async function DisponibilidadPage({ searchParams }: Props = {}) {
     inJovenes ? jovenesMeetingDays(access, sanityId, today, limit) : Promise.resolve([]),
   ]);
 
-  // Only well-formed calendar days reach the grid's date math, grouped per day
-  // in the agenda's tone vocabulary — the grid draws them with the Calendario's
-  // own `DayDots`, so a Sunday with a special shows two dots here too.
-  const services: Record<string, Tone[]> = {};
-  for (const row of Array.isArray(serviceDates) ? serviceDates : []) {
-    const day = serviceDayKey(row?.date);
-    if (!day) continue;
-    (services[day] ??= []).push(row.tone);
-  }
-  // One dot per day, however many meetings it holds: the dot says «there is something of Jóvenes
-  // that day», and a pastor in two groups would otherwise get a row of identical greys. Last in
-  // the row, as in the agenda, but never past the third place: `DayDots` draws three, and a
-  // Saturday with a service and two specials would otherwise name the meeting in the day's label
-  // and the legend while drawing no dot for it.
-  for (const date of new Set(meetingDays)) {
-    const day = serviceDayKey(date);
-    if (!day) continue;
-    const tones = (services[day] ??= []);
-    tones.splice(Math.min(tones.length, 2), 0, "jovenes");
-  }
+  // Only well-formed calendar days reach the grid's date math, grouped per day in the agenda's tone
+  // vocabulary — the grid draws them with the Calendario's own `DayDots`, so a Sunday with a special shows
+  // two dots here too; one Jóvenes dot per day, never past the third place. The ONE projection, shared with
+  // the native app's read (`availabilityCalendar.ts`), so the dots cannot drift.
+  const services = serviceDayTones(serviceDates, meetingDays);
 
   const navbarTitle = member?.alias?.trim() || "Disponibilidad";
 
@@ -169,24 +153,4 @@ export default async function DisponibilidadPage({ searchParams }: Props = {}) {
       </div>
     </div>
   );
-}
-
-/**
- * The days this reader has a Jóvenes meeting in the window: what `/jovenes/calendario` would list
- * for them, as dates only. No read token is «no dots», never a broken calendar: the page's job is
- * the member's own days, and those are read above.
- */
-async function jovenesMeetingDays(
-  access: Awaited<ReturnType<typeof getMemberAccess>>,
-  me: string,
-  from: string,
-  to: string,
-): Promise<string[]> {
-  try {
-    const events = await readMinistryEvents(access, { me, ministry: "jovenes", from, to, mode: "member" });
-    return events.map((e) => e.date);
-  } catch (e) {
-    if (!(e instanceof MinistryEventReadUnavailable)) throw e;
-    return [];
-  }
 }
