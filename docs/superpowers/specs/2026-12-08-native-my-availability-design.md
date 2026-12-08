@@ -1,7 +1,8 @@
 # Native «Mi disponibilidad» (M-D1)
 
 Status: APPROVED (rounds 7 and 8 on identical bytes, 2ebefd60404a7b00; see the review log beside this file),
-then amended A1–A13 below from the two approvals' non-blocking notes. Where an amendment and the text above it
+then amended A1–A14 below (A1–A13 from the two approvals' non-blocking notes, A14 at build).
+BUILT 2026-12-08 (server d7c85089, iOS 66f6358c, fixes after). Where an amendment and the text above it
 differ, the amendment wins. Critical tier: a new mutation door onto the member's own
 `unavailableDates`/`unavailabilityNotes`, two whole-array fields with three writers.
 Branch: `claude/project-thread-714bbm`. Base: `main` bd31e4c2 (A-M5 in production).
@@ -369,7 +370,7 @@ already-marked day creates no entry; all-past pending sends nothing; auto-repeat
   then «No pudimos confirmar», a failed refresh keeps content and allows saving, the generation counter, past
   pending dropped; the series expansion (1/2/4 weeks, first date) against fixed dates.
 
-## Amendments after approval (A1–A13)
+## Amendments after approval (A1–A14)
 
 From the non-blocking notes of rounds 7 and 8; none changes the design.
 
@@ -408,3 +409,7 @@ From the non-blocking notes of rounds 7 and 8; none changes the design.
   `addCdmxDays(today, 365) === horizon().limit` for a fixed clock.
 - **A13.** Tests add: A3's discard XCTest, A4's undo XCTest, A9's representation XCTest, and a page test that the
   page still draws the same tones (through `serviceDayTones`).
+- **A14. No auto-scroll while dragging (built).** A drag paints only the days on screen: the calendar does not
+  scroll under the finger. A range longer than what is visible is a second drag after scrolling, or «Repetir…».
+  Recorded as a difference from the web grid, which scrolls the page as the pointer nears an edge; a SwiftUI
+  drag inside a `ScrollView` that also scrolls itself fights the scroll gesture and was left out on purpose.
