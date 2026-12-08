@@ -15,6 +15,7 @@ preguntes por más rondas, usa las necesarias».
 | 5 | 5349ed71d57ea02d | CHANGES_REQUIRED | 1 the shared store was not reset at sign-out (one person's pending days written to another); 2 E6 claimed live access per request (it is a 30 s cache) | verified and fixed: reset on all three AppModel paths + owner check; a fresh access read in the POST door |
 | 6 | e057628dda828cea | CHANGES_REQUIRED | 1 an unwrapped GET in a route file with a delivery-capable import fails `srVerificationRunContext.test.ts` | verified and fixed: GET wrapped as A-M5's |
 | 7 | 2ebefd60404a7b00 | APPROVED | none (8 non-blocking notes, held as post-approval amendments) | approval 1 of 2 |
+| 8 | 2ebefd60404a7b00 | APPROVED | none (8 non-blocking notes) | approval 2 of 2 on identical bytes: the spec is APPROVED; notes of rounds 7 and 8 applied as amendments A1–A13 |
 
 Non-blocking notes adopted along the way: the null-note hardening pinned by a web test; `addCdmxDays` with test
 dates; dropped dates returned and excluded from the merge notice; the conflict's re-read state reused; 401/404
