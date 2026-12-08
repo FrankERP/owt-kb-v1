@@ -172,6 +172,69 @@ function personToAdd(name: string, roster: readonly RuleRosterMember[]): { membe
 }
 
 /**
+ * A-M4 D4: whether an ADD op may name this member, and the text it would send — `personToAdd`'s own
+ * verdict for the member's display name (the text a card created by that ADD stores). Pure.
+ */
+export function addableRulePerson(
+  member: RuleRosterMember,
+  roster: readonly RuleRosterMember[],
+): { ok: true; send: string } | { ok: false; send: string; why: string } {
+  const send = normalizeLabel(displayMemberName(member)) ?? displayMemberName(member);
+  try {
+    const found = personToAdd(send, roster);
+    if (found.member._id !== member._id) return { ok: false, send, why: unresolvedMessage(send, roster, [found.member._id, member._id]) };
+    return { ok: true, send: found.text };
+  } catch (err) {
+    if (err instanceof Refusal) return { ok: false, send, why: err.message };
+    throw err;
+  }
+}
+
+/**
+ * A-M4 D4 / A6: the text a `pool` op would carry to add (`added`) or remove this member from `field`,
+ * or why none can — the `pool` case's own matching (an add resolves the name; a remove first matches the
+ * pool's own members by name or alias, then resolves). Pure.
+ */
+export function poolNameVerdict(
+  member: RuleRosterMember,
+  field: "sundayLeads" | "saturdayLeads" | "support",
+  config: Pick<SolverConfig, "sundayLeads" | "saturdayLeads" | "support">,
+  roster: readonly RuleRosterMember[],
+): { ok: true; send: string } | { ok: false; why: string } {
+  const display = displayMemberName(member);
+  const candidates = [...new Set([display, member.member_name ?? ""].filter(Boolean))];
+  const inPool = config[field].includes(member._id);
+  for (const name of candidates) {
+    if (inPool) {
+      const own = roster.filter((x) => config[field].includes(x._id) && [x.member_name, x.alias].some((n) => n && fold(n) === fold(name)));
+      if (own.length === 1) {
+        if (own[0]!._id === member._id) return { ok: true, send: name };
+        continue;
+      }
+    }
+    const found = resolveRulePersonId(name, [...roster]);
+    if (found.ok && found.id === member._id) return { ok: true, send: name };
+  }
+  const found = resolveRulePersonId(display, [...roster]);
+  return { ok: false, why: unresolvedMessage(display, roster, found.ok ? [found.id, member._id] : found.matches) };
+}
+
+/**
+ * A-M4 A4: the cards `cardsOf` would treat as naming the same person as `person` (the server's own
+ * predicate). Two or more → every op on that person is refused. Pure.
+ */
+export function cardsNamingSamePerson(config: SolverConfig, person: string, roster: readonly RuleRosterMember[]): PersonRestriction[] {
+  const found = resolveRulePersonId(person, [...roster]);
+  const target: Target = found.ok
+    ? (() => {
+        const member = roster.find((m) => m._id === found.id) as RuleRosterMember;
+        return { member, text: normalizeLabel(displayMemberName(member)) ?? displayMemberName(member) };
+      })()
+    : { member: null, text: person };
+  return config.restrictions.filter((r) => names(target, r.person));
+}
+
+/**
  * A person a CHANGE or REMOVE names: the member the solver resolves, or — so an orphaned rule can be
  * taken out — a rule's exact stored text (trim, case-insensitive).
  */
@@ -233,25 +296,45 @@ function noEffectWhy(m: RuleRosterMember, field: keyof typeof POOL_LABEL, added:
 
 // ── Lines ────────────────────────────────────────────────────────────────────
 
-function ruleLines(before: SolverConfig, after: SolverConfig): string[] {
-  const lines: string[] = [];
+/**
+ * One line Frank reads, typed (A-M4 D5a): the native app labels each kind, and `lineText` is the ONLY
+ * place a line's words are made — `lines` is always `items.map(lineText)`, byte for byte what the chat
+ * showed before items existed (the rules token binds `lines`).
+ */
+export type RuleLineItem =
+  | { kind: "pool"; list: string; sign: "+" | "−"; person: string; effect: string }
+  | { kind: "removed"; text: string }
+  | { kind: "changed"; person: string; before: string; after: string }
+  | { kind: "new"; text: string };
+
+export function lineText(item: RuleLineItem): string {
+  switch (item.kind) {
+    case "pool": return `${item.list}: ${item.sign} ${item.person} (${item.effect})`;
+    case "removed": return `Se quita: «${item.text}»`;
+    case "changed": return `Regla: «${item.before}» → «${item.after}»`;
+    case "new": return `Nueva regla: «${item.text}»`;
+  }
+}
+
+function ruleLineItems(before: SolverConfig, after: SolverConfig): RuleLineItem[] {
+  const items: RuleLineItem[] = [];
   const afterR = new Map(after.restrictions.map((r) => [r.id, r]));
   const beforeIds = new Set(before.restrictions.map((r) => r.id));
   for (const r of before.restrictions) {
     const a = afterR.get(r.id);
-    if (!a) lines.push(`Se quita: «${restrictionText(r)}»`);
-    else if (restrictionText(a) !== restrictionText(r)) lines.push(`Regla: «${restrictionText(r)}» → «${restrictionText(a)}»`);
+    if (!a) items.push({ kind: "removed", text: restrictionText(r) });
+    else if (restrictionText(a) !== restrictionText(r)) items.push({ kind: "changed", person: r.person, before: restrictionText(r), after: restrictionText(a) });
   }
-  for (const r of after.restrictions) if (!beforeIds.has(r.id)) lines.push(`Nueva regla: «${restrictionText(r)}»`);
+  for (const r of after.restrictions) if (!beforeIds.has(r.id)) items.push({ kind: "new", text: restrictionText(r) });
   const diff = <T extends { id: string }>(b: readonly T[], a: readonly T[], text: (x: T) => string) => {
     const aIds = new Set(a.map((x) => x.id));
     const bIds = new Set(b.map((x) => x.id));
-    for (const x of b) if (!aIds.has(x.id)) lines.push(`Se quita: «${text(x)}»`);
-    for (const x of a) if (!bIds.has(x.id)) lines.push(`Nueva regla: «${text(x)}»`);
+    for (const x of b) if (!aIds.has(x.id)) items.push({ kind: "removed", text: text(x) });
+    for (const x of a) if (!bIds.has(x.id)) items.push({ kind: "new", text: text(x) });
   };
   diff(before.conflicts, after.conflicts, (c) => sentenceText(conflictSentence(c)));
   diff(before.presence, after.presence, (p) => sentenceText(presenceSentence(p)));
-  return lines;
+  return items;
 }
 
 // ── Apply ────────────────────────────────────────────────────────────────────
@@ -262,6 +345,8 @@ export type ApplyRuleEditsResult =
       config: SolverConfig;
       /** What Frank reads: pool lines with their effect (R13), then the rules before → after. */
       lines: string[];
+      /** The same lines, typed (A-M4 D5a); `lines` is `items.map(lineText)`. */
+      items: RuleLineItem[];
       /** «Ya estaba así: …», one per edit that changes nothing. */
       noops: string[];
       /** Warnings that never block (empty card, «Mes por medio» outside Líder Domingo, bound months). */
@@ -511,7 +596,7 @@ export function applyRuleEdits(
     });
 
     // R13 — each pool change with what the person can do after, the whole call applied.
-    const poolLines: string[] = [];
+    const poolItems: RuleLineItem[] = [];
     for (const t of touched) {
       const b = rolesIn(t.member, stored);
       const a = rolesIn(t.member, config);
@@ -520,7 +605,7 @@ export function applyRuleEdits(
       const effect = gained.length || lost.length
         ? [gained.length ? `empieza a poder: ${gained.join(", ")}` : "", lost.length ? `deja de poder: ${lost.join(", ")}` : ""].filter(Boolean).join("; ")
         : `no cambia nada: ${noEffectWhy(t.member, t.field, t.added, config)}`;
-      poolLines.push(`${POOL_LABEL[t.field]}: ${t.added ? "+" : "−"} ${displayMemberName(t.member)} (${effect})`);
+      poolItems.push({ kind: "pool", list: POOL_LABEL[t.field], sign: t.added ? "+" : "−", person: displayMemberName(t.member), effect });
     }
 
     // Never-blocking notes.
@@ -544,7 +629,8 @@ export function applyRuleEdits(
       );
     }
 
-    return { ok: true, config, lines: [...poolLines, ...ruleLines(stored, config)], noops, notes };
+    const items = [...poolItems, ...ruleLineItems(stored, config)];
+    return { ok: true, config, lines: items.map(lineText), items, noops, notes };
   } catch (err) {
     if (err instanceof Refusal) return { ok: false, message: err.message };
     throw err;

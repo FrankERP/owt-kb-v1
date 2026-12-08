@@ -87,3 +87,20 @@ Once `personTokens: "id"` is set, the rules STORE member ids; the chat still jud
 names (`rulePeopleToNames` at the read, `rulePeopleToIds` in the shared write core), so KH-1 is
 unchanged: no member id on the wire, in a line or in a log. The lossless gate (R4) moved to
 `solverConfigWrite.ts` and compares the raw stored fields through that core.
+
+## Addendum 2026-12-08: the iPhone is a second client (A-M4)
+
+The native app's three doors under `/api/app/v1/admin/rules` (ADR-0091 addendum 2026-12-08) call
+`checkRuleEdits` and `saveRuleEdits` in process, with the chat's schema, cleaning, token and id maker, so
+a token from either check saves at either door for the same edits on the same rules. Two differences,
+both deliberate:
+
+- **Who.** The doors admit worship admins and super-admins, as the web panel does; the chat's two tools
+  stay super-admin only. The tool boundary (ADR-0083) is about an AGENT acting on a grant; a person in their
+  own app acts with their own access, re-read on every call.
+- **What the answer carries.** The plan now also returns the edited config, the roster, the base's label
+  → token map and typed line items (`RuleLineItem`; `lines = items.map(lineText)`, byte for byte, so the
+  token is unchanged). The app answer adds the document's `_rev` (a revision tag, never in a sentence) so
+  the phone can tell a check ran on other rules than the ones it drew. The chat's text is unchanged. The
+  verify callback may return `{ code: "expired" }` so the door tells an expired token from another edit list
+  without parsing text (`RuleEditsRefusal.code` gains `expired`; the chat maps it to `invalid_request`).

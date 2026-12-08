@@ -648,7 +648,12 @@ several exist precisely to stop a plausible-looking change.
   The solver rules' writer is `solverConfigCommit.ts` (admin parity phase 4, ADR-0084): the rules POST
   keeps its session check and calls `saveSolverConfig` (its old body, verbatim); `check_rule_edits` /
   `save_rule_edits` call `checkRuleEdits`/`saveRuleEdits`, which apply `ruleEdits.ts`'s edits by parts
-  to a fresh read and write through the same parser, under `ifRevisionId`. Names are matched the way
+  to a fresh read and write through the same parser, under `ifRevisionId`. The native app's three doors
+  under `/api/app/v1/admin/rules` (A-M4, ADR-0084 and ADR-0091 addenda 2026-12-08) are a second client of
+  that pair, never of the whole-document POST (whose version check would break installed phones on every
+  bump); they admit worship admins as the panel does, carry people as `send` strings and opaque `pkey`s
+  (never ids), and read through `readRulesForApp` (the same three reads and lossless gate as `plan`).
+  Names are matched the way
   the solver matches them (`resolveRulePersonId`, Tipo Voz, the stored text resolves back to the same
   person); pools take only a Tipo that fits; only the panel's eleven patterns; a pool line says what
   the person can do after. Nobody is notified.
