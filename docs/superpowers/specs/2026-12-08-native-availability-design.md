@@ -1,7 +1,7 @@
 # Native «Disponibilidad» (A-M5)
 
 Status: APPROVED (critical tier: rounds 5 and 6 on e8d78351, see the review log), plus the post-approval
-amendments at the end (not reviewed).
+amendments at the end (not reviewed). BUILT on `claude/project-thread-714bbm` (server f7f875cb, iOS 3f549a9b).
 Branch: `claude/project-thread-714bbm`. Base: `main` f3771e19 (A-M4 «Reglas del planeador» in production).
 Screen design: `2026-12-08-native-availability-ux.md` (Fable 5.2). Where the two differ, this spec wins; D10 lists
 the differences.
