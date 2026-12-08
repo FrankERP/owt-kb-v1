@@ -29,7 +29,8 @@ binds. Two fresh approvals on identical bytes.
 - **No change to what an edit does.** `applyRuleEdits`, `judgeRuleEdits`, `plan`, `losslessRules`,
   `prepareSolverConfigWrite`, the token and the id maker keep their behaviour; D5 adds typed line items
   beside the unchanged `lines` and D4 adds the edited config to the plan's answer.
-- **No change to the web panel, the rules POST, or the chat tools' wire and text.**
+- **No behaviour change to the web panel, the rules POST, or the chat tools' wire and text.** One
+  helper moves out of the panel (`cadenceNameChip`, D4) unchanged.
 - **No new op.** The phone expresses only what the fourteen ops express; D9 lists what that leaves out.
 - **Not the «Equidad» preview, history or eligibility records.** They sit beside the rules on the web's
   config step but are not rules; the phone's fairness view is A-M3's.
@@ -108,19 +109,25 @@ save's `actorId` is `session.sanityId` (the document's `updatedBy`, as the web's
 Bodies parse with the chat's own `CHECK_RULE_EDITS_INPUT` / `SAVE_RULE_EDITS_INPUT` (same limits, strict)
 and go through `cleanRuleEdits` before anything, so the token binds what the server reads, exactly as
 in the chat. A body over the limits or malformed → 400 `invalid_request` with the first path segment as
-issue (A-M3's `invalidBody`). No door is wrapped in `withVerificationRunContext`: none sends mail.
-`dynamic = "force-dynamic"`, no cache (`jsonNoStore`).
+issue (A-M3's `invalidBody`). Every handler of the three routes is `withVerificationRunContext(<local
+handler>)`, as the web rules POST is (ADR-0043's rule for every route that reaches a `*Commit` module,
+even one that delivers nothing), and `appRulesDoor` joins `DELIVERY_CAPABLE_IMPORTS`
+(`__fixtures__/deliveryCapableImports.ts`) as A-W5's `appSetlistEditDoor` did, so the scan sees the
+routes. `dynamic = "force-dynamic"`, no cache (`jsonNoStore`). Any throw from a read in the GET or the
+check → 503 `{ error: "unavailable" }` (nothing was written; the phone retries).
 
 The doors share `app/utils/appRulesDoor.ts` (server-only: the guard steps after the first statement,
-the reads, the token key) and the pure `app/utils/appRules.ts` (the view projection and the answer
+the token key, the calls) and the pure `app/utils/appRules.ts` (the view projection and the answer
 translation). The key: `memberTokenKey(process.env)`; `ok: false` → 503 `{ error: "unavailable" }`,
 nothing read for check/save beyond the guard.
 
 ### D4. The rules view (the GET, and `after` in a check answer)
 
-One pure function `rulesView(config, roster, extras)` builds both. The GET reads the raw document, the
-rule-people roster and the planner roster (`defaultRuleEditsDeps()`'s own `loadRaw`, `peopleRoster`,
-`roster`, in parallel; any throw → 503). Then:
+One pure function `rulesView(config, roster, extras)` builds both. The GET's read is a new
+`readRulesForApp(deps = defaultRuleEditsDeps())` exported from `solverConfigCommit.ts` — the module
+ADR-0092's `solverConfigReadCoverage.test.ts` already lists as a rules reader, so the new read is inside
+that scan rather than beside it. It reads the raw document, the rule-people roster and the planner
+roster (the deps' own `loadRaw`, `peopleRoster`, `roster`, in parallel; any throw → 503). Then:
 
 - absent → `{ present: false }` (the phone says the rules are created once on the web; nothing editable).
 - `losslessRules(raw, people)` null → `{ present: true, editable: false, message: RULES_MESSAGE.lossy,
@@ -138,26 +145,39 @@ rule-people roster and the planner roster (`defaultRuleEditsDeps()`'s own `loadR
   `wirePatternCode`, a total map over the eleven codes, test-pinned), and the three limit words with
   `CAP_OP_WORD`. The phone draws every place choice from this list; it composes no sentence (D9).
 - `lists`: for each pool (`líder domingo`, `líder sábado`, `soporte`): `members` — every roster member
-  the pool holds, `{ name, send, photo, fits }` (`fits` = `memberFitsPool`; a `fits: false` member is the
-  web's Tipo-mismatch row); `candidates` — every worship member with the pool's Tipo, `{ name, send,
-  photo, in }`; `outside: n` — ids the pool holds that the roster does not (shown as a count, never
-  removable, as on the web).
+  the pool holds, `{ name, send, photo, fits, toggle }` (`fits` = `memberFitsPool`; a `fits: false`
+  member is the web's Tipo-mismatch row); `candidates` — every worship member with the pool's Tipo,
+  `{ name, send, photo, in, toggle }`; `outside: n` — ids the pool holds that the roster does not (shown
+  as a count, never removable, as on the web). `toggle` is `true` or `{ why }`: the server's own verdict
+  on whether the `pool` op can name this member — for an add, `resolveRulePersonId(send)` answers this
+  member; for a remove, the `pool` op's in-pool match or that resolution does. Both come from one pure
+  export of `ruleEdits.ts`, `poolNameVerdict(member, field, config, roster)`, built from the code the
+  `pool` case already runs (no behaviour change). The web toggles by id and has no such case; a member
+  whose name or alias is shared shows the row disabled with `why`.
 - `voices`: every worship member with `voz` (the panel's `personNameOptions` set), `{ name, send, photo,
   card: boolean, addable: true } | { …, addable: false, why }`. `send` is the text an ADD op carries;
   `addable` is `personToAdd`'s own verdict run on the server for that member (so «use the full name» or
   «also names X» refusals show on the picker, not at check). `ruleEdits.ts` exports a pure
-  `addableRulePerson(member, roster)` wrapping the existing private logic (no behaviour change).
+  `addableRulePerson(member, roster)` wrapping the existing private logic (no behaviour change). **`send`
+  is exactly `personToAdd(...).text`** — the text a card created by that ADD stores — so a new card's
+  `person` in the check's `after` equals the `send` its keys were written under (test-pinned in names
+  mode and in id mode, where a reread labels the member with the same display text).
 - `cards`: per restriction, in stored order: `{ id, person, member: { name, photo } | null, canAdd,
   whyNot?, chips: [{ tone, text, notation, note? }], clauses, flags }`.
   - `person` is the stored text — the string every CHANGE/REMOVE op for this card carries.
   - `canAdd` = `person` passes `personToAdd`; otherwise `whyNot` is its refusal. A card that fails it
-    can only lose clauses (the server refuses an add by parts).
+    can only lose clauses (the server refuses an add by parts). For a resolved member `person` equals
+    that member's `voices.send` (both are `normalizeLabel(displayMemberName)` on an editable document);
+    the phone keys a card by `person`.
   - `chips` = `restrictionChips(r)` verbatim.
   - `clauses`: `never: [pattern]`, `weeks: [{ week, pattern }]`, `counts: [{ pattern, limit, value } |
     { pattern, limit, minus }]`, `cadence: boolean`, `exempt: boolean`, `slack: number | null` (a
     `"slack"` fairness, shown struck). Patterns as `{ day, seat }` after `LEGACY_PATTERN_ALIASES`; a
     stored code outside the eleven (only an old document could hold one) makes the card `locked` with
-    the sentence «Esta regla tiene un lugar que el iPhone no ofrece; cámbiala en la web.»
+    the sentence «Esta regla tiene un lugar que el iPhone no ofrece; cámbiala en la web.» A `locked`
+    card (this, `twoCards`) is shown and cannot be changed or removed from the phone: its clauses have
+    no key (D6b), so no op is ever derived for it. A card with `duplicateCounts` is locked for its
+    counts only.
   - `flags`: `overlap` (`exactOverlapCardMessage` for the first role `exactCapOverlaps` reports on this
     card), `duplicateCounts` (two caps with the same pattern and op: card `locked` for counts, the
     server's «únelas en /admin» sentence), `twoCards` (another card names the same member: both
@@ -227,25 +247,26 @@ reglas»). R1 Inicio (Atención, Quién puede, Por persona, No coinciden, Cada s
 sheet (+ S1a counts, S1b weeks), S2 pair, S3 group, P picker, S4 review, the bar.
 
 #### D6b. The draft is a map of intents, keyed per clause
-Not an op log, and not a whole-item target. Each key holds what the admin wants for one clause:
+Not an op log, and not a whole-item target. Each key holds what the admin wants for one clause, and
+every key kind has a value it takes when the thing is ABSENT from a base (a card, pair or group that
+does not exist):
 
-| Key | Value |
-| --- | --- |
-| `pool(list, send)` | in / out |
-| `never(person, pattern)` | on / off |
-| `week(person, week, pattern)` | on / off |
-| `count(person, pattern, limit)` | `{value}` / `{minus}` / absent |
-| `cadence(person)` | on / off |
-| `balance(person)` | exempt / none |
-| `card(person)` | absent (only this value: «Quitar todas las reglas») |
-| `pair(a, b, pattern)` (a, b sorted) | present / absent |
-| `group(sorted persons, pattern)` | present / absent |
+| Key | Values | Base value when absent |
+| --- | --- | --- |
+| `pool(list, send)` | in / out | out |
+| `never(person, pattern)` | on / off | off |
+| `week(person, week, pattern)` | on / off | off |
+| `count(person, pattern, limit)` | `{value}` / `{minus}` / none | none |
+| `cadence(person)` | on / off | off |
+| `balance(person)` | exempt / none (a stored «Holgura» reads as its own base value, `slack`) | none |
+| `pair(a, b, pattern)` (a, b sorted) | present / absent | absent |
+| `group(sorted persons, pattern)` | present / absent | absent |
 
-A sheet's «Listo» writes the keys whose value differs from the base and DELETES the keys whose value
-equals the base (so editing back cancels). A sheet that ends with no clause on a card writes only
-`card(person) = absent` and deletes that person's clause keys (an empty card is never left behind; the
-web's form refuses one too). Editing a pair or group is `absent` on the old key and `present` on the new.
-Undo pops a snapshot of the map taken at each «Listo».
+There is no card-level key. A sheet's «Listo» writes the keys whose value differs from the base it was
+opened on and DELETES the keys whose value equals that base (so editing back cancels). «Quitar todas
+las reglas de Gaby» sets every clause key of the card AS THE SHEET SHOWED IT to off / none — the clauses
+the admin saw, nothing else. Editing a pair or group is `absent` on the old key and `present` on the
+new. Undo pops a snapshot of the map taken at each «Listo».
 
 Why per clause: after the rules change underneath (D6g) the same map is compared with the NEW base,
 and only the keys that still differ become ops. A whole-card target would re-create a card someone
@@ -254,14 +275,22 @@ other admin already did, and would carry tick/untick pairs the server refuses (`
 in `add` and `remove`).
 
 #### D6c. Ops from the map (pure, `RulesDraft.ops(base:)`)
-For each key whose value differs from `base`: removals first — `removeNotTogether` (with its pattern),
-`removeTogether` (with its pattern), `allowAgain`, `weekOn`, `removeCount`, `removePerson`; then one
-`pool` op per list with the net `add`/`remove` (each name sorted); then additions — `never`, `weekOff`,
-`count`, `cadence`, `balance`, `notTogether`, `together`. Inside a group, sorted by key. A `count` whose
-key exists in the base with another value is ONE `count` (the server updates in place). A
-`card(person) = absent` emits `removePerson` and suppresses that person's other keys. A key that equals
-the base emits nothing. People are the `send` strings of the view (D4). The function is pinned by the
-contract golden (Tests).
+A key whose value equals its base value (the table's «absent» column when the card, pair or group is
+not in the base) emits nothing. So a clause removal for a card that is gone, or a pair someone else
+already removed, drops silently; it never reaches the server as a refusing op.
+
+For the rest: removals first — `removeNotTogether` (with its pattern), `removeTogether` (with its
+pattern), `allowAgain`, `weekOn`, `removeCount`; then one `pool` op per list with the net `add`/`remove`
+(each name sorted); then additions — `never`, `weekOff`, `count`, `cadence`, `balance`, `notTogether`,
+`together`. Inside a group, sorted by key. A `count` whose key exists in the base with another value is
+ONE `count` (the server updates in place).
+
+**`removePerson` is derived, never stored.** For each card of the CURRENT base the map touches: if the
+card after the map's keys would have no clause (no never, no week, no count, cadence off, balance
+none — `applyRuleEdits`' own emptiness test), that card's clause removals are replaced by one
+`removePerson`. A clause another admin added since the sheet was opened is not in the map, so the card
+is not empty and stays, with only the admin's own clauses removed. People are the `send`/`person`
+strings of the view (D4). The function is pinned by the contract golden (Tests).
 
 More than 30 ops → the sheet's «Listo» that would cross it is disabled with «Llegaste a 30 cambios:
 guarda estos antes de seguir.»; at 25+ the bar says how many remain.
@@ -272,15 +301,21 @@ the waiting answer (generation counter, as A-M3's `MonthEditController`). The an
 - ok, changed → `after` replaces the drawn view; marks (rail, «Sin guardar», struck chips, «Se quita»)
   come from the map's keys, not from comparing sentences; the bar shows `items.count` and the first item.
 - ok, unchanged → «Nada que guardar», the `noops` dimmed; button disabled.
-- `edit` refusal → red strip with `message`, «Deshacer ese cambio» (pops the last snapshot) and «Abrir»
-  on what the last «Listo» touched. Button disabled until a check passes.
-- `changed` / rev mismatch → D6g. `absent` / `lossy` → the screen rereads and shows the read's state.
+- `edit` refusal right after a «Listo» → red strip with `message`, «Deshacer ese cambio» (pops the last
+  snapshot) and «Abrir» on what that «Listo» touched. Button disabled until a check passes.
+- `edit` refusal NOT right after a «Listo» (after a rebase, D6g, or a reread) → the strip shows
+  `message` and offers «Deshacer el último cambio» and «Descartar todos mis cambios»; it names no step,
+  because none is known to be the cause (the message names the person or rule).
+- `changed` / rev mismatch → D6g (its message, worded for the chat, is never shown). `absent` /
+  `lossy` → the screen rereads and shows the read's state.
 - network failure → amber «No se pudo revisar» · «Intentar de nuevo»; editing continues.
 
 #### D6e. S4 «Guardar reglas»
 Shows the last ok answer: «LISTAS» (pool items with their effect), «REGLAS» (new / removed / changed,
 labels from `kind`, texts verbatim), «YA ESTABA ASÍ», «AVISOS» (`notes`), «PROBLEMAS QUE LAS REGLAS YA
-TENÍAN» (`existing`, not blocking), «A nadie se le avisa. Valen desde el próximo Auto.» Opening S4 with
+TENÍAN» (`existing`, not blocking), «A nadie se le avisa. Valen desde el próximo Auto. Si hay una
+propuesta de mes sin crear, hay que generarla de nuevo: se hizo con las reglas de antes.» (the chat's
+PROPOSAL_NOTE; `apply_schedule` refuses such a proposal, `applySchedule.ts`). Opening S4 with
 an answer older than 25 minutes re-checks first. «Guardar reglas» sends `{ edits: the same ops, token }`
 — the very array the shown answer was computed from (kept beside the answer, never re-derived). The
 sheet cannot be dismissed while saving.
@@ -297,15 +332,18 @@ sheet cannot be dismissed while saving.
 #### D6g. The rules changed underneath
 Reread (GET), keep the map, compare it with the new base (D6c), re-check, and show «Las reglas
 cambiaron mientras editabas. Repetimos tus cambios sobre las nuevas: revísalos otra vez.» with
-«Revisar de nuevo» / «Descartar mis cambios». Keys now equal to the base drop out silently (someone
-already did it); a key that no longer makes sense (a clause removal for a card that is gone) becomes an
-op the server answers with a refusal or a «Ya estaba así», shown as such. A check answer whose `rev`
-differs from the base the map was compared with triggers the same path before its answer is drawn.
+«Revisar de nuevo» / «Descartar mis cambios». Keys now equal to the new base drop out silently (someone
+already did it, or the thing they changed is gone — D6c). A key that still differs but the server
+refuses (e.g. an add for a person who lost «Voz» meanwhile) shows as D6d's not-after-a-«Listo»
+refusal. A check answer whose `rev` differs from the base the map was compared with triggers the same
+path before its answer is drawn — at most ONCE per user action: if the re-check's `rev` differs again,
+the phone stops and shows «Las reglas están cambiando ahora mismo; intenta en un momento.» with
+«Intentar de nuevo».
 
 #### D6h. Unknown outcome
 «No sabemos si se guardó.» · «Comprobar»: reread, compare the map with the new base. No op left → «Sí
-se guardó.» and the map cleared. Ops left → re-check and S4 again (if the save did land partly — it
-cannot: one write — the leftover ops are what was not saved). The map is never discarded on an unknown.
+se guardó.» and the map cleared. Ops left → re-check and S4 again (a save is one write: it landed whole
+or not at all, so leftover ops mean it did not land). The map is never discarded on an unknown.
 
 ### D7. Leaving and refreshing
 Leaving R1 with a non-empty map asks «¿Descartar los N cambios?». Pull to refresh with a map asks first
@@ -324,12 +362,22 @@ From the web (ops cannot express): set or change a «Holgura» value (only «Qui
 another person (remove and add); two counts with the same place and limit on one card, and editing the
 counts of a card that already has such a pair; adding to the card of someone without «Voz» or whose name
 does not resolve (removing works); editing a pair or group in place (it becomes remove + add: new id,
-end of its list, two lines); more than 30 changes per save; removing from a list someone no longer in
-Alabanza (the web cannot either). Deliberate: plain words for sections (UX §13 item 8), one card per
+end of its list, two lines); removing one of two IDENTICAL pairs or groups (the server refuses «varias
+reglas»; the web can); removing a stored week above 5 or a group above 12 (outside the ops' bounds; only
+an old document could hold one); any op on a person with two cards; ticking or unticking a list member
+whose name or alias is shared (`toggle.why`; the web toggles by id); more than 30 changes per save;
+removing from a list someone no longer in Alabanza (the web cannot either); changing or removing a
+`locked` card (D4). None of these exists in the live data (2026-12-08). Deliberate: plain words for sections (UX §13 item 8), one card per
 person, an emptied card is removed, server ranges (0–31, menos 0–5), a group capped at 12 on screen
 (the server's limit), the lists never read-only (the web locks them inside «Generar mes» only when every
-month of its horizon is registered; this screen has no horizon — the server's own note about registered
-months appears under «AVISOS»).
+month of its horizon is registered; this screen has no horizon, so R2 carries the UX doc's static
+footnote «Un mes que ya tiene guardado su registro de equidad conserva sus listas como estaban.»; the
+server's note under «AVISOS» covers only «Fuera del balance» and «Mes por medio»).
+
+Server sentences worded for the chat: the phone shows refusals verbatim, so it never sends an op that
+reaches one — it always sends a `pattern` on `removeNotTogether`/`removeTogether` (no «di en qué lugar
+(pattern)»), exactly one of `value`/`relative` (no «(value)… (relative)»), and derives `removePerson`
+for an emptied card (no «quítala con removePerson» note); the `changed` message is never shown (D6d).
 
 From the UX doc: no sentence is composed on the phone — the «SE LEE ASÍ» / «ASÍ QUEDA» previews are
 dropped; a sheet shows its choices with the vocabulary's labels, and the card's new chips appear on R1
@@ -341,8 +389,12 @@ check in S2 compares keys locally («Esa regla ya existe»).
 
 - A worship admin can now change the rules from the phone; they could already from the web.
 - The phone's `send` names come from the read; if a member is renamed between read and check, an op
-  naming the old text fails with the server's refusal (never a write to the wrong person: the server
-  resolves names on its own fresh read).
+  naming the old text fails with the server's refusal: the server resolves names on its own fresh
+  read. One exception: in id mode (ADR-0092) a card whose person is no longer in Alabanza reads as a
+  numbered label («persona que ya no está en Alabanza (2)», `labelIds`), and deleting a lower-sorted
+  such card renumbers the rest. A rebase (D6g) could then aim a clause removal or a derived
+  `removePerson` at another orphan card. S4 shows the sentence that will be removed («Se quita: «…»»
+  with that card's clauses), so it is visible before «Guardar»; the phone does not lock such cards.
 - A chat token and an app token are the same kind (same labels and key): a token from either check is
   valid at either save for the same edits on the same rules. Both doors re-authorize the caller first,
   and a token only lets its holder save exactly what anyone with check access could have checked.
@@ -359,8 +411,10 @@ check in S2 compares keys locally («Esa regla ya existe»).
   before any read), 400 on a bad body, 503 without the key, check → token binds `{rev, edits, lines}`
   (save with the same token passes `verify`; one changed edit fails), save outcomes including `expired`
   and `unknown` on a non-conflict throw, `actorId` = the session's member.
-- `appAuthStatic.test.ts` picks the three routes up (first statement); `serviceCommitCallers.test.ts` /
-  the rules-writer callers list gains the doors.
+- `appAuthStatic.test.ts` picks the three routes up (first statement inside the wrapped handler);
+  `serviceCommitCallers.test.ts`'s `solverConfigCommit` callers list gains `appRulesDoor`;
+  `solverConfigReadCoverage.test.ts` needs no new entry (the read lives in `solverConfigCommit.ts`);
+  the run-context scan covers the three routes through `appRulesDoor`.
 - Contract golden `native/contract/rules-bodies.json`: check and save bodies for a map covering every
   key kind (asserted on the TS side by parsing with `CHECK_RULE_EDITS_INPUT` / `SAVE_RULE_EDITS_INPUT`
   and, for the derived order, by `applyRuleEdits` on a fixture base giving the golden's `lines`), plus
@@ -368,8 +422,14 @@ check in S2 compares keys locally («Esa regla ya existe»).
 - XCTests `RulesDraftTests`: ops derivation (each key kind, base-equal keys drop, `card` absent
   suppresses, one pool op per list, sort order, the 30 cap), undo, rebase onto a changed base (a key
   someone else already applied drops; a removed card's clause removal stays an op), the state machine
-  (in-flight generation, refusal, unchanged, rev mismatch → reread, expired, unknown → «Comprobar»).
+  (in-flight generation, refusal after a «Listo» vs after a rebase, unchanged, rev mismatch → reread at
+  most once, expired, unknown → «Comprobar»). Rebase cases: a clause removal for a card another admin
+  deleted drops (no op); a clause another admin added to a card whose clauses the map turns all off
+  survives (clause ops, no `removePerson`); a card the map empties against the current base becomes
+  one `removePerson`.
 
 ## Docs in the same delivery
 
-D8's list, the spec's status line, and the review log beside this file.
+D8's list, `docs/SECRETS.md` (`MCP_OAUTH_SECRET`: rotating it also voids pending phone rule checks, and
+without it the check and save doors answer 503), the spec's status line, and the review log beside this
+file.
