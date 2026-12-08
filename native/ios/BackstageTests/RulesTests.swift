@@ -369,6 +369,38 @@ final class RulesTests: XCTestCase {
         XCTAssertEqual(controller.derivation.blocked.count, 1)
     }
 
+    /// M1: a blocked key keeps «Guardar» shut even when the rest checked fine, so a save can never
+    /// keep one half of an edit the person made as a whole.
+    @MainActor
+    func testABlockedKeyKeepsTheSaveShut() async throws {
+        let fake = Fake()
+        let (controller, base) = try await loaded(fake)
+        fake.checks = [try changed()]
+        await controller.commit([
+            .cadence(pkey: try pkey("Ana Paz", in: base)): .flag(true),
+            .cadence(pkey: try pkey("Diego Bat", in: base, orKey: "_yTw6-8L-EglP8Ur")): .flag(true),
+        ], touched: nil)
+        XCTAssertEqual(fake.checked.count, 1)
+        XCTAssertEqual(controller.derivation.blocked.count, 1)
+        XCTAssertFalse(controller.canSave)
+        let closed = await controller.save()
+        XCTAssertFalse(closed)
+        XCTAssertTrue(fake.saved.isEmpty)
+    }
+
+    @MainActor
+    func testASaveWhoseRereadFailsSaysSo() async throws {
+        let fake = Fake()
+        let (controller, base) = try await loaded(fake)
+        fake.checks = [try changed()]
+        await controller.commit([.cadence(pkey: try pkey("Ana Paz", in: base)): .flag(true)], touched: nil)
+        fake.saves = [.saved(items: [])]
+        let closed = await controller.save()
+        XCTAssertTrue(closed)
+        XCTAssertTrue(controller.draft.isEmpty)
+        XCTAssertEqual(controller.toast, RulesCopy.savedStale)
+    }
+
     private func pkey(_ name: String, in v: RulesView, orKey: String) throws -> String {
         v.voices.first { $0.name == name }?.pkey ?? orKey
     }

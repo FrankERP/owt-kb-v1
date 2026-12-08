@@ -144,6 +144,23 @@ describe("the view", () => {
     expect(v.cards[3]!.countsLocked).toBeTruthy();
   });
 
+  it("keeps a week outside 1–5 off the clauses and makes the card keyless", () => {
+    const v = view(
+      config({
+        restrictions: [
+          card("Gaby", {
+            weekExclusions: [
+              { id: "w1", week: 7, pattern: "*.*" },
+              { id: "w2", week: 2, pattern: "*.*" },
+            ],
+          }),
+        ],
+      }),
+    );
+    expect(v.cards[0]!.clauses.weeks).toEqual([{ week: 2, pattern: { day: "ambos", seat: "todo" } }]);
+    expect(v.cards[0]!.keyless).toBe(true);
+  });
+
   it("lists pools with faces, Tipo fit, a toggle verdict and the ids the roster lacks as a count", () => {
     const v = view(config({ support: ["m-gaby", "m-mkz", "m-gone"] }));
     const support = v.lists.find((l) => l.list === "soporte")!;

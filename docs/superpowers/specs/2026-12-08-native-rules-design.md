@@ -472,8 +472,9 @@ The first live write is Frank's own, on TestFlight, after the release: every wri
 ## Docs in the same delivery
 
 D8's list, `docs/SECRETS.md` (`MCP_OAUTH_SECRET`: rotating it also voids pending phone rule checks and
-changes every `pkey` — a phone with a draft rereads and its keys no longer match, so the draft's keys
-equal the absent base and drop; without it all three doors answer 503), the header of
+changes every `pkey` — a phone with a draft rereads and its keys no longer match: an OFF key equals the
+absent base and drops, an ON key stays listed as «No se puede aplicar» until «Quitar» (correction found in
+the code review, 2026-12-08); without it all three doors answer 503), the header of
 `app/mcp/rules/ruleTokens.ts` (`rev` now also reaches the app's answers, never a sentence or the
 chat's text), the spec's status line, and the review log beside this
 file.

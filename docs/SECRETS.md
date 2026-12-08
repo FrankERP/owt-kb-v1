@@ -496,8 +496,9 @@ secret). The app's three rules doors call the chat's rule pair, so its `mcp-rule
 `mcp-rule-ids|` ids are keyed by this value, and so is each person's `pkey` in the rules view
 (`app-rule-person|`, `app/utils/appRules.ts`). Without it all three doors answer 503. Rotating it voids
 any rules check a phone holds (the save answers «revísalos otra vez») and changes every `pkey`: a phone
-with an unsaved draft rereads, its keys no longer match anyone, so they equal the rules as read and drop
-(the admin redoes those changes). Nothing stored holds a `pkey`.
+with an unsaved draft rereads and its keys no longer match anyone. A key that turned something OFF then
+equals the rules as read and drops; a key that turned something ON stays in the draft, listed as «No se
+puede aplicar», until the admin taps «Quitar» (and redoes the change). Nothing stored holds a `pkey`.
 
 **Blast radius.** Every access and refresh token that environment's routes ever signed stops
 verifying the instant the new key is live — a rotated secret cannot check a token signed under
