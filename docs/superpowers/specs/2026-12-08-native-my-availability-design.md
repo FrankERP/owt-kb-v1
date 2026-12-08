@@ -106,8 +106,8 @@ First statement the guard (read-only, not wrapped). Then, in parallel: the membe
 }
 ```
 
-`days` is the normalized stored state (D1's `normalizeOwnAvailability` over the read, so the phone never sees a
-malformed entry the writer would drop). The member read null, or any read but the meetings failing → 503
+`days` is the door's set-and-map model of the read (D4: well-formed, deduplicated, sorted), so the phone never
+sees a duplicate or a malformed entry. The member read null, or any read but the meetings failing → 503
 `{error: "unavailable"}`. No `_rev` crosses (D4 does not need one). Log `[app-my-availability] door=get ms= status=`.
 
 ### D4. `POST /api/app/v1/me/availability` — changes, not arrays
@@ -124,8 +124,9 @@ Each change is a DAY'S END STATE: `marked: false` → the day is not marked and 
 day is marked; with `note` present its note is `note` trimmed (blank → no note); with `note` ABSENT the stored
 note is kept if the day is already marked (a mark the person did not annotate never erases a reason someone
 else wrote meanwhile) and there is none otherwise. Changes for days before CDMX today are dropped first and
-counted (`droppedPast`); a `marked: true` change after CDMX today + 366 (calendar days, computed at CDMX noon,
-the `horizon()` arithmetic) is dropped and counted too
+counted (`droppedPast`); a `marked: true` change after `limit` is dropped, where `limit` = `addCdmxDays(today, 366)`
+(one pure function: `today` = CDMX date, plus N calendar days on a noon-anchored UTC date; tested with
+2026-12-08 → 2027-12-09 and 2027-02-28 → 2028-02-29; GET's `until` = `addCdmxDays(today, 365)`) is dropped and counted too
 (`droppedOutside`) — never a 400, so one odd day cannot block a save. A `marked: false` change is valid for ANY
 date from today on, so a stored day beyond the window (nothing caps stored days: route.ts:115, kidsCommit.ts)
 can still be removed.
@@ -181,14 +182,19 @@ truth and one read): `base` (the last answer's days), `pending: [date: End]` (En
   `pending`.
 - **The reference.** `reference` = `base` when nothing is unconfirmed; = `base ⊕ sent` while a save is in flight
   and after an unknown outcome. `sent` is the body's changes, captured by value when the save starts.
-- **The unconfirmed window.** After an unknown outcome (the auto-repeat included) the store records
-  `expiry` = the time it abandoned the LAST unknown request + 90 s (the door's 60 s `maxDuration` counts from
-  ARRIVAL, so a request that arrives late can still commit up to 60 s after the phone gave up; 30 s margin).
-  Until `expiry`: «Reintentar» re-sends the SAME body only (idempotent: same end states whatever order they land
-  in); a save with a DIFFERENT body is refused locally («Confirmando el guardado anterior…», «Guardar» disabled),
-  so a late older request can never undo a newer one; edits stay pending. At `expiry` the store starts a
-  confirming read by itself. Only a read that STARTED after `expiry`, or a 200 to the same body, clears the
-  unconfirmed state; a 200 to the same body then makes `base` its answer.
+- **Outcomes.** A request's outcome is KNOWN only for a 200 with the door's body or the door's own JSON
+  refusals: 400 `invalid_request`, 409 `busy`, 503 `unavailable`, 401. Everything else — no answer, a timeout,
+  a 500, a 502/504 or any status whose body is not the door's JSON — is UNKNOWN: it may still commit.
+- **The lock (unknown attempts).** The moment an attempt's outcome is unknown (before the auto-repeat is sent),
+  the store sets `expiry` = now + 90 s, and moves it to now + 90 s again for every later unknown attempt (the
+  door's 60 s `maxDuration` counts from ARRIVAL, so an attempt that reaches the server late can still commit up
+  to 60 s after the phone gave up; 30 s margin). While `now < expiry` the store is LOCKED: (1) only the SAME
+  body may be sent (the auto-repeat, «Reintentar»; idempotent whatever order the attempts land in); a save with
+  a different body is refused locally («Confirmando el guardado anterior…», «Guardar» disabled) — a 200 to a
+  same-body attempt does NOT lift the lock, because it proves only that attempt landed; (2) nothing is pruned
+  (not at an edit, not on a read, not on a 200), so every edit stays pending; (3) `reference` = `base ⊕ sent`.
+  A 200 during the lock still sets `base` to its answer. At `expiry` the store starts a confirming read by
+  itself; the lock lifts when a read that STARTED at or after `expiry` lands; that read prunes (the rules below).
 - **Edits** set `pending[date]`; marking a day that is already marked in the shown state (a tap's mark, a run or
   drag crossing it, a series) creates NO entry (as the web's `mark`, useAvailability.ts:143-144); an entry equal to `reference` is removed only when nothing is unconfirmed (no
   pruning during a flight or after an unknown outcome; such an entry stays pending and costs one harmless change).
@@ -205,15 +211,15 @@ truth and one read): `base` (the last answer's days), `pending: [date: End]` (En
   porque ese día ya pasó.» / «1 cambio no se aplicó porque está fuera de los próximos 12 meses.»
 - **400**: «No se pudo enviar. Actualiza la app o avísale a un administrador.» (no auto-repeat; a repeat of the
   same body cannot succeed; the phone validates every note's length, UTF-16 units after trimming, before
-  sending, so a 400 means a bug, not the person's input). **409 busy, 503, 404** (a foreign host) and any other
-  status: «No se pudo guardar.» + «Reintentar» (pending untouched). **401** (including `account_disabled`): the
-  app's existing sign-out path. **No answer / timeout (75 s) / 500 / non-JSON**: the store repeats the SAME body
-  once by itself; a second unknown → «No pudimos confirmar el guardado.» + «Reintentar» (pending untouched; the
-  same-body retry is harmless, D4; see the unconfirmed window).
+  sending, so a 400 means a bug, not the person's input). **409 busy, 503**: «No se pudo guardar.» + «Reintentar» (pending
+  untouched; not a lock: nothing was written). **401** (including `account_disabled`): the app's existing sign-out
+  path. **Unknown** (see Outcomes; a 404 from a foreign host included): the store repeats the SAME body once by
+  itself; a second unknown → «No pudimos confirmar el guardado.» + «Reintentar» (pending untouched; the same-body
+  retry is harmless, D4; see the lock).
 - **Reads**: on first open, pull to refresh, foreground (at most once a minute) and «Reintentar». A read that
-  lands replaces `base`; it clears the unconfirmed state only if it STARTED after `expiry`; an earlier read keeps
-  `sent` unconfirmed (no pruning against it). It prunes pending entries equal to it, and a pending `.keep` whose
-  new base is marked (any reason; D4 makes it a no-op). The merge notice (without «Guardado.») lists days from
+  lands replaces `base`. When the store is not locked (or the read lifts the lock), it prunes pending entries
+  equal to the new `base`, and a pending `.keep` whose new base is marked (any reason; D4 makes it a no-op);
+  during the lock it prunes nothing. The merge notice (without «Guardado.») lists days from
   today on outside `pending` and outside an unconfirmed `sent` whose state differs from the old `base`. A failed
   first read = «SIN DATOS»; a failed refresh keeps the content with «No se pudo actualizar. Lo que ves es de las
   HH:mm.» and saving stays allowed (D4 is applied on fresh data). A pending day whose base changed on a read is
@@ -257,6 +263,9 @@ unavailable, unknown).
 
 ### D10. Differences from the UX doc and the web
 
+- UX §9 says a retry «sends the same changes plus any made since»: the phone sends only the same body while
+  locked (D5), and the full pending set only when not locked.
+
 - UX §6 caps a reason at 200 characters; the phone uses the server's 2,000 (the web has no cap, so a stored
   longer note must survive a re-save untruncated).
 - UX §12 asked for the read's time and the window's end: `readAt` and `until` (D3). Its «days that differ,
@@ -283,13 +292,15 @@ have one writer, `memberAvailabilityCommit.ts`, called by the web PATCH and the 
 - A change to a day someone else changed meanwhile overwrites it (D4: the person's own latest word).
 - Pending edits live in memory only; force-quitting the app loses them.
 - The phone's past-day rule uses the phone's clock between reads; the server's drop is the guarantee.
-- A commit that lands just before a 500 loses its trigger (the repeat finds nothing to change). Same as the web;
-  the cron's `availabilityTick` sweeps it later (ADR-0079).
+- A commit that lands just before a 500 loses its trigger (the repeat finds nothing to change). Same as the web,
+  but the phone's automatic repeat makes it more frequent; the cron's `availabilityTick` sweeps it later
+  (ADR-0079). Said in the ADR-0091 addendum.
 
 ## Tests
 
 - `memberAvailabilityCommit.test.ts`: normalize (E1's rules), delta, commit ok / conflict / other throw.
-- E2's web tests unchanged and green; one more asserting the route calls the moved commit.
+- E2's web tests unchanged and green; one more asserting the route calls the moved commit; one pinning the
+  null-note hardening (a stored `null` note entry is skipped, 200).
 - `myAvailabilityDoor.test.ts` (fakes, no network): guard first and `needs: "self"`; strict schema (unknown
   keys, duplicate dates, bad dates, note without `marked`, note length after trim in
   UTF-16 units, 0 and 801 changes); `note` absent keeps a stored note, blank removes it; a non-normalized stored
@@ -310,7 +321,10 @@ marked→cleared) survives the 200; after an unknown outcome an edit back to the
 notice excludes sent days; clearing a reason sends `note: ""`; unmark → re-mark sends `.set("")`, never `.keep`;
 `.keep` equality with a «marked, no reason» base; a read that started before `expiry` keeps the lost request
 unconfirmed; an unknown body X, then an edit and «Guardar» before `expiry` is refused locally and only the same
-body can be re-sent; a 200 to the same body clears; the confirming read at `expiry`; a drag over an
+body can be re-sent; unknown → same-body repeat answers 200 → a different body is still refused until `expiry`; a 504 and a
+non-JSON 200 are unknown; a read landing during the lock prunes nothing (X = {14: cleared} unknown, re-mark 14,
+pull before `expiry` returns 14 marked → the re-mark stays pending); the confirming read at `expiry` lifts the
+lock and prunes; `addCdmxDays` dates; a drag over an
 already-marked day creates no entry; all-past pending sends nothing; auto-repeat once
   then «No pudimos confirmar», a failed refresh keeps content and allows saving, the generation counter, past
   pending dropped; the series expansion (1/2/4 weeks, first date) against fixed dates.
