@@ -308,6 +308,55 @@ final class AvailabilityTests: XCTestCase {
     }
 
     @MainActor
+    func testAnUnknownCardStaysShutUntilComprobar() async throws {
+        let fake = Fake()
+        let (controller, a) = try await loaded(fake)
+        let conflict = a.open[0]
+        fake.applies = [.unknown]
+        await controller.apply(.of(conflict, option: conflict.options[0]), service: conflict.service)
+        XCTAssertFalse(controller.canWrite(conflict.id))
+        XCTAssertTrue(controller.canWrite(a.open[1].id))
+        // A second tap on that card sends nothing until «Comprobar».
+        await controller.keep(conflict)
+        XCTAssertTrue(fake.kept.isEmpty)
+        // «Comprobar»: still open, so the card is ready to try again.
+        fake.reads = [.loaded(a)]
+        await controller.check(conflict.id)
+        XCTAssertNil(controller.pending[conflict.id])
+        XCTAssertTrue(controller.canWrite(conflict.id))
+        fake.applies = [.done]
+        fake.reads = [.loaded(try answer { $0["open"] = [] })]
+        await controller.apply(.of(conflict, option: conflict.options[0]), service: conflict.service)
+        XCTAssertEqual(fake.applied.count, 2)
+        XCTAssertTrue(controller.pending.isEmpty)
+        XCTAssertNil(controller.strips[AvailabilityController.top])
+    }
+
+    @MainActor
+    func testAFailedComprobarMarksTheAnswerStale() async throws {
+        let fake = Fake()
+        let (controller, a) = try await loaded(fake)
+        fake.applies = [.unknown]
+        await controller.apply(.of(a.open[0], option: a.open[0].options[0]), service: a.open[0].service)
+        fake.reads = [.failed]
+        await controller.check(a.open[0].id)
+        XCTAssertTrue(controller.stale)
+        XCTAssertFalse(controller.canWrite)
+        XCTAssertFalse(controller.refreshing)
+    }
+
+    @MainActor
+    func testARefusedUndoStaysOnItsRow() async throws {
+        let fake = Fake()
+        let (controller, a) = try await loaded(fake)
+        fake.keeps = [.changed("El servicio cambió; vuelve a revisar.")]
+        fake.reads = [.loaded(a)]
+        await controller.undo(a.kept[0])
+        XCTAssertEqual(controller.strips[a.kept[0].id], .refused("El servicio cambió; vuelve a revisar."))
+        XCTAssertNil(controller.strips[AvailabilityController.top])
+    }
+
+    @MainActor
     func testCheckSettlesAnApplyWhenTheConflictIsGone() async throws {
         let fake = Fake()
         let (controller, a) = try await loaded(fake)

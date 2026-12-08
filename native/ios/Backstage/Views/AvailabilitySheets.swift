@@ -92,7 +92,7 @@ private struct AvailabilityOptionsSheet: View {
                     ForEach(Array(others.enumerated()), id: \.offset) { _, option in
                         VStack(alignment: .leading, spacing: 10) {
                             AvailabilitySeatRows(seats: option.seats, answer: answer, emphasize: differing(option))
-                            AvailabilityWriteButton(title: "Aplicar esta", busy: false, enabled: controller.canWrite) {
+                            AvailabilityWriteButton(title: "Aplicar esta", busy: false, enabled: controller.canWrite(conflict.id)) {
                                 let body = AvailabilityApplyBody.of(conflict, option: option)
                                 controller.sheet = nil
                                 Task { await controller.apply(body, service: conflict.service) }
@@ -105,7 +105,7 @@ private struct AvailabilityOptionsSheet: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 SheetTitle(text: "O déjalo como está", hairline: true)
-                MonthActionRow(icon: "pin", title: AvailabilityCopy.keep, detail: AvailabilityCopy.keepDetail(name), enabled: controller.canWrite) {
+                MonthActionRow(icon: "pin", title: AvailabilityCopy.keep, detail: AvailabilityCopy.keepDetail(name), enabled: controller.canWrite(conflict.id)) {
                     controller.sheet = nil
                     Task { await controller.keep(conflict) }
                 }
@@ -172,7 +172,7 @@ private struct AvailabilityConfirmSheet: View {
                 Button("Cancelar") { controller.sheet = nil }
                     .buttonStyle(TeamCapsuleStyle())
                     .disabled(saving)
-                AvailabilityWriteButton(title: "Aplicar de todos modos", primary: true, busy: saving, enabled: controller.canWrite) {
+                AvailabilityWriteButton(title: "Aplicar de todos modos", primary: true, busy: saving, enabled: controller.canWrite(confirm.conflictId)) {
                     sent = true
                     Task {
                         await controller.apply(confirm.body, service: confirm.service)
