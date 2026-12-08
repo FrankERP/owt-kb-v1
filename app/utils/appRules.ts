@@ -281,7 +281,11 @@ export function rulesView(input: RulesViewInput): AppRulesView {
       chips: restrictionChips(r),
       clauses: {
         never: never.filter((p): p is WirePattern => !!p),
-        weeks: weeks.flatMap((w) => (w.pattern ? [{ week: w.week, pattern: w.pattern }] : [])),
+        // A week outside 1–5 is never a clause the phone can key: the card is keyless already, and a
+        // week 7 key would only be one more thing the phone cannot send back.
+        weeks: weeks.flatMap((w) =>
+          w.pattern && Number.isInteger(w.week) && w.week >= 1 && w.week <= 5 ? [{ week: w.week, pattern: w.pattern }] : [],
+        ),
         counts: counts.flatMap(({ c, pattern }) =>
           pattern ? [{ pattern, limit: LIMIT_OF[c.op], ...(c.relative ? { minus: c.relOffset } : { value: c.value }) } as AppRuleCount] : [],
         ),
