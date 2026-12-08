@@ -415,7 +415,7 @@ From the non-blocking notes of rounds 7 and 8; none changes the design.
   drag inside a `ScrollView` that also scrolls itself fights the scroll gesture and was left out on purpose.
 - **A15. No marking by gesture (Frank, 2026-12-08, after TestFlight).** Frank found the scroll bad because a
   slide marked days he did not mean to mark («Marca días sin querer»). The press-and-hold and the drag are
-  removed: sliding only scrolls, a tap opens the day's sheet, and «Marcar varios días» (beside «Repetir…» and
-  in «···») marks the days between two dates, with an optional reason, through `markSeries` (only the days it
+  removed: sliding only scrolls, a tap opens the day's sheet, and «Marcar fechas» (beside «Repetir…» and
+  in «···»; «Un día» or «Rango de fechas», Frank's follow-up) marks one date or the days from a start to an end date, with an optional reason, through `markSeries` (only the days it
   marks newly take the reason). A14 is moot. The scroll itself was also smoothed: no per-cell geometry, the
   visible month from `scrollPosition`, and fixed week rows instead of a nested `LazyVGrid`.

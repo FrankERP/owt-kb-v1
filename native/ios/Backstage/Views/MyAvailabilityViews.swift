@@ -190,7 +190,7 @@ struct MyAvailabilityScreen: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Menu {
-                    Button { sheet = .range } label: { Label("Marcar varios días", systemImage: "calendar.badge.plus") }
+                    Button { sheet = .range } label: { Label("Marcar fechas", systemImage: "calendar.badge.plus") }
                         .disabled(store.phase != .ready)
                     Button { sheet = .repeatSeries } label: { Label("Repetir…", systemImage: "repeat") }
                         .disabled(store.phase != .ready)
@@ -291,7 +291,7 @@ struct MyAvailabilityScreen: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 8) {
-                actionChip("Marcar varios días", systemImage: "calendar.badge.plus") { sheet = .range }
+                actionChip("Marcar fechas", systemImage: "calendar.badge.plus") { sheet = .range }
                 actionChip("Repetir…", systemImage: "repeat") { sheet = .repeatSeries }
                 Spacer(minLength: 0)
             }
@@ -989,11 +989,12 @@ struct MyAvailabilityDaySheet: View {
 
 // MARK: S2 — «Repetir»
 
-/// «Marcar varios días»: the days from one date to another, marked at once (the drag's replacement).
+/// «Marcar fechas» (Frank 2026-12-08): one date, or a range from a start date to an end date, marked at once.
 struct MyAvailabilityRangeSheet: View {
     let store: MyAvailabilityStore
     let done: (String, MyAvailabilityUndo) -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var isRange = false
     @State private var from: Date
     @State private var through: Date
     @State private var reason = ""
@@ -1014,7 +1015,7 @@ struct MyAvailabilityRangeSheet: View {
 
     private var run: [String] {
         let a = DayMath.iso(from)
-        let b = DayMath.iso(through)
+        let b = isRange ? DayMath.iso(through) : a
         return DayMath.run(min(a, b), max(a, b)).filter { store.canEdit($0) }
     }
 
@@ -1025,19 +1026,25 @@ struct MyAvailabilityRangeSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                MonthSheetHeading(eyebrow: nil, title: "Marcar varios días")
-                Text("Marca de una vez los días seguidos que no puedes servir, por ejemplo un viaje.")
+                MonthSheetHeading(eyebrow: nil, title: "Marcar fechas")
+                Text("Elige un día, o un rango del día en que empieza al día en que termina (por ejemplo, un viaje).")
                     .font(.bsBody(15))
                     .foregroundStyle(BS.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
+                BrandSegments(
+                    segments: [.init(value: false, label: "Un día"), .init(value: true, label: "Rango de fechas")],
+                    selection: $isRange
+                )
                 VStack(spacing: 4) {
-                    DatePicker("Desde el", selection: $from, in: bounds, displayedComponents: .date)
+                    DatePicker(isRange ? "Desde el" : "Fecha", selection: $from, in: bounds, displayedComponents: .date)
                         .font(.bsBody(16))
                         .onChange(of: from) { _, value in
                             if through < value { through = value }
                         }
-                    DatePicker("Hasta el", selection: $through, in: max(from, bounds.lowerBound)...bounds.upperBound, displayedComponents: .date)
-                        .font(.bsBody(16))
+                    if isRange {
+                        DatePicker("Hasta el", selection: $through, in: max(from, bounds.lowerBound)...bounds.upperBound, displayedComponents: .date)
+                            .font(.bsBody(16))
+                    }
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Razón").font(.bsLabel(12)).foregroundStyle(BS.sheetTitle)
