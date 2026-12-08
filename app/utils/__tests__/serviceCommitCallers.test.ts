@@ -61,7 +61,8 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/utils/availabilityFixCommit.ts",
   ],
   // ADR-0079: the availability proposals — the four admin routes, the member's availability
-  // PATCH (its `after()` trigger) and layer 1's flush cron (the tick). Never an MCP tool.
+  // PATCH (its `after()` trigger) and layer 1's flush cron (the tick). Never an MCP tool. A-M5: the
+  // native app's four «Disponibilidad» doors' module (the same four functions, in process).
   availabilityFixCommit: [
     "app/api/admin/availability-conflicts/apply/route.ts",
     "app/api/admin/availability-conflicts/keep/route.ts",
@@ -69,6 +70,7 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/admin/availability-conflicts/sweep/route.ts",
     "app/api/cron/flush-notifications/route.ts",
     "app/api/me/availability/route.ts",
+    "app/utils/appAvailabilityDoor.ts",
   ],
   copyInstrumentsCommit: ["app/api/admin/roles/copy-instruments/route.ts", "app/mcp/tools/serviceEditor.ts"],
   // ADR-0081 (G1c): Jóvenes' meetings — the six route files of its seven handlers, never MCP

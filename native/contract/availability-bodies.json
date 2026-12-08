@@ -1,0 +1,768 @@
+{
+  "_comment": "A-M5 spec D3–D8. The «Disponibilidad» doors under /api/app/v1/admin/availability. `readAnswer` is a real GET body over app/utils/__tests__/__fixtures__/availabilityWorld.ts (worship admin); the bodies are what the phone sends, echoed from it; `answers` are the doors' own answers (status + JSON). Sealed waivers are written «<sealed>». Regenerate with UPDATE_AVAILABILITY_CONTRACT=1.",
+  "readAnswer": {
+    "readAt": "2026-12-10T16:00:00.001Z",
+    "blocked": null,
+    "counts": {
+      "toResolve": 2,
+      "kept": 1
+    },
+    "people": {
+      "w_Sfg6egzoO5SD9Yv_I0RA": {
+        "name": "Ana",
+        "photo": "https://cdn.sanity.io/images/p/d/ana.jpg?w=144&h=144&fit=crop&fm=jpg"
+      },
+      "boXYa9HjfIN0DEET74ilBQ": {
+        "name": "Beto Ruiz",
+        "photo": null
+      },
+      "pLPPTJ6EuFZAJzULgv6kUA": {
+        "name": "Caro",
+        "photo": "https://lh3.googleusercontent.com/caro"
+      },
+      "h0vVEbmLVM_lSjctgT_lJQ": {
+        "name": "Dani Luna",
+        "photo": null
+      },
+      "HZf28Q9N6ackuJrwfJim2g": {
+        "name": "Leo Ido",
+        "photo": null
+      }
+    },
+    "open": [
+      {
+        "key": {
+          "roleId": "role-sat-1212",
+          "date": "2026-12-12",
+          "person": "w_Sfg6egzoO5SD9Yv_I0RA"
+        },
+        "roleRev": "role-rev-1",
+        "recordRev": "rec-rev-1",
+        "serviceKind": "saturday_role",
+        "published": true,
+        "service": "Sábado 12 dic",
+        "note": "Viaje",
+        "options": [
+          {
+            "seats": [
+              {
+                "rowId": "lead",
+                "seat": "Lead",
+                "to": "boXYa9HjfIN0DEET74ilBQ",
+                "movedFrom": "BGV"
+              },
+              {
+                "rowId": "bgv",
+                "seat": "BGV",
+                "to": "pLPPTJ6EuFZAJzULgv6kUA"
+              }
+            ],
+            "replacements": [
+              {
+                "rowId": "lead",
+                "to": "boXYa9HjfIN0DEET74ilBQ"
+              },
+              {
+                "rowId": "bgv",
+                "to": "pLPPTJ6EuFZAJzULgv6kUA"
+              }
+            ]
+          },
+          {
+            "seats": [
+              {
+                "rowId": "lead",
+                "seat": "Lead",
+                "to": "h0vVEbmLVM_lSjctgT_lJQ"
+              }
+            ],
+            "replacements": [
+              {
+                "rowId": "lead",
+                "to": "h0vVEbmLVM_lSjctgT_lJQ"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": {
+          "roleId": "role-sat-1212",
+          "date": "2026-12-12",
+          "person": "HZf28Q9N6ackuJrwfJim2g"
+        },
+        "roleRev": "role-rev-1",
+        "recordRev": null,
+        "serviceKind": "saturday_role",
+        "published": true,
+        "service": "Sábado 12 dic",
+        "note": "Campamento",
+        "options": [],
+        "none": {
+          "reason": "no_candidate",
+          "message": "Nadie disponible pasa las reglas. Reasígnalo a mano.",
+          "seats": [
+            {
+              "rowId": "coro",
+              "seat": "Coro"
+            }
+          ]
+        },
+        "fallbacks": [
+          {
+            "seats": [
+              {
+                "rowId": "coro",
+                "seat": "Coro",
+                "to": "pLPPTJ6EuFZAJzULgv6kUA"
+              }
+            ],
+            "replacements": [
+              {
+                "rowId": "coro",
+                "to": "pLPPTJ6EuFZAJzULgv6kUA"
+              }
+            ],
+            "waive": "<sealed>",
+            "breaks": [
+              {
+                "line": "Caro cantaría dos veces el mismo fin."
+              },
+              {
+                "line": "Caro pasa su tope del mes."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "kept": [
+      {
+        "key": {
+          "roleId": "role-sun-1213",
+          "date": "2026-12-13",
+          "person": "h0vVEbmLVM_lSjctgT_lJQ"
+        },
+        "recordRev": "rec-rev-2",
+        "serviceKind": "sunday_role",
+        "published": false,
+        "service": "Domingo 13 dic",
+        "note": "Boda"
+      }
+    ],
+    "applied": [
+      {
+        "id": "qkOWi-9sDPXnzt-S",
+        "service": "Domingo 6 dic",
+        "date": "2026-12-06",
+        "seats": [
+          {
+            "seat": "Bass",
+            "fromName": "Caro",
+            "toName": null
+          },
+          {
+            "seat": "Lead",
+            "fromName": "Ana",
+            "toName": "Beto Ruiz"
+          }
+        ]
+      }
+    ],
+    "overview": {
+      "services": [
+        {
+          "roleId": "role-sat-1212",
+          "date": "2026-12-12",
+          "kind": "saturday_role",
+          "service": "Sábado 12 dic",
+          "published": true,
+          "editable": true,
+          "assigned": [
+            {
+              "person": "w_Sfg6egzoO5SD9Yv_I0RA",
+              "seats": [
+                {
+                  "label": "Lead",
+                  "category": "voz"
+                }
+              ]
+            },
+            {
+              "person": "boXYa9HjfIN0DEET74ilBQ",
+              "seats": [
+                {
+                  "label": "BGV",
+                  "category": "voz"
+                }
+              ]
+            },
+            {
+              "person": "pLPPTJ6EuFZAJzULgv6kUA",
+              "seats": [
+                {
+                  "label": "Bass",
+                  "category": "instrumento"
+                }
+              ]
+            },
+            {
+              "person": "h0vVEbmLVM_lSjctgT_lJQ",
+              "seats": [
+                {
+                  "label": "Audio",
+                  "category": "foh"
+                }
+              ]
+            }
+          ],
+          "marked": [
+            {
+              "person": "w_Sfg6egzoO5SD9Yv_I0RA",
+              "note": "Viaje",
+              "assigned": true,
+              "kept": false
+            }
+          ]
+        },
+        {
+          "roleId": "role-sun-1213",
+          "date": "2026-12-13",
+          "kind": "sunday_role",
+          "service": "Domingo 13 dic",
+          "published": false,
+          "editable": true,
+          "assigned": [
+            {
+              "person": "boXYa9HjfIN0DEET74ilBQ",
+              "seats": [
+                {
+                  "label": "Lead",
+                  "category": "voz"
+                }
+              ]
+            },
+            {
+              "person": "w_Sfg6egzoO5SD9Yv_I0RA",
+              "seats": [
+                {
+                  "label": "BGV",
+                  "category": "voz"
+                }
+              ]
+            },
+            {
+              "person": "h0vVEbmLVM_lSjctgT_lJQ",
+              "seats": [
+                {
+                  "label": "Audio",
+                  "category": "foh"
+                }
+              ]
+            }
+          ],
+          "marked": [
+            {
+              "person": "h0vVEbmLVM_lSjctgT_lJQ",
+              "note": "Boda",
+              "assigned": true,
+              "kept": true
+            }
+          ]
+        },
+        {
+          "roleId": "role-sat-1219",
+          "date": "2026-12-19",
+          "kind": "special_role",
+          "service": "Sábado 19 dic · Noche de alabanza · 19:00",
+          "published": true,
+          "editable": true,
+          "assigned": [
+            {
+              "person": "pLPPTJ6EuFZAJzULgv6kUA",
+              "seats": [
+                {
+                  "label": "Lead",
+                  "category": "voz"
+                }
+              ]
+            }
+          ],
+          "marked": [
+            {
+              "person": "boXYa9HjfIN0DEET74ilBQ",
+              "note": null,
+              "assigned": false,
+              "kept": false
+            }
+          ]
+        }
+      ],
+      "people": [
+        {
+          "person": "w_Sfg6egzoO5SD9Yv_I0RA",
+          "marked": [
+            {
+              "date": "2026-12-12",
+              "note": "Viaje"
+            },
+            {
+              "date": "2026-12-26",
+              "note": null
+            }
+          ],
+          "run": [
+            {
+              "text": "12",
+              "iso": "2026-12-12"
+            },
+            {
+              "text": " y "
+            },
+            {
+              "text": "26",
+              "iso": "2026-12-26"
+            },
+            {
+              "text": " de diciembre"
+            }
+          ]
+        },
+        {
+          "person": "boXYa9HjfIN0DEET74ilBQ",
+          "marked": [
+            {
+              "date": "2026-12-19",
+              "note": null
+            }
+          ],
+          "run": [
+            {
+              "text": "19",
+              "iso": "2026-12-19"
+            },
+            {
+              "text": " de diciembre"
+            }
+          ]
+        },
+        {
+          "person": "pLPPTJ6EuFZAJzULgv6kUA",
+          "marked": [],
+          "run": []
+        },
+        {
+          "person": "h0vVEbmLVM_lSjctgT_lJQ",
+          "marked": [
+            {
+              "date": "2026-12-13",
+              "note": "Boda"
+            }
+          ],
+          "run": [
+            {
+              "text": "13",
+              "iso": "2026-12-13"
+            },
+            {
+              "text": " de diciembre"
+            }
+          ]
+        }
+      ],
+      "unassignedUnmarked": {
+        "role-sat-1212": 0,
+        "role-sun-1213": 1,
+        "role-sat-1219": 2
+      }
+    }
+  },
+  "blockedAnswer": {
+    "readAt": "2026-12-10T16:00:00.001Z",
+    "blocked": "incoherent",
+    "blockedMessage": "Algún mes tiene servicios duplicados o incompletos; revísalo en Servicios.",
+    "counts": {
+      "toResolve": 0,
+      "kept": 0
+    },
+    "people": {
+      "w_Sfg6egzoO5SD9Yv_I0RA": {
+        "name": "Ana",
+        "photo": "https://cdn.sanity.io/images/p/d/ana.jpg?w=144&h=144&fit=crop&fm=jpg"
+      },
+      "boXYa9HjfIN0DEET74ilBQ": {
+        "name": "Beto Ruiz",
+        "photo": null
+      },
+      "pLPPTJ6EuFZAJzULgv6kUA": {
+        "name": "Caro",
+        "photo": "https://lh3.googleusercontent.com/caro"
+      },
+      "h0vVEbmLVM_lSjctgT_lJQ": {
+        "name": "Dani Luna",
+        "photo": null
+      }
+    },
+    "open": [],
+    "kept": [],
+    "applied": [],
+    "overview": {
+      "services": [
+        {
+          "roleId": "role-sat-1212",
+          "date": "2026-12-12",
+          "kind": "saturday_role",
+          "service": "Sábado 12 dic",
+          "published": true,
+          "editable": true,
+          "assigned": [
+            {
+              "person": "w_Sfg6egzoO5SD9Yv_I0RA",
+              "seats": [
+                {
+                  "label": "Lead",
+                  "category": "voz"
+                }
+              ]
+            },
+            {
+              "person": "boXYa9HjfIN0DEET74ilBQ",
+              "seats": [
+                {
+                  "label": "BGV",
+                  "category": "voz"
+                }
+              ]
+            },
+            {
+              "person": "pLPPTJ6EuFZAJzULgv6kUA",
+              "seats": [
+                {
+                  "label": "Bass",
+                  "category": "instrumento"
+                }
+              ]
+            },
+            {
+              "person": "h0vVEbmLVM_lSjctgT_lJQ",
+              "seats": [
+                {
+                  "label": "Audio",
+                  "category": "foh"
+                }
+              ]
+            }
+          ],
+          "marked": [
+            {
+              "person": "w_Sfg6egzoO5SD9Yv_I0RA",
+              "note": "Viaje",
+              "assigned": true,
+              "kept": false
+            }
+          ]
+        },
+        {
+          "roleId": "role-sun-1213",
+          "date": "2026-12-13",
+          "kind": "sunday_role",
+          "service": "Domingo 13 dic",
+          "published": false,
+          "editable": true,
+          "assigned": [
+            {
+              "person": "boXYa9HjfIN0DEET74ilBQ",
+              "seats": [
+                {
+                  "label": "Lead",
+                  "category": "voz"
+                }
+              ]
+            },
+            {
+              "person": "w_Sfg6egzoO5SD9Yv_I0RA",
+              "seats": [
+                {
+                  "label": "BGV",
+                  "category": "voz"
+                }
+              ]
+            },
+            {
+              "person": "h0vVEbmLVM_lSjctgT_lJQ",
+              "seats": [
+                {
+                  "label": "Audio",
+                  "category": "foh"
+                }
+              ]
+            }
+          ],
+          "marked": [
+            {
+              "person": "h0vVEbmLVM_lSjctgT_lJQ",
+              "note": "Boda",
+              "assigned": true,
+              "kept": false
+            }
+          ]
+        },
+        {
+          "roleId": "role-sat-1219",
+          "date": "2026-12-19",
+          "kind": "special_role",
+          "service": "Sábado 19 dic · Noche de alabanza · 19:00",
+          "published": true,
+          "editable": true,
+          "assigned": [
+            {
+              "person": "pLPPTJ6EuFZAJzULgv6kUA",
+              "seats": [
+                {
+                  "label": "Lead",
+                  "category": "voz"
+                }
+              ]
+            }
+          ],
+          "marked": [
+            {
+              "person": "boXYa9HjfIN0DEET74ilBQ",
+              "note": null,
+              "assigned": false,
+              "kept": false
+            }
+          ]
+        }
+      ],
+      "people": [
+        {
+          "person": "w_Sfg6egzoO5SD9Yv_I0RA",
+          "marked": [
+            {
+              "date": "2026-12-12",
+              "note": "Viaje"
+            },
+            {
+              "date": "2026-12-26",
+              "note": null
+            }
+          ],
+          "run": [
+            {
+              "text": "12",
+              "iso": "2026-12-12"
+            },
+            {
+              "text": " y "
+            },
+            {
+              "text": "26",
+              "iso": "2026-12-26"
+            },
+            {
+              "text": " de diciembre"
+            }
+          ]
+        },
+        {
+          "person": "boXYa9HjfIN0DEET74ilBQ",
+          "marked": [
+            {
+              "date": "2026-12-19",
+              "note": null
+            }
+          ],
+          "run": [
+            {
+              "text": "19",
+              "iso": "2026-12-19"
+            },
+            {
+              "text": " de diciembre"
+            }
+          ]
+        },
+        {
+          "person": "pLPPTJ6EuFZAJzULgv6kUA",
+          "marked": [],
+          "run": []
+        },
+        {
+          "person": "h0vVEbmLVM_lSjctgT_lJQ",
+          "marked": [
+            {
+              "date": "2026-12-13",
+              "note": "Boda"
+            }
+          ],
+          "run": [
+            {
+              "text": "13",
+              "iso": "2026-12-13"
+            },
+            {
+              "text": " de diciembre"
+            }
+          ]
+        }
+      ],
+      "unassignedUnmarked": {
+        "role-sat-1212": 0,
+        "role-sun-1213": 1,
+        "role-sat-1219": 2
+      }
+    }
+  },
+  "bodies": {
+    "apply": {
+      "key": {
+        "roleId": "role-sat-1212",
+        "date": "2026-12-12",
+        "person": "w_Sfg6egzoO5SD9Yv_I0RA"
+      },
+      "rev": "role-rev-1",
+      "replacements": [
+        {
+          "rowId": "lead",
+          "to": "boXYa9HjfIN0DEET74ilBQ"
+        },
+        {
+          "rowId": "bgv",
+          "to": "pLPPTJ6EuFZAJzULgv6kUA"
+        }
+      ]
+    },
+    "applyFallback": {
+      "key": {
+        "roleId": "role-sat-1212",
+        "date": "2026-12-12",
+        "person": "HZf28Q9N6ackuJrwfJim2g"
+      },
+      "rev": "role-rev-1",
+      "replacements": [
+        {
+          "rowId": "coro",
+          "to": "pLPPTJ6EuFZAJzULgv6kUA"
+        }
+      ],
+      "waive": "<sealed>"
+    },
+    "keep": {
+      "key": {
+        "roleId": "role-sat-1212",
+        "date": "2026-12-12",
+        "person": "w_Sfg6egzoO5SD9Yv_I0RA"
+      },
+      "serviceKind": "saturday_role",
+      "published": true,
+      "kept": true,
+      "rev": "rec-rev-1"
+    },
+    "keepNoRecord": {
+      "key": {
+        "roleId": "role-sat-1212",
+        "date": "2026-12-12",
+        "person": "HZf28Q9N6ackuJrwfJim2g"
+      },
+      "serviceKind": "saturday_role",
+      "published": true,
+      "kept": true
+    },
+    "undo": {
+      "key": {
+        "roleId": "role-sun-1213",
+        "date": "2026-12-13",
+        "person": "h0vVEbmLVM_lSjctgT_lJQ"
+      },
+      "serviceKind": "sunday_role",
+      "published": false,
+      "kept": false,
+      "rev": "rec-rev-2"
+    }
+  },
+  "answers": {
+    "unavailable": {
+      "status": 503,
+      "body": {
+        "error": "unavailable",
+        "message": "No se pudieron leer los servicios o las reglas."
+      }
+    },
+    "applied": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "recorded": true
+      }
+    },
+    "changed": {
+      "status": 409,
+      "body": {
+        "ok": false,
+        "code": "changed",
+        "message": "El servicio cambió; vuelve a revisar."
+      }
+    },
+    "unjudgeable": {
+      "status": 409,
+      "body": {
+        "ok": false,
+        "code": "unjudgeable",
+        "message": "No se pudo revisar: El planificador no está en solver v3."
+      }
+    },
+    "clash": {
+      "status": 422,
+      "body": {
+        "ok": false,
+        "code": "clash",
+        "message": "Caro ya está en Bass ese día."
+      }
+    },
+    "refused": {
+      "status": 400,
+      "body": {
+        "ok": false,
+        "code": "refused",
+        "message": "No se pudo guardar. Intenta de nuevo."
+      }
+    },
+    "unknown": {
+      "status": 500,
+      "body": {
+        "error": "unknown"
+      }
+    },
+    "kept": {
+      "status": 200,
+      "body": {
+        "ok": true
+      }
+    },
+    "sweepDry": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "mode": "dry",
+        "message": "Revisado. Fuera de producción no se guarda ni se envía correo."
+      }
+    },
+    "sweepDone": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "mode": "act",
+        "message": "Revisado."
+      }
+    },
+    "sweepBlocked": {
+      "status": 503,
+      "body": {
+        "ok": false,
+        "mode": "act",
+        "message": "No se pudo revisar: Algún mes tiene servicios duplicados o incompletos; revísalo en Servicios."
+      }
+    }
+  }
+}
