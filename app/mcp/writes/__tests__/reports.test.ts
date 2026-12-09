@@ -131,7 +131,7 @@ describe("setlistSaveNotifications", () => {
       }),
     ]);
     for (const entry of entries) expect(entry.conditions.length).toBeGreaterThan(0);
-    expect(entries[0].conditions.join(" ")).toContain("deviceTokens");
+    expect(entries[0].conditions.join(" ")).toContain("solo miembros activos con la app");
     expect(entries[1].conditions.join(" ")).toContain("EMAIL_ALLOWLIST");
   });
 

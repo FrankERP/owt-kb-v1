@@ -92,7 +92,7 @@ const OUTBOX_TITLE_SETLIST_READY = "Setlist listo";
 
 function pushConditions(preference: string): string[] {
   return [
-    "solo miembros con un dispositivo registrado (deviceTokens)",
+    "solo miembros activos con la app o un dispositivo registrado",
     `respeta la preferencia de push «${preference}» de cada miembro`,
   ];
 }
