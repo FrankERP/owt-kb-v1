@@ -117,3 +117,16 @@ export function parseAppGrantDocument(raw: unknown): AppGrant | null {
     revoked: d.revoked !== false,
   };
 }
+
+/**
+ * N-P1 (spec 2026-12-09 D5.3): is this grant a session that may still receive
+ * pushes on THIS deployment? Not revoked, issued by this origin, and used
+ * (`lastRefreshAt`, else `createdAt`) within the refresh-token lifetime. A null
+ * origin is never live. Pure; the one definition.
+ */
+export function appGrantLive(grant: AppGrant, origin: string | null, now: Date, lifetimeMs: number): boolean {
+  if (origin === null || grant.revoked || grant.origin !== origin) return false;
+  const last = Date.parse(grant.lastRefreshAt ?? grant.createdAt ?? "");
+  if (!Number.isFinite(last)) return false;
+  return now.getTime() - last <= lifetimeMs;
+}
