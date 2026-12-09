@@ -155,11 +155,20 @@ export function attemptSync(label: string, fn: () => void): void {
 // shape reads as "queued", never "delivered".
 
 /**
- * {@link notifyRoleAssignments}: one push per notice it kept (`null` and
- * empty-recipient notices dropped), in order — or none.
+ * One member's assignment push of one write (N-P1 D12): one per member per
+ * write, naming every upcoming service it covers (`dates`, sorted; a past
+ * service is left out, D11.4). `kind` is `created` only when every service it
+ * covers was a creation.
  */
+export interface MemberAssignmentPush {
+  memberId: string;
+  kind: RoleAssignmentKind;
+  dates: string[];
+}
+
+/** {@link notifyRoleAssignments}: the pushes it registered — or none. */
 export interface RoleAssignmentPushDescriptor {
-  pushes: { recipients: string[]; date: string; kind: RoleAssignmentKind }[];
+  pushes: MemberAssignmentPush[];
 }
 
 /**
@@ -172,7 +181,7 @@ export interface RoleAssignmentPushDescriptor {
  * copy ({@link copyServiceBody}), so editing it cannot change the email.
  */
 export interface RolePublishedDescriptor {
-  pushes: { recipients: string[]; date: string }[];
+  pushes: MemberAssignmentPush[];
   emailBatch: ({ body: ServiceBody } & EmailService)[];
 }
 
@@ -324,9 +333,64 @@ const PUSH_TITLE: Record<RoleAssignmentKind, string> = {
   updated: "Servicio actualizado",
 };
 
-function assignmentPush(kind: RoleAssignmentKind, date: string) {
-  return { title: PUSH_TITLE[kind], body: `Te asignaron para el ${date}.`, path: "/me" };
+/** «Te asignaron el servicio del {d}.» / «Te asignaron N servicios.» (D12). */
+export function assignmentPushPayload(kind: RoleAssignmentKind, dates: readonly string[]) {
+  const body =
+    dates.length === 1 ? `Te asignaron el servicio del ${pushDate(dates[0])}.` : `Te asignaron ${dates.length} servicios.`;
+  return { title: PUSH_TITLE[kind], body, path: "/me" };
 }
+
+/**
+ * One push per member per write (D12): each member's upcoming dates across the
+ * write's notices, past ones left out (the same rule as D9). Pure.
+ */
+export function memberAssignmentPushes(
+  entries: readonly { recipients: readonly string[]; date: string; kind: RoleAssignmentKind }[],
+  today: string = cdmxToday(),
+): MemberAssignmentPush[] {
+  const byMember = new Map<string, { kinds: Set<RoleAssignmentKind>; dates: Set<string> }>();
+  for (const entry of entries) {
+    if (!entry.date || entry.date.slice(0, 10) < today) continue;
+    for (const memberId of entry.recipients) {
+      const slot = byMember.get(memberId) ?? { kinds: new Set(), dates: new Set() };
+      slot.kinds.add(entry.kind);
+      slot.dates.add(entry.date.slice(0, 10));
+      byMember.set(memberId, slot);
+    }
+  }
+  return [...byMember].map(([memberId, slot]) => ({
+    memberId,
+    kind: slot.kinds.size === 1 && slot.kinds.has("created") ? "created" : "updated",
+    dates: [...slot.dates].sort(),
+  }));
+}
+
+/** The member pushes grouped by identical message, one `sendPush` each. Pure. */
+export function assignmentPushGroups(
+  pushes: readonly MemberAssignmentPush[],
+): { recipients: string[]; payload: { title: string; body: string; path: string } }[] {
+  const groups = new Map<string, { recipients: string[]; payload: { title: string; body: string; path: string } }>();
+  for (const push of pushes) {
+    const payload = assignmentPushPayload(push.kind, push.dates);
+    const key = `${payload.title}|${payload.body}`;
+    const group = groups.get(key) ?? { recipients: [], payload };
+    group.recipients.push(push.memberId);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+/** Register ONE bounded block for a write's assignment pushes (D12). */
+function sendAssignmentPushes(label: string, pushes: readonly MemberAssignmentPush[], committedAt: number): Promise<void> {
+  return runPushBlock(
+    label,
+    pushBlockBound(committedAt),
+    assignmentPushGroups(pushes).map((g) => () => sendPush(g.recipients, "assignments", g.payload)),
+  );
+}
+
+const copyMemberPushes = (pushes: readonly MemberAssignmentPush[]): MemberAssignmentPush[] =>
+  pushes.map((p) => ({ memberId: p.memberId, kind: p.kind, dates: [...p.dates] }));
 
 function bodyOf(seats: NormalizedSeats): ServiceBody {
   return {
@@ -452,21 +516,19 @@ export function isNoticeNeutralEdit(input: {
  */
 export function notifyRoleAssignments(
   notices: (RoleAssignmentNotice | null)[],
+  /** When the write committed; the callers call this right after their commit. */
+  committedAt: number = Date.now(),
 ): RoleAssignmentPushDescriptor {
   const real = notices.filter(
     (n): n is RoleAssignmentNotice => !!n && n.recipients.length > 0,
   );
-  if (!real.length) return { pushes: [] };
-  after(async () => {
-    for (const notice of real) {
-      await attempt("assignment push", () =>
-        sendPush(notice.recipients, "assignments", assignmentPush(notice.kind, notice.date)),
-      );
-    }
-  });
-  return {
-    pushes: real.map((n) => ({ recipients: [...n.recipients], date: n.date, kind: n.kind })),
-  };
+  // N-P1 D12 + D11.4: one push per member per write, upcoming services only,
+  // all sent together under one bound.
+  const pushes = memberAssignmentPushes(real);
+  if (!pushes.length) return { pushes: [] };
+  const toSend = copyMemberPushes(pushes);
+  after(() => attempt("assignment push", () => sendAssignmentPushes("assignment push", toSend, committedAt)));
+  return { pushes: copyMemberPushes(pushes) };
 }
 
 export interface PublishedServiceNotice extends EmailService {
@@ -482,20 +544,25 @@ export interface PublishedServiceNotice extends EmailService {
  */
 export function notifyRolePublished(
   services: PublishedServiceNotice[],
+  /** When the publish committed; the callers call this right after their commit. */
+  committedAt: number = Date.now(),
 ): RolePublishedDescriptor | null {
   if (!services.length) return null;
+  const pushes = memberAssignmentPushes(
+    services.map((s) => ({ recipients: s.recipients, date: s.date, kind: "created" as const })),
+  );
+  const toSend = copyMemberPushes(pushes);
   after(async () => {
-    for (const service of services) {
-      await attempt("publish push", () =>
-        sendPush(service.recipients, "assignments", assignmentPush("created", service.date)),
-      );
-    }
+    // N-P1 D12: the consolidated EMAIL first (a direct send with no retry), then
+    // ONE push per member for the whole publish, under one bound: a hung FCM call
+    // on a month publish can no longer spend the route before the email.
     await attempt("publish email batch", () =>
       sendAssignmentEmailsBatch(services.map((s) => emailEntry(s, s.body))),
     );
+    await attempt("publish push", () => sendAssignmentPushes("publish push", toSend, committedAt));
   });
   return {
-    pushes: services.map((s) => ({ recipients: [...s.recipients], date: s.date })),
+    pushes: copyMemberPushes(pushes),
     emailBatch: services.map((s) => emailEntry(s, copyServiceBody(s.body))),
   };
 }

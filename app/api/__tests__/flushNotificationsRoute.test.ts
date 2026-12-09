@@ -542,27 +542,48 @@ describe("layer 3 — the Jóvenes meeting reminders, 14 and 7 days ahead (ADR-0
     expect(sendEmailMock.mock.calls.some((c) => /^Recordatorio: /.test(String(c[0].subject)))).toBe(false);
   });
 
-  it("…and the push that opens the route counts too, on a day with no leads' step", async () => {
+  it("N-P1 D10: the push step runs AFTER the reminder emails and the alarm; its time derates the sweep", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-08T01:30:00Z")); // Saturday 7 nov CDMX
     sendPushMock.mockImplementation(async () => {
-      vi.setSystemTime(new Date("2026-11-08T01:30:20Z")); // a 20 s push
+      vi.setSystemTime(new Date(Date.now() + 5_000)); // a 5 s push
       return { sent: 0 };
     });
     operationalFetch.mockImplementation(async (query: string) => {
       if (isMeetingQuery(query)) return [MEETING];
       if (isPeopleQuery(query)) return [GABY];
       if (query.includes("notificationOutbox")) return { count: 0, oldest: null };
+      if (query.includes("array::unique")) return ["m-tomorrow"];
       return [];
     });
     const GET = await remindersRoute();
     const res = await GET(req({ authorization: `Bearer ${SECRET}` }));
 
-    expect(await bodyField(res, "meetingReminders")).toMatchObject({ planned: 1, emailed: 0, skipped: 1 });
-    expect(sendEmailMock).not.toHaveBeenCalled();
-    // The leads' step did not run and the meetings' step took no time: the sweep keeps its clock.
-    expect(sweepOutboxMock).toHaveBeenCalledWith({});
+    // The push no longer opens the route: the meetings' step had its whole budget.
+    expect(await bodyField(res, "meetingReminders")).toMatchObject({ planned: 1, emailed: 1 });
+    const firstPush = sendPushMock.mock.invocationCallOrder[0];
+    for (const order of sendEmailMock.mock.invocationCallOrder) expect(order).toBeLessThan(firstPush);
+    expect(firstPush).toBeLessThan(sweepOutboxMock.mock.invocationCallOrder[0]);
+    // 45 s minus the push step's 5 s.
+    expect(sweepOutboxMock).toHaveBeenCalledWith({ sweepDeadlineMs: 40_000 });
+  });
+
+  it("N-P1 D10: the push step is skipped, never killed, when the route has too little left", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-08T01:30:00Z"));
+    operationalFetch.mockImplementation(async (query: string) => {
+      if (query.includes("notificationOutbox")) {
+        vi.setSystemTime(new Date("2026-11-08T01:30:57Z")); // the route has spent 57 s
+        return { count: 0, oldest: null };
+      }
+      return [];
+    });
+    const GET = await remindersRoute();
+    const res = await GET(req({ authorization: `Bearer ${SECRET}` }));
+    expect(await bodyField(res, "push")).toMatchObject({ ran: false });
+    expect(sendPushMock).not.toHaveBeenCalled();
   });
 });
 

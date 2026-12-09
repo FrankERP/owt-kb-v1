@@ -71,4 +71,9 @@ export const DELIVERY_CAPABLE_IMPORTS: readonly string[] = [
   // route imports `appPushTestDoor`, which reaches `utils/push`: that route IS wrapped.
   "appPushDeviceCommit",
   "appPushTestDoor",
+  // N-P1 D10/D11.2/A12: the daily cron's push step, the approval's folded pushes and
+  // the service-thread notifier (team-message pushes) all reach `utils/push`.
+  "reminderPushStep",
+  "approvalPush",
+  "serviceThreadNotify",
 ];

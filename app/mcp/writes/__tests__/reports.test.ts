@@ -95,7 +95,10 @@ function publishEffects(overrides: Partial<PublishReadyEffects> = {}): PublishRe
     recovered: false,
     observations: [observation("role-sat-1003", "2026-10-03")],
     push: {
-      pushes: [{ recipients: ["mem-ana", "mem-luis"], date: "2026-10-03" }],
+      pushes: [
+        { memberId: "mem-ana", kind: "created", dates: ["2026-10-03"] },
+        { memberId: "mem-luis", kind: "created", dates: ["2026-10-03"] },
+      ],
       emailBatch: [
         { type: "saturday_role", date: "2026-10-03", body: { leads: ["mem-ana"], chorus: ["mem-luis"] } },
       ],
@@ -178,7 +181,7 @@ describe("swapNotifications", () => {
         swapRole("role-a", true, { kind: "role", roleId: "role-a", memberIds: ["mem-ana", "mem-luis"] }),
         swapRole("role-b", true, { kind: "role", roleId: "role-b", memberIds: ["mem-luis", "mem-ana"] }),
       ],
-      push: { pushes: [{ recipients: ["mem-luis"], date: "2026-10-04", kind: "updated" }] },
+      push: { pushes: [{ memberId: "mem-luis", kind: "updated", dates: ["2026-10-04"] }] },
     };
     const entries = swapNotifications(effects);
     expect(entries.map((e) => [e.channel, e.title, e.status, e.memberIds, e.when])).toEqual([
@@ -187,6 +190,24 @@ describe("swapNotifications", () => {
       ["outbox_email", "Cambio en el servicio (correo agrupado)", "encolada", ["mem-luis", "mem-ana"], WHEN_DEBOUNCED],
     ]);
     expect(entries[1].date).toBe("2026-10-04");
+  });
+
+  it("N-P1 D12: one push per person; a person on several services gets «Te asignaron N servicios»", () => {
+    const entries = swapNotifications({
+      roles: [swapRole("role-a", true, null), swapRole("role-b", true, null)],
+      push: {
+        pushes: [
+          { memberId: "mem-luis", kind: "updated", dates: ["2026-10-04", "2026-10-11"] },
+          { memberId: "mem-ana", kind: "updated", dates: ["2026-10-04"] },
+        ],
+      },
+    });
+    const pushes = entries.filter((e) => e.channel === "push");
+    expect(pushes.map((e) => [e.memberIds, e.date ?? null])).toEqual([
+      [["mem-luis"], null],
+      [["mem-ana"], "2026-10-04"],
+    ]);
+    expect(pushes[0].note).toContain("Te asignaron 2 servicios");
   });
 
   it("an empty push list is «nadie» (ran, notified nobody); a draft role's null notice says it is a draft", () => {

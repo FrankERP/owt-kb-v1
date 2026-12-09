@@ -294,6 +294,15 @@ describe("roleUpdateNotice", () => {
 // ── Fan-out ─────────────────────────────────────────────────────────────────
 
 describe("notifyRoleAssignments", () => {
+  // N-P1 D12: pushes go only for services from today on, so the August
+  // fixtures need an August "today".
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-08-01T18:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   const noticeA = roleCreateNotice({
     published: true,
     seats: seats({ leads: ["mem-1"] }),
@@ -318,12 +327,12 @@ describe("notifyRoleAssignments", () => {
     expect(sendPushMock.mock.calls[0]).toEqual([
       ["mem-1"],
       "assignments",
-      { title: "Nuevo servicio asignado", body: "Te asignaron para el 2026-08-09.", path: "/me" },
+      { title: "Nuevo servicio asignado", body: "Te asignaron el servicio del domingo 9 ago.", path: "/me" },
     ]);
     expect(sendPushMock.mock.calls[1]).toEqual([
       ["mem-9"],
       "assignments",
-      { title: "Servicio actualizado", body: "Te asignaron para el 2026-08-08.", path: "/me" },
+      { title: "Servicio actualizado", body: "Te asignaron el servicio del sábado 8 ago.", path: "/me" },
     ]);
   });
 
@@ -461,6 +470,13 @@ describe("queueRoleNotices", () => {
 });
 
 describe("notifyRolePublished", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-08-01T18:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   const services = [
     { recipients: ["mem-1"], type: "sunday_role" as const, date: "2026-08-09", body: { leads: ["mem-1"] } },
     { recipients: ["mem-9"], type: "saturday_role" as const, date: "2026-08-08", body: { chorus: ["mem-9"] } },

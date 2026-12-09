@@ -167,7 +167,8 @@ describe("publishReady — a committed publish", () => {
     expect(h.queuePublishedSetlistNotices).toHaveBeenCalledTimes(1);
     expect(effects.push).toBe(h.notifyRolePublished.mock.results[0].value);
     expect(effects.notice).toBe(h.queuePublishedSetlistNotices.mock.results[0].value);
-    expect(effects.push?.pushes.map((p) => p.date)).toEqual(["2026-10-24", "2026-10-03"]);
+    // One push per member for the whole publish (N-P1 D12), each naming its upcoming services.
+    expect([...new Set(effects.push?.pushes.flatMap((p) => p.dates))].sort()).toEqual(["2026-10-03", "2026-10-24"]);
     expect(effects.push?.emailBatch.map((e) => e.date)).toEqual(["2026-10-24", "2026-10-03"]);
     // The special's own name rides to the publish email; the Saturday carries none.
     expect(effects.push?.emailBatch[0].serviceName).toBe("Noche de alabanza");
