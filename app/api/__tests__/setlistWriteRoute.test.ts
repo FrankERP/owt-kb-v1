@@ -6,7 +6,7 @@
 // commit), so each test asserts exactly what would have been committed — and that
 // a rejected save commits NOTHING.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextRequest } from "next/server";
 
 // operationalClient is `import "server-only"` guarded; neutralize the marker so
@@ -39,7 +39,32 @@ vi.mock("@/app/utils/revalidate", () => ({
 }));
 vi.mock("@/app/utils/push", () => ({ sendPush: (...a: unknown[]) => sendPushMock(...a) }));
 
-import { PUT } from "@/app/api/admin/setlists/route";
+// N-P1 D9: the setlist push is sent in the notice's `after()` block. Capture the
+// blocks and run them right after each request (`put` below), as Next would.
+const afterCallbacks: (() => unknown)[] = [];
+vi.mock("next/server", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("next/server")>();
+  return { ...mod, after: (fn: () => unknown) => void afterCallbacks.push(fn) };
+});
+
+import { PUT as routePUT } from "@/app/api/admin/setlists/route";
+import { SETLIST_PUSH_ASSIGNED_QUERY } from "@/app/utils/notifyTargets";
+import { SETLIST_NOTICE_BEFORE_QUERY } from "@/app/utils/serviceMutationSideEffects";
+
+/** The route, then every `after()` block it registered (the push and the outbox upsert). */
+async function PUT(...args: Parameters<typeof routePUT>): Promise<Response> {
+  const res = await routePUT(...args);
+  for (let guard = 0; guard < 10 && afterCallbacks.length; guard++) {
+    for (const cb of afterCallbacks.splice(0)) {
+      try {
+        await cb();
+      } catch {
+        // a block's own failure is the block's business, as in Next
+      }
+    }
+  }
+  return res;
+}
 
 // ── Transaction recorder ────────────────────────────────────────────────────
 
@@ -177,6 +202,10 @@ function canonicalRead(query: string, params: Record<string, unknown>): unknown 
   if (query.includes("roleTargetLock")) {
     return store.locks.filter((l) => (params.ids as string[]).includes(l._id as string));
   }
+  if (query === SETLIST_NOTICE_BEFORE_QUERY) return null; // no pending notice: the debounce lets a CHANGED push through
+  if (query === SETLIST_PUSH_ASSIGNED_QUERY) {
+    return store.assigned.length ? [{ _id: "role-x", date: params.days ? (params.days as string[])[0] : WEEK, members: store.assigned }] : [];
+  }
   if (query.includes("array::unique")) return store.assigned;
   if (query.includes("teamMembers")) return store.members;
   if (query.includes("$setlistType") && query.includes("week == $week")) {
@@ -296,6 +325,10 @@ function seedWeekendService(roleOver: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // The fixture's week is upcoming: a past service pushes nothing (N-P1 D9).
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-08-01T18:00:00Z"));
+  afterCallbacks.length = 0;
   transactions.length = 0;
   commitOutcomes.length = 0;
   store = emptyStore();
@@ -304,6 +337,10 @@ beforeEach(() => {
     canonicalRead(q, p),
   );
   rawFetch.mockImplementation(async (q: string, p: Record<string, unknown> = {}) => rawRead(q, p));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 // ── Authorization and prevalidation ─────────────────────────────────────────

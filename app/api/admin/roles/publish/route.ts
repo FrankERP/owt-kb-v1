@@ -10,6 +10,7 @@ import type { ServiceType } from "@/app/utils/assignmentEmail";
 import { serviceIdentity } from "@/app/utils/emailServiceLabel";
 import {
   notifyRolePublished,
+  planPublishSetlistPush,
   queuePublishedSetlistNotices,
   revalidateRolePublication,
   serviceParticipants,
@@ -167,6 +168,7 @@ async function postHandler(req: NextRequest) {
     published,
   );
 
+  let committedAt = Date.now();
   if (toPatch.length) {
     const now = nowIso();
     let tx = writeClient.transaction();
@@ -182,6 +184,7 @@ async function postHandler(req: NextRequest) {
     }
     try {
       await tx.commit();
+      committedAt = Date.now();
     } catch (err) {
       if (!sanityConflictKind(err)) throw err;
       return reject(
@@ -213,6 +216,10 @@ async function postHandler(req: NextRequest) {
   // first one would be "El setlist cambió" on the next edit. An empty
   // before-snapshot makes it "Setlist listo" instead. An unpublish is not in
   // `toNotify`, so it queues nothing.
+  // N-P1 D9.3: and the READY push of a service published with songs.
+  const setlistPushPlan = transitioned.length
+    ? await planPublishSetlistPush(transitioned.map((r) => storedRoleDate(r) ?? ""), committedAt)
+    : null;
   queuePublishedSetlistNotices(
     transitioned.map((r) => ({
       roleId: r._id,
@@ -221,6 +228,7 @@ async function postHandler(req: NextRequest) {
       role: r,
       knownRecipients: serviceParticipants(r),
     })),
+    setlistPushPlan,
   );
 
   // Invalidate member-facing caches so the change is prompt (esp. on unpublish).

@@ -127,12 +127,17 @@ vi.mock("next/server", async (importOriginal) => {
 import {
   notifyProposalPending,
   notifyProposalReview,
+  proposalScreenPath,
   derateClock,
   isNoticeNeutralEdit,
   opportunisticSweepOptions,
   notifyRoleAssignments,
   notifyRolePublished,
-  notifySetlistSaved,
+  setlistPushAudience,
+  setlistPushAudiences,
+  setlistPushKind,
+  publishSetlistPushes,
+  pushBlockBound,
   proposalReviewRecipients,
   PUBLISH_WINDOWS,
   queueLeadNotesNotice,
@@ -488,7 +493,7 @@ describe("notifyRolePublished", () => {
 
 // ── Setlist audience ────────────────────────────────────────────────────────
 
-describe("notifySetlistSaved", () => {
+describe("setlistPushAudience (N-P1 D9: the PUT's audience, batched by day)", () => {
   it("uses the setlistRecipientIds audience derived from committed server state", async () => {
     operationalFetch
       .mockResolvedValueOnce([
@@ -497,75 +502,103 @@ describe("notifySetlistSaved", () => {
         { _id: "mem-elsewhere", setlist: "assigned" },
         { _id: "mem-off", setlist: "off" },
       ])
-      .mockResolvedValueOnce(["mem-assigned"]);
-    await notifySetlistSaved("2026-08-09");
-    expect(sendPushMock).toHaveBeenCalledWith(
-      ["mem-all", "mem-assigned"],
-      "setlist",
-      expect.objectContaining({ path: "/" }),
-    );
-    // The assigned-member read covers all five seat paths, bound by week.
+      .mockResolvedValueOnce([{ _id: "r1", date: "2026-08-09", members: ["mem-assigned"] }])
+      .mockResolvedValueOnce([{ _id: "mem-assigned", setlist: "assigned" }]);
+    await expect(setlistPushAudience("2026-08-09")).resolves.toEqual(["mem-all", "mem-assigned"]);
+    // The assigned-member read covers all five seat paths, bound by day, published only.
     const assignedQuery = String(operationalFetch.mock.calls[1][0]);
-    for (const path of [
-      "Lead[]._ref",
-      "BGVs[]._ref",
-      "Chorus[]._ref",
-      "instruments[].person._ref",
-      "foh_team[].person._ref",
-    ]) {
+    for (const path of ["Lead[]._ref", "BGVs[]._ref", "Chorus[]._ref", "instruments[].person._ref", "foh_team[].person._ref"]) {
       expect(assignedQuery).toContain(path);
     }
-    expect(operationalFetch.mock.calls[1][1]).toEqual({ week: "2026-08-09" });
+    expect(assignedQuery).toContain("published != false");
+    expect(operationalFetch.mock.calls[1][1]).toEqual({ days: ["2026-08-09"] });
   });
 
-  it("still pushes a member the broadcast query missed but who is assigned that week", async () => {
-    // The broadcast is an audience query and can legitimately miss someone the
-    // service still rosters — a member with no «Tipo» is not selectable for new
-    // work (ADR-0029) yet may already be assigned. So the third fetch resolves
-    // the assigned ids' prefs BY ID and merges them back in. Fixtures are named
-    // for the retirement era, when the broadcast's own filter caused the miss;
-    // the merge under test never depended on it.
+  it("still includes a member the broadcast query missed but who is assigned that day", async () => {
     operationalFetch
-      .mockResolvedValueOnce([{ _id: "mem-all" }])                                  // broadcast (assignee absent)
-      .mockResolvedValueOnce(["mem-retired-assigned", "mem-off-assigned"])          // assigned ids
+      .mockResolvedValueOnce([{ _id: "mem-all" }])
+      .mockResolvedValueOnce([{ _id: "r1", date: "2026-08-09", members: ["mem-retired-assigned", "mem-off-assigned"] }])
       .mockResolvedValueOnce([
         { _id: "mem-retired-assigned", setlist: "assigned" },
         { _id: "mem-off-assigned", setlist: "off" },
-      ]);                                                                            // assigned-id prefs
-    await notifySetlistSaved("2026-08-09");
-    // The retiree with pref "assigned" is notified; the assigned member with pref
-    // "off" is still silent. Order: broadcast members first, then merged assignees.
-    expect(sendPushMock).toHaveBeenCalledWith(
-      ["mem-all", "mem-retired-assigned"],
-      "setlist",
-      expect.objectContaining({ path: "/" }),
-    );
-    // The third read resolves by id (retirement never filters a resolution).
+      ]);
+    await expect(setlistPushAudience("2026-08-09")).resolves.toEqual(["mem-all", "mem-retired-assigned"]);
     const idRead = String(operationalFetch.mock.calls[2][0]);
     expect(idRead).toContain("_id in $assigned");
-    expect(operationalFetch.mock.calls[2][1]).toEqual({ assigned: ["mem-retired-assigned", "mem-off-assigned"] });
   });
 
   it("makes no id-resolution read when nobody is assigned", async () => {
     operationalFetch.mockResolvedValueOnce([{ _id: "mem-all" }]).mockResolvedValueOnce([]);
-    await notifySetlistSaved("2026-08-09");
+    await expect(setlistPushAudience("2026-08-09")).resolves.toEqual(["mem-all"]);
     expect(operationalFetch).toHaveBeenCalledTimes(2);
-    expect(sendPushMock).toHaveBeenCalledWith(["mem-all"], "setlist", expect.objectContaining({ path: "/" }));
   });
 
-  it("does not wait on the push, and swallows its rejection (no unhandled rejection)", async () => {
-    operationalFetch.mockResolvedValueOnce([{ _id: "mem-all" }]).mockResolvedValueOnce([]);
-    sendPushMock.mockRejectedValueOnce(new Error("fcm down"));
-    await expect(notifySetlistSaved("2026-08-09")).resolves.toEqual({ recipients: ["mem-all"] });
-    expect(sendPushMock).toHaveBeenCalledTimes(1);
-    // Give the detached rejection handler a turn to run.
-    await new Promise((r) => setTimeout(r, 0));
+  it("several days: one read per audience part, an assignee only on their own day", async () => {
+    operationalFetch
+      .mockResolvedValueOnce([{ _id: "mem-all" }])
+      .mockResolvedValueOnce([
+        { _id: "r1", date: "2026-08-08", members: ["sat"] },
+        { _id: "r2", date: "2026-08-09", members: ["sun"] },
+      ])
+      .mockResolvedValueOnce([
+        { _id: "sat", setlist: "assigned" },
+        { _id: "sun", setlist: "assigned" },
+      ]);
+    const out = await setlistPushAudiences(["2026-08-08", "2026-08-09", "2026-08-08"]);
+    expect(operationalFetch).toHaveBeenCalledTimes(3);
+    expect(out.get("2026-08-08")).toEqual(["mem-all", "sat"]);
+    expect(out.get("2026-08-09")).toEqual(["mem-all", "sun"]);
   });
+});
 
-  it("swallows a failed audience read and never throws into the save", async () => {
-    operationalFetch.mockRejectedValueOnce(new Error("network"));
-    await expect(notifySetlistSaved("2026-08-09")).resolves.toBeNull();
-    expect(sendPushMock).not.toHaveBeenCalled();
+describe("setlistPushKind (N-P1 D9.1)", () => {
+  const song = (ref: string, key = "C") => ({ _key: ref, song: { _ref: ref }, play_key: key });
+  const base = { published: true, serviceDate: "2026-12-13", today: "2026-12-09" };
+  it("READY on no songs → songs", () => {
+    expect(setlistPushKind({ ...base, beforeSongs: [], afterSongs: [song("a")] })).toBe("ready");
+    expect(setlistPushKind({ ...base, beforeSongs: null, afterSongs: [song("a")] })).toBe("ready");
+  });
+  it("CHANGED on a song-set or song-order change", () => {
+    expect(setlistPushKind({ ...base, beforeSongs: [song("a")], afterSongs: [song("b")] })).toBe("changed");
+    expect(setlistPushKind({ ...base, beforeSongs: [song("a"), song("b")], afterSongs: [song("b"), song("a")] })).toBe("changed");
+  });
+  it("nothing for a key-only change, a cleared setlist, a draft or a past service", () => {
+    expect(setlistPushKind({ ...base, beforeSongs: [song("a")], afterSongs: [song("a", "D")] })).toBeNull();
+    expect(setlistPushKind({ ...base, beforeSongs: [song("a")], afterSongs: [] })).toBeNull();
+    expect(setlistPushKind({ ...base, published: false, beforeSongs: [], afterSongs: [song("a")] })).toBeNull();
+    expect(setlistPushKind({ ...base, serviceDate: "2026-12-08", beforeSongs: [], afterSongs: [song("a")] })).toBeNull();
+  });
+  it("today counts as not past", () => {
+    expect(setlistPushKind({ ...base, serviceDate: "2026-12-09", beforeSongs: [], afterSongs: [song("a")] })).toBe("ready");
+  });
+});
+
+describe("publishSetlistPushes (N-P1 D9.3)", () => {
+  it("one push per member per write: one service → that service, several → «N servicios»", () => {
+    const groups = publishSetlistPushes(
+      [
+        { roleId: "r1", serviceDate: "2026-12-12" },
+        { roleId: "r2", serviceDate: "2026-12-13" },
+      ],
+      new Map([
+        ["2026-12-12", ["a", "both"]],
+        ["2026-12-13", ["b", "both"]],
+      ]),
+    );
+    const byBody = Object.fromEntries(groups.map((g) => [`${g.payload.body}|${g.payload.path}`, g.recipients.sort()]));
+    expect(byBody).toEqual({
+      "Ya están las canciones de este servicio.|/?service=r1": ["a"],
+      "Ya están las canciones de este servicio.|/?service=r2": ["b"],
+      "Ya están las canciones de 2 servicios.|/": ["both"],
+    });
+  });
+});
+
+describe("pushBlockBound (D9.1/D12)", () => {
+  it("min(8 s, 50 s − elapsed), null under 2 s", () => {
+    expect(pushBlockBound(0, 1_000)).toBe(8_000);
+    expect(pushBlockBound(0, 45_000)).toBe(5_000);
+    expect(pushBlockBound(0, 48_500)).toBeNull();
   });
 });
 
@@ -1136,8 +1169,11 @@ describe("proposal review recipients", () => {
     expect(proposalReviewRecipients(doc)).toEqual(["mem-1", "mem-2"]);
   });
 
-  it("pushes the review outcome to exactly those recipients", async () => {
+  it("pushes the review outcome to exactly those recipients, in its own awaited after() block (N-P1 D9.6)", async () => {
     await notifyProposalReview(doc, { title: "Propuesta aprobada", body: "ok" });
+    expect(sendPushMock).not.toHaveBeenCalled();
+    expect(afterCallbacks).toHaveLength(1);
+    await flushAfter();
     expect(sendPushMock).toHaveBeenCalledWith(["mem-1", "mem-2"], "proposals", {
       title: "Propuesta aprobada",
       body: "ok",
@@ -1145,16 +1181,39 @@ describe("proposal review recipients", () => {
     });
   });
 
+  it("inline: the caller is already inside after(), so the send is awaited directly", async () => {
+    await notifyProposalReview(
+      doc,
+      { title: "Mensaje", body: "b", path: "/me/propose/role-1" },
+      ["mem-2"],
+      { inline: true },
+    );
+    expect(afterCallbacks).toHaveLength(0);
+    expect(sendPushMock).toHaveBeenCalledWith(["mem-1"], "proposals", {
+      title: "Mensaje",
+      body: "b",
+      path: "/me/propose/role-1",
+    });
+  });
+
+  it("proposalScreenPath: the Lead's proposal screen of the target service, else /me", () => {
+    expect(proposalScreenPath({ service_ref: { _ref: "role-1" } })).toBe("/me/propose/role-1");
+    expect(proposalScreenPath({ service_ref: "role 2" })).toBe("/me/propose/role%202");
+    expect(proposalScreenPath({})).toBe("/me");
+  });
+
   it("is silent with no resolvable recipient, and swallows a push failure", async () => {
     await notifyProposalReview({}, { title: "t", body: "b" });
+    await flushAfter();
     expect(sendPushMock).not.toHaveBeenCalled();
     sendPushMock.mockImplementationOnce(() => {
       throw new Error("fcm down");
     });
     await expect(notifyProposalReview(doc, { title: "t", body: "b" })).resolves.toBeUndefined();
+    await expect(flushAfter()).resolves.toBeUndefined();
     // An async rejection is swallowed too, never an unhandled rejection.
     sendPushMock.mockRejectedValueOnce(new Error("fcm down"));
-    await expect(notifyProposalReview(doc, { title: "t", body: "b" })).resolves.toBeUndefined();
+    await expect(notifyProposalReview(doc, { title: "t", body: "b" }, [], { inline: true })).resolves.toBeUndefined();
     await new Promise((r) => setTimeout(r, 0));
   });
 });

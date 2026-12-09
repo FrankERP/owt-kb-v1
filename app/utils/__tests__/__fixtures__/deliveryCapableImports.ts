@@ -66,4 +66,9 @@ export const DELIVERY_CAPABLE_IMPORTS: readonly string[] = [
   // door module that calls it.
   "memberAvailabilityCommit",
   "myAvailabilityDoor",
+  // N-P1: listed because every *Commit must be (F5); it never sends, and the push-device route
+  // imports only `appPushDeviceDoor`, so that route stays unwrapped (spec D4). The test door's
+  // route imports `appPushTestDoor`, which reaches `utils/push`: that route IS wrapped.
+  "appPushDeviceCommit",
+  "appPushTestDoor",
 ];

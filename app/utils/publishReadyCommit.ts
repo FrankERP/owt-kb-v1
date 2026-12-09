@@ -45,6 +45,7 @@ import type { ServiceType } from "@/app/utils/assignmentEmail";
 import { serviceIdentity } from "@/app/utils/emailServiceLabel";
 import {
   notifyRolePublished,
+  planPublishSetlistPush,
   queuePublishedSetlistNotices,
   revalidateRolePublication,
   serviceParticipants,
@@ -284,8 +285,10 @@ export async function publishReady(body: unknown): Promise<CommitOutcome<Publish
   // role, its lock, its setlist, its proposal, or ANY assigned member's document
   // rolls the whole batch back — a publish can never land on state that moved
   // after readiness was computed.
+  let committedAt: number;
   try {
     await applyPublishReadyAssertions(guarded(writeClient.transaction()), flagged.ops).tx.commit();
+    committedAt = Date.now();
   } catch (err) {
     if (!sanityConflictKind(err)) throw err;
     return {
@@ -319,6 +322,13 @@ export async function publishReady(body: unknown): Promise<CommitOutcome<Publish
   // helper so the two publish surfaces cannot drift: every `false -> true`
   // transition queues one `setlist` notice with an EMPTY before-snapshot, and a
   // service published with no songs queues nothing.
+  // N-P1 D9.3: the READY push of a publish with songs, to everyone in the setlist
+  // audience — resolved here (one batched read per audience part), sent in the
+  // notice's `after()` once song presence is known, one push per member per write.
+  const setlistPushPlan = await planPublishSetlistPush(
+    observations.map((observation) => observation.serviceDate),
+    committedAt,
+  );
   const noticeDescriptor = queuePublishedSetlistNotices(
     observations.map((observation) => ({
       roleId: observation.roleId,
@@ -327,6 +337,7 @@ export async function publishReady(body: unknown): Promise<CommitOutcome<Publish
       role: observation.role,
       knownRecipients: serviceParticipants(observation.role),
     })),
+    setlistPushPlan,
   );
   revalidateRolePublication();
 
