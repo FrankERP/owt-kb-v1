@@ -175,6 +175,12 @@ describe("publishReady — a committed publish", () => {
     expect(effects.notice).toEqual({
       kind: "publishedSetlist",
       subjects: subjects.map((s) => ({ roleId: s.roleId, knownRecipients: s.knownRecipients })),
+      // N-P1 D9.3: the READY push offered to both upcoming days' audience (the
+      // fixture's members on `all`), one per person; sent only for services with songs.
+      setlistPush: {
+        recipients: ["mem-ana", "mem-luis", "mem-sofia", "mem-pablo"],
+        roleIds: [SPECIAL, SATURDAY],
+      },
     });
     expect(effects.notice?.subjects.map((s) => s.roleId)).toEqual([SPECIAL, SATURDAY]);
   });

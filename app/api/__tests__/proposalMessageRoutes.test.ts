@@ -388,27 +388,21 @@ describe("POST /api/me/proposals/[id]/messages — the lead side", () => {
     expect(queueLeadNotesNoticeMock.mock.calls[0][0]).not.toHaveProperty("afterNotes");
   });
 
-  // ── Email XOR push (Child B criteria 2 and 4) ─────────────────────────────
+  // ── Push on every status (N-P1 D11.1, Frank 2026-12-09) ────────────────
   //
-  // THE DELIVERY'S HEADLINE INVARIANT, and NOTHING ELSE PINS IT. There is also
-  // no manual fallback: production holds zero proposals in `pending` or
-  // `changes_requested`, so the email branch cannot be reached by hand at all.
-  //
-  // The two gates a plausible implementation reaches for are both wrong and both
-  // pass every other row in this file:
-  //   - `status !== "draft"` fires on `pending`/`changes_requested` too, so the
-  //     admins get an email AND a push for one message.
-  //   - `!REVIEWABLE_BEFORE_WRITE.has(previousStatus)` looks precise and is the
-  //     same bug: that set IS `{pending, changes_requested}`, so its negation
-  //     includes `draft`, which must stay silent.
-  // The gate is `status === "approved"`, nothing else.
+  // Frank's rule widened the Lead → admins signal: «la conversación con los
+  // admins» buzzes the admins on EVERY status, `draft` included, as long as the
+  // service has not passed. The debounced email still queues on the two
+  // reviewable statuses (its own gate, inside `queueLeadNotesNotice`, which its
+  // suite pins). So `pending`/`changes_requested` now get BOTH, deliberately: the
+  // push is the instant signal, the email the reviewable record.
   for (const status of ["pending", "changes_requested"] as const) {
-    it(`emails and does NOT push on ${status}`, async () => {
+    it(`emails AND pushes on ${status}`, async () => {
       seed({ status });
       const res = await postLead({ body: "una nota" });
       expect(res.status).toBe(200);
       expect(queueLeadNotesNoticeMock).toHaveBeenCalledTimes(1);
-      expect(sendPushMock).not.toHaveBeenCalled();
+      expect(sendPushMock).toHaveBeenCalledTimes(1);
     });
   }
 
@@ -515,13 +509,11 @@ describe("POST /api/me/proposals/[id]/messages — the lead side", () => {
     expect(sendPushMock).not.toHaveBeenCalled();
   });
 
-  it("a message on a DRAFT proposal notifies nobody, in either channel", async () => {
-    // A draft is not in front of admins yet. This is the row both wrong gates
-    // above would fail.
+  it("a message on a DRAFT proposal pushes the admins (D11.1) and queues no email", async () => {
     seed({ status: "draft" });
     const res = await postLead({ body: "una nota" });
     expect(res.status).toBe(200);
-    expect(sendPushMock).not.toHaveBeenCalled();
+    expect(sendPushMock).toHaveBeenCalledTimes(1);
     // Same composition as the `approved` row: the helper is handed `draft` and
     // declines, which its own suite pins.
     expect(queueLeadNotesNoticeMock.mock.calls[0][0]).toMatchObject({

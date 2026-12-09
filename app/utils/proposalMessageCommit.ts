@@ -26,7 +26,13 @@ import {
 } from "@/app/utils/proposalMessageWrite";
 import { isThreadOpen } from "@/app/utils/proposalThread";
 import { THREAD_AFTER_APPEND_QUERY, type ThreadMessageRow } from "@/app/utils/proposalMessageRead";
-import { attempt, attemptSync, notifyProposalReview } from "@/app/utils/serviceMutationSideEffects";
+import {
+  attempt,
+  attemptSync,
+  cdmxToday,
+  notifyProposalReview,
+  proposalScreenPath,
+} from "@/app/utils/serviceMutationSideEffects";
 import { ADMIN_RECIPIENTS_QUERY } from "@/app/utils/proposalNotifyQueries";
 import { sendPush } from "@/app/utils/push";
 
@@ -242,21 +248,22 @@ export async function postProposalMessage(input: {
     beforeMessageCount,
   });
 
-  // The lead→admin push, and it exists because the outbox email does NOT cover
-  // `approved` (Child B §Notifications). Both outbox gates are
-  // `{pending, changes_requested}` while the composer stays open on `approved`,
-  // and most proposals ARE approved — so without this a lead could post where no
-  // admin ever learns of it.
+  // The lead→admin push. N-P1 D11.1 (Frank, 2026-12-09: «notificaciones push de
+  // los mensajes dentro de la app, de cada set con los admins»): on EVERY status,
+  // `draft` included, while the service date is today or later (CDMX).
+  //   - `approved`: the outbox email does not cover it (both gates are
+  //     `{pending, changes_requested}`), so the push is the only signal;
+  //   - `pending` / `changes_requested`: BOTH signals — the push says a message
+  //     arrived (a Lead's answer to «Cambios solicitados» reaches an admin's
+  //     phone), the grouped email carries the words;
+  //   - `draft`: the admins read the proposal thread at any status from the
+  //     service card (`serviceConversationQuery` has no status filter, ADR-0065)
+  //     and the Lead may write there at any status, so a Lead answering an admin
+  //     from a saved draft must reach them; the push is the only signal.
   //
-  // THE GATE IS `status === "approved"`, nothing looser. "A status the outbox
-  // will not cover" is a NECESSARY condition only: read as sufficient it fires on
-  // `draft` too, which must stay silent because a draft is not in front of admins
-  // yet. ONE signal per message, never both — an email or a push.
-  //
-  // `previousStatus` is the pre-commit status, the same value the notice gate
-  // reads. An append does not move `status`, so pre and post agree here; using
-  // the snapshot keeps the two gates reading one value.
-  if (String(previousStatus ?? "") === "approved") {
+  // A past service is silent: there is nothing left to act on.
+  const pushDate = typeof doc.service_date === "string" ? doc.service_date : "";
+  if (pushDate && pushDate.slice(0, 10) >= cdmxToday()) {
     // INSIDE `after()`, AND the callback AWAITS the promise. Both halves are
     // load-bearing and only the first is obvious: `after(() => fireAndForget(p))`
     // hands the queue a `void`, so it goes idle at once and `waitUntil` settles
@@ -431,10 +438,9 @@ export async function postAdminProposalMessage(input: {
   // written down once.
   //
   // INSIDE `after()`, and the callback AWAITS — see the lead writer for why the
-  // second half matters as much as the first. `awaitDelivery` is what makes the
-  // await reach FCM: `notifyProposalReview` is fire-and-forget INSIDE by default,
-  // so awaiting it without that flag would resolve before the send and hold
-  // nothing. This writer registers no other deferred work.
+  // second half matters as much as the first. `inline` is what makes the await
+  // reach FCM: without it `notifyProposalReview` registers its OWN `after()` block,
+  // which would nest inside this one. This writer registers no other deferred work.
   //
   // `attempt` swallows and logs, so a push failure cannot turn a stored message
   // into an error response — that would invite a retry this delivery cannot undo.
@@ -448,9 +454,11 @@ export async function postAdminProposalMessage(input: {
           {
             title: "Nuevo mensaje",
             body: "Un admin escribió en la propuesta.",
+            // N-P1 D11.1: the Lead lands on the conversation.
+            path: proposalScreenPath(pushDoc),
           },
           adminId ? [adminId] : [],
-          { awaitDelivery: true },
+          { inline: true },
         ),
       ),
     ),

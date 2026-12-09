@@ -84,7 +84,7 @@ vi.mock("next/server", async (importOriginal) => {
 import {
   notifyRoleAssignments,
   notifyRolePublished,
-  notifySetlistSaved,
+  planSetlistPush,
   queuePublishedSetlistNotices,
   queueRoleNotices,
   queueSetlistNotice,
@@ -348,6 +348,44 @@ describe("queueSetlistNotice → { kind: 'setlist', roleId, knownRecipients } | 
     knownRecipients: ["m1", "m2"],
   };
 
+  it("N-P1 D9: sends the planned READY push in its after() block, before the sweep, to the planned audience", async () => {
+    const order: string[] = [];
+    sendPushMock.mockImplementation(async () => void order.push("push"));
+    sweepOutboxMock.mockImplementation(async () => {
+      order.push("sweep");
+      return ZERO_SWEEP;
+    });
+    queueSetlistNotice({ ...input, push: { kind: "ready", recipients: ["m1", "m9"] }, committedAt: Date.now() });
+    expect(sendPushMock).not.toHaveBeenCalled();
+    await flushAfter();
+    expect(sendPushMock).toHaveBeenCalledWith(["m1", "m9"], "setlist", {
+      title: "Setlist de la semana",
+      body: "Ya están las canciones de este servicio.",
+      path: "/?service=role-1",
+    });
+    expect(order).toEqual(["push", "sweep"]);
+  });
+
+  it("N-P1 D9.1: a CHANGED push is dropped when a song change is already pending; the notice still queues", async () => {
+    operationalFetch.mockResolvedValueOnce({ before: { beforeSongs: [{ ref: "song-0" }] } });
+    queueSetlistNotice({
+      ...input,
+      beforeSongs: [{ _key: "a", song: { _ref: "song-1" } }],
+      push: { kind: "changed", recipients: ["m1"] },
+      committedAt: Date.now(),
+    });
+    await flushAfter();
+    expect(sendPushMock).not.toHaveBeenCalled();
+    expect(upsertedDocs()).toHaveLength(1);
+  });
+
+  it("pushMode «caller»: the approval sends its own folded push, so this block sends none", async () => {
+    queueSetlistNotice({ ...input, push: { kind: "ready", recipients: ["m1"] }, committedAt: Date.now(), pushMode: "caller" });
+    await flushAfter();
+    expect(sendPushMock).not.toHaveBeenCalled();
+    expect(upsertedDocs()).toHaveLength(1);
+  });
+
   it("knownRecipients equal the queued notice's knownRecipients", async () => {
     const out = queueSetlistNotice(input);
     expect(out).toEqual({ kind: "setlist", roleId: "role-1", knownRecipients: ["m1", "m2"] });
@@ -408,6 +446,7 @@ describe("queuePublishedSetlistNotices → { kind: 'publishedSetlist', subjects 
         { roleId: "role-a", knownRecipients: ["m1"] },
         { roleId: "role-b", knownRecipients: ["m2", "m3"] },
       ],
+      setlistPush: null,
     });
 
     // Song presence is decided inside `after()`: only the subject with songs is
@@ -418,6 +457,23 @@ describe("queuePublishedSetlistNotices → { kind: 'publishedSetlist', subjects 
     for (const doc of upsertedDocs()) {
       expect(doc.knownRecipients).toEqual(described.get(String(doc.roleId)));
     }
+  });
+
+  it("N-P1 D9.3: offers the READY push to the audiences of the publish, sent after the sweep only for services with songs", async () => {
+    const audiences = new Map([
+      ["2026-08-09", ["m1", "m9"]],
+      ["2026-08-10", ["m2"]],
+    ]);
+    const out = queuePublishedSetlistNotices([withSongs, withoutSongs], { audiences, committedAt: Date.now() });
+    expect(out?.setlistPush).toEqual({ recipients: ["m1", "m9", "m2"], roleIds: ["role-a", "role-b"] });
+    await flushAfter();
+    // Only role-a has songs: one push, to its day's audience, tapping into that service.
+    expect(sendPushMock).toHaveBeenCalledTimes(1);
+    expect(sendPushMock).toHaveBeenCalledWith(["m1", "m9"], "setlist", {
+      title: "Setlist de la semana",
+      body: "Ya están las canciones de este servicio.",
+      path: "/?service=role-a",
+    });
   });
 
   it("is null — and registers nothing — for an empty batch", () => {
@@ -439,59 +495,29 @@ describe("queuePublishedSetlistNotices → { kind: 'publishedSetlist', subjects 
   });
 });
 
-// ── notifySetlistSaved ──────────────────────────────────────────────────────
+// ── planSetlistPush (N-P1 D9) ───────────────────────────────────────────────
 
-describe("notifySetlistSaved → Promise<{ recipients } | null>", () => {
-  it("recipients equal sendPush's first argument", async () => {
-    operationalFetch
-      .mockResolvedValueOnce([
-        { _id: "mem-all" },
-        { _id: "mem-assigned", setlist: "assigned" },
-        { _id: "mem-elsewhere", setlist: "assigned" },
-        { _id: "mem-off", setlist: "off" },
-      ])
-      .mockResolvedValueOnce(["mem-assigned", "mem-late"])
-      .mockResolvedValueOnce([{ _id: "mem-late", setlist: "assigned" }]);
-    sendPushMock.mockResolvedValue({ sent: 0, pruned: 0 });
-
-    const out = await notifySetlistSaved("2026-08-09");
-    expect(sendPushMock).toHaveBeenCalledTimes(1);
-    expect(out).toEqual({ recipients: sendPushMock.mock.calls[0][0] });
-    expect(out!.recipients).toEqual(["mem-all", "mem-assigned", "mem-late"]);
+describe("planSetlistPush → Promise<{ kind, recipients } | null>", () => {
+  const song = (ref: string) => ({ _key: ref, song: { _ref: ref }, play_key: "C" });
+  const future = "2099-08-09";
+  it("READY with the PUT audience, resolved now; nothing sent here", async () => {
+    operationalFetch.mockResolvedValueOnce([{ _id: "mem-all" }, { _id: "mem-off", setlist: "off" }]).mockResolvedValueOnce([]);
+    const out = await planSetlistPush({ published: true, serviceDate: future, beforeSongs: [], afterSongs: [song("a")] });
+    expect(out).toEqual({ kind: "ready", recipients: ["mem-all"] });
+    expect(sendPushMock).not.toHaveBeenCalled();
   });
 
-  it("reports the push it STARTED even when that push later fails — never delivery", async () => {
-    operationalFetch.mockResolvedValueOnce([{ _id: "mem-all" }]).mockResolvedValueOnce([]);
-    sendPushMock.mockRejectedValueOnce(new Error("fcm down"));
-    const out = await notifySetlistSaved("2026-08-09");
-    expect(out).toEqual({ recipients: ["mem-all"] });
-    // Give the detached rejection handler a turn to run.
-    await new Promise((r) => setTimeout(r, 0));
+  it("null and no read when nothing is due (key-only change)", async () => {
+    const out = await planSetlistPush({ published: true, serviceDate: future, beforeSongs: [song("a")], afterSongs: [song("a")] });
+    expect(out).toBeNull();
+    expect(operationalFetch).not.toHaveBeenCalled();
   });
 
-  it("an audience that resolves to nobody is still the (empty) list sendPush got", async () => {
-    operationalFetch.mockResolvedValueOnce([{ _id: "mem-off", setlist: "off" }]).mockResolvedValueOnce([]);
-    const out = await notifySetlistSaved("2026-08-09");
-    expect(sendPushMock).toHaveBeenCalledWith([], "setlist", expect.anything());
-    expect(out).toEqual({ recipients: [] });
-  });
-
-  it("is a snapshot: editing it cannot change the list sendPush was handed", async () => {
-    operationalFetch.mockResolvedValueOnce([{ _id: "mem-all" }]).mockResolvedValueOnce([]);
-    const out = await notifySetlistSaved("2026-08-09");
-    out!.recipients.push("intruder");
-    expect(sendPushMock.mock.calls[0][0]).toEqual(["mem-all"]);
-  });
-
-  it("is null when the audience read failed and was swallowed", async () => {
+  it("null when the audience read failed and was swallowed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     operationalFetch.mockRejectedValueOnce(new Error("network"));
-    await expect(notifySetlistSaved("2026-08-09")).resolves.toBeNull();
-    expect(sendPushMock).not.toHaveBeenCalled();
-  });
-
-  it("is null when the assigned-member read failed and was swallowed", async () => {
-    operationalFetch.mockResolvedValueOnce([{ _id: "mem-all" }]).mockRejectedValueOnce(new Error("network"));
-    await expect(notifySetlistSaved("2026-08-09")).resolves.toBeNull();
-    expect(sendPushMock).not.toHaveBeenCalled();
+    await expect(
+      planSetlistPush({ published: true, serviceDate: future, beforeSongs: [song("a")], afterSongs: [song("b")] }),
+    ).resolves.toBeNull();
   });
 });

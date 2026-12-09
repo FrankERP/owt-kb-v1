@@ -41,6 +41,6 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ role
   } catch {
     return reject(serviceError("invalid_request", { details: { issues: ["json"] } }));
   }
-  const outcome = await saveTeamNotes(roleId, raw);
+  const outcome = await saveTeamNotes(roleId, raw, session.user.sanityId ?? null);
   return NextResponse.json(outcome.body, { status: outcome.status });
 }

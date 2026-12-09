@@ -8,16 +8,16 @@ vi.mock("@/app/utils/appPushDeviceCommit", () => ({
 }));
 vi.mock("@/app/utils/push", () => ({ sendTestPush: vi.fn() }));
 
-import { registerDevice, testPush, unregisterDevice, type PushDoorDeps } from "../pushDeviceDoor";
+import { registerDevice, unregisterDevice, type PushDeviceDoorDeps } from "../appPushDeviceDoor";
+import { testPush } from "../appPushTestDoor";
 import type { AppSession } from "@/app/appAuth/requireAppSession";
 
 const session = { sanityId: "m1", grantId: "appAuthGrant.g", origin: "https://owt-backstage.vercel.app", platform: "ios" } as unknown as AppSession;
 
-function deps(over: Partial<PushDoorDeps> = {}): PushDoorDeps {
+function deps(over: Partial<PushDeviceDoorDeps> = {}): PushDeviceDoorDeps {
   return {
     register: vi.fn(async () => ({ ok: true as const })),
     unregister: vi.fn(async () => ({ ok: true as const })),
-    test: vi.fn(async () => ({ ok: true as const, sent: 1, failures: {} })),
     ...over,
   };
 }
@@ -61,9 +61,9 @@ describe("push-device doors (D4)", () => {
   });
 
   it("the test door passes the caller's id and maps the answer", async () => {
-    const d = deps({ test: vi.fn(async () => ({ ok: false as const, problem: "no_device" as const })) });
-    const res = await testPush(session, d);
-    expect(d.test).toHaveBeenCalledWith("m1");
+    const send = vi.fn(async () => ({ ok: false as const, problem: "no_device" as const }));
+    const res = await testPush(session, send);
+    expect(send).toHaveBeenCalledWith("m1");
     expect(await res.json()).toEqual({ ok: false, problem: "no_device" });
   });
 });
