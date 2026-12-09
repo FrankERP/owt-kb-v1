@@ -44,7 +44,7 @@ import {
   parseTeamNotesEdit,
   pastorMessageStamp,
 } from "@/app/utils/serviceMessageEdit";
-import { notifyLeadsAboutServiceMessage } from "@/app/utils/serviceThreadNotify";
+import { notifyLeadsAboutServiceMessage, notifyServiceTeamMessage } from "@/app/utils/serviceThreadNotify";
 import { serviceIdentity } from "@/app/utils/emailServiceLabel";
 import {
   loadSpecialSetlistTarget,
@@ -344,6 +344,11 @@ export interface PastorMessageEffects {
   notified: boolean;
   /** The leads the notice was registered for (the author is left out at send); `[]` when not notified. */
   leadIds: string[];
+  /**
+   * N-P1 D11.2: the service's team the push «Mensaje del pastor» was registered for (participants minus
+   * the leads minus the author), when the message APPEARED on a published, not-past service; `[]` otherwise.
+   */
+  teamPushRecipients: string[];
 }
 
 /**
@@ -421,9 +426,10 @@ export async function setPastorMessage(
 
   if (!next && !before) {
     // Clearing what is not there: nothing to write.
-    return { ok: true, status: 200, body: { ok: true, pastor_message: null }, effects: { change: "none", notified: false, leadIds: [] } };
+    return { ok: true, status: 200, body: { ok: true, pastor_message: null }, effects: { change: "none", notified: false, leadIds: [], teamPushRecipients: [] } };
   }
 
+  let committedAt: number;
   try {
     if (stored) {
       const patch = writeClient.patch(threadId).ifRevisionId(stored._rev);
@@ -440,6 +446,7 @@ export async function setPastorMessage(
         pastor_message: next,
       });
     }
+    committedAt = Date.now();
   } catch (err) {
     if (!sanityConflictKind(err)) throw err;
     return refuse(serviceError("stale_revision", { details: { id: threadId } }));
@@ -472,6 +479,21 @@ export async function setPastorMessage(
     );
   }
 
+  // N-P1 D11.2: the service's team hears that a pastor's message APPEARED (the
+  // leads keep their own push and email above; the author is left out).
+  const teamPushRecipients =
+    next && !before
+      ? notifyServiceTeamMessage({
+          role,
+          roleId,
+          serviceDate: target.serviceDate,
+          published: role.published,
+          kind: "pastor",
+          authorId: adminId,
+          committedAt,
+        })
+      : [];
+
   // Guarded read-back for the response only: the write already committed.
   let fresh: PastorMessageRow | null | undefined;
   try {
@@ -490,7 +512,7 @@ export async function setPastorMessage(
       // `undefined` (read failed) → the client keeps what it sent.
       pastor_message: fresh === undefined ? (next ? { ...next, author: adminId } : null) : (fresh ?? null),
     },
-    effects: { change: !next ? "clear" : before ? "edit" : "set", notified, leadIds: [...leadIds] },
+    effects: { change: !next ? "clear" : before ? "edit" : "set", notified, leadIds: [...leadIds], teamPushRecipients },
   };
 }
 
@@ -583,6 +605,11 @@ export interface TeamNotesEffects {
   /** False when the stored note already equalled the request (nothing written). */
   written: boolean;
   teamNotes: string | null;
+  /**
+   * N-P1 D11.2: the service's team the push «Mensaje para el equipo» was registered for (participants
+   * minus the author), when the note APPEARED (none → text) on a published, not-past service; `[]` otherwise.
+   */
+  teamPushRecipients: string[];
 }
 
 /**
@@ -610,7 +637,11 @@ export interface TeamNotesEffects {
  * A later approval of the leads' proposal still overwrites the note with the
  * proposal's own (that is what approving means) — the dialog says so.
  */
-export async function saveTeamNotes(roleId: string, raw: unknown): Promise<CommitOutcome<TeamNotesEffects>> {
+export async function saveTeamNotes(
+  roleId: string,
+  raw: unknown,
+  actorId: string | null = null,
+): Promise<CommitOutcome<TeamNotesEffects>> {
   if (!isCanonicalDocumentId(roleId)) {
     return refuse(serviceError("invalid_request", { details: { issues: ["roleId"] } }));
   }
@@ -682,7 +713,7 @@ export async function saveTeamNotes(roleId: string, raw: unknown): Promise<Commi
       ok: true,
       status: 200,
       body: { ok: true, teamNotes: teamNotes || null, observed: { id: server.id, rev: server.rev } },
-      effects: { written: false, teamNotes: teamNotes || null },
+      effects: { written: false, teamNotes: teamNotes || null, teamPushRecipients: [] },
     };
   }
 
@@ -695,20 +726,37 @@ export async function saveTeamNotes(roleId: string, raw: unknown): Promise<Commi
     tx = tx.patch(lock._id, (p) => p.ifRevisionId(lockRev).set({ updatedAt: nowIso() }));
   }
   let transactionId: string;
+  let committedAt: number;
   try {
     ({ transactionId } = await tx.commit());
+    committedAt = Date.now();
   } catch (err) {
     if (!sanityConflictKind(err)) throw err;
     return refuse(serviceError("stale_revision", { details: { roleId, detail: "revision_moved" } }));
   }
 
   revalidateServiceViews();
+  // N-P1 D11.2: a note that APPEARS (none → text; the stored value read above,
+  // pinned to the revision this write asserted) tells the service's team. An
+  // edit or a clear sends nothing.
+  const appeared = !!teamNotes && !!atRev && !(atRev.notes ?? "").trim();
+  const teamPushRecipients = appeared
+    ? notifyServiceTeamMessage({
+        role: lookup.role,
+        roleId,
+        serviceDate: target.serviceDate,
+        published: (lookup.role as { published?: unknown }).published,
+        kind: "team",
+        authorId: actorId,
+        committedAt,
+      })
+    : [];
   // A mutated document's new `_rev` IS the transaction id, so the dialog can save
   // again without reloading.
   return {
     ok: true,
     status: 200,
     body: { ok: true, teamNotes: teamNotes || null, observed: { id: server.id, rev: transactionId } },
-    effects: { written: true, teamNotes: teamNotes || null },
+    effects: { written: true, teamNotes: teamNotes || null, teamPushRecipients },
   };
 }

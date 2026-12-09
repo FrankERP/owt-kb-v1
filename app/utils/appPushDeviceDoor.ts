@@ -1,9 +1,11 @@
-// The native app's push doors (N-P1, spec `docs/superpowers/specs/2026-12-09-native-push-design.md` D4).
+// The native app's push-device doors (N-P1, spec `docs/superpowers/specs/2026-12-09-native-push-design.md` D4).
 // Everything after each route's guard (`requireAppSession(request, { needs: "self" })`) lives here.
 //
 //   POST   /api/app/v1/me/push-device {token} — register (or claim) this phone's FCM token
 //   DELETE /api/app/v1/me/push-device {token} — forget it, only if the caller owns it
-//   POST   /api/app/v1/me/push-test           — «Probar notificación»: the caller's own devices only
+//
+// They SEND nothing (no import reaches a transport), so their route is not wrapped in
+// `withVerificationRunContext`; «Probar notificación» is `appPushTestDoor.ts`.
 //
 // Member, grant and origin come from the session, never from the body. Nothing here logs a token.
 
@@ -19,21 +21,18 @@ import {
   unregisterPushDevice,
   type DeviceWriteResult,
 } from "@/app/utils/appPushDeviceCommit";
-import { sendTestPush, type TestPushAnswer } from "@/app/utils/push";
 
 const BodySchema = z.object({ token: z.string().regex(PUSH_TOKEN_RE) }).strict();
 
-export interface PushDoorDeps {
+export interface PushDeviceDoorDeps {
   register: (input: { memberId: string; grantId: string; origin: string; token: string }) => Promise<DeviceWriteResult>;
   unregister: (input: { memberId: string; token: string }) => Promise<DeviceWriteResult>;
-  test: (memberId: string) => Promise<TestPushAnswer>;
 }
 
-export function defaultPushDoorDeps(): PushDoorDeps {
+export function defaultPushDeviceDoorDeps(): PushDeviceDoorDeps {
   return {
     register: (input) => registerPushDevice(input),
     unregister: (input) => unregisterPushDevice(input),
-    test: (memberId) => sendTestPush(memberId),
   };
 }
 
@@ -52,7 +51,7 @@ async function tokenOf(request: Request): Promise<string | null> {
   return parsed.success ? parsed.data.token : null;
 }
 
-export async function registerDevice(session: AppSession, request: Request, deps: PushDoorDeps = defaultPushDoorDeps()): Promise<Response> {
+export async function registerDevice(session: AppSession, request: Request, deps: PushDeviceDoorDeps = defaultPushDeviceDoorDeps()): Promise<Response> {
   const token = await tokenOf(request);
   if (token === null) return invalid();
   const r = await deps.register({ memberId: session.sanityId, grantId: session.grantId, origin: session.origin, token });
@@ -63,7 +62,7 @@ export async function registerDevice(session: AppSession, request: Request, deps
   return jsonNoStore({ ok: true }, 200);
 }
 
-export async function unregisterDevice(session: AppSession, request: Request, deps: PushDoorDeps = defaultPushDoorDeps()): Promise<Response> {
+export async function unregisterDevice(session: AppSession, request: Request, deps: PushDeviceDoorDeps = defaultPushDeviceDoorDeps()): Promise<Response> {
   const token = await tokenOf(request);
   if (token === null) return invalid();
   const r = await deps.unregister({ memberId: session.sanityId, token });
@@ -72,9 +71,4 @@ export async function unregisterDevice(session: AppSession, request: Request, de
     return appUnavailableResponse();
   }
   return jsonNoStore({ ok: true }, 200);
-}
-
-export async function testPush(session: AppSession, deps: PushDoorDeps = defaultPushDoorDeps()): Promise<Response> {
-  const answer = await deps.test(session.sanityId);
-  return jsonNoStore(answer, 200);
 }

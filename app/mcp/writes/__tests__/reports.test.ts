@@ -70,7 +70,7 @@ function setlistEffects(overrides: Partial<SetlistSaveEffects> = {}): SetlistSav
       beforeSongs: [],
       knownRecipients: ["mem-ana", "mem-luis"],
     },
-    push: { recipients: ["mem-ana", "mem-sofia"] },
+    push: { kind: "ready", recipients: ["mem-ana", "mem-sofia"] },
     notice: { kind: "setlist", roleId: "role-sun-1004", knownRecipients: ["mem-ana", "mem-luis"] },
     ...overrides,
   };
@@ -100,7 +100,11 @@ function publishEffects(overrides: Partial<PublishReadyEffects> = {}): PublishRe
         { type: "saturday_role", date: "2026-10-03", body: { leads: ["mem-ana"], chorus: ["mem-luis"] } },
       ],
     },
-    notice: { kind: "publishedSetlist", subjects: [{ roleId: "role-sat-1003", knownRecipients: ["mem-ana", "mem-luis"] }] },
+    notice: {
+      kind: "publishedSetlist",
+      subjects: [{ roleId: "role-sat-1003", knownRecipients: ["mem-ana", "mem-luis"] }],
+      setlistPush: null,
+    },
     ...overrides,
   };
 }
@@ -203,13 +207,30 @@ describe("publishNotifications", () => {
     expect(entries.map((e) => [e.channel, e.title, e.memberIds, e.when])).toEqual([
       ["push", "Nuevo servicio asignado", ["mem-ana", "mem-luis"], WHEN_AFTER_RESPONSE],
       ["email", "Asignación (correo consolidado)", ["mem-ana", "mem-luis"], WHEN_AFTER_RESPONSE],
+      ["push", "Setlist de la semana", [], WHEN_AFTER_RESPONSE],
       ["outbox_email", "Setlist listo", ["mem-ana", "mem-luis"], WHEN_IMMEDIATE],
     ]);
     expect(entries[1].audienceNote).toBe(PUBLISH_EMAIL_AUDIENCE_NOTE);
     expect(entries[1].conditions.join(" ")).toMatch(/EMAIL_ALLOWLIST/);
     expect(entries[1].conditions.join(" ")).toMatch(/wantsNotification/);
-    expect(entries[2].date).toBe("2026-10-03");
-    expect(entries[2].note).toContain("solo si el servicio tiene canciones");
+    expect(entries[2].status).toBe("no encolada");
+    expect(entries[3].date).toBe("2026-10-03");
+    expect(entries[3].note).toContain("solo si el servicio tiene canciones");
+  });
+
+  it("N-P1 D9.3: the READY push offered for the publish, one per person, only for services with songs", () => {
+    const entries = publishNotifications(
+      publishEffects({
+        notice: {
+          kind: "publishedSetlist",
+          subjects: [{ roleId: "role-sat-1003", knownRecipients: ["mem-ana", "mem-luis"] }],
+          setlistPush: { recipients: ["mem-ana", "mem-luis", "mem-eva"], roleIds: ["role-sat-1003"] },
+        },
+      }),
+    );
+    const push = entries.find((e) => e.channel === "push" && e.title === "Setlist de la semana");
+    expect(push).toMatchObject({ status: "encolada", memberIds: ["mem-ana", "mem-luis", "mem-eva"] });
+    expect(push?.note).toContain("solo por los servicios que tienen canciones");
   });
 
   it("no assignee (a null push descriptor) is «no encolada» for both the push and the email", () => {

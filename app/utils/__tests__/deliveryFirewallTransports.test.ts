@@ -122,7 +122,8 @@ import {
   notifyProposalReview,
   notifyRoleAssignments,
   notifyRolePublished,
-  notifySetlistSaved,
+  setlistPushAudience,
+  setlistPushPayload,
 } from "@/app/utils/serviceMutationSideEffects";
 import { GET as remindersGET } from "@/app/api/cron/service-reminders/route";
 import { GET as flushGET } from "@/app/api/cron/flush-notifications/route";
@@ -315,9 +316,11 @@ async function invokeEveryTrigger(): Promise<void> {
   opFetch.mockReset();
   opFetch
     .mockResolvedValueOnce([{ _id: "m1", setlist: "all" }])
-    .mockResolvedValueOnce(["m1"]);
+    .mockResolvedValueOnce([{ _id: "r1", date: SERVICE.date, members: ["m1"] }])
+    .mockResolvedValueOnce([{ _id: "m1", setlist: "all" }]);
   serverFetch.mockResolvedValue([MEMBER_PUSH_ROW]);
-  await notifySetlistSaved(SERVICE.date);
+  // N-P1 D9: the save resolves the audience in the commit and sends in `after()`.
+  await sendPush(await setlistPushAudience(SERVICE.date), "setlist", setlistPushPayload("ready", "r1", SERVICE.date));
   await drainAfter();
 
   // 7. proposal submitted (push to admins + co-leads, email to admins)

@@ -54,11 +54,11 @@
 //
 // DESCRIPTORS. The six post-commit helpers that a write reports on
 // (`notifyRoleAssignments`, `notifyRolePublished`, `queueRoleNotices`,
-// `queueSetlistNotice`, `queuePublishedSetlistNotices`, `notifySetlistSaved`)
+// `queueSetlistNotice`, `queuePublishedSetlistNotices`, `planSetlistPush`)
 // each RETURN what they queued or started, built from the values they already
 // used — so a caller that must say WHO a write notified reads those values
 // instead of re-deriving them. A descriptor is never a delivery claim: pushes
-// are started fire-and-forget or inside `after()`, outbox notices are sent (or
+// are sent inside `after()`, outbox notices are sent (or
 // not) by a later sweep, and every downstream filter (device tokens,
 // preferences, `EMAIL_ALLOWLIST`, `wantsNotification`) still applies. Read one
 // as "queued", never "delivered". An EMPTY list (`recipients: []`,
@@ -75,7 +75,6 @@ import { operationalClient } from "@/sanity/lib/operationalClient";
 import { writeClient } from "@/sanity/lib/serverClient";
 import { revalidateServiceViews } from "./revalidate";
 import { setlistNoticeEligible } from "./setlistNoticeEligibility";
-import { WORSHIP_AUDIENCE_GROQ_FILTER } from "@/app/ministries";
 import { sendPush } from "./push";
 import {
   rolesForMember,
@@ -86,7 +85,9 @@ import {
 } from "./assignmentEmail";
 import {
   addedAssignees,
-  assignedMemberRefsQuery,
+  SETLIST_PUSH_ASSIGNED_QUERY,
+  SETLIST_PUSH_PREFS_QUERY,
+  SETLIST_PUSH_WORSHIP_QUERY,
   setlistRecipientIds,
   type SetlistPref,
 } from "./notifyTargets";
@@ -112,6 +113,7 @@ import { normalizeStoredSeats, seatAssignees, type NormalizedSeats } from "./rol
 import { sameSet } from "./outboxClassify";
 import { normalizeServiceName } from "./normalizeLabel";
 import { isServiceTime } from "./serviceTime";
+import { formatServiceDate } from "./emailServiceLabel";
 
 /** Run one delivery attempt; log and swallow any failure. Never rejects. */
 export async function attempt(label: string, fn: () => unknown | Promise<unknown>): Promise<void> {
@@ -138,43 +140,14 @@ export function attemptSync(label: string, fn: () => void): void {
   }
 }
 
-/**
- * Start a delivery WITHOUT waiting for it, so a user-facing save is never held
- * open by FCM. The rejection handler keeps a failure logged and swallowed (§7)
- * rather than surfacing as an unhandled rejection.
- *
- * READ THIS BEFORE ADDING A CALLER, now that it is exported. It starts a promise
- * nobody awaits, so on a serverless runtime the delivery can be killed when the
- * response returns.
- *
- * Its in-module call sites are awaited inline by their routes and are NOT inside
- * `after()` — `notifySetlistSaved`, and `notifyProposalReview` when its
- * `awaitDelivery` option is off. That is the deliberate trade in the paragraph
- * above — an editor's save never waits on FCM — and it means the exposure is
- * real on those paths today, not hypothetical.
- *
- * The contrast is `notifyRoleAssignments` and `notifyRolePublished`, this
- * module's two other push fan-outs: both wrap in `after()` and `await sendPush`
- * inside it.
- *
- * So: a new caller should be inside `after()` — and **`after()` must be given
- * something to AWAIT**. `after(() => fireAndForget(p))` is not that: this
- * function returns `void`, the after-queue goes idle at once, `waitUntil`
- * settles, and the promise is left racing the freeze with LESS overlap than if
- * it had been started inline, because nothing else is still running. A caller
- * that wants the invocation held must await the promise itself inside the
- * callback — use `attempt`, which this module exports for exactly that. That
- * mistake shipped once here and a re-verification caught it.
- *
- * (Symbols, not same-file line numbers, on purpose — three successive reviews
- * of this comment caught line references that had rotted, twice because they
- * were computed against the buffer before the edit that moved them.)
- */
-export function fireAndForget(label: string, promise: unknown): void {
-  void Promise.resolve(promise).catch((err) => {
-    console.error(`[sideEffects] ${label} failed:`, err);
-  });
-}
+// N-P1 D9.6 retired `fireAndForget` (a delivery started and never awaited): its
+// last callers, the setlist push and the default proposal-review push, now run
+// inside their own `after()` block that AWAITS the send. That is the rule for
+// every new push: inside `after()`, the callback awaiting the promise (`attempt`
+// does both). `after(() => fireAndForget(p))` was the trap: the callback hands
+// the queue a `void`, `waitUntil` settles at once, and a frozen instance drops
+// the send. A push that is the write's only deferred work also needs its OWN
+// block, bounded by `runPushBlock`, so a hung FCM call cannot hold the instance.
 
 // ── Side-effect descriptors ─────────────────────────────────────────────────
 //
@@ -254,13 +227,80 @@ export interface SetlistNoticeDescriptor {
 export interface PublishedSetlistNoticesDescriptor {
   kind: "publishedSetlist";
   subjects: { roleId: string; knownRecipients: string[] }[];
+  /**
+   * N-P1 D9.3: the READY push offered for this publish — «solo si el servicio tiene
+   * canciones», decided in `after()` — one per member per write. Null: none due.
+   */
+  setlistPush: { recipients: string[]; roleIds: string[] } | null;
+}
+
+/** N-P1 D9.3: the publish's READY push audiences, resolved by the commit. */
+export interface PublishSetlistPushPlan {
+  /** Service day → that day's setlist push audience ({@link setlistPushAudiences}). */
+  audiences: Map<string, string[]>;
+  committedAt: number;
 }
 
 /**
- * {@link notifySetlistSaved}: the exact list handed to `sendPush` — possibly
- * empty. The push is fire-and-forget, so this says it was STARTED.
+ * D9.3: resolve the publish's READY push audiences IN THE COMMIT, for the DISTINCT
+ * not-past days of the transitioned services. Never throws; null on a failed read.
+ */
+export async function planPublishSetlistPush(
+  dates: string[],
+  committedAt: number,
+): Promise<PublishSetlistPushPlan | null> {
+  try {
+    const today = cdmxToday();
+    const days = [...new Set(dates.filter((d) => d && d >= today))];
+    if (!days.length) return null;
+    return { audiences: await setlistPushAudiences(days), committedAt };
+  } catch {
+    console.error("[sideEffects] publish setlist push audience failed");
+    return null;
+  }
+}
+
+/**
+ * One READY push per member per write (D9.3): a member in the audience of ONE
+ * song-bearing service gets that service's push; of several, «Ya están las
+ * canciones de N servicios.» (path `/`). Grouped by identical payload, so one
+ * `sendPush` per distinct message. Pure.
+ */
+export function publishSetlistPushes(
+  subjects: { roleId: string; serviceDate: string }[],
+  audiences: Map<string, string[]>,
+): { recipients: string[]; payload: { title: string; body: string; path: string } }[] {
+  const byMember = new Map<string, { roleId: string; serviceDate: string }[]>();
+  for (const subject of subjects) {
+    for (const memberId of audiences.get(subject.serviceDate) ?? []) {
+      const list = byMember.get(memberId) ?? [];
+      if (!list.some((x) => x.roleId === subject.roleId)) list.push(subject);
+      byMember.set(memberId, list);
+    }
+  }
+  const groups = new Map<string, { recipients: string[]; payload: { title: string; body: string; path: string } }>();
+  for (const [memberId, list] of byMember) {
+    const payload =
+      list.length === 1
+        ? setlistPushPayload("ready", list[0].roleId, list[0].serviceDate)
+        : setlistPushPayload("ready", "", "", list.length);
+    const key = `${payload.body}|${payload.path}`;
+    const group = groups.get(key) ?? { recipients: [], payload };
+    group.recipients.push(memberId);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+/**
+ * N-P1 D9: the setlist push a write is DUE to send — READY (no songs → songs) or
+ * CHANGED (the ordered song references changed) — and its audience, resolved in
+ * the commit. Sent inside `after()`; a CHANGED push is still subject to the
+ * leading-edge debounce there («solo si no hubo otro aviso de cambio de este
+ * servicio en la ventana»). `null` (where the field is nullable): nothing due.
  */
 export interface SetlistPushDescriptor {
+  kind: SetlistPushKind;
   recipients: string[];
 }
 
@@ -661,6 +701,15 @@ export interface QueueSetlistNoticeInput {
    * sent a diff against a list they never saw.
    */
   knownRecipients: string[];
+  /** N-P1 D9: the setlist push this write is due (`planSetlistPush`), or null. */
+  push?: SetlistPushDescriptor | null;
+  /** `Date.now()` taken by the writer right after its commit (the push block's bound). */
+  committedAt?: number;
+  /**
+   * `"caller"`: queue the notice but send no push — the approval folds the setlist
+   * push with its message pushes in its own block (A12). Default `"self"`.
+   */
+  pushMode?: "self" | "caller";
 }
 
 /** Build one `setlist` upsert, or `null` when this write says nothing. */
@@ -804,7 +853,11 @@ export function opportunisticSweepOptions(): Required<
  * than the near-immediate follow-up it was written as; noted
  * so the next reader does not read this as complete coverage.
  */
-async function commitUpserts(label: string, upserts: BuiltUpsert[]): Promise<void> {
+async function commitUpserts(
+  label: string,
+  upserts: BuiltUpsert[],
+  hooks: { beforeSweep?: () => Promise<void> } = {},
+): Promise<void> {
   await attempt(label, () => {
     let tx = writeClient.transaction();
     for (const upsert of upserts) {
@@ -814,6 +867,10 @@ async function commitUpserts(label: string, upserts: BuiltUpsert[]): Promise<voi
     }
     return tx.commit();
   });
+  // N-P1 D9.1: a debounced setlist notice's push goes right after its upsert and
+  // BEFORE the opportunistic sweep, so a long sweep never starves it (no email of
+  // the same moment can be due: the notice is debounced).
+  if (hooks.beforeSweep) await attempt("setlist push", hooks.beforeSweep);
   // The report is KEPT, not discarded. Layer 2 used to be the only flush path
   // with no reporter at all: layer 1's workflow reads its report and goes red,
   // layer 3 mails a super-admin (`reportDestroyedMail`), and this one threw the
@@ -855,9 +912,24 @@ export function queueSetlistNotice(input: QueueSetlistNoticeInput): SetlistNotic
   // turning a committed content write into a 500 for the client.
   attemptSync("queueSetlistNotice build", () => {
     const upsert = setlistUpsert(input, new Date());
-    if (!upsert) return;
-    after(() => commitUpserts("outbox setlist upsert", [upsert]));
-    descriptor = { kind: "setlist", roleId: input.roleId, knownRecipients: [...input.knownRecipients] };
+    const plan = input.pushMode === "caller" ? null : (input.push ?? null);
+    if (!upsert && !(plan && plan.recipients.length)) return;
+    const committedAt = input.committedAt ?? Date.now();
+    const { roleId, serviceDate, beforeSongs } = input;
+    after(async () => {
+      // D9.1: CHANGED is debounced on its leading edge, judged BEFORE the upsert.
+      const due = plan?.kind === "changed" ? await changedPushDue(roleId, beforeSongs) : true;
+      const push =
+        plan && due && plan.recipients.length
+          ? () =>
+              runPushBlock("setlist push", pushBlockBound(committedAt), [
+                () => sendPush(plan.recipients, "setlist", setlistPushPayload(plan.kind, roleId, serviceDate)),
+              ])
+          : undefined;
+      if (upsert) await commitUpserts("outbox setlist upsert", [upsert], { beforeSweep: push });
+      else if (push) await attempt("setlist push", push);
+    });
+    if (upsert) descriptor = { kind: "setlist", roleId: input.roleId, knownRecipients: [...input.knownRecipients] };
   });
   return descriptor;
 }
@@ -927,6 +999,7 @@ export const PUBLISH_WINDOWS: Readonly<UpsertWindowOverrides> = Object.freeze({ 
  */
 export function queuePublishedSetlistNotices(
   subjects: PublishedSetlistSubject[],
+  push: PublishSetlistPushPlan | null = null,
 ): PublishedSetlistNoticesDescriptor | null {
   let descriptor: PublishedSetlistNoticesDescriptor | null = null;
   // The caller already committed the business write. `attemptSync` guards this
@@ -963,6 +1036,7 @@ export function queuePublishedSetlistNotices(
         };
 
         const now = new Date();
+        const withSongs = subjects.filter((subject) => hasSongs(subject));
         const upserts = subjects
           .map((subject) =>
             setlistUpsert(
@@ -982,13 +1056,33 @@ export function queuePublishedSetlistNotices(
             ),
           )
           .filter((u): u is BuiltUpsert => !!u);
-        if (!upserts.length) return;
-        await commitUpserts("outbox publish setlist upsert", upserts);
+        if (upserts.length) await commitUpserts("outbox publish setlist upsert", upserts);
+        // N-P1 D9.3: the READY push AFTER the sweep, which may have sent the
+        // «Setlist listo» email of this same moment (debounce 0). Only services
+        // with songs; one push per member per write; one bound for the block.
+        if (push && withSongs.length) {
+          const groups = publishSetlistPushes(
+            withSongs.map((s) => ({ roleId: s.roleId, serviceDate: s.serviceDate })),
+            push.audiences,
+          );
+          await runPushBlock(
+            "publish setlist push",
+            pushBlockBound(push.committedAt),
+            groups.map((g) => () => sendPush(g.recipients, "setlist", g.payload)),
+          );
+        }
       });
     });
+    const offered = push
+      ? subjects.filter((s) => push.audiences.has(s.serviceDate))
+      : [];
+    const offeredRecipients = [...new Set(offered.flatMap((s) => push?.audiences.get(s.serviceDate) ?? []))];
     descriptor = {
       kind: "publishedSetlist",
       subjects: subjects.map((s) => ({ roleId: s.roleId, knownRecipients: [...s.knownRecipients] })),
+      setlistPush: offered.length
+        ? { recipients: offeredRecipients, roleIds: offered.map((s) => s.roleId) }
+        : null,
     };
   });
   return descriptor;
@@ -1099,74 +1193,208 @@ export function queueLeadNotesNotice(input: QueueLeadNotesNoticeInput): void {
   });
 }
 
-// ── Manual setlist save ─────────────────────────────────────────────────────
+// ── Setlist pushes (N-P1 D9) ────────────────────────────────────────────────
+//
+// Frank's rule (2026-12-09): songs ADDED or CHANGED → everyone; a change in the
+// TEAM → the people affected and the admins (D11.4, at the flush). Two kinds:
+//   READY   — a service goes from no songs to songs (PUT, approval, publish);
+//   CHANGED — the ordered song references change on a service that had songs
+//             (PUT, approval), debounced on its LEADING edge (`changedPushDue`).
+// Both need a service members can see (`published != false`), not past (CDMX),
+// and songs after the write. The audience is resolved in the commit; only the
+// send runs in `after()`, awaited, under `pushBlockBound`.
+
+export type SetlistPushKind = "ready" | "changed";
+
+/** The most one block of pushes may hold a post-commit `after()` (D9.1, D12). */
+export const PUSH_BLOCK_MAX_MS = 8_000;
+/** The route time a push block may reach, counted from the commit (the route's limit minus a margin). */
+export const PUSH_ROUTE_BUDGET_MS = 50_000;
+/** Under this much room a push block is skipped (logged), never started. */
+export const PUSH_BLOCK_FLOOR_MS = 2_000;
+
+/** CDMX today, `YYYY-MM-DD`. */
+export function cdmxToday(now: Date = new Date()): string {
+  return now.toLocaleDateString("sv", { timeZone: "America/Mexico_City" });
+}
+
+/** «domingo 13 dic» — a push names a service by its day (local noon, CLAUDE.md). */
+export function pushDate(iso: string): string {
+  const label = formatServiceDate(iso);
+  return label.charAt(0).toLowerCase() + label.slice(1);
+}
+
+/** `min(8 s, 50 s − time since the commit)`, or null under the 2 s floor. */
+export function pushBlockBound(committedAt: number, now: number = Date.now(), budgetMs = PUSH_ROUTE_BUDGET_MS): number | null {
+  const ms = Math.min(PUSH_BLOCK_MAX_MS, budgetMs - (now - committedAt));
+  return ms < PUSH_BLOCK_FLOOR_MS ? null : ms;
+}
 
 /**
- * The existing setlist audience: every member whose preference is `all`, plus
- * `assigned` members who actually serve that week — resolved from committed
- * canonical state across all five seat paths, never a client list.
+ * Run a block of pushes together (`allSettled`) under ONE bound. Never rejects; a
+ * push past the bound keeps running on its own (`sendPush` never rejects and has
+ * its own 10 s bound) but no longer holds the block.
  */
-export async function notifySetlistSaved(week: string): Promise<SetlistPushDescriptor | null> {
-  let descriptor: SetlistPushDescriptor | null = null;
-  await attempt("setlist push", async () => {
-    // MINISTRY-SCOPED. This is the only worship audience in the codebase that is
-    // not already narrowed to specific ids or to an admin role, so it is the only
-    // one a Kids-only member could fall into — and they would, because
-    // `setlistRecipientIds` reads an unset preference as "all". A Kids volunteer
-    // has no reason to be pushed "Ya están las canciones de este servicio".
-    //
-    // The filter deliberately has no `$all` arm: `WORSHIP_MEMBER_GROQ_FILTER`'s
-    // super-admin bypass is for SEEING people in an admin list, and being able to
-    // see someone is not a reason to notify them.
-    const members = await operationalClient.fetch<{ _id: string; setlist?: SetlistPref }[]>(
-      `*[_type == "teamMembers" && ${WORSHIP_AUDIENCE_GROQ_FILTER}]{ _id, "setlist": notifPrefs.setlist }`,
-    );
-    // `published != false` matches the sibling audience in `api/cron/service-reminders`.
-    // Without it, a member whose preference is `assigned` and who serves only on a
-    // DRAFT role that week was pushed "Ya están las canciones de este servicio" for a
-    // service they cannot open — learning they are rostered before the admin published
-    // it. Members whose preference is `all` are unaffected; the publish flow still
-    // notifies the assigned ones when the service actually goes live.
-    const roleFilter =
-      `_type in ["sunday_role","saturday_role","special_role"] && (week == $week || date == $week) && published != false`;
-    const assigned = await operationalClient.fetch<string[]>(assignedMemberRefsQuery(roleFilter), {
-      week,
-    });
-    // The broadcast above is an AUDIENCE query; this is resolution BY ID, and the
-    // merge exists because the two can legitimately disagree. Whatever the
-    // audience filter is at any given time, somebody it excludes can still be
-    // rostered on this week's service — and they are entitled to hear about a
-    // service they are about to play. So the assigned ids' preferences are
-    // resolved directly, without that filter, and merged in; an assignee is then
-    // treated like any other assignee, and `setlistRecipientIds` keeps one whose
-    // pref is "off" silent either way. (This used to name worship retirement as
-    // the source of the disagreement. That filter is gone, the merge is not:
-    // the reason above is what always did the work.)
-    const assignedIds = assigned ?? [];
-    const assignedMembers = assignedIds.length
-      ? await operationalClient.fetch<{ _id: string; setlist?: SetlistPref }[]>(
-          `*[_type == "teamMembers" && _id in $assigned]{ _id, "setlist": notifPrefs.setlist }`,
-          { assigned: assignedIds },
-        )
-      : [];
-    const audience = [
-      ...new Map(
-        [...(members ?? []), ...(assignedMembers ?? [])].map((m) => [m._id, m]),
-      ).values(),
-    ];
-    // Fire-and-forget, as before: an editor's save never waits on FCM.
-    const recipients = setlistRecipientIds(audience, assignedIds);
-    fireAndForget(
-      "setlist push",
-      sendPush(recipients, "setlist", {
-        title: "Setlist de la semana",
-        body: "Ya están las canciones de este servicio.",
-        path: "/",
-      }),
-    );
-    descriptor = { recipients: [...recipients] };
+export async function runPushBlock(
+  label: string,
+  bound: number | null,
+  sends: (() => Promise<unknown>)[],
+): Promise<void> {
+  if (!sends.length) return;
+  if (bound === null) {
+    console.warn(`[sideEffects] ${label} skipped: no time left in the route`);
+    return;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), bound);
   });
-  return descriptor;
+  const all = Promise.allSettled(sends.map((send) => Promise.resolve().then(send)));
+  const first = await Promise.race([all, timeout]);
+  if (timer) clearTimeout(timer);
+  if (first === "timeout") console.warn(`[sideEffects] ${label} passed its ${bound} ms bound`);
+}
+
+/** The ordered song references of a stored `songs` array (the outbox's own row reader). */
+function songRefsOf(songs: unknown): string[] {
+  return songRowsFrom(songs).map((r) => r.ref);
+}
+
+function sameRefs(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((ref, i) => ref === b[i]);
+}
+
+/** D9.1: which setlist push a PUT or an approval is due, or null. Pure. */
+export function setlistPushKind(input: {
+  published: unknown;
+  serviceDate: string;
+  beforeSongs: unknown;
+  afterSongs: unknown;
+  today: string;
+}): SetlistPushKind | null {
+  if (input.published === false) return null;
+  if (!input.serviceDate || input.serviceDate < input.today) return null;
+  const after = songRefsOf(input.afterSongs);
+  if (!after.length) return null;
+  const before = songRefsOf(input.beforeSongs);
+  if (!before.length) return "ready";
+  return sameRefs(before, after) ? null : "changed";
+}
+
+/** The words of a setlist push (D9.1, D9.3). `count` > 1 only for a multi-service publish. */
+export function setlistPushPayload(
+  kind: SetlistPushKind,
+  roleId: string,
+  serviceDate: string,
+  count = 1,
+): { title: string; body: string; path: string } {
+  if (kind === "ready") {
+    return count > 1
+      ? { title: "Setlist de la semana", body: `Ya están las canciones de ${count} servicios.`, path: "/" }
+      : { title: "Setlist de la semana", body: "Ya están las canciones de este servicio.", path: `/?service=${roleId}` };
+  }
+  return {
+    title: "El setlist cambió",
+    body: `Cambiaron las canciones del servicio del ${pushDate(serviceDate)}.`,
+    path: `/?service=${roleId}`,
+  };
+}
+
+/** The pending `setlist` notice's captured «before» (N-P1 D9 debounce). */
+export const SETLIST_NOTICE_BEFORE_QUERY = `*[_id == $id][0]{ before }`;
+
+/**
+ * D9.1 leading-edge debounce for CHANGED, judged on SONGS: due when no notice of
+ * this service is pending, or when the pending notice's `before` refs EQUAL this
+ * write's `beforeSongs` refs (no song change announced yet in the window). A
+ * failed read answers DUE (A7: a duplicate buzz beats a silent song change).
+ * Read just before (PUT) or after (approval) the upsert: the verdict is the same,
+ * since `createIfNotExists` keeps an existing notice's `before`.
+ */
+export async function changedPushDue(roleId: string, beforeSongs: unknown): Promise<boolean> {
+  try {
+    // The same tokened client the sweep reads the outbox with (the ids are dotted).
+    const notice = await operationalClient.fetch<{ before?: { beforeSongs?: unknown } } | null>(
+      SETLIST_NOTICE_BEFORE_QUERY,
+      { id: outboxId("setlist", roleId) },
+    );
+    if (!notice) return true;
+    const rows = Array.isArray(notice.before?.beforeSongs) ? (notice.before.beforeSongs as unknown[]) : [];
+    const stored = rows
+      .map((r) => (r && typeof r === "object" ? (r as { ref?: unknown }).ref : null))
+      .filter((ref): ref is string => typeof ref === "string" && ref.length > 0);
+    return sameRefs(stored, songRefsOf(beforeSongs));
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * The setlist push audience per service day, exactly the audience the manual PUT
+ * always pushed to: every worship member whose `setlist` preference is `all`, plus
+ * that day's PUBLISHED assignees on `assigned` (resolved by id, without the
+ * audience filter: someone rostered on a service is entitled to hear of it).
+ * Batched: one read per audience part, whatever the number of days (D9.3).
+ *
+ * MINISTRY-SCOPED: a Kids-only member is not in `WORSHIP_AUDIENCE_GROQ_FILTER`, and
+ * the filter has no super-admin arm (seeing someone is not a reason to notify them).
+ */
+export async function setlistPushAudiences(dates: string[]): Promise<Map<string, string[]>> {
+  const days = [...new Set(dates.filter(Boolean))];
+  const out = new Map<string, string[]>();
+  if (!days.length) return out;
+  const members = await operationalClient.fetch<{ _id: string; setlist?: SetlistPref }[]>(SETLIST_PUSH_WORSHIP_QUERY);
+  const roles = await operationalClient.fetch<{ date?: string; members?: string[] }[]>(
+    SETLIST_PUSH_ASSIGNED_QUERY,
+    { days },
+  );
+  const assignedByDay = new Map<string, Set<string>>();
+  for (const row of roles ?? []) {
+    if (!row?.date) continue;
+    const set = assignedByDay.get(row.date) ?? new Set<string>();
+    for (const id of row.members ?? []) if (typeof id === "string") set.add(id);
+    assignedByDay.set(row.date, set);
+  }
+  const allAssigned = [...new Set([...assignedByDay.values()].flatMap((s) => [...s]))];
+  const assignedMembers = allAssigned.length
+    ? await operationalClient.fetch<{ _id: string; setlist?: SetlistPref }[]>(
+        SETLIST_PUSH_PREFS_QUERY,
+        { assigned: allAssigned },
+      )
+    : [];
+  const audience = [
+    ...new Map([...(members ?? []), ...(assignedMembers ?? [])].map((m) => [m._id, m])).values(),
+  ];
+  for (const day of days) {
+    out.set(day, setlistRecipientIds(audience, [...(assignedByDay.get(day) ?? [])]));
+  }
+  return out;
+}
+
+/** One day's setlist push audience ({@link setlistPushAudiences}). */
+export async function setlistPushAudience(date: string): Promise<string[]> {
+  return (await setlistPushAudiences([date])).get(date) ?? [];
+}
+
+/**
+ * D9.1/D9.2 — resolve, IN THE COMMIT, the setlist push a PUT or an approval is due.
+ * Never throws (a failed audience read is logged and answers null: no push).
+ */
+export async function planSetlistPush(input: {
+  published: unknown;
+  serviceDate: string;
+  beforeSongs: unknown;
+  afterSongs: unknown;
+}): Promise<SetlistPushDescriptor | null> {
+  try {
+    const kind = setlistPushKind({ ...input, today: cdmxToday() });
+    if (!kind) return null;
+    const recipients = await setlistPushAudience(input.serviceDate);
+    return { kind, recipients };
+  } catch {
+    console.error("[sideEffects] setlist push audience failed");
+    return null;
+  }
 }
 
 // ── Proposals ───────────────────────────────────────────────────────────────
@@ -1225,26 +1453,38 @@ export function proposalReviewRecipients(doc: Record<string, unknown>): string[]
  */
 export async function notifyProposalReview(
   doc: Record<string, unknown>,
-  push: { title: string; body: string },
+  push: { title: string; body: string; path?: string },
   excludeIds?: readonly string[],
-  opts?: { awaitDelivery?: boolean },
+  opts?: { inline?: boolean },
 ): Promise<void> {
   await attempt("proposal review push", async () => {
     const excluded = new Set(excludeIds ?? []);
     const recipients = proposalReviewRecipients(doc).filter((id) => !excluded.has(id));
     if (!recipients.length) return;
-    const delivery = sendPush(recipients, "proposals", { ...push, path: "/me" });
-    // `awaitDelivery` exists because awaiting THIS function is not enough when
-    // the inside is fire-and-forget: a caller running inside `after()` would
-    // resolve immediately and let the runtime freeze the instance with FCM still
-    // in flight. Off by default, so the transition call sites keep today's trade
-    // — a review decision never waits on FCM — and change not at all.
-    if (opts?.awaitDelivery) {
-      await delivery;
+    // N-P1 D11.1: the tap target. `/me` (Inicio) unless the caller names the
+    // Lead's proposal screen (`/me/propose/{roleId}`) for a message, «Cambios
+    // solicitados» or «Propuesta reabierta».
+    const payload = { title: push.title, body: push.body, path: push.path ?? "/me" };
+    // `inline`: the caller is ALREADY inside an `after()` block and awaits this, so
+    // the delivery is awaited here directly instead of nesting a second block.
+    if (opts?.inline) {
+      await sendPush(recipients, "proposals", payload);
       return;
     }
-    fireAndForget("proposal review push", delivery);
+    // N-P1 D9.6: every other caller gets its own `after()` block, AWAITED inside
+    // (never fire-and-forget: a frozen instance would drop the send), its
+    // registration guarded (an `after()` outside a request scope throws).
+    attemptSync("proposal review push register", () =>
+      after(() => attempt("proposal review push", () => sendPush(recipients, "proposals", payload))),
+    );
   });
+}
+
+/** The Lead's proposal screen of the service a proposal targets (`/me/propose/{roleId}`), or `/me`. */
+export function proposalScreenPath(doc: Record<string, unknown>): string {
+  const ref = doc.service_ref;
+  const id = typeof ref === "string" ? ref : ref && typeof ref === "object" ? (ref as { _ref?: unknown })._ref : null;
+  return typeof id === "string" && id ? `/me/propose/${encodeURIComponent(id)}` : "/me";
 }
 
 // ── Cache revalidation, once per affected batch ─────────────────────────────

@@ -5,7 +5,7 @@
 
 import { requireAppSession } from "@/app/appAuth/requireAppSession";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
-import { testPush } from "@/app/utils/pushDeviceDoor";
+import { testPush } from "@/app/utils/appPushTestDoor";
 
 export const dynamic = "force-dynamic";
 

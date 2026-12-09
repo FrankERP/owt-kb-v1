@@ -34,7 +34,7 @@ import "server-only";
 
 import { writeClient } from "@/sanity/lib/serverClient";
 import {
-  notifySetlistSaved,
+  planSetlistPush,
   queueSetlistNotice,
   revalidateSetlistSave,
   serviceParticipants,
@@ -95,8 +95,9 @@ export interface SetlistSaveEffects {
   /** The pre-commit subject; its `knownRecipients` is a copy, never the list the notice holds. */
   subject: SetlistSaveSubject | null;
   /**
-   * `notifySetlistSaved`'s descriptor. Null when it was not called — a draft
-   * service or a role-less week — or when it swallowed a failure.
+   * The setlist push this save is due (N-P1 D9: READY or CHANGED), sent in
+   * `after()` with the notice; a CHANGED one only if no song change was already
+   * announced in the debounce window. Null: nothing due (or a failed audience read).
    */
   push: SetlistPushDescriptor | null;
   /** `queueSetlistNotice`'s descriptor. Null for a role-less week, or when it skipped silently. */
@@ -237,8 +238,10 @@ export async function saveSetlist(raw: unknown): Promise<CommitOutcome<SetlistSa
     tx = tx.patch(lock._id, (p) => p.ifRevisionId(lockRev).set({ updatedAt: now }));
   }
 
+  let committedAt: number;
   try {
     await tx.commit();
+    committedAt = Date.now();
   } catch (err) {
     const kind = sanityConflictKind(err);
     if (!kind) throw err;
@@ -263,22 +266,21 @@ export async function saveSetlist(raw: unknown): Promise<CommitOutcome<SetlistSa
   // What the two helpers below report they queued; null when a helper is not called.
   let push: SetlistPushDescriptor | null = null;
   let notice: SetlistNoticeDescriptor | null = null;
-  // Draft ⇒ silent, the same rule the debounced email below applies via
-  // `subject.published` and the same one `queueRoleCreatedNotice` states: the
-  // service is admin-only until it is published, and publishing is what notifies.
-  // This push was the one path that skipped it, so saving songs onto a DRAFT
-  // service pushed "Ya están las canciones de este servicio" to every member on
-  // the default `all` preference — landing them on a page where the service does
-  // not exist, because every member-facing read filters `published != false`.
-  // `!== false` grandfathers a missing flag, exactly as the rest of the module does.
-  // `subject &&`, not `subject?.` — a weekend setlist saved before its role exists
-  // has NO owning role, and `publishedSetlist(role, songs)` then returns null, so
-  // members see nothing at all. Notifying there is the same failure as notifying
-  // for a draft, only stronger. The debounced email already declines it
-  // (`setlistUpsert` returns null on a missing roleId) and docs/NOTIFICATIONS.md
-  // states it as a rule: "A weekend setlist saved before its role exists never
-  // notifies." The push was the half that did not honour it.
-  if (subject && subject.published !== false) push = await notifySetlistSaved(week);
+  // N-P1 D9 (Frank's rule, 2026-12-09): songs ADDED (none → songs: READY) or
+  // CHANGED (the ordered song references) → everyone in the setlist audience. A
+  // key-only, leader-only or note-only save pushes nothing here (the flush's
+  // stage 9 tells that day's team, D11.4); a draft, a past service, a cleared
+  // setlist and a role-less week push nothing (members cannot open them). The
+  // audience is resolved here, before the response; the send runs in `after()`
+  // with the notice, and a CHANGED push is debounced on its leading edge there.
+  if (subject) {
+    push = await planSetlistPush({
+      published: subject.published,
+      serviceDate: week,
+      beforeSongs: subject.beforeSongs,
+      afterSongs: songs,
+    });
+  }
   // The DEBOUNCED email (§2): one `setlist` notice for this service, keyed on the
   // owning role so this writer and the approve path share one subject — two keys
   // would mean two outbox documents and two emails for one change.
@@ -291,6 +293,8 @@ export async function saveSetlist(raw: unknown): Promise<CommitOutcome<SetlistSa
       beforeSongs: subject.beforeSongs,
       hasSongs: songs.length > 0,
       knownRecipients: subject.knownRecipients,
+      push,
+      committedAt,
     });
   }
 
