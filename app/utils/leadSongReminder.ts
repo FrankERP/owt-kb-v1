@@ -11,7 +11,6 @@
 
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { sendEmail, SEND_TIMEOUT_MS } from "./email";
-import { sendPush } from "./push";
 import { getAllowlist, isEmailAllowed, appBaseUrl, escapeHtml } from "./assignmentEmail";
 import { C, td, tr, shell } from "./emailShell";
 import { serviceIdentity, serviceLabel } from "./emailServiceLabel";
@@ -259,6 +258,22 @@ export function pushTargetsOf(rows: LeadReminderRow[]): Map<string, string> {
   return out;
 }
 
+/** One «Te toca dirigir» push: its title and its leads (N-P1 D10). */
+export interface LeadReminderPushTarget {
+  title: string;
+  memberIds: string[];
+}
+
+/**
+ * The leads' step's answer: its report (logged and returned as JSON) and, BESIDE
+ * it, never inside it, the pushes the daily cron's push step sends after every
+ * reminder email (N-P1 D10).
+ */
+export interface LeadReminderOutcome {
+  report: LeadReminderReport;
+  pushTargets: LeadReminderPushTarget[];
+}
+
 export interface LeadReminderReport {
   ran: boolean;
   services?: number;
@@ -277,11 +292,11 @@ export interface LeadReminderReport {
  * step is bounded by one `SEND_TIMEOUT_MS` plus the read, however many leads the
  * week has — the route derates the sweep by `elapsedMs` afterwards.
  */
-export async function sendLeadSongReminders(now: Date = new Date()): Promise<LeadReminderReport> {
+export async function sendLeadSongReminders(now: Date = new Date()): Promise<LeadReminderOutcome> {
   const started = Date.now();
   const today = now.toLocaleDateString("sv", { timeZone: TIMEZONE });
   const window = leadReminderWindow(today);
-  if (!window) return { ran: false };
+  if (!window) return { report: { ran: false }, pushTargets: [] };
   try {
     const rows = await operationalClient.fetch<LeadReminderRow[] | null>(LEAD_REMINDER_QUERY, {
       types: [...window.types],
@@ -308,18 +323,13 @@ export async function sendLeadSongReminders(now: Date = new Date()): Promise<Lea
         console.error(JSON.stringify({ event: "lead_reminder_send_failed", member: planned[i].memberId, role: planned[i].roleId, reason }));
       }
     });
-    // Push as well, best-effort: almost nobody has it on (2026-10), but it costs nothing.
+    // The pushes are NOT sent here (N-P1 D10): handed back to the route's one push
+    // step, which runs after every reminder email and the liveness alarm.
     const byTitle = new Map<string, string[]>();
     for (const [memberId, title] of pushTargetsOf(rows ?? [])) {
       byTitle.set(title, [...(byTitle.get(title) ?? []), memberId]);
     }
-    await Promise.allSettled(
-      [...byTitle].map(([title, ids]) =>
-        sendPush(ids, "reminders", { title, body: "Revisa las canciones de tu próximo servicio.", path: "/me" }),
-      ),
-    ).then((rs) => rs.forEach((r) => {
-      if (r.status === "rejected") console.error("[leadSongReminder] push failed:", r.reason);
-    }));
+    const pushTargets = [...byTitle].map(([title, memberIds]) => ({ title, memberIds }));
     const report: LeadReminderReport = {
       ran: true,
       services: (rows ?? []).length,
@@ -329,10 +339,10 @@ export async function sendLeadSongReminders(now: Date = new Date()): Promise<Lea
       elapsedMs: Date.now() - started,
     };
     console.log(JSON.stringify({ event: "lead_reminder_run", from: window.from, to: window.to, ...report }));
-    return report;
+    return { report, pushTargets };
   } catch (err) {
     console.error(JSON.stringify({ event: "lead_reminder_failed" }), err);
-    return { ran: true, error: "lead_reminder_failed", elapsedMs: Date.now() - started };
+    return { report: { ran: true, error: "lead_reminder_failed", elapsedMs: Date.now() - started }, pushTargets: [] };
   }
 }
 

@@ -421,6 +421,39 @@ function setlistEmailForecast(input: ProposalReviewForecastInput): string {
 }
 
 /**
+ * N-P1 D12: a write's assignment pushes are one per member, sent after the
+ * response under one bound. Reported one entry per distinct message (members
+ * with the same kind and the same services), a service only when it is one.
+ */
+function assignmentPushEntries(
+  pushes: readonly { memberId: string; kind: "created" | "updated"; dates: readonly string[] }[],
+  audienceNote: string,
+): PendingNotification[] {
+  const groups = new Map<string, { kind: "created" | "updated"; dates: readonly string[]; memberIds: string[] }>();
+  for (const push of pushes) {
+    const key = `${push.kind}|${push.dates.join(",")}`;
+    const group = groups.get(key) ?? { kind: push.kind, dates: push.dates, memberIds: [] };
+    group.memberIds.push(push.memberId);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) => ({
+    channel: "push" as const,
+    title: g.kind === "created" ? PUSH_TITLE_CREATED : PUSH_TITLE_UPDATED,
+    status: "encolada" as const,
+    memberIds: g.memberIds,
+    when: WHEN_AFTER_RESPONSE,
+    ...(g.dates.length === 1 ? { date: g.dates[0] } : {}),
+    audienceNote,
+    ...(g.dates.length > 1
+      ? { note: `Un solo aviso por persona: «Te asignaron ${g.dates.length} servicios» (${g.dates.join(", ")}).` }
+      : {}),
+    conditions: [...pushConditions("asignaciones"), ASSIGNMENT_PUSH_CONDITION],
+  }));
+}
+
+const ASSIGNMENT_PUSH_CONDITION = "solo servicios de hoy en adelante; un aviso por persona por cambio";
+
+/**
  * `swapRoles`' notifications: one push per destination role with added members
  * (published roles only — the helper drops the rest), and one outbox notice per
  * role to the union of its before and after assignees. Reads `effects` and
@@ -435,22 +468,11 @@ export function swapNotifications(effects: RoleSwapEffects): PendingNotification
       status: "encolada",
       memberIds: [],
       when: WHEN_AFTER_RESPONSE,
-      note: "Ningún servicio publicado ganó miembros nuevos.",
+      note: "Ningún servicio publicado de hoy en adelante ganó miembros nuevos.",
       conditions: pushConditions("asignaciones"),
     });
   }
-  for (const push of effects.push.pushes) {
-    out.push({
-      channel: "push",
-      title: push.kind === "created" ? PUSH_TITLE_CREATED : PUSH_TITLE_UPDATED,
-      status: "encolada",
-      memberIds: [...push.recipients],
-      when: WHEN_AFTER_RESPONSE,
-      date: push.date,
-      audienceNote: "miembros añadidos a este servicio",
-      conditions: pushConditions("asignaciones"),
-    });
-  }
+  out.push(...assignmentPushEntries(effects.push.pushes, "miembros añadidos a este servicio"));
   for (const role of effects.roles) {
     const date = storedRoleDate(role.role) ?? undefined;
     out.push(
@@ -517,18 +539,18 @@ export function publishNotifications(effects: PublishReadyEffects): PendingNotif
       conditions: [...EMAIL_BATCH_CONDITIONS],
     });
   } else {
-    for (const push of effects.push.pushes) {
+    if (!effects.push.pushes.length) {
       out.push({
         channel: "push",
         title: PUSH_TITLE_CREATED,
-        status: "encolada",
-        memberIds: [...push.recipients],
+        status: "no encolada",
+        memberIds: [],
         when: WHEN_AFTER_RESPONSE,
-        date: push.date,
-        audienceNote: "todos los asignados actuales del servicio",
+        note: "No se encoló: ningún servicio publicado es de hoy en adelante.",
         conditions: pushConditions("asignaciones"),
       });
     }
+    out.push(...assignmentPushEntries(effects.push.pushes, "todos los asignados actuales del servicio"));
     out.push({
       channel: "email",
       title: EMAIL_TITLE_ASSIGNMENT,

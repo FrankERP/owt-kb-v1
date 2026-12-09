@@ -199,7 +199,7 @@ async function postHandler(req: NextRequest) {
   // Only a real `false -> true` transition notifies, and then EVERY current
   // assignee of that service hears about it — derived from committed server state
   // across all five seat paths. An unpublish is silent. One deferred attempt per
-  // batch: a push per service plus ONE consolidated email per member.
+  // batch: ONE consolidated email per member, then one push per member (N-P1 D12).
   const notifySet = new Set(toNotify);
   const transitioned = roles.filter((r) => notifySet.has(r._id));
   notifyRolePublished(
@@ -210,6 +210,7 @@ async function postHandler(req: NextRequest) {
       body: seatBody(r),
       ...serviceIdentity(r),
     })),
+    committedAt,
   );
   // Publishing must ANNOUNCE the setlist (§2): a service built as a draft and
   // then published would otherwise send no setlist email at all, and the member's
