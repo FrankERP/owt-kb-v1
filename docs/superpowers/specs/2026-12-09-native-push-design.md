@@ -1,6 +1,7 @@
 # Native push notifications on the iPhone (N-P1)
 
-Status: DRAFT, in adversarial review (critical tier). Round 11 blocker fixed (round 10 APPROVED the previous text); scope widened by Frank (D9 rule, D11).
+Status: APPROVED (adversarial review rounds 12 and 13 on identical bytes, 3a2f9c1108fbe41d; log beside
+this file). Amendments A1–A16 below apply the non-blocking notes of the approving rounds.
 Branch: `claude/project-thread-714bbm`. Base: `main` 7bfb4be8 (M-D1 and its fix in production).
 
 ## Requirement
@@ -713,3 +714,43 @@ app for 90 days stops receiving pushes and the device is pruned, the refresh lif
 `docs/MOBILE.md` (a row), `docs/SECRETS.md` (`FIREBASE_SERVICE_ACCOUNT` Production-only and why;
 `GoogleService-Info.plist`; the APNs key lives in Firebase), ADR-0091 addendum, CLAUDE.md + AGENTS.md (the
 writer line), `docs/UTILITIES_AND_COMPONENTS.md`.
+
+## Amendments after approval (A1–A16, from rounds 12 and 13's non-blocking notes)
+
+- A1. Debounce figures: production and Preview run `NOTIFY_DEBOUNCE_MINUTES=5` (`docs/NOTIFICATIONS.md`);
+  15 is only the code default. Every «15 min» above reads «the debounce window (5 minutes in production,
+  at most 60)»; Frank is told «unos 5 a 10 minutos después».
+- A2. A sweep hosted on Preview (a save on dev) can consume production's due notices; under D6 its stage 9
+  pushes nothing, so those flush pushes are lost (their emails are already redirected there). Recorded in
+  `docs/NOTIFICATIONS.md`; not fixed in this slice.
+- A3. `prunePushDevices` deletes each device pinned to the `_rev` read at send time (patch `updatedAt` under
+  `ifRevisionId` then delete, as unregister does): a re-registration in between keeps its device.
+- A4. The key/leader flush push's audience is exactly the «El setlist cambió» audience: that day's
+  participants plus the console team (`resolveSetlistAudience` with `everyone = false`, `outboxSweep.ts`).
+  Said so in the ADR-0054 addendum, in `docs/NOTIFICATIONS.md` and to Frank.
+- A5. Layer 2 is told about the pre-sweep push: `routeDeadlineAt` (D11.4) also caps the sweep's own deadline
+  (`sweepDeadlineMs = min(its value, routeDeadlineAt − now − stage-8 reserve)`), pinned by a test like D10's.
+- A6. D11.3's push follows the events the run marked notified (`notifiedSeq` advanced), not the emails that
+  actually went: an admin email preference never silences the admins' push.
+- A7. D9.1: if the read of the pending notice fails, CHANGED is sent (a duplicate buzz is better than a
+  silent song change); tested.
+- A8. «Te toca dirigir», «Sirves mañana», «Te asignaron» and «Cambió tu participación» keep `/me` (Inicio,
+  where the person's next services are listed). Said to Frank; a per-service target is a later improvement.
+- A9. D5.3's prunes (revoked, lapsed, other member, absent) sit behind the same `prune` firewall gate as D5.6.
+- A10. `docs/NOTIFICATIONS.md` notes the legacy route's residual (a caller can aim their own notices at a
+  token string they hold) beside «no session, survives sign-out»; it retires with Android.
+- A11. Frank confirmed the key/leader push on the card (18:19Z, «Sí, a quienes sirven ese día»): D11.4's
+  «recommended… dropped if he says no» and «asked on a card» read as decided.
+- A12. Approval folding, mechanics: for the approval path `queueSetlistNotice` is called with
+  `push: "caller"` (it upserts and reports the debounce verdict but sends nothing), and the approval registers
+  ONE `after()` block after `adoptProposalPastorMessage` has answered; that block receives the pre-commit
+  `team_notes`, the adoption outcome and the setlist verdict, and sends per person one folded push, or the
+  message pushes standalone when the setlist push is not sent (debounced away or under its time floor).
+- A13. A pastor message or team note written while the service is a draft is not pushed, then or at
+  publish (today's rule for the leads). Listed under «Not pushed» for Frank.
+- A14. A revert inside one window (A,B → A,C → A,B) leaves «cambiaron las canciones» uncorrected and a third
+  change buzzes again; recorded in the ADR-0054 addendum.
+- A15. Some hosting routes declare no `maxDuration` (some `/api/app/v1` doors); the 50 s clamp is
+  conservative there. «The route's 60 s» reads «the route's limit».
+- A16. The notice's `before` is the snapshot of the write that created it; with A7 and A14 the debounce's
+  known imperfections are: one extra buzz on a revert or a failed read, never a silent first song change.
