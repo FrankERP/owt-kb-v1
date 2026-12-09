@@ -1,6 +1,6 @@
 # Native push notifications on the iPhone (N-P1)
 
-Status: DRAFT, in adversarial review (critical tier). Round 2 blockers fixed.
+Status: DRAFT, in adversarial review (critical tier). Round 3 blockers fixed.
 Branch: `claude/project-thread-714bbm`. Base: `main` 7bfb4be8 (M-D1 and its fix in production).
 
 ## Requirement
@@ -29,8 +29,10 @@ secret boundary: Firebase service-account credentials reach Production.
 - Per-category push toggles in the app. The web has none either (`/me/ajustes` shows only email toggles,
   `EmailPrefToggles`); the push categories keep reading `notifPrefs.{assignments,setlist,proposals,reminders}`
   as today. The phone's off switch in this slice is iOS Settings. The toggles come with «Mi perfil y Ajustes».
-- New notifications, new wording or new audiences. Every sender and payload stays as it is. The one
-  exception is «Probar notificación» (D4), whose only audience is the person who taps it.
+- New wording or new audiences. Every existing sender and payload stays as it is. Two deliberate
+  exceptions: «Probar notificación» (D4), whose only audience is the person who taps it, and D9, which makes
+  «Setlist listo» push on the two paths where a setlist usually becomes ready (approval, publish), with the
+  existing setlist push's audience and wording.
 - Badges, notification actions, Communication Notifications, Time Sensitive.
 
 ## Evidence (repository premises)
@@ -41,7 +43,9 @@ secret boundary: Firebase service-account credentials reach Production.
   (`optedIn`: `setlist` reads `notifPrefs.setlist != "off"`, the others `notifPrefs[category] != false`),
   `getMessaging().sendEachForMulticast({tokens, notification, data: {path}})`, prune on
   `registration-token-not-registered`/`invalid-argument` (own firewall channel `prune`), never throws.
-- E2. Callers (all fire-and-forget or awaited inside `after()`): `serviceMutationSideEffects.ts` (assignments
+- E2. Callers (some awaited inside `after()`, some fire-and-forget OUTSIDE it: `notifySetlistSaved`, the
+  default `notifyProposalReview`, the two `void sendPush` in `proposalNotify.ts`; D9 moves those into
+  `after()`): `serviceMutationSideEffects.ts` (assignments
   path `/me`, setlist path `/`, proposal review `/me`), `proposalNotify.ts` (`/admin`, `/me/propose/{roleId}`),
   `proposalMessageCommit.ts` (`/admin`), `serviceThreadNotify.ts` (`/me/propose/{roleId}`),
   `api/cron/service-reminders` («Sirves mañana», `/me`), `leadSongReminder.ts` (`/me`). `app/mcp/writes/reports.ts`
@@ -80,8 +84,8 @@ anyway; the plan weighed exactly this and chose one server path.
 ### D2. A native device is its own private document, never a field on `teamMembers`
 
 `appPushDevice` documents, `_id = "appPushDevice." + sha256hex(token)` (dotted: private, E6). Fields:
-`member` (string member id), `grantId` (the app grant that registered it), `platform` (`"ios"`), `token`,
-`createdAt`, `updatedAt`. Names live in a no-import contract module like `app/appAuth/documentTypes.ts`;
+`member` (string member id), `grantId` (the app grant that registered it), `origin` (the session's
+origin, `AppSession.origin`), `platform` (`"ios"`), `token`, `createdAt`, `updatedAt`. Names live in a no-import contract module like `app/appAuth/documentTypes.ts`;
 a hidden Sanity schema file declares the type (as the grant types do).
 
 Why not `teamMembers.deviceTokens`: it is publicly readable (E6), every registration would bump the member's
@@ -95,8 +99,12 @@ document, so a phone can never be registered under two people at once.
   1. `createOrReplace`s `appPushDevice.<hash>` with this member and grant (a token registered by someone else
      is CLAIMED: the phone now belongs to whoever is signed in on it);
   2. deletes every other `appPushDevice` of the same `grantId` (one sign-in on one phone is one device: a
-     refreshed FCM token replaces the old one instead of piling up);
-  3. deletes this member's devices beyond the 10 newest by `updatedAt` (bounded growth).
+     refreshed FCM token replaces the old one instead of piling up; a grant has one origin, so this never
+     crosses deployments);
+  3. deletes this member's devices OF THIS ORIGIN beyond the 10 newest by `updatedAt` (bounded growth). A
+     local `next dev` or a Debug sign-in never deletes a production registration, in line with D5.3.
+  The claim in step 1 does cross origins on purpose: a token belongs to one app install on one phone, so
+  whoever signed in on that install last owns it, whatever server they signed in against.
   The ids to delete come from one read just before the transaction; a device registered between that read and
   the commit is left for the next registration or the send-time checks (D5), never wrongly kept bound.
 - `unregisterPushDevice({memberId, token})`: deletes `appPushDevice.<hash>` only if its `member` is the caller
@@ -137,8 +145,10 @@ tapped, so it needs no rate limit beyond FCM's own. Agents never press it; it is
 `sendPush` keeps its signature, its callers, its firewall gates and its legacy path. It adds, for the same
 opted-in members:
 
-1. One read of `appPushDevice` documents for those members (`serverClient`, token-carrying; a failed read
-   sends to no native device and logs, the legacy tokens still go).
+1. One read of `appPushDevice` documents for those members, through `readPushDevices(memberIds)` in the
+   writer's module, with the write-token client. It FAILS CLOSED like `grantStore.ts`: a missing token (an
+   untokened read of a dotted id answers «nothing» with no error) or a throw is `{ok: false}`, logged as
+   `[push] device read failed; native devices skipped`; the legacy tokens still go.
 2. The member must be ACTIVE (`disabled != true`, read in the same `teamMembers` query, which gains
    `disabled`); this applies to legacy tokens too. Rationale: a disabled member has no app access; a phone
    that is still signed in must not keep showing their notices. This narrows the audience; it never widens it.
@@ -147,8 +157,9 @@ opted-in members:
    one `*[_type == "appAuthGrant" && _id in $ids]` with the store's client and parses each row with the existing
    `parseAppGrantDocument` — no second parser. It answers `{ok: true, grants: Map<id, AppGrant>}` or
    `{ok: false}` (a throw or the missing token). Liveness is one named pure helper in `grantDocument.ts`,
-   `appGrantLive(grant, origin, now)`: not revoked, `grant.origin` equals this deployment's origin (as
-   `requireAppSession` requires), and `(lastRefreshAt ?? createdAt)` within `APP_REFRESH_TOKEN_TTL_SECONDS`.
+   `appGrantLive(grant, origin, now)`: not revoked, `grant.origin` equals this deployment's origin
+   (`canonicalOrigin()` from `app/mcp/oauth/origin.ts`, the same source `requireAppSession` uses; a `null`
+   origin skips every native device and prunes none), and `(lastRefreshAt ?? createdAt)` within `APP_REFRESH_TOKEN_TTL_SECONDS`.
    Per device:
    - read `ok` and the grant is live and `grant.sub == device.member` → sent;
    - read `ok` and the grant is absent, revoked, lapsed, or belongs to another member, and (when present) its
@@ -165,7 +176,8 @@ opted-in members:
    `account_disabled`) is handled on the phone (D7 «Session end»).
 4. FCM: the same `notification` and `data: {path}`, plus `apns: {payload: {aps: {sound: "default"}}}`. One
    `sendEachForMulticast` for legacy and native tokens together, deduplicated (a token in both lists is sent
-   once, as native), chunked at 500. The device read and the grant read run after the `teamMembers` read and in
+   once, as native, and a token whose native device was SKIPPED by 2 or 3 is dropped from the legacy list
+   too, so the legacy path can never bypass the liveness check), chunked at 500. The device read and the grant read run after the `teamMembers` read and in
    one round each (no per-device reads): the reminder cron's time budget (`service-reminders/route.ts`) grows by
    two small queries, not by the number of devices. A device read that fails logs one line and sends the legacy
    tokens. Now that real tokens exist, the FCM leg (Admin init, Google's OAuth exchange, the multicast) is
@@ -195,7 +207,9 @@ is not `"production"`. The check comes AFTER the existing `blockDelivery({channe
 `verify/service-readiness` run still emits its `delivery_blocked` line (this applies to Preview and every preview branch). Local runs (no `VERCEL_ENV`) behave as today. Reason: dev writes the real dataset
 (E5) and push has no redirect, so a save on dev would buzz the real team. `FIREBASE_SERVICE_ACCOUNT` is set
 on Production only; `docs/SECRETS.md` says so, and says why Preview must never get it. `sendTestPush` obeys
-the same return (answered `not_production`), so «Probar notificación» on a Debug build says why nothing came.
+the same return (answered `not_production`) on Preview. A Debug build talks to a local server (no
+`VERCEL_ENV`), which answers `not_configured` (no credential locally) or `no_device`; the phone shows each
+reason in words.
 
 ### D7. The phone
 
@@ -240,6 +254,11 @@ the same return (answered `not_production`), so «Probar notificación» on a De
   On the next sign-in: the pending delete (if any) runs first; only once it has succeeded does
   `registerIfAllowed()` register, fetch the (new) token explicitly and POST it, which binds the phone to
   whoever signed in (D3.1).
+- **Signed out without a session end.** A launch can resolve to `.signedOut` without `sessionEnded` having
+  run (the Keychain cleared by `SessionAuthority.adopt` after a failed save, `AppModel.start()`). Whenever the
+  phase becomes `.signedOut` for any reason, the registrar calls `unregisterForRemoteNotifications()` (local,
+  idempotent), so such a phone shows nothing; its server-side device is pruned when APNs reports the token
+  dead, or claimed at the next sign-in.
 - **Account switch** (a sign-in as someone else after a session end, even in the same app run after an
   offline «Cerrar sesión»): the old token is deleted from Firebase before the phone registers again, so the
   token the server still binds to the previous member is dead (FCM answers `registration-token-not-registered`
@@ -267,8 +286,9 @@ the same return (answered `not_production`), so «Probar notificación» on a De
   target; Firebase's package targets refuse a provisioning profile. As the workflow's own comment prescribes, the
   manual settings move to the `Backstage` target's Release config: `project.yml` gives that target
   `configFiles: {Release: Support/ReleaseSigning.xcconfig}`; the committed file holds the automatic defaults
-  (so `ios.yml` and local builds are unchanged), and `ios-testflight.yml` overwrites it, before
-  `xcodegen generate`, with `CODE_SIGN_STYLE = Manual`, `CODE_SIGN_IDENTITY = Apple Distribution`,
+  (so `ios.yml` and local builds are unchanged), and `ios-testflight.yml` overwrites it in a new step right
+  after «Install the App Store provisioning profile» (where `PROFILE_UUID` is first known) and before
+  «Archive» (an xcconfig is read at build time, so `xcodegen generate` keeps its place), with `CODE_SIGN_STYLE = Manual`, `CODE_SIGN_IDENTITY = Apple Distribution`,
   `PROVISIONING_PROFILE_SPECIFIER = <uuid>`; the command line keeps only `CURRENT_PROJECT_VERSION`. Proof: the
   TestFlight job runs only from `main` (`if: github.ref == 'refs/heads/main'` and the `testflight` environment,
   `ios-testflight.yml`), so a real signed archive can only be proven after the merge. Before the merge,
@@ -287,6 +307,36 @@ the same return (answered `not_production`), so «Probar notificación» on a De
   `docs/SECRETS.md` records this. Restricting that API key to the iOS bundle id in Google Cloud is a REQUIRED
   step of Frank's list below; if GitHub push protection flags the file, the key is restricted first and the
   push is allowed for that file.
+
+### D9. «Setlist listo» pushes where a setlist becomes ready, and every push is held by `after()`
+
+Today the only setlist push is `notifySetlistSaved`, called by the manual setlist PUT
+(`setlistSaveCommit.ts`). The paths where a setlist usually becomes ready queue only the email: a Lead's
+proposal APPROVED (`proposalReviewCommit.ts`, which writes the live setlist) and a service PUBLISHED with
+songs (`publishReadyCommit.ts` and `api/admin/roles/publish`, both through `queuePublishedSetlistNotices`).
+ADR-0054 deferred «a push broadcast at publish» because it «reaches nobody until the iOS app ships with
+tokens»; this slice is that moment, and the requirement names «Setlist listo». So:
+1. The audience resolution inside `notifySetlistSaved` becomes `setlistPushAudience(date)` (no behaviour
+   change: worship audience on `all`, plus that date's published assignees by their own preference, through
+   `setlistRecipientIds`), and the send becomes `pushSetlist(date, {exclude})`, which resolves the audience
+   and sends inside `after()`, awaited with `attempt` (the module's own rule for a new caller). Same title,
+   body and path («Setlist de la semana» · «Ya están las canciones de este servicio.», `/`).
+2. Manual PUT: unchanged rule (owning role exists and `published != false`), now through `pushSetlist`.
+3. Approval: the same rule as the PUT on the same subject (the approve path already computes it for
+   `queueSetlistNotice`), with `exclude` = the review push's recipients (the Lead already gets «Propuesta
+   aprobada»; one buzz, not two).
+4. Publish: inside `queuePublishedSetlistNotices`' existing `after()` block, for exactly the subjects whose
+   «Setlist listo» email it queues (a `false → true` transition WITH songs; a publish with no songs pushes
+   nothing, as it mails nothing), with `exclude` = that service's current assignees, who get the publish
+   push of the same write («created»). Both publish surfaces share this helper, so they cannot drift.
+5. The other pushes started outside `after()` move inside it, awaited: `notifyProposalReview` always awaits
+   inside an `after()` block (the `awaitDelivery` option goes, its one caller keeps working), and
+   `proposalNotify.ts`' two `void sendPush` become one `after()` block awaiting both. No user-facing save waits
+   on FCM (an `after()` runs after the response), and no delivery is cut off when the response returns.
+6. ADR-0054 gets an addendum (the publish push now exists, its audience, the exclusion), and
+   `docs/NOTIFICATIONS.md` lists the three setlist push paths.
+These touch only post-commit side effects of three production writers, never their writes; the
+`serviceCommitCallers` and notification-audience tests stay green, and new tests pin each path.
 
 ### D8. Copy
 
@@ -318,8 +368,9 @@ Unit tests and XCTests prove the logic, not delivery, and production has never d
 2. Frank taps «Probar notificación» (his own device only, his own consent): the push arrives with the app in
    the background and in the foreground, and tapping it opens Inicio (`/me`);
 3. the runtime log of that send shows `sent=1 failed=0`, read with the Vercel runtime logs;
-4. the first natural notice after that («Sirves mañana», a «Setlist listo» or «Te toca dirigir» to Frank) is
-   confirmed by Frank.
+4. the first natural «Setlist listo» push after that (an approval, a publish or a setlist save, with its
+   `[push] setlist sent=…` log line) is confirmed on Frank's phone, and so is the first «Sirves mañana» or
+   «Te toca dirigir» that reaches him.
 The «/me/propose/{roleId}» tap route is covered by the `PushRoute` XCTests and checked on Frank's phone the
 first time a proposal notice reaches him. The result replaces the «could not be proven» sentence in
 `docs/NOTIFICATIONS.md` in a docs follow-up. Until step 3 passes, the memory and the reply to Frank say
@@ -327,8 +378,8 @@ first time a proposal notice reaches him. The result replaces the «could not be
 
 ## What Frank should know about the audience
 
-The senders and audiences do not change (non-scope), but push now reaches phones for the first time. In
-particular the «Setlist listo»/«El setlist cambió» push fires on every save of a published setlist to everyone
+Apart from D9 the senders and audiences do not change, but push now reaches phones for the first time. In
+particular the setlist push fires on every save of a published setlist to everyone
 whose `notifPrefs.setlist` is the default `all` (`setlistSaveCommit.ts`, `notifyTargets.ts`), un-debounced, so
 three quick saves are three buzzes. The only off switch in this slice is iOS Settings (all or nothing); the
 per-category switches come with «Mi perfil y Ajustes». This is told to Frank with the release, not decided
@@ -357,6 +408,16 @@ failed POST (retried at the next moment, never in a loop) and the phone stays si
   code; a missing credential logs `not configured`; an FCM call past 10 s returns `{sent: 0, pruned: 0}` and
   prunes nothing; `sendTestPush` sends only to the caller's own native devices, ignores preferences, and
   answers `no_device`/`not_configured`/`not_production`/`blocked`.
+- D9: `serviceMutationSideEffects` tests: `pushSetlist` sends inside `after()` and awaits it; approval of a
+  published service pushes the setlist audience minus the review recipients, a draft or role-less one
+  nothing; a publish transition with songs pushes the audience minus the assignees, one without songs
+  nothing, an unpublish nothing; `notifyProposalReview` and `notifyProposalSubmitted` deliver inside
+  `after()`; the PUT's existing push tests unchanged in audience.
+- `appPushDeviceCommit.test.ts` also: the cap and the same-grant replacement never delete another origin's
+  device; `readPushDevices` without the token answers `{ok: false}`.
+- `push.test.ts` also: a `null` canonical origin skips natives and prunes none; a legacy twin of a skipped
+  native token is not sent.
+- XCTests also: the phase becoming `.signedOut` without a session end unregisters.
 - `pushTestDoor.test.ts`: the guard first and the `withVerificationRunContext` shape (`appAuthStatic.test.ts`),
   the caller's `sanityId` passed, the answers mapped.
 - `appPushDeviceCommit.test.ts` also: `unregisterPushDevice` whose document was claimed between read and
