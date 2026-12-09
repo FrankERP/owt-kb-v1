@@ -123,23 +123,40 @@ opted-in members:
 2. The member must be ACTIVE (`disabled != true`, read in the same `teamMembers` query, which gains
    `disabled`); this applies to legacy tokens too. Rationale: a disabled member has no app access; a phone
    that is still signed in must not keep showing their notices. This narrows the audience; it never widens it.
-3. The device's grant must be LIVE: one read of the grant documents by id (`appAuthGrant.*`, through
-   `grantStore.ts`'s read, never a second grant parser), live = not revoked and within the refresh lifetime.
-   A device whose grant is revoked, lapsed, missing or for another member (`grant.sub != device.member`) is not
-   sent to and is pruned. This makes every way a session ends (sign-out, «Apps conectadas», reuse revocation,
-   lapse) stop that phone's pushes, even when the phone never managed to unregister.
+3. The device's grant must be LIVE. One read of all the devices' grants:
+   `readAppGrantsForPush(ids)`, a new function in `grantStore.ts` (the only module that reads grants) that runs
+   one `*[_type == "appAuthGrant" && _id in $ids]` with the store's client and parses each row with the existing
+   `parseAppGrantDocument` — no second parser. It answers `{ok: true, grants: Map<id, AppGrant>}` or
+   `{ok: false}` (a throw or the missing token). Liveness is one named pure helper in `grantDocument.ts`,
+   `appGrantLive(grant, origin, now)`: not revoked, `grant.origin` equals this deployment's origin (as
+   `requireAppSession` requires), and `(lastRefreshAt ?? createdAt)` within `APP_REFRESH_TOKEN_TTL_SECONDS`.
+   Per device:
+   - read `ok` and the grant is live and `grant.sub == device.member` → sent;
+   - read `ok` and the grant is absent, revoked, lapsed, for another origin or another member → NOT sent and
+     pruned (the session it belonged to is over for good);
+   - read failed (`ok: false`) → NOT sent, NOT pruned, one log line `[push] grant read failed; native devices
+     skipped`. A Sanity blip skips one notice on the phone (email still goes); it never deletes registrations.
+   This stops a phone's pushes whenever its session ended on the SERVER (sign-out that reached the server,
+   «Apps conectadas», reuse revocation, lapse). A session that ended only on the phone (offline sign-out,
+   `account_disabled`) is handled on the phone (D7 «Session end»).
 4. FCM: the same `notification` and `data: {path}`, plus `apns: {payload: {aps: {sound: "default"}}}`. One
-   `sendEachForMulticast` for legacy and native tokens together (≤ 500 per call; the batch is chunked at 500).
+   `sendEachForMulticast` for legacy and native tokens together, deduplicated (a token in both lists is sent
+   once, as native), chunked at 500. The device read and the grant read run after the `teamMembers` read and in
+   one round each (no per-device reads): the reminder cron's time budget (`service-reminders/route.ts`) grows by
+   two small queries, not by the number of devices. A device read that fails logs one line and sends the legacy
+   tokens.
 5. The chat's audience sentence (`reports.ts` `pushConditions`) becomes «solo miembros activos con la app o un
    dispositivo registrado», so what the chat says stays true.
-6. Prune: an FCM `registration-token-not-registered`/`invalid-argument` on a native token deletes its
-   `appPushDevice` (through `prunePushDevices`, behind the existing `prune` firewall gate).
+6. Prune: an FCM `registration-token-not-registered` on a native token deletes its `appPushDevice` (through
+   `prunePushDevices`, behind the existing `prune` firewall gate). `invalid-argument` does NOT delete a native
+   device: `push.ts` itself warns that it can mean a bad payload, and this slice changes the payload (the `apns`
+   block); a native token answered `invalid-argument` is logged by count only. The legacy path keeps its rule.
 
 ### D6. Push leaves only from Production
 
 `sendPush` returns `{sent: 0, pruned: 0}` without reading or initializing Firebase when `VERCEL_ENV` is set and
-is not `"production"` (Preview and every preview branch, including `verify/service-readiness`, where the
-firewall already blocks). Local runs (no `VERCEL_ENV`) behave as today. Reason: dev writes the real dataset
+is not `"production"`. The check comes AFTER the existing `blockDelivery({channel: "fcm"})` gate, so a
+`verify/service-readiness` run still emits its `delivery_blocked` line (this applies to Preview and every preview branch). Local runs (no `VERCEL_ENV`) behave as today. Reason: dev writes the real dataset
 (E5) and push has no redirect, so a save on dev would buzz the real team. `FIREBASE_SERVICE_ACCOUNT` is set
 on Production only; `docs/SECRETS.md` says so, and says why Preview must never get it.
 
@@ -160,23 +177,56 @@ on Production only; `docs/SECRETS.md` says so, and says why Preview must never g
   `{token}` when: a token arrives or changes while signed in; the person signs in and a token is known; the app
   becomes active while signed in and the last successful POST of this token by this member is older than 24 h.
   A failed POST is retried on the next of those moments; nothing loops.
-- **Signing out.** `AppModel.signOut()` first DELETEs the current token with the still-valid session (5 s
-  timeout, result ignored), then revokes the session as today, then `Messaging.messaging().deleteToken()` so the
-  next person on this phone gets a new token. If the DELETE fails, D5.3 still stops the pushes (the grant is
-  revoked), and the next person's registration claims the token if it was not rotated (D3.1).
-- **Account switch without sign-out** (`show(_:)` both arms reset the stores today): the registrar re-POSTs for
-  the new member, which claims the device (D3.1).
+- **Session end** — every way the phone stops being signed in: «Cerrar sesión», a refresh the server refused,
+  `account_disabled`, a reset in either arm of `show(_:)`. One function, `PushRegistrar.sessionEnded(session:)`,
+  runs from all of them, in this order:
+  1. if a session is still usable (only «Cerrar sesión», before the revoke), DELETE the current token with it
+     (5 s timeout, result ignored);
+  2. `UIApplication.shared.unregisterForRemoteNotifications()` — local, needs no network: the phone stops
+     accepting this app's notifications at once, so a signed-out phone shows nothing even if the server still
+     sends; APNs then reports the token dead and FCM's `registration-token-not-registered` prunes it (D5.6);
+  3. `Messaging.messaging().deleteToken()`; if it fails (offline), a flag `push.pendingTokenDelete` is kept in
+     `UserDefaults` and the delete is retried at the next launch BEFORE any new registration;
+  4. the registrar forgets its token and its last-POST record.
+  On the next sign-in, permission already granted, the app calls `registerForRemoteNotifications()` again and
+  posts the (new) token, which binds the phone to whoever signed in (D3.1).
+- **Account switch** (a sign-in as someone else after a session end): covered by session end + D3.1.
 - **Foreground.** `willPresent` shows banner, list and sound.
-- **Tap.** `didReceive` reads `data.path` and routes through one table, `PushRoute.from(path)`:
-  `/admin` → the Admin tab (only for a manager; anyone else lands on Inicio); `/me/propose/{roleId}` → that
-  service's page when it is in the loaded upcoming list, else Inicio; `/`, `/me` and anything unknown → Inicio.
-  A tap that arrives while signed out opens the sign-in screen and is dropped.
-- **Entitlement.** `aps-environment: production` in `project.yml`'s entitlements (TestFlight and the App Store
-  use the production APNs gateway). `ios-testflight.yml`'s profile check adds `Entitlements:aps-environment`
-  with a clear error («The profile lacks Push Notifications: …generate the profile again»).
+- **Tap.** `didReceive` reads `data.path` into one pure table, `PushRoute.from(path)`: `/admin` → `.admin`;
+  `/me/propose/{roleId}` → `.proposal(roleId)`; `/`, `/me` and anything unknown → `.home`. The route is HELD in
+  `AppModel.pendingPushRoute` (the latest tap wins) and resolved by `resolvePendingPushRoute()` once the phase is
+  `.signedIn` and the upcoming services have settled (loaded or failed), which covers a tap that cold-starts the
+  app (`.starting`, services `.loading`) and one that arrives `.offline`. Resolution: `.admin` → the Admin tab
+  for a manager, Inicio for anyone else; `.proposal(roleId)` → the «Proponer setlist» screen
+  (`Route.proposal(service)`, the native twin of `/me/propose/{roleId}`, with its conversation) when that service
+  is in the upcoming list and the person may propose for it, else that service's page if listed, else Inicio;
+  `.home` → Inicio. A held route is dropped when a session ends (D7 «Session end»), and a tap that arrives while the phase is
+  `.signedOut` is dropped: after a session end the phone shows no notices (step 2), so such a tap can only be
+  stale.
+- **Entitlement.** `aps-environment: $(APS_ENVIRONMENT)` in `project.yml`'s entitlements, with the build
+  setting `APS_ENVIRONMENT` = `development` for Debug and `production` for Release (TestFlight and the App Store
+  use the production gateway; a Debug build on a device keeps working). `ios-testflight.yml`'s profile check
+  adds `Entitlements:aps-environment` with a clear error («The profile lacks Push Notifications: …generate the
+  profile again»).
+- **Signing with a Swift package (blocker found in review).** The archive today passes `CODE_SIGN_STYLE=Manual`,
+  `CODE_SIGN_IDENTITY` and `PROVISIONING_PROFILE_SPECIFIER` on the `xcodebuild` command line, which reaches every
+  target; Firebase's package targets refuse a provisioning profile. As the workflow's own comment prescribes, the
+  manual settings move to the `Backstage` target's Release config: `project.yml` gives that target
+  `configFiles: {Release: Support/ReleaseSigning.xcconfig}`; the committed file holds the automatic defaults
+  (so `ios.yml` and local builds are unchanged), and `ios-testflight.yml` overwrites it, before
+  `xcodegen generate`, with `CODE_SIGN_STYLE = Manual`, `CODE_SIGN_IDENTITY = Apple Distribution`,
+  `PROVISIONING_PROFILE_SPECIFIER = <uuid>`; the command line keeps only `CURRENT_PROJECT_VERSION`. Proof before
+  production: after iOS CI is green on the branch, `ios-testflight.yml` is dispatched on the BRANCH (an
+  internal TestFlight build, not a release); if the `testflight` environment refuses a non-main ref, the first
+  run from main is the proof, and the server half it would ship with is inert without the app.
+- **Firebase version.** `firebase-ios-sdk` pinned `exactVersion` in `project.yml`; its own dependencies resolve
+  within Firebase's declared ranges (the generated project is not committed, so there is no `Package.resolved`
+  to pin them). Accepted: Firebase pins those ranges tightly.
 - **Config file.** `native/ios/Backstage/Resources/GoogleService-Info.plist` is committed. It holds identifiers
   (project id, app id, sender id, an API key), not credentials: sending needs the server's service account.
-  `docs/SECRETS.md` records this and how to restrict the API key to the bundle id in Google Cloud.
+  `docs/SECRETS.md` records this. Restricting that API key to the iOS bundle id in Google Cloud is a REQUIRED
+  step of Frank's list below; if GitHub push protection flags the file, the key is restricted first and the
+  push is allowed for that file.
 
 ### D8. Copy
 
@@ -189,8 +239,10 @@ de tus servicios.» / «Abrir Ajustes».
 1. Apple Developer: an APNs key (.p8), Sandbox & Production, Key ID noted.
 2. Firebase (the project of `FIREBASE_SERVICE_ACCOUNT`): add the iOS app `com.owtBackstage.app`, download
    `GoogleService-Info.plist`, upload the .p8 (Key ID, Team ID `2NM4872N5S`) under Cloud Messaging.
-3. Vercel: `FIREBASE_SERVICE_ACCOUNT` on Production only.
-4. If the TestFlight profile check reports no `aps-environment`, generate the App Store profile again and
+3. Google Cloud (the same project) → APIs & Services → Credentials → the iOS key → «Application restrictions:
+   iOS apps», bundle `com.owtBackstage.app`.
+4. Vercel: `FIREBASE_SERVICE_ACCOUNT` on Production only.
+5. If the TestFlight profile check reports no `aps-environment`, generate the App Store profile again and
    replace `IOS_APPSTORE_PROFILE`.
 The code ships before these steps are done: without the plist the app skips Firebase and shows no row; without
 the Production credential `sendPush` logs its existing failure and email is unaffected.
@@ -198,7 +250,9 @@ the Production credential `sendPush` logs its existing failure and email is unaf
 ## Rollout and rollback
 
 Server and phone ship together. Rollback = revert the PR; `appPushDevice` documents left behind are inert (no
-reader) and can be deleted by a consented script. The legacy path is untouched.
+reader) and can be deleted by a consented script. The legacy path is untouched. A TestFlight build cannot be
+recalled: after a server rollback an installed build's POST/DELETE get 404, which the registrar treats as a
+failed POST (retried at the next moment, never in a loop) and the phone stays silent.
 
 ## Tests
 
@@ -207,13 +261,19 @@ reader) and can be deleted by a consented script. The legacy path is untouched.
 - `pushDeviceDoor.test.ts`: guard first (`appAuthStatic.test.ts` covers the shape), 400 on bad bodies, the
   writer called with the session's member and grant, 503 on a writer failure.
 - `push.test.ts` (extended): native devices of opted-in members are sent; a disabled member gets nothing (both
-  paths); a revoked, lapsed, missing or other-member grant is skipped and pruned; prune deletes the device on
+  paths); a revoked, lapsed, missing, other-origin or other-member grant is skipped and pruned; a FAILED grant
+  read skips every native device and prunes none; `invalid-argument` on a native token prunes nothing; a token
+  in both lists is sent once; the `fcm` firewall block still fires before the Preview return; prune deletes the device on
   the FCM codes; Preview sends nothing and never initializes Firebase; the payload carries `apns.aps.sound`;
   chunking at 500; a failed device read still sends the legacy tokens.
 - `pushDeviceCoverage.test.ts`: only the writer names the type or id prefix for writes.
 - `deliveryFirewallTransports.test.ts`: still green (production unchanged apart from D5.2).
-- XCTests: `PushRoute.from` table; the registrar's POST decisions (signed out → none; same token within 24 h →
-  none; new member → POST); sign-out order (DELETE before revoke).
+- `grantDocument` tests: `appGrantLive` (revoked, lapsed by `lastRefreshAt` and by `createdAt`, other origin).
+- XCTests: `PushRoute.from` table; the pending route held through `.starting` and resolved after services settle,
+  dropped on session end and when `.signedOut`; the registrar's POST decisions (signed out → none; same token
+  within 24 h → none; new member → POST); session end from every cause runs DELETE (only with a usable session)
+  → unregister → deleteToken, and keeps `pendingTokenDelete` when the delete fails; the pending delete runs at
+  launch before a registration.
 
 ## Docs in the same delivery
 
