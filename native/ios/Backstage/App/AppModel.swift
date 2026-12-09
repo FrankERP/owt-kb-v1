@@ -82,6 +82,17 @@ final class AppModel {
     private(set) var myAvailabilityRequests = 0
     /// The one audio player, app-wide: a mix outlives the page that started it.
     let player: MixPlayer
+    /// This install's notification registration (N-P1); the app delegate hands it its live calls.
+    let push: PushRegistrar
+    /// A tapped notice not opened yet: held until the phase is signed in and the services settled
+    /// (a tap that cold-starts the app, or arrives offline). The latest tap wins (N-P1 D7 «Tap»).
+    private(set) var pendingPushRoute: PushRoute?
+    /// The resolved tap the tabs open; taken once by `consumePushTarget()`.
+    private(set) var pushTarget: PushTarget?
+    /// Bumped with each resolved tap: the tabs watch it.
+    private(set) var pushTargetTick = 0
+    /// The last resolved tap opens on the Admin tab (kept after the target is taken).
+    private(set) var pushOpensAdmin = false
     private let authority: SessionAuthority
     private let api: APIClient
 
@@ -91,6 +102,7 @@ final class AppModel {
         api = APIClient(config: config, authority: authority, transport: transport)
         myAvailability = MyAvailabilityStore()
         player = MixPlayer()
+        push = PushRegistrar()
         player.resolve = { [weak self] slug, key in
             await self?.mixSource(slug: slug, key: key) ?? .failed("")
         }
@@ -114,17 +126,20 @@ final class AppModel {
             return
         }
         guard hasSession else {
-            phase = .signedOut(notice: nil)
+            enterSignedOut(notice: nil)
             return
         }
         await reload()
     }
 
-    func reload() async {
+    /// `freshSignIn`: the reload right after a code exchange, which always sends this phone's
+    /// token (the server's claim is what binds the phone to whoever signed in, N-P1 D3.1).
+    func reload(freshSignIn: Bool = false) async {
         do {
             let me = try await api.me()
             banner = nil
             phase = .signedIn(me)
+            Task { await push.sessionStarted(memberId: me.id, freshSignIn: freshSignIn) }
         } catch {
             show(error)
             return
@@ -155,6 +170,72 @@ final class AppModel {
                     services = .failed(Self.message(for: cause))
                 }
             }
+        }
+        resolvePendingPushRoute()
+    }
+
+    // MARK: Notificaciones (N-P1)
+
+    /// A tapped notice. Signed out (or signing in), it is dropped: after a session end the phone
+    /// shows no notices, so such a tap can only be stale. Otherwise it is held and the services
+    /// read again, so a service published since the list loaded can open.
+    func pushTapped(path: String?) {
+        switch phase {
+        case .signedOut, .signingIn:
+            return
+        case .starting, .offline:
+            pendingPushRoute = PushRoute.from(path)
+        case .signedIn:
+            pendingPushRoute = PushRoute.from(path)
+            Task { await loadServices() }
+        }
+    }
+
+    /// Opens the held tap once the phase is signed in and the services have settled (loaded, failed
+    /// or not in worship).
+    func resolvePendingPushRoute() {
+        guard let route = pendingPushRoute, case .signedIn(let me) = phase else { return }
+        let list: [AppService]
+        switch services {
+        case .loading: return
+        case .loaded(_, let loaded): list = loaded
+        case .notInWorship, .failed: list = []
+        }
+        pendingPushRoute = nil
+        let target = route.target(managesAdmin: me.reviewsProposals, services: list)
+        pushTarget = target
+        pushOpensAdmin = target.isAdmin
+        pushTargetTick += 1
+    }
+
+    /// The tab that opens the target takes it, once.
+    func consumePushTarget() -> PushTarget? {
+        defer { pushTarget = nil }
+        return pushTarget
+    }
+
+    func registerPushDevice(token: String) async -> Bool {
+        do {
+            return try await api.registerPushDevice(token: token)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return false
+        }
+    }
+
+    /// With the still-usable session, before «Cerrar sesión» revokes it; never signs out from here.
+    func unregisterPushDevice(token: String) async {
+        try? await api.unregisterPushDevice(token: token)
+    }
+
+    func pushTest() async -> PushTestOutcome {
+        do {
+            return try await api.pushTest()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
         }
     }
 
@@ -952,17 +1033,17 @@ final class AppModel {
                 // Signed in from here on: a failure loading the profile is «try again», never the
                 // sign-in screen (a second sign-in would leave this grant behind).
                 phase = .starting
-                await reload()
+                await reload(freshSignIn: true)
             case .denied:
-                phase = .signedOut(notice: nil)
+                enterSignedOut(notice: nil)
             case .invalid:
-                phase = .signedOut(notice: "No se pudo terminar de entrar. Intenta de nuevo.")
+                enterSignedOut(notice: "No se pudo terminar de entrar. Intenta de nuevo.")
             }
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
-            phase = .signedOut(notice: nil)
+            enterSignedOut(notice: nil)
         } catch SessionError.signedOut {
             // The code was refused (it lives 60 s, and is good once).
-            phase = .signedOut(notice: "No se pudo terminar de entrar. Intenta de nuevo.")
+            enterSignedOut(notice: "No se pudo terminar de entrar. Intenta de nuevo.")
         } catch {
             show(error)
         }
@@ -975,6 +1056,8 @@ final class AppModel {
         // open detail must see it before a decision (A-W1 spec D4).
         if case .signedIn = phase { Task { await loadAdminProposals() } }
         if case .signedIn = phase { Task { await myAvailability.refreshIfStale() } }
+        // Signed in or not: a pending token delete is retried, and a signed-in phone registers.
+        Task { await push.becameActive() }
         guard case .signedIn = phase,
               let loadedAt = servicesLoadedAt,
               Date().timeIntervalSince(loadedAt) > 600
@@ -990,6 +1073,10 @@ final class AppModel {
 
     func signOut() async {
         player.stop()
+        // While the session still works: the server forgets this phone's token (N-P1 D7 step 1).
+        // Steps 2–4 (APNs, Firebase, forget) run from `enterSignedOut`, after the revoke, so a slow
+        // Firebase never holds the sign-out.
+        await push.forgetOnServer()
         await authority.signOut()
         ImageStore.shared.clear()
         banner = nil
@@ -1004,10 +1091,19 @@ final class AppModel {
         monthPlan = nil
         // So are the days being marked: nothing pending, sent or locked reaches the next person (M-D1 D5).
         myAvailability.reset()
-        phase = .signedOut(notice: nil)
+        enterSignedOut(notice: nil)
     }
 
     // MARK: Helpers
+
+    /// Every way the phase becomes signed out: the push registration's session end (steps 2–4,
+    /// idempotent; N-P1 D7) and no held tap for the next person.
+    private func enterSignedOut(notice: String?) {
+        phase = .signedOut(notice: notice)
+        pendingPushRoute = nil
+        pushTarget = nil
+        Task { await push.signedOut() }
+    }
 
     private var callback: ASWebAuthenticationSession.Callback {
         if let host = config.callbackHost {
@@ -1058,7 +1154,7 @@ final class AppModel {
             openedSongs = [:]
             monthPlan = nil
             myAvailability.reset()
-            phase = .signedOut(notice: nil)
+            enterSignedOut(notice: nil)
         case .accountDisabled:
             player.stop()
             services = .loading
@@ -1066,14 +1162,14 @@ final class AppModel {
             openedSongs = [:]
             monthPlan = nil
             myAvailability.reset()
-            phase = .signedOut(notice: "Tu acceso está desactivado. Habla con un administrador.")
+            enterSignedOut(notice: "Tu acceso está desactivado. Habla con un administrador.")
         case .network, .unavailable, .server:
             let message = Self.message(for: sessionError)
             switch phase {
             case .signedIn:
                 banner = message
             case .signingIn:
-                phase = .signedOut(notice: message)
+                enterSignedOut(notice: message)
             default:
                 phase = .offline
                 banner = message

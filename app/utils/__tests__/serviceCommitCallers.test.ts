@@ -77,6 +77,9 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   // app's «Mi disponibilidad» door (spec 2026-12-08-native-my-availability D1). The app route schedules the
   // trigger itself, so it joins the `availabilityFixCommit` list above.
   memberAvailabilityCommit: ["app/api/me/availability/route.ts", "app/utils/myAvailabilityDoor.ts"],
+  // N-P1: the native app's push devices — the device doors' module, and the send path's own
+  // read and prune (spec 2026-12-09 D3/D5).
+  appPushDeviceCommit: ["app/utils/appPushDeviceDoor.ts", "app/utils/push.ts"],
   copyInstrumentsCommit: ["app/api/admin/roles/copy-instruments/route.ts", "app/mcp/tools/serviceEditor.ts"],
   // ADR-0081 (G1c): Jóvenes' meetings — the six route files of its seven handlers, never MCP
   // (the shift and swap of a group's classes: plan 2026-11-12 L3, L4; «Mi parte»: ADR-0089, W10).

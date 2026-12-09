@@ -217,7 +217,9 @@ looks wrong** — several exist to stop a plausible-looking change.
   of that check (ADR-0057).
 - **Notification emails: `before` is captured PRE-COMMIT** and threaded into `after()` (or
   awaited inline by the MCP saved-service save, `queueRoleNoticesNow`) — reading live state there
-  sends nothing (`docs/NOTIFICATIONS.md`).
+  sends nothing (`docs/NOTIFICATIONS.md`). **A push never runs before an email of the same moment**
+  and a block of pushes shares one bound (N-P1 D12); the flush's pushes are sweep stage 9
+  (`outboxFlushPush.ts`, only for notices `consume()` deleted, only with the caller's `routeDeadlineAt`).
 - **A Server Component may never CALL a value imported from a `"use client"` module**
   (rendering it as JSX or forwarding it as a prop is fine). It took `/` down for 56 minutes
   (ADR-0028); no gate sees it except `clientBoundary.test.ts`.
@@ -296,6 +298,10 @@ looks wrong** — several exist to stop a plausible-looking change.
   Oasis Kids' in `kidsCommit.ts`, called by the four `/api/kids/*` writes and the MCP Kids tools;
   a Lead's shared setlist proposal in `proposalSaveCommit.ts`, called by `POST /api/me/proposals`
   and the native app's `POST /api/app/v1/proposals` (a fresh access read first; ADR-0091 addendum);
+  a native install's push registration in `appPushDeviceCommit.ts` (the ONLY writer of the private
+  `appPushDevice.*` documents), called by the app's `POST|DELETE /api/app/v1/me/push-device` and by
+  `sendPush`'s prunes (each pinned to the `_rev` read at send time); a native push goes only to an active
+  member's device whose grant is live on this origin, and only from Production (N-P1, ADR-0091 addendum);
   a Lead's message in a saved proposal's thread in `proposalMessageCommit.ts`, called by
   `POST /api/me/proposals/[id]/messages` and the app's `POST /api/app/v1/proposal-messages/[proposalId]` (W1b);
   the admin's message there too (`postAdminProposalMessage`), called by `POST /api/admin/proposals/[id]/messages`
