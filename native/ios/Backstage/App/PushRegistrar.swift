@@ -139,6 +139,8 @@ final class PushRegistrar {
     private var cleaned = false
     /// One fetch-and-post at a time.
     private var posting = false
+    /// «Ahora no»'s end, kept observed so Inicio's row goes at once (mirrors `snoozeKey`).
+    private var snoozedUntil: Date?
 
     static let snoozeKey = "push.snoozedUntil"
     static let pendingDeleteKey = "push.pendingTokenDelete"
@@ -153,6 +155,7 @@ final class PushRegistrar {
     init(calls: PushCalls = .inert, defaults: UserDefaults = .standard) {
         self.calls = calls
         self.defaults = defaults
+        snoozedUntil = defaults.object(forKey: Self.snoozeKey) as? Date
     }
 
     // MARK: Derived
@@ -162,7 +165,7 @@ final class PushRegistrar {
     /// Inicio's «Activa las notificaciones» row: never asked yet, and not snoozed.
     var showsInvite: Bool {
         guard authorization == .notDetermined else { return false }
-        guard let until = defaults.object(forKey: Self.snoozeKey) as? Date else { return true }
+        guard let until = snoozedUntil else { return true }
         return calls.now() >= until
     }
 
@@ -171,10 +174,10 @@ final class PushRegistrar {
     /// A session is in use for `memberId` (every reload after sign-in or at launch). `freshSignIn`
     /// posts the token whatever was posted before: the server's claim is what rebinds the phone.
     func sessionStarted(memberId: String, freshSignIn: Bool) async {
-        let switched = member != memberId
         member = memberId
         cleaned = false
-        if freshSignIn || switched { forgetLastPost() }
+        // Another member's record never counts as «posted» (`postDue` compares the member).
+        if freshSignIn { forgetLastPost() }
         await retryPendingDelete()
         await refreshAuthorization()
         registerIfAllowed()
@@ -199,9 +202,9 @@ final class PushRegistrar {
 
     /// «Ahora no»: Inicio's row goes for 30 days; the profile keeps its own way in.
     func snoozeInvite() {
-        defaults.set(calls.now().addingTimeInterval(Self.snooze), forKey: Self.snoozeKey)
-        // Read again by the row: `defaults` is not observed.
-        authorization = authorization
+        let until = calls.now().addingTimeInterval(Self.snooze)
+        defaults.set(until, forKey: Self.snoozeKey)
+        snoozedUntil = until
     }
 
     /// The one gate to `registerForRemoteNotifications()`.
@@ -239,10 +242,15 @@ final class PushRegistrar {
     /// Every way the phone stops being signed in. `deleteWithSession`: only «Cerrar sesión», which
     /// still holds a usable session before its revoke. Steps in the spec's order.
     func sessionEnded(deleteWithSession: Bool) async {
-        if deleteWithSession, let token {
-            await calls.delete(token)
-        }
+        if deleteWithSession { await forgetOnServer() }
         await signedOut()
+    }
+
+    /// Step 1 alone: the server forgets this install's token, with the session that still works.
+    /// «Cerrar sesión» awaits only this before its revoke; steps 2–4 follow the phase change.
+    func forgetOnServer() async {
+        guard let token else { return }
+        await calls.delete(token)
     }
 
     /// The phase became signed out for any reason: steps 2–4 (unregister with APNs, delete the FCM
@@ -253,15 +261,18 @@ final class PushRegistrar {
         cleaned = true
         calls.unregisterFromAPNs()
         apnsReady = false
+        // Forgotten BEFORE the await: a session started while Firebase answers keeps what it learns.
+        token = nil
+        testOutcome = nil
+        forgetLastPost()
         do {
             try await calls.deleteFCMToken()
             defaults.set(false, forKey: Self.pendingDeleteKey)
         } catch {
+            // Kept even if someone signed in meanwhile: the old token must still die before the
+            // phone registers again.
             defaults.set(true, forKey: Self.pendingDeleteKey)
         }
-        token = nil
-        testOutcome = nil
-        forgetLastPost()
     }
 
     // MARK: Internals

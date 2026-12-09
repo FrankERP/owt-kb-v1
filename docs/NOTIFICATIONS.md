@@ -571,7 +571,7 @@ legacy `teamMembers.deviceTokens` (Capacitor, unchanged).
 
 **Devices.** One private document per install, `appPushDevice.<sha256(token)>` (member, grant, origin,
 platform, token, dates), written ONLY by `appPushDeviceCommit.ts` (register claims a token from another
-member and replaces the same grant's older token; at most 10 per member; unregister refuses another
+member and replaces the same grant's older token; at most 10 per member per origin; unregister refuses another
 member's device; `prunePushDevices` deletes pinned to the `_rev` read at send time, A3). Doors:
 `POST|DELETE /api/app/v1/me/push-device` and `POST /api/app/v1/me/push-test` («Probar notificación», the
 acceptance tool: one push to the caller's own native devices, no preference filter).
@@ -638,7 +638,7 @@ upsert by the five team writers) so the admin push leaves out an admin who made 
 **Known gaps, recorded.**
 - A2: a sweep hosted on Preview (a save on dev) can consume production's due notices; under D6 its stage 9
   pushes nothing, so those flush pushes are lost (their emails are already redirected there).
-- A10: the legacy route (`/api/push/register`, Capacitor) has no session tie: a caller can aim their own
+- A10: the legacy route (`/api/me/push-token`, Capacitor) has no session tie: a caller can aim their own
   notices at a token string they hold, and a token survives sign-out. It retires with Android.
 - A14/A16: a song revert inside one debounce window (A,B → A,C → A,B) leaves «cambiaron las canciones»
   uncorrected, and a third change buzzes again; a failed read of the pending notice sends CHANGED (a
