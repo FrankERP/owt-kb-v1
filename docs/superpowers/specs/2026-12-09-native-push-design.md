@@ -1,6 +1,6 @@
 # Native push notifications on the iPhone (N-P1)
 
-Status: DRAFT, in adversarial review (critical tier). Round 9 blocker fixed; scope widened by Frank (D9 rule, D11).
+Status: DRAFT, in adversarial review (critical tier). Round 11 blocker fixed (round 10 APPROVED the previous text); scope widened by Frank (D9 rule, D11).
 Branch: `claude/project-thread-714bbm`. Base: `main` 7bfb4be8 (M-D1 and its fix in production).
 
 ## Requirement
@@ -106,7 +106,8 @@ document, so a phone can never be registered under two people at once.
 
 ### D3. One writer: `appPushDeviceCommit.ts`
 
-- `registerPushDevice({memberId, grantId, token, now})`: one transaction that
+- `registerPushDevice({memberId, grantId, origin, token, now})` (member, grant and origin from the
+  `AppSession`, never from the body): one transaction that
   1. `createOrReplace`s `appPushDevice.<hash>` with this member and grant (a token registered by someone else
      is CLAIMED: the phone now belongs to whoever is signed in on it);
   2. deletes every other `appPushDevice` of the same `grantId` (one sign-in on one phone is one device: a
@@ -198,7 +199,8 @@ opted-in members:
    two small queries, not by the number of devices. A device read that fails logs one line and sends the legacy
    tokens. Now that real tokens exist, the FCM leg (Admin init, Google's OAuth exchange, the multicast) is
    no longer free: `sendPush` races it against a 10 s bound; past it, one log line `[push] fcm timed out`,
-   `{sent: 0, pruned: 0}`, nothing pruned (the abandoned call is not awaited and its result is ignored), and the
+   `{sent: 0, pruned: 0}`, nothing pruned (the abandoned call gets a `.catch` that logs, so it never becomes an unhandled rejection on a shared
+   instance; it may still deliver after `sent=0` is logged, which the log line says: `timedOut=true`), and the
    caller goes on. That bound alone does NOT protect the reminder cron (review round 4): its pushes run today
    BEFORE the email steps (`service-reminders/route.ts` awaits «Sirves mañana» first; `sendLeadSongReminders`
    awaits its own push), and the eve email and the Jóvenes reminders start no wave once
@@ -368,8 +370,10 @@ email. ADR-0054 deferred «a push broadcast at publish» until the app had token
    created it; a notice re-pended by an interrupted sweep keeps it, so one later song change may be skipped:
    rare, recorded in the ADR-0054 addendum): then no song change has happened since the window
      opened, so none was announced. When they differ, a song change was already announced in this window and
-     the push is skipped. Order inside the block: `commitUpserts` as today (the upsert, then its layer-2 sweep,
-     which may send the debounce-0 «Setlist listo» email of a publish), THEN the push, under
+     the push is skipped. Order inside the block: for the PUT and the approval (a debounced notice: no email of
+     the same moment) the push goes right after the upsert transaction and BEFORE `commitUpserts`' layer-2
+     sweep (split for this), so a long opportunistic sweep never starves it; for a publish (debounce 0) the
+     push goes after the sweep, which may send the «Setlist listo» email of the same moment. Either way under
      `min(8 s, 50 s − (now − committedAt))`, where `committedAt` is `Date.now()` taken by the writer right
      after its commit and passed into the side-effect helper (the handler's time before the commit is small
      and covered by the 10 s margin); skipped (logged) under 2 s, so a push never runs
@@ -421,7 +425,12 @@ These touch only post-commit side effects of production writers, never their wri
    never reaches an admin's phone. NEW: the same `pushAdminsAboutLeadMessage` (same audience, author left
    out, path `/admin`, inside the same guarded `after()`) also fires on `pending` and `changes_requested`,
    gated on the service date ≥ CDMX today. Those two statuses get BOTH signals: the push says a message
-   arrived, the grouped email carries the words. `draft` stays silent (not in front of the admins yet). The
+   arrived, the grouped email carries the words. `draft` pushes too: the admins read the proposal thread at
+   any status from the service card (`serviceConversationQuery` in `serviceReadQueries.ts` has no status
+   filter, ADR-0065) and the Lead may write there at any status (`proposalMessageCommit.ts` checks only the
+   Lead seat, a published service and an open thread), so a Lead answering an admin from a saved draft must
+   reach them. So the gate becomes: any status, service date ≥ CDMX today. On `draft` the push is the only
+   signal (the email notice stays `pending`/`changes_requested` only). The
    «one signal per message» comment and the `docs/NOTIFICATIONS.md` table are amended; the MCP's message
    report gains the push entry; tests pin each status. With native devices
    these reach the iPhone. Their tap targets: the leads' push already carries `/me/propose/{roleId}`
@@ -495,11 +504,12 @@ These touch only post-commit side effects of production writers, never their wri
      `actorId` by the five writers from their callers (the web session's member, the MCP bearer's subject, the
      app session's `sanityId`, and «Aplicar»'s clicking admin through `applyAvailabilityFix` →
      `deps.editRole`; a script passes none); an admin is left out when they are an actor of every
-     notice in the flush.
+     ROLE notice that produced a line in this flush (setlist and lead-notes notices carry no actors) in the flush.
    - Key or song-leader changes: a `setlistChanged` line of a consumed (deleted) notice whose ordered song
      refs did NOT change (only keys or song leaders) pushes that line's members (the participants the email
-     targets, INCLUDING the notice's `servedRecipients`, who were emailed by an earlier interrupted sweep and
-     are not in this sweep's pairs) «Cambió el setlist» · «Cambió el tono o quién dirige en el servicio del {d}.», path
+     targets, exactly ADR-0054's «El setlist cambió» audience, INCLUDING the notice's `servedRecipients`, who were emailed by an earlier interrupted sweep and
+     are not in this sweep's pairs) «Cambió el setlist» · «Hubo ajustes en el setlist del servicio del {d}: tono, quién dirige u orden de un
+     popurrí.» (the classifier's comparison also counts a medley regroup, `sameSetlistSongs`), path
      `/?service={roleId}`, category `setlist`. A line whose refs changed pushes nothing here (D9's immediate
      CHANGED push already went to everyone). Recommended to Frank on a card; dropped if he says no.
    - Known gap, disclosed: a person added and removed again inside one debounce window got the immediate «Te
@@ -509,8 +519,11 @@ These touch only post-commit side effects of production writers, never their wri
    - Timing: these arrive when the grouped email does (the debounce window, 15 min, at most 60 min), not at
      the write. That is the price of one push per person per burst of edits, and it matches today's pairing
      «the push says something changed, the grouped email says what».
-   - Stage 9's budget: it runs only when at least 10 s remain of the sweep's own lifetime (its deadline plus
-     stage 8's reserve), bounded by `min(8 s, remaining − 2 s)`; a skipped stage logs and is not retried (the
+   - Stage 9's budget: the HOSTING ROUTE's deadline, not the sweep's own lifetime (a drain round 2+ or the
+     daily cron's tail starts a sweep late in its route): `SweepOptions` gains `routeDeadlineAt` (an absolute
+     time each caller passes: the flush route and the daily cron from their start + 55 s, layer 2 from
+     `committedAt` + 50 s), and stage 9 runs only when at least 4 s remain before it, bounded by
+     `min(8 s, remaining − 2 s)`, so the destroyed-mail alarm after the sweep keeps its time; a skipped stage logs and is not retried (the
      emails already went). It never runs before stages 7–8 and never delays a consume.
    - Reports: the MCP descriptors gain nothing for these (they happen at a later flush, like the grouped
      email); the role-notice report entry adds «y un aviso en el iPhone al enviarse el correo» to its WHEN.
@@ -589,8 +602,9 @@ Unit tests and XCTests prove the logic, not delivery, and production has never d
 4. the first natural «Setlist listo» push after that (an approval, a publish or a setlist save, with its
    `[push] setlist sent=…` log line) is confirmed on Frank's phone, and so is the first «Sirves mañana» or
    «Te toca dirigir» that reaches him.
-5. on Frank's phone: «Cerrar sesión» in airplane mode, then a «Probar notificación» sent to his account
-   from another signed-in device of his (or the web) does not show on the signed-out phone;
+5. on Frank's phone: «Cerrar sesión» in airplane mode, then the network back on WITHOUT opening the app,
+   then a push to his account (a «Probar notificación» from a second signed-in install of the app, or a
+   natural notice) does not show on the signed-out phone (this is the one device proof of D7 step 2);
 6. the first push of D11 that reaches Frank (a service message, a pastor or team message, or, as an admin, a
    team change or an availability conflict) is confirmed with its tap target.
 The «/me/propose/{roleId}» tap route is covered by the `PushRoute` XCTests and checked on Frank's phone the
@@ -610,7 +624,9 @@ nothing); the per-category switches come with «Mi perfil y Ajustes».
 
 ## Rollout and rollback
 
-Server and phone ship together. Rollback = revert the PR; `appPushDevice` documents left behind are inert (no
+Server and phone ship together. Fast kill switch, no revert needed: remove `FIREBASE_SERVICE_ACCOUNT` from
+Production and redeploy; every push stops at «not configured» (D5.7) and email is untouched. Rollback = revert
+the PR; `appPushDevice` documents left behind are inert (no
 reader) and can be deleted by a consented script. The legacy path is untouched. A TestFlight build cannot be
 recalled: after a server rollback an installed build's POST/DELETE get 404, which the registrar treats as a
 failed POST (retried at the next moment, never in a loop) and the phone stays silent.
@@ -638,7 +654,8 @@ failed POST (retried at the next moment, never in a loop) and the phone stays si
   in the window → one; a change after the window → a new one.
 - D9: `serviceMutationSideEffects` tests: the setlist send runs inside `after()` and is awaited; the PUT
   pushes READY on empty → songs and CHANGED on a song-order or song-set change of a visible, not-past
-  service, CHANGED only when no notice of that service was pending (a pending one sends nothing); a cleared setlist, a
+  service, CHANGED when no notice of that service is pending, or when the pending notice's `before` refs equal this
+  write's `beforeSongs` refs (no song change announced yet in the window), and not otherwise; a cleared setlist, a
   note-only edit, a draft or a past one pushes nothing; approval likewise; a publish transition with songs pushes, one without
   songs or an unpublish nothing; several song-bearing services in one publish send ONE push per member («N
   servicios»); no exclusions; `notifyProposalReview` and `notifyProposalSubmitted` deliver inside `after()`
@@ -652,14 +669,14 @@ failed POST (retried at the next moment, never in a loop) and the phone stays si
   flush with no role lines, skipped under its time floor without delaying stage 8; a DELETE's notice yields
   `removed` lines; the immediate added push and the publish push skip a past date; `actors` appended per
   upsert; a draft change nothing; the effects and MCP builders match.
-- D11.1: a Lead's message pushes the admins on `approved`, `pending` and `changes_requested` (not past),
-  never on `draft`; the email notice still queues on the two reviewable statuses.
+- D11.1: a Lead's message pushes the admins on every status, `draft` included (not past); the email notice still queues on the two reviewable statuses.
 - Stage 9 also: every recipient has the role email off → the notice is consumed («nothing grouped») and
   stage 9 still pushes the member and the admins; the `catch` path after classification pushes; «nothing
   claimed» pushes nothing; a notice whose consume failed (claimRev) does not push; `consume` returns ids;
   pushes only for consumed notices (a re-pended one does not push); key-only `setlistChanged`
   lines push their members once; a refs change pushes nothing at the flush.
-- Approval folding: an approval with songs ready and a new pastor message sends one push per person.
+- Approval folding: an approval with songs ready and a new pastor message sends one push per person; when
+  the approval's CHANGED push is debounced away, the pastor/team message push goes standalone.
 - `PushRoute`: `/?service={roleId}` → `.service`.
 - D11.1: `notifyProposalReview` paths per transition; `{inline: true}` awaits without registering.
 - D12: a hung `sendPush` on a 9-service publish still sends the email batch first; one push per member per
@@ -691,7 +708,8 @@ failed POST (retried at the next moment, never in a loop) and the phone stays si
 
 ## Docs in the same delivery
 
-`docs/NOTIFICATIONS.md` (native devices, active-only, Production-only), `docs/API_REFERENCE.md` (three rows),
+`docs/NOTIFICATIONS.md` (native devices, active-only, Production-only; a member who does not open the
+app for 90 days stops receiving pushes and the device is pruned, the refresh lifetime), `docs/API_REFERENCE.md` (three rows),
 `docs/MOBILE.md` (a row), `docs/SECRETS.md` (`FIREBASE_SERVICE_ACCOUNT` Production-only and why;
 `GoogleService-Info.plist`; the APNs key lives in Firebase), ADR-0091 addendum, CLAUDE.md + AGENTS.md (the
 writer line), `docs/UTILITIES_AND_COMPONENTS.md`.
