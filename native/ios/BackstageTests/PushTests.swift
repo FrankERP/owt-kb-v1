@@ -277,3 +277,31 @@ final class PushTestOutcomeTests: XCTestCase {
         XCTAssertEqual(outcome(200, "no es json"), .failed)
     }
 }
+
+/// The app model holds a tap until it can open, and drops it when the phone is signed out (D7 «Tap»).
+@MainActor
+final class PushTapTests: XCTestCase {
+    private func model() -> AppModel {
+        AppModel(
+            config: AppConfig(origin: "https://owt-backstage.vercel.app"),
+            store: MemoryTokenStore(),
+            transport: ScriptedTransport()
+        )
+    }
+
+    func testATapWhileStartingIsHeldThenDroppedWhenNoOneIsSignedIn() async {
+        let model = model()
+        model.pushTapped(path: "/admin?panel=disponibilidad")
+        XCTAssertEqual(model.pendingPushRoute, .adminAvailability)
+        model.resolvePendingPushRoute()
+        XCTAssertNil(model.pushTarget, "not signed in yet: nothing opens")
+
+        await model.start()
+        XCTAssertEqual(model.phase, .signedOut(notice: nil))
+        XCTAssertNil(model.pendingPushRoute, "a session that never started drops the tap")
+
+        model.pushTapped(path: "/?service=x")
+        XCTAssertNil(model.pendingPushRoute, "signed out: a tap is stale")
+        XCTAssertEqual(model.pushTargetTick, 0)
+    }
+}
