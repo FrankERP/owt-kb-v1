@@ -42,6 +42,8 @@ vi.mock("@/sanity/lib/operationalClient", () => ({
 interface RecordedUpsert {
   createIfNotExists: Record<string, unknown>;
   patchSet: Record<string, unknown>;
+  /** N-P1 D11.4: the `actors` ops, in call order (`setIfMissing`, then `append`). */
+  patchOps?: unknown[][];
 }
 
 const outboxTransactions: RecordedUpsert[][] = [];
@@ -70,6 +72,14 @@ function makeOutboxTransaction() {
       const p = {
         set(values: Record<string, unknown>) {
           if (row) Object.assign(row.patchSet, values);
+          return p;
+        },
+        setIfMissing(values: Record<string, unknown>) {
+          if (row) (row.patchOps ??= []).push(["setIfMissing", values]);
+          return p;
+        },
+        append(selector: string, items: unknown[]) {
+          if (row) (row.patchOps ??= []).push(["append", selector, items]);
           return p;
         },
       };
@@ -400,6 +410,39 @@ describe("queueRoleNotices", () => {
     );
     // …and the dropped member is genuinely one of them.
     expect(upsertFor("m1")).toBeTruthy();
+  });
+
+  it("N-P1 D11.4: appends the write's actor to every notice's `actors`", async () => {
+    queueRoleNotices({ ...base, beforeSeats: leadsOf("m1"), afterSeats: leadsOf("m2"), actorId: "admin-1" });
+    await flushAfter();
+    for (const m of ["m1", "m2"]) {
+      expect(upsertFor(m).patchOps).toEqual([
+        ["setIfMissing", { actors: [] }],
+        ["append", "actors", ["admin-1"]],
+      ]);
+      // Never on the create alone: the patch is what reaches an existing notice too.
+      expect(upsertFor(m).createIfNotExists.actors).toBeUndefined();
+    }
+  });
+
+  it("N-P1 D11.4: a write with no actor (a script) touches no `actors`", async () => {
+    queueRoleNotices({ ...base, beforeSeats: leadsOf("m1"), afterSeats: leadsOf("m1", "m2") });
+    await flushAfter();
+    expect(upsertFor("m2").patchOps).toBeUndefined();
+  });
+
+  it("N-P1 D11.4: layer 2's route deadline is the commit + 50 s, not the after() block's start", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-08-01T18:00:00Z"));
+      const committedAt = Date.now();
+      queueRoleNotices({ ...base, beforeSeats: leadsOf("m1"), afterSeats: leadsOf("m2") });
+      vi.setSystemTime(new Date("2026-08-01T18:00:07Z"));
+      await flushAfter();
+      expect(sweepOutboxMock).toHaveBeenCalledWith(expect.objectContaining({ routeDeadlineAt: committedAt + 50_000 }));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("snapshots each member's OWN seat labels, taken from the BEFORE state", async () => {
@@ -998,6 +1041,8 @@ describe("the opportunistic sweep", () => {
       // route's own elapsed time. Handing the send stage 10 s more without this
       // would widen exactly what the derate exists to contain.
       sweepDeadlineMs: SEND_TIMEOUT_MS + (SWEEP_DEADLINE_MS - SEND_TIMEOUT_MS) / 2,
+      // N-P1 D11.4: layer 2's route deadline, from the write's commit (A5).
+      routeDeadlineAt: expect.any(Number),
     });
   });
 

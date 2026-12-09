@@ -738,7 +738,7 @@ export async function applyAvailabilityFix(
   }
   const parsed = parseEditRequest({ ...chosen.target, rev: input.rev });
   if (!parsed.ok) return refuse(409, "refused", { reason: "parse" });
-  const outcome = await deps.editRole(input.roleId, parsed.value, { notices: "deferred" });
+  const outcome = await deps.editRole(input.roleId, parsed.value, { notices: "deferred", actorId: input.actor });
   if (!outcome.ok) return { ok: false, status: outcome.status, body: outcome.body as Record<string, unknown> };
 
   // Bookkeeping only (§5.5 step 3): a lost write leaves the conflict to end as `gone` next sweep.

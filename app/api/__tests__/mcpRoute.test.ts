@@ -1599,7 +1599,7 @@ describe("/api/mcp — a valid write's registered path actually reaches its *Com
         { id: "role-sun-1004", rev: "rev-1" },
         { id: "role-sun-1005", rev: "rev-2" },
       ],
-    });
+    }, { actorId: "frank" });
     expect(result.isError).toBe(true);
     expect((result.content as { text: string }[])[0]!.text).toBe(STALE_TEXT);
     expect(result.structuredContent).toEqual({ refused: true, code: "stale_revision" });

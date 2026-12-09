@@ -161,7 +161,7 @@ export async function createServiceResult(
         let out: Awaited<ReturnType<typeof deps.createRole>> | null = null;
         try {
           const raced = await callDomain(() => {
-            const write = deps.createRole(body);
+            const write = deps.createRole(body, { actorId: principal?.sub ?? null });
             deps.keepAlive(write);
             return beforeStop(write, SAVE_HARD_STOP_MS - (deps.nowMs() - startedAt));
           });

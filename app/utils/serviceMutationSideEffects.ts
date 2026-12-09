@@ -606,6 +606,13 @@ export interface QueueRoleNoticesInput {
   afterSeats: NormalizedSeats | null;
   /** The role document is gone; it can have no post-state at all. */
   deleted?: boolean;
+  /**
+   * N-P1 D11.4: the member who made this write (the web session's member, the
+   * MCP bearer's subject, the app session's `sanityId`, «Aplicar»'s admin). It is
+   * APPENDED to each notice's `actors`, so stage 9 can leave an admin out of
+   * «Cambió el equipo» for changes they made themselves. A script passes none.
+   */
+  actorId?: string | null;
 }
 
 const NO_SEATS: NormalizedSeats = { leads: [], bgvs: [], chorus: [], instruments: [], foh: [] };
@@ -639,7 +646,8 @@ export function queueRoleNotices(input: QueueRoleNoticesInput): RoleNoticesDescr
     const built = buildRoleNoticeUpserts(input);
     if (!built) return;
     // ONE transaction for this role's notices — see `commitUpserts`.
-    after(() => commitUpserts("outbox role upsert", built.upserts));
+    const committedAt = Date.now();
+    after(() => commitUpserts("outbox role upsert", built.upserts, { committedAt }));
     descriptor = built.descriptor;
   });
   return descriptor;
@@ -671,7 +679,7 @@ export async function queueRoleNoticesNow(
     for (const upsert of built.upserts) {
       tx = tx
         .createIfNotExists(upsert.createIfNotExists as { _id: string; _type: string })
-        .patch(upsert.id, (p) => p.set(upsert.patchSet));
+        .patch(upsert.id, upsertPatch(upsert));
     }
     await tx.commit();
     return { descriptor: built.descriptor, queued: true };
@@ -705,7 +713,9 @@ function buildRoleNoticeUpserts(
   // Every value the write carries is computed HERE, synchronously, from
   // arguments the writer captured pre-commit. The write itself reads nothing.
   const now = new Date();
-  const upserts = members.map((memberId) => ({
+  const actorId = typeof input.actorId === "string" && input.actorId ? input.actorId : null;
+  const upserts: BuiltUpsert[] = members.map((memberId) => ({
+    ...(actorId ? { appendActors: [actorId] } : {}),
     id: outboxId("role", `${memberId}__${input.roleId}`),
     ...buildUpsert(
       {
@@ -807,7 +817,31 @@ function setlistUpsert(
   };
 }
 
-type BuiltUpsert = NonNullable<ReturnType<typeof setlistUpsert>>;
+type BuiltUpsert = NonNullable<ReturnType<typeof setlistUpsert>> & {
+  /** `role` notices only: appended to the notice's `actors` (N-P1 D11.4). */
+  appendActors?: string[];
+};
+
+/**
+ * The notice's patch: the lifecycle `set`, plus `actors` APPENDED when the write
+ * names its actor. A string array needs no `_key`; within one patch Sanity runs
+ * `setIfMissing` before the insert, so a notice created by this same transaction
+ * (no `actors` yet) and an older one both end with the actor appended.
+ */
+interface PatchOps<P> {
+  set(attrs: Record<string, unknown>): P;
+  setIfMissing(attrs: Record<string, unknown>): P;
+  append(selector: string, items: unknown[]): P;
+}
+
+function upsertPatch(upsert: BuiltUpsert) {
+  return <P extends PatchOps<P>>(p: P): P => {
+    const set = p.set(upsert.patchSet);
+    return upsert.appendActors?.length
+      ? set.setIfMissing({ actors: [] }).append("actors", upsert.appendActors)
+      : set;
+  };
+}
 
 /**
  * LAYER 2 of the three flush triggers (§3): the opportunistic sweep, DERATED.
@@ -864,6 +898,9 @@ type BuiltUpsert = NonNullable<ReturnType<typeof setlistUpsert>>;
  * cannot leave layer 2 behind on stale constants.
  */
 const LAYER_2_DERATE = 2;
+
+/** N-P1 D11.4: layer 2's route deadline, from the write's commit (the push block's 50 s). */
+export const LAYER_2_ROUTE_DEADLINE_MS = 50_000;
 
 /**
  * Halve a sweep clock's SPENDABLE part — everything above the per-send reserve —
@@ -923,14 +960,23 @@ export function opportunisticSweepOptions(): Required<
 async function commitUpserts(
   label: string,
   upserts: BuiltUpsert[],
-  hooks: { beforeSweep?: () => Promise<void> } = {},
+  hooks: {
+    beforeSweep?: () => Promise<void>;
+    /**
+     * When the business write committed (captured synchronously by the caller,
+     * before its `after()`): layer 2's route deadline is this + 50 s (N-P1 D11.4,
+     * A5), so the sweep and its stage 9 never outlive the hosting write route.
+     */
+    committedAt?: number;
+  } = {},
 ): Promise<void> {
+  const committedAt = hooks.committedAt ?? Date.now();
   await attempt(label, () => {
     let tx = writeClient.transaction();
     for (const upsert of upserts) {
       tx = tx
         .createIfNotExists(upsert.createIfNotExists as { _id: string; _type: string })
-        .patch(upsert.id, (p) => p.set(upsert.patchSet));
+        .patch(upsert.id, upsertPatch(upsert));
     }
     return tx.commit();
   });
@@ -954,7 +1000,10 @@ async function commitUpserts(
   // Ordinary editing is silent, and the same thresholds work here unchanged.
   let sweep: SweepReport | undefined;
   await attempt("opportunistic sweep", async () => {
-    sweep = await sweepOutbox(opportunisticSweepOptions());
+    sweep = await sweepOutbox({
+      ...opportunisticSweepOptions(),
+      routeDeadlineAt: committedAt + LAYER_2_ROUTE_DEADLINE_MS,
+    });
   });
   // Guarded even though `reportDestroyedMail` never throws by contract. Three of
   // the four callers are bare `after(() => commitUpserts(...))` with no outer
@@ -993,7 +1042,7 @@ export function queueSetlistNotice(input: QueueSetlistNoticeInput): SetlistNotic
                 () => sendPush(plan.recipients, "setlist", setlistPushPayload(plan.kind, roleId, serviceDate)),
               ])
           : undefined;
-      if (upsert) await commitUpserts("outbox setlist upsert", [upsert], { beforeSweep: push });
+      if (upsert) await commitUpserts("outbox setlist upsert", [upsert], { beforeSweep: push, committedAt });
       else if (push) await attempt("setlist push", push);
     });
     if (upsert) descriptor = { kind: "setlist", roleId: input.roleId, knownRecipients: [...input.knownRecipients] };
@@ -1077,6 +1126,7 @@ export function queuePublishedSetlistNotices(
   // client.
   attemptSync("queuePublishedSetlistNotices build", () => {
     if (!subjects.length) return;
+    const committedAt = Date.now();
     after(async () => {
       await attempt("outbox publish setlist upsert", async () => {
         const weeks = [
@@ -1123,7 +1173,7 @@ export function queuePublishedSetlistNotices(
             ),
           )
           .filter((u): u is BuiltUpsert => !!u);
-        if (upserts.length) await commitUpserts("outbox publish setlist upsert", upserts);
+        if (upserts.length) await commitUpserts("outbox publish setlist upsert", upserts, { committedAt });
         // N-P1 D9.3: the READY push AFTER the sweep, which may have sent the
         // «Setlist listo» email of this same moment (debounce 0). Only services
         // with songs; one push per member per write; one bound for the block.
@@ -1256,7 +1306,8 @@ export function queueLeadNotesNotice(input: QueueLeadNotesNoticeInput): void {
         new Date(),
       ),
     };
-    after(() => commitUpserts("outbox leadNotes upsert", [upsert]));
+    const committedAt = Date.now();
+    after(() => commitUpserts("outbox leadNotes upsert", [upsert], { committedAt }));
   });
 }
 

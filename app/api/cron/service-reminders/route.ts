@@ -121,7 +121,8 @@ async function getHandler(req: NextRequest) {
     sweep = { error: "sweep_skipped_after_lead_reminders" };
   } else {
     try {
-      sweep = await sweepOutbox(sweepOptions);
+      // N-P1 D11.4: the route's deadline (start + 55 s) for stage 9 and A5's cap.
+      sweep = await sweepOutbox({ ...sweepOptions, routeDeadlineAt: routeStarted + 55_000 });
     } catch (err) {
       console.error(JSON.stringify({ event: "notify_daily_sweep_failed" }), err);
       sweep = { error: "sweep_failed" };
