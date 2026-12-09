@@ -1,6 +1,6 @@
 # Native push notifications on the iPhone (N-P1)
 
-Status: DRAFT, in adversarial review (critical tier). Round 6 blockers fixed; scope widened by Frank (D9 rule, D11).
+Status: DRAFT, in adversarial review (critical tier). Round 7 blockers fixed; scope widened by Frank (D9 rule, D11).
 Branch: `claude/project-thread-714bbm`. Base: `main` 7bfb4be8 (M-D1 and its fix in production).
 
 ## Requirement
@@ -40,8 +40,9 @@ secret boundary: Firebase service-account credentials reach Production.
   `EmailPrefToggles`); the push categories keep reading `notifPrefs.{assignments,setlist,proposals,reminders}`
   as today. The phone's off switch in this slice is iOS Settings. The toggles come with «Mi perfil y Ajustes».
 - Any push beyond Frank's list. The new or changed pushes are exactly: «Probar notificación» (D4, only the
-  person who taps it), the setlist pushes of D9 (Frank's rule), the four of D11 (Frank's list) and the
-  collapsing of D12. Every other sender, audience and payload stays as it is.
+  person who taps it), the setlist pushes of D9 (Frank's rule), the pushes of D11 (Frank's list), the
+  collapsing of D12, the past-date gate on the assignment pushes (D11.4), and the tap paths of
+  `notifyProposalReview` (D11.1). Every other sender, audience and payload stays as it is.
 - Badges, notification actions, Communication Notifications, Time Sensitive.
 
 ## Evidence (repository premises)
@@ -175,7 +176,8 @@ opted-in members:
    - read `ok` and the grant is revoked, lapsed, or belongs to another member, and its `origin` is THIS
      deployment's → NOT sent and pruned (the session it belonged to is over for good);
    - read `ok` and the grant is ABSENT (no row, or a row `parseAppGrantDocument` refuses) → NOT sent; pruned
-     only when the DEVICE's stored `origin` (D2) is this deployment's and the device is older than 10 minutes
+     only when the DEVICE's stored `origin` (D2) is this deployment's and its `updatedAt` (its last registration) is older than 10
+     minutes
      (a query that does not yet see a just-created grant never deletes its device);
    - read `ok` and the grant's `origin` is another deployment's (a Debug build signed in against
      `http://localhost:3000`, E9, or the reverse) → NOT sent and NOT pruned, whatever its state: one deployment
@@ -318,7 +320,9 @@ reason in words.
   which proves the Firebase package resolves and compiles in Release), and a check that writes the same
   Manual xcconfig the TestFlight job writes (with a placeholder profile uuid), regenerates, and asserts with
   `xcodebuild -showBuildSettings -target Backstage -configuration Release` that the app target resolves
-  `CODE_SIGN_STYLE = Manual` and the placeholder specifier. Package targets are not asserted (that listing may
+  `CODE_SIGN_STYLE = Manual`, `CODE_SIGN_IDENTITY = Apple Distribution` (a target-level identity from
+  XcodeGen's preset would beat the xcconfig; if it does, `project.yml` clears it for Release) and the
+  placeholder specifier. Package targets are not asserted (that listing may
   not include them, so the check would pass vacuously). That proves the routing to the app target, not the
   certificate. If the first archive from `main` still fails, TestFlight is
   blocked until a fix PR (production web is unaffected: the server half is inert without the app); this is
@@ -355,10 +359,14 @@ email. ADR-0054 deferred «a push broadcast at publish» until the app had token
      song change): in `queueSetlistNotice`'s `after()` block, one read of the service's pending outbox notice
      just before its upsert (a consumed notice is deleted, so a pending one exists). CHANGED is sent when
      there is no pending notice, or when the ordered song references (`ref`) of the pending notice's `before`
-     rows EQUAL this write's `beforeSongs` references: then no song change has happened since the window
+     rows EQUAL this write's `beforeSongs` references (the notice's `before` is the snapshot of the write that
+   created it; a notice re-pended by an interrupted sweep keeps it, so one later song change may be skipped:
+   rare, recorded in the ADR-0054 addendum): then no song change has happened since the window
      opened, so none was announced. When they differ, a song change was already announced in this window and
-     the push is skipped. Order inside the block: the upsert transaction, then the push (under the 8 s bound of
-     D12), then `commitUpserts`' layer-2 sweep (split so the push never waits on the sweep). Two saves racing
+     the push is skipped. Order inside the block: `commitUpserts` as today (the upsert, then its layer-2 sweep,
+     which may send the debounce-0 «Setlist listo» email of a publish), THEN the push, under
+     `min(8 s, 58 s − time the invocation has spent)` and skipped (logged) under 2 s, so a push never runs
+     before an email of the same moment and never pushes the block past the route's 60 s. Two saves racing
      in the same second may both push: accepted (no lock for a notification). So a burst of song changes
      inside the `NOTIFY_DEBOUNCE_MINUTES` window buzzes once, a key fix followed by a song swap still buzzes,
      and the grouped email says what changed.
@@ -388,7 +396,7 @@ email. ADR-0054 deferred «a push broadcast at publish» until the app had token
    - the WHEN comment becomes true as written: every push runs inside `after()` («tras la respuesta»).
    Tests pin each builder against its descriptor.
 6. The other pushes started outside `after()` move inside it, awaited: `notifyProposalReview` always awaits
-   inside an `after()` block (the `awaitDelivery` option goes, its one caller keeps working), and
+   inside an `after()` block it registers (the `awaitDelivery` option becomes `{inline: true}`, D11.1), and
    `proposalNotify.ts`' two `void sendPush` become one `after()` block awaiting both, registered inside
    `attemptSync` so a throw can never skip the admin email beside it.
 7. ADR-0054 gets an addendum (Frank's rule, the two kinds, the leading-edge debounce, the publish push, no
@@ -402,8 +410,15 @@ These touch only post-commit side effects of production writers, never their wri
    message on a service (`serviceThreadCommit.ts` → `notifyLeadsAboutServiceMessage`, to the leads, path
    `/me/propose/{roleId}`), a Lead's message in the proposal thread (`proposalMessageCommit.ts`, to the
    admins, `/admin`), an admin's message there (`postAdminProposalMessage`, to the Lead). With native devices
-   these reach the iPhone; the tap opens the proposal screen with its conversation (`.proposal`) or the Admin
-   tab (`.admin`). Acceptance (below) includes one of them.
+   these reach the iPhone. Their tap targets: the leads' push already carries `/me/propose/{roleId}`
+   (`.proposal`, the screen with the conversation) and the admins' carries `/admin` (`.admin`). The admin's
+   message in the proposal thread and the review transitions go through `notifyProposalReview`, which
+   hard-codes `/me` today (Inicio); it gains a `path` argument: the thread message, «Cambios solicitados» and
+   «Propuesta reabierta» use `/me/propose/{serviceRef}` (the Lead lands where they answer or edit), and
+   «Propuesta aprobada» keeps `/me`. A `PushRoute` test pins each. `notifyProposalReview` registers its own
+   `after()` (D9.6); its one caller already inside an `after()` block (`proposalMessageCommit.ts`) passes
+   `{inline: true}` and awaits the delivery directly instead of nesting. Acceptance (below) includes one of
+   them.
 2. «Mensaje del pastor» and «Mensaje para el equipo». Today only the leads hear of a pastor's message
    (push + email, when it APPEARS on a published service), and the team note (`teamNotes`) notifies nobody.
    New, both through one helper `notifyServiceTeamMessage({roleId, kind, authorId})` in
@@ -415,8 +430,8 @@ These touch only post-commit side effects of production writers, never their wri
    del {d}.», path `/`, category `assignments`. The moments: `setPastorMessage` (set), `saveTeamNotes` (none →
    text), and an approval that adopts a pastor message or a team note where none was (`adoptProposalPastorMessage`,
    the approval's team-note copy; «where none was» compares with the stored `team_notes` captured PRE-COMMIT:
-   the approval's pre-commit projection gains `team_notes`, and the approval's author is the proposal's
-   authors, who are left out). `saveTeamNotes` gains an `actorId` argument (its two routes and the MCP tool hold
+   the approval's pre-commit projection gains `team_notes`, and the approval's authors are the proposal's
+   authors and the approving admin, all left out). `saveTeamNotes` gains an `actorId` argument (its two routes and the MCP tool hold
    the session or bearer member) for «minus the author». An edit or a clear sends nothing (the existing rule: a typo fix must not
    buzz the team). `PastorMessageEffects` and `TeamNotesEffects` gain `teamPushRecipients`, reported by the MCP
    builders like the leads' notice.
@@ -431,29 +446,40 @@ These touch only post-commit side effects of production writers, never their wri
    `deps.push` so its tests stay pure. The web `/admin` ignores the query.
 4. Team changes: the people affected and the admins (Frank's «solo a las personas afectadas y a los
    admins»). Today only ADDED people get a push (`notifyRoleAssignments` → `roleUpdateNotice` uses
-   `addedAssignees`; a removal or a seat move pushes nobody), and a role DELETE pushes nobody. New, computed in
-   ONE place, `queueRoleNotices` (and `queueRoleNoticesNow`), which every team writer already calls (role
-   edit, create, swap, copy-instruments, DELETE) with the before and after seats of a PUBLISHED service
-   (`published === false` returns before anything): a pure `seatChanges(before, after)` →
-   `{added, removed, moved}` per member (moved = still on the service, different seats).
-   - Added: today's assignment push, unchanged («created/updated» wording, `notifyRoleAssignments`).
-   - Removed (including every assignee of a deleted service): «Ya no estás en el servicio» · «Ya no estás en
-     el servicio del {d}.», path `/me`, category `assignments`. NEW.
-   - Moved: «Cambió tu lugar» · «Cambió tu lugar en el servicio del {d}.», path `/me`, category
-     `assignments`. NEW.
-   - Admins: ONE push per write to the worship admins (the `AUDIENCE_QUERY` shape: admins and super-admins in
-     Alabanza, active, no system accounts), preference `proposals`, minus the actor, whenever the write has at
-     least one added, removed or moved person on a published service: «Cambió el equipo» · «Cambió el equipo
-     del servicio del {d}.» or «…de N servicios.», path `/admin`.
-   The actor: `QueueRoleNoticesInput` gains `actorId`, passed by the five writers from their callers (the web
-   session's member, the MCP bearer's subject, the app session's `sanityId`); a caller without one (a script)
-   leaves nobody out. One write = one admin push: the saved-month editor (the MCP's and A-M3's month save,
-   which writes one service at a time through `roleEditCommit`/`queueRoleNoticesNow`) passes
-   `deferAdminPush: true` and sends ONE admin push at the end of the save for every service it wrote; a member
-   on several of those services gets one push per kind, not per service. A draft's changes (the month
-   generator's, an admin planning) push nothing. The descriptors gain `teamPush: {added, removed, moved,
-   admins}` (member id lists) for the MCP reports. This is Frank's rule taken literally and is said to him
-   with the release.
+   `addedAssignees`), immediately, with no past-date gate; a removal, a seat move or a role DELETE pushes
+   nobody. Per-write pushes would multiply (a cross-service swap queues one notice per role, `delete_services`
+   and the month-deletes door loop `deleteRole`, the stored-service copy loops `copyInstruments`, the web
+   planner PATCHes one service at a time) and would need their own past gate. The role-change EMAIL already
+   solves all three: every team writer (edit, create, swap, copy-instruments, DELETE) queues a role notice
+   through `queueRoleNotices`/`queueRoleNoticesNow`; the flush classifies each member's lines (`assigned`,
+   `removed`, `roleChanged`, `outboxClassify.ts`), drops a past service, and groups every change of the
+   debounce window into one email per member. So the new pushes ride the FLUSH, not the write:
+   - Added: today's immediate assignment push stays (the person learns at once), now gated on the service
+     date ≥ CDMX today (the same rule as D9), like the publish push of D12. Not repeated at the flush.
+   - Removed or moved: a new sweep stage 9, after stage 8 (consume), pushes each member who has a `removed`
+     or `roleChanged` line in this flush ONE push: «Cambió tu participación» · «Ya no estás en el servicio del
+     {d}.» / «Cambió tu lugar en el servicio del {d}.» for one line, «Cambió tu participación en N
+     servicios.» for more; path `/me`, category `assignments` (the push preference, through `sendPush`; the
+     lines are taken from the classification BEFORE the email preference filter, so an email preference
+     never silences a push or the reverse). Past services never reach a line (the classifier drops them).
+   - Admins: in the same stage, ONE push per flush to the worship admins (the `AUDIENCE_QUERY` shape:
+     admins and super-admins in Alabanza, active, no system accounts), category `proposals`, when the flush
+     carried at least one `assigned`, `removed` or `roleChanged` line: «Cambió el equipo» · «Cambió el equipo
+     del servicio del {d}.» / «…de N servicios.», path `/admin`. Minus the actors: the role notice gains
+     `actors` (member ids, a string array, appended at each upsert; no `_key` needed for strings), passed as
+     `actorId` by the five writers from their callers (the web session's member, the MCP bearer's subject, the
+     app session's `sanityId`; a script passes none); an admin is left out when they are an actor of every
+     notice in the flush.
+   - Timing: these arrive when the grouped email does (the debounce window, 15 min, at most 60 min), not at
+     the write. That is the price of one push per person per burst of edits, and it matches today's pairing
+     «the push says something changed, the grouped email says what».
+   - Stage 9's budget: it runs only when at least 10 s remain of the sweep's own lifetime (its deadline plus
+     stage 8's reserve), bounded by `min(8 s, remaining − 2 s)`; a skipped stage logs and is not retried (the
+     emails already went). It never runs before stages 7–8 and never delays a consume.
+   - Reports: the MCP descriptors gain nothing for these (they happen at a later flush, like the grouped
+     email); the role-notice report entry adds «y un aviso en el iPhone al enviarse el correo» to its WHEN.
+   This touches the outbox (the notice's `actors`, stage 9): ADR-0054's addendum and `docs/NOTIFICATIONS.md`
+   say so, and the sweep's existing tests stay green with stage 9 stubbed.
 
 ### D12. A user-facing email never waits behind a push (review round 5)
 
@@ -464,8 +490,8 @@ block: the email batch FIRST, then the pushes. The pushes are collapsed to ONE p
 asignaron el servicio del {d}» for one service, «Te asignaron N servicios» for more) and run with
 `Promise.allSettled` under ONE 8 s bound for the whole block. `notifyRoleAssignments` likewise: one bounded
 `allSettled` block, one push per member per write. The descriptors follow: `RolePublishedDescriptor.pushes`
-and `RoleAssignmentPushDescriptor.pushes` become `[{memberId, dates: string[]}]` (one entry per member, the
-dates it covers), and `reports.ts`' publish, assignment and swap builders read that shape. The rule for every
+and `RoleAssignmentPushDescriptor.pushes` become `[{memberId, kind, dates: string[]}]` (one entry per member and
+kind, the dates it covers; past dates left out, D11.4), and `reports.ts`' publish, assignment and swap builders read that shape. The rule for every
 push in this slice: a push never runs
 before an email of the same moment, and a block of pushes shares one bound.
 
@@ -537,7 +563,10 @@ first time a proposal notice reaches him. The result replaces the «could not be
 
 Push now reaches phones for the first time, with sound. Song changes buzz the whole team (his rule), at most
 once per service per debounce window; team changes buzz the people affected and the other admins; the admins
-also hear of every new availability conflict. The only off switch in this slice is iOS Settings (all or
+also hear of every new availability conflict. Removed and moved people and the admins hear of team
+changes when the grouped email goes (up to 15 minutes later), one push per person per burst. Not pushed: a
+key-only or song-leader-only setlist edit (the grouped email still says it), and a date, time or name move of
+a service (no seat changed). These are told to Frank in words with the release. The only off switch in this slice is iOS Settings (all or
 nothing); the per-category switches come with «Mi perfil y Ajustes».
 
 ## Rollout and rollback
@@ -579,10 +608,12 @@ failed POST (retried at the next moment, never in a loop) and the phone stays si
 - D11: a pastor message that appears on a published, not-past service pushes the participants minus the
   leads minus the author; a team note pushes the participants (leads included) minus the author; an edit, a clear, a draft or a past service pushes nothing; an approval
   that adopts either pushes the same; the availability sweep pushes once after its emails in «act» only, not
-  past its deadline, one-event and N-event wording; `seatChanges` table (added, removed, moved,
-  unchanged); a removal and a seat move push the person and the admins; a DELETE of a published service pushes
-  every assignee «Ya no estás» and the admins; the admins minus the actor once per write; a month save of N
-  services one admin push; a draft change nothing; the effects and MCP builders match.
+  past its deadline, one-event and N-event wording; stage 9: a flush with `removed`/`roleChanged` lines pushes each such member once
+  (one-line and N-line wording), the admins once minus an admin who is an actor of every notice, nothing for a
+  flush with no role lines, skipped under its time floor without delaying stage 8; a DELETE's notice yields
+  `removed` lines; the immediate added push and the publish push skip a past date; `actors` appended per
+  upsert; a draft change nothing; the effects and MCP builders match.
+- D11.1: `notifyProposalReview` paths per transition; `{inline: true}` awaits without registering.
 - D12: a hung `sendPush` on a 9-service publish still sends the email batch first; one push per member per
   write; the block returns within its 8 s bound.
 - `appPushDeviceCommit.test.ts` also: the cap and the same-grant replacement never delete another origin's
