@@ -52,7 +52,7 @@ async function postHandler(request: Request): Promise<Response> {
   const issues = swapIssues(dates, month, serviceTodayIso());
   if (issues.length) return invalidBody(issues);
 
-  const result = await swapAssignmentResult(parsed.data, "app_swap_month_services");
+  const result = await swapAssignmentResult(parsed.data, "app_swap_month_services", auth.session.sanityId);
   const answer = appSwapAnswer(result);
   return jsonNoStore(answer.body, answer.status);
 }

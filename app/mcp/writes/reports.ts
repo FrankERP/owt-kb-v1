@@ -30,13 +30,16 @@
 // `publishEmailCandidates.test.ts` pins it equal to the ids the batch then
 // queries members with.
 //
-// WHEN. Three values only:
+// WHEN. Four values only:
 //   - «tras la respuesta»: every push, and the publish email batch. Every push
 //     runs inside `after()` (N-P1 D9.2), awaited, under its block's bound.
 //   - «inmediato (ADR-0037)»: the publish-time «Setlist listo» outbox notice,
 //     queued with `debounceMs: 0` and flushed by the sweep in the same `after()`.
 //   - «tras la ventana de agrupación (NOTIFY_DEBOUNCE_MINUTES)»: every other
 //     outbox notice (role and setlist edits).
+//   - the same, «y un aviso en el iPhone al enviarse el correo»: a queued ROLE
+//     notice, whose flush also pushes the removed or moved members and the
+//     admins (N-P1 D11.4, the sweep's stage 9).
 //
 // Neutral apart from `loadMemberNames`, whose module is `server-only`. The
 // `*Commit` imports are TYPE-ONLY: this module calls no writer
@@ -63,7 +66,12 @@ export type NotificationChannel = "push" | "email" | "outbox_email";
 export const WHEN_AFTER_RESPONSE = "tras la respuesta";
 export const WHEN_IMMEDIATE = "inmediato (ADR-0037)";
 export const WHEN_DEBOUNCED = "tras la ventana de agrupación (NOTIFY_DEBOUNCE_MINUTES)";
-export type NotificationWhen = typeof WHEN_AFTER_RESPONSE | typeof WHEN_IMMEDIATE | typeof WHEN_DEBOUNCED;
+export const WHEN_DEBOUNCED_WITH_PUSH = `${WHEN_DEBOUNCED} y un aviso en el iPhone al enviarse el correo` as const;
+export type NotificationWhen =
+  | typeof WHEN_AFTER_RESPONSE
+  | typeof WHEN_IMMEDIATE
+  | typeof WHEN_DEBOUNCED
+  | typeof WHEN_DEBOUNCED_WITH_PUSH;
 
 /** «encolada» — never «enviada» or «entregada». */
 export type NotificationStatus = "encolada" | "no encolada";
@@ -376,7 +384,7 @@ export function setlistPushForecast(input: ProposalReviewForecastInput): string 
   const before = songRowsFrom(input.liveBeforeSongs).map((r) => r.ref);
   if (!before.length) return `${head} «Setlist de la semana» a todo el equipo de alabanza (según sus avisos).`;
   if (before.length === after.length && before.every((ref, i) => ref === after[i])) {
-    return `${head} ninguno: la lista de canciones no cambia (un cambio de tono o de quién dirige lo avisa el correo agrupado).`;
+    return `${head} ninguno: la lista de canciones no cambia (un cambio de tono o de quién dirige lo avisan el correo agrupado y, al enviarse, un aviso a quienes sirven ese día).`;
   }
   return `${head} «El setlist cambió» a todo el equipo de alabanza (según sus avisos), ${CHANGED_PUSH_CONDITION}.`;
 }
@@ -482,7 +490,7 @@ export function swapNotifications(effects: RoleSwapEffects): PendingNotification
             title: OUTBOX_TITLE_ROLE,
             status: "encolada",
             memberIds: [...role.notice.memberIds],
-            when: WHEN_DEBOUNCED,
+            when: WHEN_DEBOUNCED_WITH_PUSH,
             ...(date ? { date } : {}),
             audienceNote: "asignados antes y después del cambio",
             conditions: outboxConditions(["un cambio que se deshace dentro de la ventana no envía nada"]),

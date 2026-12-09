@@ -28,6 +28,7 @@ import {
   PUBLISH_EMAIL_AUDIENCE_NOTE,
   WHEN_AFTER_RESPONSE,
   WHEN_DEBOUNCED,
+  WHEN_DEBOUNCED_WITH_PUSH,
   WHEN_IMMEDIATE,
   audienceMember,
   notificationSummary,
@@ -186,8 +187,8 @@ describe("swapNotifications", () => {
     const entries = swapNotifications(effects);
     expect(entries.map((e) => [e.channel, e.title, e.status, e.memberIds, e.when])).toEqual([
       ["push", "Servicio actualizado", "encolada", ["mem-luis"], WHEN_AFTER_RESPONSE],
-      ["outbox_email", "Cambio en el servicio (correo agrupado)", "encolada", ["mem-ana", "mem-luis"], WHEN_DEBOUNCED],
-      ["outbox_email", "Cambio en el servicio (correo agrupado)", "encolada", ["mem-luis", "mem-ana"], WHEN_DEBOUNCED],
+      ["outbox_email", "Cambio en el servicio (correo agrupado)", "encolada", ["mem-ana", "mem-luis"], WHEN_DEBOUNCED_WITH_PUSH],
+      ["outbox_email", "Cambio en el servicio (correo agrupado)", "encolada", ["mem-luis", "mem-ana"], WHEN_DEBOUNCED_WITH_PUSH],
     ]);
     expect(entries[1].date).toBe("2026-10-04");
   });
