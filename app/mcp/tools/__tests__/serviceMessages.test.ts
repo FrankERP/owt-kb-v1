@@ -239,11 +239,13 @@ describe("edit_service_message", () => {
 
 describe("set_pastor_message", () => {
   it("the first appearance names the leads told; an edit tells nobody", async () => {
-    h.setPastorMessage.mockResolvedValueOnce({ ok: true, status: 200, body: { ok: true }, effects: { change: "set", notified: true, leadIds: ["m-ana", "m-bruno"] } });
+    h.setPastorMessage.mockResolvedValueOnce({ ok: true, status: 200, body: { ok: true }, effects: { change: "set", notified: true, leadIds: ["m-ana", "m-bruno"], teamPushRecipients: ["m-1", "m-2", "m-3"] } });
     const set = await setPastorMessageResult({ serviceId: ROLE, body: "Oremos", observed: null }, PRINCIPAL);
     expect(h.setPastorMessage).toHaveBeenCalledWith(ROLE, { body: "Oremos", observed: null }, { id: PRINCIPAL.sub, name: "Frank" });
     expect(textOf(set)).toContain("Ana y Bruno");
-    h.setPastorMessage.mockResolvedValueOnce({ ok: true, status: 200, body: { ok: true }, effects: { change: "edit", notified: false, leadIds: [] } });
+    // N-P1 D11.2: the team push the appearance registered, counted.
+    expect(textOf(set)).toContain("equipo del servicio (3 personas");
+    h.setPastorMessage.mockResolvedValueOnce({ ok: true, status: 200, body: { ok: true }, effects: { change: "edit", notified: false, leadIds: [], teamPushRecipients: [] } });
     const edit = await setPastorMessageResult({ serviceId: ROLE, body: "Oremos más", observed: "stamp" }, PRINCIPAL);
     expect(textOf(edit)).toContain("No se avisó a nadie");
   });
@@ -264,11 +266,12 @@ describe("set_team_message", () => {
       ok: true,
       status: 200,
       body: { ok: true, observed: { id: ROLE, rev: "rev-2" } },
-      effects: { written: false, teamNotes: "Llegar 18:00" },
+      effects: { written: false, teamNotes: "Llegar 18:00", teamPushRecipients: [] },
     });
     const observed = { id: ROLE, rev: "rev-role" };
     const out = await setTeamMessageResult({ serviceId: ROLE, text: "Llegar 18:00", observed }, PRINCIPAL);
-    expect(h.saveTeamNotes).toHaveBeenCalledWith(ROLE, { teamNotes: "Llegar 18:00", observed });
+    // The actor rides along: the team push never tells its own author (N-P1 D11.2).
+    expect(h.saveTeamNotes).toHaveBeenCalledWith(ROLE, { teamNotes: "Llegar 18:00", observed }, PRINCIPAL.sub);
     expect(textOf(out)).toContain("no se escribió nada");
   });
 

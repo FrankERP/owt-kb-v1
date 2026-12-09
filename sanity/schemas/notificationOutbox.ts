@@ -163,6 +163,16 @@ export const notificationOutbox = defineType({
         "Setlist only: who already got «Setlist listo» from this notice. Survives a writer's re-queue.",
     },
 
+    // `role` only: the members whose writes queued this notice (N-P1 D11.4), appended at each upsert.
+    // The flush's «Cambió el equipo» push leaves out an admin who made every change.
+    {
+      name: "actors",
+      title: "Actors",
+      type: "array",
+      of: [{ type: "string" }],
+      description: "Role notices only: who made the changes. The admins' team-change push leaves them out.",
+    },
+
     { name: "firstQueuedAt", title: "First queued at", type: "datetime" },
     { name: "notifyAfter", title: "Notify after", type: "datetime" },
     { name: "deadline", title: "Deadline", type: "datetime" },

@@ -497,3 +497,35 @@ Spec `docs/superpowers/specs/2026-12-08-native-my-availability-design.md`, scree
   `myAvailabilityContract.test.ts` (the golden `native/contract/my-availability-bodies.json`),
   `meAvailabilityConflict.test.ts` (the web route on the shared writer), `routeMatcher.test.ts`,
   `serviceCommitCallers.test.ts`, the delivery-capable import list, and `MyAvailabilityTests.swift`.
+
+## Addendum 2026-12-09: notifications on the iPhone (N-P1)
+
+Spec `docs/superpowers/specs/2026-12-09-native-push-design.md` (critical; approved after 13 review rounds,
+log beside it; amendments A1–A16). Every push and its audience: `docs/NOTIFICATIONS.md` «Native push».
+
+- **A device is its own private document, never a field on `teamMembers`.** `appPushDevice.<sha256(token)>`
+  (dotted, so unreadable without a token) holds the member, the GRANT and the origin it was registered
+  under. One writer, `appPushDeviceCommit.ts`; doors `POST|DELETE /api/app/v1/me/push-device` (`needs:
+  "self"`) and `POST /api/app/v1/me/push-test`. Rejected: appending to `teamMembers.deviceTokens` (the
+  Capacitor path): no `_key`, no tie to a session, a token outlives sign-out, and every member write would
+  race it.
+- **A push follows the SESSION, not only the person.** `sendPush` sends to a native device only while its
+  grant is live (not revoked, this origin, refreshed within the refresh lifetime) and the member is active;
+  a grant that ended on this origin prunes the device; another origin's device (a Debug build against
+  localhost, which reads the real dataset) is skipped and never pruned. A sign-out that never reached the
+  server is handled on the phone: every session end unregisters from APNs (local, so a signed-out phone
+  shows nothing at once) and deletes the FCM token, kept pending while offline, which blocks registering
+  again until it succeeds. The phone posts its token at every sign-in and the server CLAIMS it from whoever
+  held it, so a shared phone never shows the previous person's notices.
+- **Production only.** `sendPush` returns before Firebase on any non-production deployment;
+  `FIREBASE_SERVICE_ACCOUNT` exists only on Production (`docs/SECRETS.md`). Dev writes the real dataset and
+  push has no redirect: a save on dev would otherwise buzz the team. Removing the variable is the kill switch.
+- **The phone asks only on a tap, and only worship people.** Never at launch; «Ahora no» hides Inicio's row
+  for 30 days and the profile keeps a way in. The per-category switches come with «Mi perfil y Ajustes»;
+  until then iOS Settings is the only off switch.
+- **Release signing moved to an xcconfig of the app target.** Command-line build settings reach every
+  target, and the Firebase package targets refuse a provisioning profile; `ios.yml` proves before the merge
+  that the xcconfig reaches the app target and that Release compiles.
+- **Guards:** `appPushDeviceCommit.test.ts`, `pushDeviceDoor.test.ts`, `push.test.ts`,
+  `outboxFlushPush.test.ts`, `appAuthStatic.test.ts`, and `PushTests.swift` (the tap table, the registrar's
+  gate, session end and pending delete).

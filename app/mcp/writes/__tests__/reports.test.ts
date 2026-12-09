@@ -28,6 +28,7 @@ import {
   PUBLISH_EMAIL_AUDIENCE_NOTE,
   WHEN_AFTER_RESPONSE,
   WHEN_DEBOUNCED,
+  WHEN_DEBOUNCED_WITH_PUSH,
   WHEN_IMMEDIATE,
   audienceMember,
   notificationSummary,
@@ -70,7 +71,7 @@ function setlistEffects(overrides: Partial<SetlistSaveEffects> = {}): SetlistSav
       beforeSongs: [],
       knownRecipients: ["mem-ana", "mem-luis"],
     },
-    push: { recipients: ["mem-ana", "mem-sofia"] },
+    push: { kind: "ready", recipients: ["mem-ana", "mem-sofia"] },
     notice: { kind: "setlist", roleId: "role-sun-1004", knownRecipients: ["mem-ana", "mem-luis"] },
     ...overrides,
   };
@@ -95,12 +96,19 @@ function publishEffects(overrides: Partial<PublishReadyEffects> = {}): PublishRe
     recovered: false,
     observations: [observation("role-sat-1003", "2026-10-03")],
     push: {
-      pushes: [{ recipients: ["mem-ana", "mem-luis"], date: "2026-10-03" }],
+      pushes: [
+        { memberId: "mem-ana", kind: "created", dates: ["2026-10-03"] },
+        { memberId: "mem-luis", kind: "created", dates: ["2026-10-03"] },
+      ],
       emailBatch: [
         { type: "saturday_role", date: "2026-10-03", body: { leads: ["mem-ana"], chorus: ["mem-luis"] } },
       ],
     },
-    notice: { kind: "publishedSetlist", subjects: [{ roleId: "role-sat-1003", knownRecipients: ["mem-ana", "mem-luis"] }] },
+    notice: {
+      kind: "publishedSetlist",
+      subjects: [{ roleId: "role-sat-1003", knownRecipients: ["mem-ana", "mem-luis"] }],
+      setlistPush: null,
+    },
     ...overrides,
   };
 }
@@ -131,7 +139,7 @@ describe("setlistSaveNotifications", () => {
       }),
     ]);
     for (const entry of entries) expect(entry.conditions.length).toBeGreaterThan(0);
-    expect(entries[0].conditions.join(" ")).toContain("deviceTokens");
+    expect(entries[0].conditions.join(" ")).toContain("solo miembros activos con la app");
     expect(entries[1].conditions.join(" ")).toContain("EMAIL_ALLOWLIST");
   });
 
@@ -174,15 +182,33 @@ describe("swapNotifications", () => {
         swapRole("role-a", true, { kind: "role", roleId: "role-a", memberIds: ["mem-ana", "mem-luis"] }),
         swapRole("role-b", true, { kind: "role", roleId: "role-b", memberIds: ["mem-luis", "mem-ana"] }),
       ],
-      push: { pushes: [{ recipients: ["mem-luis"], date: "2026-10-04", kind: "updated" }] },
+      push: { pushes: [{ memberId: "mem-luis", kind: "updated", dates: ["2026-10-04"] }] },
     };
     const entries = swapNotifications(effects);
     expect(entries.map((e) => [e.channel, e.title, e.status, e.memberIds, e.when])).toEqual([
       ["push", "Servicio actualizado", "encolada", ["mem-luis"], WHEN_AFTER_RESPONSE],
-      ["outbox_email", "Cambio en el servicio (correo agrupado)", "encolada", ["mem-ana", "mem-luis"], WHEN_DEBOUNCED],
-      ["outbox_email", "Cambio en el servicio (correo agrupado)", "encolada", ["mem-luis", "mem-ana"], WHEN_DEBOUNCED],
+      ["outbox_email", "Cambio en el servicio (correo agrupado)", "encolada", ["mem-ana", "mem-luis"], WHEN_DEBOUNCED_WITH_PUSH],
+      ["outbox_email", "Cambio en el servicio (correo agrupado)", "encolada", ["mem-luis", "mem-ana"], WHEN_DEBOUNCED_WITH_PUSH],
     ]);
     expect(entries[1].date).toBe("2026-10-04");
+  });
+
+  it("N-P1 D12: one push per person; a person on several services gets «Te asignaron N servicios»", () => {
+    const entries = swapNotifications({
+      roles: [swapRole("role-a", true, null), swapRole("role-b", true, null)],
+      push: {
+        pushes: [
+          { memberId: "mem-luis", kind: "updated", dates: ["2026-10-04", "2026-10-11"] },
+          { memberId: "mem-ana", kind: "updated", dates: ["2026-10-04"] },
+        ],
+      },
+    });
+    const pushes = entries.filter((e) => e.channel === "push");
+    expect(pushes.map((e) => [e.memberIds, e.date ?? null])).toEqual([
+      [["mem-luis"], null],
+      [["mem-ana"], "2026-10-04"],
+    ]);
+    expect(pushes[0].note).toContain("Te asignaron 2 servicios");
   });
 
   it("an empty push list is «nadie» (ran, notified nobody); a draft role's null notice says it is a draft", () => {
@@ -203,13 +229,30 @@ describe("publishNotifications", () => {
     expect(entries.map((e) => [e.channel, e.title, e.memberIds, e.when])).toEqual([
       ["push", "Nuevo servicio asignado", ["mem-ana", "mem-luis"], WHEN_AFTER_RESPONSE],
       ["email", "Asignación (correo consolidado)", ["mem-ana", "mem-luis"], WHEN_AFTER_RESPONSE],
+      ["push", "Setlist de la semana", [], WHEN_AFTER_RESPONSE],
       ["outbox_email", "Setlist listo", ["mem-ana", "mem-luis"], WHEN_IMMEDIATE],
     ]);
     expect(entries[1].audienceNote).toBe(PUBLISH_EMAIL_AUDIENCE_NOTE);
     expect(entries[1].conditions.join(" ")).toMatch(/EMAIL_ALLOWLIST/);
     expect(entries[1].conditions.join(" ")).toMatch(/wantsNotification/);
-    expect(entries[2].date).toBe("2026-10-03");
-    expect(entries[2].note).toContain("solo si el servicio tiene canciones");
+    expect(entries[2].status).toBe("no encolada");
+    expect(entries[3].date).toBe("2026-10-03");
+    expect(entries[3].note).toContain("solo si el servicio tiene canciones");
+  });
+
+  it("N-P1 D9.3: the READY push offered for the publish, one per person, only for services with songs", () => {
+    const entries = publishNotifications(
+      publishEffects({
+        notice: {
+          kind: "publishedSetlist",
+          subjects: [{ roleId: "role-sat-1003", knownRecipients: ["mem-ana", "mem-luis"] }],
+          setlistPush: { recipients: ["mem-ana", "mem-luis", "mem-eva"], roleIds: ["role-sat-1003"] },
+        },
+      }),
+    );
+    const push = entries.find((e) => e.channel === "push" && e.title === "Setlist de la semana");
+    expect(push).toMatchObject({ status: "encolada", memberIds: ["mem-ana", "mem-luis", "mem-eva"] });
+    expect(push?.note).toContain("solo por los servicios que tienen canciones");
   });
 
   it("no assignee (a null push descriptor) is «no encolada» for both the push and the email", () => {

@@ -1,3 +1,5 @@
+import { WORSHIP_AUDIENCE_GROQ_FILTER } from "@/app/ministries";
+
 export type SetlistPref = "all" | "assigned" | "off";
 
 // Every seat type on the role schemas (sunday_role / saturday_role /
@@ -33,6 +35,19 @@ export function assignedSeatsByRoleQuery(roleFilter: string): string {
   const seats = ASSIGNED_SEAT_PATHS.map((p) => `...coalesce(${p}, [])`).join(", ");
   return `*[${roleFilter}]{ _id, "date": coalesce(week, date), "members": array::unique([${seats}][defined(@)]) }`;
 }
+
+/**
+ * The setlist push audience's three reads (N-P1 D9.3, `setlistPushAudiences`):
+ * every worship member's `setlist` preference; each PUBLISHED service on `$days`
+ * with the members on its five seats; and the preferences of those assignees by id
+ * (`$assigned`, without the audience filter). Exported so test fixtures answer the
+ * very strings the writer sends.
+ */
+export const SETLIST_PUSH_WORSHIP_QUERY = `*[_type == "teamMembers" && ${WORSHIP_AUDIENCE_GROQ_FILTER}]{ _id, "setlist": notifPrefs.setlist }`;
+export const SETLIST_PUSH_ASSIGNED_QUERY = assignedSeatsByRoleQuery(
+  `_type in ["sunday_role","saturday_role","special_role"] && coalesce(week, date) in $days && published != false`,
+);
+export const SETLIST_PUSH_PREFS_QUERY = `*[_type == "teamMembers" && _id in $assigned]{ _id, "setlist": notifPrefs.setlist }`;
 
 /** Member ids present in `next` but not `prev`. */
 export function addedAssignees(prev: string[], next: string[]): string[] {
