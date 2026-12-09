@@ -69,6 +69,33 @@ jobs:
           grep -E "error:|Test Case .*(passed|failed)|Executed|\*\* " xcodebuild.log
           if [ "$status" -ne 0 ]; then tail -n 80 xcodebuild.log; fi
           exit "$status"
+      - name: Build Release (Firebase resolves and compiles, no signing)
+        working-directory: native/ios
+        run: |
+          set +e
+          xcodebuild build -project Backstage.xcodeproj -scheme Backstage -configuration Release \
+            -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO > release.log 2>&1
+          status=$?
+          grep -E "error:|\*\* " release.log
+          if [ "$status" -ne 0 ]; then tail -n 80 release.log; fi
+          exit "$status"
+      - name: Check the TestFlight signing reaches only the app target
+        working-directory: native/ios
+        run: |
+          # The same xcconfig ios-testflight.yml writes, with a placeholder profile (N-P1 D7).
+          cp Support/ReleaseSigning.xcconfig "$RUNNER_TEMP/ReleaseSigning.xcconfig.committed"
+          printf '%s\n' "CODE_SIGN_STYLE = Manual" "CODE_SIGN_IDENTITY = Apple Distribution" \
+            "PROVISIONING_PROFILE_SPECIFIER = 00000000-0000-0000-0000-000000000000" > Support/ReleaseSigning.xcconfig
+          xcodebuild -showBuildSettings -project Backstage.xcodeproj -target Backstage -configuration Release > settings.txt 2>&1
+          cp "$RUNNER_TEMP/ReleaseSigning.xcconfig.committed" Support/ReleaseSigning.xcconfig
+          for want in "CODE_SIGN_STYLE = Manual" "PROVISIONING_PROFILE_SPECIFIER = 00000000-0000-0000-0000-000000000000" "CODE_SIGN_IDENTITY = Apple Distribution"; do
+            if ! grep -qF "    $want" settings.txt; then
+              echo "::error::The Backstage target's Release config does not read Support/ReleaseSigning.xcconfig ($want missing)."
+              grep -E "CODE_SIGN|PROVISIONING" settings.txt
+              exit 1
+            fi
+          done
+          echo "The app target signs manually from the xcconfig."
       - name: Upload the screen snapshots
         if: always()
         uses: actions/upload-artifact@v4

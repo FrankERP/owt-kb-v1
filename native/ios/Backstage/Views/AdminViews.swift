@@ -93,6 +93,8 @@ struct AdminTab: View {
             .navigationDestination(isPresented: $showAvailability) {
                 AvailabilityScreenHost()
             }
+            // A tapped notice that opens on Admin (N-P1 D7 «Tap»); on appear too, the tab being new.
+            .task(id: model.pushTargetTick) { openPushTarget() }
             .navigationDestination(item: $archived) { open in
                 ArchivedProposalDetail(proposal: open.proposal)
             }
@@ -115,6 +117,20 @@ struct AdminTab: View {
             let changes = model.publicationChanges
             if await loadDrafts() { draftsSeen = changes }
         }
+    }
+
+    /// «Disponibilidad» for a conflict notice, the list for any other admin notice. A screen holding
+    /// unsaved work («Reglas del planeador», «Editar mes») stays open: the tap only brings the tab
+    /// forward, and nothing the admin was writing is thrown away. The rest keep their state elsewhere
+    /// (the month plan lives on the model), so they close.
+    private func openPushTarget() {
+        guard let target = model.pushTarget, target.isAdmin, let taken = model.consumePushTarget() else { return }
+        guard !showRules, !showEditMonth else { return }
+        path = []
+        archived = nil
+        showGenerate = false
+        showDrafts = false
+        showAvailability = taken == .adminAvailability
     }
 
     /// The services the app holds, for «Generar mes»'s faces and «Guardado» marks (information only).

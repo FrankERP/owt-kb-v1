@@ -17,18 +17,35 @@ settings:
 configs:
   Debug: debug
   Release: release
+# Push (N-P1, docs/superpowers/specs/2026-12-09-native-push-design.md D7): FCM through Firebase's own
+# package, pinned exactly so a TestFlight build never picks up a release nobody compiled in CI.
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    exactVersion: 13.3.0
 targets:
   Backstage:
     type: application
     platform: iOS
     sources:
       - path: Backstage
+    dependencies:
+      - package: Firebase
+        product: FirebaseMessaging
+    # Release signing lives in an xcconfig, not on the archive's command line: command-line build
+    # settings reach every target, and Firebase's package targets refuse a provisioning profile.
+    # The committed file keeps automatic signing; ios-testflight.yml overwrites it with the manual
+    # App Store settings right before the archive.
+    configFiles:
+      Release: Support/ReleaseSigning.xcconfig
     entitlements:
       path: Support/Backstage.entitlements
       properties:
         com.apple.developer.associated-domains:
           - webcredentials:owt-backstage.vercel.app
           - applinks:owt-backstage.vercel.app
+        # Push: the sandbox gateway for Debug, production for TestFlight and the App Store.
+        aps-environment: $(APS_ENVIRONMENT)
     info:
       path: Support/Info.plist
       properties:
@@ -74,6 +91,8 @@ targets:
         BackstageOrigin: $(BACKSTAGE_ORIGIN)
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        # The APNs token is handed to Firebase by hand (AppDelegate.swift): no method swizzling.
+        FirebaseAppDelegateProxyEnabled: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.owtBackstage.app
@@ -84,8 +103,10 @@ targets:
       configs:
         Debug:
           BACKSTAGE_ORIGIN: "http://localhost:3000"
+          APS_ENVIRONMENT: development
         Release:
           BACKSTAGE_ORIGIN: "https://owt-backstage.vercel.app"
+          APS_ENVIRONMENT: production
   BackstageTests:
     type: bundle.unit-test
     platform: iOS
