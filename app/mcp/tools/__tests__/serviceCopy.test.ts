@@ -107,7 +107,7 @@ describe("copy_instruments", () => {
     const out = await copy(w, args);
     expect(out.isError).toBeFalsy();
     expect(sc(out)).toMatchObject({ ok: true, status: "saved" });
-    expect(w.deps.copyInstruments).toHaveBeenCalledWith({ source: { id: "sun1", rev: "sun1-r1" }, target: { id: "sun8", rev: "sun8-r1" } }, { notices: "inline" });
+    expect(w.deps.copyInstruments).toHaveBeenCalledWith({ source: { id: "sun1", rev: "sun1-r1" }, target: { id: "sun8", rev: "sun8-r1" } }, { notices: "inline", actorId: "m-admin" });
     expect(w.log).toEqual(["copy:sun8", "notices:sun8"]);
     expect(instrumentsOf(w, "sun8")).toEqual([["Bass", "m-tomas"]]);
     const again = await copy(w, args);

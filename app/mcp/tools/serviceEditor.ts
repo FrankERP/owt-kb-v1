@@ -1552,7 +1552,7 @@ export async function copyInstrumentsResult(
       try {
         const raced = await callDomain(() =>
         {
-          const write = deps.copyInstruments({ source: { id: plan.from._id, rev: plan.from._rev }, target: { id: plan.to, rev: baseRev } }, { notices: "inline" });
+          const write = deps.copyInstruments({ source: { id: plan.from._id, rev: plan.from._rev }, target: { id: plan.to, rev: baseRev } }, { notices: "inline", actorId: principal?.sub ?? null });
           deps.keepAlive(write);
           return beforeStop(write, SAVE_HARD_STOP_MS - (deps.nowMs() - startedAt));
         });
@@ -1812,7 +1812,7 @@ export async function saveServiceEditsResult(
           let outcome: Awaited<ReturnType<typeof deps.editRole>> | null = null;
           try {
             const raced = await callDomain(() => {
-              const write = deps.editRole(id, parsed.value, { notices: "inline" });
+              const write = deps.editRole(id, parsed.value, { notices: "inline", actorId: principal?.sub ?? null });
               deps.keepAlive(write);
               return beforeStop(write, SAVE_HARD_STOP_MS - elapsed());
             });

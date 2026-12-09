@@ -393,7 +393,7 @@ describe("«Aplicar»", () => {
     const out = await applyAvailabilityFix({ roleId: "sun1", rev: "sun1-r1", memberId: "m-dani", replacements: [{ rowId: "coro", to }], actor: "m-frank" }, w.deps);
     expect(out).toMatchObject({ ok: true, body: { recorded: true } });
     expect(w.deps.editRole).toHaveBeenCalledTimes(1);
-    expect(w.deps.editRole.mock.calls[0][2]).toEqual({ notices: "deferred" });
+    expect(w.deps.editRole.mock.calls[0][2]).toEqual({ notices: "deferred", actorId: "m-frank" });
     expect(w.roles.get("sun1")!.chorus.map((s) => s._id)).toEqual([to]);
     expect(w.records.get(DANI_SUN1)).toMatchObject({ status: "applied", appliedBy: "m-frank" });
     expect(w.records.get(DANI_SUN1)!.reason).toBeUndefined();
@@ -563,7 +563,7 @@ describe("«Aplicar de todos modos» (nobody passes every rule)", () => {
     const out = await applyAvailabilityFix({ roleId: "s15", rev: "s15-r1", memberId: "m-xim", replacements: body(pick), waive, actor: "m-frank" }, w.deps);
     expect(out).toMatchObject({ ok: true, body: { recorded: true } });
     expect(w.deps.editRole).toHaveBeenCalledTimes(1);
-    expect(w.deps.editRole.mock.calls[0][2]).toEqual({ notices: "deferred" });
+    expect(w.deps.editRole.mock.calls[0][2]).toEqual({ notices: "deferred", actorId: "m-frank" });
     expect(w.roles.get("s15")!.leads.map((x) => x._id)).toEqual([pick.seats[0].to]);
     expect(w.records.get(XIM15)).toMatchObject({ status: "applied", appliedBy: "m-frank", waived: [...waive].sort() });
   });

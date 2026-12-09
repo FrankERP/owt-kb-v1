@@ -59,6 +59,12 @@ import type { CommitOutcome } from "@/app/utils/commitOutcome";
 export interface RoleDeleteOptions {
   /** `"deferred"` (default, the route) or `"inline"` (the MCP delete). See the header. */
   notices?: "deferred" | "inline";
+  /**
+   * N-P1 D11.4: who made this write (a member id), appended to the role notices'
+   * `actors` so the flush can leave an admin out of «Cambió el equipo» for their
+   * own changes. A script passes none.
+   */
+  actorId?: string | null;
 }
 
 /** What a committed delete already held, for a caller that must report it. */
@@ -190,6 +196,7 @@ export async function deleteRole(
   // A member who was never on this service is not in `beforeSeats`, so they
   // stay silent. A draft delete stays silent too.
   const noticeInput = {
+    actorId: options.actorId ?? null,
     roleId: role._id,
     roleType: role._type,
     serviceDate: date,
