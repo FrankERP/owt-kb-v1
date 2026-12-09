@@ -1,6 +1,6 @@
 # Native push notifications on the iPhone (N-P1)
 
-Status: DRAFT, in adversarial review (critical tier). Round 4 blockers fixed.
+Status: DRAFT, in adversarial review (critical tier). Round 5 blocker fixed; scope widened by Frank (D9 rule, D11).
 Branch: `claude/project-thread-714bbm`. Base: `main` 7bfb4be8 (M-D1 and its fix in production).
 
 ## Requirement
@@ -11,6 +11,13 @@ Frank (2026-12-09), on a decision card «¿Qué parte del plan del iPhone hago a
 server sender; email stays; push adds to it for whoever has the app; the audience rules (ADR-0054) do not
 change; every notification opens its screen; the APNs key (.p8) is uploaded to Firebase and documented in
 `docs/SECRETS.md`. Today push reaches 0 of 36 people.
+
+Frank widened it the same day (17:40Z and 17:43Z, in his words): «Cuando se agregan canciones y en los
+cambios que los afecten. Entonces si es un cambio en las canciones se les notifica a todos, pero si es un
+cambio en el rol solo a las personas afectadas y a los admins» (D9), and «Necesitamos también notificaciones
+push de los mensajes dentro de la app (de cada set con los admins), cuando se agrega un mensaje de parte del
+pastor o para el equipo, y para los admins cuando las personas registran que no están y hay un conflicto»
+(D11).
 
 Standing rules: each native slice has the web's full functionality and an equal-or-better design; ship to
 production and TestFlight automatically once the reviews and gates pass.
@@ -32,10 +39,9 @@ secret boundary: Firebase service-account credentials reach Production.
 - Per-category push toggles in the app. The web has none either (`/me/ajustes` shows only email toggles,
   `EmailPrefToggles`); the push categories keep reading `notifPrefs.{assignments,setlist,proposals,reminders}`
   as today. The phone's off switch in this slice is iOS Settings. The toggles come with «Mi perfil y Ajustes».
-- New wording or new audiences. Every existing sender and payload stays as it is. Two deliberate
-  exceptions: «Probar notificación» (D4), whose only audience is the person who taps it, and D9, which makes
-  «Setlist listo» push on the two paths where a setlist usually becomes ready (approval, publish), with the
-  existing setlist push's audience and wording.
+- Any push beyond Frank's list. The new or changed pushes are exactly: «Probar notificación» (D4, only the
+  person who taps it), the setlist pushes of D9 (Frank's rule), the four of D11 (Frank's list) and the
+  collapsing of D12. Every other sender, audience and payload stays as it is.
 - Badges, notification actions, Communication Notifications, Time Sensitive.
 
 ## Evidence (repository premises)
@@ -112,8 +118,9 @@ document, so a phone can never be registered under two people at once.
   the commit is left for the next registration or the send-time checks (D5), never wrongly kept bound.
 - `unregisterPushDevice({memberId, token})`: deletes `appPushDevice.<hash>` only if its `member` is the caller
   (a stale phone can never remove another person's registration). Deleting a missing document is success.
-  The read and the delete are pinned: one transaction holds a no-op patch on the document with
-  `ifRevisionId(<the _rev just read>)` followed by its delete, so a claim by another member between the read
+  The read and the delete are pinned: one transaction holds a patch on the document that sets `updatedAt`
+  under `ifRevisionId(<the _rev just read>)` (a real operation, not a bare revision check) followed by its
+  delete, so a claim by another member between the read
   and the commit fails the whole transaction (answered as success with nothing deleted: the document now
   belongs to someone else).
 - `prunePushDevices(ids)`: deletes the given documents (send-time only, D5).
@@ -165,8 +172,11 @@ opted-in members:
    origin skips every native device and prunes none), and `(lastRefreshAt ?? createdAt)` within `APP_REFRESH_TOKEN_TTL_SECONDS`.
    Per device:
    - read `ok` and the grant is live and `grant.sub == device.member` → sent;
-   - read `ok` and the grant is absent, revoked, lapsed, or belongs to another member, and (when present) its
-     `origin` is THIS deployment's → NOT sent and pruned (the session it belonged to is over for good);
+   - read `ok` and the grant is revoked, lapsed, or belongs to another member, and its `origin` is THIS
+     deployment's → NOT sent and pruned (the session it belonged to is over for good);
+   - read `ok` and the grant is ABSENT (no row, or a row `parseAppGrantDocument` refuses) → NOT sent; pruned
+     only when the DEVICE's stored `origin` (D2) is this deployment's and the device is older than 10 minutes
+     (a query that does not yet see a just-created grant never deletes its device);
    - read `ok` and the grant's `origin` is another deployment's (a Debug build signed in against
      `http://localhost:3000`, E9, or the reverse) → NOT sent and NOT pruned, whatever its state: one deployment
      never revokes or deletes another's session state (the same rule as `grantStoreProtocol.ts`
@@ -231,7 +241,9 @@ reason in words.
   while the system status is
   `.notDetermined`, a row «Activa las notificaciones» · «Te avisamos cuando te asignen, cuando el setlist esté
   listo y un día antes de servir.» with «Activar» (runs the system prompt) and «Ahora no» (hides it for 30
-  days, stored per device). When the status is `.denied`, the profile sheet shows «Notificaciones apagadas» with
+  days, stored per device). While `.notDetermined`, the profile sheet also shows «Activar notificaciones»
+  (the same system prompt), so «Ahora no» never leaves the person without a way in. When the status is
+  `.denied`, the profile sheet shows «Notificaciones apagadas» with
   «Abrir Ajustes» (`UIApplication.openNotificationSettingsURLString`), and when authorized it shows «Probar
   notificación» (D4), which reports «Enviada: revisa tu pantalla» or the reason it was not
   («Este iPhone aún no está registrado», «El servidor aún no tiene las notificaciones configuradas», with the
@@ -275,7 +287,8 @@ reason in words.
   failing the phone is not registered with APNs at all, so nothing of the previous member can be shown.
 - **Foreground.** `willPresent` shows banner, list and sound.
 - **Tap.** `didReceive` reads `data.path` into one pure table, `PushRoute.from(path)`: `/admin` → `.admin`;
-  `/me/propose/{roleId}` → `.proposal(roleId)`; `/`, `/me` and anything unknown → `.home`. The route is HELD in
+  `/admin?panel=disponibilidad` → `.adminAvailability` (A-M5's «Disponibilidad» screen for a manager, Inicio
+  for anyone else); `/me/propose/{roleId}` → `.proposal(roleId)`; `/`, `/me` and anything unknown → `.home`. The route is HELD in
   `AppModel.pendingPushRoute` (the latest tap wins) and resolved by `resolvePendingPushRoute()` once the phase is
   `.signedIn` and the upcoming services have settled (loaded or failed), which covers a tap that cold-starts the
   app (`.starting`, services `.loading`) and one that arrives `.offline`. Resolution: `.admin` → the Admin tab
@@ -319,69 +332,122 @@ reason in words.
   step of Frank's list below; if GitHub push protection flags the file, the key is restricted first and the
   push is allowed for that file.
 
-### D9. «Setlist listo» pushes when a setlist becomes ready, and every push is held by `after()`
+### D9. The setlist pushes follow Frank's rule, and every push is held by `after()`
 
-Today the only setlist push is `notifySetlistSaved`, called by the manual setlist PUT
-(`setlistSaveCommit.ts`) on EVERY save of a published setlist, with no songs or past-date gate: clearing a
-setlist or fixing last week's buzzes the whole team with «Ya están las canciones». The paths where a setlist
-usually becomes ready queue only the email: a Lead's proposal APPROVED (`proposalReviewCommit.ts`, which
-writes the live setlist) and a service PUBLISHED with songs (`publishReadyCommit.ts` and
-`api/admin/roles/publish`, both through `queuePublishedSetlistNotices`). ADR-0054 deferred «a push broadcast
-at publish» because it «reaches nobody until the iOS app ships with tokens»; this slice is that moment, and
-the requirement names «Setlist listo». So the setlist push follows the «Setlist listo» EMAIL's moments, not
-every save:
+Frank's rule (Requirement): songs ADDED or songs CHANGED → everyone; a change in the TEAM → only the people
+affected and the admins. Today the only setlist push is `notifySetlistSaved`, called by the manual setlist PUT
+(`setlistSaveCommit.ts`) on EVERY save of a published setlist, with no songs or past-date gate, fire-and-forget
+outside `after()`; approval (`proposalReviewCommit.ts`, which writes the live setlist) and publish
+(`publishReadyCommit.ts`, `api/admin/roles/publish`, through `queuePublishedSetlistNotices`) queue only the
+email. ADR-0054 deferred «a push broadcast at publish» until the app had tokens; this slice is that moment.
 
-1. ONE rule, `setlistReadyPush(...)` in `serviceMutationSideEffects.ts`: a push is due when a service that
-   members can see (owning role exists, `published != false`) and that is not past (its date ≥ CDMX today)
-   goes from NO songs to songs. «El setlist cambió» (an edit of a setlist that already had songs) stays an
-   email only (debounced, to participants, ADR-0054). The three moments:
-   - manual PUT: `beforeSongs` empty and the saved list non-empty (the commit already computes
-     `beforeSongs` for `queueSetlistNotice`);
-   - approval: the same test on the same subject;
-   - publish: a `false → true` transition of a service that HAS songs (the publish email's own rule).
-2. The audience is resolved SYNCHRONOUSLY in the commit, before the response, exactly as
-   `notifySetlistSaved` resolves it today (`setlistPushAudience(date)`: the worship audience on `all`, plus
-   that date's published assignees by their own preference, `setlistRecipientIds`), so the commit's `effects`
-   carry the list the MCP reports (D9.4). Only the SEND moves into `after()`, awaited with `attempt` (the
-   module's own rule for a new caller). Title, body, path unchanged: «Setlist de la semana» · «Ya están las
-   canciones de este servicio.», `/`.
-3. Publish of several services in one write: one push per member per write, not one per service. When the
-   write readies more than one service, the body reads «Ya están las canciones de N servicios.». The publish
-   rule needs `hasSongs`, which `queuePublishedSetlistNotices` decides inside its `after()`; the commit
-   resolves the audience for the transitioned dates up front and the send in that same `after()` keeps only
-   the services that have songs (none → nothing sent). No exclusions: a Lead also gets «Propuesta aprobada»
-   and an assignee also gets the publish push; they say different things, and an exclusion would silence
-   someone whose other category is off (`notifPrefs` are per category).
-4. MCP reports (`app/mcp/writes/reports.ts`, «built from the descriptors, never a second derivation»):
-   - `SetlistSaveEffects.push` keeps its shape and is `null` when the save readied nothing (a change, an empty
-     list, a past or draft service); `setlistSaveNotifications` reads it as today;
-   - `ProposalReviewEffects` gains `setlistPush: {recipients} | null`; `proposalReviewNotifications` adds a
-     «Setlist de la semana» push entry from it, and `proposalReviewNotificationForecast` (the check) says
-     «si el setlist no tenía canciones, push a todo el equipo de alabanza»;
-   - `PublishReadyEffects` gains `setlistPush: {recipients, roleIds} | null`; `publishNotifications` adds the
-     entry with the condition «solo si el servicio tiene canciones» (as the email's entry already states its
-     condition);
+1. One module, `serviceMutationSideEffects.ts`, owns two setlist pushes. Both need a service members can see
+   (owning role exists, `published != false`) that is not past (date ≥ CDMX today); a cleared setlist (songs →
+   none) pushes nothing.
+   - READY: the service goes from no songs to songs: PUT (`beforeSongs` empty, saved list non-empty — the
+     commit already computes `beforeSongs` for `queueSetlistNotice`), approval (same test, same subject),
+     publish (a `false → true` transition of a service that HAS songs, the publish email's own rule).
+     «Setlist de la semana» · «Ya están las canciones de este servicio.», path `/`.
+   - CHANGED: a PUT or an approval whose ordered song references differ from the stored ones on a service that
+     already had songs (a team-note or key-only edit is not a song change). «El setlist cambió» · «Cambiaron
+     las canciones del servicio del {d}.», path `/`. Debounced on its leading edge: in `queueSetlistNotice`'s
+     `after()` block, one read of the service's outbox notice id just BEFORE `commitUpserts` (a pending notice
+     is a document that exists: the sweep deletes what it consumes); the push is sent, after the upsert, only
+     when there was none. A pending one means a change of this service was already announced in the window.
+     Two saves racing in the same second may both see none and buzz twice: accepted (no lock for a
+     notification). So a burst of saves inside the `NOTIFY_DEBOUNCE_MINUTES` window buzzes once, and the
+     grouped email says what changed.
+   Audience for both: everyone, as Frank said: `setlistPushAudience(date)`, which is exactly the audience
+   `notifySetlistSaved` resolves today (the worship audience on `all`, plus that date's published assignees by
+   their own preference, `setlistRecipientIds`), category `setlist`.
+2. The audience is resolved SYNCHRONOUSLY in the commit, before the response, as today, so `effects` carry it
+   (D9.4); only the SEND runs inside `after()`, awaited with `attempt`, its registration wrapped in
+   `attemptSync` (an `after()` outside a request scope throws; a throw must not turn a committed write into an
+   error). This applies to every new registration in D9, D11 and D12.
+3. Publish of several services in one write: one READY push per member per write, «Ya están las canciones de
+   N servicios.» when N > 1. The publish rule needs `hasSongs`, decided inside `queuePublishedSetlistNotices`'
+   `after()`; the commit resolves the audience for the transitioned dates up front and that `after()` keeps
+   only the services with songs (none → nothing). No exclusions anywhere: a Lead also gets «Propuesta
+   aprobada», an assignee also gets the publish push; they say different things, and an exclusion would
+   silence someone whose other category is off (`notifPrefs` are per category).
+4. A TEAM change is Frank's second half: the affected people keep today's assignment push
+   (`notifyRoleAssignments`), and the admins get D11.4.
+5. MCP reports (`app/mcp/writes/reports.ts`, «built from the descriptors, never a second derivation»):
+   - `SetlistSaveEffects.push` becomes `{kind: "ready" | "changed", recipients} | null` (`null`: nothing due);
+     `setlistSaveNotifications` reads it; a `changed` entry carries the condition «solo si no hubo otro aviso
+     de cambio de este servicio en los últimos NOTIFY_DEBOUNCE_MINUTES minutos»;
+   - `ProposalReviewEffects` gains `setlistPush` of the same shape; `proposalReviewNotifications` adds the
+     entry, and `proposalReviewNotificationForecast` (the check) says which of the two the approval would send;
+   - `PublishReadyEffects` gains `setlistPush: {recipients, roleIds} | null`, reported with the condition «solo
+     si el servicio tiene canciones»;
    - the WHEN comment becomes true as written: every push runs inside `after()` («tras la respuesta»).
    Tests pin each builder against its descriptor.
-5. The other pushes started outside `after()` move inside it, awaited: `notifyProposalReview` always awaits
+6. The other pushes started outside `after()` move inside it, awaited: `notifyProposalReview` always awaits
    inside an `after()` block (the `awaitDelivery` option goes, its one caller keeps working), and
-   `proposalNotify.ts`' two `void sendPush` become one `after()` block awaiting both, its registration wrapped
-   in `attemptSync` so a throw can never skip the admin email beside it. No user-facing save waits on FCM, and
-   no delivery is cut off when the response returns.
-6. ADR-0054 gets an addendum (the push follows «Setlist listo», the publish push now exists, no exclusions,
-   one per write), and `docs/NOTIFICATIONS.md` lists the three moments.
-These touch only post-commit side effects of three production writers, never their writes; the
-`serviceCommitCallers` and notification-audience tests stay green, and new tests pin each path. This narrows
-the PUT's existing push (every save → only «listo») and is put to Frank on a card before the build (his
-choice wins; the narrowing is the recommendation).
+   `proposalNotify.ts`' two `void sendPush` become one `after()` block awaiting both, registered inside
+   `attemptSync` so a throw can never skip the admin email beside it.
+7. ADR-0054 gets an addendum (Frank's rule, the two kinds, the leading-edge debounce, the publish push, no
+   exclusions, one per write); `docs/NOTIFICATIONS.md` lists every push and its audience.
+These touch only post-commit side effects of production writers, never their writes; the
+`serviceCommitCallers` and notification-audience tests stay green, and new tests pin each path.
+
+### D11. Frank's other pushes (17:43Z)
+
+1. The service conversation with the admins. It already pushes both ways and needs no new sender: an admin's
+   message on a service (`serviceThreadCommit.ts` → `notifyLeadsAboutServiceMessage`, to the leads, path
+   `/me/propose/{roleId}`), a Lead's message in the proposal thread (`proposalMessageCommit.ts`, to the
+   admins, `/admin`), an admin's message there (`postAdminProposalMessage`, to the Lead). With native devices
+   these reach the iPhone; the tap opens the proposal screen with its conversation (`.proposal`) or the Admin
+   tab (`.admin`). Acceptance (below) includes one of them.
+2. «Mensaje del pastor» and «Mensaje para el equipo». Today only the leads hear of a pastor's message
+   (push + email, when it APPEARS on a published service), and the team note (`teamNotes`) notifies nobody.
+   New, both through one helper `notifyServiceTeamMessage({roleId, kind, authorId})` in
+   `serviceThreadNotify.ts`: when the message APPEARS (none → text) on a published, not-past service, a push
+   to that service's participants (the five seats, `assignedMemberRefsQuery`) minus the leads (who keep their
+   existing pastor push and email unchanged) minus the author: «Mensaje del pastor» · «Hay un mensaje del
+   pastor para el servicio del {d}.» / «Mensaje para el equipo» · «Hay un mensaje para el equipo del servicio
+   del {d}.», path `/`, category `assignments`. The moments: `setPastorMessage` (set), `saveTeamNotes` (none →
+   text), and an approval that adopts a pastor message or a team note where none was (`adoptProposalPastorMessage`,
+   the approval's team-note copy). An edit or a clear sends nothing (the existing rule: a typo fix must not
+   buzz the team). `PastorMessageEffects` and `TeamNotesEffects` gain `teamPushRecipients`, reported by the MCP
+   builders like the leads' notice.
+3. Availability conflicts, for the admins. `availabilityFixCommit.ts`' sweep emails the worship admins
+   (`AUDIENCE_QUERY`, preference `proposals`) once per new event. New: in the same «act» run (production only;
+   a dry run sends nothing), AFTER its emails and only if its deadline leaves room for the push bound, ONE push
+   to the same audience (same preference) for the events it just emailed: «Conflicto de disponibilidad» ·
+   «{Nombre} marcó que no puede el {d}, y está asignado.» for one event, «Hay N conflictos nuevos de
+   disponibilidad.» for more; path `/admin?panel=disponibilidad` (the phone opens A-M5's screen). Through a new
+   `deps.push` so its tests stay pure. The web `/admin` ignores the query.
+4. Team changes, for the admins (Frank's «y a los admins»). When a write changes the team of at least one
+   PUBLISHED service — exactly the notices `notifyRoleAssignments` keeps (role edit, create, swap,
+   copy-instruments) — ONE push per write to the worship admins (the same `AUDIENCE_QUERY` shape: admins and
+   super-admins in Alabanza, active, no system accounts), preference `proposals`, minus the actor: «Cambió el
+   equipo» · «Cambió el equipo del servicio del {d}.» or «…de N servicios.», path `/admin`. The actor: each
+   of the four writers' inputs gains `actorId`, which every caller already holds (the web session's member,
+   the MCP bearer's subject, the app session's `sanityId`); a caller without one (a script) leaves nobody out.
+   A draft's changes (the month generator's, an admin planning) push nothing. `RoleEditEffects` and its
+   siblings gain `adminPush: {recipients} | null` for the MCP reports.
+
+### D12. A user-facing email never waits behind a push (review round 5)
+
+`notifyRolePublished` awaits one `sendPush` per service, sequentially, and only then sends the consolidated
+publish email (`sendAssignmentEmailsBatch`, a direct send with no retry) inside routes capped at 60 s; with
+real tokens a hung FCM on a month publish would spend the cap before the email. New order in that `after()`
+block: the email batch FIRST, then the pushes. The pushes are collapsed to ONE per member per write («Te
+asignaron el servicio del {d}» for one service, «Te asignaron N servicios» for more) and run with
+`Promise.allSettled` under ONE 8 s bound for the whole block. `notifyRoleAssignments` likewise: one bounded
+`allSettled` block, one push per member per write. The rule for every push in this slice: a push never runs
+before an email of the same moment, and a block of pushes shares one bound.
 
 ### D10. The reminder cron sends its pushes AFTER its emails
 
 `service-reminders/route.ts` today: push «Sirves mañana» → leads' step (email + push) → eve email →
 Jóvenes reminders → liveness → sweep. New order: leads' step (EMAIL only: `sendLeadSongReminders` returns
-its push targets, `pushTargets: [{title, memberIds}]`, instead of sending them) → eve email → Jóvenes
-reminders → ONE push step (the «Sirves mañana» push and the leads' pushes, run together with
-`Promise.allSettled`, under one 8 s bound) → liveness → sweep. The push step's elapsed time is added to
+its push targets BESIDE its report, `{report, pushTargets: [{title, memberIds}]}`, never inside the report,
+which is logged and returned as JSON, instead of sending them) → eve email → Jóvenes
+reminders → liveness → ONE push step (the «Sirves mañana» push and the leads' pushes, run together with
+`Promise.allSettled`, under one 8 s bound) → sweep. After the liveness alarm, so the 35 s step deadlines still
+leave the alarm its 20 s (35 + 20 < 60) and the push step only shortens the sweep. The push step's elapsed time is added to
 `remindersMs`, so `sweepOptionsAfterReminders` derates the sweep by it. Numbers: the email steps keep exactly
 the time they have today minus the old push time (they no longer wait on FCM at all); the push step costs at
 most 8 s; the sweep's derate covers it (and stays lossless: whatever it cannot reach is re-pended for layer 1).
@@ -394,8 +460,9 @@ includes it.
 Spanish, final: «Activa las notificaciones» / «Te avisamos cuando te asignen, cuando el setlist esté listo y un
 día antes de servir.» / «Activar» / «Ahora no» / «Notificaciones apagadas» / «Actívalas en Ajustes para enterarte
 de tus servicios.» / «Abrir Ajustes» / «Probar notificación» / «Enviada: revisa tu pantalla» / «Este iPhone aún
-no está registrado» / «El servidor aún no tiene las notificaciones configuradas» / «No se pudo enviar». The
-test push itself: «Prueba» · «Así te llegarán los avisos de tus servicios.».
+no está registrado» / «El servidor aún no tiene las notificaciones configuradas» / «No se pudo enviar». «Activar notificaciones». The
+test push itself: «Prueba» · «Así te llegarán los avisos de tus servicios.». The new push texts are those of
+D9, D11 and D12, written there.
 
 ## What Frank does (outside the repository)
 
@@ -427,6 +494,8 @@ Unit tests and XCTests prove the logic, not delivery, and production has never d
 4. the first natural «Setlist listo» push after that (an approval, a publish or a setlist save, with its
    `[push] setlist sent=…` log line) is confirmed on Frank's phone, and so is the first «Sirves mañana» or
    «Te toca dirigir» that reaches him.
+5. the first push of D11 that reaches Frank (a service message, a pastor or team message, or, as an admin, a
+   team change or an availability conflict) is confirmed with its tap target.
 The «/me/propose/{roleId}» tap route is covered by the `PushRoute` XCTests and checked on Frank's phone the
 first time a proposal notice reaches him. The result replaces the «could not be proven» sentence in
 `docs/NOTIFICATIONS.md` in a docs follow-up. Until step 3 passes, the memory and the reply to Frank say
@@ -434,10 +503,10 @@ first time a proposal notice reaches him. The result replaces the «could not be
 
 ## What Frank should know about the audience
 
-Push now reaches phones for the first time, with sound. The setlist push follows «Setlist listo» only (D9),
-not every save; it is still team-wide (everyone on the default `all`), as the email is. The only off switch in
-this slice is iOS Settings (all or nothing); the per-category switches come with «Mi perfil y Ajustes». The
-narrowing in D9 is put to Frank on a card before the build.
+Push now reaches phones for the first time, with sound. Song changes buzz the whole team (his rule), at most
+once per service per debounce window; team changes buzz the people affected and the other admins; the admins
+also hear of every new availability conflict. The only off switch in this slice is iOS Settings (all or
+nothing); the per-category switches come with «Mi perfil y Ajustes».
 
 ## Rollout and rollback
 
@@ -466,17 +535,27 @@ failed POST (retried at the next moment, never in a loop) and the phone stays si
   `spentMs` as with no push, the push step returns at 8 s, `remindersMs` includes it; `sendLeadSongReminders`
   returns push targets and sends no push.
 - D9: `serviceMutationSideEffects` tests: the setlist send runs inside `after()` and is awaited; the PUT
-  pushes only empty → songs on a visible, not-past service; an edit of a non-empty setlist, a cleared one, a
-  draft or a past one pushes nothing; approval likewise; a publish transition with songs pushes, one without
+  pushes READY on empty → songs and CHANGED on a song-order or song-set change of a visible, not-past
+  service, CHANGED only when no notice of that service was pending (a pending one sends nothing); a cleared setlist, a
+  note-only edit, a draft or a past one pushes nothing; approval likewise; a publish transition with songs pushes, one without
   songs or an unpublish nothing; several song-bearing services in one publish send ONE push per member («N
   servicios»); no exclusions; `notifyProposalReview` and `notifyProposalSubmitted` deliver inside `after()`
   (the latter's registration inside `attemptSync`); the audience of a due push equals today's PUT audience;
   the three `reports.ts` builders and the forecast match their descriptors.
+- D11: a pastor message / team note that appears on a published, not-past service pushes the participants
+  minus the leads minus the author; an edit, a clear, a draft or a past service pushes nothing; an approval
+  that adopts either pushes the same; the availability sweep pushes once after its emails in «act» only, not
+  past its deadline, one-event and N-event wording; a team change of a published service pushes the admins
+  minus the actor once per write, a draft change nothing; the effects and MCP builders match.
+- D12: a hung `sendPush` on a 9-service publish still sends the email batch first; one push per member per
+  write; the block returns within its 8 s bound.
 - `appPushDeviceCommit.test.ts` also: the cap and the same-grant replacement never delete another origin's
   device; `readPushDevices` without the token answers `{ok: false}`.
-- `push.test.ts` also: a `null` canonical origin skips natives and prunes none; a legacy twin of a skipped
+- `push.test.ts` also: an absent grant prunes only a same-origin device older than 10 minutes;
+  a `null` canonical origin skips natives and prunes none; a legacy twin of a skipped
   native token is not sent.
-- XCTests also: the phase becoming `.signedOut` without a session end unregisters.
+- XCTests also: the phase becoming `.signedOut` without a session end unregisters; `/admin?panel=disponibilidad`
+  maps to `.adminAvailability`; the profile row shows «Activar notificaciones» while `.notDetermined`.
 - `pushTestDoor.test.ts`: the guard first and the `withVerificationRunContext` shape (`appAuthStatic.test.ts`),
   the caller's `sanityId` passed, the answers mapped.
 - `appPushDeviceCommit.test.ts` also: `unregisterPushDevice` whose document was claimed between read and
