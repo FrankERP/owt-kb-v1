@@ -1,6 +1,6 @@
 # Native push notifications on the iPhone (N-P1)
 
-Status: DRAFT, in adversarial review (critical tier). Round 8 blocker fixed; scope widened by Frank (D9 rule, D11).
+Status: DRAFT, in adversarial review (critical tier). Round 9 blocker fixed; scope widened by Frank (D9 rule, D11).
 Branch: `claude/project-thread-714bbm`. Base: `main` 7bfb4be8 (M-D1 and its fix in production).
 
 ## Requirement
@@ -36,6 +36,7 @@ secret boundary: Firebase service-account credentials reach Production.
   `/api/me/push-token` stays: it writes only to the caller's own member (web session), no deployed client
   calls it (the wrap was never published), and its tokens now pass the same active and dedup rules (D5.2,
   D5.4). It is retired with the Android slice, which decides whether Android registers through D4.
+  `docs/NOTIFICATIONS.md` states that a legacy token has no session and survives a sign-out (0 exist today).
 - Per-category push toggles in the app. The web has none either (`/me/ajustes` shows only email toggles,
   `EmailPrefToggles`); the push categories keep reading `notifPrefs.{assignments,setlist,proposals,reminders}`
   as today. The phone's off switch in this slice is iOS Settings. The toggles come with «Mi perfil y Ajustes».
@@ -238,8 +239,9 @@ reason in words.
   `UNUserNotificationCenter.current().delegate` set there. Firebase's method swizzling is turned off
   (`FirebaseAppDelegateProxyEnabled = NO`), so the APNs token is handed over explicitly in
   `didRegisterForRemoteNotificationsWithDeviceToken` (`Messaging.messaging().apnsToken = token`).
-- **Asking.** Never at launch and never before sign-in, and only for a member of Alabanza (the ministries the
-  app already reads for the person; a Kids- or Jóvenes-only member never gets these notices). On Inicio,
+- **Asking.** Never at launch and never before sign-in, and only for a person the app already treats as worship
+  (the predicate `RootView` uses: in Alabanza, or a super-admin), so a Kids- or Jóvenes-only member never
+  sees it and Frank always can. On Inicio,
   while the system status is
   `.notDetermined`, a row «Activa las notificaciones» · «Te avisamos cuando te asignen, cuando el setlist esté
   listo y un día antes de servir.» with «Activar» (runs the system prompt) and «Ahora no» (hides it for 30
@@ -267,8 +269,9 @@ reason in words.
      (5 s timeout, result ignored);
   2. `UIApplication.shared.unregisterForRemoteNotifications()` — local, needs no network: the phone stops
      accepting this app's notifications at once, so a signed-out phone shows nothing even if the server still
-     sends (FCM may later answer `registration-token-not-registered` and D5.6 prunes it; the design does not
-     depend on it: steps 3 and the grant check do the real work);
+     sends (FCM may later answer `registration-token-not-registered` and D5.6 prunes it). After an OFFLINE «Cerrar
+     sesión» this step is what keeps the lock screen quiet until the phone is next online (the grant is still
+     live and the token delete is pending); it is checked on a device in acceptance;
   3. `Messaging.messaging().deleteToken()`; if it fails (offline), a flag `push.pendingTokenDelete` is kept in
      `UserDefaults`; while it is set, `registerIfAllowed()` refuses (the phone stays unregistered with APNs)
      and the delete is retried at launch, at every sign-in and whenever the app becomes active, BEFORE any
@@ -469,11 +472,17 @@ These touch only post-commit side effects of production writers, never their wri
    debounce window into one email per member. So the new pushes ride the FLUSH, not the write:
    - Added: today's immediate assignment push stays (the person learns at once), now gated on the service
      date ≥ CDMX today (the same rule as D9), like the publish push of D12. Not repeated at the flush.
-   - Removed or moved: a new sweep stage 9, after stage 8 (consume) — after the sweep's consume `finally`
-     and reached on every path that consumed something (the early returns for «nothing claimed» or «nothing
-     grouped» consume nothing and skip it) — pushes, for notices CONSUMED in this sweep only (a re-pended
-     notice re-classifies next time and must not buzz twice), each member who has a `removed` or
-     `roleChanged` line ONE push: «Cambió tu participación» · «Ya no estás en el servicio del
+   - Removed or moved: a new sweep stage 9. Control flow, as the sweep really runs (`outboxSweep.ts`): only
+     «nothing claimed» returns before anything is consumed; «no pairs», «nothing grouped» (every recipient
+     filtered out by the EMAIL preference) and the `catch` path all reach the `finally`, which consumes (the `catch` path pushes too: a classification that
+     succeeded before the throw is still a real change). So:
+     the classified lines are collected, BEFORE the email-preference filter, into a variable declared
+     OUTSIDE the `try`; the `finally` consumes as today; stage 9 runs right after the `finally` on every path
+     that claimed something (the early `return`s inside the `try` become a flag plus a fall-through to it, so
+     no path skips it); and it pushes only for the notices `consume()` actually DELETED (`consume` is changed
+     to return the deleted ids instead of a count; a notice whose `claimRev` assertion failed survives,
+     re-classifies next sweep and must not buzz twice). For those notices it pushes each member who has a
+     `removed` or `roleChanged` line ONE push: «Cambió tu participación» · «Ya no estás en el servicio del
      {d}.» / «Cambió tu lugar en el servicio del {d}.» for one line, «Cambió tu participación en N
      servicios.» for more; path `/me`, category `assignments` (the push preference, through `sendPush`; the
      lines are taken from the classification BEFORE the email preference filter, so an email preference
@@ -487,9 +496,10 @@ These touch only post-commit side effects of production writers, never their wri
      app session's `sanityId`, and «Aplicar»'s clicking admin through `applyAvailabilityFix` →
      `deps.editRole`; a script passes none); an admin is left out when they are an actor of every
      notice in the flush.
-   - Key or song-leader changes: a `setlistChanged` line of a consumed notice whose ordered song refs did NOT
-     change (only keys or song leaders) pushes that line's members (the participants the email already
-     targets) «Cambió el setlist» · «Cambió el tono o quién dirige en el servicio del {d}.», path
+   - Key or song-leader changes: a `setlistChanged` line of a consumed (deleted) notice whose ordered song
+     refs did NOT change (only keys or song leaders) pushes that line's members (the participants the email
+     targets, INCLUDING the notice's `servedRecipients`, who were emailed by an earlier interrupted sweep and
+     are not in this sweep's pairs) «Cambió el setlist» · «Cambió el tono o quién dirige en el servicio del {d}.», path
      `/?service={roleId}`, category `setlist`. A line whose refs changed pushes nothing here (D9's immediate
      CHANGED push already went to everyone). Recommended to Frank on a card; dropped if he says no.
    - Known gap, disclosed: a person added and removed again inside one debounce window got the immediate «Te
@@ -514,7 +524,8 @@ publish email (`sendAssignmentEmailsBatch`, a direct send with no retry) inside 
 real tokens a hung FCM on a month publish would spend the cap before the email. New order in that `after()`
 block: the email batch FIRST, then the pushes. The pushes are collapsed to ONE per member per write («Te
 asignaron el servicio del {d}» for one service, «Te asignaron N servicios» for more) and run with
-`Promise.allSettled` under ONE 8 s bound for the whole block. `notifyRoleAssignments` likewise: one bounded
+`Promise.allSettled` under ONE bound for the whole block, `min(8 s, 50 s − (now − committedAt))` as in
+D9.1 (the writer passes `committedAt`), skipped and logged under 2 s. `notifyRoleAssignments` likewise: one bounded
 `allSettled` block, one push per member per write. The descriptors follow: `RolePublishedDescriptor.pushes`
 and `RoleAssignmentPushDescriptor.pushes` become `[{memberId, kind, dates: string[]}]` (one entry per member and
 kind, the dates it covers; past dates left out, D11.4), and `reports.ts`' publish, assignment and swap builders read that shape. The rule for every
@@ -578,7 +589,9 @@ Unit tests and XCTests prove the logic, not delivery, and production has never d
 4. the first natural «Setlist listo» push after that (an approval, a publish or a setlist save, with its
    `[push] setlist sent=…` log line) is confirmed on Frank's phone, and so is the first «Sirves mañana» or
    «Te toca dirigir» that reaches him.
-5. the first push of D11 that reaches Frank (a service message, a pastor or team message, or, as an admin, a
+5. on Frank's phone: «Cerrar sesión» in airplane mode, then a «Probar notificación» sent to his account
+   from another signed-in device of his (or the web) does not show on the signed-out phone;
+6. the first push of D11 that reaches Frank (a service message, a pastor or team message, or, as an admin, a
    team change or an availability conflict) is confirmed with its tap target.
 The «/me/propose/{roleId}» tap route is covered by the `PushRoute` XCTests and checked on Frank's phone the
 first time a proposal notice reaches him. The result replaces the «could not be proven» sentence in
@@ -641,7 +654,10 @@ failed POST (retried at the next moment, never in a loop) and the phone stays si
   upsert; a draft change nothing; the effects and MCP builders match.
 - D11.1: a Lead's message pushes the admins on `approved`, `pending` and `changes_requested` (not past),
   never on `draft`; the email notice still queues on the two reviewable statuses.
-- Stage 9 also: pushes only for consumed notices (a re-pended one does not push); key-only `setlistChanged`
+- Stage 9 also: every recipient has the role email off → the notice is consumed («nothing grouped») and
+  stage 9 still pushes the member and the admins; the `catch` path after classification pushes; «nothing
+  claimed» pushes nothing; a notice whose consume failed (claimRev) does not push; `consume` returns ids;
+  pushes only for consumed notices (a re-pended one does not push); key-only `setlistChanged`
   lines push their members once; a refs change pushes nothing at the flush.
 - Approval folding: an approval with songs ready and a new pastor message sends one push per person.
 - `PushRoute`: `/?service={roleId}` → `.service`.
