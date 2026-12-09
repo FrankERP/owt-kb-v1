@@ -107,6 +107,11 @@ targets:
         Release:
           BACKSTAGE_ORIGIN: "https://owt-backstage.vercel.app"
           APS_ENVIRONMENT: production
+          # From Support/ReleaseSigning.xcconfig (the level just below): a target-level preset of
+          # XcodeGen's must not shadow what the TestFlight run writes there.
+          CODE_SIGN_STYLE: $(inherited)
+          CODE_SIGN_IDENTITY: $(inherited)
+          PROVISIONING_PROFILE_SPECIFIER: $(inherited)
   BackstageTests:
     type: bundle.unit-test
     platform: iOS

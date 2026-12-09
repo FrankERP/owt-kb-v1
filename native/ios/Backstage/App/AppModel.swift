@@ -1073,9 +1073,10 @@ final class AppModel {
 
     func signOut() async {
         player.stop()
-        // While the session still works: forget this phone's token on the server, then the rest of
-        // the session end (N-P1 D7), before the revoke.
-        await push.sessionEnded(deleteWithSession: true)
+        // While the session still works: the server forgets this phone's token (N-P1 D7 step 1).
+        // Steps 2–4 (APNs, Firebase, forget) run from `enterSignedOut`, after the revoke, so a slow
+        // Firebase never holds the sign-out.
+        await push.forgetOnServer()
         await authority.signOut()
         ImageStore.shared.clear()
         banner = nil
