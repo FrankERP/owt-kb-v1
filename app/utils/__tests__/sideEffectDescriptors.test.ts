@@ -14,7 +14,7 @@
 // would edit that suite, whose job here is to stay green as proof that the
 // helpers' behaviour did not move.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
@@ -135,7 +135,19 @@ const upsertedDocs = () => outboxTransactions.flat();
 
 // ── notifyRoleAssignments ───────────────────────────────────────────────────
 
+/** The fixtures' services (August 2026) are upcoming: a past one pushes nothing (N-P1 D11.4). */
+function upcomingAugust() {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-08-01T18:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+}
+
 describe("notifyRoleAssignments → { pushes }", () => {
+  upcomingAugust();
   const created = roleCreateNotice({
     published: true,
     seats: seats({ leads: ["mem-1"], bgvs: ["mem-2"] }),
@@ -150,7 +162,7 @@ describe("notifyRoleAssignments → { pushes }", () => {
     date: "2026-08-08",
   });
 
-  it("describes exactly the pushes it scheduled, in order", async () => {
+  it("describes exactly the pushes it scheduled: one per member per write (N-P1 D12)", async () => {
     const out = notifyRoleAssignments([
       created,
       null,
@@ -158,19 +170,35 @@ describe("notifyRoleAssignments → { pushes }", () => {
       updated,
     ]);
     expect(out.pushes).toEqual([
-      { recipients: ["mem-1", "mem-2"], date: "2026-08-09", kind: "created" },
-      { recipients: ["mem-9"], date: "2026-08-08", kind: "updated" },
+      { memberId: "mem-1", kind: "created", dates: ["2026-08-09"] },
+      { memberId: "mem-2", kind: "created", dates: ["2026-08-09"] },
+      { memberId: "mem-9", kind: "updated", dates: ["2026-08-08"] },
     ]);
 
     await flushAfter();
-    const TITLE = { created: "Nuevo servicio asignado", updated: "Servicio actualizado" };
-    expect(sendPushMock.mock.calls).toEqual(
-      out.pushes.map((p) => [
-        p.recipients,
-        "assignments",
-        { title: TITLE[p.kind], body: `Te asignaron para el ${p.date}.`, path: "/me" },
-      ]),
-    );
+    expect(sendPushMock.mock.calls).toEqual([
+      [["mem-1", "mem-2"], "assignments", { title: "Nuevo servicio asignado", body: expect.stringMatching(/^Te asignaron el servicio del .+\.$/), path: "/me" }],
+      [["mem-9"], "assignments", { title: "Servicio actualizado", body: expect.stringMatching(/^Te asignaron el servicio del .+\.$/), path: "/me" }],
+    ]);
+  });
+
+  it("a member on several services of one write gets ONE push; a past service is left out", async () => {
+    const out = notifyRoleAssignments([
+      { recipients: ["mem-1"], type: "sunday_role", date: "2026-08-09", body: {}, kind: "updated" },
+      { recipients: ["mem-1", "mem-2"], type: "saturday_role", date: "2026-08-15", body: {}, kind: "updated" },
+      { recipients: ["mem-3"], type: "saturday_role", date: "2026-07-25", body: {}, kind: "updated" },
+    ]);
+    expect(out.pushes).toEqual([
+      { memberId: "mem-1", kind: "updated", dates: ["2026-08-09", "2026-08-15"] },
+      { memberId: "mem-2", kind: "updated", dates: ["2026-08-15"] },
+    ]);
+    await flushAfter();
+    expect(sendPushMock).toHaveBeenCalledTimes(2);
+    expect(sendPushMock.mock.calls[0]).toEqual([
+      ["mem-1"],
+      "assignments",
+      { title: "Servicio actualizado", body: "Te asignaron 2 servicios.", path: "/me" },
+    ]);
   });
 
   it("is empty — and registers nothing — when there is nobody to push", () => {
@@ -186,7 +214,8 @@ describe("notifyRoleAssignments → { pushes }", () => {
 
   it("is a snapshot: editing it cannot change who the deferred push reaches", async () => {
     const out = notifyRoleAssignments([created]);
-    out.pushes[0].recipients.splice(0, 1, "intruder");
+    out.pushes[0].memberId = "intruder";
+    out.pushes[1].dates.splice(0, 1, "2026-12-31");
     await flushAfter();
     expect(sendPushMock.mock.calls[0][0]).toEqual(["mem-1", "mem-2"]);
   });
@@ -195,6 +224,7 @@ describe("notifyRoleAssignments → { pushes }", () => {
 // ── notifyRolePublished ─────────────────────────────────────────────────────
 
 describe("notifyRolePublished → { pushes, emailBatch } | null", () => {
+  upcomingAugust();
   const services = [
     { recipients: ["mem-1"], type: "sunday_role" as const, date: "2026-08-09", body: { leads: ["mem-1"] } },
     // An empty service is still pushed (to nobody) today; the descriptor says so
@@ -203,19 +233,23 @@ describe("notifyRolePublished → { pushes, emailBatch } | null", () => {
     { recipients: ["mem-9"], type: "saturday_role" as const, date: "2026-08-08", body: { chorus: ["mem-9"] } },
   ];
 
-  it("pushes equal every sendPush call; emailBatch equals the batch argument", async () => {
+  it("the email batch FIRST, then one push per member; emailBatch equals the batch argument (N-P1 D12)", async () => {
+    const order: string[] = [];
+    sendAssignmentEmailsBatchMock.mockImplementationOnce(async () => void order.push("email"));
+    sendPushMock.mockImplementation(async () => void order.push("push"));
     const out = notifyRolePublished(services);
     expect(out).not.toBeNull();
     await flushAfter();
 
-    expect(sendPushMock.mock.calls.map((c) => c[0])).toEqual(out!.pushes.map((p) => p.recipients));
-    expect(sendPushMock.mock.calls.map((c) => (c[2] as { body: string }).body)).toEqual(
-      out!.pushes.map((p) => `Te asignaron para el ${p.date}.`),
-    );
+    expect(order[0]).toBe("email");
     expect(out!.pushes).toEqual([
-      { recipients: ["mem-1"], date: "2026-08-09" },
-      { recipients: [], date: "2026-08-10" },
-      { recipients: ["mem-9"], date: "2026-08-08" },
+      { memberId: "mem-1", kind: "created", dates: ["2026-08-09"] },
+      { memberId: "mem-9", kind: "created", dates: ["2026-08-08"] },
+    ]);
+    expect(sendPushMock.mock.calls.map((c) => c[0])).toEqual([["mem-1"], ["mem-9"]]);
+    expect(sendPushMock.mock.calls.map((c) => (c[2] as { title: string }).title)).toEqual([
+      "Nuevo servicio asignado",
+      "Nuevo servicio asignado",
     ]);
 
     expect(sendAssignmentEmailsBatchMock).toHaveBeenCalledTimes(1);
@@ -255,7 +289,7 @@ describe("notifyRolePublished → { pushes, emailBatch } | null", () => {
 
   it("is a snapshot: editing its pushes cannot change who the deferred push reaches", async () => {
     const out = notifyRolePublished(services);
-    out!.pushes[0].recipients.splice(0, 1, "intruder");
+    out!.pushes[0].memberId = "intruder";
     await flushAfter();
     expect(sendPushMock.mock.calls[0][0]).toEqual(["mem-1"]);
   });

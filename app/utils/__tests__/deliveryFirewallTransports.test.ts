@@ -304,12 +304,13 @@ async function invokeEveryTrigger(): Promise<void> {
     { type: "saturday_role", date: "2026-08-01", body: BODY },
   ]);
 
-  // 5. the A2 centralized post-commit fan-out
+  // 5. the A2 centralized post-commit fan-out (an upcoming service: a past one
+  // pushes nothing since N-P1 D11.4, which would make this trigger vacuous)
   notifyRoleAssignments([
-    { recipients: ["m1"], ...SERVICE, body: BODY, kind: "created" },
+    { recipients: ["m1"], ...SERVICE, date: "2099-08-02", body: BODY, kind: "created" },
   ]);
   await drainAfter();
-  notifyRolePublished([{ recipients: ["m1"], ...SERVICE, body: BODY }]);
+  notifyRolePublished([{ recipients: ["m1"], ...SERVICE, date: "2099-08-02", body: BODY }]);
   await drainAfter();
 
   // 6. manual setlist save
@@ -527,7 +528,8 @@ describe("delivery mode `disabled` refuses at the transport boundary", () => {
     };
     const res = await remindersGET(req as unknown as Parameters<typeof remindersGET>[0]);
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ sent: 0, pruned: 0 });
+    // N-P1 D10: the push step ran (and offered tomorrow's people); the transport refused.
+    expect(await res.json()).toMatchObject({ push: { ran: true, tomorrow: 1 } });
     expect(sendEachForMulticast).not.toHaveBeenCalled();
   });
 
@@ -774,7 +776,8 @@ describe("an absent delivery mode delivers unchanged", () => {
   it("runs the whole A2 fan-out and reaches both transports", async () => {
     serverFetch.mockResolvedValue([MEMBER_PUSH_ROW]);
     sendEachForMulticast.mockResolvedValue({ responses: [{ success: true }, { success: true }] });
-    notifyRoleAssignments([{ recipients: ["m1"], ...SERVICE, body: BODY, kind: "created" }]);
+    // An upcoming service: a past one pushes nothing (N-P1 D11.4).
+    notifyRoleAssignments([{ recipients: ["m1"], ...SERVICE, date: "2099-08-02", body: BODY, kind: "created" }]);
     await drainAfter();
     expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
     // `notifyRoleAssignments` is push-ONLY since the outbox absorbed its
@@ -817,7 +820,8 @@ describe("an absent delivery mode delivers unchanged", () => {
       nextUrl: { searchParams: { get: () => null } },
     };
     const res = await remindersGET(req as unknown as Parameters<typeof remindersGET>[0]);
-    expect(await res.json()).toMatchObject({ day: expect.any(String), sent: 2, pruned: 0 });
+    expect(await res.json()).toMatchObject({ day: expect.any(String), push: { ran: true, tomorrow: 1 } });
+    expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
   });
 });
 

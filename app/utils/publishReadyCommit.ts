@@ -317,6 +317,7 @@ export async function publishReady(body: unknown): Promise<CommitOutcome<Publish
         ...serviceIdentity(observation.role),
       }))
       .filter((notice) => notice.recipients.length > 0),
+    committedAt,
   );
   // The SAME publish rule as `/api/admin/roles/publish` (§2), through the same
   // helper so the two publish surfaces cannot drift: every `false -> true`

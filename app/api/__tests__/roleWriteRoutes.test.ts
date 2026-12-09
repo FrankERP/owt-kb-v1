@@ -5,7 +5,7 @@
 // is recorded as an operation list so each test can assert exactly what would have
 // been committed (and that a rejected request commits nothing).
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextRequest } from "next/server";
 
 // operationalClient is `import "server-only"` guarded; neutralize the marker so
@@ -411,6 +411,16 @@ async function drainAfter(): Promise<void> {
     for (const cb of batch) await cb();
   }
 }
+
+// N-P1 D12: assignment pushes go only for services from today on, and these
+// fixtures live in August 2026, so "today" is pinned before them.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-08-01T18:00:00Z"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
   vi.clearAllMocks();

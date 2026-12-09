@@ -317,7 +317,7 @@ describe("the harness's own mechanics", () => {
       {
         memberIds: ["mem-ana"],
         category: "assignments",
-        payload: { title: "Servicio actualizado", body: "Te asignaron para el 2026-10-04.", path: "/me" },
+        payload: { title: "Servicio actualizado", body: "Te asignaron el servicio del domingo 4 oct.", path: "/me" },
       },
     ]);
     expect(run.outboxUpserts.map((u) => [u.doc._type, u.doc.memberId, u.doc.notifyAfter])).toEqual([

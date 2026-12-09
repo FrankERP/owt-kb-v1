@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { operationalClient } from "@/sanity/lib/operationalClient";
-import { sendPush } from "@/app/utils/push";
-import { tomorrowDateStr, assignedMemberRefsQuery } from "@/app/utils/notifyTargets";
+import { tomorrowDateStr } from "@/app/utils/notifyTargets";
+import { runReminderPushStep } from "@/app/utils/reminderPushStep";
 import { reportDestroyedMail, reportOutboxLiveness } from "@/app/utils/outboxLiveness";
 import { sweepOutbox } from "@/app/utils/outboxSweep";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
@@ -37,28 +36,20 @@ async function getHandler(req: NextRequest) {
   }
 
   // The clock the Jóvenes reminders are held to: everything this route spends before them (the
-  // push below, the leads' step) is time their last wave cannot have.
+  // leads' step, the eve emails) is time their last wave cannot have.
   const routeStarted = Date.now();
   const day = tomorrowDateStr("America/Mexico_City");
-  const roleFilter = `_type in ["sunday_role","saturday_role","special_role"] && (week == $day || date == $day) && published != false`;
-  const assigned = await operationalClient.fetch<string[]>(
-    assignedMemberRefsQuery(roleFilter),
-    { day }
-  );
-  const r = await sendPush(assigned, "reminders", {
-    title: "Recordatorio de servicio",
-    body: "Sirves mañana. ¡Prepárate!",
-    path: "/me",
-  });
 
   // Sundays only (CDMX): «Te toca dirigir» to the leads of next week's services
   // that have no songs yet (ADR-0080). A no-op returning `{ ran: false }` on every
   // other day, and it never throws. BEFORE the sweep so a busy sweep can never
   // starve a reminder that has no second chance this week; the sweep is lossless
-  // and is derated below by what this spent.
-  const leadReminders = await sendLeadSongReminders();
+  // and is derated below by what this spent. EMAIL only: its pushes come back
+  // beside the report and go out in the push step below (N-P1 D10).
+  const lead = await sendLeadSongReminders();
+  const leadReminders = lead.report;
 
-  // Every day: «Sirves mañana» by EMAIL to the same people the push above names (the five seats
+  // Every day: «Sirves mañana» by EMAIL to the same people the push step names (the five seats
   // of tomorrow's published services), one email per person (ADR-0080, addendum of 2026-11-19).
   // The push alone reached nobody: 0 members have it on. BEFORE the Jóvenes reminders because
   // tomorrow is the nearest deadline; told what the route spent, it never throws, and the sweep
@@ -71,7 +62,6 @@ async function getHandler(req: NextRequest) {
   // liveness alarm's own email. BEFORE the sweep for the same reason as the leads': a reminder
   // has no second chance, the sweep is lossless.
   const meetingReminders = await sendMinistryEventReminders(new Date(), { spentMs: Date.now() - routeStarted });
-  const remindersMs = (leadReminders.elapsedMs ?? 0) + (eveReminders.elapsedMs ?? 0) + (meetingReminders.elapsedMs ?? 0);
 
   // The liveness alarm, BEFORE this request's sweep — and the order is the whole
   // point of the alarm, not a detail. The failure it exists to catch is layer 1
@@ -89,6 +79,14 @@ async function getHandler(req: NextRequest) {
   // super-admins — layer 1 is a single point of failure and a `console.error`
   // here has no consumer (§3).
   const liveness = await reportOutboxLiveness();
+
+  // N-P1 D10: the ONE push step — «Sirves mañana» and the leads' «Te toca dirigir» —
+  // AFTER every reminder email and the alarm, under `min(8 s, 58 s − spent)`,
+  // skipped under 2 s. A push is a convenience on top of the emails: a hung FCM
+  // call can no longer take an email's or the alarm's time. Never throws.
+  const push = await runReminderPushStep({ day, leadPushTargets: lead.pushTargets, routeStarted });
+  const remindersMs =
+    (leadReminders.elapsedMs ?? 0) + (eveReminders.elapsedMs ?? 0) + (meetingReminders.elapsedMs ?? 0) + push.elapsedMs;
 
   // LAYER 3 of the three flush triggers (spec §3) — the last resort. The same
   // exported sweep layers 1 and 2 call, at the full budget: nothing can sit
@@ -116,6 +114,7 @@ async function getHandler(req: NextRequest) {
       reason: "lead_reminders_slow",
       elapsedMs: remindersMs,
       leadMs: leadReminders.elapsedMs ?? 0,
+      pushMs: push.elapsedMs,
       eveMs: eveReminders.elapsedMs ?? 0,
       meetingMs: meetingReminders.elapsedMs ?? 0,
     }));
@@ -135,5 +134,5 @@ async function getHandler(req: NextRequest) {
   // the JSON below goes to Vercel's scheduler, which reads none of it.
   const destroyed = await reportDestroyedMail(sweep, "El barrido diario");
 
-  return NextResponse.json({ day, ...r, leadReminders, eveReminders, meetingReminders, sweep, liveness, destroyed });
+  return NextResponse.json({ day, push, leadReminders, eveReminders, meetingReminders, sweep, liveness, destroyed });
 }
