@@ -56,7 +56,25 @@ wrong.** Utils live in [`app/utils/`](../app/utils/); **most** have a matching t
   treats an unset `setlist` pref as `"all"` (opted-in).
 - **`sendPush(memberIds, category, payload)`** ([push.ts](../app/utils/push.ts)) — FCM multicast,
   filtered by per-category `notifPrefs`, **self-healing** (prunes dead tokens). Never throws.
-  Categories: `assignments`/`setlist`/`proposals`/`reminders`.
+  Categories: `assignments`/`setlist`/`proposals`/`reminders`. Since N-P1 (2026-12-09) it also sends to
+  the native app's devices: active members only, a device only while its grant is live on this origin
+  (`judgeNativeDevices`, pure), Production only, FCM bounded at 10 s, one `[push]` log line per send.
+  **`sendTestPush(memberId)`** is «Probar notificación»: the same path, the caller's own native devices,
+  no preference filter. `docs/NOTIFICATIONS.md` «Native push» lists every push and its audience.
+- **`registerPushDevice`/`unregisterPushDevice`/`prunePushDevices`/`readPushDevices`**
+  ([appPushDeviceCommit.ts](../app/utils/appPushDeviceCommit.ts)) — the ONE writer (and fail-closed
+  reader) of the private `appPushDevice.<sha256(token)>` documents (N-P1 D3); its doors are
+  `appPushDeviceDoor.ts` and `appPushTestDoor.ts`.
+- **`runPushBlock`/`pushBlockBound`** ([serviceMutationSideEffects.ts](../app/utils/serviceMutationSideEffects.ts))
+  — every post-commit push block: one bound `min(8 s, 50 s − (now − committedAt))`, skipped under 2 s,
+  always after the emails of the same moment (D12). `planSetlistPush`/`setlistPushAudience` (the two
+  setlist pushes, D9), `assignmentPushPayload` (one per member per write), `registerApprovalPushes`
+  ([approvalPush.ts](../app/utils/approvalPush.ts), the approval's folded push),
+  `notifyServiceTeamMessage` ([serviceThreadNotify.ts](../app/utils/serviceThreadNotify.ts), «Mensaje del
+  pastor»/«para el equipo» to the team), `runReminderPushStep` ([reminderPushStep.ts](../app/utils/reminderPushStep.ts),
+  the daily cron's one push step after its emails) and `runFlushPushStage`
+  ([outboxFlushPush.ts](../app/utils/outboxFlushPush.ts), the sweep's stage 9: removed/moved people,
+  the admins' «Cambió el equipo», key-only setlist changes) — reuse these; never a bare `sendPush` after a commit.
 - **`sendEmail({to, subject, html})`** ([email.ts](../app/utils/email.ts)) — low-level transport:
   SMTP (preferred, pooled single connection) or Resend fallback. **No-ops if neither is
   configured** (feature stays inert). `EMAIL_FROM` required.

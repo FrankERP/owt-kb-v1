@@ -59,3 +59,28 @@ The `setlist` outbox notice keeps its participants and adds LISTENERS, resolved 
 - Gmail volume rises by ~34 per new setlist (~100/week) plus ~5 per change.
 - Undoing the listeners puts non-serving members, including the console team, back to hearing
   nothing.
+
+## Addendum 2026-12-09: the pushes (N-P1)
+
+«A push broadcast at publish» (Rejected, above) was deferred until a phone held a token; the native iPhone
+app is that moment. Frank's rule (2026-12-09): songs added or changed → everyone; a team change → only the
+people affected and the admins; a key or song-leader change → that day's participants (his answer on a
+card, «Sí, a quienes sirven ese día»).
+
+- **Two setlist pushes, to everyone** (`setlistPushAudience`, the old `notifySetlistSaved` audience):
+  «Setlist de la semana» when songs appear (a PUT, an approval, or a publish of a service with songs; one
+  per member per write), and «El setlist cambió» when the ordered song references change. The change push
+  is debounced on its LEADING edge and judged on songs: it goes when no notice is pending, or when the
+  pending notice's `before` refs equal this write's (no song change announced yet in the window). So a key
+  fix followed by a song swap still buzzes, and a burst of swaps buzzes once.
+- **A key or song-leader change** pushes at the FLUSH (sweep stage 9), to exactly this ADR's «El setlist
+  cambió» audience (participants plus the console team, including `servedRecipients`), «Cambió el setlist».
+- **Team changes ride the flush too:** removed or moved people get one «Cambió tu participación» per burst,
+  and the admins one «Cambió el equipo» per sweep, minus an admin who made every change (the role notice
+  now carries `actors`). Added people keep their immediate push.
+- **No exclusions between kinds:** a Lead also gets «Propuesta aprobada», an assignee also gets the publish
+  push; `notifPrefs` are per category, so an exclusion would silence someone.
+- **Known imperfections, accepted:** a revert inside one window (A,B → A,C → A,B) leaves «cambiaron las
+  canciones» uncorrected and a third change buzzes again; a failed read of the pending notice sends CHANGED;
+  a notice re-pended by an interrupted sweep keeps its `before`, so one later song change may be skipped.
+  Each is one extra buzz or, rarely, one missed; never a silent first song change.
