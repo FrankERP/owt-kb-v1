@@ -689,6 +689,8 @@ describe("an absent delivery mode delivers unchanged", () => {
       tokens: ["live-token", "dead-token"],
       notification: { title: "t", body: "b" },
       data: { path: "/me" },
+      // N-P1 (spec 2026-12-09 D5.4): the one deliberate payload change — the native iPhone plays a sound.
+      apns: { payload: { aps: { sound: "default" } } },
     });
   });
 
