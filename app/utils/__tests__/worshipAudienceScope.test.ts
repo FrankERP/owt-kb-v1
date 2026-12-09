@@ -77,17 +77,15 @@ describe("worship notification audience", () => {
   it("the setlist audience query actually APPLIES the filter", () => {
     // The tests above prove the filter is correct; this proves it is used.
     // Without it they all still pass while the leak is wide open, because the
-    // defect lives at the call site rather than in the constant. `notifySetlistSaved`
+    // defect lives at the call site rather than in the constant. `setlistPushAudiences`
     // is the ONLY worship audience not already narrowed to ids or an admin role.
-    const src = readFileSync(
-      join(process.cwd(), "app/utils/serviceMutationSideEffects.ts"),
-      "utf8",
-    );
-    const audience = src.match(/\*\[_type == "teamMembers"[^\]]*\]\{ _id, "setlist"/);
+    // N-P1 D9.3 moved the query into a named constant beside the other audience reads.
+    const src = readFileSync(join(process.cwd(), "app/utils/notifyTargets.ts"), "utf8");
+    const audience = src.match(/SETLIST_PUSH_WORSHIP_QUERY = `\*\[_type == "teamMembers"[^\]]*\]\{ _id, "setlist"/);
     expect(audience, "the setlist audience query moved or was renamed").not.toBeNull();
     expect(
       audience![0],
-      "notifySetlistSaved fetches every member again — a kids-only volunteer is a recipient",
+      "the setlist push audience fetches every member again — a kids-only volunteer is a recipient",
     ).toContain("WORSHIP_AUDIENCE_GROQ_FILTER");
   });
 

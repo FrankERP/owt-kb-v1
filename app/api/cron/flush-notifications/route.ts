@@ -25,6 +25,9 @@ export const maxDuration = 60;
  */
 export const DRAIN_BUDGET_MS = 55_000;
 
+/** N-P1 D11.4: the route's deadline every sweep round is told about (start + 55 s). */
+export const ROUTE_DEADLINE_MS = 55_000;
+
 /** Do not start another round when less than this remains — even a repended tail
  * needs claim + classify + at least one send attempt. */
 export const MIN_NEXT_ROUND_MS = 20_000;
@@ -83,6 +86,12 @@ export function aggregateFlushReports(rounds: SweepReport[]): FlushReport {
 export async function drainOutbox(opts: {
   now?: () => number;
   sweep?: typeof sweepOutbox;
+  /**
+   * N-P1 D11.4: the route's own deadline (its start + 55 s), handed to every
+   * round so a round 2+ that starts late still keeps stage 8's reserve and runs
+   * stage 9 (the flush pushes) only with time left (A5).
+   */
+  routeDeadlineAt?: number;
 } = {}): Promise<FlushReport> {
   const now = opts.now ?? Date.now;
   const sweep = opts.sweep ?? sweepOutbox;
@@ -90,7 +99,9 @@ export async function drainOutbox(opts: {
   const rounds: SweepReport[] = [];
 
   while (rounds.length < MAX_DRAIN_ROUNDS) {
-    const report = await sweep();
+    const report = await (opts.routeDeadlineAt === undefined
+      ? sweep()
+      : sweep({ routeDeadlineAt: opts.routeDeadlineAt }));
     rounds.push(report);
     if (report.lost > 0 || report.repended === 0) break;
 
@@ -128,7 +139,7 @@ async function getHandler(req: NextRequest) {
   // invocation instead of waiting for the next tick — five minutes from Cloud
   // Scheduler; the GitHub caller alone is starved when the repo is busy with CI,
   // measured between 0.09 and 2.03 runs/hour (docs/NOTIFICATIONS.md).
-  const report = await drainOutbox();
+  const report = await drainOutbox({ routeDeadlineAt: startedAt + ROUTE_DEADLINE_MS });
 
   // The availability proposals ride this tick (ADR-0079): after the response, every third bucket,
   // only with room left. Its own try/catch: the drain's answer never depends on it.

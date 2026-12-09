@@ -29,6 +29,11 @@ import {
   rawSetlistDraftsQuery,
   type BoundQuery,
 } from "@/app/utils/serviceReadQueries";
+import {
+  SETLIST_PUSH_ASSIGNED_QUERY,
+  SETLIST_PUSH_PREFS_QUERY,
+  SETLIST_PUSH_WORSHIP_QUERY,
+} from "@/app/utils/notifyTargets";
 
 type Row = Record<string, unknown>;
 
@@ -599,7 +604,13 @@ export function createFixtureResponder(
   const counts = new Map<ReadinessDomain, number>();
   const calls: FixtureCall[] = [];
 
+  const pushReads = setlistPushAudienceReads(store);
+
   const serve = (client: FixtureClient) => async (query: string, params: Record<string, unknown> = {}) => {
+    // A publish's post-commit READY push audience (N-P1 D9.3): not a readiness
+    // read, so it is answered but neither recorded nor failable here.
+    const push = client === "operational" ? pushReads.get(query) : undefined;
+    if (push) return structuredClone(push(params));
     const entry = table.get(query);
     if (!entry) throw new Error(`fixture: unknown query on ${client}: ${query.slice(0, 60)}`);
     if (entry.client !== client) throw new Error(`fixture: ${entry.domain} read on the ${client} client`);
@@ -620,4 +631,43 @@ export function createFixtureResponder(
   };
 
   return { operational: serve("operational"), raw: serve("raw"), calls };
+}
+
+/**
+ * The setlist push audience's three reads (`setlistPushAudiences`, N-P1 D9.3),
+ * answered from the store: worship members' preferences, each published service
+ * on `$days` with its seated members, and the assignees' preferences by id.
+ */
+export function setlistPushAudienceReads(
+  store: Pick<ServiceFixtureStore, "roles" | "members">,
+): Map<string, (params: Record<string, unknown>) => Row[]> {
+  const prefs = (m: Row) => ({ _id: m._id, setlist: (m.notifPrefs as { setlist?: unknown } | undefined)?.setlist ?? null });
+  const inWorship = (m: Row) => {
+    const ministries = m.ministries;
+    return !Array.isArray(ministries) || ministries.length === 0 || ministries.includes("worship");
+  };
+  const seated = (r: Row): string[] => {
+    const out: string[] = [];
+    for (const path of ["Lead", "BGVs", "Chorus"]) {
+      for (const item of (r[path] as { _ref?: string }[] | undefined) ?? []) if (item?._ref) out.push(item._ref);
+    }
+    for (const path of ["instruments", "foh_team"]) {
+      for (const item of (r[path] as { person?: { _ref?: string } }[] | undefined) ?? []) {
+        if (item?.person?._ref) out.push(item.person._ref);
+      }
+    }
+    return [...new Set(out)];
+  };
+  const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
+  return new Map<string, (params: Record<string, unknown>) => Row[]>([
+    [SETLIST_PUSH_WORSHIP_QUERY, () => store.members.filter(inWorship).map(prefs)],
+    [
+      SETLIST_PUSH_ASSIGNED_QUERY,
+      (params) =>
+        store.roles
+          .filter((r) => list(params.days).includes(String(r.week ?? r.date)) && r.published !== false)
+          .map((r) => ({ _id: r._id, date: r.week ?? r.date, members: seated(r) })),
+    ],
+    [SETLIST_PUSH_PREFS_QUERY, (params) => store.members.filter((m) => list(params.assigned).includes(String(m._id))).map(prefs)],
+  ]);
 }

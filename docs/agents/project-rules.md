@@ -394,6 +394,14 @@ several exist precisely to stop a plausible-looking change.
   `copy_instruments`, ADR-0066) upserts the same notices inline instead
   (`queueRoleNoticesNow`, awaited, no layer-2 sweep), from the same pre-commit
   `before`. See `docs/NOTIFICATIONS.md`.
+  **A push never runs before an email of the same moment** (N-P1 D12, 2026-12-09): every post-commit
+  push runs in `after()` under one bound for its block, `min(8 s, 50 s − (now − committedAt))`, skipped
+  (logged) under 2 s (`runPushBlock`), so a hung FCM never costs an email or the route's limit; the
+  reminder cron's pushes run as one step after its emails and the liveness alarm. The flush's pushes
+  (removed/moved people, the admins' «Cambió el equipo», key-only setlist changes) are the sweep's stage
+  9 (`outboxFlushPush.ts`): only for the notices `consume()` actually deleted (a notice whose claim
+  failed must not buzz twice), from lines classified BEFORE the email-preference filter, and only when
+  the caller passed `routeDeadlineAt` with ≥ 4 s left.
 - **A Server Component may never CALL a value imported from a `"use client"`
   module.** It receives a client reference, not the function, and calling it
   throws at render — that is what took `/` down for 56 minutes on 2026-09-02
@@ -580,11 +588,17 @@ several exist precisely to stop a plausible-looking change.
   `saveProposal` (`proposalSaveCommit.ts`): the domain body of `POST /api/me/proposals`, which keeps
   only worship membership and the JSON read, moved so the native app's door `POST /api/app/v1/proposals` calls the same writer
   (ADR-0091 and its W1 addendum; spec `docs/superpowers/specs/2026-11-26-native-proposal-save-design.md`). The app's door adds a fresh
-  access read before the writer and answers any throw with 503; the editor's reads are `proposalEditorRead.ts`, shared with the web page. A Lead's message in a saved
+  access read before the writer and answers any throw with 503; the editor's reads are `proposalEditorRead.ts`, shared with the web page. A native install's push
+  registration is `appPushDeviceCommit.ts` (N-P1, ADR-0091 addendum 2026-12-09), the ONLY writer of the
+  private `appPushDevice.<sha256(token)>` documents: called by `POST|DELETE /api/app/v1/me/push-device`
+  and by `sendPush`'s prunes, each delete pinned to the `_rev` read at send time; a register claims a
+  token from another member, replaces the same grant's older token, keeps at most 10 per member per
+  origin. `sendPush` sends to a native device only for an active member whose grant is live on THIS
+  origin, and only on Production; another origin's device is never pruned. A Lead's message in a saved
   proposal's thread is `postProposalMessage` (`proposalMessageCommit.ts`, W1b): the domain body of
   `POST /api/me/proposals/[id]/messages` (no `ifRevisionId` on purpose, the Lead check on the
-  canonical proposal's role, `isThreadOpen`, the PRE-COMMIT notice snapshot, the approved-only admin
-  push), moved so the app's `POST /api/app/v1/proposal-messages/[proposalId]` calls the same writer;
+  canonical proposal's role, `isThreadOpen`, the PRE-COMMIT notice snapshot, the admin push — on any
+  status with the service date ≥ CDMX today since N-P1, 2026-12-09), moved so the app's `POST /api/app/v1/proposal-messages/[proposalId]` calls the same writer;
   each door passes its own author name (the web the session's, the app one guarded live read). The
   app follows the append's new revision only when `observedRev` is the one it holds, as the web
   does (spec `docs/superpowers/specs/2026-11-27-native-proposal-message-design.md`). The admin's message is

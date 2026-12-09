@@ -107,6 +107,11 @@ function toldLine(service: NonNullable<ConversationRead["service"]>, writer: str
     : "El servicio no tiene otros líderes asignados: nadie recibe aviso.";
 }
 
+/** N-P1 D11.2: the team push a message that appeared registered (sent only to those with the app). */
+function teamPushLine(count: number): string {
+  return `Aviso en el iPhone en camino al equipo del servicio (${count} ${count === 1 ? "persona" : "personas"}, solo quienes tienen la app y los avisos activados).`;
+}
+
 function joinEs(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? "";
   return `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
@@ -328,7 +333,8 @@ export const SET_PASTOR_MESSAGE_DESCRIPTION =
   "/admin: uno solo por servicio, lo ve todo el equipo en la tarjeta del día. observed es el pastorObserved que " +
   "devolvió get_service_messages, SIN CAMBIOS (null si no había mensaje): si alguien lo cambió mientras tanto, se " +
   "rechaza y no se escribe nada. Solo la PRIMERA vez que aparece, en un servicio publicado, los líderes reciben " +
-  "aviso push y correo; cambiarlo o quitarlo no avisa a nadie. " + CONFIRM_RULE + " " + REREAD_RULE;
+  "aviso push y correo, y el resto del equipo de ese servicio un aviso en el iPhone si el servicio no ha pasado; " +
+  "cambiarlo o quitarlo no avisa a nadie. " + CONFIRM_RULE + " " + REREAD_RULE;
 
 export async function setPastorMessageResult(
   args: z.infer<typeof SET_PASTOR_MESSAGE_INPUT>,
@@ -349,7 +355,7 @@ export async function setPastorMessageResult(
     if (!outcome.ok) return conversationRefusal(outcome);
 
     const label = labelOf(service);
-    const { change, notified, leadIds } = outcome.effects;
+    const { change, notified, leadIds, teamPushRecipients } = outcome.effects;
     const what =
       change === "set"
         ? `Mensaje del pastor puesto en ${label}.`
@@ -359,7 +365,8 @@ export async function setPastorMessageResult(
             ? `Mensaje del pastor quitado de ${label}.`
             : `${label} no tenía mensaje del pastor: no se escribió nada.`;
     const told = notified ? toldLine(service, principal.sub, leadIds) : "No se avisó a nadie.";
-    return done([what, told], { serviceId: args.serviceId, change, notified });
+    const team = teamPushRecipients.length ? [teamPushLine(teamPushRecipients.length)] : [];
+    return done([what, told, ...team], { serviceId: args.serviceId, change, notified });
   }, FAILURE_COPY);
 }
 
@@ -377,8 +384,9 @@ export const SET_TEAM_MESSAGE_DESCRIPTION =
   "Cambia o quita (text: \"\") el «Mensaje para el equipo» del setlist de UN servicio, como en «Mensajes del " +
   "servicio» de /admin. Solo existe cuando el servicio ya tiene setlist. observed es el teamMessage.observed que " +
   "devolvió get_service_messages, SIN CAMBIOS: si el setlist cambió mientras tanto, se rechaza y no se escribe nada. " +
-  "No cambia las canciones y no avisa a nadie. Si después se aprueba la propuesta de los líderes, su mensaje " +
-  "reemplaza este. " + CONFIRM_RULE + " " + REREAD_RULE;
+  "No cambia las canciones. Si el mensaje APARECE (no había) en un servicio publicado que no ha pasado, el " +
+  "equipo de ese servicio recibe un aviso en el iPhone (menos quien lo escribe); cambiarlo o quitarlo no avisa a " +
+  "nadie. Si después se aprueba la propuesta de los líderes, su mensaje reemplaza este. " + CONFIRM_RULE + " " + REREAD_RULE;
 
 export async function setTeamMessageResult(
   args: z.infer<typeof SET_TEAM_MESSAGE_INPUT>,
@@ -390,16 +398,16 @@ export async function setTeamMessageResult(
       return admissionRefusal("invalid_request", "invalid_service_id", SERVICE_ID_MESSAGE);
     }
     const outcome = await callDomain(() =>
-      saveTeamNotes(args.serviceId, { teamNotes: args.text, observed: args.observed }),
+      saveTeamNotes(args.serviceId, { teamNotes: args.text, observed: args.observed }, principal.sub),
     );
     if (!outcome.ok) return conversationRefusal(outcome);
-    const { written, teamNotes } = outcome.effects;
+    const { written, teamNotes, teamPushRecipients } = outcome.effects;
     const what = !written
       ? "El mensaje para el equipo ya decía eso: no se escribió nada."
       : teamNotes
         ? "Mensaje para el equipo guardado."
         : "Mensaje para el equipo quitado.";
-    return done([what, "No se avisó a nadie."], {
+    return done([what, teamPushRecipients.length ? teamPushLine(teamPushRecipients.length) : "No se avisó a nadie."], {
       serviceId: args.serviceId,
       written,
       observed: (outcome.body as { observed?: unknown }).observed ?? null,

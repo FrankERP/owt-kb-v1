@@ -6,7 +6,7 @@
 // and every transaction is recorded as an operation list so each test can assert
 // exactly what would have been committed — or that NOTHING was.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { NextRequest } from "next/server";
 
 // The operational client and the publish-ready helpers are `import "server-only"`
@@ -515,6 +515,12 @@ describe("publish-ready ready mode", () => {
   });
 
   it("notifies every current assignee of a real false -> true transition, once", async () => {
+    // N-P1 D12: the assignment push goes only for services from today on.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${WEEK}T12:00:00Z`));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     seedReady();
     await publishReadyPOST(req({ mode: "ready", roles: [{ id: "role-1", rev: "rev-1" }] }));
     // Two deliberately separate deferred blocks (spec §2): the immediate publish

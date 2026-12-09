@@ -7,6 +7,17 @@ vi.mock("../email", () => ({ sendEmail: (...a: unknown[]) => sendEmailMock(...a)
 const sendPushMock = vi.fn();
 vi.mock("../push", () => ({ sendPush: (...a: unknown[]) => sendPushMock(...a) }));
 
+// N-P1 D9.6: the pushes run in ONE awaited `after()` block. Capture it so a test
+// can prove nothing is sent before the response, then run it.
+const afterCallbacks: (() => unknown)[] = [];
+vi.mock("next/server", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("next/server")>();
+  return { ...mod, after: (fn: () => unknown) => void afterCallbacks.push(fn) };
+});
+async function flushAfter(): Promise<void> {
+  for (const cb of afterCallbacks.splice(0)) await cb();
+}
+
 // assignmentEmail (imported for its pure allowlist helpers) transitively imports
 // the real serverClient, which evaluates sanity/env. Stub it so the module loads
 // under vitest without real Sanity env vars; proposalNotify itself no longer
@@ -133,7 +144,7 @@ describe("buildProposalEmail", () => {
 
 describe("notifyProposalSubmitted", () => {
   beforeEach(() => {
-    sendEmailMock.mockReset(); sendPushMock.mockReset();
+    sendEmailMock.mockReset(); sendPushMock.mockReset(); afterCallbacks.length = 0;
     opFetchMock.mockReset(); rawFetchMock.mockReset();
     process.env.EMAIL_ALLOWLIST = "admin@x.com";
     sendPushMock.mockResolvedValue({ sent: 0, pruned: 0 });
@@ -161,6 +172,9 @@ describe("notifyProposalSubmitted", () => {
   it("pushes to admins and to co-leads, excluding the submitting lead", async () => {
     primeValidRole(["lead1", "lead2"], ["a1"]);
     await notifyProposalSubmitted(submit());
+    expect(sendPushMock).not.toHaveBeenCalled();
+    expect(afterCallbacks).toHaveLength(1);
+    await flushAfter();
 
     const targets = sendPushMock.mock.calls.map((c) => c[0]);
     expect(targets).toContainEqual(["a1"]);        // admins
@@ -172,6 +186,7 @@ describe("notifyProposalSubmitted", () => {
   it("does not push to co-leads when the lead is the only lead", async () => {
     primeValidRole(["lead1"], ["a1"]);
     await notifyProposalSubmitted(submit());
+    await flushAfter();
     // Only the admin push fires.
     expect(sendPushMock).toHaveBeenCalledTimes(1);
     expect(sendPushMock.mock.calls[0][0]).toEqual(["a1"]);
@@ -251,6 +266,7 @@ describe("notifyProposalSubmitted", () => {
       .mockResolvedValueOnce([{ _id: "a1", email: "admin@x.com" }]);
     sendEmailMock.mockResolvedValue({ ok: true });
     await notifyProposalSubmitted(submit());
+    await flushAfter();
     expect(sendPushMock).toHaveBeenCalledTimes(1);
     expect(sendPushMock.mock.calls[0][0]).toEqual(["a1"]);
     expect(sendEmailMock).toHaveBeenCalledTimes(1);
