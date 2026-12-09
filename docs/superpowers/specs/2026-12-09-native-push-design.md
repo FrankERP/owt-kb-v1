@@ -42,8 +42,9 @@ secret boundary: Firebase service-account credentials reach Production.
   `registration-token-not-registered`/`invalid-argument` (own firewall channel `prune`), never throws.
 - E2. Callers (all fire-and-forget or awaited inside `after()`): `serviceMutationSideEffects.ts` (assignments
   path `/me`, setlist path `/`, proposal review `/me`), `proposalNotify.ts` (`/admin`, `/me/propose/{roleId}`),
-  `proposalMessageCommit.ts` (`/admin`), `serviceThreadNotify.ts` (its own path), `api/cron/service-reminders`
-  («Sirves mañana», `/me`), `leadSongReminder.ts` (`/me`), `app/mcp/writes/reports.ts` (reads tokens).
+  `proposalMessageCommit.ts` (`/admin`), `serviceThreadNotify.ts` (`/me/propose/{roleId}`),
+  `api/cron/service-reminders` («Sirves mañana», `/me`), `leadSongReminder.ts` (`/me`). `app/mcp/writes/reports.ts`
+  only DESCRIBES the push audience to the chat («solo miembros con un dispositivo registrado (deviceTokens)»).
 - E3. The only token writer today: `app/api/me/push-token/route.ts` (web session, Capacitor): unsets then
   appends `{token, platform, updatedAt}` onto `teamMembers.deviceTokens` — no `_key` (breaks the «array writes
   need a `_key`» invariant), no claim from another member, and every write bumps the member's `_rev`.
@@ -129,7 +130,9 @@ opted-in members:
    lapse) stop that phone's pushes, even when the phone never managed to unregister.
 4. FCM: the same `notification` and `data: {path}`, plus `apns: {payload: {aps: {sound: "default"}}}`. One
    `sendEachForMulticast` for legacy and native tokens together (≤ 500 per call; the batch is chunked at 500).
-5. Prune: an FCM `registration-token-not-registered`/`invalid-argument` on a native token deletes its
+5. The chat's audience sentence (`reports.ts` `pushConditions`) becomes «solo miembros activos con la app o un
+   dispositivo registrado», so what the chat says stays true.
+6. Prune: an FCM `registration-token-not-registered`/`invalid-argument` on a native token deletes its
    `appPushDevice` (through `prunePushDevices`, behind the existing `prune` firewall gate).
 
 ### D6. Push leaves only from Production
