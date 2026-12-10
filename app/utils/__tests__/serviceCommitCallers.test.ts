@@ -89,9 +89,11 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   // ADR-0081 (G1c): Jóvenes' meetings — the six route files of its seven handlers, never MCP
   // (the shift and swap of a group's classes: plan 2026-11-12 L3, L4; «Mi parte»: ADR-0089, W10),
   // the app's «Mi parte» door (ADR-0091 J1: the same `updateMinistryEventPart`), and the app's planner door
-  // module (ADR-0091 J2a: create, update, delete, program — the web routes' own writers, behind its four routes).
+  // module (ADR-0091 J2a: create, update, delete, program — the web routes' own writers, behind its four routes),
+  // and the app's classes door module (J2b: create, update, shift, swap — the same writers, behind its six routes).
   ministryEventCommit: [
     "app/api/app/v1/jovenes/meetings/[token]/parts/[part]/route.ts",
+    "app/utils/appJovenesClassesDoor.ts",
     "app/utils/appJovenesPlannerDoor.ts",
     "app/api/ministries/[ministry]/events/[token]/parts/[part]/route.ts",
     "app/api/ministries/[ministry]/events/[token]/program/route.ts",
@@ -253,6 +255,17 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/app/v1/jovenes/meetings/[token]/program/route.ts",
     "app/api/app/v1/jovenes/meetings/[token]/route.ts",
     "app/api/app/v1/jovenes/meetings/route.ts",
+    // J2b: the classes door reuses J2a's reverser, stored read and answers (D4).
+    "app/utils/appJovenesClassesDoor.ts",
+  ],
+  // The «Clases del grupo» write door reaches five class writers (J2b D4): only its routes.
+  appJovenesClassesDoor: [
+    "app/api/app/v1/jovenes/classes/[token]/done/route.ts",
+    "app/api/app/v1/jovenes/classes/[token]/route.ts",
+    "app/api/app/v1/jovenes/classes/[token]/shift/route.ts",
+    "app/api/app/v1/jovenes/classes/[token]/swap/route.ts",
+    "app/api/app/v1/jovenes/classes/book/route.ts",
+    "app/api/app/v1/jovenes/classes/route.ts",
   ],
 };
 
@@ -271,6 +284,7 @@ const PINNED_BEYOND_COMMIT: string[] = [
   "app/mcp/tools/swapAssignment.ts",
   "app/utils/appMonthEditDoor.ts",
   "app/utils/appJovenesPlannerDoor.ts",
+  "app/utils/appJovenesClassesDoor.ts",
 ];
 
 const SOURCE_RE = /\.(ts|tsx|mjs|cjs|js)$/;
