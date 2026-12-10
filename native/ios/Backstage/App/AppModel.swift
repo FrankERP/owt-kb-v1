@@ -1548,7 +1548,7 @@ extension AppModel {
         await peopleCall { try await api.setPersonPassword(token, password: password) }
     }
 
-    func uploadPersonPhoto(_ token: String, jpeg: Data) async -> PeopleWrite<PhotoAnswer> {
+    func uploadPersonPhoto(_ token: String, jpeg: Data) async -> PeopleWrite<PersonPhotoAnswer> {
         await peopleCall { try await api.uploadPersonPhoto(token, jpeg: jpeg) }
     }
 

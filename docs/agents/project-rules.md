@@ -674,7 +674,8 @@ several exist precisely to stop a plausible-looking change.
   DELETE's body moved verbatim into `deleteMember` (the web route calls it); the app's DELETE reverses its
   token over the roster PLUS `deletedMemberPoolIds()` so the failed-cleanup retry still reaches the id.
   The admin photo and set-password moved into `setMemberPhoto` (codes; the web maps them to its English)
-  and `setMemberPasswordAsAdmin`; both web routes keep the type pin first. Deliberate differences from the
+  and `setMemberPasswordAsAdmin`; the photo route keeps its type pin as a separate first call, the
+  set-password route's pin moved inside its writer in the same order (shape, pin, hash). Deliberate differences from the
   web: the phone refuses deleting yourself, closing your own app sessions and taking super-admin away from
   yourself; the admin photo now revalidates (`revalidateServiceViews`, `/me`) on both.
   The solver rules' writer is `solverConfigCommit.ts` (admin parity phase 4, ADR-0084): the rules POST

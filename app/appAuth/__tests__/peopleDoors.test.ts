@@ -275,6 +275,12 @@ describe("the body (D5)", () => {
     expect(await res.json()).toMatchObject({ error: "Ese rol no existe." });
   });
 
+  it("a refusal with no words reads «not saved», never «unknown» (nothing was written)", async () => {
+    recent();
+    patchMember.mockResolvedValue({ ok: false, status: 400, body: {} });
+    expect(await (await call(EDIT, "PATCH", ANA, { role: "admin" })).json()).toEqual({ error: "No se pudo guardar. Intenta de nuevo." });
+  });
+
   it.each(["Not found", "name and email required", "Invalid role", "Invalid ministry", "Nothing to update", "singsAndPlays must be a boolean"])(
     "A11: «%s» (every English refusal the people writers and validateMinistryWrite still answer) reaches the phone in Spanish",
     async (english) => {

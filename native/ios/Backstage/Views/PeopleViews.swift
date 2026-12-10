@@ -380,8 +380,9 @@ struct PersonSheet: View {
     let token: String
     let options: PeopleOptions
 
-    @State private var editing = false
-    @State private var settingPassword = false
+    /// The person as the sheet was opened for, so the form keeps its own copy even if the list drops them.
+    @State private var editing: TeamPerson?
+    @State private var settingPassword: TeamPerson?
     @State private var choosingPhoto = false
     @State private var pickingLibrary = false
     @State private var pickingCamera = false
@@ -423,20 +424,20 @@ struct PersonSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(busy != nil)
-        .sheet(isPresented: $editing) {
-            if let person {
-                PersonFormSheet(original: person, options: options, controller: controller) { text in
-                    line = .init(text: text, good: true)
-                }
+        .sheet(item: $editing) { person in
+            PersonFormSheet(original: person, options: options, controller: controller) { text in
+                line = .init(text: text, good: true)
             }
         }
-        .sheet(isPresented: $settingPassword) {
-            if let person {
-                PersonPasswordSheet(person: person) { text in
-                    line = .init(text: text, good: true)
-                    Task { await controller.reload(model) }
-                }
+        .sheet(item: $settingPassword) { person in
+            PersonPasswordSheet(person: person) { text in
+                line = .init(text: text, good: true)
+                Task { await controller.reload(model) }
             }
+        }
+        .onDisappear {
+            // D12: a delete whose cleanup failed left the person deleted; the list follows.
+            if refusal?.deleted == true { Task { await controller.reload(model) } }
         }
         .confirmationDialog("Cambiar foto", isPresented: $choosingPhoto, titleVisibility: .visible) {
             Button("Elegir de tus fotos") { pickingLibrary = true }
@@ -603,9 +604,9 @@ struct PersonSheet: View {
 
     private func actions(_ person: TeamPerson) -> some View {
         VStack(spacing: 0) {
-            action("pencil", "Editar") { editing = true }
+            action("pencil", "Editar") { editing = person }
             divider
-            action("key", "Contraseña") { settingPassword = true }
+            action("key", "Contraseña") { settingPassword = person }
             divider
             action("camera", "Cambiar foto") { choosingPhoto = true }
             if !person.isSelf {
@@ -1000,7 +1001,9 @@ struct PersonFormSheet: View {
             needsReauth = true
             line = .init(text: PeopleCopy.reauth, good: false)
         case .gone:
-            line = .init(text: PeopleCopy.gone, good: false)
+            // The person no longer exists: nothing here can be saved. The sheet below says so.
+            model.toast = PeopleCopy.gone
+            dismiss()
             await controller.reload(model)
         case .refused(let r):
             line = .init(text: r.text, good: false)
