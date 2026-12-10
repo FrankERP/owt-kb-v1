@@ -1,7 +1,7 @@
 // The native app's «Jóvenes» read (ADR-0091 J1; spec `docs/superpowers/specs/2026-12-10-native-jovenes-design.md`
 // D1): everything after `GET /api/app/v1/jovenes`'s guard. ONE read through the one reader (ADR-0081) in MEMBER
-// mode for everyone — Inicio's and the Calendario's rule — over Inicio's window (21 days back, a year ahead),
-// which contains the Calendario's. No draft, no other group's meeting, ever. Nothing is cached: this module
+// mode for everyone — Inicio's and the Calendario's rule — over Inicio's window (21 days back, a year ahead), or,
+// with `?month=` (N-C1), the Calendario tab's three-month window of any month. No draft, no other group's meeting, ever. Nothing is cached: this module
 // imports the reader, so it may not (`ministryEventCoverage.test.ts`).
 
 import { appUnavailableResponse, jsonNoStore } from "@/app/appAuth/responses";
@@ -19,7 +19,11 @@ export function jovenesRolloutClosed(session: Pick<AppSession, "access">): Respo
   return rolloutAllows("jovenesEvents", session.access) ? null : jsonNoStore({ error: "not_found" }, 404);
 }
 
-export async function getJovenes(session: Pick<AppSession, "sanityId" | "access">): Promise<Response> {
+export async function getJovenes(
+  session: Pick<AppSession, "sanityId" | "access">,
+  /** N-C1: the Calendario's window (`?month=`); absent, Inicio's. The body's `home` then describes that window only. */
+  window: { from: string; to: string } | null = null,
+): Promise<Response> {
   const closed = jovenesRolloutClosed(session);
   if (closed) return closed;
 
@@ -29,8 +33,8 @@ export async function getJovenes(session: Pick<AppSession, "sanityId" | "access"
     events = await readMinistryEvents(session.access, {
       me: session.sanityId,
       ministry: "jovenes",
-      from: addDaysIso(today, -HOME_LOOKBACK_DAYS),
-      to: addDaysIso(today, JOVENES_HORIZON_DAYS),
+      from: window?.from ?? addDaysIso(today, -HOME_LOOKBACK_DAYS),
+      to: window?.to ?? addDaysIso(today, JOVENES_HORIZON_DAYS),
       mode: "member",
     });
   } catch (err) {

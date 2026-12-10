@@ -314,14 +314,14 @@ final class JovenesTests: XCTestCase {
     }
 
     func testTheDestinationTable() {
-        XCTAssertEqual(MainDestinations.of(me(["worship"])), [.home, .library])
-        XCTAssertEqual(MainDestinations.of(me(role: "admin", ["worship"])), [.home, .library, .admin])
+        XCTAssertEqual(MainDestinations.of(me(["worship"])), [.home, .calendar, .library])
+        XCTAssertEqual(MainDestinations.of(me(role: "admin", ["worship"])), [.home, .calendar, .library, .admin])
         XCTAssertEqual(MainDestinations.of(me(["jovenes"])), [.jovenes])
         XCTAssertEqual(MainDestinations.of(me(role: "admin", ["jovenes"])), [.jovenes, .admin])
-        XCTAssertEqual(MainDestinations.of(me(["worship", "jovenes"])), [.home, .jovenes, .library])
+        XCTAssertEqual(MainDestinations.of(me(["worship", "jovenes"])), [.home, .calendar, .library, .jovenes])
         XCTAssertEqual(MainDestinations.of(me(["kids"])), [.kids])
         XCTAssertEqual(MainDestinations.of(me(["jovenes", "kids"])), [.jovenes, .kids])
-        XCTAssertEqual(MainDestinations.of(me(role: "super-admin", [])), [.home, .jovenes, .kids, .library, .admin])
+        XCTAssertEqual(MainDestinations.of(me(role: "super-admin", [])), [.home, .calendar, .library, .admin, .jovenes, .kids])
     }
 
     func testATabOutsideTheSetFallsBack() {
