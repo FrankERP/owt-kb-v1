@@ -1,7 +1,7 @@
 # Native «Personas»: the super-admin's people list on the iPhone (N-PE1)
 
-Status: DRAFT (rounds 1 and 2: CHANGES_REQUIRED, blockers fixed below; round 3 pending under Frank's
-standing go-ahead for more rounds, 2026-12-05). Author: the native-app thread, 2026-12-10.
+Status: APPROVED (rounds 3 + 4 on `55a4c327`; amendments A1–A16 below are NOT covered). Review log:
+`2026-12-10-native-people-design-review-log.md`. Author: the native-app thread, 2026-12-10.
 Plan: native app plan (ADR-0091). Follows N-A1 (Actividad). Parity rule (Frank 2026-12-05): each native
 slice has the web's full functionality and an equal-or-better design.
 
@@ -270,3 +270,52 @@ revalidation).
 2. Edit a test person's alias and a Tipo; the web shows it.
 3. Change that person's email: the phone asks to sign in again (if the last sign-in is older than 10 min).
 4. Add «Prueba N-PE1», set a password, disable and enable access, close app sessions, then delete it.
+
+## Amendments after approval (NOT covered by the approval of `55a4c327…`)
+
+From the two approving rounds' non-blocking notes:
+
+- **A1. Route files.** Next puts one path's methods in one `route.ts`: GET + POST share `people/route.ts`,
+  PATCH + DELETE share `people/[token]/route.ts`. So D7's «one route per door» reads «one route FILE per
+  path»: four files reach an identity writer (`people`, `people/[token]`, `[token]/access`,
+  `[token]/password`), and the coverage test's pinned list gains those four. In `[token]/route.ts` the
+  static guard is satisfied by PATCH's call, so DELETE's unconditional step-up is proven by D15's
+  per-method behavioural test (kept per method). Every handler in a file importing a `*Commit` is wrapped
+  (GET included).
+- **A2. Password shape.** The phone door refuses a non-string or < 8 password with 400 `bad_request` before
+  the step-up's write path reaches the writer (nothing hashed, nothing written); tested.
+- **A3. Email switch rows.** `EMAIL_PREF_ROWS` (field, label, hint, adminOnly) moves from the `"use client"`
+  `EmailPrefToggles.tsx` to a plain module (`app/utils/emailPrefRows.ts`) that the component imports and
+  re-exports; no behaviour change on the web. D3's `options` reads it there.
+- **A4. Photo words.** `setOwnPhoto` stays untouched; the phone door's Spanish refusal words are written in
+  `appPeopleDoor.ts`, the same sentences as `setOwnPhoto`'s, duplicated on purpose (said beside them).
+- **A5. Last super-admin.** The door refuses a PATCH that changes the CALLER's own `role` away from
+  super-admin (409 «No puedes quitarte el super admin a ti mismo.»), beside D11's and D12's self refusals;
+  the web keeps its parity (listed in the ADR as a deliberate difference).
+- **A6.** D3's `memberReadScope.test.ts` citation is withdrawn: `all` from the fresh role is proven by D15's
+  own test.
+- **A7. Docs.** Every CLAUDE.md rule touched is mirrored in `docs/agents/project-rules.md`; D16 lists the
+  CLAUDE.md writer list once.
+- **A8. Failures.** The DELETE door answers 503 when the roster or the pools read fails (nothing written).
+  The phone keeps the list (other people's emails) in memory only, never on disk; door logs carry no email
+  and no id.
+- **A9. Pool ids.** The read of the pools' member ids that D12's token union needs is exported from
+  `memberCommit.ts` (`deletedMemberPoolIds()`), next to the moved cleanup, so
+  `solverConfigReadCoverage.test.ts` pins one file.
+- **A10. Options.** D3's `options` also carries the manageable ministries («Administra») and the level words
+  (Miembro / Líder / Admin), so the phone hard-codes no list.
+- **A11. Writer English.** The door maps the moved writers' leftover English («Not found», «name and email
+  required», «Invalid role», the password route's 400) to Spanish words; the writers' Spanish refusals pass
+  through as worded.
+- **A12. Enable 500.** `setMemberDisabled(id, false)` can throw on a concurrent `lastSeen` write (no catch,
+  web parity); the phone treats a 5xx there as D14's unknown outcome and re-reads.
+- **A13. Diff base.** The phone diffs against the PROJECTED values (a null stored role projects as
+  `member`), never a picker default, so an unrelated edit never carries `role` and never asks for a step-up.
+- **A14.** E11's flat pref fields are `emailAssigned`, `emailRemoved`, … (`notifyPrefs.ts`), not
+  `notifEmail*`.
+- **A15. NOT protected, reads.** A copied refresh token of the super-admin reads every member's email and
+  `hasPassword` through D3's GET without a step-up (web parity: the web's session reads the same); in the
+  ADR addendum.
+- **A16. Where things are proven.** The iPhone tests run in the iOS CI (`ios.yml`); the three moved web
+  writers are looked at on dev (the release order) before the PR to main.
+
