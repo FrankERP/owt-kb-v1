@@ -902,7 +902,11 @@ reads only, no writer touched).
   projection, no cap) beside the next-8 one; ADR-0022's draft gating holds.
 - **Tabs.** A worship person gets Inicio · Calendario · Biblioteca · Admin, then Jóvenes and Kids; past five the
   system's «Más» holds the rest (Frank's super-admin case). A person outside worship keeps J1/K's order. A Jóvenes
-  meeting tapped in Calendario opens in the Jóvenes tab (one meeting screen, its own controller and «Mi parte»).
+  meeting tapped in Calendario opens on the Calendario's own stack through J2a's by-token door (`PlannedMeetingScreen`):
+  rejected, bringing the Jóvenes tab forward and pushing there — its page resolves only from that tab's own window
+  (21 days back, a year ahead), so a browsed month's meeting would never load, and a tab under «Más» may not exist yet.
+- **A browsed month reaches back before today**, which the today-onward window never did: `/services?month=` answers
+  `canPropose: false` for a service before today (CDMX), so no past service is offered for a proposal.
 - **Faces by token, app doors only.** The team, month and proposal editors' app check doors add `photo` (an
   `https` URL from the members read the check already made, looked up by token) to seated members and candidates
   (`appEditorPhotos.ts`). The chat card's tools (`check_service_edits_app`, the proposal check for the chat) are

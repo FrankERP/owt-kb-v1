@@ -24,6 +24,7 @@ import { HANDLE, PRINCIPAL, textOf } from "./monthToolFixtures";
 import { editorWorld, type EditorWorld } from "./editorToolFixtures";
 import { MEMBERS } from "../../monthProposals/__tests__/editorFixtures";
 import type { ProposalPayloadV2 } from "../../monthProposals/proposalDocument";
+import { appAvatarUrl } from "@/app/utils/appServices";
 
 type Content = Record<string, unknown>;
 const sc = (out: CallToolResult) => (out.structuredContent ?? {}) as Content;
@@ -116,10 +117,10 @@ describe("check_proposal_edits", () => {
     type Person = { token: string; photo?: string };
     const app = sc(keep(await checkProposalEditsResult(args, PRINCIPAL, w.deps, "app_check_proposal_edits")));
     const dani = (app.candidates as Person[]).find((c) => c.token === w.tok("m-dani"));
-    expect(dani?.photo).toBe(photo("m-dani"));
+    expect(dani?.photo).toBe(appAvatarUrl(photo("m-dani")));
     const seated = (app.board as Array<{ seats: Array<{ members: Person[] }> }>).flatMap((s) => s.seats.flatMap((seat) => seat.members));
     expect(seated.length).toBeGreaterThan(0);
-    expect(seated.every((p) => p.photo !== undefined && p.photo.endsWith(".jpg"))).toBe(true);
+    expect(seated.every((p) => p.photo !== undefined && p.photo.includes("w=144"))).toBe(true);
     const chat = sc(keep(await checkProposalEditsResult(args, PRINCIPAL, w.deps)));
     expect((chat.candidates as Person[]).some((c) => "photo" in c)).toBe(false);
   });

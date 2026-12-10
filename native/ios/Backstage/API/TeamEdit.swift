@@ -829,7 +829,7 @@ struct TeamEditState: Equatable, Sendable {
         case .answer(let answer, _):
             if let list = answer.candidates {
                 for c in list where known[c.token] == nil {
-                    known[c.token] = TeamCheckAnswer.Member(token: c.token, name: c.name, unavailable: !c.available)
+                    known[c.token] = TeamCheckAnswer.Member(token: c.token, name: c.name, unavailable: !c.available, photo: c.photo)
                 }
                 if let ask = seatAsk { candidates[ask.row] = CachedCandidates(edits: ask.edits, board: ask.board, list: list) }
                 return .candidates(list)

@@ -12,6 +12,7 @@
 // member (someone who left) or no photo gets none, never another person's.
 
 import type { CallToolResult } from "@modelcontextprotocol/server";
+import { appAvatarUrl } from "./appServices";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -51,7 +52,9 @@ export function photoLookup(
   const byId = new Map<string, string>();
   for (const m of members) {
     const url = (m as { photoUrl?: unknown }).photoUrl;
-    if (typeof url === "string" && /^https:\/\//.test(url)) byId.set(m._id, url);
+    // The app's one face size (144 px, a crop the image cache shares with the service card's faces).
+    const face = typeof url === "string" && /^https:\/\//.test(url) ? appAvatarUrl(url) : null;
+    if (face) byId.set(m._id, face);
   }
   return (token) => {
     const id = idOf(token);

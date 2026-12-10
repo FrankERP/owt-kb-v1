@@ -42,6 +42,9 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   let services = buildAppServices(rows ?? {}, auth.session.sanityId);
+  // N-C1: a browsed month reaches back before today, and a past service was never offered for a proposal (the
+  // today-onward window could not carry one): `canPropose` stays false there, so no status read either.
+  if (asked.month) services = services.map((s) => (s.date < today ? { ...s, canPropose: false } : s));
 
   // Where the caller may propose, the shared proposal's status (W1 spec D4). A failed read leaves
   // every status `null`: the list still answers, and the editor's own read decides.

@@ -395,7 +395,7 @@ final class SnapshotTests: XCTestCase {
                 ),
                 reads: CalendarController.Reads(kids: true, jovenes: true)
             )
-            for (lens, name) in [(CalendarLens.agenda, "47-calendario"), (.month, "48-calendario-mes")] {
+            for (lens, name) in [(CalendarTabLens.agenda, "47-calendario"), (.month, "48-calendario-mes")] {
                 try render(
                     VStack(spacing: 0) {
                         TopBar(me: me) {}

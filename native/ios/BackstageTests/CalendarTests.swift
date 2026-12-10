@@ -46,7 +46,7 @@ final class CalendarTests: XCTestCase {
         CalendarWindow(
             month: "2026-12", today: "2026-12-10",
             services: [
-                service("sun13", .sunday, "2026-12-13", mine: true),
+                service("sun13", .sunday, "2026-12-13", time: "11:00", mine: true),
                 service("sat5", .saturday, "2026-12-05"),
                 service("esp24b", .special, "2026-12-24", time: "20:00"),
                 service("esp24a", .special, "2026-12-24", time: "18:00", mine: true),
@@ -142,6 +142,33 @@ final class CalendarTests: XCTestCase {
         jovenesAnswer = .failed
         await c.show(month: "2027-02")
         XCTAssertEqual(c.window?.jovenesFailed, false)
+    }
+
+    func testACachedMonthShownWhileAnotherIsOnItsWayStaysShown() async {
+        let noon = ISO8601DateFormatter().date(from: "2026-12-10T18:00:00Z")!
+        let c = CalendarController(clock: { noon })
+        var pending: CheckedContinuation<Void, Never>?
+        let calls = CalendarController.Calls(
+            services: { m in
+                if m == "2027-01" { await withCheckedContinuation { pending = $0 } }
+                return .loaded(ServicesResponse(today: "2026-12-10", services: [self.service("s-\(m)", .sunday, "\(m)-06")]))
+            },
+            kids: { _ in .noAccess },
+            jovenes: { _ in .unavailable },
+            refreshMe: {}
+        )
+        c.attach(calls, reads: CalendarController.Reads())
+        await c.loadIfNeeded()
+        let slow = Task { await c.show(month: "2027-01") }
+        while pending == nil { await Task.yield() }
+        XCTAssertEqual(c.switching, "2027-01")
+        // Back to a month already read, while January is still on its way: January must not land over it.
+        await c.show(month: "2026-12")
+        pending?.resume()
+        await slow.value
+        XCTAssertEqual(c.anchor, "2026-12")
+        XCTAssertEqual(c.window?.month, "2026-12")
+        XCTAssertNil(c.switching)
     }
 
     func testTheReadsFollowTheMinistries() {
