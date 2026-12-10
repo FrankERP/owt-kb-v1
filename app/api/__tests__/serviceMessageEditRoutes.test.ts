@@ -52,8 +52,10 @@ vi.mock("@/app/utils/serviceWriteTargets", () => ({
   loadWeekendCoordination: (...a: unknown[]) => loadCoordinationMock(...a),
 }));
 vi.mock("@/app/utils/revalidate", () => ({ revalidateServiceViews: () => revalidateMock() }));
+const teamPushMock = vi.fn((..._a: unknown[]) => ["mem-team"]);
 vi.mock("@/app/utils/serviceThreadNotify", () => ({
   notifyLeadsAboutServiceMessage: (...a: unknown[]) => notifyMock(...a),
+  notifyServiceTeamMessage: (...a: unknown[]) => teamPushMock(...a),
 }));
 
 /** One recorded write: a patch (with its precondition), a create, or a tx. */
@@ -300,6 +302,9 @@ describe("PUT /api/admin/service-threads/[roleId]/pastor-message", () => {
     await drainAfter();
     expect(notifyMock).toHaveBeenCalledTimes(1);
     expect(notifyMock.mock.calls[0][0]).toMatchObject({ leadIds: ["lead-1"], pastor: true, body: "Efesios 2", roleId: ROLE_ID });
+    // N-P1 D11.2: a pastor's message that APPEARS also tells that service's team, once.
+    expect(teamPushMock).toHaveBeenCalledTimes(1);
+    expect(teamPushMock.mock.calls[0][0]).toMatchObject({ roleId: ROLE_ID, kind: "pastor", authorId: "admin-1" });
     expect((await res.json()).pastor_message).toMatchObject({ body: "leído" });
   });
 
@@ -321,6 +326,8 @@ describe("PUT /api/admin/service-threads/[roleId]/pastor-message", () => {
     expect(typeof set.edited_at).toBe("string");
     await drainAfter();
     expect(notifyMock).not.toHaveBeenCalled();
+    // An edit is not an appearance: the team hears nothing.
+    expect(teamPushMock).not.toHaveBeenCalled();
   });
 
   it("refuses with 409 when the stored stamp is not the one observed, writing nothing", async () => {
@@ -415,6 +422,19 @@ describe("PUT /api/admin/service-threads/[roleId]/team-notes", () => {
     expect(revalidateMock).toHaveBeenCalledTimes(1);
     // The new revision is the transaction id, so the dialog can save again.
     expect(await res.json()).toEqual({ ok: true, teamNotes: "Lleguen 8:30", observed: { id: OBSERVED.id, rev: "tx-new" } });
+  });
+
+  it("N-P1 D11.2: a note that APPEARS tells the service's team, the author left out; an edit tells nobody", async () => {
+    notesAtRev = null;
+    const res = await teamNotesPut(req({ teamNotes: "Lleguen 8:30", observed: OBSERVED }), params());
+    expect(res.status).toBe(200);
+    expect(teamPushMock).toHaveBeenCalledTimes(1);
+    expect(teamPushMock.mock.calls[0][0]).toMatchObject({ roleId: ROLE_ID, kind: "team", authorId: "admin-1", serviceDate: "2099-03-08" });
+
+    teamPushMock.mockClear();
+    notesAtRev = "Nota anterior";
+    await teamNotesPut(req({ teamNotes: "Nota nueva", observed: OBSERVED }), params());
+    expect(teamPushMock).not.toHaveBeenCalled();
   });
 
   it("writes nothing for an unchanged note and hands back the observed target", async () => {

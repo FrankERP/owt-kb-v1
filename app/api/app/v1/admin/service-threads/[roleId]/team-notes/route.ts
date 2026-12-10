@@ -41,7 +41,7 @@ async function putHandler(request: Request, { params }: { params: Promise<{ role
 
   let result: { status: number; body: unknown };
   try {
-    result = await saveTeamNotes(roleId, body.raw);
+    result = await saveTeamNotes(roleId, body.raw, adminId);
   } catch (err) {
     console.error("[app/v1/admin/service-threads] team notes failed", err instanceof Error ? err.name : "unknown");
     return appUnavailableResponse();

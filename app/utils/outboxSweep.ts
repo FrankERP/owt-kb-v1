@@ -68,6 +68,7 @@ import {
   type OutboxSongRow,
 } from "./outboxNotice";
 import { normalizeStoredSeats, storedRoleDate } from "./roleWriteRequest";
+import { runFlushPushStage } from "./outboxFlushPush";
 
 const TIMEZONE = "America/Mexico_City";
 
@@ -157,7 +158,22 @@ export interface SweepOptions {
    * bound at 45 s, which the host route cannot afford on top of its own work.
    */
   sweepDeadlineMs?: number;
+  /**
+   * N-P1 D11.4: the absolute time (ms) the HOSTING ROUTE must be done by — the
+   * flush route and the daily cron pass their start + 55 s, layer 2 its commit
+   * + 50 s. Stage 9 (the flush pushes) runs only with ≥ 4 s left before it, and
+   * it also caps this sweep's own deadline (A5) so stage 8 keeps its reserve
+   * when the sweep starts late in its route. Absent: no stage 9.
+   */
+  routeDeadlineAt?: number;
 }
+
+/**
+ * A5: what stage 8 (and stage 9's floor) keep before `routeDeadlineAt`. At a
+ * route start of 0 and a deadline of 55 s this leaves exactly today's 45 s
+ * sweep deadline, so only a sweep started late in its route is cut.
+ */
+export const STAGE_8_RESERVE_MS = 10_000;
 
 type RoleTypeName = "sunday_role" | "saturday_role" | "special_role";
 
@@ -184,6 +200,8 @@ interface StoredNotice {
   } | null;
   knownRecipients?: string[] | null;
   servedRecipients?: string[] | null;
+  /** `role` only: who made the changes (N-P1 D11.4), appended at each upsert. */
+  actors?: string[] | null;
   /** `setlist` only — see the schema field and ADR-0054. */
   announcedRecipients?: string[] | null;
   firstQueuedAt: string;
@@ -222,7 +240,7 @@ interface Pair {
  */
 const DUE_NOTICES_QUERY = `*[_type == "notificationOutbox" && (status == "sending" || notifyAfter <= $now || deadline <= $now)] | order(firstQueuedAt asc) [0...${SCAN_LIMIT}] {
   _id, _rev, kind, subjectKey, memberId, roleId, proposalId, serviceDate, roleType,
-  before, knownRecipients, servedRecipients, announcedRecipients, firstQueuedAt, notifyAfter, deadline, status, claimedAt
+  before, knownRecipients, servedRecipients, actors, announcedRecipients, firstQueuedAt, notifyAfter, deadline, status, claimedAt
 }`;
 
 /**
@@ -600,8 +618,9 @@ const CONSUME_CONCURRENCY = 8;
  */
 const CLAIM_CONCURRENCY = 8;
 
-async function consume(claimed: ClaimedNotice[]): Promise<number> {
-  let consumed = 0;
+/** Consume the notices; answers the ids actually DELETED (stage 9 pushes only for those). */
+async function consume(claimed: ClaimedNotice[]): Promise<string[]> {
+  const consumed: string[] = [];
   const consumeOne = async (c: ClaimedNotice): Promise<void> => {
     try {
       await writeClient
@@ -609,7 +628,7 @@ async function consume(claimed: ClaimedNotice[]): Promise<number> {
         .patch(c.notice._id, (p) => p.ifRevisionId(c.claimRev).set({ status: "sending" }))
         .delete(c.notice._id)
         .commit();
-      consumed++;
+      consumed.push(c.notice._id);
     } catch (err) {
       // Unchanged contract: one failed consume costs only its own notice, which
       // the lease re-offers. It must never abort the rest of the batch.
@@ -728,9 +747,17 @@ function countLost(
 export async function sweepOutbox(opts: SweepOptions = {}): Promise<SweepReport> {
   const emailLimit = opts.emailLimit ?? EMAIL_LIMIT;
   const sendBudgetMs = opts.sendBudgetMs ?? SEND_BUDGET_MS;
-  const sweepDeadlineMs = opts.sweepDeadlineMs ?? SWEEP_DEADLINE_MS;
   /** Whole-sweep wall clock — for the completion log only, never for the budget. */
   const sweepStartedAt = Date.now();
+  // A5: a sweep started late in its route keeps stage 8's reserve before the
+  // route's deadline, whatever clock its caller handed it.
+  const sweepDeadlineMs =
+    opts.routeDeadlineAt === undefined
+      ? (opts.sweepDeadlineMs ?? SWEEP_DEADLINE_MS)
+      : Math.max(
+          0,
+          Math.min(opts.sweepDeadlineMs ?? SWEEP_DEADLINE_MS, opts.routeDeadlineAt - sweepStartedAt - STAGE_8_RESERVE_MS),
+        );
   /** Stage-7 wall clock, set where stage 7 begins; `null` if it never ran. */
   let sendMs: number | null = null;
   // Scoped to THIS sweep: stage 4 must classify against state read now, not
@@ -877,6 +904,10 @@ export async function sweepOutbox(opts: SweepOptions = {}): Promise<SweepReport>
   const classifiedIds = new Set<string>();
   let pendingByNotice: Map<string, Set<string>> | null = null;
   const attemptedRecipientIds = new Set<string>();
+  // N-P1 D11.4: every notice's classified lines, BEFORE the served skip and the
+  // email-preference filter, kept outside the `try` so stage 9 sees them on every
+  // path that claimed something (the early returns and the `catch` included).
+  const pairsByNotice = new Map<string, Pair[]>();
   try {
     // ── 4. Classify ─────────────────────────────────────────────────────────
     const pairs: Pair[] = [];
@@ -906,6 +937,7 @@ export async function sweepOutbox(opts: SweepOptions = {}): Promise<SweepReport>
       classifiedIds.add(c.notice._id);
       try {
         const noticePairs = await classifyNotice(c.notice, today);
+        pairsByNotice.set(c.notice._id, noticePairs);
         const served = new Set(c.notice.servedRecipients ?? []);
         for (const p of noticePairs) {
           if (served.has(p.recipientId)) continue;
@@ -1112,7 +1144,8 @@ export async function sweepOutbox(opts: SweepOptions = {}): Promise<SweepReport>
       pendingByNotice,
       attemptedRecipientIds,
     );
-    report.consumed = await consume(toConsume);
+    const consumedIds = await consume(toConsume);
+    report.consumed = consumedIds.length;
     report.repended = await repend(toRepending);
     report.lost = countLost(toConsume, pendingByNotice, attemptedRecipientIds);
     // §1's inequality rests on `ms_per_send`, and nobody has ever measured one.
@@ -1137,6 +1170,21 @@ export async function sweepOutbox(opts: SweepOptions = {}): Promise<SweepReport>
       emailLimit,
       sendBudgetMs,
     });
+
+    // ── 9. Flush pushes (N-P1 D11.4) ─────────────────────────────────────────
+    // At the END of the `finally`, which is "right after it on every path that
+    // claimed something": the two early `return`s inside the `try` and the
+    // `catch` all pass through here, so no path skips it. After stage 8, so it
+    // never delays a consume, and only for the notices stage 8 DELETED.
+    // `runFlushPushStage` never throws, so it cannot replace a `return`.
+    if (opts.routeDeadlineAt !== undefined) {
+      const deleted = new Set(consumedIds);
+      await runFlushPushStage({
+        routeDeadlineAt: opts.routeDeadlineAt,
+        consumed: toConsume.filter((c) => deleted.has(c.notice._id)).map((c) => c.notice),
+        pairsByNotice,
+      });
+    }
   }
 
   return report;

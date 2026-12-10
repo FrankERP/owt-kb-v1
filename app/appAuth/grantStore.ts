@@ -105,3 +105,33 @@ export async function listLiveAppGrants(sub: string, origin: string, now: Date =
 export async function revokeAllAppGrants(sub: string, origin: string, reason: string, now: Date = new Date()) {
   return missingToken() ?? store.revokeAllGrants(sub, origin, reason, { now });
 }
+
+/** The grant's refresh lifetime, for `appGrantLive` (N-P1). */
+export const APP_GRANT_LIFETIME_MS = APP_REFRESH_TOKEN_TTL_SECONDS * 1000;
+
+/**
+ * N-P1 (spec 2026-12-09 D5.3): the grants behind the push devices, in ONE read,
+ * parsed by the one parser. `{ok: false}` on a missing token (fail closed: an
+ * untokened read of a dotted id answers «nothing») or a throw. A row the parser
+ * refuses is left out (the caller reads it as ABSENT).
+ */
+export async function readAppGrantsForPush(ids: string[]): Promise<{ ok: true; grants: Map<string, AppGrant> } | { ok: false }> {
+  if (missingToken()) return { ok: false };
+  const wanted = [...new Set(ids.filter((id) => isAppGrantId(id)))];
+  const grants = new Map<string, AppGrant>();
+  if (wanted.length === 0) return { ok: true, grants };
+  try {
+    const rows = await (writeClient as unknown as ProtocolClient).fetch(
+      `*[_type == $type && _id in $ids]{ ${APP_GRANT_READ_FIELDS.join(", ")} }`,
+      { type: APP_AUTH_GRANT_TYPE, ids: wanted },
+    );
+    if (!Array.isArray(rows)) return { ok: false };
+    for (const row of rows) {
+      const g = parseAppGrantDocument(row);
+      if (g) grants.set(g._id, g);
+    }
+    return { ok: true, grants };
+  } catch {
+    return { ok: false };
+  }
+}

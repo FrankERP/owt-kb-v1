@@ -35,12 +35,15 @@
 
 import "server-only";
 
+import { registerApprovalPushes } from "@/app/utils/approvalPush";
 import { writeClient } from "@/sanity/lib/serverClient";
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import {
   notifyProposalReview,
   proposalReviewRecipients,
+  planSetlistPush,
   queueSetlistNotice,
+  type SetlistPushDescriptor,
   revalidateProposalApproval,
   serviceParticipants,
   type SetlistNoticeDescriptor,
@@ -657,6 +660,17 @@ export interface ProposalReviewEffects {
    * «Mensaje del pastor» into the service did; null for a transition or a replay.
    */
   pastorMessage: AdoptPastorMessageOutcome | null;
+  /**
+   * N-P1 D9: the setlist push this approval is due (READY / CHANGED, everyone in the setlist audience),
+   * sent in `after()` folded with the message pushes; a CHANGED one only if no song change was already
+   * announced in the debounce window. Null for a transition, a replay, or nothing due.
+   */
+  setlistPush: SetlistPushDescriptor | null;
+  /**
+   * N-P1 D11.2: the people a «Mensaje del pastor» or «Mensaje para el equipo» that APPEARED with this
+   * approval is pushed to (folded into the setlist push for whoever gets that one). `[]`: none.
+   */
+  teamPushRecipients: string[];
 }
 
 export async function reviewProposal(
@@ -696,6 +710,8 @@ export async function reviewProposal(
         pushRecipients: [],
         notice: null,
         pastorMessage: null,
+        setlistPush: null,
+        teamPushRecipients: [],
       },
     };
   }
@@ -735,8 +751,15 @@ async function commitApproval(
     tx = tx.patch(lock._id, (p) => p.ifRevisionId(lockRev).set({ updatedAt: now }));
   }
 
+  // N-P1 D11.2: the live team note as stored before this approval, pinned to the
+  // revision the transaction asserts (the loaders' projections do not carry it). A
+  // failed read is `null`: the note's push is then not sent (never a refusal).
+  const beforeTeamNotes = await readBeforeTeamNotes(write);
+
+  let committedAt: number;
   try {
     await tx.commit();
+    committedAt = Date.now();
   } catch (err) {
     const kind = sanityConflictKind(err);
     if (!kind) throw err;
@@ -757,6 +780,15 @@ async function commitApproval(
   await notifyProposalReview(doc, REVIEW_PUSH.approve);
   // An approval writes the LIVE setlist (§2). Same subject key as the manual
   // writer, so one service produces one outbox document however the songs got there.
+  // N-P1 D9: the approval's setlist push (READY / CHANGED, everyone in the setlist
+  // audience), resolved here; sent below in the ONE folded block (A12), so the
+  // notice is queued with `pushMode: "caller"`.
+  const setlistPush = await planSetlistPush({
+    published: subject.published,
+    serviceDate: target.serviceDate,
+    beforeSongs: subject.beforeSongs,
+    afterSongs: songs,
+  });
   const notice = queueSetlistNotice({
     roleId: target.serviceRef,
     roleType: plan.roleType,
@@ -765,6 +797,9 @@ async function commitApproval(
     beforeSongs: subject.beforeSongs,
     hasSongs: plan.hasSongs,
     knownRecipients: subject.knownRecipients,
+    push: setlistPush,
+    committedAt,
+    pushMode: "caller",
   });
   // The approved proposal just wrote the real setlist — refresh the cached
   // home/schedule/song pages so it shows without waiting for ISR expiry.
@@ -774,6 +809,21 @@ async function commitApproval(
   // append moving the thread `_rev` must not 409 an approval. The text is the
   // reviewed revision's (`plan.doc`, asserted above). Never throws.
   const pastorMessage = await adoptProposalPastorMessage(target.serviceRef, doc.pastor_message ?? "", reviewerId);
+  // N-P1 D9 + D11.2 (A12): ONE push per person for this approval — the setlist
+  // push, with «Hay un mensaje del pastor / para el equipo» folded in when either
+  // APPEARED; message pushes standalone for whoever is not in the setlist push.
+  const messagePushes = registerApprovalPushes({
+    roleId: target.serviceRef,
+    serviceDate: target.serviceDate,
+    published: subject.published,
+    role: plan.role,
+    setlistPush,
+    beforeSongs: subject.beforeSongs,
+    pastorAppeared: pastorMessage === "copied",
+    teamNoteAppeared: beforeTeamNotes !== null && !beforeTeamNotes.trim() && !!teamNotes.trim(),
+    authorIds: [...proposalReviewRecipients(doc), reviewerId],
+    committedAt,
+  });
   return {
     ok: true,
     status: 200,
@@ -793,8 +843,24 @@ async function commitApproval(
       pushRecipients: proposalReviewRecipients(doc),
       notice,
       pastorMessage,
+      setlistPush,
+      teamPushRecipients: [...new Set([...messagePushes.pastorRecipients, ...messagePushes.teamRecipients])],
     },
   };
+}
+
+/** The live setlist's `team_notes` at the revision the approval asserts; `""` for a create; null on a failed read. */
+async function readBeforeTeamNotes(write: SetlistWrite): Promise<string | null> {
+  if (write.kind === "create") return "";
+  try {
+    const row = await operationalClient.fetch<{ notes?: string | null } | null>(
+      `*[_id == $id && _rev == $rev][0]{ "notes": team_notes }`,
+      { id: write.id, rev: write.rev },
+    );
+    return row ? (typeof row.notes === "string" ? row.notes : "") : null;
+  } catch {
+    return null;
+  }
 }
 
 async function commitTransition(
@@ -897,8 +963,9 @@ async function commitTransition(
 
   // Post-commit side effect (§7): `request_changes` / `reopen` push to the
   // review recipients. `reconcile_target` is metadata repair and stays silent.
+  // N-P1 D11.1: the Lead lands where they answer or edit (`/me/propose/{roleId}`).
   const push = REVIEW_PUSH[action];
-  if (push) await notifyProposalReview(doc, push);
+  if (push) await notifyProposalReview(doc, { ...push, path: `/me/propose/${encodeURIComponent(plan.target.serviceRef)}` });
 
   const status = reconcile ? String(doc.status ?? "") : "changes_requested";
   return {
@@ -923,6 +990,8 @@ async function commitTransition(
       pushRecipients: push ? proposalReviewRecipients(doc) : [],
       notice: null,
       pastorMessage: null,
+      setlistPush: null,
+      teamPushRecipients: [],
     },
   };
 }

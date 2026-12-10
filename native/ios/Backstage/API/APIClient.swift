@@ -489,6 +489,40 @@ struct APIClient: Sendable {
         return MyAvailabilitySaveOutcome.from(status: status, data: data)
     }
 
+    // MARK: Notificaciones (N-P1)
+
+    private struct PushDeviceBody: Encodable { let token: String }
+
+    /// `POST /api/app/v1/me/push-device`: true when the server kept the token (2xx). A session that
+    /// ended throws, so the app signs out as on every call; anything else is false (retried later).
+    func registerPushDevice(token: String) async throws -> Bool {
+        let body = try JSONEncoder().encode(PushDeviceBody(token: token))
+        let status: Int
+        do {
+            (_, status) = try await send("/api/app/v1/me/push-device", method: "POST", body: body, timeout: 30)
+        } catch APIError.session(let cause) where cause != .signedOut && cause != .accountDisabled {
+            return false
+        }
+        return (200..<300).contains(status)
+    }
+
+    /// `DELETE /api/app/v1/me/push-device`, 5 s: the result is not read (N-P1 D7 step 1).
+    func unregisterPushDevice(token: String) async throws {
+        let body = try JSONEncoder().encode(PushDeviceBody(token: token))
+        _ = try await send("/api/app/v1/me/push-device", method: "DELETE", body: body, timeout: 5)
+    }
+
+    /// `POST /api/app/v1/me/push-test` («Probar notificación»).
+    func pushTest() async throws -> PushTestOutcome {
+        let (data, status): (Data, Int)
+        do {
+            (data, status) = try await send("/api/app/v1/me/push-test", method: "POST", body: nil, timeout: 30)
+        } catch APIError.session(let cause) where cause != .signedOut && cause != .accountDisabled {
+            return .failed
+        }
+        return PushTestOutcome.from(status: status, data: data)
+    }
+
     // MARK: Admin: «Editar la propuesta» (A-M2)
 
     /// One check of the edit list against the proposal as saved. A lost answer is `.failed`: a

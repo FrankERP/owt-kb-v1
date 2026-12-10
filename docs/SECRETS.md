@@ -699,7 +699,9 @@ the run and removes it at the end.
 **Where the value comes from.** developer.apple.com → Certificates, IDs & Profiles → Profiles → + →
 Distribution → **App Store Connect** → App ID `com.owtBackstage.app` → the Apple Distribution
 certificate that is in `IOS_DIST_P12` → a name → Generate → Download. Check first that the App ID has
-**Associated Domains** ticked (Identifiers → `com.owtBackstage.app`): the workflow refuses a profile without it. Then
+**Associated Domains** AND **Push Notifications** ticked (Identifiers → `com.owtBackstage.app`): the
+workflow refuses a profile without either (since N-P1, 2026-12-09, it checks `aps-environment =
+production`; a profile made before Push was ticked must be generated again). Then
 `base64 -i <file>.mobileprovision | pbcopy` (one line) into the secret. A profile holds no private
 key: it is not sensitive the way the `.p12` is, but it stays a secret so the workflow has one place
 to read from.
@@ -712,6 +714,52 @@ Groups). Replace the secret; nothing else changes.
 **Blast radius / what breaks mid-rotation.** Only TestFlight uploads: an expired, mismatched or
 wrong-kind profile stops the run before anything is uploaded. Builds already on testers' phones are
 untouched.
+
+---
+
+## `FIREBASE_SERVICE_ACCOUNT` (Vercel, Production only — FCM sender)
+
+**Needed in: Vercel PRODUCTION only.** **Not needed in, and must never be set on:** Preview (dev writes the
+real dataset and push has no redirect, so a save on dev would buzz the real team; `sendPush` also returns
+before Firebase on any non-production `VERCEL_ENV`, N-P1 D6), `verify/service-readiness` (the delivery
+firewall, `deliveryFirewall.ts`, lists it as a variable that deployment must not carry), GCF, the app, a
+cloud session, `.env.local` (a local run without it answers `not_configured`).
+
+**Status: SET** on Production by Frank, 2026-12-09 (a NEW key of the Firebase project
+`owt-knowledge-base`; production redeployed ~17:30Z so it holds it). An older value scoped to the
+`verify/service-readiness` Preview branch is inert (D6 returns first); deleting it is recommended.
+
+**Purpose.** The Firebase Admin service-account JSON `sendPush` (`app/utils/push.ts`,
+`app/utils/firebaseAdmin.ts`) uses to send FCM messages to the native iPhone app's devices
+(`appPushDevice`) and the legacy `teamMembers.deviceTokens`.
+
+**Where the value comes from.** Firebase console → project `owt-knowledge-base` → Project settings →
+Service accounts → «Generate new private key» → the downloaded JSON, pasted whole as the value (`vercel env
+add FIREBASE_SERVICE_ACCOUNT production`, never echoed). The APNs side lives in Firebase, not here: the
+Apple APNs key (.p8, Key ID, team `2NM4872N5S`) is uploaded under Project settings → Cloud Messaging → the
+iOS app (Development and Production), and is rotated there.
+
+**How to rotate.** Generate a new key, replace the Production value, redeploy Production, then delete the
+old key in Google Cloud → IAM → Service accounts → Keys.
+
+**Blast radius / what breaks mid-rotation.** Pushes only: a missing or unparsable value logs `[push] not
+configured; <n> tokens not sent` per send and the phone's «Probar notificación» says «El servidor aún no
+tiene las notificaciones configuradas». Email is untouched. **This is also the kill switch**: remove the
+Production value and redeploy, and every push stops.
+
+---
+
+## `GoogleService-Info.plist` (committed: `native/ios/Backstage/Resources/` — not a secret)
+
+**Needed in: the iOS app bundle**, committed with the source. It holds identifiers only (project, sender,
+app id) and an iOS API key that Google Cloud RESTRICTS to the bundle `com.owtBackstage.app` (APIs &
+Services → Credentials → the iOS key → «Application restrictions: iOS apps»; done by Frank 2026-12-09).
+Firebase documents this file as safe to ship inside the app, which is where any user can read it anyway.
+`AppDelegate.swift` starts Firebase only when the file is in the bundle and no XCTest hosts the app.
+
+**Where it comes from / rotation.** Firebase console → Project settings → the iOS app → download. Replace
+the file only if the Firebase iOS app is recreated or its key is rotated; a mismatch with
+`FIREBASE_SERVICE_ACCOUNT`'s project shows as `messaging/mismatched-credential` in the `[push]` log line.
 
 ---
 
@@ -1111,7 +1159,7 @@ does not use it; it authenticates with its own sign-in.
 
 ## Not yet documented
 
-Other variables in use — `NEXTAUTH_*`, `EMAIL_ALLOWLIST`, FCM push credentials — predate this file. Add each one here as it is next touched or rotated.
+Other variables in use — `NEXTAUTH_*`, `EMAIL_ALLOWLIST` — predate this file. Add each one here as it is next touched or rotated.
 
 Notification-outbox tuning knobs (`NOTIFY_DEBOUNCE_MINUTES`, `NOTIFY_MAX_WINDOW_MINUTES`, `NOTIFY_CLAIM_TTL_MINUTES`, `NOTIFY_SEND_BUDGET_MS`, `NOTIFY_FLUSH_EMAIL_LIMIT`, `NOTIFY_STALE_ALERT_HOURS`) are configuration, not secrets, and all have code defaults. They are specified in `docs/superpowers/specs/2026-07-27-service-notification-emails-design.md` §9. Two are currently overridden in Vercel and recorded in this file: `NOTIFY_FLUSH_EMAIL_LIMIT` (above) and `NOTIFY_DEBOUNCE_MINUTES` (below).
 

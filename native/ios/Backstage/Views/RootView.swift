@@ -121,6 +121,8 @@ struct MainTabs: View {
                 .miniPlayerAccessory()
                 // The profile's «Mi disponibilidad» row: Inicio, where the screen is pushed (M-D1 D6).
                 .onChange(of: model.myAvailabilityRequests) { _, _ in tab = .home }
+                // A tapped notice (N-P1): the tab that opens it; that tab takes the target.
+                .onChange(of: model.pushTargetTick) { _, _ in tab = model.pushOpensAdmin ? .admin : .home }
             } else {
                 // One destination needs no tab bar.
                 HomeView(me: me) { showingProfile = true }
@@ -129,6 +131,7 @@ struct MainTabs: View {
         .sheet(isPresented: $showingProfile) {
             ProfileSheet(me: me)
         }
+        .onChange(of: model.pushTargetTick) { _, _ in showingProfile = false }
         // «Publicado» / «Despublicado» (A-W3 D7), over whichever tab is showing.
         .overlay(alignment: .top) {
             if let toast = model.toast {
@@ -208,6 +211,20 @@ struct HomeView: View {
         // Inicio's row reads the person's days once, when Inicio first appears (M-D1 D6).
         .task { await model.myAvailability.loadIfNeeded() }
         .onChange(of: model.myAvailabilityRequests) { _, _ in openMyAvailability() }
+        // A tapped notice that opens on Inicio (N-P1 D7 «Tap»); on appear too, for a cold start.
+        .task(id: model.pushTargetTick) { openPushTarget() }
+    }
+
+    /// An open «Proponer setlist» may hold an unsaved draft: it stays, and the tap only brings
+    /// Inicio forward. Anything else on the stack is replaced by the notice's screen.
+    private func openPushTarget() {
+        guard let target = model.pushTarget, !target.isAdmin, let taken = model.consumePushTarget() else { return }
+        if path.contains(where: { if case .proposal = $0 { return true } else { return false } }) { return }
+        switch taken {
+        case .service(let service): path = [.service(service)]
+        case .proposal(let service): path = [.service(service), .proposal(service)]
+        case .home, .admin, .adminAvailability: path = []
+        }
     }
 
     /// One «Mi disponibilidad» on the stack: a second request while it shows changes nothing.
@@ -321,6 +338,11 @@ struct HomeScreen: View {
         if let myAvailability {
             MyAvailabilityEntry(open: myAvailability)
                 .padding(.top, 16)
+            // «Activa las notificaciones» (N-P1): never before sign-in, only for worship people.
+            if me.asksForNotifications {
+                PushInviteRow()
+                    .padding(.top, 10)
+            }
         }
     }
 
@@ -605,6 +627,9 @@ private struct ProfileSheet: View {
                     MyAvailabilityEntry {
                         dismiss()
                         model.openMyAvailability()
+                    }
+                    if me.asksForNotifications {
+                        PushProfileRows()
                     }
                     Button(role: .destructive) {
                         dismiss()

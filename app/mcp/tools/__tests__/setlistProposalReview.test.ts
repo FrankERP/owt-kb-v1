@@ -346,6 +346,8 @@ describe("review_setlist_proposal", () => {
         published: true,
         pushRecipients: ["m-lead"],
         notice: { kind: "setlist", roleId: "role-1", knownRecipients: ["m-lead"] },
+        setlistPush: { kind: "ready", recipients: ["m-lead", "m-2"] },
+        teamPushRecipients: [],
       },
     });
     const out = await reviewProposalResult({ proposalId: ID, action: "approve", rev: "prop-rev-1", line }, PRINCIPAL);
@@ -354,6 +356,7 @@ describe("review_setlist_proposal", () => {
     expect(text).toContain("Setlist publicado en");
     expect(text).toContain("2 canciones");
     expect(text).toContain("Push «Propuesta aprobada»");
+    expect(text).toContain("Push «Setlist de la semana»");
     expect(text).toContain("encolada para Lía");
     expect(text).toContain("TODO el equipo de alabanza si el setlist no tenía canciones");
     expect(text).not.toMatch(/enviad[oa]/);

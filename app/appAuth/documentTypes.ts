@@ -48,3 +48,24 @@ export const APP_CODE_REDEMPTION_FIELD = { redeemedAt: "redeemedAt" } as const;
 
 /** The two app clients and the platform each one is. */
 export const APP_PLATFORMS = ["ios", "android"] as const;
+
+// ── Native push devices (N-P1, spec 2026-12-09 D2) ─────────────────────────
+// One private document per FCM registration token: `appPushDevice.<sha256hex(token)>`.
+// Written ONLY by `app/utils/appPushDeviceCommit.ts` (`pushDeviceCoverage.test.ts`).
+
+export const APP_PUSH_DEVICE_TYPE = "appPushDevice";
+export const APP_PUSH_DEVICE_ID_PREFIX = "appPushDevice.";
+
+/** Every field an `appPushDevice` carries besides `_id`/`_type`, in field order. */
+export const APP_PUSH_DEVICE_FIELDS = ["member", "grantId", "origin", "platform", "token", "createdAt", "updatedAt"] as const;
+export type AppPushDeviceField = (typeof APP_PUSH_DEVICE_FIELDS)[number];
+
+export const APP_PUSH_DEVICE_FIELD = {
+  member: "member",
+  grantId: "grantId",
+  origin: "origin",
+  platform: "platform",
+  token: "token",
+  createdAt: "createdAt",
+  updatedAt: "updatedAt",
+} as const satisfies Record<AppPushDeviceField, AppPushDeviceField>;

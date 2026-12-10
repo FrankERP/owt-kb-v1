@@ -10,6 +10,7 @@
 //                               emails), so it's inert in dev.
 // Every step is best-effort and swallowed: a failed notification must never fail
 // the proposal write that triggered it.
+import { after } from "next/server";
 import { operationalClient, rawIntegrityClient } from "@/sanity/lib/operationalClient";
 import { canonicalRoleByIdQuery, rawRoleDraftForBaseQuery } from "./serviceReadQueries";
 import { validateRole } from "./serviceReadModel";
@@ -173,22 +174,38 @@ export async function notifyProposalSubmitted(opts: {
     const newest = leadMessages[leadMessages.length - 1];
     const notes = typeof newest?.body === "string" ? newest.body : "";
 
-    // 1) Admins — push
-    if (admins.length) {
-      void sendPush(admins, "proposals", {
-        title: "Nueva propuesta",
-        body: "Hay una propuesta de setlist por revisar.",
-        path: "/admin",
-      });
-    }
-
-    // 2) Co-lead(s) on the same service — push
-    if (coLeads.length) {
-      void sendPush(coLeads, "proposals", {
-        title: "Propuesta de setlist",
-        body: `${leadName} envió una propuesta para este servicio.`,
-        path: `/me/propose/${roleId}`,
-      });
+    // 1) Admins and 2) co-lead(s) on the same service — push. N-P1 D9.6: ONE
+    // `after()` block awaiting both (never fire-and-forget: a frozen instance
+    // would drop the send), its registration guarded so a throw (no request
+    // scope) can never skip the admin email below.
+    const pushes: Promise<unknown>[] = [];
+    const startPushes = () => {
+      if (admins.length) {
+        pushes.push(
+          sendPush(admins, "proposals", {
+            title: "Nueva propuesta",
+            body: "Hay una propuesta de setlist por revisar.",
+            path: "/admin",
+          }),
+        );
+      }
+      if (coLeads.length) {
+        pushes.push(
+          sendPush(coLeads, "proposals", {
+            title: "Propuesta de setlist",
+            body: `${leadName} envió una propuesta para este servicio.`,
+            path: `/me/propose/${roleId}`,
+          }),
+        );
+      }
+      return Promise.allSettled(pushes);
+    };
+    if (admins.length || coLeads.length) {
+      try {
+        after(() => startPushes());
+      } catch (err) {
+        console.error("[proposalNotify] push register failed:", err instanceof Error ? err.message : "error");
+      }
     }
 
     // Titles are email-only. Fetch them after push so a titles timeout cannot

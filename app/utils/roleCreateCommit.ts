@@ -91,7 +91,19 @@ function refuse(res: { status: number; body: unknown }): { ok: false; status: nu
 }
 
 /** Create one service role (A2 §2). `body` is the request's parsed JSON. */
-export async function createRole(body: unknown): Promise<CommitOutcome<RoleCreateEffects, 200 | 201>> {
+export interface RoleCreateOptions {
+  /**
+   * N-P1 D11.4: who made this write (a member id), appended to the role notices'
+   * `actors` so the flush can leave an admin out of «Cambió el equipo» for their
+   * own changes. A script passes none.
+   */
+  actorId?: string | null;
+}
+
+export async function createRole(
+  body: unknown,
+  options: RoleCreateOptions = {},
+): Promise<CommitOutcome<RoleCreateEffects, 200 | 201>> {
   const parsed = parseCreateRequest(body);
   if (!parsed.ok) {
     return refuse(serviceError("invalid_request", { details: { issues: parsed.issues } }));
@@ -344,6 +356,7 @@ export async function createRole(body: unknown): Promise<CommitOutcome<RoleCreat
   // exactly the "asignado now, cambió later" double email this exists to
   // prevent. There is no before-state — the role did not exist a moment ago.
   const notice = queueRoleNotices({
+    actorId: options.actorId ?? null,
     roleId,
     roleType: request.roleType,
     serviceDate: request.date,

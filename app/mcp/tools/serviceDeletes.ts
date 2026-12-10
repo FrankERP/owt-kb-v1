@@ -381,7 +381,7 @@ export async function deleteServicesResult(
         let outcome: Awaited<ReturnType<typeof deps.deleteRole>> | null = null;
         try {
           const raced = await callDomain(() => {
-            const write = deps.deleteRole(id, parsed.value, { notices: "inline" });
+            const write = deps.deleteRole(id, parsed.value, { notices: "inline", actorId: principal?.sub ?? null });
             deps.keepAlive(write);
             return beforeStop(write, SAVE_HARD_STOP_MS - elapsed());
           });

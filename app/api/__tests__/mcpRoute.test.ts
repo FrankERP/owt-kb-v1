@@ -166,10 +166,10 @@ import { PERSON_CONFIRMS_RULE } from "@/app/mcp/writes/confirmRule";
  * The tool-list digests (ADR-0069), pinned. `SLICE_A_READ_DIGEST` is what a worship admin's slice A
  * connection holds: `adminRead` must keep it, so that connection sees no change and no refresh note.
  */
-const FULL_DIGEST_PIN = "196f90ac";
-const FULL_NO_APPS_DIGEST_PIN = "e6787c94";
-const ADMIN_DIGEST_PIN = "44cfe71a";
-const ADMIN_NO_APPS_DIGEST_PIN = "d20a3a8b";
+const FULL_DIGEST_PIN = "6c650b30";
+const FULL_NO_APPS_DIGEST_PIN = "0f942385";
+const ADMIN_DIGEST_PIN = "6ef56322";
+const ADMIN_NO_APPS_DIGEST_PIN = "344eac11";
 const SLICE_A_READ_DIGEST = "f75b2615";
 import { buildGrantDocument, newGrantId } from "@/app/mcp/oauth/grantDocument";
 import { __clearGrantCache, createGrant, revokeGrant } from "@/app/mcp/oauth/grantStore";
@@ -1599,7 +1599,7 @@ describe("/api/mcp — a valid write's registered path actually reaches its *Com
         { id: "role-sun-1004", rev: "rev-1" },
         { id: "role-sun-1005", rev: "rev-2" },
       ],
-    });
+    }, { actorId: "frank" });
     expect(result.isError).toBe(true);
     expect((result.content as { text: string }[])[0]!.text).toBe(STALE_TEXT);
     expect(result.structuredContent).toEqual({ refused: true, code: "stale_revision" });

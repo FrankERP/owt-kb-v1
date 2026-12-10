@@ -37,6 +37,25 @@ vi.mock("@/sanity/lib/serverClient", () => ({
 }));
 
 vi.mock("@/app/utils/push", () => ({ sendPush: (...a: unknown[]) => sendPushMock(...a) }));
+
+// N-P1 D9.6: pushes run in awaited `after()` blocks. Capture them and run them
+// right after each request (`patchAdmin`, `postLead`), as Next would.
+const afterCallbacks: (() => unknown)[] = [];
+vi.mock("next/server", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("next/server")>();
+  return { ...mod, after: (fn: () => unknown) => void afterCallbacks.push(fn) };
+});
+async function flushAfter(): Promise<void> {
+  for (let guard = 0; guard < 10 && afterCallbacks.length; guard++) {
+    for (const cb of afterCallbacks.splice(0)) {
+      try {
+        await cb();
+      } catch {
+        // a block's own failure is the block's business, as in Next
+      }
+    }
+  }
+}
 vi.mock("@/app/utils/proposalNotify", () => ({
   notifyProposalSubmitted: (...a: unknown[]) => notifyProposalSubmittedMock(...a),
 }));
@@ -431,8 +450,10 @@ function saveBody(over: Record<string, unknown> = {}) {
   };
 }
 
-function patchAdmin(id: string, body: unknown) {
-  return PATCH(req(body), { params: Promise.resolve({ id }) });
+async function patchAdmin(id: string, body: unknown) {
+  const res = await PATCH(req(body), { params: Promise.resolve({ id }) });
+  await flushAfter();
+  return res;
 }
 
 /** The approval input fingerprint of a stored weekend proposal. */
@@ -451,6 +472,7 @@ function fingerprintOf(doc: Record<string, unknown>, setlistTargetKey = `feature
 
 beforeEach(() => {
   vi.clearAllMocks();
+  afterCallbacks.length = 0;
   adoptMock.mockResolvedValue("none");
   transactions.length = 0;
   commitOutcomes.length = 0;

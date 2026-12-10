@@ -434,9 +434,9 @@ real proposal notified NOBODY, in either direction.
 
 | Who posts | Where | Signal |
 |---|---|---|
-| Lead, on `pending` / `changes_requested` | thread | the debounced admin **email** |
+| Lead, on `pending` / `changes_requested` | thread | the debounced admin **email** AND, since N-P1 (2026-12-09), a **push to admins**, `/admin`, when the service date is today or later (the push says a message arrived, the grouped email carries the words) |
 | Lead, on `approved` — **the dominant real case** | thread | **push to admins**, `/admin` |
-| Lead, on `draft` | thread | nothing — a draft is not in front of admins yet |
+| Lead, on `draft` | thread | since N-P1, a **push to admins**, `/admin` (service date ≥ CDMX today): admins read the thread at any status from the service card; no email (the outbox notice stays `pending`/`changes_requested` only) |
 | _(the three Lead rows hold for the native app's door too: one writer, `proposalMessageCommit.ts`, W1b)_ | | |
 | Admin, standalone message | thread | **push to the lead** + contributors, "Nuevo mensaje" |
 | Admin, via `request_changes` / `reopen` | transition | unchanged review push, exactly one. The MCP's `review_setlist_proposal` (admin parity phase 3, ADR-0076) is the same writer (`proposalReviewCommit.ts`) and sends the same; its `approve` sends the same review push and queues the same setlist notice as «Aprobar» |
@@ -444,12 +444,12 @@ real proposal notified NOBODY, in either direction.
 | Admin, from a **service card** («Mensajes», with or without a proposal; ADR-0065) | `serviceThread` | **push AND email to the service's Leads** (never the author), `/me/propose/<roleId>`; «Nuevo mensaje» / «Mensaje para tu servicio»; email gated on `emailProposals` + allowlist, redirected on Preview; nothing while the service is unpublished. Editing or deleting one's own message (`PATCH`/`DELETE …/messages/[key]`) sends nothing. The MCP's `send_service_message` / `edit_service_message` (admin parity phase 3) go through the same writer (`serviceThreadCommit.ts`) and send the same |
 | Admin, the service's **«Mensaje del pastor»** (`PUT …/pastor-message`; ADR-0065, 2026-10-24) | `serviceThread.pastor_message` | the same push AND email to the Leads, worded «Mensaje del pastor», **only when it appears on an empty field** of a published service (so «Quitar» then «Agregar» sends again; one set while unpublished sends nothing, then or at publish); an edit or a clear sends nothing (the DayCard always shows the current text to the whole team). The MCP's `set_pastor_message` is the same writer |
 | Proposal approval copying the leads' «Mensaje del pastor» into an EMPTY service field (`adoptProposalPastorMessage`; ADR-0087) | `serviceThread.pastor_message` | **nothing** — the leads wrote it and the approval already queues the setlist notice; the DayCard shows it. «Usar como mensaje del pastor» in the dialog goes through the PUT above and follows ITS rule (mails the leads only when it appears on an empty field of a published service) |
-| Admin, editing the **«Mensaje para el equipo»** after publishing (`PUT …/team-notes`) | setlist `team_notes` | **nothing** — deliberately not the setlist PUT, whose save notifies the team |
+| Admin, editing the **«Mensaje para el equipo»** after publishing (`PUT …/team-notes`) | setlist `team_notes` | **nothing** for an edit or a clear — deliberately not the setlist PUT, whose save notifies the team. Since N-P1: when the note APPEARS (none → text) on a published, not-past service, a push «Mensaje para el equipo» to that service's participants minus the author (`notifyServiceTeamMessage`, see «Native push» below) |
 
-**AT MOST ONE SIGNAL PER MESSAGE** (on the proposal thread — the service-card `serviceThread` row above sends both on purpose, Frank 2026-10-21, ADR-0065) — never both, and in one named case neither — an email or a push, never the pair. The
-gate for the lead→admin push is `status === "approved"`, nothing looser: "a
-status the outbox will not cover" is a NECESSARY condition only, and read as
-sufficient it fires on `draft` too. Neither branch is reachable by hand in
+**AT MOST ONE SIGNAL PER MESSAGE** (on the proposal thread — the service-card `serviceThread` row above sends both on purpose, Frank 2026-10-21, ADR-0065; and since N-P1 a Lead's message on `pending`/`changes_requested` sends both too, Frank 2026-12-09: the admins' phone must hear of a Lead's answer to «Cambios solicitados») — never both, and in one named case neither — an email or a push, never the pair. The
+gate for the lead→admin push WAS `status === "approved"`; since N-P1 it is any status with the
+service date ≥ CDMX today (`proposalMessageCommit.ts`), so the rule now holds only for the admin
+side of the thread. Neither branch is reachable by hand in
 production, so it rests on `proposalMessageRoutes.test.ts` composed with
 `serviceMutationSideEffects.test.ts` — the first pins the push, the second pins
 that the status handed to the outbox helper queues nothing.
@@ -531,10 +531,11 @@ through the publish paths above.
 
 **What the live proof could and could not show.** Email delivery was proven: every email in the
 window went to Frank alone, and he confirmed the assignment, «Setlist listo» and grouped-swap emails
-arrived. **Push delivery could not be proven for any path**, `/admin`'s included: production has no
-member with `deviceTokens` (web push was never built, and the native iOS app awaits Apple
-enrollment), so a push from `/admin` or from the MCP reaches nobody today. The push was verified
-only as the tool's reported audience.
+arrived. **Push delivery could not be proven for any path**, `/admin`'s included: production had no
+member with `deviceTokens` (web push was never built), so a push from `/admin` or from the MCP reached
+nobody. The push was verified only as the tool's reported audience. The native iPhone app (N-P1,
+2026-12-09, «Native push» below) is the first real device: this sentence is replaced once its acceptance
+(a «Probar notificación» answered `sent=1` in the runtime log, then a natural notice) has passed.
 
 **The side-effect helpers return what they queued.** So that a tool can report its audience
 without re-deriving it (P3 step 2), the post-commit helpers in `serviceMutationSideEffects.ts`
@@ -548,7 +549,7 @@ return a descriptor instead of nothing:
 | `queueRoleNoticesNow` | `{ descriptor: RoleNoticesDescriptor \| null; queued: boolean }` | the same notices, upserted now and awaited, no sweep (the MCP saved-service save); `queued: false` is «avisos sin confirmar» |
 | `queueSetlistNotice` | `SetlistNoticeDescriptor \| null` | a setlist outbox notice |
 | `queuePublishedSetlistNotices` | `PublishedSetlistNoticesDescriptor \| null` | «Setlist listo» |
-| `notifySetlistSaved` | `SetlistPushDescriptor \| null` | the setlist push audience |
+| `planSetlistPush` | `SetlistPushDescriptor \| null` | the setlist push a PUT or an approval is due (`{kind: "ready" \| "changed", recipients}`, N-P1 D9) |
 
 The rules:
 - A descriptor means QUEUED, never delivered: device tokens, preferences, the allowlist and the
@@ -561,6 +562,88 @@ The rules:
 The admin routes ignore the return value. The MCP tools turn it into their `notifications[]`
 report, worded «encolada», never «enviada». **Unpublish queues nothing and runs no sweep**, from
 `/admin` or from the MCP alike (`roleUnpublishCommit.ts`).
+
+## Native push on the iPhone (N-P1, 2026-12-09)
+
+Spec: `docs/superpowers/specs/2026-12-09-native-push-design.md` (D1–D12, A1–A16). ADR-0091 and ADR-0054
+addenda. The native app registers an FCM token per install; `sendPush` sends to those devices beside the
+legacy `teamMembers.deviceTokens` (Capacitor, unchanged).
+
+**Devices.** One private document per install, `appPushDevice.<sha256(token)>` (member, grant, origin,
+platform, token, dates), written ONLY by `appPushDeviceCommit.ts` (register claims a token from another
+member and replaces the same grant's older token; at most 10 per member per origin; unregister refuses another
+member's device; `prunePushDevices` deletes pinned to the `_rev` read at send time, A3). Doors:
+`POST|DELETE /api/app/v1/me/push-device` and `POST /api/app/v1/me/push-test` («Probar notificación», the
+acceptance tool: one push to the caller's own native devices, no preference filter).
+
+**Who receives a native push** (`push.ts`, per member already opted in by `notifPrefs.<category>`):
+- the member is ACTIVE (`disabled != true`; applies to legacy tokens too);
+- the device's grant is LIVE (`appGrantLive`: not revoked, this deployment's origin, refreshed within the
+  refresh lifetime). A member who does not open the app for **90 days** (the refresh lifetime) stops
+  receiving pushes, and the device is pruned at the next send;
+- a grant revoked, lapsed or of another member, on THIS origin, prunes the device; a grant of ANOTHER origin
+  (a Debug build against localhost) is skipped and never pruned (local dev writes the real dataset);
+- a failed device or grant read skips native devices for that send (logged), never prunes;
+- FCM `registration-token-not-registered` prunes a native device; `invalid-argument` does not (A9: every
+  prune sits behind the `prune` firewall gate).
+Every send that reaches FCM logs ONE line `[push] <category> sent=<n> failed=<n> pruned=<n> codes={…}` (no
+token or id). The FCM leg is bounded at 10 s (`FCM_TIMEOUT_MS`; `timedOut=true` on the line).
+
+**Production only (D6).** `sendPush` returns before Firebase on any deployment whose `VERCEL_ENV` is set and
+is not `production`, after the delivery firewall. `FIREBASE_SERVICE_ACCOUNT` is on Production only
+(`docs/SECRETS.md`). Kill switch: remove that variable from Production and redeploy; every push stops at
+`[push] not configured` and email is untouched.
+
+**Every push, and its audience** (category = the `notifPrefs` push key; the EMAIL key, where one is sent
+too, is separate and read by `wantsNotification` — independent on purpose):
+
+| Moment | Title | Who | Path | Category |
+|---|---|---|---|---|
+| Added to a service (immediate, service date ≥ today; one per member per write) | «Nuevo servicio asignado» / «Servicio actualizado» · «Te asignaron…» | the people added | `/me` | assignments |
+| A service published (one per member per write, after the publish email) | the same, «Te asignaron…» | its participants | `/me` | assignments |
+| Removed or moved (at the outbox flush, stage 9) | «Cambió tu participación» | the people with a `removed`/`roleChanged` line | `/me` | assignments |
+| Any team change (at the flush, stage 9; one per sweep) | «Cambió el equipo» | worship admins, minus an admin who made every change | `/admin` | proposals |
+| Songs appear (PUT, approval, or publish of a service with songs) | «Setlist de la semana» | everyone (`setlistPushAudience`) | `/?service=<roleId>` (`/` for N > 1) | setlist |
+| Songs change (PUT or approval; leading-edge debounce on song refs) | «El setlist cambió» | everyone | `/?service=<roleId>` | setlist |
+| Only keys, song leaders or a medley regroup changed (at the flush, stage 9) | «Cambió el setlist» | that day's participants + console (the «El setlist cambió» email audience, A4), incl. `servedRecipients` | `/?service=<roleId>` | setlist |
+| «Mensaje del pastor» appears (published, not past) | «Mensaje del pastor» | participants minus the author and the leads (the leads keep their own push + email) | `/?service=<roleId>` | assignments |
+| «Mensaje para el equipo» appears | «Mensaje para el equipo» | participants minus the author | `/?service=<roleId>` | assignments |
+| An approval that adopts either message | folded into the approval's «Setlist de la semana» for each person who gets it | | | |
+| Admin → leads, service conversation | «Nuevo mensaje» / «Mensaje para tu servicio» | the Leads | `/me/propose/<roleId>` | proposals |
+| Lead → admins, proposal thread (any status, date ≥ today) | «Nuevo mensaje» | worship admins minus the author | `/admin` | proposals |
+| Admin message, «Cambios solicitados», «Propuesta reabierta» | review push | the Lead + contributors | `/me/propose/<roleId>` | proposals |
+| «Propuesta aprobada» | review push | the Lead + contributors | `/me` | proposals |
+| New availability conflicts (after the sweep's emails) | «Conflicto de disponibilidad» | worship admins (email key `emailProposals`, push key `notifPrefs.proposals`, A6) | `/admin?panel=disponibilidad` | proposals |
+| «Sirves mañana», «Te toca dirigir» (daily cron, AFTER its emails, D10) | unchanged | unchanged | `/me` | reminders |
+| «Probar notificación» | «Prueba» | the caller's own native devices | `/me` | — |
+
+Not pushed: a date, time or name move of a service (no seat changed); a pastor message or team note
+written while the service is a draft, then or at publish (A13); an edit or clear of either message.
+
+**Every push runs after the response and after any email of the same moment.** Each runs inside `after()`,
+under `min(8 s, 50 s − (now − committedAt))` and skipped (logged) under 2 s, so a hung FCM never costs an
+email or the route's limit (D12). The reminder cron sends its pushes in one step after its emails and the
+liveness alarm (D10).
+
+**Stage 9 of the sweep** (`app/utils/outboxFlushPush.ts`, called at the END of `sweepOutbox`'s `finally`):
+on every path that claimed something, it pushes only for the notices `consume()` actually deleted (a notice
+whose claim failed survives and must not buzz twice), from the lines classified BEFORE the served-skip and
+the email-preference filter (an email preference never silences a push or the reverse). It runs only when
+the caller passes `routeDeadlineAt` (the flush route and the daily cron: start + 55 s; layer 2:
+`committedAt` + 50 s), only with ≥ 4 s left, bounded by `min(8 s, remaining − 2 s)`; a skipped stage logs
+and is not retried (the emails went). `routeDeadlineAt` also caps the sweep's own deadline, leaving stage 8
+(the destroyed-mail alarm) its reserve (A5). The role notice carries `actors` (member ids appended at each
+upsert by the five team writers) so the admin push leaves out an admin who made every change.
+
+**Known gaps, recorded.**
+- A2: a sweep hosted on Preview (a save on dev) can consume production's due notices; under D6 its stage 9
+  pushes nothing, so those flush pushes are lost (their emails are already redirected there).
+- A10: the legacy route (`/api/me/push-token`, Capacitor) has no session tie: a caller can aim their own
+  notices at a token string they hold, and a token survives sign-out. It retires with Android.
+- A14/A16: a song revert inside one debounce window (A,B → A,C → A,B) leaves «cambiaron las canciones»
+  uncorrected, and a third change buzzes again; a failed read of the pending notice sends CHANGED (a
+  duplicate buzz beats a silent song change).
+- A person added and removed inside one window got the immediate «Te asignaron» and no correction.
 
 ## The availability conflicts email — admins only (ADR-0079)
 
