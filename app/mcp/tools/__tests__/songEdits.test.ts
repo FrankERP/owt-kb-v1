@@ -11,7 +11,7 @@ vi.mock("@/app/utils/revalidate", () => ({ revalidateSongViews: () => {} }));
 
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { textToBody } from "@/app/utils/lyrics";
-import type { SongCatalog, SongEdit } from "@/app/utils/songEdits";
+import type { ChatSongEdit as SongEdit, SongCatalog } from "@/app/utils/songEdits";
 import type { StoredSongWithArtist } from "@/app/mcp/reads/songEditReads";
 import { PRINCIPAL, textOf } from "./monthToolFixtures";
 import {

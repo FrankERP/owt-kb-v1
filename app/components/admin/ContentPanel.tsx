@@ -204,7 +204,8 @@ export default function ContentPanel({ canDelete = false }: { canDelete?: boolea
     try {
       const res = await fetch(`/api/content/posts/${modalSong._id}`, { method: "DELETE" });
       if (res.ok) { closeModal(); fetchAll(); showToast("Canción eliminada."); }
-      else setModalError("Error al eliminar.");
+      // The route names why (a setlist still uses the song, someone changed it): N-S1 D6.
+      else setModalError((await writeErrorMessage(res)) ?? "Error al eliminar.");
     } catch {
       setModalError("Error de conexión.");
     } finally {
