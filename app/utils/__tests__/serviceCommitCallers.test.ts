@@ -80,7 +80,12 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   // N-P1: the native app's push devices — the device doors' module, and the send path's own
   // read and prune (spec 2026-12-09 D3/D5).
   appPushDeviceCommit: ["app/utils/appPushDeviceDoor.ts", "app/utils/push.ts"],
-  copyInstrumentsCommit: ["app/api/admin/roles/copy-instruments/route.ts", "app/mcp/tools/serviceEditor.ts"],
+  // N-SV1: the native app's «Copiar la banda» door module (spec 2026-12-10-native-services-extras D3).
+  copyInstrumentsCommit: [
+    "app/api/admin/roles/copy-instruments/route.ts",
+    "app/mcp/tools/serviceEditor.ts",
+    "app/utils/appBandCopyDoor.ts",
+  ],
   // ADR-0081 (G1c): Jóvenes' meetings — the six route files of its seven handlers, never MCP
   // (the shift and swap of a group's classes: plan 2026-11-12 L3, L4; «Mi parte»: ADR-0089, W10).
   ministryEventCommit: [
