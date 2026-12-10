@@ -281,7 +281,8 @@ looks wrong** — several exist to stop a plausible-looking change.
   doors under `/api/app/v1/admin/publication/[roleId]` (A-W3; the door builds the body, never `recover`
   or a batch), the roles PATCH's through the saved-month editor by its two doors under
   `/api/app/v1/admin/team-edits/[roleId]` (A-W4; one service, the editor's own check and save), the setlists PUT's by
-  `PUT /api/app/v1/admin/setlists/[roleId]` (A-W5; the web editor's body and gates, identity from the role); «Editar mes»
+  `PUT /api/app/v1/admin/setlists/[roleId]` (A-W5; the web editor's body and gates, identity from the role), copy-instruments' by
+  `POST /api/app/v1/admin/band-copy` (N-SV1; the body unchanged, the outcome translated so no member id crosses); «Editar mes»
   (A-M3) reaches the roles PATCH, create, DELETE and swap and the fairness PUT one step removed, through the
   editor in month mode (`…/month-edits/check|save`), `create_service`'s, `delete_services`' and
   `swap_assignment`'s own functions (`…/month-services`, `…/month-deletes/*`, `…/month-swaps`) and
