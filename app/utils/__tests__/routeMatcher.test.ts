@@ -82,6 +82,8 @@ const PUBLIC_ROUTES = [
   "/api/app/v1/admin/team-edits/sample/save", // native-app API — the same guard; one service's change saved by the saved-month editor through editRole (ADR-0091 A-W4)
   "/api/app/v1/auth/revoke", // native-app sign-out — authenticated by the refresh token itself; 200 either way (ADR-0091)
   "/api/app/v1/auth/token", // native-app token endpoint — a signed code + PKCE or a signed refresh token, no session (ADR-0091)
+  "/api/app/v1/jovenes", // native-app API — requireAppSession (Jóvenes member) then the rollout; member-mode read (J1)
+  "/api/app/v1/jovenes/meetings/sample/parts/sample", // native-app API — the same guard, wrapped; «Mi parte» writer only (J1)
   "/api/app/v1/me", // native-app API — requireAppSession (bearer + live access + declared level) first (ADR-0091)
   "/api/app/v1/me/app-sessions/sample/revoke", // native-app API — requireAppSession (any active member) first; closes ONE of the caller's OTHER sessions through appGrantRevoke.ts, never its own (N-PF1)
   "/api/app/v1/me/availability", // native-app API — requireAppSession (any active member, own days) first; the POST re-reads access fresh and writes through the web PATCH's writer (M-D1)
