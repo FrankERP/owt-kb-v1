@@ -1,6 +1,6 @@
 # Native «Jóvenes» for the pastors: Inicio, Calendario, a meeting and «Mi parte» (J1)
 
-Status: APPROVED (rounds 3 + 4 on `2fb02042`; amendments A1–A17 below are NOT covered). Author: the native-app
+Status: APPROVED (rounds 3 + 4 on `2fb02042`; amendments A1–A20 below are NOT covered). Author: the native-app
 thread, 2026-12-10. Review log: `2026-12-10-native-jovenes-design-review-log.md`.
 Plan: native app plan (ADR-0091), phase 4 «Jóvenes (pastores): Inicio, calendario, reunión y "Mi parte";
 mismo trato que Alabanza; solo lo que hoy ve cada pastor». Follows N-PE1 (Personas). Parity rule (Frank
@@ -414,3 +414,7 @@ API_REFERENCE rows.
 - A18 (D6) Each music choice in `parts[].music` also carries `chip` (`MUSIC_WORDS[part][value].chip`, the words the
   program step shows), so A11 can show a saved choice on the step before the reload without the phone wording it.
 - A19 (D5) The destination function is `MainDestinations.of(me)` (not `.for`, a keyword).
+- A20 (D2) `filters[]` crosses as `{ value, label, count }` without `tone`: the phone colours a filter from its
+  `value` (an audience key) exactly as it colours that audience's chips. The code review's notes (the fields off
+  while a save is in flight; the typed text selectable when the part is lost; a 403 `part_forbidden` reloads; the
+  web's words for a failed read, an empty Calendario and a month with nothing) are fixes to D4/D7/A14, not changes.

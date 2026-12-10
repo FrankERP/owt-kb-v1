@@ -586,9 +586,12 @@ extension View {
 /// The list's shape while it loads: the next service's card and two folded ones as quiet
 /// blocks that breathe (the web's `Skeleton`), so the page doesn't jump when the data lands.
 struct ServicesSkeleton: View {
+    /// The first section's title («Próxima reunión» on Jóvenes).
+    var title = "Próximo servicio"
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SheetTitle(text: "Próximo servicio", hairline: true)
+            SheetTitle(text: title, hairline: true)
                 .padding(.top, 28)
                 .padding(.bottom, 12)
             card(lines: 5)
