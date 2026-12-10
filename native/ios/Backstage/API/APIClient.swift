@@ -9,6 +9,9 @@ struct Me: Decodable, Equatable, Sendable {
     let photoUrl: String?
     let role: String
     let ministries: [String]
+    /// The ministries this account manages (K D0): a Kids manager who is not a Kids member still gets the Kids tab.
+    /// Defaults to none, so an older server's answer still decodes (that only hides the tab from such a manager).
+    var managesMinistries: [String] = []
 
     var displayName: String {
         let candidates = [alias, name].compactMap { $0?.trimmingCharacters(in: .whitespaces) }
@@ -37,6 +40,23 @@ struct Me: Decodable, Equatable, Sendable {
             default: id
             }
         }
+    }
+}
+
+extension Me {
+    private enum CodingKeys: String, CodingKey { case id, name, alias, photoUrl, role, ministries, managesMinistries }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try c.decode(String.self, forKey: .id),
+            name: try c.decodeIfPresent(String.self, forKey: .name),
+            alias: try c.decodeIfPresent(String.self, forKey: .alias),
+            photoUrl: try c.decodeIfPresent(String.self, forKey: .photoUrl),
+            role: try c.decode(String.self, forKey: .role),
+            ministries: try c.decode([String].self, forKey: .ministries),
+            managesMinistries: try c.decodeIfPresent([String].self, forKey: .managesMinistries) ?? []
+        )
     }
 }
 
