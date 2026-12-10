@@ -158,18 +158,33 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   ],
   // Admin parity phase 4 (slice M): /admin's three people routes, the member's own /me PATCH and the
   // MCP people tools.
+  // N-PE1: the native app's Personas doors (create, edit + delete, access).
   memberCommit: [
     "app/api/admin/members/[id]/disable/route.ts",
     "app/api/admin/members/[id]/route.ts",
     "app/api/admin/members/route.ts",
+    "app/api/app/v1/admin/people/[token]/access/route.ts",
+    "app/api/app/v1/admin/people/[token]/route.ts",
+    "app/api/app/v1/admin/people/route.ts",
     "app/api/app/v1/me/profile/route.ts",
     "app/api/me/route.ts",
     "app/mcp/tools/members.ts",
   ],
   // N-PF1 D1: the member's own settings writers, moved out of their /me routes; each has the web route
   // and the native app's door.
-  memberPasswordCommit: ["app/api/app/v1/me/password/route.ts", "app/api/me/password/route.ts"],
-  memberPhotoCommit: ["app/api/app/v1/me/photo/route.ts", "app/api/me/photo/route.ts"],
+  // N-PE1 D8/D9: the super-admin's writers moved in beside them, each with the web route and the app's door.
+  memberPasswordCommit: [
+    "app/api/admin/set-password/route.ts",
+    "app/api/app/v1/admin/people/[token]/password/route.ts",
+    "app/api/app/v1/me/password/route.ts",
+    "app/api/me/password/route.ts",
+  ],
+  memberPhotoCommit: [
+    "app/api/admin/members/[id]/photo/route.ts",
+    "app/api/app/v1/admin/people/[token]/photo/route.ts",
+    "app/api/app/v1/me/photo/route.ts",
+    "app/api/me/photo/route.ts",
+  ],
   notifPrefsCommit: ["app/api/app/v1/me/email-prefs/route.ts", "app/api/me/notif-prefs/route.ts"],
   themePrefCommit: ["app/api/app/v1/me/theme/route.ts", "app/api/me/theme/route.ts"],
   calendarFeedCommit: ["app/api/app/v1/me/calendar-feed/route.ts", "app/api/me/calendar-feed/route.ts"],

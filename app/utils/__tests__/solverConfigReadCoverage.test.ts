@@ -34,8 +34,8 @@ const READERS: Record<string, string> = {
   "app/utils/v3MonthPlanReads.ts": "`readRules`: `solverConfigGetBody(doc, roster)`",
   "app/components/admin/solverConfigSource.ts": "normalises the GET/POST body, which is already names",
   "app/utils/memberRuleRename.ts": "RAW by design: plans text rewrites on a names document; returns nothing in id mode",
-  "app/utils/memberCommit.ts": "reads the raw document for `memberRuleRename` and patches its paths in names mode only",
-  "app/api/admin/members/[id]/route.ts": "the DELETE's pool cleanup: pools were always ids",
+  "app/utils/memberCommit.ts":
+    "reads the raw document for `memberRuleRename` and patches its paths in names mode only; `deleteMember`'s pool cleanup and `deletedMemberPoolIds` (N-PE1 D12, A9): pools were always ids",
   "scripts/lib/reconstructRun.ts": "reads through `rulePeopleToNames` with its own roster read",
   "scripts/seed-solver-config.ts": "creates the document only when absent, as names, with no marker",
   "scripts/lib/rekeySolverRulePeople.ts": "the consented migration: reads raw, writes through the core",
