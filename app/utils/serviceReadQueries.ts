@@ -730,6 +730,27 @@ export function appAvailabilityRolesQuery(today: string): BoundQuery {
 }
 
 /**
+ * Every copyable role in a day range, drafts included, with its stored instrument seats as `[label,
+ * person ref]`, for the native «Copiar la banda» read (N-SV1 D2, A8). `$from`/`$to` are already one day
+ * wider than the range: the door keeps a role only by its 10-character day key (`serviceDayKey`). Ids
+ * and revisions stay on the server except the role's own; member refs become names or states there.
+ * Behind the admin-only `GET /api/app/v1/admin/band-copy/[roleId]`.
+ */
+export function bandCopyRolesQuery(from: string, to: string): BoundQuery {
+  return {
+    query: `
+    *[_type in ["sunday_role", "saturday_role", "special_role"] && coalesce(week, date) >= $from && coalesce(week, date) <= $to] {
+      _id, _rev, _type, service_name, time,
+      "day": coalesce(week, date),
+      "published": coalesce(published, true),
+      "instruments": instruments[]{ instrument, "ref": person._ref }
+    }
+  `,
+    params: { from, to },
+  };
+}
+
+/**
  * One role's type, day, publish state and seated member ids (the five seats, `assignedSeatsByRoleQuery`),
  * for the native «Disponibilidad» apply and keep doors (A-M5 spec D3, D7, A6): a token is reversed over
  * the roster plus these ids, and «Mantener así» checks the role still matches what the phone saw.
