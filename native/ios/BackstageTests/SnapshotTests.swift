@@ -155,6 +155,28 @@ final class SnapshotTests: XCTestCase {
                 },
                 scheme: scheme, to: "\(dir)/19-admin-sin-publicar-entrada-\(suffix).png"
             )
+            // The Admin tab as it opens: the drafts, the folded options, the queue (Frank,
+            // 2026-12-10); then the fold opened, with its rows.
+            for (open, name) in [(false, "19b-admin-opciones-plegadas"), (true, "19c-admin-opciones-abiertas")] {
+                try render(
+                    VStack(spacing: 0) {
+                        TopBar(me: me) {}
+                        AdminProposalList(proposals: .loaded(reviewList), filter: .constant(.pending), open: { _ in }, retry: {}) {
+                            DraftServicesEntry(drafts: .loaded(drafts)) {}
+                            AdminOptionsFold(open: .constant(open), attention: nil) {
+                                GenerateMonthEntry(pending: false) {}
+                                EditMonthEntry {}
+                                RulesEntry {}
+                                AvailabilityEntry {}
+                                ServiceIntegrityEntry(load: nil) {}
+                                ActivityEntry {}
+                                PeopleEntry {}
+                            }
+                        }
+                    },
+                    scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
+                )
+            }
             try render(
                 DraftServicesList(drafts: .loaded(drafts), open: { _ in }, retry: {}),
                 scheme: scheme, to: "\(dir)/20-admin-sin-publicar-\(suffix).png"
