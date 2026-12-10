@@ -579,3 +579,36 @@ hold: photo, alias, email, password, email switches, the calendar feed, theme, t
   `appGrantRevokeCallers.test.ts`, `serviceCommitCallers.test.ts`, `studioProtection.test.ts`,
   `routeMatcher.test.ts`, and `ProfileTests.swift` (the golden's decoders, the store's optimistic rules, the
   re-entry at the token layer and in the app model, the photo's shape).
+
+## Addendum 2026-12-10: songs created, edited and deleted from the iPhone (N-S1)
+
+Spec `docs/superpowers/specs/2026-12-10-native-songs-design.md` (critical; approved in rounds 7+8, log
+beside it; amendments A1–A12). Managers (super-admin, admin, content-editor) edit songs where the songs
+are: «+» in the Biblioteca, «Editar» on a song's page; the delete is admin and super-admin only.
+
+- **The Biblioteca, not an Admin-tab list.** The Biblioteca already is the catalogue; a second list of the
+  same ~150 songs would be two places to keep in step, and a content-editor has no Admin tab on the phone.
+- **Whole fields under a revision, not the web's whole form.** The web's PATCH sends every field on every
+  save (a title fix rewrites the lyrics through the editor's text form and loses Studio-only formatting;
+  last writer wins). The phone sends one op per field the person changed, each a whole value, under the
+  `rev` it showed; a `stale_revision` or an unknown outcome re-reads and REBASES field by field (untouched
+  → the fresh value, touched → kept, both changed → listed), never a silent overwrite. Rejected: the
+  chat's by-part ops (passages, add/remove by label) — they exist so a model never re-types a song; the
+  phone holds the exact text, and labels can repeat, so by-label removal would refuse.
+- **«Nothing would change» is structural** (`unchangedAgainstStored`): each field the writer would set,
+  compared with the stored one (order, tone and duplicate rows count; `_key`s do not). The chat's
+  `songChangeLines` is for people and ignores order, so it could not decide a no-op.
+- **A create is keyed by the member and the form.** `post-app-` + 24 hex of sha256(member id + ":" +
+  createKey); a retry of the same form lands on the same song («ya estaba creada»). Not the chat's HMAC
+  token: that token also proves a person checked the body; here the person's own tap is the check.
+- **The delete and the tag create moved into the writer**, so the web and the phone share them:
+  `deleteSong` (a referenced song now answers 409 `in_use` with a sentence, confirmed by a references read,
+  instead of a 500) and `ensureTag` (`tag-<slug>` via `createIfNotExists`, so two taps make one tag).
+- **What is NOT protected:** Studio (publishing a Studio draft overwrites the phone's save; the editor
+  says so), the web's own last-writer-wins form, and two simultaneous creates with the same title and
+  artist (the slug is read, then written).
+- **Guards:** `appSongEdit.test.ts` (schemas, create id, the structural comparison, the golden
+  `native/contract/song-edit-bodies.json`), `songEditDoors.test.ts`, `songSaveCommit.test.ts`,
+  `songEdits.test.ts`, `typePinnedWriters.test.ts`, `serviceCommitCallers.test.ts`, `routeMatcher.test.ts`,
+  `srVerificationRunContext.test.ts`, and `SongEditTests.swift` (the golden, the diff, the rebase, the
+  client checks, the filters).
