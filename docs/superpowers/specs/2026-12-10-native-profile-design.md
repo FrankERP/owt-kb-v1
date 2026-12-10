@@ -79,8 +79,12 @@ this file.
 ### D1. One writer per thing; web routes become thin callers
 
 Each web route whose body writes today (E2–E7) has that body moved verbatim into a server module the
-phone's door also calls. No behaviour change on the web (its tests keep passing unchanged, plus a
-caller-coverage test per module):
+phone's door also calls. «One writer» means one writer per CALLER PAIR here, not per field: the
+admin's `/api/admin/members/[id]/photo` still writes `profilePhoto` and the super-admin's
+`/api/admin/set-password` still writes `passwordHash`; this slice does not touch them. Web tests keep
+passing (plus a caller-coverage test per module), with one named exception: the calendar-feed POST
+stays a REQUESTLESS handler (the scan accepts requestless handlers), so its route tests that call
+`POST()` stay unchanged; the other moved routes take a request and are wrapped.
 
 | Module (new unless noted) | Moved from | Callers after |
 |---|---|---|
@@ -104,7 +108,8 @@ classified in `seatClashGuardCoverage.test.ts`; `memberCommit` is already listed
 imports one of these modules, web or app, is a mail-capable route by the scan's rule and takes the
 wrapped form `export const METHOD = withVerificationRunContext(<local async function>)` whose first
 statement is the guard (`srVerificationRunContext.test.ts`, `appAuthStatic.test.ts`). That means the
-web's password, photo, notif-prefs, theme, calendar-feed and app-sessions revoke routes become wrapped
+web's password, photo, notif-prefs, theme and app-sessions revoke routes become wrapped (the
+calendar-feed POST stays requestless, see above)
 (the wrapper does nothing without the verification headers), and every new app door below is wrapped.
 No door module in between: each app route calls its writer directly, so the pins stay one hop.
 `appGrantRevoke.ts` is not a `*Commit` (it calls the grant store, which sends nothing), so it is pinned
@@ -125,7 +130,9 @@ the calendar state and the grant list beside `memberCommit`'s reader).
 - `POST /profile` `{ alias?, email? }` → `patchOwnProfile`. **An email that differs from the stored one
   (compared after the same trim + lower-case `patchOwnProfile` applies) requires a recent sign-in (D3)**;
   the door reads the stored email fresh for that comparison. An unchanged email or an alias alone does
-  not. The phone sends only the fields the person changed.
+  not; without a recent sign-in the door STRIPS an unchanged `email` from the body before calling
+  `patchOwnProfile`, so a change made elsewhere between the door's read and the writer's is never
+  written back. The phone sends only the fields the person changed.
 - `POST /password` `{ current?, next }` → `setOwnPassword`. **Always requires a recent sign-in (D3)**,
   and still the current password when one exists.
 - `POST /photo` multipart `photo` → `setOwnPhoto` (same limits as E3).
@@ -175,7 +182,14 @@ phone, **changing the email or setting/changing the password needs a sign-in in 
      cuenta, cierra sesión primero.»
   6. Cancel, denial, an invalid callback, a refused code or a network failure: nothing changes (no
      `enterSignedOut`, no push session end); the line says «No se completó. Tu sesión sigue igual.»
-- Swift tests: cancel keeps phase, tokens and form; a mismatch revokes the candidate and keeps the old
+- Every exit that does not adopt (mismatch, cancel after the exchange, a `GET /me` failure, any error
+  after step 2) revokes the candidate's refresh token best effort, so no phantom device stays behind.
+- A refresh of the OLD tokens in flight when `adopt` runs: `performRefresh`'s superseded-flight guard
+  returns the adopted tokens instead of throwing `.signedOut` (today it throws and the caller signs
+  out), so the re-entry never ends the session.
+- In step 4 the push re-post runs BEFORE the old grant's revoke, so the device is never bound to a
+  revoked grant.
+- Swift tests: a superseded refresh during `adopt` returns the new tokens; cancel keeps phase, tokens and form; a mismatch revokes the candidate and keeps the old
   tokens; a match adopts, revokes the old refresh token and re-posts push; password fields are cleared.
 - A person who signs in with Google only and has no password: setting a first password also needs
   the recent sign-in, and nothing else (as the web).
@@ -186,17 +200,32 @@ costs one extra sign-in only for the two changes that hand over the account.
 
 ### D4. Password attempts
 
-`setOwnPassword` counts wrong `current` answers per member: after 5 wrong in 15 minutes the writer
-answers 429 «Demasiados intentos. Espera unos minutos.» for the rest of the window, web and phone
-alike (one counter on the member's private `passwordAttempts.<id>` document, `ifRevisionId`, created
-on the first miss, reset by a success). Today the web has no limit; adding it to the shared writer is
-the point of moving it. Correct passwords never count.
+`setOwnPassword` limits wrong `current` answers per member to 5 in a 15-minute window, web and phone
+alike, with a counter on the member's private `passwordAttempts.<memberId>` document. **The attempt is
+reserved BEFORE the compare**, so a burst cannot outrun it:
 
-Fail closed: the counter is read with the read token BEFORE the compare; a failed read, a missing token
-(the dotted id would read as «no record») or a failed increment answers 503 and compares nothing. The
-increment is `ifRevisionId` on the counter's revision; a conflict re-reads and re-increments (up to
-three times, then 503), so N parallel guesses each land one count and the sixth is refused. This limits
-only the change door; the web's password sign-in (`auth.ts`) is unchanged and out of scope.
+1. When the member has a stored hash (a `current` will be compared): read the counter with the read
+   token. A failed read or a missing token (the dotted id would read as «no record») → 503, compare
+   nothing.
+2. If the window (15 min from `windowStart`) has expired, the reservation resets it; if `count` ≥ 5
+   inside the window → 429 «Demasiados intentos. Espera unos minutos.», compare nothing.
+3. Reserve: write `count + 1` (or `1` with a new `windowStart`) under `ifRevisionId` on the read
+   revision (`createIfNotExists` + the pinned patch in one transaction for the first one). A revision
+   conflict re-reads and goes back to step 2, at most three times in total, then 503. Only a request
+   whose reservation COMMITTED goes on, so N parallel guesses yield at most 5 compares in a window.
+4. Compare. A hit clears the counter (pinned delete of the counter document; a failed clear is logged
+   and does not fail the change) and writes the new hash; a miss answers 400 as today, its reservation
+   already counted.
+
+So every attempt with a stored hash counts while it runs; a correct one gives its count back on
+success. A member with no stored hash (setting a first password) compares nothing and touches no
+counter. This limits only the change door; the web's password sign-in (`auth.ts`) is unchanged and out
+of scope, and so is the super-admin's `/api/admin/set-password` (a different writer of `passwordHash`,
+outside this counter).
+
+The counter document gets a `_type: "passwordAttempts"` schema entry (hidden, read-only, like the other
+private dotted types in `sanity/schema.ts`) and a Studio protection entry (`studioProtection.ts`); the
+member DELETE in `memberCommit.ts` deletes it in the same transaction.
 
 ### D5. Photo from the phone
 
@@ -277,7 +306,8 @@ paragraph with their callers; ADR-0091 addendum (N-PF1: the doors, D3's recent s
 - Each moved writer: the old route tests unchanged + a caller-coverage test (only these callers).
 - Doors: `needs: "self"`; email/password without a recent sign-in → 403 `reauth_required`, nothing
   written; with it → writer called; `revoke` of own grant → 400; another person's grant → 404.
-- Password counter: 5 misses → 429 in window; success resets; correct password never counts;
-  `ifRevisionId` conflict re-reads once.
+- Password counter: 5 misses → 429 in window; window expiry resets; N parallel wrong guesses (mocked
+  store with racing revisions) → at most 5 compares; a success clears; a failed counter read or missing
+  token → 503 with no compare; three reservation conflicts → 503; first password touches no counter.
 - Swift: settings decode from the golden; reauth flow keeps typed alias/email, clears passwords;
   theme mapping; text size mapping; optimistic toggle revert; own device has no button.
