@@ -296,6 +296,7 @@ struct JovenesClassesContent: View {
                 HStack(spacing: 8) {
                     ForEach(body.groups) { g in
                         ClassesGroupChip(group: g, on: g.id == body.group) { act(.group(g.id)) }
+                            .disabled(ticking != nil || moving)
                     }
                     if moving { ProgressView().padding(.leading, 4) }
                 }
@@ -422,14 +423,15 @@ struct JovenesClassesContent: View {
 
 /// Which class sheet is open.
 enum ClassesSheet: Identifiable {
-    case klass(ClassForm, stored: ClassCard?, token: String)
-    case book(BookForm)
+    /// The body as it was when the sheet opened: a later read that fails or refuses never blanks an open sheet.
+    case klass(ClassForm, stored: ClassCard?, token: String, body: ClassesBody)
+    case book(BookForm, body: ClassesBody)
     case shift(ClassCard)
     case swap(ClassCard, candidates: [ClassCard])
 
     var id: String {
         switch self {
-        case .klass(_, _, let token): "class-\(token)"
+        case .klass(_, _, let token, _): "class-\(token)"
         case .book: "book"
         case .shift(let card): "shift-\(card.token)"
         case .swap(let card, _): "swap-\(card.token)"
@@ -477,11 +479,11 @@ struct JovenesClassesSection: View {
             // The web's `openClass(null)`: the roster on screen, today's date, the group's defaults.
             var form = body.newClass
             form.series = body.roster(controller.picked)?.series ?? ""
-            sheet = .klass(form, stored: nil, token: PlannerSheet.newToken())
+            sheet = .klass(form, stored: nil, token: PlannerSheet.newToken(), body: body)
         case .newBook:
-            sheet = .book(body.newBook)
+            sheet = .book(body.newBook, body: body)
         case .edit(let card):
-            sheet = .klass(card.form, stored: card, token: card.token)
+            sheet = .klass(card.form, stored: card, token: card.token, body: body)
         case .done(let card):
             Task { await controller.toggleDone(card) { model.toast = $0 } }
         case .shift(let card):
@@ -494,17 +496,15 @@ struct JovenesClassesSection: View {
 
     @ViewBuilder
     private func sheetView(_ item: ClassesSheet) -> some View {
-        if let body = controller.body {
-            switch item {
-            case .klass(let form, let stored, let token):
-                ClassSheet(controller: controller, body: body, form: form, stored: stored, token: token)
-            case .book(let form):
-                BookSheet(controller: controller, body: body, form: form)
-            case .shift(let card):
-                ShiftSheet(controller: controller, card: card)
-            case .swap(let card, let candidates):
-                SwapSheet(controller: controller, card: card, candidates: candidates)
-            }
+        switch item {
+        case .klass(let form, let stored, let token, let body):
+            ClassSheet(controller: controller, body: body, form: form, stored: stored, token: token)
+        case .book(let form, let body):
+            BookSheet(controller: controller, body: body, form: form)
+        case .shift(let card):
+            ShiftSheet(controller: controller, card: card)
+        case .swap(let card, let candidates):
+            SwapSheet(controller: controller, card: card, candidates: candidates)
         }
     }
 }

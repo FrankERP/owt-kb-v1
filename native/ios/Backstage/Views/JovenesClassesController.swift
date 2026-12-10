@@ -79,7 +79,8 @@ final class JovenesClassesController {
 
     /// The group chips.
     func show(group: String) async {
-        guard group != body?.group else { return }
+        // A «Hecho» on the way rereads the group on screen when it lands; a switch now would be superseded by it.
+        guard group != body?.group, ticking == nil else { return }
         moving = true
         let landed = await read(group)
         if landed {
@@ -151,7 +152,7 @@ final class JovenesClassesController {
     /// The card's «Hecho» (D4c): one door, no optimistic flip; the card greys until the roster is read again. A lost
     /// answer is never repeated (a repeat could undo it): the roster is read instead.
     func toggleDone(_ card: ClassCard, toast: (String) -> Void) async {
-        guard ticking == nil, !card.isGap, let rev = card.rev else { return }
+        guard ticking == nil, !moving, !card.isGap, let rev = card.rev else { return }
         ticking = card.token
         defer { ticking = nil }
         let answer = await write(.done(token: card.token, body: ClassDoneBody(rev: rev, seenDate: card.date, done: !card.done)))

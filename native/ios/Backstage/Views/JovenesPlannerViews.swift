@@ -1,4 +1,4 @@
-import SafariServices
+import UIKit
 import SwiftUI
 
 // «Planear Jóvenes» on the iPhone (ADR-0091 J2a, spec D6–D8): the web's `/jovenes/admin` — the month with its
@@ -400,6 +400,8 @@ struct JovenesPlannerScreen: View {
     @State private var sheet: PlannerSheet?
     /// «Clases del grupo» (J2b): its own reads, by group; read the first time the section shows.
     @State private var classes = JovenesClassesController()
+    /// The planner and «Clases» can both learn the account no longer plans: leave once.
+    @State private var left = false
 
     var body: some View {
         ScrollView {
@@ -448,6 +450,8 @@ struct JovenesPlannerScreen: View {
 
     /// A door said this account no longer plans Jóvenes (A12).
     private func leave() {
+        guard !left else { return }
+        left = true
         model.toast = "Ya no puedes planear Jóvenes."
         lostAccess()
         dismiss()
