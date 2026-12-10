@@ -6,7 +6,8 @@
 // can hold (the encargado of a meeting), and must never receive anybody's days. The read is
 // therefore opt-in (`awayFor`), and that option is a source scan, not a sentence:
 //
-//   (a) under `app/**`, only the roster read and the planner page name `awayFor`;
+//   (a) under `app/**`, only the roster read, the planner page and the native app's planner read
+//       (`appJovenesPlannerRead.ts`, ADR-0090 J2a addendum: only for a Jóvenes admin) name `awayFor`;
 //   (b) no file of the Jóvenes tree (its pages, components, API routes, `jovenes*` utils and the
 //       meetings' data layer, `ministryEvent*`/`ministryParts`/`ministryLesson`) names the
 //       availability fields, except the roster read, which may name the dates and never the notes.
@@ -31,6 +32,8 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 
 const READ = "app/utils/jovenesPeople.ts";
 const PLANNER_PAGE = "app/(client)/jovenes/admin/page.tsx";
+/** The native app's planner read (ADR-0090 J2a addendum): the same gate, `awayFor` only for a Jóvenes admin. */
+const APP_PLANNER_READ = "app/utils/appJovenesPlannerRead.ts";
 
 const isTest = (f: string) => f.includes("/__tests__/") || /\.test\.[cm]?[jt]sx?$/.test(f);
 const files = execFileSync("git", ["ls-files", "app"], { cwd: REPO_ROOT, encoding: "utf8" })
@@ -46,6 +49,9 @@ const JOVENES_TREE = [
   // The meetings' data layer: its reader dereferences `member->`, the one other place a pastor's
   // days could ride to every page.
   /^app\/utils\/ministry(Event|Parts|Lesson)[^/]*\.ts$/,
+  // The native app's Jóvenes doors (J1, J2a): its planner read is the second reader of the days.
+  /^app\/api\/app\/v1\/jovenes\//,
+  /^app\/utils\/appJovenes[^/]*\.ts$/,
 ];
 
 describe("ADR-0090: who asks for a pastor's marked days", () => {
@@ -56,8 +62,8 @@ describe("ADR-0090: who asks for a pastor's marked days", () => {
     expect(files).toContain("app/utils/ministryEventReads.ts");
   });
 
-  it("(a) only the roster read and the planner page name `awayFor`", () => {
-    expect(files.filter((f) => /\bawayFor\b/.test(code(f))).sort()).toEqual([PLANNER_PAGE, READ].sort());
+  it("(a) only the roster read, the planner page and the app's planner read name `awayFor`", () => {
+    expect(files.filter((f) => /\bawayFor\b/.test(code(f))).sort()).toEqual([APP_PLANNER_READ, PLANNER_PAGE, READ].sort());
   });
 
   it("(b) no Jóvenes file names the availability fields, except the roster read (dates only)", () => {

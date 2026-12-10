@@ -88,9 +88,11 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   ],
   // ADR-0081 (G1c): Jóvenes' meetings — the six route files of its seven handlers, never MCP
   // (the shift and swap of a group's classes: plan 2026-11-12 L3, L4; «Mi parte»: ADR-0089, W10),
-  // and the app's «Mi parte» door (ADR-0091 J1: the same `updateMinistryEventPart`).
+  // the app's «Mi parte» door (ADR-0091 J1: the same `updateMinistryEventPart`), and the app's planner door
+  // module (ADR-0091 J2a: create, update, delete, program — the web routes' own writers, behind its four routes).
   ministryEventCommit: [
     "app/api/app/v1/jovenes/meetings/[token]/parts/[part]/route.ts",
+    "app/utils/appJovenesPlannerDoor.ts",
     "app/api/ministries/[ministry]/events/[token]/parts/[part]/route.ts",
     "app/api/ministries/[ministry]/events/[token]/program/route.ts",
     "app/api/ministries/[ministry]/events/[token]/route.ts",
@@ -246,6 +248,12 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/app/v1/admin/month-services/route.ts",
     "app/api/app/v1/admin/month-swaps/route.ts",
   ],
+  // The «Planear Jóvenes» write door reaches four meeting writers (J2a D4): only its routes.
+  appJovenesPlannerDoor: [
+    "app/api/app/v1/jovenes/meetings/[token]/program/route.ts",
+    "app/api/app/v1/jovenes/meetings/[token]/route.ts",
+    "app/api/app/v1/jovenes/meetings/route.ts",
+  ],
 };
 
 /**
@@ -262,6 +270,7 @@ const PINNED_BEYOND_COMMIT: string[] = [
   "app/mcp/tools/serviceDeletes.ts",
   "app/mcp/tools/swapAssignment.ts",
   "app/utils/appMonthEditDoor.ts",
+  "app/utils/appJovenesPlannerDoor.ts",
 ];
 
 const SOURCE_RE = /\.(ts|tsx|mjs|cjs|js)$/;
