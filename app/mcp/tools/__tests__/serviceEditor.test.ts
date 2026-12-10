@@ -9,6 +9,8 @@ import type { CallToolResult } from "@modelcontextprotocol/server";
 import { PRINCIPAL, textOf } from "./monthToolFixtures";
 import { SAVE_ARGS_PREFIX } from "@/app/components/admin/v3Copy";
 import { MONTH, NOVEMBER, serviceWorld, storedRow, type ServiceWorld } from "./serviceEditorFixtures";
+import { MEMBERS } from "../../monthProposals/__tests__/editorFixtures";
+import { appAvatarUrl } from "@/app/utils/appServices";
 import {
   SAVE_SERVICE_EDITS_INPUT,
   SAVE_START_CUTOFF_MS,
@@ -186,6 +188,29 @@ describe("check_service_edits_app (the card)", () => {
     const candidates = sc(out).candidates as Array<{ token: string; name: string }>;
     expect(candidates.length).toBeGreaterThan(0);
     expect(candidates.every((c) => /^[A-Za-z0-9_-]{22}$/.test(c.token))).toBe(true);
+  });
+
+  it("gives the app doors each person's photo by token, and the card none (Frank 2026-12-10)", async () => {
+    // An asset URL never carries the member id (the hygiene test below checks every answer).
+    const photo = (id: string) => `https://cdn.sanity.io/images/p/production/face-${MEMBERS.findIndex((m) => m._id === id)}.jpg`;
+    const members = MEMBERS.map((m) => (m._id === "m-tomas" ? m : { ...m, photoUrl: photo(m._id) }));
+    const w = serviceWorld({ members });
+    const args = { month: MONTH, edits: [], seat: { service: "sun15", row: "bgv" } };
+    type Person = { token: string; photo?: string };
+    const app = sc(await checkServiceEditsAppResult(args, PRINCIPAL, w.deps, "app_check_team_edit"));
+    const candidates = app.candidates as Person[];
+    const byToken = new Map(members.map((m) => [w.tok(m._id), m]));
+    expect(candidates.length).toBeGreaterThan(0);
+    for (const c of candidates) {
+      const stored = (byToken.get(c.token) as { photoUrl?: string } | undefined)?.photoUrl;
+      expect(c.photo).toBe(stored ? appAvatarUrl(stored) : undefined);
+    }
+    const seated = (app.board as Array<{ service: string; seats: Array<{ members: Person[] }> }>).flatMap((s) => s.seats.flatMap((seat) => seat.members));
+    expect(seated.find((p) => p.token === w.tok("m-bruno"))?.photo).toBe(appAvatarUrl(photo("m-bruno")));
+    expect(seated.find((p) => p.token === w.tok("m-tomas"))?.photo).toBeUndefined();
+
+    const card = sc(await checkServiceEditsAppResult(args, PRINCIPAL, w.deps));
+    expect((card.candidates as Person[]).some((c) => "photo" in c)).toBe(false);
   });
 });
 
