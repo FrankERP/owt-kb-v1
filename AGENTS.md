@@ -261,7 +261,9 @@ looks wrong** — several exist to stop a plausible-looking change.
   on the person's visible tap (never on Android ≤ 11); the private scheme exists only on localhost —
   never add it, any auto-submit, or any reduced-power session to a deployed origin. Its own secret
   (`APP_AUTH_SECRET`), store (`app/appAuth/grantStore.ts`, 503 without the write token) and
-  matcher exclusions (`/api/app/v1`, the two callback pages).
+  matcher exclusions (`/api/app/v1`, the two callback pages). The app's email and password doors also
+  call `requireRecentSignIn` (a sign-in in the last 10 minutes; a step-up, never a reduced-power session;
+  N-PF1, `recentSignInCoverage.test.ts`).
 - **Who connects an agent (ADR-0083 + addendum):** `mcpTierOf` on the LIVE access — super-admin `"full"`,
   worship admin `"admin"`, never stored. An admin reaches `ADMIN_TIER_TOOLS` (a literal allowlist:
   everything but `SUPER_ADMIN_ONLY_TOOLS` = Kids + people + the two rule tools), or `READ_TIER_TOOLS` on a grant made before
@@ -295,6 +297,9 @@ looks wrong** — several exist to stop a plausible-looking change.
   Oasis Kids' in `kidsCommit.ts`, called by the four `/api/kids/*` writes and the MCP Kids tools;
   a Lead's shared setlist proposal in `proposalSaveCommit.ts`, called by `POST /api/me/proposals`
   and the native app's `POST /api/app/v1/proposals` (a fresh access read first; ADR-0091 addendum);
+  a member's OWN settings in `notifPrefsCommit.ts`, `themePrefCommit.ts`, `calendarFeedCommit.ts`,
+  `memberPhotoCommit.ts` and `memberPasswordCommit.ts` (5 attempts per 15 min, counted BEFORE the compare),
+  each called by its `/api/me/*` route and the app's door under `/api/app/v1/me/*` (N-PF1);
   a native install's push registration in `appPushDeviceCommit.ts` (the ONLY writer of the private
   `appPushDevice.*` documents), called by the app's `POST|DELETE /api/app/v1/me/push-device` and by
   `sendPush`'s prunes (each pinned to the `_rev` read at send time); a native push goes only to an active
