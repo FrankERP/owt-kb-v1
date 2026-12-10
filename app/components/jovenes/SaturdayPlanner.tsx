@@ -17,6 +17,7 @@ import {
   SATURDAY_PICKS,
   SATURDAY_SEATS,
   isIsoDay,
+  isSaturday,
   saturdayBody,
   saturdayForm,
   saturdayProblem,
@@ -389,6 +390,25 @@ export default function SaturdayPlanner({
                 onChange={(e) => patchForm({ place: e.target.value.replace(/[\r\n\u2028\u2029]/g, " ") })}
               />
             </label>
+            {/* A Saturday is the usual meeting (Alabanza, Oración, the two dinámicas, Plática) unless it
+                is marked special: a posada or a festejo keeps its own program and none of the fixed
+                steps (Frank, 2026-12-10). The writer already takes `ministry` on any day (D3, `resolveKind`);
+                on another day the kind is always `ministry`, so the switch is only offered on a Saturday. */}
+            {isSaturday(editing.form.date) && (
+              <div className="flex items-center justify-between gap-4">
+                <span id="jovenes-special" className="min-w-0">
+                  <span className="block font-body text-[17px] text-ink">Reunión especial</span>
+                  <span className="block font-body text-[13px] text-ink-muted">
+                    Sin Alabanza, Oración, Dinámicas ni Plática fijas: el programa lo pones tú
+                  </span>
+                </span>
+                <Switch
+                  aria-labelledby="jovenes-special"
+                  checked={editing.form.kind === "ministry"}
+                  onChange={(special) => patchForm({ kind: special ? "ministry" : "saturday" })}
+                />
+              </div>
+            )}
             {SATURDAY_PICKS.map((role) => (
               <div key={role}>
                 <span className={`${HAIRLINE_LABEL_CLASS} mb-1.5 block`}>{PICK_LABEL[role]}</span>
