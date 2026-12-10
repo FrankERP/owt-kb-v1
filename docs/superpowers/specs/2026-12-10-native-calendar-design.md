@@ -27,24 +27,28 @@ the day sheet.
 - Header: month name (a tap opens the month sheet: year ‹ ›, 12 months, «Ir a hoy»), ‹ › arrows, year + «N
   servicios por venir» (current month, counted from today) or «N servicios» (another month) + «te toca en N» in
   green, «Hoy».
-- Ministerio chips: Todos / Alabanza / Oasis Kids / Jóvenes, only the ministries the person reads (super-admin all);
+- Ministerio chips (the web's names): Todos / Alabanza / Oasis Kids / Jóvenes, only the ministries the person reads (super-admin all);
   remembered on the device.
 - «Agenda»: the window by month, rows as Inicio's cards (services push the service page; Kids Sundays as the Kids
-  tab's card; a Jóvenes meeting opens in the Jóvenes tab). In the current month, past days fold under «Ver N
+  tab's card; a Jóvenes meeting opens its page on the Calendario's own stack through J2a's by-token door, so any
+  month's meeting opens and «Mi parte» saves as on the Jóvenes tab). In the current month, past days fold under «Ver N
   anteriores de este mes».
-- «Mes»: three month grids, a dot per entry in its tone (Saturday, Sunday, special, Kids, Jóvenes), a ring on days
-  where you serve, a legend. A tap on a day opens the day sheet (full service card + «Abrir el servicio», the Kids
+- «Mes»: three month grids, a dot per entry in its tone (Saturday, Sunday, special, Kids, Jóvenes), your days in green
+  (a green wash and dot; the ring is today), a legend. A tap on a day opens the day sheet (full service card + «Abrir el servicio», the Kids
   card, the meeting + «Abrir la reunión»).
 - Loading: one window per month, cached; pull-to-refresh clears the cache; returning after 5 minutes or on another
-  CDMX day reloads. Services fail → error with «Reintentar»; Kids or Jóvenes fail → a line, services still shown.
+  CDMX day reloads. Services fail → error with «Intentar de nuevo»; Kids or Jóvenes fail → a line, services still shown.
   A Jóvenes 404 (rollout closed) hides Jóvenes quietly.
-- Editors: the pickers show `photo` from the answer first, then the board's own photos.
+- Editors: the pickers show `photo` from the answer first, then the board's own photos; a person picked shows
+  their face at once (the candidate's photo travels with the optimistic seat).
+- The day sheet's full card leaves out «Proponer setlist» (no stack there); «Abrir el servicio» has it. A browsed
+  month's past services never offer it: the door answers `canPropose: false` before today.
 
 ## Acceptance
 
 1. Calendario shows the same services as `/schedule` for this month and the next two; ‹ › and the month sheet move
    months; «Hoy» comes back.
 2. «Mes» shows dots on the same days as the web; a tap opens the day sheet; «Abrir el servicio» opens the page.
-3. Ministerio filter: Alabanza only, Kids only, Jóvenes only, Todos; a Jóvenes meeting opens in the Jóvenes tab.
+3. Ministerio filter: Alabanza only, Kids only, Jóvenes only, Todos; a Jóvenes meeting opens (a past one too).
 4. On Frank's phone, Jóvenes and Kids are under «Más».
 5. «Editar equipo» → add a person: the candidates show their faces; same in «Editar mes» and «Editar la propuesta».

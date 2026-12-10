@@ -62,13 +62,24 @@ async function call(query = ""): Promise<Response> {
 
 describe("GET /api/app/v1/services", () => {
   it("N-C1: ?month= reads the Calendario's three-month window and says which", async () => {
-    operationalFetch.mockResolvedValueOnce({ sundays: [{ _id: "sun-1", _type: "sunday_role", week: "2026-01-04", Lead: [{ _id: "m1", member_name: "Ana", alias: null, photo: null }] }] });
+    operationalFetch.mockResolvedValueOnce({ sundays: [{ _id: "sun-1", _type: "sunday_role", week: "2026-01-04", leadRefs: ["m1"], Lead: [{ _id: "m1", member_name: "Ana", alias: null, photo: null }] }] });
     const res = await call("?month=2026-01");
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toMatchObject({ month: "2026-01", from: "2026-01-01", to: "2026-03-31" });
     expect(body.services).toHaveLength(1);
     expect(operationalFetch.mock.calls[0]![1]).toMatchObject({ from: "2026-01-01", to: "2026-03-31" });
+    // A past service is never offered for a proposal, so no status read follows (review finding 5).
+    expect(body.services[0].canPropose).toBe(false);
+    expect(operationalFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("N-C1: a browsed month's service from today on keeps «Proponer setlist» for its Lead", async () => {
+    operationalFetch
+      .mockResolvedValueOnce({ sundays: [{ _id: "sun-9", _type: "sunday_role", week: "2099-01-04", leadRefs: ["m1"], Lead: [{ _id: "m1", member_name: "Ana", alias: null, photo: null }] }] })
+      .mockResolvedValueOnce([]);
+    const body = await (await call("?month=2099-01")).json();
+    expect(body.services[0].canPropose).toBe(true);
   });
 
   it("N-C1: a malformed month is a 400 before any read", async () => {

@@ -650,10 +650,6 @@ struct JovenesTab: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await controller.refreshIfStale() } }
         }
-        // «Abrir la reunión» from the Calendario (N-C1): the meeting's page on this tab's stack.
-        .onChange(of: model.jovenesMeetingTick) { _, _ in
-            if let token = model.consumeJovenesMeeting() { path = [.meeting(JovenesMeetingRoute(token: token, part: nil, origin: nil))] }
-        }
     }
 
     /// One planner on the stack.
