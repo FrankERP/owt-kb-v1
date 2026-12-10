@@ -404,9 +404,13 @@ API_REFERENCE rows.
   when the reload confirms the meeting is gone.
 - A14 (D4) If after a reload the meeting is still there but the part is no longer in its `forms`, the sheet keeps the
   typed text (selectable, to copy) with «Ya no puedes editar esta parte.» and «Guardar» off.
-- A15 (D7) Every date on the phone is built from the `YYYY-MM-DD` string as a calendar date in a Gregorian calendar
-  pinned to America/Mexico_City (never the device's zone); a Swift case runs with another device zone.
+- A15 (D7) Every date on the phone is built from the `YYYY-MM-DD` string as a calendar date (the app's existing
+  `ServiceDay`: date-only arithmetic in a Gregorian calendar pinned to UTC, never the device's zone; the CDMX day is
+  only read for the foreground reload); a Swift case runs with three other device zones.
 - A16 (D2) A token may appear in more than one `home` section (a turn can also be in «Lo que sigue»): the phone's
   list identity is per section.
 - A17 Rollback: the slice is additive (two new routes, one moved word table, a new app build). Reverting the PR
   undoes the server; the doors are in production before the TestFlight build that calls them (the release order).
+- A18 (D6) Each music choice in `parts[].music` also carries `chip` (`MUSIC_WORDS[part][value].chip`, the words the
+  program step shows), so A11 can show a saved choice on the step before the reload without the phone wording it.
+- A19 (D5) The destination function is `MainDestinations.of(me)` (not `.for`, a keyword).
