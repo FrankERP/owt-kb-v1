@@ -162,8 +162,9 @@ looks wrong** — several exist to stop a plausible-looking change.
   not carry it; the planner Switch is disabled for a past CDMX month (client-only, C1-D7).
 - **Draft gating:** member-facing **worship** reads filter `published != false` (absent =
   visible). **Every `kidsSchedule` read under `app/**` uses `published == true`**, manager
-  reads included (ADR-0022), except its two draft editors (`utils/kidsScheduleReads.ts`, the
-  planner page's `"schedules"` projection). Guard: `draftGatingCoverage.test.ts`.
+  reads included (ADR-0022), except its two draft editors (`utils/kidsScheduleReads.ts` — also the
+  native app's planner and Sunday stale check, K — and the planner page's `"schedules"` projection).
+  Guard: `draftGatingCoverage.test.ts`.
 - **Sanity array-of-object writes need a `_key` per item.**
 - **`solverConfig`:** saves carry `SOLVER_CONFIG_VERSION`; the rules POST refuses any other
   (`app/utils/solverConfigWriteRequest.ts`), and a field or allowed value an older client would
@@ -296,7 +297,9 @@ looks wrong** — several exist to stop a plausible-looking change.
   `serviceThreadCommit.ts` too, called by its four routes, the app's four doors under
   `/api/app/v1/admin/service-threads/[roleId]` (A-W2), the MCP conversation tools (ADR-0073) and the
   proposal approval's post-commit pastor's-message copy (ADR-0087);
-  Oasis Kids' in `kidsCommit.ts`, called by the four `/api/kids/*` writes and the MCP Kids tools;
+  Oasis Kids' in `kidsCommit.ts`, called by the four `/api/kids/*` writes, the MCP Kids tools and the
+  native app's four write doors under `/api/app/v1/kids` through `appKidsDoor.ts` (K: a fresh manager read, pair ids
+  but `app-kids` member tokens, a Sunday PUT refused 409 `changed` when the stored Sunday differs from what the phone saw);
   a Lead's shared setlist proposal in `proposalSaveCommit.ts`, called by `POST /api/me/proposals`
   and the native app's `POST /api/app/v1/proposals` (a fresh access read first; ADR-0091 addendum);
   a member's OWN settings in `notifPrefsCommit.ts`, `themePrefCommit.ts`, `calendarFeedCommit.ts`,

@@ -145,6 +145,8 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/kids/pairs/route.ts",
     "app/api/kids/schedules/route.ts",
     "app/mcp/tools/kids.ts",
+    // K2 (ADR-0091): the native app's Kids write door (its routes are pinned under `appKidsDoor`).
+    "app/utils/appKidsDoor.ts",
   ],
   // Admin parity phase 3 (S1): the proposals PATCH route and the MCP proposal-decision tools.
   proposalReviewCommit: [
@@ -267,6 +269,13 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/app/v1/jovenes/classes/book/route.ts",
     "app/api/app/v1/jovenes/classes/route.ts",
   ],
+  // The native Kids write door reaches the four Kids writers (K2 D4): only its four write routes.
+  appKidsDoor: [
+    "app/api/app/v1/kids/pairs/[pairId]/route.ts",
+    "app/api/app/v1/kids/pairs/route.ts",
+    "app/api/app/v1/kids/people/[token]/availability/route.ts",
+    "app/api/app/v1/kids/sundays/[date]/route.ts",
+  ],
 };
 
 /**
@@ -285,6 +294,7 @@ const PINNED_BEYOND_COMMIT: string[] = [
   "app/utils/appMonthEditDoor.ts",
   "app/utils/appJovenesPlannerDoor.ts",
   "app/utils/appJovenesClassesDoor.ts",
+  "app/utils/appKidsDoor.ts",
 ];
 
 const SOURCE_RE = /\.(ts|tsx|mjs|cjs|js)$/;
