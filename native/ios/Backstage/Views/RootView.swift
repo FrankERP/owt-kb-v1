@@ -94,7 +94,7 @@ struct SignInView: View {
 /// The profile sheet lives here because every tab's top bar opens the same one.
 /// The tabs, named so the profile's «Mi disponibilidad» row can bring Inicio forward.
 enum MainTab: Hashable {
-    case home, jovenes, library, admin
+    case home, jovenes, kids, library, admin
 }
 
 struct MainTabs: View {
@@ -104,6 +104,8 @@ struct MainTabs: View {
     @State private var tab: MainTab = .home
     /// Jóvenes' answer (J1 D8): this view's own, so it goes with the person (sign-out, another person, A3).
     @State private var jovenes = JovenesController()
+    /// Kids' answer (K1): this view's own, like Jóvenes'.
+    @State private var kids = KidsController()
 
     /// Who sees which tab: one pure function (J1 D5, `MainDestinations`).
     private var destinations: [MainTab] { MainDestinations.of(me) }
@@ -122,6 +124,11 @@ struct MainTabs: View {
                         JovenesTab(me: me, controller: jovenes, opensAvailability: !set.contains(.home)) { showingProfile = true }
                             .tabItem { Label("Jóvenes", systemImage: "person.3") }
                             .tag(MainTab.jovenes)
+                    }
+                    if set.contains(.kids) {
+                        KidsTab(me: me, controller: kids, opensAvailability: MainDestinations.availabilityTab(in: set) == .kids) { showingProfile = true }
+                            .tabItem { Label("Kids", systemImage: "figure.and.child.holdinghands") }
+                            .tag(MainTab.kids)
                     }
                     if set.contains(.library) {
                         LibraryView(me: me) { showingProfile = true }
@@ -148,6 +155,8 @@ struct MainTabs: View {
             } else if set.first == .jovenes {
                 // One destination needs no tab bar.
                 JovenesTab(me: me, controller: jovenes, opensAvailability: true) { showingProfile = true }
+            } else if set.first == .kids {
+                KidsTab(me: me, controller: kids, opensAvailability: true) { showingProfile = true }
             } else {
                 HomeView(me: me) { showingProfile = true }
             }

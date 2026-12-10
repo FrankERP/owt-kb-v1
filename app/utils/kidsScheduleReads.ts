@@ -76,3 +76,30 @@ export async function readKidsMonthSchedules(month: string): Promise<KidsMonthSc
     return { date: row.date, seats, published: row.published };
   });
 }
+
+const SUNDAY_QUERY = `*[_type == "kidsSchedule" && date == $date] {
+    date,
+    "published": coalesce(published, false),
+    "ensenanza": ensenanza._ref,
+    "chiquitos": chiquitos._ref,
+    "medianos": medianos._ref,
+    "grandes": grandes._ref
+  }`;
+
+/**
+ * Every saved row of ONE Sunday (`YYYY-MM-DD`, already validated), drafts included, in the month read's projection
+ * and perspective. The native app's Sunday door compares it with what the phone saw before it writes (K D4a). Every
+ * writer uses the deterministic id `kidsSchedule-<date>`, so more than one row means a hand-made Studio document; the
+ * caller refuses rather than guess which one the phone saw.
+ */
+export async function readKidsSunday(date: string): Promise<KidsMonthSchedule[]> {
+  const rows = await serverClient.fetch<ScheduleRow[]>(SUNDAY_QUERY, { date }, PUBLISHED_PERSPECTIVE);
+  return (rows ?? []).map((row) => {
+    const seats: Partial<Record<KidsSeat, string>> = {};
+    for (const seat of KIDS_SEATS) {
+      const pairId = row[seat];
+      if (pairId) seats[seat] = pairId;
+    }
+    return { date: row.date, seats, published: row.published };
+  });
+}

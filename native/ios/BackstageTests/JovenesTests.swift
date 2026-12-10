@@ -319,9 +319,9 @@ final class JovenesTests: XCTestCase {
         XCTAssertEqual(MainDestinations.of(me(["jovenes"])), [.jovenes])
         XCTAssertEqual(MainDestinations.of(me(role: "admin", ["jovenes"])), [.jovenes, .admin])
         XCTAssertEqual(MainDestinations.of(me(["worship", "jovenes"])), [.home, .jovenes, .library])
-        XCTAssertEqual(MainDestinations.of(me(["kids"])), [.home])
-        XCTAssertEqual(MainDestinations.of(me(["jovenes", "kids"])), [.jovenes])
-        XCTAssertEqual(MainDestinations.of(me(role: "super-admin", [])), [.home, .jovenes, .library, .admin])
+        XCTAssertEqual(MainDestinations.of(me(["kids"])), [.kids])
+        XCTAssertEqual(MainDestinations.of(me(["jovenes", "kids"])), [.jovenes, .kids])
+        XCTAssertEqual(MainDestinations.of(me(role: "super-admin", [])), [.home, .jovenes, .kids, .library, .admin])
     }
 
     func testATabOutsideTheSetFallsBack() {
