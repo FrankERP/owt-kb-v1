@@ -90,7 +90,9 @@ export type AppJovenesPartWords = {
   helpersPlaceholder: string;
   helpersLimit: number;
   musicLabel: string;
-  music: Array<{ value: PartMusic; short: string; option: string }> | null;
+  /** `chip`: the words the program step shows for that choice (`musicChip`), so the phone can show a saved choice
+   *  before its reload (A11) without wording it itself. */
+  music: Array<{ value: PartMusic; short: string; option: string; chip: string }> | null;
 };
 
 export type AppJovenesBody = {
@@ -129,7 +131,12 @@ export function appJovenesPartWords(): AppJovenesPartWords[] {
       musicLabel: PART_FORM_WORDS.musicLabel,
       music:
         spec.music && musical
-          ? PART_MUSIC.map((value) => ({ value, short: PART_FORM_WORDS.musicShort[musical][value], option: MUSIC_WORDS[musical][value].option }))
+          ? PART_MUSIC.map((value) => ({
+              value,
+              short: PART_FORM_WORDS.musicShort[musical][value],
+              option: MUSIC_WORDS[musical][value].option,
+              chip: MUSIC_WORDS[musical][value].chip,
+            }))
           : null,
     };
   });

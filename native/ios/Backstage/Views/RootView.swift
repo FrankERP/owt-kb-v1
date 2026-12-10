@@ -16,7 +16,8 @@ struct RootView: View {
             case .signingIn:
                 SignInView(notice: nil, busy: true)
             case .signedIn(let me):
-                MainTabs(me: me)
+                // Another person never inherits this one's tabs or Jóvenes answer (J1 A3).
+                MainTabs(me: me).id(me.id)
             case .offline:
                 OfflineView()
             }
@@ -93,7 +94,7 @@ struct SignInView: View {
 /// The profile sheet lives here because every tab's top bar opens the same one.
 /// The tabs, named so the profile's «Mi disponibilidad» row can bring Inicio forward.
 enum MainTab: Hashable {
-    case home, library, admin
+    case home, jovenes, library, admin
 }
 
 struct MainTabs: View {
@@ -101,22 +102,33 @@ struct MainTabs: View {
     let me: Me
     @State private var showingProfile = false
     @State private var tab: MainTab = .home
+    /// Jóvenes' answer (J1 D8): this view's own, so it goes with the person (sign-out, another person, A3).
+    @State private var jovenes = JovenesController()
 
-    private var showsLibrary: Bool { me.ministries.contains("worship") || me.role == "super-admin" }
+    /// Who sees which tab: one pure function (J1 D5, `MainDestinations`).
+    private var destinations: [MainTab] { MainDestinations.of(me) }
 
     var body: some View {
         Group {
-            if showsLibrary || me.reviewsProposals {
+            let set = destinations
+            if set.count > 1 {
                 TabView(selection: $tab) {
-                    HomeView(me: me) { showingProfile = true }
-                        .tabItem { Label("Inicio", systemImage: "house") }
-                        .tag(MainTab.home)
-                    if showsLibrary {
+                    if set.contains(.home) {
+                        HomeView(me: me) { showingProfile = true }
+                            .tabItem { Label("Inicio", systemImage: "house") }
+                            .tag(MainTab.home)
+                    }
+                    if set.contains(.jovenes) {
+                        JovenesTab(me: me, controller: jovenes, opensAvailability: !set.contains(.home)) { showingProfile = true }
+                            .tabItem { Label("Jóvenes", systemImage: "person.3") }
+                            .tag(MainTab.jovenes)
+                    }
+                    if set.contains(.library) {
                         LibraryView(me: me) { showingProfile = true }
                             .tabItem { Label("Biblioteca", systemImage: "music.note.list") }
                             .tag(MainTab.library)
                     }
-                    if me.reviewsProposals {
+                    if set.contains(.admin) {
                         AdminTab(me: me) { showingProfile = true }
                             .tabItem { Label("Admin", systemImage: "checkmark.seal") }
                             .badge(model.pendingProposalCount)
@@ -124,12 +136,19 @@ struct MainTabs: View {
                     }
                 }
                 .miniPlayerAccessory()
-                // The profile's «Mi disponibilidad» row: Inicio, where the screen is pushed (M-D1 D6).
-                .onChange(of: model.myAvailabilityRequests) { _, _ in tab = .home }
+                // The profile's «Mi disponibilidad» row: Inicio when the set has it, else Jóvenes (M-D1 D6, J1 D5).
+                .onChange(of: model.myAvailabilityRequests) { _, _ in tab = MainDestinations.availabilityTab(in: set) }
                 // A tapped notice (N-P1): the tab that opens it; that tab takes the target.
-                .onChange(of: model.pushTargetTick) { _, _ in tab = model.pushOpensAdmin ? .admin : .home }
-            } else {
+                .onChange(of: model.pushTargetTick) { _, _ in
+                    tab = MainDestinations.resolve(model.pushOpensAdmin ? .admin : .home, in: set)
+                }
+                // A tab the set no longer has (Jóvenes taken away, J1 D5) is never left selected.
+                .onChange(of: set) { _, now in tab = MainDestinations.resolve(tab, in: now) }
+                .onAppear { tab = MainDestinations.resolve(tab, in: set) }
+            } else if set.first == .jovenes {
                 // One destination needs no tab bar.
+                JovenesTab(me: me, controller: jovenes, opensAvailability: true) { showingProfile = true }
+            } else {
                 HomeView(me: me) { showingProfile = true }
             }
         }

@@ -1555,4 +1555,42 @@ extension AppModel {
     func revokePersonSessions(_ token: String) async -> PeopleWrite<RevokeAnswer> {
         await peopleCall { try await api.revokePersonSessions(token) }
     }
+
+    // MARK: Jóvenes (J1)
+
+    /// The pastors' meetings (`GET /api/app/v1/jovenes`). A signed-out or disabled account is shown as everywhere
+    /// else; anything else is the screen's own failed state. The answer lives on the tab's controller, in memory only.
+    func jovenes() async -> JovenesLoad {
+        do {
+            return try await api.jovenes()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
+    /// One «Mi parte» save. A session that ended mid-call is shown as everywhere else and reads as unknown (it may
+    /// have landed, D4).
+    func saveJovenesPart(token: String, part: String, body: JovenesPartBody) async -> JovenesPartSave {
+        do {
+            return try await api.saveJovenesPart(token: token, part: part, body: body)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .unknown
+        }
+    }
+
+    /// `me` again, alone (J1 D5): a Jóvenes door said this account is no longer in Jóvenes, so the tabs follow.
+    /// A passing failure changes nothing; the screen already says Jóvenes is not available.
+    func refreshMe() async {
+        do {
+            let me = try await api.me()
+            if case .signedIn = phase { phase = .signedIn(me) }
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+        }
+    }
 }
