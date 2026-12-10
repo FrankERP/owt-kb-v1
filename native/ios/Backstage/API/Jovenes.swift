@@ -565,13 +565,21 @@ enum MainDestinations {
         let superAdmin = me.role == "super-admin"
         let worship = superAdmin || me.ministries.contains("worship")
         let jovenes = superAdmin || me.ministries.contains("jovenes")
+        // A Kids member, or a Kids manager who is not one (K D0, A1): the web shows the section to both.
+        let kids = superAdmin || me.ministries.contains("kids") || me.managesMinistries.contains("kids")
         var out: [MainTab] = []
-        // Inicio is dropped ONLY for Jóvenes-and-not-Alabanza: a Kids-only person keeps today's Inicio.
-        if !(jovenes && !worship) { out.append(.home) }
+        // Inicio is Alabanza's; someone in neither Jóvenes nor Kids keeps it too (K D6).
+        if worship || (!jovenes && !kids) { out.append(.home) }
         if jovenes { out.append(.jovenes) }
+        if kids { out.append(.kids) }
         if worship { out.append(.library) }
         if me.reviewsProposals { out.append(.admin) }
         return out
+    }
+
+    /// A Kids MEMBER (or super-admin) lands on the Sundays; a manager who is not a member on the planner (K D0).
+    static func kidsOpensPlanner(_ me: Me) -> Bool {
+        me.role != "super-admin" && !me.ministries.contains("kids")
     }
 
     /// A destination not in the set falls back to the first one the set has.
@@ -579,9 +587,11 @@ enum MainDestinations {
         set.contains(wanted) ? wanted : (set.first ?? .home)
     }
 
-    /// Where «Mi disponibilidad» opens: Inicio when the set has it, else Jóvenes.
+    /// Where «Mi disponibilidad» opens: Inicio, else Jóvenes, else Kids (K D6).
     static func availabilityTab(in set: [MainTab]) -> MainTab {
-        set.contains(.home) ? .home : resolve(.jovenes, in: set)
+        if set.contains(.home) { return .home }
+        if set.contains(.jovenes) { return .jovenes }
+        return resolve(.kids, in: set)
     }
 }
 

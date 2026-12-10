@@ -2,8 +2,9 @@
 // roster (create, edit, retire) and a volunteer's absences recorded by a Kids
 // manager. The `/api/kids/*` routes check `requireMinistryManager("kids")`, parse
 // JSON and call these; the MCP connector's Kids tools call the same functions
-// (admin parity phase 3, S4), so both surfaces refuse and write through one code
-// path (ADR-0043).
+// (admin parity phase 3, S4), and so do the native app's four write doors through
+// `appKidsDoor.ts` (K, ADR-0091 addendum), so every surface refuses and writes
+// through one code path (ADR-0043).
 //
 // Every function returns a `CommitOutcome`: `body` and `status` are EXACTLY what
 // the route sends. A refusal's `error` is one of `KIDS_ERROR`'s strings — the
