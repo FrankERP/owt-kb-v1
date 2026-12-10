@@ -141,6 +141,8 @@ struct TeamCheckAnswer: Decodable, Equatable, Sendable {
         let token: String
         let name: String
         let unavailable: Bool
+        /// Their photo, by token (the app doors only): a face for anyone a change brings in too.
+        var photo: String? = nil
     }
 
     struct Seat: Decodable, Equatable, Sendable, Identifiable {
@@ -229,6 +231,8 @@ struct TeamCheckAnswer: Decodable, Equatable, Sendable {
         /// A solver rule: forceable after «¿Asignar de todos modos?».
         let rule: String?
         let load: Int
+        /// Their photo, by token (the app doors only, Frank 2026-12-10).
+        var photo: String? = nil
         var id: String { token }
     }
 
@@ -825,7 +829,7 @@ struct TeamEditState: Equatable, Sendable {
         case .answer(let answer, _):
             if let list = answer.candidates {
                 for c in list where known[c.token] == nil {
-                    known[c.token] = TeamCheckAnswer.Member(token: c.token, name: c.name, unavailable: !c.available)
+                    known[c.token] = TeamCheckAnswer.Member(token: c.token, name: c.name, unavailable: !c.available, photo: c.photo)
                 }
                 if let ask = seatAsk { candidates[ask.row] = CachedCandidates(edits: ask.edits, board: ask.board, list: list) }
                 return .candidates(list)

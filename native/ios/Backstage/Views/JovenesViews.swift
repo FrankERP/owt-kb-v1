@@ -459,7 +459,7 @@ private struct MeetingFullCard: View {
 }
 
 /// A meeting in a list: the head, then who as faces, how many parts, whether it has a note.
-private struct MeetingFoldedCard: View {
+struct MeetingFoldedCard: View {
     let meeting: JovenesMeeting
     let today: String
     var held = false
