@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   ops: [] as Op[][],
   commit: vi.fn(),
   revalidateSongViews: vi.fn(),
+  createIfNotExists: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -32,17 +33,22 @@ vi.mock("@/sanity/lib/serverClient", () => {
         ops.push(op);
         return tx;
       },
+      delete: (id: string) => { ops.push({ kind: "delete", id }); return tx; },
       commit: async () => { h.ops.push(ops); return h.commit(ops); },
     };
     return tx;
   };
   return {
     serverClient: { fetch: (...a: unknown[]) => h.fetch(...a) },
-    writeClient: { fetch: (...a: unknown[]) => h.fetch(...a), transaction },
+    writeClient: {
+      fetch: (...a: unknown[]) => h.fetch(...a),
+      transaction,
+      createIfNotExists: (doc: Record<string, unknown>) => h.createIfNotExists(doc),
+    },
   };
 });
 
-const { createSong, patchSong, resolveSongAuthors } = await import("@/app/utils/songSaveCommit");
+const { createSong, patchSong, resolveSongAuthors, deleteSong, ensureTag, tagSlug, SONG_DELETE_ERROR } = await import("@/app/utils/songSaveCommit");
 
 const NEW = { _id: "author-elevation-worship", name: "Elevation Worship", slug: "elevation-worship" };
 
@@ -58,6 +64,7 @@ beforeEach(() => {
   h.fetch.mockReset();
   h.commit.mockReset();
   h.revalidateSongViews.mockReset();
+  h.createIfNotExists.mockReset();
 });
 
 describe("createSong with the chat's options", () => {
@@ -139,5 +146,98 @@ describe("resolveSongAuthors", () => {
         { _type: "reference", _ref: "author-sinach", _key: "k" },
       ],
     });
+  });
+});
+
+// N-S1 D6: the delete moved out of the web route, with the app's revision pin and the `in_use` read.
+describe("deleteSong", () => {
+  it("deletes in ONE transaction pinned to the stored revision, and revalidates", async () => {
+    h.fetch.mockResolvedValueOnce({ _rev: "r1", title: "Gracia" });
+    const out = await deleteSong("post-1");
+    expect(out.ok).toBe(true);
+    expect(h.ops).toEqual([[{ kind: "patch", id: "post-1", ifRevisionId: "r1", set: { title: "Gracia" } }, { kind: "delete", id: "post-1" }]]);
+    expect(h.revalidateSongViews).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers 404 not_found for an id that is not a song", async () => {
+    h.fetch.mockResolvedValueOnce(null);
+    const out = await deleteSong("role-1");
+    expect(out).toMatchObject({ ok: false, status: 404, body: { code: "not_found", error: SONG_DELETE_ERROR.notFound } });
+    expect(h.ops).toEqual([]);
+  });
+
+  it("refuses before writing when the phone's revision is not the stored one", async () => {
+    h.fetch.mockResolvedValueOnce({ _rev: "r2", title: "Gracia" });
+    const out = await deleteSong("post-1", { ifRevisionId: "r1" });
+    expect(out).toMatchObject({ ok: false, status: 409, body: { code: "stale_revision" } });
+    expect(h.ops).toEqual([]);
+  });
+
+  it("maps a revision race at commit to stale_revision", async () => {
+    h.fetch.mockResolvedValueOnce({ _rev: "r1", title: "Gracia" });
+    h.commit.mockRejectedValueOnce(conflict());
+    const out = await deleteSong("post-1", { ifRevisionId: "r1" });
+    expect(out).toMatchObject({ ok: false, status: 409, body: { code: "stale_revision" } });
+  });
+
+  it("confirms a refused delete by a references read: referenced → 409 in_use", async () => {
+    h.fetch.mockResolvedValueOnce({ _rev: "r1", title: "Gracia" }).mockResolvedValueOnce(3);
+    h.commit.mockRejectedValueOnce(Object.assign(new Error("Document cannot be deleted"), { statusCode: 409 }));
+    const out = await deleteSong("post-1");
+    expect(out).toMatchObject({ ok: false, status: 409, body: { code: "in_use", error: SONG_DELETE_ERROR.inUse } });
+    expect(h.fetch.mock.calls[1]![0]).toContain("references($id)");
+    expect(h.revalidateSongViews).not.toHaveBeenCalled();
+  });
+
+  it("re-throws the original error when nothing references the song, or the read fails", async () => {
+    const boom = new Error("boom");
+    h.fetch.mockResolvedValueOnce({ _rev: "r1", title: "Gracia" }).mockResolvedValueOnce(0);
+    h.commit.mockRejectedValueOnce(boom);
+    await expect(deleteSong("post-1")).rejects.toBe(boom);
+    h.fetch.mockResolvedValueOnce({ _rev: "r1", title: "Gracia" }).mockRejectedValueOnce(new Error("read down"));
+    h.commit.mockRejectedValueOnce(boom);
+    await expect(deleteSong("post-1")).rejects.toBe(boom);
+  });
+});
+
+// N-S1 D8: the tags POST's writer, shared with the app's «Nuevo tema».
+describe("ensureTag", () => {
+  it("slugs as the web always did", () => {
+    expect(tagSlug("  Adoración Íntima ")).toBe("adoracin-ntima");
+    expect(tagSlug("Fe & Esperanza")).toBe("fe--esperanza");
+  });
+
+  it("refuses a blank, too long or slug-less name with tag_invalid and writes nothing", async () => {
+    expect(await ensureTag({ name: "  " })).toMatchObject({ ok: false, status: 400, body: { code: "tag_invalid" } });
+    expect(await ensureTag({ name: "x".repeat(61) })).toMatchObject({ ok: false, status: 400, body: { code: "tag_invalid" } });
+    expect(await ensureTag({ name: "¡¿!" })).toMatchObject({ ok: false, status: 400, body: { code: "tag_invalid" } });
+    expect(h.fetch).not.toHaveBeenCalled();
+    expect(h.createIfNotExists).not.toHaveBeenCalled();
+  });
+
+  it("returns the published tag with the same slug (200), never a draft", async () => {
+    h.fetch.mockResolvedValueOnce({ _id: "tag1", name: "Fe", slug: { current: "fe" } });
+    const out = await ensureTag({ name: "FE" });
+    expect(out).toMatchObject({ ok: true, status: 200, body: { _id: "tag1", name: "Fe" } });
+    expect(h.fetch.mock.calls[0]![0]).toContain('!(_id in path("drafts.**"))');
+    expect(h.createIfNotExists).not.toHaveBeenCalled();
+  });
+
+  it("creates tag-<slug> with createIfNotExists and answers the row read back (201)", async () => {
+    h.fetch.mockResolvedValueOnce(null).mockResolvedValueOnce({ _id: "tag-fe", _type: "tag", name: "Fe", slug: { current: "fe" } });
+    const out = await ensureTag({ name: "Fe" });
+    expect(h.createIfNotExists).toHaveBeenCalledWith({ _id: "tag-fe", _type: "tag", name: "Fe", slug: { _type: "slug", current: "fe" } });
+    expect(out).toMatchObject({ ok: true, status: 201, body: { _id: "tag-fe", name: "Fe", slug: { current: "fe" } } });
+    expect((out as { body: Record<string, unknown> }).body._type).toBeUndefined();
+  });
+
+  it("answers tag_taken when the id is held by another type or slug", async () => {
+    h.fetch.mockResolvedValueOnce(null).mockResolvedValueOnce({ _id: "tag-fe", _type: "author", name: "Fe Viva", slug: { current: "fe-viva" } });
+    expect(await ensureTag({ name: "Fe" })).toMatchObject({ ok: false, status: 409, body: { code: "tag_taken" } });
+  });
+
+  it("answers outcome_unknown when the read-back finds nothing", async () => {
+    h.fetch.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    expect(await ensureTag({ name: "Fe" })).toMatchObject({ ok: false, status: 503, body: { code: "outcome_unknown" } });
   });
 });
