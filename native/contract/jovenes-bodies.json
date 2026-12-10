@@ -1,0 +1,587 @@
+{
+  "_comment": "J1 spec D10. GET /api/app/v1/jovenes and PATCH /api/app/v1/jovenes/meetings/{token}/parts/{part}. Built by app/appAuth/__tests__/jovenesDoors.test.ts from the real handlers. Regenerate with UPDATE_JOVENES_CONTRACT=1.",
+  "list": {
+    "status": 200,
+    "body": {
+      "today": "2026-12-10",
+      "plans": false,
+      "lede": {
+        "count": "3 reuniones por venir",
+        "mine": "te toca el sábado 12 de diciembre"
+      },
+      "groups": [
+        {
+          "id": "otro-nivel",
+          "name": "Otro Nivel",
+          "monogram": "ON"
+        },
+        {
+          "id": "invencibles",
+          "name": "Invencibles",
+          "monogram": "IN"
+        },
+        {
+          "id": "emprendedores",
+          "name": "Emprendedores",
+          "monogram": "EM"
+        },
+        {
+          "id": "adrenalin",
+          "name": "Adrenalin",
+          "monogram": "AD"
+        },
+        {
+          "id": "guerreras",
+          "name": "Guerreras",
+          "monogram": "GU"
+        }
+      ],
+      "parts": [
+        {
+          "id": "oracion",
+          "label": "Oración",
+          "ask": "Di si quieres música de un track o que toque alguien de alabanza, y deja una nota breve si hace falta.",
+          "noteLabel": "Nota (opcional)",
+          "notePlaceholder": "Algo que el equipo deba saber",
+          "noteLimit": 300,
+          "helpers": false,
+          "helpersLabel": "Jóvenes que apoyan (opcional)",
+          "helpersPlaceholder": "Sus nombres, si alguien del grupo te ayudará",
+          "helpersLimit": 120,
+          "musicLabel": "Música",
+          "music": [
+            {
+              "value": "track",
+              "short": "Track",
+              "option": "Con track"
+            },
+            {
+              "value": "alabanza",
+              "short": "Alguien de alabanza",
+              "option": "Que toque alguien de alabanza"
+            }
+          ]
+        },
+        {
+          "id": "dinamica1",
+          "label": "Dinámica 1",
+          "ask": "Escribe una breve descripción de la dinámica (máximo 300 caracteres) y, si te apoyará algún joven del grupo, su nombre.",
+          "noteLabel": "Descripción de la dinámica",
+          "notePlaceholder": "En qué consiste, en pocas palabras",
+          "noteLimit": 300,
+          "helpers": true,
+          "helpersLabel": "Jóvenes que apoyan (opcional)",
+          "helpersPlaceholder": "Sus nombres, si alguien del grupo te ayudará",
+          "helpersLimit": 120,
+          "musicLabel": "Música",
+          "music": null
+        },
+        {
+          "id": "dinamica2",
+          "label": "Dinámica 2",
+          "ask": "Escribe una breve descripción de la dinámica (máximo 300 caracteres) y, si te apoyará algún joven del grupo, su nombre.",
+          "noteLabel": "Descripción de la dinámica",
+          "notePlaceholder": "En qué consiste, en pocas palabras",
+          "noteLimit": 300,
+          "helpers": true,
+          "helpersLabel": "Jóvenes que apoyan (opcional)",
+          "helpersPlaceholder": "Sus nombres, si alguien del grupo te ayudará",
+          "helpersLimit": 120,
+          "musicLabel": "Música",
+          "music": null
+        },
+        {
+          "id": "platica",
+          "label": "Plática",
+          "ask": "Escribe tu tema y di si al final quieres música de un track o una canción con el grupo de alabanza.",
+          "noteLabel": "Tema",
+          "notePlaceholder": "De qué vas a hablar",
+          "noteLimit": 300,
+          "helpers": false,
+          "helpersLabel": "Jóvenes que apoyan (opcional)",
+          "helpersPlaceholder": "Sus nombres, si alguien del grupo te ayudará",
+          "helpersLimit": 120,
+          "musicLabel": "Música",
+          "music": [
+            {
+              "value": "track",
+              "short": "Track al final",
+              "option": "Track al final"
+            },
+            {
+              "value": "alabanza",
+              "short": "Canción con alabanza",
+              "option": "Canción con el grupo de alabanza"
+            }
+          ]
+        }
+      ],
+      "filters": [],
+      "home": {
+        "next": "0b8c2f4e-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+        "upcoming": [
+          "1c9d3a5f-2b3c-4d4e-9f50-6b7c8d9e0f12",
+          "3ebf5c71-4d5e-4f60-b172-8d9e0f1a2b34"
+        ],
+        "later": 0,
+        "turns": [
+          "0b8c2f4e-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+          "3ebf5c71-4d5e-4f60-b172-8d9e0f1a2b34"
+        ],
+        "turnsTotal": 2,
+        "previous": "2dae4b60-3c4d-4e5f-a061-7c8d9e0f1a23"
+      },
+      "meetings": [
+        {
+          "token": "2dae4b60-3c4d-4e5f-a061-7c8d9e0f1a23",
+          "rev": null,
+          "date": "2026-12-05",
+          "time": "18:00",
+          "arrival": null,
+          "place": "Oasis Tlalpan",
+          "heading": "Sábado de Jóvenes",
+          "published": true,
+          "audience": [
+            {
+              "key": "ministry",
+              "label": "Todo Jóvenes",
+              "monogram": null
+            }
+          ],
+          "seats": [
+            {
+              "key": "s1",
+              "label": "Encargado",
+              "name": "Ana",
+              "photo": "https://cdn.sanity.io/images/p/d/ana.jpg",
+              "mine": false
+            }
+          ],
+          "program": [
+            {
+              "key": "part-alabanza",
+              "label": "Alabanza",
+              "name": null,
+              "photo": null,
+              "mine": false,
+              "note": null,
+              "part": "alabanza",
+              "people": [],
+              "music": null,
+              "helpers": null,
+              "songs": null,
+              "pending": false
+            },
+            {
+              "key": "part-oracion",
+              "label": "Oración",
+              "name": null,
+              "photo": null,
+              "mine": false,
+              "note": null,
+              "part": "oracion",
+              "people": [],
+              "music": null,
+              "helpers": null,
+              "songs": null,
+              "pending": false
+            },
+            {
+              "key": "part-dinamica1",
+              "label": "Dinámica 1",
+              "name": null,
+              "photo": null,
+              "mine": false,
+              "note": null,
+              "part": "dinamica1",
+              "people": [],
+              "music": null,
+              "helpers": null,
+              "songs": null,
+              "pending": false
+            },
+            {
+              "key": "part-dinamica2",
+              "label": "Dinámica 2",
+              "name": null,
+              "photo": null,
+              "mine": false,
+              "note": null,
+              "part": "dinamica2",
+              "people": [],
+              "music": null,
+              "helpers": null,
+              "songs": null,
+              "pending": false
+            },
+            {
+              "key": "part-platica",
+              "label": "Plática",
+              "name": null,
+              "photo": null,
+              "mine": false,
+              "note": null,
+              "part": "platica",
+              "people": [],
+              "music": null,
+              "helpers": null,
+              "songs": null,
+              "pending": false
+            }
+          ],
+          "notes": "Gracias a todos",
+          "mine": [],
+          "editsProgram": false,
+          "forms": []
+        },
+        {
+          "token": "0b8c2f4e-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+          "rev": "rev-sat",
+          "date": "2026-12-12",
+          "time": "18:00",
+          "arrival": "17:30",
+          "place": "Oasis Tlalpan",
+          "heading": "Sábado de Jóvenes",
+          "published": true,
+          "audience": [
+            {
+              "key": "ministry",
+              "label": "Todo Jóvenes",
+              "monogram": null
+            }
+          ],
+          "seats": [
+            {
+              "key": "s1",
+              "label": "Encargado",
+              "name": "Frank",
+              "photo": null,
+              "mine": true
+            },
+            {
+              "key": "s2",
+              "label": "Comparte",
+              "name": "Pau",
+              "photo": "https://cdn.sanity.io/images/p/d/pau.jpg",
+              "mine": false
+            }
+          ],
+          "program": [
+            {
+              "key": "part-alabanza",
+              "label": "Alabanza",
+              "name": null,
+              "photo": null,
+              "mine": false,
+              "note": null,
+              "part": "alabanza",
+              "people": [],
+              "music": null,
+              "helpers": null,
+              "songs": [
+                {
+                  "title": "Way Maker",
+                  "key": "E"
+                },
+                {
+                  "title": "Rey de reyes",
+                  "key": null
+                }
+              ],
+              "pending": false
+            },
+            {
+              "key": "part-oracion",
+              "label": "Oración",
+              "name": "Frank",
+              "photo": null,
+              "mine": true,
+              "note": null,
+              "part": "oracion",
+              "people": [
+                {
+                  "name": "Frank",
+                  "photo": null,
+                  "mine": true
+                }
+              ],
+              "music": null,
+              "helpers": null,
+              "songs": null,
+              "pending": true
+            },
+            {
+              "key": "part-dinamica1",
+              "label": "Dinámica 1",
+              "name": "Lu",
+              "photo": null,
+              "mine": false,
+              "note": "Carrera de relevos",
+              "part": "dinamica1",
+              "people": [
+                {
+                  "name": "Lu",
+                  "photo": null,
+                  "mine": false
+                },
+                {
+                  "name": "Mkz",
+                  "photo": null,
+                  "mine": false
+                }
+              ],
+              "music": null,
+              "helpers": "Toño",
+              "songs": null,
+              "pending": false
+            },
+            {
+              "key": "part-dinamica2",
+              "label": "Dinámica 2",
+              "name": null,
+              "photo": null,
+              "mine": false,
+              "note": null,
+              "part": "dinamica2",
+              "people": [],
+              "music": null,
+              "helpers": null,
+              "songs": null,
+              "pending": false
+            },
+            {
+              "key": "part-platica",
+              "label": "Plática",
+              "name": "Pau",
+              "photo": "https://cdn.sanity.io/images/p/d/pau.jpg",
+              "mine": false,
+              "note": null,
+              "part": "platica",
+              "people": [
+                {
+                  "name": "Pau",
+                  "photo": "https://cdn.sanity.io/images/p/d/pau.jpg",
+                  "mine": false
+                }
+              ],
+              "music": null,
+              "helpers": null,
+              "songs": null,
+              "pending": false
+            },
+            {
+              "key": "l3",
+              "label": "Anuncios",
+              "name": null,
+              "photo": null,
+              "mine": false,
+              "note": null,
+              "part": null,
+              "people": [],
+              "music": null,
+              "helpers": null,
+              "songs": null,
+              "pending": false
+            }
+          ],
+          "notes": null,
+          "mine": [
+            "Encargado",
+            "Oración"
+          ],
+          "editsProgram": true,
+          "forms": [
+            {
+              "part": "oracion",
+              "label": "Oración",
+              "mine": true,
+              "who": "Frank",
+              "note": null,
+              "music": null,
+              "helpers": null,
+              "owes": true
+            },
+            {
+              "part": "dinamica1",
+              "label": "Dinámica 1",
+              "mine": false,
+              "who": "Lu y Mkz",
+              "note": "Carrera de relevos",
+              "music": null,
+              "helpers": "Toño",
+              "owes": false
+            },
+            {
+              "part": "dinamica2",
+              "label": "Dinámica 2",
+              "mine": false,
+              "who": null,
+              "note": null,
+              "music": null,
+              "helpers": null,
+              "owes": true
+            },
+            {
+              "part": "platica",
+              "label": "Plática",
+              "mine": false,
+              "who": "Pau",
+              "note": null,
+              "music": null,
+              "helpers": null,
+              "owes": true
+            }
+          ]
+        },
+        {
+          "token": "1c9d3a5f-2b3c-4d4e-9f50-6b7c8d9e0f12",
+          "rev": null,
+          "date": "2026-12-15",
+          "time": "19:30",
+          "arrival": null,
+          "place": null,
+          "heading": "Clase: Romanos",
+          "published": true,
+          "audience": [
+            {
+              "key": "otro-nivel",
+              "label": "Otro Nivel",
+              "monogram": "ON"
+            }
+          ],
+          "seats": [
+            {
+              "key": "s1",
+              "label": "Encargado",
+              "name": "Ana",
+              "photo": null,
+              "mine": false
+            }
+          ],
+          "program": [],
+          "notes": null,
+          "mine": [],
+          "editsProgram": false,
+          "forms": []
+        },
+        {
+          "token": "3ebf5c71-4d5e-4f60-b172-8d9e0f1a2b34",
+          "rev": "rev-joint",
+          "date": "2027-01-09",
+          "time": null,
+          "arrival": null,
+          "place": null,
+          "heading": "Junta de grupos",
+          "published": true,
+          "audience": [
+            {
+              "key": "otro-nivel",
+              "label": "Otro Nivel",
+              "monogram": "ON"
+            },
+            {
+              "key": "invencibles",
+              "label": "Invencibles",
+              "monogram": "IN"
+            }
+          ],
+          "seats": [
+            {
+              "key": "s1",
+              "label": "Comparte",
+              "name": "Frank",
+              "photo": null,
+              "mine": true
+            }
+          ],
+          "program": [
+            {
+              "key": "part-platica",
+              "label": "Plática",
+              "name": "Frank",
+              "photo": null,
+              "mine": false,
+              "note": null,
+              "part": "platica",
+              "people": [
+                {
+                  "name": "Frank",
+                  "photo": null,
+                  "mine": true
+                }
+              ],
+              "music": null,
+              "helpers": null,
+              "songs": null,
+              "pending": true
+            }
+          ],
+          "notes": null,
+          "mine": [
+            "Comparte"
+          ],
+          "editsProgram": false,
+          "forms": [
+            {
+              "part": "platica",
+              "label": "Plática",
+              "mine": true,
+              "who": "Frank",
+              "note": null,
+              "music": null,
+              "helpers": null,
+              "owes": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "save": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "rev": "rev-2"
+    }
+  },
+  "errors": {
+    "gone": {
+      "status": 404,
+      "body": {
+        "error": "gone"
+      }
+    },
+    "stale": {
+      "status": 409,
+      "body": {
+        "error": "stale"
+      }
+    },
+    "forbidden": {
+      "status": 403,
+      "body": {
+        "error": "part_forbidden",
+        "message": "No puedes editar esta parte."
+      }
+    },
+    "invalid": {
+      "status": 400,
+      "body": {
+        "error": "invalid_part",
+        "message": "Revisa lo que escribiste."
+      }
+    },
+    "disabled": {
+      "status": 401,
+      "body": {
+        "error": "account_disabled"
+      }
+    },
+    "unknown": {
+      "status": 503,
+      "body": {
+        "error": "temporarily_unavailable"
+      }
+    }
+  }
+}
