@@ -3,14 +3,15 @@ import "server-only";
 import bcrypt from "bcryptjs";
 import { serverClient, writeClient } from "@/sanity/lib/serverClient";
 import { hasReadToken } from "@/app/utils/calendarFeedToken";
+import { storedRevisionOfType } from "@/app/utils/typePin";
 
 /**
  * A member's OWN password (N-PF1 D1 + D4) — moved out of `POST /api/me/password`; called by that route
  * and by the native app's `POST /api/app/v1/me/password` (which also requires a recent sign-in, D3,
  * before it calls this). The caller authenticates and passes the member id from its own session.
  *
- * Not the only writer of `passwordHash`: the super-admin's `/api/admin/set-password` writes it too,
- * outside this counter, and is untouched here.
+ * The other writer of `passwordHash` lives here too: {@link setMemberPasswordAsAdmin}, the super-admin's
+ * (`/api/admin/set-password` and the native app's Personas door, N-PE1 D8), outside this counter.
  *
  * What it adds to the old route (the web's answers otherwise byte-identical):
  * - D4: wrong `current` answers are limited to {@link MAX_ATTEMPTS} per {@link WINDOW_MS} per member,
@@ -197,4 +198,21 @@ export async function setOwnPassword(
     return { status: 200, body: { ok: true } };
   }
   return refuse(409, PASSWORD_ERROR.changed);
+}
+
+/**
+ * A super-admin sets ANOTHER member's password (N-PE1 D8) — moved verbatim out of
+ * `POST /api/admin/set-password`; called by that route and by the native app's
+ * `POST /api/app/v1/admin/people/[token]/password` (which requires a recent sign-in first, D7).
+ * The callers authorize and check the shape (a string of at least 8); no attempt counter: there is no
+ * compare to guess against. W9 (ADR-0081): a password goes on a member only; any other id is `not_found`.
+ */
+export async function setMemberPasswordAsAdmin(
+  memberId: string,
+  password: string,
+): Promise<{ ok: true } | { ok: false; code: "not_found" }> {
+  if (!(await storedRevisionOfType(memberId, "teamMembers"))) return { ok: false, code: "not_found" };
+  const hash = await bcrypt.hash(password, 12);
+  await writeClient.patch(memberId).set({ passwordHash: hash }).commit();
+  return { ok: true };
 }

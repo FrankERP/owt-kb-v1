@@ -784,6 +784,22 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   banda» (N-SV1): `buildBandCopyListing` (pure: range, weekend duplicates, seat states, `bandLineup`),
   `translateBandCopyOutcome` (the copy writer's outcome without member ids), and the two doors' flows over
   `copyInstrumentsCommit.ts`.
+- **`appPeopleDoor.ts`** ([appPeopleDoor.ts](../app/utils/appPeopleDoor.ts)) — the app's «Personas»
+  (N-PE1) helper, imports NO writer (each route file imports its own): `freshSuperAdmin`, the people tokens
+  (`peopleTokenKey`, `peopleTokens`, `resolvePersonToken`, reversed over a fresh id read, optionally plus
+  `deletedMemberPoolIds`), `readPeopleRows`/`projectPerson`/`rereadPerson` (no id, hash or day away),
+  `peopleOptions` (the form's lists), `translatePeopleBody` (the allowlist → the web body), `carriesAccess`
+  (D7's step-up fields), `PEOPLE_WORDS`/`PHOTO_WORDS`/`writerRefusal` (Spanish), `unknownOutcome`.
+- **`setMemberPhoto(id, file)` / `setMemberPasswordAsAdmin(id, password)`**
+  ([memberPhotoCommit.ts](../app/utils/memberPhotoCommit.ts), [memberPasswordCommit.ts](../app/utils/memberPasswordCommit.ts))
+  — an admin changing SOMEONE ELSE's photo (codes `no_file`/`too_large`/`bad_type`/`bad_content`, then
+  revalidation) or password (type pin, bcrypt 12, no attempt counter); the web's admin routes and the app's
+  people doors. A member's own are `setOwnPhoto` / the counted password writer.
+- **`EMAIL_PREF_ROWS`** ([emailPrefRows.ts](../app/utils/emailPrefRows.ts)) — the email switch rows (field,
+  label, hint, adminOnly), a plain module so a server door can read them; `EmailPrefToggles` re-exports them.
+- **`deleteMember(id)` / `deletedMemberPoolIds()`** ([memberCommit.ts](../app/utils/memberCommit.ts)) — the
+  member DELETE's body (the references refusal, the pool cleanup, `cleanup_failed`), called by the web route
+  and the app's people door; the pool ids let the app's door reach a deleted id still in a pool.
 - **`applySongEdits(song, edits, catalog)`** ([songEdits.ts](../app/utils/songEdits.ts)) — the chat's
   edits by parts on the fresh song (passages with `all`/`nth`, charts by `_key`, tags and artists by
   name, links by label), returning only the fields they touch. Also `lyricsGate(body)` (lossless and

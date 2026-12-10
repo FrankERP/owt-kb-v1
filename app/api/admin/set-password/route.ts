@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveManager } from "@/app/utils/authGuards";
-import bcrypt from "bcryptjs";
-import { writeClient } from "@/sanity/lib/serverClient";
-import { storedRevisionOfType } from "@/app/utils/typePin";
+import { setMemberPasswordAsAdmin } from "@/app/utils/memberPasswordCommit";
+import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 
-export async function POST(req: NextRequest) {
+// The write is `setMemberPasswordAsAdmin` (`memberPasswordCommit.ts`, N-PE1 D8), shared with the native
+// app's Personas door; this route's answers are unchanged. Wrapped because it now imports a `*Commit`.
+export const POST = withVerificationRunContext(postHandler);
+
+async function postHandler(req: NextRequest) {
   const session = await requireActiveManager();
   if (!session) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -21,17 +24,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "sanityMemberId and password (min 8 chars) required" }, { status: 400 });
   }
 
-  // W9 (ADR-0081): a password goes on a member only; any other id answers 404.
-  if (!(await storedRevisionOfType(sanityMemberId, "teamMembers"))) {
+  // W9 (ADR-0081): a password goes on a member only; any other id answers 404 (inside the writer).
+  const outcome = await setMemberPasswordAsAdmin(sanityMemberId, password);
+  if (!outcome.ok) {
     return NextResponse.json({ error: "Miembro no encontrado." }, { status: 404 });
   }
-
-  const hash = await bcrypt.hash(password, 12);
-
-  await writeClient
-    .patch(sanityMemberId)
-    .set({ passwordHash: hash })
-    .commit();
 
   return NextResponse.json({ ok: true });
 }
