@@ -279,7 +279,9 @@ cannot be recovered — see [Retrievability](#retrievability-assume-nothing-is-r
   scripts in `scripts/`. Without it, all writes fail and the app is read-only.
   It is also the native apps' grant store's reader (ADR-0091): the app grant documents have dotted
   ids, so without it every `/api/app/v1/*` route and the app sign-in answer 503 (fail closed, never
-  a sign-out).
+  a sign-out). «Actividad» reads the grants for «último uso de la app» (N-A1), so without it the web tab
+  (`GET /api/admin/login-events`) answers 500 `activity_unavailable` and the iPhone's 503 — a local run
+  without it too.
 - **Role needed:** Editor.
 - **Platforms:** Vercel **twice** — once for `Preview, Production`, and once
   branch-scoped to `Preview (verify/service-readiness)`. Also local `.env.local`.
