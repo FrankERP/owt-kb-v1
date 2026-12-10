@@ -65,6 +65,8 @@ export const DELIVERY_CAPABLE_IMPORTS: readonly string[] = [
   "appBandCopyDoor",
   // A-M5: the native «Disponibilidad» doors' module (imports `availabilityFixCommit`).
   "appAvailabilityDoor",
+  // J2a: the «Planear Jóvenes» write door reaches the meeting writers, whose notices the routes send.
+  "appJovenesPlannerDoor",
   // M-D1: the member's own-days writer (every `*Commit` module is listed) and the native «Mi disponibilidad»
   // door module that calls it.
   "memberAvailabilityCommit",
