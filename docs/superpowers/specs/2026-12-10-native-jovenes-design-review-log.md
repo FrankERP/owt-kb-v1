@@ -39,7 +39,7 @@ destination fallback for a notice; the writer's «inactive» 403 → `account_di
 
 ## Rounds 3 and 4 — approved on `99707b63`
 
-No blockers. Their non-blocking notes became amendments A1–A17 in the spec, NOT covered by the approval.
+No blockers. Their non-blocking notes became amendments A1–A17 in the spec (A18–A20 came later, from the build and its code review), NOT covered by the approval.
 
 ## Process notes
 

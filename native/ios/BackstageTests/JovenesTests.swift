@@ -192,6 +192,10 @@ final class JovenesTests: XCTestCase {
         XCTAssertEqual(JovenesText.length(text), 301)
         XCTAssertEqual(JovenesText.clip(text, limit: 300), String(repeating: "a", count: 299))
         XCTAssertEqual(JovenesText.oneLine("Toño\nLu"), "Toño Lu")
+        // A huge paste is cut, not walked one character at a time from the end.
+        let paste = String(repeating: "b", count: 200_000)
+        XCTAssertEqual(JovenesText.clip(paste, limit: 120).utf16.count, 120)
+        XCTAssertEqual(JovenesText.clip("   " + String(repeating: "c", count: 500), limit: 300), "   " + String(repeating: "c", count: 300))
     }
 
     // MARK: The Calendario (the web's rules over the same inputs)
