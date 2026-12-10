@@ -1,4 +1,4 @@
-import SafariServices
+import UIKit
 import SwiftUI
 
 // «Jóvenes» for the pastors (ADR-0091 J1, spec D5–D9): the tab (the web's `/jovenes`), the Calendario
@@ -558,19 +558,6 @@ enum JovenesRoute: Hashable {
     case planner
     /// A meeting opened from the planner by token and date (J2a D3b): a draft too.
     case plannedMeeting(token: String, date: String)
-}
-
-/// A web page in the system's browser sheet («Clases del grupo» until J2b).
-struct WebPage: Identifiable {
-    let id = UUID()
-    let url: URL
-}
-
-struct SafariSheet: UIViewControllerRepresentable {
-    let url: URL
-
-    func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
-    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }
 
 /// A quiet outlined button («Disponibilidad», «Planear», «Ver el calendario»).
