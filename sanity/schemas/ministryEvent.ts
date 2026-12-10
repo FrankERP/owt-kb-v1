@@ -78,6 +78,9 @@ export const ministryEvent = defineType({
             { name: "part", title: "Parte", type: "string" },
             { name: "member", title: "Quién", ...weakMember },
             { name: "member2", title: "Quién (segundo)", ...weakMember },
+            // A FREE line's people after `member` (Frank, 2026-12-10: «que en cada cosa sí
+            // estuvieran asignadas las personas»): up to five more, in order. Absent on a part line.
+            { name: "others", title: "Quién (más personas)", type: "array", of: [weakMember] },
             // A part's description (300), or a free line's note.
             { name: "note", title: "Nota", type: "string" },
             // track | alabanza — Oración and Plática only.

@@ -88,7 +88,7 @@ export type SeatRole = (typeof SEAT_ROLES)[number];
 const PROGRAM_SEATS: readonly string[] = ["encargado", "apoyo"];
 
 /** `note` is ONE number with a part's description (Frank: «unos 300 caracteres máximo»). */
-export const LIMITS = { seats: 6, lines: 20, label: 60, note: PART_LIMITS.note, title: 80, notes: 2000, place: 120, name: 60 } as const;
+export const LIMITS = { seats: 6, lines: 20, label: 60, note: PART_LIMITS.note, title: 80, notes: 2000, place: 120, name: 60, others: 5 } as const;
 
 export type EventAudience = { kind: "ministry" } | { kind: "groups"; groups: string[] };
 /** `notices`: what the write owes by email (M5), or `null` — the route sends it in `after()`. */
@@ -213,6 +213,12 @@ export type LineIn = {
   part: PartId | null;
   member: string | null;
   member2: string | null;
+  /**
+   * A FREE line's people after `member`, in order (Frank, 2026-12-10). `null`: the body did not send
+   * the field, so a kept line keeps the stored ones (`keepOthers`): an editor built before this field
+   * existed (an older iPhone build) must never drop people it cannot show. Always `[]` on a part.
+   */
+  others: string[] | null;
   note: string | null;
   music: PartMusic | null;
   helpers: string | null;
@@ -267,7 +273,16 @@ export function parseProgram(raw: unknown): LineIn[] | Refusal {
       for (const k of ["member2", "music", "helpers"] as const) {
         if (item[k] !== undefined && item[k] !== null) return bad;
       }
-      out.push({ key, label, part: null, member, member2: null, note, music: null, helpers: null });
+      const others = parseOthers(item.others);
+      if (others === undefined) return bad;
+      if (others === null) {
+        out.push({ key, label, part: null, member, member2: null, others: null, note, music: null, helpers: null });
+        continue;
+      }
+      // One person once; a line whose first slot is empty starts with its next person.
+      const people = [member, ...others].filter((m): m is string => m !== null);
+      if (new Set(people).size !== people.length) return bad;
+      out.push({ key, label, part: null, member: people[0] ?? null, member2: null, others: people.slice(1), note, music: null, helpers: null });
       continue;
     }
 
@@ -276,6 +291,8 @@ export function parseProgram(raw: unknown): LineIn[] | Refusal {
     const spec = partSpec(item.part);
     const second = optionalMember(item.member2);
     if (!spec || second === undefined) return bad;
+    // A part holds at most two people, in `member` and `member2` (ADR-0089).
+    if (item.others !== undefined && item.others !== null) return bad;
     if (member && member === second) return bad;
     const people = [member, second].filter((m): m is string => m !== null);
     // More people than the part holds: anyone on Plática (its people are the `comparte` seats),
@@ -287,9 +304,52 @@ export function parseProgram(raw: unknown): LineIn[] | Refusal {
     if (parts.has(spec.id)) return bad;
     parts.add(spec.id);
     // A lone second person is stored as the first.
-    out.push({ key, label: spec.label, part: spec.id, member: people[0] ?? null, member2: people[1] ?? null, note, music, helpers });
+    out.push({ key, label: spec.label, part: spec.id, member: people[0] ?? null, member2: people[1] ?? null, others: [], note, music, helpers });
   }
   return duplicateKeys(out) ? refuse(400, EVENT_ERROR.duplicateKey) : out;
+}
+
+/**
+ * A free line's `others`: absent or `null` ⇒ `null` (keep the stored ones); else an array of up to
+ * `LIMITS.others` member ids. `undefined` ⇒ refused.
+ */
+function parseOthers(v: unknown): string[] | null | undefined {
+  if (v === undefined || v === null) return null;
+  if (!Array.isArray(v) || v.length > LIMITS.others) return undefined;
+  const out: string[] = [];
+  for (const x of v) {
+    const m = optionalMember(x);
+    if (typeof m !== "string") return undefined;
+    out.push(m);
+  }
+  return out;
+}
+
+/**
+ * A free line that did not say who else is on it (`others: null`) keeps the people after the first
+ * that the STORED line with its `_key` holds, minus anyone now in its first slot; a new line, or a
+ * key that names no stored free line, has nobody else. So an editor that only knows one person per
+ * line (an iPhone build from before 2026-12-10) can save a program without emptying a line. A line
+ * that sends `others` decides them, `[]` included.
+ */
+export function keepOthers(lines: LineIn[], storedProgram: unknown): LineIn[] {
+  const byKey = new Map<string, Record<string, unknown>>();
+  for (const item of Array.isArray(storedProgram) ? storedProgram : []) {
+    if (plainObject(item) && typeof item._key === "string" && !byKey.has(item._key)) byKey.set(item._key, item);
+  }
+  return lines.map((line) => {
+    if (line.part || line.others !== null) return line;
+    const prior = line.key ? byKey.get(line.key) : undefined;
+    if (!prior || partSpec(prior.part)) return { ...line, others: [] };
+    const kept = [...new Set(storedOthers(prior.others))].filter((m) => m !== line.member).slice(0, LIMITS.others);
+    // Never a line with people after an empty first slot.
+    return line.member ? { ...line, others: kept } : { ...line, member: kept[0] ?? null, others: kept.slice(1) };
+  });
+}
+
+/** The member ids a stored `others` array names, in order; anything malformed reads as nobody. */
+function storedOthers(raw: unknown): string[] {
+  return (Array.isArray(raw) ? raw : []).map(refOf).filter((m): m is string => m !== null);
 }
 
 /**
@@ -529,7 +589,7 @@ function refOf(x: unknown): string | null {
 
 // ── People (W5) ─────────────────────────────────────────────────────────────
 
-type StoredItem = { _key: string; member: string | null; member2: string | null; role?: string };
+type StoredItem = { _key: string; member: string | null; member2: string | null; others: string[]; role?: string };
 
 function storedItems(raw: unknown): StoredItem[] {
   return (Array.isArray(raw) ? raw : [])
@@ -539,6 +599,7 @@ function storedItems(raw: unknown): StoredItem[] {
       _key: i._key,
       member: refOf(i.member),
       member2: refOf(i.member2),
+      others: storedOthers(i.others),
       role: typeof i.role === "string" ? i.role : undefined,
     }));
 }
@@ -549,7 +610,7 @@ function storedItems(raw: unknown): StoredItem[] {
  * either slot of a line (M3: swapping a part's two people re-validates nobody) — and, for a seat,
  * under the same role. Returns the items with final keys and the people the write adds or changes.
  */
-function reconcile<T extends { key: string | null; member: string | null; member2?: string | null; role?: string }>(
+function reconcile<T extends { key: string | null; member: string | null; member2?: string | null; others?: string[] | null; role?: string }>(
   incoming: T[],
   stored: StoredItem[],
 ): { items: (T & { finalKey: string })[]; added: string[] } {
@@ -558,8 +619,8 @@ function reconcile<T extends { key: string | null; member: string | null; member
   const items = incoming.map((item) => {
     const prior = item.key ? byKey.get(item.key) : undefined;
     const sameRole = !!prior && (item.role === undefined || prior.role === item.role);
-    const had = sameRole && prior ? [prior.member, prior.member2] : [];
-    for (const m of [item.member, item.member2 ?? null]) if (m && !had.includes(m)) added.add(m);
+    const had = sameRole && prior ? [prior.member, prior.member2, ...prior.others] : [];
+    for (const m of [item.member, item.member2 ?? null, ...(item.others ?? [])]) if (m && !had.includes(m)) added.add(m);
     return { ...item, finalKey: prior ? prior._key : mintKey() };
   });
   return { items, added: [...added] };
@@ -599,6 +660,8 @@ const lineDoc = (l: LineIn & { finalKey: string }) => ({
   ...(l.part ? { part: l.part } : {}),
   ...(l.member ? { member: weakRef(l.member) } : {}),
   ...(l.member2 ? { member2: weakRef(l.member2) } : {}),
+  // Keyed by the member id: one person is on a line once, so the key is unique and stable.
+  ...(l.others && l.others.length ? { others: l.others.map((m) => ({ _key: m, ...weakRef(m) })) } : {}),
   ...(l.note ? { note: l.note } : {}),
   ...(l.music ? { music: l.music } : {}),
   ...(l.helpers ? { helpers: l.helpers } : {}),
@@ -724,7 +787,7 @@ export async function createMinistryEvent(
   if (edit.lesson && singleGroup(edit.audience) === null) return refuse(400, EVENT_ERROR.invalidLesson);
 
   const seats = reconcile(edit.seats ?? [], []);
-  const program = reconcile(edit.program ?? [], []);
+  const program = reconcile(keepOthers(edit.program ?? [], []), []);
   if (!(await peopleFit([...new Set([...seats.added, ...program.added])], ministry, edit.audience))) {
     return refuse(400, EVENT_ERROR.invalidMember);
   }
@@ -829,7 +892,7 @@ export async function updateMinistryEvent(
     added.push(...r.added);
   }
   if (edit.program) {
-    const lines = keepFilledParts(edit.program, stored.program);
+    const lines = keepFilledParts(keepOthers(edit.program, stored.program), stored.program);
     if (isRefusal(lines)) return lines;
     const r = reconcile(lines, storedItems(stored.program));
     set.program = r.items.map(lineDoc);
@@ -885,7 +948,7 @@ export async function updateMinistryEventProgram(
   }
   if (stored._rev !== rev) return refuse(409, EVENT_ERROR.stale);
 
-  const kept = keepFilledParts(lines, stored.program);
+  const kept = keepFilledParts(keepOthers(lines, stored.program), stored.program);
   if (isRefusal(kept)) return kept;
   const audience = parseAudience(stored.audience, ministry);
   const r = reconcile(kept, storedItems(stored.program));
