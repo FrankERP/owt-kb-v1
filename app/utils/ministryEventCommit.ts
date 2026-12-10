@@ -105,8 +105,12 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const KEY = /^[A-Za-z0-9_-]{1,40}$/;
 const MEMBER_ID = /^[A-Za-z0-9._-]{1,128}$/;
-/** The routes pass the URL's token; the stored id is the dotted one minted from it. */
-function eventIdOf(token: unknown): string | null {
+/**
+ * The routes pass the URL's token; the stored id is the dotted one minted from it. Exported for the native classes
+ * door (J2b D4e), which maps «Recorrer»'s previewed meeting tokens to the ids the shift handshake compares, without
+ * spelling the type itself (`ministryEventCoverage.test.ts`).
+ */
+export function eventIdOf(token: unknown): string | null {
   return typeof token === "string" && UUID.test(token) ? `${MINISTRY_EVENT_TYPE}.${token}` : null;
 }
 

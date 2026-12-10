@@ -52,19 +52,19 @@ export function defaultPlannerDoorDeps(): PlannerDoorDeps {
   };
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-const answer = (response: Response, effects: DoorAnswer["effects"] = null): DoorAnswer => ({ response, effects });
-const refusal = (status: number, error: string, message?: string) =>
+export const answer = (response: Response, effects: DoorAnswer["effects"] = null): DoorAnswer => ({ response, effects });
+export const refusal = (status: number, error: string, message?: string) =>
   answer(jsonNoStore({ ok: false, error, ...(message ? { message } : {}) }, status));
-const invalidBody = () => refusal(400, "invalid_body", writeMessage(400, { error: "invalid_body" }));
-const invalidMember = () => refusal(400, "invalid_member", writeMessage(400, { error: "invalid_member" }));
-const stale = () => refusal(409, "stale");
+export const invalidBody = () => refusal(400, "invalid_body", writeMessage(400, { error: "invalid_body" }));
+export const invalidMember = () => refusal(400, "invalid_member", writeMessage(400, { error: "invalid_member" }));
+export const stale = () => refusal(409, "stale");
 /** A throw inside the writer: the write may or may not have landed (D5 «unknown»). */
-const unknown = () => refusal(503, "unknown");
+export const unknown = () => refusal(503, "unknown");
 
-async function readJson(request: Request): Promise<Record<string, unknown> | null> {
+export async function readJson(request: Request): Promise<Record<string, unknown> | null> {
   let raw: unknown;
   try {
     raw = await request.json();
@@ -74,11 +74,11 @@ async function readJson(request: Request): Promise<Record<string, unknown> | nul
   return typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
 }
 
-const exactKeys = (o: Record<string, unknown>, keys: readonly string[]) =>
+export const exactKeys = (o: Record<string, unknown>, keys: readonly string[]) =>
   Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
 
 /** Every person a stored meeting names (seats and both slots of each line). */
-function storedPeople(e: MinistryEventView): string[] {
+export function storedPeople(e: MinistryEventView): string[] {
   const ids = [...e.seats.map((s) => s.memberId), ...e.program.flatMap((l) => [l.memberId, l.second?.memberId ?? null])];
   return ids.filter((id): id is string => !!id);
 }
@@ -107,9 +107,13 @@ export function translate(outcome: CommitOutcome<EventEffects>): DoorAnswer {
   }
 }
 
-async function callWriter(where: string, run: () => Promise<CommitOutcome<EventEffects>>): Promise<DoorAnswer> {
+export async function callWriter(
+  where: string,
+  run: () => Promise<CommitOutcome<EventEffects>>,
+  answerOf: (outcome: CommitOutcome<EventEffects>) => DoorAnswer = translate,
+): Promise<DoorAnswer> {
   try {
-    return translate(await run());
+    return answerOf(await run());
   } catch (err) {
     console.error(`[app/v1/jovenes/${where}] write failed`, err instanceof Error ? err.name : "unknown");
     return unknown();
@@ -117,7 +121,7 @@ async function callWriter(where: string, run: () => Promise<CommitOutcome<EventE
 }
 
 /** A reverser over every member id plus `extra` (the stored meeting's people, D4 step 2), or the response to send. */
-async function reverser(deps: PlannerDoorDeps, extra: readonly string[]): Promise<{ ok: true; idOf: (t: string) => string | null } | { ok: false; answer: DoorAnswer }> {
+export async function reverser(deps: PlannerDoorDeps, extra: readonly string[]): Promise<{ ok: true; idOf: (t: string) => string | null } | { ok: false; answer: DoorAnswer }> {
   const key = deps.tokenKey();
   if (!key) return { ok: false, answer: answer(appUnavailableResponse()) };
   let ids: string[];
@@ -132,7 +136,7 @@ async function reverser(deps: PlannerDoorDeps, extra: readonly string[]): Promis
 }
 
 /** The stored meeting as THIS reader reads it on the date the phone saw (D4 step 2), or the answer to send. */
-async function storedRow(
+export async function storedRow(
   session: Session,
   token: string,
   seenDate: unknown,
@@ -151,7 +155,7 @@ async function storedRow(
   return row ? { ok: true, row } : { ok: false, answer: stale() };
 }
 
-const viewerOf = (session: Session) => ({
+export const viewerOf = (session: Session) => ({
   me: session.sanityId,
   isManager: isMinistryManager(session.access, "jovenes"),
   led: ledGroupsIn(session.access, "jovenes"),

@@ -34,6 +34,8 @@ const READ = "app/utils/jovenesPeople.ts";
 const PLANNER_PAGE = "app/(client)/jovenes/admin/page.tsx";
 /** The native app's planner read (ADR-0090 J2a addendum): the same gate, `awayFor` only for a Jóvenes admin. */
 const APP_PLANNER_READ = "app/utils/appJovenesPlannerRead.ts";
+/** The native app's classes read (ADR-0090 J2b addendum): the web page's audience, `awayVisibleTo` inside the read. */
+const APP_CLASSES_READ = "app/utils/appJovenesClassesRead.ts";
 
 const isTest = (f: string) => f.includes("/__tests__/") || /\.test\.[cm]?[jt]sx?$/.test(f);
 const files = execFileSync("git", ["ls-files", "app"], { cwd: REPO_ROOT, encoding: "utf8" })
@@ -49,7 +51,7 @@ const JOVENES_TREE = [
   // The meetings' data layer: its reader dereferences `member->`, the one other place a pastor's
   // days could ride to every page.
   /^app\/utils\/ministry(Event|Parts|Lesson)[^/]*\.ts$/,
-  // The native app's Jóvenes doors (J1, J2a): its planner read is the second reader of the days.
+  // The native app's Jóvenes doors (J1, J2a, J2b): its planner and classes reads also read the days.
   /^app\/api\/app\/v1\/jovenes\//,
   /^app\/utils\/appJovenes[^/]*\.ts$/,
 ];
@@ -62,8 +64,8 @@ describe("ADR-0090: who asks for a pastor's marked days", () => {
     expect(files).toContain("app/utils/ministryEventReads.ts");
   });
 
-  it("(a) only the roster read, the planner page and the app's planner read name `awayFor`", () => {
-    expect(files.filter((f) => /\bawayFor\b/.test(code(f))).sort()).toEqual([APP_PLANNER_READ, PLANNER_PAGE, READ].sort());
+  it("(a) only the roster read, the planner page and the app's planner and classes reads name `awayFor`", () => {
+    expect(files.filter((f) => /\bawayFor\b/.test(code(f))).sort()).toEqual([APP_CLASSES_READ, APP_PLANNER_READ, PLANNER_PAGE, READ].sort());
   });
 
   it("(b) no Jóvenes file names the availability fields, except the roster read (dates only)", () => {
