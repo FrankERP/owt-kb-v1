@@ -520,7 +520,7 @@ struct MonthPersonSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
-                    TeamFace(name: member.name, photo: entering ? nil : photos[member.name], size: 56, badge: section.badge(open.seat.label), entering: entering, unavailable: member.unavailable)
+                    TeamFace(name: member.name, photo: member.photo ?? (entering ? nil : photos[member.name]), size: 56, badge: section.badge(open.seat.label), entering: entering, unavailable: member.unavailable)
                     VStack(alignment: .leading, spacing: 2) {
                         TeamEyebrow(text: "\(open.seat.label) · \(open.service.label)")
                         Text(member.name.uppercased())
@@ -557,7 +557,7 @@ struct MonthPersonSheet: View {
                                         )
                                     } label: {
                                         VStack(spacing: 4) {
-                                            FaceView(name: pair.1.name, photo: photos[pair.1.name], size: 48, badge: other.badge(pair.0.label))
+                                            FaceView(name: pair.1.name, photo: pair.1.photo ?? photos[pair.1.name], size: 48, badge: other.badge(pair.0.label))
                                             Text(pair.1.name).font(.bsBody(13, .semibold)).foregroundStyle(BS.ink).lineLimit(1)
                                             Text(pair.0.label).font(.bsBody(11)).foregroundStyle(BS.inkDim).lineLimit(1)
                                         }

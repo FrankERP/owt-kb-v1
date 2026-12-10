@@ -52,6 +52,7 @@ function readDeps(over: Partial<KidsReadDeps> = {}): KidsReadDeps {
     today: () => "2026-12-10",
     tokenKey: () => KEY,
     memberSundays: vi.fn(async () => []),
+    memberWindow: vi.fn(async () => []),
     month: vi.fn(async () => []),
     plannerRows: vi.fn(async () => ({ pairs: [], people: [], history: [] })),
     propose: vi.fn(),
@@ -115,6 +116,16 @@ describe("D1 the member read", () => {
   it("503s on a failed read", async () => {
     const deps = readDeps({ memberSundays: vi.fn(async () => { throw new Error("x"); }) });
     expect((await getKids(session(), deps)).status).toBe(503);
+  });
+
+  it("N-C1: a Calendario window reads every published Sunday in it, never the next-8 read", async () => {
+    const deps = readDeps({ memberWindow: vi.fn(async () => MEMBER_ROWS) });
+    const { status, body } = await read(await getKids(session(MEMBER), deps, { from: "2026-12-01", to: "2027-02-28" }));
+    expect(status).toBe(200);
+    expect(deps.memberWindow).toHaveBeenCalledWith("2026-12-01", "2027-02-28");
+    expect(deps.memberSundays).not.toHaveBeenCalled();
+    expect(body.sundays[0].mine).toEqual(["RG Chiquitos"]);
+    noMemberId(body);
   });
 });
 

@@ -24,6 +24,7 @@ import { HANDLE, PRINCIPAL, textOf } from "./monthToolFixtures";
 import { editorWorld, type EditorWorld } from "./editorToolFixtures";
 import { MEMBERS } from "../../monthProposals/__tests__/editorFixtures";
 import type { ProposalPayloadV2 } from "../../monthProposals/proposalDocument";
+import { appAvatarUrl } from "@/app/utils/appServices";
 
 type Content = Record<string, unknown>;
 const sc = (out: CallToolResult) => (out.structuredContent ?? {}) as Content;
@@ -106,6 +107,22 @@ describe("check_proposal_edits", () => {
     expect(names).toContain("Dani");
     expect(names).not.toContain("Kira");
     expect(sc(out).monthCheck).toBeUndefined();
+  });
+
+  it("the app door's candidates and board carry each person's photo by token; the chat's do not (Frank 2026-12-10)", async () => {
+    // An asset URL never carries the member id (the hygiene test below checks every answer).
+    const photo = (id: string) => `https://cdn.sanity.io/images/p/production/face-${MEMBERS.findIndex((m) => m._id === id)}.jpg`;
+    const w = await editorWorld({ members: MEMBERS.map((m) => ({ ...m, photoUrl: photo(m._id) })) });
+    const args = { proposal: HANDLE, edits: [], seat: { service: w.sid("2026-11-08"), row: "bgv" } };
+    type Person = { token: string; photo?: string };
+    const app = sc(keep(await checkProposalEditsResult(args, PRINCIPAL, w.deps, "app_check_proposal_edits")));
+    const dani = (app.candidates as Person[]).find((c) => c.token === w.tok("m-dani"));
+    expect(dani?.photo).toBe(appAvatarUrl(photo("m-dani")));
+    const seated = (app.board as Array<{ seats: Array<{ members: Person[] }> }>).flatMap((s) => s.seats.flatMap((seat) => seat.members));
+    expect(seated.length).toBeGreaterThan(0);
+    expect(seated.every((p) => p.photo !== undefined && p.photo.includes("w=144"))).toBe(true);
+    const chat = sc(keep(await checkProposalEditsResult(args, PRINCIPAL, w.deps)));
+    expect((chat.candidates as Person[]).some((c) => "photo" in c)).toBe(false);
   });
 
   it("a token resolves for a seated member who left the pool", async () => {

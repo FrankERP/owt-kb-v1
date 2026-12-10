@@ -138,6 +138,17 @@ describe("GET /api/app/v1/jovenes (D1)", () => {
     expect(readMinistryEvents).not.toHaveBeenCalled();
   });
 
+  it("N-C1: ?month= reads the Calendario's window through the same reader, member mode; a bad month reads nothing", async () => {
+    const h = await headers();
+    const res = await GET(new Request(`${ORIGIN}/api/app/v1/jovenes?month=2027-01`, { headers: h }));
+    expect(res.status).toBe(200);
+    expect(readMinistryEvents).toHaveBeenCalledWith(MEMBER_ACCESS, { me: ME, ministry: "jovenes", from: "2027-01-01", to: "2027-03-31", mode: "member" });
+    readMinistryEvents.mockClear();
+    const bad = await GET(new Request(`${ORIGIN}/api/app/v1/jovenes?month=2027-1`, { headers: await headers() }));
+    expect(bad.status).toBe(400);
+    expect(readMinistryEvents).not.toHaveBeenCalled();
+  });
+
   it("ONE read, member mode, with the session's access, over Inicio's window", async () => {
     const res = await read();
     expect(res.status).toBe(200);
