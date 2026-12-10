@@ -624,6 +624,9 @@ final class AppModel {
     private(set) var publicationChanges = 0
     /// A short confirmation over the tabs («Publicado», «Despublicado»); it clears itself.
     var toast: String?
+    /// «Copiar la banda» pairs (ids + revisions) the server refused as `stuck` or `blocked` (N-SV1 A3): kept
+    /// for the session so reopening the sheet does not offer them again until a read shows new revisions.
+    var bandCopyRefused: Set<String> = []
 
     /// The publication read. A session that ended goes to sign-in, as anywhere else.
     func loadPublication(roleId: String) async -> PublicationLoad {

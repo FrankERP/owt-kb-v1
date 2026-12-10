@@ -225,15 +225,24 @@ struct BandCopyState: Equatable {
     /// After an unknown outcome whose settling read failed: nothing is choosable until a read lands.
     var unsettled = false
     /// Pairs (by id + revision) the server refused as `stuck` or `blocked`: not offered again until new revs.
+    /// Seeded from and given back to `AppModel.bandCopyRefused`, so closing the sheet does not forget them (A3).
     var refused: Set<String> = []
 
     init(roleId: String) { self.roleId = roleId }
 
     /// A copy on its way, or a read that will replace the revisions a tap would send: the sheet is locked
     /// (no row, no direction, no close; D7).
-    var busy: Bool { sending != nil || loading }
+    /// A copy known stored: the sheet stays locked until it closes (the toast and the lists read first).
+    var closing = false
 
-    mutating func beginRead() { loading = true }
+    var busy: Bool { sending != nil || loading || closing }
+
+    /// `clearing`: a read the admin asked for (a pull, «Intentar de nuevo») drops the old message; the read
+    /// after an answer keeps the message that answer set.
+    mutating func beginRead(clearing: Bool = false) {
+        loading = true
+        if clearing { message = nil }
+    }
 
     /// A confirmed tap: the one write in flight. The old message goes.
     mutating func begin(_ pair: Pair) {
@@ -309,6 +318,7 @@ struct BandCopyState: Equatable {
         sending = nil
         switch outcome {
         case .copied(let n):
+            closing = true
             return .close(copied: n)
         case .changed:
             message = Message(text: BandCopyCopy.changed, tone: .info)
@@ -357,6 +367,7 @@ struct BandCopyState: Equatable {
         if let source = all.first(where: { $0.id == pair.source.id }),
            let target = all.first(where: { $0.id == pair.target.id }),
            source.lineup == target.lineup {
+            closing = true
             return true
         }
         message = Message(text: BandCopyCopy.unconfirmed, tone: .warning)

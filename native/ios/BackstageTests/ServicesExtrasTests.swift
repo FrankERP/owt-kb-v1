@@ -182,7 +182,9 @@ final class ServicesExtrasTests: XCTestCase {
         XCTAssertTrue(state.busy)
         XCTAssertFalse(state.choosable(read.others[0], in: read))
         XCTAssertEqual(state.answer(.copied(2), for: pair), .close(copied: 2))
-        XCTAssertFalse(state.busy)
+        // Landed: still locked until the sheet closes (the lists read first).
+        XCTAssertTrue(state.busy)
+        XCTAssertFalse(state.choosable(read.others[0], in: read))
     }
 
     func testChangedReadsAgain() {
@@ -240,7 +242,7 @@ final class ServicesExtrasTests: XCTestCase {
         XCTAssertTrue(state.busy)
         let after = BandCopyRead(here: side("here", rev: "h1", lineup: "A"), others: [side("there", rev: "t9", lineup: "A")])
         XCTAssertTrue(state.settle(.loaded(after), for: pair))
-        XCTAssertFalse(state.busy)
+        XCTAssertTrue(state.busy)
     }
 
     func testUnknownNotLandedOffersNewRevisions() {
@@ -281,6 +283,20 @@ final class ServicesExtrasTests: XCTestCase {
         state = BandCopyState(roleId: "x")
         state.readLanded(.failed)
         XCTAssertEqual(state.problem, .failed)
+    }
+
+    func testAskedForReadClearsTheMessageAnAnswerReadKeepsIt() {
+        var state = clean().0
+        let read = clean().1
+        let pair = state.pair(for: read.others[0], in: read)
+        state.begin(pair)
+        _ = state.answer(.changed, for: pair)
+        state.beginRead()
+        state.readLanded(.loaded(read))
+        XCTAssertEqual(state.message?.text, BandCopyCopy.changed)
+        state.beginRead(clearing: true)
+        state.readLanded(.loaded(read))
+        XCTAssertNil(state.message)
     }
 
     func testLaterFailedReadKeepsTheList() {

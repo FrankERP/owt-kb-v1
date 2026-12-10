@@ -31,6 +31,8 @@ struct AdminTab: View {
     /// most once per five minutes (the read covers every stored service).
     @State private var integrity: IntegrityLoad?
     @State private var integrityReadAt: Date?
+    /// The last read failed after an earlier one landed: the list stays, the subtitle says it failed.
+    @State private var integrityStale = false
     @State private var showIntegrity = false
     /// The `publicationChanges` the drafts list was last read after.
     @State private var draftsSeen = 0
@@ -58,7 +60,7 @@ struct AdminTab: View {
                     RulesEntry { showRules = true }
                     AvailabilityEntry { showAvailability = true }
                     DraftServicesEntry(drafts: drafts) { showDrafts = true }
-                    ServiceIntegrityEntry(load: integrity) { showIntegrity = true }
+                    ServiceIntegrityEntry(load: integrityStale ? .failed : integrity) { showIntegrity = true }
                 }
             }
             .background(BS.base.ignoresSafeArea())
@@ -123,7 +125,7 @@ struct AdminTab: View {
         .task {
             // D11: one read when the tab appears, at most once per five minutes; a failed read is tried
             // again on the next visit. No polling.
-            if case .loaded = integrity, let at = integrityReadAt, Date().timeIntervalSince(at) < 300 { return }
+            if case .loaded = integrity, !integrityStale, let at = integrityReadAt, Date().timeIntervalSince(at) < 300 { return }
             _ = await loadIntegrity()
         }
         .task(id: model.publicationChanges) {
@@ -197,20 +199,19 @@ struct AdminTab: View {
         return false
     }
 
-    /// Only the newest read lands; a failed refresh keeps the list already shown and says so (the
-    /// app's banner), and answers false so the pull gives no "done" tap. True when a read landed.
-    @State private var draftReads = 0
-    @discardableResult
-    /// One integrity read. A failure after a list was shown keeps that list and says so (A5: never a
-    /// silent «Todo en orden»); a failure before any list is the failed state.
+    /// One integrity read. A failure after a list was shown keeps that list on the screen and says so,
+    /// but the entry's subtitle says «No se pudo revisar» (A5: a failed read never reads «Todo en orden»);
+    /// a failure before any list is the failed state.
     private func loadIntegrity() async -> Bool {
         let answer = await model.serviceIntegrity()
         if case .loaded = answer {
             integrity = answer
+            integrityStale = false
             integrityReadAt = Date()
             return true
         }
         if case .loaded = integrity {
+            integrityStale = true
             model.banner = IntegrityCopy.failed
             return false
         }
@@ -218,6 +219,10 @@ struct AdminTab: View {
         return false
     }
 
+    /// Only the newest read lands; a failed refresh keeps the list already shown and says so (the
+    /// app's banner), and answers false so the pull gives no "done" tap. True when a read landed.
+    @State private var draftReads = 0
+    @discardableResult
     private func loadDrafts() async -> Bool {
         draftReads += 1
         let read = draftReads
