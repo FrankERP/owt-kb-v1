@@ -57,6 +57,6 @@ async function postHandler(req: NextRequest) {
   } catch {
     return reject(serviceError("invalid_request", { details: { issues: ["json"] } }));
   }
-  const outcome = await swapRoles(body);
+  const outcome = await swapRoles(body, { actorId: session.user.sanityId ?? null });
   return NextResponse.json(outcome.body, { status: outcome.status });
 }

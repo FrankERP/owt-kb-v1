@@ -54,7 +54,7 @@
 // `revalidateRoleMutation()` touches `/`, `/schedule`, the song pages
 // (`revalidateServiceViews`) and `/me`; the text says so plainly.
 
-import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
+import type { CallToolResult, McpServer, ServerContext } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { swapRoles, type RoleSwapEffects, type RoleSwapRoleEffect } from "@/app/utils/roleSwapCommit";
 import {
@@ -88,6 +88,7 @@ import {
   type AudienceMember,
 } from "../writes/reports";
 import { loadSwapAdmission, swapServiceLabel, type SwapAdmissionRefusal } from "../writes/swapAdmission";
+import { principalOf } from "../monthProposals/principal";
 
 // ── Input ───────────────────────────────────────────────────────────────────
 
@@ -378,6 +379,8 @@ export async function swapAssignmentResult(
   args: SwapAssignmentArgs,
   /** The log label: the chat's tool, or the native app's month swap door (A-M3 D4h). */
   tool: "swap_assignment" | "app_swap_month_services" = "swap_assignment",
+  /** N-P1 D11.4: who swaps (the bearer's or the app session's member id), for the notices' `actors`. */
+  actorId: string | null = null,
 ): Promise<CallToolResult> {
   return runWriteTool(tool, async ({ callDomain }) => {
     const shape = inputRefusal(args);
@@ -387,7 +390,7 @@ export async function swapAssignmentResult(
     const admission = await loadSwapAdmission(serviceIds);
     if (!admission.ok) return admissionResult(admission.refusal);
 
-    const outcome = await callDomain(() => swapRoles(swapAssignmentBody(args)));
+    const outcome = await callDomain(() => swapRoles(swapAssignmentBody(args), { actorId }));
     if (!outcome.ok) return refusalFor(outcome);
 
     return swapReport(args, outcome.effects);
@@ -597,6 +600,6 @@ export function registerSwapAssignment(server: McpServer): void {
         openWorldHint: false,
       },
     },
-    async (args) => swapAssignmentResult(args),
+    async (args, ctx: ServerContext) => swapAssignmentResult(args, "swap_assignment", principalOf(ctx)?.sub ?? null),
   );
 }

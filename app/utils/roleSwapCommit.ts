@@ -111,7 +111,19 @@ export interface RoleSwapEffects {
   push: RoleAssignmentPushDescriptor;
 }
 
-export async function swapRoles(body: unknown): Promise<CommitOutcome<RoleSwapEffects>> {
+export interface RoleSwapOptions {
+  /**
+   * N-P1 D11.4: who made this write (a member id), appended to the role notices'
+   * `actors` so the flush can leave an admin out of «Cambió el equipo» for their
+   * own changes. A script passes none.
+   */
+  actorId?: string | null;
+}
+
+export async function swapRoles(
+  body: unknown,
+  options: RoleSwapOptions = {},
+): Promise<CommitOutcome<RoleSwapEffects>> {
   const parsed = parseSwapRequest(body);
   if (!parsed.ok) {
     return { ok: false, ...serviceError("invalid_request", { details: { issues: parsed.issues } }) };
@@ -387,6 +399,7 @@ export async function swapRoles(body: unknown): Promise<CommitOutcome<RoleSwapEf
       }),
     );
     queued.push({
+      actorId: options.actorId ?? null,
       roleId: coordinated.role._id,
       roleType: coordinated.role._type,
       serviceDate: coordinated.date,

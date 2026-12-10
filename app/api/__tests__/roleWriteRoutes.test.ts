@@ -5,7 +5,7 @@
 // is recorded as an operation list so each test can assert exactly what would have
 // been committed (and that a rejected request commits nothing).
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextRequest } from "next/server";
 
 // operationalClient is `import "server-only"` guarded; neutralize the marker so
@@ -83,6 +83,8 @@ interface PatchOp {
   rev: string | null;
   set: Record<string, unknown>;
   unset: string[];
+  /** N-P1 D11.4: `actors` appended to a role notice. */
+  append?: { selector: string; items: unknown[] };
 }
 type TxOp =
   | PatchOp
@@ -135,6 +137,13 @@ function makeTransaction() {
         },
         unset(fields: string[]) {
           op.unset.push(...fields);
+          return p;
+        },
+        setIfMissing() {
+          return p;
+        },
+        append(selector: string, items: unknown[]) {
+          op.append = { selector, items };
           return p;
         },
         inc() {
@@ -412,6 +421,16 @@ async function drainAfter(): Promise<void> {
   }
 }
 
+// N-P1 D12: assignment pushes go only for services from today on, and these
+// fixtures live in August 2026, so "today" is pinned before them.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-08-01T18:00:00Z"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
   transactions.length = 0;
@@ -635,6 +654,20 @@ describe("POST /api/admin/roles — create", () => {
     await createPOST(req(createBody({ creationRequestId: "req-sunday-00000009" })));
     expect(afterCallbacks).toHaveLength(0);
     expect(outboxUpserts()).toHaveLength(0);
+  });
+
+  it("N-P1 D11.4: the session's member is appended to each queued notice's actors", async () => {
+    requireActiveManagerMock.mockResolvedValue({ user: { role: "admin", sanityId: "mem-admin" } });
+    await createPOST(req(createBody({ published: true, leads: ["mem-1"] })));
+    await drainAfter();
+    const appends = transactions
+      .flatMap((t) => t.ops)
+      .filter((o): o is PatchOp => o.kind === "patch" && !!o.append)
+      .map((o) => o.append);
+    expect(appends).toEqual([
+      { selector: "actors", items: ["mem-admin"] },
+      { selector: "actors", items: ["mem-admin"] },
+    ]);
   });
 
   it("swallows a thrown notification without failing the committed create (§7)", async () => {

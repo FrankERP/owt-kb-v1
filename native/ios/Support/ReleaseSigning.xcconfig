@@ -1,0 +1,18 @@
+// Release signing for the Backstage app target only (project.yml `configFiles`, N-P1 spec D7).
+//
+// Committed with automatic signing, so `ios.yml` and local builds sign as before.
+// `ios-testflight.yml` OVERWRITES this file on the runner, right after it installs the App Store
+// provisioning profile, with:
+//
+//   CODE_SIGN_STYLE = Manual
+//   CODE_SIGN_IDENTITY = Apple Distribution
+//   PROVISIONING_PROFILE_SPECIFIER = <the profile's UUID>
+//
+// Why a file and not the archive's command line: settings given to `xcodebuild` reach every target,
+// and the Firebase Swift package targets refuse a provisioning profile. The target's Release config
+// in project.yml reads these three keys back with `$(inherited)`, so no preset at the target level
+// can shadow them.
+
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = Apple Development
+PROVISIONING_PROFILE_SPECIFIER =

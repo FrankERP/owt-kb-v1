@@ -14,6 +14,12 @@
 // `unpublish_service`, there is no per-role lookup query, because the writer
 // recomputes the whole catalogue once regardless of batch size.
 
+import {
+  SETLIST_PUSH_ASSIGNED_QUERY,
+  SETLIST_PUSH_PREFS_QUERY,
+  SETLIST_PUSH_WORSHIP_QUERY,
+} from "@/app/utils/notifyTargets";
+import { setlistPushAudienceReads } from "../../reads/__tests__/serviceFixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 
@@ -162,6 +168,22 @@ const PUBLISH_QUERIES: TwinQuery[] = [
     rows: (store, p) =>
       canonicalDocs(store, SETLIST_TYPES).filter((d) => strings(p.weeks).includes(d.week as string)).map(setlistRow),
   },
+  // N-P1 D9.3: the READY push audience, resolved by the writer right after the
+  // commit (`planPublishSetlistPush`) — the same three reads as the setlist PUT's.
+  ...[SETLIST_PUSH_WORSHIP_QUERY, SETLIST_PUSH_ASSIGNED_QUERY, SETLIST_PUSH_PREFS_QUERY].map(
+    (query, i): TwinQuery => ({
+      label: ["push audience: worship", "push audience: assigned", "push audience: prefs"][i],
+      client: "operational",
+      bound: { query, params: {} },
+      rows: (store, p) => {
+        const read = setlistPushAudienceReads({
+          roles: canonicalDocs(store, ROLE_TYPES),
+          members: canonicalDocs(store, ["teamMembers"]),
+        }).get(query);
+        return read ? read(p) : [];
+      },
+    }),
+  ),
 ];
 
 // ── The local fixture: one small, self-contained store ─────────────────────
@@ -533,7 +555,9 @@ describe("twin: the admin publish-ready route and publish_service", () => {
     expect(sc.ok).toBe(true);
     expect(sc.serviceId).toBe("role-sp-ready");
     expect(sc.published).toBe("published");
-    expect(sc.notifications).toHaveLength(3); // push + email + «Setlist listo»
+    // push + email + the READY setlist push (N-P1 D9.3) + «Setlist listo»
+    expect(sc.notifications).toHaveLength(4);
+    expect(route.pushes.map((p) => p.category)).toEqual(["assignments", "setlist"]);
 
     expect(parityView(tool)).toEqual(parityView(route));
     expect(route.transactions).toHaveLength(1);
@@ -555,7 +579,8 @@ describe("twin: the admin publish-ready route and publish_service", () => {
     expect(route.response).toMatchObject({ status: 200, body: { ok: true, published: 1 } });
     expect(tool.response.isError).toBeUndefined();
     const sc = tool.response.structuredContent as { ok: true; notifications: unknown[] };
-    expect(sc.notifications).toHaveLength(3);
+    expect(sc.notifications).toHaveLength(4);
+    expect(route.pushes.map((p) => p.category)).toEqual(["assignments", "setlist"]);
 
     expect(parityView(tool)).toEqual(parityView(route));
     expect(route.transactions).toHaveLength(1);

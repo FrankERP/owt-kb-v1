@@ -19,6 +19,16 @@ import { getAllowlist, isEmailAllowed, appBaseUrl, escapeHtml } from "./assignme
 import { wantsNotification } from "./notifyPrefs";
 import { C, td, tr, shell } from "./emailShell";
 import { serviceLabel, type ServiceIdentity } from "./emailServiceLabel";
+import { normalizeStoredSeats, seatAssignees } from "./roleWriteRequest";
+import {
+  attempt,
+  attemptSync,
+  cdmxToday,
+  pushBlockBound,
+  pushDate,
+  runPushBlock,
+} from "./serviceMutationSideEffects";
+import { after } from "next/server";
 
 /** The email, pure. `label` is `serviceLabel`'s plain text; everything is escaped here. */
 export function buildServiceThreadEmail(o: {
@@ -126,4 +136,73 @@ async function emailLeads(
     const res = await sendEmail({ to, subject: finalSubject, html });
     if (!res.ok) console.error(`[serviceThreadNotify] email send failed for ${m._id}:`, res.error);
   }
+}
+
+// ── «Mensaje del pastor» / «Mensaje para el equipo» → the service's team (N-P1 D11.2) ──
+//
+// When either message APPEARS (none → text) on a published, not-past service, one
+// push to that service's participants (the five seats) minus the author; for the
+// PASTOR kind also minus the leads, who keep their own push and email above (a team
+// note notified nobody before, so its leads are in its audience). An edit or a clear
+// sends nothing: a typo fix must not buzz the team. Category `assignments`.
+
+export type TeamMessageKind = "pastor" | "team";
+
+/** Who hears that a message appeared, from the canonical role's seats. Pure. */
+export function teamMessageRecipients(role: unknown, kind: TeamMessageKind, excludeIds: readonly (string | null)[]): string[] {
+  const seats = normalizeStoredSeats(role);
+  const excluded = new Set(excludeIds.filter((id): id is string => !!id));
+  if (kind === "pastor") for (const id of seats.leads) excluded.add(id);
+  return seatAssignees(seats).filter((id) => !excluded.has(id));
+}
+
+/** The words of a team-message push, or of both at once (an approval that adopts both). */
+export function teamMessagePayload(
+  kinds: readonly TeamMessageKind[],
+  roleId: string,
+  serviceDate: string,
+): { title: string; body: string; path: string } {
+  const d = pushDate(serviceDate);
+  const path = `/?service=${roleId}`;
+  const pastor = kinds.includes("pastor");
+  const team = kinds.includes("team");
+  if (pastor && team) {
+    return { title: "Mensaje del pastor", body: `Hay un mensaje del pastor y otro para el equipo del servicio del ${d}.`, path };
+  }
+  if (pastor) return { title: "Mensaje del pastor", body: `Hay un mensaje del pastor para el servicio del ${d}.`, path };
+  return { title: "Mensaje para el equipo", body: `Hay un mensaje para el equipo del servicio del ${d}.`, path };
+}
+
+/** A message on this service may push: published (absent = visible) and not past (CDMX). */
+export function teamMessagePushAllowed(published: unknown, serviceDate: string, today: string = cdmxToday()): boolean {
+  return published !== false && !!serviceDate && serviceDate >= today;
+}
+
+/**
+ * Register the team push for a message that just APPEARED (the caller decided
+ * that). Returns the recipients it registered for (`[]`: none). Never throws.
+ */
+export function notifyServiceTeamMessage(o: {
+  role: unknown;
+  roleId: string;
+  serviceDate: string;
+  published: unknown;
+  kind: TeamMessageKind;
+  authorId: string | null;
+  committedAt: number;
+}): string[] {
+  let recipients: string[] = [];
+  attemptSync("team message push register", () => {
+    if (!teamMessagePushAllowed(o.published, o.serviceDate)) return;
+    recipients = teamMessageRecipients(o.role, o.kind, [o.authorId]);
+    if (!recipients.length) return;
+    const to = [...recipients];
+    const payload = teamMessagePayload([o.kind], o.roleId, o.serviceDate);
+    after(() =>
+      attempt("team message push", () =>
+        runPushBlock("team message push", pushBlockBound(o.committedAt), [() => sendPush(to, "assignments", payload)]),
+      ),
+    );
+  });
+  return [...recipients];
 }

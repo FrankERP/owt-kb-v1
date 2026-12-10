@@ -20,15 +20,18 @@ async function readJson(req: NextRequest): Promise<unknown> {
   }
 }
 
-/** Guard the session for both handlers. Returns a response when denied. */
-async function denyUnlessManager(): Promise<NextResponse | null> {
+/**
+ * Guard the session for both handlers. Returns a response when denied, else the
+ * acting member's id (N-P1 D11.4: the role notices' `actors`).
+ */
+async function denyUnlessManager(): Promise<{ denied: NextResponse } | { denied: null; actorId: string | null }> {
   const session = await requireActiveManager();
-  if (!session) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!session) return { denied: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   // Restricted to admin and super-admin (not content-editor)
   if (session.user.role === "content-editor") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    return { denied: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   }
-  return null;
+  return { denied: null, actorId: session.user.sanityId ?? null };
 }
 
 /**
@@ -48,8 +51,8 @@ async function patchHandler(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const denied = await denyUnlessManager();
-  if (denied) return denied;
+  const guard = await denyUnlessManager();
+  if (guard.denied) return guard.denied;
 
   const { id } = await params;
   const body = await readJson(req);
@@ -57,7 +60,7 @@ async function patchHandler(
   if (!parsed.ok) {
     return reject(serviceError("invalid_request", { details: { issues: parsed.issues } }));
   }
-  const outcome = await editRole(id, parsed.value);
+  const outcome = await editRole(id, parsed.value, { actorId: guard.actorId });
   return NextResponse.json(outcome.body, { status: outcome.status });
 }
 
@@ -78,14 +81,14 @@ async function deleteHandler(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const denied = await denyUnlessManager();
-  if (denied) return denied;
+  const guard = await denyUnlessManager();
+  if (guard.denied) return guard.denied;
 
   const { id } = await params;
   const parsed = parseDeleteRequest(await readJson(req));
   if (!parsed.ok) {
     return reject(serviceError("invalid_request", { details: { issues: parsed.issues } }));
   }
-  const outcome = await deleteRole(id, parsed.value);
+  const outcome = await deleteRole(id, parsed.value, { actorId: guard.actorId });
   return NextResponse.json(outcome.body, { status: outcome.status });
 }

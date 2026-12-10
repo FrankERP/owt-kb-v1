@@ -22,7 +22,7 @@ const h = vi.hoisted(() => ({
   loadWeekendSetlistTarget: vi.fn(),
   loadWeekendCoordination: vi.fn(),
   loadSpecialSetlistTarget: vi.fn(),
-  notifySetlistSaved: vi.fn(),
+  planSetlistPush: vi.fn(),
   queueSetlistNotice: vi.fn(),
   revalidateSetlistSave: vi.fn(),
 }));
@@ -75,7 +75,7 @@ vi.mock("@/app/utils/serviceWriteTargets", () => ({
 }));
 
 vi.mock("@/app/utils/serviceMutationSideEffects", () => ({
-  notifySetlistSaved: (...a: unknown[]) => h.notifySetlistSaved(...a),
+  planSetlistPush: (...a: unknown[]) => h.planSetlistPush(...a),
   queueSetlistNotice: (...a: unknown[]) => h.queueSetlistNotice(...a),
   revalidateSetlistSave: () => h.revalidateSetlistSave(),
   serviceParticipants: (role: { participants?: string[] }) => [...(role.participants ?? [])],
@@ -84,7 +84,7 @@ vi.mock("@/app/utils/serviceMutationSideEffects", () => ({
 import { saveSetlist } from "@/app/utils/setlistSaveCommit";
 
 const WEEK = "2026-10-04";
-const PUSH = { recipients: ["m-1", "m-2"] };
+const PUSH = { kind: "ready", recipients: ["m-1", "m-2"] };
 const NOTICE = { kind: "setlist", roleId: "role-sun", knownRecipients: ["m-1"] };
 
 function weekendOwner(published: unknown) {
@@ -126,13 +126,16 @@ beforeEach(() => {
     h.loadWeekendSetlistTarget,
     h.loadWeekendCoordination,
     h.loadSpecialSetlistTarget,
-    h.notifySetlistSaved,
+    h.planSetlistPush,
     h.queueSetlistNotice,
     h.revalidateSetlistSave,
   ]) {
     fn.mockReset();
   }
-  h.notifySetlistSaved.mockResolvedValue(PUSH);
+  // The real planner returns null for a draft — mirror that, as below for the notice.
+  h.planSetlistPush.mockImplementation(async (input: { published?: unknown }) =>
+    input?.published === false ? null : PUSH,
+  );
   // The real helper returns null when `input.published === false` — mirror that
   // instead of a blanket NOTICE, so the draft test below exercises the actual
   // published-gating behaviour rather than only a pass-through mock.
@@ -175,7 +178,16 @@ describe("saveSetlist — success outcome", () => {
     expect(h.transactions[0].ops[0]).toEqual({
       create: expect.objectContaining({ _id: `featuredSongs.${WEEK}`, songs: WRITTEN_WEEKEND_SONGS }),
     });
-    expect(h.notifySetlistSaved).toHaveBeenCalledWith(WEEK);
+    expect(h.planSetlistPush).toHaveBeenCalledWith({
+      published: true,
+      serviceDate: WEEK,
+      beforeSongs: [],
+      afterSongs: WRITTEN_WEEKEND_SONGS,
+    });
+    // N-P1 D9: the planned push rides into the notice's after() block, with the commit time.
+    expect(h.queueSetlistNotice).toHaveBeenCalledWith(
+      expect.objectContaining({ push: PUSH, committedAt: expect.any(Number) }),
+    );
   });
 
   it("hands back a COPY of the recipients the deferred notice holds, so editing it cannot reach the outbox", async () => {
@@ -190,14 +202,14 @@ describe("saveSetlist — success outcome", () => {
     expect(queued.knownRecipients).toEqual(["m-1"]);
   });
 
-  it("a draft service reports no push (the helper is never called) and no notice (the real helper declines a draft)", async () => {
+  it("a draft service reports no push (the planner declines a draft) and no notice (the real helper declines a draft)", async () => {
     mockWeekend(weekendOwner(false));
 
     const outcome = await saveSetlist(weekendBody);
 
     expect(outcome.ok).toBe(true);
     if (!outcome.ok) return;
-    expect(h.notifySetlistSaved).not.toHaveBeenCalled();
+    expect(h.planSetlistPush).toHaveBeenCalledWith(expect.objectContaining({ published: false }));
     expect(outcome.effects.push).toBeNull();
     expect(h.queueSetlistNotice).toHaveBeenCalled();
     expect(outcome.effects.notice).toBeNull();
@@ -212,13 +224,13 @@ describe("saveSetlist — success outcome", () => {
     expect(outcome.ok).toBe(true);
     if (!outcome.ok) return;
     expect(outcome.effects).toMatchObject({ roleId: null, subject: null, push: null, notice: null });
-    expect(h.notifySetlistSaved).not.toHaveBeenCalled();
+    expect(h.planSetlistPush).not.toHaveBeenCalled();
     expect(h.queueSetlistNotice).not.toHaveBeenCalled();
   });
 
   it("a helper that skipped silently surfaces as null, never as a guess", async () => {
     mockWeekend(weekendOwner(true));
-    h.notifySetlistSaved.mockResolvedValue(null);
+    h.planSetlistPush.mockReset().mockResolvedValue(null);
     h.queueSetlistNotice.mockReturnValue(null);
 
     const outcome = await saveSetlist(weekendBody);
@@ -309,7 +321,7 @@ describe("saveSetlist — refusals carry the route's status and body, and no eff
 
     expect(outcome).toMatchObject({ ok: false, status: 409, body: { error: "stale_revision" } });
     expect(h.transactions).toHaveLength(0);
-    expect(h.notifySetlistSaved).not.toHaveBeenCalled();
+    expect(h.planSetlistPush).not.toHaveBeenCalled();
     expect(h.queueSetlistNotice).not.toHaveBeenCalled();
   });
 

@@ -112,7 +112,15 @@ vi.mock("@/app/utils/deliveryFirewall", () => ({
   isDeliveryBlocked: (...a: unknown[]) => isDeliveryBlockedMock(...a),
 }));
 
-import { EMAIL_LIMIT, SEND_BUDGET_MS, sweepOutbox } from "@/app/utils/outboxSweep";
+// N-P1 D11.4: stage 9 is stubbed here (it never runs without `routeDeadlineAt`);
+// its own behaviour is `outboxFlushPush.test.ts`. These tests pin WHAT the sweep
+// hands it: only the notices stage 8 deleted, and their lines before any filter.
+const runFlushPushStageMock = vi.fn(async (..._a: unknown[]) => ({ ran: true, sends: 0 }));
+vi.mock("@/app/utils/outboxFlushPush", () => ({
+  runFlushPushStage: (...a: unknown[]) => runFlushPushStageMock(...a),
+}));
+
+import { EMAIL_LIMIT, SEND_BUDGET_MS, STAGE_8_RESERVE_MS, sweepOutbox } from "@/app/utils/outboxSweep";
 import { SEND_CONCURRENCY, SEND_TIMEOUT_MS } from "@/app/utils/email";
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
@@ -1896,5 +1904,108 @@ describe("sweepOutbox — configuration", () => {
     // the previous version of this row came to assert `SEND_BUDGET_MS / 2`, an
     // expression production stopped using on 2026-08-27 — it stayed green while
     // describing a machine that no longer existed.
+  });
+});
+
+describe("sweepOutbox — stage 9, the flush pushes (N-P1 D11.4)", () => {
+  const ROUTE = () => NOW.getTime() + 55_000;
+  type StageInput = {
+    routeDeadlineAt: number;
+    consumed: { _id: string; actors?: string[] | null }[];
+    pairsByNotice: Map<string, { recipientId: string; line: { kind: string } }[]>;
+  };
+  const stageInput = () => runFlushPushStageMock.mock.calls[0][0] as StageInput;
+
+  function removedWorld(notifPrefs: Doc = {}) {
+    // m1 held «BGV» and the role is gone: a `removed` line.
+    world.notices = [roleNotice({ before: { beforeRoles: ["BGV"] }, actors: ["admin-1"] })];
+    world.roles = {};
+    world.members = members(["m1"], notifPrefs);
+  }
+
+  it("does not run without a route deadline (every existing caller of this suite)", async () => {
+    removedWorld();
+    await sweepOutbox();
+    expect(runFlushPushStageMock).not.toHaveBeenCalled();
+  });
+
+  it("hands stage 9 the consumed notice, its actors and its classified lines, after the consume", async () => {
+    removedWorld();
+    const report = await sweepOutbox({ routeDeadlineAt: ROUTE() });
+    expect(report.consumed).toBe(1);
+    expect(runFlushPushStageMock).toHaveBeenCalledTimes(1);
+    const input = stageInput();
+    expect(input.routeDeadlineAt).toBe(ROUTE());
+    expect(input.consumed.map((n) => n._id)).toEqual(["outbox.role.aaa"]);
+    expect(input.consumed[0].actors).toEqual(["admin-1"]);
+    expect(input.pairsByNotice.get("outbox.role.aaa")?.map((p) => [p.recipientId, p.line.kind])).toEqual([["m1", "removed"]]);
+    // After stage 8: the delete was already committed when stage 9 ran.
+    expect(writeClientDelete.mock.invocationCallOrder[0]).toBeLessThan(runFlushPushStageMock.mock.invocationCallOrder[0]);
+  });
+
+  it("projects the notice's actors in the due-notices read", async () => {
+    removedWorld();
+    await sweepOutbox({ routeDeadlineAt: ROUTE() });
+    expect(readsMatching("notificationOutbox")[0].query).toMatch(/\bactors\b/);
+  });
+
+  it("still runs when every recipient has the email off («nothing grouped»), with the lines before that filter", async () => {
+    removedWorld({ email: false });
+    const report = await sweepOutbox({ routeDeadlineAt: ROUTE() });
+    expect(sendEmailMock).not.toHaveBeenCalled();
+    expect(report.consumed).toBe(1);
+    expect(stageInput().pairsByNotice.get("outbox.role.aaa")?.[0].line.kind).toBe("removed");
+  });
+
+  it("runs on the `catch` path after classification; a re-pended notice waits for its own flush", async () => {
+    removedWorld();
+    operationalFetch.mockImplementation(async (query: string, params: Doc = {}) => {
+      reads.push({ query, params });
+      if (query.includes("notifPrefs")) throw new Error("read failed");
+      return routeRead(query, params);
+    });
+    const report = await sweepOutbox({ routeDeadlineAt: ROUTE() });
+    // Its recipient was never attempted, so the notice is re-pended, not
+    // consumed: stage 9 still runs, with nothing to push for it this sweep.
+    expect(report.repended).toBe(1);
+    expect(runFlushPushStageMock).toHaveBeenCalledTimes(1);
+    expect(stageInput().consumed).toEqual([]);
+    expect(stageInput().pairsByNotice.get("outbox.role.aaa")?.[0].line.kind).toBe("removed");
+  });
+
+  it("does not run when nothing was claimed", async () => {
+    removedWorld();
+    patchCommit.mockRejectedValue(new Error("conflict"));
+    const report = await sweepOutbox({ routeDeadlineAt: ROUTE() });
+    expect(report.claimed).toBe(0);
+    expect(runFlushPushStageMock).not.toHaveBeenCalled();
+  });
+
+  it("leaves out a notice whose consume lost its revision (it re-classifies next sweep)", async () => {
+    removedWorld();
+    txCommit.mockRejectedValue(new Error("revision mismatch"));
+    const report = await sweepOutbox({ routeDeadlineAt: ROUTE() });
+    expect(report.consumed).toBe(0);
+    expect(stageInput().consumed).toEqual([]);
+  });
+
+  it("leaves out a re-pended notice (its recipients were never attempted)", async () => {
+    removedWorld();
+    const report = await sweepOutbox({ routeDeadlineAt: ROUTE(), sendBudgetMs: 0 });
+    expect(report.repended).toBe(1);
+    expect(report.consumed).toBe(0);
+    expect(stageInput().consumed).toEqual([]);
+  });
+
+  it("A5: the route deadline caps the sweep's own deadline, keeping stage 8's reserve", async () => {
+    removedWorld();
+    // Exactly the reserve left: the sweep's deadline is 0, so it abandons the
+    // selection rather than claim work it has no time for.
+    const late = await sweepOutbox({ routeDeadlineAt: NOW.getTime() + STAGE_8_RESERVE_MS });
+    expect(late.claimed).toBe(0);
+    expect(late.deferred).toBe(1);
+    // A whole route ahead leaves today's 45 s untouched.
+    const early = await sweepOutbox({ routeDeadlineAt: ROUTE() });
+    expect(early.claimed).toBe(1);
   });
 });

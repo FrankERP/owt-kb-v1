@@ -340,7 +340,7 @@ export async function applyScheduleResult(
           return { ok: false, error: "deferred" };
         }
         try {
-          const out = await deps.createRole(body);
+          const out = await deps.createRole(body, { actorId: principal?.sub ?? null });
           if (out.ok) {
             posts.set(body.creationRequestId, { kind: "created", roleId: out.effects.roleId });
           } else {

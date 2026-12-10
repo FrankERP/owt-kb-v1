@@ -274,7 +274,7 @@ describe("the swap door", () => {
   it("takes the month off, gives the tool its own schema's body, and answers the fresh revisions only", async () => {
     const res = await swap();
     const { month: _month, ...rest } = SWAP_BODY;
-    expect(swapTool.mock.calls[0]).toEqual([rest, "app_swap_month_services"]);
+    expect(swapTool.mock.calls[0]).toEqual([rest, "app_swap_month_services", "m1"]);
     expect(await res.json()).toEqual({ ok: true, services: [{ service: "sun-4", rev: "r9" }, { service: "sun-11" }] });
   });
 

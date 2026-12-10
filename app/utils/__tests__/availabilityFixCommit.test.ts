@@ -46,7 +46,7 @@ interface World {
   clock: { now: number };
   /** Runs inside the next record write, before it lands: another run acting meanwhile. */
   beforeRecordWrite: Array<(() => void) | null>;
-  deps: AvailabilityDeps & { editRole: ReturnType<typeof vi.fn> };
+  deps: AvailabilityDeps & { editRole: ReturnType<typeof vi.fn>; push: ReturnType<typeof vi.fn> };
   unavailable(memberId: string, ...dates: string[]): void;
 }
 
@@ -124,6 +124,7 @@ function world(opts: { rows?: StoredRow[]; members?: EditorMember[]; listed?: st
         }));
     }),
     readUnavailable: vi.fn(async () => members.map((m) => ({ _id: m._id, unavailableDates: m.unavailableDates ?? [] }))),
+    push: vi.fn(async () => undefined),
   } as unknown as World["deps"];
   return {
     roles, members, records, sent, summary, engine, acts, blocked, clock, beforeRecordWrite, deps,
@@ -157,9 +158,17 @@ describe("the sweep", () => {
     expect(w.sent).toHaveLength(1);
     expect(w.sent[0].subject).toBe("Conflictos de disponibilidad (1)");
     expect(w.sent[0].html).toContain("Dani");
+    // N-P1 D11.3: after the email, ONE push to the same admins for the event, opening A-M5.
+    expect(w.deps.push).toHaveBeenCalledTimes(1);
+    expect(w.deps.push).toHaveBeenCalledWith(["m-frank"], {
+      title: "Conflicto de disponibilidad",
+      body: expect.stringMatching(/^Dani marcó que no puede el .+, y está asignado\.$/),
+      path: "/admin?panel=disponibilidad",
+    });
     // A second sweep: nothing new, nothing sent.
     await sweep(w);
     expect(w.sent).toHaveLength(1);
+    expect(w.deps.push).toHaveBeenCalledTimes(1);
     expect(w.records.get(DANI_SUN1)!.eventSeq).toBe(1);
   });
 
@@ -178,6 +187,26 @@ describe("the sweep", () => {
     expect(report).toMatchObject({ mode: "dry", proposed: [DANI_SUN1] });
     expect(w.records.size).toBe(0);
     expect(w.sent).toHaveLength(0);
+    expect(w.deps.push).not.toHaveBeenCalled();
+  });
+
+  it("N-P1 D11.3 (A6): the push follows the events marked notified, even when every admin has the email off", async () => {
+    (w.deps.readAudience as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { _id: "m-frank", email: "frank@example.test", notifPrefs: { emailProposals: false } },
+    ]);
+    w.unavailable("m-dani", "2026-11-01");
+    await sweep(w);
+    expect(w.sent).toHaveLength(0);
+    expect(w.deps.push).toHaveBeenCalledTimes(1);
+  });
+
+  it("N-P1 D11.3: several new events read as a count", async () => {
+    const { conflictPushPayload } = await import("@/app/utils/availabilityFixCommit");
+    expect(conflictPushPayload([{ person: "Dani", date: "2026-11-01" }, { person: "Ana", date: "2026-11-08" }])).toEqual({
+      title: "Conflicto de disponibilidad",
+      body: "Hay 2 conflictos nuevos de disponibilidad.",
+      path: "/admin?panel=disponibilidad",
+    });
   });
 
   it("makes no transition on an unjudgeable read: incoherent, engine v2, unready", async () => {
@@ -364,7 +393,7 @@ describe("«Aplicar»", () => {
     const out = await applyAvailabilityFix({ roleId: "sun1", rev: "sun1-r1", memberId: "m-dani", replacements: [{ rowId: "coro", to }], actor: "m-frank" }, w.deps);
     expect(out).toMatchObject({ ok: true, body: { recorded: true } });
     expect(w.deps.editRole).toHaveBeenCalledTimes(1);
-    expect(w.deps.editRole.mock.calls[0][2]).toEqual({ notices: "deferred" });
+    expect(w.deps.editRole.mock.calls[0][2]).toEqual({ notices: "deferred", actorId: "m-frank" });
     expect(w.roles.get("sun1")!.chorus.map((s) => s._id)).toEqual([to]);
     expect(w.records.get(DANI_SUN1)).toMatchObject({ status: "applied", appliedBy: "m-frank" });
     expect(w.records.get(DANI_SUN1)!.reason).toBeUndefined();
@@ -534,7 +563,7 @@ describe("«Aplicar de todos modos» (nobody passes every rule)", () => {
     const out = await applyAvailabilityFix({ roleId: "s15", rev: "s15-r1", memberId: "m-xim", replacements: body(pick), waive, actor: "m-frank" }, w.deps);
     expect(out).toMatchObject({ ok: true, body: { recorded: true } });
     expect(w.deps.editRole).toHaveBeenCalledTimes(1);
-    expect(w.deps.editRole.mock.calls[0][2]).toEqual({ notices: "deferred" });
+    expect(w.deps.editRole.mock.calls[0][2]).toEqual({ notices: "deferred", actorId: "m-frank" });
     expect(w.roles.get("s15")!.leads.map((x) => x._id)).toEqual([pick.seats[0].to]);
     expect(w.records.get(XIM15)).toMatchObject({ status: "applied", appliedBy: "m-frank", waived: [...waive].sort() });
   });
