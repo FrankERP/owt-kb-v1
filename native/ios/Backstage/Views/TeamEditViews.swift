@@ -295,7 +295,7 @@ struct TeamEditSheet: View {
                 seat: open.seat,
                 member: open.member,
                 partners: partners(for: open),
-                photo: TeamEditBoardView.entering(state).contains(TeamSeatRef(row: open.seat.row, member: open.member.token)) ? nil : context.photos[open.member.name],
+                photo: open.member.photo ?? (TeamEditBoardView.entering(state).contains(TeamSeatRef(row: open.seat.row, member: open.member.token)) ? nil : context.photos[open.member.name]),
                 dayLine: context.dayLine,
                 entering: TeamEditBoardView.entering(state).contains(TeamSeatRef(row: open.seat.row, member: open.member.token))
             ) { action in
@@ -434,7 +434,7 @@ struct TeamEditSheet: View {
                     name: $0.name,
                     label: other.label,
                     section: TeamSection.of(row: other.row),
-                    photo: entering.contains(TeamSeatRef(row: other.row, member: $0.token)) ? nil : context.photos[$0.name]
+                    photo: $0.photo ?? (entering.contains(TeamSeatRef(row: other.row, member: $0.token)) ? nil : context.photos[$0.name])
                 )
             }
         }
@@ -848,9 +848,11 @@ struct TeamEditBoardView: View {
         }
     }
 
-    /// The photos are the stored service's, by name: someone a change brings in, or a row the check
-    /// on its way may change, may only share a name with a person there, so they show initials.
+    /// The answer's own photo for this person (by token) first. Otherwise the stored service's, by
+    /// name: someone a change brings in, or a row the check on its way may change, may only share a
+    /// name with a person there, so they show initials.
     static func photo(_ photos: [String: String], _ member: TeamCheckAnswer.Member, row: String, entering: Set<TeamSeatRef>, revising: Set<String>) -> String? {
+        if let own = member.photo { return own }
         guard !revising.contains(row), !entering.contains(TeamSeatRef(row: row, member: member.token)) else { return nil }
         return photos[member.name]
     }
@@ -1518,7 +1520,7 @@ struct TeamRuleSheet: View {
         if case .pick(let picked) = prompt {
             let section = TeamSection.of(row: picked.row)
             HStack(spacing: 12) {
-                TeamFace(name: picked.candidate.name, photo: nil, size: 56, unavailable: true)
+                TeamFace(name: picked.candidate.name, photo: picked.candidate.photo, size: 56, unavailable: true)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(BS.inkDim)
@@ -1731,7 +1733,7 @@ private struct CandidateLine: View {
     var body: some View {
         let blocked = group == .blocked
         HStack(spacing: 14) {
-            TeamFace(name: candidate.name, photo: nil, size: 44, unavailable: group == .warned)
+            TeamFace(name: candidate.name, photo: candidate.photo, size: 44, unavailable: group == .warned)
                 .opacity(blocked ? 0.5 : 1)
             VStack(alignment: .leading, spacing: 3) {
                 Text(candidate.name)
