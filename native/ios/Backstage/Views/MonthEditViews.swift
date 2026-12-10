@@ -703,7 +703,7 @@ struct MonthServiceCard: View {
                 let ref = MonthSeatRef(service: service.service, row: pair.0.row, member: pair.1.token)
                 TeamFace(
                     name: pair.1.name,
-                    photo: entering.contains(ref) ? nil : photos[pair.1.name],
+                    photo: pair.1.photo ?? (entering.contains(ref) ? nil : photos[pair.1.name]),
                     size: 26,
                     entering: entering.contains(ref),
                     unavailable: pair.1.unavailable
@@ -901,7 +901,7 @@ private struct PlaceRow: View {
                     let ref = MonthSeatRef(service: service.service, row: seat.row, member: member.token)
                     Button { open(member) } label: {
                         HStack(spacing: 8) {
-                            TeamFace(name: member.name, photo: entering.contains(ref) ? nil : photos[member.name], size: 32, entering: entering.contains(ref), unavailable: member.unavailable)
+                            TeamFace(name: member.name, photo: member.photo ?? (entering.contains(ref) ? nil : photos[member.name]), size: 32, entering: entering.contains(ref), unavailable: member.unavailable)
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(member.name).font(.bsBody(15, .semibold)).foregroundStyle(entering.contains(ref) ? BS.positive : BS.ink)
                                 if let note = MonthPersonNote.of(member, entering: entering.contains(ref), label: seat.label) {

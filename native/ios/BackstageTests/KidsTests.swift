@@ -138,11 +138,11 @@ final class KidsTests: XCTestCase {
     func testTheKidsTab() {
         XCTAssertEqual(MainDestinations.of(me(["kids"])), [.kids])
         XCTAssertEqual(MainDestinations.of(me([], manages: ["kids"])), [.kids])
-        XCTAssertEqual(MainDestinations.of(me(["worship"], manages: ["kids"])), [.home, .kids, .library])
+        XCTAssertEqual(MainDestinations.of(me(["worship"], manages: ["kids"])), [.home, .calendar, .library, .kids])
         XCTAssertEqual(MainDestinations.of(me(["kids"], manages: ["kids"])), [.kids])
         XCTAssertEqual(MainDestinations.of(me([])), [.home])
-        XCTAssertEqual(MainDestinations.of(me(["worship", "kids"])), [.home, .kids, .library])
-        XCTAssertEqual(MainDestinations.of(me(role: "super-admin", [])), [.home, .jovenes, .kids, .library, .admin])
+        XCTAssertEqual(MainDestinations.of(me(["worship", "kids"])), [.home, .calendar, .library, .kids])
+        XCTAssertEqual(MainDestinations.of(me(role: "super-admin", [])), [.home, .calendar, .library, .admin, .jovenes, .kids])
 
         XCTAssertTrue(MainDestinations.kidsOpensPlanner(me(["worship"], manages: ["kids"])))
         XCTAssertFalse(MainDestinations.kidsOpensPlanner(me(["kids"], manages: ["kids"])))

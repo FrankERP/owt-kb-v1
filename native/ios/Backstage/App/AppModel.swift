@@ -1734,3 +1734,50 @@ extension AppModel {
         await kidsCall(.unknown) { try await api.kidsSaveAway(token: token, body: body) }
     }
 }
+
+// MARK: Calendario (N-C1)
+
+/// One read of the Calendario's window.
+enum CalendarRead<Body: Equatable & Sendable>: Equatable, Sendable {
+    case loaded(Body)
+    /// 403: not in that ministry any more (`me` is read again).
+    case noAccess
+    /// Offline, 503, or an answer the app cannot read.
+    case failed
+}
+
+extension AppModel {
+    /// The worship services of the three months from `month`. A signed-out or disabled account is shown as
+    /// everywhere else; anything else is the screen's own state.
+    func calendarServices(month: String) async -> CalendarRead<ServicesResponse> {
+        do {
+            return .loaded(try await api.services(month: month))
+        } catch APIError.forbidden {
+            return .noAccess
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
+    func calendarKids(month: String) async -> KidsRead<KidsMemberBody> {
+        do {
+            return try await api.kids(month: month)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
+    func calendarJovenes(month: String) async -> JovenesLoad {
+        do {
+            return try await api.jovenes(month: month)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+}
