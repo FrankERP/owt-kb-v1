@@ -34,6 +34,8 @@ struct AdminTab: View {
     /// The last read failed after an earlier one landed: the list stays, the subtitle says it failed.
     @State private var integrityStale = false
     @State private var showIntegrity = false
+    /// «Actividad» (N-A1): a new screen (and a fresh read) per visit.
+    @State private var showActivity = false
     /// The `publicationChanges` the drafts list was last read after.
     @State private var draftsSeen = 0
     /// «Aprobadas»'s past months, loaded when that filter is first shown (Frank, 2026-12-01).
@@ -61,6 +63,7 @@ struct AdminTab: View {
                     AvailabilityEntry { showAvailability = true }
                     DraftServicesEntry(drafts: drafts) { showDrafts = true }
                     ServiceIntegrityEntry(load: integrityStale ? .failed : integrity) { showIntegrity = true }
+                    ActivityEntry { showActivity = true }
                 }
             }
             .background(BS.base.ignoresSafeArea())
@@ -99,6 +102,9 @@ struct AdminTab: View {
             }
             .navigationDestination(isPresented: $showIntegrity) {
                 ServiceIntegrityScreen(load: integrity, reload: loadIntegrity)
+            }
+            .navigationDestination(isPresented: $showActivity) {
+                ActivityScreen()
             }
             .navigationDestination(isPresented: $showRules) {
                 RulesScreenHost()
@@ -150,6 +156,7 @@ struct AdminTab: View {
         showGenerate = false
         showDrafts = false
         showIntegrity = false
+        showActivity = false
         showAvailability = taken == .adminAvailability
     }
 
