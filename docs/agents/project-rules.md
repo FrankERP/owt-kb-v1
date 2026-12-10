@@ -691,6 +691,11 @@ several exist precisely to stop a plausible-looking change.
   exchanged without being stored, checked with `GET /me`, adopted only for the same member (push re-posted
   first, then the old grant revoked, retried through the devices door), revoked otherwise; a refresh of
   the old pair that lands after the adoption answers with the adopted pair.
+  The moves keep every web body and status except three, all on input the web form never sends or on a
+  vanished member: the password writer answers 404 «Miembro no encontrado.» for a member that disappeared
+  (the old route failed at the patch) and 409 «Tu cuenta cambió mientras guardabas.» on a hash-write
+  conflict, and treats a non-string `currentPassword` as missing (400) instead of a bcrypt throw;
+  `setOwnNotifPrefs` answers 400 for a `null` JSON body where the old route threw.
   The availability proposals' writer is `availabilityFixCommit.ts` (ADR-0079): the four
   `/api/admin/availability-conflicts` routes (the GET and its `apply`/`keep`/`sweep` POSTs) (`requireActiveManager`, never a content-editor, never
   impersonating), the member's `PATCH /api/me/availability` and the app's `POST /api/app/v1/me/availability`

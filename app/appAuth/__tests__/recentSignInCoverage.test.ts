@@ -1,7 +1,8 @@
 // N-PF1 D3 + A5 — every native door that reaches a writer of the login email or the password hash asks
 // for a recent sign-in. A route under `app/api/app/v1` that imports `memberCommit` or
 // `memberPasswordCommit` — directly, or through an `app*Door.ts` module it imports — must call
-// `requireRecentSignIn` (or `recentSignInState`) in that route or that module. So a later slice (Personas,
+// `requireRecentSignIn` (the refusing helper; `recentSignInState` only reports, so it does not count) in that
+// route or that module. So a later slice (Personas,
 // `patchMember`) cannot reach the email from a phone without the step-up.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -10,7 +11,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = process.cwd();
 const APP_ROUTES = join(ROOT, "app/api/app/v1");
 const IDENTITY_WRITERS = ["memberCommit", "memberPasswordCommit"];
-const STEP_UP = /\b(requireRecentSignIn|recentSignInState)\s*\(/;
+const STEP_UP = /\brequireRecentSignIn\s*\(/;
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -60,8 +61,10 @@ describe("recent sign-in coverage (N-PF1 D3)", () => {
       [join(ROOT, "b/route.ts")]: `import { x } from "@/app/utils/appPeopleDoor";`,
       [join(ROOT, "app/utils/appPeopleDoor.ts")]: `import { patchMember } from "@/app/utils/memberCommit";`,
       [join(ROOT, "c/route.ts")]: `import { setOwnPassword } from "@/app/utils/memberPasswordCommit";\nawait requireRecentSignIn(s);`,
+      [join(ROOT, "d/route.ts")]: `import { patchOwnProfile } from "@/app/utils/memberCommit";\nawait recentSignInState(s);`,
     };
     const found = violations((p) => files[p] ?? "", Object.keys(files).filter((p) => p.endsWith("route.ts")));
-    expect(found).toEqual(["a/route.ts", "app/utils/appPeopleDoor.ts"]);
+    // The reporting twin never refuses, so a door that only calls it is a violation.
+    expect(found).toEqual(["a/route.ts", "app/utils/appPeopleDoor.ts", "d/route.ts"]);
   });
 });

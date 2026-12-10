@@ -120,13 +120,36 @@ actor SessionAuthority {
     /// stays exactly as it is until the caller has checked who signed in.
     func exchangeCandidate(code: String, verifier: String) async throws -> Candidate {
         let started = generation
-        let outcome = try await postToken([
+        // Not through `postToken`: its generation check would drop a pair that arrived after a
+        // sign-out without revoking it, leaving a phantom session in «Apps conectadas».
+        var request = URLRequest(url: config.tokenURL)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpBody = Self.form([
             "grant_type": "authorization_code",
             "code": code,
             "redirect_uri": config.redirectURI,
             "client_id": AppConfig.clientID,
             "code_verifier": verifier,
-        ], generation: started)
+        ])
+        let data: Data
+        let response: HTTPURLResponse
+        do {
+            (data, response) = try await transport.send(request)
+        } catch {
+            throw generation == started ? SessionError.network : SessionError.signedOut
+        }
+        let outcome = TokenEndpoint.classify(
+            status: response.statusCode,
+            body: data,
+            retryAfter: response.value(forHTTPHeaderField: "Retry-After"),
+            now: now()
+        )
+        if generation != started {
+            if case .tokens(let orphan) = outcome { _ = await revoke(refreshToken: orphan.refreshToken) }
+            throw SessionError.signedOut
+        }
         switch outcome {
         case .tokens(let fresh):
             return Candidate(tokens: fresh, generation: started)
