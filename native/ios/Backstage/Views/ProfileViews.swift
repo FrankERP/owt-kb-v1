@@ -663,7 +663,7 @@ private struct DevicesBlock: View {
         .padding(.vertical, 10)
     }
 
-    static var thisDevice: String {
+    @MainActor static var thisDevice: String {
         UIDevice.current.userInterfaceIdiom == .pad ? "Este iPad" : "Este iPhone"
     }
 
