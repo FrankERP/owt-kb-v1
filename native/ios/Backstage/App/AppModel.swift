@@ -1402,7 +1402,9 @@ extension AppModel {
         }
     }
 
-    /// Tags, authors and the songs with no lyric, read again (they change with every save).
+    /// Tags, authors and the songs with no lyric, read again (they change with every save). nil when
+    /// this read failed: a caller that judges the form against the catalog (the rebase) must not use an
+    /// older copy; `songCatalog` keeps the last one for display.
     @discardableResult
     func loadSongCatalog() async -> SongCatalogRead? {
         do {
@@ -1412,7 +1414,7 @@ extension AppModel {
         } catch {
             let cause = Self.sessionError(from: error)
             if cause == .signedOut || cause == .accountDisabled { show(cause) }
-            return songCatalog
+            return nil
         }
     }
 

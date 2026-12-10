@@ -124,7 +124,7 @@ final class SongEditTests: XCTestCase {
         state.form.key = "Gbm"
         state.form.artists = [.new(name: "Elevation Worship")]
         // A create never sends tutorials (D5), and an empty lyric is no lyric.
-        state.form.tutorials = [SongLinkRow(label: "Teclado", url: "https://t.test/k")]
+        state.form.tutorials = [SongEditLinkRow(label: "Teclado", url: "https://t.test/k")]
         state.form.lyrics = "  \n "
         guard case .create(let key) = state.mode else { return XCTFail("mode") }
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(SongCreateBody(createKey: key, edits: state.ops))) as? NSDictionary)
@@ -188,6 +188,19 @@ final class SongEditTests: XCTestCase {
         XCTAssertEqual(result.repairs.count, 2)
     }
 
+    func testAStaleCatalogNeverTouchesAFieldTakenFromTheFreshSong() throws {
+        let base = SongForm(try editor().song)
+        var mine = base
+        mine.title = "Otro título"
+        var fresh = base
+        // Someone created «tag-nuevo» and attached it; this catalog is older and does not know it.
+        fresh.tagIds = ["tag-ador", "tag-nuevo"]
+        let result = SongDiff.rebase(mine: mine, base: base, fresh: fresh, catalog: try catalog())
+        XCTAssertEqual(result.form.tagIds, ["tag-ador", "tag-nuevo"])
+        XCTAssertEqual(result.repairs, [])
+        XCTAssertEqual(SongDiff.touched(result.form, base: result.base), [.title], "no tags op")
+    }
+
     // MARK: Client checks (A3)
 
     func testAnUntouchedLegacyRowNeverBlocksAnotherField() throws {
@@ -195,7 +208,7 @@ final class SongEditTests: XCTestCase {
         state.form.title = "Otro título"
         XCTAssertEqual(state.problems, [:], "the stored tutorial with no title is not touched")
         XCTAssertTrue(state.canSave)
-        state.form.tutorials.append(SongLinkRow(label: "Bajo", url: "https://t.test/b"))
+        state.form.tutorials.append(SongEditLinkRow(label: "Bajo", url: "https://t.test/b"))
         XCTAssertNotNil(state.problems[.tutorials], "touching the list asks for the missing title")
     }
 

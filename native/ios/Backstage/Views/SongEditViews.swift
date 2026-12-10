@@ -127,6 +127,8 @@ struct SongEditorSheet: View {
                     .padding(.bottom, 48)
             }
             .scrollDismissesKeyboard(.interactively)
+            // What is typed during a save would be lost when the sheet closes on success.
+            .disabled(state.saving || deleting)
         }
     }
 
@@ -390,13 +392,13 @@ struct SongEditorSheet: View {
     private func load() async {
         async let catalogRead = model.loadSongCatalog()
         guard let songId else {
-            catalog = await catalogRead
+            catalog = await catalogRead ?? model.songCatalog
             state = SongEditorState()
             phase = .ready
             return
         }
         let read = await model.loadSongEditor(songId: songId)
-        catalog = await catalogRead
+        catalog = await catalogRead ?? model.songCatalog
         switch read {
         case .loaded(let editor):
             state = SongEditorState(read: editor)
@@ -506,11 +508,12 @@ struct SongEditorSheet: View {
     /// Re-reads the song and the catalog and runs the three-way rebase (D4). After an unknown
     /// outcome, nothing left to send means the save had landed.
     private func rebase(songId: String, lead: String, unknown: Bool) async {
+        // A failed catalog read repairs nothing: an older copy could «remove» a tag made meanwhile.
         let fresh = await model.loadSongCatalog()
         if let fresh { catalog = fresh }
         switch await model.loadSongEditor(songId: songId) {
         case .loaded(let read):
-            let settled = state.rebase(onto: read, catalog: catalog, notice: lead)
+            let settled = state.rebase(onto: read, catalog: fresh, notice: lead)
             if settled, unknown {
                 await model.songChanged(oldSlug: state.slug, toast: SongEditCopy.alreadySaved)
                 finish(.saved(slug: read.song.slug))
@@ -544,7 +547,7 @@ struct SongEditorSheet: View {
         case .stale:
             // Re-read, then ask again on the new revision (D6).
             if case .loaded(let read) = await model.loadSongEditor(songId: songId) {
-                state.rebase(onto: read, catalog: catalog, notice: "Alguien cambió esta canción mientras tanto.")
+                state.rebase(onto: read, catalog: nil, notice: "Alguien cambió esta canción mientras tanto.")
                 confirmDelete = true
             }
         case .missing:
@@ -724,7 +727,7 @@ struct SongTimeSigMenu: View {
 
 /// Tutorials or reference links: a title (or label) and a URL per row; add and remove.
 struct SongLinkRows: View {
-    @Binding var rows: [SongLinkRow]
+    @Binding var rows: [SongEditLinkRow]
     let labelPrompt: String
     let add: String
 
@@ -753,7 +756,7 @@ struct SongLinkRows: View {
                         .foregroundStyle(BS.inkDim)
                 }
             }
-            Button { rows.append(SongLinkRow(label: "", url: "")) } label: {
+            Button { rows.append(SongEditLinkRow(label: "", url: "")) } label: {
                 Label(add, systemImage: "plus")
                     .font(.bsBody(15, .semibold))
                     .foregroundStyle(BS.accent)
