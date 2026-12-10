@@ -1,0 +1,586 @@
+import SwiftUI
+
+// The Calendario tab (N-C1): the web's `/schedule` on the iPhone. The header is the month (a tap opens the month
+// sheet), its year and the count line («8 servicios por venir · te toca en 3»), ‹ › to move a month, «Hoy» to come
+// back; then «Ministerio» (only for someone in Kids or Jóvenes too), Agenda · Mes, and the window's three months.
+// A service opens its page as on Inicio; a Jóvenes meeting opens on the Jóvenes tab; a day on «Mes» opens the
+// day's sheet with everything on it.
+
+struct CalendarTab: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
+    let me: Me
+    let controller: CalendarController
+    let profile: () -> Void
+    @State private var path: [Route] = []
+    @State private var refreshes = 0
+    @Namespace private var zoom
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            ScrollView {
+                CalendarScreen(
+                    controller: controller,
+                    zoom: zoom,
+                    open: { path.append(.service($0)) },
+                    openMeeting: { model.openJovenesMeeting($0) }
+                )
+            }
+            .background(BS.base.ignoresSafeArea())
+            .safeAreaInset(edge: .top, spacing: 0) { TopBar(me: me, profile: profile) }
+            .refreshable {
+                await controller.reload()
+                refreshes += 1
+            }
+            .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
+            .sensoryFeedback(trigger: path) { old, new in new.count > old.count ? .impact(weight: .light) : nil }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: Route.self) { route in
+                RouteDestination(route: route, today: controller.window?.today ?? CalendarController.cdmxToday(Date()), zoom: zoom)
+            }
+        }
+        .environment(\.openSong) { path.append(.song($0)) }
+        .environment(\.songZoom, zoom)
+        .miniPlayer()
+        .task {
+            controller.attach(.live(model), reads: .of(me))
+            await controller.loadIfNeeded()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await controller.refreshIfStale() } }
+        }
+    }
+}
+
+/// One day's sheet («Mes»): its date and everything on it.
+struct CalendarDay: Identifiable, Equatable {
+    let date: String
+    var id: String { date }
+}
+
+enum CalendarLens: Hashable {
+    case agenda, month
+}
+
+struct CalendarScreen: View {
+    let controller: CalendarController
+    let zoom: Namespace.ID?
+    let open: (AppService) -> Void
+    let openMeeting: (String) -> Void
+    /// The remembered «Ministerio» (the web keeps it in a cookie).
+    @AppStorage("calendar.ministry") private var ministryRaw = CalendarMinistry.all.rawValue
+    @State private var lens: CalendarLens
+
+    init(controller: CalendarController, zoom: Namespace.ID?, lens: CalendarLens = .agenda, open: @escaping (AppService) -> Void, openMeeting: @escaping (String) -> Void) {
+        self.controller = controller
+        self.zoom = zoom
+        self.open = open
+        self.openMeeting = openMeeting
+        _lens = State(initialValue: lens)
+    }
+    @State private var showPast = false
+    @State private var day: CalendarDay?
+    @State private var picking = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            let options = controller.ministries
+            if !options.isEmpty {
+                ministryRow(options)
+                    .padding(.top, 18)
+            }
+            BrandSegments<CalendarLens>(
+                segments: [.init(value: .agenda, label: "Agenda"), .init(value: .month, label: "Mes")],
+                selection: $lens
+            )
+            .padding(.top, 16)
+            content
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 48)
+        .sheet(item: $day) { picked in
+            if let window = controller.window {
+                CalendarDaySheet(
+                    date: picked.date,
+                    entries: window.entries(filter).filter { $0.date == picked.date },
+                    today: window.today,
+                    open: { service in
+                        day = nil
+                        open(service)
+                    },
+                    openMeeting: { token in
+                        day = nil
+                        openMeeting(token)
+                    }
+                )
+            }
+        }
+        .sheet(isPresented: $picking) {
+            CalendarMonthSheet(current: anchor, today: today) { month in
+                picking = false
+                Task { await controller.show(month: month) }
+            }
+            .presentationDetents([.height(420)])
+            .presentationDragIndicator(.visible)
+        }
+        .sensoryFeedback(.selection, trigger: lens)
+    }
+
+    private var filter: CalendarMinistry { CalendarMinistry.valid(ministryRaw, in: controller.ministries) }
+    private var today: String { controller.window?.today ?? CalendarController.cdmxToday(Date()) }
+    private var anchor: String { controller.anchor ?? String(today.prefix(7)) }
+    private var isTodayMonth: Bool { anchor == String(today.prefix(7)) }
+
+    // MARK: Header
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 4) {
+                Button { picking = true } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(CalendarMath.monthName(anchor))
+                            .font(.bsDisplay(46, relativeTo: .largeTitle))
+                            .foregroundStyle(BS.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(BS.inkMuted)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(CalendarMath.monthName(anchor)) \(anchor.prefix(4)), elegir otro mes")
+                .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                if controller.switching != nil {
+                    ProgressView().controlSize(.small).padding(.trailing, 4)
+                }
+                arrow("chevron.left", label: "Mes anterior", by: -1)
+                arrow("chevron.right", label: "Mes siguiente", by: 1)
+            }
+            .padding(.top, 20)
+            HStack(spacing: 10) {
+                countLine
+                Spacer(minLength: 8)
+                if !isTodayMonth {
+                    Button("Hoy") { Task { await controller.show(month: String(today.prefix(7))) } }
+                        .buttonStyle(JovenesQuietStyle())
+                        .controlSize(.small)
+                }
+            }
+        }
+    }
+
+    private func arrow(_ symbol: String, label: String, by: Int) -> some View {
+        let target = CalendarMath.addMonths(anchor, by)
+        return Button {
+            Task { await controller.show(month: target) }
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(BS.ink)
+                .frame(width: 44, height: 44)
+                .overlay(Circle().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1).padding(4))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!CalendarMath.isValid(target))
+        .accessibilityLabel(label)
+        .sensoryFeedback(.selection, trigger: anchor)
+    }
+
+    @ViewBuilder
+    private var countLine: some View {
+        let year = String(anchor.prefix(4))
+        if let window = controller.window, window.month == anchor {
+            let line = CalendarMath.countLine(window.entries(filter), anchor: anchor, today: window.today)
+            (Text("\(year) · \(line.services)").foregroundColor(BS.inkMuted)
+                + Text(line.mine.map { " · \($0)" } ?? "").foregroundColor(BS.positive))
+                .font(.bsBody(15))
+        } else {
+            Text(year).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
+        }
+    }
+
+    // MARK: Ministerio
+
+    private func ministryRow(_ options: [CalendarMinistry]) -> some View {
+        let active = filter
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(options, id: \.self) { option in
+                    let on = option == active
+                    Button {
+                        withAnimation(.snappy(duration: 0.25)) { ministryRaw = option.rawValue }
+                    } label: {
+                        Text(option.label)
+                            .font(.bsBody(14, on ? .semibold : .regular))
+                            .foregroundStyle(on ? BS.ink : BS.inkMuted)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 34)
+                            .background(Capsule().fill(on ? BS.accent.opacity(0.14) : BS.ink.opacity(0.04)))
+                            .overlay(Capsule().strokeBorder(on ? BS.accent.opacity(0.45) : BS.ink.opacity(0.12), lineWidth: 1))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .scrollClipDisabled()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Ministerio")
+        .sensoryFeedback(.selection, trigger: ministryRaw)
+    }
+
+    // MARK: Content
+
+    @ViewBuilder
+    private var content: some View {
+        switch controller.phase {
+        case .loading:
+            ServicesSkeleton(title: "Agenda")
+        case .unavailable:
+            quiet("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.")
+        case .failed:
+            VStack(alignment: .leading, spacing: 16) {
+                quiet("No pudimos cargar el calendario. Revisa tu conexión.")
+                Button("Intentar de nuevo") { Task { await controller.retry() } }
+                    .buttonStyle(BrandButtonStyle())
+            }
+        case .loaded(let window):
+            VStack(alignment: .leading, spacing: 0) {
+                if controller.reloadFailed {
+                    quiet("No se pudo actualizar. Lo que ves puede no estar al día.")
+                }
+                let entries = window.entries(filter)
+                switch lens {
+                case .agenda: agenda(entries, window: window)
+                case .month: months(entries, window: window)
+                }
+                if window.kidsFailed, filter == .all || filter == .kids {
+                    quiet("No pudimos leer los domingos de Kids en este momento.")
+                }
+                if window.jovenesFailed, filter == .all || filter == .jovenes {
+                    quiet("No pudimos leer las reuniones de Jóvenes en este momento.")
+                }
+            }
+            .opacity(controller.switching != nil ? 0.55 : 1)
+            .animation(.easeOut(duration: 0.2), value: controller.switching)
+        }
+    }
+
+    private func emptyLine(_ window: CalendarWindow) -> String {
+        if window.month == String(window.today.prefix(7)) { return "No hay servicios próximos." }
+        let end = CalendarMath.addMonths(window.month, CalendarMath.windowMonths - 1)
+        let sameYear = window.month.prefix(4) == end.prefix(4)
+        let range = sameYear
+            ? "\(CalendarMath.monthName(window.month)) – \(CalendarMath.monthName(end)) \(end.prefix(4))"
+            : "\(CalendarMath.monthName(window.month)) \(window.month.prefix(4)) – \(CalendarMath.monthName(end)) \(end.prefix(4))"
+        return "No hay servicios en \(range)."
+    }
+
+    // MARK: Agenda
+
+    @ViewBuilder
+    private func agenda(_ entries: [CalendarEntry], window: CalendarWindow) -> some View {
+        let current = window.month == String(window.today.prefix(7))
+        let (months, past) = CalendarMath.agenda(entries, today: window.today, showPast: !current || showPast)
+        if current, past > 0 {
+            Button {
+                withAnimation(.snappy(duration: 0.25)) { showPast.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: showPast ? "chevron.up" : "clock.arrow.circlepath")
+                    Text(showPast ? "Ocultar los anteriores" : (past == 1 ? "Ver 1 anterior de este mes" : "Ver \(past) anteriores de este mes"))
+                }
+                .font(.bsBody(14, .semibold))
+                .foregroundStyle(BS.inkMuted)
+                .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 12)
+        }
+        if months.isEmpty {
+            quiet(emptyLine(window))
+        }
+        ForEach(months) { month in
+            SheetTitle(text: month.title, hairline: true, count: month.entries.count)
+                .padding(.top, 28)
+                .padding(.bottom, 12)
+            VStack(spacing: 12) {
+                ForEach(month.entries) { entry in
+                    row(entry, today: window.today)
+                        .opacity(entry.date < window.today ? 0.6 : 1)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ entry: CalendarEntry, today: String) -> some View {
+        switch entry {
+        case .service(let service):
+            Button { open(service) } label: { ServiceFoldedCard(service: service, today: today) }
+                .buttonStyle(CardPressStyle())
+                .zoomSource(id: service.id, in: zoom)
+        case .kids(let sunday):
+            KidsMemberSundayCard(sunday: sunday, today: today)
+        case .jovenes(let meeting):
+            Button { openMeeting(meeting.token) } label: { MeetingFoldedCard(meeting: meeting, today: today) }
+                .buttonStyle(CardPressStyle())
+                .accessibilityHint("Abre la reunión en Jóvenes")
+        }
+    }
+
+    // MARK: Mes
+
+    @ViewBuilder
+    private func months(_ entries: [CalendarEntry], window: CalendarWindow) -> some View {
+        if entries.isEmpty {
+            quiet(emptyLine(window))
+        } else {
+            let marks = CalendarMath.dayMarks(entries)
+            VStack(alignment: .leading, spacing: 28) {
+                ForEach(CalendarMath.months(from: window.month), id: \.self) { month in
+                    CalendarMonthGrid(month: month, marks: marks, today: window.today) { day = CalendarDay(date: $0) }
+                }
+                CalendarLegend(entries: entries)
+            }
+            .padding(.top, 24)
+        }
+    }
+
+    private func quiet(_ text: String) -> some View {
+        Text(text)
+            .font(.bsBody(15))
+            .foregroundStyle(BS.inkMuted)
+            .padding(.vertical, 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: One month's grid
+
+struct CalendarMonthGrid: View {
+    let month: String
+    let marks: [String: CalendarMath.DayMark]
+    let today: String
+    let pick: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("\(CalendarMath.monthName(month)) \(month.prefix(4))")
+                .font(.bsDisplay(24))
+                .foregroundStyle(BS.ink)
+                .accessibilityAddTraits(.isHeader)
+            let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
+            LazyVGrid(columns: columns, spacing: 6) {
+                ForEach(Array(["L", "M", "M", "J", "V", "S", "D"].enumerated()), id: \.offset) { _, d in
+                    Text(d).font(.bsLabel(11)).foregroundStyle(BS.inkDim).frame(maxWidth: .infinity).accessibilityHidden(true)
+                }
+                ForEach(Array(JovenesCalendar.cells(month).enumerated()), id: \.offset) { _, cell in
+                    if let cell {
+                        cellView(cell, mark: marks[cell.date])
+                    } else {
+                        Color.clear.frame(height: 48)
+                    }
+                }
+            }
+        }
+    }
+
+    private func cellView(_ cell: JovenesCalendar.Cell, mark: CalendarMath.DayMark?) -> some View {
+        let isToday = cell.date == today
+        let past = cell.date < today
+        let lit = mark != nil
+        return Button {
+            if lit { pick(cell.date) }
+        } label: {
+            VStack(spacing: 4) {
+                Text("\(cell.day)")
+                    .font(.bsBody(15, lit ? .semibold : .regular))
+                    .monospacedDigit()
+                    .foregroundStyle(lit ? BS.ink : BS.inkDim)
+                    .frame(width: 34, height: 34)
+                    .background {
+                        if mark?.mine == true {
+                            Circle().fill(BS.positive.opacity(0.16))
+                        } else if lit {
+                            Circle().fill(BS.ink.opacity(0.06))
+                        }
+                    }
+                    .overlay { if isToday { Circle().strokeBorder(BS.accent, lineWidth: 1.5) } }
+                HStack(spacing: 3) {
+                    ForEach(Array((mark?.tones ?? []).prefix(3).enumerated()), id: \.offset) { _, tone in
+                        Circle().fill(tone.color).frame(width: 5, height: 5)
+                    }
+                    if mark?.mine == true { Circle().fill(BS.positive).frame(width: 5, height: 5) }
+                }
+                .frame(height: 5)
+            }
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .opacity(past && !isToday ? 0.5 : 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!lit)
+        .accessibilityLabel(spoken(cell, mark: mark, isToday: isToday))
+    }
+
+    private func spoken(_ cell: JovenesCalendar.Cell, mark: CalendarMath.DayMark?, isToday: Bool) -> String {
+        var parts = [ServiceDay.longLabel(cell.date)]
+        if isToday { parts.append("hoy") }
+        if let mark {
+            parts += mark.labels
+            if mark.mine { parts.append("te toca") }
+        }
+        return parts.joined(separator: ", ")
+    }
+}
+
+struct CalendarLegend: View {
+    let entries: [CalendarEntry]
+
+    var body: some View {
+        let legend = CalendarMath.legend(entries)
+        FlowLayout(spacing: 14) {
+            ForEach(legend.tones, id: \.self) { tone in item(tone.color, tone.label) }
+            if legend.mine { item(BS.positive, "Te toca") }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func item(_ color: Color, _ label: String) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(label).font(.bsBody(13)).foregroundStyle(BS.inkMuted)
+        }
+    }
+}
+
+// MARK: A day's sheet
+
+struct CalendarDaySheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let date: String
+    let entries: [CalendarEntry]
+    let today: String
+    let open: (AppService) -> Void
+    let openMeeting: (String) -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    if let line = subline {
+                        Text(line).font(.bsBody(17)).foregroundStyle(BS.inkMuted)
+                    }
+                    ForEach(entries) { entry in
+                        switch entry {
+                        case .service(let service):
+                            VStack(alignment: .leading, spacing: 10) {
+                                ServiceFullCard(service: service, today: today)
+                                Button("Abrir el servicio") { open(service) }
+                                    .buttonStyle(JovenesQuietStyle())
+                            }
+                        case .kids(let sunday):
+                            KidsMemberSundayCard(sunday: sunday, today: today)
+                        case .jovenes(let meeting):
+                            VStack(alignment: .leading, spacing: 10) {
+                                MeetingFoldedCard(meeting: meeting, today: today, held: true)
+                                Button("Abrir la reunión") { openMeeting(meeting.token) }
+                                    .buttonStyle(JovenesQuietStyle())
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 32)
+            }
+            .background(BS.base.ignoresSafeArea())
+            .navigationTitle(ServiceDay.longLabel(date).capitalizedFirst)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Button("Cerrar") { dismiss() } }
+            }
+        }
+        // A look only: a song row here neither navigates nor joins the page's zoom.
+        .environment(\.openSong, nil)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    /// One entry: its time and how far away it is (the web's `serviceClock` · countdown).
+    private var subline: String? {
+        guard entries.count == 1 else { return nil }
+        let parts = [entries[0].time, date >= today ? ServiceDay.countdown(from: today, to: date) : nil].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+// MARK: The month sheet
+
+/// The web's month sheet: a year with ‹ ›, and its twelve months.
+struct CalendarMonthSheet: View {
+    let current: String
+    let today: String
+    let pick: (String) -> Void
+    @State private var year: Int
+
+    init(current: String, today: String, pick: @escaping (String) -> Void) {
+        self.current = current
+        self.today = today
+        self.pick = pick
+        _year = State(initialValue: Int(current.prefix(4)) ?? 2026)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                Button { year -= 1 } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
+                    .disabled(year <= CalendarMath.minYear)
+                    .accessibilityLabel("Año anterior")
+                Spacer()
+                Text(String(year))
+                    .font(.bsDisplay(30))
+                    .monospacedDigit()
+                    .foregroundStyle(BS.ink)
+                Spacer()
+                Button { year += 1 } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
+                    .disabled(year >= CalendarMath.maxYear)
+                    .accessibilityLabel("Año siguiente")
+            }
+            .foregroundStyle(BS.ink)
+            let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
+            LazyVGrid(columns: columns, spacing: 10) {
+                ForEach(1...12, id: \.self) { m in
+                    let month = String(format: "%04d-%02d", year, m)
+                    let on = month == current
+                    let now = month == String(today.prefix(7))
+                    Button { pick(month) } label: {
+                        Text(String(CalendarMath.monthName(month).prefix(3)))
+                            .font(.bsBody(16, on ? .semibold : .regular))
+                            .foregroundStyle(on ? BS.ink : BS.inkMuted)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? BS.accent.opacity(0.16) : BS.ink.opacity(0.04)))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(now ? BS.accent : BS.ink.opacity(0.10), lineWidth: now ? 1.5 : 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(CalendarMath.monthName(month) + " " + String(year))
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            Button("Ir a hoy") { pick(String(today.prefix(7))) }
+                .buttonStyle(JovenesQuietStyle())
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 24)
+        .background(BS.base.ignoresSafeArea())
+    }
+}

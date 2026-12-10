@@ -94,7 +94,7 @@ struct SignInView: View {
 /// The profile sheet lives here because every tab's top bar opens the same one.
 /// The tabs, named so the profile's «Mi disponibilidad» row can bring Inicio forward.
 enum MainTab: Hashable {
-    case home, jovenes, kids, library, admin
+    case home, calendar, jovenes, kids, library, admin
 }
 
 struct MainTabs: View {
@@ -106,6 +106,8 @@ struct MainTabs: View {
     @State private var jovenes = JovenesController()
     /// Kids' answer (K1): this view's own, like Jóvenes'.
     @State private var kids = KidsController()
+    /// The Calendario's windows (N-C1): this view's own, like Jóvenes'.
+    @State private var calendar = CalendarController()
 
     /// Who sees which tab: one pure function (J1 D5, `MainDestinations`).
     private var destinations: [MainTab] { MainDestinations.of(me) }
@@ -115,31 +117,9 @@ struct MainTabs: View {
             let set = destinations
             if set.count > 1 {
                 TabView(selection: $tab) {
-                    if set.contains(.home) {
-                        HomeView(me: me) { showingProfile = true }
-                            .tabItem { Label("Inicio", systemImage: "house") }
-                            .tag(MainTab.home)
-                    }
-                    if set.contains(.jovenes) {
-                        JovenesTab(me: me, controller: jovenes, opensAvailability: !set.contains(.home)) { showingProfile = true }
-                            .tabItem { Label("Jóvenes", systemImage: "person.3") }
-                            .tag(MainTab.jovenes)
-                    }
-                    if set.contains(.kids) {
-                        KidsTab(me: me, controller: kids, opensAvailability: MainDestinations.availabilityTab(in: set) == .kids) { showingProfile = true }
-                            .tabItem { Label("Kids", systemImage: "figure.and.child.holdinghands") }
-                            .tag(MainTab.kids)
-                    }
-                    if set.contains(.library) {
-                        LibraryView(me: me) { showingProfile = true }
-                            .tabItem { Label("Biblioteca", systemImage: "music.note.list") }
-                            .tag(MainTab.library)
-                    }
-                    if set.contains(.admin) {
-                        AdminTab(me: me) { showingProfile = true }
-                            .tabItem { Label("Admin", systemImage: "checkmark.seal") }
-                            .badge(model.pendingProposalCount)
-                            .tag(MainTab.admin)
+                    // In `MainDestinations`' order: past five, the system folds the last ones under «Más».
+                    ForEach(set, id: \.self) { destination in
+                        tabView(destination, in: set)
                     }
                 }
                 .miniPlayerAccessory()
@@ -149,6 +129,8 @@ struct MainTabs: View {
                 .onChange(of: model.pushTargetTick) { _, _ in
                     tab = MainDestinations.resolve(model.pushOpensAdmin ? .admin : .home, in: set)
                 }
+                // «Abrir la reunión» on the Calendario (N-C1): the Jóvenes tab, which pushes the meeting.
+                .onChange(of: model.jovenesMeetingTick) { _, _ in tab = MainDestinations.resolve(.jovenes, in: set) }
                 // A tab the set no longer has (Jóvenes taken away, J1 D5) is never left selected.
                 .onChange(of: set) { _, now in tab = MainDestinations.resolve(tab, in: now) }
                 .onAppear { tab = MainDestinations.resolve(tab, in: set) }
@@ -177,6 +159,39 @@ struct MainTabs: View {
             guard model.toast != nil else { return }
             try? await Task.sleep(for: .seconds(2.5))
             if !Task.isCancelled { model.toast = nil }
+        }
+    }
+}
+
+extension MainTabs {
+    @ViewBuilder
+    fileprivate func tabView(_ destination: MainTab, in set: [MainTab]) -> some View {
+        switch destination {
+        case .home:
+            HomeView(me: me) { showingProfile = true }
+                .tabItem { Label("Inicio", systemImage: "house") }
+                .tag(MainTab.home)
+        case .calendar:
+            CalendarTab(me: me, controller: calendar) { showingProfile = true }
+                .tabItem { Label("Calendario", systemImage: "calendar") }
+                .tag(MainTab.calendar)
+        case .jovenes:
+            JovenesTab(me: me, controller: jovenes, opensAvailability: !set.contains(.home)) { showingProfile = true }
+                .tabItem { Label("Jóvenes", systemImage: "person.3") }
+                .tag(MainTab.jovenes)
+        case .kids:
+            KidsTab(me: me, controller: kids, opensAvailability: MainDestinations.availabilityTab(in: set) == .kids) { showingProfile = true }
+                .tabItem { Label("Kids", systemImage: "figure.and.child.holdinghands") }
+                .tag(MainTab.kids)
+        case .library:
+            LibraryView(me: me) { showingProfile = true }
+                .tabItem { Label("Biblioteca", systemImage: "music.note.list") }
+                .tag(MainTab.library)
+        case .admin:
+            AdminTab(me: me) { showingProfile = true }
+                .tabItem { Label("Admin", systemImage: "checkmark.seal") }
+                .badge(model.pendingProposalCount)
+                .tag(MainTab.admin)
         }
     }
 }
