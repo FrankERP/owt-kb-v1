@@ -31,6 +31,15 @@
 import { revalidatePath } from "next/cache";
 
 import { serverClient, writeClient } from "@/sanity/lib/serverClient";
+import { operationalClient } from "@/sanity/lib/operationalClient";
+import { storedTypeOf } from "@/app/utils/typePin";
+import {
+  MEMBER_DELETE_ERROR,
+  MEMBER_HAS_REFERENCES_MESSAGE,
+  MEMBER_POOL_CLEANUP_FAILED_MESSAGE,
+  isSanityReferentialIntegrityError,
+  solverPoolCleanupPatch,
+} from "@/app/utils/memberDelete";
 import {
   WORSHIP_ROLE_NEEDS_WORSHIP,
   droppedMinistryRolePaths,
@@ -744,4 +753,91 @@ export async function setMemberDisabled(
       return refuse(409, "Conflicto al deshabilitar — reintenta en un momento.");
     }
   }
+}
+
+// ── Delete: DELETE /api/admin/members/[id] and the app's Personas door (N-PE1 D12) ────────────────
+
+type StoredPools = { _rev?: string; sundayLeads?: unknown; saturdayLeads?: unknown; support?: unknown };
+
+const POOLS_QUERY = `*[_id == $docId][0]{ _rev, sundayLeads, saturdayLeads, support }`;
+
+/**
+ * Delete a person — the body of `DELETE /api/admin/members/[id]` after authorization, moved verbatim
+ * (N-PE1 D12); called by that route and by the native app's `DELETE /api/app/v1/admin/people/[token]`.
+ *
+ * W9 (ADR-0081): members only; an id held by ANOTHER type answers 404. An id no document holds is not
+ * refused: «Reintenta la eliminación» after a failed pool cleanup re-sends a member already deleted, and
+ * the retry must still reach the cleanup. The pool cleanup is the member DELETE's TARGETED rules write
+ * (CLAUDE.md), under the rules `_rev`. Throws on any other failure (the routes answer 500 / 503).
+ */
+export async function deleteMember(id: string): Promise<{ status: number; body: Record<string, unknown> }> {
+  const storedType = await storedTypeOf(id);
+  if (storedType !== null && storedType !== "teamMembers") {
+    return { status: 404, body: { error: "Miembro no encontrado." } };
+  }
+
+  try {
+    if (storedType !== null) await writeClient.delete(id);
+  } catch (err) {
+    if (isSanityReferentialIntegrityError(err)) {
+      return {
+        status: 409,
+        body: {
+          error: MEMBER_DELETE_ERROR.HAS_REFERENCES,
+          message: MEMBER_HAS_REFERENCES_MESSAGE,
+          offerRetire: true,
+        },
+      };
+    }
+    throw err;
+  }
+
+  const stored = await operationalClient.fetch<StoredPools | null>(POOLS_QUERY, { docId: SOLVER_CONFIG_DOC_ID });
+
+  if (!stored || typeof stored._rev !== "string") {
+    revalidatePeople();
+    return { status: 200, body: { ok: true } };
+  }
+
+  const patch = solverPoolCleanupPatch(stored, id);
+  if (!patch) {
+    revalidatePeople();
+    return { status: 200, body: { ok: true } };
+  }
+
+  try {
+    await writeClient
+      .patch(SOLVER_CONFIG_DOC_ID)
+      .ifRevisionId(stored._rev)
+      .set(patch)
+      .commit();
+  } catch (err) {
+    return {
+      status: 409,
+      body: {
+        error: MEMBER_DELETE_ERROR.POOL_CLEANUP_FAILED,
+        message: MEMBER_POOL_CLEANUP_FAILED_MESSAGE,
+        deleted: true as const,
+        ...(sanityConflictKind(err) ? { kind: "stale_revision" as const } : {}),
+      },
+    };
+  }
+
+  revalidatePeople();
+  return { status: 200, body: { ok: true } };
+}
+
+/**
+ * The member ids still stored in the planner's pools (N-PE1 A9): the app's delete door reverses a token
+ * over the roster UNION these, so a «Reintentar» after a failed cleanup reaches a person already deleted.
+ * Throws on a failed read (the door answers 503, nothing written).
+ */
+export async function deletedMemberPoolIds(): Promise<string[]> {
+  const stored = await operationalClient.fetch<StoredPools | null>(POOLS_QUERY, { docId: SOLVER_CONFIG_DOC_ID });
+  const ids = new Set<string>();
+  for (const field of ["sundayLeads", "saturdayLeads", "support"] as const) {
+    const arr = stored?.[field];
+    if (Array.isArray(arr)) for (const v of arr) if (typeof v === "string" && v) ids.add(v);
+  }
+  return [...ids];
 }

@@ -1,0 +1,466 @@
+{
+  "_comment": "N-PE1 spec D15. The «Personas» doors under /api/app/v1/admin/people. Built by app/appAuth/__tests__/peopleDoors.test.ts from the real handlers. Regenerate with UPDATE_PEOPLE_CONTRACT=1.",
+  "list": {
+    "status": 200,
+    "body": {
+      "people": [
+        {
+          "token": "moewS60x0go_VO58pGcfrA",
+          "name": "Ana Ruiz",
+          "alias": "Anita",
+          "email": "ana@example.com",
+          "role": "member",
+          "memberType": [
+            "voz"
+          ],
+          "instruments": [],
+          "singsAndPlays": false,
+          "hasPassword": true,
+          "photoUrl": "https://cdn.sanity.io/images/p/d/ana.jpg?w=144&h=144&fit=crop&fm=jpg",
+          "disabled": false,
+          "ministries": [
+            "worship",
+            "jovenes"
+          ],
+          "managesMinistries": [],
+          "ministryRoles": [
+            {
+              "ministry": "jovenes",
+              "level": "leader",
+              "groups": [
+                "invencibles"
+              ],
+              "leaderOf": [
+                "invencibles"
+              ]
+            }
+          ],
+          "emailPrefs": {
+            "emailAssigned": false,
+            "emailRemoved": true,
+            "emailRoleChanged": true,
+            "emailSetlist": true,
+            "emailProposals": true
+          },
+          "self": false
+        },
+        {
+          "token": "CCflH8RvIRgdJmZdSBrP-w",
+          "name": "Frank",
+          "alias": null,
+          "email": "frank@example.com",
+          "role": "super-admin",
+          "memberType": [],
+          "instruments": [],
+          "singsAndPlays": false,
+          "hasPassword": false,
+          "photoUrl": null,
+          "disabled": false,
+          "ministries": [
+            "worship"
+          ],
+          "managesMinistries": [],
+          "ministryRoles": [],
+          "emailPrefs": {
+            "emailAssigned": true,
+            "emailRemoved": true,
+            "emailRoleChanged": true,
+            "emailSetlist": true,
+            "emailProposals": true
+          },
+          "self": true
+        }
+      ],
+      "options": {
+        "roles": [
+          {
+            "value": "super-admin",
+            "label": "Super Admin"
+          },
+          {
+            "value": "admin",
+            "label": "Admin"
+          },
+          {
+            "value": "content-editor",
+            "label": "Content Editor"
+          },
+          {
+            "value": "member",
+            "label": "Miembro"
+          }
+        ],
+        "roleWords": {
+          "super-admin": "Super Admin",
+          "admin": "Admin",
+          "content-editor": "Editor",
+          "member": "Miembro"
+        },
+        "types": [
+          {
+            "value": "voz",
+            "label": "Voz"
+          },
+          {
+            "value": "instrumento",
+            "label": "Instrumento"
+          },
+          {
+            "value": "foh",
+            "label": "FOH"
+          },
+          {
+            "value": "sunday_lead",
+            "label": "Líder Dom"
+          },
+          {
+            "value": "saturday_lead",
+            "label": "Líder Sáb"
+          },
+          {
+            "value": "support",
+            "label": "Soporte"
+          }
+        ],
+        "instruments": [
+          "Bass",
+          "Keys",
+          "Drums",
+          "EG",
+          "AG"
+        ],
+        "ministries": [
+          {
+            "value": "worship",
+            "label": "Alabanza"
+          },
+          {
+            "value": "kids",
+            "label": "Oasis Kids"
+          },
+          {
+            "value": "jovenes",
+            "label": "Jóvenes"
+          }
+        ],
+        "manageable": [
+          {
+            "value": "kids",
+            "label": "Oasis Kids"
+          }
+        ],
+        "leveled": [
+          {
+            "value": "jovenes",
+            "label": "Jóvenes",
+            "groups": [
+              {
+                "value": "otro-nivel",
+                "label": "Otro Nivel"
+              },
+              {
+                "value": "invencibles",
+                "label": "Invencibles"
+              },
+              {
+                "value": "emprendedores",
+                "label": "Emprendedores"
+              },
+              {
+                "value": "adrenalin",
+                "label": "Adrenalin"
+              },
+              {
+                "value": "guerreras",
+                "label": "Guerreras"
+              }
+            ]
+          }
+        ],
+        "levels": [
+          {
+            "value": "member",
+            "label": "Miembro"
+          },
+          {
+            "value": "leader",
+            "label": "Líder"
+          },
+          {
+            "value": "admin",
+            "label": "Admin"
+          }
+        ],
+        "emailPrefs": [
+          {
+            "field": "emailAssigned",
+            "label": "Nuevas asignaciones",
+            "hint": "Cuando te asignan a un servicio o a una reunión de Jóvenes, el recordatorio un día antes de servir y los recordatorios de las reuniones.",
+            "adminOnly": false
+          },
+          {
+            "field": "emailRemoved",
+            "label": "Avisos de baja",
+            "hint": "Cuando ya no participas en un servicio.",
+            "adminOnly": false
+          },
+          {
+            "field": "emailRoleChanged",
+            "label": "Cambios de rol",
+            "hint": "Cuando cambia tu rol dentro de un servicio.",
+            "adminOnly": false
+          },
+          {
+            "field": "emailSetlist",
+            "label": "Setlist",
+            "hint": "Cuando el setlist queda listo o cambia.",
+            "adminOnly": false
+          },
+          {
+            "field": "emailProposals",
+            "label": "Propuestas",
+            "hint": "Mensajes de la propuesta y propuestas nuevas.",
+            "adminOnly": true
+          }
+        ]
+      }
+    }
+  },
+  "create": {
+    "status": 201,
+    "body": {
+      "person": {
+        "token": "moewS60x0go_VO58pGcfrA",
+        "name": "Ana Ruiz",
+        "alias": "Anita",
+        "email": "ana@example.com",
+        "role": "member",
+        "memberType": [
+          "voz"
+        ],
+        "instruments": [],
+        "singsAndPlays": false,
+        "hasPassword": true,
+        "photoUrl": "https://cdn.sanity.io/images/p/d/ana.jpg?w=144&h=144&fit=crop&fm=jpg",
+        "disabled": false,
+        "ministries": [
+          "worship",
+          "jovenes"
+        ],
+        "managesMinistries": [],
+        "ministryRoles": [
+          {
+            "ministry": "jovenes",
+            "level": "leader",
+            "groups": [
+              "invencibles"
+            ],
+            "leaderOf": [
+              "invencibles"
+            ]
+          }
+        ],
+        "emailPrefs": {
+          "emailAssigned": false,
+          "emailRemoved": true,
+          "emailRoleChanged": true,
+          "emailSetlist": true,
+          "emailProposals": true
+        },
+        "self": false
+      }
+    }
+  },
+  "edit": {
+    "status": 200,
+    "body": {
+      "person": {
+        "token": "moewS60x0go_VO58pGcfrA",
+        "name": "Ana Ruiz",
+        "alias": "Anita",
+        "email": "ana@example.com",
+        "role": "member",
+        "memberType": [
+          "voz"
+        ],
+        "instruments": [],
+        "singsAndPlays": false,
+        "hasPassword": true,
+        "photoUrl": "https://cdn.sanity.io/images/p/d/ana.jpg?w=144&h=144&fit=crop&fm=jpg",
+        "disabled": false,
+        "ministries": [
+          "worship",
+          "jovenes"
+        ],
+        "managesMinistries": [],
+        "ministryRoles": [
+          {
+            "ministry": "jovenes",
+            "level": "leader",
+            "groups": [
+              "invencibles"
+            ],
+            "leaderOf": [
+              "invencibles"
+            ]
+          }
+        ],
+        "emailPrefs": {
+          "emailAssigned": false,
+          "emailRemoved": true,
+          "emailRoleChanged": true,
+          "emailSetlist": true,
+          "emailProposals": true
+        },
+        "self": false
+      },
+      "ruleLines": [],
+      "ruleNotes": []
+    }
+  },
+  "access": {
+    "status": 200,
+    "body": {
+      "person": {
+        "token": "moewS60x0go_VO58pGcfrA",
+        "name": "Ana Ruiz",
+        "alias": "Anita",
+        "email": "ana@example.com",
+        "role": "member",
+        "memberType": [
+          "voz"
+        ],
+        "instruments": [],
+        "singsAndPlays": false,
+        "hasPassword": true,
+        "photoUrl": "https://cdn.sanity.io/images/p/d/ana.jpg?w=144&h=144&fit=crop&fm=jpg",
+        "disabled": false,
+        "ministries": [
+          "worship",
+          "jovenes"
+        ],
+        "managesMinistries": [],
+        "ministryRoles": [
+          {
+            "ministry": "jovenes",
+            "level": "leader",
+            "groups": [
+              "invencibles"
+            ],
+            "leaderOf": [
+              "invencibles"
+            ]
+          }
+        ],
+        "emailPrefs": {
+          "emailAssigned": false,
+          "emailRemoved": true,
+          "emailRoleChanged": true,
+          "emailSetlist": true,
+          "emailProposals": true
+        },
+        "self": false
+      }
+    }
+  },
+  "password": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  },
+  "revoke": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "revoked": 2
+    }
+  },
+  "delete": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  },
+  "errors": {
+    "reauth": {
+      "status": 403,
+      "body": {
+        "error": "Por seguridad, vuelve a entrar para hacer este cambio.",
+        "code": "reauth_required"
+      }
+    },
+    "gone": {
+      "status": 404,
+      "body": {
+        "error": "Esta persona ya no existe.",
+        "code": "gone"
+      }
+    },
+    "noChanges": {
+      "status": 400,
+      "body": {
+        "error": "No hay cambios que guardar.",
+        "code": "no_changes"
+      }
+    },
+    "selfRole": {
+      "status": 409,
+      "body": {
+        "error": "No puedes quitarte el super admin a ti mismo.",
+        "code": "self"
+      }
+    },
+    "selfDelete": {
+      "status": 409,
+      "body": {
+        "error": "No puedes eliminarte a ti mismo.",
+        "code": "self"
+      }
+    },
+    "selfRevoke": {
+      "status": 409,
+      "body": {
+        "error": "Esa es tu propia sesión; ciérrala desde Perfil.",
+        "code": "self"
+      }
+    },
+    "passwordShort": {
+      "status": 400,
+      "body": {
+        "error": "La contraseña debe tener al menos 8 caracteres.",
+        "code": "bad_request"
+      }
+    },
+    "hasReferences": {
+      "status": 409,
+      "body": {
+        "error": "No se puede eliminar: tiene servicios.",
+        "code": "has_references",
+        "offerRetire": true
+      }
+    },
+    "cleanupFailed": {
+      "status": 409,
+      "body": {
+        "error": "El miembro fue eliminado, pero falta limpiar las reglas.",
+        "code": "cleanup_failed",
+        "deleted": true
+      }
+    },
+    "writerRefusal": {
+      "status": 409,
+      "body": {
+        "error": "Ese correo ya lo tiene Beto.",
+        "code": "email_taken"
+      }
+    },
+    "unknown": {
+      "status": 500,
+      "body": {
+        "error": "No sabemos si se guardó. Revisa la lista.",
+        "code": "unknown"
+      }
+    }
+  }
+}

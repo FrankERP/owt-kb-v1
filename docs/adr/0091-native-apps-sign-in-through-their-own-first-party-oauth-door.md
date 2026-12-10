@@ -554,7 +554,9 @@ hold: photo, alias, email, password, email switches, the calendar feed, theme, t
   «reduced-power session»:** every grant keeps the same power; the check is a step-up that asks for proof of
   the person before the two changes that hand over the account, and a fresh sign-in is an ordinary grant. A
   static guard (`recentSignInCoverage.test.ts`) refuses any app route, or app door module it imports, that
-  reaches `memberCommit`/`memberPasswordCommit` without the helper.
+  reaches `memberCommit`/`memberPasswordCommit` without the helper. (Amended by N-PE1: the «Personas»
+  doors reach those writers too; the guard proves each file calls the helper, and the PATCH's call is
+  CONDITIONAL on an access field, which `peopleDoors.test.ts` proves per field and per method.)
 - **«Volver a entrar» never changes the phase.** The visible-tap sign-in runs in an ephemeral browser
   session; the code is exchanged WITHOUT storing the pair (`exchangeCandidate`); `GET /me` with the
   candidate's token says who signed in. The same member: the pair is adopted in one step, the push token is
@@ -673,3 +675,50 @@ data; approved in rounds 2+3, log beside it; amendments A1–A9).
   for the status until now, so an access 7.9 days old may read «Reciente» where it read «Activo»). These
   are instants, not service dates: the CDMX rule does not apply, and should not be «fixed» to it.
 - **Rollback is a revert**; nothing is written. Version skew is benign both ways.
+
+## Addendum 2026-12-10: «Personas» on the iPhone, for the super-admin (N-PE1)
+
+Spec `docs/superpowers/specs/2026-12-10-native-people-design.md` (critical: identity and access writers
+behind a new door; approved in rounds 3+4 after two rounds of changes, log beside it; amendments A1–A16).
+
+- **The web's `/super-admin` «Personas», nothing more.** Six route files under `/api/app/v1/admin/people`:
+  the list and create (`route.ts`), a person's edit and delete (`[token]/route.ts`), `access`, `password`,
+  `photo` and `app-sessions/revoke`. Each imports its writer directly (`memberCommit.ts`,
+  `memberPasswordCommit.ts`, `memberPhotoCommit.ts`, `grantStore.ts`); `appPeopleDoor.ts` holds the shared
+  read, projection, tokens and Spanish words and imports no writer. «Ver como este miembro» stays on the
+  web: impersonation is a NextAuth session feature, and an app session that acts as someone else would be
+  the reduced-power-or-other-power session this ADR rules out.
+- **A fresh super-admin, every call.** `requireAppSession({ needs: "super-admin" })` then
+  `freshSuperAdmin` (a live access read): a demoted super-admin's phone stops at the next call, not at the
+  next token. `all` (every ministry's people) is bound from that fresh role.
+- **Tokens, not ids.** A person crosses as `memberToken(MCP_OAUTH_SECRET, "app-people", id)`, reversed
+  over a fresh id read; no member id, password hash or day away reaches the phone. Without the key: 503.
+  The DELETE reverses over the roster PLUS the ids still in a solver pool (`deletedMemberPoolIds`), so a
+  delete whose pool cleanup failed can be retried; once clean, 404.
+- **Step-up where access moves.** `requireRecentSignIn` (N-PF1) on create, password, access on/off and
+  delete always, and on a PATCH whose translated body carries `email`, `role`, `ministries`,
+  `ministryRoles` or `managesMinistries`. NOT on renaming, Tipo, instruments, «Canta y toca a la vez», the
+  email switches, a photo or closing someone's app sessions: a stolen unlocked phone can do those, and
+  nothing that grants or removes access. Rejected: a step-up on every write (the super-admin would sign in
+  again for each alias fix) and none (an unlocked phone could make an admin).
+- **No client revision.** `_rev` moves on every `lastSeen` ping, so a revision check would refuse most
+  saves; the phone sends only the fields the person changed (diffed against the projected values), so a
+  concurrent edit of another field survives. Same-field edits: last writer wins, as on the web.
+- **Moved writers.** The web member DELETE's body is now `deleteMember` (verbatim); the admin photo and
+  set-password are `setMemberPhoto` (answers codes; the web maps them to its English strings) and
+  `setMemberPasswordAsAdmin`. The photo route keeps its type pin as a separate first call (before the body
+  is read); the set-password route's pin moved inside `setMemberPasswordAsAdmin`, in the same order as
+  before (shape, pin, hash).
+- **Deliberate differences from the web.** The phone refuses deleting yourself, closing your own app
+  sessions (that is Perfil's «Dispositivos conectados») and taking super-admin away from yourself (409,
+  `code: "self"`); the admin photo now revalidates the service views and `/me` on both apps (it did not).
+  The writers' remaining English refusals reach the phone in Spanish (`writerRefusal`).
+- **Not protected, reads.** A copied refresh token of the super-admin reads every member's email and
+  `hasPassword` through the GET with no step-up (web parity: the web's session reads the same). Writes that
+  move access need the step-up; reads do not.
+- **Guards:** `peopleDoors.test.ts` (auth order, step-up per door and per field, the body allowlist, self
+  refusals, the delete retry, no id or hash in any answer, the golden), `adminPersonWritersMoved.test.ts`
+  (the web photo and set-password answers unchanged), `recentSignInCoverage.test.ts`,
+  `serviceCommitCallers.test.ts`, `solverConfigReadCoverage.test.ts`, `routeMatcher.test.ts`, and on the
+  phone `PeopleTests.swift` (the golden, the list's rules, the diff builder, the outcomes).
+- **Rollback is a revert**; no data migration. Contract: `native/contract/people-bodies.json`.

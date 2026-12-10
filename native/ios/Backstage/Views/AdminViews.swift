@@ -36,6 +36,8 @@ struct AdminTab: View {
     @State private var showIntegrity = false
     /// «Actividad» (N-A1): a new screen (and a fresh read) per visit.
     @State private var showActivity = false
+    /// «Personas» (N-PE1): super-admin only; a new screen (and a fresh read) per visit.
+    @State private var showPeople = false
     /// The `publicationChanges` the drafts list was last read after.
     @State private var draftsSeen = 0
     /// «Aprobadas»'s past months, loaded when that filter is first shown (Frank, 2026-12-01).
@@ -64,6 +66,9 @@ struct AdminTab: View {
                     DraftServicesEntry(drafts: drafts) { showDrafts = true }
                     ServiceIntegrityEntry(load: integrityStale ? .failed : integrity) { showIntegrity = true }
                     ActivityEntry { showActivity = true }
+                    if me.role == "super-admin" {
+                        PeopleEntry { showPeople = true }
+                    }
                 }
             }
             .background(BS.base.ignoresSafeArea())
@@ -106,6 +111,9 @@ struct AdminTab: View {
             .navigationDestination(isPresented: $showActivity) {
                 ActivityScreen()
             }
+            .navigationDestination(isPresented: $showPeople) {
+                PeopleScreen()
+            }
             .navigationDestination(isPresented: $showRules) {
                 RulesScreenHost()
             }
@@ -146,11 +154,11 @@ struct AdminTab: View {
 
     /// «Disponibilidad» for a conflict notice, the list for any other admin notice. A screen holding
     /// unsaved work («Reglas del planeador», «Editar mes») stays open: the tap only brings the tab
-    /// forward, and nothing the admin was writing is thrown away. The rest keep their state elsewhere
+    /// forward, and nothing the admin was writing is thrown away. «Personas» too: its form sheets hold typing. The rest keep their state elsewhere
     /// (the month plan lives on the model), so they close.
     private func openPushTarget() {
         guard let target = model.pushTarget, target.isAdmin, let taken = model.consumePushTarget() else { return }
-        guard !showRules, !showEditMonth else { return }
+        guard !showRules, !showEditMonth, !showPeople else { return }
         path = []
         archived = nil
         showGenerate = false
