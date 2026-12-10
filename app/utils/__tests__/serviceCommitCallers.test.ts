@@ -158,6 +158,7 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   // N-S1: the web tags route's `ensureTag`, and the native app's song doors (`appSongEditDoor.ts`).
   songSaveCommit: [
     "app/api/content/authors/route.ts",
+    "app/api/content/posts/[id]/cover/route.ts", // its 403 wording (SONG_ERROR) only; it writes through songCoverCommit
     "app/api/content/posts/[id]/route.ts",
     "app/api/content/posts/route.ts",
     "app/api/content/tags/route.ts",
@@ -192,7 +193,12 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/app/v1/admin/people/[token]/photo/route.ts",
     "app/api/app/v1/me/photo/route.ts",
     "app/api/me/photo/route.ts",
+    // Its image checks (type, magic bytes, 5 MB), shared with a song's album cover.
+    "app/utils/songCoverCommit.ts",
   ],
+  // A song's album cover (ADR-0088, 2026-12-10): /admin's cover route, and the lookup `createSong`
+  // schedules after every new song.
+  songCoverCommit: ["app/api/content/posts/[id]/cover/route.ts", "app/utils/songCoverLookup.ts"],
   notifPrefsCommit: ["app/api/app/v1/me/email-prefs/route.ts", "app/api/me/notif-prefs/route.ts"],
   themePrefCommit: ["app/api/app/v1/me/theme/route.ts", "app/api/me/theme/route.ts"],
   calendarFeedCommit: ["app/api/app/v1/me/calendar-feed/route.ts", "app/api/me/calendar-feed/route.ts"],
