@@ -384,6 +384,26 @@ final class SnapshotTests: XCTestCase {
                 KidsPlannerContent(phase: .loaded, board: kidsBoard, section: .constant(.sundays), act: { _ in }),
                 scheme: scheme, to: "\(dir)/46-planear-kids-\(suffix).png"
             )
+            // The Calendario (N-C1): Alabanza, a Kids Sunday and a Jóvenes meeting in one window, Agenda then Mes.
+            let calendar = CalendarController()
+            let goldenMeetings = try JovenesTests.goldenBody().meetings.filter(\.published)
+            calendar.present(
+                CalendarWindow(
+                    month: "2026-12", today: "2026-12-10",
+                    services: Fixture.services,
+                    kids: kidsMember.sundays, jovenes: Array(goldenMeetings.prefix(2))
+                ),
+                reads: CalendarController.Reads(kids: true, jovenes: true)
+            )
+            for (lens, name) in [(CalendarLens.agenda, "47-calendario"), (.month, "48-calendario-mes")] {
+                try render(
+                    VStack(spacing: 0) {
+                        TopBar(me: me) {}
+                        CalendarScreen(controller: calendar, zoom: nil, lens: lens, open: { _ in }, openMeeting: { _ in })
+                    },
+                    scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
+                )
+            }
         }
     }
 

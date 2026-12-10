@@ -929,6 +929,11 @@ extension APIClient {
 
     func kids() async throws -> KidsRead<KidsMemberBody> { try await kidsGET(Self.kidsRoot) }
 
+    /// The Calendario's window (N-C1): every published Sunday of the three months from `month`.
+    func kids(month: String) async throws -> KidsRead<KidsMemberBody> {
+        try await kidsGET("\(Self.kidsRoot)?month=\(Self.segment(month))")
+    }
+
     func kidsPlanner(month: String) async throws -> KidsRead<KidsPlannerBody> {
         try await kidsGET("\(Self.kidsRoot)/planner?month=\(Self.segment(month))")
     }
