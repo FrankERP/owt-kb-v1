@@ -1,6 +1,6 @@
 # Native «Planear Jóvenes» and the program editor (J2a)
 
-Status: DRAFT. Author: the native-app thread, 2026-12-10. Review log: `2026-12-10-native-jovenes-planner-design-review-log.md`.
+Status: APPROVED (rounds 3 + 4 on `fb92e7fc`; amendments A1–A12 below are NOT covered). Author: the native-app thread, 2026-12-10. Review log: `2026-12-10-native-jovenes-planner-design-review-log.md`.
 Plan: native app plan (ADR-0091), phase 4 «Jóvenes … Planear»; follows J1 (pastors' screens, PR #310, in production
 2026-12-10). Parity rule (Frank 2026-12-05): each native slice has the web's full functionality and an equal-or-better
 design. J1's spec (`2026-12-10-native-jovenes-design.md`) D9 promised «Planear» and «Editar el programa» natively in J2.
@@ -332,3 +332,30 @@ J2a for Planear and the program editor».
 5. The encargado of a published Saturday opens «Editar el programa» from the meeting screen natively.
 6. From a DRAFT Saturday card, «Llenar una parte por alguien más» opens the meeting natively and a part saves.
 7. As an admin, a person who marked the meeting's day shows «no disponible» in the picker, as on the web.
+
+## Amendments after approval (NOT covered by the approval)
+
+From the two approving rounds' non-blocking notes:
+
+- A1. D4 step 2: when the door holds the fresh row (PATCH, program) and its `rev` differs from the body's, answer 409
+  `stale` FIRST, before reversing tokens or checking the shape, so a changed meeting reads as «cambió», as on the web.
+- A2. Non-scope corrected: only the meeting PATCH refuses a class row. DELETE and the program door behave as the web's
+  own routes on a class (the writer decides W3; DELETE's `after()` sends `classNotices`, tested). The phone never shows
+  a class in J2a.
+- A3. D5 catch-all: any other status, a timeout, a lost answer or an undecodable 2xx is `unknown` (J1's default).
+- A4. Refusal shapes: the decoder reads `error` and an optional `message`; J1's guard/rollout bodies are bare
+  `{ error }`. D3/D3b's 404 is `{ ok: false, error: "gone" }`.
+- A5. The phone's own words win for `stale`, `gone` and `already_created` (D5's table); `message` is shown for the rest.
+- A6. D3 and D3b also answer 503 without the token key (D3) and `appUnavailableResponse()` on a read failure (both,
+  like D1; never `unknown`, which is a write's). Both GETs live in `appJovenesPlannerRead.ts`.
+- A7. D3/D3b read the exact `date` with no floor (the planner edits past months); stated in the ADR-0091 addendum.
+- A8. The «Programa» button on a planner card keys on `viewer.isManager` (the web's `canEdit`); `editsProgram` is not
+  used on planner cards. J1's meeting screen uses `programEditable` (D3).
+- A9. A null stored name reads «Persona anterior (ya no está en Jóvenes)», as the web.
+- A10. The door's schema caps strings AFTER trimming (or leaves length to the writer); it never refuses what the web
+  accepts. A keyed part line's `note`/`music`/`helpers` are ignored by the schema (`programBody` drops them), so an
+  over-limit stored value never makes a meeting unsavable from the phone.
+- A11. `awayNames` is computed for Saturday (whole-ministry) cards only, as the web.
+- A12. D7's «swipe-free month menu» is dropped: the month moves by the ‹ › arrows only (the web's control). D1 answers
+  through `jsonNoStore`. D10 adds `docs/ROUTES.md` if it names the audience. The planner GET's guard 403 for a demoted
+  leader takes J1's `lostAccess`, which lands on Jóvenes' Inicio (checked in the implementation).
