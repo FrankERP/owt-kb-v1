@@ -44,3 +44,12 @@ an away-days step.
 
 Churn cap: two rounds with verified blockers. A third round proceeds under Frank's standing go-ahead given in advance
 (2026-12-05: «No me preguntes por más rondas, usa las necesarias»).
+| 3 | `fb92e7fc` | `b74d5ad258841e3c14e6d5755ffd4a0c349691fa5935ff70014dafc2908a8f43` | APPROVED | 1 |
+| 4 | `fb92e7fc` | `b74d5ad258841e3c14e6d5755ffd4a0c349691fa5935ff70014dafc2908a8f43` | APPROVED | 2 — done |
+
+## Rounds 3 and 4 — no blockers
+
+Both approved the same bytes. Their non-blocking notes became amendments A1–A12 in the spec (not covered by the
+approval): 409 before reversal, the class-row wording, a catch-all `unknown`, refusal shapes, the phone's own words for
+stale/gone/already_created, the GETs' 503s, exact-date reads, «Programa» keyed on admins, the «Persona anterior»
+fallback, caps after trimming and stored part fields ignored, `awayNames` on Saturday cards only, no month menu.
