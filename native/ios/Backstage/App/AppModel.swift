@@ -148,7 +148,10 @@ final class AppModel {
             phase = .signedIn(me)
             Task { await push.sessionStarted(memberId: me.id, freshSignIn: freshSignIn) }
             // The theme chosen on the web reaches the phone at launch (N-PF1 D7), once a session.
-            if profile.phase == .idle { Task { await profile.load() } }
+            switch profile.phase {
+            case .idle, .failed: Task { await profile.load() }
+            case .loading, .ready: break
+            }
         } catch {
             show(error)
             return
