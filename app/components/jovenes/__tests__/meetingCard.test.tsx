@@ -113,6 +113,25 @@ describe("JovenesMeetingCard", () => {
     expect(screen.getByText("Traer Biblia")).toBeTruthy();
   });
 
+  it("a free line of several people lists each of them under its name, with its note", () => {
+    const P = (id: string, name: string) => ({ _key: id, memberId: id, name, photo: null, mine: false });
+    card(
+      ev({
+        kind: "ministry",
+        seats: [],
+        program: [
+          { _key: "l1", label: "Juego navideño", note: "En el patio", memberId: "m1", name: "Ana", photo: null, mine: false, part: null, music: null, helpers: null, second: null, others: [P("m3", "Caro"), P("m4", "Dani")] },
+        ],
+      }),
+      { featured: true },
+    );
+    const { body } = halves();
+    const list = body.querySelector("ul")!;
+    expect([...list.querySelectorAll("li")].map((li) => li.lastElementChild?.textContent)).toEqual(["Ana", "Caro", "Dani"]);
+    expect(body.textContent).toContain("Juego navideño");
+    expect(body.textContent).toContain("En el patio");
+  });
+
   it("a single seat reads «Role · Name» in the summary, and an empty seat shows no face there", () => {
     card(ev({ seats: [{ _key: "s1", role: "encargado", memberId: "m1", name: "Ana", photo: null, mine: false }, { _key: "s2", role: "predica", memberId: null, name: null, photo: null, mine: false }], program: [] }));
     const summary = screen.getByText("Encargado · Ana");

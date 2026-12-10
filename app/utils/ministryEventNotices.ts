@@ -100,7 +100,9 @@ export function snapshotOf(row: {
     name: refOf(s.member) ? null : text(s.name),
   }));
   const lines = (Array.isArray(row.program) ? row.program : []).filter(plain).map((l, i) => {
-    const members = [refOf(l.member), refOf(l.member2)].filter((m): m is string => m !== null);
+    // A free line's people after the first (`others`, 2026-12-10) are on it as much as the first.
+    const others = Array.isArray(l.others) ? l.others.map(refOf) : [];
+    const members = [refOf(l.member), refOf(l.member2), ...others].filter((m): m is string => m !== null);
     return {
       key: typeof l._key === "string" && l._key ? l._key : `i${i}`,
       part: partSpec(l.part)?.id ?? null,
