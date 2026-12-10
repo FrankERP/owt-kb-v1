@@ -146,7 +146,7 @@ each a whole value:
 | Op (app wire) | Meaning | Server |
 |---|---|---|
 | `set {field, value}` | title, key, bpm, timeSig, musicalReferenceUrl, lyricsVideoUrl | existing op (E2) |
-| `lyricsAll {text}` | the whole lyrics text | existing op; the lossless gate applies |
+| `lyricsAll {text}` | the whole lyrics text (whitespace-only is sent as `""`, so the song still counts as «sin letra», as the chat's create does) | existing op; the lossless gate applies |
 | `charts {list: [{chartKey?, key, content}]}` | the whole chart list, in order | NEW op (below) |
 | `artists {list: [{id} \| {name}]}` | the whole artist list, in order | NEW op |
 | `tags {ids}` | the whole tag list | NEW op |
@@ -196,9 +196,11 @@ called «YouTube»), so by-label removal would refuse; a whole list cannot be am
 
 ### D4. Edit: one save under the revision the phone showed
 
-`PATCH { rev, edits }`, `edits` 1…7 ops. The body is read as text and refused above 512 KB before
-parsing (413 `invalid_request`; the largest valid body — lyrics 20 000 chars plus 12 charts of 20 000
-— is under 300 KB even as UTF-8 escapes); the same cap applies to the create. Order: guard → id check → fresh
+`PATCH { rev, edits }`, `edits` 1…7 ops. The body is read as text and refused above 2 MB before
+parsing (413 `invalid_request`): the field caps count UTF-16 units, so the largest valid body (lyrics
+20 000 plus 12 charts of 20 000) can reach ~1 MB as UTF-8 or JSON escapes; 2 MB leaves room and still
+bounds the parse. The same cap applies to the create. Wire caps of `set` values: title 200, key and
+timeSig 40, bpm 10, the two URLs 2 000 (the chat's link-URL cap). Order: guard → id check → fresh
 access → body schema → read song + catalog (a failed read → 503) → not a song → 404 → `song._rev !==
 rev` → 409 `stale_revision` (nothing written) → `applySongEdits` (its message → 400) →
 `buildSongPatch` (its error → 400) → nothing would change → 200 `{ songId, slug, rev, unchanged: true }` without a write → `patchSong(id, raw, { ifRevisionId: rev, newAuthors })` → its 409 → `stale_revision`;
@@ -349,6 +351,15 @@ editor and asks for the confirmation again on the new revision.
 - `studioDraft` (E4): the phone shows «Hay un borrador de esta canción en Studio; si alguien lo
   publica, sobrescribe tus cambios.»
 - `canDelete`: the FRESH role is admin or super-admin.
+- `rehearsal`: whether the song carries rehearsal mixes or audio tracks; the delete confirmation then
+  adds «También se borran sus pistas de ensayo.» (the assets stay in the media library, as on the web).
+
+The phone's answers to other refusals: a 400 that names a tag or artist missing from the catalog
+re-reads the catalog and runs the rebase (D4); a 404 on save, rebase or delete re-read («Esta canción
+ya no existe») closes the editor and the song page and reloads the Biblioteca. «Editar» on a song page
+uses the id of the song that page shows (its detail read), never the id of the row that opened it.
+A link or tutorial saved as `http://` is valid (the web accepts it), but the phone's song page shows
+only `https` links; the client check says «Solo los enlaces https se ven en la app.» beside such a row.
 
 `GET …/admin/songs/catalog`: every tag (`{id, name, slug}`) and author (`{id, name}`) by name
 (`localeCompare("es")` on the server), and `withoutLyrics`: the ids of songs with no `body` and no
@@ -360,7 +371,11 @@ query, so no lyrics travel).
 The tags POST's body moves verbatim into `ensureTag(raw)` in `songSaveCommit.ts` (idempotent by slug,
 E5), with two fixes both surfaces get: the new tag's id is `tag-<slug>` written with `createIfNotExists`
 (two taps of «+ Crear» on the same name from two devices make one tag, not two; an existing tag is
-still found by its slug first, whatever its id), and a name whose slug comes out empty («¡!», «🎵») is refused 400
+still found by its slug first, whatever its id), a name longer than 60 characters is refused 400 (so `tag-<slug>` stays far below the 128-character id
+limit); if `tag-<slug>` is already taken by a tag whose slug is now different (renamed in Studio), the
+create is refused 409 («Esa etiqueta chocaría con «X»; usa ese nombre.»), as `resolveAuthor` does for
+authors, and the answer of a create is always the row read back by id, never the request's name; and
+a name whose slug comes out empty («¡!», «🎵») is refused 400
 («Ese nombre no da una etiqueta válida; usa letras o números.») instead of creating a tag with an empty
 slug. The web route (now wrapped in `withVerificationRunContext`, since it imports the writer) and the app
 door call it. The phone's tag picker offers «+ Crear «x»» when the
@@ -386,9 +401,13 @@ valid). Sections, in the web's order:
    B — with «Mayor / Menor», plus «Sin tono», the stored key when it is none of those (production has
    «E-A»), and «Otro…», a text field checked on the phone with the server's own rule (`rootIndex` of
    `NOTE_INDEX`, app/utils/transpose.ts, mirrored in Swift) so B#, Cb or a compound like «E-A» stay
-   reachable. Nothing the web accepts AND the server would store is lost; what the server refuses
-   (`parsesAsKey`, the shared `set` rule) cannot be picked. The same picker sets a chart's tone. BPM:
-   number pad, 1–400. Compás: a menu (4/4, 3/4, 6/8, 2/4, 12/8, «Sin compás», the stored value) plus
+   reachable. Every key the shared `set` rule (`parsesAsKey`) accepts can be picked or typed; a text
+   the web's writer would store but that rule refuses (lowercase «am», «Do») cannot — a deliberate
+   narrowing, since the app's transposer cannot read it. The same picker sets a chart's tone. BPM: a
+   decimal pad (13 of 148 songs carry a half, «72.5»); a decimal comma is turned into a point before
+   sending; the client check mirrors `validBpm` (up to three integer digits, an optional fraction,
+   > 0, ≤ 400). The editor shows the stored number as is («72.5»), while the Biblioteca row keeps its
+   rounded value; an untouched «72.5» stays out of the diff, and the XCTest pins that. Compás: a menu (4/4, 3/4, 6/8, 2/4, 12/8, «Sin compás», the stored value) plus
    «Otro…», a text field — the web's free text stays reachable (5/4, 7/8).
 5. **Letra**: a preview of the first lines; tapping opens the lyrics editor: a `UITextView` wrapper
    (iOS 17.4 has no selection-aware `TextEditor`) with a bar above the keyboard — «Intro, Verso,
@@ -486,7 +505,9 @@ the Biblioteca as the place; delete admin-only), `docs/API_REFERENCE.md` (six do
 - `songSaveCommit.test.ts`: `deleteSong` (moved body, pinned rev, `in_use`), `ensureTag` (idempotent,
   empty slug). `contentPostsWriteRoute.test.ts` keeps passing (route behaviour) plus the 409 `in_use`.
 - Static pins updated: `serviceCommitCallers` (the door module; the tags route now imports the writer),
-  `deliveryCapableImports` (the door module), wrapped routes.
+  `deliveryCapableImports` (the door module), wrapped routes, `routeMatcher.test.ts`'s inventory of
+  `/api/app/v1` paths (the new ones), `typePinnedWriters.test.ts` (the DELETE's clients move into the
+  writer), and the songs list route's test for the additive `artists`.
 - `appSongEdit.test.ts` also: `unchangedAgainstStored` per field (tone-only, order-only, duplicate
   row, `_key`-only, unset of a present/absent field); a create with `tutorials` refused; `cleanEdits` on
   the new ops.
