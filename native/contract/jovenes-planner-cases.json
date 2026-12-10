@@ -1,0 +1,232 @@
+{
+  "_comment": "J2a spec D9: the web's own checks over fixed cases; the Swift twins must answer the same. Built by app/utils/__tests__/jovenesPlannerCases.test.ts.",
+  "saturdayProblem": [
+    {
+      "date": "2026-12-19",
+      "time": "18:10",
+      "arrival": "17:30",
+      "problem": null
+    },
+    {
+      "date": "",
+      "time": "18:10",
+      "arrival": "17:30",
+      "problem": "Elige la fecha."
+    },
+    {
+      "date": "2026-02-30",
+      "time": "",
+      "arrival": "",
+      "problem": "Elige la fecha."
+    },
+    {
+      "date": "2026-12-19",
+      "time": "7pm",
+      "arrival": "",
+      "problem": "La hora debe ser HH:mm (por ejemplo 18:10)."
+    },
+    {
+      "date": "2026-12-19",
+      "time": " 18:10 ",
+      "arrival": "25:00",
+      "problem": "La llegada debe ser HH:mm (por ejemplo 18:10)."
+    },
+    {
+      "date": "2026-12-19",
+      "time": "",
+      "arrival": "5:30",
+      "problem": "La llegada debe ser HH:mm (por ejemplo 18:10)."
+    }
+  ],
+  "groupEventProblem": [
+    {
+      "viewer": "leader",
+      "form": {
+        "date": "2026-12-17",
+        "time": "",
+        "title": "",
+        "place": "",
+        "notes": "",
+        "groups": [
+          "otro-nivel"
+        ],
+        "published": false
+      },
+      "problem": null
+    },
+    {
+      "viewer": "leader",
+      "form": {
+        "date": "2026-12-17",
+        "time": "",
+        "title": "",
+        "place": "",
+        "notes": "",
+        "groups": [],
+        "published": false
+      },
+      "problem": "Elige al menos un grupo."
+    },
+    {
+      "viewer": "leader",
+      "form": {
+        "date": "2026-12-17",
+        "time": "",
+        "title": "",
+        "place": "",
+        "notes": "",
+        "groups": [
+          "invencibles"
+        ],
+        "published": false
+      },
+      "problem": "Incluye uno de los grupos que lideras."
+    },
+    {
+      "viewer": "admin",
+      "form": {
+        "date": "2026-12-17",
+        "time": "",
+        "title": "",
+        "place": "",
+        "notes": "",
+        "groups": [
+          "invencibles"
+        ],
+        "published": false
+      },
+      "problem": null
+    },
+    {
+      "viewer": "admin",
+      "form": {
+        "date": "2026-12-17",
+        "time": "",
+        "title": "",
+        "place": "",
+        "notes": "",
+        "groups": [
+          "otro-nivel",
+          "invencibles",
+          "emprendedores",
+          "adrenalin"
+        ],
+        "published": false
+      },
+      "problem": "Elige hasta tres grupos; para todos, usa una reunión de todo Jóvenes."
+    },
+    {
+      "viewer": "leader",
+      "form": {
+        "date": "2026-12-17",
+        "time": "19.30",
+        "title": "",
+        "place": "",
+        "notes": "",
+        "groups": [
+          "otro-nivel"
+        ],
+        "published": false
+      },
+      "problem": "La hora debe ser HH:mm (por ejemplo 19:30)."
+    },
+    {
+      "viewer": "leader",
+      "form": {
+        "date": "",
+        "time": "",
+        "title": "",
+        "place": "",
+        "notes": "",
+        "groups": [
+          "otro-nivel"
+        ],
+        "published": false
+      },
+      "problem": "Elige la fecha."
+    }
+  ],
+  "editLosesAccess": [
+    {
+      "viewer": "leader",
+      "stored": [
+        "otro-nivel"
+      ],
+      "createdByMe": false,
+      "groups": [
+        "otro-nivel",
+        "invencibles"
+      ],
+      "loses": true
+    },
+    {
+      "viewer": "leader",
+      "stored": [
+        "otro-nivel"
+      ],
+      "createdByMe": true,
+      "groups": [
+        "otro-nivel",
+        "invencibles"
+      ],
+      "loses": false
+    },
+    {
+      "viewer": "leader",
+      "stored": [
+        "otro-nivel"
+      ],
+      "createdByMe": false,
+      "groups": [
+        "otro-nivel"
+      ],
+      "loses": false
+    },
+    {
+      "viewer": "admin",
+      "stored": [
+        "otro-nivel"
+      ],
+      "createdByMe": false,
+      "groups": [
+        "otro-nivel",
+        "invencibles"
+      ],
+      "loses": false
+    },
+    {
+      "viewer": "leader",
+      "stored": [
+        "otro-nivel",
+        "invencibles"
+      ],
+      "createdByMe": true,
+      "groups": [
+        "invencibles"
+      ],
+      "loses": true
+    }
+  ],
+  "isSaturday": [
+    {
+      "date": "2026-12-19",
+      "saturday": true
+    },
+    {
+      "date": "2026-12-20",
+      "saturday": false
+    },
+    {
+      "date": "2026-11-07",
+      "saturday": true
+    },
+    {
+      "date": "2027-01-01",
+      "saturday": false
+    },
+    {
+      "date": "2028-02-26",
+      "saturday": true
+    }
+  ]
+}

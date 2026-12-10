@@ -516,6 +516,14 @@ The person tokens (`memberToken(key, "app-people", id)`, `app/utils/appPeopleDoo
 people door answers 503 before any data read. Rotating it changes every token: a phone holding the old list
 gets 404 «Esta persona ya no existe.» on its next write and rereads the list. Nothing stored holds a token.
 
+**A twelfth use: the native app's «Planear Jóvenes»** (J2a, ADR-0091 addendum 2026-12-10; no new secret).
+The person tokens (`memberToken(key, "app-jovenes", id)`, root `JOVENES_TOKEN_ROOT` in
+`app/utils/appJovenesPlannerBody.ts`). Without it the planner and program reads and the create answer 503
+before any data read; an edit and a program save read the stored meeting first (a stale revision still answers 409)
+and then answer 503; a delete needs no token and still runs, and so does the by-token meeting read. Rotating it changes
+every token: a phone holding an open sheet sends tokens that no longer reverse, gets 400 «Alguna persona elegida
+ya no está en Jóvenes» and rereads. Nothing stored holds a token.
+
 **Blast radius.** Every access and refresh token that environment's routes ever signed stops
 verifying the instant the new key is live — a rotated secret cannot check a token signed under
 the old one, by construction. That is **that one environment's grants only**: on production, every
