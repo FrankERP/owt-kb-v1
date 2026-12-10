@@ -838,6 +838,9 @@ struct KidsPairSheet: View {
     @State private var room: KidsSeat
     @State private var first: String?
     @State private var second: String?
+    /// The members the sheet opened with: only a change from these sends `members` (D4c).
+    private let openedFirst: String?
+    private let openedSecond: String?
     @State private var saving = false
     @State private var message: String?
     @State private var confirmRetire = false
@@ -853,19 +856,25 @@ struct KidsPairSheet: View {
             _room = State(initialValue: .chiquitos)
             _first = State(initialValue: nil)
             _second = State(initialValue: nil)
+            openedFirst = nil
+            openedSecond = nil
         case .edit(let pair):
             stored = pair
             _name = State(initialValue: pair.name)
-            _room = State(initialValue: pair.room)
-            _first = State(initialValue: pair.members.first ?? nil)
-            _second = State(initialValue: pair.members.count > 1 ? pair.members[1] : nil)
+            _room = State(initialValue: pair.room ?? .chiquitos)
+            let a = pair.members.first ?? nil
+            let b = pair.members.count > 1 ? pair.members[1] : nil
+            _first = State(initialValue: a)
+            _second = State(initialValue: b)
+            openedFirst = a
+            openedSecond = b
         }
     }
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var membersChanged: Bool {
-        guard let stored else { return true }
-        return [first, second] != stored.members
+        guard stored != nil else { return true }
+        return first != openedFirst || second != openedSecond
     }
     /// Only the fields that changed (D4c).
     private var patch: KidsPairPatchBody {

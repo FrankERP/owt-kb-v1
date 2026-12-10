@@ -214,7 +214,9 @@ final class KidsTests: XCTestCase {
         XCTAssertEqual(b.option, 1)
         XCTAssertEqual(b.seats("2026-12-06"), ["ensenanza": "aB2", "chiquitos": "Ab1"])
         XCTAssertEqual(b.generateRequest(fresh: false), KidsGenerateBody(month: "2026-12", seed: 4, exclude: [proposal.fingerprint!]))
-        XCTAssertEqual(b.note(b.view, date: "2026-12-06", seat: .grandes), KidsCopy.generatorMissed)
+        XCTAssertTrue(b.unfillable.contains(KidsSlot(date: "2026-12-06", seat: .grandes)))
+        // No Grandes pair at all: the view's own reason wins over the generator's miss, as on the web's `noteFor`.
+        XCTAssertEqual(b.note(b.view, date: "2026-12-06", seat: .grandes), "Sin parejas disponibles para RG Grandes")
         XCTAssertEqual(b.viewInput.worshipAssignments?["2026-12-06"], [proposal.warnings[0].member!, "null:Ab1"])
         XCTAssertFalse(b.adopt(try Self.golden(KidsProposal.self, "exhausted"), fresh: false))
         XCTAssertEqual(b.option, 1)
