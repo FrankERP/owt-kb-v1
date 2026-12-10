@@ -121,6 +121,15 @@ final class PeopleTests: XCTestCase {
         XCTAssertEqual(taken.code, "email_taken")
         XCTAssertEqual(PeopleWrite<Done>.from(status: 503, data: Data("{\"error\":\"temporarily_unavailable\"}".utf8)) { _ in Done() }, .failed)
         XCTAssertEqual(PeopleWrite<Done>.from(status: 200, data: Data()) { _ in nil }, .unknown)
+        // Only the door's own «gone» is «gone»: a bare 404 is never read as a delete that landed.
+        guard case .refused(let notFound) = PeopleWrite<Done>.from(status: 404, data: Data("{\"error\":\"Miembro no encontrado.\"}".utf8), decode: { _ in Done() }) else {
+            return XCTFail("bare 404")
+        }
+        XCTAssertEqual(notFound.text, "Miembro no encontrado.")
+        guard case .refused(let routeless) = PeopleWrite<Done>.from(status: 404, data: Data("<html>".utf8), decode: { _ in Done() }) else {
+            return XCTFail("routeless 404")
+        }
+        XCTAssertEqual(routeless.text, PeopleCopy.notSaved)
         XCTAssertEqual(PeopleLoad.from(status: 403, data: Data()), .forbidden)
         XCTAssertEqual(PeopleLoad.from(status: 200, data: Data("{}".utf8)), .failed)
     }

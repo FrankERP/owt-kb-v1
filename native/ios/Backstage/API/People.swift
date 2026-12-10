@@ -133,6 +133,11 @@ struct PersonEditAnswer: Decodable, Equatable, Sendable {
     let ruleNotes: [String]
 }
 
+/// The person's new photo (144 px); nil only if the stored asset had no URL — the list is read again.
+struct PersonPhotoAnswer: Decodable, Equatable, Sendable {
+    let photoUrl: String?
+}
+
 struct RevokeAnswer: Decodable, Equatable, Sendable {
     let revoked: Int
 }
@@ -175,7 +180,9 @@ enum PeopleWrite<Answer: Equatable & Sendable>: Equatable, Sendable {
         let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
         if status == 403, body?.code == "reauth_required" { return .reauthRequired }
         if status == 403 { return .refused(PeopleRefusal(text: PeopleCopy.forbidden, code: "forbidden")) }
-        if status == 404 { return .gone }
+        // Only the door's own «gone» means the person no longer exists; any other 404 (a writer's
+        // «Miembro no encontrado.», or a deployment without these routes) is said as it is, never «done».
+        if status == 404, body?.code == "gone" { return .gone }
         if status == 503 { return .failed }
         if status >= 500 { return .unknown }
         let line = body?.error?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -587,7 +594,7 @@ extension APIClient {
     }
 
     /// The square JPEG the profile's picker makes (N-PF1 D5), as the multipart field `photo`.
-    func uploadPersonPhoto(_ token: String, jpeg: Data) async throws -> PeopleWrite<PhotoAnswer> {
+    func uploadPersonPhoto(_ token: String, jpeg: Data) async throws -> PeopleWrite<PersonPhotoAnswer> {
         let boundary = "Backstage-\(UUID().uuidString)"
         var body = Data()
         body.append(Data("--\(boundary)\r\n".utf8))
@@ -598,7 +605,7 @@ extension APIClient {
         return try await peopleWrite(
             Self.personPath(token, "/photo"), method: "POST", body: body,
             contentType: "multipart/form-data; boundary=\(boundary)", timeout: 60
-        ) { try? JSONDecoder().decode(PhotoAnswer.self, from: $0) }
+        ) { try? JSONDecoder().decode(PersonPhotoAnswer.self, from: $0) }
     }
 
     func revokePersonSessions(_ token: String) async throws -> PeopleWrite<RevokeAnswer> {

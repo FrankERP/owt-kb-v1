@@ -554,7 +554,9 @@ hold: photo, alias, email, password, email switches, the calendar feed, theme, t
   «reduced-power session»:** every grant keeps the same power; the check is a step-up that asks for proof of
   the person before the two changes that hand over the account, and a fresh sign-in is an ordinary grant. A
   static guard (`recentSignInCoverage.test.ts`) refuses any app route, or app door module it imports, that
-  reaches `memberCommit`/`memberPasswordCommit` without the helper.
+  reaches `memberCommit`/`memberPasswordCommit` without the helper. (Amended by N-PE1: the «Personas»
+  doors reach those writers too; the guard proves each file calls the helper, and the PATCH's call is
+  CONDITIONAL on an access field, which `peopleDoors.test.ts` proves per field and per method.)
 - **«Volver a entrar» never changes the phase.** The visible-tap sign-in runs in an ephemeral browser
   session; the code is exchanged WITHOUT storing the pair (`exchangeCandidate`); `GET /me` with the
   candidate's token says who signed in. The same member: the pair is adopted in one step, the push token is
@@ -704,9 +706,19 @@ behind a new door; approved in rounds 3+4 after two rounds of changes, log besid
   concurrent edit of another field survives. Same-field edits: last writer wins, as on the web.
 - **Moved writers.** The web member DELETE's body is now `deleteMember` (verbatim); the admin photo and
   set-password are `setMemberPhoto` (answers codes; the web maps them to its English strings) and
-  `setMemberPasswordAsAdmin`. Both web routes keep their type pin first.
+  `setMemberPasswordAsAdmin`. The photo route keeps its type pin as a separate first call (before the body
+  is read); the set-password route's pin moved inside `setMemberPasswordAsAdmin`, in the same order as
+  before (shape, pin, hash).
 - **Deliberate differences from the web.** The phone refuses deleting yourself, closing your own app
   sessions (that is Perfil's «Dispositivos conectados») and taking super-admin away from yourself (409,
   `code: "self"`); the admin photo now revalidates the service views and `/me` on both apps (it did not).
   The writers' remaining English refusals reach the phone in Spanish (`writerRefusal`).
+- **Not protected, reads.** A copied refresh token of the super-admin reads every member's email and
+  `hasPassword` through the GET with no step-up (web parity: the web's session reads the same). Writes that
+  move access need the step-up; reads do not.
+- **Guards:** `peopleDoors.test.ts` (auth order, step-up per door and per field, the body allowlist, self
+  refusals, the delete retry, no id or hash in any answer, the golden), `adminPersonWritersMoved.test.ts`
+  (the web photo and set-password answers unchanged), `recentSignInCoverage.test.ts`,
+  `serviceCommitCallers.test.ts`, `solverConfigReadCoverage.test.ts`, `routeMatcher.test.ts`, and on the
+  phone `PeopleTests.swift` (the golden, the list's rules, the diff builder, the outcomes).
 - **Rollback is a revert**; no data migration. Contract: `native/contract/people-bodies.json`.
