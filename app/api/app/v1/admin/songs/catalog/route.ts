@@ -1,5 +1,5 @@
-// GET /api/app/v1/admin/songs/catalog — what the iPhone's song editor offers (N-S1 D4): the authors,
-// the tags and the slug index, read fresh. Managers incl. content-editor.
+// GET /api/app/v1/admin/songs/catalog — what the iPhone's song editor offers (N-S1 D7): the authors,
+// the tags and the ids of the songs with no lyric, read fresh. Managers incl. content-editor.
 //
 // Wrapped like the other song doors; the first statement of the handler is its guard.
 

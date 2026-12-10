@@ -300,7 +300,7 @@ struct SongChartRow: Hashable, Identifiable, Sendable {
 }
 
 /// A link (label + URL) or a tutorial (title + URL).
-struct SongLinkRow: Hashable, Identifiable, Sendable {
+struct SongEditLinkRow: Hashable, Identifiable, Sendable {
     let id: UUID
     var label: String
     var url: String
@@ -320,8 +320,8 @@ struct SongForm: Equatable, Sendable {
     var timeSig = ""
     var lyrics = ""
     var charts: [SongChartRow] = []
-    var tutorials: [SongLinkRow] = []
-    var links: [SongLinkRow] = []
+    var tutorials: [SongEditLinkRow] = []
+    var links: [SongEditLinkRow] = []
     var musicalReferenceUrl = ""
     var lyricsVideoUrl = ""
     var tagIds: [String] = []
@@ -336,8 +336,8 @@ struct SongForm: Equatable, Sendable {
         timeSig = song.timeSig
         lyrics = song.lyrics
         charts = song.charts.map { SongChartRow(chartKey: $0.chartKey, key: $0.key, content: $0.content) }
-        tutorials = song.tutorials.map { SongLinkRow(label: $0.title, url: $0.url) }
-        links = song.links.map { SongLinkRow(label: $0.label, url: $0.url) }
+        tutorials = song.tutorials.map { SongEditLinkRow(label: $0.title, url: $0.url) }
+        links = song.links.map { SongEditLinkRow(label: $0.label, url: $0.url) }
         musicalReferenceUrl = song.musicalReferenceUrl
         lyricsVideoUrl = song.lyricsVideoUrl
         tagIds = song.tagIds
@@ -358,7 +358,7 @@ struct SongForm: Equatable, Sendable {
         line(s).replacingOccurrences(of: ",", with: ".")
     }
 
-    private static func blank(_ row: SongLinkRow) -> Bool {
+    private static func blank(_ row: SongEditLinkRow) -> Bool {
         line(row.label).isEmpty && line(row.url).isEmpty
     }
 
@@ -462,26 +462,31 @@ enum SongDiff {
     ) -> Rebase {
         var form = fresh
         var conflicts: [SongField] = []
+        // The fields the person's values are kept for: only these are repaired below. A field taken
+        // from the fresh song is the stored truth, never «repaired» against a catalog that may be
+        // older than it (a tag created and attached elsewhere meanwhile).
+        var kept: Set<SongField> = []
         for field in SongField.allCases {
             if field == .lyrics, !lyricsEditable { continue }
             let touched = !mine.same(field, as: base)
             guard touched, !mine.same(field, as: fresh) else { continue }
             form.take(field, from: mine)
+            kept.insert(field)
             if !base.same(field, as: fresh) { conflicts.append(field) }
         }
         var repairs: [String] = []
         // A chart the other edit removed becomes a new one.
         let storedKeys = Set(fresh.charts.compactMap(\.chartKey))
         var orphaned = 0
-        form.charts = form.charts.map { row in
+        if kept.contains(.charts) { form.charts = form.charts.map { row in
             guard let key = row.chartKey, !storedKeys.contains(key) else { return row }
             orphaned += 1
             var copy = row
             copy.chartKey = nil
             return copy
-        }
+        } }
         if orphaned > 0 { repairs.append("Acordes: \(orphaned == 1 ? "un acorde se borró en otro lado y se guardará como nuevo" : "\(orphaned) acordes se borraron en otro lado y se guardarán como nuevos")") }
-        if let catalog {
+        if let catalog, kept.contains(.artists) {
             let authors = Set(catalog.authors.map(\.id))
             var renamed: [String] = []
             form.artists = form.artists.map { choice in
@@ -490,6 +495,8 @@ enum SongDiff {
                 return .new(name: name)
             }
             if !renamed.isEmpty { repairs.append("Artistas: \(renamed.joined(separator: ", ")) se creará de nuevo") }
+        }
+        if let catalog, kept.contains(.tags) {
             let tags = Dictionary(catalog.tags.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
             let gone = form.tagIds.filter { tags[$0] == nil }
             if !gone.isEmpty {
@@ -582,7 +589,7 @@ enum SongChecks {
         return out
     }
 
-    private static func rowsProblem(_ rows: [SongLinkRow], what: String, label: String) -> String? {
+    private static func rowsProblem(_ rows: [SongEditLinkRow], what: String, label: String) -> String? {
         for row in rows {
             let (l, u) = (row.label.trimmingCharacters(in: .whitespaces), row.url.trimmingCharacters(in: .whitespaces))
             if l.isEmpty, u.isEmpty { continue }

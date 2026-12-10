@@ -445,7 +445,8 @@ function deleteRefusal(status: number, code: SongDeleteCode, error: string): Ref
 
 /** Whether any document (drafts and private ones included: a tokened, raw read) references the song. */
 async function isReferenced(id: string): Promise<boolean> {
-  const n = await serverClient.fetch<number>(`count(*[references($id)])`, { id });
+  // Raw perspective said out loud (A1), so drafts and private documents count whatever the client's default.
+  const n = await serverClient.fetch<number>(`count(*[references($id)])`, { id }, { perspective: "raw" });
   return typeof n === "number" && n > 0;
 }
 

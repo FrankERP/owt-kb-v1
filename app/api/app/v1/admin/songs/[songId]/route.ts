@@ -1,4 +1,4 @@
-// GET, PATCH and DELETE /api/app/v1/admin/songs/[songId] — the iPhone's song editor (N-S1 D4, D5, D7).
+// GET, PATCH and DELETE /api/app/v1/admin/songs/[songId] — the iPhone's song editor (N-S1 D4, D6, D7).
 // The GET is the editor's read (the song, its revision, who uses it, whether this person may delete);
 // the PATCH sends one whole-field op per changed field under `rev`, through `songSaveCommit.ts`; the
 // DELETE (`?rev=`) is the web's own `deleteSong`, admin and super-admin only (checked on a fresh read
