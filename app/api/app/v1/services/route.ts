@@ -2,11 +2,13 @@
 // services from today (CDMX) through the Calendario's 95-day window, with the team, the setlist
 // and the pastor's message, and the caller's own seats decided by member id
 // (`app/utils/appServices.ts` holds the read and its rules). Where the caller leads a service, it
-// also says so (`canPropose`) with the shared proposal's status (ADR-0091 W1).
+// also says so (`canPropose`) with the shared proposal's status (ADR-0091 W1). With `?month=YYYY-MM` it answers
+// the Calendario's window instead (N-C1, `appCalendarMonth.ts`): the same read and rules over another range.
 
 import { requireAppSession } from "@/app/appAuth/requireAppSession";
 import { appUnavailableResponse, jsonNoStore } from "@/app/appAuth/responses";
 import { operationalClient } from "@/sanity/lib/operationalClient";
+import { readCalendarMonth } from "@/app/utils/appCalendarMonth";
 import {
   APP_PROPOSAL_STATUS_QUERY,
   APP_SERVICES_QUERY,
@@ -25,8 +27,11 @@ export async function GET(request: Request): Promise<Response> {
   const auth = await requireAppSession(request, { needs: { ministry: "worship", as: "member" } });
   if (!auth.ok) return auth.response;
 
+  const asked = readCalendarMonth(request);
+  if (!asked.ok) return asked.response;
+
   const today = new Date().toLocaleDateString("sv", { timeZone: "America/Mexico_City" });
-  const { from, to } = appServicesWindow(today);
+  const { from, to } = asked.month ? asked : appServicesWindow(today);
 
   let rows: AppServicesRows;
   try {
@@ -50,5 +55,5 @@ export async function GET(request: Request): Promise<Response> {
     }
   }
 
-  return jsonNoStore({ today, services });
+  return jsonNoStore(asked.month ? { today, month: asked.month, from, to, services } : { today, services });
 }

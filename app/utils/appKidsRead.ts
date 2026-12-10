@@ -14,7 +14,7 @@ import { memberTokenKey, memberTokens, type MemberTokens } from "@/app/mcp/month
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { serverClient } from "@/sanity/lib/serverClient";
 import { HISTORY_MONTHS } from "@/app/components/kids/kidsPlannerLabels";
-import { KIDS_MEMBER_SUNDAYS_QUERY } from "./kidsMemberSundays";
+import { KIDS_MEMBER_SUNDAYS_QUERY, KIDS_MEMBER_WINDOW_QUERY } from "./kidsMemberSundays";
 import { proposeKidsMonth, readKidsSeed, sundaysOfMonth, type KidsMonthProposal } from "./kidsMonthPlan";
 import { KIDS_MONTH_RE, PUBLISHED_PERSPECTIVE, readKidsMonthSchedules, type KidsMonthSchedule } from "./kidsScheduleReads";
 import { KIDS_SEATS, KIDS_SEAT_LABELS, type KidsRoom, type KidsSeat } from "./kidsTypes";
@@ -68,6 +68,8 @@ export interface KidsReadDeps {
   today: () => string;
   tokenKey: () => Uint8Array | null;
   memberSundays: (today: string) => Promise<MemberSundayRow[]>;
+  /** The Calendario's window (N-C1): every published Sunday from `from` through `to`. */
+  memberWindow: (from: string, to: string) => Promise<MemberSundayRow[]>;
   month: (month: string) => Promise<KidsMonthSchedule[]>;
   plannerRows: (historyFrom: string, from: string) => Promise<PlannerRows>;
   propose: (month: string, seed: number, exclude: ReadonlySet<string>) => Promise<KidsMonthProposal>;
@@ -116,6 +118,7 @@ export function defaultKidsReadDeps(): KidsReadDeps {
     },
     // Member-facing: the published-perspective client, as `/kids`.
     memberSundays: (today) => operationalClient.fetch<MemberSundayRow[]>(KIDS_MEMBER_SUNDAYS_QUERY, { today }),
+    memberWindow: (from, to) => operationalClient.fetch<MemberSundayRow[]>(KIDS_MEMBER_WINDOW_QUERY, { from, to }),
     month: (month) => readKidsMonthSchedules(month),
     plannerRows: (historyFrom, from) =>
       serverClient.fetch<PlannerRows>(KIDS_PLANNER_QUERY, { historyFrom, from }, PUBLISHED_PERSPECTIVE),
@@ -223,11 +226,16 @@ export function memberBody(rows: readonly MemberSundayRow[], me: string, today: 
   return { today, canPlan, sundays };
 }
 
-export async function getKids(session: Session, deps: KidsReadDeps = defaultKidsReadDeps()): Promise<Response> {
+export async function getKids(
+  session: Session,
+  deps: KidsReadDeps = defaultKidsReadDeps(),
+  /** N-C1: the Calendario's window instead of the next 8 Sundays. */
+  window: { from: string; to: string } | null = null,
+): Promise<Response> {
   const today = deps.today();
   let rows: MemberSundayRow[];
   try {
-    rows = await deps.memberSundays(today);
+    rows = await (window ? deps.memberWindow(window.from, window.to) : deps.memberSundays(today));
   } catch {
     console.error("[app/v1/kids] member read failed");
     return appUnavailableResponse();

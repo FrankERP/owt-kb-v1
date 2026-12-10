@@ -19,7 +19,11 @@ export function jovenesRolloutClosed(session: Pick<AppSession, "access">): Respo
   return rolloutAllows("jovenesEvents", session.access) ? null : jsonNoStore({ error: "not_found" }, 404);
 }
 
-export async function getJovenes(session: Pick<AppSession, "sanityId" | "access">): Promise<Response> {
+export async function getJovenes(
+  session: Pick<AppSession, "sanityId" | "access">,
+  /** N-C1: the Calendario's window (`?month=`); absent, Inicio's. The body's `home` then describes that window only. */
+  window: { from: string; to: string } | null = null,
+): Promise<Response> {
   const closed = jovenesRolloutClosed(session);
   if (closed) return closed;
 
@@ -29,8 +33,8 @@ export async function getJovenes(session: Pick<AppSession, "sanityId" | "access"
     events = await readMinistryEvents(session.access, {
       me: session.sanityId,
       ministry: "jovenes",
-      from: addDaysIso(today, -HOME_LOOKBACK_DAYS),
-      to: addDaysIso(today, JOVENES_HORIZON_DAYS),
+      from: window?.from ?? addDaysIso(today, -HOME_LOOKBACK_DAYS),
+      to: window?.to ?? addDaysIso(today, JOVENES_HORIZON_DAYS),
       mode: "member",
     });
   } catch (err) {
