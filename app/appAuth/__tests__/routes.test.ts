@@ -280,7 +280,7 @@ describe("GET /api/app/v1/me (the guard)", () => {
     serverFetch.mockResolvedValueOnce({ _id: "m1", member_name: "Ana", alias: "Anita", photoUrl: null });
     // The auth scheme is case-insensitive (RFC 7235 §2.1).
     expect((await me((await bearer()).replace("Bearer", "bearer"))).status).toBe(200);
-    expect(await res.json()).toEqual({ id: "m1", name: "Ana", alias: "Anita", photoUrl: null, role: "member", ministries: ["worship"], platform: "ios" });
+    expect(await res.json()).toEqual({ id: "m1", name: "Ana", alias: "Anita", photoUrl: null, role: "member", ministries: ["worship"], managesMinistries: [], platform: "ios" });
   });
 
   it("401s without a token, with a bad one, and with a revoked grant", async () => {

@@ -128,7 +128,9 @@ const KIDS_MAY_SEE_DRAFTS: Record<string, string> = {
   "utils/kidsScheduleReads.ts":
     "The planner's month read, behind a Kids manager on both of its callers: the " +
     "schedules GET (`requireMinistryManager('kids')`) and the MCP `get_kids_month` " +
-    "(the connector's super-admin bearer). It backs the editing grid, which must " +
+    "(the connector's super-admin bearer), and the native app's Kids planner doors " +
+    "(`appKidsRead.ts` for the month, `appKidsDoor.ts`'s stale check through " +
+    "`readKidsSunday`; both behind a Kids manager, K2). It backs the editing grid, which must " +
     "show drafts or the planner cannot show the work it exists to do (admin parity " +
     "phase 3 moved it out of the route so the chat reads the same rows; ADR-0022, " +
     "amended). CAVEAT, and it is why this exemption " +
@@ -406,6 +408,8 @@ describe("unpublished kids Sundays stay out of members' views AND out of the clo
     const clocks = [
       "(client)/kids/admin/page.tsx",
       "utils/kidsMonthPlan.ts",
+      // K2 (ADR-0091): the native planner's read sends the same clock to the phone.
+      "utils/appKidsRead.ts",
     ].map((rel) => {
       const src = stripComments(readFileSync(path.join(APP_DIR, rel), "utf8"));
       const groups = filterGroups(src).filter(

@@ -1,0 +1,223 @@
+{
+  "_about": "K spec D7. GET /api/app/v1/kids, GET …/kids/planner, POST …/kids/generate, PUT …/kids/sundays/{date}, POST …/kids/pairs, PATCH …/kids/pairs/{id}, POST …/kids/people/{token}/availability. Built by app/appAuth/__tests__/kidsDoors.test.ts from the real door functions with a fixed test key. Regenerate with UPDATE_KIDS_CONTRACT=1.",
+  "tokens": {
+    "ana": "3r-MnnKTv0iJg8b4rr_2LQ",
+    "luis": "oTkoUkjNaMpeb-3zxCKfDw",
+    "vale": "kgfdcsN1ai0ZYWyDhJ-hRQ"
+  },
+  "member": {
+    "today": "2026-12-10",
+    "canPlan": true,
+    "sundays": [
+      {
+        "date": "2026-12-13",
+        "mine": [
+          "RG Chiquitos"
+        ],
+        "seats": [
+          {
+            "seat": "ensenanza",
+            "label": "Enseñanza",
+            "pair": "Ana y Luis",
+            "mine": false
+          },
+          {
+            "seat": "chiquitos",
+            "label": "RG Chiquitos",
+            "pair": "Vale y Yo",
+            "mine": true
+          },
+          {
+            "seat": "medianos",
+            "label": "RG Medianos",
+            "pair": null,
+            "mine": false
+          },
+          {
+            "seat": "grandes",
+            "label": "RG Grandes",
+            "pair": null,
+            "mine": false
+          }
+        ]
+      }
+    ]
+  },
+  "planner": {
+    "month": "2026-12",
+    "today": "2026-12-10",
+    "sundays": [
+      "2026-12-06",
+      "2026-12-13",
+      "2026-12-20",
+      "2026-12-27"
+    ],
+    "saved": [
+      {
+        "date": "2026-12-13",
+        "published": true,
+        "seats": {
+          "ensenanza": "Ab1",
+          "chiquitos": "aB2"
+        }
+      }
+    ],
+    "history": [
+      {
+        "date": "2026-09-06",
+        "seats": {
+          "ensenanza": "Ab1"
+        }
+      },
+      {
+        "date": "2026-11-01",
+        "seats": {
+          "chiquitos": "aB2"
+        }
+      }
+    ],
+    "pairs": [
+      {
+        "id": "aB2",
+        "name": "Vale y Ana",
+        "room": "chiquitos",
+        "active": true,
+        "order": 1,
+        "members": [
+          "kgfdcsN1ai0ZYWyDhJ-hRQ",
+          "3r-MnnKTv0iJg8b4rr_2LQ"
+        ]
+      },
+      {
+        "id": "Ab1",
+        "name": "Luis y Ex",
+        "room": "medianos",
+        "active": false,
+        "order": 0,
+        "members": [
+          "oTkoUkjNaMpeb-3zxCKfDw",
+          null
+        ]
+      }
+    ],
+    "people": [
+      {
+        "token": "3r-MnnKTv0iJg8b4rr_2LQ",
+        "name": "Anita",
+        "away": [
+          "2026-12-20"
+        ]
+      },
+      {
+        "token": "oTkoUkjNaMpeb-3zxCKfDw",
+        "name": "Luis",
+        "away": []
+      },
+      {
+        "token": "kgfdcsN1ai0ZYWyDhJ-hRQ",
+        "name": "Vale",
+        "away": []
+      }
+    ]
+  },
+  "proposal": {
+    "proposal": [
+      {
+        "date": "2026-12-06",
+        "seats": {
+          "ensenanza": "aB2",
+          "chiquitos": "Ab1"
+        }
+      }
+    ],
+    "warnings": [
+      {
+        "date": "2026-12-06",
+        "seat": "ensenanza",
+        "pairId": "aB2",
+        "member": "3r-MnnKTv0iJg8b4rr_2LQ"
+      },
+      {
+        "date": "2026-12-06",
+        "seat": "chiquitos",
+        "pairId": "Ab1",
+        "member": null
+      }
+    ],
+    "unfillable": [
+      {
+        "date": "2026-12-06",
+        "seat": "grandes"
+      }
+    ],
+    "seed": 3,
+    "fingerprint": "2026-12-06:chiquitos=Ab1,ensenanza=aB2",
+    "exhausted": false
+  },
+  "exhausted": {
+    "proposal": [],
+    "warnings": [],
+    "unfillable": [],
+    "seed": 25,
+    "fingerprint": null,
+    "exhausted": true
+  },
+  "saved": {
+    "ok": true,
+    "saved": {
+      "seats": {
+        "chiquitos": "aB2"
+      },
+      "published": true
+    }
+  },
+  "changed": {
+    "ok": false,
+    "error": "changed",
+    "message": "Este domingo cambió mientras lo editabas. Revisa y guarda otra vez.",
+    "current": {
+      "seats": {
+        "grandes": "c5"
+      },
+      "published": true
+    }
+  },
+  "refused": {
+    "ok": false,
+    "error": "invalid",
+    "message": "Una de esas parejas está retirada. Reactívala en Parejas o elige otra."
+  },
+  "notSunday": {
+    "ok": false,
+    "error": "not_sunday",
+    "message": "Kids solo se planea en domingo."
+  },
+  "created": {
+    "ok": true,
+    "id": "p-new"
+  },
+  "badMember": {
+    "ok": false,
+    "error": "bad_member",
+    "message": "Elige dos personas distintas de Oasis Kids."
+  },
+  "edited": {
+    "ok": true
+  },
+  "absences": {
+    "ok": true,
+    "away": [
+      "2026-12-13",
+      "2026-12-20"
+    ]
+  },
+  "busy": {
+    "ok": false,
+    "error": "busy",
+    "message": "Alguien más está guardando estos días. Intenta de nuevo."
+  },
+  "unknown": {
+    "ok": false,
+    "error": "unknown"
+  }
+}
