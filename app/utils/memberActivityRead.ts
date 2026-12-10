@@ -74,8 +74,9 @@ export interface MemberActivityDeps {
 
 export const MEMBER_ACTIVITY_MEMBERS_QUERY =
   // The photo as the member list reads it; `disabled != true`: someone whose access was removed cannot come
-  // in, so they are not an answer to «who has not come in».
-  `*[_type == "teamMembers" && disabled != true && ${WORSHIP_MEMBER_GROQ_FILTER}] | order(member_name asc) { _id, member_name, alias, lastSeen, "photoUrl": coalesce(profilePhoto.asset->url, googlePhotoUrl) }`;
+  // in, so they are not an answer to «who has not come in». Published documents only: a Studio draft is not a
+  // second person.
+  `*[_type == "teamMembers" && !(_id in path("drafts.**")) && disabled != true && ${WORSHIP_MEMBER_GROQ_FILTER}] | order(member_name asc) { _id, member_name, alias, lastSeen, "photoUrl": coalesce(profilePhoto.asset->url, googlePhotoUrl) }`;
 
 export const MEMBER_ACTIVITY_EVENTS_QUERY = `*[_type == "loginEvent"] | order(timestamp desc) {
   _id,
