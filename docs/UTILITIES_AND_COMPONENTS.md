@@ -683,7 +683,7 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   **`buildAppDraftServices(rows)`** (same file) shapes `upcomingDraftRolesQuery`'s rows
   ([serviceReadQueries.ts](../app/utils/serviceReadQueries.ts)) into the Admin tab's «Servicios sin publicar»
   (A-W2 amendment A11): id, kind, day, a special's time, title, lead names.
-- **`refuseUnlessFreshAdmin(memberId)`** / **`freshAdminAccess(memberId)`** ([freshAdmin.ts](../app/appAuth/freshAdmin.ts)) (the latter also hands back the fresh access, for A-W4's member-read scope), **`readJsonBody`**,
+- **`refuseUnlessFreshAdmin(memberId)`** / **`freshAdminAccess(memberId)`** ([freshAdmin.ts](../app/appAuth/freshAdmin.ts)) (the latter also hands back the fresh access, for A-W4's member-read scope; **`freshManagerAccess`** is the same read admitting a content-editor, for the song doors, N-S1), **`readJsonBody`**,
   **`actorNameOf`** ([appServiceMessagesDoor.ts](../app/utils/appServiceMessagesDoor.ts)) — the A-W2 doors'
   fresh access read (401 / 403 / 503), JSON read (400 `["json"]`) and the author's live name (`""` on a
   failed read, which the leads' mail words as «Un admin»).
@@ -758,6 +758,15 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   (`createIfNotExists`) and the song (`createIfNotExists` under the token's id, or the patch under
   `ifRevisionId`). `buildSongCreate`/`buildSongPatch` are its pure halves (the chat's check renders
   from them); `resolveSongAuthors` is the one author-name resolution; a cleared URL is an `unset`.
+  N-S1 added `deleteSong(id, { ifRevisionId? })` (the song DELETE's body: songs only, pinned to the
+  revision read, 409 `in_use` confirmed by a references read) and `ensureTag(raw)` (the tags POST's
+  body: idempotent by slug, a new tag `tag-<slug>` through `createIfNotExists`, the row read back),
+  each called by its web route and the app's door.
+- **`appSongEdit.ts`** ([appSongEdit.ts](../app/utils/appSongEdit.ts)) — the PURE half of the app's song
+  doors (N-S1): the wire schemas (`APP_SONG_PATCH_BODY`, `APP_SONG_CREATE_BODY`, one op per field),
+  `appSongCreateId`, `unchangedAgainstStored` (the structural «nothing would change»; never
+  `songChangeLines`), `buildAppSongEditor`/`buildAppSongCatalog`, `songRefusal`. The I/O half is
+  **`appSongEditDoor.ts`** (the six doors' flows, over `songSaveCommit.ts`).
 - **`applySongEdits(song, edits, catalog)`** ([songEdits.ts](../app/utils/songEdits.ts)) — the chat's
   edits by parts on the fresh song (passages with `all`/`nth`, charts by `_key`, tags and artists by
   name, links by label), returning only the fields they touch. Also `lyricsGate(body)` (lossless and

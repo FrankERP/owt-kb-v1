@@ -202,3 +202,50 @@ describe("applySongEdits", () => {
     ).toMatchObject({ ok: true, raw: { referenceLinks: [{ label: "Y", url: "https://y.test" }] } });
   });
 });
+
+// N-S1 D3: the phone's whole-list ops (app only; the chat's schema accepts none of them).
+describe("applySongEdits — the app's whole-list ops", () => {
+  const ok = (r: ReturnType<typeof apply>) => {
+    if (!r.ok) throw new Error(r.message);
+    return r;
+  };
+
+  it("charts: keeps a stored chart by chartKey, reorders, adds a new one and drops the missing", () => {
+    const r = ok(apply([{ op: "charts", list: [{ chartKey: "ch-a", key: "A", content: "[A]Tú estás aquí" }, { key: "Bb", content: "[Bb]Nuevo" }] }]));
+    expect(r.raw.chords).toEqual([
+      { _key: "ch-a", key: "A", content: "[A]Tú estás aquí" },
+      { key: "Bb", content: "[Bb]Nuevo" },
+    ]);
+  });
+
+  it("charts: an unknown chartKey is catalog_changed; a bad key or an empty new chart is refused", () => {
+    expect(apply([{ op: "charts", list: [{ chartKey: "ch-x", key: "G", content: "x" }] }])).toMatchObject({ ok: false, code: "catalog_changed" });
+    expect(apply([{ op: "charts", list: [{ key: "H", content: "x" }] }])).toMatchObject({ ok: false });
+    const empty = apply([{ op: "charts", list: [{ key: "G", content: "  " }] }]);
+    expect(empty.ok).toBe(false);
+    expect(empty).not.toHaveProperty("code");
+  });
+
+  it("artists: ids and names in order, a new name becomes a new author in the same save", () => {
+    const r = ok(apply([{ op: "artists", list: [{ id: "author-hs" }, { name: "Elevation Worship" }] }]));
+    expect(r.raw.authorIds?.[0]).toBe("author-hs");
+    expect(r.raw.authorIds).toHaveLength(2);
+    expect(r.newAuthors.map((a) => a.name)).toEqual(["Elevation Worship"]);
+    expect(apply([{ op: "artists", list: [{ id: "author-gone" }] }])).toMatchObject({ ok: false, code: "catalog_changed" });
+    expect(apply([{ op: "artists", list: [{ id: "author-hs" }, { name: "Hillsong Worship" }] }]).ok).toBe(false);
+  });
+
+  it("tags: the whole list by id; an unknown id is catalog_changed, a twin is refused", () => {
+    expect(ok(apply([{ op: "tags", ids: ["tag-gozo", "tag-ador"] }])).raw.tagIds).toEqual(["tag-gozo", "tag-ador"]);
+    expect(ok(apply([{ op: "tags", ids: [] }])).raw.tagIds).toEqual([]);
+    expect(apply([{ op: "tags", ids: ["tag-ghost"] }])).toMatchObject({ ok: false, code: "catalog_changed" });
+    expect(apply([{ op: "tags", ids: ["tag-ador", "tag-ador"] }]).ok).toBe(false);
+  });
+
+  it("links and tutorials: the whole list, trimmed; a blank label or an unsafe URL is refused", () => {
+    expect(ok(apply([{ op: "links", rows: [{ label: " YouTube ", url: " https://y.test/a " }] }])).raw.referenceLinks).toEqual([{ label: "YouTube", url: "https://y.test/a" }]);
+    expect(ok(apply([{ op: "tutorials", rows: [] }])).raw.tutorials).toEqual([]);
+    expect(apply([{ op: "links", rows: [{ label: "", url: "https://y.test" }] }]).ok).toBe(false);
+    expect(apply([{ op: "tutorials", rows: [{ title: "Bajo", url: "javascript:alert(1)" }] }]).ok).toBe(false);
+  });
+});

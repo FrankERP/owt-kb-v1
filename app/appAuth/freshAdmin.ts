@@ -31,3 +31,22 @@ export async function refuseUnlessFreshAdmin(memberId: string): Promise<Response
   const fresh = await freshAdminAccess(memberId);
   return fresh.ok ? null : fresh.response;
 }
+
+/**
+ * The song doors' fresh read (N-S1 D2): active and still a manager (super-admin, admin or
+ * content-editor), on the LIVE access. Not active → 401 `account_disabled`; not a manager → 403; a
+ * failed read → 503. Never a write after any of them.
+ */
+export async function freshManagerAccess(
+  memberId: string,
+): Promise<{ ok: true; access: MemberAccess } | { ok: false; response: Response }> {
+  let fresh: MemberAccess;
+  try {
+    fresh = await fetchMemberAccessFresh(memberId);
+  } catch {
+    return { ok: false, response: appUnavailableResponse() };
+  }
+  if (!fresh.active) return { ok: false, response: appUnauthorizedResponse("account_disabled") };
+  if (!meetsNeeds(fresh, "manager")) return { ok: false, response: appForbiddenResponse() };
+  return { ok: true, access: fresh };
+}

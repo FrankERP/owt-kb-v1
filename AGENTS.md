@@ -308,8 +308,10 @@ looks wrong** — several exist to stop a plausible-looking change.
   `POST /api/me/proposals/[id]/messages` and the app's `POST /api/app/v1/proposal-messages/[proposalId]` (W1b);
   the admin's message there too (`postAdminProposalMessage`), called by `POST /api/admin/proposals/[id]/messages`
   and the app's `POST /api/app/v1/admin/proposal-messages/[proposalId]` (A-W1);
-  the song library's in `songSaveCommit.ts`, called by the song and author routes and the MCP song
-  tools (edits by parts, a lossless lyrics gate, `ifRevisionId`, a token-keyed create; ADR-0077);
+  the song library's in `songSaveCommit.ts`, called by the song, author and tags routes, the MCP song
+  tools and the native app's doors under `/api/app/v1/admin/songs` (N-S1: one whole field per op under the
+  shown `rev`, a member-and-key create id, `deleteSong` admin-only with an `in_use` read, `ensureTag`)
+  (edits by parts, a lossless lyrics gate, `ifRevisionId`, a token-keyed create; ADR-0077);
   people's in `memberCommit.ts`, called by the three `/api/admin/members` routes, `/me`'s PATCH and
   the MCP people tools (a taken email or name refused, a rename renames its rules in the same
   transaction, the chat grants but never revokes management; ADR-0082);
