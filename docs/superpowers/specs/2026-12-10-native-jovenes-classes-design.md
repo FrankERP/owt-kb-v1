@@ -1,6 +1,6 @@
 # Native «Clases del grupo» (J2b)
 
-Status: DRAFT for review. Author: the native-app thread, 2026-12-10. Review log: `2026-12-10-native-jovenes-classes-design-review-log.md`.
+Status: APPROVED (rounds 3 + 4 on `313808ce`; amendments A1–A15 below are NOT covered). Author: the native-app thread, 2026-12-10. Review log: `2026-12-10-native-jovenes-classes-design-review-log.md`.
 
 **Context**
 - Plan: native app plan (ADR-0091), phase 4 «Jóvenes … Planear». This spec follows J2a («Planear Jóvenes»: Sábados, Grupos and the program editor; PR #311, in production 2026-12-10, main `b3483f6e`).
@@ -327,4 +327,35 @@ J2a's D5 table holds unchanged (`PlannerWrite`: saved, alreadyCreated, stale, go
 
 ## Amendments after approval (NOT covered by the approval)
 
-(none yet)
+From the two approving rounds' non-blocking notes.
+
+- A1. Every write door runs the rollout (`jovenesRolloutClosed`) right after the guard, as J2a's doors and the web's
+  `eventRouteGate` do; a door test pins it.
+- A2. The phone's «Nuevo libro» state (freeze, unfreeze, resume, repeat after `unknown`) is a pure reducer with a Swift
+  unit test over every D5 book row: a wrong unfreeze after a landed chunk is the only way to duplicate a book.
+- A3. No progress loop: the door ALWAYS attempts the first row of a chunk; the deadline is checked only before the
+  following rows, so `{ok: true, created}` always has `created > from`.
+- A4. A writer refusal on the first row of the first chunk (`{ok: false, created: 0}`) with no earlier `unknown` wrote
+  nothing: the form UNFREEZES and discards the tokens, like the no-`created` refusal (better than the web, which stays
+  frozen). A book `temporarily_unavailable` follows the same two rules.
+- A5. Pins the tests force: `appJovenesClassesDoor.ts` joins the importer list of the `appJovenesPlannerDoor` pin and
+  `DELIVERY_CAPABLE_IMPORTS`; the D1 and D3 GETs share route files with wrapped POSTs, so each is
+  `withVerificationRunContext(<local fn>)` with the guard first, as J2a's program GET.
+- A6. Strict parsers: refusals use J2a's code `invalid_body`; strings are capped at the writer's `LIMITS` (series and
+  place one line); the book's `rotation` has 1–60 picks; the shift's `moves` 1–120 unique lower-case UUIDs.
+- A7. Shift 400 `invalid_shift` (for example more than 120 rows from the anchor) stays on the preview with the writer's
+  words, as the web shows them; only `shift_changed`/`stale` close and reread.
+- A8. `swapWith` is dropped from the body: the phone derives the candidates from the roster (`swapCandidates`: the
+  roster's other open classes), pinned by a case in the cases file.
+- A9. Wording: the box is «Hecho» (GroupClasses.tsx:334); the swap dialog carries «¿Con quién cambia? Cada quien toma el
+  día y el capítulo del otro.»; an empty title shows the track's name; every «Hecho» box is disabled while one runs; the
+  book's `unknown` sentence is D5's. Several web line citations above drifted by a few lines; the content is right.
+- A10. The class window is anchored on today (D1): classes older than 12 months, which the web reaches by moving the page
+  month back, stay web-only. Told to Frank.
+- A11. NOT protected: a cold start in the middle of a book loses its tokens; a second «Nuevo libro» could then duplicate
+  the rows already created (the web has the same exposure on a closed tab).
+- A12. The `bookRows` cases include a month end, a year end and 29 February.
+- A13. Acceptance steps 2–5 use DRAFT classes or the typed name «Todos», so no member gets an email from a test.
+- A14. D8 also updates ADR-0091's J2a «Rejected» line about leaders' away days on the phone.
+- A15. The leader away-days widening (D2) is put to Frank explicitly as his ADR-0090 audience decision; until he answers,
+  the implementation follows the recommendation (yes, the web's audience) and the ADR-0090 addendum records his answer.
