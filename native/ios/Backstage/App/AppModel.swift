@@ -65,6 +65,9 @@ final class AppModel {
     private(set) var catalogue: Catalogue = .idle
     /// Songs already opened in this run: a song reopens at once, and offline.
     private var openedSongs: [String: SongDetail] = [:]
+    /// The song editor's catalogue (N-S1): tags, authors and the songs with no lyric. Read for
+    /// managers only, by the editor and the Biblioteca's «Sin letra».
+    private(set) var songCatalog: SongCatalogRead?
     private(set) var services: Services = .loading
     /// When the list last loaded, so coming back to the app refreshes a list left from another day.
     private var servicesLoadedAt: Date?
@@ -1099,6 +1102,7 @@ final class AppModel {
         adminProposalsRead += 1
         catalogue = .idle
         openedSongs = [:]
+        songCatalog = nil
         // The month plan is this admin's: the next person starts with none.
         monthPlan = nil
         // So are the days being marked: nothing pending, sent or locked reaches the next person (M-D1 D5).
@@ -1166,6 +1170,7 @@ final class AppModel {
             services = .loading
             catalogue = .idle
             openedSongs = [:]
+            songCatalog = nil
             monthPlan = nil
             myAvailability.reset()
             enterSignedOut(notice: nil)
@@ -1174,6 +1179,7 @@ final class AppModel {
             services = .loading
             catalogue = .idle
             openedSongs = [:]
+            songCatalog = nil
             monthPlan = nil
             myAvailability.reset()
             enterSignedOut(notice: "Tu acceso está desactivado. Habla con un administrador.")
@@ -1363,5 +1369,79 @@ extension ProfileCalls {
             },
             landed: { [weak model] alias, photoUrl in model?.profileLanded(alias: alias, photoUrl: photoUrl) }
         )
+    }
+}
+
+// MARK: Songs (N-S1)
+
+extension AppModel {
+    enum SongEditorLoad: Equatable {
+        case loaded(SongEditorRead)
+        case missing
+        case forbidden
+        case failed(String)
+    }
+
+    /// The editor's read of one song. A session that ended goes to sign-in, as anywhere else.
+    func loadSongEditor(songId: String) async -> SongEditorLoad {
+        do {
+            return .loaded(try await api.songEditor(songId: songId))
+        } catch APIError.notFound {
+            return .missing
+        } catch APIError.forbidden {
+            return .forbidden
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+                return .failed("")
+            case .network, .unavailable, .server:
+                return .failed(Self.message(for: cause))
+            }
+        }
+    }
+
+    /// Tags, authors and the songs with no lyric, read again (they change with every save).
+    @discardableResult
+    func loadSongCatalog() async -> SongCatalogRead? {
+        do {
+            let read = try await api.songCatalog()
+            songCatalog = read
+            return read
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return songCatalog
+        }
+    }
+
+    /// One song write. A session that ended goes to sign-in; anything else lost is `.unknown`.
+    func songWrite(_ call: (APIClient) async throws -> SongWriteOutcome) async -> SongWriteOutcome {
+        do {
+            return try await call(api)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .unknown
+        }
+    }
+
+    func createSongTag(name: String) async -> SongTagOutcome {
+        do {
+            return try await api.createSongTag(name: name)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .unknown
+        }
+    }
+
+    /// After a save, a create or a delete landed: the song's page and the Biblioteca read again.
+    func songChanged(oldSlug: String?, toast text: String) async {
+        if let oldSlug { openedSongs[oldSlug] = nil }
+        toast = text
+        await loadCatalogue(force: true)
+        if songCatalog != nil { await loadSongCatalog() }
     }
 }
