@@ -40,6 +40,11 @@ owes emails). Two sequential fresh approvals on unchanged bytes, review log besi
 - Push for Jóvenes (the emails keep doing their job; push reaches worship notices only, N-P1).
 - Opening the app from the «Te toca» email's link (universal links for non-auth paths): later.
 - Classes (`lesson`): the member pages draw nothing of a lesson today, and neither will the phone.
+- Filling a part of a DRAFT meeting (the web's meeting page in editor mode for a planner, reached only from the
+  planner's program editor): J2, with the planner.
+- The program editor itself. Note: on the web it is not only a planner's tool; the encargado or apoyo of a
+  whole-ministry meeting has it on the cards and the meeting page. Until J2 those pastors get a link to the web
+  page (D9), which may ask them to sign in there. Frank is told this in the slice's reply; J2 is the next slice.
 - Oasis Kids, Android.
 
 ## Evidence (repository premises, verified 2026-12-10 on `760fb023`)
@@ -48,9 +53,10 @@ owes emails). Two sequential fresh approvals on unchanged bytes, review log besi
   ONE reader. Member mode: `published == true` and (whole ministry, or an audience group the reader is IN, passed
   as `$groups`). Editor mode adds drafts (admins all; a leader the drafts of groups they LEAD). Throws
   `MinistryEventReadUnavailable` without `SANITY_API_READ_TOKEN`. Its view carries `_id` (dotted
-  `ministryEvent.<uuid>`), `rev`, `createdById`, and every seat's/line's `memberId`/`member2Id` — all four of
-  which the web keeps off the cards (`meetingItems.tsx`: «Only what a card draws crosses to the browser»), except
-  on a form (`rev`, the id) and the program editor (everything).
+  `ministryEvent.<uuid>`), `rev`, `createdById`, and every seat's/line's `memberId`/`member2Id`. The web keeps
+  `rev`, `createdById` and the member ids off the cards (`meetingItems.tsx`: «Only what a card draws crosses to the
+  browser»; a form gets `rev`, the program editor everything); the dotted `_id` does reach the cards
+  (`MeetingCardEvent`, `entry.id`). The phone is stricter: the UUID token only (D2).
 - E2. `ministryEventCoverage.test.ts` (G1): only seven listed files may name the token `ministryEvent` or
   `MINISTRY_EVENT_TYPE` in code (import specifiers blanked, comments stripped); a file that imports the reader may
   not contain `unstable_cache`, `"use cache"`, `cacheLife` or `export const revalidate`; nothing under
@@ -111,8 +117,10 @@ ministry: "jovenes", as: "member" } })`. Then, in `app/utils/appJovenesDoor.ts`:
 4. The pure builder `buildJovenesBody(events, sets, { today, isManager, plans })` (in `appJovenesBody.ts`, neutral,
    no server import, so the contract test runs it) answers `jsonNoStore(body)`.
 
-Member mode for EVERYONE, admins and leaders included (the pastors' pages' own rule, E3): drafts belong to the
-planner (J2). So this door never returns a draft.
+Member mode for EVERYONE, admins and leaders included — Inicio's and the Calendario's rule (E3). The web's
+meeting PAGE reads in editor mode for planners so that a planner can fill a part of a draft; the only way to a
+draft's page on the web is the planner's program editor (J2), so that moves with J2 (Non-scope). This door never
+returns a draft.
 
 ### D2 — What crosses (the body)
 
@@ -139,7 +147,7 @@ Meeting = {
   notes,
   mine: [label],         // mySeats
   editsProgram: boolean, // showsProgramEditor(e, isManager) && date >= today — the web's card rule
-  forms: [{ part, label, mine, who, note, music, helpers }]   // writableParts(partViews(e), { editsProgram: showsProgramEditor(e, isManager), published })
+  forms: [{ part, label, mine, who, note, music, helpers, owes }]   // writableParts(partViews(e), { editsProgram: showsProgramEditor(e, isManager), published }); owes = partGaps(p).length > 0
 }
 ```
 
@@ -192,20 +200,36 @@ brought. The writer's `ifRevisionId` makes a repeat with the OLD revision a 409,
 A **«Jóvenes» tab** for whoever the web lets in (`me.ministries` contains `"jovenes"`, or super-admin — the
 `isMinistryMember` rule; cosmetic, the door decides). Order: Inicio · Jóvenes · Biblioteca · Admin.
 
-- Inicio stays for worship people (and super-admins). A **Jóvenes-only pastor gets no Inicio**: their one
-  destination is Jóvenes, drawn without a tab bar (the existing «one destination» rule), instead of a worship
-  screen that tells them they are not in worship.
-- The profile's «Mi disponibilidad» row brings forward Inicio when it exists, else Jóvenes, and pushes the
-  screen on that tab's stack.
+The destination set, as ONE pure function (`MainDestinations.for(me)`, Swift-tested):
+
+| Person | Inicio | Jóvenes | Biblioteca | Admin |
+|---|---|---|---|---|
+| worship only | ✓ | | ✓ | if admin |
+| Jóvenes only (no worship, not super-admin) | **—** | ✓ | | if admin/super-admin role |
+| worship + Jóvenes | ✓ | ✓ | ✓ | if admin |
+| neither (e.g. Kids only) | ✓ (today's screen, unchanged) | | | if admin |
+| super-admin | ✓ | ✓ | ✓ | ✓ |
+
+- Inicio is dropped ONLY for a person who has Jóvenes and not Alabanza (and is not super-admin): their
+  destination is Jóvenes instead of a worship screen that tells them they are not in worship. Anyone with neither
+  keeps today's Inicio exactly as it is (their way to «Mi disponibilidad», the profile and sign-out).
+- One destination draws no tab bar (the existing rule).
+- The Jóvenes screen carries the same top bar as Inicio (the mark, «BACKSTAGE», the avatar that opens the profile
+  sheet), so a Jóvenes-only pastor reaches the profile and sign-out; and it starts the availability load Inicio
+  starts (`model.myAvailability.loadIfNeeded()`), so the profile's row and the «Disponibilidad» button find it ready.
+- The profile's «Mi disponibilidad» row brings forward Inicio when the set has it, else Jóvenes, and pushes the
+  screen on that tab's stack (every row of the table has one of the two).
 - A tapped notice still opens on Inicio/Admin; a Jóvenes-only pastor receives none (N-P1 asks only worship people).
 - `/me` already reports `ministries`; no server change for the tabs.
 
 ### D6 — The form's words cross from the server (one definition)
 
 `ministryParts.ts` already holds `PART_ASK`, `MUSIC_WORDS`, `PART_LIMITS`; `PartForm.tsx` holds `NOTE_LABEL`,
-`NOTE_PLACEHOLDER`, `MUSIC_SHORT`. Those three move into `ministryParts.ts` (neutral) as `PART_FORM_WORDS`, the
+`NOTE_PLACEHOLDER`, `MUSIC_SHORT`, and inline the words «Música», «Jóvenes que apoyan (opcional)» and «Sus nombres,
+si alguien del grupo te ayudará». All of those move into `ministryParts.ts` (neutral) as `PART_FORM_WORDS`, the
 web form imports them, and the door sends `parts: [{ id, label, ask, noteLabel, notePlaceholder, noteLimit: 300,
-helpers: bool, helpersLimit: 120, music: null | [{ value: "track"|"alabanza", short, option }] }]`. The phone
+helpers: bool, helpersLabel, helpersPlaceholder, helpersLimit: 120, musicLabel, music: null | [{ value:
+"track"|"alabanza", short, option }] }]`. The phone
 draws its form from this list, so the iPhone and the web never word a part differently. The two fixed sentences
 (the «alabanza» notice, the stale/unknown lines) live in the phone's copy with the rest of its words.
 
@@ -230,19 +254,37 @@ the picked day — or the whole month — under the grid, with the month's legen
 filter that the data no longer offers falls back to «Todas». The rules are the web's (`jovenesMeetingList.ts`,
 `jovenesCalendarModel.ts`) ported to Swift and tested against the same cases.
 
+**«Llenar mi parte →» on a step.** As the web's `MeetingBody`: a FIXED PART step shows it when any of its
+`people` is the reader (`people.some(mine)` — Plática's step carries `mine: false` on purpose, its seat already
+says «Comparte»), worded «Llenar mi parte» when the step's `pending` is true, else «Editar mi parte». The phone
+never recomputes what a part owes (`partGaps` is ONE rule with the reminder emails): steps carry `pending`, forms
+carry `owes`.
+
 **A meeting** (pushed). The page header (big date tile, heading, «Sábado 14 de noviembre», meta, chips: audience,
 countdown, «Tú · …»). «Tu parte» / «Tus partes»: each of the reader's forms as a card showing what is stored (music
-choice, note, helpers) with «Llenar mi parte» (something still owed, `partGaps`) or «Editar mi parte». «La reunión»:
+choice, note, helpers) with «Llenar mi parte» (`owes`) or «Editar mi parte». «La reunión»:
 team, program, notes (the same body). «Llenar por alguien más» (only when `forms` holds parts that are not the
 reader's): «Parte de Pau y Mkz» / «Sin asignar», the same card with «Llenar». A program step that is the reader's
-shows «Llenar mi parte →» on the cards of Inicio/Calendario: it pushes the meeting and opens that part's form.
+shows «Llenar mi parte →» on the cards of Inicio/Calendario (rule above): it pushes the meeting and opens that
+part's form.
 
 **The form** (a sheet, medium/large detents): the part's ask; «Música» as two segments with the short words (the
 full words as the accessibility label) and, on «alabanza», the notice; the note in a multi-line field with «N/300»
-(amber from 280); «Jóvenes que apoyan (opcional)» for a dinámica; «Guardar mi parte» / «Guardar», disabled until
+(amber from 280); «Jóvenes que apoyan (opcional)» for a dinámica, one line (a line break is refused by the writer,
+`optionalLine`, so the field allows none); «Guardar mi parte» / «Guardar», disabled until
 something changed. Dismissing with changes asks «¿Descartar los cambios?». Success: a toast «Tu parte quedó
 guardada» / «Oración guardada», the sheet closes, the meetings reload. Errors stay in the sheet (D4). Text fields
 16 pt+ and Dynamic Type as the rest of the app.
+
+**Lengths and «changed».** The writer counts a trimmed string's `length` (UTF-16 code units, as the web's
+`maxLength`). The phone counts `utf16.count` of the trimmed text for «N/300» and the 120 of helpers, and stops
+input past the limit, so an emoji never makes a text the counter allowed a 400. «Changed» and «Guardado» compare the
+TRIMMED values with what is stored (the body sends trimmed text or `null`, E5).
+
+**Revisions.** A meeting whose `rev` is null cannot be filled: its form says «Vuelve a cargar la reunión para llenar
+esta parte.» and «Guardar» stays off (the web's «Recarga la página…»). After a 200 the phone applies the answered
+`rev` to that meeting in memory before it reloads (so a failed reload never makes the person's next part 409 against
+their own write); an answered `rev: null` is treated as «saved, revision unknown»: the reload decides.
 
 **«+ foto»**: on the reader's own seat without a photo, as the web; it opens the profile sheet (where the photo is).
 
@@ -254,7 +296,9 @@ tile band, dots), never a state; «tú» stays green and «Borrador» never appe
 
 The answer lives in memory on the tab's controller only (it carries other people's names and photos, as N-PE1's
 list): loaded when the tab first appears, on pull to refresh, after a save, and when the app returns to the
-foreground after ≥ 5 minutes. Nothing is written to disk. The meeting page reads its meeting from that answer by
+foreground after ≥ 5 minutes or on another CDMX day than the answer's `today`. `home` and `lede` are the server's
+for its `today`; the Calendario lists only `date >= today` out of a body that also holds 21 days back, and both
+it and the countdowns use the answer's `today`, which the day-change reload keeps current. Nothing is written to disk. The meeting page reads its meeting from that answer by
 token; a meeting that disappeared after a reload (unpublished, moved out of the reader's groups) pops back to the
 list with «Esa reunión ya no está disponible.»
 
@@ -275,13 +319,17 @@ cookie, so the person may need to sign in there). J2 replaces both with native s
 - Door tests: rollout 404 before any read; 503 on `MinistryEventReadUnavailable`; the read is member mode with the
   session's access and `today − 21 … today + 365`; the part door forwards only the four keys, calls the writer with
   `"jovenes"`, sends notices in `after()` only on success, and never returns `id`.
+- `serviceCommitCallers.test.ts` pins `ministryEventCommit`'s importers to the six web route files: the app's part
+  route joins that list as a reviewed edit, its comment saying «and the app's «Mi parte» door (J1)». Never MCP.
 - G1 stays green with the two new files importing the reader/writer (neither names the type token nor exports
   `revalidate`); `appAuthStatic.test.ts` and `srVerificationRunContext.test.ts` cover the new handlers.
-- Swift: decode the golden, the filter/month/legend ports, the form's dirty/body rule, the error mapping.
+- Swift: decode the golden, the destination set (D5: worship-only, Jóvenes-only, both, Kids-only, super-admin), the filter/month/legend ports, the form's dirty/body rule, the error mapping.
 
 ### D11 — Docs in the same delivery
 
-ADR-0091 addendum (J1: the two doors, member mode for everyone, what never crosses); CLAUDE.md + AGENTS.md (the
+ADR-0091 addendum (J1: the two doors, member mode for everyone, what never crosses; and that the doors judge the
+level before the rollout, so at a stage short of `"all"` a non-member reads 403 where the web says 404 — harmless
+at today's `"all"`, written down so a future stage is set knowing it); CLAUDE.md + AGENTS.md (the
 writers sentence: «Mi parte» also called by the app's part door); `docs/agents/project-rules.md` mirror; MOBILE row;
 API_REFERENCE rows.
 
