@@ -24,3 +24,17 @@ export const KIDS_MEMBER_SUNDAYS_QUERY = `*[_type == "kidsSchedule" && published
     "grandes":   grandes->{ _id, name, "memberIds": members[]._ref }
   }`;
 
+
+/**
+ * The same Sundays over a date window, every one in it (no cap): the native app's Calendario (N-C1), the
+ * counterpart of `/schedule`'s Kids fragment (`published == true` too, ADR-0022). One projection with the
+ * read above, so a seat reads the same on both.
+ */
+export const KIDS_MEMBER_WINDOW_QUERY = `*[_type == "kidsSchedule" && published == true && date >= $from && date <= $to] | order(date asc) {
+    date,
+    "published": coalesce(published, false),
+    "ensenanza": ensenanza->{ _id, name, "memberIds": members[]._ref },
+    "chiquitos": chiquitos->{ _id, name, "memberIds": members[]._ref },
+    "medianos":  medianos->{ _id, name, "memberIds": members[]._ref },
+    "grandes":   grandes->{ _id, name, "memberIds": members[]._ref }
+  }`;

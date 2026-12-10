@@ -7,11 +7,15 @@
 
 import { requireAppSession } from "@/app/appAuth/requireAppSession";
 import { getJovenes } from "@/app/utils/appJovenesDoor";
+import { readCalendarMonth } from "@/app/utils/appCalendarMonth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request): Promise<Response> {
   const auth = await requireAppSession(request, { needs: { ministry: "jovenes", as: "member" } });
   if (!auth.ok) return auth.response;
-  return getJovenes(auth.session);
+  // N-C1: `?month=YYYY-MM` reads the Calendario's window instead of Inicio's (the same reader, member mode).
+  const asked = readCalendarMonth(request);
+  if (!asked.ok) return asked.response;
+  return getJovenes(auth.session, asked.month ? { from: asked.from, to: asked.to } : null);
 }
