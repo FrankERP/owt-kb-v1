@@ -6,6 +6,17 @@ import { APP_MIX_AUDIO_QUERY, APP_SONG_QUERY, APP_SONGS_QUERY, MIX_BARS, buildAp
 const COVER = "https://cdn.sanity.io/images/p/d/abc-600x600.png";
 
 describe("buildAppSongs", () => {
+  it("lists each artist apart, falling back to the legacy text (N-S1 D11)", () => {
+    const [named, legacy, none] = buildAppSongs([
+      { _id: "a", title: "A", slug: "a", author: "X · Y", authors: ["X", "Y", "X"] },
+      { _id: "b", title: "B", slug: "b", author: "Solo", authors: null },
+      { _id: "c", title: "C", slug: "c", author: null, authors: [] },
+    ]);
+    expect(named!.artists).toEqual(["X", "Y"]);
+    expect(legacy!.artists).toEqual(["Solo"]);
+    expect(none!.artists).toEqual([]);
+  });
+
   it("shapes a row: split title, joined artist, sized covers, numeric bpm, tags", () => {
     const [song] = buildAppSongs([
       {
@@ -17,7 +28,7 @@ describe("buildAppSongs", () => {
     ]);
     expect(song).toEqual({
       id: "s1", slug: "cordero-y-leon", title: "Cordero y León", original: "Lion and The Lamb",
-      artist: "Leeland · Bethel Music", key: "G", bpm: 90, timeSig: "4/4",
+      artist: "Leeland · Bethel Music", artists: ["Leeland", "Bethel Music"], key: "G", bpm: 90, timeSig: "4/4",
       cover: `${COVER}?w=160&h=160&fit=crop&fm=jpg`, coverLarge: `${COVER}?w=640&h=640&fit=crop&fm=jpg`,
       tags: [{ slug: "up-beat", name: "Up beat" }], addedAt: "2026-01-02T03:04:05Z",
     });

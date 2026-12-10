@@ -18,6 +18,11 @@
 // could orphan one.
 //
 // Nobody is notified by a song write; the library and the song pages are revalidated.
+//
+// N-S1 (the iPhone's «Canciones», spec docs/superpowers/specs/2026-12-10-native-songs-design.md): the
+// song DELETE's body (`deleteSong`) and the tags POST's (`ensureTag`) moved here too, so the web routes
+// and the app's doors under `/api/app/v1/admin/songs` share them; the app's doors call `createSong` /
+// `patchSong` with `opts` like the chat.
 
 import { serverClient, writeClient } from "@/sanity/lib/serverClient";
 import { textToBody } from "@/app/utils/lyrics";
@@ -416,4 +421,130 @@ export async function ensureAuthors(raw: unknown): Promise<CommitOutcome<{ id: s
 
   const author = await writeClient.create({ _type: "author", name: name.trim(), slug: { _type: "slug", current: slug } });
   return { ok: true, status: 201, body: author as unknown as Record<string, unknown>, effects: { id: author._id } };
+}
+
+// ── Delete (moved from `DELETE /api/content/posts/[id]`, N-S1 D6) ──────────────
+
+export const SONG_DELETE_ERROR = {
+  notFound: "Canción no encontrada.",
+  changed: "Alguien más cambió esta canción; recarga.",
+  inUse: "No se puede borrar: un servicio o una propuesta todavía la usa. Quítala de ahí primero.",
+} as const;
+
+export type SongDeleteCode = "not_found" | "stale_revision" | "in_use";
+
+/** The web route's caller passes nothing; the app's door passes the revision the phone showed. */
+export interface DeleteSongOptions {
+  ifRevisionId?: string;
+}
+
+function deleteRefusal(status: number, code: SongDeleteCode, error: string): Refusal {
+  // `error` is the sentence the web prints (`writeErrorMessage`); `code` is what the app maps on.
+  return refuse(status, { error, code });
+}
+
+/** Whether any document (drafts and private ones included: a tokened, raw read) references the song. */
+async function isReferenced(id: string): Promise<boolean> {
+  const n = await serverClient.fetch<number>(`count(*[references($id)])`, { id });
+  return typeof n === "number" && n > 0;
+}
+
+/**
+ * Delete a song. W9: songs ONLY — any other id answers 404 without saying whether it exists — and the
+ * delete is pinned to the revision read, so the document judged to be a song is the one deleted. With
+ * `opts.ifRevisionId`, a stored revision that differs refuses before writing. A delete Content Lake
+ * refuses for any reason but a moved revision is confirmed by one references read: referenced →
+ * 409 `in_use`; otherwise (or when that read fails) the original error is re-thrown, as before.
+ */
+export async function deleteSong(id: string, opts?: DeleteSongOptions): Promise<CommitOutcome<{ id: string }>> {
+  const stored = await serverClient.fetch<{ _rev?: unknown; title?: unknown } | null>(
+    `*[_type == "post" && _id == $id][0]{ _rev, title }`,
+    { id },
+  );
+  if (!stored || typeof stored._rev !== "string") return deleteRefusal(404, "not_found", SONG_DELETE_ERROR.notFound);
+  const rev = stored._rev;
+  if (opts?.ifRevisionId !== undefined && opts.ifRevisionId !== rev) {
+    return deleteRefusal(409, "stale_revision", SONG_DELETE_ERROR.changed);
+  }
+  try {
+    await writeClient
+      .transaction()
+      // A revision-asserting no-op (the field set to its stored value), then the delete, in ONE
+      // transaction — `delete` takes no revision precondition (the roles DELETE precedent).
+      .patch(id, (p) => {
+        const guarded = p.ifRevisionId(rev);
+        return typeof stored.title === "string" ? guarded.set({ title: stored.title }) : guarded.unset(["title"]);
+      })
+      .delete(id)
+      .commit();
+  } catch (err) {
+    if (sanityConflictKind(err) === "revision_mismatch") return deleteRefusal(409, "stale_revision", SONG_DELETE_ERROR.changed);
+    // A song a setlist, proposal or special still references (143 of 148 in production on
+    // 2026-12-10): Content Lake refuses the delete. Confirmed by a read, never inferred from the
+    // error's shape alone; anything unconfirmed surfaces as itself.
+    let referenced = false;
+    try {
+      referenced = await isReferenced(id);
+    } catch {
+      referenced = false;
+    }
+    if (referenced) return deleteRefusal(409, "in_use", SONG_DELETE_ERROR.inUse);
+    throw err;
+  }
+  revalidateSongViews();
+  return { ok: true, status: 200, body: { ok: true }, effects: { id } };
+}
+
+// ── Tags (moved from `POST /api/content/tags`, N-S1 D8) ─────────────────────────
+
+export const TAG_ERROR = {
+  nameRequired: "name required",
+  tooLong: "El nombre de la etiqueta es demasiado largo (máximo 60 caracteres).",
+  emptySlug: "Ese nombre no da una etiqueta válida; usa letras o números.",
+  unknown: "No se pudo confirmar la etiqueta; vuelve a intentarlo.",
+} as const;
+
+export const TAG_NAME_MAX = 60;
+
+/** The tag slug the web has always made: lower-case, spaces → «-», anything outside [a-z0-9-] dropped. */
+export function tagSlug(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
+}
+
+type TagRow = { _id: string; name: string | null; slug: { current?: string } | null };
+
+/**
+ * Create a tag, or return the one with the same slug (idempotent by slug). A new tag's id is
+ * `tag-<slug>` through `createIfNotExists`, so two taps of «+ Crear» from two devices make one tag;
+ * the answer is always the row read back by id, never the request's name. `code` beside `error`:
+ * `tag_invalid` (400) or `tag_taken` (409, the id held by another slug or another type).
+ */
+export async function ensureTag(raw: unknown): Promise<CommitOutcome<{ id: string }, 200 | 201>> {
+  const { name } = (raw && typeof raw === "object" ? raw : {}) as { name?: unknown };
+  if (typeof name !== "string" || !name.trim()) return refuse(400, { error: TAG_ERROR.nameRequired, code: "tag_invalid" });
+  const clean = name.trim();
+  if (clean.length > TAG_NAME_MAX) return refuse(400, { error: TAG_ERROR.tooLong, code: "tag_invalid" });
+  const slug = tagSlug(clean);
+  if (!slug) return refuse(400, { error: TAG_ERROR.emptySlug, code: "tag_invalid" });
+
+  // Published tags only: the raw read could otherwise answer a `drafts.*` copy.
+  const existing = await serverClient.fetch<TagRow | null>(
+    `*[_type == "tag" && slug.current == $slug && !(_id in path("drafts.**"))][0]{ _id, name, slug }`,
+    { slug },
+  );
+  if (existing) return { ok: true, status: 200, body: existing as unknown as Record<string, unknown>, effects: { id: existing._id } };
+
+  const id = `tag-${slug}`;
+  await writeClient.createIfNotExists({ _id: id, _type: "tag", name: clean, slug: { _type: "slug", current: slug } });
+  const stored = await serverClient.fetch<(TagRow & { _type?: string }) | null>(`*[_id == $id][0]{ _id, _type, name, slug }`, { id });
+  if (!stored) return refuse(503, { error: TAG_ERROR.unknown, code: "outcome_unknown" });
+  if (stored._type !== "tag" || stored.slug?.current !== slug) {
+    const other = typeof stored.name === "string" && stored.name ? stored.name : "otra";
+    return refuse(409, { error: `Esa etiqueta chocaría con «${other}»; usa ese nombre.`, code: "tag_taken" });
+  }
+  const { _type: _ignored, ...row } = stored;
+  void _ignored;
+  // 201 when this call's name is what is stored (it created it, or a twin tap created the same);
+  // either way the tag now exists with this slug.
+  return { ok: true, status: 201, body: row as unknown as Record<string, unknown>, effects: { id } };
 }

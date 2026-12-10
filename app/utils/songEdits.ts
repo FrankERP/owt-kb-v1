@@ -24,6 +24,10 @@ import { slugifyAuthor } from "@/app/utils/slugifyAuthor.mjs";
 import { isSafeHttpUrl, normalizeLinkRows } from "@/app/utils/linkRowWrite";
 import type { NewAuthor, SongWriteInput } from "@/app/utils/songSaveCommit";
 
+/** Text as it enters: NFC, no carriage returns (`line` also trims). */
+const text = (s: string) => s.normalize("NFC").replace(/\r/g, "");
+const line = (s: string) => text(s).trim();
+
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
 export const SET_FIELDS = ["title", "key", "bpm", "timeSig", "musicalReferenceUrl", "lyricsVideoUrl"] as const;
@@ -45,7 +49,21 @@ export type SongEdit =
   | { op: "addLink"; label: string; url: string }
   | { op: "removeLink"; label: string }
   | { op: "addTutorial"; label: string; url: string }
-  | { op: "removeTutorial"; label: string };
+  | { op: "removeTutorial"; label: string }
+  // ── WHOLE-LIST ops: the iPhone's editor only (N-S1 D3). The chat's wire schema never accepts them. ──
+  | { op: "charts"; list: AppChartRow[] }
+  | { op: "artists"; list: AppArtistItem[] }
+  | { op: "tags"; ids: string[] }
+  | { op: "links"; rows: { label: string; url: string }[] }
+  | { op: "tutorials"; rows: { title: string; url: string }[] };
+
+/** The by-part ops the chat sends (its wire schema accepts nothing else). */
+export type ChatSongEdit = Exclude<SongEdit, { op: "charts" | "artists" | "tags" | "links" | "tutorials" }>;
+
+/** A chart in the phone's whole list: `chartKey` names a stored chart (`_key`), absent = a new one. */
+export type AppChartRow = { chartKey?: string; key: string; content: string };
+/** An artist in the phone's whole list: an existing author by id, or a name (resolved, maybe new). */
+export type AppArtistItem = { id: string } | { name: string };
 
 export interface NamedDoc {
   _id: string;
@@ -88,7 +106,12 @@ export type ApplySongEditsResult =
       /** The lyrics text before and after, when a lyrics edit touched it. */
       lyrics: { before: string; after: string } | null;
     }
-  | { ok: false; message: string };
+  | {
+      ok: false;
+      message: string;
+      /** `catalog_changed`: an edit names a tag or author id the fresh catalog no longer has (N-S1 A2). */
+      code?: "catalog_changed";
+    };
 
 // ── Lyrics: the lossless gate ────────────────────────────────────────────────
 
@@ -300,6 +323,7 @@ export function applySongEdits(song: StoredSong, edits: readonly SongEdit[], cat
     const edit = edits[i]!;
     const n = `Cambio ${i + 1}`;
     const no = (message: string): ApplySongEditsResult => ({ ok: false, message: `${n}: ${message}` });
+    const gone = (message: string): ApplySongEditsResult => ({ ok: false, message: `${n}: ${message}`, code: "catalog_changed" });
 
     switch (edit.op) {
       case "set": {
@@ -414,6 +438,90 @@ export function applySongEdits(song: StoredSong, edits: readonly SongEdit[], cat
         list.splice(r.index, 1);
         break;
       }
+      case "charts": {
+        const stored = (song.chords ?? []).filter((c) => isObj(c));
+        if (stored.some((c) => !c._key)) return no("un acorde guardado no tiene identificador; arréglalo en Studio.");
+        const seen = new Set<string>();
+        const next: (ChartRow & { fresh: boolean })[] = [];
+        for (const row of edit.list) {
+          if (row.chartKey !== undefined) {
+            const was = stored.find((c) => c._key === row.chartKey);
+            if (!was) return gone("uno de los acordes ya no existe; vuelve a abrir el editor.");
+            if (seen.has(row.chartKey)) return no("el mismo acorde aparece dos veces.");
+            seen.add(row.chartKey);
+            const wasKey = line(was.key ?? "");
+            const wasContent = text(was.content ?? "");
+            const retoned = row.key !== wasKey;
+            if (retoned && !parsesAsKey(row.key)) return no(`«${row.key}» no es un tono. ${KEY_HINT}`);
+            if (row.content !== wasContent && !row.content.trim()) return no(`el acorde en ${row.key || "sin tono"} no tiene contenido.`);
+            next.push({ _key: row.chartKey, key: retoned ? row.key : (was.key ?? ""), content: row.content === wasContent ? (was.content ?? "") : row.content, fresh: retoned });
+          } else {
+            if (!parsesAsKey(row.key)) return no(`«${row.key}» no es un tono. ${KEY_HINT}`);
+            if (!row.content.trim()) return no(`el acorde nuevo en ${row.key} no tiene contenido.`);
+            next.push({ key: row.key, content: row.content, fresh: true });
+          }
+        }
+        const tone = (k: string) => k.trim().toLowerCase();
+        for (const row of next) {
+          if (!row.fresh) continue;
+          if (next.some((other) => other !== row && tone(other.key) === tone(row.key))) {
+            return no(`hay dos acordes en ${row.key}.`);
+          }
+        }
+        charts = next.map(({ fresh: _fresh, ...c }) => c);
+        break;
+      }
+      case "artists": {
+        const ids: string[] = [];
+        let created: NewAuthor[] = [];
+        for (const item of edit.list) {
+          let id: string;
+          if ("id" in item) {
+            const hit = catalog.authors.find((a) => a._id === item.id);
+            if (!hit) return gone("uno de los artistas ya no existe; vuelve a abrir el editor.");
+            id = hit._id;
+          } else {
+            const r = resolveAuthor(item.name, currentAuthors, catalog.authors);
+            if (!r.ok) return no(r.message);
+            if (r.author.kind === "existing") id = r.author.id;
+            else {
+              id = r.author.author._id;
+              if (!created.some((a) => a._id === id)) created = [...created, r.author.author];
+            }
+          }
+          if (ids.includes(id)) return no("el mismo artista está dos veces en la lista.");
+          ids.push(id);
+        }
+        raw.authorIds = ids;
+        newAuthors = created;
+        break;
+      }
+      case "tags": {
+        const ids: string[] = [];
+        for (const id of edit.ids) {
+          if (!catalog.tags.some((t) => t._id === id)) return gone("una de las etiquetas ya no existe; vuelve a abrir el editor.");
+          if (ids.includes(id)) return no("la misma etiqueta está dos veces.");
+          ids.push(id);
+        }
+        tagIds = ids;
+        break;
+      }
+      case "links": {
+        for (const row of edit.rows) {
+          if (!row.label.trim()) return no("cada link necesita una etiqueta.");
+          if (!isSafeHttpUrl(row.url.trim())) return no(`la URL del link «${row.label}» debe empezar con http:// o https://.`);
+        }
+        links = edit.rows.map((r) => ({ label: r.label.trim(), url: r.url.trim() }));
+        break;
+      }
+      case "tutorials": {
+        for (const row of edit.rows) {
+          if (!row.title.trim()) return no("cada tutorial necesita un título.");
+          if (!isSafeHttpUrl(row.url.trim())) return no(`la URL del tutorial «${row.title}» debe empezar con http:// o https://.`);
+        }
+        tutorials = edit.rows.map((r) => ({ title: r.title.trim(), url: r.url.trim() }));
+        break;
+      }
     }
   }
 
@@ -434,4 +542,79 @@ export function applySongEdits(song: StoredSong, edits: readonly SongEdit[], cat
   }
 
   return { ok: true, raw, newAuthors, lyrics: lyrics !== null ? { before: gate.text, after: lyrics } : null };
+}
+
+// ── Cleaning: NFC, no \r, trimmed URLs, labels and names (the chat's D3; N-S1 moved it here) ──────
+
+
+/** Text as it enters, from the chat or the phone: NFC, no carriage returns; URLs, labels and names trimmed. */
+export function cleanEdits<E extends SongEdit>(edits: readonly E[]): E[] {
+  return edits.map((e) => cleanEdit(e) as E);
+}
+
+function cleanEdit(e: SongEdit): SongEdit {
+  {
+    switch (e.op) {
+      case "set": return { ...e, value: line(e.value) };
+      case "lyrics":
+      case "chart": return { ...e, replace: text(e.replace), with: text(e.with) };
+      case "lyricsAll": return { ...e, text: text(e.text) };
+      case "chartAll": return { ...e, content: text(e.content) };
+      case "addChart": return { ...e, key: line(e.key), content: text(e.content) };
+      case "addTag":
+      case "removeTag": return { ...e, name: line(e.name) };
+      case "authors": return { ...e, names: e.names.map(line) };
+      case "addLink":
+      case "addTutorial": return { ...e, label: line(e.label), url: line(e.url) };
+      case "removeLink":
+      case "removeTutorial": return { ...e, label: line(e.label) };
+      case "charts":
+        return { ...e, list: e.list.map((c) => ({ ...(c.chartKey !== undefined ? { chartKey: c.chartKey } : {}), key: line(c.key), content: text(c.content) })) };
+      case "artists": return { ...e, list: e.list.map((a) => ("id" in a ? { id: a.id } : { name: line(a.name) })) };
+      case "tags": return { ...e, ids: [...e.ids] };
+      case "links": return { ...e, rows: e.rows.map((r) => ({ label: line(r.label), url: line(r.url) })) };
+      case "tutorials": return { ...e, rows: e.rows.map((r) => ({ title: line(r.title), url: line(r.url) })) };
+      default: return e;
+    }
+  }
+}
+
+// ── A new song: the blank-field fill and the taken-slug check (shared by the chat and the phone) ──
+
+/** The writer's create input with every field present: absent text is `""`, absent lists `[]`. */
+export function newSongWriteInput(raw: SongWriteInput): SongWriteInput {
+  return {
+    title: raw.title ?? "",
+    authorIds: raw.authorIds ?? [],
+    key: raw.key ?? "",
+    bpm: raw.bpm ?? "",
+    timeSig: raw.timeSig ?? "",
+    lyrics: raw.lyrics ?? "",
+    chords: raw.chords ?? [],
+    referenceLinks: raw.referenceLinks ?? [],
+    musicalReferenceUrl: raw.musicalReferenceUrl ?? "",
+    lyricsVideoUrl: raw.lyricsVideoUrl ?? "",
+    tagIds: raw.tagIds ?? [],
+  };
+}
+
+export interface SlugIndexRow {
+  _id: string;
+  title: string | null;
+  author: string | null;
+  slug: string | null;
+}
+
+/**
+ * The song that already has this slug, if any. `exceptId` is the create's own deterministic id: a
+ * retry whose first attempt landed between the existence read and this read is not told its own new
+ * song took the slug (N-S1 D5).
+ */
+export function takenSlug<T extends SlugIndexRow>(index: readonly T[], slug: string, exceptId?: string): T | undefined {
+  return index.find((s) => s.slug && s.slug === slug && s._id !== exceptId);
+}
+
+/** The sentence a taken slug answers, the same for the chat and the phone. */
+export function takenSlugMessage(taken: SlugIndexRow): string {
+  return `Ya hay una canción con la misma dirección («${taken.title ?? "sin título"}» de ${taken.author || "sin artista"}): cambia el título o el artista, o edita esa.`;
 }
