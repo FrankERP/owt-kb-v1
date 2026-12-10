@@ -634,7 +634,7 @@ struct APIClient: Sendable {
 
     private struct ErrorCode: Decodable { let error: String }
 
-    private static func segment(_ value: String) -> String {
+    static func segment(_ value: String) -> String {
         var allowed = CharacterSet.urlPathAllowed
         allowed.remove(charactersIn: "/?#")
         return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
@@ -645,7 +645,10 @@ struct APIClient: Sendable {
     /// the session and throws.
     /// `lostAs`: what a transport failure throws (default `.session(.network)`), so a caller can tell a request
     /// that may have reached the server from one that never left (the token calls throw their own errors).
-    private func send(_ path: String, method: String, body: Data?, timeout: TimeInterval? = nil, lostAs: Error? = nil) async throws -> (Data, Int) {
+    /// `contentType`: the body's type when it is not JSON (the profile photo's multipart, N-PF1 D5).
+    func send(
+        _ path: String, method: String, body: Data?, timeout: TimeInterval? = nil, lostAs: Error? = nil, contentType: String? = nil
+    ) async throws -> (Data, Int) {
         var token = try await sessionCall { try await authority.accessToken() }
         for attempt in 0..<2 {
             var request = URLRequest(url: config.url(path))
@@ -654,7 +657,7 @@ struct APIClient: Sendable {
             request.httpBody = body
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             request.setValue("application/json", forHTTPHeaderField: "Accept")
-            if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+            if body != nil { request.setValue(contentType ?? "application/json", forHTTPHeaderField: "Content-Type") }
             let data: Data
             let response: HTTPURLResponse
             do {
