@@ -454,7 +454,8 @@ built on `ministryAccess.ts` over ONE snapshot, `accessFromDoc`); worship pages 
   rule). A route that writes a client-supplied id pins its type first (`storedRevisionOfType`, W9).
   A meeting's fixed PARTS are program lines carrying `part` (`ministryParts.ts`, the one table;
   ADR-0089): the program PATCH decides a part's people and writes its stored `note`/`music`/`helpers`
-  back (`keepFilledParts`); only «Mi parte» (`updateMinistryEventPart`, W10) changes those. Its
+  back (`keepFilledParts`); only «Mi parte» (`updateMinistryEventPart`, W10; its web route and the
+  app's `PATCH /api/app/v1/jovenes/meetings/[token]/parts/[part]`, J1) changes those. Its
   emails are computed by the writer from the PRE-COMMIT row, sent by the routes in `after()`, and
   go only to the people a write adds on a whole-ministry, published, not-past meeting (everyone on
   it when the write publishes it or moves its date), plus the music request to the super-admins
