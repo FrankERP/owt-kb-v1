@@ -330,6 +330,8 @@ final class JovenesTests: XCTestCase {
         XCTAssertEqual(MainDestinations.resolve(.admin, in: jovenesOnly), .admin)
         XCTAssertEqual(MainDestinations.availabilityTab(in: jovenesOnly), .jovenes)
         XCTAssertEqual(MainDestinations.availabilityTab(in: [.home, .jovenes, .library]), .home)
+        // With the Calendario, «Mi disponibilidad» lives there and Inicio opens on the services (Frank 2026-12-10).
+        XCTAssertEqual(MainDestinations.availabilityTab(in: [.home, .calendar, .library, .jovenes]), .calendar)
         XCTAssertEqual(MainDestinations.resolve(.jovenes, in: [.home, .library]), .home)
     }
 
