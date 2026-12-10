@@ -22,9 +22,10 @@ interface MemberActivity {
   photoUrl?: string | null;
   lastSeen: string | null;
   lastLogin: string | null;
+  /** The newest use of the native app (its grants, N-A1 D3); never a sign-in. */
+  lastAppUse?: string | null;
   lastActive: string | null;
   loginCount: number;
-  providers: string[];
   events: LoginEvent[];
 }
 
@@ -32,6 +33,8 @@ const PROVIDER_LABEL: Record<string, string> = {
   google:      "Google",
   credentials: "Email",
   azure:       "Microsoft",
+  // The retired Capacitor wrap's sign-in (N-A1 D5).
+  "google-native": "Google (app anterior)",
 };
 
 /** The accesses an open row lists before «Ver los N». */
@@ -42,13 +45,6 @@ const LOCALE = "es-ES";
 
 type Scope = "all" | "active" | "inactive";
 
-const now = () => Date.now();
-
-function daysSince(iso: string | null): number | null {
-  if (!iso) return null;
-  return Math.floor((now() - new Date(iso).getTime()) / 86_400_000);
-}
-
 // Calendar-day difference (local), so "Hoy"/"Ayer" reflect the actual date
 // rather than elapsed hours — an 11pm login viewed at 6am is "Ayer", not "Hoy".
 function calendarDaysAgo(iso: string): number {
@@ -57,6 +53,16 @@ function calendarDaysAgo(iso: string): number {
   const n = new Date();
   const nowMid = new Date(n.getFullYear(), n.getMonth(), n.getDate());
   return Math.round((nowMid.getTime() - thenMid.getTime()) / 86_400_000);
+}
+
+/**
+ * The status and the counts by CALENDAR days too (N-A1 D5b), as the iPhone does, so the word and the
+ * «Hoy/Ayer» label never disagree and both apps name the same person alike. Null when never seen or
+ * unparseable.
+ */
+function daysSince(iso: string | null): number | null {
+  if (!iso || !Number.isFinite(Date.parse(iso))) return null;
+  return calendarDaysAgo(iso);
 }
 
 type StatusKey = "active" | "recent" | "inactive" | "never";
@@ -218,7 +224,7 @@ export default function ActivityPanel() {
         )}
         {visible.map((m) => {
           const status = STATUS[statusOf(m.lastActive)];
-          const hasDetail = m.loginCount > 0 || !!m.lastSeen;
+          const hasDetail = m.loginCount > 0 || !!m.lastSeen || !!m.lastAppUse;
           const open = expanded === m._id;
           const name = displayName(m);
           const events = fullHistory === m._id ? m.events : m.events.slice(0, HISTORY_PREVIEW);
@@ -282,14 +288,18 @@ export default function ActivityPanel() {
                   id={`activity-${m._id}`}
                   className="space-y-5 border-b border-ink/[0.10] pb-5 pt-1 sm:pl-[58px]"
                 >
-                  <div className="grid grid-cols-2 gap-4 sm:max-w-[540px]">
+                  <div className="grid grid-cols-1 gap-4 sm:max-w-[720px] sm:grid-cols-3">
                     <div>
-                      <p className="font-label text-[10px] uppercase tracking-widest text-ink-dim">Última visita</p>
+                      <p className="font-label text-[10px] uppercase tracking-widest text-ink-dim">Última visita en la web</p>
                       <p className="mt-1 font-body text-sm text-ink">{m.lastSeen ? formatDateTime(m.lastSeen) : "—"}</p>
                     </div>
                     <div>
                       <p className="font-label text-[10px] uppercase tracking-widest text-ink-dim">Último inicio de sesión</p>
                       <p className="mt-1 font-body text-sm text-ink">{m.lastLogin ? formatDateTime(m.lastLogin) : "—"}</p>
+                    </div>
+                    <div>
+                      <p className="font-label text-[10px] uppercase tracking-widest text-ink-dim">Último uso de la app</p>
+                      <p className="mt-1 font-body text-sm text-ink">{m.lastAppUse ? formatDateTime(m.lastAppUse) : "—"}</p>
                     </div>
                   </div>
 

@@ -645,3 +645,31 @@ is refused, as on the web).
   tool, a dangling assignment crosses as the records that hold it and a count; the entry key, which holds
   the missing members' ids, crosses hashed.
 
+
+## Addendum 2026-12-10: «Actividad» on the iPhone, and app use counts as activity (N-A1)
+
+Spec `docs/superpowers/specs/2026-12-10-native-activity-design.md` (critical: a door over private audit
+data; approved in rounds 2+3, log beside it; amendments A1–A9).
+
+- **One read for both apps.** `readMemberActivity` (`app/utils/memberActivityRead.ts`) serves the web tab
+  (`GET /api/admin/login-events`) and `GET /api/app/v1/admin/activity` (admins, decided on a fresh read;
+  every ministry only for a fresh super-admin). The phone gets names, times and the stored provider, keyed
+  by 16-hex digests: no member id, email, grant id or event id. The web answer drops `email`, `memberId`
+  and `providers`, which the panel never read.
+- **App USE counts, from the grants — no new writer.** The iPhone signs in through the web page in an
+  ephemeral browser session, so each app sign-in already writes a `loginEvent`; what nothing recorded was
+  the daily use in between (90-day refresh tokens). A grant's `lastRefreshAt` (else `createdAt`) is that
+  use, to the hour (the access token lives 60 min), so it joins `lastActive` as «Último uso de la app»
+  and never adds a row to the sign-in history. Rejected: a ping door stamping `lastSeen` (a second
+  `teamMembers` writer that bumps `_rev` on every open and walks into the 409s `memberCommit.ts` already
+  retries) and a `loginEvent` per use (one writer by design; it is the sign-in history, not a use log).
+  Only this deployment's origin counts (dev's grants are rehearsals); revoked grants count (their use
+  happened). The grant read is `readAppGrantsForActivity`, the grant store's own reader (write token).
+- **Fail closed on every side.** No read token, no write token, a null canonical origin, a failed or
+  odd read: the web answers 500 `activity_unavailable`, the phone 503 — never a list that paints
+  everyone «Sin actividad». The read token is checked before any read.
+- **Calendar days, the viewer's clock.** «Activo» (≤ 7), «Reciente» (≤ 30), the counts and «Hoy/Ayer»
+  are by calendar day in the device's or browser's time zone, on both apps (the web used elapsed days
+  for the status until now, so an access 7.9 days old may read «Reciente» where it read «Activo»). These
+  are instants, not service dates: the CDMX rule does not apply, and should not be «fixed» to it.
+- **Rollback is a revert**; nothing is written. Version skew is benign both ways.
