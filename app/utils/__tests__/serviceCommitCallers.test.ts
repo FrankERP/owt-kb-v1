@@ -142,11 +142,14 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/mcp/tools/setlistProposalReview.ts",
   ],
   // Admin parity phase 3 (S3): /admin's song and author routes and the MCP song tools.
+  // N-S1: the web tags route's `ensureTag`, and the native app's song doors (`appSongEditDoor.ts`).
   songSaveCommit: [
     "app/api/content/authors/route.ts",
     "app/api/content/posts/[id]/route.ts",
     "app/api/content/posts/route.ts",
+    "app/api/content/tags/route.ts",
     "app/mcp/tools/songEdits.ts",
+    "app/utils/appSongEditDoor.ts",
   ],
   // Admin parity phase 4 (slice M): /admin's three people routes, the member's own /me PATCH and the
   // MCP people tools.

@@ -36,9 +36,13 @@ import {
   KEY_HINT,
   SET_FIELDS,
   applySongEdits,
+  cleanEdits,
   lyricsRoundTrips,
+  newSongWriteInput,
   parsesAsKey,
   resolveAuthors,
+  takenSlug,
+  takenSlugMessage,
   validBpm,
   type SongCatalog,
   type SongEdit,
@@ -157,27 +161,9 @@ type NewSongArgs = z.infer<typeof CHECK_NEW_SONG_INPUT>;
 const text = (s: string) => s.normalize("NFC").replace(/\r/g, "");
 const line = (s: string) => text(s).trim();
 
-/** Chat-supplied text as it enters: NFC, no carriage returns; URLs and labels trimmed. */
-export function cleanEdits(edits: readonly SongEdit[]): SongEdit[] {
-  return edits.map((e): SongEdit => {
-    switch (e.op) {
-      case "set": return { ...e, value: line(e.value) };
-      case "lyrics":
-      case "chart": return { ...e, replace: text(e.replace), with: text(e.with) };
-      case "lyricsAll": return { ...e, text: text(e.text) };
-      case "chartAll": return { ...e, content: text(e.content) };
-      case "addChart": return { ...e, key: line(e.key), content: text(e.content) };
-      case "addTag":
-      case "removeTag": return { ...e, name: line(e.name) };
-      case "authors": return { ...e, names: e.names.map(line) };
-      case "addLink":
-      case "addTutorial": return { ...e, label: line(e.label), url: line(e.url) };
-      case "removeLink":
-      case "removeTutorial": return { ...e, label: line(e.label) };
-      default: return e;
-    }
-  });
-}
+// `cleanEdits` (the edits as they enter) lives in `app/utils/songEdits.ts` since N-S1: the phone's doors
+// clean the same way.
+export { cleanEdits };
 
 /** The new song as checked and as hashed: cleaned, empty optional fields dropped. */
 export function cleanNewSong(args: NewSongArgs): NewSongArgs {
@@ -381,7 +367,7 @@ type NewSongPlan =
   | { ok: false; message: string };
 
 /** Validate and render a new song from the cleaned arguments; refuses a slug another song has (D6). */
-async function planNewSong(song: NewSongArgs, deps: SongToolDeps): Promise<NewSongPlan> {
+async function planNewSong(song: NewSongArgs, deps: SongToolDeps, exceptId?: string): Promise<NewSongPlan> {
   if (!song.title) return { ok: false, message: "El título es obligatorio." };
   if (song.key && !parsesAsKey(song.key)) return { ok: false, message: `«${song.key}» no es un tono. ${KEY_HINT}` };
   if (song.bpm && !validBpm(song.bpm)) return { ok: false, message: `«${song.bpm}» no es un bpm (un número entre 1 y 400).` };
@@ -418,31 +404,26 @@ async function planNewSong(song: NewSongArgs, deps: SongToolDeps): Promise<NewSo
   const authors = resolveAuthors(song.artists ?? [], [], catalog.authors);
   if (!authors.ok) return { ok: false, message: authors.message };
 
-  const raw: SongWriteInput = {
+  const raw: SongWriteInput = newSongWriteInput({
     title: song.title,
     authorIds: authors.ids,
-    key: song.key ?? "",
-    bpm: song.bpm ?? "",
-    timeSig: song.timeSig ?? "",
-    lyrics: song.lyrics ?? "",
+    key: song.key,
+    bpm: song.bpm,
+    timeSig: song.timeSig,
+    lyrics: song.lyrics,
     chords: (song.charts ?? []).map((c) => ({ key: c.key, content: c.content })),
-    referenceLinks: song.links ?? [],
-    musicalReferenceUrl: song.musicalReferenceUrl ?? "",
-    lyricsVideoUrl: song.lyricsVideoUrl ?? "",
+    referenceLinks: song.links,
+    musicalReferenceUrl: song.musicalReferenceUrl,
+    lyricsVideoUrl: song.lyricsVideoUrl,
     tagIds,
-  };
+  });
   const authorRows = catalog.authors.filter((a) => authors.ids.includes(a._id)).map((a) => ({ _id: a._id, name: a.name ?? "" }));
   const built = buildSongCreate(raw, authorRows, authors.newAuthors, new Date(0).toISOString());
   if (!built.ok) return { ok: false, message: typeof built.body.error === "string" ? built.body.error : "La canción no es válida." };
   const doc = built.doc;
 
-  const taken = index.find((s) => s.slug && s.slug === doc.slug.current);
-  if (taken) {
-    return {
-      ok: false,
-      message: `Ya hay una canción con la misma dirección («${taken.title ?? "sin título"}» de ${taken.author || "sin artista"}): cambia el título o el artista, o edita esa.`,
-    };
-  }
+  const taken = takenSlug(index, doc.slug.current, exceptId);
+  if (taken) return { ok: false, message: takenSlugMessage(taken) };
   const sameTitle = index
     .filter((s) => normalizeText(s.title?.trim()) === normalizeText(song.title))
     .map((s) => `«${s.title}» de ${s.author || "sin artista"}`);
@@ -537,7 +518,8 @@ export async function createSongResult(
       if (await deps.readIdExists(checked.id)) {
         return answer([`Ya estaba creada «${song.title}»: no se escribió nada.`], { songId: checked.id, created: false });
       }
-      const plan = await planNewSong(song, deps);
+      // Its own id excepted: a first attempt that landed after the existence read is not «taken» (N-S1).
+      const plan = await planNewSong(song, deps, checked.id);
       if (!plan.ok) return refuse([plan.message, NOTHING_WRITTEN], { code: "invalid_request", detail: "plan" });
 
       const outcome = await callDomain(() => deps.create(plan.raw, { id: checked.id, newAuthors: plan.newAuthors }));
