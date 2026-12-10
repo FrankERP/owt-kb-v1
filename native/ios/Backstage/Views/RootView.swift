@@ -129,8 +129,6 @@ struct MainTabs: View {
                 .onChange(of: model.pushTargetTick) { _, _ in
                     tab = MainDestinations.resolve(model.pushOpensAdmin ? .admin : .home, in: set)
                 }
-                // «Abrir la reunión» on the Calendario (N-C1): the Jóvenes tab, which pushes the meeting.
-                .onChange(of: model.jovenesMeetingTick) { _, _ in tab = MainDestinations.resolve(.jovenes, in: set) }
                 // A tab the set no longer has (Jóvenes taken away, J1 D5) is never left selected.
                 .onChange(of: set) { _, now in tab = MainDestinations.resolve(tab, in: now) }
                 .onAppear { tab = MainDestinations.resolve(tab, in: set) }

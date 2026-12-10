@@ -111,7 +111,7 @@ enum CalendarMinistry: String, CaseIterable, Sendable {
         switch self {
         case .all: "Todos"
         case .worship: "Alabanza"
-        case .kids: "Kids"
+        case .kids: "Oasis Kids"
         case .jovenes: "Jóvenes"
         }
     }
@@ -148,10 +148,21 @@ struct CalendarWindow: Equatable, Sendable {
         if filter != .all { out = out.filter { $0.ministry == filter } }
         return out.enumerated().sorted { a, b in
             if a.element.date != b.element.date { return a.element.date < b.element.date }
+            // One day reads as the web's: Alabanza, then Oasis Kids (no time), then Jóvenes; by time within each.
+            let ra = Self.dayRank(a.element), rb = Self.dayRank(b.element)
+            if ra != rb { return ra < rb }
             let ta = a.element.time ?? "", tb = b.element.time ?? ""
             if ta != tb { return ta < tb }
             return a.offset < b.offset
         }.map(\.element)
+    }
+
+    private static func dayRank(_ entry: CalendarEntry) -> Int {
+        switch entry {
+        case .service: 0
+        case .kids: 1
+        case .jovenes: 2
+        }
     }
 }
 

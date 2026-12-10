@@ -3,7 +3,7 @@ import SwiftUI
 // The Calendario tab (N-C1): the web's `/schedule` on the iPhone. The header is the month (a tap opens the month
 // sheet), its year and the count line («8 servicios por venir · te toca en 3»), ‹ › to move a month, «Hoy» to come
 // back; then «Ministerio» (only for someone in Kids or Jóvenes too), Agenda · Mes, and the window's three months.
-// A service opens its page as on Inicio; a Jóvenes meeting opens on the Jóvenes tab; a day on «Mes» opens the
+// A service opens its page as on Inicio; a Jóvenes meeting opens its page here; a day on «Mes» opens the
 // day's sheet with everything on it.
 
 struct CalendarTab: View {
@@ -13,6 +13,8 @@ struct CalendarTab: View {
     let controller: CalendarController
     let profile: () -> Void
     @State private var path: [Route] = []
+    /// A Jóvenes meeting opened from here: its page on this tab's own stack, over the by-token door (any date).
+    @State private var meeting: CalendarMeetingTarget?
     @State private var refreshes = 0
     @Namespace private var zoom
 
@@ -23,7 +25,7 @@ struct CalendarTab: View {
                     controller: controller,
                     zoom: zoom,
                     open: { path.append(.service($0)) },
-                    openMeeting: { model.openJovenesMeeting($0) }
+                    openMeeting: { meeting = $0 }
                 )
             }
             .background(BS.base.ignoresSafeArea())
@@ -38,17 +40,35 @@ struct CalendarTab: View {
             .navigationDestination(for: Route.self) { route in
                 RouteDestination(route: route, today: controller.window?.today ?? CalendarController.cdmxToday(Date()), zoom: zoom)
             }
+            // J2a's by-token page (D3b): it reads the meeting itself, so a month far from the Jóvenes tab's own
+            // window opens too, and «Mi parte» saves as on that tab.
+            .navigationDestination(item: $meeting) { target in
+                PlannedMeetingScreen(token: target.token, date: target.date, addPhoto: profile)
+            }
         }
         .environment(\.openSong) { path.append(.song($0)) }
         .environment(\.songZoom, zoom)
         .miniPlayer()
-        .task {
-            controller.attach(.live(model), reads: .of(me))
+        // Again when `me` changes what this person reads (gaining or losing Kids or Jóvenes).
+        .task(id: CalendarController.Reads.of(me)) {
+            if controller.attach(.live(model), reads: .of(me)) { await controller.reload() }
             await controller.loadIfNeeded()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await controller.refreshIfStale() } }
         }
+    }
+}
+
+/// A Jóvenes meeting to open from the Calendario.
+struct CalendarMeetingTarget: Hashable, Identifiable {
+    let token: String
+    let date: String
+    var id: String { token }
+
+    init(_ meeting: JovenesMeeting) {
+        token = meeting.token
+        date = meeting.date
     }
 }
 
@@ -58,7 +78,7 @@ struct CalendarDay: Identifiable, Equatable {
     var id: String { date }
 }
 
-enum CalendarLens: Hashable {
+enum CalendarTabLens: Hashable {
     case agenda, month
 }
 
@@ -66,12 +86,12 @@ struct CalendarScreen: View {
     let controller: CalendarController
     let zoom: Namespace.ID?
     let open: (AppService) -> Void
-    let openMeeting: (String) -> Void
+    let openMeeting: (CalendarMeetingTarget) -> Void
     /// The remembered «Ministerio» (the web keeps it in a cookie).
     @AppStorage("calendar.ministry") private var ministryRaw = CalendarMinistry.all.rawValue
-    @State private var lens: CalendarLens
+    @State private var lens: CalendarTabLens
 
-    init(controller: CalendarController, zoom: Namespace.ID?, lens: CalendarLens = .agenda, open: @escaping (AppService) -> Void, openMeeting: @escaping (String) -> Void) {
+    init(controller: CalendarController, zoom: Namespace.ID?, lens: CalendarTabLens = .agenda, open: @escaping (AppService) -> Void, openMeeting: @escaping (CalendarMeetingTarget) -> Void) {
         self.controller = controller
         self.zoom = zoom
         self.open = open
@@ -90,7 +110,7 @@ struct CalendarScreen: View {
                 ministryRow(options)
                     .padding(.top, 18)
             }
-            BrandSegments<CalendarLens>(
+            BrandSegments<CalendarTabLens>(
                 segments: [.init(value: .agenda, label: "Agenda"), .init(value: .month, label: "Mes")],
                 selection: $lens
             )
@@ -109,9 +129,9 @@ struct CalendarScreen: View {
                         day = nil
                         open(service)
                     },
-                    openMeeting: { token in
+                    openMeeting: { target in
                         day = nil
-                        openMeeting(token)
+                        openMeeting(target)
                     }
                 )
             }
@@ -329,7 +349,7 @@ struct CalendarScreen: View {
         case .kids(let sunday):
             KidsMemberSundayCard(sunday: sunday, today: today)
         case .jovenes(let meeting):
-            Button { openMeeting(meeting.token) } label: { MeetingFoldedCard(meeting: meeting, today: today) }
+            Button { openMeeting(CalendarMeetingTarget(meeting)) } label: { MeetingFoldedCard(meeting: meeting, today: today) }
                 .buttonStyle(CardPressStyle())
                 .accessibilityHint("Abre la reunión en Jóvenes")
         }
@@ -469,7 +489,7 @@ struct CalendarDaySheet: View {
     let entries: [CalendarEntry]
     let today: String
     let open: (AppService) -> Void
-    let openMeeting: (String) -> Void
+    let openMeeting: (CalendarMeetingTarget) -> Void
 
     var body: some View {
         NavigationStack {
@@ -482,7 +502,8 @@ struct CalendarDaySheet: View {
                         switch entry {
                         case .service(let service):
                             VStack(alignment: .leading, spacing: 10) {
-                                ServiceFullCard(service: service, today: today)
+                                // «Proponer setlist» lives on the service's page: a link here would have no stack.
+                                ServiceFullCard(service: service, today: today, proposes: false)
                                 Button("Abrir el servicio") { open(service) }
                                     .buttonStyle(JovenesQuietStyle())
                             }
@@ -491,7 +512,7 @@ struct CalendarDaySheet: View {
                         case .jovenes(let meeting):
                             VStack(alignment: .leading, spacing: 10) {
                                 MeetingFoldedCard(meeting: meeting, today: today, held: true)
-                                Button("Abrir la reunión") { openMeeting(meeting.token) }
+                                Button("Abrir la reunión") { openMeeting(CalendarMeetingTarget(meeting)) }
                                     .buttonStyle(JovenesQuietStyle())
                             }
                         }

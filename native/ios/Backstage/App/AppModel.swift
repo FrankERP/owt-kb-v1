@@ -83,9 +83,6 @@ final class AppModel {
     let myAvailability: MyAvailabilityStore
     /// Bumped by the profile's «Mi disponibilidad» row: Inicio is selected and the screen pushed on it.
     private(set) var myAvailabilityRequests = 0
-    /// A Jóvenes meeting the Calendario asked to open (N-C1): the tabs bring Jóvenes forward, its tab pushes it.
-    fileprivate(set) var jovenesMeetingRequest: String?
-    fileprivate(set) var jovenesMeetingTick = 0
     /// The one audio player, app-wide: a mix outlives the page that started it.
     let player: MixPlayer
     /// This install's notification registration (N-P1); the app delegate hands it its live calls.
@@ -1782,17 +1779,5 @@ extension AppModel {
             if cause == .signedOut || cause == .accountDisabled { show(cause) }
             return .failed
         }
-    }
-
-    /// «Abrir la reunión» from the Calendario: the Jóvenes tab comes forward with the meeting's page.
-    func openJovenesMeeting(_ token: String) {
-        jovenesMeetingRequest = token
-        jovenesMeetingTick += 1
-    }
-
-    /// Taken once by the Jóvenes tab.
-    func consumeJovenesMeeting() -> String? {
-        defer { jovenesMeetingRequest = nil }
-        return jovenesMeetingRequest
     }
 }

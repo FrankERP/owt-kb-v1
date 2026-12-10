@@ -1,7 +1,7 @@
 // The native app's «Jóvenes» read (ADR-0091 J1; spec `docs/superpowers/specs/2026-12-10-native-jovenes-design.md`
 // D1): everything after `GET /api/app/v1/jovenes`'s guard. ONE read through the one reader (ADR-0081) in MEMBER
-// mode for everyone — Inicio's and the Calendario's rule — over Inicio's window (21 days back, a year ahead),
-// which contains the Calendario's. No draft, no other group's meeting, ever. Nothing is cached: this module
+// mode for everyone — Inicio's and the Calendario's rule — over Inicio's window (21 days back, a year ahead), or,
+// with `?month=` (N-C1), the Calendario tab's three-month window of any month. No draft, no other group's meeting, ever. Nothing is cached: this module
 // imports the reader, so it may not (`ministryEventCoverage.test.ts`).
 
 import { appUnavailableResponse, jsonNoStore } from "@/app/appAuth/responses";

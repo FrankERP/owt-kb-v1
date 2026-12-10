@@ -381,6 +381,8 @@ struct ServiceFoldedCard: View {
 struct ServiceFullCard: View {
     let service: AppService
     let today: String
+    /// «Proponer setlist» (W1); off where no navigation stack can take the link (the Calendario's day sheet).
+    var proposes = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -402,7 +404,7 @@ struct ServiceFullCard: View {
                     NoteBox(title: "Notas para el equipo", text: notes, symbol: "text.bubble", pastor: false)
                 }
                 // A Lead proposes the setlist from here (W1); nothing shows for anyone else.
-                ProposeEntry(service: service)
+                if proposes { ProposeEntry(service: service) }
                 SetlistSection(songs: service.songs)
                 if !service.sections.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {

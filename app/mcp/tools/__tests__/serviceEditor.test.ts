@@ -10,6 +10,7 @@ import { PRINCIPAL, textOf } from "./monthToolFixtures";
 import { SAVE_ARGS_PREFIX } from "@/app/components/admin/v3Copy";
 import { MONTH, NOVEMBER, serviceWorld, storedRow, type ServiceWorld } from "./serviceEditorFixtures";
 import { MEMBERS } from "../../monthProposals/__tests__/editorFixtures";
+import { appAvatarUrl } from "@/app/utils/appServices";
 import {
   SAVE_SERVICE_EDITS_INPUT,
   SAVE_START_CUTOFF_MS,
@@ -200,9 +201,12 @@ describe("check_service_edits_app (the card)", () => {
     const candidates = app.candidates as Person[];
     const byToken = new Map(members.map((m) => [w.tok(m._id), m]));
     expect(candidates.length).toBeGreaterThan(0);
-    for (const c of candidates) expect(c.photo).toBe((byToken.get(c.token) as { photoUrl?: string } | undefined)?.photoUrl);
+    for (const c of candidates) {
+      const stored = (byToken.get(c.token) as { photoUrl?: string } | undefined)?.photoUrl;
+      expect(c.photo).toBe(stored ? appAvatarUrl(stored) : undefined);
+    }
     const seated = (app.board as Array<{ service: string; seats: Array<{ members: Person[] }> }>).flatMap((s) => s.seats.flatMap((seat) => seat.members));
-    expect(seated.find((p) => p.token === w.tok("m-bruno"))?.photo).toBe(photo("m-bruno"));
+    expect(seated.find((p) => p.token === w.tok("m-bruno"))?.photo).toBe(appAvatarUrl(photo("m-bruno")));
     expect(seated.find((p) => p.token === w.tok("m-tomas"))?.photo).toBeUndefined();
 
     const card = sc(await checkServiceEditsAppResult(args, PRINCIPAL, w.deps));

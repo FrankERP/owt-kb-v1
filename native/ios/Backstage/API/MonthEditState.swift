@@ -282,7 +282,7 @@ struct MonthEditState: Equatable, Sendable {
     /// Someone a candidate or target list named, so a preview can draw them.
     mutating func remember(candidates: [TeamCheckAnswer.Candidate]) {
         for c in candidates where known[c.token] == nil {
-            known[c.token] = MonthBoard.Member(token: c.token, name: c.name, unavailable: !c.available)
+            known[c.token] = MonthBoard.Member(token: c.token, name: c.name, unavailable: !c.available, photo: c.photo)
         }
     }
 

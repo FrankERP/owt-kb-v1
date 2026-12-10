@@ -76,12 +76,15 @@ final class CalendarController {
         CalendarMinistry.options(kids: reads.kids, jovenes: reads.jovenes && !jovenesClosed)
     }
 
-    func attach(_ calls: Calls, reads: Reads) {
+    /// True when the reads changed after a window was shown (gaining or losing Kids or Jóvenes): the caller reloads.
+    @discardableResult
+    func attach(_ calls: Calls, reads: Reads) -> Bool {
         if self.calls == nil { self.calls = calls }
-        if self.reads != reads {
-            self.reads = reads
-            cache = [:]
-        }
+        guard self.reads != reads else { return false }
+        self.reads = reads
+        cache = [:]
+        jovenesClosed = false
+        return started
     }
 
     /// A window as if it had just been read: the snapshots draw the screen with it.
@@ -101,6 +104,9 @@ final class CalendarController {
     /// Another window: from the cache when it was read, else a read (the window on screen stays until it lands).
     func show(month: String?) async {
         if let month, let kept = cache[month] {
+            // A read still on its way for another month must not land over this one.
+            tick += 1
+            switching = nil
             anchor = month
             phase = .loaded(kept)
             return
@@ -120,8 +126,15 @@ final class CalendarController {
     func refreshIfStale() async {
         guard let loadedAt, case .loaded(let w) = phase else { return }
         let stale = clock().timeIntervalSince(loadedAt) > 300
-        let otherDay = Self.cdmxToday(clock()) != w.today
-        if stale || otherDay { await reload() }
+        let now = Self.cdmxToday(clock())
+        let otherDay = now != w.today
+        // Today's month that became last month follows today, as it would on a fresh launch.
+        if otherDay, anchor == String(w.today.prefix(7)), now.prefix(7) != w.today.prefix(7) {
+            cache = [:]
+            await read(month: nil, refreshing: true)
+        } else if stale || otherDay {
+            await reload()
+        }
     }
 
     static func cdmxToday(_ now: Date) -> String {
