@@ -639,6 +639,15 @@ several exist precisely to stop a plausible-looking change.
   to the freshly read song, and a lyrics edit needs `lyricsGate` (the stored body round-trips
   losslessly through the editor's text form). `/admin` stays last-writer-wins (no `ifRevisionId` on
   the route): a page loaded before a chat save overwrites it when saved.
+  The native app (N-S1, ADR-0091 addendum) is its third caller, through `appSongEditDoor.ts`: the phone
+  sends ONE whole-field op per field the person changed (`set`, `lyricsAll`, and the app-only `charts`,
+  `artists`, `tags`, `links`, `tutorials`; the chat's schema accepts none of those five) under the `rev`
+  it showed, «nothing would change» is the structural `unchangedAgainstStored` (never `songChangeLines`),
+  and a create's id is `post-app-` + sha256(member id + ":" + createKey). The song DELETE and the tags
+  POST moved into the writer too: `deleteSong(id, { ifRevisionId? })` answers 409 `in_use` only after a
+  references read confirms it (143 of 148 songs are referenced), and `ensureTag` keys a new tag
+  `tag-<slug>` through `createIfNotExists`, refusing an empty slug, a name over 60 and an id held by
+  another slug or type. The app's delete is admin and super-admin only (`freshAdminAccess`).
   People's writer is `memberCommit.ts` (admin parity phase 4, ADR-0082): `POST /api/admin/members`,
   `PATCH /api/admin/members/[id]`, its `disable` PATCH and `/me`'s PATCH keep their session checks and
   call `createMember`/`patchMember`/`setMemberDisabled`/`patchOwnProfile`; the MCP people tools call
