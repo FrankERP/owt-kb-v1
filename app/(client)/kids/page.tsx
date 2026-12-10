@@ -9,6 +9,7 @@ import Button from "@/app/components/ui/Button";
 import { revealProps } from "@/app/utils/reveal";
 import { KIDS_SEATS, KIDS_SEAT_LABELS, type KidsSeat } from "@/app/utils/kidsTypes";
 import { serviceDayKey } from "@/app/utils/serviceReadSelect";
+import { KIDS_MEMBER_SUNDAYS_QUERY } from "@/app/utils/kidsMemberSundays";
 
 export const metadata: Metadata = {
   title: "Oasis Kids — Backstage",
@@ -16,26 +17,6 @@ export const metadata: Metadata = {
 };
 
 const TZ = "America/Mexico_City";
-
-/**
- * Published Sundays only, and the FILTER is `published == true` — stricter than
- * the `published != false` the worship types need. `kidsSchedule` is a new type
- * whose every document carries the field from birth, so the absent-field leniency
- * does not apply; and for a field-less document `null == true` is false, which
- * excludes it — the safe direction.
- *
- * The PROJECTION is `coalesce(published, false)`, never a bare `published`: a
- * missing field projects as `null`, not `false`, and that third state reads as
- * neither published nor draft.
- */
-const KIDS_SCHEDULE_QUERY = `*[_type == "kidsSchedule" && published == true && date >= $today] | order(date asc) [0...8] {
-    date,
-    "published": coalesce(published, false),
-    "ensenanza": ensenanza->{ _id, name, "memberIds": members[]._ref },
-    "chiquitos": chiquitos->{ _id, name, "memberIds": members[]._ref },
-    "medianos":  medianos->{ _id, name, "memberIds": members[]._ref },
-    "grandes":   grandes->{ _id, name, "memberIds": members[]._ref }
-  }`;
 
 interface SeatPair {
   _id: string;
@@ -88,7 +69,7 @@ export default async function KidsPage() {
 
   // Member-facing read, so it goes through the published-perspective client: a
   // `drafts.kidsSchedule-…` overlay authored in Studio is never a member's Sunday.
-  const rows = await operationalClient.fetch<KidsScheduleRow[]>(KIDS_SCHEDULE_QUERY, { today });
+  const rows = await operationalClient.fetch<KidsScheduleRow[]>(KIDS_MEMBER_SUNDAYS_QUERY, { today });
 
   // A malformed/missing date can neither be sorted nor rendered, so the record is
   // dropped instead of reaching `new Date(...)`.

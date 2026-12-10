@@ -844,3 +844,43 @@ amendments A1–A15).
   `serviceCommitCallers.test.ts`, `jovenesAwayCoverage.test.ts`, `routeMatcher.test.ts`, G1, `appAuthStatic.test.ts`,
   `srVerificationRunContext`; on the phone `JovenesClassesTests.swift` (the goldens, the cases, `BookRun` over every
   D5 row).
+
+## Addendum 2026-12-10: Oasis Kids on the iPhone (K1 + K2)
+
+Spec `docs/superpowers/specs/2026-12-10-native-kids-design.md` (critical: four production writers reached from a new
+surface; approved in rounds 2+3, log beside it; amendments A1–A17).
+
+- **Seven new route files under `/api/app/v1/kids`.** `GET /kids` (`needs: {ministry: "kids", as: "member"}`: the
+  next 8 published Sundays from `KIDS_MEMBER_SUNDAYS_QUERY`, now in `kidsMemberSundays.ts` so the `/kids` page and the
+  door read the same query; `mine` computed on the server; no member or pair id crosses), and six doors at
+  `as: "manager"`: `GET /kids/planner?month=` (the month's rows through `readKidsMonthSchedules`, drafts included,
+  the three prior months' PUBLISHED history, the pairs with their `order` and the Kids people), `POST /kids/generate`
+  (`proposeKidsMonth` as is; read-only), `PUT /kids/sundays/[date]`, `POST /kids/pairs`, `PATCH /kids/pairs/[pairId]`
+  and `POST /kids/people/[token]/availability`. Reads in `appKidsRead.ts`, writes in `appKidsDoor.ts`; the four
+  writes are wrapped in `withVerificationRunContext`.
+- **`me` carries `managesMinistries`** (additive, defaulted to `[]` on the phone): the web shows Kids to a member OR
+  a manager (`navSections.ts`), and management never implies membership, so the phone needs it to give a Kids manager
+  who is not a member the tab — whose root is then the planner, as `sectionHome` lands them on `/kids/admin`.
+- **What crosses.** Pair ids (ordinary, non-dotted ids the web and the MCP already hand out) and members as
+  `app-kids` tokens, reversed over the FRESH Kids roster; a member who left Kids crosses as `null` and a generator
+  warning about them carries `member: null` (A8), never a token minted for a non-roster id. `order` is each pair's
+  rank in the web's `localeCompare` order, so the phone never re-implements ICU collation.
+- **The stale check lives in the door, not the writer.** The Sunday PUT carries `seen` (what the phone showed, or
+  `null` for no saved Sunday); the door reads that Sunday with `readKidsSunday` (inside `kidsScheduleReads.ts`,
+  ADR-0022's one draft-reading module) and answers 409 `changed` with the fresh state when it differs, 409
+  `duplicate` for two rows on one date. Rejected: an `ifRevisionId` on `saveKidsSunday` — it would change a writer the
+  web and the MCP share, for a race two managers must hit within milliseconds; that window is named as not protected.
+- **A volunteer's days cross as changes by day** (M-D1's shape): the door applies end states to a fresh read under
+  the stored `_rev`, re-applies once on a conflict and answers 409 `busy` after a second; stored notes are kept and
+  malformed ones dropped before the writer (A3). Like the web panel, it does not trigger the worship availability
+  sweep; the flush cron sees the days later.
+- **The planner's view on the phone is a Swift twin** of `buildPlannerView` + `kidsPlannerLabels`, pinned by
+  `native/contract/kids-planner-cases.json` (built by `kidsPlannerCases.test.ts` from the web's own functions).
+  Rejected: a server round trip per seat pick. The twin decides only labels and order; `saveKidsSunday` re-checks
+  every rule that matters, so a drifted twin shows a wrong label, never a bad write.
+- **Guards:** `kidsDoors.test.ts` (each door's refusals before the writer, the stale check equal/changed/null/
+  duplicate, token reversal, the absences re-apply) and the golden `native/contract/kids-bodies.json`;
+  `serviceCommitCallers.test.ts` pins `appKidsDoor` (only the four write routes) and adds it to `kidsCommit`'s callers;
+  `draftGatingCoverage.test.ts` names `appKidsRead.ts` as a fairness-clock reader; `routeMatcher.test.ts` lists the
+  seven routes. Kids sends no email or push from any surface. Rollback is a revert of the PR: every change is additive
+  and no writer changed.

@@ -1,0 +1,2721 @@
+{
+  "_about": "K spec D6/D7/A8. The web's buildPlannerView + kidsPlannerLabels over fixed cases; members are tokens and pairs carry `order` (their localeCompare rank). The Swift twin in API/Kids.swift asserts every case. Built by app/utils/__tests__/kidsPlannerCases.test.ts; regenerate with UPDATE_KIDS_CONTRACT=1.",
+  "cases": [
+    {
+      "name": "a full month: history, an away member, an away-all-month pair, a seated pair, worship overlap, a retired stored pair",
+      "input": {
+        "sundays": [
+          "2026-12-06",
+          "2026-12-13",
+          "2026-12-20",
+          "2026-12-27"
+        ],
+        "pairs": [
+          {
+            "id": "Ab1",
+            "name": "Ana y Luis",
+            "room": "chiquitos",
+            "memberIds": [
+              "t-ana",
+              "t-luis"
+            ],
+            "active": true,
+            "order": 0
+          },
+          {
+            "id": "aB2",
+            "name": "Vale y Linnette",
+            "room": "chiquitos",
+            "memberIds": [
+              "t-vale",
+              "t-lin"
+            ],
+            "active": true,
+            "order": 1
+          },
+          {
+            "id": "b3",
+            "name": "Pau y Max",
+            "room": "medianos",
+            "memberIds": [
+              "t-pau",
+              "t-max"
+            ],
+            "active": true,
+            "order": 2
+          },
+          {
+            "id": "B4",
+            "name": "Sol y Teo",
+            "room": "medianos",
+            "memberIds": [
+              "t-sol",
+              "t-teo"
+            ],
+            "active": true,
+            "order": 3
+          },
+          {
+            "id": "c5",
+            "name": "Ivy y Gus",
+            "room": "grandes",
+            "memberIds": [
+              "t-ivy",
+              "t-gus"
+            ],
+            "active": true,
+            "order": 4
+          },
+          {
+            "id": "C6",
+            "name": "Ema y Rob",
+            "room": "grandes",
+            "memberIds": [
+              "t-ema",
+              "t-rob"
+            ],
+            "active": false,
+            "order": 5
+          },
+          {
+            "id": "zz9",
+            "name": "Otra pareja",
+            "room": "grandes",
+            "memberIds": [
+              "t-ema",
+              "null:zz9"
+            ],
+            "active": true,
+            "order": 6
+          }
+        ],
+        "assignments": [
+          {
+            "date": "2026-12-06",
+            "seats": {
+              "ensenanza": "b3",
+              "chiquitos": "Ab1",
+              "medianos": "b3",
+              "grandes": "C6"
+            }
+          },
+          {
+            "date": "2026-12-13",
+            "seats": {
+              "chiquitos": "aB2"
+            }
+          },
+          {
+            "date": "2026-12-20",
+            "seats": {}
+          },
+          {
+            "date": "2026-12-27",
+            "seats": {
+              "grandes": "zz9"
+            }
+          }
+        ],
+        "unavailable": {
+          "t-luis": [
+            "2026-12-13"
+          ],
+          "t-sol": [
+            "2026-12-06",
+            "2026-12-13",
+            "2026-12-20",
+            "2026-12-27"
+          ],
+          "t-ivy": [
+            "2026-12-20",
+            "2026-12-27"
+          ]
+        },
+        "memberNames": {
+          "t-ana": "Ana",
+          "t-luis": "Luis",
+          "t-vale": "Vale",
+          "t-lin": "Linnette",
+          "t-pau": "Pau",
+          "t-max": "Max",
+          "t-sol": "Sol",
+          "t-teo": "Teo",
+          "t-ivy": "Ivy",
+          "t-gus": "Gus",
+          "t-ema": "Ema",
+          "t-rob": "Rob",
+          "null:zz9": "—"
+        },
+        "history": [
+          {
+            "date": "2026-10-04",
+            "seats": {
+              "chiquitos": "aB2",
+              "medianos": "B4"
+            }
+          },
+          {
+            "date": "2026-11-01",
+            "seats": {
+              "ensenanza": "c5",
+              "chiquitos": "Ab1"
+            }
+          },
+          {
+            "date": "2026-11-22",
+            "seats": {
+              "medianos": "b3",
+              "grandes": "c5"
+            }
+          }
+        ],
+        "worshipAssignments": {
+          "2026-12-20": [
+            "t-pau",
+            "null:zz9"
+          ],
+          "2026-12-06": [
+            "t-ana"
+          ]
+        }
+      },
+      "view": {
+        "sundays": [
+          "2026-12-06",
+          "2026-12-13",
+          "2026-12-20",
+          "2026-12-27"
+        ],
+        "seats": [
+          {
+            "date": "2026-12-06",
+            "seat": "ensenanza",
+            "assignedPairId": "b3",
+            "options": [
+              {
+                "pairId": "aB2",
+                "name": "Vale y Linnette",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-vale",
+                  "t-lin"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "zz9",
+                "name": "Otra pareja",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ema",
+                  "null:zz9"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "c5",
+                "name": "Ivy y Gus",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ivy",
+                  "t-gus"
+                ],
+                "weeksSince": 5,
+                "weeksSinceLabel": "hace 5 semanas",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "Ab1",
+                "name": "Ana y Luis",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-ana",
+                  "t-luis"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": {
+                  "kind": "seated",
+                  "seat": "chiquitos"
+                },
+                "worshipOverlap": [
+                  "Ana"
+                ]
+              },
+              {
+                "pairId": "b3",
+                "name": "Pau y Max",
+                "room": "medianos",
+                "memberIds": [
+                  "t-pau",
+                  "t-max"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": {
+                  "kind": "seated",
+                  "seat": "medianos"
+                },
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "B4",
+                "name": "Sol y Teo",
+                "room": "medianos",
+                "memberIds": [
+                  "t-sol",
+                  "t-teo"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": {
+                  "kind": "unavailable",
+                  "memberNames": [
+                    "Sol"
+                  ]
+                },
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "C6",
+                "name": "Ema y Rob",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ema",
+                  "t-rob"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": {
+                  "kind": "retired"
+                },
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2026-12-06",
+            "seat": "chiquitos",
+            "assignedPairId": "Ab1",
+            "options": [
+              {
+                "pairId": "aB2",
+                "name": "Vale y Linnette",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-vale",
+                  "t-lin"
+                ],
+                "weeksSince": 9,
+                "weeksSinceLabel": "hace 9 semanas",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "Ab1",
+                "name": "Ana y Luis",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-ana",
+                  "t-luis"
+                ],
+                "weeksSince": 5,
+                "weeksSinceLabel": "hace 5 semanas",
+                "block": null,
+                "worshipOverlap": [
+                  "Ana"
+                ]
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2026-12-06",
+            "seat": "medianos",
+            "assignedPairId": "b3",
+            "options": [
+              {
+                "pairId": "B4",
+                "name": "Sol y Teo",
+                "room": "medianos",
+                "memberIds": [
+                  "t-sol",
+                  "t-teo"
+                ],
+                "weeksSince": 9,
+                "weeksSinceLabel": "hace 9 semanas",
+                "block": {
+                  "kind": "unavailable",
+                  "memberNames": [
+                    "Sol"
+                  ]
+                },
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "b3",
+                "name": "Pau y Max",
+                "room": "medianos",
+                "memberIds": [
+                  "t-pau",
+                  "t-max"
+                ],
+                "weeksSince": 2,
+                "weeksSinceLabel": "hace 2 semanas",
+                "block": {
+                  "kind": "seated",
+                  "seat": "ensenanza"
+                },
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2026-12-06",
+            "seat": "grandes",
+            "assignedPairId": "C6",
+            "options": [
+              {
+                "pairId": "zz9",
+                "name": "Otra pareja",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ema",
+                  "null:zz9"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "c5",
+                "name": "Ivy y Gus",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ivy",
+                  "t-gus"
+                ],
+                "weeksSince": 2,
+                "weeksSinceLabel": "hace 2 semanas",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "C6",
+                "name": "Ema y Rob",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ema",
+                  "t-rob"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": {
+                  "kind": "retired"
+                },
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2026-12-13",
+            "seat": "ensenanza",
+            "assignedPairId": null,
+            "options": [
+              {
+                "pairId": "zz9",
+                "name": "Otra pareja",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ema",
+                  "null:zz9"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "c5",
+                "name": "Ivy y Gus",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ivy",
+                  "t-gus"
+                ],
+                "weeksSince": 6,
+                "weeksSinceLabel": "hace 6 semanas",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "b3",
+                "name": "Pau y Max",
+                "room": "medianos",
+                "memberIds": [
+                  "t-pau",
+                  "t-max"
+                ],
+                "weeksSince": 1,
+                "weeksSinceLabel": "hace 1 semana",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "Ab1",
+                "name": "Ana y Luis",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-ana",
+                  "t-luis"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": {
+                  "kind": "unavailable",
+                  "memberNames": [
+                    "Luis"
+                  ]
+                },
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "aB2",
+                "name": "Vale y Linnette",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-vale",
+                  "t-lin"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": {
+                  "kind": "seated",
+                  "seat": "chiquitos"
+                },
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "B4",
+                "name": "Sol y Teo",
+                "room": "medianos",
+                "memberIds": [
+                  "t-sol",
+                  "t-teo"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": {
+                  "kind": "unavailable",
+                  "memberNames": [
+                    "Sol"
+                  ]
+                },
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "C6",
+                "name": "Ema y Rob",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ema",
+                  "t-rob"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": {
+                  "kind": "retired"
+                },
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2026-12-13",
+            "seat": "chiquitos",
+            "assignedPairId": "aB2",
+            "options": [
+              {
+                "pairId": "aB2",
+                "name": "Vale y Linnette",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-vale",
+                  "t-lin"
+                ],
+                "weeksSince": 10,
+                "weeksSinceLabel": "hace 10 semanas",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "Ab1",
+                "name": "Ana y Luis",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-ana",
+                  "t-luis"
+                ],
+                "weeksSince": 1,
+                "weeksSinceLabel": "hace 1 semana",
+                "block": {
+                  "kind": "unavailable",
+                  "memberNames": [
+                    "Luis"
+                  ]
+                },
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2026-12-13",
+            "seat": "medianos",
+            "assignedPairId": null,
+            "options": [
+              {
+                "pairId": "b3",
+                "name": "Pau y Max",
+                "room": "medianos",
+                "memberIds": [
+                  "t-pau",
+                  "t-max"
+                ],
+                "weeksSince": 1,
+                "weeksSinceLabel": "hace 1 semana",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "B4",
+                "name": "Sol y Teo",
+                "room": "medianos",
+                "memberIds": [
+                  "t-sol",
+                  "t-teo"
+                ],
+                "weeksSince": 10,
+                "weeksSinceLabel": "hace 10 semanas",
+                "block": {
+                  "kind": "unavailable",
+                  "memberNames": [
+                    "Sol"
+                  ]
+                },
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2026-12-13",
+            "seat": "grandes",
+            "assignedPairId": null,
+            "options": [
+              {
+                "pairId": "zz9",
+                "name": "Otra pareja",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ema",
+                  "null:zz9"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "c5",
+                "name": "Ivy y Gus",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ivy",
+                  "t-gus"
+                ],
+                "weeksSince": 3,
+                "weeksSinceLabel": "hace 3 semanas",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "C6",
+                "name": "Ema y Rob",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ema",
+                  "t-rob"
+                ],
+                "weeksSince": 1,
+                "weeksSinceLabel": "hace 1 semana",
+                "block": {
+                  "kind": "retired"
+                },
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2026-12-20",
+            "seat": "ensenanza",
+            "assignedPairId": null,
+            "options": [
+              {
+                "pairId": "Ab1",
+                "name": "Ana y Luis",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-ana",
+                  "t-luis"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "aB2",
+                "name": "Vale y Linnette",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-vale",
+                  "t-lin"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "zz9",
+                "name": "Otra pareja",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ema",
+                  "null:zz9"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": [
+                  "—"
+                ]
+              },
+              {
+                "pairId": "b3",
+                "name": "Pau y Max",
+                "room": "medianos",
+                "memberIds": [
+                  "t-pau",
+                  "t-max"
+                ],
+                "weeksSince": 2,
+                "weeksSinceLabel": "hace 2 semanas",
+                "block": null,
+                "worshipOverlap": [
+                  "Pau"
+                ]
+              },
+              {
+                "pairId": "B4",
+                "name": "Sol y Teo",
+                "room": "medianos",
+                "memberIds": [
+                  "t-sol",
+                  "t-teo"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": {
+                  "kind": "unavailable",
+                  "memberNames": [
+                    "Sol"
+                  ]
+                },
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "C6",
+                "name": "Ema y Rob",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ema",
+                  "t-rob"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": {
+                  "kind": "retired"
+                },
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "c5",
+                "name": "Ivy y Gus",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ivy",
+                  "t-gus"
+                ],
+                "weeksSince": 7,
+                "weeksSinceLabel": "hace 7 semanas",
+                "block": {
+                  "kind": "unavailable",
+                  "memberNames": [
+                    "Ivy"
+                  ]
+                },
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2026-12-20",
+            "seat": "chiquitos",
+            "assignedPairId": null,
+            "options": [
+              {
+                "pairId": "Ab1",
+                "name": "Ana y Luis",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-ana",
+                  "t-luis"
+                ],
+                "weeksSince": 2,
+                "weeksSinceLabel": "hace 2 semanas",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "aB2",
+                "name": "Vale y Linnette",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-vale",
+                  "t-lin"
+                ],
+                "weeksSince": 1,
+                "weeksSinceLabel": "hace 1 semana",
+                "block": null,
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2026-12-20",
+            "seat": "medianos",
+            "assignedPairId": null,
+            "options": [
+              {
+                "pairId": "b3",
+                "name": "Pau y Max",
+                "room": "medianos",
+                "memberIds": [
+                  "t-pau",
+                  "t-max"
+                ],
+                "weeksSince": 2,
+                "weeksSinceLabel": "hace 2 semanas",
+                "block": null,
+                "worshipOverlap": [
+                  "Pau"
+                ]
+              },
+              {
+                "pairId": "B4",
+                "name": "Sol y Teo",
+                "room": "medianos",
+                "memberIds": [
+                  "t-sol",
+                  "t-teo"
+                ],
+                "weeksSince": 11,
+                "weeksSinceLabel": "hace 11 semanas",
+                "block": {
+                  "kind": "unavailable",
+                  "memberNames": [
+                    "Sol"
+                  ]
+                },
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2026-12-20",
+            "seat": "grandes",
+            "assignedPairId": null,
+            "options": [
+              {
+                "pairId": "zz9",
+                "name": "Otra pareja",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ema",
+                  "null:zz9"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": [
+                  "—"
+                ]
+              },
+              {
+                "pairId": "c5",
+                "name": "Ivy y Gus",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ivy",
+                  "t-gus"
+                ],
+                "weeksSince": 4,
+                "weeksSinceLabel": "hace 4 semanas",
+                "block": {
+                  "kind": "unavailable",
+                  "memberNames": [
+                    "Ivy"
+                  ]
+                },
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "C6",
+                "name": "Ema y Rob",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ema",
+                  "t-rob"
+                ],
+                "weeksSince": 2,
+                "weeksSinceLabel": "hace 2 semanas",
+                "block": {
+                  "kind": "retired"
+                },
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2026-12-27",
+            "seat": "ensenanza",
+            "assignedPairId": null,
+            "options": [
+              {
+                "pairId": "Ab1",
+                "name": "Ana y Luis",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-ana",
+                  "t-luis"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "aB2",
+                "name": "Vale y Linnette",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-vale",
+                  "t-lin"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "b3",
+                "name": "Pau y Max",
+                "room": "medianos",
+                "memberIds": [
+                  "t-pau",
+                  "t-max"
+                ],
+                "weeksSince": 3,
+                "weeksSinceLabel": "hace 3 semanas",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "B4",
+                "name": "Sol y Teo",
+                "room": "medianos",
+                "memberIds": [
+                  "t-sol",
+                  "t-teo"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": {
+                  "kind": "unavailable",
+                  "memberNames": [
+                    "Sol"
+                  ]
+                },
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "C6",
+                "name": "Ema y Rob",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ema",
+                  "t-rob"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": {
+                  "kind": "retired"
+                },
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "zz9",
+                "name": "Otra pareja",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ema",
+                  "null:zz9"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": {
+                  "kind": "seated",
+                  "seat": "grandes"
+                },
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "c5",
+                "name": "Ivy y Gus",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ivy",
+                  "t-gus"
+                ],
+                "weeksSince": 8,
+                "weeksSinceLabel": "hace 8 semanas",
+                "block": {
+                  "kind": "unavailable",
+                  "memberNames": [
+                    "Ivy"
+                  ]
+                },
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2026-12-27",
+            "seat": "chiquitos",
+            "assignedPairId": null,
+            "options": [
+              {
+                "pairId": "Ab1",
+                "name": "Ana y Luis",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-ana",
+                  "t-luis"
+                ],
+                "weeksSince": 3,
+                "weeksSinceLabel": "hace 3 semanas",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "aB2",
+                "name": "Vale y Linnette",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-vale",
+                  "t-lin"
+                ],
+                "weeksSince": 2,
+                "weeksSinceLabel": "hace 2 semanas",
+                "block": null,
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2026-12-27",
+            "seat": "medianos",
+            "assignedPairId": null,
+            "options": [
+              {
+                "pairId": "b3",
+                "name": "Pau y Max",
+                "room": "medianos",
+                "memberIds": [
+                  "t-pau",
+                  "t-max"
+                ],
+                "weeksSince": 3,
+                "weeksSinceLabel": "hace 3 semanas",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "B4",
+                "name": "Sol y Teo",
+                "room": "medianos",
+                "memberIds": [
+                  "t-sol",
+                  "t-teo"
+                ],
+                "weeksSince": 12,
+                "weeksSinceLabel": "hace 12 semanas",
+                "block": {
+                  "kind": "unavailable",
+                  "memberNames": [
+                    "Sol"
+                  ]
+                },
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2026-12-27",
+            "seat": "grandes",
+            "assignedPairId": "zz9",
+            "options": [
+              {
+                "pairId": "zz9",
+                "name": "Otra pareja",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ema",
+                  "null:zz9"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "c5",
+                "name": "Ivy y Gus",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ivy",
+                  "t-gus"
+                ],
+                "weeksSince": 5,
+                "weeksSinceLabel": "hace 5 semanas",
+                "block": {
+                  "kind": "unavailable",
+                  "memberNames": [
+                    "Ivy"
+                  ]
+                },
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "C6",
+                "name": "Ema y Rob",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ema",
+                  "t-rob"
+                ],
+                "weeksSince": 3,
+                "weeksSinceLabel": "hace 3 semanas",
+                "block": {
+                  "kind": "retired"
+                },
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          }
+        ],
+        "bench": {
+          "chiquitos": {
+            "disponibles": [],
+            "colocadas": [
+              {
+                "pairId": "aB2",
+                "name": "Vale y Linnette",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-vale",
+                  "t-lin"
+                ],
+                "weeksSince": 9,
+                "weeksSinceLabel": "hace 9 semanas",
+                "block": null,
+                "worshipOverlap": [],
+                "nextUp": false,
+                "monthSeats": [
+                  {
+                    "date": "2026-12-13",
+                    "seat": "chiquitos"
+                  }
+                ],
+                "unavailableSundays": 0
+              },
+              {
+                "pairId": "Ab1",
+                "name": "Ana y Luis",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-ana",
+                  "t-luis"
+                ],
+                "weeksSince": 5,
+                "weeksSinceLabel": "hace 5 semanas",
+                "block": null,
+                "worshipOverlap": [],
+                "nextUp": false,
+                "monthSeats": [
+                  {
+                    "date": "2026-12-06",
+                    "seat": "chiquitos"
+                  }
+                ],
+                "unavailableSundays": 1
+              }
+            ]
+          },
+          "medianos": {
+            "disponibles": [
+              {
+                "pairId": "B4",
+                "name": "Sol y Teo",
+                "room": "medianos",
+                "memberIds": [
+                  "t-sol",
+                  "t-teo"
+                ],
+                "weeksSince": 9,
+                "weeksSinceLabel": "hace 9 semanas",
+                "block": {
+                  "kind": "away-all-month"
+                },
+                "worshipOverlap": [],
+                "nextUp": false,
+                "monthSeats": [],
+                "unavailableSundays": 4
+              }
+            ],
+            "colocadas": [
+              {
+                "pairId": "b3",
+                "name": "Pau y Max",
+                "room": "medianos",
+                "memberIds": [
+                  "t-pau",
+                  "t-max"
+                ],
+                "weeksSince": 2,
+                "weeksSinceLabel": "hace 2 semanas",
+                "block": null,
+                "worshipOverlap": [],
+                "nextUp": false,
+                "monthSeats": [
+                  {
+                    "date": "2026-12-06",
+                    "seat": "ensenanza"
+                  },
+                  {
+                    "date": "2026-12-06",
+                    "seat": "medianos"
+                  }
+                ],
+                "unavailableSundays": 0
+              }
+            ]
+          },
+          "grandes": {
+            "disponibles": [
+              {
+                "pairId": "c5",
+                "name": "Ivy y Gus",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ivy",
+                  "t-gus"
+                ],
+                "weeksSince": 2,
+                "weeksSinceLabel": "hace 2 semanas",
+                "block": null,
+                "worshipOverlap": [],
+                "nextUp": true,
+                "monthSeats": [],
+                "unavailableSundays": 2
+              }
+            ],
+            "colocadas": [
+              {
+                "pairId": "zz9",
+                "name": "Otra pareja",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ema",
+                  "null:zz9"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": [],
+                "nextUp": false,
+                "monthSeats": [
+                  {
+                    "date": "2026-12-27",
+                    "seat": "grandes"
+                  }
+                ],
+                "unavailableSundays": 0
+              },
+              {
+                "pairId": "C6",
+                "name": "Ema y Rob",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ema",
+                  "t-rob"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": {
+                  "kind": "retired"
+                },
+                "worshipOverlap": [],
+                "nextUp": false,
+                "monthSeats": [
+                  {
+                    "date": "2026-12-06",
+                    "seat": "grandes"
+                  }
+                ],
+                "unavailableSundays": 0
+              }
+            ]
+          }
+        },
+        "monthLoad": {
+          "Ab1": 1,
+          "aB2": 1,
+          "b3": 2,
+          "B4": 0,
+          "c5": 0,
+          "C6": 1,
+          "zz9": 1
+        }
+      },
+      "placements": [
+        {
+          "seat": "ensenanza",
+          "pairId": "Ab1",
+          "from": {
+            "date": "2026-12-06",
+            "seat": "chiquitos"
+          },
+          "verdict": {
+            "ok": true
+          }
+        },
+        {
+          "seat": "ensenanza",
+          "pairId": "aB2",
+          "from": null,
+          "verdict": {
+            "ok": true
+          }
+        },
+        {
+          "seat": "ensenanza",
+          "pairId": "b3",
+          "from": {
+            "date": "2026-12-06",
+            "seat": "ensenanza"
+          },
+          "verdict": {
+            "ok": false,
+            "reason": "Ya tiene RG Medianos"
+          }
+        },
+        {
+          "seat": "ensenanza",
+          "pairId": "B4",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Sol no disponible"
+          }
+        },
+        {
+          "seat": "ensenanza",
+          "pairId": "c5",
+          "from": null,
+          "verdict": {
+            "ok": true
+          }
+        },
+        {
+          "seat": "ensenanza",
+          "pairId": "C6",
+          "from": {
+            "date": "2026-12-06",
+            "seat": "grandes"
+          },
+          "verdict": {
+            "ok": false,
+            "reason": "Pareja retirada"
+          }
+        },
+        {
+          "seat": "ensenanza",
+          "pairId": "zz9",
+          "from": null,
+          "verdict": {
+            "ok": true
+          }
+        },
+        {
+          "seat": "chiquitos",
+          "pairId": "Ab1",
+          "from": {
+            "date": "2026-12-06",
+            "seat": "chiquitos"
+          },
+          "verdict": {
+            "ok": true
+          }
+        },
+        {
+          "seat": "chiquitos",
+          "pairId": "aB2",
+          "from": null,
+          "verdict": {
+            "ok": true
+          }
+        },
+        {
+          "seat": "chiquitos",
+          "pairId": "b3",
+          "from": {
+            "date": "2026-12-06",
+            "seat": "ensenanza"
+          },
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "chiquitos",
+          "pairId": "B4",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "chiquitos",
+          "pairId": "c5",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "chiquitos",
+          "pairId": "C6",
+          "from": {
+            "date": "2026-12-06",
+            "seat": "grandes"
+          },
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "chiquitos",
+          "pairId": "zz9",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "medianos",
+          "pairId": "Ab1",
+          "from": {
+            "date": "2026-12-06",
+            "seat": "chiquitos"
+          },
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "medianos",
+          "pairId": "aB2",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "medianos",
+          "pairId": "b3",
+          "from": {
+            "date": "2026-12-06",
+            "seat": "ensenanza"
+          },
+          "verdict": {
+            "ok": true
+          }
+        },
+        {
+          "seat": "medianos",
+          "pairId": "B4",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Sol no disponible"
+          }
+        },
+        {
+          "seat": "medianos",
+          "pairId": "c5",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "medianos",
+          "pairId": "C6",
+          "from": {
+            "date": "2026-12-06",
+            "seat": "grandes"
+          },
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "medianos",
+          "pairId": "zz9",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "grandes",
+          "pairId": "Ab1",
+          "from": {
+            "date": "2026-12-06",
+            "seat": "chiquitos"
+          },
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "grandes",
+          "pairId": "aB2",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "grandes",
+          "pairId": "b3",
+          "from": {
+            "date": "2026-12-06",
+            "seat": "ensenanza"
+          },
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "grandes",
+          "pairId": "B4",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "grandes",
+          "pairId": "c5",
+          "from": null,
+          "verdict": {
+            "ok": true
+          }
+        },
+        {
+          "seat": "grandes",
+          "pairId": "C6",
+          "from": {
+            "date": "2026-12-06",
+            "seat": "grandes"
+          },
+          "verdict": {
+            "ok": false,
+            "reason": "Pareja retirada"
+          }
+        },
+        {
+          "seat": "grandes",
+          "pairId": "zz9",
+          "from": null,
+          "verdict": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "no history: every wait is «nunca», ties broken by id order (mixed case)",
+      "input": {
+        "sundays": [
+          "2027-01-03",
+          "2027-01-10"
+        ],
+        "pairs": [
+          {
+            "id": "b2",
+            "name": "B dos",
+            "room": "chiquitos",
+            "memberIds": [
+              "t-ana",
+              "t-luis"
+            ],
+            "active": true,
+            "order": 3
+          },
+          {
+            "id": "B1",
+            "name": "B uno",
+            "room": "chiquitos",
+            "memberIds": [
+              "t-vale",
+              "t-lin"
+            ],
+            "active": true,
+            "order": 2
+          },
+          {
+            "id": "a3",
+            "name": "A tres",
+            "room": "chiquitos",
+            "memberIds": [
+              "t-pau",
+              "t-max"
+            ],
+            "active": true,
+            "order": 1
+          },
+          {
+            "id": "A0",
+            "name": "A cero",
+            "room": "medianos",
+            "memberIds": [
+              "t-sol",
+              "t-teo"
+            ],
+            "active": true,
+            "order": 0
+          }
+        ],
+        "assignments": [
+          {
+            "date": "2027-01-03",
+            "seats": {}
+          },
+          {
+            "date": "2027-01-10",
+            "seats": {}
+          }
+        ],
+        "unavailable": {},
+        "memberNames": {
+          "t-ana": "Ana",
+          "t-luis": "Luis",
+          "t-vale": "Vale",
+          "t-lin": "Linnette",
+          "t-pau": "Pau",
+          "t-max": "Max",
+          "t-sol": "Sol",
+          "t-teo": "Teo",
+          "t-ivy": "Ivy",
+          "t-gus": "Gus",
+          "t-ema": "Ema",
+          "t-rob": "Rob",
+          "null:zz9": "—"
+        },
+        "history": []
+      },
+      "view": {
+        "sundays": [
+          "2027-01-03",
+          "2027-01-10"
+        ],
+        "seats": [
+          {
+            "date": "2027-01-03",
+            "seat": "ensenanza",
+            "assignedPairId": null,
+            "options": [
+              {
+                "pairId": "A0",
+                "name": "A cero",
+                "room": "medianos",
+                "memberIds": [
+                  "t-sol",
+                  "t-teo"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "a3",
+                "name": "A tres",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-pau",
+                  "t-max"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "B1",
+                "name": "B uno",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-vale",
+                  "t-lin"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "b2",
+                "name": "B dos",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-ana",
+                  "t-luis"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2027-01-03",
+            "seat": "chiquitos",
+            "assignedPairId": null,
+            "options": [
+              {
+                "pairId": "a3",
+                "name": "A tres",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-pau",
+                  "t-max"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "B1",
+                "name": "B uno",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-vale",
+                  "t-lin"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "b2",
+                "name": "B dos",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-ana",
+                  "t-luis"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2027-01-03",
+            "seat": "medianos",
+            "assignedPairId": null,
+            "options": [
+              {
+                "pairId": "A0",
+                "name": "A cero",
+                "room": "medianos",
+                "memberIds": [
+                  "t-sol",
+                  "t-teo"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2027-01-03",
+            "seat": "grandes",
+            "assignedPairId": null,
+            "options": [],
+            "unfillableReason": "Sin parejas disponibles para RG Grandes"
+          },
+          {
+            "date": "2027-01-10",
+            "seat": "ensenanza",
+            "assignedPairId": null,
+            "options": [
+              {
+                "pairId": "A0",
+                "name": "A cero",
+                "room": "medianos",
+                "memberIds": [
+                  "t-sol",
+                  "t-teo"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "a3",
+                "name": "A tres",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-pau",
+                  "t-max"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "B1",
+                "name": "B uno",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-vale",
+                  "t-lin"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "b2",
+                "name": "B dos",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-ana",
+                  "t-luis"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2027-01-10",
+            "seat": "chiquitos",
+            "assignedPairId": null,
+            "options": [
+              {
+                "pairId": "a3",
+                "name": "A tres",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-pau",
+                  "t-max"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "B1",
+                "name": "B uno",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-vale",
+                  "t-lin"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "b2",
+                "name": "B dos",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-ana",
+                  "t-luis"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2027-01-10",
+            "seat": "medianos",
+            "assignedPairId": null,
+            "options": [
+              {
+                "pairId": "A0",
+                "name": "A cero",
+                "room": "medianos",
+                "memberIds": [
+                  "t-sol",
+                  "t-teo"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2027-01-10",
+            "seat": "grandes",
+            "assignedPairId": null,
+            "options": [],
+            "unfillableReason": "Sin parejas disponibles para RG Grandes"
+          }
+        ],
+        "bench": {
+          "chiquitos": {
+            "disponibles": [
+              {
+                "pairId": "a3",
+                "name": "A tres",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-pau",
+                  "t-max"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": [],
+                "nextUp": true,
+                "monthSeats": [],
+                "unavailableSundays": 0
+              },
+              {
+                "pairId": "B1",
+                "name": "B uno",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-vale",
+                  "t-lin"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": [],
+                "nextUp": false,
+                "monthSeats": [],
+                "unavailableSundays": 0
+              },
+              {
+                "pairId": "b2",
+                "name": "B dos",
+                "room": "chiquitos",
+                "memberIds": [
+                  "t-ana",
+                  "t-luis"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": [],
+                "nextUp": false,
+                "monthSeats": [],
+                "unavailableSundays": 0
+              }
+            ],
+            "colocadas": []
+          },
+          "medianos": {
+            "disponibles": [
+              {
+                "pairId": "A0",
+                "name": "A cero",
+                "room": "medianos",
+                "memberIds": [
+                  "t-sol",
+                  "t-teo"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": [],
+                "nextUp": true,
+                "monthSeats": [],
+                "unavailableSundays": 0
+              }
+            ],
+            "colocadas": []
+          },
+          "grandes": {
+            "disponibles": [],
+            "colocadas": []
+          }
+        },
+        "monthLoad": {
+          "b2": 0,
+          "B1": 0,
+          "a3": 0,
+          "A0": 0
+        }
+      },
+      "placements": [
+        {
+          "seat": "ensenanza",
+          "pairId": "b2",
+          "from": null,
+          "verdict": {
+            "ok": true
+          }
+        },
+        {
+          "seat": "ensenanza",
+          "pairId": "B1",
+          "from": null,
+          "verdict": {
+            "ok": true
+          }
+        },
+        {
+          "seat": "ensenanza",
+          "pairId": "a3",
+          "from": null,
+          "verdict": {
+            "ok": true
+          }
+        },
+        {
+          "seat": "ensenanza",
+          "pairId": "A0",
+          "from": null,
+          "verdict": {
+            "ok": true
+          }
+        },
+        {
+          "seat": "chiquitos",
+          "pairId": "b2",
+          "from": null,
+          "verdict": {
+            "ok": true
+          }
+        },
+        {
+          "seat": "chiquitos",
+          "pairId": "B1",
+          "from": null,
+          "verdict": {
+            "ok": true
+          }
+        },
+        {
+          "seat": "chiquitos",
+          "pairId": "a3",
+          "from": null,
+          "verdict": {
+            "ok": true
+          }
+        },
+        {
+          "seat": "chiquitos",
+          "pairId": "A0",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "medianos",
+          "pairId": "b2",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "medianos",
+          "pairId": "B1",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "medianos",
+          "pairId": "a3",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "medianos",
+          "pairId": "A0",
+          "from": null,
+          "verdict": {
+            "ok": true
+          }
+        },
+        {
+          "seat": "grandes",
+          "pairId": "b2",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "grandes",
+          "pairId": "B1",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "grandes",
+          "pairId": "a3",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "grandes",
+          "pairId": "A0",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a room with no free pair: unfillable",
+      "input": {
+        "sundays": [
+          "2027-02-07"
+        ],
+        "pairs": [
+          {
+            "id": "g1",
+            "name": "Solo grandes",
+            "room": "grandes",
+            "memberIds": [
+              "t-ivy",
+              "t-gus"
+            ],
+            "active": true,
+            "order": 0
+          },
+          {
+            "id": "m1",
+            "name": "Medianos",
+            "room": "medianos",
+            "memberIds": [
+              "t-pau",
+              "t-max"
+            ],
+            "active": true,
+            "order": 1
+          }
+        ],
+        "assignments": [
+          {
+            "date": "2027-02-07",
+            "seats": {
+              "ensenanza": "g1"
+            }
+          }
+        ],
+        "unavailable": {
+          "t-pau": [
+            "2027-02-07"
+          ]
+        },
+        "memberNames": {
+          "t-ana": "Ana",
+          "t-luis": "Luis",
+          "t-vale": "Vale",
+          "t-lin": "Linnette",
+          "t-pau": "Pau",
+          "t-max": "Max",
+          "t-sol": "Sol",
+          "t-teo": "Teo",
+          "t-ivy": "Ivy",
+          "t-gus": "Gus",
+          "t-ema": "Ema",
+          "t-rob": "Rob",
+          "null:zz9": "—"
+        },
+        "history": [
+          {
+            "date": "2027-01-31",
+            "seats": {
+              "grandes": "g1"
+            }
+          }
+        ]
+      },
+      "view": {
+        "sundays": [
+          "2027-02-07"
+        ],
+        "seats": [
+          {
+            "date": "2027-02-07",
+            "seat": "ensenanza",
+            "assignedPairId": "g1",
+            "options": [
+              {
+                "pairId": "g1",
+                "name": "Solo grandes",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ivy",
+                  "t-gus"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": null,
+                "worshipOverlap": []
+              },
+              {
+                "pairId": "m1",
+                "name": "Medianos",
+                "room": "medianos",
+                "memberIds": [
+                  "t-pau",
+                  "t-max"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": {
+                  "kind": "unavailable",
+                  "memberNames": [
+                    "Pau"
+                  ]
+                },
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": null
+          },
+          {
+            "date": "2027-02-07",
+            "seat": "chiquitos",
+            "assignedPairId": null,
+            "options": [],
+            "unfillableReason": "Sin parejas disponibles para RG Chiquitos"
+          },
+          {
+            "date": "2027-02-07",
+            "seat": "medianos",
+            "assignedPairId": null,
+            "options": [
+              {
+                "pairId": "m1",
+                "name": "Medianos",
+                "room": "medianos",
+                "memberIds": [
+                  "t-pau",
+                  "t-max"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": {
+                  "kind": "unavailable",
+                  "memberNames": [
+                    "Pau"
+                  ]
+                },
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": "Sin parejas disponibles para RG Medianos"
+          },
+          {
+            "date": "2027-02-07",
+            "seat": "grandes",
+            "assignedPairId": null,
+            "options": [
+              {
+                "pairId": "g1",
+                "name": "Solo grandes",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ivy",
+                  "t-gus"
+                ],
+                "weeksSince": 1,
+                "weeksSinceLabel": "hace 1 semana",
+                "block": {
+                  "kind": "seated",
+                  "seat": "ensenanza"
+                },
+                "worshipOverlap": []
+              }
+            ],
+            "unfillableReason": "Sin parejas disponibles para RG Grandes"
+          }
+        ],
+        "bench": {
+          "chiquitos": {
+            "disponibles": [],
+            "colocadas": []
+          },
+          "medianos": {
+            "disponibles": [
+              {
+                "pairId": "m1",
+                "name": "Medianos",
+                "room": "medianos",
+                "memberIds": [
+                  "t-pau",
+                  "t-max"
+                ],
+                "weeksSince": null,
+                "weeksSinceLabel": "nunca",
+                "block": {
+                  "kind": "away-all-month"
+                },
+                "worshipOverlap": [],
+                "nextUp": false,
+                "monthSeats": [],
+                "unavailableSundays": 1
+              }
+            ],
+            "colocadas": []
+          },
+          "grandes": {
+            "disponibles": [],
+            "colocadas": [
+              {
+                "pairId": "g1",
+                "name": "Solo grandes",
+                "room": "grandes",
+                "memberIds": [
+                  "t-ivy",
+                  "t-gus"
+                ],
+                "weeksSince": 1,
+                "weeksSinceLabel": "hace 1 semana",
+                "block": null,
+                "worshipOverlap": [],
+                "nextUp": false,
+                "monthSeats": [
+                  {
+                    "date": "2027-02-07",
+                    "seat": "ensenanza"
+                  }
+                ],
+                "unavailableSundays": 0
+              }
+            ]
+          }
+        },
+        "monthLoad": {
+          "g1": 1,
+          "m1": 0
+        }
+      },
+      "placements": [
+        {
+          "seat": "ensenanza",
+          "pairId": "g1",
+          "from": {
+            "date": "2027-02-07",
+            "seat": "ensenanza"
+          },
+          "verdict": {
+            "ok": true
+          }
+        },
+        {
+          "seat": "ensenanza",
+          "pairId": "m1",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Pau no disponible"
+          }
+        },
+        {
+          "seat": "chiquitos",
+          "pairId": "g1",
+          "from": {
+            "date": "2027-02-07",
+            "seat": "ensenanza"
+          },
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "chiquitos",
+          "pairId": "m1",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "medianos",
+          "pairId": "g1",
+          "from": {
+            "date": "2027-02-07",
+            "seat": "ensenanza"
+          },
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        },
+        {
+          "seat": "medianos",
+          "pairId": "m1",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Pau no disponible"
+          }
+        },
+        {
+          "seat": "grandes",
+          "pairId": "g1",
+          "from": {
+            "date": "2027-02-07",
+            "seat": "ensenanza"
+          },
+          "verdict": {
+            "ok": true
+          }
+        },
+        {
+          "seat": "grandes",
+          "pairId": "m1",
+          "from": null,
+          "verdict": {
+            "ok": false,
+            "reason": "Esa pareja no pertenece a este lugar"
+          }
+        }
+      ]
+    },
+    {
+      "name": "no Sundays: an empty bench",
+      "input": {
+        "sundays": [],
+        "pairs": [
+          {
+            "id": "Ab1",
+            "name": "Ana y Luis",
+            "room": "chiquitos",
+            "memberIds": [
+              "t-ana",
+              "t-luis"
+            ],
+            "active": true,
+            "order": 0
+          },
+          {
+            "id": "aB2",
+            "name": "Vale y Linnette",
+            "room": "chiquitos",
+            "memberIds": [
+              "t-vale",
+              "t-lin"
+            ],
+            "active": true,
+            "order": 1
+          }
+        ],
+        "assignments": [],
+        "unavailable": {},
+        "memberNames": {
+          "t-ana": "Ana",
+          "t-luis": "Luis",
+          "t-vale": "Vale",
+          "t-lin": "Linnette",
+          "t-pau": "Pau",
+          "t-max": "Max",
+          "t-sol": "Sol",
+          "t-teo": "Teo",
+          "t-ivy": "Ivy",
+          "t-gus": "Gus",
+          "t-ema": "Ema",
+          "t-rob": "Rob",
+          "null:zz9": "—"
+        },
+        "history": []
+      },
+      "view": {
+        "sundays": [],
+        "seats": [],
+        "bench": {
+          "chiquitos": {
+            "disponibles": [],
+            "colocadas": []
+          },
+          "medianos": {
+            "disponibles": [],
+            "colocadas": []
+          },
+          "grandes": {
+            "disponibles": [],
+            "colocadas": []
+          }
+        },
+        "monthLoad": {
+          "Ab1": 0,
+          "aB2": 0
+        }
+      },
+      "placements": []
+    }
+  ],
+  "labels": {
+    "blocks": [
+      {
+        "block": {
+          "kind": "unavailable",
+          "memberNames": []
+        },
+        "label": "No disponible ese domingo"
+      },
+      {
+        "block": {
+          "kind": "unavailable",
+          "memberNames": [
+            "Ana"
+          ]
+        },
+        "label": "Ana no disponible"
+      },
+      {
+        "block": {
+          "kind": "unavailable",
+          "memberNames": [
+            "Ana",
+            "Luis"
+          ]
+        },
+        "label": "Ana y Luis no disponibles"
+      },
+      {
+        "block": {
+          "kind": "seated",
+          "seat": "grandes"
+        },
+        "label": "Ya tiene RG Grandes"
+      },
+      {
+        "block": {
+          "kind": "wrong-room",
+          "room": "medianos"
+        },
+        "label": "Es de RG Medianos"
+      },
+      {
+        "block": {
+          "kind": "retired"
+        },
+        "label": "Pareja retirada"
+      },
+      {
+        "block": {
+          "kind": "away-all-month"
+        },
+        "label": "No disponible este mes"
+      }
+    ],
+    "overlap": [
+      {
+        "names": [],
+        "label": null
+      },
+      {
+        "names": [
+          "Ana"
+        ],
+        "label": "También en alabanza: Ana"
+      },
+      {
+        "names": [
+          "Ana",
+          "Luis"
+        ],
+        "label": "También en alabanza: Ana y Luis"
+      }
+    ],
+    "load": [
+      {
+        "count": 0,
+        "label": null
+      },
+      {
+        "count": 1,
+        "label": "1 domingo este mes"
+      },
+      {
+        "count": 2,
+        "label": "2 domingos este mes"
+      },
+      {
+        "count": 5,
+        "label": "5 domingos este mes"
+      }
+    ],
+    "absence": [
+      {
+        "count": 0,
+        "label": null
+      },
+      {
+        "count": 1,
+        "label": "No disponible 1 domingo"
+      },
+      {
+        "count": 3,
+        "label": "No disponible 3 domingos"
+      }
+    ],
+    "monthSeats": [
+      {
+        "seats": [],
+        "label": null
+      },
+      {
+        "seats": [
+          {
+            "date": "2026-12-06",
+            "seat": "ensenanza"
+          }
+        ],
+        "label": "Dom 6 (Enseñanza)"
+      },
+      {
+        "seats": [
+          {
+            "date": "2026-12-06",
+            "seat": "chiquitos"
+          },
+          {
+            "date": "2026-12-20",
+            "seat": "ensenanza"
+          }
+        ],
+        "label": "Dom 6 (RG Chiquitos) · Dom 20 (Enseñanza)"
+      }
+    ]
+  }
+}

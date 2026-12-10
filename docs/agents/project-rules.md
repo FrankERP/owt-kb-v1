@@ -277,7 +277,8 @@ several exist precisely to stop a plausible-looking change.
   fairness clock asking "did this pair serve?" needs the same answer the members got
   (ADR-0022). Two reads are exempt and both are editors of drafts —
   `utils/kidsScheduleReads.ts` (the planner's month read, shared by its GET and the MCP
-  `get_kids_month` since 2026-10-27) and the planner page's `"schedules"` projection.
+  `get_kids_month` since 2026-10-27, and since K the native app's planner read and its new
+  `readKidsSunday`, the one-Sunday read behind the app's stale check) and the planner page's `"schedules"` projection.
   `draftGatingCoverage.test.ts` enforces this, so a new manager-facing kids read that
   omits the filter fails the suite rather than shipping.
 - **Sanity array-of-object writes need a `_key` per item.**
@@ -640,6 +641,12 @@ several exist precisely to stop a plausible-looking change.
   (`app/mcp/tools/kids.ts`) both call them; the generator's inputs and seed search are
   `proposeKidsMonth` (`kidsMonthPlan.ts`), and the month's draft-seeing read is
   `kidsScheduleReads.ts` (ADR-0022, amended). Kids notifies nobody from either surface.
+  The native app (K, ADR-0091 addendum) is a third caller: its four write doors under `/api/app/v1/kids` go through
+  `appKidsDoor.ts` (a fresh Kids-manager read first; members as `app-kids` tokens reversed over the fresh Kids roster;
+  pair ids cross as on the web), and its reads through `appKidsRead.ts` (the volunteer's Sundays, from the same
+  `KIDS_MEMBER_SUNDAYS_QUERY` the `/kids` page uses, and the planner month). The Sunday PUT adds a stale check the web
+  lacks — the door reads that Sunday (`readKidsSunday`) and refuses 409 `changed` when it differs from the `seen` state
+  the phone sends — so the writer itself is unchanged for all three surfaces.
   Deciding a setlist proposal (approve, «Solicitar cambios», reopen) lives in
   `proposalReviewCommit.ts` (admin parity phase 3, ADR-0076): the proposals PATCH and the MCP's
   `review_setlist_proposal` call `reviewProposal`; `check_setlist_proposal_review` calls
