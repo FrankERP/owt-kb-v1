@@ -1,6 +1,6 @@
 # Native «Oasis Kids» (K1 + K2)
 
-Status: DRAFT. Author: the native-app thread, 2026-12-10. Review log: `2026-12-10-native-kids-design-review-log.md`.
+Status: APPROVED (rounds 2 + 3 on `35040705`; amendments A1–A17 below are NOT covered). Author: the native-app thread, 2026-12-10. Review log: `2026-12-10-native-kids-design-review-log.md`.
 
 **Context**
 - Plan: native app plan (ADR-0091), phase 4 «… Jóvenes, Kids». Jóvenes is complete on the phone: J1 PR #310, J2a
@@ -290,3 +290,49 @@ This is M-D1's D4 shape: no revision crosses the wire; a repeat finds nothing to
 5. Mark and unmark a test volunteer's day; the web panel shows it.
 
 Kids sends no emails, so no step notifies anyone. A published Sunday is visible to Kids volunteers until it is despublicado, so step 3 uses a far month.
+
+## Amendments after approval (NOT covered by the approval)
+
+From the approving rounds' non-blocking notes:
+
+- **A1 — D0 governs the tab.** `.kids` goes to a super-admin, a Kids member or a Kids manager (D6's «Tabs» line read
+  «member or super-admin»: D0 wins). A manager who is not a member gets the planner (K2) as the tab's root. Acceptance
+  gains step 6: a manager who is not a Kids member sees the planner directly (tab tests cover it).
+- **A2 — `me` is pinned by tests, not a golden.** There is no `me` file in `native/contract/`; the pins are the exact
+  `toEqual` in `app/appAuth/__tests__/routes.test.ts` and the Swift decode tests (`AuthLogicTests.swift`).
+  `docs/API_REFERENCE.md`'s `me` row changes. `Me.managesMinistries` has a default in the memberwise initializer so
+  existing test call sites still compile, and `AppModel.profileLanded` (which rebuilds `Me` field by field) carries it,
+  with a test, so a profile edit never drops the Kids tab.
+- **A3 — D4d sanitises stored notes.** `setKidsAvailability` reads `n.date` on every note, so the door drops any
+  non-object or malformed stored note before calling it; one bad stored note can never turn every save into `unknown`.
+- **A4 — The door module is pinned.** `appKidsDoor` gets its own `PINNED_BEYOND_COMMIT` row and caller list in
+  `serviceCommitCallers.test.ts` (only the four Kids write routes import it), like J2's doors.
+- **A5 — The fairness-clock pin names the third reader.** `appKidsRead.ts` joins the named «gates the FAIRNESS CLOCK»
+  test in `draftGatingCoverage.test.ts` (`published == true` and the `date < $…` bound).
+- **A6 — One `isSunday`.** It moves to `app/utils/kidsMonthPlan.ts` as `isKidsSunday` (beside `sundaysOfMonth`); the
+  MCP tool imports it; `app/utils` never imports from `app/mcp/tools`.
+- **A7 — Unavailable answers match J2.** A missing `MCP_OAUTH_SECRET` or a failed read answers 503
+  `temporarily_unavailable` on every Kids door; a write throw answers 503 `unknown` (J2's shape), not 500. D5: a write
+  door's 503 `temporarily_unavailable` says «No se pudo guardar. Intenta de nuevo.» (nothing written); a K1 403 makes the
+  app refresh `me`.
+- **A8 — A pair member who left Kids.** D3's warning carries `member: token | null`: `null` when the id is not on the Kids
+  roster (never a token minted for a non-roster id), plus `pairId`. The twin marks such a warning on the pair's `null`
+  slot, shown as «—», so «También en alabanza: —» still appears where the web shows the raw id. A case covers it.
+- **A9 — An empty never-saved Sunday is not dirty.** `seen: null` with no seats on screen is skipped, as the web skips it
+  (`KidsPlanner.tsx` `saveDrafts`), so «Guardar» never mints an empty document.
+- **A10 — Release order and rollback.** Server to production before the TestFlight build (an older server lacks
+  `managesMinistries`; the phone then defaults to `[]`, which only hides the tab from a manager who is not a member).
+  Every change is additive and no writer changes: rollback is a revert of the PR.
+- **A11 — Acceptance residue, accepted.** Step 3's drafts are emptied with «Quitar» and «Guardar» (an empty draft is
+  invisible to volunteers and to the fairness clock, which reads published rows only); step 4's test pair, «Prueba K»,
+  stays retired because no writer deletes a pair. Both are said to Frank with the result.
+- **A12 — NOT protected:** sending only the last 50 fingerprints means «Otra opción» may return to an arrangement shown
+  more than 50 options ago.
+- **A13 — Why a second Spanish table.** The MCP's `WRITER_COPY` speaks to a model and names tools («reactívala con
+  save_kids_pair»); the door's table speaks to a person on a phone. Both are keyed by `KIDS_ERROR`, so `tsc` flags a new
+  refusal in both.
+- **A14 — Wording.** `readKidsSunday` filters `date == $date` (the month read uses a range); the availability sweep runs
+  on a later flush-cron tick, not «nightly».
+- **A15 — The Kids tab carries the profile button**, so a Kids-only person can reach Perfil and sign out.
+- **A16 — Snapshot names** are checked free at build time (`45-kids`, `46-planear-kids`, else the next free numbers).
+- **A17 — `exclude` on the phone** is the last 50 fingerprints shown, oldest dropped first.
