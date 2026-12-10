@@ -477,8 +477,10 @@ them from the server's builders; XCTest decodes and encodes against the same fil
 - Two people creating songs with the same title and artist at the same moment can both pass the
   slug check (read, then write): the slug is not unique in the Content Lake. Same as the chat's create.
   The song page is addressed by slug (`order(_id asc)[0]`), so only one of the two opens until Studio
-  renames the other; «Editar» always edits the song the page shows (D7), and right after a create the
-  phone opens the editor's own answer by `songId`, so a create never edits the other person's song.
+  renames the other; «Editar» always edits the song the page shows (D7), so no save ever lands on a
+  song other than the one on screen. Right after a create the phone opens the new song's page by the
+  slug the create answered (the member reads are by slug); in that race it can show the other song
+  (A13).
 - `createKey` must be a UUID (`/^[0-9a-f-]{36}$/i`); a phone that reused a key for a different song
   would get «ya estaba creada» for the first one — the phone mints a new key per opened form.
 
@@ -573,3 +575,7 @@ covers them.
 - A11. Rollback also leaves any `tag-<slug>` tags created meanwhile (harmless), and a TestFlight build
   with the editor then gets 404 from the removed doors (the editor shows its failure line).
 - A12. D7's stray empty code fence removed.
+- A13 (merge-range code review). The create's page opens by slug, not by `songId` (the sentence in «What
+  is NOT protected» corrected); the rebase repairs only the fields it keeps from the person, and a failed
+  catalog re-read repairs nothing; the form is disabled while a save is in flight; `deleteSong`'s
+  references read asks for the raw perspective explicitly.

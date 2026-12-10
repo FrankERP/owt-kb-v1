@@ -1,5 +1,5 @@
 // POST /api/app/v1/admin/songs — the iPhone's «Nueva canción» (N-S1, spec
-// `docs/superpowers/specs/2026-12-10-native-songs-design.md` D6): `{createKey, edits}`, the id derived
+// `docs/superpowers/specs/2026-12-10-native-songs-design.md` D5): `{createKey, edits}`, the id derived
 // from the member and the key (a repeated tap lands on the same song), written through
 // `songSaveCommit.ts` like the web and the chat. Managers incl. content-editor (the web's ContentPanel).
 //
