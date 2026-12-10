@@ -153,7 +153,7 @@ the calendar state and the grant list beside `memberCommit`'s reader).
   unregisters push — N-P1 D7).
 
 Answers: `jsonNoStore`; refusals `{ error: <Spanish>, code? }`; a store failure 503
-`appUnavailableResponse`. Rate: the password door counts failures per member in a 15-minute window
+`appUnavailableResponse`. Rate: the password writer limits attempts per member in a 15-minute window
 (D4).
 
 ### D3. Recent sign-in for identity changes (stricter than the web, on purpose)
