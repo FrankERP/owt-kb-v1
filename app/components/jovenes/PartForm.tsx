@@ -22,30 +22,15 @@ import SegmentedControl from "@/app/components/ui/SegmentedControl";
 import { ChevronDownIcon } from "@/app/components/ui/icons";
 import { useToast } from "@/app/components/ui/Toast";
 import { HAIRLINE_INPUT_CLASS, HAIRLINE_LABEL_CLASS } from "@/app/components/ui/hairlineField";
-import { MUSIC_WORDS, PART_ASK, PART_LIMITS, partSpec, type PartId, type PartMusic } from "@/app/utils/ministryParts";
+import { MUSIC_WORDS, PART_ASK, PART_FORM_WORDS, PART_LIMITS, partSpec, type PartId, type PartMusic } from "@/app/utils/ministryParts";
 import { partUrl, sendEventWrite } from "./eventWrite";
 
 export type PartFormValues = { note: string; music: PartMusic | null; helpers: string };
 
-/** The words over the description, by part. */
-const NOTE_LABEL: Record<PartId, string> = {
-  oracion: "Nota (opcional)",
-  dinamica1: "Descripción de la dinámica",
-  dinamica2: "Descripción de la dinámica",
-  platica: "Tema",
-};
-const NOTE_PLACEHOLDER: Record<PartId, string> = {
-  oracion: "Algo que el equipo deba saber",
-  dinamica1: "En qué consiste, en pocas palabras",
-  dinamica2: "En qué consiste, en pocas palabras",
-  platica: "De qué vas a hablar",
-};
-
-/** Short enough for two pills side by side on a phone; the full words are the accessible name. */
-const MUSIC_SHORT: Record<"oracion" | "platica", Record<PartMusic, string>> = {
-  oracion: { track: "Track", alabanza: "Alguien de alabanza" },
-  platica: { track: "Track al final", alabanza: "Canción con alabanza" },
-};
+/** The form's words: ONE table, shared with the native app (`ministryParts.ts`, J1 D6). */
+const NOTE_LABEL = PART_FORM_WORDS.noteLabel;
+const NOTE_PLACEHOLDER = PART_FORM_WORDS.notePlaceholder;
+const MUSIC_SHORT = PART_FORM_WORDS.musicShort;
 
 /** What the body sends for a text field: its trimmed text, or `null` to clear it. */
 const textOrNull = (v: string): string | null => (v.trim() ? v.trim() : null);
@@ -196,7 +181,7 @@ export default function PartForm({
           {musicWords && musicShort && (
             <div>
               <span id={musicId} className={`${HAIRLINE_LABEL_CLASS} mb-2 block`}>
-                Música
+                {PART_FORM_WORDS.musicLabel}
               </span>
               <SegmentedControl<PartMusic>
                 labelledBy={musicId}
@@ -244,12 +229,12 @@ export default function PartForm({
 
           {spec.helpers && (
             <label className="block">
-              <span className={HAIRLINE_LABEL_CLASS}>Jóvenes que apoyan (opcional)</span>
+              <span className={HAIRLINE_LABEL_CLASS}>{PART_FORM_WORDS.helpersLabel}</span>
               <input
                 className={HAIRLINE_INPUT_CLASS}
                 value={values.helpers}
                 maxLength={PART_LIMITS.helpers}
-                placeholder="Sus nombres, si alguien del grupo te ayudará"
+                placeholder={PART_FORM_WORDS.helpersPlaceholder}
                 onChange={(e) => patch({ helpers: e.target.value })}
               />
             </label>

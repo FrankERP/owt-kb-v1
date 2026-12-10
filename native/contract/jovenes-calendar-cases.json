@@ -1,0 +1,368 @@
+{
+  "_comment": "J1 spec D10/A5. The web's Calendario rules over fixed inputs, for the iPhone's Swift ports. Built by app/utils/__tests__/jovenesCalendarCases.test.ts. Regenerate with UPDATE_JOVENES_CONTRACT=1.",
+  "today": "2026-12-10",
+  "meetings": [
+    {
+      "id": "a",
+      "date": "2026-12-12",
+      "keys": [
+        "ministry"
+      ],
+      "labels": [
+        "Todo Jóvenes"
+      ],
+      "mine": true
+    },
+    {
+      "id": "b",
+      "date": "2026-12-12",
+      "keys": [
+        "otro-nivel"
+      ],
+      "labels": [
+        "Otro Nivel"
+      ],
+      "mine": false
+    },
+    {
+      "id": "c",
+      "date": "2026-12-15",
+      "keys": [
+        "otro-nivel",
+        "invencibles"
+      ],
+      "labels": [
+        "Otro Nivel",
+        "Invencibles"
+      ],
+      "mine": false
+    },
+    {
+      "id": "d",
+      "date": "2026-12-19",
+      "keys": [
+        "ministry"
+      ],
+      "labels": [
+        "Todo Jóvenes"
+      ],
+      "mine": false
+    },
+    {
+      "id": "e",
+      "date": "2027-01-09",
+      "keys": [
+        "guerreras"
+      ],
+      "labels": [
+        "Guerreras"
+      ],
+      "mine": true
+    },
+    {
+      "id": "f",
+      "date": "2027-02-06",
+      "keys": [
+        "retired-group"
+      ],
+      "labels": [
+        "retired-group"
+      ],
+      "mine": false
+    }
+  ],
+  "filters": [
+    {
+      "value": "all",
+      "label": "Todas",
+      "count": 6
+    },
+    {
+      "value": "mine",
+      "label": "Me toca",
+      "count": 2
+    },
+    {
+      "value": "ministry",
+      "label": "Todo Jóvenes",
+      "count": 2
+    },
+    {
+      "value": "otro-nivel",
+      "label": "Otro Nivel",
+      "count": 2
+    },
+    {
+      "value": "invencibles",
+      "label": "Invencibles",
+      "count": 1
+    },
+    {
+      "value": "guerreras",
+      "label": "Guerreras",
+      "count": 1
+    },
+    {
+      "value": "retired-group",
+      "label": "retired-group",
+      "count": 1
+    }
+  ],
+  "kept": {
+    "all": [
+      "a",
+      "b",
+      "c",
+      "d",
+      "e",
+      "f"
+    ],
+    "mine": [
+      "a",
+      "e"
+    ],
+    "ministry": [
+      "a",
+      "d"
+    ],
+    "otro-nivel": [
+      "b",
+      "c"
+    ],
+    "invencibles": [
+      "c"
+    ],
+    "guerreras": [
+      "e"
+    ],
+    "unknown-filter": [
+      "a",
+      "b",
+      "c",
+      "d",
+      "e",
+      "f"
+    ]
+  },
+  "rows": [
+    {
+      "label": "Diciembre",
+      "count": 4
+    },
+    {
+      "meeting": "a"
+    },
+    {
+      "meeting": "b"
+    },
+    {
+      "meeting": "c"
+    },
+    {
+      "meeting": "d"
+    },
+    {
+      "label": "Enero 2027",
+      "count": 1
+    },
+    {
+      "meeting": "e"
+    },
+    {
+      "label": "Febrero 2027",
+      "count": 1
+    },
+    {
+      "meeting": "f"
+    }
+  ],
+  "months": [
+    "2026-12",
+    "2027-01",
+    "2027-02"
+  ],
+  "cells": [
+    {
+      "month": "2026-12",
+      "offset": 1,
+      "days": 31,
+      "title": "Diciembre 2026"
+    },
+    {
+      "month": "2027-01",
+      "offset": 4,
+      "days": 31,
+      "title": "Enero 2027"
+    },
+    {
+      "month": "2027-02",
+      "offset": 0,
+      "days": 28,
+      "title": "Febrero 2027"
+    },
+    {
+      "month": "2027-03",
+      "offset": 0,
+      "days": 31,
+      "title": "Marzo 2027"
+    },
+    {
+      "month": "2027-06",
+      "offset": 1,
+      "days": 30,
+      "title": "Junio 2027"
+    }
+  ],
+  "marks": [
+    {
+      "date": "2026-12-12",
+      "count": 2,
+      "dots": [
+        "a-ministry",
+        "b-otro-nivel"
+      ],
+      "labels": [
+        "Todo Jóvenes",
+        "Otro Nivel"
+      ],
+      "mine": true
+    },
+    {
+      "date": "2026-12-15",
+      "count": 1,
+      "dots": [
+        "c-otro-nivel",
+        "c-invencibles"
+      ],
+      "labels": [
+        "Otro Nivel",
+        "Invencibles"
+      ],
+      "mine": false
+    },
+    {
+      "date": "2026-12-19",
+      "count": 1,
+      "dots": [
+        "d-ministry"
+      ],
+      "labels": [
+        "Todo Jóvenes"
+      ],
+      "mine": false
+    },
+    {
+      "date": "2027-01-09",
+      "count": 1,
+      "dots": [
+        "e-guerreras"
+      ],
+      "labels": [
+        "Guerreras"
+      ],
+      "mine": true
+    },
+    {
+      "date": "2027-02-06",
+      "count": 1,
+      "dots": [
+        "f-retired-group"
+      ],
+      "labels": [
+        "retired-group"
+      ],
+      "mine": false
+    }
+  ],
+  "legend": [
+    {
+      "month": "2026-12",
+      "keys": [
+        "ministry",
+        "otro-nivel",
+        "invencibles"
+      ]
+    },
+    {
+      "month": "2027-01",
+      "keys": [
+        "guerreras"
+      ]
+    },
+    {
+      "month": "2027-02",
+      "keys": [
+        "retired-group"
+      ]
+    }
+  ],
+  "countdown": [
+    {
+      "today": "2026-12-10",
+      "date": "2026-12-10",
+      "words": "Hoy"
+    },
+    {
+      "today": "2026-12-10",
+      "date": "2026-12-11",
+      "words": "Mañana"
+    },
+    {
+      "today": "2026-12-10",
+      "date": "2026-12-12",
+      "words": "En 2 días"
+    },
+    {
+      "today": "2026-12-10",
+      "date": "2027-01-09",
+      "words": "En 30 días"
+    },
+    {
+      "today": "2026-12-10",
+      "date": "2026-12-09",
+      "words": "Hace 1 día"
+    },
+    {
+      "today": "2026-12-10",
+      "date": "2026-12-05",
+      "words": "Hace 5 días"
+    },
+    {
+      "today": "2026-12-10",
+      "date": "2026-11-19",
+      "words": "Hace 21 días"
+    }
+  ],
+  "trims": [
+    {
+      "text": "  Hola  ",
+      "trimmed": "Hola",
+      "utf16": 4
+    },
+    {
+      "text": "\n\tHola\n",
+      "trimmed": "Hola",
+      "utf16": 4
+    },
+    {
+      "text": "﻿Hola",
+      "trimmed": "Hola",
+      "utf16": 4
+    },
+    {
+      "text": "Hola",
+      "trimmed": "Hola",
+      "utf16": 5
+    },
+    {
+      "text": " Hola ",
+      "trimmed": "Hola",
+      "utf16": 4
+    },
+    {
+      "text": "Ñandú 🎸 ",
+      "trimmed": "Ñandú 🎸",
+      "utf16": 8
+    }
+  ]
+}
