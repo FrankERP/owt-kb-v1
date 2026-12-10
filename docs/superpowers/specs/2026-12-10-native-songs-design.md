@@ -115,7 +115,7 @@ All under `/api/app/v1/admin/songs`. Each handler's first statement is `requireA
 { needs: "manager" })`; then, on a door that names a song, the id check (below; a 404 before any read,
 as the publication doors); then ONE fresh access read (`freshManagerAccess`, new in `freshAdmin.ts`: active
 and `meetsNeeds(fresh, "manager")`; not active → 401 `account_disabled`, not a manager → 403, a failed
-read → 503). The delete door then also refuses a fresh content-editor (`freshAdminAccess`). Every route
+read → 503). The delete door uses `freshAdminAccess` as its one fresh read (it also refuses a content-editor). Every route
 that imports the door module is wrapped in `withVerificationRunContext` (E8), and the door module joins
 `songSaveCommit`'s pinned callers and the delivery-capable list.
 
@@ -158,8 +158,8 @@ chat's wire schema (`EDIT` in `app/mcp/tools/songEdits.ts`) does NOT accept them
 by-part ops; the app's own zod schema (`APP_SONG_EDIT`) accepts only the seven rows above. A field op
 appears at most once per request (a duplicate is `invalid_request`).
 
-Every text the phone sends is cleaned on entry exactly as the chat's (`cleanEdits`, extended to the
-new ops): NFC, no `\r`, labels, names and URLs trimmed — so a pasted NFD lyric is stored NFC and never
+Every text the phone sends is cleaned on entry exactly as the chat's (`cleanEdits`, moved from the MCP
+tool module to `app/utils/songEdits.ts` so a door never imports a tool, and extended to the new ops): NFC, no `\r`, labels, names and URLs trimmed — so a pasted NFD lyric is stored NFC and never
 blocks a later chat passage edit.
 
 Rules of the new ops (applied to the fresh read, in the request's order):
@@ -170,7 +170,9 @@ Rules of the new ops (applied to the fresh read, in the request's order):
   chart the person did not touch never blocks a save. A row without `chartKey` is new: tone must parse,
   content non-blank. Two rows with the same tone (trimmed, case-folded) are refused when at least one
   of them is new or re-toned. A stored chart absent from the list is removed. ≤ 12 rows, content
-  ≤ 20 000 chars.
+  ≤ 20 000 chars. As on the web, the writer's `normalizeChordCharts` drops a chart with blank content
+  and refuses a stored `_key` outside its pattern whenever the charts are written; production has
+  neither (0 blank charts, 0 charts at all today), and the refusal's sentence names the chart.
 - `artists`: `{id}` must be an author in the catalog; `{name}` goes through `resolveAuthor` (E2: an
   existing author by name or slug, else a NEW `author-<slug>`, created in the save's transaction;
   the existing refusals for an ambiguous name or a taken id stand). The same author twice is refused.
@@ -178,7 +180,9 @@ Rules of the new ops (applied to the fresh read, in the request's order):
 - `tags`: every id must be a tag in the catalog; duplicates refused; ≤ 30. A stored dangling tag
   reference (a deleted tag) is dropped when, and only when, the person changes the tags.
 - `links` / `tutorials`: label (title) non-blank, URL `isSafeHttpUrl`; ≤ 20 each; the existing final
-  `normalizeLinkRows` check names any row the writer would refuse.
+  `normalizeLinkRows` check names any row the writer would refuse. A legacy stored row with a blank
+  title blocks a save of that list until the person types one; the phone's client check marks that
+  row.
 
 Why whole fields and not the web's whole form: the web's PATCH sends every field on every save, so a
 title fix re-writes the lyrics through `textToBody(bodyToLyrics(body))` and silently loses any
@@ -207,7 +211,8 @@ order of charts, tags, links and tutorials, and duplicate rows): each field in `
 the stored field — `body` by `bodyToLyrics` text (the gate already proved the stored body is exactly
 that text's blocks), `chords` as the ordered list of `{key, content}`, `authors` and `tags` as the
 ordered list of `_ref`, `referenceLinks`/`tutorials2` as the ordered list of `{label|title, url}`, `bpm`
-as a number, strings as stored; `_key`s are ignored everywhere. Each field in `unset` counts as a
+as a number (`set bpm: null` against an absent stored bpm is unchanged), strings as stored; `_key`s
+are ignored everywhere. Each field in `unset` counts as a
 change when the stored field is present. Any difference → the write goes ahead. Tests: a tone-only,
 an order-only and a duplicate-row change are each written; the same values in a new order of `_key`s
 are not.
@@ -223,11 +228,21 @@ On the phone:
   Etiquetas») and marked. Nothing is sent again until the person presses «Guardar» again, on the new
   rev. Never a silent overwrite.
 - `outcome_unknown` or a network failure: «No se pudo confirmar si se guardó.»; the editor re-reads and
-  recomputes the diff of the person's form against the fresh song. The phone compares with the same
-  normalisation the server applies (trimmed title, labels and URLs; blank rows dropped; bpm as a
-  number), so a landed save usually shows no difference («Ya está guardado»); where it still differs
-  (a normalisation the phone does not mirror), «Guardar» sends the same values on the new rev and the
-  server answers `unchanged: true`. Otherwise «Guardar» sends them and they are written.
+  runs the SAME three-way rebase as `stale_revision` (never a two-way diff of the form against the
+  fresh song, which would send back the form's old copy of a field someone else changed meanwhile).
+  Baseline = the song as the editor first showed it; a field is «touched» when the form differs from
+  the baseline. Untouched fields take the fresh value. A touched field whose fresh value equals the
+  form (compared with the server's normalisation: trimmed title, labels and URLs, blank rows dropped,
+  bpm as a number) counts as saved and becomes untouched. A touched field the fresh song changed to a
+  third value is listed as in the stale case. Then: nothing left touched → «Ya está guardado» and the
+  editor closes; otherwise the editor stays open on the new rev with only the still-touched fields,
+  and «Guardar» sends only those. If a normalisation the phone does not mirror leaves a field touched,
+  the server answers `unchanged: true` (a success). XCTest: unknown outcome + a foreign change to an
+  untouched field → no op for that field.
+- The rebase (both cases) repairs what the other edit removed: a chart row whose `chartKey` no longer
+  exists becomes a new row (no `chartKey`), and an `{id}` artist whose author no longer exists becomes
+  `{name}` with its last-known name; both are listed in the notice. A tag id no longer in the catalog is
+  dropped from the selection and listed.
 - Success: the editor closes, the song page and the Biblioteca reload (`force`), a toast «Canción
   guardada».
 - A `tags` save racing a tag's deletion in Studio fails with a non-revision 409 that `patchSong` maps to
@@ -260,8 +275,13 @@ a throw → 503 `outcome_unknown` (the phone retries with the same key).
 The web's create does not refuse a taken slug (it makes a duplicate); the phone does, as the chat.
 `EMPTY_SONG` is a `StoredSong` with every field null and `body: []` (the gate is `structural` for an
 empty body). The blank-field fill and the taken-slug check move out of the chat's module-private
-`planNewSong` into one pure helper (`newSongWriteInput(raw)` and `takenSlug(index, slug)` in
-`songEdits.ts`) that the chat's create and the app's create both call, so the two creates cannot drift.
+`planNewSong` into one pure helper (`newSongWriteInput(raw)` and `takenSlug(index, slug, exceptId)` in
+`songEdits.ts`) that the chat's create and the app's create both call, so the two creates cannot drift. `exceptId` is the create's own derived id: a retry whose
+first attempt landed between this retry's existence read and its title-index read is not told its own
+new song took the slug (the chat passes its id too).
+
+`createSong`'s `created: undefined` (the transaction answer carried no readable operation) is
+answered as created (201), as the chat does: the id did not exist at the existence read.
 
 A retry with the same key after the person changed the form answers «ya estaba creada» with the FIRST
 values; the phone's note says so: «La canción ya estaba creada; si cambiaste algo después, edítala.»
@@ -286,12 +306,17 @@ now answers 409 with that sentence; `ContentPanel`'s delete dialog, which today 
 eliminar.» for every failure, prints the route's `error` text through `writeErrorMessage` (the helper
 the song forms already use), falling back to «Error al eliminar.».
 
-The app door: guard → id check → fresh access → fresh content-editor → 403 → `rev` query parameter
+`deleteSong`'s refusals carry a code beside the Spanish: `{ error: <Spanish sentence>, code:
+"not_found" | "stale_revision" | "in_use" }`. The web route returns that body as is (so
+`writeErrorMessage` prints the sentence, never a code); the app door maps on `code`, never on text.
+
+The app door: guard → id check → ONE fresh access read (`freshAdminAccess`, which also refuses a
+content-editor → 403) → `rev` query parameter
 required (400 when absent) → `deleteSong(id, { ifRevisionId: rev })` → its answer; a throw → 503
 `outcome_unknown` (the phone re-reads: a 404 then means it was deleted).
 
 On the phone: «Eliminar canción» → a destructive confirmation («¿Eliminar «X»? Esta acción no se puede
-deshacer.») → on success the editor and the song page close, the Biblioteca reloads, toast «Canción
+deshacer.», plus «Queda un borrador en Studio que alguien podría volver a publicar.» when `studioDraft`) → on success the editor and the song page close, the Biblioteca reloads, toast «Canción
 eliminada». `in_use` shows its sentence. `stale_revision` («Alguien cambió esta canción mientras tanto.») re-reads the
 editor and asks for the confirmation again on the new revision.
 
@@ -333,9 +358,12 @@ query, so no lyrics travel).
 ### D8. Tags: «+ Crear» as on the web
 
 The tags POST's body moves verbatim into `ensureTag(raw)` in `songSaveCommit.ts` (idempotent by slug,
-E5), with ONE fix both surfaces get: a name whose slug comes out empty («¡!», «🎵») is refused 400
+E5), with two fixes both surfaces get: the new tag's id is `tag-<slug>` written with `createIfNotExists`
+(two taps of «+ Crear» on the same name from two devices make one tag, not two; an existing tag is
+still found by its slug first, whatever its id), and a name whose slug comes out empty («¡!», «🎵») is refused 400
 («Ese nombre no da una etiqueta válida; usa letras o números.») instead of creating a tag with an empty
-slug. The web route and the app door call it. The phone's tag picker offers «+ Crear «x»» when the
+slug. The web route (now wrapped in `withVerificationRunContext`, since it imports the writer) and the app
+door call it. The phone's tag picker offers «+ Crear «x»» when the
 search matches no tag; the created tag joins the form's selection and is saved with the song on
 «Guardar». A tag created and then abandoned stays, as on the web (tags are a shared list; an unused
 tag is harmless and Studio can delete it).
@@ -353,13 +381,15 @@ valid). Sections, in the web's order:
 2. **Título** (required).
 3. **Artistas**: the chosen artists as chips (×), «Agregar artista» opens a searchable list (accents and
    case ignored) with «+ Crear «x»» when nothing matches.
-4. **Tono · BPM · Compás** in one row. Tono is a menu of the 24 keys in the app's notation
-   (`Transpose.note` names: C, Db, D, Eb, E, F, F#, G, Ab, A, Bb, B and each with «m») plus «Sin tono»,
-   and the stored key when it is none of those, so nothing invalid can be picked. This narrows the web's
-   free text on purpose: a changed key must already parse (`parsesAsKey`, the shared `set` rule) or the
-   server refuses it, so a menu only removes the chance to type one that fails. BPM: number pad,
-   1–400. Compás: a menu (4/4, 3/4, 6/8, 2/4, 12/8, «Sin compás», the stored value) plus «Otro…», a text
-   field — the web's free text stays reachable (5/4, 7/8).
+4. **Tono · BPM · Compás** in one row. Tono opens a picker: the root in every spelling the server's
+   `parsesAsKey` reads and the web's songs use — C, C#, Db, D, D#, Eb, E, F, F#, Gb, G, G#, Ab, A, A#, Bb,
+   B — with «Mayor / Menor», plus «Sin tono», the stored key when it is none of those (production has
+   «E-A»), and «Otro…», a text field checked on the phone with the server's own rule (`rootIndex` of
+   `NOTE_INDEX`, app/utils/transpose.ts, mirrored in Swift) so B#, Cb or a compound like «E-A» stay
+   reachable. Nothing the web accepts AND the server would store is lost; what the server refuses
+   (`parsesAsKey`, the shared `set` rule) cannot be picked. The same picker sets a chart's tone. BPM:
+   number pad, 1–400. Compás: a menu (4/4, 3/4, 6/8, 2/4, 12/8, «Sin compás», the stored value) plus
+   «Otro…», a text field — the web's free text stays reachable (5/4, 7/8).
 5. **Letra**: a preview of the first lines; tapping opens the lyrics editor: a `UITextView` wrapper
    (iOS 17.4 has no selection-aware `TextEditor`) with a bar above the keyboard — «Intro, Verso,
    Pre-Coro, Coro, Puente, Outro» insert `# X` on its own line at the cursor, **B** and *I* wrap the
@@ -409,12 +439,14 @@ them from the server's builders; XCTest decodes and encodes against the same fil
 - Studio. Publishing a Studio draft of the song overwrites the phone's save (the notice says so).
 - The web's own «Editar canción» stays last-writer-wins with the whole form: a web save after a phone
   save can overwrite it (the phone, in the other direction, refuses and rebases).
-- A bearer token of a manager can edit or create songs, and of an admin delete them, for up to 30 s
-  after the person loses the role (the token's level) — closed by the fresh access read on every door.
+- Deleting a song leaves its Studio draft (if any) and its audio assets behind, as on the web; the
+  confirmation names a draft when there is one.
 - Tags created and abandoned stay (as on the web).
 - Two people creating songs with the same title and artist at the same moment can both pass the
-  slug check (read, then write): the slug is not unique in the Content Lake. Same as the chat's create;
-  the Biblioteca still opens both (by id order), and Studio can rename one.
+  slug check (read, then write): the slug is not unique in the Content Lake. Same as the chat's create.
+  The song page is addressed by slug (`order(_id asc)[0]`), so only one of the two opens until Studio
+  renames the other; the phone's editor is addressed by `songId`, so «Editar» after a create edits the
+  song that create made.
 - `createKey` must be a UUID (`/^[0-9a-f-]{36}$/i`); a phone that reused a key for a different song
   would get «ya estaba creada» for the first one — the phone mints a new key per opened form.
 
@@ -423,6 +455,13 @@ them from the server's builders; XCTest decodes and encodes against the same fil
 Additive doors plus three moves (delete, tags into the writer) with two deliberate web changes (D6's
 409 instead of 500, D8's empty-slug refusal). Rollback = revert the PR; no data migration, no new
 document type, no new secret or env var. The usual release order (CLAUDE.md), then TestFlight.
+
+## Acceptance on a real phone (Frank, after TestFlight)
+
+Agents never press write buttons on dev or prod. Frank's steps: create a test song «Prueba N-S1» from
+the iPhone, edit it (title, a tag, lyrics with a section), see it on the web; edit it on the web, then
+save an older edit from the phone → «Alguien más cambió…» and the rebase; delete it from the phone;
+try to delete a song a past setlist uses → «No se puede borrar…». Then the slice is done.
 
 ## Docs (same delivery)
 
