@@ -458,7 +458,7 @@ enum PlannerWrite: Equatable, Sendable {
         case 409: return body?.error == "already_created" ? .alreadyCreated : .stale
         case 404: return body?.error == "gone" ? .gone : .noAccess
         case 403: return body?.error == "not_allowed" ? .notAllowed(message.isEmpty ? PlannerCopy.notAllowed : message) : .noAccess
-        case 400..<500: return .refused(message.isEmpty ? PlannerCopy.notSaved : message)
+        case 400: return .refused(message.isEmpty ? PlannerCopy.notSaved : message)
         case 503: return body?.error == "temporarily_unavailable" ? .notRun : .unknown
         default: return .unknown
         }
@@ -592,6 +592,7 @@ enum PlannerCopy {
     static let alreadyCreated = "Esta reunión ya estaba creada. Ábrela de nuevo para ver cómo quedó."
     static let stale = "Alguien más cambió esta reunión. Ábrela de nuevo para ver los cambios."
     static let gone = "La reunión cambió o ya no existe."
+    static let noRev = "Recarga el planeador para editar esta reunión."
     static let unknownEdit = "No pudimos confirmar si se guardó. Revisa la reunión antes de intentarlo de nuevo."
     static let unknownCreate = "No pudimos confirmar si se creó. Vuelve a intentarlo: si ya estaba creada, te lo diremos."
     static let notRun = "No se guardó. Intenta de nuevo."

@@ -107,12 +107,25 @@ private struct PlannerAwayNote: View {
 private struct PlannerCardButton: View {
     let title: String
     var accessibility: String?
+    var enabled = true
     let action: () -> Void
 
     var body: some View {
         Button(action: action) { Text(title).frame(maxWidth: .infinity) }
             .buttonStyle(JovenesQuietStyle())
+            .disabled(!enabled)
+            .opacity(enabled ? 1 : 0.45)
             .accessibilityLabel(accessibility ?? title)
+    }
+}
+
+/// Under a card's buttons when the read carried no revision (spec D2: the web's «Recarga la página…»).
+private struct PlannerNoRevNote: View {
+    var body: some View {
+        Text(PlannerCopy.noRev)
+            .font(.bsBody(13))
+            .foregroundStyle(BS.inkDim)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -184,7 +197,7 @@ struct PlannerMonthMap: View {
         if !badges.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1).padding(.bottom, 10)
-                FlowRow(spacing: 14) {
+                FlowLayout(spacing: 14, lineSpacing: 6) {
                     ForEach(badges, id: \.key) { b in
                         HStack(spacing: 6) {
                             Circle().fill(JovenesTone.color(b.key)).frame(width: 8, height: 8)
@@ -200,44 +213,6 @@ struct PlannerMonthMap: View {
                 }
             }
             .accessibilityElement(children: .combine)
-        }
-    }
-}
-
-/// Items left to right, wrapping to the next line when they do not fit.
-struct FlowRow: Layout {
-    var spacing: CGFloat = 8
-    var lineSpacing: CGFloat = 6
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
-        var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
-        for s in subviews {
-            let size = s.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > width {
-                y += line + lineSpacing
-                x = 0
-                line = 0
-            }
-            x += size.width + spacing
-            line = max(line, size.height)
-            widest = max(widest, x - spacing)
-        }
-        return CGSize(width: proposal.width ?? widest, height: y + line)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, line: CGFloat = 0
-        for s in subviews {
-            let size = s.sizeThatFits(.unspecified)
-            if x > bounds.minX, x + size.width > bounds.maxX {
-                y += line + lineSpacing
-                x = bounds.minX
-                line = 0
-            }
-            s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            line = max(line, size.height)
         }
     }
 }
@@ -277,9 +252,10 @@ struct PlannerSaturdayCard: View {
             if isManager {
                 hairline
                 HStack(spacing: 8) {
-                    if card.canEdit { PlannerCardButton(title: "Editar", action: edit) }
-                    PlannerCardButton(title: "Programa", accessibility: "Editar programa", action: program)
+                    if card.canEdit { PlannerCardButton(title: "Editar", enabled: card.rev != nil, action: edit) }
+                    PlannerCardButton(title: "Programa", accessibility: "Editar programa", enabled: card.rev != nil, action: program)
                 }
+                if card.rev == nil { PlannerNoRevNote().padding(.top, 8) }
             }
         }
         .padding(.vertical, 16)
@@ -367,7 +343,7 @@ struct PlannerGroupCard: View {
                         .padding(.top, 2)
                     PlannerStatePill(published: card.published)
                     PlannerMeta(time: card.time, arrival: card.arrival, place: card.place)
-                    FlowRow(spacing: 6) { AudienceChips(audience: badges) }
+                    FlowLayout(spacing: 6, lineSpacing: 6) { AudienceChips(audience: badges) }
                     if card.isJoint {
                         Text("Creada por \(card.createdByName ?? "alguien que ya no está")")
                             .font(.bsBody(13))
@@ -379,7 +355,8 @@ struct PlannerGroupCard: View {
             .accessibilityElement(children: .combine)
             if card.canEdit {
                 Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1).padding(.vertical, 14)
-                PlannerCardButton(title: "Editar", accessibility: "Editar \(card.heading)", action: edit)
+                PlannerCardButton(title: "Editar", accessibility: "Editar \(card.heading)", enabled: card.rev != nil, action: edit)
+                if card.rev == nil { PlannerNoRevNote().padding(.top, 8) }
             }
         }
         .padding(.vertical, 16)
@@ -461,12 +438,21 @@ struct JovenesPlannerScreen: View {
     }
 
     private func act(_ action: JovenesPlannerContent.Action) {
-        guard let body = controller.body else { return }
+        // «Intentar de nuevo» and the month arrows must work with no month read yet (a failed first load).
         switch action {
         case .month(let month):
             Task { await controller.show(month: month) }
+            return
         case .retry:
             Task { await controller.retry() }
+            return
+        default:
+            break
+        }
+        guard action.needsBody, let body = controller.body else { return }
+        switch action {
+        case .month, .retry:
+            break
         case .copy:
             UIPasteboard.general.string = body.whatsapp
             model.toast = PlannerCopy.copied
@@ -523,6 +509,14 @@ struct JovenesPlannerContent: View {
         case edit(PlannerCard)
         case program(PlannerCard)
         case classes
+
+        /// False for the actions that work before any month is read (a failed first load offers «Intentar de nuevo»).
+        var needsBody: Bool {
+            switch self {
+            case .month, .retry: return false
+            default: return true
+            }
+        }
     }
 
     let phase: JovenesPlannerController.Phase
@@ -1066,7 +1060,9 @@ enum PlannerSheetEnd: Equatable {
             if deleting { return .close(toast: "Reunión borrada", month: nil) }
             let elsewhere = !date.hasPrefix(month)
             return .close(toast: PlannerCopy.savedToast(created: created, date: date, month: month), month: elsewhere ? String(date.prefix(7)) : nil)
-        case .alreadyCreated: return .close(toast: PlannerCopy.alreadyCreated, month: nil)
+        case .alreadyCreated:
+            // A repeat of a create that landed: show the meeting's month, as a fresh «saved» would.
+            return .close(toast: PlannerCopy.alreadyCreated, month: date.hasPrefix(month) ? nil : String(date.prefix(7)))
         case .stale: return .close(toast: PlannerCopy.stale, month: nil)
         case .gone: return .close(toast: PlannerCopy.gone, month: nil)
         case .notAllowed(let text), .refused(let text): return .stay(text)
@@ -1206,7 +1202,7 @@ struct PlannerSaturdaySheet: View {
                 }
             }
         }
-        .interactiveDismissDisabled(dirty || state.saving)
+        .interactiveDismissDisabled(dirty || state.saving || state.frozen)
         .confirmationDialog(PlannerCopy.discard, isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Descartar", role: .destructive) { dismiss() }
             Button("Seguir editando", role: .cancel) {}
@@ -1214,7 +1210,10 @@ struct PlannerSaturdaySheet: View {
     }
 
     private func close() {
-        if dirty, !state.frozen, !state.settled { confirmDiscard = true } else { dismiss() }
+        if dirty, !state.frozen, !state.settled { confirmDiscard = true; return }
+        // A create we could not confirm may have landed: read the month so it shows if it did.
+        if state.frozen { Task { await controller.reload() } }
+        dismiss()
     }
 
     @ViewBuilder
@@ -1343,7 +1342,7 @@ struct PlannerGroupSheet: View {
                 }
             }
         }
-        .interactiveDismissDisabled(dirty || state.saving)
+        .interactiveDismissDisabled(dirty || state.saving || state.frozen)
         .confirmationDialog(PlannerCopy.discard, isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Descartar", role: .destructive) { dismiss() }
             Button("Seguir editando", role: .cancel) {}
@@ -1351,13 +1350,16 @@ struct PlannerGroupSheet: View {
     }
 
     private func close() {
-        if dirty, !state.frozen, !state.settled { confirmDiscard = true } else { dismiss() }
+        if dirty, !state.frozen, !state.settled { confirmDiscard = true; return }
+        // A create we could not confirm may have landed: read the month so it shows if it did.
+        if state.frozen { Task { await controller.reload() } }
+        dismiss()
     }
 
     private var groupsField: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("GRUPOS").font(.bsLabel(11)).tracking(1.4).foregroundStyle(BS.inkDim)
-            FlowRow(spacing: 8, lineSpacing: 8) {
+            FlowLayout(spacing: 8, lineSpacing: 8) {
                 ForEach(body_.viewer.groups, id: \.id) { g in
                     let on = form.groups.contains(g.id)
                     let tone = JovenesTone.color(g.id)

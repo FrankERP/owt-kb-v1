@@ -982,6 +982,8 @@ struct ChordProView: View {
 
 /// Lays its pieces left to right and starts a new row when the next does not fit.
 struct FlowLayout: Layout {
+    /// Space between two pieces on one row.
+    var spacing: CGFloat = 0
     var lineSpacing: CGFloat = 4
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -1009,9 +1011,9 @@ struct FlowLayout: Layout {
                 rowHeight = 0
             }
             spots.append(CGPoint(x: x, y: y))
-            x += size.width
+            widest = max(widest, x + size.width)
+            x += size.width + spacing
             rowHeight = max(rowHeight, size.height)
-            widest = max(widest, x)
         }
         return (CGSize(width: widest, height: y + rowHeight), spots)
     }

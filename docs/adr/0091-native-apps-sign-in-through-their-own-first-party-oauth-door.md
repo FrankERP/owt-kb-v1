@@ -761,7 +761,7 @@ Spec `docs/superpowers/specs/2026-12-10-native-jovenes-planner-design.md` (criti
 `ministryEvent` writer, the ADR-0081 group boundary and the ADR-0090 away days; approved in rounds 3+4, log beside
 it; amendments A1–A13).
 
-- **Six route files, three read doors, four write doors.** `GET /api/app/v1/jovenes/planner?month=` (`planner`
+- **Four new route files (six under `/api/app/v1/jovenes` with J1's two), three read doors, four write doors.** `GET /api/app/v1/jovenes/planner?month=` (`planner`
   level), `GET …/meetings/[token]?date=` and `GET …/meetings/[token]/program?date=` (`member` level; the program read
   answers 403 `not_allowed` unless the web card's rule `showsProgramEditor` says yes, no date cut), `POST
   …/meetings`, `PATCH|DELETE …/meetings/[token]` (`planner`) and `PATCH …/meetings/[token]/program` (`member`; the
@@ -771,7 +771,8 @@ it; amendments A1–A13).
   J1's own body shape, so a DRAFT opens from the planner and «Mi parte» saves through J1's door unchanged.
 - **The door builds the body.** The phone sends the web's FORM (`SaturdayForm`, `GroupEventForm`, `LineForm`) with
   people as tokens of the root `app-jovenes` (HMAC under `MCP_OAUTH_SECRET`); the door reverses them over every
-  Jóvenes member ∪ the stored meeting's own people (so a person who left still saves unchanged), runs the web's
+  `teamMembers` id ∪ the stored meeting's own people (D4; the writer's `peopleFit` still refuses anyone outside
+  Jóvenes or the group) (so a person who left still saves unchanged), runs the web's
   `saturdayProblem`/`groupEventProblem`, builds the writer's body with the web's `saturdayBody`/`groupEventBody`/
   `programBody`, and calls the writer. A revision mismatch answers 409 before any token is reversed (A1); a class
   row and a kind/audience mismatch are refused on the PATCH (A2). The phone's Swift twins of the checks only say

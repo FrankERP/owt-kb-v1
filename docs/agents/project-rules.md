@@ -1101,7 +1101,7 @@ pass.
   J1's part door and, since J2a, the native planner's door module `appJovenesPlannerDoor.ts` (its create, edit,
   delete and program routes under `app/api/app/v1/jovenes/meetings`; `serviceCommitCallers.test.ts`; never MCP or
   the admin assistant). The app's door never builds a body of its own: the phone sends the web's FORM with people as
-  `app-jovenes` tokens, the door reverses them over every Jóvenes member ∪ the stored meeting's people, runs the
+  `app-jovenes` tokens, the door reverses them over every `teamMembers` id ∪ the stored meeting's people (the writer's `peopleFit` still refuses anyone outside Jóvenes or the group), runs the
   web's `saturdayProblem`/`groupEventProblem` and builds the body with `saturdayBody`/`groupEventBody`/
   `programBody` (ADR-0091 J2a addendum). It reads the caller's access
   FRESH (`fetchMemberAccessFresh`, never the 30 s cache, so a demotion counts on the next write),

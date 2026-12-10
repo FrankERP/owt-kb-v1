@@ -1,6 +1,6 @@
 # Native «Planear Jóvenes» and the program editor (J2a)
 
-Status: APPROVED (rounds 3 + 4 on `fb92e7fc`; amendments A1–A13 below are NOT covered). Author: the native-app thread, 2026-12-10. Review log: `2026-12-10-native-jovenes-planner-design-review-log.md`.
+Status: APPROVED (rounds 3 + 4 on `fb92e7fc`; amendments A1–A14 below are NOT covered). Author: the native-app thread, 2026-12-10. Review log: `2026-12-10-native-jovenes-planner-design-review-log.md`.
 Plan: native app plan (ADR-0091), phase 4 «Jóvenes … Planear»; follows J1 (pastors' screens, PR #310, in production
 2026-12-10). Parity rule (Frank 2026-12-05): each native slice has the web's full functionality and an equal-or-better
 design. J1's spec (`2026-12-10-native-jovenes-design.md`) D9 promised «Planear» and «Editar el programa» natively in J2.
@@ -365,4 +365,14 @@ From the two approving rounds' non-blocking notes:
   golden gains a shared junta in December (only the contract block sees it) so a group card is decoded. The program
   editor opened from a planner card uses the planner's people (an admin's marks, as in the web's Planear); opened
   from a meeting's page, the program read's people (no marks, as on the web). The by-token meeting read and J1's
-  `JovenesLoad` gain a `gone` outcome so a meeting that vanished says so instead of a skeleton.
+  `JovenesLoad` gain a `gone` outcome so a meeting that vanished says so instead of a skeleton. D2's `Card` ships
+  `seats`/`saturdaySeats` as one `columns` list (`[{role, label, faces}]`, the web card's own columns) and drops
+  `editsProgram`: every whole-ministry card a planner sees offers «Programa» to an admin, as the web's Planear does,
+  and the program read's 403 `not_allowed` is the rule (`docs/API_REFERENCE.md` lists the shipped shape).
+- A14. (Review.) D5's row «the door's own reads → 503 `unknown`» is replaced: a failed read the door makes BEFORE
+  the writer runs (the member ids, the stored meeting, the token key) answers 503 `temporarily_unavailable`, which
+  the phone reads as `notRun` (nothing ran, «Guardar» stays on). Only a writer that threw is 503 `unknown`. Also:
+  a card with a null `rev` disables «Editar»/«Programa» with the phone's words «Recarga el planeador para editar
+  esta reunión.» (the web's «Recarga la página…» names a page the phone has not); only a 400 is `refused` (A3's
+  «any other status» → `unknown` holds for 405/413/429); an `already_created` repeat moves to the meeting's month
+  like a fresh save; closing a frozen create rereads the month.
