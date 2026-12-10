@@ -2,8 +2,8 @@ import SafariServices
 import SwiftUI
 
 // «Planear Jóvenes» on the iPhone (ADR-0091 J2a, spec D6–D8): the web's `/jovenes/admin` — the month with its
-// arrows, «Sábados» (the roster of whole-ministry meetings), «Grupos» (the groups' calendar) and, until J2b, a link
-// to «Clases» on the web; the meeting sheets, the person picker and the program editor. Drawn in J1's card language
+// arrows, «Sábados» (the roster of whole-ministry meetings), «Grupos» (the groups' calendar) and «Clases» (J2b,
+// `JovenesClassesViews.swift`); the meeting sheets, the person picker and the program editor. Drawn in J1's card language
 // (date leaf, rail, small-caps titles, faces); a group's colour is identity only, never a state.
 
 // MARK: Small pieces
@@ -73,7 +73,7 @@ struct PlannerMeta: View {
 }
 
 /// A meeting's notes in a quiet box (the web's note line).
-private struct PlannerNotes: View {
+struct PlannerNotes: View {
     let text: String
 
     var body: some View {
@@ -89,7 +89,7 @@ private struct PlannerNotes: View {
 }
 
 /// «Ana: no disponible ese día» (the web's `AwayNote`, ADR-0090), in the availability colour.
-private struct PlannerAwayNote: View {
+struct PlannerAwayNote: View {
     let names: [String]
 
     var body: some View {
@@ -120,7 +120,7 @@ private struct PlannerCardButton: View {
 }
 
 /// Under a card's buttons when the read carried no revision (spec D2: the web's «Recarga la página…»).
-private struct PlannerNoRevNote: View {
+struct PlannerNoRevNote: View {
     var body: some View {
         Text(PlannerCopy.noRev)
             .font(.bsBody(13))
@@ -398,7 +398,8 @@ struct JovenesPlannerScreen: View {
     @State private var controller = JovenesPlannerController()
     @State private var section: PlannerSection?
     @State private var sheet: PlannerSheet?
-    @State private var web: WebPage?
+    /// «Clases del grupo» (J2b): its own reads, by group; read the first time the section shows.
+    @State private var classes = JovenesClassesController()
 
     var body: some View {
         ScrollView {
@@ -407,34 +408,49 @@ struct JovenesPlannerScreen: View {
                 reloadFailed: controller.reloadFailed,
                 moving: controller.moving,
                 section: Binding(get: { section ?? .saturday }, set: { section = $0 }),
+                classesView: AnyView(JovenesClassesSection(controller: classes)),
                 act: act
             )
         }
         .background(BS.base.ignoresSafeArea())
-        .refreshable { await controller.reload() }
+        .refreshable {
+            if section == .classes { await classes.reload() } else { await controller.reload() }
+        }
         .closablePage()
         .sheet(item: $sheet) { item in sheetView(item) }
-        .sheet(item: $web) { page in SafariSheet(url: page.url).ignoresSafeArea() }
         .task {
             controller.attach(.live(model))
+            classes.attach(.live(model))
             await controller.loadIfNeeded()
         }
         .onChange(of: controller.phase) { _, phase in
             switch phase {
             case .loaded(let body):
-                // Admins start on the roster, leaders on their groups until «Clases» is native (D7).
-                if section == nil { section = body.viewer.isManager ? .saturday : .groups }
+                // Admins start on the roster, leaders on their groups' classes, as on the web (J2b D6).
+                if section == nil { section = body.viewer.isManager ? .saturday : .classes }
             case .unavailable:
-                model.toast = "Ya no puedes planear Jóvenes."
-                lostAccess()
-                dismiss()
+                leave()
             default:
                 break
             }
         }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await controller.refreshIfStale() } }
+        .onChange(of: classes.phase) { _, phase in
+            if phase == .unavailable { leave() }
         }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            Task {
+                await controller.refreshIfStale()
+                await classes.refreshIfStale()
+            }
+        }
+    }
+
+    /// A door said this account no longer plans Jóvenes (A12).
+    private func leave() {
+        model.toast = "Ya no puedes planear Jóvenes."
+        lostAccess()
+        dismiss()
     }
 
     private func act(_ action: JovenesPlannerContent.Action) {
@@ -469,8 +485,6 @@ struct JovenesPlannerScreen: View {
             }
         case .program(let card):
             sheet = .program(token: card.token, date: card.date)
-        case .classes:
-            web = WebPage(url: model.config.url(body.classesHref))
         }
     }
 
@@ -508,7 +522,6 @@ struct JovenesPlannerContent: View {
         case newGroup
         case edit(PlannerCard)
         case program(PlannerCard)
-        case classes
 
         /// False for the actions that work before any month is read (a failed first load offers «Intentar de nuevo»).
         var needsBody: Bool {
@@ -523,6 +536,8 @@ struct JovenesPlannerContent: View {
     var reloadFailed = false
     var moving = false
     @Binding var section: PlannerSection
+    /// «Clases del grupo» (J2b), which reads on its own; nil draws nothing there (a test of the other sections).
+    var classesView: AnyView?
     let act: (Action) -> Void
 
     var body: some View {
@@ -574,7 +589,7 @@ struct JovenesPlannerContent: View {
         switch section {
         case .saturday: saturdays(body)
         case .groups: groups(body)
-        case .classes: classes
+        case .classes: classesView
         }
     }
 
@@ -692,19 +707,6 @@ struct JovenesPlannerContent: View {
             .padding(.top, 16)
         }
         PlannerMonthMap(body).padding(.top, 24)
-    }
-
-    private var classes: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            sectionHead("Clases del grupo", note: "Los libros de cada grupo, clase por clase.")
-            Text(PlannerCopy.classesSoon)
-                .font(.bsBody(16))
-                .foregroundStyle(BS.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
-            Button { act(.classes) } label: { Label("Abrir en la web", systemImage: "safari") }
-                .buttonStyle(JovenesQuietStyle())
-                .accessibilityHint("Se abre en la web")
-        }
     }
 
     private func quiet(_ text: String) -> some View {
@@ -899,7 +901,7 @@ struct PersonPickerSheet: View {
 
 // MARK: Form pieces
 
-private struct PlannerField: View {
+struct PlannerField: View {
     let label: String
     let placeholder: String
     @Binding var text: String
@@ -932,7 +934,7 @@ private struct PlannerField: View {
 }
 
 /// A calendar day as `YYYY-MM-DD`, through UTC so no device zone moves it.
-private struct PlannerDateField: View {
+struct PlannerDateField: View {
     let label: String
     @Binding var date: String
     var disabled = false
@@ -954,7 +956,7 @@ private struct PlannerDateField: View {
 }
 
 /// An optional clock (`HH:mm`, or "" for none): «Sin hora» clears it, «Agregar» sets the web's example.
-private struct PlannerClockField: View {
+struct PlannerClockField: View {
     let label: String
     @Binding var value: String
     let fallback: String
@@ -1009,7 +1011,7 @@ private struct PlannerClockField: View {
     }
 }
 
-private struct PlannerPublishedRow: View {
+struct PlannerPublishedRow: View {
     @Binding var published: Bool
     let note: String
     var disabled = false
@@ -1029,7 +1031,7 @@ private struct PlannerPublishedRow: View {
 }
 
 /// A line under the form in a colour: the error, the warning, an unknown outcome.
-private func plannerLine(_ text: String, tone: Color) -> some View {
+func plannerLine(_ text: String, tone: Color) -> some View {
     Text(text)
         .font(.bsBody(15))
         .foregroundStyle(tone)

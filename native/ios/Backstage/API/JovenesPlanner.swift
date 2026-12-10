@@ -599,7 +599,6 @@ enum PlannerCopy {
     static let failed = "No pudimos leer las reuniones en este momento. Intenta de nuevo más tarde."
     static let programFailed = "No pudimos abrir el programa. Intenta de nuevo."
     static let copied = "Rol copiado. Pégalo en WhatsApp."
-    static let classesSoon = "Las clases del grupo llegan pronto a la app. Mientras, ábrelas en la web."
     static let noGroupMeetings = "No hay reuniones de grupo este mes."
     static let sameDay = "Ya hay una reunión ese día. Para cambiarla, usa «Editar» en su fila."
     static let typedHelp = "Para quien no tiene cuenta en Jóvenes. No le aparece en su calendario."
@@ -623,9 +622,9 @@ enum PlannerCopy {
 // MARK: The doors
 
 extension APIClient {
-    private static let plannerRoot = "/api/app/v1/jovenes"
+    static let plannerRoot = "/api/app/v1/jovenes"
 
-    private func plannerGET<Body: Decodable & Equatable & Sendable>(_ path: String) async throws -> PlannerRead<Body> {
+    func plannerGET<Body: Decodable & Equatable & Sendable>(_ path: String) async throws -> PlannerRead<Body> {
         let (data, status): (Data, Int)
         do {
             (data, status) = try await send(path, method: "GET", body: nil, timeout: 60)
@@ -637,7 +636,7 @@ extension APIClient {
 
     /// `send` repeats only after a `401`, which the guard answers before the writer runs. A lost answer may have
     /// landed: `.unknown`, never repeated here (D5).
-    private func plannerWrite<B: Encodable>(_ path: String, method: String, body: B) async throws -> PlannerWrite {
+    func plannerWrite<B: Encodable>(_ path: String, method: String, body: B) async throws -> PlannerWrite {
         guard let data = try? JSONEncoder().encode(body) else { return .refused(PlannerCopy.notSaved) }
         let (answer, status): (Data, Int)
         do {
