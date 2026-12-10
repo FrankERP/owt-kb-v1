@@ -108,8 +108,9 @@ classified in `seatClashGuardCoverage.test.ts`; `memberCommit` is already listed
 imports one of these modules, web or app, is a mail-capable route by the scan's rule and takes the
 wrapped form `export const METHOD = withVerificationRunContext(<local async function>)` whose first
 statement is the guard (`srVerificationRunContext.test.ts`, `appAuthStatic.test.ts`). That means the
-web's password, photo, notif-prefs, theme and app-sessions revoke routes become wrapped (the
-calendar-feed POST stays requestless, see above)
+web's password, photo, notif-prefs and theme routes become wrapped (the calendar-feed POST stays
+requestless, see above; the app-sessions revoke route imports only `appGrantRevoke`, which is not in
+the scan list, so it stays as it is)
 (the wrapper does nothing without the verification headers), and every new app door below is wrapped.
 No door module in between: each app route calls its writer directly, so the pins stay one hop.
 `appGrantRevoke.ts` is not a `*Commit` (it calls the grant store, which sends nothing), so it is pinned
@@ -130,7 +131,9 @@ the calendar state and the grant list beside `memberCommit`'s reader).
 - `POST /profile` `{ alias?, email? }` → `patchOwnProfile`. **An email that differs from the stored one
   (compared after the same trim + lower-case `patchOwnProfile` applies) requires a recent sign-in (D3)**;
   the door reads the stored email fresh for that comparison. An unchanged email or an alias alone does
-  not; without a recent sign-in the door STRIPS an unchanged `email` from the body before calling
+  not. An empty or whitespace `email` is dropped first (as `patchOwnProfile` ignores it), and the
+  stored value is trimmed and lower-cased for the comparison, so neither yields a spurious 403.
+  Without a recent sign-in the door STRIPS an unchanged `email` from the body before calling
   `patchOwnProfile`, so a change made elsewhere between the door's read and the writer's is never
   written back. The phone sends only the fields the person changed.
 - `POST /password` `{ current?, next }` → `setOwnPassword`. **Always requires a recent sign-in (D3)**,
@@ -189,11 +192,23 @@ phone, **changing the email or setting/changing the password needs a sign-in in 
   out), so the re-entry never ends the session.
 - In step 4 the push re-post runs BEFORE the old grant's revoke, so the device is never bound to a
   revoked grant.
-- Swift tests: a superseded refresh during `adopt` returns the new tokens; cancel keeps phase, tokens and form; a mismatch revokes the candidate and keeps the old
+- Returning from the auth sheet makes the scene active and may run `refreshIfStale` → `reload()`: a
+  `reload` during re-entry never signs out (it runs on the old tokens, still valid, or on the adopted
+  ones).
+- Swift tests: a reload during re-entry never signs out; a superseded refresh during `adopt` returns the new tokens; cancel keeps phase, tokens and form; a mismatch revokes the candidate and keeps the old
   tokens; a match adopts, revokes the old refresh token and re-posts push; password fields are cleared.
 - A person who signs in with Google only and has no password: setting a first password also needs
   the recent sign-in, and nothing else (as the web).
 - Why 10 minutes and not «the last refresh»: a refresh is silent and proves nothing about the person.
+
+**One helper, statically guarded.** The check is `requireRecentSignIn(session)` in
+`app/appAuth/recentSignIn.ts` (fresh grant read, null `createdAt` = not recent). A static test, beside
+`appAuthStatic.test.ts`, refuses any `/api/app/v1/**` route that imports a writer of `email` or
+`passwordHash` (`memberCommit`, `memberPasswordCommit`) without importing and calling that helper, so
+slice 5 (Personas, `patchMember`) cannot forget it. **Why this is not a «reduced-power session»
+(ADR-0091):** every grant keeps the same power; D3 is a step-up that asks for proof of the person
+before two identity changes, and a fresh sign-in is an ordinary grant. The ADR-0091 addendum says so in
+these words, and Frank is told.
 
 Why not simply leave email/password to the web: parity is Frank's rule, and the stricter phone rule
 costs one extra sign-in only for the two changes that hand over the account.
@@ -209,13 +224,20 @@ reserved BEFORE the compare**, so a burst cannot outrun it:
    nothing.
 2. If the window (15 min from `windowStart`) has expired, the reservation resets it; if `count` ≥ 5
    inside the window → 429 «Demasiados intentos. Espera unos minutos.», compare nothing.
-3. Reserve: write `count + 1` (or `1` with a new `windowStart`) under `ifRevisionId` on the read
-   revision (`createIfNotExists` + the pinned patch in one transaction for the first one). A revision
-   conflict re-reads and goes back to step 2, at most three times in total, then 503. Only a request
-   whose reservation COMMITTED goes on, so N parallel guesses yield at most 5 compares in a window.
-4. Compare. A hit clears the counter (pinned delete of the counter document; a failed clear is logged
-   and does not fail the change) and writes the new hash; a miss answers 400 as today, its reservation
-   already counted.
+3. Reserve. Every reservation is a write that CAN lose a race:
+   - counter absent → a plain `create` of `{count: 1, windowStart: now}` (never `createIfNotExists`,
+     which never conflicts); «document already exists» means another request won: re-read, step 2;
+   - counter present → `count + 1` (or `1` with a new `windowStart` when expired) under `ifRevisionId`
+     on the read revision; a revision conflict re-reads, step 2.
+   At most three reservation attempts in total, then 503. Only a request whose reservation COMMITTED
+   goes on, so N parallel guesses — from an absent counter or a present one — yield at most 5 compares
+   in a window.
+4. Compare. A hit resets the counter to `count: 0` under its revision (the document is NEVER deleted,
+   so the absent state happens once per member; a failed reset is logged and does not fail the change)
+   and writes the new hash; a miss answers 400 as today, its reservation already counted.
+5. The hash write is `ifRevisionId` on the member revision the compare used. On a conflict the writer
+   re-reads the member and RE-COMPARES `current` against the re-read hash (without a second
+   reservation: the reserved attempt covers the retry); still conflicting → 409 (D1).
 
 So every attempt with a stored hash counts while it runs; a correct one gives its count back on
 success. A member with no stored hash (setting a first password) compares nothing and touches no
@@ -238,8 +260,9 @@ encodes JPEG q 0.85 (always under 5 MB), uploads multipart. The face updates fro
 
 ### D6. Email preferences and calendar
 
-- «Correos» shows the five web rows (same labels, from a shared copy list mirrored into Swift and
-  guarded by a contract golden). A toggle saves at once, optimistic, reverts on failure with a line
+- «Correos» shows the web's rows for the person's role (`visibleEmailPrefRows`: «Propuestas» only for
+  admin and super-admin; same labels, mirrored into Swift and guarded by the contract golden, which
+  carries the rows with `adminOnly`). A toggle saves at once, optimistic, reverts on failure with a line
   («No se guardó. Intenta de nuevo.»), as the web.
 - «Calendario» (worship only, from `calendar`): «Suscribirme en Calendario» opens the `webcal://` URL
   (iOS offers to add the subscription: better than the web, which shows a link to copy), «Copiar
@@ -286,6 +309,8 @@ request and answer shapes; the Swift decoders test against it.
   rotate the calendar link (cutting every calendar subscription, repeatedly) and close OTHER sessions,
   including signing the real phone out, repeatedly. Those are recoverable and visible; the person's
   answer is «Cerrar sesión» on the web's «Apps conectadas» for the stolen one.
+- Anyone with a session (or a web cookie) can make 5 wrong attempts and lock that member's password
+  change for 15 minutes; during the lock even the right password answers 429. Recoverable by waiting.
 - 10 minutes after a real sign-in, someone holding that phone unlocked can change the email. That is
   the same as holding a signed-in laptop.
 - The calendar URL is a secret delivered to the phone; anyone who sees the phone's screen can copy it,
@@ -308,7 +333,10 @@ paragraph with their callers; ADR-0091 addendum (N-PF1: the doors, D3's recent s
 - Each moved writer: the old route tests unchanged + a caller-coverage test (only these callers).
 - Doors: `needs: "self"`; email/password without a recent sign-in → 403 `reauth_required`, nothing
   written; with it → writer called; `revoke` of own grant → 400; another person's grant → 404.
-- Password counter: 5 misses → 429 in window; window expiry resets; N parallel wrong guesses (mocked
+- `requireRecentSignIn` static guard: a fixture route importing `memberCommit` without the helper fails.
+- Password counter: N parallel wrong guesses with NO counter document → at most 5 compares (plain
+  `create` loses with «already exists»); a success resets to 0 and never deletes; a hash-write conflict
+  re-compares against the re-read hash without a second reservation; 5 misses → 429 in window; window expiry resets; N parallel wrong guesses (mocked
   store with racing revisions) → at most 5 compares; a success clears; a failed counter read or missing
   token → 503 with no compare; three reservation conflicts → 503; first password touches no counter.
 - Swift: settings decode from the golden; reauth flow keeps typed alias/email, clears passwords;
