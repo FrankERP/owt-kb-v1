@@ -3,6 +3,7 @@ import { requireActiveManager } from "@/app/utils/authGuards";
 import { serverClient } from "@/sanity/lib/serverClient";
 import { createSong, SONG_ERROR } from "@/app/utils/songSaveCommit";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
+import { POST_COVER_GROQ } from "@/app/utils/songCover";
 
 export async function GET() {
   if (!await requireActiveManager()) {
@@ -17,7 +18,8 @@ export async function GET() {
       authors[]->{ _id, name },
       chords[]{ _key, key, content },
       referenceLinks[]{ label, url },
-      tags[]->{ _id, name, slug }
+      tags[]->{ _id, name, slug },
+      "coverUrl": ${POST_COVER_GROQ}
     }`
   );
 

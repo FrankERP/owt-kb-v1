@@ -24,6 +24,7 @@ import { normalizeText } from "@/app/utils/normalizeText";
 import { plural } from "@/app/utils/plural";
 import { compareByTitle, groupRowsByLetter } from "@/app/utils/libraryIndex";
 import { hasSongLyrics } from "@/app/utils/songSections";
+import { uploadSongCover } from "@/app/utils/songCoverUpload";
 
 /** Tags a row names before folding the rest into «+N»: two on a phone, four from `md`. */
 const PHONE_TAGS = 2;
@@ -46,6 +47,8 @@ interface Song {
   tags?: SongTag[];
   /** A deleted author still referenced projects as `null` (`authors[]->`). */
   authors?: Array<{ _id: string; name: string } | null>;
+  /** The album cover's URL (`POST_COVER_GROQ`), or null. */
+  coverUrl?: string | null;
 }
 
 /**
@@ -171,8 +174,22 @@ export default function ContentPanel({ canDelete = false }: { canDelete?: boolea
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(buildPayload(form)),
       });
-      if (res.ok) { closeModal(); fetchAll(); showToast("Canción creada."); }
-      else setModalError(await writeErrorMessage(res) ?? "Error al crear canción.");
+      if (!res.ok) { setModalError(await writeErrorMessage(res) ?? "Error al crear canción."); return; }
+      // The song exists now, so the sheet closes whatever the cover answers: a second «Guardar»
+      // would make a second song. A refused cover is said in the toast and can be added in «Editar».
+      const created = (await res.json().catch(() => null)) as { _id?: unknown } | null;
+      const coverProblem = form.coverFile && typeof created?._id === "string"
+        ? await uploadSongCover(created._id, form.coverFile)
+        : null;
+      closeModal();
+      fetchAll();
+      // With no cover picked and an artist to search by, the server looks one up after the create
+      // (`songCoverLookup.ts`); it lands on the next load if a match is found.
+      showToast(
+        coverProblem
+          ? `Canción creada, pero no se guardó la portada que elegiste: ${coverProblem}`
+          : form.coverFile || !form.authorIds.length ? "Canción creada." : "Canción creada. Buscando su portada.",
+      );
     } catch {
       setModalError("Error de conexión.");
     } finally {
@@ -189,8 +206,11 @@ export default function ContentPanel({ canDelete = false }: { canDelete?: boolea
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(buildPayload(form)),
       });
-      if (res.ok) { closeModal(); fetchAll(); showToast("Canción actualizada."); }
-      else setModalError(await writeErrorMessage(res) ?? "Error al actualizar.");
+      if (!res.ok) { setModalError(await writeErrorMessage(res) ?? "Error al actualizar."); return; }
+      const coverProblem = form.coverFile ? await uploadSongCover(modalSong._id, form.coverFile) : null;
+      // The song's text is saved; only the cover failed, so the sheet stays open to try again.
+      if (coverProblem) { fetchAll(); setModalError(`Se guardó la canción, pero no la portada: ${coverProblem}`); return; }
+      closeModal(); fetchAll(); showToast("Canción actualizada.");
     } catch {
       setModalError("Error de conexión.");
     } finally {
@@ -452,6 +472,7 @@ export default function ContentPanel({ canDelete = false }: { canDelete?: boolea
             loading={submitting}
             canCreateTag={handleCreateTag}
             canCreateAuthor={handleCreateAuthor}
+            withCover
           />
         </div>
       </CueDialog>
