@@ -61,10 +61,12 @@ struct CalendarTab: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await controller.refreshIfStale() } }
         }
-        // The row reads the person's days once, when the tab first appears (as Inicio's did, M-D1 D6).
         .task { if ownsAvailability { await model.myAvailability.loadIfNeeded() } }
-        // The profile's «Mi disponibilidad» row: MainTabs selects this tab, the screen goes on its stack.
-        .onChange(of: model.myAvailabilityRequests) { _, _ in if ownsAvailability { openMyAvailability() } }
+        // The profile's «Mi disponibilidad» row: MainTabs selects this tab, the screen goes on its stack. On first
+        // appearance too, since this tab is only built when first shown.
+        .task(id: model.myAvailabilityRequests) {
+            if ownsAvailability, model.consumeMyAvailabilityRequest() { openMyAvailability() }
+        }
     }
 
     /// One «Mi disponibilidad» on the stack: a second request while it shows changes nothing.

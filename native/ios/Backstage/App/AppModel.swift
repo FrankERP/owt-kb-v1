@@ -81,8 +81,12 @@ final class AppModel {
     let config: AppConfig
     /// «Mi disponibilidad» (M-D1): one store for Inicio's row, the profile's and the screen.
     let myAvailability: MyAvailabilityStore
-    /// Bumped by the profile's «Mi disponibilidad» row: Inicio is selected and the screen pushed on it.
+    /// Bumped by the profile's «Mi disponibilidad» row: its tab (`MainDestinations.availabilityTab`) is selected and
+    /// the screen pushed on it.
     private(set) var myAvailabilityRequests = 0
+    /// A request not taken yet: the owning tab may not exist until it is first shown (the Calendario is not the
+    /// first tab), so it takes the request on its first appearance too (`consumeMyAvailabilityRequest`).
+    private(set) var myAvailabilityPending = false
     /// The one audio player, app-wide: a mix outlives the page that started it.
     let player: MixPlayer
     /// This install's notification registration (N-P1); the app delegate hands it its live calls.
@@ -890,9 +894,17 @@ final class AppModel {
         await monthCall(.notSent) { try await self.api.myAvailabilitySave(body: body.encoded()) }
     }
 
-    /// The profile's row: Inicio, then the screen.
+    /// The profile's row: its tab, then the screen.
     func openMyAvailability() {
+        myAvailabilityPending = true
         myAvailabilityRequests += 1
+    }
+
+    /// The owning tab takes the request once: true when there was one to take.
+    func consumeMyAvailabilityRequest() -> Bool {
+        guard myAvailabilityPending else { return false }
+        myAvailabilityPending = false
+        return true
     }
 
     // MARK: Admin: «Generar mes» (A-M1)
@@ -1110,6 +1122,7 @@ final class AppModel {
         monthPlan = nil
         // So are the days being marked: nothing pending, sent or locked reaches the next person (M-D1 D5).
         myAvailability.reset()
+        myAvailabilityPending = false
         enterSignedOut(notice: nil)
     }
 
@@ -1176,6 +1189,7 @@ final class AppModel {
             songCatalog = nil
             monthPlan = nil
             myAvailability.reset()
+            myAvailabilityPending = false
             enterSignedOut(notice: nil)
         case .accountDisabled:
             player.stop()
@@ -1185,6 +1199,7 @@ final class AppModel {
             songCatalog = nil
             monthPlan = nil
             myAvailability.reset()
+            myAvailabilityPending = false
             enterSignedOut(notice: "Tu acceso está desactivado. Habla con un administrador.")
         case .network, .unavailable, .server:
             let message = Self.message(for: sessionError)

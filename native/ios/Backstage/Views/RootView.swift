@@ -262,9 +262,13 @@ struct HomeView: View {
             ServiceEventEditor(event: draft.event)
                 .ignoresSafeArea()
         }
-        // Inicio's row reads the person's days once, when Inicio first appears (M-D1 D6), when the row is here.
-        .task { if ownsAvailability { await model.myAvailability.loadIfNeeded() } }
-        .onChange(of: model.myAvailabilityRequests) { _, _ in if ownsAvailability { openMyAvailability() } }
+        // The person's days are read once, when Inicio first appears (M-D1 D6), wherever the row lives: the
+        // profile's row and the Calendario's find them ready.
+        .task { await model.myAvailability.loadIfNeeded() }
+        // On first appearance too: a request made before this tab existed is still taken.
+        .task(id: model.myAvailabilityRequests) {
+            if ownsAvailability, model.consumeMyAvailabilityRequest() { openMyAvailability() }
+        }
         // A tapped notice that opens on Inicio (N-P1 D7 «Tap»); on appear too, for a cold start.
         .task(id: model.pushTargetTick) { openPushTarget() }
     }
