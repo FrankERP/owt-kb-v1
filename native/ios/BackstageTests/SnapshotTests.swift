@@ -426,6 +426,16 @@ final class SnapshotTests: XCTestCase {
                     scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
                 )
             }
+            // «Mi disponibilidad» on the Calendario (moved from Inicio, Frank 2026-12-10): the row reads the app model.
+            let rowModel = AppModel(config: AppConfig(origin: "https://owt-backstage.vercel.app"), store: MemoryTokenStore(), transport: ScriptedTransport())
+            try render(
+                VStack(spacing: 0) {
+                    TopBar(me: me) {}
+                    CalendarScreen(controller: calendar, zoom: nil, open: { _ in }, openMeeting: { _ in }, myAvailability: {})
+                }
+                .environment(rowModel),
+                scheme: scheme, to: "\(dir)/49-calendario-disponibilidad-\(suffix).png"
+            )
         }
     }
 
