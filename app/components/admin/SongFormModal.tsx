@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useId } from "react";
+import { useState, useRef, useId, useEffect } from "react";
 import type { PortableTextBody } from "@/app/utils/interface";
 import { bodyToLyrics } from "@/app/utils/lyrics";
 import { normalizeText } from "@/app/utils/normalizeText";
@@ -8,6 +8,8 @@ import { chartsFromSong, chartsToPayload, type ChartDraft } from "@/app/utils/so
 import { addRow, newRowId, removeRow, rowsFromStored, rowsToPayload, updateRow, type RowDraft } from "@/app/utils/songFormRows";
 import { ChordChartsFields } from "@/app/components/admin/ChordChartsFields";
 import Button from "@/app/components/ui/Button";
+import { COVER_ACCEPT, coverFileProblem } from "@/app/utils/songCoverUpload";
+import { songCoverUrl } from "@/app/utils/songCover";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -30,6 +32,12 @@ export interface FormState {
   referenceLinks: RowDraft[];
   tagIds: string[];
   authorIds: string[];
+  // The album cover (ADR-0088). NOT part of `buildPayload`: the song is saved as JSON first and the
+  // picked file goes to `POST /api/content/posts/[id]/cover` after (`uploadSongCover`).
+  /** The stored cover's URL, shown until another is picked; "" when the song has none. */
+  coverUrl: string;
+  /** The image picked in this form, sent after the song is saved; null keeps the stored one. */
+  coverFile: File | null;
 }
 
 interface SongForForm {
@@ -43,6 +51,7 @@ interface SongForForm {
   referenceLinks?: Array<{ _key?: string; label?: string; url?: string }>;
   tags?: SongTag[];
   authors?: Array<{ _id: string }>;
+  coverUrl?: string | null;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -56,7 +65,7 @@ export const selectCls =
   "w-full px-3 py-2 rounded-lg border border-accent/20 bg-surface-base font-body text-sm focus:outline-none focus:border-accent transition-colors";
 
 export function blankForm(): FormState {
-  return { title: "", key: "", bpm: "", timeSig: "", lyrics: "", charts: [], referenceLinks: [], tagIds: [], authorIds: [] };
+  return { title: "", key: "", bpm: "", timeSig: "", lyrics: "", charts: [], referenceLinks: [], tagIds: [], authorIds: [], coverUrl: "", coverFile: null };
 }
 
 // ADR-0018: lyrics are body; charts are chords. Never copy chords[0] into the
@@ -72,6 +81,8 @@ export function songToForm(song: SongForForm): FormState {
     referenceLinks: rowsFromStored(song.referenceLinks),
     tagIds:         song.tags?.map((t) => t._id) ?? [],
     authorIds:      song.authors?.map((a) => a._id) ?? [],
+    coverUrl:       song.coverUrl ?? "",
+    coverFile:      null,
   };
 }
 
@@ -115,6 +126,7 @@ export function SongForm({
   loading,
   canCreateTag,
   canCreateAuthor,
+  withCover = false,
 }: {
   initial?: Partial<FormState>;
   allTags: SongTag[];
@@ -127,6 +139,12 @@ export function SongForm({
   loading: boolean;
   canCreateTag: (name: string) => Promise<SongTag | null>;
   canCreateAuthor: (name: string) => Promise<SongTag | null>;
+  /**
+   * Offer the album cover. Only a caller that sends `form.coverFile` after the save passes it
+   * (ContentPanel); the setlist's quick «Nueva canción» does not, so it does not show a field it
+   * would drop.
+   */
+  withCover?: boolean;
 }) {
   const [form, setForm]                   = useState<FormState>(() => initial ? { ...blankForm(), ...initial } : blankForm());
   const [creatingTag, setCreatingTag]     = useState(false);
@@ -144,6 +162,30 @@ export function SongForm({
   const [showAllTags, setShowAllTags]       = useState(false);
   const [creatingAuthor, setCreatingAuthor] = useState(false);
   const lyricsRef                         = useRef<HTMLTextAreaElement>(null);
+  const coverInputRef                     = useRef<HTMLInputElement>(null);
+  const [coverError, setCoverError]       = useState<string | null>(null);
+  // A preview of the picked file; revoked when another is picked or the form goes away.
+  const [coverPreview, setCoverPreview]   = useState<string | null>(null);
+  const coverPreviewRef                   = useRef<string | null>(null);
+  useEffect(() => () => {
+    if (coverPreviewRef.current) URL.revokeObjectURL(coverPreviewRef.current);
+  }, []);
+  const shownCover = coverPreview ?? songCoverUrl(form.coverUrl, "shelf");
+
+  const pickCover = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null;
+    // Cleared so picking the same file again still fires `change`.
+    e.target.value = "";
+    if (!file) return;
+    const problem = coverFileProblem(file);
+    setCoverError(problem);
+    if (problem) return;
+    const url = URL.createObjectURL(file);
+    if (coverPreviewRef.current) URL.revokeObjectURL(coverPreviewRef.current);
+    coverPreviewRef.current = url;
+    setCoverPreview(url);
+    setForm((f) => ({ ...f, coverFile: file }));
+  };
   const ids = useId();
   const fid = (name: string) => `${ids}-${name}`;
   const localTags    = withCreated(allTags, createdTags);
@@ -295,6 +337,45 @@ export function SongForm({
           />
         )}
       </div>
+
+      {/* Album cover (ADR-0088) */}
+      {withCover && (
+        <div className="space-y-2">
+          <span className="font-label text-xs uppercase tracking-widest text-mono-500 block">Portada</span>
+          <div className="flex items-center gap-4">
+            <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-accent/20 bg-accent/5">
+              {shownCover ? (
+                // eslint-disable-next-line @next/next/no-img-element -- a blob: preview or a sized Sanity URL
+                <img src={shownCover} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center font-label text-[10px] uppercase tracking-widest text-mono-500">
+                  Sin portada
+                </div>
+              )}
+            </div>
+            <div className="min-w-0 space-y-1">
+              <Button type="button" variant="secondary" size="sm" onClick={() => coverInputRef.current?.click()}>
+                {shownCover ? "Cambiar portada" : "Elegir portada"}
+              </Button>
+              <p className="font-body text-xs text-mono-500">
+                {form.coverFile ? form.coverFile.name : "Cuadrada, la del álbum. JPEG, PNG, WebP o GIF, hasta 5 MB."}
+              </p>
+              {coverError && <p role="alert" className="font-body text-xs text-negative-fg">{coverError}</p>}
+            </div>
+          </div>
+          <input
+            ref={coverInputRef}
+            id={fid("cover")}
+            type="file"
+            accept={COVER_ACCEPT}
+            // `hidden`, not `sr-only`: the button opens it, and an absolute 1px input could escape a
+            // scroller (hiddenControlContainment.test.ts).
+            className="hidden"
+            aria-label="Portada"
+            onChange={pickCover}
+          />
+        </div>
+      )}
 
       {/* Key + BPM + Time Sig */}
       <div className="grid grid-cols-3 gap-3">
