@@ -367,4 +367,23 @@ final class ServicesExtrasTests: XCTestCase {
         XCTAssertEqual(IntegrityCopy.subtitle(nil), "Revisando…")
         XCTAssertEqual(IntegrityCopy.brokenRefs(2), "2 referencias a personas que ya no existen")
     }
+
+    // MARK: Admin's «Opciones de servicios» fold
+
+    /// The closed row warns only for what its rows flag: an unfinished «Generar mes» and integrity
+    /// problems; a clean, failed, forbidden or unfinished read leaves the plain subtitle.
+    func testOptionsFoldWarnsOnlyForWhatNeedsALook() throws {
+        let issues = try integrityLoad("issues")
+        let clean = try integrityLoad("clean")
+        XCTAssertNil(AdminOptionsCopy.attention(generatePending: false, integrity: clean))
+        XCTAssertNil(AdminOptionsCopy.attention(generatePending: false, integrity: nil))
+        XCTAssertNil(AdminOptionsCopy.attention(generatePending: false, integrity: .failed))
+        XCTAssertNil(AdminOptionsCopy.attention(generatePending: false, integrity: .forbidden))
+        XCTAssertEqual(AdminOptionsCopy.attention(generatePending: false, integrity: issues), "Datos de servicios con avisos")
+        XCTAssertEqual(AdminOptionsCopy.attention(generatePending: true, integrity: clean), "Creación sin terminar")
+        XCTAssertEqual(
+            AdminOptionsCopy.attention(generatePending: true, integrity: issues),
+            "Creación sin terminar · Datos de servicios con avisos"
+        )
+    }
 }
