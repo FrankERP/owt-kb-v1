@@ -1,0 +1,151 @@
+{
+  "emailRows": [
+    {
+      "field": "emailAssigned",
+      "label": "Nuevas asignaciones",
+      "hint": "Cuando te asignan a un servicio o a una reunión de Jóvenes, el recordatorio un día antes de servir y los recordatorios de las reuniones.",
+      "adminOnly": false
+    },
+    {
+      "field": "emailRemoved",
+      "label": "Avisos de baja",
+      "hint": "Cuando ya no participas en un servicio.",
+      "adminOnly": false
+    },
+    {
+      "field": "emailRoleChanged",
+      "label": "Cambios de rol",
+      "hint": "Cuando cambia tu rol dentro de un servicio.",
+      "adminOnly": false
+    },
+    {
+      "field": "emailSetlist",
+      "label": "Setlist",
+      "hint": "Cuando el setlist queda listo o cambia.",
+      "adminOnly": false
+    },
+    {
+      "field": "emailProposals",
+      "label": "Propuestas",
+      "hint": "Mensajes de la propuesta y propuestas nuevas.",
+      "adminOnly": true
+    }
+  ],
+  "answers": {
+    "settings": {
+      "status": 200,
+      "body": {
+        "name": "Ana López",
+        "alias": "Ana",
+        "email": "ana@example.com",
+        "photoUrl": "https://cdn.example.test/ana.jpg",
+        "hasPassword": true,
+        "themePref": "dark",
+        "emailPrefs": {
+          "emailAssigned": false,
+          "emailRemoved": true,
+          "emailRoleChanged": true,
+          "emailSetlist": true,
+          "emailProposals": true
+        },
+        "calendar": {
+          "kind": "ready",
+          "urls": {
+            "all": "https://example.test/api/calendar/m1/2/t.ics",
+            "mine": "https://example.test/api/calendar/m1/2/t.ics?solo=mios",
+            "webcalAll": "webcal://example.test/api/calendar/m1/2/t.ics",
+            "webcalMine": "webcal://example.test/api/calendar/m1/2/t.ics?solo=mios",
+            "googleAll": "https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Fexample.test%2Fall",
+            "googleMine": "https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Fexample.test%2Fmine"
+          },
+          "preview": false
+        },
+        "devices": [
+          {
+            "id": "appAuthGrant.3b241101-e2bb-4255-8caf-4136c566a962",
+            "platform": "ios",
+            "createdAt": "2026-12-10T11:58:00.000Z",
+            "lastUsedAt": null,
+            "current": true
+          },
+          {
+            "id": "appAuthGrant.9c1f0b8e-0f4c-4c2a-9d7e-2b8a1c3d4e5f",
+            "platform": "android",
+            "createdAt": "2026-11-02T18:00:00.000Z",
+            "lastUsedAt": "2026-12-09T03:00:00.000Z",
+            "current": false
+          }
+        ],
+        "recentSignIn": true,
+        "recentUntil": "2026-12-10T12:08:00.000Z"
+      }
+    },
+    "reauth": {
+      "status": 403,
+      "body": {
+        "error": "Por seguridad, vuelve a entrar para hacer este cambio.",
+        "code": "reauth_required"
+      }
+    },
+    "profile": {
+      "status": 200,
+      "body": {
+        "alias": "Ana",
+        "email": "ana@example.com"
+      }
+    },
+    "emailPrefs": {
+      "status": 200,
+      "body": {
+        "emailAssigned": false,
+        "emailRemoved": true,
+        "emailRoleChanged": true,
+        "emailSetlist": true,
+        "emailProposals": true
+      }
+    },
+    "theme": {
+      "status": 200,
+      "body": {
+        "themePref": "light"
+      }
+    },
+    "feed": {
+      "status": 200,
+      "body": {
+        "kind": "ready",
+        "urls": {
+          "all": "https://example.test/api/calendar/m1/2/t.ics",
+          "mine": "https://example.test/api/calendar/m1/2/t.ics?solo=mios",
+          "webcalAll": "webcal://example.test/api/calendar/m1/2/t.ics",
+          "webcalMine": "webcal://example.test/api/calendar/m1/2/t.ics?solo=mios",
+          "googleAll": "https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Fexample.test%2Fall",
+          "googleMine": "https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Fexample.test%2Fmine"
+        },
+        "preview": false
+      }
+    },
+    "ownRevoke": {
+      "status": 400,
+      "body": {
+        "error": "Para salir de este iPhone usa «Cerrar sesión».",
+        "code": "use_sign_out"
+      }
+    }
+  },
+  "refusals": {
+    "reauth": {
+      "error": "Por seguridad, vuelve a entrar para hacer este cambio.",
+      "code": "reauth_required"
+    },
+    "password": {
+      "tooShort": "La nueva contraseña debe tener al menos 8 caracteres.",
+      "currentRequired": "Se requiere la contraseña actual.",
+      "currentWrong": "La contraseña actual es incorrecta.",
+      "tooMany": "Demasiados intentos. Espera unos minutos.",
+      "unavailable": "No se pudo cambiar la contraseña. Intenta de nuevo.",
+      "changed": "Tu cuenta cambió mientras guardabas. Intenta de nuevo.",
+      "notFound": "Miembro no encontrado."
+    }
+  }
+}

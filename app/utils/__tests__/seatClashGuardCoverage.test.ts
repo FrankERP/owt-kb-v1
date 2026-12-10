@@ -30,6 +30,11 @@ const NON_SEAT_WRITERS = [
   "proposalMessageCommit.ts", // one message appended to a setlistProposal thread, never a seat
   "memberAvailabilityCommit.ts", // the member's own days on their teamMembers doc, never a role document
   "memberCommit.ts", // people: never a role document
+  "memberPasswordCommit.ts", // N-PF1: the member's own passwordHash and attempt counter, never a role document
+  "memberPhotoCommit.ts", // N-PF1: the member's own profilePhoto, never a role document
+  "notifPrefsCommit.ts", // N-PF1: the member's own notifPrefs, never a role document
+  "themePrefCommit.ts", // N-PF1: the member's own themePref, never a role document
+  "calendarFeedCommit.ts", // N-PF1: the member's calendarFeed counter, never a role document
   "ministryEventCommit.ts", // Jóvenes events: its own seats, never a worship role (ADR-0081)
   "proposalReviewCommit.ts",
   "publishReadyCommit.ts",

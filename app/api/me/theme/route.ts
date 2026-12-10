@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveSession } from "@/app/utils/authGuards";
-import { writeClient } from "@/sanity/lib/serverClient";
-import { isThemePref, VALID_THEMES, type ThemePref } from "@/app/utils/themePref";
+import { setOwnTheme } from "@/app/utils/themePrefCommit";
+import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 
 /**
  * A member writes their own theme preference.
@@ -19,7 +19,9 @@ import { isThemePref, VALID_THEMES, type ThemePref } from "@/app/utils/themePref
  * Stated rather than omitted, because "a mutating route with no revalidate" is
  * exactly the shape that invariant exists to catch.
  */
-export async function PATCH(req: NextRequest) {
+export const PATCH = withVerificationRunContext(patchHandler);
+
+async function patchHandler(req: NextRequest) {
   const session = await requireActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -40,24 +42,9 @@ export async function PATCH(req: NextRequest) {
   const body = await req.json().catch(() => null) as { theme?: unknown } | null;
   const theme: unknown = body?.theme;
 
-  // The literal set is the ONLY validation — `themePref` is a bare string in the
-  // schema. "system" joined that set at Child F, together with the `enableSystem`
-  // flip that makes it resolvable; before F it would have left a class-less
-  // document. The message is DERIVED from the set rather than written out, so a
-  // future change cannot leave the 400 body describing a different contract.
-  if (!isThemePref(theme)) {
-    return NextResponse.json(
-      { error: `theme must be one of: ${VALID_THEMES.join(", ")}` },
-      { status: 400 },
-    );
-  }
-
-  // Self-write only: the id comes from the session, never from the body, so no
-  // member can address another member's record by crafting a request.
-  await writeClient
-    .patch(session.user.sanityId)
-    .set({ themePref: theme satisfies ThemePref })
-    .commit();
-
-  return NextResponse.json({ themePref: theme });
+  // Self-write only: the id comes from the session, never from the body. Validation (the literal
+  // set, `isThemePref`) and the write are `setOwnTheme` (`app/utils/themePrefCommit.ts`, N-PF1 D1),
+  // shared with the native app's `POST /api/app/v1/me/theme`.
+  const outcome = await setOwnTheme(session.user.sanityId, theme);
+  return NextResponse.json(outcome.body, { status: outcome.status });
 }

@@ -670,6 +670,32 @@ several exist precisely to stop a plausible-looking change.
   the stored state, and commits under `ifRevisionId`, re-applying once on the conflict's re-read (a
   second conflict is 409 `busy`; a throw at the commit 500 `unknown`, which only a read settles). Both
   schedule `memberTick` in `after()` with the same delta. `setKidsAvailability` stays the Kids writer.
+  A member's OWN settings (N-PF1, ADR-0091 addendum 2026-12-10 «Tu perfil») have one writer each, moved
+  verbatim out of the `/api/me/*` routes (bodies and statuses unchanged): `notifPrefsCommit.ts` (the email
+  switches; the app door sends only the five booleans), `themePrefCommit.ts`, `calendarFeedCommit.ts` (a new
+  feed link; the web POST stays requestless), `memberPhotoCommit.ts` (≤ 5 MB, JPEG/PNG/WebP/GIF by MIME AND
+  magic bytes) and `memberPasswordCommit.ts`. Each is called by its web route and the app's door under
+  `/api/app/v1/me/*` (`settings`, `profile`, `password`, `photo`, `email-prefs`, `theme`, `calendar-feed`,
+  `calendar.ics`, `app-sessions/[grantId]/revoke`); alias and email stay `patchOwnProfile` (`memberCommit.ts`).
+  The password writer counts attempts in a private `passwordAttempts.<memberId>` document: 5 per 15
+  minutes, the attempt RESERVED before the compare (a plain `create` for the first, `ifRevisionId` after,
+  three tries, then 503), fail-closed without the read token, a success resets the count to 0 (never a
+  delete), a hash-write conflict re-compares against the re-read hash without a second reservation; a
+  missing `current` with a stored hash answers 400 before counting. The counter is on the web route too.
+  The app's email (only when it DIFFERS) and password doors first call `requireRecentSignIn`
+  (`app/appAuth/recentSignIn.ts`): the grant's `createdAt` within 10 minutes, read fresh, null = not
+  recent, else 403 `reauth_required`. `recentSignInCoverage.test.ts` refuses any `/api/app/v1` route, or
+  `app*Door.ts` module it imports, that reaches `memberCommit` or `memberPasswordCommit` without calling
+  it, so «Personas» (slice 5) cannot forget it. It is a step-up, not a reduced-power session: every grant
+  keeps the same power. The phone's «Volver a entrar» never changes the phase: the candidate pair is
+  exchanged without being stored, checked with `GET /me`, adopted only for the same member (push re-posted
+  first, then the old grant revoked, retried through the devices door), revoked otherwise; a refresh of
+  the old pair that lands after the adoption answers with the adopted pair.
+  The moves keep every web body and status except three, all on input the web form never sends or on a
+  vanished member: the password writer answers 404 «Miembro no encontrado.» for a member that disappeared
+  (the old route failed at the patch) and 409 «Tu cuenta cambió mientras guardabas.» on a hash-write
+  conflict, and treats a non-string `currentPassword` as missing (400) instead of a bcrypt throw;
+  `setOwnNotifPrefs` answers 400 for a `null` JSON body where the old route threw.
   The availability proposals' writer is `availabilityFixCommit.ts` (ADR-0079): the four
   `/api/admin/availability-conflicts` routes (the GET and its `apply`/`keep`/`sweep` POSTs) (`requireActiveManager`, never a content-editor, never
   impersonating), the member's `PATCH /api/me/availability` and the app's `POST /api/app/v1/me/availability`
