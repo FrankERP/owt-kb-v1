@@ -94,26 +94,50 @@ caller-coverage test per module):
 
 Impersonation checks stay in the web routes (the phone never impersonates). The password writer
 gains `ifRevisionId` on the read revision (one re-read on 409): today two concurrent changes race
-silently; pinning costs nothing and the web keeps the same answers.
+silently. Web behaviour that DOES change, named exactly: the password route may answer 429 (D4) and,
+after two revision conflicts in a row, 409 «Tu cuenta cambió mientras guardabas. Intenta de nuevo.»
+(the member document also moves on activity pings); every other web answer is byte-identical.
+
+**Gates the moves touch (all edited in this slice).** Every `*Commit.ts` must be listed in
+`DELIVERY_CAPABLE_IMPORTS` (F5, `serviceCommitCallers.test.ts`), pinned in `EXPECTED_CALLERS`, and
+classified in `seatClashGuardCoverage.test.ts`; `memberCommit` is already listed. So every route that
+imports one of these modules, web or app, is a mail-capable route by the scan's rule and takes the
+wrapped form `export const METHOD = withVerificationRunContext(<local async function>)` whose first
+statement is the guard (`srVerificationRunContext.test.ts`, `appAuthStatic.test.ts`). That means the
+web's password, photo, notif-prefs, theme, calendar-feed and app-sessions revoke routes become wrapped
+(the wrapper does nothing without the verification headers), and every new app door below is wrapped.
+No door module in between: each app route calls its writer directly, so the pins stay one hop.
+`appGrantRevoke.ts` is not a `*Commit` (it calls the grant store, which sends nothing), so it is pinned
+by its own caller test instead.
 
 ### D2. The doors
 
-All under `/api/app/v1/me/`, `requireAppSession(request, { needs: "self" })` first, literal `needs`
-(the `appAuthStatic` guard). The doors that can lead to mail are none (no writer here sends mail), so
-plain `export async function`.
+All under `/api/app/v1/me/`, each `export const METHOD = withVerificationRunContext(<local async
+function>)` whose first statement is `requireAppSession(request, { needs: "self" })` (literal `needs`;
+D1 says why every one is wrapped: their writers are `*Commit` modules; `/settings` too, because it imports
+the calendar state and the grant list beside `memberCommit`'s reader).
 
 - `GET /settings` — one read for the screen: `{ alias, email, name, photoUrl, hasPassword, themePref,
-  emailPrefs: {emailAssigned, …5}, calendar: CalendarFeedState-as-JSON, devices: [{id, platform,
+  emailPrefs: {emailAssigned, …5} (each RESOLVED through `wantsNotification`, never a raw field, so a
+  legacy `email: false` shows five switches off), calendar: CalendarFeedState-as-JSON, devices: [{id, platform,
   createdAt, lastUsedAt, current}], recentSignIn: boolean, recentUntil: ISO|null }`. `current` is
   `grant.id === session.grantId`. `hasPassword` is a boolean, never the hash (as the web).
-- `POST /profile` `{ alias?, email? }` → `patchOwnProfile`. **Email in the body requires a recent
-  sign-in (D3).** Alias alone does not.
+- `POST /profile` `{ alias?, email? }` → `patchOwnProfile`. **An email that differs from the stored one
+  (compared after the same trim + lower-case `patchOwnProfile` applies) requires a recent sign-in (D3)**;
+  the door reads the stored email fresh for that comparison. An unchanged email or an alias alone does
+  not. The phone sends only the fields the person changed.
 - `POST /password` `{ current?, next }` → `setOwnPassword`. **Always requires a recent sign-in (D3)**,
   and still the current password when one exists.
 - `POST /photo` multipart `photo` → `setOwnPhoto` (same limits as E3).
 - `POST /email-prefs` `{ emailAssigned?: bool, … }` → only the five per-kind keys; anything else 400.
 - `POST /theme` `{ theme: "system"|"light"|"dark" }`.
 - `POST /calendar-feed` → rotate; answers the new state.
+- `GET /calendar.ics` → the person's own services as `.ics`, worship only, built by the feed's own
+  pieces for this member with scope `"mine"` (`feedWindow`, `calendarFeedQuery("mine")`,
+  `buildFeedEvents`, the `ics` serializer — the same code the `?solo=mios` subscription runs, called
+  after the app guard instead of the HMAC; no new reader), for «Descargar mis servicios».
+  The calendar block offers both subscription variants as the web does (todo el calendario / solo
+  mis servicios).
 - `POST /app-sessions/[grantId]/revoke` → `revokeOwnGrant`; **refuses `grantId === session.grantId`**
   with 400 `use_sign_out` (the phone's own session ends only through «Cerrar sesión», which also
   unregisters push — N-P1 D7).
@@ -130,13 +154,29 @@ change the email to their own Google account and own the person's login everywhe
 phone, **changing the email or setting/changing the password needs a sign-in in the last 10 minutes**:
 `grant.createdAt` ≥ now − 10 min, read fresh from the grant (not from the token's claims).
 
-- Without it the door answers 403 `{ code: "reauth_required" }`, writing nothing.
+- Without it the door answers 403 `{ code: "reauth_required" }`, writing nothing. A grant whose
+  `createdAt` is missing reads as NOT recent.
 - The phone shows «Por seguridad, vuelve a entrar para cambiar tu correo/contraseña» with «Volver a
-  entrar». That runs the normal visible-tap sign-in (E9, ephemeral, so it really asks for Google or
-  the password); on success the new tokens replace the old ones, the OLD grant is revoked
-  (`/auth/revoke` with the old refresh token, best effort; a failure leaves a grant the person can
-  close from «Dispositivos»), and the form reopens with what was typed (never the passwords: those
-  are typed again).
+  entrar». That runs a **dedicated re-entry path, `AppModel.reauthenticate(using:)`, that never changes
+  `phase`** (so `RootView` keeps `MainTabs`, the profile sheet and its form stay mounted):
+  1. A new PKCE verifier and state; the same visible-tap `ASWebAuthenticationSession`, ephemeral (E9),
+     so it really asks for Google or the password.
+  2. `SessionAuthority.exchangeCandidate(code:verifier:)` redeems the code and RETURNS the new token set
+     WITHOUT storing it; the current tokens (and their refresh token) stay in place untouched.
+  3. The phone reads `GET /me` with the candidate access token and compares the id with the current
+     member's id.
+  4. Same person: `SessionAuthority.adopt(candidate)` stores the new set (Keychain then memory, one
+     step, as `exchange` does), the old refresh token (captured by `adopt` before it replaces it) is
+     revoked with `/auth/revoke` best effort, and `push.sessionStarted(member, freshSignIn: true)`
+     re-posts the device so its registration binds to the new grant (N-P1). The form reopens with what
+     was typed except the password fields, and the save is retried once by the person's tap.
+  5. A different person: the candidate's refresh token is revoked at once, nothing is stored, the
+     current session and form stay, and the line says «Entraste con otra cuenta. Para cambiar de
+     cuenta, cierra sesión primero.»
+  6. Cancel, denial, an invalid callback, a refused code or a network failure: nothing changes (no
+     `enterSignedOut`, no push session end); the line says «No se completó. Tu sesión sigue igual.»
+- Swift tests: cancel keeps phase, tokens and form; a mismatch revokes the candidate and keeps the old
+  tokens; a match adopts, revokes the old refresh token and re-posts push; password fields are cleared.
 - A person who signs in with Google only and has no password: setting a first password also needs
   the recent sign-in, and nothing else (as the web).
 - Why 10 minutes and not «the last refresh»: a refresh is silent and proves nothing about the person.
@@ -151,6 +191,12 @@ answers 429 «Demasiados intentos. Espera unos minutos.» for the rest of the wi
 alike (one counter on the member's private `passwordAttempts.<id>` document, `ifRevisionId`, created
 on the first miss, reset by a success). Today the web has no limit; adding it to the shared writer is
 the point of moving it. Correct passwords never count.
+
+Fail closed: the counter is read with the read token BEFORE the compare; a failed read, a missing token
+(the dotted id would read as «no record») or a failed increment answers 503 and compares nothing. The
+increment is `ifRevisionId` on the counter's revision; a conflict re-reads and re-increments (up to
+three times, then 503), so N parallel guesses each land one count and the sixth is refused. This limits
+only the change door; the web's password sign-in (`auth.ts`) is unchanged and out of scope.
 
 ### D5. Photo from the phone
 
@@ -168,8 +214,10 @@ encodes JPEG q 0.85 (always under 5 MB), uploads multipart. The face updates fro
   (iOS offers to add the subscription: better than the web, which shows a link to copy), «Copiar
   enlace», and «Crear un enlace nuevo» behind a confirmation («El enlace anterior deja de
   funcionar en todos los calendarios donde lo agregaste»). «Descargar mis servicios (.ics)» shares an
-  .ics built on the phone from the services it already loaded (the same builder as «Agregar al
-  calendario», extended to many events).
+  .ics fetched from `GET /me/calendar.ics` (D2): the subscription's own events, so the download and the
+  subscription never disagree. Difference from the web, said to Frank: the web's download is built in
+  the browser from `/me`'s twelve-month list; the feed's set is its own (ADR-0057). The calendar URL is
+  held in memory only, never written to disk or `UserDefaults`.
 
 ### D7. Theme and text size
 
@@ -204,7 +252,9 @@ request and answer shapes; the Swift decoders test against it.
 ## What is NOT protected, said plainly
 
 - A stolen grant can still read the person's settings, change alias, photo, email switches, theme,
-  rotate the calendar link and close OTHER sessions (not its own). Those are recoverable and visible.
+  rotate the calendar link (cutting every calendar subscription, repeatedly) and close OTHER sessions,
+  including signing the real phone out, repeatedly. Those are recoverable and visible; the person's
+  answer is «Cerrar sesión» on the web's «Apps conectadas» for the stolen one.
 - 10 minutes after a real sign-in, someone holding that phone unlocked can change the email. That is
   the same as holding a signed-in laptop.
 - The calendar URL is a secret delivered to the phone; anyone who sees the phone's screen can copy it,
@@ -215,6 +265,12 @@ request and answer shapes; the Swift decoders test against it.
 Server first (moves are behaviour-preserving; the attempt counter is new behaviour on the web too and
 the doors are additive). One PR; gates; one Fable code review; dev verify (read-only: agents never
 press write buttons); prod; TestFlight. Rollback: revert the PR; the counter documents are inert.
+
+## Docs (same delivery)
+
+CLAUDE.md + AGENTS.md + `docs/agents/project-rules.md`: the new writers in the «admin write paths»
+paragraph with their callers; ADR-0091 addendum (N-PF1: the doors, D3's recent sign-in and re-entry, D4);
+`docs/API_REFERENCE.md` rows; `docs/UTILITIES_AND_COMPONENTS.md`; `docs/MOBILE.md` row.
 
 ## Tests
 
