@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/sanity/lib/serverClient", () => ({ serverClient: { fetch: vi.fn() }, writeClient: {} }));
 vi.mock("@/app/utils/songCoverCommit", () => ({ setSongCoverIfMissing: vi.fn() }));
-vi.mock("@/app/utils/memberPhotoCommit", () => ({ PHOTO_MAX_BYTES: 5 * 1024 * 1024 }));
 const h = vi.hoisted(() => ({ after: vi.fn(), run: null as unknown }));
 vi.mock("next/server", () => ({ after: (fn: () => unknown) => h.after(fn) }));
 vi.mock("@/app/utils/srVerificationRunContext", () => ({ currentVerificationRun: () => h.run }));
