@@ -320,6 +320,21 @@ final class SnapshotTests: XCTestCase {
                 GenerateMonthContent(state: failed, storedDates: stored, photos: [:], act: { _ in }, scrolls: false),
                 scheme: scheme, to: "\(dir)/36-mes-sin-plan-\(suffix).png"
             )
+            // Jóvenes (J1): the tab over the golden the server suite builds from the real door.
+            let jovenes = try JovenesTests.goldenBody()
+            try render(
+                VStack(spacing: 0) {
+                    TopBar(me: me) {}
+                    JovenesHomeScreen(
+                        phase: .loaded(jovenes), open: { _, _, _ in }, calendar: {}, availability: {}, plan: {}, addPhoto: {}, retry: {}
+                    )
+                },
+                scheme: scheme, to: "\(dir)/39-jovenes-\(suffix).png"
+            )
+            try render(
+                JovenesHomeScreen(phase: .unavailable, open: { _, _, _ in }, calendar: {}, availability: {}, plan: {}, addPhoto: {}, retry: {}),
+                scheme: scheme, to: "\(dir)/40-jovenes-sin-acceso-\(suffix).png"
+            )
         }
     }
 

@@ -53,12 +53,14 @@
             {
               "value": "track",
               "short": "Track",
-              "option": "Con track"
+              "option": "Con track",
+              "chip": "Track"
             },
             {
               "value": "alabanza",
               "short": "Alguien de alabanza",
-              "option": "Que toque alguien de alabanza"
+              "option": "Que toque alguien de alabanza",
+              "chip": "Pide alabanza"
             }
           ]
         },
@@ -106,12 +108,14 @@
             {
               "value": "track",
               "short": "Track al final",
-              "option": "Track al final"
+              "option": "Track al final",
+              "chip": "Track al final"
             },
             {
               "value": "alabanza",
               "short": "Canción con alabanza",
-              "option": "Canción con el grupo de alabanza"
+              "option": "Canción con el grupo de alabanza",
+              "chip": "Pide canción con alabanza"
             }
           ]
         }
