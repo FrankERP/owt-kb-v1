@@ -42,6 +42,9 @@ export async function GET(request: Request): Promise<Response> {
     photoUrl: row.photoUrl ?? null,
     role: access.role,
     ministries: access.ministries,
+    // Which ministries the person MANAGES (K D0): a Kids manager who is not a Kids member still gets the Kids tab,
+    // as the web's nav does. Cosmetic like `role`: every door decides on live access.
+    managesMinistries: access.managesMinistries,
     platform,
   });
 }

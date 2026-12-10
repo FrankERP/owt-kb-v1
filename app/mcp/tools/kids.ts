@@ -22,7 +22,7 @@ import { z } from "zod";
 import { normalizeText } from "@/app/utils/normalizeText";
 import { KIDS_ROOMS, KIDS_SEATS, KIDS_SEAT_LABELS, type KidsRoom, type KidsSeat } from "@/app/utils/kidsTypes";
 import { readKidsMonthSchedules } from "@/app/utils/kidsScheduleReads";
-import { MAX_SEED, proposeKidsMonth, sundaysOfMonth } from "@/app/utils/kidsMonthPlan";
+import { MAX_SEED, isKidsSunday, isRealKidsDate, proposeKidsMonth, sundaysOfMonth } from "@/app/utils/kidsMonthPlan";
 import {
   createKidsPair,
   KIDS_ERROR,
@@ -205,14 +205,6 @@ function absencesIn(m: KidsVolunteerRow, month: string) {
     .map((date) => (notes.has(date) ? { date, note: notes.get(date)! } : { date }));
 }
 
-/** A real calendar day, by the UTC-noon technique (never `new Date(iso)`). */
-function isRealDate(iso: string): boolean {
-  if (!ISO_RE.test(iso)) return false;
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d, 12)).toISOString().slice(0, 10) === iso;
-}
-
-const isSunday = (iso: string) => isRealDate(iso) && sundaysOfMonth(iso.slice(0, 7)).includes(iso);
 
 // ── get_kids_month ───────────────────────────────────────────────────────────
 
@@ -339,7 +331,7 @@ export async function saveKidsSundaysResult(
     if (new Set(dates).size !== dates.length) {
       return admissionRefusal("invalid_request", "duplicate_date", "Un domingo viene dos veces.");
     }
-    const notSunday = dates.find((d) => !isSunday(d));
+    const notSunday = dates.find((d) => !isKidsSunday(d));
     if (notSunday) {
       return admissionRefusal("invalid_request", "not_sunday", `${notSunday} no es domingo; Kids solo se planea en domingo.`);
     }
@@ -557,7 +549,7 @@ export async function setKidsAbsencesResult(
     if (add.length === 0 && remove.length === 0) {
       return admissionRefusal("invalid_request", "nothing_to_update", "Manda al menos una fecha en add o en remove.");
     }
-    const bad = [...add.map((a) => a.date), ...remove].find((d) => !isRealDate(d));
+    const bad = [...add.map((a) => a.date), ...remove].find((d) => !isRealKidsDate(d));
     if (bad) return admissionRefusal("invalid_request", "invalid_date", `${bad} no es una fecha válida.`);
     const both = add.find((a) => remove.includes(a.date));
     if (both) return admissionRefusal("invalid_request", "add_and_remove", `${both.date} viene en add y en remove.`);
