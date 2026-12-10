@@ -806,6 +806,8 @@ struct ServiceAdminActions: View {
                     TeamEditEntry(roleId: service.id, date: service.date, service: service)
                     // A-W5 D9: the same admins, the same days; a save reloads the list this page reads.
                     SetlistEditEntry(roleId: service.id)
+                    // N-SV1 D1: the band to or from another day; a copy reloads the list this page reads.
+                    BandCopyEntry(roleId: service.id)
                 }
                 ServiceMessagesEntry(roleId: service.id)
                 // A-W3 D6: the tap reads the door first, then confirms from that read.
