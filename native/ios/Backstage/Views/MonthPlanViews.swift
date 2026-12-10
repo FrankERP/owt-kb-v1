@@ -7,7 +7,7 @@ import SwiftUI
 
 // MARK: The entry
 
-/// The Admin tab's «Generar mes» row, above «Servicios sin publicar».
+/// The Admin tab's «Generar mes» row, the first inside «Opciones de servicios».
 struct GenerateMonthEntry: View {
     /// A create that is on its way or may continue: the row says so.
     let pending: Bool
