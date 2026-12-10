@@ -2,7 +2,7 @@
 // without a browser.
 //
 // The point of these tests: "we configured the Studio" is not evidence. The
-// policy is code, so every capability of every one of the twenty-three protected types
+// policy is code, so every capability of every one of the twenty-four protected types
 // is asserted here, plus the wiring in `sanity.config.ts` / `sanity/structure.ts`
 // that actually installs it — and the fact that the v5-inert
 // `__experimental_actions` is used nowhere.
@@ -58,7 +58,7 @@ function gitTracked(): string[] {
 // ── The policy ──────────────────────────────────────────────────────────────
 
 describe("studio protection policy", () => {
-  it("covers exactly the twenty-three protected types, keeping the saturdarSongs typo", () => {
+  it("covers exactly the twenty-four protected types, keeping the saturdarSongs typo", () => {
     expect([...PROTECTED_STUDIO_TYPES]).toEqual([
       "sunday_role",
       "saturday_role",
@@ -87,6 +87,8 @@ describe("studio protection policy", () => {
       "appAuthCodeRedemption",
       // The member calendar feed's generation counter (ADR-0057): written only by the rotate route.
       "calendarFeed",
+      // A member's password-change attempt counter (N-PF1 D4): written only by memberPasswordCommit.ts.
+      "passwordAttempts",
       // The admin assistant's monthly spend counter (ADR-0060): written only by the chat route.
       "adminChatUsage",
       // The MCP month proposal (P4 on solver v3, D6): written only by proposalStore.ts.
@@ -121,6 +123,7 @@ describe("studio protection policy", () => {
       "appAuthGrant",
       "appAuthCodeRedemption",
       "calendarFeed",
+      "passwordAttempts",
       "adminChatUsage",
       "mcpProposal",
       "serviceThread",
@@ -208,6 +211,7 @@ describe("studio protection policy", () => {
       "appAuthGrant",
       "appAuthCodeRedemption",
       "calendarFeed",
+      "passwordAttempts",
       "adminChatUsage",
       "mcpProposal",
       "availabilityConflict",
@@ -507,7 +511,7 @@ describe("studio config installs the policy", () => {
     expect(structure).toContain("PROTECTED_STUDIO_TYPES");
   });
 
-  it("marks all twenty-three protected schema types read-only", () => {
+  it("marks all twenty-four protected schema types read-only", () => {
     const files: Record<string, string> = {
       sunday_role: "sanity/schemas/sunRole.ts",
       saturday_role: "sanity/schemas/satRole.ts",
@@ -528,6 +532,7 @@ describe("studio config installs the policy", () => {
       appAuthGrant: "sanity/schemas/appAuthGrant.ts",
       appAuthCodeRedemption: "sanity/schemas/appAuthCodeRedemption.ts",
       calendarFeed: "sanity/schemas/calendarFeed.ts",
+      passwordAttempts: "sanity/schemas/passwordAttempts.ts",
       adminChatUsage: "sanity/schemas/adminChatUsage.ts",
       mcpProposal: "sanity/schemas/mcpProposal.ts",
       serviceThread: "sanity/schemas/serviceThread.ts",
@@ -610,6 +615,7 @@ describe("studio config installs the policy", () => {
         "appAuthGrant",
         "appAuthCodeRedemption",
         "calendarFeed",
+        "passwordAttempts",
         "adminChatUsage",
         "mcpProposal",
         "availabilityConflict",
