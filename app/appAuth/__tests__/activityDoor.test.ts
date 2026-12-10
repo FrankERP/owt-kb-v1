@@ -147,13 +147,49 @@ describe("what crosses (D4)", () => {
     expect(Object.keys(body)).toEqual(["people"]);
     // Beto used the app on 3 Dec (a revoked grant still counts): newest first.
     expect(body.people[0]).toMatchObject({
-      key: activityKey("member-beto"), name: "Beto", fullName: null, lastAppUse: "2026-12-03T10:00:00Z",
-      lastActive: "2026-12-03T10:00:00Z", loginCount: 0, events: [],
+      key: activityKey("member-beto"), name: "Beto", fullName: null, lastAppUse: "2026-12-03T10:00:00.000Z",
+      lastActive: "2026-12-03T10:00:00.000Z", loginCount: 0, events: [],
     });
     expect(body.people[1]).toMatchObject({
-      key: activityKey("member-ana"), name: "Anita", fullName: "Ana Ruiz", lastLogin: "2026-12-02T10:00:00Z",
+      key: activityKey("member-ana"), name: "Anita", fullName: "Ana Ruiz", lastLogin: "2026-12-02T10:00:00.000Z",
       lastAppUse: null, loginCount: 1,
-      events: [{ key: activityKey(EVENTS[0]!._id), at: "2026-12-02T10:00:00Z", via: "google" }],
+      events: [{ key: activityKey(EVENTS[0]!._id), at: "2026-12-02T10:00:00.000Z", via: "google" }],
     });
+  });
+});
+
+describe("one malformed stored row never fails the phone's screen (review M1)", () => {
+  it("leaves out a nameless member, drops an event without a time, and gives a missing provider an empty word", async () => {
+    serverFetch.mockImplementation(async (q: string) =>
+      q.includes("teamMembers")
+        ? [...MEMBERS, { _id: "member-ghost", member_name: null, alias: "  ", lastSeen: "2026-12-05T10:00:00Z", photoUrl: null }]
+        : [
+            ...EVENTS,
+            { _id: "loginEvent.22222222-2222-4222-8222-222222222222", memberId: "member-ana", provider: null, timestamp: "2026-11-20T10:00:00Z" },
+            { _id: "loginEvent.33333333-3333-4333-8333-333333333333", memberId: "member-ana", provider: "google", timestamp: null },
+          ],
+    );
+    const res = await call();
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { people: { name: unknown; events: { at: unknown; via: unknown }[] }[] };
+    expect(body.people.map((p) => p.name)).toEqual(["Beto", "Anita"]);
+    for (const p of body.people) {
+      expect(typeof p.name).toBe("string");
+      for (const e of p.events) {
+        expect(typeof e.at).toBe("string");
+        expect(typeof e.via).toBe("string");
+      }
+    }
+    const ana = body.people[1]!;
+    expect(ana.events.map((e) => e.via)).toEqual(["google", ""]);
+  });
+
+  it("sends instants as strict ISO-8601, whatever spelling Date.parse accepted", async () => {
+    serverFetch.mockImplementation(async (q: string) =>
+      q.includes("teamMembers") ? [{ _id: "member-ana", member_name: "Ana", lastSeen: "2026-12-01T10:00:00+00:00", photoUrl: null }] : [],
+    );
+    readAppGrantsForActivity.mockResolvedValue({ ok: true, grants: [] });
+    const body = (await (await call()).json()) as { people: { lastSeen: unknown; lastActive: unknown }[] };
+    expect(body.people[0]).toMatchObject({ lastSeen: "2026-12-01T10:00:00.000Z", lastActive: "2026-12-01T10:00:00.000Z" });
   });
 });

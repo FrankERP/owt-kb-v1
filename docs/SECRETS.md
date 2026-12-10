@@ -300,7 +300,8 @@ cannot be recovered — see [Retrievability](#retrievability-assume-nothing-is-r
   fairness ledger GET fails closed (`500 fairness_unavailable`) and, after C6, Auto refuses
   to solve; the record writer refuses to read without it too. **Needed to read `loginEvent`**:
   new ids are dotted, so private — without the token Actividad (`GET /api/admin/login-events`)
-  fails closed (`500 activity_unavailable`). The MCP month tools (P4, in production since 2026-10-20) read the
+  fails closed (`500 activity_unavailable`), and so does the iPhone's (`GET /api/app/v1/admin/activity`,
+  503). The MCP month tools (P4, in production since 2026-10-20) read the
   ledger and the records through the same reader, so without it `solve_month` refuses before
   solving and `apply_schedule`'s PUT fails closed; their `mcpProposal` records are dotted too.
 - **Role needed:** Viewer.

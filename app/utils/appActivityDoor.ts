@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import type { AppSession } from "@/app/appAuth/requireAppSession";
 import { freshAdminAccess } from "@/app/appAuth/freshAdmin";
 import { appUnavailableResponse, jsonNoStore } from "@/app/appAuth/responses";
-import { readMemberActivity, type ActivityRow, type MemberActivityDeps } from "@/app/utils/memberActivityRead";
+import { instant, readMemberActivity, type ActivityRow, type MemberActivityDeps } from "@/app/utils/memberActivityRead";
 import { appAvatarUrl } from "@/app/utils/appServices";
 
 export interface AppActivityEvent {
@@ -43,22 +43,45 @@ export function activityKey(id: string): string {
   return createHash("sha256").update(id).digest("hex").slice(0, 16);
 }
 
+/** A stored instant as strict ISO-8601 (`toISOString`), or null: the phone parses strictly, the server leniently. */
+function isoOf(value: unknown): string | null {
+  const ms = instant(value);
+  return ms === null ? null : new Date(ms).toISOString();
+}
+
+function textOf(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/**
+ * The phone's body. Every field the phone decodes as required is coerced here, so one malformed stored row
+ * (a member with no name, an event with no provider or time) cannot fail the whole screen: a nameless member
+ * is left out, an event without a readable time is dropped, a missing provider is an empty word.
+ */
 export function presentAppActivity(rows: ActivityRow[]): AppActivityBody {
   return {
-    people: rows.map((row) => {
-      const alias = row.alias?.trim() ?? "";
-      return {
-        key: activityKey(row._id),
-        name: alias || row.member_name,
-        fullName: alias ? row.member_name : null,
-        photoUrl: appAvatarUrl(row.photoUrl),
-        lastSeen: row.lastSeen,
-        lastLogin: row.lastLogin,
-        lastAppUse: row.lastAppUse,
-        lastActive: row.lastActive,
-        loginCount: row.loginCount,
-        events: row.events.map((e) => ({ key: activityKey(e._id), at: e.timestamp, via: e.provider })),
-      };
+    people: rows.flatMap((row) => {
+      const alias = textOf(row.alias);
+      const fullName = textOf(row.member_name);
+      const name = alias || fullName;
+      if (!name) return [];
+      return [
+        {
+          key: activityKey(row._id),
+          name,
+          fullName: alias && fullName ? fullName : null,
+          photoUrl: appAvatarUrl(row.photoUrl),
+          lastSeen: isoOf(row.lastSeen),
+          lastLogin: isoOf(row.lastLogin),
+          lastAppUse: isoOf(row.lastAppUse),
+          lastActive: isoOf(row.lastActive),
+          loginCount: row.loginCount,
+          events: row.events.flatMap((e) => {
+            const at = isoOf(e.timestamp);
+            return at ? [{ key: activityKey(e._id), at, via: textOf(e.provider) }] : [];
+          }),
+        },
+      ];
     }),
   };
 }
