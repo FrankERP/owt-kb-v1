@@ -1,0 +1,760 @@
+{
+  "_comment": "J2b spec D4d/D7/A8/A12: the web's own checks and the «Nuevo libro» rows over fixed cases; the Swift twins must answer the same. Built by app/utils/__tests__/jovenesClassesCases.test.ts.",
+  "classProblem": [
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "date": "2026-12-15",
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "title": "",
+        "track": "libro",
+        "done": false,
+        "responsable": {
+          "member": null,
+          "name": null
+        },
+        "notes": "",
+        "published": false
+      },
+      "problem": null
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "",
+        "date": "2026-12-15",
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "title": "",
+        "track": "libro",
+        "done": false,
+        "responsable": {
+          "member": null,
+          "name": null
+        },
+        "notes": "",
+        "published": false
+      },
+      "problem": "Escribe el nombre del rol (por ejemplo, el libro)."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "   ",
+        "date": "2026-12-15",
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "title": "",
+        "track": "libro",
+        "done": false,
+        "responsable": {
+          "member": null,
+          "name": null
+        },
+        "notes": "",
+        "published": false
+      },
+      "problem": "Escribe el nombre del rol (por ejemplo, el libro)."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "date": "2026-12-15",
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "title": "",
+        "track": "libro",
+        "done": false,
+        "responsable": {
+          "member": null,
+          "name": null
+        },
+        "notes": "",
+        "published": false
+      },
+      "problem": "El nombre del rol es demasiado largo."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": " Romanos ",
+        "date": "2026-12-15",
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "title": "",
+        "track": "libro",
+        "done": false,
+        "responsable": {
+          "member": null,
+          "name": null
+        },
+        "notes": "",
+        "published": false
+      },
+      "problem": null
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "date": "",
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "title": "",
+        "track": "libro",
+        "done": false,
+        "responsable": {
+          "member": null,
+          "name": null
+        },
+        "notes": "",
+        "published": false
+      },
+      "problem": "Elige la fecha."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "date": "2026-12-1",
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "title": "",
+        "track": "libro",
+        "done": false,
+        "responsable": {
+          "member": null,
+          "name": null
+        },
+        "notes": "",
+        "published": false
+      },
+      "problem": "Elige la fecha."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "date": "2026-12-15",
+        "time": "7:40",
+        "place": "Oasis Tepepan",
+        "title": "",
+        "track": "libro",
+        "done": false,
+        "responsable": {
+          "member": null,
+          "name": null
+        },
+        "notes": "",
+        "published": false
+      },
+      "problem": "La hora debe ser HH:mm, por ejemplo 11:40."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "date": "2026-12-15",
+        "time": "24:00",
+        "place": "Oasis Tepepan",
+        "title": "",
+        "track": "libro",
+        "done": false,
+        "responsable": {
+          "member": null,
+          "name": null
+        },
+        "notes": "",
+        "published": false
+      },
+      "problem": "La hora debe ser HH:mm, por ejemplo 11:40."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "date": "2026-12-15",
+        "time": "",
+        "place": "Oasis Tepepan",
+        "title": "",
+        "track": "libro",
+        "done": false,
+        "responsable": {
+          "member": null,
+          "name": null
+        },
+        "notes": "",
+        "published": false
+      },
+      "problem": null
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "date": "2026-12-15",
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "title": "",
+        "track": "libro",
+        "done": false,
+        "responsable": {
+          "member": null,
+          "name": "  "
+        },
+        "notes": "",
+        "published": false
+      },
+      "problem": "Escribe el nombre o elige a una persona."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "date": "2026-12-15",
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "title": "",
+        "track": "libro",
+        "done": false,
+        "responsable": {
+          "member": null,
+          "name": "Todos"
+        },
+        "notes": "",
+        "published": false
+      },
+      "problem": null
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "date": "2026-12-15",
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "title": "",
+        "track": "sin_clase",
+        "done": false,
+        "responsable": {
+          "member": null,
+          "name": null
+        },
+        "notes": "",
+        "published": false
+      },
+      "problem": null
+    }
+  ],
+  "bookProblem": [
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "firstChapter": 1,
+        "count": 10,
+        "firstDate": "2026-12-15",
+        "everyDays": 7,
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "rotation": [
+          {
+            "member": null,
+            "name": null
+          }
+        ],
+        "published": false
+      },
+      "problem": null
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "",
+        "firstChapter": 1,
+        "count": 10,
+        "firstDate": "2026-12-15",
+        "everyDays": 7,
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "rotation": [
+          {
+            "member": null,
+            "name": null
+          }
+        ],
+        "published": false
+      },
+      "problem": "Escribe el nombre del libro."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "firstChapter": 1,
+        "count": 10,
+        "firstDate": "2026-12-15",
+        "everyDays": 7,
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "rotation": [
+          {
+            "member": null,
+            "name": null
+          }
+        ],
+        "published": false
+      },
+      "problem": "El nombre del libro es demasiado largo."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "firstChapter": 0,
+        "count": 10,
+        "firstDate": "2026-12-15",
+        "everyDays": 7,
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "rotation": [
+          {
+            "member": null,
+            "name": null
+          }
+        ],
+        "published": false
+      },
+      "problem": "El primer capítulo debe ser un número."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "firstChapter": 1000,
+        "count": 10,
+        "firstDate": "2026-12-15",
+        "everyDays": 7,
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "rotation": [
+          {
+            "member": null,
+            "name": null
+          }
+        ],
+        "published": false
+      },
+      "problem": "El primer capítulo debe ser un número."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "firstChapter": 1.5,
+        "count": 10,
+        "firstDate": "2026-12-15",
+        "everyDays": 7,
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "rotation": [
+          {
+            "member": null,
+            "name": null
+          }
+        ],
+        "published": false
+      },
+      "problem": "El primer capítulo debe ser un número."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "firstChapter": 1,
+        "count": 0,
+        "firstDate": "2026-12-15",
+        "everyDays": 7,
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "rotation": [
+          {
+            "member": null,
+            "name": null
+          }
+        ],
+        "published": false
+      },
+      "problem": "Entre 1 y 60 clases."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "firstChapter": 1,
+        "count": 61,
+        "firstDate": "2026-12-15",
+        "everyDays": 7,
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "rotation": [
+          {
+            "member": null,
+            "name": null
+          }
+        ],
+        "published": false
+      },
+      "problem": "Entre 1 y 60 clases."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "firstChapter": 1,
+        "count": 60,
+        "firstDate": "2026-12-15",
+        "everyDays": 7,
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "rotation": [
+          {
+            "member": null,
+            "name": null
+          }
+        ],
+        "published": false
+      },
+      "problem": null
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "firstChapter": 1,
+        "count": 10,
+        "firstDate": "",
+        "everyDays": 7,
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "rotation": [
+          {
+            "member": null,
+            "name": null
+          }
+        ],
+        "published": false
+      },
+      "problem": "Elige la fecha de la primera clase."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "firstChapter": 1,
+        "count": 10,
+        "firstDate": "2026-12-15",
+        "everyDays": 0,
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "rotation": [
+          {
+            "member": null,
+            "name": null
+          }
+        ],
+        "published": false
+      },
+      "problem": "Cada cuántos días: entre 1 y 60."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "firstChapter": 1,
+        "count": 10,
+        "firstDate": "2026-12-15",
+        "everyDays": 61,
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "rotation": [
+          {
+            "member": null,
+            "name": null
+          }
+        ],
+        "published": false
+      },
+      "problem": "Cada cuántos días: entre 1 y 60."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "firstChapter": 1,
+        "count": 10,
+        "firstDate": "2026-12-15",
+        "everyDays": 7,
+        "time": "11.40",
+        "place": "Oasis Tepepan",
+        "rotation": [
+          {
+            "member": null,
+            "name": null
+          }
+        ],
+        "published": false
+      },
+      "problem": "La hora debe ser HH:mm, por ejemplo 11:40."
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "firstChapter": 1,
+        "count": 10,
+        "firstDate": "2026-12-15",
+        "everyDays": 7,
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "rotation": [
+          {
+            "member": null,
+            "name": " "
+          }
+        ],
+        "published": false
+      },
+      "problem": "Escribe el nombre o elige a una persona."
+    }
+  ],
+  "bookRows": [
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "firstChapter": 1,
+        "count": 4,
+        "firstDate": "2026-12-19",
+        "everyDays": 7,
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "rotation": [
+          {
+            "member": "m-ana",
+            "name": null
+          },
+          {
+            "member": null,
+            "name": "Todos"
+          },
+          {
+            "member": "m-pau",
+            "name": null
+          }
+        ],
+        "published": false
+      },
+      "rows": [
+        {
+          "date": "2026-12-19",
+          "title": "Cap 1",
+          "responsable": {
+            "member": "m-ana",
+            "name": null
+          },
+          "published": false,
+          "time": "11:40",
+          "place": "Oasis Tepepan"
+        },
+        {
+          "date": "2026-12-26",
+          "title": "Cap 2",
+          "responsable": {
+            "member": null,
+            "name": "Todos"
+          },
+          "published": false,
+          "time": "11:40",
+          "place": "Oasis Tepepan"
+        },
+        {
+          "date": "2027-01-02",
+          "title": "Cap 3",
+          "responsable": {
+            "member": "m-pau",
+            "name": null
+          },
+          "published": false,
+          "time": "11:40",
+          "place": "Oasis Tepepan"
+        },
+        {
+          "date": "2027-01-09",
+          "title": "Cap 4",
+          "responsable": {
+            "member": "m-ana",
+            "name": null
+          },
+          "published": false,
+          "time": "11:40",
+          "place": "Oasis Tepepan"
+        }
+      ]
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "firstChapter": 5,
+        "count": 3,
+        "firstDate": "2027-01-30",
+        "everyDays": 14,
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "rotation": [
+          {
+            "member": null,
+            "name": null
+          }
+        ],
+        "published": false
+      },
+      "rows": [
+        {
+          "date": "2027-01-30",
+          "title": "Cap 5",
+          "responsable": {
+            "member": null,
+            "name": null
+          },
+          "published": false,
+          "time": "11:40",
+          "place": "Oasis Tepepan"
+        },
+        {
+          "date": "2027-02-13",
+          "title": "Cap 6",
+          "responsable": {
+            "member": null,
+            "name": null
+          },
+          "published": false,
+          "time": "11:40",
+          "place": "Oasis Tepepan"
+        },
+        {
+          "date": "2027-02-27",
+          "title": "Cap 7",
+          "responsable": {
+            "member": null,
+            "name": null
+          },
+          "published": false,
+          "time": "11:40",
+          "place": "Oasis Tepepan"
+        }
+      ]
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "firstChapter": 1,
+        "count": 3,
+        "firstDate": "2028-02-22",
+        "everyDays": 7,
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "rotation": [
+          {
+            "member": null,
+            "name": null
+          }
+        ],
+        "published": true
+      },
+      "rows": [
+        {
+          "date": "2028-02-22",
+          "title": "Cap 1",
+          "responsable": {
+            "member": null,
+            "name": null
+          },
+          "published": true,
+          "time": "11:40",
+          "place": "Oasis Tepepan"
+        },
+        {
+          "date": "2028-02-29",
+          "title": "Cap 2",
+          "responsable": {
+            "member": null,
+            "name": null
+          },
+          "published": true,
+          "time": "11:40",
+          "place": "Oasis Tepepan"
+        },
+        {
+          "date": "2028-03-07",
+          "title": "Cap 3",
+          "responsable": {
+            "member": null,
+            "name": null
+          },
+          "published": true,
+          "time": "11:40",
+          "place": "Oasis Tepepan"
+        }
+      ]
+    },
+    {
+      "form": {
+        "group": "otro-nivel",
+        "series": "Romanos",
+        "firstChapter": 1,
+        "count": 2,
+        "firstDate": "2026-12-31",
+        "everyDays": 1,
+        "time": "",
+        "place": "",
+        "rotation": [
+          {
+            "member": null,
+            "name": null
+          }
+        ],
+        "published": false
+      },
+      "rows": [
+        {
+          "date": "2026-12-31",
+          "title": "Cap 1",
+          "responsable": {
+            "member": null,
+            "name": null
+          },
+          "published": false,
+          "time": "",
+          "place": ""
+        },
+        {
+          "date": "2027-01-01",
+          "title": "Cap 2",
+          "responsable": {
+            "member": null,
+            "name": null
+          },
+          "published": false,
+          "time": "",
+          "place": ""
+        }
+      ]
+    }
+  ]
+}

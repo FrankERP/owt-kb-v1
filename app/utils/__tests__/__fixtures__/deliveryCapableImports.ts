@@ -67,6 +67,7 @@ export const DELIVERY_CAPABLE_IMPORTS: readonly string[] = [
   "appAvailabilityDoor",
   // J2a: the «Planear Jóvenes» write door reaches the meeting writers, whose notices the routes send.
   "appJovenesPlannerDoor",
+  "appJovenesClassesDoor",
   // M-D1: the member's own-days writer (every `*Commit` module is listed) and the native «Mi disponibilidad»
   // door module that calls it.
   "memberAvailabilityCommit",
