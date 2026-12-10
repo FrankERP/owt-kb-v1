@@ -625,9 +625,10 @@ File: [`loginEvent.ts`](../sanity/schemas/loginEvent.ts). Append-only. `{ member
 email, provider, timestamp }`. Created programmatically by the app on every
 sign-in (never through the Studio UI). New events have a private dotted id (`loginEvent.<uuid>`,
 minted by `buildLoginEventDocument` in `app/utils/srVerificationLoginEvent.ts`), so they are never
-served without a token; readers use `SANITY_API_READ_TOKEN`. Powers the admin login/activity
-dashboard (`/api/admin/login-events`), which fails closed (`500 activity_unavailable`) without that
-token. Studio governs it delete-only through `app/utils/studioProtection.ts` and `readOnly: true` on
+served without a token; readers use `SANITY_API_READ_TOKEN`. Powers «Actividad» (`readMemberActivity`, behind `/api/admin/login-events` and the iPhone's
+`/api/app/v1/admin/activity`; N-A1), which fails closed (`500 activity_unavailable` / 503) without that
+token. The same read takes each member's «último uso de la app» from their app grants on this origin
+(`lastRefreshAt`, else `createdAt`); an app sign-in itself already wrote a `loginEvent`. Studio governs it delete-only through `app/utils/studioProtection.ts` and `readOnly: true` on
 the schema (see [Studio](#studio)).
 
 ---
