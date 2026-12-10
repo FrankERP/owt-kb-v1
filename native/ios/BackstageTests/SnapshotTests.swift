@@ -346,6 +346,29 @@ final class SnapshotTests: XCTestCase {
                 JovenesPlannerContent(phase: .loaded(leaderPlanner), section: .constant(.groups), act: { _ in }),
                 scheme: scheme, to: "\(dir)/42-planear-grupos-\(suffix).png"
             )
+            // «Clases del grupo» (J2b): an admin's roster, and «Nuevo libro» with its rows, over the server's golden.
+            let classesBody = try JovenesClassesTests.goldenClasses()
+            try render(
+                JovenesClassesContent(phase: .loaded(classesBody), showPast: true, act: { _ in }).padding(.horizontal, 20).padding(.bottom, 48),
+                scheme: scheme, to: "\(dir)/43-clases-\(suffix).png"
+            )
+            var book = classesBody.newBook
+            book.series = "Romanos"
+            book.count = 4
+            book.rotation = [ClassPick(member: classesBody.people.first?.token, name: nil), ClassPick(member: nil, name: "Todos")]
+            try render(
+                BookFormContent(
+                    form: .constant(book),
+                    people: classesBody.pickerPeople,
+                    peopleNames: Dictionary(classesBody.people.map { ($0.token, $0.name) }, uniquingKeysWith: { a, _ in a }),
+                    created: 1,
+                    frozen: true,
+                    message: ClassesCopy.stoppedAt(1, of: 4, "El lugar es demasiado largo o tiene saltos de línea."),
+                    create: {}
+                )
+                .padding(20),
+                scheme: scheme, to: "\(dir)/44-nuevo-libro-\(suffix).png"
+            )
         }
     }
 
