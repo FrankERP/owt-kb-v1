@@ -135,8 +135,12 @@ write needs exact identity.
 
 Refusal shape (all doors): `{ error: <code>, message: <Spanish> }` with codes `invalid_request` (400;
 `message` is the plan's own sentence, e.g. «Cambio 2: «H» no es un tono…»), `not_found` (404),
-`stale_revision` (409), `slug_taken` (409), `in_use` (409), `outcome_unknown` (503: the writer threw,
-the commit may have landed), plus the guard's 401/403/503.
+`stale_revision` (409), `slug_taken` (409), `in_use` (409), `catalog_changed` (400: an edit names a tag
+id or an `{id}` artist the fresh catalog no longer has — the phone re-reads the catalog and rebases),
+`tag_invalid` (400: the tag door's empty slug or over-long name), `tag_taken` (409: the tag door's id
+collision), `outcome_unknown` (503: the writer threw, the commit may have landed), plus the guard's
+401/403/503. The phone decides on `error` (the code), never on `message`. Door logs carry the timing
+and fixed tags only — never an id, a title, a lyric, a name or a key (the chat tools' rule).
 
 ### D3. What the phone sends: whole fields, only the ones that changed
 
@@ -155,8 +159,11 @@ each a whole value:
 
 The five NEW ops are added to `SongEdit` in `songEdits.ts` (pure) and handled by `applySongEdits`. The
 chat's wire schema (`EDIT` in `app/mcp/tools/songEdits.ts`) does NOT accept them — the chat keeps its
-by-part ops; the app's own zod schema (`APP_SONG_EDIT`) accepts only the seven rows above. A field op
-appears at most once per request (a duplicate is `invalid_request`).
+by-part ops; the app's own zod schema (`APP_SONG_EDIT`) accepts only the seven rows above. An op
+appears at most once per request — `set` once per `field`, every other op once (a duplicate is
+`invalid_request`) — so a request carries 1…12 edits (six `set` fields plus six list/text ops) on a
+PATCH and 1…11 on a create (no `tutorials`). A pure test and a contract fixture change all twelve
+fields in one request (eleven on a create).
 
 Every text the phone sends is cleaned on entry exactly as the chat's (`cleanEdits`, moved from the MCP
 tool module to `app/utils/songEdits.ts` so a door never imports a tool, and extended to the new ops): NFC, no `\r`, labels, names and URLs trimmed — so a pasted NFD lyric is stored NFC and never
@@ -166,7 +173,7 @@ Rules of the new ops (applied to the fresh read, in the request's order):
 
 - `charts`: a row with `chartKey` must name exactly one stored chart (`_key`), at most once in the list;
   it keeps that `_key`. Its tone is validated (`parsesAsKey`) only when it differs from the stored
-  tone, and its content must be non-blank only when it differs from the stored content — so a legacy
+  tone after the same cleaning (`cleanEdits`' trim and NFC applied to the stored value too), and its content must be non-blank only when it differs from the stored content — so a legacy
   chart the person did not touch never blocks a save. A row without `chartKey` is new: tone must parse,
   content non-blank. Two rows with the same tone (trimmed, case-folded) are refused when at least one
   of them is new or re-toned. A stored chart absent from the list is removed. ≤ 12 rows, content
@@ -196,7 +203,7 @@ called «YouTube»), so by-label removal would refuse; a whole list cannot be am
 
 ### D4. Edit: one save under the revision the phone showed
 
-`PATCH { rev, edits }`, `edits` 1…7 ops. The body is read as text and refused above 2 MB before
+`PATCH { rev, edits }`, `edits` 1…12 (D3). The body is read as text and refused above 2 MB before
 parsing (413 `invalid_request`): the field caps count UTF-16 units, so the largest valid body (lyrics
 20 000 plus 12 charts of 20 000) can reach ~1 MB as UTF-8 or JSON escapes; 2 MB leaves room and still
 bounds the parse. The same cap applies to the create. Wire caps of `set` values: title 200, key and
@@ -205,7 +212,8 @@ access → body schema → read song + catalog (a failed read → 503) → not a
 rev` → 409 `stale_revision` (nothing written) → `applySongEdits` (its message → 400) →
 `buildSongPatch` (its error → 400) → nothing would change → 200 `{ songId, slug, rev, unchanged: true }` without a write → `patchSong(id, raw, { ifRevisionId: rev, newAuthors })` → its 409 → `stale_revision`;
 its throw → 503 `outcome_unknown`. Success: `{ songId, slug, rev }` (`rev` = the transaction id the
-writer reports, E1).
+writer reports, E1; it can be `null` when the answer carries none — the phone never reuses it, it
+re-reads the song after every save).
 
 «Nothing would change» is a STRUCTURAL comparison, `unchangedAgainstStored(song, set, unset)` (pure, in
 `appSongEdit.ts`), never the chat's human-readable `songChangeLines` (which ignores a chart's tone, the
@@ -331,7 +339,13 @@ editor and asks for the confirmation again on the new revision.
           lyrics, lyricsEditable, charts: [{chartKey, key, content}],
           links: [{label, url}], tutorials: [{title, url}],
           musicalReferenceUrl, lyricsVideoUrl, tagIds },
-  studioDraft, canDelete }
+  studioDraft, canDelete, rehearsal }
+```
+
+The door reads `loadSongForEdit` plus ONE small read of the song's `slug.current` and whether it has
+`rehearsalMixes` or `audioTracks` (the edit projection carries neither), on the same published client.
+
+```
 ```
 
 - Strings are `""` when absent; `bpm` is the stored number as text (`""` when none).
@@ -402,8 +416,10 @@ valid). Sections, in the web's order:
    «E-A»), and «Otro…», a text field checked on the phone with the server's own rule (`rootIndex` of
    `NOTE_INDEX`, app/utils/transpose.ts, mirrored in Swift) so B#, Cb or a compound like «E-A» stay
    reachable. Every key the shared `set` rule (`parsesAsKey`) accepts can be picked or typed; a text
-   the web's writer would store but that rule refuses (lowercase «am», «Do») cannot — a deliberate
-   narrowing, since the app's transposer cannot read it. The same picker sets a chart's tone. BPM: a
+   the web's writer would store but that rule refuses (lowercase «am») cannot — a deliberate narrowing,
+   since the app's transposer cannot read it. «Otro…» also refuses a root followed by a lowercase letter
+   other than «m» («Do», «Fa», «Sol»), which the shared rule would wrongly read as D, F, S…: solfège
+   names must be written as letters (KEY_HINT says so). The same picker sets a chart's tone. BPM: a
    decimal pad (13 of 148 songs carry a half, «72.5»); a decimal comma is turned into a point before
    sending; the client check mirrors `validBpm` (up to three integer digits, an optional fraction,
    > 0, ≤ 400). The editor shows the stored number as is («72.5»), while the Biblioteca row keeps its
@@ -464,15 +480,21 @@ them from the server's builders; XCTest decodes and encodes against the same fil
 - Two people creating songs with the same title and artist at the same moment can both pass the
   slug check (read, then write): the slug is not unique in the Content Lake. Same as the chat's create.
   The song page is addressed by slug (`order(_id asc)[0]`), so only one of the two opens until Studio
-  renames the other; the phone's editor is addressed by `songId`, so «Editar» after a create edits the
-  song that create made.
+  renames the other; «Editar» always edits the song the page shows (D7), and right after a create the
+  phone opens the editor's own answer by `songId`, so a create never edits the other person's song.
 - `createKey` must be a UUID (`/^[0-9a-f-]{36}$/i`); a phone that reused a key for a different song
   would get «ya estaba creada» for the first one — the phone mints a new key per opened form.
 
 ## Rollout and rollback
 
-Additive doors plus three moves (delete, tags into the writer) with two deliberate web changes (D6's
-409 instead of 500, D8's empty-slug refusal). Rollback = revert the PR; no data migration, no new
+Additive doors plus two moves (delete and tags into the writer) with deliberate web changes: the
+DELETE answers 409 with a sentence instead of a 500 for a referenced song and `ContentPanel` prints it
+(D6); the tags POST (called by `ContentPanel` and `SetlistEditor`'s «+ Crear») gets a `tag-<slug>` id,
+a 60-character cap, the id-collision 409 and the empty-slug 400 (D8) — both callers already treat any
+non-ok answer as a failure. `ensureTag`'s slug read moves to the published client (the route's
+`serverClient` read could return a `drafts.*` tag). Songs without a slug or a title (0 today) stay
+web-only: the Biblioteca does not list them. A deleted song is restored, if ever needed, from the
+Content Lake's document history (Studio's history pane), as for the web's delete. Rollback = revert the PR; no data migration, no new
 document type, no new secret or env var. The usual release order (CLAUDE.md), then TestFlight.
 
 ## Acceptance on a real phone (Frank, after TestFlight)
