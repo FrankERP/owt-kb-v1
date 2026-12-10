@@ -91,11 +91,19 @@ No writer changes. Every check this spec adds lives in the app door.
 
 ## Decisions
 
+### D0 — Who gets the Kids tab: members AND managers
+
+The web shows the Kids section to `inKids || managesKids` (`app/components/navSections.ts:54`) and lands a manager who is not a Kids member on `/kids/admin` (`sectionHome`, :86-91): management never implies membership (`ministryAccess.ts:24-25`). The phone cannot see management today (`GET /api/app/v1/me` returns `role` and `ministries` only). So:
+- `GET /api/app/v1/me` gains `managesMinistries: [MinistryId]` from the live access (additive; the contract golden for `me` and `docs/API_REFERENCE.md` follow). `Me` decodes it with a default of `[]`, so an older server answer still decodes.
+- `MainDestinations` shows `.kids` for `superAdmin || ministries ∋ kids || managesMinistries ∋ kids`.
+- The Kids tab's root is K1 for a Kids member (or super-admin), and the planner (K2) itself for a manager who is not a member, as the web's `sectionHome`.
+- Tab tests cover member, manager-not-member, both, neither, super-admin.
+
 ### D1 — The member read: `GET /api/app/v1/kids` (K1)
 
 Guard: `requireAppSession(request, { needs: { ministry: "kids", as: "member" } })`. A super-admin passes through `isMinistryMember`'s super-admin arm, as on `/kids`.
 
-The door runs the member page's query as is: `operationalClient`, `published == true && date >= $today`, `[0...8]`, with CDMX today. It answers:
+The member page's query moves to a new `app/utils/kidsMemberSundays.ts` (exported; the page and the door both import it, so the two reads cannot drift; a non-exempt file, so `draftGatingCoverage.test.ts` still checks its `published == true`): `operationalClient`, `published == true && date >= $today`, `[0...8]`, with CDMX today. It answers:
 
 ```
 { today, canPlan,
@@ -103,7 +111,7 @@ The door runs the member page's query as is: `operationalClient`, `published == 
               seats: [{ seat, label, pair: string|null, mine: bool }] }] }
 ```
 
-- `canPlan` is `isMinistryManager(access, "kids")` on the session's live access.
+- `canPlan` is `isMinistryManager(access, "kids")` on the session's live access. (A manager who is not a Kids member never calls this door: D0.)
 - `pair` is the pair's name, or null for «Sin asignar».
 - `mine` is computed on the server against `session.sanityId`.
 - No member id, pair id or member list crosses the wire. A row with a malformed date is dropped (`serviceDayKey`), as on the web.
@@ -116,19 +124,20 @@ Guard: `{ ministry: "kids", as: "manager" }`. `month` must match `KIDS_MONTH_RE`
 { month, today, sundays: [date],                     // sundaysOfMonth(month)
   saved: [{ date, published, seats: {seat: pairId} }], // the month's rows, drafts included
   history: [{ date, seats }],                         // published, the 3 months before, ascending
-  pairs: [{ id, name, room, active, members: [token] }],
+  pairs: [{ id, name, room, active, order, members: [token|null] }],
   people: [{ token, name, away: [date] }] }          // every Kids member; name = alias || member_name
 ```
 
 - **Pair ids cross; member ids never do.** Kids pair ids are ordinary, non-dotted Sanity ids that the web and the MCP already hand to their clients; the phone sends them back in seats and in the pair PATCH path.
 - **Member tokens.** Members cross as `memberToken(key, "app-kids", id)`, and the doors reverse them over the fresh Kids roster.
 - **What a person carries.** `away` is the whole `unavailableDates` array, as the web panel receives it. Notes are never sent (D4d).
-- **Pair members.** A pair's `members` lists tokens only for members who are still Kids members. A pair whose stored member left Kids shows «—» for that seat, as the web's `memberName` fallback does, and is not schedulable (the view needs two members).
+- **Pair members.** `members` has one slot per stored member reference, in stored order: the member's token when the person is still a Kids member, else `null` (shown as «—», the web's `memberName` fallback). A pair with two stored references stays in the pool exactly as on the web (`KidsPlanner.tsx` filters only `memberIds.length === 2`, and the generator seats it); a `null` slot has no away days and the name «—».
+- **`order`.** The web's tie-break is `a.pairId.localeCompare(b.pairId)` (ICU collation, not code-point order). The server sends each pair's rank in `[...ids].sort((a, b) => a.localeCompare(b))`, and the Swift twin breaks ties by `order`, so the phone never re-implements a collation. The cases file includes mixed-case ids.
 - **Month and history bounds.** The month is free, as on the web's month stepper. History uses `HISTORY_MONTHS` (3) prior months, with the page's noon-UTC month arithmetic.
 
 ### D3 — The proposal: `POST /api/app/v1/kids/generate`
 
-Guard: Kids manager. The body is `{ month, seed, exclude }`, validated like the web route: `KIDS_MONTH_RE`, `readKidsSeed`, and string fingerprints, with `exclude` at most 50 entries of at most 4000 characters each (the MCP's bounds). Calls `proposeKidsMonth` as is. It answers:
+Guard: Kids manager. The body is `{ month, seed, exclude }`, validated like the web route: `KIDS_MONTH_RE`, `readKidsSeed`, and string fingerprints, with `exclude` at most 50 entries of at most 4000 characters each (the MCP's bounds; the phone sends its LAST 50 fingerprints, so the 51st «Otra opción» still works). Calls `proposeKidsMonth` as is. D3 lives in `appKidsRead.ts`, beside D1 and D2: it imports no `*Commit`. It answers:
 
 ```
 { proposal: [{ date, seats }], warnings: [{ date, seat, pairId, member: token }],
@@ -139,13 +148,13 @@ Warnings carry tokens. The phone reads the overlap names through `people` and fi
 
 ### D4 — The write doors (Kids manager; the door builds every body)
 
-Every write door re-reads access FRESH before parsing the body, as J2's doors do, and answers 403 to a person who stopped managing Kids. Every door is `export const METHOD = withVerificationRunContext(<local fn>)`, because the module it reaches imports a `*Commit` (`srVerificationRunContext.test.ts`). The route files are listed in D7.
+Every write door re-reads access FRESH before parsing the body (M-D1's door does the same, `myAvailabilityDoor.ts:265-271`; the Kids writers re-read nothing): an inactive person gets 401 `account_disabled` as in M-D1, and one who stopped managing Kids gets 403. Every write route is `export const METHOD = withVerificationRunContext(<local fn>)`, and `appKidsDoor` joins `deliveryCapableImports.ts` (the scan follows no import, so the door module needs its own entry, as `appJovenesPlannerDoor` has). The route files are listed in D7.
 
 **D4a. One Sunday: `PUT /api/app/v1/kids/sundays/[date]`**, body `{ seats: {seat: pairId|null}, published?: bool, seen: { seats, published } | null }`.
 
 The `[date]` must be a real Sunday (the MCP's `isSunday`), else 400 `not_sunday`. The writer itself would accept any day, so a hand-crafted request is refused.
 
-**The stale check, which the web lacks.** Immediately before the writer, the door reads that one Sunday through a new `readKidsSunday(date)` in `kidsScheduleReads.ts`. It uses the same projection and perspective as `readKidsMonthSchedules`, drafts included, so it stays inside ADR-0022's draft-reading module. The door compares the stored seats and `published` with `seen`:
+**The stale check, which the web lacks.** Immediately before the writer, the door reads that one Sunday through a new `readKidsSunday(date)` in `kidsScheduleReads.ts`. It uses the same filter (`date == $date`), projection and perspective as `readKidsMonthSchedules`, drafts included, so it stays inside ADR-0022's draft-reading module. Every writer uses the deterministic id `kidsSchedule-<date>`, so two rows for one date exist only if someone made one by hand in Studio; if `readKidsSunday` finds more than one row, the door answers 409 `duplicate` («Este domingo tiene dos registros; hay que arreglarlo en Studio.») and writes nothing. The door compares the stored seats and `published` with `seen`:
 - `seen: null` means «I saw no saved Sunday».
 - A difference answers 409 `changed` with the fresh `{ seats, published } | null`, and nothing is written.
 
@@ -158,12 +167,12 @@ Then the door calls `saveKidsSunday({ date, seats, published? })` and translates
 - 400 `KIDS_ERROR.*` → `{ error, words }`, with the Spanish words in the door's copy table. The table is keyed by `KIDS_ERROR` so `tsc` sees a new error.
 - A throw → 500 `unknown`. It may have landed; the phone re-reads the month and never repeats blind.
 
-«Guardar» on the phone loops over the Sundays whose on-screen state differs from their saved state, one PUT each, as the web loops. «Publicar/Despublicar» is one PUT carrying that Sunday's on-screen seats plus `published`, as the web does.
+«Guardar» on the phone loops over the Sundays whose on-screen state differs from their saved state, one PUT each, as the web loops, and like the web it CONTINUES after a failed Sunday. At the end: every saved Sunday adopts its answer; a `changed` Sunday adopts the fresh saved state; any `unknown` triggers one re-read of the SAVED state only (the on-screen seats of every still-dirty Sunday are kept); a summary says «No se guardaron N domingo(s): …» (the web's words) and the screen stays dirty. A test pins that a re-read never discards on-screen seats. «Publicar/Despublicar» is one PUT carrying that Sunday's on-screen seats plus `published`, as the web does.
 
 **D4b. Create a pair: `POST /api/app/v1/kids/pairs`**, body `{ name, room, members: [token, token] }`.
 - Tokens are reversed over the fresh Kids roster. An unknown token, or two equal tokens, answers 400 `bad_member` before the writer is called.
 - Then `createKidsPair({ name, room, memberIds })`.
-- 201 → `{ id }`. Refusals are translated as in D4a.
+- 201 → `{ id }` only (the writer's document, with its member references, never crosses). Refusals are translated as in D4a.
 - There is no idempotency key, so a lost answer may have created the pair. The phone re-reads the planner and shows the list, never repeating blind; a duplicate pair is visible and can be retired.
 
 **D4c. Edit a pair: `PATCH /api/app/v1/kids/pairs/[pairId]`**, body with any of `{ name, room, members: [token, token], active }`.
@@ -171,6 +180,7 @@ Then the door calls `saveKidsSunday({ date, seats, published? })` and translates
 - Then `patchKidsPair(pairId, …)` with only the fields present. Its 404 `notAPair` guards the path id.
 - The sheet sends only changed fields, as N-PE1's diff builder does.
 - Each field is a plain `set`, last write wins, the same as on the web.
+- 200 → `{ ok: true }` only (no document, so no member id crosses).
 
 **D4d. A volunteer's absences: `POST /api/app/v1/kids/people/[token]/availability`**, body `{ changes: [{ date, away: bool }] }`. At most 800 changes; each `date` is a real `YYYY-MM-DD`.
 1. The token is reversed over the fresh Kids roster; an unknown token answers 404.
@@ -214,12 +224,12 @@ This is M-D1's D4 shape: no revision crosses the wire; a repeat finds nothing to
     - for each room, «Por colocar: …» (the bench's `disponibles` names, «le toca» on `nextUp`, «No disponible este mes» on away-all-month);
     - Sunday cards as `KidsSundayCards`. Tapping a seat opens the seat picker sheet (`SeatPicker`'s rows, order and words).
     - Before saving, if any changed Sunday is published: «N domingos ya están publicados: los voluntarios verán el cambio al momento, sin aviso.» with «Guardar» / «Cancelar».
-    - Leaving with unsaved changes asks «¿Salir sin guardar?».
+    - Leaving, or changing the month, with unsaved changes asks «¿Salir sin guardar?» (the web discards silently on a month change; the phone asks).
   - **Parejas:**
     - a «Nueva pareja» button opens a sheet with Nombre, Sala (a menu), and Integrante 1 and 2 (menus excluding each other);
     - rooms as sections with «N activa(s)»;
     - rows show the name, the two names and «Retirada»;
-    - tapping a row opens the edit sheet with Retirar/Reactivar in two steps and the web's sentence.
+    - tapping a row opens the edit sheet with Retirar/Reactivar in two steps and the web's sentence; changing Integrantes says «Si la pareja ya está en domingos publicados, los voluntarios verán el cambio al momento, sin aviso.»
   - **Disponibilidad:**
     - a volunteer menu;
     - a single month grid (Mon–Sun) with ‹ › buttons and no scrolling grid, so a slide never marks a day (A15 of M-D1);
@@ -232,7 +242,7 @@ This is M-D1's D4 shape: no revision crosses the wire; a repeat finds nothing to
 
 ### D7 — Contract and guards
 
-- **Server modules.** `app/utils/appKidsRead.ts` (D1, D2), `app/utils/appKidsDoor.ts` (D3, D4 and the copy table), and the token root `KIDS_TOKEN_ROOT = "app-kids"`.
+- **Server modules.** `app/utils/kidsMemberSundays.ts` (the member query, D1), `app/utils/appKidsRead.ts` (D1, D2, D3), `app/utils/appKidsDoor.ts` (D4 and the copy table), and the token root `KIDS_TOKEN_ROOT = "app-kids"`.
 - **Route files**, each `force-dynamic`:
   - `app/api/app/v1/kids/route.ts`;
   - `…/kids/planner/route.ts`;
@@ -244,7 +254,8 @@ This is M-D1's D4 shape: no revision crosses the wire; a repeat finds nothing to
 - **Pins.**
   - `appAuthStatic.test.ts` (the literal `needs` level);
   - `routeMatcher.test.ts`'s reviewed `PUBLIC_ROUTES` (`/api/app/v1` is excluded from the proxy);
-  - `srVerificationRunContext.test.ts`;
+  - `srVerificationRunContext.test.ts` via `deliveryCapableImports.ts` gaining `appKidsDoor` (D4);
+  - the `me` contract golden and its test (`managesMinistries`, D0);
   - `serviceCommitCallers.test.ts`'s `kidsCommit` list gains `appKidsDoor.ts` (the routes call the door module, as J2's do), and `protectedReadAudit.test.ts` is checked for the same;
   - `draftGatingCoverage.test.ts` stays green with no new exemption: the member read's own query keeps `published == true`, and every draft read is a `kidsScheduleReads.ts` function (`readKidsMonthSchedules`, the new `readKidsSunday`). The module's exemption text is extended to name the app doors.
 - **Tests.**
@@ -252,7 +263,7 @@ This is M-D1's D4 shape: no revision crosses the wire; a repeat finds nothing to
   - The golden `native/contract/kids-bodies.json` holds the answer bodies (`UPDATE_KIDS_CONTRACT=1`).
   - The golden `native/contract/kids-planner-cases.json` is generated from `buildPlannerView` + the labels over fixed inputs: blocks of each kind, «nunca» first, ties, bench `nextUp`/away-all-month, `monthLoad`, the fallback of a stored pair outside its pool, and `canPlace` with the from-seat exception.
 - **iOS.**
-  - Files: `API/Kids.swift` (wire types, the doors, the view twin, the copy), `Views/KidsController.swift`, `Views/KidsViews.swift` (K1), `Views/KidsPlannerViews.swift` (K2).
+  - Files: `API/Kids.swift` (wire types, the doors, the view twin, the copy), `Views/KidsController.swift`, `Views/KidsViews.swift` (K1), `Views/KidsPlannerViews.swift` (K2); edited: `API/APIClient.swift` (`Me.managesMinistries`), `API/Jovenes.swift` (`MainDestinations`), `Views/RootView.swift` (a `.kids` tab, and its own branch when `.kids` is the only destination: today that branch falls to Inicio for anything but `.jovenes`).
   - Tests: `BackstageTests/KidsTests.swift` (golden decode, the cases file, the stale-check reducer, dirty/save sets, tabs).
   - Snapshots: `45-kids`, `46-planear-kids`.
 
