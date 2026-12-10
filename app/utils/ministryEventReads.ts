@@ -83,6 +83,11 @@ const PERSON = `"memberId": member._ref, "name": member->{ "n": coalesce(alias, 
 const SECOND_PERSON =
   `"member2Id": member2._ref, "name2": member2->{ "n": coalesce(alias, member_name) }.n, ` +
   `"photo2": member2->{ "p": coalesce(profilePhoto.asset->url, googlePhotoUrl) }.p, "mine2": member2._ref == $me`;
+// A FREE line's people after the first (2026-12-10), each read exactly as the first: through the
+// line's own references, so the read gains nobody it did not already name.
+const OTHER_PEOPLE =
+  `"others": others[]{ _key, "memberId": _ref, "name": @->{ "n": coalesce(alias, member_name) }.n, ` +
+  `"photo": @->{ "p": coalesce(profilePhoto.asset->url, googlePhotoUrl) }.p, "mine": _ref == $me }`;
 // A seat holds a member OR a typed name (plan 2026-11-10 P2): the member's live name wins, else
 // the seat's own text. Program lines keep members only, so they keep PERSON.
 const SEAT_PERSON =
@@ -102,7 +107,7 @@ const PROJECTION = `{
   lesson,
   "published": coalesce(published, false),
   "seats": seats[]{ _key, role, ${SEAT_PERSON} },
-  "program": program[]{ _key, label, note, part, music, helpers, ${PERSON}, ${SECOND_PERSON} },
+  "program": program[]{ _key, label, note, part, music, helpers, ${PERSON}, ${SECOND_PERSON}, ${OTHER_PEOPLE} },
   "createdById": createdBy._ref,
   "createdByName": createdBy->{ "n": coalesce(alias, member_name) }.n
 }`;
@@ -187,7 +192,7 @@ export type MinistryEventPerson = {
 export type MinistryEventSeat = MinistryEventPerson & { role: string | null };
 /**
  * A program line. The person fields are its FIRST person's; `second` is the other one a part line
- * may hold (each carries their own `mine`). `part`: a fixed part of the meeting (ADR-0089), or
+ * may hold, and `others` the people after the first on a free line (each carries their own `mine`). `part`: a fixed part of the meeting (ADR-0089), or
  * null for a free line; `music` and `helpers` are what its responsable filled.
  */
 export type MinistryEventLine = MinistryEventPerson & {
@@ -197,6 +202,9 @@ export type MinistryEventLine = MinistryEventPerson & {
   music: PartMusic | null;
   helpers: string | null;
   second: MinistryEventPerson | null;
+  /** A free line's people after the first, in order. The read always sets it (`[]` on a part and on
+   *  a line of one person); optional so a line built elsewhere (a test, a form) may leave it out. */
+  others?: MinistryEventPerson[];
 };
 
 export type MinistryEventView = {
@@ -281,6 +289,12 @@ function viewOf(row: Record<string, unknown>): MinistryEventView | null {
           second: second2
             ? { _key: first._key, memberId: second2, name: str(l.name2), photo: str(l.photo2), mine: l.mine2 === true }
             : null,
+          others: partSpec(l.part)
+            ? []
+            : (Array.isArray(l.others) ? l.others : [])
+                .filter(plainObject)
+                .map((o, j) => person(o as RawPerson, j))
+                .filter((o) => o.memberId !== null),
         };
       }),
     createdById: str(row.createdById),

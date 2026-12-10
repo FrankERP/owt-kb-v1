@@ -392,6 +392,34 @@ describe("ProgramEditor", () => {
     ]);
   });
 
+  // 2026-12-10: one moment of the program can have several people («Juego navideño», three).
+  it("adds and removes more people on a free line, and refuses the same person twice", async () => {
+    render(
+      <AdminProviders>
+        <ProgramEditor event={ev()} people={people} />
+      </AdminProviders>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Editar programa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Agregar línea" }));
+    fireEvent.change(screen.getByPlaceholderText("Bienvenida, anuncios…"), { target: { value: "Juego" } });
+    // Nobody yet: there is no one to add beside.
+    expect(screen.queryByRole("button", { name: "Agregar persona" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Quién — línea 1"), { target: { value: "m2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Agregar persona" }));
+    fireEvent.change(screen.getByLabelText("Persona 2 — línea 1"), { target: { value: "m2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar programa" }));
+    expect(await screen.findByText("Juego: cada persona va una sola vez.")).toBeTruthy();
+    expect(calls).toEqual([]);
+    fireEvent.change(screen.getByLabelText("Persona 2 — línea 1"), { target: { value: "m1" } });
+    // A slot added and left empty is taken away before saving.
+    fireEvent.click(screen.getByRole("button", { name: "Agregar persona" }));
+    fireEvent.click(screen.getByRole("button", { name: "Quitar persona 3 de la línea 1" }));
+    expect(screen.queryByLabelText("Persona 3 — línea 1")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar programa" }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0].body).toEqual({ _rev: "rev-1", program: [{ label: "Juego", member: "m2", others: ["m1"] }] });
+  });
+
   // ADR-0090: the program's pickers carry the MEETING's day (nobody picks a date in this form).
   it("marks who is out on the meeting's day in a program line's picker", () => {
     render(
@@ -440,7 +468,7 @@ describe("ProgramEditor after a stale save", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Editar programa" }));
     fireEvent.click(await screen.findByRole("button", { name: "Guardar programa" }));
     await waitFor(() => expect(calls).toHaveLength(2));
-    expect(calls[1].body).toEqual({ _rev: "rev-2", program: [{ _key: "l9", label: "Dinámica" }] });
+    expect(calls[1].body).toEqual({ _rev: "rev-2", program: [{ _key: "l9", label: "Dinámica", others: [] }] });
   });
 });
 
