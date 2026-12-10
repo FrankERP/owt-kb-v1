@@ -65,6 +65,9 @@ struct DraftServiceDetail: View {
                     // A-W5 D9: a draft's setlist, the same days; a save reads the draft's page again.
                     SetlistEditEntry(roleId: row.id) { _ = await read() }
                         .disabled(state.busy || leaving)
+                    // N-SV1 D1: a draft's band, the same days; a copy reads the draft's page again.
+                    BandCopyEntry(roleId: row.id) { _ = await read() }
+                        .disabled(state.busy || leaving)
                 }
                 // From the row's id, so a failed publication read never hides a draft's messages.
                 if !gone { ServiceMessagesEntry(roleId: row.id) }
