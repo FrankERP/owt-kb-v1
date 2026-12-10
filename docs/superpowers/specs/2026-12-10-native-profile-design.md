@@ -224,8 +224,10 @@ of scope, and so is the super-admin's `/api/admin/set-password` (a different wri
 outside this counter).
 
 The counter document gets a `_type: "passwordAttempts"` schema entry (hidden, read-only, like the other
-private dotted types in `sanity/schema.ts`) and a Studio protection entry (`studioProtection.ts`); the
-member DELETE in `memberCommit.ts` deletes it in the same transaction.
+private dotted types in `sanity/schema.ts`) and Studio protection entries (`studioProtection.ts`, as
+`calendarFeed`), fields `member` (weak reference), `count`, `windowStart`. A deleted member leaves it
+behind exactly as `calendarFeed` is left behind today: it holds no personal data beyond a count and a
+time, and nothing reads it without the member id.
 
 ### D5. Photo from the phone
 
