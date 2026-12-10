@@ -204,6 +204,7 @@ export async function copyInstruments(
   // untouched, so it has nothing to say. Overwriting the lineup DROPS whoever
   // held an instrument seat before, and the union rule is what covers them.
   const noticeInput = {
+    actorId: options.actorId ?? null,
     roleId: coordinatedTarget.role._id,
     roleType: coordinatedTarget.role._type,
     serviceDate: coordinatedTarget.date,

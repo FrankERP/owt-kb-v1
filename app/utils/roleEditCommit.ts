@@ -87,6 +87,12 @@ import { addedSeatClashes, clashInputsOf, seatClashErrorDetails } from "@/app/ut
 export interface RoleEditOptions {
   /** `"deferred"` (default, the route) or `"inline"` (the MCP save). See the header. */
   notices?: "deferred" | "inline";
+  /**
+   * N-P1 D11.4: who made this write (a member id), appended to the role notices'
+   * `actors` so the flush can leave an admin out of «Cambió el equipo» for their
+   * own changes. A script passes none.
+   */
+  actorId?: string | null;
 }
 
 /** What a committed edit already held, for a caller that must report it. */
@@ -452,6 +458,7 @@ export async function editRole(
     // date move the snapshot stays valid — only the label moved — and the flush
     // re-dates from live state.
     const noticeInput = {
+      actorId: options.actorId ?? null,
       roleId: role._id,
       roleType,
       serviceDate: newDate,

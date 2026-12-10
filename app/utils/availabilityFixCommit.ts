@@ -48,6 +48,8 @@ import { getAllowlist, isEmailAllowed } from "./assignmentEmail";
 import { wantsNotification } from "./notifyPrefs";
 import { serviceLabel } from "./emailServiceLabel";
 import { buildConflictEmail, type ConflictEmailLine } from "./availabilityConflictEmail";
+import { sendPush, type PushPayload } from "./push";
+import { pushDate, runPushBlock } from "./serviceMutationSideEffects";
 import {
   findRoleConflicts,
   horizonMonths,
@@ -211,6 +213,8 @@ export interface AvailabilityDeps {
   editRole: typeof editRole;
   readSeats: (filter: string, params: Record<string, unknown>) => Promise<Array<{ _id: string; date: string; members: string[] }>>;
   readUnavailable: () => Promise<Array<{ _id: string; unavailableDates?: string[] }>>;
+  /** N-P1 D11.3: the admins' push (category `proposals`, the push preference applied by `sendPush`). */
+  push: (memberIds: string[], payload: PushPayload) => Promise<unknown>;
 }
 
 /** The worship admins the email may reach (§6.2), system accounts left out. */
@@ -253,6 +257,7 @@ export function defaultAvailabilityDeps(): AvailabilityDeps {
     },
     deliveryBlocked: () => isDeliveryBlocked(),
     send: (to, subject, html) => sendEmail({ to, subject, html }),
+    push: (memberIds, payload) => sendPush(memberIds, "proposals", payload),
     editRole,
     readSeats: async (filter, params) => {
       const rows: unknown = await operationalClient.fetch(assignedSeatsByRoleQuery(filter), params);
@@ -535,7 +540,49 @@ async function emailDue(j: Judgeable, options: { memberId?: string; deadlineMs: 
     if (res.ok) sent++;
     else console.error("[availability-sweep] email send failed");
   }
+  await pushClaimed(claimed, audience, name, options.deadlineMs, deps);
   return sent;
+}
+
+/** N-P1 D11.3: the push's bound, and the floor under which it is skipped. */
+const CONFLICT_PUSH_MAX_MS = 8_000;
+const CONFLICT_PUSH_FLOOR_MS = 2_000;
+
+/** «Conflicto de disponibilidad»: one event names the person and the day; more are counted. Pure. */
+export function conflictPushPayload(events: readonly { person: string; date: string }[]): PushPayload {
+  const body =
+    events.length === 1
+      ? `${events[0].person} marcó que no puede el ${pushDate(events[0].date)}, y está asignado.`
+      : `Hay ${events.length} conflictos nuevos de disponibilidad.`;
+  return { title: "Conflicto de disponibilidad", body, path: "/admin?panel=disponibilidad" };
+}
+
+/**
+ * N-P1 D11.3: AFTER the emails, ONE push to the same admins for the events this
+ * run marked notified (A6: the events, not the emails that went — an admin with
+ * the email off still hears it on the phone, and the reverse, each by its own
+ * preference). Only when the deadline leaves room for its bound. Never throws.
+ */
+async function pushClaimed(
+  claimed: readonly ConflictRecord[],
+  audience: readonly AudienceMember[],
+  name: (id: string) => string,
+  deadlineMs: number,
+  deps: AvailabilityDeps,
+): Promise<void> {
+  const ids = [...new Set(audience.map((m) => m._id).filter(Boolean))];
+  if (!claimed.length || !ids.length) return;
+  const bound = Math.min(CONFLICT_PUSH_MAX_MS, deadlineMs - deps.now());
+  if (bound < CONFLICT_PUSH_FLOOR_MS) {
+    console.warn("[availability-sweep] push skipped: no time left");
+    return;
+  }
+  const payload = conflictPushPayload(claimed.map((r) => ({ person: name(r.memberId), date: r.date })));
+  try {
+    await runPushBlock("availability push", bound, [() => deps.push(ids, payload)]);
+  } catch {
+    console.error("[availability-sweep] push failed");
+  }
 }
 
 // ── Triggers (§5.4) ──────────────────────────────────────────────────────────
@@ -691,7 +738,7 @@ export async function applyAvailabilityFix(
   }
   const parsed = parseEditRequest({ ...chosen.target, rev: input.rev });
   if (!parsed.ok) return refuse(409, "refused", { reason: "parse" });
-  const outcome = await deps.editRole(input.roleId, parsed.value, { notices: "deferred" });
+  const outcome = await deps.editRole(input.roleId, parsed.value, { notices: "deferred", actorId: input.actor });
   if (!outcome.ok) return { ok: false, status: outcome.status, body: outcome.body as Record<string, unknown> };
 
   // Bookkeeping only (§5.5 step 3): a lost write leaves the conflict to end as `gone` next sweep.

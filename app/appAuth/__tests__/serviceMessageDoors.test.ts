@@ -302,7 +302,8 @@ describe("the write doors' answers", () => {
   it("the team-notes PUT answers the note and the observed target verbatim", async () => {
     saveTeamNotes.mockResolvedValueOnce({ ok: true, status: 200, body: { ok: true, teamNotes: "Ensayo 9:30", observed: { id: "featuredSongs.x", rev: "tx2" } } });
     const res = await notes();
-    expect(saveTeamNotes).toHaveBeenCalledWith(ROLE, { teamNotes: "Ensayo 9:30", observed: { id: "featuredSongs.x", rev: "r1" } });
+    // The admin rides along as the actor: the team push never tells its own author (N-P1 D11.2).
+    expect(saveTeamNotes).toHaveBeenCalledWith(ROLE, { teamNotes: "Ensayo 9:30", observed: { id: "featuredSongs.x", rev: "r1" } }, expect.any(String));
     expect(await res.json()).toEqual({ teamNotes: "Ensayo 9:30", observed: { id: "featuredSongs.x", rev: "tx2" } });
   });
 });

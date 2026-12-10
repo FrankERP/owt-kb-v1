@@ -56,7 +56,8 @@ vi.mock("@/app/utils/setlistSaveCommit", async (orig) => {
 
 import { PUT as setlistPUT } from "@/app/api/admin/setlists/route";
 import { WORSHIP_AUDIENCE_GROQ_FILTER } from "@/app/ministries";
-import { assignedMemberRefsQuery } from "@/app/utils/notifyTargets";
+import { SETLIST_NOTICE_BEFORE_QUERY } from "@/app/utils/serviceMutationSideEffects";
+import { SETLIST_PUSH_ASSIGNED_QUERY } from "@/app/utils/notifyTargets";
 import { buildClaimedLock, roleTargetLockId } from "@/app/utils/roleTargetLock";
 import { ROLE_TYPES, roleTargetKey } from "@/app/utils/serviceReadModel";
 import {
@@ -156,8 +157,6 @@ function editorSongs(store: TwinStore, value: unknown): unknown {
 }
 
 const WORSHIP_AUDIENCE_QUERY = `*[_type == "teamMembers" && ${WORSHIP_AUDIENCE_GROQ_FILTER}]{ _id, "setlist": notifPrefs.setlist }`;
-const ASSIGNED_ROLE_FILTER =
-  `_type in ["sunday_role","saturday_role","special_role"] && (week == $week || date == $week) && published != false`;
 const ASSIGNED_PREFS_QUERY = `*[_type == "teamMembers" && _id in $assigned]{ _id, "setlist": notifPrefs.setlist }`;
 
 function inWorship(doc: TwinDoc): boolean {
@@ -198,13 +197,12 @@ const ROWS: Record<string, Rows> = {
     canonicalDocs(store, ["teamMembers"])
       .filter(inWorship)
       .map((d) => ({ _id: d._id, setlist: asObj(d.notifPrefs).setlist ?? null })),
-  "assigned that week": (store, p) => [
-    ...new Set(
-      canonicalDocs(store, [...ROLE_TYPES])
-        .filter((d) => (d.week === p.week || d.date === p.week) && d.published !== false)
-        .flatMap(seatRefs),
-    ),
-  ],
+  "assigned that week": (store, p) =>
+    canonicalDocs(store, [...ROLE_TYPES])
+      .filter((d) => strings(p.days).includes(String(d.week ?? d.date)) && d.published !== false)
+      .map((d) => ({ _id: d._id, date: d.week ?? d.date, members: [...new Set(seatRefs(d))] })),
+  "setlist notice before": (store, p) =>
+    canonicalDocs(store, ["notificationOutbox"]).find((d) => d._id === p.id) ?? null,
   "assigned prefs": (store, p) =>
     canonicalDocs(store, ["teamMembers"])
       .filter((d) => strings(p.assigned).includes(d._id))
@@ -239,10 +237,12 @@ const BOUND: Record<string, { client: TwinQuery["client"]; bound: TwinQuery["bou
   // The tool's E1/E4 read and the report's names; `loadCanonicalMemberIds` (E7).
   "song titles": { client: "operational", bound: songTitlesQuery([]) },
   "members by id": { client: "operational", bound: canonicalMembersByIdsQuery([]) },
-  // `notifySetlistSaved`'s three inline queries.
+  // `setlistPushAudiences`' three queries (N-P1 D9).
   "worship audience": { client: "operational", bound: { query: WORSHIP_AUDIENCE_QUERY, params: {} }, fixedParams: true },
-  "assigned that week": { client: "operational", bound: { query: assignedMemberRefsQuery(ASSIGNED_ROLE_FILTER), params: {} } },
+  "assigned that week": { client: "operational", bound: { query: SETLIST_PUSH_ASSIGNED_QUERY, params: {} } },
   "assigned prefs": { client: "operational", bound: { query: ASSIGNED_PREFS_QUERY, params: {} } },
+  // N-P1 D9: the CHANGED push's leading-edge debounce reads the pending notice's «before».
+  "setlist notice before": { client: "operational", bound: { query: SETLIST_NOTICE_BEFORE_QUERY, params: {} } },
   // The repeat hint.
   "recent setlists": { client: "operational", bound: editorRecentSetlistsQuery("2029-01-01") },
 };
@@ -823,10 +823,10 @@ describe("twin: the admin setlist PUT and edit_setlist", () => {
 
   it("published: the push audience and the outbox participants are the helpers' own, named, never «enviada»", async () => {
     const observed = single(SUN_SETLIST);
-    const args = edit(SUN, observed, [{ rowKey: "s1" }, { rowKey: "s2" }, { rowKey: "s3", key: "F" }]);
+    // N-P1 D9: a SONG change (s2 removed) — a key-only change pushes nothing (next test).
+    const args = edit(SUN, observed, [{ rowKey: "s1" }, { rowKey: "s3", key: "F" }]);
     const route = editorBody(SUN, observed, [
-      { songId: "song-1", play_key: "G", medley_tag: "mx" },
-      { songId: "song-2", play_key: "D", medley_tag: "mx" },
+      { songId: "song-1", play_key: "G" },
       { songId: "song-3", play_key: "F" },
     ]);
     const { route: r, tool } = await twinOf(args, route);
@@ -835,7 +835,11 @@ describe("twin: the admin setlist PUT and edit_setlist", () => {
       {
         memberIds: ["mem-ana", "mem-beto", "mem-dani", "mem-eli", "mem-fer"],
         category: "setlist",
-        payload: { title: "Setlist de la semana", body: "Ya están las canciones de este servicio.", path: "/" },
+        payload: {
+          title: "El setlist cambió",
+          body: expect.stringMatching(/^Cambiaron las canciones del servicio del .+\.$/),
+          path: `/?service=${SUN._id}`,
+        },
       },
     ]);
     const report = sc<{ notifications: { channel: string; status: string; when: string; audience: { name: string }[] }[] }>(
@@ -849,6 +853,23 @@ describe("twin: the admin setlist PUT and edit_setlist", () => {
     expect(r.outboxUpserts).toHaveLength(1);
     expect(textOf(tool.response)).toContain(OUTBOX_SWEEP_NOTE);
     expect(textOf(tool.response)).not.toMatch(/enviad|entregad/);
+  });
+
+  it("N-P1 D9: a key-only change pushes nothing here (that day's team hears of it at the flush)", async () => {
+    const observed = single(SUN_SETLIST);
+    const args = edit(SUN, observed, [{ rowKey: "s1" }, { rowKey: "s2" }, { rowKey: "s3", key: "F" }]);
+    const route = editorBody(SUN, observed, [
+      { songId: "song-1", play_key: "G", medley_tag: "mx" },
+      { songId: "song-2", play_key: "D", medley_tag: "mx" },
+      { songId: "song-3", play_key: "F" },
+    ]);
+    const { route: r, tool } = await twinOf(args, route);
+    expect(r.pushes).toEqual([]);
+    const report = sc<{ notifications: { channel: string; status: string }[] }>(tool.response);
+    expect(report.notifications.map((n) => [n.channel, n.status])).toEqual([
+      ["push", "no encolada"],
+      ["outbox_email", "encolada"],
+    ]);
   });
 });
 
