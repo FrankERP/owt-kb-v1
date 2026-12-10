@@ -4,8 +4,10 @@ import "server-only";
 // `docs/superpowers/plans/2026-10-30-jovenes-events-access.md` §5, W1–W9; the fixed parts and W10
 // «Mi parte», ADR-0089, plan `2026-11-17-jovenes-meeting-parts.md` §4). Its routes
 // (`/api/ministries/[ministry]/events…`) check the session and the rollout, parse JSON and call
-// these; nothing else imports this module (`serviceCommitCallers.test.ts`; MCP and the admin
-// assistant are refused by `ministryEventCoverage.test.ts`).
+// these; so do the native app's door modules (J1's part door, J2a's `appJovenesPlannerDoor.ts`,
+// J2b's `appJovenesClassesDoor.ts`, ADR-0091), which send the same effects; nothing else imports this
+// module (`serviceCommitCallers.test.ts`; MCP and the admin assistant are refused by
+// `ministryEventCoverage.test.ts`).
 //
 // Every write, in ONE order of refusals (W2), so a refusal never tells a person anything they
 // could not read:
@@ -105,8 +107,12 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const KEY = /^[A-Za-z0-9_-]{1,40}$/;
 const MEMBER_ID = /^[A-Za-z0-9._-]{1,128}$/;
-/** The routes pass the URL's token; the stored id is the dotted one minted from it. */
-function eventIdOf(token: unknown): string | null {
+/**
+ * The routes pass the URL's token; the stored id is the dotted one minted from it. Exported for the native classes
+ * door (J2b D4e), which maps «Recorrer»'s previewed meeting tokens to the ids the shift handshake compares, without
+ * spelling the type itself (`ministryEventCoverage.test.ts`).
+ */
+export function eventIdOf(token: unknown): string | null {
   return typeof token === "string" && UUID.test(token) ? `${MINISTRY_EVENT_TYPE}.${token}` : null;
 }
 

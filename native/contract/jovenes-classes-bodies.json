@@ -1,0 +1,372 @@
+{
+  "_comment": "J2b spec D7. GET /api/app/v1/jovenes/classes, GET …/classes/{token}/shift, POST …/classes, POST …/classes/book and the class doors' own refusals. Built by app/appAuth/__tests__/jovenesClassesDoors.test.ts from the real handlers. Regenerate with UPDATE_JOVENES_CLASSES_CONTRACT=1.",
+  "classes": {
+    "status": 200,
+    "body": {
+      "today": "2026-12-10",
+      "group": "otro-nivel",
+      "groups": [
+        {
+          "id": "otro-nivel",
+          "name": "Otro Nivel",
+          "monogram": "ON"
+        },
+        {
+          "id": "invencibles",
+          "name": "Invencibles",
+          "monogram": "IN"
+        },
+        {
+          "id": "emprendedores",
+          "name": "Emprendedores",
+          "monogram": "EM"
+        },
+        {
+          "id": "adrenalin",
+          "name": "Adrenalin",
+          "monogram": "AD"
+        },
+        {
+          "id": "guerreras",
+          "name": "Guerreras",
+          "monogram": "GU"
+        }
+      ],
+      "rosters": [
+        {
+          "series": "Romanos",
+          "held": 1,
+          "total": 4,
+          "past": [
+            {
+              "token": "a1000000-0000-4000-8000-000000000005",
+              "rev": "rev-5",
+              "date": "2026-12-01",
+              "title": "Cap 1",
+              "time": "11:40",
+              "place": "Oasis Tepepan",
+              "notes": null,
+              "published": true,
+              "track": "libro",
+              "done": true,
+              "open": false,
+              "responsable": {
+                "name": "Frank",
+                "photo": null,
+                "mine": true
+              },
+              "awayNames": [],
+              "form": {
+                "group": "otro-nivel",
+                "series": "Romanos",
+                "date": "2026-12-01",
+                "time": "11:40",
+                "place": "Oasis Tepepan",
+                "title": "Cap 1",
+                "track": "libro",
+                "done": true,
+                "responsable": {
+                  "member": "Wql439QmJG-AaMpvWKGyTQ",
+                  "name": null,
+                  "storedName": "Frank"
+                },
+                "notes": "",
+                "published": true
+              }
+            }
+          ],
+          "months": [
+            {
+              "month": "2026-12",
+              "label": "diciembre de 2026",
+              "classes": [
+                {
+                  "token": "a1000000-0000-4000-8000-000000000001",
+                  "rev": "rev-1",
+                  "date": "2026-12-15",
+                  "title": "Cap 2",
+                  "time": "11:40",
+                  "place": "Oasis Tepepan",
+                  "notes": null,
+                  "published": true,
+                  "track": "libro",
+                  "done": false,
+                  "open": true,
+                  "responsable": {
+                    "name": "Ana",
+                    "photo": null,
+                    "mine": false
+                  },
+                  "awayNames": [
+                    "Ana"
+                  ],
+                  "form": {
+                    "group": "otro-nivel",
+                    "series": "Romanos",
+                    "date": "2026-12-15",
+                    "time": "11:40",
+                    "place": "Oasis Tepepan",
+                    "title": "Cap 2",
+                    "track": "libro",
+                    "done": false,
+                    "responsable": {
+                      "member": "hFXSMa3SXwRF_iDfe-hU_A",
+                      "name": null,
+                      "storedName": "Ana"
+                    },
+                    "notes": "",
+                    "published": true
+                  }
+                },
+                {
+                  "token": "a1000000-0000-4000-8000-000000000003",
+                  "rev": "rev-3",
+                  "date": "2026-12-22",
+                  "title": "No hubo clase",
+                  "time": "11:40",
+                  "place": "Oasis Tepepan",
+                  "notes": null,
+                  "published": false,
+                  "track": "sin_clase",
+                  "done": false,
+                  "open": false,
+                  "responsable": null,
+                  "awayNames": [],
+                  "form": {
+                    "group": "otro-nivel",
+                    "series": "Romanos",
+                    "date": "2026-12-22",
+                    "time": "11:40",
+                    "place": "Oasis Tepepan",
+                    "title": "No hubo clase",
+                    "track": "sin_clase",
+                    "done": false,
+                    "responsable": {
+                      "member": null,
+                      "name": null,
+                      "storedName": null
+                    },
+                    "notes": "",
+                    "published": false
+                  }
+                },
+                {
+                  "token": "a1000000-0000-4000-8000-000000000002",
+                  "rev": "rev-2",
+                  "date": "2026-12-29",
+                  "title": "Cap 3",
+                  "time": "11:40",
+                  "place": "Oasis Tepepan",
+                  "notes": null,
+                  "published": true,
+                  "track": "libro",
+                  "done": false,
+                  "open": true,
+                  "responsable": {
+                    "name": "Lu",
+                    "photo": null,
+                    "mine": false
+                  },
+                  "awayNames": [
+                    "Lu"
+                  ],
+                  "form": {
+                    "group": "otro-nivel",
+                    "series": "Romanos",
+                    "date": "2026-12-29",
+                    "time": "11:40",
+                    "place": "Oasis Tepepan",
+                    "title": "Cap 3",
+                    "track": "libro",
+                    "done": false,
+                    "responsable": {
+                      "member": "8dKJXgWzuK0A4tP4SE5Mcg",
+                      "name": null,
+                      "storedName": "Lu"
+                    },
+                    "notes": "",
+                    "published": true
+                  }
+                }
+              ]
+            },
+            {
+              "month": "2027-01",
+              "label": "enero de 2027",
+              "classes": [
+                {
+                  "token": "a1000000-0000-4000-8000-000000000004",
+                  "rev": "rev-4",
+                  "date": "2027-01-05",
+                  "title": "Cap 4",
+                  "time": "11:40",
+                  "place": "Oasis Tepepan",
+                  "notes": null,
+                  "published": true,
+                  "track": "libro",
+                  "done": false,
+                  "open": true,
+                  "responsable": {
+                    "name": "Todos",
+                    "photo": null,
+                    "mine": false
+                  },
+                  "awayNames": [],
+                  "form": {
+                    "group": "otro-nivel",
+                    "series": "Romanos",
+                    "date": "2027-01-05",
+                    "time": "11:40",
+                    "place": "Oasis Tepepan",
+                    "title": "Cap 4",
+                    "track": "libro",
+                    "done": false,
+                    "responsable": {
+                      "member": null,
+                      "name": "Todos",
+                      "storedName": "Todos"
+                    },
+                    "notes": "",
+                    "published": true
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "people": [
+        {
+          "token": "hFXSMa3SXwRF_iDfe-hU_A",
+          "name": "Ana",
+          "away": [
+            "2026-12-15"
+          ]
+        },
+        {
+          "token": "Wql439QmJG-AaMpvWKGyTQ",
+          "name": "Frank"
+        }
+      ],
+      "newClass": {
+        "group": "otro-nivel",
+        "series": "",
+        "date": "2026-12-10",
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "title": "",
+        "track": "libro",
+        "done": false,
+        "responsable": {
+          "member": null,
+          "name": null,
+          "storedName": null
+        },
+        "notes": "",
+        "published": false
+      },
+      "newBook": {
+        "group": "otro-nivel",
+        "series": "",
+        "firstChapter": 1,
+        "count": 10,
+        "firstDate": "2026-12-10",
+        "everyDays": 7,
+        "time": "11:40",
+        "place": "Oasis Tepepan",
+        "rotation": [
+          {
+            "member": null,
+            "name": null
+          }
+        ],
+        "published": false
+      }
+    }
+  },
+  "shiftPreview": {
+    "status": 200,
+    "body": {
+      "rev": "rev-1",
+      "moves": [
+        {
+          "token": "a1000000-0000-4000-8000-000000000001",
+          "title": "Cap 2",
+          "from": "2026-12-15",
+          "to": "2026-12-29"
+        },
+        {
+          "token": "a1000000-0000-4000-8000-000000000002",
+          "title": "Cap 3",
+          "from": "2026-12-29",
+          "to": "2027-01-05"
+        },
+        {
+          "token": "a1000000-0000-4000-8000-000000000004",
+          "title": "Cap 4",
+          "from": "2027-01-05",
+          "to": "2027-01-12"
+        }
+      ],
+      "collisions": [
+        "2026-12-29"
+      ],
+      "marker": "5ad17e93-6f70-4182-9394-a0b1c2d3e4f5"
+    }
+  },
+  "saved": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "rev": "rev-new"
+    }
+  },
+  "bookFull": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "created": 12
+    }
+  },
+  "bookPartial": {
+    "status": 400,
+    "body": {
+      "ok": false,
+      "error": "invalid_place",
+      "message": "El lugar es demasiado largo o tiene saltos de línea.",
+      "created": 1
+    }
+  },
+  "bookInvalid": {
+    "status": 400,
+    "body": {
+      "ok": false,
+      "error": "invalid_form",
+      "message": "Escribe el nombre del libro."
+    }
+  },
+  "shiftDone": {
+    "status": 409,
+    "body": {
+      "ok": false,
+      "error": "shift_done",
+      "message": "Hay clases marcadas como hechas después de esta fecha; quítales la palomita o muévelas a mano."
+    }
+  },
+  "shiftChanged": {
+    "status": 409,
+    "body": {
+      "ok": false,
+      "error": "shift_changed",
+      "message": "El rol cambió mientras lo veías; recarga."
+    }
+  },
+  "notPlannable": {
+    "status": 403,
+    "body": {
+      "ok": false,
+      "error": "not_allowed",
+      "message": "No planeas las clases de este grupo."
+    }
+  }
+}
