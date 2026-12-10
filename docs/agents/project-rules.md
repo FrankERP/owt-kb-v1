@@ -1099,11 +1099,13 @@ pass.
 - **Jóvenes meetings: one writer** (ADR-0081 W1–W10). `ministryEventCommit.ts` is the only module
   that writes `ministryEvent`, called only by the routes under `app/api/ministries/[ministry]/events`,
   J1's part door and, since J2a, the native planner's door module `appJovenesPlannerDoor.ts` (its create, edit,
-  delete and program routes under `app/api/app/v1/jovenes/meetings`; `serviceCommitCallers.test.ts`; never MCP or
-  the admin assistant). The app's door never builds a body of its own: the phone sends the web's FORM with people as
+  delete and program routes under `app/api/app/v1/jovenes/meetings`) and, since J2b, its class door module
+  `appJovenesClassesDoor.ts` (the six routes under `app/api/app/v1/jovenes/classes`: create, edit, «Hecho», «Nuevo
+  libro», «Recorrer», «Cambiar con…»; `serviceCommitCallers.test.ts`; never MCP or the admin assistant). The app's door never builds a body of its own: the phone sends the web's FORM with people as
   `app-jovenes` tokens, the door reverses them over every `teamMembers` id ∪ the stored meeting's people (the writer's `peopleFit` still refuses anyone outside Jóvenes or the group), runs the
   web's `saturdayProblem`/`groupEventProblem` and builds the body with `saturdayBody`/`groupEventBody`/
-  `programBody` (ADR-0091 J2a addendum). It reads the caller's access
+  `programBody` (ADR-0091 J2a addendum); a class with `classProblem`/`classBody`, a book with `bookProblem`/`bookRows`,
+  ten rows a request from the `from` the phone sends with tokens minted once (J2b addendum). It reads the caller's access
   FRESH (`fetchMemberAccessFresh`, never the 30 s cache, so a demotion counts on the next write),
   authorizes against the stored revision it then writes under `ifRevisionId`, and answers 404 —
   not 403 — for an event the caller may not read, so a leader probing ids learns nothing. A joint
@@ -1124,8 +1126,10 @@ pass.
   inactive. The date crosses, never the note (not projected); a year ahead; `away` is ABSENT, not
   `[]`, for a person the reader is not told about. It informs and never refuses: no writer reads
   it. The person is told on `/me/disponibilidad` («Quien planea en Jóvenes ve estos días, sin tu
-  nota.»). The native planner's read (`appJovenesPlannerRead.ts`, J2a) is the only other caller, and it sends the
-  days to a Jóvenes ADMIN only — a leader's phone gets none (ADR-0090 addendum). Guard:
+  nota.»). The native planner's read (`appJovenesPlannerRead.ts`, J2a) sends the days to a Jóvenes ADMIN only
+  (its screens have no use for them for a leader); the native classes read (`appJovenesClassesRead.ts`, J2b) follows
+  `awayVisibleTo` exactly as the page does, so a leader's phone gets the days of the group they lead on that screen
+  (ADR-0090 addenda; Frank 2026-12-10, «Sí, igual que en la web»). Guard:
   `jovenesAwayCoverage.test.ts` (who names `awayFor`; no Jóvenes file names the fields but the read). Do not «simplify» the two queries into one that projects `away` for
   everyone, and do not pass `awayFor` from another page: either sends every pastor's days to any
   pastor who edits a program. Not a confidentiality boundary — `teamMembers` is public until
