@@ -1503,4 +1503,56 @@ extension AppModel {
             return .failed
         }
     }
+
+    /// «Personas» (N-PE1): the list and the form's options. A signed-out or disabled account is shown as
+    /// everywhere else; anything else is the screen's own failed state. Held in memory only (A8).
+    func people() async -> PeopleLoad {
+        do {
+            return try await api.people()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
+    /// One «Personas» write. A session that ended mid-call is shown as everywhere else and reads as
+    /// unknown (it may have landed); the sheet re-reads the list.
+    private func peopleCall<Answer: Equatable & Sendable>(_ call: () async throws -> PeopleWrite<Answer>) async -> PeopleWrite<Answer> {
+        do {
+            return try await call()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .unknown
+        }
+    }
+
+    func createPerson(_ body: PeopleBody) async -> PeopleWrite<PersonAnswer> {
+        await peopleCall { try await api.createPerson(body) }
+    }
+
+    func editPerson(_ token: String, _ body: PeopleBody) async -> PeopleWrite<PersonEditAnswer> {
+        await peopleCall { try await api.editPerson(token, body) }
+    }
+
+    func deletePerson(_ token: String) async -> PeopleWrite<Done> {
+        await peopleCall { try await api.deletePerson(token) }
+    }
+
+    func setPersonAccess(_ token: String, disabled: Bool) async -> PeopleWrite<PersonAnswer> {
+        await peopleCall { try await api.setPersonAccess(token, disabled: disabled) }
+    }
+
+    func setPersonPassword(_ token: String, password: String) async -> PeopleWrite<Done> {
+        await peopleCall { try await api.setPersonPassword(token, password: password) }
+    }
+
+    func uploadPersonPhoto(_ token: String, jpeg: Data) async -> PeopleWrite<PersonPhotoAnswer> {
+        await peopleCall { try await api.uploadPersonPhoto(token, jpeg: jpeg) }
+    }
+
+    func revokePersonSessions(_ token: String) async -> PeopleWrite<RevokeAnswer> {
+        await peopleCall { try await api.revokePersonSessions(token) }
+    }
 }

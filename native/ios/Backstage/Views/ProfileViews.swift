@@ -272,7 +272,7 @@ enum PhotoPrep {
 }
 
 /// «Tomar foto»: the system camera, front-facing first (a face).
-private struct CameraPicker: UIViewControllerRepresentable {
+struct CameraPicker: UIViewControllerRepresentable {
     let done: (UIImage?) -> Void
 
     func makeUIViewController(context: Context) -> UIImagePickerController {
@@ -691,7 +691,7 @@ private struct DevicesBlock: View {
 
 /// «Volver a entrar» inside an edit sheet: the visible-tap sign-in, never a phase change. What the
 /// person typed stays; the sheet decides what to clear.
-private struct ReauthCard: View {
+struct ReauthCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     let reason: String
@@ -929,7 +929,7 @@ private struct PasswordSheet: View {
 }
 
 /// One edit sheet: a title, «Cancelar», «Guardar», the fields.
-private struct ProfileEditScaffold<Content: View>: View {
+struct ProfileEditScaffold<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
     let title: String
     let saving: Bool
@@ -966,7 +966,7 @@ private struct ProfileEditScaffold<Content: View>: View {
     }
 }
 
-private struct ProfileField<Field: View>: View {
+struct ProfileField<Field: View>: View {
     let label: String
     let hint: String?
     @ViewBuilder let field: Field

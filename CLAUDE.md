@@ -172,7 +172,7 @@ looks wrong** — several exist to stop a plausible-looking change.
   (`app/utils/solverConfigWriteRequest.ts`), and a field or allowed value an older client would
   drop bumps it (`solverConfigVersion.test.ts`). No writer sets a rule value around
   `solverConfigFromDocument` → `parseSolverConfigWrite` → `solverConfigFields` under
-  `ifRevisionId` in `solverConfigWrite.ts`, called by `solverConfigCommit.ts` (the rules POST and the chat, ADR-0084; the only targeted writers: the member DELETE's pool patch, the rule-name
+  `ifRevisionId` in `solverConfigWrite.ts`, called by `solverConfigCommit.ts` (the rules POST and the chat, ADR-0084; the only targeted writers: the member DELETE's pool patch (`deleteMember` in `memberCommit.ts`), the rule-name
   repair script, a member rename's person-path `set` in `memberCommit.ts`, ADR-0082). One `==` count per person per role key (`exactCapOverlaps`; C2). ADR-0049.
   Rule people are member ids once the document carries `personTokens: "id"` (set only by the consented
   `scripts/rekey-solver-rule-people.ts`); only `rulePeopleToNames`/`rulePeopleToIds` translate, every
@@ -266,7 +266,8 @@ looks wrong** — several exist to stop a plausible-looking change.
   (`APP_AUTH_SECRET`), store (`app/appAuth/grantStore.ts`, 503 without the write token) and
   matcher exclusions (`/api/app/v1`, the two callback pages). The app's email and password doors also
   call `requireRecentSignIn` (a sign-in in the last 10 minutes; a step-up, never a reduced-power session;
-  N-PF1, `recentSignInCoverage.test.ts`).
+  N-PF1, `recentSignInCoverage.test.ts`), and so do the «Personas» doors for everything that grants, removes
+  or moves access (create, password, access, delete; a PATCH carrying email, role or a ministry field; N-PE1).
 - **Who connects an agent (ADR-0083 + addendum):** `mcpTierOf` on the LIVE access — super-admin `"full"`,
   worship admin `"admin"`, never stored. An admin reaches `ADMIN_TIER_TOOLS` (a literal allowlist:
   everything but `SUPER_ADMIN_ONLY_TOOLS` = Kids + people + the two rule tools), or `READ_TIER_TOOLS` on a grant made before
@@ -303,7 +304,9 @@ looks wrong** — several exist to stop a plausible-looking change.
   and the native app's `POST /api/app/v1/proposals` (a fresh access read first; ADR-0091 addendum);
   a member's OWN settings in `notifPrefsCommit.ts`, `themePrefCommit.ts`, `calendarFeedCommit.ts`,
   `memberPhotoCommit.ts` and `memberPasswordCommit.ts` (5 attempts per 15 min, counted BEFORE the compare),
-  each called by its `/api/me/*` route and the app's door under `/api/app/v1/me/*` (N-PF1);
+  each called by its `/api/me/*` route and the app's door under `/api/app/v1/me/*` (N-PF1); the admin's
+  versions of the last two (`setMemberPhoto`, `setMemberPasswordAsAdmin`) by the web's admin photo and
+  set-password routes and the app's `…/admin/people/[token]/photo|password` (N-PE1);
   a native install's push registration in `appPushDeviceCommit.ts` (the ONLY writer of the private
   `appPushDevice.*` documents), called by the app's `POST|DELETE /api/app/v1/me/push-device` and by
   `sendPush`'s prunes (each pinned to the `_rev` read at send time); a native push goes only to an active
@@ -316,8 +319,10 @@ looks wrong** — several exist to stop a plausible-looking change.
   tools and the native app's doors under `/api/app/v1/admin/songs` (N-S1: one whole field per op under the
   shown `rev`, a member-and-key create id, `deleteSong` admin-only with an `in_use` read, `ensureTag`)
   (edits by parts, a lossless lyrics gate, `ifRevisionId`, a token-keyed create; ADR-0077);
-  people's in `memberCommit.ts`, called by the three `/api/admin/members` routes, `/me`'s PATCH and
-  the MCP people tools (a taken email or name refused, a rename renames its rules in the same
+  people's in `memberCommit.ts`, called by the three `/api/admin/members` routes, `/me`'s PATCH,
+  the MCP people tools and the native app's «Personas» doors under `/api/app/v1/admin/people` (N-PE1:
+  a FRESH super-admin, member tokens never ids, only the changed fields, no self delete, self role change or
+  self session close) (a taken email or name refused, a rename renames its rules in the same
   transaction, the chat grants but never revokes management; ADR-0082);
   the solver rules' in `solverConfigCommit.ts`, called by the rules POST, the MCP rule tools and the
   native app's three doors under `/api/app/v1/admin/rules` (A-M4; the chat's by-parts pair, never the

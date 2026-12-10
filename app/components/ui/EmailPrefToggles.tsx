@@ -16,60 +16,17 @@
 // five switches ON to someone receiving nothing. `resolveEmailPrefs` runs the
 // same `wantsNotification` every sender does.
 
-import { NOTIFY_PREF_FIELD, wantsNotification, type NotifyKind } from "@/app/utils/notifyPrefs";
+import { wantsNotification } from "@/app/utils/notifyPrefs";
 import Switch from "./Switch";
+import { EMAIL_PREF_ROWS, type EmailPrefRow } from "@/app/utils/emailPrefRows";
 
-export interface EmailPrefRow {
-  kind: NotifyKind;
-  field: (typeof NOTIFY_PREF_FIELD)[NotifyKind];
-  label: string;
-  hint: string;
-  /**
-   * The row gates emails that only ever go to an admin audience, so it is hidden
-   * from anyone else. Both proposal emails resolve their recipients with
-   * `role in ["super-admin","admin"]` (`proposalNotify.ts`, and
-   * `ADMIN_RECIPIENTS_QUERY` in `outboxSweep.ts`), so a plain member was being
-   * shown a switch that could never change anything they receive.
-   */
-  adminOnly?: boolean;
-}
+// The rows live in a plain module (N-PE1 A3) so the native app's Personas door can read them on the
+// server; re-exported here so every web importer keeps its import.
+export { EMAIL_PREF_ROWS, type EmailPrefRow };
 
 /** The roles the proposal emails are actually addressed to. */
 const ADMIN_ROLES = new Set(["super-admin", "admin"]);
 
-export const EMAIL_PREF_ROWS: EmailPrefRow[] = [
-  {
-    kind: "assigned",
-    field: NOTIFY_PREF_FIELD.assigned,
-    label: "Nuevas asignaciones",
-    hint: "Cuando te asignan a un servicio o a una reunión de Jóvenes, el recordatorio un día antes de servir y los recordatorios de las reuniones.",
-  },
-  {
-    kind: "removed",
-    field: NOTIFY_PREF_FIELD.removed,
-    label: "Avisos de baja",
-    hint: "Cuando ya no participas en un servicio.",
-  },
-  {
-    kind: "roleChanged",
-    field: NOTIFY_PREF_FIELD.roleChanged,
-    label: "Cambios de rol",
-    hint: "Cuando cambia tu rol dentro de un servicio.",
-  },
-  {
-    kind: "setlist",
-    field: NOTIFY_PREF_FIELD.setlist,
-    label: "Setlist",
-    hint: "Cuando el setlist queda listo o cambia.",
-  },
-  {
-    kind: "proposals",
-    field: NOTIFY_PREF_FIELD.proposals,
-    label: "Propuestas",
-    hint: "Mensajes de la propuesta y propuestas nuevas.",
-    adminOnly: true,
-  },
-];
 
 /**
  * The rows a member of this role may actually act on.
