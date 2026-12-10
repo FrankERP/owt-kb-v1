@@ -142,6 +142,7 @@ const h = vi.hoisted(() => {
 });
 
 vi.mock("@/sanity/lib/serverClient", () => ({ serverClient: { fetch: h.fetch }, writeClient: h.writeClient }));
+vi.mock("@/sanity/lib/operationalClient", () => ({ operationalClient: { fetch: h.fetch } }));
 vi.mock("@/app/utils/revalidate", () => ({ revalidateServiceViews: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
