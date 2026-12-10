@@ -2,7 +2,8 @@ import SwiftUI
 
 // The Calendario tab (N-C1): the web's `/schedule` on the iPhone. The header is the month (a tap opens the month
 // sheet), its year and the count line («8 servicios por venir · te toca en 3»), ‹ › to move a month, «Hoy» to come
-// back; then «Ministerio» (only for someone in Kids or Jóvenes too), Agenda · Mes, and the window's three months.
+// back; «Mi disponibilidad» (the days you can't serve, moved here from Inicio, Frank 2026-12-10); then «Ministerio»
+// (only for someone in Kids or Jóvenes too), Agenda · Mes, and the window's three months.
 // A service opens its page as on Inicio; a Jóvenes meeting opens its page here; a day on «Mes» opens the
 // day's sheet with everything on it.
 
@@ -11,6 +12,8 @@ struct CalendarTab: View {
     @Environment(\.scenePhase) private var scenePhase
     let me: Me
     let controller: CalendarController
+    /// «Mi disponibilidad»'s row and the profile's way to it land here (`MainDestinations.availabilityTab`).
+    var ownsAvailability = true
     let profile: () -> Void
     @State private var path: [Route] = []
     /// A Jóvenes meeting opened from here: its page on this tab's own stack, over the by-token door (any date).
@@ -25,7 +28,8 @@ struct CalendarTab: View {
                     controller: controller,
                     zoom: zoom,
                     open: { path.append(.service($0)) },
-                    openMeeting: { meeting = $0 }
+                    openMeeting: { meeting = $0 },
+                    myAvailability: ownsAvailability ? { openMyAvailability() } : nil
                 )
             }
             .background(BS.base.ignoresSafeArea())
@@ -57,6 +61,16 @@ struct CalendarTab: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await controller.refreshIfStale() } }
         }
+        // The row reads the person's days once, when the tab first appears (as Inicio's did, M-D1 D6).
+        .task { if ownsAvailability { await model.myAvailability.loadIfNeeded() } }
+        // The profile's «Mi disponibilidad» row: MainTabs selects this tab, the screen goes on its stack.
+        .onChange(of: model.myAvailabilityRequests) { _, _ in if ownsAvailability { openMyAvailability() } }
+    }
+
+    /// One «Mi disponibilidad» on the stack: a second request while it shows changes nothing.
+    private func openMyAvailability() {
+        guard path.last != .myAvailability else { return }
+        path.append(.myAvailability)
     }
 }
 
@@ -87,15 +101,22 @@ struct CalendarScreen: View {
     let zoom: Namespace.ID?
     let open: (AppService) -> Void
     let openMeeting: (CalendarMeetingTarget) -> Void
+    /// «Mi disponibilidad» under the month header (it reads the app model); nil in a test without one.
+    let myAvailability: (() -> Void)?
     /// The remembered «Ministerio» (the web keeps it in a cookie).
     @AppStorage("calendar.ministry") private var ministryRaw = CalendarMinistry.all.rawValue
     @State private var lens: CalendarTabLens
 
-    init(controller: CalendarController, zoom: Namespace.ID?, lens: CalendarTabLens = .agenda, open: @escaping (AppService) -> Void, openMeeting: @escaping (CalendarMeetingTarget) -> Void) {
+    init(
+        controller: CalendarController, zoom: Namespace.ID?, lens: CalendarTabLens = .agenda,
+        open: @escaping (AppService) -> Void, openMeeting: @escaping (CalendarMeetingTarget) -> Void,
+        myAvailability: (() -> Void)? = nil
+    ) {
         self.controller = controller
         self.zoom = zoom
         self.open = open
         self.openMeeting = openMeeting
+        self.myAvailability = myAvailability
         _lens = State(initialValue: lens)
     }
     @State private var showPast = false
@@ -105,6 +126,10 @@ struct CalendarScreen: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+            if let myAvailability {
+                MyAvailabilityEntry(open: myAvailability)
+                    .padding(.top, 16)
+            }
             let options = controller.ministries
             if !options.isEmpty {
                 ministryRow(options)
