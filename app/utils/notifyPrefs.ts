@@ -28,3 +28,16 @@ export function wantsNotification(prefs: unknown, kind: NotifyKind): boolean {
   if (typeof specific === "boolean") return specific;
   return bag.email !== false;
 }
+
+/**
+ * The five per-kind email switches as a client shows them, each RESOLVED through
+ * `wantsNotification` (never a raw field): with no data migration, a member who opted out through
+ * the legacy `email` has the five fields unset, and an unset boolean would read as ON.
+ */
+export function resolvedEmailPrefs(prefs: unknown): Record<(typeof NOTIFY_PREF_FIELD)[NotifyKind], boolean> {
+  const kinds = Object.keys(NOTIFY_PREF_FIELD) as NotifyKind[];
+  return Object.fromEntries(kinds.map((kind) => [NOTIFY_PREF_FIELD[kind], wantsNotification(prefs, kind)])) as Record<
+    (typeof NOTIFY_PREF_FIELD)[NotifyKind],
+    boolean
+  >;
+}

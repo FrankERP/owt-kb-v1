@@ -154,9 +154,17 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/admin/members/[id]/disable/route.ts",
     "app/api/admin/members/[id]/route.ts",
     "app/api/admin/members/route.ts",
+    "app/api/app/v1/me/profile/route.ts",
     "app/api/me/route.ts",
     "app/mcp/tools/members.ts",
   ],
+  // N-PF1 D1: the member's own settings writers, moved out of their /me routes; each has the web route
+  // and the native app's door.
+  memberPasswordCommit: ["app/api/app/v1/me/password/route.ts", "app/api/me/password/route.ts"],
+  memberPhotoCommit: ["app/api/app/v1/me/photo/route.ts", "app/api/me/photo/route.ts"],
+  notifPrefsCommit: ["app/api/app/v1/me/email-prefs/route.ts", "app/api/me/notif-prefs/route.ts"],
+  themePrefCommit: ["app/api/app/v1/me/theme/route.ts", "app/api/me/theme/route.ts"],
+  calendarFeedCommit: ["app/api/app/v1/me/calendar-feed/route.ts", "app/api/me/calendar-feed/route.ts"],
   // Admin parity phase 4 (slice R): the rules POST and the MCP rule tools (ADR-0084); A-M4: the native
   // app's rules doors' module (the chat's by-parts pair and the view read).
   solverConfigCommit: ["app/api/admin/solver-config/route.ts", "app/mcp/tools/rules.ts", "app/utils/appRulesDoor.ts"],

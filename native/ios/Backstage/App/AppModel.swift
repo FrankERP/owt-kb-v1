@@ -84,6 +84,8 @@ final class AppModel {
     let player: MixPlayer
     /// This install's notification registration (N-P1); the app delegate hands it its live calls.
     let push: PushRegistrar
+    /// «Tu perfil» (N-PF1): the sheet's settings, and the theme and text size the root applies.
+    let profile: ProfileStore
     /// A tapped notice not opened yet: held until the phase is signed in and the services settled
     /// (a tap that cold-starts the app, or arrives offline). The latest tap wins (N-P1 D7 «Tap»).
     private(set) var pendingPushRoute: PushRoute?
@@ -94,7 +96,10 @@ final class AppModel {
     /// The last resolved tap opens on the Admin tab (kept after the target is taken).
     private(set) var pushOpensAdmin = false
     private let authority: SessionAuthority
-    private let api: APIClient
+    /// `fileprivate`: `ProfileCalls.live`, below, calls the profile doors through it.
+    fileprivate let api: APIClient
+    /// A «Volver a entrar» on its way (N-PF1 D3): one at a time.
+    private var reauthenticating = false
 
     init(config: AppConfig, store: TokenStoring, transport: HTTPTransport) {
         self.config = config
@@ -103,10 +108,12 @@ final class AppModel {
         myAvailability = MyAvailabilityStore()
         player = MixPlayer()
         push = PushRegistrar()
+        profile = ProfileStore()
         player.resolve = { [weak self] slug, key in
             await self?.mixSource(slug: slug, key: key) ?? .failed("")
         }
         myAvailability.calls = .live(self)
+        profile.calls = .live(self)
     }
 
     static func live() -> AppModel {
@@ -140,6 +147,11 @@ final class AppModel {
             banner = nil
             phase = .signedIn(me)
             Task { await push.sessionStarted(memberId: me.id, freshSignIn: freshSignIn) }
+            // The theme chosen on the web reaches the phone at launch (N-PF1 D7), once a session.
+            switch profile.phase {
+            case .idle, .failed: Task { await profile.load() }
+            case .loading, .ready: break
+            }
         } catch {
             show(error)
             return
@@ -1100,6 +1112,8 @@ final class AppModel {
     /// idempotent; N-P1 D7) and no held tap for the next person.
     private func enterSignedOut(notice: String?) {
         phase = .signedOut(notice: notice)
+        // The next person starts from Dispositivo / Automático, with nothing of this one's (N-PF1 A10).
+        profile.reset()
         pendingPushRoute = nil
         pushTarget = nil
         Task { await push.signedOut() }
@@ -1175,5 +1189,179 @@ final class AppModel {
                 banner = message
             }
         }
+    }
+}
+
+// MARK: «Tu perfil» (N-PF1)
+
+/// What «Volver a entrar» ended in (D3). Never a phase change: the sheet and its form stay.
+enum ReauthOutcome: Equatable, Sendable {
+    /// The same person signed in again: the session now holds the new grant.
+    case renewed
+    /// Someone else signed in: nothing stored, the old session stays.
+    case otherAccount
+    /// Cancelled, refused, offline: nothing changed.
+    case notCompleted
+}
+
+extension AppModel {
+    func profileSettings() async -> ProfileLoad {
+        do {
+            return .loaded(try await api.profileSettings())
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed(cause == .network ? Self.message(for: cause) : ProfileCopy.loadFailed)
+        }
+    }
+
+    /// A profile write: a session that ended goes to sign-in, as anywhere else; the rest is `.failed`.
+    func profileCall<Answer: Equatable & Sendable>(_ call: () async throws -> ProfileWrite<Answer>) async -> ProfileWrite<Answer> {
+        do {
+            return try await call()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
+    func calendarICS() async -> Data? {
+        do {
+            return try await api.calendarICS()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return nil
+        }
+    }
+
+    /// A new alias or photo landed: the signed-in `Me` follows, so the face and name everywhere do.
+    func profileLanded(alias: String??, photoUrl: String?) {
+        guard case .signedIn(let me) = phase else { return }
+        phase = .signedIn(Me(
+            id: me.id,
+            name: me.name,
+            alias: alias ?? me.alias,
+            photoUrl: photoUrl ?? me.photoUrl,
+            role: me.role,
+            ministries: me.ministries
+        ))
+    }
+
+    /// «Volver a entrar» (D3): the visible-tap sign-in in an ephemeral browser session, for the two
+    /// changes that hand over the account. Never changes `phase`.
+    func reauthenticate(using session: WebAuthenticationSession) async -> ReauthOutcome {
+        let callback = self.callback
+        return await reauthenticate { url in
+            try await session.authenticate(
+                using: url,
+                callback: callback,
+                preferredBrowserSession: .ephemeral,
+                additionalHeaderFields: [:]
+            )
+        }
+    }
+
+    /// The re-entry's steps (D3 1–6, A3), the browser handed in so the tests can play it.
+    func reauthenticate(authenticate: (URL) async throws -> URL) async -> ReauthOutcome {
+        guard case .signedIn(let me) = phase, !reauthenticating else { return .notCompleted }
+        reauthenticating = true
+        defer { reauthenticating = false }
+        // Read before anything changes: the grant this phone uses now, to close by hand if its revoke fails (A3).
+        let oldGrant = profile.settings?.currentDeviceId
+
+        // 1. A new verifier and state; the same visible-tap page, ephemeral.
+        let verifier = PKCE.makeVerifier()
+        let state = PKCE.makeState()
+        let code: String
+        do {
+            let callbackURL = try await authenticate(authorizeURL(challenge: PKCE.challenge(for: verifier), state: state))
+            guard case .code(let redeemed) = AuthCallback.parse(callbackURL, expectedState: state, expectedIssuer: config.issuer) else {
+                return .notCompleted
+            }
+            code = redeemed
+        } catch {
+            return .notCompleted
+        }
+
+        // 2. Redeemed WITHOUT storing: the session in use is untouched.
+        let candidate: SessionAuthority.Candidate
+        do {
+            candidate = try await authority.exchangeCandidate(code: code, verifier: verifier)
+        } catch {
+            return .notCompleted
+        }
+
+        // 3. Who signed in? Any exit that does not adopt revokes the candidate (no phantom device).
+        let who: Me
+        do {
+            who = try await api.me(bearer: candidate.tokens.accessToken)
+        } catch {
+            _ = await authority.revoke(refreshToken: candidate.tokens.refreshToken)
+            return .notCompleted
+        }
+        guard who.id == me.id else {
+            // 5. Another person: never stored.
+            _ = await authority.revoke(refreshToken: candidate.tokens.refreshToken)
+            return .otherAccount
+        }
+
+        // 4. The same person: one step into the Keychain, then push BEFORE the old grant's revoke, so
+        // the device is never bound to a revoked grant.
+        let replaced: String
+        do {
+            replaced = try await authority.adoptCandidate(candidate)
+        } catch {
+            _ = await authority.revoke(refreshToken: candidate.tokens.refreshToken)
+            return .notCompleted
+        }
+        await push.sessionStarted(memberId: who.id, freshSignIn: true)
+        if !(await authority.revoke(refreshToken: replaced)), let oldGrant {
+            // A3: once more through the devices door, with the new session. Still failing, it stays
+            // in «Dispositivos» to close by hand.
+            _ = try? await api.revokeDevice(id: oldGrant)
+        }
+        await profile.load()
+        return .renewed
+    }
+}
+
+extension ProfileCalls {
+    @MainActor
+    static func live(_ model: AppModel) -> ProfileCalls {
+        ProfileCalls(
+            settings: { [weak model] in await model?.profileSettings() ?? .failed(ProfileCopy.loadFailed) },
+            saveProfile: { [weak model] alias, email in
+                guard let model else { return .failed }
+                return await model.profileCall { try await model.api.saveProfile(alias: alias, email: email) }
+            },
+            changePassword: { [weak model] current, next in
+                guard let model else { return .failed }
+                return await model.profileCall { try await model.api.changePassword(current: current, next: next) }
+            },
+            uploadPhoto: { [weak model] jpeg in
+                guard let model else { return .failed }
+                return await model.profileCall { try await model.api.uploadPhoto(jpeg: jpeg) }
+            },
+            saveEmailPrefs: { [weak model] changes in
+                guard let model else { return .failed }
+                return await model.profileCall { try await model.api.saveEmailPrefs(changes) }
+            },
+            saveTheme: { [weak model] theme in
+                guard let model else { return .failed }
+                return await model.profileCall { try await model.api.saveTheme(theme) }
+            },
+            rotateFeed: { [weak model] in
+                guard let model else { return .failed }
+                return await model.profileCall { try await model.api.rotateCalendarFeed() }
+            },
+            calendarICS: { [weak model] in await model?.calendarICS() },
+            revokeDevice: { [weak model] id in
+                guard let model else { return .failed }
+                return await model.profileCall { try await model.api.revokeDevice(id: id) }
+            },
+            landed: { [weak model] alias, photoUrl in model?.profileLanded(alias: alias, photoUrl: photoUrl) }
+        )
     }
 }
