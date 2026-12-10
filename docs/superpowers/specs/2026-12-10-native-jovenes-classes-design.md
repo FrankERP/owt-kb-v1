@@ -17,14 +17,14 @@ they LEAD (`plannableGroups`). Both use it the same way:
 | Web | What it does | J2b on the phone |
 |---|---|---|
 | Group picker | one chip per plannable group (an admin five, a leader the groups they lead) | same, as `BrandSegments` when there are 2–5 groups; none for one |
-| Roster picker | a `Select` of the group's rosters (`lesson.series`), the one with the next class first (`groupRosters`); the roster line «8 de 12 clases» | same order; a `Menu` button; the same counts |
-| «Nueva clase» | a sheet: Rol (series, typed), Fecha, Hora, Lugar, Tema (title), Tipo (Libro · Corazón · No hubo clase, `LESSON_TRACKS`, `CORAZON_HELP`), Responsable (a member of the group or a typed name such as «Todos»; hidden for «No hubo clase»), Notas, Publicada (no «Hecha» field); Otro Nivel and Invencibles default to 11:40, Oasis Tepepan (`CLASS_DEFAULTS`) | same sheet, same defaults, same checks (`classProblem`) |
-| A class card | date tile, title, Libro/Corazón chip, time/place, the responsable with a face, «Borrador», the AwayNote (someone who marked the date), notes; the «Hecha» checkbox; a menu with Editar · Recorrer · Cambiar con…; past classes folded under «Anteriores» | same card and menu; «Hecha» is a check button on the card |
+| Roster picker | a `Select` of the group's rosters (`lesson.series`), shown only with more than one roster, the one with the next class first (`groupRosters`); the roster line «8 de 12 clases hechas»; two empty states (no roster yet; a roster with nothing coming, GroupClasses.tsx:404, :437) | same order, same rule for showing it; a `Menu` button; the same counts and the same two empty states with their words |
+| «Nueva clase» | a sheet: Rol (series, typed, prefilled with the picked roster, the group's rosters offered as suggestions, GroupClasses.tsx:118, :455-457), Fecha, Hora, Lugar, Tema (title), Tipo (Libro · Corazón · No hubo clase, `LESSON_TRACKS`, `CORAZON_HELP`), Responsable (a member of the group or a typed name such as «Todos»; hidden for «No hubo clase»), Notas, Publicada (no «Hecha» field); Otro Nivel and Invencibles default to 11:40, Oasis Tepepan (`CLASS_DEFAULTS`) | same sheet, same defaults, same checks (`classProblem`) |
+| A class card | date tile, title, Libro/Corazón chip, time/place, the responsable with a face, «Borrador», the AwayNote (someone who marked the date), notes; the «Hecha» checkbox; a menu with Editar · «No hubo clase: recorrer» · Cambiar con…; past classes folded under «Anteriores» | same card and menu, same labels; «Hecha» is a check button on the card |
 | «Hecha» | one tap on the card's box flips `lesson.done` (a PATCH with `_rev` and the whole lesson); the class SHEET has no «Hecha» field (`done` rides in the form unchanged, GroupClasses.tsx:466-548) | the card's check, one door (D4c); the sheet has no field either, `done` rides unchanged |
 | «Nuevo libro» | Libro, first chapter, how many classes (1–60), first date, every N days, Hora, Lugar, the rotation of responsables (a list), Publicadas; under it the list of what will be created («Se crearán N clases (máximo 60)», each row's date · Cap N · responsable), each row marked as it is created (GroupClasses.tsx:747-760). It creates «Cap N» rows one POST at a time with one UUID token per row, minted once; the form freezes after the first POST, so a retry never duplicates a row; it resumes at `created`; `announce: false`; on a stop it says «Se crearon 3 de 10…» | same form and the same list (a golden-tested Swift twin of `bookRows`, D4d); the phone sends the rows in chunks of 10 (D4d), marking rows as each chunk lands; same freeze, resume and words |
 | «Recorrer» | for an open class: a preview list (every later class of the roster moves one week, skipping «No hubo clase» dates, with the collisions named), then one POST `…/shift` with the anchor's `_rev`, a marker token and the previewed ids; the writer adds a draft «No hubo clase» row on the anchor's date; a held later class refuses with `SHIFT_DONE_WORDS` | same preview (computed by the server, D3), same confirmation, same words |
 | «Cambiar con…» | for an open class: pick another open class of the same roster (`swapCandidates`), one POST `…/swap` under both revisions; the two classes trade their people | same picker, same write |
-| Delete | in the class sheet, two steps | same |
+| Delete | «Borrar» in the class sheet, one tap (GroupClasses.tsx:489) | two steps (J2a's sheet pattern: «Borrar» then «Sí, borrar»), deliberately safer on a phone |
 
 ## Risk tier
 
@@ -86,7 +86,8 @@ Guard order:
 Then the read:
 - ONE `readMinistryEvents(access, { me, ministry: "jovenes", from: <CDMX month − 12>-01, to: "9999-12-31", mode: "editor" })`. This is the web's window, anchored on today's month. The web anchors on the page's month, and the phone has no month on this section.
 - Then `readJovenesPeople({ awayFor: access, today })` (see D2 for who receives `away`). The read lives in a new module,
-  `appJovenesClassesRead.ts`, which joins `jovenesAwayCoverage.test.ts` (a)'s list of `awayFor` callers; the header of
+  `appJovenesClassesRead.ts`, which names `awayFor` itself (it does not go through J2a's `deps.people(…, {withAway})`),
+  so ADR-0090's name scan sees it; the module joins `jovenesAwayCoverage.test.ts` (a)'s list of `awayFor` callers; the header of
   `appJovenesPlannerRead.ts` («ONLY for a Jóvenes admin») is corrected to say its own read stays admin-only and the
   classes read follows `awayVisibleTo`.
 
@@ -103,8 +104,12 @@ Person = { token, name, away? }   // J2a's person, the group's members only (mem
 ```
 
 - `open` is `isOpenClass`. `swapWith` is `swapCandidates(roster, card)` as tokens, and is empty when the class is not open. «Recorrer» needs `open` only; its preview is D3.
-- `awayNames` is the web card's `AwayNote`: the people on the class who marked its date, for a reader `awayVisibleTo` allows. Otherwise `[]`.
+- `awayNames` is the web card's `AwayNote`: the people on the class who marked its date, for a reader `awayVisibleTo` allows. Otherwise `[]`. It is computed over ALL the people the read returned (the web's `awayNames(people, …)`, GroupClasses.tsx:301), BEFORE `people` is filtered to the group, so a responsable who left the group keeps the note an admin sees on the web.
 - No dotted `_id`, member id, `createdBy` or raw `lesson` object crosses. `track` and `done` cross as fields.
+- `newClass` is the group's empty form; the phone overwrites its `series` with the roster on screen, as the web does
+  (`openClass(null)` with `picked`), and offers the group's roster names as suggestions.
+- A card with a null `rev` disables «Editar», the menu's writes and «Hecha», with J2a A14's words («Recarga el
+  planeador para editar esta reunión.»).
 
 ### D2 — Marked days reach a leader (ADR-0090 addendum)
 
@@ -145,8 +150,10 @@ Every door does the same three things:
 - It lives in a new module, `appJovenesClassesDoor.ts`, beside J2a's. J2a's module-private `reverser`, `storedRow`,
   `callWriter`, `refusal`/`stale`/`unknown` become exports of `appJovenesPlannerDoor.ts` (no move, no behaviour change);
   `serviceCommitCallers.test.ts` lists the new module as a caller of `ministryEventCommit.ts`.
-- Every door that names a stored class (b, c, e, f) checks, after reading it, that its group is one of
-  `plannableGroups` (403 `not_allowed` with the D1 words), so the refusal is the door's own and comes before any write.
+- Every door that names a stored class (b, c, e, f) reads it with J2a's `storedRow(session, token, seenDate)` (the
+  phone sends the date it showed; e and f carry `seenDate`, f also `with.seenDate`), and checks that its group is one
+  of `plannableGroups` (403 `not_allowed` with the D1 words). The refusal is the door's own and comes before any write;
+  the tests assert the writer was NOT called.
 - Wire forms go through strict parsers, as J2a's `parseGroupForm`: exact keys; `responsable` is `{member: token|null,
   name: string|null, storedName?: string|null}` with member XOR name (or both null); `storedName` is dropped; `track`
   in `LESSON_TRACKS`; `published`/`done` booleans; the book's `firstChapter`, `count`, `everyDays` integers. Anything
@@ -185,14 +192,20 @@ People cross as `app-jovenes` tokens. They are reversed over every `teamMembers`
    - The first other refusal stops the chunk.
    - Before each row the door checks a deadline (the route's 60 s minus a 10 s margin, the A-M2/N-P1 pattern); a
      write already sent completes or throws, never abandoned. With 10 rows this never binds in practice (below).
-5. The door answers `{ok: true, created: end}` where `end` is the chunk's end index, or
-   `{ok: false, created: i, error, message}` with that refusal's status (i = the first row not done).
+5. The door answers one of four shapes:
+   - `{ok: true, created: k}`: `k` is the index after the last row done (the chunk's end, or earlier on a deadline stop);
+   - `{ok: false, created: i, error, message}` with a writer refusal's status (i = the first row not done);
+   - a refusal with NO `created` field: steps 1–3 (parse, `bookProblem`, group, tokens, `from`), before any write;
+   - 503 `unknown` (a writer throw or lost answer, no `created`), or 503 `temporarily_unavailable` (a failed read
+     before the chunk's first write: the reverser's member ids, the token key; J2a A14).
 
 The phone:
 - shows the web's list (date · Cap N · responsable) from `bookRows`'s Swift twin before «Crear». The twin is pure (dates
   by `plusDays`, «Cap N», the rotation by index) and pinned by `native/contract/jovenes-classes-cases.json`, generated
   from the TS `bookRows` (forms × expected rows), the J2a cases pattern;
-- mints the tokens ONCE, when the person taps «Crear», and freezes the form;
+- runs the Swift twin of `bookProblem` first (and of `classProblem` in the class sheet), pinned by the same cases file;
+  the row list shows only when it passes, as on the web (GroupClasses.tsx:658);
+- mints the tokens ONCE, when the person taps «Crear» and the local check passed, and freezes the form;
 - sends chunk after chunk with `from` = the last `created`, marking those rows created as each answer lands;
 - after a refusal stops: «Se crearon N de M. <message>», and «Intentar de nuevo» resumes at `from = created` with the
   SAME tokens;
@@ -211,15 +224,16 @@ At ADR-0074's ~85 ms per round trip from iad1 plus the commit, a row is well und
 a 50 s budget. This is an estimate from the ADR, not a production measurement; the deadline check is the guard if it
 is wrong.
 
-**e. «Recorrer»: `POST /api/app/v1/jovenes/classes/[token]/shift`**, body `{rev, marker, moves: [token]}`.
-- `marker` and `moves` come from D3.
+**e. «Recorrer»: `POST /api/app/v1/jovenes/classes/[token]/shift`**, body `{rev, seenDate, marker, moves: [token]}`.
+- `marker` and `moves` come from D3; `seenDate` is the anchor's date the preview showed.
 - The door maps each token to its dotted id (`ministryEvent.<token>`, the module's one helper; it is not a person token).
 - It parses strictly and calls `shiftMinistryLesson` with `{_rev: rev, token: marker, ids}` (the phone's `rev` is the
   writer's `_rev`).
 - The writer's handshake decides. A roster that changed since the preview answers the writer's own 409 or 400, which the phone shows and then rereads the preview.
 
-**f. «Cambiar con…»: `POST /api/app/v1/jovenes/classes/[token]/swap`**, body `{rev, with: {token, rev}}`. The door
-parses strictly (both tokens lower-case UUIDs, both revs non-empty), checks the class's group is plannable, and calls
+**f. «Cambiar con…»: `POST /api/app/v1/jovenes/classes/[token]/swap`**, body `{rev, seenDate, with: {token, rev,
+seenDate}}`. The door parses strictly (both tokens lower-case UUIDs, both revs non-empty, both dates ISO days), reads
+BOTH classes with `storedRow`, checks both groups are plannable, and calls
 `swapMinistryLessons` with `{_rev: rev, with: {token, _rev: with.rev}}`. Tokens are meeting UUIDs.
 
 **g. Delete:** the phone uses J2a's `DELETE /api/app/v1/jovenes/meetings/[token]` (`deleteMeeting`), which already serves any meeting the writer lets this reader delete. No new door.
@@ -239,6 +253,9 @@ J2a's D5 table holds unchanged (`PlannerWrite`: saved, alreadyCreated, stale, go
 |---|---|
 | book `{ok:true, created}` | close, toast «N clases creadas», select that roster, reread |
 | book `{ok:false, created:i}` + message | stay frozen, «Se crearon i de M. <message>», «Intentar de nuevo» repeats with the same tokens |
+| book refusal with no `created` (before any write), on the first chunk (`from == 0`) with no earlier `unknown` | UNFREEZE: show the message, discard the tokens, the person fixes the form (the web checks before it freezes) |
+| the same, after an earlier `unknown` or `created > 0` | stay frozen with the message; «Intentar de nuevo» repeats |
+| book `temporarily_unavailable` | «No se pudo crear ahora. Intenta de nuevo.»; frozen if tokens exist, else editable |
 | book 503 `unknown` / lost | stay frozen, «No pudimos confirmar cuántas se crearon. Intenta de nuevo: no se duplica ninguna.» |
 | book `{ok:true, created:end}`, end < M | send the next chunk |
 | shift 409 `shift_done` + message | stay on the preview with those words (the web keeps its dialog, GroupClasses.tsx:256) |
@@ -252,7 +269,8 @@ J2a's D5 table holds unchanged (`PlannerWrite`: saved, alreadyCreated, stale, go
   - It shows the group chips and the roster `Menu` with «8 de 12 clases».
   - Then two buttons, «Nueva clase» and «Nuevo libro».
   - Then the months, each class as a card in the group's colour (ADR-0086, `jovenesGroupStyle`) with its monogram, with «Anteriores» folded at the end.
-- A leader still starts on «Grupos» (J2a D7). Once «Clases» is native, a leader starts on «Clases», as on the web («initial = classes» for a non-admin). J2a's controller change is a one-line D7 update.
+- A leader starts on «Clases», as on the web (`initial = classes` for a non-admin); admins on «Sábados». This replaces
+  J2a D7's interim «Grupos» start.
 - The card's «⋯» menu offers:
   - Editar;
   - Recorrer, when the class is open;
@@ -262,15 +280,17 @@ J2a's D5 table holds unchanged (`PlannerWrite`: saved, alreadyCreated, stale, go
   - **Class:** no «Hecha» field (as the web); J2a's field pieces, the person picker filtered to the group's members, a typed-name option, and «No disponible» from `away`.
   - **Book:** the rotation is a list of picks with add, remove and reorder; under the form, the rows to create
     (date · Cap N · responsable), each marked as its chunk lands.
-  - **Shift preview:** a list of «Cap 3 · 7 dic → 14 dic» with the collisions in the warning tone, and «Recorrer» in the primary style.
+  - **Shift preview:** the web's two sentences («… queda como "No hubo clase" (solo lo ven los líderes)» and «No se
+    puede deshacer de un toque…», GroupClasses.tsx:586-601), a list of «Cap 3 · 7 dic → 14 dic», the collisions in
+    the warning tone, and «Recorrer» in the primary style.
   - **Swap:** a list of the candidates with their date and responsable. Tapping one asks to confirm.
 - Snapshots `43-clases` (admin, light and dark) and `44-nuevo-libro`.
 
 ### D7 — Contract and guards
 
 - Goldens: `native/contract/jovenes-classes-bodies.json`, generated by the door tests with `UPDATE_JOVENES_CLASSES_CONTRACT=1`. They hold the read, the preview, each write answer, and the book's partial and full answers.
-- Swift decodes the goldens in `JovenesClassesTests.swift`, and runs the `bookRows` cases
-  (`native/contract/jovenes-classes-cases.json`, `UPDATE_JOVENES_CLASSES_CONTRACT=1`).
+- Swift decodes the goldens in `JovenesClassesTests.swift`, and runs the `bookRows`, `bookProblem` and
+  `classProblem` cases (`native/contract/jovenes-classes-cases.json`, `UPDATE_JOVENES_CLASSES_CONTRACT=1`).
 - Door tests cover:
   - every refusal before a write: group not plannable, a non-class row, a group change, stale before reversal, tokens length mismatch;
   - the book chunk: `from` bounds, a chunk resuming over `already_created`, a refusal mid-chunk answering the right
