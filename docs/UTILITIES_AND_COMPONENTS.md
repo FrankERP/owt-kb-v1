@@ -767,6 +767,16 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   `appSongCreateId`, `unchangedAgainstStored` (the structural «nothing would change»; never
   `songChangeLines`), `buildAppSongEditor`/`buildAppSongCatalog`, `songRefusal`. The I/O half is
   **`appSongEditDoor.ts`** (the six doors' flows, over `songSaveCommit.ts`).
+- **`readIntegrityQueue(deps?)`** ([integrityQueueRead.ts](../app/utils/integrityQueueRead.ts)) — the
+  integrity queue /admin → Servicios builds, read on the server (admin roles rows, one service snapshot,
+  `integrityQueueFor`), shared by the MCP `get_integrity_queue` and the app's «Datos de servicios»
+  (N-SV1). Throws `IntegrityReadFailed` when the snapshot's roles or members read failed (the queue does
+  not judge those two). The app's presentation is **`appServiceIntegrityDoor.ts`** (`presentAppIntegrity`:
+  hashed keys, no missing-member ids, `clean` over every entry).
+- **`appBandCopyDoor.ts`** ([appBandCopyDoor.ts](../app/utils/appBandCopyDoor.ts)) — the app's «Copiar la
+  banda» (N-SV1): `buildBandCopyListing` (pure: range, weekend duplicates, seat states, `bandLineup`),
+  `translateBandCopyOutcome` (the copy writer's outcome without member ids), and the two doors' flows over
+  `copyInstrumentsCommit.ts`.
 - **`applySongEdits(song, edits, catalog)`** ([songEdits.ts](../app/utils/songEdits.ts)) — the chat's
   edits by parts on the fresh song (passages with `all`/`nth`, charts by `_key`, tags and artists by
   name, links by label), returning only the fields they touch. Also `lyricsGate(body)` (lossless and
