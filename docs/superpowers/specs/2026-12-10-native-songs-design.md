@@ -1,6 +1,6 @@
 # Native «Canciones»: create, edit and delete songs on the iPhone (N-S1)
 
-Status: draft for adversarial review (critical). Author: the native-app thread, 2026-12-10.
+Status: APPROVED (rounds 7 + 8 on `15974e74`; amendments A1–A12 below are NOT covered). Author: the native-app thread, 2026-12-10.
 Plan: native app plan (ADR-0091). Follows N-PF1 (Tu perfil). Parity rule (Frank 2026-12-05): each
 native slice has the web's full functionality and an equal-or-better design.
 
@@ -345,9 +345,6 @@ editor and asks for the confirmation again on the new revision.
 The door reads `loadSongForEdit` plus ONE small read of the song's `slug.current` and whether it has
 `rehearsalMixes` or `audioTracks` (the edit projection carries neither), on the same published client.
 
-```
-```
-
 - Strings are `""` when absent; `bpm` is the stored number as text (`""` when none).
 - `artists`: the song's author references the catalog resolves, in order (a dangling one is left out;
   it is dropped only if the person changes the artists). A song with only the legacy free-text
@@ -539,3 +536,40 @@ the Biblioteca as the place; delete admin-only), `docs/API_REFERENCE.md` (six do
   required check for this slice, as for every native slice): contract decode/encode; the diff builder (only changed fields, one op each; charts keep
   `chartKey`); the rebase (untouched → new value, touched kept, both changed → listed); client checks;
   key menu includes a stored odd key; filters (tipo/themes/artist/key/sin letra combine).
+
+## Amendments after approval (A1–A12, NOT covered by the approval of `15974e74…`)
+
+Adopted from the reviewers' non-blocking notes after the second approval; the merge-range code review
+covers them.
+
+- A1. Deleting is mostly refused: 143 of 148 production songs are referenced by a setlist, proposal or
+  special. The editor read carries `usedBy` (`count(*[references($id)])` on `rawIntegrityClient`); when
+  it is above 0 the phone shows «Eliminar canción» disabled with «Está en N servicios o propuestas; no se
+  puede eliminar.» instead of offering a confirmation that always fails. `deleteSong` runs its confirming
+  `references()` read after ANY non-revision throw of the delete commit (not only kind `"conflict"`), so
+  an unexpected error shape still answers `in_use`.
+- A2. `applySongEdits`' refusal gains an optional machine code (`code: "catalog_changed"` for an unknown
+  tag id or `{id}` artist); the door maps on it, never on the sentence.
+- A3. The phone's client validity check applies to TOUCHED fields only: an untouched legacy row the
+  server would refuse (one production song has a tutorial with a blank title) never disables «Guardar»
+  for another field. XCTest for it.
+- A4. The lyrics and chart `UITextView`s turn off autocorrection, smart quotes, smart dashes and
+  autocapitalisation, so «--», quotes and chord names reach the server as typed.
+- A5. The app's create refuses a title + artist whose slug comes out empty (400 `invalid_request`
+  «El título necesita letras o números.»): such a song would be invisible on the phone (the list drops a
+  slug-less row).
+- A6. Modules: `app/utils/appSongEdit.ts` (pure: wire schemas, create id, editor body, structural
+  comparison, answers) and `app/utils/appSongEditDoor.ts` (the doors' I/O; joins the
+  `serviceCommitCallers` and `deliveryCapableImports` pins).
+- A7. The PATCH door and the editor GET both do D7's small slug/rehearsal read; the three GET doors answer
+  `jsonNoStore`, as the precedent doors.
+- A8. `ensureTag`: a read-back by id that finds nothing answers 503 `outcome_unknown`; an id held by a
+  document of another type answers 409 `tag_taken`.
+- A9. Tests added to the list: the delete door's `outcome_unknown`; the confirming read failing →
+  re-thrown; the chat's create passing `exceptId` (a behaviour change to a chat tool, with its own test);
+  `TOOL_LIST_VERSIONS` unchanged by the `cleanEdits`/helper moves.
+- A10. D10: iOS can end a backgrounded app mid-edit, a likelier loss than closing a web dialog; accepted
+  for this slice (no local drafts), and said to Frank.
+- A11. Rollback also leaves any `tag-<slug>` tags created meanwhile (harmless), and a TestFlight build
+  with the editor then gets 404 from the removed doors (the editor shows its failure line).
+- A12. D7's stray empty code fence removed.
