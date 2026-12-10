@@ -10,6 +10,7 @@
 
 import type { JovenesPerson } from "./jovenesPeople";
 import { awayNames } from "./jovenesAway";
+import { groupMonogram } from "./jovenesGroupStyle";
 import { eventHeading, seatRoleLabel } from "./jovenesEventView";
 import { meetingToken } from "./jovenesPartView";
 import {
@@ -41,7 +42,7 @@ import { PLATICA_SEAT, hasFixedProgram } from "./ministryParts";
 import type { MinistryEventView } from "./ministryEventReads";
 import { dayTitle } from "./agenda";
 import { audienceLabel, eventName } from "./jovenesEventView";
-import { isPartMusic, partSpec } from "./ministryParts";
+import { isPartMusic, musicChip, partSpec } from "./ministryParts";
 
 /** The token root of this door: a token minted by another door never reverses here (D2). */
 export const JOVENES_TOKEN_ROOT = "app-jovenes";
@@ -138,7 +139,7 @@ export type PlannerBody = {
   today: string;
   prev: string;
   next: string;
-  viewer: { isManager: boolean; canCreateGroup: boolean; led: string[]; groups: Array<{ id: string; name: string }> };
+  viewer: { isManager: boolean; canCreateGroup: boolean; led: string[]; groups: Array<{ id: string; name: string; monogram: string }> };
   saturdays: Array<{ date: string; meetings: PlannerCard[] }>;
   groupMeetings: PlannerCard[];
   map: Array<{ date: string; audience: MinistryEventView["audience"]; published: boolean }>;
@@ -221,7 +222,7 @@ export function buildPlannerBody(
       isManager: viewer.isManager,
       canCreateGroup: canCreateGroupEvent(viewer),
       led: [...viewer.led],
-      groups: JOVENES_GROUPS.map((g) => ({ id: g.id, name: g.name })),
+      groups: JOVENES_GROUPS.map((g) => ({ id: g.id, name: g.name, monogram: groupMonogram(g.name) })),
     },
     saturdays: rows.map((r) => ({ date: r.date, meetings: r.events.map((e) => cardOf(e, ctx)) })),
     groupMeetings: groups.map((e) => cardOf(e, ctx)),
@@ -250,6 +251,12 @@ export type ProgramBody = {
   dayTitle: string;
   name: string | null;
   lines: WireLine[];
+  /**
+   * Each part line's spec as the web's editor reads it (`partSpec`, `musicChip`): how many people it takes (0 =
+   * Plática, given by «Comparte») and what its responsable already filled, in the web's words — so the phone
+   * keeps no copy of the parts table.
+   */
+  parts: Array<{ part: string; people: 0 | 1 | 2; filled: string | null }>;
   speakers: string[];
   people: Array<{ token: string; name: string; groups: string[] }>;
   max: number;
@@ -261,13 +268,23 @@ export function opensProgram(e: MinistryEventView, isManager: boolean): boolean 
 }
 
 export function buildProgramBody(e: MinistryEventView, people: readonly JovenesPerson[], tokenOf: TokenOf): ProgramBody {
+  const form = programForm(e.program, hasFixedProgram(e));
+  const parts: ProgramBody["parts"] = [];
+  for (const l of form) {
+    const spec = partSpec(l.part);
+    if (!spec) continue;
+    const chip = musicChip(l.part, l.music);
+    const filled = [l.note.trim(), l.helpers.trim() ? `Apoyan: ${l.helpers.trim()}` : "", chip ?? ""].filter(Boolean);
+    parts.push({ part: spec.id, people: spec.people, filled: filled.length ? filled.join(" · ") : null });
+  }
   return {
     token: meetingToken(e._id),
     rev: e.rev,
     date: e.date,
     dayTitle: dayTitle(e.date),
     name: eventName(e) ?? audienceLabel(e.audience),
-    lines: wireLines(programForm(e.program, hasFixedProgram(e)), e, tokenOf),
+    lines: wireLines(form, e, tokenOf),
+    parts,
     speakers: e.seats.filter((s) => s.role === PLATICA_SEAT && s.name).map((s) => s.name as string),
     people: people.map((p) => ({ token: tokenOf(p.id), name: p.name, groups: [...p.groups] })),
     max: PROGRAM_MAX_LINES,

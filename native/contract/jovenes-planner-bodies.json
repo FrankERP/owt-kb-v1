@@ -16,6 +16,10 @@
         {
           "text": "2 con reunión",
           "strong": true
+        },
+        {
+          "text": "1 de grupo",
+          "strong": false
         }
       ],
       "today": "2026-12-10",
@@ -28,23 +32,28 @@
         "groups": [
           {
             "id": "otro-nivel",
-            "name": "Otro Nivel"
+            "name": "Otro Nivel",
+            "monogram": "ON"
           },
           {
             "id": "invencibles",
-            "name": "Invencibles"
+            "name": "Invencibles",
+            "monogram": "IN"
           },
           {
             "id": "emprendedores",
-            "name": "Emprendedores"
+            "name": "Emprendedores",
+            "monogram": "EM"
           },
           {
             "id": "adrenalin",
-            "name": "Adrenalin"
+            "name": "Adrenalin",
+            "monogram": "AD"
           },
           {
             "id": "guerreras",
-            "name": "Guerreras"
+            "name": "Guerreras",
+            "monogram": "GU"
           }
         ]
       },
@@ -235,7 +244,44 @@
           "meetings": []
         }
       ],
-      "groupMeetings": [],
+      "groupMeetings": [
+        {
+          "token": "5ad17e93-6f70-4182-9394-a0b1c2d3e4f5",
+          "rev": "rev-junta",
+          "date": "2026-12-19",
+          "heading": "Junta de grupos",
+          "published": true,
+          "time": "17:00",
+          "arrival": null,
+          "place": "Casa de Ana",
+          "notes": "Traer algo de cenar",
+          "audience": {
+            "kind": "groups",
+            "groups": [
+              "otro-nivel",
+              "invencibles"
+            ]
+          },
+          "kind": "joint",
+          "columns": [],
+          "awayNames": [],
+          "createdByName": "Frank",
+          "createdByMe": true,
+          "canEdit": true,
+          "form": {
+            "date": "2026-12-19",
+            "time": "17:00",
+            "title": "",
+            "place": "Casa de Ana",
+            "notes": "Traer algo de cenar",
+            "groups": [
+              "otro-nivel",
+              "invencibles"
+            ],
+            "published": true
+          }
+        }
+      ],
       "map": [
         {
           "date": "2026-12-05",
@@ -257,6 +303,17 @@
             "kind": "groups",
             "groups": [
               "otro-nivel"
+            ]
+          },
+          "published": true
+        },
+        {
+          "date": "2026-12-19",
+          "audience": {
+            "kind": "groups",
+            "groups": [
+              "otro-nivel",
+              "invencibles"
             ]
           },
           "published": true
@@ -354,6 +411,10 @@
         {
           "text": "2 con reunión",
           "strong": true
+        },
+        {
+          "text": "1 de grupo",
+          "strong": false
         }
       ],
       "today": "2026-12-10",
@@ -368,23 +429,28 @@
         "groups": [
           {
             "id": "otro-nivel",
-            "name": "Otro Nivel"
+            "name": "Otro Nivel",
+            "monogram": "ON"
           },
           {
             "id": "invencibles",
-            "name": "Invencibles"
+            "name": "Invencibles",
+            "monogram": "IN"
           },
           {
             "id": "emprendedores",
-            "name": "Emprendedores"
+            "name": "Emprendedores",
+            "monogram": "EM"
           },
           {
             "id": "adrenalin",
-            "name": "Adrenalin"
+            "name": "Adrenalin",
+            "monogram": "AD"
           },
           {
             "id": "guerreras",
-            "name": "Guerreras"
+            "name": "Guerreras",
+            "monogram": "GU"
           }
         ]
       },
@@ -575,7 +641,44 @@
           "meetings": []
         }
       ],
-      "groupMeetings": [],
+      "groupMeetings": [
+        {
+          "token": "5ad17e93-6f70-4182-9394-a0b1c2d3e4f5",
+          "rev": "rev-junta",
+          "date": "2026-12-19",
+          "heading": "Junta de grupos",
+          "published": true,
+          "time": "17:00",
+          "arrival": null,
+          "place": "Casa de Ana",
+          "notes": "Traer algo de cenar",
+          "audience": {
+            "kind": "groups",
+            "groups": [
+              "otro-nivel",
+              "invencibles"
+            ]
+          },
+          "kind": "joint",
+          "columns": [],
+          "awayNames": [],
+          "createdByName": "Frank",
+          "createdByMe": true,
+          "canEdit": true,
+          "form": {
+            "date": "2026-12-19",
+            "time": "17:00",
+            "title": "",
+            "place": "Casa de Ana",
+            "notes": "Traer algo de cenar",
+            "groups": [
+              "otro-nivel",
+              "invencibles"
+            ],
+            "published": true
+          }
+        }
+      ],
       "map": [
         {
           "date": "2026-12-05",
@@ -597,6 +700,17 @@
             "kind": "groups",
             "groups": [
               "otro-nivel"
+            ]
+          },
+          "published": true
+        },
+        {
+          "date": "2026-12-19",
+          "audience": {
+            "kind": "groups",
+            "groups": [
+              "otro-nivel",
+              "invencibles"
             ]
           },
           "published": true
@@ -733,6 +847,23 @@
           "helpers": "",
           "storedName": null,
           "storedName2": null
+        }
+      ],
+      "parts": [
+        {
+          "part": "oracion",
+          "people": 1,
+          "filled": null
+        },
+        {
+          "part": "dinamica1",
+          "people": 2,
+          "filled": "Carrera de relevos · Apoyan: Toño"
+        },
+        {
+          "part": "dinamica2",
+          "people": 2,
+          "filled": null
         }
       ],
       "speakers": [
