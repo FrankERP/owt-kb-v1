@@ -459,7 +459,7 @@ struct BandCopyBanner: View {
 
 // MARK: «Datos de servicios» — the Admin entry
 
-/// D11: the sixth Admin entry, after «Servicios sin publicar».
+/// D11: an Admin entry inside «Opciones de servicios», after «Disponibilidad».
 struct ServiceIntegrityEntry: View {
     /// nil while the first read is in flight.
     let load: IntegrityLoad?
