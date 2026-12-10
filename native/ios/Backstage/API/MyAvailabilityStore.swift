@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-// «Mi disponibilidad»'s state (ADR-0091 M-D1, spec D5): ONE store, owned by `AppModel`, so Inicio's row,
+// «Mi disponibilidad»'s state (ADR-0091 M-D1, spec D5): ONE store, owned by `AppModel`, so the Calendario's (or Inicio's) row,
 // the profile row and the screen read one truth. Edits are local `pending` end states over the last read's
 // `base`; a save sends them as changes; the server applies them to a fresh read (D4), so nothing here ever
 // discards the person's edits.
@@ -75,7 +75,7 @@ final class MyAvailabilityStore {
         case invalid
     }
 
-    /// What Inicio's and the profile's rows say under «Mi disponibilidad» (UX §2).
+    /// What the Calendario's (or Inicio's) and the profile's rows say under «Mi disponibilidad» (UX §2).
     enum Summary: Equatable {
         case unknown
         case days(Int)
@@ -292,7 +292,7 @@ final class MyAvailabilityStore {
 
     // MARK: Reads
 
-    /// On Inicio's first appearance and the screen's: one read when nothing was read yet.
+    /// On Inicio's first appearance (and the Calendario's) and the screen's: one read when nothing was read yet.
     func loadIfNeeded() async {
         guard let me = calls.memberId() else { return }
         if owner != me || phase == .idle || phase == .failed { await read() }
