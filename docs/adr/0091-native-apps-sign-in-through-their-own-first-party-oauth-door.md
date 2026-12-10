@@ -541,6 +541,11 @@ hold: photo, alias, email, password, email switches, the calendar feed, theme, t
   the `/api/me/*` routes; alias and email stay `patchOwnProfile`. The app's doors live under
   `/api/app/v1/me/*` (`needs: "self"`, wrapped where they import a `*Commit`). Rejected: a second, app-only
   writer per setting (two writers drift; the web's checks would have to be copied).
+  The moves keep every web body and status except three, all on input the web form never sends or on a
+  vanished member: the password writer answers 404 «Miembro no encontrado.» for a member that disappeared
+  (the old route failed at the patch) and 409 «Tu cuenta cambió mientras guardabas.» on a hash-write
+  conflict, and treats a non-string `currentPassword` as missing (400) instead of a bcrypt throw;
+  `setOwnNotifPrefs` answers 400 for a `null` JSON body where the old route threw.
 - **Email and password need a recent sign-in on the phone, and only there.** A web session is a cookie on a
   browser the person sits at; a phone grant is a 90-day bearer token that refreshes silently, so a copied
   refresh token could otherwise change the login email and own the account everywhere. The app's email door

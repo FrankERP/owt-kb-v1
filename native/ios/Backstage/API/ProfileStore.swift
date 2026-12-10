@@ -160,6 +160,8 @@ final class ProfileStore {
     private var readTicket = 0
     /// Bumped by every theme choice, so a slow answer never undoes a later choice.
     private var themeTicket = 0
+    /// Bumped by `reset()`: an answer that lands after «Cerrar sesión» belongs to nobody here.
+    private var session = 0
 
     init(calls: ProfileCalls = .inert, defaults: UserDefaults = .standard) {
         self.calls = calls
@@ -198,13 +200,17 @@ final class ProfileStore {
     // MARK: Perfil
 
     func saveAlias(_ alias: String) async -> ProfileWrite<ProfileAnswer> {
+        let started = session
         let outcome = await calls.saveProfile(alias, nil)
+        guard started == session else { return .failed }
         if case .saved(let answer) = outcome { profileLanded(answer, aliasChanged: true) }
         return outcome
     }
 
     func saveEmail(_ email: String) async -> ProfileWrite<ProfileAnswer> {
+        let started = session
         let outcome = await calls.saveProfile(nil, email)
+        guard started == session else { return .failed }
         if case .saved(let answer) = outcome { profileLanded(answer, aliasChanged: false) }
         return outcome
     }
@@ -216,7 +222,9 @@ final class ProfileStore {
     }
 
     func changePassword(current: String?, next: String) async -> ProfileWrite<Done> {
+        let started = session
         let outcome = await calls.changePassword(current, next)
+        guard started == session else { return .failed }
         if case .saved = outcome { settings?.hasPassword = true }
         return outcome
     }
@@ -226,7 +234,10 @@ final class ProfileStore {
         photoBusy = true
         photoLine = nil
         defer { photoBusy = false }
-        switch await calls.uploadPhoto(jpeg) {
+        let started = session
+        let outcome = await calls.uploadPhoto(jpeg)
+        guard started == session else { return }
+        switch outcome {
         case .saved(let answer):
             settings?.photoUrl = answer.photoUrl
             calls.landed(nil, answer.photoUrl)
@@ -249,7 +260,9 @@ final class ProfileStore {
         settings?.emailPrefs[field] = on
         savingPrefs.insert(field)
         prefsLine = nil
+        let started = session
         let outcome = await calls.saveEmailPrefs([field: on])
+        guard started == session else { return }
         savingPrefs.remove(field)
         switch outcome {
         case .saved(let stored):
@@ -267,7 +280,8 @@ final class ProfileStore {
 
     func chooseTheme(_ choice: ThemePref) async {
         guard choice != theme else { return }
-        let before = theme
+        // A failure goes back to what the server last confirmed, never to an earlier unconfirmed choice.
+        let before = settings?.themePref ?? theme
         themeTicket += 1
         let ticket = themeTicket
         adoptTheme(choice)
@@ -303,7 +317,10 @@ final class ProfileStore {
         feedBusy = true
         feedLine = nil
         defer { feedBusy = false }
-        switch await calls.rotateFeed() {
+        let started = session
+        let outcome = await calls.rotateFeed()
+        guard started == session else { return }
+        switch outcome {
         case .saved(let feed):
             settings?.calendar = feed
             feedLine = ProfileCopy.feedRotated
@@ -315,9 +332,12 @@ final class ProfileStore {
     }
 
     /// The .ics to share, written to a temporary file named as the web's download. `nil`: say so.
+    static var icsFile: URL { FileManager.default.temporaryDirectory.appendingPathComponent("mis-servicios.ics") }
+
     func downloadICS() async -> URL? {
-        guard let data = await calls.calendarICS() else { return nil }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mis-servicios.ics")
+        let started = session
+        guard let data = await calls.calendarICS(), started == session else { return nil }
+        let url = Self.icsFile
         do {
             try data.write(to: url, options: .atomic)
             return url
@@ -333,7 +353,10 @@ final class ProfileStore {
         closingDevice = id
         deviceLine = nil
         defer { closingDevice = nil }
-        switch await calls.revokeDevice(id) {
+        let started = session
+        let outcome = await calls.revokeDevice(id)
+        guard started == session else { return false }
+        switch outcome {
         case .saved:
             // Removed on success only (D8).
             settings?.devices?.removeAll { $0.id == id }
@@ -351,6 +374,7 @@ final class ProfileStore {
     /// «Cerrar sesión» (A10): nothing of this person stays, and the next one starts from Dispositivo /
     /// Automático. The calendar addresses were only ever in memory.
     func reset() {
+        session += 1
         readTicket += 1
         themeTicket += 1
         savingTheme = false
@@ -367,5 +391,7 @@ final class ProfileStore {
         textSize = .auto
         defaults.removeObject(forKey: Self.themeKey)
         defaults.removeObject(forKey: Self.textSizeKey)
+        // The last .ics shared is this person's schedule: it does not stay on the phone.
+        try? FileManager.default.removeItem(at: Self.icsFile)
     }
 }

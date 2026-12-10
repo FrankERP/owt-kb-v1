@@ -248,6 +248,32 @@ final class ProfileStoreTests: XCTestCase {
         XCTAssertNil(defaults.string(forKey: ProfileStore.textSizeKey))
     }
 
+    func testAnAnswerThatLandsAfterSignOutChangesNothing() async throws {
+        var landed = 0
+        var store: ProfileStore?
+        let fixture = try settings()
+        store = ProfileStore(calls: ProfileCalls(
+            settings: { .loaded(fixture) },
+            saveProfile: { _, _ in
+                store?.reset()
+                return .saved(ProfileAnswer(alias: "Otro", email: "otro@example.com"))
+            },
+            changePassword: { _, _ in .failed },
+            uploadPhoto: { _ in .failed },
+            saveEmailPrefs: { _ in .failed },
+            saveTheme: { _ in .failed },
+            rotateFeed: { .failed },
+            calendarICS: { nil },
+            revokeDevice: { _ in .failed },
+            landed: { _, _ in landed += 1 }
+        ), defaults: defaults)
+        await store?.load()
+        let outcome = await store?.saveAlias("Otro")
+        XCTAssertEqual(outcome, ProfileWrite<ProfileAnswer>.failed)
+        XCTAssertEqual(landed, 0, "the next person never gets the last one's alias")
+        XCTAssertNil(store?.settings)
+    }
+
     func testThisPhonesOwnDeviceHasNoClose() async throws {
         var asked: [String] = []
         let store = ProfileStore(calls: calls(settings: try settings(), revoke: { _ in .saved(Done()) }, revoked: { asked.append($0) }), defaults: defaults)
@@ -342,6 +368,29 @@ final class ReentryAuthorityTests: XCTestCase {
         let token = try await refreshed
         XCTAssertEqual(token, "a2", "the superseded flight answers with the adopted pair")
         XCTAssertEqual(try store.load()?.refreshToken, "r2", "the old grant's refusal never ends the session")
+    }
+
+    func testACandidateThatArrivesAfterASignOutIsRevoked() async throws {
+        let transport = ScriptedTransport()
+        transport.enqueue(tokenPath, .init(status: 200, json: tokensJSON("a2", "r2"), delay: 120_000_000))
+        transport.enqueue(revokePath, .init(status: 200, json: "{}"))
+        let now = self.now
+        let store = MemoryTokenStore(TokenSet(accessToken: "a1", refreshToken: "r1", accessExpiresAt: now.addingTimeInterval(3600)))
+        let authority = SessionAuthority(config: config, store: store, transport: transport, now: { now })
+        _ = try await authority.restore()
+        async let exchanged = authority.exchangeCandidate(code: "c", verifier: "v")
+        try await Task.sleep(nanoseconds: 30_000_000)
+        await authority.end()
+        do {
+            _ = try await exchanged
+            XCTFail("expected signedOut")
+        } catch {
+            XCTAssertEqual(error as? SessionError, .signedOut)
+        }
+        let revoked = transport.requests(to: revokePath).map { String(decoding: $0.httpBody ?? Data(), as: UTF8.self) }
+        XCTAssertEqual(revoked.count, 1)
+        XCTAssertTrue(revoked.first?.contains("token=r2") == true, "no phantom session")
+        XCTAssertNil(try store.load())
     }
 
     func testRevokeIsTrueOnlyOnTheServers200() async {
