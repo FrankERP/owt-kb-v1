@@ -1254,7 +1254,8 @@ extension AppModel {
             alias: alias ?? me.alias,
             photoUrl: photoUrl ?? me.photoUrl,
             role: me.role,
-            ministries: me.ministries
+            ministries: me.ministries,
+            managesMinistries: me.managesMinistries
         ))
     }
 
@@ -1686,5 +1687,50 @@ extension AppModel {
             let cause = Self.sessionError(from: error)
             if cause == .signedOut || cause == .accountDisabled { show(cause) }
         }
+    }
+}
+
+// MARK: Oasis Kids (K1, K2)
+
+extension AppModel {
+    /// A session that ended mid-call goes to sign-in, as anywhere else; anything else is the door's answer.
+    private func kidsCall<T>(_ fallback: T, _ call: () async throws -> T) async -> T {
+        do {
+            return try await call()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return fallback
+        }
+    }
+
+    /// The volunteer's next published Sundays (K1, D1).
+    func kids() async -> KidsRead<KidsMemberBody> { await kidsCall(.failed) { try await api.kids() } }
+
+    /// «Planear Kids»'s month (D2).
+    func kidsPlanner(month: String) async -> KidsRead<KidsPlannerBody> {
+        await kidsCall(.failed) { try await api.kidsPlanner(month: month) }
+    }
+
+    /// «Generar mes» / «Otra opción» (D3): read-only.
+    func kidsGenerate(_ body: KidsGenerateBody) async -> KidsRead<KidsProposal> {
+        await kidsCall(.failed) { try await api.kidsGenerate(body) }
+    }
+
+    /// The writes (D4): a session that ended mid-call reads as unknown (it may have landed).
+    func kidsSaveSunday(date: String, body: KidsSundayBody) async -> KidsWrite<KidsSavedState> {
+        await kidsCall(.unknown) { try await api.kidsSaveSunday(date: date, body: body) }
+    }
+
+    func kidsCreatePair(_ body: KidsPairCreateBody) async -> KidsWrite<String> {
+        await kidsCall(.unknown) { try await api.kidsCreatePair(body) }
+    }
+
+    func kidsEditPair(id: String, body: KidsPairPatchBody) async -> KidsWrite<Bool> {
+        await kidsCall(.unknown) { try await api.kidsEditPair(id: id, body: body) }
+    }
+
+    func kidsSaveAway(token: String, body: KidsAbsencesBody) async -> KidsWrite<[String]> {
+        await kidsCall(.unknown) { try await api.kidsSaveAway(token: token, body: body) }
     }
 }

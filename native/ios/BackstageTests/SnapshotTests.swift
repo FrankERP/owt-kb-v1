@@ -369,6 +369,21 @@ final class SnapshotTests: XCTestCase {
                 .padding(20),
                 scheme: scheme, to: "\(dir)/44-nuevo-libro-\(suffix).png"
             )
+            // Oasis Kids (K1, K2): the volunteer's Sundays and «Planear Kids» with a changed Sunday, over the server's golden.
+            let kidsMember = try KidsTests.golden(KidsMemberBody.self, "member")
+            try render(
+                VStack(spacing: 0) {
+                    TopBar(me: me) {}
+                    KidsHomeScreen(phase: .loaded(kidsMember), availability: {}, plan: {}, retry: {})
+                },
+                scheme: scheme, to: "\(dir)/45-kids-\(suffix).png"
+            )
+            var kidsBoard = KidsBoard(try KidsTests.golden(KidsPlannerBody.self, "planner"))
+            kidsBoard.choose(date: "2026-12-20", seat: .chiquitos, pairId: "aB2")
+            try render(
+                KidsPlannerContent(phase: .loaded, board: kidsBoard, section: .constant(.sundays), act: { _ in }),
+                scheme: scheme, to: "\(dir)/46-planear-kids-\(suffix).png"
+            )
         }
     }
 

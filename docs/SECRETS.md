@@ -527,6 +527,14 @@ grupo» doors (`app/utils/appJovenesClassesRead.ts`, `appJovenesClassesDoor.ts`)
 create and «Nuevo libro» answer 503 before any write, and an edit reads the stored class first and then answers 503;
 the «Recorrer» preview and write, «Hecho» and «Cambiar con…» reverse no person token and still run.
 
+**A thirteenth use: the native app's Oasis Kids** (K, ADR-0091 addendum 2026-12-10; no new secret). The person
+tokens (`memberToken(key, "app-kids", id)`, root `KIDS_TOKEN_ROOT` in `app/utils/appKidsRead.ts`). Without it the
+volunteer's Sundays still read (they carry no person), but the planner read and «Generar mes» answer 503 before any
+data read; creating a pair, a pair edit that changes its members and a volunteer's days answer 503 before their
+writer. A Sunday save, a rename, a room change and retire/reactivate reverse no person token and still run. Rotating it changes every token: a phone with the planner open sends tokens that no longer reverse,
+gets 400 «Elige dos personas distintas de Oasis Kids.» (a pair) or 404 (a volunteer's days) and rereads. Nothing
+stored holds a token.
+
 **Blast radius.** Every access and refresh token that environment's routes ever signed stops
 verifying the instant the new key is live — a rotated secret cannot check a token signed under
 the old one, by construction. That is **that one environment's grants only**: on production, every
