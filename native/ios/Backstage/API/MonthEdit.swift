@@ -365,8 +365,11 @@ struct MonthBoard: Equatable, Sendable {
         let undeclared: Bool
         /// Someone the month's roster no longer names.
         let unknown: Bool
+        /// Their photo, by token: a face for anyone a change brings in too (Frank 2026-12-10).
+        let photo: String?
 
-        init(token: String, name: String, unavailable: Bool, tipoMismatch: Bool = false, undeclared: Bool = false, unknown: Bool = false) {
+        init(token: String, name: String, unavailable: Bool, tipoMismatch: Bool = false, undeclared: Bool = false, unknown: Bool = false, photo: String? = nil) {
+            self.photo = photo
             self.token = token
             self.name = name
             self.unavailable = unavailable
@@ -375,7 +378,7 @@ struct MonthBoard: Equatable, Sendable {
             self.unknown = unknown
         }
 
-        private enum CodingKeys: String, CodingKey { case token, name, unavailable, tipoMismatch, undeclared, unknown }
+        private enum CodingKeys: String, CodingKey { case token, name, unavailable, tipoMismatch, undeclared, unknown, photo }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -385,10 +388,11 @@ struct MonthBoard: Equatable, Sendable {
             tipoMismatch = (try? c.decodeIfPresent(Bool.self, forKey: .tipoMismatch)) ?? false
             undeclared = (try? c.decodeIfPresent(Bool.self, forKey: .undeclared)) ?? false
             unknown = (try? c.decodeIfPresent(Bool.self, forKey: .unknown)) ?? false
+            photo = (try? c.decodeIfPresent(String.self, forKey: .photo)) ?? nil
         }
 
         /// As the shared board draws a person.
-        var team: TeamCheckAnswer.Member { TeamCheckAnswer.Member(token: token, name: name, unavailable: unavailable) }
+        var team: TeamCheckAnswer.Member { TeamCheckAnswer.Member(token: token, name: name, unavailable: unavailable, photo: photo) }
     }
 
     struct Seat: Decodable, Equatable, Sendable, Identifiable {

@@ -210,7 +210,8 @@ This is M-D1's D4 shape: no revision crosses the wire; a repeat finds nothing to
 - **Tabs.** `MainDestinations.of` gains `.kids` for a Kids member or a super-admin.
   - Inicio stays only for a person in Alabanza, or for one in neither Jóvenes nor Kids. This replaces J1's «Kids-only keeps Inicio» stopgap: a Kids-only person now gets a tab with content.
   - `availabilityTab` becomes: Inicio, else Jóvenes, else Kids. The Kids tab carries the same «Mi disponibilidad» row Jóvenes has, because the Kids rotation reads those same days.
-  - A super-admin sees five tabs (Inicio, Jóvenes, Kids, Biblioteca, Admin), which still fits a tab bar.
+  - A super-admin sees five tabs (Inicio, Jóvenes, Kids, Biblioteca, Admin), which still fits a tab bar. (Since N-C1
+    the Calendario tab makes six: Jóvenes and Kids move under «Más».)
 - **Kids tab (K1).**
   - Title «Oasis Kids». A «Planear Kids» row appears when `canPlan`.
   - Sunday cards use the brand's day card look: the date as «Domingo 14 de diciembre», and a «Te toca — RG Medianos» capsule in the accent colour for the viewer's seats.
