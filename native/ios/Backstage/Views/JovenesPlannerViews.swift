@@ -504,7 +504,8 @@ struct JovenesPlannerScreen: View {
                     fillForOthers: {
                         sheet = nil
                         openMeeting(token, date)
-                    }
+                    },
+                    plannerPeople: body.people
                 )
             }
         }
@@ -1489,6 +1490,9 @@ struct ProgramEditorSheet: View {
     let date: String
     /// «Llenar una parte por alguien más»: nil where the editor was opened from the meeting itself.
     var fillForOthers: (() -> Void)?
+    /// The planner's people (an admin's marked days, as in the web's Planear); nil: the program read's, which carry
+    /// none (as the web's editor outside Planear, ADR-0090).
+    var plannerPeople: [PlannerPerson]?
 
     private enum Phase: Equatable { case loading, loaded, failed(String) }
 
@@ -1661,7 +1665,7 @@ struct ProgramEditorSheet: View {
                     member: line.member,
                     typedName: nil,
                     storedName: line.storedName,
-                    people: program.people,
+                    people: plannerPeople ?? program.people,
                     date: program.date,
                     disabled: locked,
                     pick: { choice in update(i) { $0.member = Self.member(choice) } }
@@ -1672,7 +1676,7 @@ struct ProgramEditorSheet: View {
                         member: line.member2,
                         typedName: nil,
                         storedName: line.storedName2,
-                        people: program.people,
+                        people: plannerPeople ?? program.people,
                         date: program.date,
                         disabled: locked,
                         pick: { choice in update(i) { $0.member2 = Self.member(choice) } }
@@ -1710,7 +1714,7 @@ struct ProgramEditorSheet: View {
                     member: lineAt(i)?.member,
                     typedName: nil,
                     storedName: lineAt(i)?.storedName,
-                    people: program.people,
+                    people: plannerPeople ?? program.people,
                     date: program.date,
                     disabled: locked,
                     pick: { choice in update(i) { $0.member = Self.member(choice) } }
