@@ -97,7 +97,8 @@ bytes, review log beside this file. The integrity half is read-only and would be
   `person._ref` with no `teamMembers` document of that id in the published perspective.
 - E8. iPhone: `ServiceAdminActions` (ServiceViews.swift) draws an admin's rows on a published service's
   page (Editar equipo and Editar setlist only for today or later via `TeamEditState.offered`, Mensajes,
-  Despublicar); `DraftServicePage` (PublicationViews.swift) draws a draft's. The Admin tab's entries
+  Despublicar); `DraftServiceDetail` (PublicationViews.swift) draws a draft's. `ServiceAdminActions` is also drawn under
+  Inicio's «Próximo servicio» (RootView.swift). The Admin tab's entries
   (`AdminViews.swift` 48–55): Generar mes, Editar mes, Reglas, Disponibilidad del equipo, Servicios sin
   publicar. No phone read carries a role `_rev` today.
 
@@ -107,7 +108,8 @@ bytes, review log beside this file. The integrity half is read-only and would be
 
 - **D1. Where, and both directions.** A row «Copiar la banda» on a service's page for admins, on the
   days «Editar equipo» is offered (`TeamEditState.offered`: today or later), on a published service's
-  page and on a draft's. It opens one sheet with two directions (a segmented control):
+  page (and so also under Inicio's «Próximo servicio», which draws the same `ServiceAdminActions`) and on
+  a draft's (`DraftServiceDetail`). It opens one sheet with two directions (a segmented control):
   - «Llevar a otro día» (default): this service is the SOURCE; the list is the other services from
     today to +95 days.
   - «Traer de otro día»: this service is the TARGET; the list is every other service from five weeks
@@ -119,13 +121,16 @@ bytes, review log beside this file. The integrity half is read-only and would be
   `requireAppSession(request, { needs: "manager" })`, then `freshAdminAccess` (content-editors refused, as
   on the web). ONE GROQ read in the published perspective (`operationalClient`) of every role of the
   three copyable types whose day (`coalesce(week, date)`) is within [today − 35, today + 95] (CDMX
-  today), published AND unpublished (an admin copies onto a draft too), then ONE
-  `loadCanonicalMembers` call over every seat's `person._ref` (E10, the writer's own test). Answer:
+  today), published AND unpublished (an admin copies onto a draft too), then ONE STRICT read of
+  `canonicalMembersByIdsQuery(refs)` (the query `loadCanonicalMembers` runs, E10) over every seat's
+  `person._ref` — strict: a non-array answer or a thrown read is a failed read (503), never «no
+  members». Answer:
 
   ```
   { here: Side, others: Side[] }     // others: every other role in the range, by date, then
                                       // compareServiceTime(time), then id
-  Side = { id, rev, kind: "sunday"|"saturday"|"special", date, time|null, title, published,
+  Side = { id, rev, kind: "sunday"|"saturday"|"special", date, time|null, title,
+           published: bool,                               // published != false (absent = published)
            past: bool,                                    // date < CDMX today
            band: [{ instrument, state: "empty"|"person"|"missing", name|null }],
            people: number,                                // seats in state "person"
@@ -134,7 +139,9 @@ bytes, review log beside this file. The integrity half is read-only and would be
   ```
 
   - A seat is `empty` with no `person._ref`, `missing` when its `_ref` is not among the canonical
-    members `loadCanonicalMembers` returns (exactly the writer's dangling rule), otherwise `person`
+    members that read returns (the writer's dangling rule; the phone applies it to EVERY seat with a
+    ref, also one without an instrument label, which the writer skips — stricter, never looser),
+    otherwise `person`
     with the member's display name (`alias`, else `member_name`; a member with neither is still
     `person`, named «Sin nombre»).
   - `title`: `serviceLabel(kind, date, service_name)` (`v3Services.ts`), the label the MCP and the
@@ -179,7 +186,8 @@ bytes, review log beside this file. The integrity half is read-only and would be
   - the source (here in «Llevar», the row in «Traer») has at least one `person` seat — the web hides
     «Copiar» on a card with no filled instrument seat — («Sin banda para copiar»);
   - the source has no `missing` seat — the writer refuses it — («Tiene a alguien que ya no existe:
-    arréglalo en «Editar equipo»»);
+    arréglalo en «Editar equipo»», or «… arréglalo en la web» when that source is past, where the phone
+    offers no «Editar equipo»);
   - the target (the row in «Llevar», here in «Traer») is not `past` (Non-scope);
   - the two `lineup`s differ («Ya tiene esta banda»).
   When «here» itself fails a rule as source or target, the direction's whole list is unchoosable and
@@ -187,8 +195,8 @@ bytes, review log beside this file. The integrity half is read-only and would be
 
 - **D6. `lineup`.** Per side, the server computes SHA-256 of
   `JSON.stringify(instruments.map(s => [s.instrument ?? "", s.person?._ref ?? ""]))` over the stored
-  array, first 16 hex. Same seats in the same order ⇔ same digest; `_key`s are not part of it. The
-  writer copies the stored items as-is, so after a copy source and target digests are equal. It lets
+  array, first 16 hex. Same seats in the same order ⇔ same digest; `_key`s are not part of it. An
+  item that is not an object is skipped. The writer copies the stored items as-is, so after a copy source and target digests are equal. It lets
   the phone tell «already copied» (D7) and «already the same» (D5) without member ids on the wire.
 
 - **D7. Confirm, send, and an unknown outcome.**
@@ -199,14 +207,16 @@ bytes, review log beside this file. The integrity half is read-only and would be
     no close (E3's lesson).
   - `200` → toast «Banda copiada», the sheet closes, the page and the Servicios list read again.
   - `409 changed` → «Uno de los dos servicios cambió. Ya traje la versión nueva.» and the sheet reads D2
-    again (new revs); nothing is re-sent.
+    again (new revs); nothing is re-sent. (`bootstrap_completed_reload` lands here too: a role's legacy
+    lock was repaired on the first write, so the next tap works; same as the web.)
   - `409 clash` → the sentences, and «Arréglalo en «Editar equipo» de ese día y vuelve a intentar.»
   - `409 dangling` → D5's message for a `missing` seat, and a re-read. `409 blocked`, `400`, `404` →
     «No se pudo copiar a ese día.» and a re-read.
   - `401` → the app's usual signed-out path; `403` → «Copiar la banda es para los admins.»; `503` →
     «No se pudo copiar ahora. Inténtalo en un momento.» (no write happened behind any of the three).
-  - A network failure, a timeout, a `500`, or an undecodable answer → the outcome is unknown. The sheet
-    reads D2 again ONCE: if the target's `lineup` now equals the source's, it reports «Banda copiada»
+  - A network failure, a timeout, a `500`, any status or body not listed above (a platform `502`/`504`,
+    a `429`, a `503` without the app's shape), or an undecodable answer → the outcome is unknown. The sheet
+    reads D2 again ONCE: if, in that SAME fresh read, the target's `lineup` now equals the source's, it reports «Banda copiada»
     (the write landed); otherwise «No se pudo confirmar. Revisa e inténtalo de nuevo.» with the fresh
     revs, and a new tap is a NEW request. It never re-sends the old revs: the writer would answer
     `stale_revision` to a copy that already landed (E3), and a re-sent copy over a target someone
@@ -226,7 +236,7 @@ bytes, review log beside this file. The integrity half is read-only and would be
   `readIntegrityQueue(deps)` (`app/utils/integrityQueueRead.ts`), called by both the tool and the door,
   so they cannot drift. The web routes and `/admin`'s hook are untouched. A failed roles-rows read →
   `503 { error: "unavailable" }` (the tool fails the same way); a failed snapshot domain makes the queue
-  `incomplete` (E5), never clean.
+  `incomplete` (E5), never clean; a thrown snapshot read → `503 { error: "unavailable" }`.
 
 - **D9. What crosses.**
 
@@ -236,9 +246,10 @@ bytes, review log beside this file. The integrity half is read-only and would be
     summary: string,                // built on the server, D11
     general: Entry[],               // queue.entries (no service owns them)
     inServices: [{ service: { id, date, title }, entries: Entry[] }]   // queue.byCard, every role
-                                    // with ≥1 entry, by date, then compareServiceTime(time)
+                                    // with ≥1 entry, newest date first, then compareServiceTime(time)
   }
-  Entry = { key, kind: INTEGRITY_KIND_LABEL[kind], reasons: [describeIntegrityReason(r)],
+  Entry = { key,                    // first 16 hex of SHA-256 of the queue entry's own key (D9a)
+            kind: INTEGRITY_KIND_LABEL[kind], reasons: [describeIntegrityReason(r)],
             action: INTEGRITY_ACTION_COPY[action], blocking,
             ids: string[], brokenRefs: number|null }
   ```
@@ -248,13 +259,20 @@ bytes, review log beside this file. The integrity half is read-only and would be
   cross; for every other kind `ids` are the entry's own document ids and `brokenRefs` is null. Every
   label is built on the server with the web's functions. `title` is `serviceLabel` (D2).
 
+- **D9a. No member id in the integrity answer, `key` included.** The queue's own key is
+  `domain|kind|sorted ids` (serviceIntegrityQueue.ts:424), and a `dangling_assignment`'s ids ARE the
+  missing members' ids, so the raw key never crosses: the phone gets its SHA-256 (16 hex), stable and
+  unique as the key is, and uses it only as a list identity.
+
 - **D10. Grouping.** The phone draws «En un servicio» (one block per service: date leaf, title, its
   entries) and «Generales» (`general`). A service's problems are listed even though the web shows them
   as a card badge rather than in its queue, so the phone lists MORE than the web's panel: the web's
-  panel plus its badges.
+  panel plus its badges. Every stored service counts, past ones too (the web's global queue has no date
+  bound either); the blocks are newest first so history sinks to the bottom.
 
 - **D11. Where, and the words.** A sixth Admin entry, «Datos de servicios», after «Servicios sin
-  publicar», only for admins. Its subtitle from one read made when the Admin tab opens (no polling):
+  publicar», only for admins. Its subtitle from one read made when the Admin tab appears, at most once per five minutes (the read
+  covers every stored service, so it is not repeated on every tab switch; no polling):
   «Todo en orden» (`clean`), «N problemas» (complete, N = all entries), «N problemas · puede haber más»
   (incomplete with entries), «No se pudo revisar todo» (incomplete, none). `summary` uses the same four
   states and words, built on the server over ALL entries (general and in services), so the phone never
@@ -271,7 +289,8 @@ bytes, review log beside this file. The integrity half is read-only and would be
   D2's range, past flag, duplicate rule, seat states (a member with no name is `person`; an unknown ref
   is `missing`), `lineup`, no member id anywhere in the answer; D4 row by row with a fake writer and no
   member id in any answer; D8 one function for the tool and the door (the tool's existing tests keep
-  passing), D9's `clean` over all entries and `brokenRefs`; D11's four summaries. Guards:
+  passing), D9's `clean` over all entries and `brokenRefs`; D9a: with a dangling fixture, no member id
+  appears ANYWHERE in the integrity answer's JSON (keys included); D11's four summaries. Guards:
   `serviceCommitCallers.test.ts` and `protectedReadAudit.ts` gain the band-copy door module as a caller
   of `copyInstrumentsCommit.ts`; `draftGatingCoverage.test.ts` gains the band-copy read (an admin read
   that includes unpublished roles on purpose); `routeMatcher.test.ts` the three paths; the
