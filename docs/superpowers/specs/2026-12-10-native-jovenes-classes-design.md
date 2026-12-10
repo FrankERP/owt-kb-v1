@@ -359,3 +359,13 @@ From the two approving rounds' non-blocking notes.
 - A14. D8 also updates ADR-0091's J2a «Rejected» line about leaders' away days on the phone.
 - A15. The leader away-days widening (D2) is put to Frank explicitly as his ADR-0090 audience decision; until he answers,
   the implementation follows the recommendation (yes, the web's audience) and the ADR-0090 addendum records his answer.
+
+## Notes from the build (after approval)
+
+- A6 as built: the parsers cap strings with J2a's `MAX_TEXT` belt (4000, never a length rule) and leave every limit
+  to the web's own checks and the writer, as J2a A10 does; a cap at `LIMITS` in the parser would refuse words the web
+  accepts (the writer trims first).
+- A8 as built: `swapCandidates` on the phone filters the roster's other `open` classes; it is pinned against the
+  golden roster in `JovenesClassesTests.swift` rather than a cases-file entry (the TS function takes stored rows).
+- A15: Frank answered 2026-12-10 15:50Z, «Sí, igual que en la web» (ADR-0090 J2b addendum).
+- The «Anteriores» fold sits above the months, as on the web (D6 said «at the end»).
