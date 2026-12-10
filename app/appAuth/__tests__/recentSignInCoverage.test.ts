@@ -50,9 +50,18 @@ describe("recent sign-in coverage (N-PF1 D3)", () => {
     expect(violations((p) => readFileSync(p, "utf8"), routes)).toEqual([]);
   });
 
-  it("the two identity doors are among those checked (the guard is not vacuous)", () => {
+  it("the identity doors are among those checked (the guard is not vacuous)", () => {
     const reaching = routes.filter((r) => reachesWriter(importsOf(readFileSync(r, "utf8")))).map((r) => relative(ROOT, r)).sort();
-    expect(reaching).toEqual(["app/api/app/v1/me/password/route.ts", "app/api/app/v1/me/profile/route.ts"]);
+    // N-PE1 A1: Personas' four route files (create, edit + delete, access, password) import their writer
+    // directly; `[token]/route.ts`'s DELETE steps up unconditionally, proven by peopleDoors.test.ts.
+    expect(reaching).toEqual([
+      "app/api/app/v1/admin/people/[token]/access/route.ts",
+      "app/api/app/v1/admin/people/[token]/password/route.ts",
+      "app/api/app/v1/admin/people/[token]/route.ts",
+      "app/api/app/v1/admin/people/route.ts",
+      "app/api/app/v1/me/password/route.ts",
+      "app/api/app/v1/me/profile/route.ts",
+    ]);
   });
 
   it("catches a door that reaches the writer without the step-up, directly or through a door module", () => {
