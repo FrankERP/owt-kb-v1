@@ -754,3 +754,44 @@ writer and of the ADR-0081 group boundary; approved in rounds 3+4, log beside it
   creator anywhere), `jovenesCalendarCases.test.ts` (the web's Calendario rules over fixed inputs →
   `native/contract/jovenes-calendar-cases.json`, asserted by `JovenesTests.swift`), `serviceCommitCallers.test.ts`
   (the part route joins `ministryEventCommit`'s importers), G1, `appAuthStatic.test.ts`.
+
+## Addendum 2026-12-10: «Planear Jóvenes» and the program editor on the iPhone (J2a)
+
+Spec `docs/superpowers/specs/2026-12-10-native-jovenes-planner-design.md` (critical: a second client of the
+`ministryEvent` writer, the ADR-0081 group boundary and the ADR-0090 away days; approved in rounds 3+4, log beside
+it; amendments A1–A13).
+
+- **Six route files, three read doors, four write doors.** `GET /api/app/v1/jovenes/planner?month=` (`planner`
+  level), `GET …/meetings/[token]?date=` and `GET …/meetings/[token]/program?date=` (`member` level; the program read
+  answers 403 `not_allowed` unless the web card's rule `showsProgramEditor` says yes, no date cut), `POST
+  …/meetings`, `PATCH|DELETE …/meetings/[token]` (`planner`) and `PATCH …/meetings/[token]/program` (`member`; the
+  writer decides who). Reads live in `appJovenesPlannerRead.ts` (EDITOR mode for planners, through
+  `readMinistryEvents` only, the exact `date` with no floor so past months stay editable); writes in
+  `appJovenesPlannerDoor.ts`, the only new importer of `ministryEventCommit.ts`. The by-token meeting read returns
+  J1's own body shape, so a DRAFT opens from the planner and «Mi parte» saves through J1's door unchanged.
+- **The door builds the body.** The phone sends the web's FORM (`SaturdayForm`, `GroupEventForm`, `LineForm`) with
+  people as tokens of the root `app-jovenes` (HMAC under `MCP_OAUTH_SECRET`); the door reverses them over every
+  Jóvenes member ∪ the stored meeting's own people (so a person who left still saves unchanged), runs the web's
+  `saturdayProblem`/`groupEventProblem`, builds the writer's body with the web's `saturdayBody`/`groupEventBody`/
+  `programBody`, and calls the writer. A revision mismatch answers 409 before any token is reversed (A1); a class
+  row and a kind/audience mismatch are refused on the PATCH (A2). The phone's Swift twins of the checks only say
+  sooner what the door says anyway (`native/contract/jovenes-planner-cases.json`).
+- **What crosses.** The UUID token, never the dotted id; tokens, never member ids; `createdByMe`, never
+  `createdById`; never a `lesson`. Marked days (`away`, dates only) cross to a Jóvenes ADMIN only — a leader's
+  planner carries none (ADR-0090 addendum). The program read carries each part line's spec (how many people,
+  what its responsable already filled, in the web's words) so the phone keeps no copy of the parts table.
+- **Answers (D5).** One table: `{ ok, rev }`; 409 `already_created` (a repeated create, never «creada») and
+  `stale`; 404 `gone`; the writer's «Tu acceso no está activo.» → 401 `account_disabled` (the app's sign-out path);
+  any other writer 403 → `not_allowed` with the web's words; 400 with the web's `writeMessage`; a throw → 503
+  `unknown`; the guard's and the door's own read failures → 503 `temporarily_unavailable` (nothing ran). An
+  unknown CREATE freezes the form and repeats with the same lower-case token; an unknown edit, delete or program
+  save never repeats — it reloads and asks the person to look first.
+- **Rejected:** a native-only body builder (two definitions of a meeting's seats would drift), sending member ids
+  to planners (the app's tokens exist so a stolen phone answer names nobody outside the app), and away days for
+  leaders on the phone before the web's audience is revisited (ADR-0090's audience stays the web's page).
+- **Guards:** `jovenesPlannerDoors.test.ts` (each door's guard order, D5 row by row, the reverser over roster ∪
+  stored people, `after()` notices, D3b drafts, the golden `native/contract/jovenes-planner-bodies.json` with a scan
+  for dotted ids, member ids, creators and lessons), `jovenesPlannerCases.test.ts`, `serviceCommitCallers.test.ts`
+  (the door joins `ministryEventCommit`'s importers; its three route files are pinned), `jovenesAwayCoverage.test.ts`
+  (the read module is the third file that names `awayFor`), `routeMatcher.test.ts` (PUBLIC_ROUTES), G1,
+  `appAuthStatic.test.ts`, `srVerificationRunContext` (the door is delivery-capable).

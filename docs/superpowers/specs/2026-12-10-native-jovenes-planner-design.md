@@ -1,6 +1,6 @@
 # Native «Planear Jóvenes» and the program editor (J2a)
 
-Status: APPROVED (rounds 3 + 4 on `fb92e7fc`; amendments A1–A12 below are NOT covered). Author: the native-app thread, 2026-12-10. Review log: `2026-12-10-native-jovenes-planner-design-review-log.md`.
+Status: APPROVED (rounds 3 + 4 on `fb92e7fc`; amendments A1–A13 below are NOT covered). Author: the native-app thread, 2026-12-10. Review log: `2026-12-10-native-jovenes-planner-design-review-log.md`.
 Plan: native app plan (ADR-0091), phase 4 «Jóvenes … Planear»; follows J1 (pastors' screens, PR #310, in production
 2026-12-10). Parity rule (Frank 2026-12-05): each native slice has the web's full functionality and an equal-or-better
 design. J1's spec (`2026-12-10-native-jovenes-design.md`) D9 promised «Planear» and «Editar el programa» natively in J2.
@@ -359,3 +359,10 @@ From the two approving rounds' non-blocking notes:
 - A12. D7's «swipe-free month menu» is dropped: the month moves by the ‹ › arrows only (the web's control). D1 answers
   through `jsonNoStore`. D10 adds `docs/ROUTES.md` if it names the audience. The planner GET's guard 403 for a demoted
   leader takes J1's `lostAccess`, which lands on Jóvenes' Inicio (checked in the implementation).
+- A13. (Implementation.) The program read also carries `parts: [{part, people, filled}]` — each part line's spec
+  from `ministryParts.ts` and what its responsable already filled, in the web's words (`musicChip`, «Apoyan: …») —
+  so the phone keeps no copy of the parts table; the planner viewer's groups carry their `monogram` (ADR-0086); the
+  golden gains a shared junta in December (only the contract block sees it) so a group card is decoded. The program
+  editor opened from a planner card uses the planner's people (an admin's marks, as in the web's Planear); opened
+  from a meeting's page, the program read's people (no marks, as on the web). The by-token meeting read and J1's
+  `JovenesLoad` gain a `gone` outcome so a meeting that vanished says so instead of a skeleton.
