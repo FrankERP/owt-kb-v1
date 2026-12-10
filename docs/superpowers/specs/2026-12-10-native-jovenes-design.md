@@ -1,6 +1,7 @@
 # Native «Jóvenes» for the pastors: Inicio, Calendario, a meeting and «Mi parte» (J1)
 
-Status: DRAFT (for adversarial review). Author: the native-app thread, 2026-12-10.
+Status: APPROVED (rounds 3 + 4 on `2fb02042`; amendments A1–A17 below are NOT covered). Author: the native-app
+thread, 2026-12-10. Review log: `2026-12-10-native-jovenes-design-review-log.md`.
 Plan: native app plan (ADR-0091), phase 4 «Jóvenes (pastores): Inicio, calendario, reunión y "Mi parte";
 mismo trato que Alabanza; solo lo que hoy ve cada pastor». Follows N-PE1 (Personas). Parity rule (Frank
 2026-12-05): each native slice has the web's full functionality and an equal-or-better design.
@@ -376,3 +377,36 @@ API_REFERENCE rows.
 3. A meeting where Frank holds a part: «Llenar mi parte», fill it, «Guardar mi parte»; the web's page shows it.
 4. With the meeting open on the web, save another part there, then save on the phone: the phone says the meeting
    changed and keeps the text; saving again works.
+
+## Amendments after approval (NOT covered by the approval)
+
+- A1 (D3) The door compares the writer's 403 bodies against `EVENT_ERROR.inactive` / `EVENT_ERROR.partForbidden`
+  imported from the writer, never copied Spanish.
+- A2 (D3) JSON that is not a plain object (array, string, number) is forwarded as `null`, so the writer answers
+  `invalid_body`; a door test pins it.
+- A3 (D8) The Jóvenes controller's answer is cleared on sign-out, on `account_disabled` and when another person signs
+  in, alongside the other stores `AppModel` resets.
+- A4 (D2) `rev` crosses as `null` for a meeting whose `forms` is empty (the web hands a revision to a form only).
+- A5 (D10) The shared case file also carries the countdown words («Hoy», «Mañana», «En N días», «Hace 1 día», «Hace N
+  días») and `monthCells`' Monday-first offset, and two trim cases.
+- A6 (D7) «Ver el calendario» carries «· N reuniones más» only when `later > 0` (the web's rule).
+- A7 (D4) The three-way compare (typed / base / other) also runs after a 409's reload: a first request that landed
+  late reads «Guardado», not the stale message.
+- A8 (D5) Admin in the destination set is `me.reviewsProposals` (the existing predicate), whatever the ministry.
+- A9 (Non-scope) The web's worship Calendario shows a worship-and-Jóvenes member their Jóvenes meetings; the phone's
+  calendar stays worship-only in this slice (told to Frank with the other deferrals).
+- A10 (D10) A door test pins the order: guard, then rollout, then read.
+- A11 (D7) After a 200 the phone writes the SENT values into that part in memory (its form and its program step,
+  `owes`/`pending` left for the reload to correct) together with the answered `rev`, as the web's `setBase`.
+- A12 (D3) The writer's «No puedes editar esta parte.» answers 403 `{ error: "part_forbidden", message }`; the guard's
+  403 stays `appForbiddenResponse()` (no message) and takes D5's «refresh me» path on the phone.
+- A13 (D3/D8) A 404 from the part door makes the phone reload first; «Esa reunión ya no está disponible.» shows only
+  when the reload confirms the meeting is gone.
+- A14 (D4) If after a reload the meeting is still there but the part is no longer in its `forms`, the sheet keeps the
+  typed text (selectable, to copy) with «Ya no puedes editar esta parte.» and «Guardar» off.
+- A15 (D7) Every date on the phone is built from the `YYYY-MM-DD` string as a calendar date in a Gregorian calendar
+  pinned to America/Mexico_City (never the device's zone); a Swift case runs with another device zone.
+- A16 (D2) A token may appear in more than one `home` section (a turn can also be in «Lo que sigue»): the phone's
+  list identity is per section.
+- A17 Rollback: the slice is additive (two new routes, one moved word table, a new app build). Reverting the PR
+  undoes the server; the doors are in production before the TestFlight build that calls them (the release order).
