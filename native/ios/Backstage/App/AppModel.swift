@@ -1582,6 +1582,56 @@ extension AppModel {
         }
     }
 
+    /// One meeting by token (J2a D3b), in J1's terms for J1's page.
+    func jovenesMeeting(token: String, date: String) async -> JovenesLoad {
+        do {
+            return JovenesLoad.from(try await api.jovenesMeeting(token: token, date: date))
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
+    /// «Planear Jóvenes»'s month (J2a D1).
+    func jovenesPlanner(month: String?) async -> PlannerRead<PlannerBody> {
+        do {
+            return try await api.jovenesPlanner(month: month)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
+    /// A meeting's program for the editor (J2a D3).
+    func jovenesProgram(token: String, date: String) async -> PlannerRead<PlannerProgram> {
+        do {
+            return try await api.jovenesProgram(token: token, date: date)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
+    /// One planner write (J2a D4, D5). A session that ended mid-call is shown as everywhere else and reads as
+    /// unknown (it may have landed).
+    func jovenesPlannerWrite(_ write: PlannerWriteRequest) async -> PlannerWrite {
+        do {
+            switch write {
+            case .create(let body): return try await api.createJovenesMeeting(body)
+            case .update(let token, let body): return try await api.updateJovenesMeeting(token: token, body: body)
+            case .delete(let token, let body): return try await api.deleteJovenesMeeting(token: token, body: body)
+            case .program(let token, let body): return try await api.saveJovenesProgram(token: token, body: body)
+            }
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .unknown
+        }
+    }
+
     /// `me` again, alone (J1 D5): a Jóvenes door said this account is no longer in Jóvenes, so the tabs follow.
     /// A passing failure changes nothing; the screen already says Jóvenes is not available.
     func refreshMe() async {

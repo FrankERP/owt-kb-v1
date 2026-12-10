@@ -109,6 +109,7 @@ struct SheetTitle: View {
                 .font(.bsLabel(12))
                 .tracking(12 * 0.22)
                 .foregroundStyle(BS.sheetTitle)
+                .layoutPriority(1)
             if hairline {
                 Rectangle()
                     .fill(BS.ink.opacity(0.10))

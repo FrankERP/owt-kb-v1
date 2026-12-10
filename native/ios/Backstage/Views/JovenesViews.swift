@@ -75,7 +75,7 @@ struct JovenesDateLeaf: View {
 }
 
 /// `.brand-surface` with the meeting's rail: one segment per audience, top to bottom (the web's `AudienceRail`).
-private struct JovenesCardSurface: ViewModifier {
+struct JovenesCardSurface: ViewModifier {
     let rail: [Color]
     var muted = false
 
@@ -109,7 +109,7 @@ extension View {
 }
 
 /// A small-caps capsule chip.
-private struct JovenesChip: View {
+struct JovenesChip: View {
     let text: String
     var color: Color = BS.inkMuted
     var dot: Color?
@@ -133,7 +133,7 @@ private struct JovenesChip: View {
 }
 
 /// Who a meeting is for: a dot in its colour, the monogram beside the name (ADR-0086).
-private struct AudienceChips: View {
+struct AudienceChips: View {
     let audience: [JovenesAudience]
 
     var body: some View {
@@ -554,9 +554,13 @@ enum JovenesRoute: Hashable {
     case calendar
     case meeting(JovenesMeetingRoute)
     case myAvailability
+    /// «Planear Jóvenes» (J2a).
+    case planner
+    /// A meeting opened from the planner by token and date (J2a D3b): a draft too.
+    case plannedMeeting(token: String, date: String)
 }
 
-/// A web page in the system's browser sheet (D9: «Planear», «Editar el programa» until J2).
+/// A web page in the system's browser sheet («Clases del grupo» until J2b).
 struct WebPage: Identifiable {
     let id = UUID()
     let url: URL
@@ -570,7 +574,7 @@ struct SafariSheet: UIViewControllerRepresentable {
 }
 
 /// A quiet outlined button («Disponibilidad», «Planear», «Ver el calendario»).
-private struct JovenesQuietStyle: ButtonStyle {
+struct JovenesQuietStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.bsBody(15, .semibold))
@@ -596,7 +600,6 @@ struct JovenesTab: View {
     let profile: () -> Void
     @State private var path: [JovenesRoute] = []
     @State private var refreshes = 0
-    @State private var web: WebPage?
     @Namespace private var zoom
 
     var body: some View {
@@ -609,7 +612,7 @@ struct JovenesTab: View {
                     open: { token, origin, part in path.append(.meeting(JovenesMeetingRoute(token: token, part: part, origin: origin))) },
                     calendar: { path.append(.calendar) },
                     availability: { openAvailability() },
-                    plan: { web = WebPage(url: model.config.url("/jovenes/admin")) },
+                    plan: { openPlanner() },
                     addPhoto: profile,
                     retry: { Task { await controller.retry() } }
                 )
@@ -638,10 +641,16 @@ struct JovenesTab: View {
                     }
                 case .myAvailability:
                     MyAvailabilityScreen()
+                case .planner:
+                    JovenesPlannerScreen(
+                        openMeeting: { token, date in path.append(.plannedMeeting(token: token, date: date)) },
+                        lostAccess: { Task { await controller.reload() } }
+                    )
+                case .plannedMeeting(let token, let date):
+                    PlannedMeetingScreen(token: token, date: date, addPhoto: profile)
                 }
             }
         }
-        .sheet(item: $web) { page in SafariSheet(url: page.url).ignoresSafeArea() }
         .task {
             controller.attach(.live(model))
             await controller.loadIfNeeded()
@@ -654,6 +663,12 @@ struct JovenesTab: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await controller.refreshIfStale() } }
         }
+    }
+
+    /// One planner on the stack.
+    private func openPlanner() {
+        guard !path.contains(.planner) else { return }
+        path.append(.planner)
     }
 
     /// One «Mi disponibilidad» on the stack.
@@ -704,7 +719,6 @@ struct JovenesHomeScreen: View {
                 if case .loaded(let answer) = phase, answer.plans {
                     Button(action: plan) { Label("Planear", systemImage: "calendar") }
                         .buttonStyle(JovenesQuietStyle())
-                        .accessibilityHint("Se abre en la web")
                 }
             }
             .padding(.top, 18)
@@ -713,6 +727,8 @@ struct JovenesHomeScreen: View {
                 ServicesSkeleton(title: "Próxima reunión").accessibilityLabel("Cargando reuniones")
             case .unavailable:
                 quiet(JovenesCopy.unavailable)
+            case .gone:
+                quiet(JovenesCopy.gone)
             case .failed:
                 VStack(alignment: .leading, spacing: 16) {
                     quiet(JovenesCopy.failed)
@@ -1048,7 +1064,7 @@ struct JovenesMeetingScreen: View {
     let addPhoto: () -> Void
     @State private var editing: PartSheetItem?
     @State private var openedPart = false
-    @State private var web: WebPage?
+    @State private var editingProgram = false
     /// The last meeting this page drew, so a reload that loses it can still say so before it goes back.
     @State private var lastSeen: JovenesMeeting?
 
@@ -1061,7 +1077,21 @@ struct JovenesMeetingScreen: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
             } else {
-                ServicesSkeleton(title: "Próxima reunión").padding(.horizontal, 20)
+                switch controller.phase {
+                case .failed:
+                    // The planner's by-token read (J2a D3b) could not be read: say so, never a skeleton forever.
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text(JovenesCopy.failed).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
+                        Button("Intentar de nuevo") { Task { await controller.retry() } }.buttonStyle(BrandButtonStyle())
+                    }
+                    .padding(20)
+                case .unavailable:
+                    Text(JovenesCopy.unavailable).font(.bsBody(15)).foregroundStyle(BS.inkMuted).padding(20)
+                case .gone:
+                    Text(JovenesCopy.gone).font(.bsBody(15)).foregroundStyle(BS.inkMuted).padding(20)
+                default:
+                    ServicesSkeleton(title: "Próxima reunión").padding(.horizontal, 20)
+                }
             }
         }
         .background(BS.base.ignoresSafeArea())
@@ -1070,10 +1100,21 @@ struct JovenesMeetingScreen: View {
         .sheet(item: $editing) { item in
             PartFormSheet(controller: controller, token: route.token, form: item.form, rev: item.rev, words: item.words)
         }
-        .sheet(item: $web) { page in SafariSheet(url: page.url).ignoresSafeArea() }
+        .sheet(isPresented: $editingProgram) {
+            if let shown = meeting ?? lastSeen {
+                ProgramEditorSheet(calls: .meeting(model, controller), token: shown.token, date: shown.date)
+            }
+        }
         .onAppear {
             if let meeting { lastSeen = meeting }
             openRequestedPart()
+        }
+        .onChange(of: controller.phase) { _, phase in
+            // The planner's by-token read (J2a D3b) says the meeting is gone: back, saying so.
+            if phase == .gone, lastSeen != nil {
+                model.toast = JovenesCopy.gone
+                dismiss()
+            }
         }
         .onChange(of: controller.body) { _, answer in
             guard let answer else { return }
@@ -1098,14 +1139,13 @@ struct JovenesMeetingScreen: View {
     private func page(_ meeting: JovenesMeeting, body: JovenesBody) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             header(meeting, today: body.today)
-            if meeting.editsProgram {
+            if meeting.programEditable {
                 Button {
-                    web = WebPage(url: model.config.url("/jovenes/reunion/\(APIClient.segment(meeting.token))"))
+                    editingProgram = true
                 } label: {
                     Label("Editar el programa", systemImage: "list.number").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(JovenesQuietStyle())
-                .accessibilityHint("Se abre en la web")
             }
             let mine = meeting.myForms
             if !mine.isEmpty {

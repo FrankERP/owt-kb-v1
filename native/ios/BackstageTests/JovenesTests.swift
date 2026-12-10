@@ -217,6 +217,7 @@ final class JovenesTests: XCTestCase {
                 "seats": [Any](), "program": [Any](), "notes": NSNull(),
                 "mine": mine ? ["Encargado"] : [String](),
                 "editsProgram": false,
+                "programEditable": false,
                 "forms": [Any](),
             ]
             return try JSONDecoder().decode(JovenesMeeting.self, from: json(shaped))
