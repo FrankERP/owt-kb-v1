@@ -120,8 +120,9 @@ bytes, review log beside this file. The integrity half is read-only and would be
 - **D2. One read door.** `GET /api/app/v1/admin/band-copy/[roleId]`, `maxDuration = 60`. First statement
   `requireAppSession(request, { needs: "manager" })`, then `freshAdminAccess` (content-editors refused, as
   on the web). ONE GROQ read in the published perspective (`operationalClient`) of every role of the
-  three copyable types whose day (`coalesce(week, date)`) is within [today − 35, today + 95] (CDMX
-  today), published AND unpublished (an admin copies onto a draft too), then ONE STRICT read of
+  three copyable types whose day is within [today − 35, today + 95] (CDMX today) — the GROQ filter
+  reads one day wider on each side on `coalesce(week, date)` and the door keeps a role only when its
+  day key (`serviceDayKey`, the first 10 characters the writer uses) is inside the range — published AND unpublished (an admin copies onto a draft too), then ONE STRICT read of
   `canonicalMembersByIdsQuery(refs)` (the query `loadCanonicalMembers` runs, E10) over every seat's
   `person._ref` — strict: a non-array answer or a thrown read is a failed read (503), never «no
   members». Answer:
@@ -150,10 +151,14 @@ bytes, review log beside this file. The integrity half is read-only and would be
     service is today or later, D1). `503 { error: "unavailable" }` when either read fails.
   - Two roles of the same weekend type on one day: both are left out of `others`; a `[roleId]` that is
     one of them → `409 { error: "ambiguous" }` (the member read's fail-closed rule, E7). The write door
-    does not re-check this (the web route does not either); the list simply never offers it.
+    does not re-check this (the web route does not either); the list simply never offers it. Specials
+    are keyed by id (two specials on one day are both listed, as on the web and in the member read).
   - No member id crosses: `band` carries names and states only.
 
-- **D3. One write door.** `POST /api/app/v1/admin/band-copy`, `maxDuration = 60`, exactly
+- **D3. One write door.** `POST /api/app/v1/admin/band-copy` (route file
+  `app/api/app/v1/admin/band-copy/route.ts`, which declares its local handler; the guard-after logic
+  and D4's translation live in `app/utils/appBandCopyDoor.ts`, the ONE module that imports
+  `copyInstrumentsCommit.ts` for the app — N-S1's `appSongEditDoor.ts` pattern), `maxDuration = 60`, exactly
   `export const POST = withVerificationRunContext(postHandler)` whose first statement is
   `requireAppSession(request, { needs: "manager" })` (it notifies). Then `freshAdminAccess`, then the
   JSON body, which must be exactly `{ source: { id, rev }, target: { id, rev } }` — the door passes it
@@ -172,6 +177,7 @@ bytes, review log beside this file. The integrity half is read-only and would be
   | `integrity_conflict` with `danglingRefs` | `409 { error: "dangling", count }` |
   | any other `invalid_request` (bad body, wrong type) | `400 { error: "invalid" }` |
   | `not_found` | `404 { error: "not_found" }` |
+  | `bootstrap_outcome_unknown` | `409 { error: "stuck" }` — the phone: «Ese servicio necesita una revisión antes de cambiarlo. Pídele a Frank que lo revise.», and that pair is not offered again until a re-read shows new revs |
   | any other conflict code | `409 { error: "blocked" }` |
   | the writer throws | `500 { error: "failed" }` — the outcome is UNKNOWN to the phone (D7) |
 
@@ -203,8 +209,12 @@ bytes, review log beside this file. The integrity half is read-only and would be
   - Tapping a row opens a confirmation: «Copiar la banda del {sáb 12 dic} al {dom 13 dic}», «{Dom 13
     dic} pierde su banda: {its current line}.», «Se avisa a quienes entran o salen.» (only when the
     target is published: an unpublished target notifies nobody, as on the web), and «Copiar».
+  - The POST's client timeout is 75 s (the app's other writer calls' value, above `maxDuration = 60`), so
+    a slow copy is not reported unknown while it is still running.
   - While the POST is in flight the sheet is locked: no second tap, no other row, no direction change,
-    no close (E3's lesson).
+    no close (E3's lesson). On Inicio the rows are rebuilt when «Próximo servicio» changes (their
+    `.id(service.id)`), which tears the sheet down; a POST in flight then still lands or not on the
+    server, nothing wrong is written, and the only loss is the toast; the page's next read shows it.
   - `200` → toast «Banda copiada», the sheet closes, the page and the Servicios list read again.
   - `409 changed` → «Uno de los dos servicios cambió. Ya traje la versión nueva.» and the sheet reads D2
     again (new revs); nothing is re-sent. (`bootstrap_completed_reload` lands here too: a role's legacy
@@ -237,6 +247,19 @@ bytes, review log beside this file. The integrity half is read-only and would be
   so they cannot drift. The web routes and `/admin`'s hook are untouched. A failed roles-rows read →
   `503 { error: "unavailable" }` (the tool fails the same way); a failed snapshot domain makes the queue
   `incomplete` (E5), never clean; a thrown snapshot read → `503 { error: "unavailable" }`.
+
+- **D8a. The two reads the queue does not judge.** `buildIntegrityQueue` decides completeness from
+  `roleTargets`, `setlistTargets` and `proposals` only, but the snapshot's canonical roles read and its
+  members read feed every summary: with roles failed the summaries are built over nothing (a false
+  «Todo en orden»), and with members failed every assigned person reads as missing (invented
+  «Asignación a un miembro inexistente» entries). The web cannot do either: its roles route answers
+  500 for the whole domain when any of its reads fails. So `readIntegrityQueue` treats
+  `snapshot.readiness.sources.roles !== "ready"` or `sources.members !== "ready"` as a FAILED read,
+  before building the queue: the door answers `503 { error: "unavailable" }` and the MCP tool its
+  usual read error (it had the same hole). And `attempt` in `app/mcp/reads/serviceSnapshot.ts` stops
+  turning a non-array answer into an empty success: a non-array is `{ ok: false }` (every reader of
+  the snapshot already treats a failed domain as a blocker, so this only makes them stricter). D13
+  tests both cases for the door and the tool.
 
 - **D9. What crosses.**
 
@@ -291,7 +314,7 @@ bytes, review log beside this file. The integrity half is read-only and would be
   member id in any answer; D8 one function for the tool and the door (the tool's existing tests keep
   passing), D9's `clean` over all entries and `brokenRefs`; D9a: with a dangling fixture, no member id
   appears ANYWHERE in the integrity answer's JSON (keys included); D11's four summaries. Guards:
-  `serviceCommitCallers.test.ts` and `protectedReadAudit.ts` gain the band-copy door module as a caller
+  `serviceCommitCallers.test.ts` and `protectedReadAudit.ts` gain `app/utils/appBandCopyDoor.ts` as a caller
   of `copyInstrumentsCommit.ts`; `draftGatingCoverage.test.ts` gains the band-copy read (an admin read
   that includes unpublished roles on purpose); `routeMatcher.test.ts` the three paths; the
   delivery-capable import list the door module; goldens `native/contract/band-copy-bodies.json` and
