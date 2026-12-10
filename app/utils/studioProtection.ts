@@ -86,6 +86,9 @@ export const PROTECTED_STUDIO_TYPES = [
   // The member calendar feed's generation counter (ADR-0057): machine state written only by
   // `POST /api/me/calendar-feed`. Internal, like the MCP OAuth state above.
   "calendarFeed",
+  // A member's password-change attempt counter (N-PF1 D4): machine state written only by
+  // `app/utils/memberPasswordCommit.ts`. Internal, like `calendarFeed`.
+  "passwordAttempts",
   // The admin assistant's per-admin monthly spend counter (ADR-0060): machine state written only
   // by `POST /api/admin/chat`. Internal, like `calendarFeed`.
   "adminChatUsage",
@@ -200,6 +203,7 @@ export const INTERNAL_STUDIO_TYPES = [
   "appAuthGrant",
   "appAuthCodeRedemption",
   "calendarFeed",
+  "passwordAttempts",
   "adminChatUsage",
   "mcpProposal",
   "availabilityConflict",
@@ -313,6 +317,7 @@ export const INTERNAL_STUDIO_FIELDS: Readonly<Record<string, readonly string[]>>
   ],
   appAuthCodeRedemption: ["redeemedAt"],
   calendarFeed: ["member", "generation", "rotatedAt"],
+  passwordAttempts: ["member", "count", "windowStart"],
   adminChatUsage: ["member", "month", "spentMicroUsd", "questions", "updatedAt"],
   // Every field an `mcpProposal` may carry — written only by
   // `app/mcp/monthProposals/proposalStore.ts`, mirroring `PROPOSAL_FIELDS`
@@ -629,6 +634,7 @@ export const PROTECTED_STUDIO_TITLES: Readonly<Record<ProtectedStudioType, strin
   appAuthGrant: "App — Sesiones (solo lectura)",
   appAuthCodeRedemption: "App — Códigos canjeados (solo lectura)",
   calendarFeed: "Enlaces de calendario (solo lectura)",
+  passwordAttempts: "Intentos de contraseña (solo lectura)",
   adminChatUsage: "Asistente — Gasto por admin (solo lectura)",
   mcpProposal: "MCP — Propuestas de mes (solo lectura)",
   serviceThread: "Mensajes del servicio (solo lectura)",

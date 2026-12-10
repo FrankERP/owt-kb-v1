@@ -66,6 +66,14 @@ export const DELIVERY_CAPABLE_IMPORTS: readonly string[] = [
   // door module that calls it.
   "memberAvailabilityCommit",
   "myAvailabilityDoor",
+  // N-PF1: listed because every *Commit must be (F5); none of them sends. Every route importing one —
+  // the web's password, photo, notif-prefs and theme routes and the app's /me doors — is wrapped; the
+  // calendar-feed web POST stays requestless (the scan accepts it).
+  "memberPasswordCommit",
+  "memberPhotoCommit",
+  "notifPrefsCommit",
+  "themePrefCommit",
+  "calendarFeedCommit",
   // N-P1: listed because every *Commit must be (F5); it never sends, and the push-device route
   // imports only `appPushDeviceDoor`, so that route stays unwrapped (spec D4). The test door's
   // route imports `appPushTestDoor`, which reaches `utils/push`: that route IS wrapped.
