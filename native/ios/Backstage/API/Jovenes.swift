@@ -340,7 +340,11 @@ enum JovenesText {
 
     /// Input past the limit stops: whole characters come off the end until it fits.
     static func clip(_ text: String, limit: Int) -> String {
-        var out = text
+        guard length(text) > limit else { return text }
+        // A huge paste is cut near the limit first (leading spaces count for nothing, so keep some slack),
+        // then whole characters come off one at a time.
+        let leading = text.unicodeScalars.prefix { isJSSpace($0) }.count
+        var out = String(text.prefix(leading + limit + 8))
         while length(out) > limit, !out.isEmpty { out.removeLast() }
         return out
     }
@@ -366,7 +370,10 @@ enum JovenesCopy {
     static let partLost = "Ya no puedes editar esta parte."
     static let gone = "Esa reunión ya no está disponible."
     static let unavailable = "Jóvenes no está disponible para tu cuenta."
-    static let failed = "No pudimos cargar las reuniones. Revisa tu conexión e intenta de nuevo."
+    static let failed = "No pudimos leer las reuniones en este momento. Intenta de nuevo más tarde."
+    static let noneYet = "Aún no hay reuniones publicadas."
+    static let noneThisMonth = "Sin reuniones este mes."
+    static let othersLede = "Cada responsable llena su parte desde su correo; tú también puedes hacerlo por ellos."
     static let alabanzaNotice = "Al guardar se le avisa a quien organiza al equipo de alabanza. Tú no eliges quién toca."
     static let discard = "¿Descartar los cambios?"
 

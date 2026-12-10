@@ -217,7 +217,7 @@ private struct MeetingHead: View {
                         JovenesChip(text: words)
                     }
                     if meeting.isMine {
-                        JovenesChip(text: "Tú · \(meeting.mine.joined(separator: ", "))", mine: true)
+                        JovenesChip(text: "Tú · \(meeting.mine.joined(separator: " · "))", mine: true)
                     }
                 }
             }
@@ -706,7 +706,7 @@ struct JovenesHomeScreen: View {
             .padding(.top, 18)
             switch phase {
             case .loading:
-                ServicesSkeleton().accessibilityLabel("Cargando reuniones")
+                ServicesSkeleton(title: "Próxima reunión").accessibilityLabel("Cargando reuniones")
             case .unavailable:
                 quiet(JovenesCopy.unavailable)
             case .failed:
@@ -834,7 +834,7 @@ struct JovenesCalendarScreen: View {
                 if let answer = controller.body {
                     content(answer)
                 } else {
-                    ServicesSkeleton()
+                    ServicesSkeleton(title: "Próxima reunión")
                 }
             }
             .padding(.horizontal, 20)
@@ -858,7 +858,7 @@ struct JovenesCalendarScreen: View {
             filterRow(body.filters, active: active).padding(.top, 12)
         }
         if body.coming.isEmpty {
-            Text("No hay próximas reuniones publicadas.")
+            Text(JovenesCopy.noneYet)
                 .font(.bsBody(15))
                 .foregroundStyle(BS.inkMuted)
                 .padding(.vertical, 24)
@@ -954,7 +954,7 @@ struct JovenesCalendarScreen: View {
             let inMonth = meetings.filter { $0.date.hasPrefix(shown) }
             let listed = picked.map { day in inMonth.filter { $0.date == day } } ?? inMonth
             if listed.isEmpty {
-                Text("Nada este mes.").font(.bsBody(15)).foregroundStyle(BS.inkMuted).padding(.vertical, 12)
+                Text(JovenesCopy.noneThisMonth).font(.bsBody(15)).foregroundStyle(BS.inkMuted).padding(.vertical, 12)
             }
             ForEach(listed) { m in
                 let origin = "month-\(m.token)"
@@ -1057,7 +1057,7 @@ struct JovenesMeetingScreen: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
             } else {
-                ServicesSkeleton().padding(.horizontal, 20)
+                ServicesSkeleton(title: "Próxima reunión").padding(.horizontal, 20)
             }
         }
         .background(BS.base.ignoresSafeArea())
@@ -1117,6 +1117,10 @@ struct JovenesMeetingScreen: View {
             let others = meeting.othersForms
             if !others.isEmpty {
                 SheetTitle(text: "Llenar por alguien más", hairline: true).padding(.top, 14)
+                Text(JovenesCopy.othersLede)
+                    .font(.bsBody(15))
+                    .foregroundStyle(BS.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
                 ForEach(others, id: \.part) { form in partCard(form, meeting: meeting, body: body) }
             }
         }
@@ -1140,8 +1144,11 @@ struct JovenesMeetingScreen: View {
             MeetingMeta(meeting: meeting)
             ChipRow {
                 AudienceChips(audience: meeting.audience)
-                if let words = JovenesCalendar.countdown(today: today, date: meeting.date) { JovenesChip(text: words) }
-                if meeting.isMine { JovenesChip(text: "Tú · \(meeting.mine.joined(separator: ", "))", mine: true) }
+                // As the web's page: how soon, only for a meeting still to come.
+                if meeting.date >= today, let words = JovenesCalendar.countdown(today: today, date: meeting.date) {
+                    JovenesChip(text: words)
+                }
+                if meeting.isMine { JovenesChip(text: "Tú · \(meeting.mine.joined(separator: " · "))", mine: true) }
             }
         }
         .padding(.top, 8)
@@ -1337,7 +1344,7 @@ struct PartFormSheet: View {
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .disabled(partLost)
+                    .disabled(partLost || saving)
                     .accessibilityLabel(choice.option)
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
@@ -1364,41 +1371,61 @@ struct PartFormSheet: View {
                     .foregroundStyle(count >= words.noteLimit - 20 ? BS.warning : BS.inkDim)
                     .accessibilityLabel("Máximo \(words.noteLimit) caracteres; llevas \(count).")
             }
-            TextField(words.notePlaceholder, text: $typed.note, axis: .vertical)
-                .font(.bsBody(17))
-                .lineLimit(4...10)
-                .focused($noteFocused)
-                .disabled(partLost)
-                .textSelection(.enabled)
-                .padding(12)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.card))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(0.14), lineWidth: 1))
-                .onChange(of: typed.note) { _, now in
-                    let clipped = JovenesText.clip(now, limit: words.noteLimit)
-                    if clipped != now { typed.note = clipped }
-                    message = nil
+            Group {
+                if partLost {
+                    // A14: what was typed stays, to copy.
+                    Text(typed.note.isEmpty ? " " : typed.note)
+                        .font(.bsBody(17))
+                        .foregroundStyle(BS.inkMuted)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
+                } else {
+                    TextField(words.notePlaceholder, text: $typed.note, axis: .vertical)
+                        .font(.bsBody(17))
+                        .lineLimit(4...10)
+                        .focused($noteFocused)
+                        .disabled(saving)
+                        .onChange(of: typed.note) { _, now in
+                            let clipped = JovenesText.clip(now, limit: words.noteLimit)
+                            if clipped != now { typed.note = clipped }
+                            message = nil
+                        }
                 }
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.card))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(0.14), lineWidth: 1))
         }
     }
 
     private var helpersField: some View {
         VStack(alignment: .leading, spacing: 8) {
             fieldLabel(words.helpersLabel)
-            TextField(words.helpersPlaceholder, text: $typed.helpers)
-                .font(.bsBody(17))
-                .disabled(partLost)
-                .padding(12)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.card))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(0.14), lineWidth: 1))
-                .onChange(of: typed.helpers) { _, now in
-                    let clipped = JovenesText.clip(JovenesText.oneLine(now), limit: words.helpersLimit)
-                    if clipped != now { typed.helpers = clipped }
-                    message = nil
+            Group {
+                if partLost {
+                    Text(typed.helpers.isEmpty ? " " : typed.helpers)
+                        .font(.bsBody(17))
+                        .foregroundStyle(BS.inkMuted)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    TextField(words.helpersPlaceholder, text: $typed.helpers)
+                        .font(.bsBody(17))
+                        .disabled(saving)
+                        .onChange(of: typed.helpers) { _, now in
+                            let clipped = JovenesText.clip(JovenesText.oneLine(now), limit: words.helpersLimit)
+                            if clipped != now { typed.helpers = clipped }
+                            message = nil
+                        }
                 }
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.card))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(0.14), lineWidth: 1))
         }
     }
 
-    private enum After { case stale, unknown, gone }
+    private enum After: Equatable { case stale, unknown, gone, forbidden(String) }
 
     private func save() async {
         guard !saving, !partLost else { return }
@@ -1421,14 +1448,17 @@ struct PartFormSheet: View {
             dismiss()
             Task { await controller.reload() }
         case .stale:
-            await settle(.stale)
+            await settle(.stale, sent: sent)
         case .unknown:
             message = JovenesCopy.unknown
-            await settle(.unknown)
+            await settle(.unknown, sent: sent)
         case .gone:
-            await settle(.gone)
+            await settle(.gone, sent: sent)
         case .partForbidden(let text):
+            // The writer refused this part to this person: read again, so the sheet reaches A14's state
+            // («Ya no puedes editar esta parte.», «Guardar» off) when the part is no longer theirs.
             message = text
+            await settle(.forbidden(text), sent: sent)
         case .noAccess:
             message = JovenesCopy.unavailable
             await controller.lostAccess()
@@ -1439,9 +1469,14 @@ struct PartFormSheet: View {
 
     /// After a 409, an unknown outcome or a 404: read again, then compare the reloaded part with what the form
     /// opened with and what was typed (D4, A7, A13, A14). A failed reload leaves the old revision.
-    private func settle(_ after: After) async {
+    private func settle(_ after: After, sent: JovenesPartValues) async {
         guard await controller.reload() else {
-            message = after == .stale ? JovenesCopy.stale : JovenesCopy.unknown
+            switch after {
+            case .stale: message = JovenesCopy.stale
+            case .unknown: message = JovenesCopy.unknown
+            case .gone: message = JovenesCopy.notSaved
+            case .forbidden(let text): message = text
+            }
             return
         }
         guard let meeting = controller.body?.meeting(token) else {
@@ -1455,7 +1490,8 @@ struct PartFormSheet: View {
             partLost = true
             return
         }
-        switch JovenesReconcile.compare(reloaded: stored.values, base: base, typed: typed) {
+        // Against what was SENT (the fields are off while saving, so it is also what is typed).
+        switch JovenesReconcile.compare(reloaded: stored.values, base: base, typed: sent) {
         case .landed:
             base = stored.values
             rev = meeting.rev
@@ -1467,6 +1503,7 @@ struct PartFormSheet: View {
             case .stale: message = JovenesCopy.stale
             case .unknown: message = JovenesCopy.unknown
             case .gone: message = JovenesCopy.notSaved
+            case .forbidden(let text): message = text
             }
         case .other:
             base = stored.values
