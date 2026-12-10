@@ -102,6 +102,8 @@ export type AppLibrarySong = {
   /** «Lion and The Lamb», when the stored title closes with one. */
   original: string | null;
   artist: string | null;
+  /** Each artist apart (the Biblioteca's «Artista» filter, N-S1 D11): the author names, else the legacy text. */
+  artists: string[];
   key: string | null;
   bpm: number | null;
   timeSig: string | null;
@@ -189,6 +191,11 @@ function librarySong(row: AppSongRow | null | undefined): AppLibrarySong | null 
     .filter((s): s is string => !!s)
     .filter((s, i, all) => all.indexOf(s) === i)
     .join(" · ");
+  const named = (Array.isArray(row.authors) ? row.authors.map(text) : [])
+    .filter((s): s is string => !!s)
+    .filter((s, i, all) => all.indexOf(s) === i);
+  const legacy = text(row.author);
+  const artists = named.length > 0 ? named : legacy ? [legacy] : [];
   const tags: AppSongTag[] = [];
   for (const t of Array.isArray(row.tags) ? row.tags : []) {
     const tagSlug = text(t?.slug);
@@ -201,6 +208,7 @@ function librarySong(row: AppSongRow | null | undefined): AppLibrarySong | null 
     title: title.main,
     original: title.original,
     artist: artist || null,
+    artists,
     key: text(row.key),
     bpm: bpmOf(row.bpm),
     timeSig: text(row.timeSig),

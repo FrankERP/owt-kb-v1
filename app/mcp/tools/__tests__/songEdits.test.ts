@@ -11,7 +11,7 @@ vi.mock("@/app/utils/revalidate", () => ({ revalidateSongViews: () => {} }));
 
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { textToBody } from "@/app/utils/lyrics";
-import type { SongCatalog, SongEdit } from "@/app/utils/songEdits";
+import type { ChatSongEdit as SongEdit, SongCatalog } from "@/app/utils/songEdits";
 import type { StoredSongWithArtist } from "@/app/mcp/reads/songEditReads";
 import { PRINCIPAL, textOf } from "./monthToolFixtures";
 import {
@@ -286,6 +286,19 @@ describe("check_new_song / create_song", () => {
     const again = await createSongResult({ ...NEW_SONG, token }, PRINCIPAL, d);
     expect(textOf(again)).toMatch(/Ya estaba creada/);
     expect(d.create).toHaveBeenCalledTimes(1);
+  });
+
+  // N-S1 A9: the create's slug check skips the song's own id (`exceptId`), so a retry whose first
+  // attempt is already in the title index is not refused as «misma dirección».
+  it("does not refuse its own id's slug at the create", async () => {
+    const d = deps();
+    const { token } = await checkedNew(d);
+    const first = await createSongResult({ ...NEW_SONG, token }, PRINCIPAL, d);
+    const id = sc(first).songId as string;
+    d.readTitleIndex.mockResolvedValue([{ _id: id, title: "Canción de prueba", author: "Sinach", slug: "cancin-de-prueba-sinach" }]);
+    const again = await createSongResult({ ...NEW_SONG, token }, PRINCIPAL, d);
+    expect(again.isError).toBeUndefined();
+    expect(d.create).toHaveBeenCalledTimes(2);
   });
 
   it("answers «Ya estaba creada» when a concurrent retry won between the read and the commit", async () => {
