@@ -341,3 +341,38 @@ paragraph with their callers; ADR-0091 addendum (N-PF1: the doors, D3's recent s
   token → 503 with no compare; three reservation conflicts → 503; first password touches no counter.
 - Swift: settings decode from the golden; reauth flow keeps typed alias/email, clears passwords;
   theme mapping; text size mapping; optimistic toggle revert; own device has no button.
+
+## Amendments after approval (A1–A12, NOT covered by the approval of `cde94309…`)
+
+Adopted from the approving reviewers' non-blocking notes. Each narrows or completes; none changes
+D2–D4's trust rules. They are un-reviewed until the code review of the diff.
+
+- A1. Calendar parity: the phone's block also has «Google Calendar» (opens the add-by-URL link,
+  `googleAll`/`googleMine`), the «Todo / Solo mis servicios» choice, the «¿Cómo funciona?» text, and on
+  the preview deployment the web's warning that a new link on dev changes the production link.
+- A2. Devices show «Desde el <fecha>» (createdAt) and «Última vez <día>», as the web.
+- A3. The old grant's revoke in D3 step 4, when it fails, is retried through the new
+  `POST /me/app-sessions/[oldGrantId]/revoke` door (the phone knows the old grant id from `/settings`);
+  a still-failing one stays visible in «Dispositivos» to close by hand. The revoke proceeds even when
+  the push re-post failed; `forgetLastPost` makes the next foreground retry the post.
+- A4. `/settings` reads the member with its own query in the door (no `memberCommit` import), and
+  reports `recentSignIn` through `recentSignInState(session)`, the non-refusing twin of
+  `requireRecentSignIn` in the same module.
+- A5. The D3 static guard also scans `app/utils/app*Door.ts` modules a `/api/app/v1` route imports, so a
+  door module reaching `memberCommit`/`memberPasswordCommit` must call the helper too.
+- A6. `setOwnPhoto` gets size, MIME and magic-byte tests with the move (the web route had none); the
+  password writer's tests come from D4.
+- A7. With a stored hash and no `current`, the writer answers today's 400 BEFORE reserving (no attempt
+  counted); the counter reset runs only after the hash write committed, so a 409 keeps the attempt.
+- A8. `performRefresh`'s changed guard still throws `.signedOut` when `tokens` is nil, and stays ahead
+  of the outcome switch, so an old flight's `invalid_grant` after the old grant's revoke never ends the
+  session. One Swift test each.
+- A9. `GET /me/calendar.ics` and `/settings` answer `Cache-Control: no-store` (`jsonNoStore` / an
+  explicit header), never the feed route's CDN header.
+- A10. The cached theme in `UserDefaults` and the text-size choice are cleared on «Cerrar sesión», so the
+  next person on the phone starts from Sistema / Automático.
+- A11. «What is NOT protected» also: a stolen grant reads the calendar feed URLs from `/settings`; they
+  keep working after that grant is closed, until the person creates a new link. An email change sends
+  no notice to the old address (the web does not either).
+- A12. The email-pref rows' labels and `adminOnly` are mirrored for the golden from
+  `EmailPrefToggles.tsx` by the vitest generator only; no route imports that client module.
