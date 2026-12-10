@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveManager } from "@/app/utils/authGuards";
-import { serverClient, writeClient } from "@/sanity/lib/serverClient";
+import { serverClient } from "@/sanity/lib/serverClient";
+import { ensureTag } from "@/app/utils/songSaveCommit";
+import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 
 export async function GET() {
   if (!await requireActiveManager()) {
@@ -14,31 +16,24 @@ export async function GET() {
   return NextResponse.json(tags);
 }
 
-export async function POST(req: NextRequest) {
+// Wrapped because the module it calls is a `*Commit` (`srVerificationRunContext.test.ts` scans by
+// import); creating a tag sends nothing, and an unmarked request behaves as before.
+export const POST = withVerificationRunContext(postHandler);
+
+/**
+ * Create a tag, or return the one with the same slug: `ensureTag` (`songSaveCommit.ts`, N-S1 D8), which
+ * the iPhone's tag door calls too.
+ */
+async function postHandler(req: NextRequest) {
   if (!await requireActiveManager()) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-
-  const { name } = await req.json() as { name?: string };
-  if (!name?.trim()) {
-    return NextResponse.json({ error: "name required" }, { status: 400 });
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    raw = null;
   }
-
-  const slug = name.trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
-
-  // Idempotent by slug: return the existing tag instead of creating a duplicate
-  // (or slug-colliding) doc that would fragment the taxonomy.
-  const existing = await serverClient.fetch(
-    `*[_type == "tag" && slug.current == $slug][0]{ _id, name, slug }`,
-    { slug }
-  );
-  if (existing) return NextResponse.json(existing);
-
-  const tag = await writeClient.create({
-    _type: "tag",
-    name: name.trim(),
-    slug: { _type: "slug", current: slug },
-  });
-
-  return NextResponse.json(tag, { status: 201 });
+  const outcome = await ensureTag(raw);
+  return NextResponse.json(outcome.body, { status: outcome.status });
 }
