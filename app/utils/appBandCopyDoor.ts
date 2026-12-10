@@ -178,8 +178,9 @@ export function buildBandCopyListing(
 
   const hereRow = kept.find((k) => k.row._id === roleId);
   if (!hereRow) return { ok: false, status: 404, error: "not_found" };
-  if (ambiguous(hereRow.row, hereRow.day)) return { ok: false, status: 409, error: "ambiguous" };
+  // A past day is not offered at all (404) before its duplicates matter (409).
   if (hereRow.day < today) return { ok: false, status: 404, error: "not_found" };
+  if (ambiguous(hereRow.row, hereRow.day)) return { ok: false, status: 409, error: "ambiguous" };
 
   const others = kept
     .filter((k) => k.row._id !== roleId && !ambiguous(k.row, k.day))
@@ -220,9 +221,10 @@ export async function readAppBandCopy(
   deps: BandCopyReadDeps = defaultReadDeps,
 ): Promise<Response> {
   const { roleId } = await params;
-  if (!isCanonicalDocumentId(roleId)) return jsonNoStore({ error: "not_found" }, 404);
+  // Who first, then what: a caller who is no longer an admin gets 403 whatever id it sends.
   const fresh = await freshAdminAccess(session.sanityId);
   if (!fresh.ok) return fresh.response;
+  if (!isCanonicalDocumentId(roleId)) return jsonNoStore({ error: "not_found" }, 404);
 
   const today = deps.today();
   const range = bandCopyRange(today);
