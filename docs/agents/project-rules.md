@@ -285,7 +285,8 @@ several exist precisely to stop a plausible-looking change.
   `RULE_PATTERNS` in `ruleCopy.ts`, read by the panel and the chat. Any other writer that sets or restores a rule value goes through
   `solverConfigFromDocument` → `parseSolverConfigWrite` → `solverConfigFields` under
   `ifRevisionId` — never again an `insert`/`append` of caps or restrictions as the two private
-  one-off scripts of 2026-09-29/10-01 did (the member DELETE's pool-array patch and the rule-name
+  one-off scripts of 2026-09-29/10-01 did (the member DELETE's pool-array patch — `deleteMember` in
+  `memberCommit.ts` since N-PE1, called by the web DELETE and the app's people door — and the rule-name
   repair script's single-`person` patch and a member rename's person-path `set` in
   `memberCommit.ts` — ADR-0082, exactly the renamed `person`/`personA`/`personB`/`persons` values, each
   only where the raw value equals the text the reader reads, under the rules' `ifRevisionId` in the
@@ -663,6 +664,19 @@ several exist precisely to stop a plausible-looking change.
   parts (`applyMemberEdits`), its tokens bind the rendered change rather than `_rev` (`lastSeen`
   moves it), and `chatAccessRefusal`/`chatAccessToggleRefusal` keep it from revoking management
   (Frank, 2026-11-05); the routes never apply that table. `/me` never names anyone else.
+  The native app's «Personas» (N-PE1, ADR-0091 addendum 2026-12-10) is a fourth client, through six route
+  files under `/api/app/v1/admin/people` (list+create, `[token]` PATCH+DELETE, `access`, `password`,
+  `photo`, `app-sessions/revoke`), each importing its writer directly; `appPeopleDoor.ts` (the shared
+  helper) imports none. A FRESH super-admin only (`freshSuperAdmin` after `needs: "super-admin"`); people
+  cross as `memberToken(MCP_OAUTH_SECRET, "app-people", id)`, reversed over a fresh id read (503 without the
+  key); the PATCH body is an allowlist translated to the web's (`translatePeopleBody`), the phone sending
+  only the fields the person changed (no client revision: `_rev` moves on every `lastSeen`). The member
+  DELETE's body moved verbatim into `deleteMember` (the web route calls it); the app's DELETE reverses its
+  token over the roster PLUS `deletedMemberPoolIds()` so the failed-cleanup retry still reaches the id.
+  The admin photo and set-password moved into `setMemberPhoto` (codes; the web maps them to its English)
+  and `setMemberPasswordAsAdmin`; both web routes keep the type pin first. Deliberate differences from the
+  web: the phone refuses deleting yourself, closing your own app sessions and taking super-admin away from
+  yourself; the admin photo now revalidates (`revalidateServiceViews`, `/me`) on both.
   The solver rules' writer is `solverConfigCommit.ts` (admin parity phase 4, ADR-0084): the rules POST
   keeps its session check and calls `saveSolverConfig` (its old body, verbatim); `check_rule_edits` /
   `save_rule_edits` call `checkRuleEdits`/`saveRuleEdits`, which apply `ruleEdits.ts`'s edits by parts
@@ -696,6 +710,9 @@ several exist precisely to stop a plausible-looking change.
   three tries, then 503), fail-closed without the read token, a success resets the count to 0 (never a
   delete), a hash-write conflict re-compares against the re-read hash without a second reservation; a
   missing `current` with a stored hash answers 400 before counting. The counter is on the web route too.
+  The «Personas» doors (N-PE1) call it too: create, password, access and delete always; a PATCH only when
+  the translated body carries `email`, `role`, `ministries`, `ministryRoles` or `managesMinistries` (renaming,
+  Tipo, instruments, email switches, a photo and closing someone's app sessions need none — said in the ADR).
   The app's email (only when it DIFFERS) and password doors first call `requireRecentSignIn`
   (`app/appAuth/recentSignIn.ts`): the grant's `createdAt` within 10 minutes, read fresh, null = not
   recent, else 403 `reauth_required`. `recentSignInCoverage.test.ts` refuses any `/api/app/v1` route, or
