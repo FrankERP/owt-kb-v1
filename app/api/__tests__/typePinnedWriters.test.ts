@@ -140,9 +140,21 @@ describe("DELETE /api/content/posts/[id] deletes songs only", () => {
     expect(h.revalidateSongViews).not.toHaveBeenCalled();
   });
 
-  it("any other 409 (a song a setlist still references) stays an error, never «someone changed it»", async () => {
-    h.storedFetch.mockResolvedValue(SONG);
+  // N-S1 D6/A1: a refused delete is confirmed by ONE references read. Referenced → 409 with the
+  // sentence ContentPanel prints, never «someone changed it»; unreferenced → the original error.
+  it("a referenced song answers 409 in_use, confirmed by a references read", async () => {
+    h.storedFetch.mockResolvedValueOnce(SONG).mockResolvedValueOnce(2);
     h.txCommit.mockRejectedValue({ statusCode: 409, details: { type: "mutationError", items: [{ error: { type: "documentHasExistingReferencesError" } }] } });
+    const res = await SONG_DELETE({} as NextRequest, ctx("song-1"));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "in_use" });
+    expect(String(h.storedFetch.mock.calls[1][0])).toContain("references($id)");
+    expect(h.revalidateSongViews).not.toHaveBeenCalled();
+  });
+
+  it("any other refusal with no reference stays an error, never «someone changed it»", async () => {
+    h.storedFetch.mockResolvedValueOnce(SONG).mockResolvedValueOnce(0);
+    h.txCommit.mockRejectedValue({ statusCode: 409, details: { type: "mutationError", items: [{ error: { type: "somethingElse" } }] } });
     await expect(SONG_DELETE({} as NextRequest, ctx("song-1"))).rejects.toMatchObject({ statusCode: 409 });
   });
 
