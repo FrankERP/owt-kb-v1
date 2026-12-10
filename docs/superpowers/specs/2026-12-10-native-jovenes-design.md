@@ -332,6 +332,9 @@ For a planner (`plans`), «Planear» opens `/jovenes/admin` on the web; for a me
 programa» opens `/jovenes/reunion/<token>` on the web. Both in the system browser sheet (the app holds no web
 cookie, so the person may need to sign in there). J2 replaces both with native screens.
 
+**Replaced by J2a (2026-12-10)** for «Planear» and the program editor: both open natively (the meeting screen keys
+on `programEditable`, the web card's rule with no date cut); only «Clases del grupo» stays a web link until J2b.
+
 ### D10 — Contract and guards
 
 - Contract golden `native/contract/jovenes-bodies.json`: the builder's output over a fixture (a Saturday with

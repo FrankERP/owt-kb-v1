@@ -85,3 +85,16 @@ approvals on one digest) and its `-review-log.md`, which lists what was decided 
   any pastor who is a meeting's encargado. `jovenesPeople.test.ts` fails first (its bare case
   refuses any `unavailab…` token in the one query); the source scan would not, since that file may
   name the dates.
+
+## Addendum 2026-12-10: the iPhone's planner (J2a)
+
+The native «Planear Jóvenes» (ADR-0091 J2a addendum) reads the days through the same `readJovenesPeople({ awayFor,
+today })`, from a third file, `app/utils/appJovenesPlannerRead.ts` (`jovenesAwayCoverage.test.ts` (a) names it; its
+(b) tree now covers `app/api/app/v1/jovenes/` and `app/utils/appJovenes*`). The phone's audience is NARROWER than the
+web's on purpose: the planner body carries `away` only when the reader is a Jóvenes ADMIN; a leader's phone gets
+none, and a card's «no disponible» line (`awayNames`) is computed for admins on whole-ministry cards only. The
+window is the read's own (today to a year out, never trimmed to the month: a meeting edited into another month still
+shows its marks). Dates only, never the note, held in memory while the screen is open. The by-token meeting read and
+the program read carry no days at all; the program editor opened from a planner card uses the planner's people, so
+an admin sees the same marks there as in the web's Planear, and the one opened from a meeting's page shows none, as on
+the web. Widening the phone to the web's leader arm is this ADR's audience decision again, not a prop.
