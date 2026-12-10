@@ -529,3 +529,48 @@ log beside it; amendments A1–A16). Every push and its audience: `docs/NOTIFICA
 - **Guards:** `appPushDeviceCommit.test.ts`, `pushDeviceDoor.test.ts`, `push.test.ts`,
   `outboxFlushPush.test.ts`, `appAuthStatic.test.ts`, and `PushTests.swift` (the tap table, the registrar's
   gate, session end and pending delete).
+
+## Addendum 2026-12-10: «Tu perfil» complete on the iPhone (N-PF1)
+
+Spec `docs/superpowers/specs/2026-12-10-native-profile-design.md` (critical; approved in rounds 4+5, log
+beside it; amendments A1–A12). The phone's profile sheet now holds what the web's `/me` and `/me/ajustes`
+hold: photo, alias, email, password, email switches, the calendar feed, theme, text size, connected devices.
+
+- **One writer per setting, shared with the web.** `notifPrefsCommit.ts`, `themePrefCommit.ts`,
+  `calendarFeedCommit.ts`, `memberPhotoCommit.ts`, `memberPasswordCommit.ts` were moved verbatim out of
+  the `/api/me/*` routes; alias and email stay `patchOwnProfile`. The app's doors live under
+  `/api/app/v1/me/*` (`needs: "self"`, wrapped where they import a `*Commit`). Rejected: a second, app-only
+  writer per setting (two writers drift; the web's checks would have to be copied).
+- **Email and password need a recent sign-in on the phone, and only there.** A web session is a cookie on a
+  browser the person sits at; a phone grant is a 90-day bearer token that refreshes silently, so a copied
+  refresh token could otherwise change the login email and own the account everywhere. The app's email door
+  (only when the email DIFFERS) and password door call `requireRecentSignIn` first: the grant's `createdAt`
+  within 10 minutes, read fresh (null = not recent), else 403 `reauth_required`. **This is not a
+  «reduced-power session»:** every grant keeps the same power; the check is a step-up that asks for proof of
+  the person before the two changes that hand over the account, and a fresh sign-in is an ordinary grant. A
+  static guard (`recentSignInCoverage.test.ts`) refuses any app route, or app door module it imports, that
+  reaches `memberCommit`/`memberPasswordCommit` without the helper.
+- **«Volver a entrar» never changes the phase.** The visible-tap sign-in runs in an ephemeral browser
+  session; the code is exchanged WITHOUT storing the pair (`exchangeCandidate`); `GET /me` with the
+  candidate's token says who signed in. The same member: the pair is adopted in one step, the push token is
+  re-posted (so the device binds to the new grant), then the old grant is revoked (retried through
+  `POST /me/app-sessions/[grantId]/revoke` when `/auth/revoke` fails). Another person, a cancel, or any
+  failure: the candidate is revoked best effort and nothing changes. A refresh of the old pair that lands
+  after the adoption now answers with the adopted pair instead of signing out (it still throws when signed
+  out).
+- **Password attempts are counted before the compare.** 5 per 15 minutes per member, in a private
+  `passwordAttempts.<memberId>` document (hidden and read-only in the Studio), reserved by a plain `create`
+  or an `ifRevisionId` patch BEFORE bcrypt runs, so parallel guesses cannot exceed 5 compares. Fail-closed
+  without the read token. Applies to the web route too.
+- **Theme is the person's; text size is the device's.** `themePref` is one value shared with the web,
+  applied at the app's root and on its windows, cached for launch; text size is device-local, as on the web.
+  Both are cleared on «Cerrar sesión». The calendar addresses stay in memory.
+- **What is NOT protected** (spec «What is NOT protected»): a stolen grant can still read the settings
+  (including the feed URLs, which keep working until a new link), change alias, photo, switches and theme,
+  rotate the feed and close the person's OTHER sessions; anyone with a session can lock the password change
+  for 15 minutes with 5 wrong attempts. All recoverable and visible.
+- **Guards:** `memberPasswordCommit.test.ts`, `memberPhotoCommit.test.ts`, `profileDoors.test.ts`,
+  `recentSignInCoverage.test.ts`, `profileContract.test.ts` (the golden `native/contract/profile-bodies.json`),
+  `appGrantRevokeCallers.test.ts`, `serviceCommitCallers.test.ts`, `studioProtection.test.ts`,
+  `routeMatcher.test.ts`, and `ProfileTests.swift` (the golden's decoders, the store's optimistic rules, the
+  re-entry at the token layer and in the app model, the photo's shape).
