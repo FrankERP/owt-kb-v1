@@ -1,6 +1,6 @@
 # Native «Personas»: the super-admin's people list on the iPhone (N-PE1)
 
-Status: DRAFT (round 1 pending). Author: the native-app thread, 2026-12-10.
+Status: DRAFT (round 1: CHANGES_REQUIRED, 2 blockers fixed below; round 2 pending). Author: the native-app thread, 2026-12-10.
 Plan: native app plan (ADR-0091). Follows N-A1 (Actividad). Parity rule (Frank 2026-12-05): each native
 slice has the web's full functionality and an equal-or-better design.
 
@@ -66,44 +66,59 @@ approvals on unchanged bytes, review log beside this file.
 - E7. N-PF1 already ships on the iPhone: the photo picker and square JPEG (`ProfileStore.uploadPhoto`), the
   five email switches' words, the «Por seguridad, vuelve a entrar…» step-up flow (`reauth_required`).
 - E8. `setOwnPhoto` / `hasImageMagicBytes` (`memberPhotoCommit.ts`) and `setOwnPassword`
-  (`memberPasswordCommit.ts`, bcrypt 12) exist for the member's OWN photo and password; the admin routes
-  duplicate the photo checks and the hash inline.
+  (`memberPasswordCommit.ts`, bcrypt 12) exist for the member's OWN photo and password. The admin photo
+  route is NOT a duplicate of `setOwnPhoto`: it pins the type (404), answers in ENGLISH («File exceeds 5 MB
+  limit», «Only JPEG, PNG, WebP, and GIF are allowed», «File content does not match an image format») and
+  revalidates nothing; `setOwnPhoto` has no type pin, answers in Spanish and revalidates service views and
+  `/me`. The admin password route hashes inline (bcrypt 12, type pin).
+- E9. Sign-in resolves a person by email alone, first match (`auth.ts`), so whoever can CREATE a person
+  with an email and a role can sign in as that role.
+- E10. `requireAppSession` has a literal `"super-admin"` level (`app/appAuth/levels.ts`).
+- E11. `patchMember`'s answer spreads the stored document (`...written.doc`: `_id`, `passwordHash`,
+  everything); the web reads `emailPrefs` from flat `notifEmail*` fields (`NOTIFY_PREF_FIELD`).
 
 ## Decisions
 
-- **D1. Who.** A FRESH super-admin only, on every door: `requireAppSession(request, { needs: "manager" })`
-  first (literal), then `freshAdminAccess`, then `fresh.access.role === "super-admin"` else 403
+- **D1. Who.** A FRESH super-admin only, on every door: `requireAppSession(request, { needs: "super-admin" })`
+  first (literal, E10), then `freshAdminAccess`, then `fresh.access.role === "super-admin"` else 403
   `{error: "forbidden"}`. Stricter than the web's JWT role, as the revoke route already is. The Admin entry
   shows only when the app's own access says super-admin; the door decides.
 
 - **D2. Who is addressed.** No member id crosses (ADR-0091's rule for the app). Each person is
   `memberToken(key, "app-people", id)`; a write's token is reversed over a FRESH read of every
   `teamMembers` id (drafts excluded). An unknown token → 404 «Esta persona ya no existe.» (nothing written).
-  The key is the existing member-token secret; no new secret.
+  The key is the existing member-token secret (`memberTokenKey`, `MCP_OAUTH_SECRET`); no new secret. A
+  missing key answers 503 `temporarily_unavailable` before any read (A-M5's precedent), tested.
 
 - **D3. The read.** `GET /api/app/v1/admin/people` → `{ people: [...], options: {...} }`, `jsonNoStore`,
   `force-dynamic`. Per person: `token, name (member_name), alias, email, role, types (memberType), instruments,
   singsAndPlays, hasPassword, photoUrl (appAvatarUrl), disabled, ministries (normalized), managesMinistries,
   ministryRoles (normalized: ministry, level, groups, leaderOf), emailPrefs (resolved booleans, the five
-  fields), self (true for the caller)`. No `unavailableDates`, notes, or ids. Emails DO cross: the
+  fields), self (true for the caller)`, built by a door projection that names each field (never a spread of
+  the stored document). No `unavailableDates`, notes, `passwordHash`, or ids. The read is
+  `adminMembersQuery(all)` with `all` bound from the FRESH role (`memberReadScope.test.ts`), never a literal. Emails DO cross: the
   super-admin needs them to edit and the web shows them; this door is the only app door that carries other
   people's emails, and it is super-admin-only and no-store. `options`: the Tipos (id + word), the
   instrument seats (`DEFAULT_INSTRUMENT_SEATS` with their words), the assignable ministries (id + name),
   the leveled ministries with their groups, the roles (value + `ROLE_LABEL`), the email switches (field +
   label + hint + adminOnly) — so the phone hard-codes no list. Drafts are left out.
 
-- **D4. Create.** `POST /api/app/v1/admin/people` with the web form's body (`member_name, alias, email,
+- **D4. Create.** Step-up first (D7: always). `POST /api/app/v1/admin/people` with the web form's body (`member_name, alias, email,
   role, memberType, instruments?, singsAndPlays?, ministries, managesMinistries, ministryRoles`) →
   `createMember(body)`. Answer `{ person }` (D3's shape, re-read) or the writer's refusal word. An unknown
   outcome (timeout, offline after send) is NOT repeated: the phone re-reads the list; the email rule (D5 of
   the people writer: a taken email is refused) makes a blind repeat answer «ese correo ya lo tiene…»,
-  so the sheet says «No sabemos si se guardó. Revisa la lista.» and refreshes.
+  so the sheet says «No sabemos si se guardó. Revisa la lista.» and refreshes. `createMember` has no
+  idempotency of its own and two racing creates with one email can both pass the email check (web parity);
+  the re-read is the defence, said plainly.
 
 - **D5. Edit.** `PATCH /api/app/v1/admin/people/[token]` with ONLY the fields the super-admin changed on the
   phone (the web's touched-field discipline, extended to every field: name, alias, email, role, types,
   instruments, singsAndPlays, emailPrefs by field, ministries + ministryRoles together, managesMinistries)
   → `patchMember(id, body, actorId)`. The phone computes the diff against the person as it read them;
-  an empty diff sends nothing. The answer is the person re-read (D3's shape) plus `ruleLines` /
+  an empty diff sends nothing. The door translates `emailPrefs` (by field) into the flat
+  `NOTIFY_PREF_FIELD` keys the writer reads (E11) and nothing else. The answer is the person re-read and
+  PROJECTED (D3's shape, never `patchMember`'s spread of the stored document: E11) plus `ruleLines` /
   `ruleNotes`, shown after the save («También se renombró en N reglas»).
 
 - **D6. No client revision, on purpose.** E4: the member's `_rev` moves on every web visit, so a held
@@ -111,12 +126,28 @@ approvals on unchanged bytes, review log beside this file.
   survives; the same field is last-writer-wins, exactly as the web. `patchMember`'s own pin still guards the
   judge-then-write window.
 
-- **D7. Step-up (E5).** A PATCH that changes `email` or `role`, and every password set, calls
-  `requireRecentSignIn` (a sign-in in the last 10 minutes) BEFORE any write; otherwise 403
-  `reauth_required` and nothing is written. The phone shows N-PF1's «Por seguridad, vuelve a entrar para
-  hacer este cambio.» with «Volver a entrar», and the form keeps what was typed. Why only these: they are
-  the takeover and privilege fields (log in as someone, or make someone an admin). Name, Tipo, ministries,
-  prefs and access do not need it; the coverage test is satisfied because the PATCH door calls the helper.
+- **D7. Step-up (E5, E9).** `requireRecentSignIn` (a sign-in in the last 10 minutes) runs BEFORE any write
+  and before any judging, on:
+  - every CREATE (D4) — a new person carries an email and a role, and sign-in is by email (E9), so a create
+    is the strongest takeover of all;
+  - every PASSWORD set (D8);
+  - a PATCH whose body CARRIES any access field: `email`, `role`, `ministries`, `ministryRoles`,
+    `managesMinistries`. «Changes» is judged by the field's PRESENCE in the body, on the server, before
+    anything is read: the phone sends only changed fields (D5), so a present field is a change, and a
+    client that sends an unchanged access field simply has to step up. Ministries are access, not
+    decoration: a Jóvenes group is a security boundary (ADR-0081) and «Administra» is management.
+  Otherwise 403 `reauth_required` and nothing is written. The phone shows N-PF1's «Por seguridad, vuelve a
+  entrar para hacer este cambio.» with «Volver a entrar», and the form keeps what was typed. Name, alias,
+  Tipo, instruments, «Canta y toca», email switches, access on/off, app sessions and delete do not step up
+  (see «NOT protected»). Each of the three door modules that reaches `memberCommit` /
+  `memberPasswordCommit` calls the helper in the route that writes; the coverage test's pinned list of
+  reaching routes (its third case, today the two `me/*` routes) is updated to name the new doors.
+
+- **Wrapping.** Every new door that imports a `*Commit` is exported as
+  `withVerificationRunContext(<local function>)` with the guard its first statement (CLAUDE.md, the W1
+  addendum); the two web routes that now import a `*Commit` for the first time (`/api/admin/set-password`,
+  the admin photo route) are wrapped the same way (`srVerificationRunContext.test.ts` scans by import) — a
+  wrapper only, their bodies and answers unchanged.
 
 - **D8. Password.** `POST /api/app/v1/admin/people/[token]/password` `{ password }` (≥ 8; the phone asks
   for it twice, as the web) → a new `setMemberPasswordAsAdmin(id, password)` in `memberPasswordCommit.ts`:
@@ -125,8 +156,14 @@ approvals on unchanged bytes, review log beside this file.
   password; an admin set has no compare). The password is never logged, echoed or stored on the phone.
 
 - **D9. Photo.** `POST /api/app/v1/admin/people/[token]/photo` (multipart `photo`, the square JPEG N-PF1
-  makes) → a new `setMemberPhoto(id, file)` in `memberPhotoCommit.ts`: the admin route's body moved verbatim
-  (type pin, 5 MB, MIME + magic bytes, upload, patch); `setOwnPhoto` and the admin route both call it. On the
+  makes) → a new `setMemberPhoto(id, file)` in `memberPhotoCommit.ts` holding the ADMIN route's body (type
+  pin, 5 MB, MIME + magic bytes, upload, patch), sharing only `hasImageMagicBytes` and the size constant
+  with `setOwnPhoto`, which is NOT touched (E8). It answers refusal CODES (`not_found`, `no_file`,
+  `too_large`, `bad_type`, `bad_content`): the web admin route maps them to its current English strings and
+  statuses byte for byte; the phone door maps them to `setOwnPhoto`'s Spanish words (one shared constant).
+  It ALSO revalidates service views and `/me` after the patch (the CLAUDE.md «Cache» invariant): today the
+  web admin route revalidates nothing, so an avatar changed there stays stale on ISR pages; this is the one
+  deliberate change to a web route's behaviour (cache only, no answer changes), said in the PR. On the
   phone the photo is changed from the person's sheet («Cambiar foto»), not by tapping the row (a row tap
   opens the person).
 
@@ -173,23 +210,31 @@ approvals on unchanged bytes, review log beside this file.
   «Personas es para el super admin.»
 
 - **D15. Tests.** Server: each door's auth order (guard first, fresh super-admin, admin → 403); D2 (unknown
-  token 404, a token never resolves outside the fresh roster, no id in any answer); D3's shape (no
-  unavailability, drafts out, emails present); D5 forwards only the sent fields; D7 (email or role change
-  without a recent sign-in → 403 and NO write; name change without it → written); D8/D9/D12 moved verbatim
+  token 404, a token never resolves outside the fresh roster, a missing token key 503, no id and no
+  `passwordHash` in any answer); D3's shape (no unavailability, drafts out, emails present, `all` from the
+  fresh role); D5 forwards only the sent fields and translates `emailPrefs`; D7 (create, password, and a
+  PATCH carrying each access field without a recent sign-in → 403 and NO write and no read of the target;
+  a name change without it → written; `recentSignInCoverage.test.ts`'s list updated); D9 (the web admin
+  route's answers unchanged for each refusal; `setOwnPhoto` untouched; revalidation called); D8/D9/D12 moved verbatim
   (the web routes' existing tests stay green unchanged); D11 and D12 self refusals; D12's retry reaches only the cleanup for an id left in a pool, and 404 once clean. Golden
   `native/contract/people-bodies.json` (`UPDATE_PEOPLE_CONTRACT=1`). iPhone: decode the golden; the diff
   builder (an untouched form sends nothing; ministries and roles travel together); search folding; filters
   and letters; the client checks; the unknown-outcome path.
 
 - **D16. Docs.** ADR-0091 addendum (the doors, tokens, step-up fields, why no client revision, why no
-  impersonation); API_REFERENCE (six doors); CLAUDE.md's writer list gains the three moved writers and the
+  impersonation, and the deliberate differences from the web: the phone refuses closing your own app
+  sessions (D11) and deleting yourself (D12), and the admin photo now revalidates (D9)); API_REFERENCE (six doors); CLAUDE.md's writer list gains the three moved writers and the
   app doors (people's, password's, photo's); MOBILE; UTILITIES.
 
 ## What is NOT protected, said plainly
 
 - Same-field concurrent edits: last writer wins (web parity).
-- A stolen, unlocked phone of the super-admin can rename, disable or delete people without a step-up; it
-  cannot change a login email, a role or a password without signing in again. Revoking that phone's
+- A stolen, unlocked phone of the super-admin can rename people, change Tipos and switches, disable or
+  enable access, close app sessions and DELETE people without a step-up. Delete is irreversible, but it is
+  refused for anyone with history (services, proposals: `has_references`), which is everyone who ever
+  served; it cannot create a person, change a login email, a role, ministries or management, or set a
+  password without signing in again in the last 10 minutes. This trade (Frank decides it at acceptance) is
+  listed in the ADR addendum. Revoking that phone's
   grant (web «Apps conectadas») stops it.
 
 ## Rollout and rollback
