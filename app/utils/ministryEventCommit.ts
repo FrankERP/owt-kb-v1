@@ -4,8 +4,10 @@ import "server-only";
 // `docs/superpowers/plans/2026-10-30-jovenes-events-access.md` §5, W1–W9; the fixed parts and W10
 // «Mi parte», ADR-0089, plan `2026-11-17-jovenes-meeting-parts.md` §4). Its routes
 // (`/api/ministries/[ministry]/events…`) check the session and the rollout, parse JSON and call
-// these; nothing else imports this module (`serviceCommitCallers.test.ts`; MCP and the admin
-// assistant are refused by `ministryEventCoverage.test.ts`).
+// these; so do the native app's door modules (J1's part door, J2a's `appJovenesPlannerDoor.ts`,
+// J2b's `appJovenesClassesDoor.ts`, ADR-0091), which send the same effects; nothing else imports this
+// module (`serviceCommitCallers.test.ts`; MCP and the admin assistant are refused by
+// `ministryEventCoverage.test.ts`).
 //
 // Every write, in ONE order of refusals (W2), so a refusal never tells a person anything they
 // could not read:

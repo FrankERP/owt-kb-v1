@@ -522,7 +522,10 @@ The person tokens (`memberToken(key, "app-jovenes", id)`, root `JOVENES_TOKEN_RO
 before any data read; an edit and a program save read the stored meeting first (a stale revision still answers 409)
 and then answer 503; a delete needs no token and still runs, and so does the by-token meeting read. Rotating it changes
 every token: a phone holding an open sheet sends tokens that no longer reverse, gets 400 «Alguna persona elegida
-ya no está en Jóvenes» and rereads. Nothing stored holds a token.
+ya no está en Jóvenes» and rereads. Nothing stored holds a token. The same root and key serve J2b's «Clases del
+grupo» doors (`app/utils/appJovenesClassesRead.ts`, `appJovenesClassesDoor.ts`): without the key the classes read, a
+create and «Nuevo libro» answer 503 before any write; an edit, «Hecho», «Recorrer» and «Cambiar con…» read the stored
+class first and then answer 503 when they need a token.
 
 **Blast radius.** Every access and refresh token that environment's routes ever signed stops
 verifying the instant the new key is live — a rotated secret cannot check a token signed under
