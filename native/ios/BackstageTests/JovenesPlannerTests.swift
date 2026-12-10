@@ -147,6 +147,17 @@ final class JovenesPlannerTests: XCTestCase {
         XCTAssertEqual(PlannerWrite.from(status: 404, data: Data(#"{"error":"not_found"}"#.utf8)), .noAccess)
         XCTAssertEqual(PlannerWrite.from(status: 200, data: Data("{}".utf8)), .unknown)
         XCTAssertEqual(PlannerWrite.from(status: 502, data: Data()), .unknown)
+        // A3: only a 400 is a refusal; any other unlisted status may have run.
+        XCTAssertEqual(PlannerWrite.from(status: 405, data: Data()), .unknown)
+        XCTAssertEqual(PlannerWrite.from(status: 429, data: Data(#"{"message":"Espera."}"#.utf8)), .unknown)
+    }
+
+    /// «Intentar de nuevo» on a failed first load has no month read to lean on (review MEDIUM).
+    func testRetryAndMonthNeedNoBody() {
+        XCTAssertFalse(JovenesPlannerContent.Action.retry.needsBody)
+        XCTAssertFalse(JovenesPlannerContent.Action.month("2027-01").needsBody)
+        XCTAssertTrue(JovenesPlannerContent.Action.copy.needsBody)
+        XCTAssertTrue(JovenesPlannerContent.Action.newGroup.needsBody)
     }
 
     func testSheetEnds() {
@@ -160,6 +171,7 @@ final class JovenesPlannerTests: XCTestCase {
         )
         XCTAssertEqual(PlannerSheetEnd.of(.saved(rev: nil), created: false, deleting: true, date: "2026-12-19", month: "2026-12"), .close(toast: "Reunión borrada", month: nil))
         XCTAssertEqual(PlannerSheetEnd.of(.alreadyCreated, created: true, deleting: false, date: "2026-12-19", month: "2026-12"), .close(toast: PlannerCopy.alreadyCreated, month: nil))
+        XCTAssertEqual(PlannerSheetEnd.of(.alreadyCreated, created: true, deleting: false, date: "2027-01-09", month: "2026-12"), .close(toast: PlannerCopy.alreadyCreated, month: "2027-01"))
         XCTAssertEqual(PlannerSheetEnd.of(.unknown, created: true, deleting: false, date: "2026-12-19", month: "2026-12"), .frozen(PlannerCopy.unknownCreate))
         XCTAssertEqual(PlannerSheetEnd.of(.unknown, created: false, deleting: false, date: "2026-12-19", month: "2026-12"), .settled(PlannerCopy.unknownEdit))
         XCTAssertEqual(PlannerSheetEnd.of(.unknown, created: false, deleting: true, date: "2026-12-19", month: "2026-12"), .settled(PlannerCopy.unknownEdit))
