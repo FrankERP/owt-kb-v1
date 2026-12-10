@@ -98,3 +98,16 @@ shows its marks). Dates only, never the note, held in memory while the screen is
 the program read carry no days at all; the program editor opened from a planner card uses the planner's people, so
 an admin sees the same marks there as in the web's Planear, and the one opened from a meeting's page shows none, as on
 the web. Widening the phone to the web's leader arm is this ADR's audience decision again, not a prop.
+
+## Addendum 2026-12-10: «Clases del grupo» on the iPhone (J2b)
+
+Frank chose it on 2026-12-10 («¿Muestro a los líderes en el iPhone qué días marcaron sus jóvenes como no
+disponibles?» → «Sí, igual que en la web»), so this is the audience decision the J2a addendum asked for, taken for one
+screen. The native classes read (`app/utils/appJovenesClassesRead.ts`, ADR-0091 J2b addendum) calls
+`readJovenesPeople({ awayFor: access, today })` itself and follows `awayVisibleTo` exactly as `/jovenes/admin` does:
+an admin gets everyone's days, a leader the days of the members of a group they LEAD. The body's people are the shown
+group's members, and a group is shown only when the reader plans it (`plannableGroups`, 403 otherwise), so a leader
+sees exactly what the web's «Clases del grupo» shows them. A card's «no disponible» line (`awayNames`) is computed over
+every person the read returned, before the group filter, as the web's card does. `jovenesAwayCoverage.test.ts` (a)
+names the file. The J2a planner read stays admin-only (its screens still have no use for a leader's days), and the
+by-token meeting and program reads still carry none. Dates only, never the note; in memory while the screen is open.

@@ -233,7 +233,8 @@ struct PlannerCard: Decodable, Equatable, Sendable, Identifiable {
     }
 }
 
-/// A Jóvenes member the pickers offer. `away` crosses only to a Jóvenes admin (ADR-0090).
+/// A Jóvenes member the pickers offer. On the planner `away` crosses only to a Jóvenes admin; on «Clases» it follows
+/// the web's audience (a leader gets the group they lead; ADR-0090 addenda).
 struct PlannerPerson: Decodable, Equatable, Sendable, Identifiable {
     let token: String
     let name: String
@@ -300,6 +301,7 @@ struct PlannerBody: Decodable, Equatable, Sendable {
     let people: [PlannerPerson]
     let newSaturday: PlannerSaturdayForm
     let newGroup: PlannerGroupForm
+    /// The web's «Clases» link; unused on the phone since J2b (kept: the server still sends it for older builds).
     let classesHref: String
 
     /// The default date of «Nueva reunión» (the server's: today in this month, else its first day).
@@ -599,7 +601,6 @@ enum PlannerCopy {
     static let failed = "No pudimos leer las reuniones en este momento. Intenta de nuevo más tarde."
     static let programFailed = "No pudimos abrir el programa. Intenta de nuevo."
     static let copied = "Rol copiado. Pégalo en WhatsApp."
-    static let classesSoon = "Las clases del grupo llegan pronto a la app. Mientras, ábrelas en la web."
     static let noGroupMeetings = "No hay reuniones de grupo este mes."
     static let sameDay = "Ya hay una reunión ese día. Para cambiarla, usa «Editar» en su fila."
     static let typedHelp = "Para quien no tiene cuenta en Jóvenes. No le aparece en su calendario."
@@ -623,9 +624,9 @@ enum PlannerCopy {
 // MARK: The doors
 
 extension APIClient {
-    private static let plannerRoot = "/api/app/v1/jovenes"
+    static let plannerRoot = "/api/app/v1/jovenes"
 
-    private func plannerGET<Body: Decodable & Equatable & Sendable>(_ path: String) async throws -> PlannerRead<Body> {
+    func plannerGET<Body: Decodable & Equatable & Sendable>(_ path: String) async throws -> PlannerRead<Body> {
         let (data, status): (Data, Int)
         do {
             (data, status) = try await send(path, method: "GET", body: nil, timeout: 60)
@@ -637,7 +638,7 @@ extension APIClient {
 
     /// `send` repeats only after a `401`, which the guard answers before the writer runs. A lost answer may have
     /// landed: `.unknown`, never repeated here (D5).
-    private func plannerWrite<B: Encodable>(_ path: String, method: String, body: B) async throws -> PlannerWrite {
+    func plannerWrite<B: Encodable>(_ path: String, method: String, body: B) async throws -> PlannerWrite {
         guard let data = try? JSONEncoder().encode(body) else { return .refused(PlannerCopy.notSaved) }
         let (answer, status): (Data, Int)
         do {

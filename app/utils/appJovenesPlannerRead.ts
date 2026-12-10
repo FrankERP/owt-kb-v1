@@ -5,8 +5,9 @@
 // module imports the reader, so it may not (`ministryEventCoverage.test.ts`). It imports no writer.
 //
 // The days a pastor marked (ADR-0090 + the J2a addendum): this file and the planner page are the only ones that ask
-// (`jovenesAwayCoverage.test.ts`). The planner read asks ONLY for a Jóvenes admin in J2a (D1): a leader has no person
-// picker until «Clases» (J2b), and the ADR rejects exposure without use. D3 and D3b read the people bare.
+// (`jovenesAwayCoverage.test.ts`, with J2b's `appJovenesClassesRead.ts`). This planner read asks ONLY for a Jóvenes
+// admin (D1): its screens have no use for a leader's days, and the ADR rejects exposure without use. The classes read
+// follows `awayVisibleTo` as the web page does (ADR-0090 J2b addendum, Frank 2026-12-10). D3 and D3b read the people bare.
 
 import { appUnavailableResponse, jsonNoStore } from "@/app/appAuth/responses";
 import type { AppSession } from "@/app/appAuth/requireAppSession";
