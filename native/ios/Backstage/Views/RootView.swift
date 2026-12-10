@@ -510,13 +510,29 @@ extension View {
 /// back button and title, when a page was opened and closed quickly through the zoom.
 private struct ClosablePage: ViewModifier {
     @Environment(\.dismiss) private var dismiss
+    /// A word beside the X («Editar» on a song, for managers; N-S1 D1).
+    var action: PageAction?
 
     func body(content: Content) -> some View {
         content
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
-                HStack {
+                HStack(spacing: 8) {
                     Spacer()
+                    if let action {
+                        Button(action: action.perform) {
+                            Text(action.label)
+                                .font(.bsBody(15, .semibold))
+                                .foregroundStyle(BS.ink)
+                                .padding(.horizontal, 14)
+                                .frame(height: 36)
+                                .background(.ultraThinMaterial, in: Capsule())
+                                .overlay(Capsule().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
                     Button { dismiss() } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 14, weight: .bold))
@@ -536,8 +552,14 @@ private struct ClosablePage: ViewModifier {
     }
 }
 
+/// A pushed page's one action beside its X.
+struct PageAction {
+    let label: String
+    let perform: () -> Void
+}
+
 extension View {
-    func closablePage() -> some View { modifier(ClosablePage()) }
+    func closablePage(action: PageAction? = nil) -> some View { modifier(ClosablePage(action: action)) }
 }
 
 // MARK: Loading

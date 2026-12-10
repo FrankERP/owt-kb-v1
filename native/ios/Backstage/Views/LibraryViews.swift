@@ -35,6 +35,19 @@ struct SongSeed: Hashable {
         timeSig = song.timeSig
     }
 
+    /// A song just created (N-S1): only what the editor knew; the page reads the rest.
+    init(slug: String, title: String) {
+        self.slug = slug
+        self.title = title
+        byline = nil
+        cover = nil
+        coverLarge = nil
+        key = nil
+        bpm = nil
+        timeSig = nil
+        origin = nil
+    }
+
     /// A setlist's song, when it still points at a song of the catalogue.
     init?(_ song: AppSong, origin: String? = nil) {
         guard let slug = song.slug, !slug.isEmpty else { return nil }
@@ -90,6 +103,10 @@ struct LibraryView: View {
     @State private var query = ""
     @State private var path: [Route] = []
     @State private var refreshes = 0
+    @State private var filters = LibraryFilters()
+    @State private var editingFilters = false
+    @State private var creating = false
+    @State private var created: SongSeed?
     @Namespace private var zoom
 
     var body: some View {
@@ -100,7 +117,11 @@ struct LibraryView: View {
                     query: $query,
                     zoom: zoom,
                     open: { path.append(.song($0)) },
-                    retry: { Task { await model.loadCatalogue(force: true) } }
+                    retry: { Task { await model.loadCatalogue(force: true) } },
+                    filters: filters,
+                    withoutLyrics: me.managesSongs ? model.songCatalog.map { Set($0.withoutLyrics) } : nil,
+                    editFilters: { editingFilters = true },
+                    newSong: me.managesSongs ? { creating = true } : nil
                 )
             }
             .scrollDismissesKeyboard(.immediately)
@@ -125,7 +146,33 @@ struct LibraryView: View {
         .environment(\.openSong) { path.append(.song($0)) }
         .environment(\.songZoom, zoom)
         .miniPlayer()
-        .task { await model.loadCatalogue() }
+        .task {
+            await model.loadCatalogue()
+            // A manager's lede counts the songs with no lyric, and «Sin letra» finds them (D1).
+            if me.managesSongs { await model.loadSongCatalog() }
+        }
+        .sheet(isPresented: $editingFilters) {
+            if case .loaded(let songs) = model.catalogue {
+                LibraryFiltersSheet(
+                    songs: songs,
+                    filters: $filters,
+                    withoutLyrics: me.managesSongs ? Set(model.songCatalog?.withoutLyrics ?? []) : nil
+                )
+            }
+        }
+        .fullScreenCover(isPresented: $creating, onDismiss: {
+            // The new song's page opens once the editor has closed.
+            if let seed = created {
+                created = nil
+                path.append(.song(seed))
+            }
+        }) {
+            SongEditorSheet(songId: nil) { finish in
+                if case .created(let slug, let title) = finish, !slug.isEmpty {
+                    created = SongSeed(slug: slug, title: title)
+                }
+            }
+        }
     }
 }
 
@@ -163,14 +210,37 @@ struct LibraryScreen: View {
     var zoom: Namespace.ID?
     let open: (SongSeed) -> Void
     let retry: () -> Void
+    /// The Biblioteca's «Filtros» (D11); set in a sheet the caller owns.
+    var filters = LibraryFilters()
+    /// A manager's ids of the songs with no lyric (D1); nil for everyone else.
+    var withoutLyrics: Set<String>?
+    var editFilters: (() -> Void)?
+    /// «Nueva canción», for managers (D1).
+    var newSong: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Biblioteca")
-                .font(.bsDisplay(52, relativeTo: .largeTitle))
-                .foregroundStyle(BS.ink)
-                .padding(.top, 28)
-                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .lastTextBaseline) {
+                Text("Biblioteca")
+                    .font(.bsDisplay(52, relativeTo: .largeTitle))
+                    .foregroundStyle(BS.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                if let newSong {
+                    Button(action: newSong) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(BS.base)
+                            .frame(width: 40, height: 40)
+                            .background(Circle().fill(BS.accent))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(CardPressStyle())
+                    .accessibilityLabel("Nueva canción")
+                }
+            }
+            .padding(.top, 28)
             switch catalogue {
             case .idle, .loading:
                 VStack(spacing: 10) {
@@ -204,16 +274,44 @@ struct LibraryScreen: View {
         .padding(.bottom, 48)
     }
 
+    /// «148 canciones», and for a manager «148 canciones · 96 artistas · 12 sin letra» (the web
+    /// admin's lede).
+    private func lede(_ songs: [LibrarySong]) -> String {
+        var parts = [songs.count == 1 ? "1 canción" : "\(songs.count) canciones"]
+        if let withoutLyrics {
+            let artists = LibraryFilters.artists(songs).count
+            parts.append(artists == 1 ? "1 artista" : "\(artists) artistas")
+            let missing = songs.filter { withoutLyrics.contains($0.id) }.count
+            parts.append("\(missing) sin letra")
+        }
+        return parts.joined(separator: " · ")
+    }
+
     @ViewBuilder
-    private func loaded(_ songs: [LibrarySong]) -> some View {
-        Text(songs.count == 1 ? "1 canción" : "\(songs.count) canciones")
+    private func loaded(_ all: [LibrarySong]) -> some View {
+        Text(lede(all))
             .font(.bsBody(17))
             .foregroundStyle(BS.inkMuted)
             .padding(.top, 4)
-        SearchLine(query: $query)
-            .padding(.top, 20)
+        HStack(alignment: .center, spacing: 12) {
+            SearchLine(query: $query)
+            if let editFilters {
+                LibraryFiltersPill(count: filters.count, action: editFilters)
+            }
+        }
+        .padding(.top, 20)
+        // Filters first, then the search (the web's order).
+        let songs = filters.apply(all, withoutLyricsIds: withoutLyrics ?? [])
         let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
-        if searching {
+        if !filters.isEmpty, !searching {
+            SheetTitle(text: "Filtradas", hairline: true, count: songs.count)
+                .padding(.top, 28)
+                .padding(.bottom, 6)
+            if songs.isEmpty {
+                quiet("Ninguna canción tiene esos filtros.")
+            }
+            rows(songs.sorted(by: Library.byTitle))
+        } else if searching {
             let found = Library.search(songs, query)
             SheetTitle(text: "Resultados", hairline: true, count: found.count)
                 .padding(.top, 28)
@@ -401,22 +499,51 @@ private struct ShelfTile: View {
 
 struct SongView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     let seed: SongSeed
     @State private var load: AppModel.SongLoad?
+    /// The song's address after an edit renamed it (N-S1): the slug follows the title.
+    @State private var slug: String?
+    @State private var editing = false
+    /// The song was deleted from its editor: the page closes once the editor has.
+    @State private var gone = false
+
+    private var currentSlug: String { slug ?? seed.slug }
+
+    /// «Editar» for a manager, once the page knows which song it shows (D7: the page's own read).
+    private var editAction: PageAction? {
+        guard case .signedIn(let me) = model.phase, me.managesSongs, case .loaded = load else { return nil }
+        return PageAction(label: "Editar") { editing = true }
+    }
 
     var body: some View {
         ScrollView {
-            SongPage(seed: seed, load: load ?? model.openedSong(slug: seed.slug).map { .loaded($0) }) {
+            SongPage(seed: seed, load: load ?? model.openedSong(slug: currentSlug).map { .loaded($0) }) {
                 Task { await fetch() }
             }
         }
         .background(BS.base.ignoresSafeArea())
-        .closablePage()
+        .closablePage(action: editAction)
         .task { await fetch() }
+        .fullScreenCover(isPresented: $editing, onDismiss: { if gone { dismiss() } }) {
+            if case .loaded(let detail) = load {
+                SongEditorSheet(songId: detail.song.id) { finish in
+                    switch finish {
+                    case .saved(let newSlug):
+                        if !newSlug.isEmpty { slug = newSlug }
+                        Task { await fetch() }
+                    case .deleted, .missing:
+                        gone = true
+                    case .created:
+                        break
+                    }
+                }
+            }
+        }
     }
 
     private func fetch() async {
-        let answer = await model.loadSong(slug: seed.slug)
+        let answer = await model.loadSong(slug: currentSlug)
         if Task.isCancelled { return }
         withAnimation(.easeOut(duration: 0.2)) { load = answer }
     }
