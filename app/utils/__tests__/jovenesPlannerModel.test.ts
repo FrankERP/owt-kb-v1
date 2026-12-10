@@ -257,8 +257,25 @@ describe("the program body", () => {
     form.push({ ...BLANK, label: " Dinámica ", note: " 10 min " });
     form.push({ ...BLANK, label: "   ", member: "m2" });
     expect(programBody(form)).toEqual([
-      { _key: "l1", label: "Oración", member: "m1" },
+      { _key: "l1", label: "Oración", member: "m1", others: [] },
       { label: "Dinámica", note: "10 min" },
+    ]);
+  });
+
+  it("a free line sends each of its people once, the first in `member`; a form without `others` sends none", () => {
+    const form = programForm([
+      { _key: "l1", label: "Juego", memberId: "m1", name: "Ana", photo: null, mine: false, note: null, part: null, music: null, helpers: null, second: null, others: [{ _key: "m2", memberId: "m2", name: "Beto", photo: null, mine: false }] },
+    ]);
+    expect(form[0].others).toEqual(["m2"]);
+    // A person picked twice, and an empty slot, are sent once and not at all.
+    form[0] = { ...form[0], others: ["m2", "", "m1", "m3"] };
+    form.push({ ...BLANK, label: "Piñatas", member: null, others: ["m4", "m5"] });
+    // What the app's door builds from an iPhone body: no `others` at all, so the writer keeps them.
+    form.push({ ...BLANK, key: "l7", label: "Mensaje", member: "m6" });
+    expect(programBody(form)).toEqual([
+      { _key: "l1", label: "Juego", member: "m1", others: ["m2", "m3"] },
+      { label: "Piñatas", member: "m4", others: ["m5"] },
+      { _key: "l7", label: "Mensaje", member: "m6" },
     ]);
   });
 });
