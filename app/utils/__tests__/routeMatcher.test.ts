@@ -32,6 +32,7 @@ function appRoutes(): string[] {
  * a route cannot happen as a side effect of widening a regex.
  */
 const PUBLIC_ROUTES = [
+  "/api/app/v1/admin/activity", // native-app API — requireAppSession (manager) first, then a fresh admin read; «Actividad»: readMemberActivity, no member id, email, grant or event id, writes nothing (ADR-0091 N-A1)
   "/api/app/v1/admin/availability", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; the availability panel + overview, people as tokens, waivers sealed (ADR-0091 A-M5, ADR-0079)
   "/api/app/v1/admin/availability/apply", // native-app API — same guard; «Aplicar» through applyAvailabilityFix after reversing tokens and opening the seal (ADR-0091 A-M5, ADR-0079)
   "/api/app/v1/admin/availability/keep", // native-app API — same guard; «Mantener así»/«Deshacer» through setConflictKept (ADR-0091 A-M5, ADR-0079)

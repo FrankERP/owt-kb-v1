@@ -110,6 +110,32 @@ export async function revokeAllAppGrants(sub: string, origin: string, reason: st
 export const APP_GRANT_LIFETIME_MS = APP_REFRESH_TOKEN_TTL_SECONDS * 1000;
 
 /**
+ * N-A1 (spec 2026-12-10 native-activity D2/D3): every grant on `origin`, in ONE read, parsed by the one
+ * parser, for «Actividad»'s «último uso de la app». `{ok: false}` on a missing token (fail closed: an
+ * untokened read of a dotted id answers «nothing», which would read as nobody using the app), a throw, or a
+ * non-array answer. A row the parser refuses is left out (an unreadable grant is no app use). Revoked
+ * grants are included on purpose: their last use still happened.
+ */
+export async function readAppGrantsForActivity(origin: string): Promise<{ ok: true; grants: AppGrant[] } | { ok: false }> {
+  if (missingToken()) return { ok: false };
+  try {
+    const rows = await (writeClient as unknown as ProtocolClient).fetch(
+      `*[_type == $type && origin == $origin]{ ${APP_GRANT_READ_FIELDS.join(", ")} }`,
+      { type: APP_AUTH_GRANT_TYPE, origin },
+    );
+    if (!Array.isArray(rows)) return { ok: false };
+    const grants: AppGrant[] = [];
+    for (const row of rows) {
+      const g = parseAppGrantDocument(row);
+      if (g) grants.push(g);
+    }
+    return { ok: true, grants };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/**
  * N-P1 (spec 2026-12-09 D5.3): the grants behind the push devices, in ONE read,
  * parsed by the one parser. `{ok: false}` on a missing token (fail closed: an
  * untokened read of a dotted id answers «nothing») or a throw. A row the parser

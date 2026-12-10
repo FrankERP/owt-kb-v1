@@ -359,7 +359,9 @@ lists, imported by both schema files) and [`grantDocument.ts`](../app/appAuth/gr
 pure builders). Hidden and read-only in the Studio; written **only** by
 [`app/appAuth/grantStore.ts`](../app/appAuth/grantStore.ts), an instance of the protocol shared with
 the MCP store ([`app/oauthCore/grantStoreProtocol.ts`](../app/oauthCore/grantStoreProtocol.ts)),
-called by the app token and revoke routes and the two «Apps conectadas» revocations.
+called by the app token and revoke routes and the two «Apps conectadas» revocations. Read (never
+written) by «Actividad» through `readAppGrantsForActivity` (N-A1: each member's «último uso de la app»,
+revoked grants included, this origin only; it fails closed without the write token).
 
 **`appAuthGrant.<uuid>`** — one per signed-in phone, tablet or computer: `sub` (the member's `_id`),
 `clientId` (`backstage-ios` / `backstage-android`), `platform` (`ios` / `android`, derived from the
@@ -625,9 +627,10 @@ File: [`loginEvent.ts`](../sanity/schemas/loginEvent.ts). Append-only. `{ member
 email, provider, timestamp }`. Created programmatically by the app on every
 sign-in (never through the Studio UI). New events have a private dotted id (`loginEvent.<uuid>`,
 minted by `buildLoginEventDocument` in `app/utils/srVerificationLoginEvent.ts`), so they are never
-served without a token; readers use `SANITY_API_READ_TOKEN`. Powers the admin login/activity
-dashboard (`/api/admin/login-events`), which fails closed (`500 activity_unavailable`) without that
-token. Studio governs it delete-only through `app/utils/studioProtection.ts` and `readOnly: true` on
+served without a token; readers use `SANITY_API_READ_TOKEN`. Powers «Actividad» (`readMemberActivity`, behind `/api/admin/login-events` and the iPhone's
+`/api/app/v1/admin/activity`; N-A1), which fails closed (`500 activity_unavailable` / 503) without that
+token, without `SANITY_WRITE_TOKEN` (the grant read), without a canonical origin, or on any failed read. The same read takes each member's «último uso de la app» from their app grants on this origin
+(`lastRefreshAt`, else `createdAt`); an app sign-in itself already wrote a `loginEvent`. Studio governs it delete-only through `app/utils/studioProtection.ts` and `readOnly: true` on
 the schema (see [Studio](#studio)).
 
 ---

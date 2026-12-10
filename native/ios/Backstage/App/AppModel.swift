@@ -1491,4 +1491,16 @@ extension AppModel {
             return .failed
         }
     }
+
+    /// «Actividad» (N-A1): one read of who has come in. A signed-out or disabled account is shown as
+    /// everywhere else; anything else is the screen's own failed state.
+    func activity() async -> ActivityLoad {
+        do {
+            return try await api.activity()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
 }
