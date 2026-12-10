@@ -514,6 +514,22 @@ describe("contract fixture", () => {
       const r = await res;
       return { status: r.status, body: (await r.json()) as unknown };
     };
+    // A shared junta in December so the golden carries a group card (the shared fixture's December group
+    // meeting is a class, which the planner leaves to «Clases»). Only this block sees it.
+    const JUNTA = {
+      ...EVENTS[3],
+      _id: "ministryEvent.5ad17e93-6f70-4182-9394-a0b1c2d3e4f5",
+      rev: "rev-junta",
+      date: "2026-12-19",
+      time: "17:00",
+      place: "Casa de Ana",
+      notes: "Traer algo de cenar",
+      createdById: ME,
+      createdByName: "Frank",
+    };
+    readMinistryEvents.mockImplementation(async (_a: unknown, opts: { from: string; to: string }) =>
+      [...EVENTS, JUNTA].filter((e) => e.date >= opts.from && e.date <= opts.to),
+    );
     const adminPlanner = await answer(plannerGET(await req("/api/app/v1/jovenes/planner?month=2026-12")));
     getMemberAccess.mockResolvedValue(LEADER_ACCESS);
     const leaderPlanner = await answer(plannerGET(await req("/api/app/v1/jovenes/planner?month=2026-12")));

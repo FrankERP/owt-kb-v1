@@ -335,6 +335,17 @@ final class SnapshotTests: XCTestCase {
                 JovenesHomeScreen(phase: .unavailable, open: { _, _, _ in }, calendar: {}, availability: {}, plan: {}, addPhoto: {}, retry: {}),
                 scheme: scheme, to: "\(dir)/40-jovenes-sin-acceso-\(suffix).png"
             )
+            // «Planear Jóvenes» (J2a): an admin's Sábados and a leader's Grupos, over the server suite's golden.
+            let adminPlanner = try JovenesPlannerTests.goldenPlanner("adminPlanner")
+            try render(
+                JovenesPlannerContent(phase: .loaded(adminPlanner), section: .constant(.saturday), act: { _ in }),
+                scheme: scheme, to: "\(dir)/41-planear-sabados-\(suffix).png"
+            )
+            let leaderPlanner = try JovenesPlannerTests.goldenPlanner("leaderPlanner")
+            try render(
+                JovenesPlannerContent(phase: .loaded(leaderPlanner), section: .constant(.groups), act: { _ in }),
+                scheme: scheme, to: "\(dir)/42-planear-grupos-\(suffix).png"
+            )
         }
     }
 

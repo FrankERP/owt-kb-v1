@@ -13,6 +13,8 @@ final class JovenesController {
         /// The door said this account is not in Jóvenes (403) or the rollout is closed (404).
         case unavailable
         case failed
+        /// A meeting read by token (J2a D3b) is not there for this reader any more.
+        case gone
     }
 
     /// The model's calls, apart so a test can stand in for them.
@@ -25,6 +27,17 @@ final class JovenesController {
         static func live(_ model: AppModel) -> Calls {
             Calls(
                 load: { await model.jovenes() },
+                save: { token, part, body in await model.saveJovenesPart(token: token, part: part, body: body) },
+                refreshMe: { await model.refreshMe() }
+            )
+        }
+
+        /// One meeting by token (J2a D3b): the planner opens a meeting (a draft too) through its own door, in J1's
+        /// body shape, so J1's page and «Mi parte» work unchanged.
+        @MainActor
+        static func meeting(_ model: AppModel, token: String, date: String) -> Calls {
+            Calls(
+                load: { await model.jovenesMeeting(token: token, date: date) },
                 save: { token, part, body in await model.saveJovenesPart(token: token, part: part, body: body) },
                 refreshMe: { await model.refreshMe() }
             )
@@ -75,6 +88,9 @@ final class JovenesController {
             return false
         case .failed:
             if case .loaded = phase { reloadFailed = true } else { phase = .failed }
+            return false
+        case .gone:
+            phase = .gone
             return false
         }
     }

@@ -147,6 +147,8 @@ struct JovenesMeeting: Decodable, Equatable, Sendable, Identifiable {
     /// What the reader holds there («Encargado», «Oración»).
     let mine: [String]
     let editsProgram: Bool
+    /// The program editor opens for this reader (the web's card rule, no date cut; J2a D3): the native editor.
+    let programEditable: Bool
     var forms: [JovenesForm]
 
     var id: String { token }
@@ -200,6 +202,18 @@ enum JovenesLoad: Equatable, Sendable {
     case unavailable
     /// 503, offline, or an answer the app cannot read: its own state, never an empty list.
     case failed
+    /// One meeting read by token (J2a D3b) answered 404 `gone`: not there for this reader on that date.
+    case gone
+
+    /// The by-token read (J2a D3b) in J1's terms: its body is J1's, its `gone` is the meeting's.
+    static func from(_ read: PlannerRead<JovenesBody>) -> JovenesLoad {
+        switch read {
+        case .loaded(let body): .loaded(body)
+        case .gone: .gone
+        case .notAllowed, .unavailable: .unavailable
+        case .failed: .failed
+        }
+    }
 
     static func from(status: Int, data: Data) -> JovenesLoad {
         switch status {
