@@ -89,3 +89,32 @@ export const PART_ASK: Record<PartId, string> = {
   dinamica2: "Escribe una breve descripción de la dinámica (máximo 300 caracteres) y, si te apoyará algún joven del grupo, su nombre.",
   platica: "Escribe tu tema y di si al final quieres música de un track o una canción con el grupo de alabanza.",
 };
+
+/**
+ * The words of the «Mi parte» form, by part: what heads the description and what it suggests, the short
+ * music choices (the full ones are `MUSIC_WORDS[part][music].option`, the accessible name) and the labels
+ * of the music and helpers fields. ONE table for the web's `PartForm` and the native app's form, which
+ * receives it from `GET /api/app/v1/jovenes` (J1 D6), so the two never word a part differently.
+ */
+export const PART_FORM_WORDS = {
+  noteLabel: {
+    oracion: "Nota (opcional)",
+    dinamica1: "Descripción de la dinámica",
+    dinamica2: "Descripción de la dinámica",
+    platica: "Tema",
+  } satisfies Record<PartId, string>,
+  notePlaceholder: {
+    oracion: "Algo que el equipo deba saber",
+    dinamica1: "En qué consiste, en pocas palabras",
+    dinamica2: "En qué consiste, en pocas palabras",
+    platica: "De qué vas a hablar",
+  } satisfies Record<PartId, string>,
+  /** Short enough for two pills side by side on a phone. */
+  musicShort: {
+    oracion: { track: "Track", alabanza: "Alguien de alabanza" },
+    platica: { track: "Track al final", alabanza: "Canción con alabanza" },
+  } satisfies Record<"oracion" | "platica", Record<PartMusic, string>>,
+  musicLabel: "Música",
+  helpersLabel: "Jóvenes que apoyan (opcional)",
+  helpersPlaceholder: "Sus nombres, si alguien del grupo te ayudará",
+} as const;

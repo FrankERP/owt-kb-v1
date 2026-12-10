@@ -722,3 +722,35 @@ behind a new door; approved in rounds 3+4 after two rounds of changes, log besid
   `serviceCommitCallers.test.ts`, `solverConfigReadCoverage.test.ts`, `routeMatcher.test.ts`, and on the
   phone `PeopleTests.swift` (the golden, the list's rules, the diff builder, the outcomes).
 - **Rollback is a revert**; no data migration. Contract: `native/contract/people-bodies.json`.
+
+## Addendum 2026-12-10: «Jóvenes» for the pastors on the iPhone (J1)
+
+Spec `docs/superpowers/specs/2026-12-10-native-jovenes-design.md` (critical: a second client of a production
+writer and of the ADR-0081 group boundary; approved in rounds 3+4, log beside it; amendments A1–A19).
+
+- **Two doors.** `GET /api/app/v1/jovenes` reads through `readMinistryEvents` ONCE, in MEMBER mode for everyone
+  (managers included: the phone has no planner yet, J2), from today − 21 to today + 365, plus the Saturday
+  setlists; the body is built by `appJovenesBody.ts` with the same functions the web's Inicio, Calendario and
+  meeting page use. `PATCH /api/app/v1/jovenes/meetings/[token]/parts/[part]` forwards ONLY `_rev`, `note`,
+  `music`, `helpers` to `updateMinistryEventPart` (the web «Mi parte» writer, W10) with `"jovenes"`, and sends its
+  notices in `after()` only on success. Neither route file names the type token nor exports `revalidate` (G1).
+- **What never crosses.** The meeting's dotted id (a UUID token only), any member id, `createdBy`, the class's
+  `lesson`. People cross as the web card draws them: name, photo URL, `mine`. `rev` crosses only for a meeting the
+  reader has a form on.
+- **The level before the rollout.** Both doors run `requireAppSession({ needs: { ministry: "jovenes", as:
+  "member" } })` before `rolloutAllows("jovenesEvents")`, so at a rollout stage short of `"all"` a non-member reads
+  403 where the web answers 404. Harmless at today's `"all"`; written down so a future stage is set knowing it.
+- **Concurrency.** The phone keeps the web form's semantics: the revision it opened with; a 409 keeps the text,
+  reloads and asks to look and save again; an unknown outcome (lost answer, 503) reloads and compares the reloaded
+  part with the form's base and the typed values (landed → «Guardado»; untouched → save again; other → the stale
+  path). The writer's `ifRevisionId` makes a repeat with an old revision a 409, never a double write.
+- **The phone's tabs** come from one pure function (`MainDestinations.of`): a person in Jóvenes and not in
+  Alabanza gets «Jóvenes» instead of Inicio; anyone else keeps Inicio. Cosmetic: every door decides.
+- **Rejected:** a manager-mode read for admins (it would carry drafts and the planner's data to a phone that has
+  no planner; J2 brings both), and a phone-side copy of `partGaps` (one rule with the reminder emails: steps
+  carry `pending`, forms carry `owes`).
+- **Guards:** `jovenesDoors.test.ts` (order guard → rollout → read, 503, the four keys, `after()` only on
+  success, the golden `native/contract/jovenes-bodies.json`), `appJovenesBody.test.ts` (no dotted id, member id or
+  creator anywhere), `jovenesCalendarCases.test.ts` (the web's Calendario rules over fixed inputs →
+  `native/contract/jovenes-calendar-cases.json`, asserted by `JovenesTests.swift`), `serviceCommitCallers.test.ts`
+  (the part route joins `ministryEventCommit`'s importers), G1, `appAuthStatic.test.ts`.
