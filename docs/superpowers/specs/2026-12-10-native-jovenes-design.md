@@ -40,6 +40,13 @@ owes emails). Two sequential fresh approvals on unchanged bytes, review log besi
 - Push for Jóvenes (the emails keep doing their job; push reaches worship notices only, N-P1).
 - Opening the app from the «Te toca» email's link (universal links for non-auth paths): later.
 - Classes (`lesson`): the member pages draw nothing of a lesson today, and neither will the phone.
+- The meeting page's wider window: the web's page opens a meeting from today − 30 with no upper bound; the phone
+  shows today − 21 … today + 365 (one read, D1). With no deep link into the app, only a meeting 22–30 days back or
+  more than a year ahead is out of the phone's reach. J2 (and any future deep link) brings a by-token read with the
+  page's own window; it must not inherit this list's.
+- A Jóvenes admin opening ANOTHER group's published meeting: the web's meeting page reads in editor mode («all») for
+  an admin; the phone's member-mode list shows an admin only their own groups' and the whole ministry's meetings
+  (as the web's Inicio and Calendario do). J2's planner covers every group.
 - Filling a part of a DRAFT meeting (the web's meeting page in editor mode for a planner, reached only from the
   planner's program editor): J2, with the planner.
 - The program editor itself. Note: on the web it is not only a planner's tool; the encargado or apoyo of a
@@ -175,7 +182,9 @@ statement is `requireAppSession(request, { needs: { ministry: "jovenes", as: "me
 4. On success, `after(() => sendMinistryEventNotices(outcome.effects.notices))` when there are notices — the web
    route's exact call, captured before the response.
 5. Translate (no dotted id crosses): `200 { ok: true, rev }`. Refusals keep their status: 404 → `{ error: "gone" }`;
-   409 → `{ error: "stale" }`; 403 → `{ error: "forbidden", message }` (the writer's Spanish); 400 → `{ error:
+   409 → `{ error: "stale" }`; 403 «Tu acceso no está activo.» (the writer's fresh read found the person inactive) →
+`appUnauthorizedResponse("account_disabled")`, as every app door answers a disabled account (the app signs out); any
+other 403 → `{ error: "forbidden", message }` (the writer's Spanish); 400 → `{ error:
    <the writer's code> , message: <Spanish from a fixed map> }` (`invalid_part` «Revisa lo que escribiste.»,
    `nothing_to_update` «No hay cambios que guardar.», `rev_required`/`invalid_body` «Vuelve a abrir la reunión e
    intenta de nuevo.», `invalid_program` «La reunión ya tiene demasiadas partes; avísale a quien la organiza.»). An
@@ -191,9 +200,17 @@ next «Guardar» uses the revision the reload brought (the text is still dirty a
 retry, no merge: the meeting may hold someone else's part and the person decides with it in view.
 
 An unknown outcome (timeout, 503, connection lost after sending): the text stays, «No sabemos si se guardó.
-Revisa la reunión e intenta de nuevo.», and a reload. If the write had landed, the reload shows the stored text equal
-to the typed one and the form reads «Guardado»; if not, a second «Guardar» sends again with the revision the reload
-brought. The writer's `ifRevisionId` makes a repeat with the OLD revision a 409, never a double write.
+Revisa la reunión e intenta de nuevo.», and a reload. Then, comparing the reloaded part (trimmed values) with the
+form's BASE (what it opened with) and with the TYPED values:
+
+- reloaded == typed → the write landed: the form takes the reloaded revision and reads «Guardado»;
+- reloaded == base → nothing changed that part: the form takes the reloaded revision, still dirty, and a second
+  «Guardar» sends again;
+- anything else (someone else saved that part meanwhile) → the stale path above: the text stays, the stale message
+  shows, and only then does the form take the reloaded revision — exactly the web's «look, then save again».
+
+A failed reload leaves the old revision (a later save answers 409 and takes the stale path). The writer's
+`ifRevisionId` makes a repeat with an OLD revision a 409, never a double write.
 
 ### D5 — Tabs: where Jóvenes lives on the phone
 
@@ -220,6 +237,11 @@ The destination set, as ONE pure function (`MainDestinations.for(me)`, Swift-tes
 - The profile's «Mi disponibilidad» row brings forward Inicio when the set has it, else Jóvenes, and pushes the
   screen on that tab's stack (every row of the table has one of the two).
 - A tapped notice still opens on Inicio/Admin; a Jóvenes-only pastor receives none (N-P1 asks only worship people).
+  The tab chosen for a notice or the availability row goes through the same function: a destination not in the set
+  falls back to the first one the set has (Swift-tested).
+- The Jóvenes screen on a 403 (removed from Jóvenes while the app's `me` is cached) or a 404 (rollout) refreshes `me`
+  (the tab disappears when the set no longer has it) and meanwhile shows «Jóvenes no está disponible para tu
+  cuenta.», never the generic «Intentar de nuevo».
 - `/me` already reports `ministries`; no server change for the tabs.
 
 ### D6 — The form's words cross from the server (one definition)
@@ -236,7 +258,8 @@ draws its form from this list, so the iPhone and the web never word a part diffe
 ### D7 — The phone's screens
 
 **Jóvenes (Inicio).** The web's order, in the phone's existing card language (the services cards):
-title «Jóvenes» in the display face, the lede (the «te toca…» part in ink), two buttons («Disponibilidad»
+title «Jóvenes» in the display face, the lede (the «te toca…» part in ink; shown only when a meeting is coming,
+as the web), two buttons («Disponibilidad»
 pushes `MyAvailabilityScreen`; «Planear» for planners, D9). «Próxima reunión»: the full card (date tile in the
 audience's colour, heading, countdown, clock/arrival/place, audience chips with monograms, «Tú · …», then the
 team as faces, the program as numbered steps on a line, the notes). «Te toca N»: one card with a green rail,
@@ -313,6 +336,11 @@ cookie, so the person may need to sign in there). J2 replaces both with native s
 - Contract golden `native/contract/jovenes-bodies.json`: the builder's output over a fixture (a Saturday with
   songs, a group class with one part, a whole-ministry meeting the reader is encargado of, a past one), plus the
   part door's answers (200, 404, 409, 403, 400s). `UPDATE_JOVENES_CONTRACT=1` regenerates; Swift decodes it.
+- Test fixtures that hold views with dotted ids live under `__tests__/` (G1 exempts tests; a fixture module
+  elsewhere under `app/**` would fail its scan).
+- The Swift ports of `applyFilter`, `listRows`, `dayMarks`, `monthLegend` and `calendarMonths` are checked against a
+  shared case file, `native/contract/jovenes-calendar-cases.json`, written by a vitest test from the web functions
+  over fixed inputs (`UPDATE_JOVENES_CONTRACT=1`) and asserted by an XCTest, so the two copies cannot drift unseen.
 - `appJovenesBody.test.ts`: no dotted id, no `memberId`, no `createdBy` anywhere in a body built from views that
   carry them (a recursive key/value scan); `token` = the UUID; forms and `editsProgram` follow D2's two rules; home
   sections equal `homeSections` over the same items.
