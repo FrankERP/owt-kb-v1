@@ -1,6 +1,7 @@
 # Native «Actividad»: who has come in, and when (N-A1)
 
-Status: DRAFT (round 2). Author: the native-app thread, 2026-12-10.
+Status: APPROVED (rounds 2 + 3 on `cf5c4bfa`; amendments A1–A9 below are NOT covered).
+Review log: `2026-12-10-native-activity-design-review-log.md`. Author: the native-app thread, 2026-12-10.
 Plan: native app plan (ADR-0091). Follows N-SV1 (Servicios). Parity rule (Frank 2026-12-05): each native
 slice has the web's full functionality and an equal-or-better design.
 
@@ -182,3 +183,28 @@ pattern: one GROQ read on `writeClient`, non-array → `{ ok: false }`, rows thr
 2. His own row says «Activo», with «Último uso de la app» within the last hour of use, and his sign-in
    history unchanged (no extra rows for the app).
 3. On the web, his open row also shows «Último uso de la app».
+
+## Amendments after approval (NOT covered by the approval)
+
+From the two approving rounds' non-blocking notes:
+
+- **A1.** «Compared as instants»: every timestamp goes through `Date.parse`; an unparseable one is ignored
+  (as if absent), and a grant whose `lastRefreshAt` and `createdAt` are both absent or unparseable adds
+  nothing (as `appGrantLive` does). The sort uses the same parsed values, never a NaN. Tested.
+- **A2.** `readMemberActivity` reduces each grant to `{ sub, at }` at once; no grant field other than those
+  two reaches the row builder, and D6's «no grant id anywhere» assertion covers the WEB body too.
+- **A3.** The read-token check stays the first thing `readMemberActivity` does, before ANY read (the grant
+  read included), so `adminMemberVisibility.test.ts`'s fail-closed cases also assert the grant reader was not
+  called; that test mocks the grant reader and the origin.
+- **A4.** The door answers with `jsonNoStore` and exports `dynamic = "force-dynamic"` (the N-SV1 pattern).
+- **A5.** D4's `total` is dropped: the phone counts `people` itself.
+- **A6.** D6's «joins whatever audit lists…» line is dropped: no such guard exists by that name.
+- **A7.** Dev cannot show a real «Último uso de la app» (both grants are on the production origin); the PR
+  says so, and the first real check is acceptance 2. The web's status boundary moves from elapsed to
+  calendar days (an access 7.9 days old can read «Reciente» where it read «Activo»), and acceptance 1 holds
+  when the phone and the browser share a time zone; both go in the PR and the ADR addendum.
+- **A8.** Rollback: a revert (nothing is written). Version skew is benign both ways: an old panel never read
+  `providers`, and the new one shows «—» for an absent `lastAppUse`.
+- **A9.** The route's header comment and `docs/SECRETS.md` say the tab now also fails closed without
+  `SANITY_WRITE_TOKEN` or with a null canonical origin (a local run included). The grant read is unbounded
+  (one document per app sign-in, revoked kept), like the existing all-`loginEvent` read; fine at this scale.
