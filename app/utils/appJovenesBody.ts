@@ -75,6 +75,11 @@ export type AppJovenesMeeting = {
   mine: string[];
   /** «Editar el programa» (a web link until J2): the card's rule, only a meeting still to come. */
   editsProgram: boolean;
+  /**
+   * The native program editor from the meeting screen (J2a D3): the web meeting page's rule, `showsProgramEditor`,
+   * with NO date cut (the page has none); `editsProgram` above keeps the card's cut.
+   */
+  programEditable: boolean;
   forms: AppJovenesForm[];
 };
 
@@ -199,6 +204,7 @@ export function buildJovenesBody(
       notes: entry.notes,
       mine: mySeats({ jovenes: entry }, ""),
       editsProgram: e.date >= today && editor,
+      programEditable: editor,
       forms,
     };
   });
