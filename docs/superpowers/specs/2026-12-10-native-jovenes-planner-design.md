@@ -25,7 +25,7 @@ or apoyo of a whole-ministry meeting also has on the meeting page. J2 is too big
 | `MonthMap` | the month as a picture: a dot per meeting in its audience colour, hollow while a draft, legend | same picture under «Sábados» and «Grupos» (J1's `JovenesCalendar.cells`/marks reused) |
 | `SaturdayPlanner` | every Saturday of the month: a card per meeting (heading, «Borrador», time/arrival/place, Encargado/Apoyo/Quién comparte with faces, «No disponible» note for admins, notes), «Sin reunión» outline with «Crear»; «Nueva reunión»; «Copiar para WhatsApp»; the sheet: Fecha, Hora, Llegada, Qué, Lugar, the four picks (member, «Sin asignar», «Escribir un nombre…»), Notas, Publicada, Borrar (two taps), Guardar; «Ya hay una reunión ese día…» | all of it (D6, D7) |
 | `GroupCalendar` | month's group meetings (not classes), audience chips, «Creada por …» on a shared one, «Editar» where allowed; the sheet: Fecha, Hora, Qué, Lugar, Grupos (1–3, checkboxes), the shared-meeting note, Notas, Publicada, the «you will lose access» warning, Borrar, Guardar | all of it |
-| `ProgramEditor` | «Partes de la reunión» (each part's one or two people, «Ya llenó: …», Plática's speakers line, «Llenar una parte por alguien más →»), «Otros momentos» (free lines: Qué, Quién, Nota; up/down/remove; «Agregar línea» to 20), «Guardar programa» | all of it; «Llenar … por alguien más» opens J1's native meeting screen |
+| `ProgramEditor` | «Partes de la reunión» (each part's one or two people, «Ya llenó: …», Plática's speakers line, «Llenar una parte por alguien más →»), «Otros momentos» (free lines: Qué, Quién, Nota; up/down/remove; «Agregar línea» to 20), «Guardar programa» | all of it; «Llenar … por alguien más» opens J1's native meeting screen, fed by D3b's by-token read (drafts included for a planner) |
 
 ## Risk tier
 
@@ -38,7 +38,7 @@ approvals on unchanged bytes.
 
 ## Non-scope
 
-- J2b «Clases del grupo» (above). The doors of this spec forward a class's fields untouched (D4) but the phone sends none.
+- J2b «Clases del grupo» (above). The doors of this spec never pass `lesson` (D4) and refuse a class's token (D4 step 2).
 - A deep link from an email into the app; push for Jóvenes; Oasis Kids; Android.
 - Drafts that survive closing the app (as J1: unsaved edits are lost on a cold start; the sheet asks before discarding).
 
@@ -80,7 +80,7 @@ approvals on unchanged bytes.
 `month` is parsed with `parseMonth(raw, today's month)` (a bad value is today's month, as the page). ONE meetings read:
 `readMinistryEvents(access, { me, ministry: "jovenes", from, to, mode: "editor" })` for the month's `monthRange`, and
 the people read: `readJovenesPeople({ awayFor: access, today })` when `isMinistryManager(access, "jovenes")`, else
-`readJovenesPeople()` BARE. `MinistryEventReadUnavailable` → 503 `{ error: "unavailable" }` (the phone says J1's «No
+`readJovenesPeople()` BARE. `MinistryEventReadUnavailable` → 503 J1's `appUnavailableResponse()` (the phone says J1's «No
 pudimos leer las reuniones…»); a missing token key → 503 (appPeopleDoor's pattern); any other error → 500. No
 `export const revalidate` (G1).
 
@@ -140,11 +140,11 @@ Person = { token, name, groups: [groupId], away?: [date] }   // away: admins onl
 ### D3 — The program read: `GET /api/app/v1/jovenes/meetings/[token]/program?date=YYYY-MM-DD`
 
 The program editor opens on a FRESH read (the web uses the page's `rev`; a fresh one makes a 409 rarer). `needs:
-{ ministry: "jovenes", as: "member" }` + rollout. `token` must be a v4 UUID and `date` an ISO day, else 404 with no I/O.
+{ ministry: "jovenes", as: "member" }` + rollout. `token` must be a lower-case v4 UUID and `date` an ISO day, else 404 `{ error: "gone" }` with no I/O.
 ONE read: `readMinistryEvents(access, { from: date, to: date, mode: plansInMinistry(access) ? "editor" : "member" })`,
 the row with `meetingToken(e._id) === token` (J1's helper; the door never spells the type, G1); none → 404
 `{ error: "gone" }` (the phone: «La reunión cambió o ya no existe.» and a reload). `showsProgramEditor(e, isManager)`
-false → 403 `{ error: "not_allowed", message: EVENT_ERROR.programForbidden }` (NOT a bare 403: D5's table). People:
+false → 403 `{ error: "not_allowed", message: <the writer's programForbidden words, copied into the read module's own constant so it imports no writer> }` (NOT a bare 403: D5's table). People:
 `readJovenesPeople()` BARE (as the web's meeting page, E4); the planner's sheet overlays its own `away` by token (D2),
 so this door never asks for a day. Body: `{ token, rev, date, dayTitle, name, lines: [LineForm with tokens and
 storedName/storedName2], speakers: [name], people: [Person without away], max: PROGRAM_MAX_LINES }` where `lines =
@@ -153,6 +153,20 @@ programForm(e.program, hasFixedProgram(e))` and `speakers` are the `comparte` se
 From J1's meeting screen the editor is offered by a new J1 body field `programEditable` = `showsProgramEditor(e,
 isManager)` with NO date cut (the web's meeting page, `reunion/[token]/page.tsx`, has none); the card's
 `editsProgram` keeps its cut (the web's card rule). J1's golden regenerates.
+
+### D3b — One meeting by token: `GET /api/app/v1/jovenes/meetings/[token]?date=YYYY-MM-DD`
+
+J1's meeting screen resolves a token in J1's list (member mode, today−21…+365, never a draft). The planner's cards are
+editor mode and any month, and the web's meeting page reads in EDITOR mode for a planner «so an admin can fill a part of
+a meeting that is not published yet» (`reunion/[token]/page.tsx`); J1's Non-scope deferred exactly this to J2. So:
+`needs: { ministry: "jovenes", as: "member" }` + rollout; token and date shape-checked (else 404 `{ error: "gone" }`, no
+I/O); ONE read `readMinistryEvents(access, { from: date, to: date, mode: plansInMinistry(access) ? "editor" : "member" })`
+(the page's mode), the row with `meetingToken(e._id) === token`, else 404 `gone`; Saturday songs via `readSaturdaySets`
+as J1; the answer is J1's OWN body shape (`buildJovenesBody([e], sets, { today, isManager, plans })`) holding that one
+meeting, so the phone decodes it with J1's types and the part forms (`writableParts(…, { editsProgram, published })`)
+and «Mi parte» saves (J1's PATCH, whose writer already admits `canWriteStored`) work unchanged on a draft. Everything J1's
+D2 says never crosses still never crosses. When the planner opens a meeting (a card, «Llenar una parte por alguien
+más»), the meeting screen is fed by this read; from J1's Inicio and Calendario it stays fed by J1's list.
 
 ### D4 — The write doors, and «the door builds the body»
 
@@ -179,7 +193,11 @@ GET, which shares `program/route.ts` with the PATCH. The door:
    program only) the member ids on the stored meeting as THIS reader reads it — `readMinistryEvents(access, { from:
    seenDate, to: seenDate, mode })` (mode as D3), the row whose `meetingToken` is the URL's. That is the module's own
    rule (E6) and keeps the web's keep-by-key for a person who left or was deleted. No such row → 409 `stale` (the
-   meeting moved or went: the phone reloads). A token that reverses to nobody → 400 `invalid_member`. A missing token
+   meeting moved or went: the phone reloads). On the meeting PATCH the same row also guards the shape: a `saturday`
+   form on a groups meeting, a `group` form on a whole-ministry one, or a row with a `lesson` (a class, J2b) → 400
+   `invalid_body` — the writer would otherwise unset a class's lesson on a widened audience, the reason the web's
+   `groupEvents` hides classes from its editor. The program door checks only that the row exists (it writes only
+   `program`). A token that reverses to nobody → 400 `invalid_member`. A missing token
    key → 503;
 3. runs the web's PROBLEM check (`saturdayProblem` / `groupEventProblem` with the viewer from the session's access,
    `ledGroupsIn`) → 400 `invalid_form` with its words; then builds the body with the web's OWN function —
@@ -199,7 +217,8 @@ second definition that a later web change silently forks; the server functions a
 smaller, plainer wire than the body. The cost (the form shape is now a wire contract) is held by a golden (D9).
 
 Pins: `serviceCommitCallers.test.ts`'s ministry-event pin gains `appJovenesPlannerDoor.ts` (the one direct importer of
-the writers); CLAUDE.md/AGENTS.md's ministryEvent sentence names the four app routes.
+the writers; the read module imports nothing from `ministryEventCommit.ts`), and the door module's own importers (the
+four route files) join `PINNED_BEYOND_COMMIT` as `appMonthEditDoor`'s do; CLAUDE.md/AGENTS.md's ministryEvent sentence names the four app routes.
 
 ### D5 — Answers, concurrency and an unknown outcome
 
@@ -217,10 +236,13 @@ One answer table for the four write doors and D3 (J1's, extended). Every refusal
 | guard 401/403, rollout 404 | as J1 | J1's codes | J1's `lostAccess` / unavailable |
 | 400 (writer code, `invalid_form`, `invalid_member`, `invalid_body`) | 400 | the code + message | the message in the sheet |
 | a throw (Sanity, `assertToken`, the door's own reads) | 503 | `unknown` | below |
+| the guard's own 503 before any write | 503 | J1's `temporarily_unavailable` | «No se guardó. Intenta de nuevo.» (nothing ran) |
 
-- Create: the phone mints the UUID when the sheet opens. An unknown outcome freezes the form and offers «Intentar de
+- Create: the phone mints the UUID when the sheet opens and sends it LOWER-CASE (Swift's `uuidString` is upper-case;
+  the door's schema accepts only `^[0-9a-f-]{36}$` v4). An unknown outcome freezes the form and offers «Intentar de
   nuevo» with the SAME token and the SAME frozen form; a repeat that answers `already_created` says so (above).
-- Edit, delete, program: guarded by `rev`. An unknown outcome does NOT repeat: it reloads the month and says «No pudimos
+- Edit, delete, program: guarded by `rev`. An unknown outcome does NOT repeat: it reloads (the planner's month, or the
+  meeting screen's source when the program editor was opened there; the same after a landed write) and says «No pudimos
   confirmar si se guardó. Revisa la reunión antes de intentarlo de nuevo.», with the sheet's text kept until the person
   closes it (a blind repeat would 409 anyway if the first landed).
 - Delete asks twice («Borrar reunión» → «Sí, borrar»), as the web.
@@ -252,7 +274,7 @@ as «<name> (ya no está en Jóvenes)» and stays chosen until changed. «No dis
   the empty state «No hay reuniones de grupo este mes.», «Nueva reunión» when `canCreateGroup`. The sheet: Fecha, Hora,
   Qué, Lugar, Grupos as five toggles with their monogram colours, the shared note, Notas, «Publicada · La ven los
   pastores del grupo», the warning when `editLosesAccess` (Swift twin, golden), Borrar, Guardar.
-- **Program editor** (a sheet, from a Saturday card or from J1's meeting screen where `editsProgram`): the web's two
+- **Program editor** (a sheet, from a Saturday card or from J1's meeting screen where `programEditable`, D3): the web's two
   sections, reorder by ↑/↓ buttons (free lines only; parts keep the table's order), remove, «Agregar línea» to `max`,
   «Guardar programa», the same-person-twice check («Oración: elige a dos personas distintas, o deja la segunda sin
   asignar.»). «Llenar una parte por alguien más» opens J1's meeting screen for that token.
@@ -280,8 +302,9 @@ follow D5's table: only the GUARD's 401/403 and the rollout 404 take J1's `lostA
   → 503, `already_created` → 409), the 200 shape with no id), the reverser over roster ∪ stored people (a stored
   person outside the roster reverses; a stranger token does not; no stored row → 409), a `kind`/form mismatch → 400,
   that no body field carries a member id or a dotted id (a scan of every string in the golden against the fixture ids),
-  that `away` crosses only to an admin, and that notices are handed to `after()`.
-- Pins: `appAuthStatic` (literal `needs`, wrapped handlers), `routeMatcher.test.ts` PUBLIC_ROUTES (four new paths),
+  that `away` crosses only to an admin, that notices are handed to `after()`, D3b (an admin opens a draft; a non-planner
+  gets 404 `gone` for it; the body is J1's shape), the PATCH refusals for a class row and a kind/audience mismatch.
+- Pins: `appAuthStatic` (literal `needs`, wrapped handlers), `routeMatcher.test.ts` PUBLIC_ROUTES (the new paths: planner, meetings, meetings/[token], …/program),
   `ministryEventCoverage` G1 (no `revalidate` in the files importing the reader; no file spells the type),
   `serviceCommitCallers` (the door module), `jovenesAwayCoverage` (a) gains `appJovenesPlannerRead.ts` and (b)'s tree
   widens (D1), `srVerificationRunContext` (`DELIVERY_CAPABLE_IMPORTS` gains the door module, D4).
@@ -307,3 +330,5 @@ J2a for Planear and the program editor».
 4. As a leader (or impersonating one on the web for comparison): «Grupos» shows only what the web shows; create, edit
    and delete a draft group meeting.
 5. The encargado of a published Saturday opens «Editar el programa» from the meeting screen natively.
+6. From a DRAFT Saturday card, «Llenar una parte por alguien más» opens the meeting natively and a part saves.
+7. As an admin, a person who marked the meeting's day shows «no disponible» in the picker, as on the web.

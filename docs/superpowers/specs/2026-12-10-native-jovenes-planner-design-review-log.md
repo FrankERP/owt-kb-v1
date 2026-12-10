@@ -28,3 +28,19 @@ Non-blocking adopted: pins named exactly (door module in `serviceCommitCallers` 
 handler wrapped, read module apart), `jovenesAwayCoverage` (b) tree widened, `meetingToken` instead of spelling the type,
 E6 corrected (`MCP_OAUTH_SECRET`, 503 without it, SECRETS.md note), `programEditable` without the date cut for the
 meeting screen, a `kind`/form mismatch refused, `Card.rev` null handled, `viewer.led` from `ledGroupsIn`.
+| 2 | `bea31b1c` | `db4d845efdba67c3639c8489904afd9e94843f586e6f2e36b861eeaa171bc35f` | CHANGES_REQUIRED | 0 |
+
+## Round 2 — one blocker, FIXED
+
+1. «Llenar una parte por alguien más» opened J1's meeting screen, which cannot hold a draft or a meeting outside J1's
+   window — the case the web's meeting page serves in editor mode and J1's Non-scope deferred to J2. FIXED: D3b, a
+   by-token read in the page's mode answering J1's own body shape for that one meeting.
+
+Non-blocking adopted: the read module copies the program-forbidden words (no writer import) and the door's route files
+join `PINNED_BEYOND_COMMIT`; Non-scope no longer says class fields are forwarded; the PATCH refuses a class row and a
+kind/audience mismatch; D7 uses `programEditable`; the create token is lower-case; reloads named for the meeting screen;
+D3's shape 404 is `gone`, D1's 503 is J1's response; the guard's own 503 has its own row; acceptance gained a draft and
+an away-days step.
+
+Churn cap: two rounds with verified blockers. A third round proceeds under Frank's standing go-ahead given in advance
+(2026-12-05: «No me preguntes por más rondas, usa las necesarias»).
