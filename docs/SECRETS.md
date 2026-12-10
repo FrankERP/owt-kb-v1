@@ -511,6 +511,11 @@ GET, apply and keep doors answer 503 before any data read (the sweep needs no to
 every token and voids every seal: a phone holding an old answer gets 409 «El servicio cambió» on its next
 write and rereads. Nothing stored holds a token or a seal.
 
+**An eleventh use: the native app's «Personas»** (N-PE1, ADR-0091 addendum 2026-12-10; no new secret).
+The person tokens (`memberToken(key, "app-people", id)`, `app/utils/appPeopleDoor.ts`). Without it every
+people door answers 503 before any data read. Rotating it changes every token: a phone holding the old list
+gets 404 «Esta persona ya no existe.» on its next write and rereads the list. Nothing stored holds a token.
+
 **Blast radius.** Every access and refresh token that environment's routes ever signed stops
 verifying the instant the new key is live — a rotated secret cannot check a token signed under
 the old one, by construction. That is **that one environment's grants only**: on production, every
