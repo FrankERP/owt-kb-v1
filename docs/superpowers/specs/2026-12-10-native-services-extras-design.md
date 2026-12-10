@@ -372,3 +372,21 @@ From the two approving rounds' non-blocking notes:
   does not refuse a past target (a sheet left open across midnight could send one; same as A-W4).
 - **A12.** Out of scope, noted: `v3MonthPlanReads.ts` builds the same queue over a snapshot outside
   `readIntegrityQueue`, so A1's guard does not cover the month planner's preflight.
+
+From the build and its code review (Fable, 2026-12-10; no HIGH):
+
+- **A13.** Both read doors answer 503 with the app's shared `{error: "temporarily_unavailable"}`
+  (`appUnavailableResponse`), not `{error: "unavailable"}`. The phone reads both reads by status; for the
+  POST it treats only the guard's exact 503 body as «nothing written» and any other 503 as unknown (the safe
+  side, D7). The band-copy GET is wrapped in `withVerificationRunContext` like A-W5's GET (its module imports
+  the delivery-capable writer). The read door checks `freshAdminAccess` before the id (a demoted caller gets
+  403 for any id), and a past `here` answers 404 even when it is also a weekend duplicate.
+- **A14.** D7, the lock: the sheet stays locked from a landed copy until it closes (the toast and the lists
+  read first), and «Cerrar» is off during the one settling read as well as during the write (the very first
+  load may still close). A read the admin asks for (a pull, «Intentar de nuevo») clears the old message; the
+  read after an answer keeps that answer's message.
+- **A15.** A3: the refused pairs (`stuck`, `blocked`, by ids + revisions) live on `AppModel` for the session,
+  so closing and reopening the sheet does not offer them again until a read shows new revisions.
+- **A16.** A5: a failed integrity read after one that landed keeps the list on the screen (with the app's
+  banner), but the Admin entry's subtitle says «No se pudo revisar», never the old «Todo en orden»; the next
+  visit reads again regardless of the five minutes.

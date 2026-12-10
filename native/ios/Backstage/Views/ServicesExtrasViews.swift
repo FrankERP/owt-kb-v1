@@ -95,14 +95,19 @@ struct BandCopySheet: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
+                        // Locked while a copy or its settling read is on its way (D7); the first load may close.
                         Button("Cerrar") { dismiss() }
-                            .disabled(state.sending != nil)
+                            .disabled(state.busy && state.read != nil)
                     }
                 }
         }
         // D7: while the copy is on its way nothing closes the sheet.
         .interactiveDismissDisabled(state.busy)
-        .task { if state.read == nil, state.problem == nil { await read() } }
+        .task {
+            state.refused = model.bandCopyRefused
+            if state.read == nil, state.problem == nil { await read() }
+        }
+        .onChange(of: state.refused) { _, refused in model.bandCopyRefused.formUnion(refused) }
         .sensoryFeedback(.success, trigger: copies)
         .sensoryFeedback(.warning, trigger: state.message)
         .alert(
@@ -130,18 +135,18 @@ struct BandCopySheet: View {
                         guard state.choosable(row, in: loaded) else { return }
                         confirming = state.pair(for: row, in: loaded)
                     },
-                    retry: { Task { await read() } }
+                    retry: { Task { await read(clearing: true) } }
                 )
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 32)
             }
-            .refreshable { if !state.busy { await self.read() } }
+            .refreshable { if !state.busy { await self.read(clearing: true) } }
         } else if let problem = state.problem {
             VStack(spacing: 16) {
                 quiet(line(for: problem))
                 if problem == .failed {
-                    Button(BandCopyCopy.retry) { Task { await read() } }
+                    Button(BandCopyCopy.retry) { Task { await read(clearing: true) } }
                         .buttonStyle(BrandButtonStyle())
                         .padding(.horizontal, 40)
                 }
@@ -179,9 +184,9 @@ struct BandCopySheet: View {
 
     // MARK: Work
 
-    private func read() async {
+    private func read(clearing: Bool = false) async {
         guard state.sending == nil else { return }
-        state.beginRead()
+        state.beginRead(clearing: clearing)
         state.readLanded(await model.bandCopyRead(roleId: roleId))
     }
 
