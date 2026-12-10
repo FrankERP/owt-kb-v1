@@ -122,6 +122,7 @@ import { entryFromRecord } from "../monthProposals/storedEntries";
 import { draftLabel } from "../monthProposals/labels";
 import { kindOfType } from "@/app/components/admin/v3Services";
 import { ROLE_TYPES } from "@/app/utils/serviceReadModel";
+import { photoLookup, withMemberPhotos } from "@/app/utils/appEditorPhotos";
 
 
 /** No write or re-read outlives this point of the call (T2.5 item 4). */
@@ -1435,7 +1436,9 @@ export async function checkServiceEditsAppResult(
       if (!resolved.ok) {
         return refusal(resolved.lines, { code: "invalid_request", detail: resolved.refusal?.code ?? "edit", ...(resolved.refusal ? { refusal: refusalView(resolved.refusal, ctx) } : {}) });
       }
-      return checkMonth(ctx, resolved.edits, deps, { app: true, seat: m.seat, ...(month ? { targets: m.targets, fill: m.fill, copy: m.copy } : {}) });
+      const result = await checkMonth(ctx, resolved.edits, deps, { app: true, seat: m.seat, ...(month ? { targets: m.targets, fill: m.fill, copy: m.copy } : {}) });
+      // The native app's doors draw faces: `photo` on each board member and candidate (the card's answer stays as it was).
+      return tool === "check_service_edits_app" ? result : withMemberPhotos(result, photoLookup(ctx.members, (t) => ctx.tokens.idOf(t)));
     },
     SERVICE_EDITOR_COPY,
   );
