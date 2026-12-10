@@ -27,6 +27,13 @@ struct AdminTab: View {
     @State private var showRules = false
     /// «Disponibilidad» (A-M5): a new screen (and a fresh read) per visit.
     @State private var showAvailability = false
+    /// «Datos de servicios» (N-SV1 D11): nil until the first read lands; read when the tab appears, at
+    /// most once per five minutes (the read covers every stored service).
+    @State private var integrity: IntegrityLoad?
+    @State private var integrityReadAt: Date?
+    /// The last read failed after an earlier one landed: the list stays, the subtitle says it failed.
+    @State private var integrityStale = false
+    @State private var showIntegrity = false
     /// The `publicationChanges` the drafts list was last read after.
     @State private var draftsSeen = 0
     /// «Aprobadas»'s past months, loaded when that filter is first shown (Frank, 2026-12-01).
@@ -53,6 +60,7 @@ struct AdminTab: View {
                     RulesEntry { showRules = true }
                     AvailabilityEntry { showAvailability = true }
                     DraftServicesEntry(drafts: drafts) { showDrafts = true }
+                    ServiceIntegrityEntry(load: integrityStale ? .failed : integrity) { showIntegrity = true }
                 }
             }
             .background(BS.base.ignoresSafeArea())
@@ -61,8 +69,10 @@ struct AdminTab: View {
             }
             .refreshable {
                 let unpublished = Task { await loadDrafts() }
+                let checked = Task { await loadIntegrity() }
                 await model.loadAdminProposals()
                 _ = await unpublished.value
+                _ = await checked.value
                 // Whatever the filter: the history is read again with the list it sits under.
                 history.restart(day: ApprovedHistory.currentDay())
                 if filter == .approved { await startHistory() }
@@ -87,6 +97,9 @@ struct AdminTab: View {
                     EditMonthScreen(controller: controller, photos: photos)
                 }
             }
+            .navigationDestination(isPresented: $showIntegrity) {
+                ServiceIntegrityScreen(load: integrity, reload: loadIntegrity)
+            }
             .navigationDestination(isPresented: $showRules) {
                 RulesScreenHost()
             }
@@ -109,6 +122,12 @@ struct AdminTab: View {
         .task {
             if case .idle = model.adminProposals { await model.loadAdminProposals() }
         }
+        .task {
+            // D11: one read when the tab appears, at most once per five minutes; a failed read is tried
+            // again on the next visit. No polling.
+            if case .loaded = integrity, !integrityStale, let at = integrityReadAt, Date().timeIntervalSince(at) < 300 { return }
+            _ = await loadIntegrity()
+        }
         .task(id: model.publicationChanges) {
             // Each visit to the tab: a first read that failed (or found the caller not an admin
             // yet) is tried again, as the proposals list is. A publish or unpublish anywhere in the
@@ -130,6 +149,7 @@ struct AdminTab: View {
         archived = nil
         showGenerate = false
         showDrafts = false
+        showIntegrity = false
         showAvailability = taken == .adminAvailability
     }
 
@@ -176,6 +196,26 @@ struct AdminTab: View {
         case .forbidden: history.failedRead(read, "Revisar propuestas es para los admins.")
         case .failed(let message): history.failedRead(read, message)
         }
+        return false
+    }
+
+    /// One integrity read. A failure after a list was shown keeps that list on the screen and says so,
+    /// but the entry's subtitle says «No se pudo revisar» (A5: a failed read never reads «Todo en orden»);
+    /// a failure before any list is the failed state.
+    private func loadIntegrity() async -> Bool {
+        let answer = await model.serviceIntegrity()
+        if case .loaded = answer {
+            integrity = answer
+            integrityStale = false
+            integrityReadAt = Date()
+            return true
+        }
+        if case .loaded = integrity {
+            integrityStale = true
+            model.banner = IntegrityCopy.failed
+            return false
+        }
+        integrity = answer
         return false
     }
 

@@ -1,0 +1,148 @@
+{
+  "_comment": "N-SV1 spec D2–D4. GET /api/app/v1/admin/band-copy/[roleId] and POST /api/app/v1/admin/band-copy. Built by app/utils/__tests__/servicesExtrasContract.test.ts from the door's own builders. Regenerate with UPDATE_SERVICES_EXTRAS_CONTRACT=1.",
+  "listAnswer": {
+    "here": {
+      "id": "sun-1213",
+      "rev": "r1",
+      "kind": "sunday",
+      "date": "2026-12-13",
+      "time": null,
+      "title": "domingo 13 dic",
+      "published": true,
+      "past": false,
+      "band": [
+        {
+          "instrument": "Bajo",
+          "state": "person",
+          "name": "Luis"
+        },
+        {
+          "instrument": "Batería",
+          "state": "empty",
+          "name": null
+        },
+        {
+          "instrument": "Guitarra",
+          "state": "missing",
+          "name": null
+        }
+      ],
+      "people": 1,
+      "missing": 1,
+      "lineup": "6a8a8251eb3a860c"
+    },
+    "others": [
+      {
+        "id": "sun-1206",
+        "rev": "r2",
+        "kind": "sunday",
+        "date": "2026-12-06",
+        "time": null,
+        "title": "domingo 6 dic",
+        "published": true,
+        "past": true,
+        "band": [
+          {
+            "instrument": "Bajo",
+            "state": "person",
+            "name": "Ana"
+          }
+        ],
+        "people": 1,
+        "missing": 0,
+        "lineup": "00042852e313f28a"
+      },
+      {
+        "id": "sat-1219",
+        "rev": "r3",
+        "kind": "saturday",
+        "date": "2026-12-19",
+        "time": null,
+        "title": "sábado 19 dic",
+        "published": false,
+        "past": false,
+        "band": [],
+        "people": 0,
+        "missing": 0,
+        "lineup": "4f53cda18c2baa0c"
+      },
+      {
+        "id": "special-1224",
+        "rev": "r4",
+        "kind": "special",
+        "date": "2026-12-24",
+        "time": "19:00",
+        "title": "Nochebuena 24 dic",
+        "published": true,
+        "past": false,
+        "band": [
+          {
+            "instrument": "Bajo",
+            "state": "person",
+            "name": "Luis"
+          },
+          {
+            "instrument": "Batería",
+            "state": "empty",
+            "name": null
+          },
+          {
+            "instrument": "Guitarra",
+            "state": "missing",
+            "name": null
+          }
+        ],
+        "people": 1,
+        "missing": 1,
+        "lineup": "6a8a8251eb3a860c"
+      }
+    ]
+  },
+  "copyBody": {
+    "source": {
+      "id": "sun-1206",
+      "rev": "r2"
+    },
+    "target": {
+      "id": "sun-1213",
+      "rev": "r1"
+    }
+  },
+  "answers": {
+    "copied": {
+      "status": "copied",
+      "copied": 3
+    },
+    "changed": {
+      "error": "changed"
+    },
+    "stuck": {
+      "error": "stuck"
+    },
+    "clash": {
+      "error": "clash",
+      "sentences": [
+        "Ana quedaría en Bajo y en BGV."
+      ]
+    },
+    "dangling": {
+      "error": "dangling",
+      "count": 1
+    },
+    "blocked": {
+      "error": "blocked"
+    },
+    "invalid": {
+      "error": "invalid"
+    },
+    "notFound": {
+      "error": "not_found"
+    },
+    "failed": {
+      "error": "failed"
+    },
+    "ambiguous": {
+      "error": "ambiguous"
+    }
+  }
+}

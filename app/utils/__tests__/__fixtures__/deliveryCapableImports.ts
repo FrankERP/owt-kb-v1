@@ -62,6 +62,7 @@ export const DELIVERY_CAPABLE_IMPORTS: readonly string[] = [
   "appRulesDoor",
   // N-S1: the native song doors' module (imports `songSaveCommit`); every route importing it is wrapped.
   "appSongEditDoor",
+  "appBandCopyDoor",
   // A-M5: the native «Disponibilidad» doors' module (imports `availabilityFixCommit`).
   "appAvailabilityDoor",
   // M-D1: the member's own-days writer (every `*Commit` module is listed) and the native «Mi disponibilidad»
