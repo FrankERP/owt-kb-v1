@@ -279,7 +279,9 @@ cannot be recovered — see [Retrievability](#retrievability-assume-nothing-is-r
   scripts in `scripts/`. Without it, all writes fail and the app is read-only.
   It is also the native apps' grant store's reader (ADR-0091): the app grant documents have dotted
   ids, so without it every `/api/app/v1/*` route and the app sign-in answer 503 (fail closed, never
-  a sign-out).
+  a sign-out). «Actividad» reads the grants for «último uso de la app» (N-A1), so without it the web tab
+  (`GET /api/admin/login-events`) answers 500 `activity_unavailable` and the iPhone's 503 — a local run
+  without it too.
 - **Role needed:** Editor.
 - **Platforms:** Vercel **twice** — once for `Preview, Production`, and once
   branch-scoped to `Preview (verify/service-readiness)`. Also local `.env.local`.
@@ -298,7 +300,8 @@ cannot be recovered — see [Retrievability](#retrievability-assume-nothing-is-r
   fairness ledger GET fails closed (`500 fairness_unavailable`) and, after C6, Auto refuses
   to solve; the record writer refuses to read without it too. **Needed to read `loginEvent`**:
   new ids are dotted, so private — without the token Actividad (`GET /api/admin/login-events`)
-  fails closed (`500 activity_unavailable`). The MCP month tools (P4, in production since 2026-10-20) read the
+  fails closed (`500 activity_unavailable`), and so does the iPhone's (`GET /api/app/v1/admin/activity`,
+  503). The MCP month tools (P4, in production since 2026-10-20) read the
   ledger and the records through the same reader, so without it `solve_month` refuses before
   solving and `apply_schedule`'s PUT fails closed; their `mcpProposal` records are dotted too.
 - **Role needed:** Viewer.
