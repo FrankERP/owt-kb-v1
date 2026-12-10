@@ -1,6 +1,7 @@
 # Native «Servicios» leftovers: copy the band to another day, and «Datos de servicios» (N-SV1)
 
-Status: DRAFT. Author: the native-app thread, 2026-12-10.
+Status: APPROVED (rounds 4 + 5 on `02217546`; amendments A1–A12 below are NOT covered). Author: the native-app thread, 2026-12-10.
+Review log: `2026-12-10-native-services-extras-design-review-log.md`.
 Plan: native app plan (ADR-0091). Follows N-S1 (Canciones). Parity rule (Frank 2026-12-05): each
 native slice has the web's full functionality and an equal-or-better design.
 
@@ -338,3 +339,36 @@ bytes, review log beside this file. The integrity half is read-only and would be
 3. A day with the same band says «Ya tiene esta banda».
 4. «Datos de servicios» says «Todo en orden», or lists what the web's «Integridad de datos» lists plus
    the problems the web shows as badges on its service cards.
+
+## Amendments after approval (NOT covered by the approval)
+
+From the two approving rounds' non-blocking notes:
+
+- **A1.** D8a's edit to `attempt` in `serviceSnapshot.ts` is DROPPED: the snapshot is ADR-0040's pinned
+  mirror of `publishReadyBundle.ts` and its header, its mirror test and ADR-0040 all say the two fail the
+  same way. The hole that matters is closed by `readIntegrityQueue`'s own check of `sources.roles` and
+  `sources.members` (D8a's first half, kept), plus: a staffed roles read with an empty members answer is
+  impossible to tell from a non-array one, so nothing more is added.
+- **A2.** D4: `integrity_conflict` WITHOUT `danglingRefs` (raw draft overlay, `seat_arrays`, coordination,
+  lock detail) is `blocked` — the same code with other details — and is tested.
+- **A3.** D7: after `blocked` (as after `stuck`) that pair is not offered again until a re-read shows new
+  revs, and the message reads «No se pudo copiar a ese día. Revisa «Datos de servicios».»
+- **A4.** D5: the FIRST D2 read's failures have their own state, never a blank sheet: 404 «Este servicio
+  ya no está disponible para copiar.», 409 `ambiguous` «Ese día tiene dos servicios iguales; revisa
+  «Datos de servicios».», 503 / offline «No se pudo cargar. Intentar de nuevo».
+- **A5.** D11: a failed read (503, offline) is a fifth state: subtitle «No se pudo revisar», the screen a
+  retry; never «Todo en orden». Tested.
+- **A6.** D10: the queue merges dangling entries by the missing-member set, so one missing person on two
+  services is ONE entry under the first service, with both records in `ids` (web and MCP behaviour).
+- **A7.** Acceptance 4 reads «…plus the INTEGRITY problems the web shows on its service cards» (not every
+  card badge: unfilled seats or a missing setlist are not integrity entries).
+- **A8.** D2's query builder lives in `app/utils/serviceReadQueries.ts` (`bandCopyRolesQuery`), where the
+  protected-read audit and the draft-gating guard already look.
+- **A9.** Parity note: a failed roles or members read hides the whole integrity list on the phone (503),
+  where the web still shows the other two domains. Fail-closed on purpose.
+- **A10.** E8 correction: a phone read already carries a role `_rev` (`GET /api/app/v1/admin/publication/
+  [roleId]`); nothing depended on the old sentence.
+- **A11.** Non-scope: the past-target limit is the phone's UI only; the write door, like the web route,
+  does not refuse a past target (a sheet left open across midnight could send one; same as A-W4).
+- **A12.** Out of scope, noted: `v3MonthPlanReads.ts` builds the same queue over a snapshot outside
+  `readIntegrityQueue`, so A1's guard does not cover the month planner's preflight.
