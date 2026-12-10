@@ -292,24 +292,28 @@ private struct MeetingBodyView: View {
         return HStack(spacing: 10) {
             FaceView(name: seat.name ?? "?", photo: seat.photo, mine: seat.mine, size: 36)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Text(seat.label.uppercased())
-                        .font(.bsLabel(10))
-                        .tracking(1.6)
-                        .foregroundStyle(BS.inkDim)
-                    if seat.mine, seat.photo == nil, let addPhoto {
-                        Button(action: addPhoto) {
-                            Text("· +\u{00a0}FOTO").font(.bsLabel(10)).tracking(1.6).foregroundStyle(BS.accent)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Agregar tu foto")
-                    }
-                }
+                Text(seat.label.uppercased())
+                    .font(.bsLabel(10))
+                    .tracking(1.6)
+                    .foregroundStyle(BS.inkDim)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Text(words.text)
                     .font(.bsBody(16, .semibold))
                     .italic(words.italic)
                     .foregroundStyle(words.color)
                     .fixedSize(horizontal: false, vertical: true)
+                // «+ foto» on your own face (the web's link to the upload), under the name so the seat's label
+                // never breaks to make room for it.
+                if seat.mine, seat.photo == nil, let addPhoto {
+                    Button(action: addPhoto) {
+                        Text("+\u{00a0}FOTO").font(.bsLabel(10)).tracking(1.6).foregroundStyle(BS.accent)
+                            .frame(minHeight: 24, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Agregar tu foto")
+                }
             }
         }
     }
