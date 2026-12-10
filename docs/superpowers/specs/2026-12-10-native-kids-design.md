@@ -336,3 +336,10 @@ From the approving rounds' non-blocking notes:
 - **A15 — The Kids tab carries the profile button**, so a Kids-only person can reach Perfil and sign out.
 - **A16 — Snapshot names** are checked free at build time (`45-kids`, `46-planear-kids`, else the next free numbers).
 - **A17 — `exclude` on the phone** is the last 50 fingerprints shown, oldest dropped first.
+- **A18 — From the code review (after the build).** The bench is titled «Falta colocar», the web board's own words
+  (D6's «Por colocar» was a paraphrase). «Te toca» on the Kids tab is green, the app's one colour for «tú» (Theme.swift),
+  not the web's accent. A pair whose stored room is invalid crosses as `room: null` and is left out of every pool and
+  list on the phone instead of failing the month's decode. A «Crear pareja» whose answer was lost closes the sheet and
+  says so, so the re-read list shows and one more tap cannot make a second pair (D4b). A pair stored with other than two
+  members sends `members` only when the sheet's people change. A save whose lost answer turns out to have landed is not
+  listed as «no se guardó».

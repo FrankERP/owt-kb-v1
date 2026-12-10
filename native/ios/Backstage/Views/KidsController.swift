@@ -165,10 +165,10 @@ final class KidsPlannerController {
             } else {
                 board = KidsBoard(body)
             }
+            if body.month != month || phase != .loaded { message = nil }
             month = body.month
             phase = .loaded
             reloadFailed = false
-            message = nil
             loadedAt = Date()
         case .noAccess:
             await lose(calls)
@@ -265,6 +265,8 @@ final class KidsPlannerController {
                 board = next
             }
             words.append(KidsCopy.unknown)
+            // A lost answer that turned out to have landed is not «no se guardó».
+            failed = failed.filter { board?.isDirty($0) ?? true }
         }
         if failed.isEmpty {
             calls.toast(KidsCopy.saved(savedCount))
@@ -313,7 +315,8 @@ final class KidsPlannerController {
     /// have); the screen's seats stay. Returns what the sheet shows, nil when it may close.
     func createPair(_ body: KidsPairCreateBody) async -> String? {
         guard let calls else { return KidsCopy.notSaved }
-        return await afterPairWrite(await calls.createPair(body), done: KidsCopy.pairCreated)
+        // A lost create closes the sheet so the re-read list shows: one more tap must not make a second pair (D4b).
+        return await afterPairWrite(await calls.createPair(body), done: KidsCopy.pairCreated, closeOnUnknown: true)
     }
 
     func editPair(id: String, body: KidsPairPatchBody, done: String) async -> String? {
@@ -322,7 +325,9 @@ final class KidsPlannerController {
         return await afterPairWrite(await calls.editPair(id, body), done: done)
     }
 
-    private func afterPairWrite<T: Equatable & Sendable>(_ answer: KidsWrite<T>, done: String) async -> String? {
+    private func afterPairWrite<T: Equatable & Sendable>(
+        _ answer: KidsWrite<T>, done: String, closeOnUnknown: Bool = false
+    ) async -> String? {
         guard let calls else { return nil }
         switch answer {
         case .done:
@@ -336,6 +341,10 @@ final class KidsPlannerController {
         case .unknown:
             // A lost answer may have landed: the list is read again and shown, never repeated blind (D4b).
             await rereadRoster()
+            if closeOnUnknown {
+                calls.toast(KidsCopy.unknownCreate)
+                return nil
+            }
             return KidsCopy.unknown
         case .noAccess:
             await lose(calls)
@@ -343,11 +352,24 @@ final class KidsPlannerController {
         }
     }
 
+    /// The month again after a pair or a volunteer's days changed, sequenced with `show` so a late answer never wins.
     private func rereadRoster() async {
         guard let calls, let board else { return }
-        if case .loaded(let body) = await calls.planner(board.month), var next = self.board {
-            next.replaceRoster(body)
-            self.board = next
+        reads += 1
+        let read = reads
+        let answer = await calls.planner(board.month)
+        guard read == reads else { return }
+        switch answer {
+        case .loaded(let body):
+            if var next = self.board {
+                next.replaceRoster(body)
+                self.board = next
+                reloadFailed = false
+            }
+        case .noAccess:
+            await lose(calls)
+        case .failed:
+            reloadFailed = true
         }
     }
 

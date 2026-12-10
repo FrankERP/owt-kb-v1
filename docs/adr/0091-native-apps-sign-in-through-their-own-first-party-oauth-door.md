@@ -847,7 +847,7 @@ amendments A1–A15).
 
 ## Addendum 2026-12-10: Oasis Kids on the iPhone (K1 + K2)
 
-Spec `docs/superpowers/specs/2026-12-10-native-kids-design.md` (critical: three production writers reached from a new
+Spec `docs/superpowers/specs/2026-12-10-native-kids-design.md` (critical: four production writers reached from a new
 surface; approved in rounds 2+3, log beside it; amendments A1–A17).
 
 - **Seven new route files under `/api/app/v1/kids`.** `GET /kids` (`needs: {ministry: "kids", as: "member"}`: the
