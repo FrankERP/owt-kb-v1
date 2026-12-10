@@ -38,6 +38,8 @@ struct AdminTab: View {
     @State private var showActivity = false
     /// «Personas» (N-PE1): super-admin only; a new screen (and a fresh read) per visit.
     @State private var showPeople = false
+    /// «Opciones de servicios»: folded until the admin opens it (Frank, 2026-12-10).
+    @State private var optionsOpen = false
     /// The `publicationChanges` the drafts list was last read after.
     @State private var draftsSeen = 0
     /// «Aprobadas»'s past months, loaded when that filter is first shown (Frank, 2026-12-01).
@@ -56,18 +58,29 @@ struct AdminTab: View {
                     loadOlder: { Task { await loadOlderMonth() } },
                     openArchived: { archived = ArchivedOpen(proposal: $0) }
                 ) {
-                    GenerateMonthEntry(pending: model.monthPlan?.pending != nil) { showGenerate = true }
-                    EditMonthEntry {
-                        editMonth = MonthEditController(model: model)
-                        showEditMonth = true
-                    }
-                    RulesEntry { showRules = true }
-                    AvailabilityEntry { showAvailability = true }
+                    // The drafts stay in view; the other options fold under one row, closed on
+                    // each new tab (Frank, 2026-12-10: eight open rows pushed the drafts and the
+                    // queue off the screen, «parece como que no hay dónde revisarlos»).
                     DraftServicesEntry(drafts: drafts) { showDrafts = true }
-                    ServiceIntegrityEntry(load: integrityStale ? .failed : integrity) { showIntegrity = true }
-                    ActivityEntry { showActivity = true }
-                    if me.role == "super-admin" {
-                        PeopleEntry { showPeople = true }
+                    AdminOptionsFold(
+                        open: $optionsOpen,
+                        attention: AdminOptionsCopy.attention(
+                            generatePending: model.monthPlan?.pending != nil,
+                            integrity: integrityStale ? .failed : integrity
+                        )
+                    ) {
+                        GenerateMonthEntry(pending: model.monthPlan?.pending != nil) { showGenerate = true }
+                        EditMonthEntry {
+                            editMonth = MonthEditController(model: model)
+                            showEditMonth = true
+                        }
+                        RulesEntry { showRules = true }
+                        AvailabilityEntry { showAvailability = true }
+                        ServiceIntegrityEntry(load: integrityStale ? .failed : integrity) { showIntegrity = true }
+                        ActivityEntry { showActivity = true }
+                        if me.role == "super-admin" {
+                            PeopleEntry { showPeople = true }
+                        }
                     }
                 }
             }
@@ -284,6 +297,78 @@ enum AdminFilter: String, CaseIterable, Identifiable {
     }
 }
 
+// MARK: «Opciones de servicios»
+
+/// The words of the fold's row. Pure, so the tests read them without drawing anything.
+enum AdminOptionsCopy {
+    static let title = "Opciones de servicios"
+    static let subtitle = "Generar mes, editar mes, reglas y más"
+
+    /// A line for the closed row when something folded inside it needs a look; nil when nothing
+    /// does. Only what the rows themselves flag: an unfinished «Generar mes» and integrity problems.
+    /// A failed or unfinished integrity read is not news here: its own row says so once opened.
+    static func attention(generatePending: Bool, integrity: IntegrityLoad?) -> String? {
+        var parts: [String] = []
+        if generatePending { parts.append("Creación sin terminar") }
+        if case .loaded(let answer) = integrity, !answer.clean { parts.append("Datos de servicios con avisos") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+/// One row that opens and closes the Admin tab's service options (Frank, 2026-12-10). Closed, the
+/// tab shows «Servicios sin publicar» and the proposals queue without scrolling; the row's subtitle
+/// turns into a warning line when an option inside needs a look, so folding hides nothing urgent.
+struct AdminOptionsFold<Content: View>: View {
+    @Binding var open: Bool
+    let attention: String?
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Button {
+                withAnimation(.snappy(duration: 0.25)) { open.toggle() }
+            } label: {
+                header
+            }
+            .buttonStyle(CardPressStyle())
+            .accessibilityElement(children: .combine)
+            .accessibilityValue(open ? "Abiertas" : "Cerradas")
+            if open {
+                VStack(spacing: 12) { content() }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 15))
+                .foregroundStyle(BS.accent)
+                .frame(width: 32, height: 32)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.14)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(AdminOptionsCopy.title)
+                    .font(.bsBody(16, .semibold))
+                    .foregroundStyle(BS.ink)
+                Text(attention ?? AdminOptionsCopy.subtitle)
+                    .font(.bsBody(13))
+                    .foregroundStyle(attention == nil ? BS.inkDim : BS.warning)
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.down")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(BS.inkDim)
+                .rotationEffect(.degrees(open ? 180 : 0))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.accent.opacity(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.accent.opacity(0.25), lineWidth: 1))
+        .contentShape(Rectangle())
+    }
+}
+
 // MARK: The list
 
 struct AdminProposalList<Accessory: View>: View {
@@ -295,7 +380,7 @@ struct AdminProposalList<Accessory: View>: View {
     var history: ApprovedHistory? = nil
     var loadOlder: () -> Void = {}
     var openArchived: (AdminProposal) -> Void = { _ in }
-    /// Drawn under the title, above the queue (the tab's «Servicios sin publicar» entry).
+    /// Drawn under the title, above the queue (the tab's «Servicios sin publicar» and its folded options).
     @ViewBuilder var accessory: () -> Accessory
 
     var body: some View {
