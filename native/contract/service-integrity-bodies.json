@@ -1,0 +1,77 @@
+{
+  "_comment": "N-SV1 spec D9–D11. GET /api/app/v1/admin/service-integrity. Built by app/utils/__tests__/servicesExtrasContract.test.ts from presentAppIntegrity. Regenerate with UPDATE_SERVICES_EXTRAS_CONTRACT=1.",
+  "issues": {
+    "clean": false,
+    "incomplete": false,
+    "summary": "2 problemas",
+    "general": [
+      {
+        "key": "a0d178656745b6f3",
+        "kind": "Servicios duplicados en la misma fecha",
+        "reasons": [
+          "más de un documento canónico"
+        ],
+        "action": "Elige el documento canónico con la herramienta guardada (scripts/service-readiness-cleanup.mjs) usando estos ids; no se combinan documentos. Studio es de solo lectura para estos documentos.",
+        "blocking": true,
+        "ids": [
+          "sun-a",
+          "sun-b"
+        ],
+        "brokenRefs": null
+      }
+    ],
+    "inServices": [
+      {
+        "service": {
+          "id": "sun-1213",
+          "date": "2026-12-13",
+          "title": "domingo 13 dic"
+        },
+        "entries": [
+          {
+            "key": "26aa5d0a023dcad3",
+            "kind": "Asignación a un miembro inexistente",
+            "reasons": [
+              "referencia a un miembro que ya no existe"
+            ],
+            "action": "Repara los campos guardados con la herramienta guardada (scripts/service-readiness-cleanup.mjs) usando estos ids. Studio es de solo lectura para estos documentos.",
+            "blocking": true,
+            "ids": [
+              "sun-1213"
+            ],
+            "brokenRefs": 1
+          }
+        ]
+      }
+    ]
+  },
+  "clean": {
+    "clean": true,
+    "incomplete": false,
+    "summary": "Todo en orden",
+    "general": [],
+    "inServices": []
+  },
+  "incomplete": {
+    "clean": false,
+    "incomplete": true,
+    "summary": "1 problema · puede haber más",
+    "general": [
+      {
+        "key": "a0d178656745b6f3",
+        "kind": "Servicios duplicados en la misma fecha",
+        "reasons": [
+          "más de un documento canónico"
+        ],
+        "action": "Elige el documento canónico con la herramienta guardada (scripts/service-readiness-cleanup.mjs) usando estos ids; no se combinan documentos. Studio es de solo lectura para estos documentos.",
+        "blocking": true,
+        "ids": [
+          "sun-a",
+          "sun-b"
+        ],
+        "brokenRefs": null
+      }
+    ],
+    "inServices": []
+  }
+}

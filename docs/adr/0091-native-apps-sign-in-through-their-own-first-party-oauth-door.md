@@ -612,3 +612,36 @@ are: «+» in the Biblioteca, «Editar» on a song's page; the delete is admin a
   `songEdits.test.ts`, `typePinnedWriters.test.ts`, `serviceCommitCallers.test.ts`, `routeMatcher.test.ts`,
   `srVerificationRunContext.test.ts`, and `SongEditTests.swift` (the golden, the diff, the rebase, the
   client checks, the filters).
+
+## Addendum 2026-12-10: the band copied to another day, and «Datos de servicios» (N-SV1)
+
+Spec `docs/superpowers/specs/2026-12-10-native-services-extras-design.md` (critical; approved in rounds 4+5,
+log beside it; amendments A1–A12). The rest of the web's admin «Servicios»: Participaciones and Equidad
+were already on the phone («Editar mes»), so the slice is two features, both admin-only (a content-editor
+is refused, as on the web).
+
+- **«Copiar la banda» in both directions, on the service's page.** The web picks a source card, then
+  «Pegar aquí» on another; a phone has no board to paste on. One sheet: «Llevar a otro día» (this service
+  is the source; today to +95 days) and «Traer de otro día» (this service is the target; five weeks back
+  to +95 days), so «repeat last Sunday's band» works. A past service is never a target on the phone
+  (the web allows it; the phone's team edits never touch a past service), and the write door, like the
+  web route, does not refuse one itself.
+- **The web's writer, its body unchanged.** `POST …/admin/band-copy` passes `{source:{id,rev},
+  target:{id,rev}}` to `copyInstruments` as the web route does: both revisions asserted, the source's
+  lineup read on the server, notices deferred. The door translates the outcome because the writer's
+  refusal body carries member ids (`danglingRefs`, `seatClashes[].memberId`).
+- **No member id in the list either.** `GET …/admin/band-copy/[roleId]` sends names and seat states
+  (`empty`/`person`/`missing`, the writer's dangling rule, through one STRICT members read: a failed or
+  odd read is 503, never «everyone is missing»), and a `lineup` digest of `[instrument, person ref]` so
+  the phone can tell «already copied» after an unknown outcome and «Ya tiene esta banda» without ids.
+  An unknown outcome re-reads once and never re-sends the old revisions.
+- **«Datos de servicios» is the MCP's integrity read, shared.** `readIntegrityQueue`
+  (`app/utils/integrityQueueRead.ts`) now serves `get_integrity_queue` and `GET
+  …/admin/service-integrity`. It throws when the snapshot's roles or members read failed: the queue judges
+  only three sources, so it would otherwise read clean over nothing or invent a missing member for every
+  seat (the web's roles route already answers 500 there; the chat tool had the same hole and is fixed by
+  the same change). The phone lists every service's integrity problems, not only the web panel's global
+  queue (the web shows the rest as card badges), so «clean» is defined over all of them. Like the chat
+  tool, a dangling assignment crosses as the records that hold it and a count; the entry key, which holds
+  the missing members' ids, crosses hashed.
+

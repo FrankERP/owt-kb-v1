@@ -624,6 +624,9 @@ final class AppModel {
     private(set) var publicationChanges = 0
     /// A short confirmation over the tabs («Publicado», «Despublicado»); it clears itself.
     var toast: String?
+    /// «Copiar la banda» pairs (ids + revisions) the server refused as `stuck` or `blocked` (N-SV1 A3): kept
+    /// for the session so reopening the sheet does not offer them again until a read shows new revisions.
+    var bandCopyRefused: Set<String> = []
 
     /// The publication read. A session that ended goes to sign-in, as anywhere else.
     func loadPublication(roleId: String) async -> PublicationLoad {
@@ -1445,5 +1448,47 @@ extension AppModel {
         toast = text
         await loadCatalogue(force: true)
         if songCatalog != nil { await loadSongCatalog() }
+    }
+}
+
+// MARK: Servicios: «Copiar la banda» and «Datos de servicios» (N-SV1)
+
+extension AppModel {
+    /// The sheet's read. A session that ended goes to sign-in; anything else lost is `.failed`.
+    func bandCopyRead(roleId: String) async -> BandCopyReadOutcome {
+        do {
+            return try await api.bandCopyRead(roleId: roleId)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
+    /// One copy. Anything lost is `.unknown`: only ONE read settles it, never a re-send (D7).
+    func bandCopy(_ body: BandCopyBody) async -> BandCopyOutcome {
+        do {
+            return try await api.bandCopy(body)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .unknown
+        }
+    }
+
+    /// After a copy known stored: the services read again (a band changed), with a toast.
+    func bandCopied() async {
+        toast = BandCopyCopy.copied
+        await publicationChanged()
+    }
+
+    func serviceIntegrity() async -> IntegrityLoad {
+        do {
+            return try await api.serviceIntegrity()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
     }
 }

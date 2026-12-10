@@ -110,6 +110,8 @@ const MAY_SEE_DRAFTS: Record<string, string> = {
     "`appAvailabilityRolesQuery`/`appAvailabilityRoleQuery`, the native app's «Disponibilidad» " +
     "overview and its apply/keep role check (A-M5; behind the admin-only " +
     "`/api/app/v1/admin/availability` doors — a conflict on a draft is part of the feature). " +
+    "`bandCopyRolesQuery`, the native app's «Copiar la banda» list (N-SV1 D2; behind the admin-only " +
+    "`/api/app/v1/admin/band-copy` door — an admin copies onto a draft too). " +
     "Do NOT add a member-facing query here.",
   "utils/availabilityFixCommit.ts":
     "The availability proposals' writer (ADR-0079). A conflict on a DRAFT is part " +
