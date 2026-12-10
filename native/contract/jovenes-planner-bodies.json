@@ -1,0 +1,1167 @@
+{
+  "_comment": "J2a spec D9. GET /api/app/v1/jovenes/planner, GET …/meetings/{token}, GET …/meetings/{token}/program, POST …/meetings and its refusals. Built by app/appAuth/__tests__/jovenesPlannerDoors.test.ts from the real handlers. Regenerate with UPDATE_JOVENES_PLANNER_CONTRACT=1.",
+  "adminPlanner": {
+    "status": 200,
+    "body": {
+      "month": "2026-12",
+      "title": {
+        "name": "Diciembre",
+        "year": "2026"
+      },
+      "lede": [
+        {
+          "text": "4 sábados",
+          "strong": false
+        },
+        {
+          "text": "2 con reunión",
+          "strong": true
+        }
+      ],
+      "today": "2026-12-10",
+      "prev": "2026-11",
+      "next": "2027-01",
+      "viewer": {
+        "isManager": true,
+        "canCreateGroup": true,
+        "led": [],
+        "groups": [
+          {
+            "id": "otro-nivel",
+            "name": "Otro Nivel"
+          },
+          {
+            "id": "invencibles",
+            "name": "Invencibles"
+          },
+          {
+            "id": "emprendedores",
+            "name": "Emprendedores"
+          },
+          {
+            "id": "adrenalin",
+            "name": "Adrenalin"
+          },
+          {
+            "id": "guerreras",
+            "name": "Guerreras"
+          }
+        ]
+      },
+      "saturdays": [
+        {
+          "date": "2026-12-05",
+          "meetings": [
+            {
+              "token": "2dae4b60-3c4d-4e5f-a061-7c8d9e0f1a23",
+              "rev": "rev-past",
+              "date": "2026-12-05",
+              "heading": "Sábado de Jóvenes",
+              "published": true,
+              "time": "18:00",
+              "arrival": null,
+              "place": "Oasis Tlalpan",
+              "notes": "Gracias a todos",
+              "audience": {
+                "kind": "ministry"
+              },
+              "kind": "saturday",
+              "columns": [
+                {
+                  "role": "encargado",
+                  "label": "Encargado",
+                  "names": [
+                    "Ana"
+                  ],
+                  "face": {
+                    "name": "Ana",
+                    "photo": "https://cdn.sanity.io/images/p/d/ana.jpg"
+                  }
+                },
+                {
+                  "role": "apoyo",
+                  "label": "Apoyo",
+                  "names": [],
+                  "face": null
+                },
+                {
+                  "role": "comparte",
+                  "label": "Comparte",
+                  "names": [],
+                  "face": null
+                }
+              ],
+              "awayNames": [],
+              "createdByName": null,
+              "createdByMe": false,
+              "canEdit": true,
+              "form": {
+                "kind": "saturday",
+                "date": "2026-12-05",
+                "time": "18:00",
+                "arrival": "",
+                "title": "",
+                "place": "Oasis Tlalpan",
+                "notes": "Gracias a todos",
+                "published": true,
+                "picks": {
+                  "encargado": {
+                    "key": "s1",
+                    "member": "hFXSMa3SXwRF_iDfe-hU_A",
+                    "name": null,
+                    "storedName": "Ana"
+                  },
+                  "apoyo": {
+                    "key": null,
+                    "member": null,
+                    "name": null,
+                    "storedName": null
+                  },
+                  "comparte": {
+                    "key": null,
+                    "member": null,
+                    "name": null,
+                    "storedName": null
+                  },
+                  "comparte2": {
+                    "key": null,
+                    "member": null,
+                    "name": null,
+                    "storedName": null
+                  }
+                },
+                "extra": []
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-12",
+          "meetings": [
+            {
+              "token": "0b8c2f4e-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+              "rev": "rev-sat",
+              "date": "2026-12-12",
+              "heading": "Sábado de Jóvenes",
+              "published": true,
+              "time": "18:00",
+              "arrival": "17:30",
+              "place": "Oasis Tlalpan",
+              "notes": null,
+              "audience": {
+                "kind": "ministry"
+              },
+              "kind": "saturday",
+              "columns": [
+                {
+                  "role": "encargado",
+                  "label": "Encargado",
+                  "names": [
+                    "Frank"
+                  ],
+                  "face": {
+                    "name": "Frank",
+                    "photo": null
+                  }
+                },
+                {
+                  "role": "apoyo",
+                  "label": "Apoyo",
+                  "names": [],
+                  "face": null
+                },
+                {
+                  "role": "comparte",
+                  "label": "Comparte",
+                  "names": [
+                    "Pau"
+                  ],
+                  "face": {
+                    "name": "Pau",
+                    "photo": "https://cdn.sanity.io/images/p/d/pau.jpg"
+                  }
+                }
+              ],
+              "awayNames": [],
+              "createdByName": null,
+              "createdByMe": false,
+              "canEdit": true,
+              "form": {
+                "kind": "saturday",
+                "date": "2026-12-12",
+                "time": "18:00",
+                "arrival": "17:30",
+                "title": "",
+                "place": "Oasis Tlalpan",
+                "notes": "",
+                "published": true,
+                "picks": {
+                  "encargado": {
+                    "key": "s1",
+                    "member": "Wql439QmJG-AaMpvWKGyTQ",
+                    "name": null,
+                    "storedName": "Frank"
+                  },
+                  "apoyo": {
+                    "key": null,
+                    "member": null,
+                    "name": null,
+                    "storedName": null
+                  },
+                  "comparte": {
+                    "key": "s2",
+                    "member": "lNig90FzIErOC5n4R2exIw",
+                    "name": null,
+                    "storedName": "Pau"
+                  },
+                  "comparte2": {
+                    "key": null,
+                    "member": null,
+                    "name": null,
+                    "storedName": null
+                  }
+                },
+                "extra": []
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-19",
+          "meetings": []
+        },
+        {
+          "date": "2026-12-26",
+          "meetings": []
+        }
+      ],
+      "groupMeetings": [],
+      "map": [
+        {
+          "date": "2026-12-05",
+          "audience": {
+            "kind": "ministry"
+          },
+          "published": true
+        },
+        {
+          "date": "2026-12-12",
+          "audience": {
+            "kind": "ministry"
+          },
+          "published": true
+        },
+        {
+          "date": "2026-12-15",
+          "audience": {
+            "kind": "groups",
+            "groups": [
+              "otro-nivel"
+            ]
+          },
+          "published": true
+        }
+      ],
+      "whatsapp": "*Rol de Jóvenes — diciembre de 2026*\n\n*Sábado, 5 de diciembre* — 18:00\nLugar: Oasis Tlalpan\nEncargado: Ana\nApoyo: Sin asignar\nComparte: Sin asignar\nNotas: Gracias a todos\n\n*Sábado, 12 de diciembre* — 18:00 · llegada 17:30\nLugar: Oasis Tlalpan\nEncargado: Frank\nApoyo: Sin asignar\nComparte: Pau\nOración: Frank\nDinámica 1: Lu y Mkz",
+      "people": [
+        {
+          "token": "hFXSMa3SXwRF_iDfe-hU_A",
+          "name": "Ana",
+          "groups": [
+            "otro-nivel"
+          ],
+          "away": [
+            "2026-12-12"
+          ]
+        },
+        {
+          "token": "Wql439QmJG-AaMpvWKGyTQ",
+          "name": "Frank",
+          "groups": [
+            "otro-nivel"
+          ]
+        },
+        {
+          "token": "lNig90FzIErOC5n4R2exIw",
+          "name": "Pau",
+          "groups": [
+            "invencibles"
+          ]
+        }
+      ],
+      "newSaturday": {
+        "kind": "saturday",
+        "date": "2026-12-10",
+        "time": "18:10",
+        "arrival": "17:30",
+        "title": "",
+        "place": "",
+        "notes": "",
+        "published": false,
+        "picks": {
+          "encargado": {
+            "key": null,
+            "member": null,
+            "name": null,
+            "storedName": null
+          },
+          "apoyo": {
+            "key": null,
+            "member": null,
+            "name": null,
+            "storedName": null
+          },
+          "comparte": {
+            "key": null,
+            "member": null,
+            "name": null,
+            "storedName": null
+          },
+          "comparte2": {
+            "key": null,
+            "member": null,
+            "name": null,
+            "storedName": null
+          }
+        },
+        "extra": []
+      },
+      "newGroup": {
+        "date": "2026-12-10",
+        "time": "",
+        "title": "",
+        "place": "",
+        "notes": "",
+        "groups": [],
+        "published": false
+      },
+      "classesHref": "/jovenes/admin?mes=2026-12"
+    }
+  },
+  "leaderPlanner": {
+    "status": 200,
+    "body": {
+      "month": "2026-12",
+      "title": {
+        "name": "Diciembre",
+        "year": "2026"
+      },
+      "lede": [
+        {
+          "text": "4 sábados",
+          "strong": false
+        },
+        {
+          "text": "2 con reunión",
+          "strong": true
+        }
+      ],
+      "today": "2026-12-10",
+      "prev": "2026-11",
+      "next": "2027-01",
+      "viewer": {
+        "isManager": false,
+        "canCreateGroup": true,
+        "led": [
+          "otro-nivel"
+        ],
+        "groups": [
+          {
+            "id": "otro-nivel",
+            "name": "Otro Nivel"
+          },
+          {
+            "id": "invencibles",
+            "name": "Invencibles"
+          },
+          {
+            "id": "emprendedores",
+            "name": "Emprendedores"
+          },
+          {
+            "id": "adrenalin",
+            "name": "Adrenalin"
+          },
+          {
+            "id": "guerreras",
+            "name": "Guerreras"
+          }
+        ]
+      },
+      "saturdays": [
+        {
+          "date": "2026-12-05",
+          "meetings": [
+            {
+              "token": "2dae4b60-3c4d-4e5f-a061-7c8d9e0f1a23",
+              "rev": "rev-past",
+              "date": "2026-12-05",
+              "heading": "Sábado de Jóvenes",
+              "published": true,
+              "time": "18:00",
+              "arrival": null,
+              "place": "Oasis Tlalpan",
+              "notes": "Gracias a todos",
+              "audience": {
+                "kind": "ministry"
+              },
+              "kind": "saturday",
+              "columns": [
+                {
+                  "role": "encargado",
+                  "label": "Encargado",
+                  "names": [
+                    "Ana"
+                  ],
+                  "face": {
+                    "name": "Ana",
+                    "photo": "https://cdn.sanity.io/images/p/d/ana.jpg"
+                  }
+                },
+                {
+                  "role": "apoyo",
+                  "label": "Apoyo",
+                  "names": [],
+                  "face": null
+                },
+                {
+                  "role": "comparte",
+                  "label": "Comparte",
+                  "names": [],
+                  "face": null
+                }
+              ],
+              "awayNames": [],
+              "createdByName": null,
+              "createdByMe": false,
+              "canEdit": false,
+              "form": {
+                "kind": "saturday",
+                "date": "2026-12-05",
+                "time": "18:00",
+                "arrival": "",
+                "title": "",
+                "place": "Oasis Tlalpan",
+                "notes": "Gracias a todos",
+                "published": true,
+                "picks": {
+                  "encargado": {
+                    "key": "s1",
+                    "member": "hFXSMa3SXwRF_iDfe-hU_A",
+                    "name": null,
+                    "storedName": "Ana"
+                  },
+                  "apoyo": {
+                    "key": null,
+                    "member": null,
+                    "name": null,
+                    "storedName": null
+                  },
+                  "comparte": {
+                    "key": null,
+                    "member": null,
+                    "name": null,
+                    "storedName": null
+                  },
+                  "comparte2": {
+                    "key": null,
+                    "member": null,
+                    "name": null,
+                    "storedName": null
+                  }
+                },
+                "extra": []
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-12",
+          "meetings": [
+            {
+              "token": "0b8c2f4e-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+              "rev": "rev-sat",
+              "date": "2026-12-12",
+              "heading": "Sábado de Jóvenes",
+              "published": true,
+              "time": "18:00",
+              "arrival": "17:30",
+              "place": "Oasis Tlalpan",
+              "notes": null,
+              "audience": {
+                "kind": "ministry"
+              },
+              "kind": "saturday",
+              "columns": [
+                {
+                  "role": "encargado",
+                  "label": "Encargado",
+                  "names": [
+                    "Frank"
+                  ],
+                  "face": {
+                    "name": "Frank",
+                    "photo": null
+                  }
+                },
+                {
+                  "role": "apoyo",
+                  "label": "Apoyo",
+                  "names": [],
+                  "face": null
+                },
+                {
+                  "role": "comparte",
+                  "label": "Comparte",
+                  "names": [
+                    "Pau"
+                  ],
+                  "face": {
+                    "name": "Pau",
+                    "photo": "https://cdn.sanity.io/images/p/d/pau.jpg"
+                  }
+                }
+              ],
+              "awayNames": [],
+              "createdByName": null,
+              "createdByMe": false,
+              "canEdit": false,
+              "form": {
+                "kind": "saturday",
+                "date": "2026-12-12",
+                "time": "18:00",
+                "arrival": "17:30",
+                "title": "",
+                "place": "Oasis Tlalpan",
+                "notes": "",
+                "published": true,
+                "picks": {
+                  "encargado": {
+                    "key": "s1",
+                    "member": "Wql439QmJG-AaMpvWKGyTQ",
+                    "name": null,
+                    "storedName": "Frank"
+                  },
+                  "apoyo": {
+                    "key": null,
+                    "member": null,
+                    "name": null,
+                    "storedName": null
+                  },
+                  "comparte": {
+                    "key": "s2",
+                    "member": "lNig90FzIErOC5n4R2exIw",
+                    "name": null,
+                    "storedName": "Pau"
+                  },
+                  "comparte2": {
+                    "key": null,
+                    "member": null,
+                    "name": null,
+                    "storedName": null
+                  }
+                },
+                "extra": []
+              }
+            }
+          ]
+        },
+        {
+          "date": "2026-12-19",
+          "meetings": []
+        },
+        {
+          "date": "2026-12-26",
+          "meetings": []
+        }
+      ],
+      "groupMeetings": [],
+      "map": [
+        {
+          "date": "2026-12-05",
+          "audience": {
+            "kind": "ministry"
+          },
+          "published": true
+        },
+        {
+          "date": "2026-12-12",
+          "audience": {
+            "kind": "ministry"
+          },
+          "published": true
+        },
+        {
+          "date": "2026-12-15",
+          "audience": {
+            "kind": "groups",
+            "groups": [
+              "otro-nivel"
+            ]
+          },
+          "published": true
+        }
+      ],
+      "whatsapp": "*Rol de Jóvenes — diciembre de 2026*\n\n*Sábado, 5 de diciembre* — 18:00\nLugar: Oasis Tlalpan\nEncargado: Ana\nApoyo: Sin asignar\nComparte: Sin asignar\nNotas: Gracias a todos\n\n*Sábado, 12 de diciembre* — 18:00 · llegada 17:30\nLugar: Oasis Tlalpan\nEncargado: Frank\nApoyo: Sin asignar\nComparte: Pau\nOración: Frank\nDinámica 1: Lu y Mkz",
+      "people": [
+        {
+          "token": "hFXSMa3SXwRF_iDfe-hU_A",
+          "name": "Ana",
+          "groups": [
+            "otro-nivel"
+          ]
+        },
+        {
+          "token": "Wql439QmJG-AaMpvWKGyTQ",
+          "name": "Frank",
+          "groups": [
+            "otro-nivel"
+          ]
+        },
+        {
+          "token": "lNig90FzIErOC5n4R2exIw",
+          "name": "Pau",
+          "groups": [
+            "invencibles"
+          ]
+        }
+      ],
+      "newSaturday": {
+        "kind": "saturday",
+        "date": "2026-12-10",
+        "time": "18:10",
+        "arrival": "17:30",
+        "title": "",
+        "place": "",
+        "notes": "",
+        "published": false,
+        "picks": {
+          "encargado": {
+            "key": null,
+            "member": null,
+            "name": null,
+            "storedName": null
+          },
+          "apoyo": {
+            "key": null,
+            "member": null,
+            "name": null,
+            "storedName": null
+          },
+          "comparte": {
+            "key": null,
+            "member": null,
+            "name": null,
+            "storedName": null
+          },
+          "comparte2": {
+            "key": null,
+            "member": null,
+            "name": null,
+            "storedName": null
+          }
+        },
+        "extra": []
+      },
+      "newGroup": {
+        "date": "2026-12-10",
+        "time": "",
+        "title": "",
+        "place": "",
+        "notes": "",
+        "groups": [
+          "otro-nivel"
+        ],
+        "published": false
+      },
+      "classesHref": "/jovenes/admin?mes=2026-12"
+    }
+  },
+  "program": {
+    "status": 200,
+    "body": {
+      "token": "0b8c2f4e-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+      "rev": "rev-sat",
+      "date": "2026-12-12",
+      "dayTitle": "Sábado 12 de diciembre",
+      "name": "Todo Jóvenes",
+      "lines": [
+        {
+          "key": "l1",
+          "label": "Oración",
+          "part": "oracion",
+          "member": "Wql439QmJG-AaMpvWKGyTQ",
+          "member2": null,
+          "note": "",
+          "music": null,
+          "helpers": "",
+          "storedName": "Frank",
+          "storedName2": null
+        },
+        {
+          "key": "l2",
+          "label": "Dinámica 1",
+          "part": "dinamica1",
+          "member": "8dKJXgWzuK0A4tP4SE5Mcg",
+          "member2": "HSW3UsYC7SPjle3AdDMizg",
+          "note": "Carrera de relevos",
+          "music": null,
+          "helpers": "Toño",
+          "storedName": "Lu",
+          "storedName2": "Mkz"
+        },
+        {
+          "key": null,
+          "label": "Dinámica 2",
+          "part": "dinamica2",
+          "member": null,
+          "member2": null,
+          "note": "",
+          "music": null,
+          "helpers": "",
+          "storedName": null,
+          "storedName2": null
+        },
+        {
+          "key": "l3",
+          "label": "Anuncios",
+          "part": null,
+          "member": null,
+          "member2": null,
+          "note": "",
+          "music": null,
+          "helpers": "",
+          "storedName": null,
+          "storedName2": null
+        }
+      ],
+      "speakers": [
+        "Pau"
+      ],
+      "people": [
+        {
+          "token": "hFXSMa3SXwRF_iDfe-hU_A",
+          "name": "Ana",
+          "groups": [
+            "otro-nivel"
+          ]
+        },
+        {
+          "token": "Wql439QmJG-AaMpvWKGyTQ",
+          "name": "Frank",
+          "groups": [
+            "otro-nivel"
+          ]
+        },
+        {
+          "token": "lNig90FzIErOC5n4R2exIw",
+          "name": "Pau",
+          "groups": [
+            "invencibles"
+          ]
+        }
+      ],
+      "max": 20
+    }
+  },
+  "meeting": {
+    "status": 200,
+    "body": {
+      "today": "2026-12-10",
+      "plans": true,
+      "lede": {
+        "count": "1 reunión por venir",
+        "mine": "te toca el sábado 12 de diciembre"
+      },
+      "groups": [
+        {
+          "id": "otro-nivel",
+          "name": "Otro Nivel",
+          "monogram": "ON"
+        },
+        {
+          "id": "invencibles",
+          "name": "Invencibles",
+          "monogram": "IN"
+        },
+        {
+          "id": "emprendedores",
+          "name": "Emprendedores",
+          "monogram": "EM"
+        },
+        {
+          "id": "adrenalin",
+          "name": "Adrenalin",
+          "monogram": "AD"
+        },
+        {
+          "id": "guerreras",
+          "name": "Guerreras",
+          "monogram": "GU"
+        }
+      ],
+      "parts": [
+        {
+          "id": "oracion",
+          "label": "Oración",
+          "ask": "Di si quieres música de un track o que toque alguien de alabanza, y deja una nota breve si hace falta.",
+          "noteLabel": "Nota (opcional)",
+          "notePlaceholder": "Algo que el equipo deba saber",
+          "noteLimit": 300,
+          "helpers": false,
+          "helpersLabel": "Jóvenes que apoyan (opcional)",
+          "helpersPlaceholder": "Sus nombres, si alguien del grupo te ayudará",
+          "helpersLimit": 120,
+          "musicLabel": "Música",
+          "music": [
+            {
+              "value": "track",
+              "short": "Track",
+              "option": "Con track",
+              "chip": "Track"
+            },
+            {
+              "value": "alabanza",
+              "short": "Alguien de alabanza",
+              "option": "Que toque alguien de alabanza",
+              "chip": "Pide alabanza"
+            }
+          ]
+        },
+        {
+          "id": "dinamica1",
+          "label": "Dinámica 1",
+          "ask": "Escribe una breve descripción de la dinámica (máximo 300 caracteres) y, si te apoyará algún joven del grupo, su nombre.",
+          "noteLabel": "Descripción de la dinámica",
+          "notePlaceholder": "En qué consiste, en pocas palabras",
+          "noteLimit": 300,
+          "helpers": true,
+          "helpersLabel": "Jóvenes que apoyan (opcional)",
+          "helpersPlaceholder": "Sus nombres, si alguien del grupo te ayudará",
+          "helpersLimit": 120,
+          "musicLabel": "Música",
+          "music": null
+        },
+        {
+          "id": "dinamica2",
+          "label": "Dinámica 2",
+          "ask": "Escribe una breve descripción de la dinámica (máximo 300 caracteres) y, si te apoyará algún joven del grupo, su nombre.",
+          "noteLabel": "Descripción de la dinámica",
+          "notePlaceholder": "En qué consiste, en pocas palabras",
+          "noteLimit": 300,
+          "helpers": true,
+          "helpersLabel": "Jóvenes que apoyan (opcional)",
+          "helpersPlaceholder": "Sus nombres, si alguien del grupo te ayudará",
+          "helpersLimit": 120,
+          "musicLabel": "Música",
+          "music": null
+        },
+        {
+          "id": "platica",
+          "label": "Plática",
+          "ask": "Escribe tu tema y di si al final quieres música de un track o una canción con el grupo de alabanza.",
+          "noteLabel": "Tema",
+          "notePlaceholder": "De qué vas a hablar",
+          "noteLimit": 300,
+          "helpers": false,
+          "helpersLabel": "Jóvenes que apoyan (opcional)",
+          "helpersPlaceholder": "Sus nombres, si alguien del grupo te ayudará",
+          "helpersLimit": 120,
+          "musicLabel": "Música",
+          "music": [
+            {
+              "value": "track",
+              "short": "Track al final",
+              "option": "Track al final",
+              "chip": "Track al final"
+            },
+            {
+              "value": "alabanza",
+              "short": "Canción con alabanza",
+              "option": "Canción con el grupo de alabanza",
+              "chip": "Pide canción con alabanza"
+            }
+          ]
+        }
+      ],
+      "filters": [],
+      "home": {
+        "next": "0b8c2f4e-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+        "upcoming": [],
+        "later": 0,
+        "turns": [],
+        "turnsTotal": 1,
+        "previous": null
+      },
+      "meetings": [
+        {
+          "token": "0b8c2f4e-1a2b-4c3d-8e4f-5a6b7c8d9e01",
+          "rev": "rev-sat",
+          "date": "2026-12-12",
+          "time": "18:00",
+          "arrival": "17:30",
+          "place": "Oasis Tlalpan",
+          "heading": "Sábado de Jóvenes",
+          "published": true,
+          "audience": [
+            {
+              "key": "ministry",
+              "label": "Todo Jóvenes",
+              "monogram": null
+            }
+          ],
+          "seats": [
+            {
+              "key": "s1",
+              "label": "Encargado",
+              "name": "Frank",
+              "photo": null,
+              "mine": true
+            },
+            {
+              "key": "s2",
+              "label": "Comparte",
+              "name": "Pau",
+              "photo": "https://cdn.sanity.io/images/p/d/pau.jpg",
+              "mine": false
+            }
+          ],
+          "program": [
+            {
+              "key": "part-alabanza",
+              "label": "Alabanza",
+              "name": null,
+              "photo": null,
+              "mine": false,
+              "note": null,
+              "part": "alabanza",
+              "people": [],
+              "music": null,
+              "helpers": null,
+              "songs": [
+                {
+                  "title": "Way Maker",
+                  "key": "E"
+                },
+                {
+                  "title": "Rey de reyes",
+                  "key": null
+                }
+              ],
+              "pending": false
+            },
+            {
+              "key": "part-oracion",
+              "label": "Oración",
+              "name": "Frank",
+              "photo": null,
+              "mine": true,
+              "note": null,
+              "part": "oracion",
+              "people": [
+                {
+                  "name": "Frank",
+                  "photo": null,
+                  "mine": true
+                }
+              ],
+              "music": null,
+              "helpers": null,
+              "songs": null,
+              "pending": true
+            },
+            {
+              "key": "part-dinamica1",
+              "label": "Dinámica 1",
+              "name": "Lu",
+              "photo": null,
+              "mine": false,
+              "note": "Carrera de relevos",
+              "part": "dinamica1",
+              "people": [
+                {
+                  "name": "Lu",
+                  "photo": null,
+                  "mine": false
+                },
+                {
+                  "name": "Mkz",
+                  "photo": null,
+                  "mine": false
+                }
+              ],
+              "music": null,
+              "helpers": "Toño",
+              "songs": null,
+              "pending": false
+            },
+            {
+              "key": "part-dinamica2",
+              "label": "Dinámica 2",
+              "name": null,
+              "photo": null,
+              "mine": false,
+              "note": null,
+              "part": "dinamica2",
+              "people": [],
+              "music": null,
+              "helpers": null,
+              "songs": null,
+              "pending": false
+            },
+            {
+              "key": "part-platica",
+              "label": "Plática",
+              "name": "Pau",
+              "photo": "https://cdn.sanity.io/images/p/d/pau.jpg",
+              "mine": false,
+              "note": null,
+              "part": "platica",
+              "people": [
+                {
+                  "name": "Pau",
+                  "photo": "https://cdn.sanity.io/images/p/d/pau.jpg",
+                  "mine": false
+                }
+              ],
+              "music": null,
+              "helpers": null,
+              "songs": null,
+              "pending": false
+            },
+            {
+              "key": "l3",
+              "label": "Anuncios",
+              "name": null,
+              "photo": null,
+              "mine": false,
+              "note": null,
+              "part": null,
+              "people": [],
+              "music": null,
+              "helpers": null,
+              "songs": null,
+              "pending": false
+            }
+          ],
+          "notes": null,
+          "mine": [
+            "Encargado",
+            "Oración"
+          ],
+          "editsProgram": true,
+          "programEditable": true,
+          "forms": [
+            {
+              "part": "oracion",
+              "label": "Oración",
+              "mine": true,
+              "who": "Frank",
+              "note": null,
+              "music": null,
+              "helpers": null,
+              "owes": true
+            },
+            {
+              "part": "dinamica1",
+              "label": "Dinámica 1",
+              "mine": false,
+              "who": "Lu y Mkz",
+              "note": "Carrera de relevos",
+              "music": null,
+              "helpers": "Toño",
+              "owes": false
+            },
+            {
+              "part": "dinamica2",
+              "label": "Dinámica 2",
+              "mine": false,
+              "who": null,
+              "note": null,
+              "music": null,
+              "helpers": null,
+              "owes": true
+            },
+            {
+              "part": "platica",
+              "label": "Plática",
+              "mine": false,
+              "who": "Pau",
+              "note": null,
+              "music": null,
+              "helpers": null,
+              "owes": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "created": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "rev": "rev-2"
+    }
+  },
+  "errors": {
+    "already_created": {
+      "status": 409,
+      "body": {
+        "ok": false,
+        "error": "already_created"
+      }
+    },
+    "stale": {
+      "status": 409,
+      "body": {
+        "ok": false,
+        "error": "stale"
+      }
+    },
+    "gone": {
+      "status": 404,
+      "body": {
+        "ok": false,
+        "error": "gone"
+      }
+    },
+    "not_allowed": {
+      "status": 403,
+      "body": {
+        "ok": false,
+        "error": "not_allowed",
+        "message": "No puedes crear este evento."
+      }
+    },
+    "invalid_member": {
+      "status": 400,
+      "body": {
+        "ok": false,
+        "error": "invalid_member",
+        "message": "Alguna persona elegida ya no está en Jóvenes (o en ese grupo)."
+      }
+    },
+    "disabled": {
+      "status": 401,
+      "body": {
+        "error": "account_disabled"
+      }
+    },
+    "invalid_form": {
+      "status": 400,
+      "body": {
+        "ok": false,
+        "error": "invalid_form",
+        "message": "La hora debe ser HH:mm (por ejemplo 18:10)."
+      }
+    },
+    "unknown": {
+      "status": 503,
+      "body": {
+        "ok": false,
+        "error": "unknown"
+      }
+    }
+  }
+}

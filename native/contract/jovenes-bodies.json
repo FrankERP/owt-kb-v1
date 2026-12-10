@@ -236,6 +236,7 @@
           "notes": "Gracias a todos",
           "mine": [],
           "editsProgram": false,
+          "programEditable": false,
           "forms": []
         },
         {
@@ -394,6 +395,7 @@
             "Oración"
           ],
           "editsProgram": true,
+          "programEditable": true,
           "forms": [
             {
               "part": "oracion",
@@ -466,6 +468,7 @@
           "notes": null,
           "mine": [],
           "editsProgram": false,
+          "programEditable": false,
           "forms": []
         },
         {
@@ -525,6 +528,7 @@
             "Comparte"
           ],
           "editsProgram": false,
+          "programEditable": false,
           "forms": [
             {
               "part": "platica",
