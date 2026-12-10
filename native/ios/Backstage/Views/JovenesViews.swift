@@ -352,7 +352,36 @@ private struct StepView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    @ViewBuilder
     private var freeLine: some View {
+        if step.people.count > 1 {
+            // A free line of several people (2026-12-10): all of them under its name, like a part's.
+            VStack(alignment: .leading, spacing: 6) {
+                Text(step.label).font(.bsBody(16, .semibold)).foregroundStyle(BS.ink)
+                peopleChips
+                if let note = step.note {
+                    Text(note).font(.bsBody(14)).foregroundStyle(BS.inkMuted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } else {
+            singleFreeLine
+        }
+    }
+
+    /// The step's people as faces and names that wrap: a part's one or two, a free line's several.
+    private var peopleChips: some View {
+        ChipRow {
+            ForEach(Array(step.people.enumerated()), id: \.offset) { _, p in
+                let who = personWords(name: p.name, mine: p.mine)
+                HStack(spacing: 6) {
+                    FaceView(name: p.name ?? "?", photo: p.photo, mine: p.mine, size: 24)
+                    Text(who.text).font(.bsBody(15)).italic(who.italic).foregroundStyle(who.color)
+                }
+            }
+        }
+    }
+
+    private var singleFreeLine: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(step.label).font(.bsBody(16, .semibold)).foregroundStyle(BS.ink)
@@ -390,15 +419,7 @@ private struct StepView: View {
                     Text("Setlist por definir").font(.bsBody(15)).italic().foregroundStyle(BS.inkMuted)
                 }
             } else if !step.people.isEmpty {
-                ChipRow {
-                    ForEach(Array(step.people.enumerated()), id: \.offset) { _, p in
-                        let who = personWords(name: p.name, mine: p.mine)
-                        HStack(spacing: 6) {
-                            FaceView(name: p.name ?? "?", photo: p.photo, mine: p.mine, size: 24)
-                            Text(who.text).font(.bsBody(15)).italic(who.italic).foregroundStyle(who.color)
-                        }
-                    }
-                }
+                peopleChips
             } else {
                 Text("Sin asignar").font(.bsBody(15)).italic().foregroundStyle(BS.inkMuted)
             }
