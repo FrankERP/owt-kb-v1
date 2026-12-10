@@ -45,3 +45,12 @@ Non-blocking adopted: the four book answer shapes (incl. a deadline stop's `crea
 dialog's two sentences, delete is one tap on the web and two on the phone on purpose); null `rev` → A14's disabled
 state; `awayNames` over all people before the group filter; one leader-start sentence; the new read names `awayFor`
 itself so ADR-0090's scan sees it. The leader widening is named to Frank with the result.
+| 3 | `313808ce` | `17e5cb0d2bf79889286cdb01ec3a9d837842edac1910af519d07b0d7f43b699b` | APPROVED | 1 |
+| 4 | `313808ce` | `17e5cb0d2bf79889286cdb01ec3a9d837842edac1910af519d07b0d7f43b699b` | APPROVED | 2 |
+
+## Rounds 3 and 4 — APPROVED twice on the same bytes
+
+No blockers. Their non-blocking notes became amendments A1–A15 (rollout in every write door, a Swift reducer test for
+the book, no zero-progress chunk, unfreeze after a refusal on row 0, the pins, parser bounds, `invalid_shift` in place,
+`swapWith` dropped, wording, the 12-month window disclosed, cold-start exposure, date-edge cases, drafts in acceptance,
+ADR-0091's Rejected line, and the leader away days put to Frank).
