@@ -17,6 +17,11 @@ import { revalidateServiceViews } from "@/app/utils/revalidate";
 export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
+/** The client-reported types a photo or a song cover may claim (the bytes are checked separately). */
+export function isAllowedImageType(type: string): boolean {
+  return ALLOWED_MIME.has(type);
+}
+
 export function hasImageMagicBytes(buf: Buffer): boolean {
   if (buf.length < 4) return false;
   const [b0, b1, b2, b3] = [buf[0], buf[1], buf[2], buf[3]];
