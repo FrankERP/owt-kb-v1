@@ -1,0 +1,80 @@
+{
+  "_comment": "N-A1 spec D4. GET /api/app/v1/admin/activity. Built by app/utils/__tests__/memberActivityRead.test.ts from presentAppActivity. Regenerate with UPDATE_ACTIVITY_CONTRACT=1.",
+  "answer": {
+    "people": [
+      {
+        "key": "d06a948becdc052b",
+        "name": "Beto Soto",
+        "fullName": null,
+        "photoUrl": null,
+        "lastSeen": null,
+        "lastLogin": null,
+        "lastAppUse": "2026-12-10T06:26:49.659Z",
+        "lastActive": "2026-12-10T06:26:49.659Z",
+        "loginCount": 0,
+        "events": []
+      },
+      {
+        "key": "b7d97cf4db643185",
+        "name": "Anita",
+        "fullName": "Ana Ruiz",
+        "photoUrl": "https://cdn.sanity.io/images/p/d/ana.jpg?w=144&h=144&fit=crop&fm=jpg",
+        "lastSeen": "2026-12-09T15:20:00.000Z",
+        "lastLogin": "2026-12-08T09:14:00.000Z",
+        "lastAppUse": null,
+        "lastActive": "2026-12-09T15:20:00.000Z",
+        "loginCount": 2,
+        "events": [
+          {
+            "key": "4c0f532db13614ce",
+            "at": "2026-12-08T09:14:00.000Z",
+            "via": "google"
+          },
+          {
+            "key": "8ae9be560c797be9",
+            "at": "2026-11-30T18:00:00.000Z",
+            "via": "credentials"
+          }
+        ]
+      },
+      {
+        "key": "b71bffcba75a0c00",
+        "name": "Carla",
+        "fullName": null,
+        "photoUrl": null,
+        "lastSeen": "2026-10-01T12:00:00.000Z",
+        "lastLogin": "2026-09-15T12:00:00.000Z",
+        "lastAppUse": null,
+        "lastActive": "2026-10-01T12:00:00.000Z",
+        "loginCount": 1,
+        "events": [
+          {
+            "key": "cde29db0513b083e",
+            "at": "2026-09-15T12:00:00.000Z",
+            "via": "google-native"
+          }
+        ]
+      },
+      {
+        "key": "2730d902f9bb213b",
+        "name": "Dani",
+        "fullName": null,
+        "photoUrl": null,
+        "lastSeen": null,
+        "lastLogin": null,
+        "lastAppUse": null,
+        "lastActive": null,
+        "loginCount": 0,
+        "events": []
+      }
+    ]
+  },
+  "errors": {
+    "forbidden": {
+      "error": "forbidden"
+    },
+    "unavailable": {
+      "error": "temporarily_unavailable"
+    }
+  }
+}

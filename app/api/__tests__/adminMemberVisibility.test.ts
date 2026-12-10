@@ -21,7 +21,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { evaluate, parse } from "groq-js";
 
-const h = vi.hoisted(() => ({ requireActiveManager: vi.fn(), serverFetch: vi.fn() }));
+const h = vi.hoisted(() => ({ requireActiveManager: vi.fn(), serverFetch: vi.fn(), grants: vi.fn() }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/app/utils/authGuards", () => ({
@@ -38,6 +38,12 @@ vi.mock("@/sanity/lib/serverClient", () => ({
   serverClient: { fetch: (q: string, p?: Record<string, unknown>) => h.serverFetch(q, p) },
   writeClient: { create: vi.fn(), patch: vi.fn() },
 }));
+
+// The app-use read (N-A1 D3): the grant store's one reader, and the origin it filters on.
+vi.mock("@/app/appAuth/grantStore", () => ({
+  readAppGrantsForActivity: (origin: string) => h.grants(origin),
+}));
+vi.mock("@/app/mcp/oauth/origin", () => ({ canonicalOrigin: () => "https://owt-backstage.vercel.app" }));
 
 vi.mock("@/sanity/lib/operationalClient", () => ({
   operationalClient: { fetch: (q: string, p?: Record<string, unknown>) => groq(q, p) },
@@ -73,6 +79,10 @@ async function idsFrom(res: Response): Promise<string[]> {
 beforeEach(() => {
   vi.clearAllMocks();
   h.serverFetch.mockImplementation((q: string, p?: Record<string, unknown>) => groq(q, p));
+  h.grants.mockResolvedValue({
+    ok: true,
+    grants: [{ sub: "m-dual", createdAt: "2026-08-01T10:00:00Z", lastRefreshAt: "2026-08-21T10:00:00Z" }],
+  });
   vi.stubEnv("SANITY_API_READ_TOKEN", "test-read-token");
 });
 
@@ -135,12 +145,34 @@ describe("GET /api/admin/login-events — ministry scoping", () => {
     signedInAs("admin");
     const body = (await (await loginEventsGET()).json()) as {
       _id: string;
-      providers: string[];
-      events: { _id: string }[];
+      events: { _id: string; provider: string }[];
     }[];
     const legacy = body.find((m) => m._id === "m-legacy")!;
-    expect(legacy.providers.sort()).toEqual(["credentials", "google"]);
+    expect(legacy.events.map((e) => e.provider).sort()).toEqual(["credentials", "google"]);
     expect(legacy.events[0]._id).toBe("loginEvent.33333333-3333-4333-8333-333333333333");
+  });
+
+  it("sends no email, member ref or grant field (N-A1 D4, A2), and counts app use (D3)", async () => {
+    signedInAs("admin");
+    const res = await loginEventsGET();
+    const text = JSON.stringify(await res.json());
+    expect(text).not.toContain("@example.com");
+    expect(text).not.toContain("memberId");
+    expect(text).not.toContain("providers");
+    expect(text).not.toContain("createdAt");
+    const body = JSON.parse(text) as { _id: string; lastAppUse: string | null; lastActive: string | null; loginCount: number }[];
+    const dual = body.find((m) => m._id === "m-dual")!;
+    expect(dual).toMatchObject({ lastAppUse: "2026-08-21T10:00:00Z", lastActive: "2026-08-21T10:00:00Z", loginCount: 0 });
+    // App use alone puts Carla first (newest activity).
+    expect(body[0]._id).toBe("m-dual");
+  });
+
+  it("fails closed when the app-use read fails (a missing write token included)", async () => {
+    signedInAs("admin");
+    h.grants.mockResolvedValue({ ok: false });
+    const res = await loginEventsGET();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "activity_unavailable" });
   });
 });
 
@@ -157,6 +189,7 @@ describe("GET /api/admin/login-events — read token (fail closed)", () => {
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "activity_unavailable" });
     expect(h.serverFetch).not.toHaveBeenCalled();
+    expect(h.grants).not.toHaveBeenCalled();
   });
 
   it.each([["test-read-token"], [undefined]])("still answers 403 first when unauthorized (read token %j)", async (token) => {
