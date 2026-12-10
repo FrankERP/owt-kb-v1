@@ -50,7 +50,7 @@ type Editing = { event: MinistryEventView | null; form: SaturdayForm; token: str
 
 /** Every member on a meeting: its seats and the people of its program lines. */
 function assignedIds(e: MinistryEventView): Array<string | null> {
-  return [...e.seats.map((x) => x.memberId), ...e.program.flatMap((l) => [l.memberId, l.second?.memberId ?? null])];
+  return [...e.seats.map((x) => x.memberId), ...e.program.flatMap((l) => [l.memberId, l.second?.memberId ?? null, ...(l.others ?? []).map((o) => o.memberId)])];
 }
 
 /**

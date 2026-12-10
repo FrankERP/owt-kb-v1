@@ -275,7 +275,10 @@ describe("G3: isolation matrix on the real engine", () => {
         { _key: "s2", role: "apoyo", member: { _ref: "l1", _weak: true } },
         { _key: "s3", role: "apoyo", member: { _ref: "gone", _weak: true } },
       ],
-      program: [{ _key: "g1", label: "Oración", member: { _ref: "l1", _weak: true }, note: "5 min" }],
+      program: [
+        { _key: "g1", label: "Oración", member: { _ref: "l1", _weak: true }, note: "5 min" },
+        { _key: "g2", label: "Juego", member: { _ref: "l1", _weak: true }, others: [{ _key: "p1", _ref: "p1", _weak: true }] },
+      ],
       createdBy: { _ref: "l1", _weak: true },
     });
     h.fetch.mockImplementation((q: string, p?: Record<string, unknown>) => groq(q, p, [meeting, ...MEMBER_DOCS]));
@@ -286,7 +289,9 @@ describe("G3: isolation matrix on the real engine", () => {
       { _key: "s3", role: "apoyo", memberId: "gone", name: null, photo: null, mine: false },
     ]);
     expect(row.program).toEqual([
-      { _key: "g1", label: "Oración", note: "5 min", memberId: "l1", name: "Lu", photo: "https://cdn.sanity.io/images/x/y/l1.jpg", mine: false, part: null, music: null, helpers: null, second: null },
+      { _key: "g1", label: "Oración", note: "5 min", memberId: "l1", name: "Lu", photo: "https://cdn.sanity.io/images/x/y/l1.jpg", mine: false, part: null, music: null, helpers: null, second: null, others: [] },
+      // A free line's further people resolve like the first; «mine» holds for any of them.
+      { _key: "g2", label: "Juego", note: null, memberId: "l1", name: "Lu", photo: "https://cdn.sanity.io/images/x/y/l1.jpg", mine: false, part: null, music: null, helpers: null, second: null, others: [{ _key: "p1", memberId: "p1", name: "Pastor Uno", photo: "https://lh3.googleusercontent.com/p1", mine: true }] },
     ]);
     expect([row.createdById, row.createdByName, row.published]).toEqual(["l1", "Lu", true]);
   });

@@ -59,6 +59,23 @@ function Seat({ person }: { person: JovenesDayPerson }) {
 
 const CHIP = "rounded-full border border-ink/[0.16] px-2 py-0.5 font-label text-[10px] uppercase tracking-widest text-ink-muted";
 
+/** A step's people as faces and names that wrap: a part's one or two, a free line's several. */
+function PeopleList({ people }: { people: NonNullable<JovenesDayEntry["program"][number]["people"]> }) {
+  return (
+    <ul className="flex flex-wrap gap-x-3.5 gap-y-1.5">
+      {people.map((p, i) => {
+        const who = personName(p);
+        return (
+          <li key={i} className="flex min-w-0 items-center gap-1.5">
+            <PersonAvatar name={p.name} photo={p.photo} mine={p.mine} size="sm" />
+            <span className={`min-w-0 break-words font-body text-[15px] leading-snug ${who.className}`}>{who.text}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** What a fixed part shows under its name: its people, or the songs, then what its responsable filled. */
 function PartDetail({ line, href }: { line: JovenesDayEntry["program"][number]; href: string | null }) {
   const people = line.people ?? [];
@@ -84,17 +101,7 @@ function PartDetail({ line, href }: { line: JovenesDayEntry["program"][number]; 
           <p className="font-body text-[15px] italic leading-snug text-ink-muted">Setlist por definir</p>
         )
       ) : people.length > 0 ? (
-        <ul className="flex flex-wrap gap-x-3.5 gap-y-1.5">
-          {people.map((p, i) => {
-            const who = personName(p);
-            return (
-              <li key={i} className="flex min-w-0 items-center gap-1.5">
-                <PersonAvatar name={p.name} photo={p.photo} mine={p.mine} size="sm" />
-                <span className={`min-w-0 break-words font-body text-[15px] leading-snug ${who.className}`}>{who.text}</span>
-              </li>
-            );
-          })}
-        </ul>
+        <PeopleList people={people} />
       ) : (
         <p className="font-body text-[15px] italic leading-snug text-ink-muted">Sin asignar</p>
       )}
@@ -145,6 +152,13 @@ function Step({
       </span>
       {line.part ? (
         <PartDetail line={line} href={partHref} />
+      ) : line.people && line.people.length > 1 ? (
+        // A free line of several people (2026-12-10): all of them under its name, like a part's.
+        <div className="min-w-0 space-y-1.5 pt-[3px]">
+          <p className="break-words font-body text-[16px] font-semibold leading-snug text-ink">{line.label}</p>
+          <PeopleList people={line.people} />
+          {line.note && <p className="break-words font-body text-[14px] leading-snug text-ink-muted">{line.note}</p>}
+        </div>
       ) : (
         // The name keeps its place on the right whatever the note's length: the note wraps under
         // the label, never pushing the person to a line of their own.
