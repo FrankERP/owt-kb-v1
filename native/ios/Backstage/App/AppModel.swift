@@ -1632,6 +1632,50 @@ extension AppModel {
         }
     }
 
+    /// «Clases del grupo»: one group's rosters (J2b D1).
+    func jovenesClasses(group: String?) async -> PlannerRead<ClassesBody> {
+        do {
+            return try await api.jovenesClasses(group: group)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
+    /// «Recorrer»'s preview (J2b D3).
+    func jovenesShiftPreview(token: String) async -> PlannerRead<ShiftPreview> {
+        do {
+            return try await api.jovenesShiftPreview(token: token)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
+    /// One class write (J2b D4). A session that ended mid-call reads as unknown (it may have landed).
+    func jovenesClassWrite(_ request: ClassWriteRequest) async -> PlannerWrite {
+        do {
+            return try await api.jovenesClassWrite(request)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .unknown
+        }
+    }
+
+    /// One «Nuevo libro» chunk (J2b D4d).
+    func jovenesBookChunk(_ body: BookChunkBody) async -> BookAnswer {
+        do {
+            return try await api.jovenesBookChunk(body)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .unknown
+        }
+    }
+
     /// `me` again, alone (J1 D5): a Jóvenes door said this account is no longer in Jóvenes, so the tabs follow.
     /// A passing failure changes nothing; the screen already says Jóvenes is not available.
     func refreshMe() async {

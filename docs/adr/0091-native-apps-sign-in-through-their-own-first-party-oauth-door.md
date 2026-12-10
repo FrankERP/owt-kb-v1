@@ -789,10 +789,58 @@ it; amendments A1–A13).
   save never repeats — it reloads and asks the person to look first.
 - **Rejected:** a native-only body builder (two definitions of a meeting's seats would drift), sending member ids
   to planners (the app's tokens exist so a stolen phone answer names nobody outside the app), and away days for
-  leaders on the phone before the web's audience is revisited (ADR-0090's audience stays the web's page).
+  leaders on this planner read (ADR-0090's audience stays the web's page; J2b's classes read, below, carries them
+  for leaders because Frank chose so for that screen on 2026-12-10).
 - **Guards:** `jovenesPlannerDoors.test.ts` (each door's guard order, D5 row by row, the reverser over roster ∪
   stored people, `after()` notices, D3b drafts, the golden `native/contract/jovenes-planner-bodies.json` with a scan
   for dotted ids, member ids, creators and lessons), `jovenesPlannerCases.test.ts`, `serviceCommitCallers.test.ts`
   (the door joins `ministryEventCommit`'s importers; its three route files are pinned), `jovenesAwayCoverage.test.ts`
   (the read module is the third file that names `awayFor`), `routeMatcher.test.ts` (PUBLIC_ROUTES), G1,
   `appAuthStatic.test.ts`, `srVerificationRunContext` (the door is delivery-capable).
+
+## Addendum 2026-12-10: «Clases del grupo» on the iPhone (J2b)
+
+Spec `docs/superpowers/specs/2026-12-10-native-jovenes-classes-design.md` (critical: five `ministryEvent` writers, the
+ADR-0081 group boundary, the ADR-0090 audience and a resumable bulk create; approved in rounds 3+4, log beside it;
+amendments A1–A15).
+
+- **Six new route files under `/api/app/v1/jovenes/classes`, two read doors, six write doors**, all `planner` level,
+  then the `jovenesEvents` rollout (A1), then the group check: `GET /classes?group=` (one group's rosters; the first
+  plannable group when none is asked; 403 `not_allowed` «No planeas las clases de este grupo.» for one the reader does
+  not plan), `GET /classes/[token]/shift` (the «Recorrer» preview computed by the web's own `shiftPreview`, with a
+  fresh marker UUID), `POST /classes`, `PATCH /classes/[token]`, `POST /classes/[token]/done`, `POST /classes/book`,
+  `POST /classes/[token]/shift`, `POST /classes/[token]/swap`. Delete is J2a's `DELETE /meetings/[token]`. Reads live
+  in `appJovenesClassesRead.ts` (one EDITOR-mode `readMinistryEvents` over the web page's window, anchored on today's
+  month: the month 12 back to the open end); writes in `appJovenesClassesDoor.ts`, which reuses J2a's reverser,
+  `storedRow`, `callWriter` and answers (now exported) and reaches the writer's dotted id only through its exported
+  `eventIdOf`.
+- **Every stored-class door** reads the class by token and the date the phone showed (`seenDate`), refuses a row
+  that is not a one-group class (400), a group the reader does not plan (403, before any write; a leader may READ a
+  published class of a group they only belong to) and a stale `rev` (409, before any token is reversed). A class
+  never moves between groups. «Hecho» rebuilds the lesson from the STORED one with `done` replaced; the phone never
+  sends a lesson.
+- **«Nuevo libro» is driven by the phone, ten rows a request.** The phone mints one UUID per row once, freezes the
+  form and sends `{form, tokens, from}`; the door re-runs `bookProblem`/`bookRows`, checks the token list (length,
+  lower-case, unique) and `from`, and creates rows `from ..< from+10` in order with `announce: false`. A 409
+  `already_created` counts as done (a row a lost answer already wrote); the first other refusal stops with
+  `{ok: false, created: i}`; a deadline (the route's 60 s minus 10 s) is checked only before the second and later
+  rows, so every `{ok: true, created}` moves forward (A3). A refusal before any write has no `created`. The phone's
+  `BookRun` is the one place that decides whether a stopped book may unfreeze: only when nothing can have landed (no
+  row counted and no lost answer, A4). Rejected: one server loop over the whole book (no forward progress when it
+  cannot finish in the budget: each retry restarts at row 0 and an existing row costs an extra round trip).
+- **«Recorrer» and «Cambiar con…».** The shift POST sends the preview's marker and its move tokens; the writer's
+  handshake (the roster must still be the previewed one) decides. Its two own 409s keep their names
+  (`shift_done` with the writer's words stays on the preview; `shift_changed` closes and reads again). A lost
+  answer of a shift, swap or «Hecho» is never repeated: the phone reads the roster again (a repeat would answer 409,
+  or trade back, or undo the tick).
+- **What crosses.** Meeting UUIDs and `app-jovenes` tokens, never ids or creators; `track`/`done` as fields, never a
+  raw lesson. Marked days follow `awayVisibleTo` (ADR-0090 J2b addendum, Frank's choice): an admin everyone's, a
+  leader their led group's.
+- **Guards:** `jovenesClassesDoors.test.ts` (guard order, each refusal before a write with the writer not called,
+  the book's chunk, resume, mid-chunk stop, deadline stop and the retry that finishes, the classes translate, the
+  shift token → id mapping, a leader's days limited to the led group, the golden
+  `native/contract/jovenes-classes-bodies.json` with its leak scan), `jovenesClassesCases.test.ts`
+  (`native/contract/jovenes-classes-cases.json`: the Swift twins of `classProblem`, `bookProblem`, `bookRows`),
+  `serviceCommitCallers.test.ts`, `jovenesAwayCoverage.test.ts`, `routeMatcher.test.ts`, G1, `appAuthStatic.test.ts`,
+  `srVerificationRunContext`; on the phone `JovenesClassesTests.swift` (the goldens, the cases, `BookRun` over every
+  D5 row).

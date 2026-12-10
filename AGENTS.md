@@ -448,7 +448,8 @@ built on `ministryAccess.ts` over ONE snapshot, `accessFromDoc`); worship pages 
   read closed); never a wider read filtered in TypeScript (`ministryEventCoverage.test.ts`). Written
   ONLY by `ministryEventCommit.ts` (fresh access, stored `_rev`, 404 for an unreadable event; the native
   planner's four doors reach it through `appJovenesPlannerDoor.ts`, which builds the body with the web's own
-  `saturdayBody`/`groupEventBody`/`programBody` from the web's form with `app-jovenes` tokens, J2a); its
+  `saturdayBody`/`groupEventBody`/`programBody` from the web's form with `app-jovenes` tokens, J2a; its class doors
+  through `appJovenesClassesDoor.ts` with `classBody`/`bookRows`, «Nuevo libro» in chunks of 10, J2b); its
   one other query shape is «Recorrer»'s roster read (one group the actor writes, never returned).
   The reader's one read with no person is the reminder cron's `readAnnouncedMeetings` (published,
   whole-ministry, exact days): what every member reads, never widened, one importer.
@@ -470,7 +471,8 @@ built on `ministryAccess.ts` over ONE snapshot, `accessFromDoc`); worship pages 
   Unreleased features gate on `rolloutAllows` (`app/utils/rollout.ts`) on the server, not the nav.
 - **The days a Jóvenes pastor marked reach ONE page** (ADR-0090): only `/jovenes/admin` calls
   `readJovenesPeople({ awayFor: access, today })` (and the app's planner read, `appJovenesPlannerRead.ts`, which
-  sends them to a Jóvenes ADMIN only; J2a addendum); bare, that read projects no availability, so the
+  sends them to a Jóvenes ADMIN only, J2a addendum, and its classes read, `appJovenesClassesRead.ts`, which follows
+  `awayVisibleTo` as the page does, J2b addendum); bare, that read projects no availability, so the
   member pages cannot receive a day. `awayVisibleTo` (`jovenesAway.ts`) is the audience: an admin
   everyone, a leader the members of a group they LEAD; the date, never the note; it informs
   (`PersonSelect` `date`, `AwayNote`) and never refuses. Guard: `jovenesAwayCoverage.test.ts`.

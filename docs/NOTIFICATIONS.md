@@ -834,7 +834,10 @@ a roster). Not outbox notices either: no queue, no debounce.
   (`ministryLessonNotices.ts`, pure) over the rows the write read before its commit and the same
   rows as it stores them, returned as `effects.classNotices` by create, PATCH, DELETE, «Recorrer»
   (`/shift`) and «Cambiar con…» (`/swap`); each of those five routes sends it in `after()` through
-  `sendClassNotices` (`ministryEventNotify.ts`), `maxDuration = 60`.
+  `sendClassNotices` (`ministryEventNotify.ts`), `maxDuration = 60`. The native app's class doors (J2b,
+  `/api/app/v1/jovenes/classes/**` and J2a's meeting DELETE) call the same writers and send the same
+  `effects.classNotices` in `after()` on success, so a class saved from the iPhone mails exactly what the web's
+  would; «Nuevo libro» stays quiet there too (`announce: false`) and «Hecho» changes no seat.
 - **Which classes:** a valid lesson on a one-group meeting, not «No hubo clase», `published ==
   true`, today or later (CDMX). A draft, a gap row, a past class owe nothing.
 - **Who:** the member ids in the class's seats whose class the write gave, took away, or moved
