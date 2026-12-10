@@ -10,7 +10,7 @@ import { ChevronDownIcon, ChevronUpIcon, CloseIcon } from "@/app/components/ui/i
 import { useToast } from "@/app/components/ui/Toast";
 import { HAIRLINE_INPUT_CLASS, HAIRLINE_LABEL_CLASS } from "@/app/components/ui/hairlineField";
 import type { MinistryEventView } from "@/app/utils/ministryEventReads";
-import { PROGRAM_MAX_LINES, programBody, programForm, type LineForm } from "@/app/utils/jovenesPlannerModel";
+import { PROGRAM_MAX_LINES, PROGRAM_MAX_OTHERS, programBody, programForm, type LineForm } from "@/app/utils/jovenesPlannerModel";
 import { PLATICA_SEAT, hasFixedProgram, musicChip, partSpec } from "@/app/utils/ministryParts";
 import { meetingPath } from "@/app/utils/jovenesPartView";
 import { dayTitle } from "@/app/utils/agenda";
@@ -58,6 +58,7 @@ export default function ProgramEditor({
   for (const l of event.program) {
     if (l.memberId) names.set(l.memberId, l.name);
     if (l.second?.memberId) names.set(l.second.memberId, l.second.name);
+    for (const o of l.others ?? []) if (o.memberId) names.set(o.memberId, o.name);
   }
   const speakers = event.seats.filter((s) => s.role === PLATICA_SEAT && s.name).map((s) => s.name as string);
 
@@ -92,6 +93,15 @@ export default function ProgramEditor({
     const twice = lines.find((l) => l.part && l.member && l.member === l.member2);
     if (twice) {
       setError(`${twice.label}: elige a dos personas distintas, o deja la segunda sin asignar.`);
+      return;
+    }
+    const repeated = lines.find((l) => {
+      if (l.part) return false;
+      const people = [l.member, ...(l.others ?? [])].filter(Boolean);
+      return new Set(people).size !== people.length;
+    });
+    if (repeated) {
+      setError(`${repeated.label.trim() || "Una línea"}: cada persona va una sola vez.`);
       return;
     }
     setSaving(true);
@@ -260,9 +270,9 @@ export default function ProgramEditor({
                           onChange={(e) => edit(i, { label: e.target.value })}
                         />
                       </label>
-                      <div>
+                      <div className="space-y-2">
                         {/* A visible label like its two neighbours; the control keeps its own name. */}
-                        <span aria-hidden="true" className={`${HAIRLINE_LABEL_CLASS} mb-1.5 block`}>
+                        <span aria-hidden="true" className={`${HAIRLINE_LABEL_CLASS} block`}>
                           Quién
                         </span>
                         <PersonSelect
@@ -273,6 +283,37 @@ export default function ProgramEditor({
                           storedName={l.member ? names.get(l.member) : null}
                           onChange={(member) => edit(i, { member })}
                         />
+                        {/* More people on the same moment (2026-12-10: «Juego navideño» with three). */}
+                        {(l.others ?? []).map((other, k) => (
+                          <div key={k} className="flex items-center gap-2">
+                            <div className="min-w-0 flex-1">
+                              <PersonSelect
+                                ariaLabel={`Persona ${k + 2} — línea ${n + 1}`}
+                                value={other || null}
+                                people={people}
+                                date={event.date}
+                                storedName={other ? names.get(other) : null}
+                                onChange={(member) =>
+                                  edit(i, { others: (l.others ?? []).map((o, j) => (j === k ? (member ?? "") : o)) })
+                                }
+                              />
+                            </div>
+                            <Button
+                              variant="icon"
+                              size="lg"
+                              tone="danger"
+                              aria-label={`Quitar persona ${k + 2} de la línea ${n + 1}`}
+                              onClick={() => edit(i, { others: (l.others ?? []).filter((_, j) => j !== k) })}
+                            >
+                              <CloseIcon size={16} />
+                            </Button>
+                          </div>
+                        ))}
+                        {l.member && (l.others ?? []).length < PROGRAM_MAX_OTHERS && (
+                          <Button variant="ghost" size="sm" onClick={() => edit(i, { others: [...(l.others ?? []), ""] })}>
+                            Agregar persona
+                          </Button>
+                        )}
                       </div>
                       <label className="block">
                         <span className={HAIRLINE_LABEL_CLASS}>Nota</span>
@@ -311,7 +352,7 @@ export default function ProgramEditor({
                 variant="secondary"
                 size="sm"
                 onClick={() =>
-                  setLines((ls) => [...ls, { key: null, label: "", part: null, member: null, member2: null, note: "", music: null, helpers: "" }])
+                  setLines((ls) => [...ls, { key: null, label: "", part: null, member: null, member2: null, others: [], note: "", music: null, helpers: "" }])
                 }
               >
                 Agregar línea

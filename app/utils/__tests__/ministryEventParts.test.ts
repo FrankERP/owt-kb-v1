@@ -795,3 +795,82 @@ describe("M5: the notices a write answers (pre-commit `before`)", () => {
     expect("effects" in out).toBe(false);
   });
 });
+
+// ── A free line with several people (Frank, 2026-12-10) ─────────────────────
+
+describe("a free line holds several people: `member` plus `others`", () => {
+  const people = (t: string, label: string) => {
+    const l = lines(t).find((x) => x.label === label)!;
+    return [(l.member as { _ref: string } | undefined)?._ref ?? null, ...((l.others as Item[] | undefined) ?? []).map((o) => o._ref)];
+  };
+  const juego = (over: Record<string, unknown> = {}) =>
+    saturday({ program: [{ label: "Juego navideño", member: "enc", others: ["pau", "mkz"] }, ...((over.program as unknown[]) ?? [])] });
+
+  it("stores the first person in `member` and the rest as keyed weak references", async () => {
+    const t = await juego();
+    const [l] = lines(t);
+    expect(l.member).toEqual(ref("enc"));
+    expect(l.others).toEqual([{ _key: "pau", ...ref("pau") }, { _key: "mkz", ...ref("mkz") }]);
+  });
+
+  it("everyone on the line is told they are assigned", async () => {
+    const t = await juego();
+    const out = await program("admin", t, [...lines(t).map((l) => ({ _key: l._key, label: l.label })), { label: "Piñatas", member: "lali", others: ["goma"] }]);
+    expect(out.status, JSON.stringify(out.body)).toBe(200);
+    const told = noticesOf(out)!.assigned.map((a) => a.memberId).sort();
+    expect(told).toEqual(["goma", "lali"]);
+  });
+
+  it("a body that leaves `others` out keeps the stored ones, on both program writers", async () => {
+    const t = await juego();
+    const [l] = lines(t);
+    // What an iPhone build from before this change sends: one person per line.
+    expect((await program("enc", t, [{ _key: l._key, label: l.label, member: "enc" }])).status).toBe(200);
+    expect(people(t, "Juego navideño")).toEqual(["enc", "pau", "mkz"]);
+    expect((await update("admin", t, { program: [{ _key: l._key, label: l.label, member: "lali" }] })).status).toBe(200);
+    expect(people(t, "Juego navideño")).toEqual(["lali", "pau", "mkz"]);
+  });
+
+  it("a kept person moved into the first slot is not stored twice; an emptied first slot takes the next person", async () => {
+    const t = await juego();
+    const [l] = lines(t);
+    expect((await program("enc", t, [{ _key: l._key, label: l.label, member: "mkz" }])).status).toBe(200);
+    expect(people(t, "Juego navideño")).toEqual(["mkz", "pau"]);
+    expect((await program("enc", t, [{ _key: l._key, label: l.label }])).status).toBe(200);
+    expect(people(t, "Juego navideño")).toEqual(["pau"]);
+  });
+
+  it("`others: []` clears them, and a new line that leaves them out has nobody else", async () => {
+    const t = await juego();
+    const [l] = lines(t);
+    expect((await program("enc", t, [{ _key: l._key, label: l.label, member: "enc", others: [] }, { _key: "nuevo", label: "Cena" }])).status).toBe(200);
+    expect(people(t, "Juego navideño")).toEqual(["enc"]);
+    expect(people(t, "Cena")).toEqual([null]);
+    expect(lines(t).every((x) => x.others === undefined)).toBe(true);
+  });
+
+  it("a body with only `others` stores the first of them as the line's person", async () => {
+    const t = await saturday({ program: [{ label: "Encuesta", others: ["pau", "mkz"] }] });
+    expect(people(t, "Encuesta")).toEqual(["pau", "mkz"]);
+  });
+
+  it("refuses the same person twice, too many people, a malformed list and `others` on a part line", async () => {
+    const t = await saturday();
+    const before = JSON.stringify(stored(t));
+    const tooMany = Array.from({ length: LIMITS.others + 1 }, (_, i) => `p${i}`);
+    for (const bad of [
+      [{ label: "Juego", member: "enc", others: ["enc"] }],
+      [{ label: "Juego", others: ["pau", "pau"] }],
+      [{ label: "Juego", member: "enc", others: tooMany }],
+      [{ label: "Juego", member: "enc", others: "pau" }],
+      [{ label: "Juego", member: "enc", others: [42] }],
+      [{ part: "oracion", member: "pau", others: ["mkz"] }],
+    ]) {
+      expect((await program("enc", t, bad)).body, JSON.stringify(bad)).toEqual({ error: EVENT_ERROR.invalidProgram });
+    }
+    expect(JSON.stringify(stored(t))).toBe(before);
+    // Each further person is checked like the first: someone outside Jóvenes is refused.
+    expect((await program("enc", t, [{ label: "Juego", member: "enc", others: ["worship"] }])).body).toEqual({ error: EVENT_ERROR.invalidMember });
+    expect(JSON.stringify(stored(t))).toBe(before);
+  });
+});

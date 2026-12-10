@@ -39,6 +39,26 @@ function partStep(p: PartView): JovenesDayStep {
   };
 }
 
+/**
+ * A free line as a program step. A line of one person says who in `name` and `photo`, as always;
+ * a line of several (2026-12-10: «Juego navideño» with Benji, Jake y Sam) also lists them all in
+ * `people`, the first included, so a reader that only knows `name` still shows the first.
+ */
+function freeStep(l: MinistryEventView["program"][number]): JovenesDayStep {
+  const first = l.memberId ? [{ name: l.name, photo: l.photo, mine: l.mine }] : [];
+  const others = (l.others ?? []).map((o) => ({ name: o.name, photo: o.photo, mine: o.mine }));
+  const people = [...first, ...others];
+  return {
+    key: l._key,
+    label: l.label ?? "—",
+    name: l.memberId ? l.name : null,
+    photo: l.memberId ? l.photo : null,
+    mine: people.some((p) => p.mine),
+    note: l.note,
+    ...(people.length > 1 ? { people } : {}),
+  };
+}
+
 export type CalendarView = "all" | "worship" | "kids" | "jovenes";
 /** The ministries beside Alabanza that can join the Calendario, in the control's order. */
 export type ExtraCalendarMinistry = "kids" | "jovenes";
@@ -139,7 +159,7 @@ export function jovenesDayEntry(e: MinistryEventView, songs?: JovenesDaySongs | 
     program: [
       ...alabanza,
       ...parts,
-      ...freeLines(e.program).map((l) => ({ key: l._key, label: l.label ?? "—", name: l.memberId ? l.name : null, photo: l.memberId ? l.photo : null, mine: l.mine, note: l.note })),
+      ...freeLines(e.program).map(freeStep),
     ],
     notes: e.notes,
     ...(links ? {} : { partLinks: false as const }),

@@ -284,6 +284,8 @@ export type LineForm = {
   part: PartId | null;
   member: string | null;
   member2: string | null;
+  /** A free line's people after `member`, in order (2026-12-10). Absent reads as none. */
+  others?: string[];
   note: string;
   music: PartMusic | null;
   helpers: string;
@@ -291,6 +293,8 @@ export type LineForm = {
 
 /** The writer's cap on program lines (`LIMITS.lines`); the editor stops offering «Agregar línea» there. */
 export const PROGRAM_MAX_LINES = 20;
+/** The writer's cap on a free line's people after the first (`LIMITS.others`): six on one moment. */
+export const PROGRAM_MAX_OTHERS = 5;
 
 /**
  * The form of a meeting's program: its part lines first, in the order the meeting runs them, then
@@ -306,6 +310,8 @@ export function programForm(lines: readonly MinistryEventLine[], fixed = false):
     part: l.part ?? null,
     member: l.memberId,
     member2: l.second?.memberId ?? null,
+    // Only a free line holds more people (2026-12-10); a part line has its two seats.
+    ...(l.part ? {} : { others: (l.others ?? []).map((o) => o.memberId).filter((m): m is string => !!m) }),
     note: l.note ?? "",
     music: l.music,
     helpers: l.helpers ?? "",
@@ -347,7 +353,20 @@ export function programBody(lines: readonly LineForm[]): Array<Record<string, un
       continue;
     }
     if (!l.label.trim()) continue;
-    out.push({ ...key, label: l.label.trim(), ...(l.member ? { member: l.member } : {}), ...note });
+    // A free line's people, each once, the first in `member` (2026-12-10). A STORED line the web
+    // form edited always says who else is on it, `[]` included, because a line that leaves `others`
+    // out keeps the stored ones (`keepOthers`); a new line with nobody else need not say so.
+    const people = [...new Set([l.member, ...(l.others ?? [])].filter((m): m is string => !!m))];
+    const others = people.slice(1);
+    out.push({
+      ...key,
+      label: l.label.trim(),
+      ...(people[0] ? { member: people[0] } : {}),
+      // `others` absent from the form (the app's door builds forms from an iPhone body that has no
+      // such field) sends nothing, so the writer keeps who the stored line has.
+      ...(l.others !== undefined && (l.key || others.length) ? { others } : {}),
+      ...note,
+    });
   }
   return out;
 }

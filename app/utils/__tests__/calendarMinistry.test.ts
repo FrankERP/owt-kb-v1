@@ -149,6 +149,28 @@ describe("jovenesActiveDay", () => {
     expect(withFaces.jovenes?.seats.map((s) => s.photo)).toEqual(["https://cdn.sanity.io/images/x/y/ana.jpg"]);
     expect(withFaces.jovenes?.program.map((l) => l.photo)).toEqual(["https://lh3.googleusercontent.com/beto", null]);
   });
+  it("a free line with several people lists them all, first person first, and is «mine» for any of them", () => {
+    const P = (id: string, name: string, mine = false) => ({ _key: id, memberId: id, name, photo: `https://x.test/${id}.jpg`, mine });
+    const e = jovenesActiveDay(
+      meeting({
+        program: [
+          { _key: "l1", label: "Juego", memberId: "m2", name: "Beto", photo: "https://x.test/m2.jpg", mine: false, note: "Afuera", part: null, music: null, helpers: null, second: null, others: [P("m3", "Caro", true), P("m4", "Dani")] },
+          { _key: "l2", label: "Mensaje", memberId: "m5", name: "Eva", photo: null, mine: false, note: null, part: null, music: null, helpers: null, second: null, others: [] },
+        ],
+      }),
+    )!.jovenes!;
+    const [juego, mensaje] = e.program;
+    // The first person stays the line's own name and face, so a reader that knows one person per line still shows someone.
+    expect([juego.name, juego.photo, juego.mine, juego.note]).toEqual(["Beto", "https://x.test/m2.jpg", true, "Afuera"]);
+    expect(juego.people).toEqual([
+      { name: "Beto", photo: "https://x.test/m2.jpg", mine: false },
+      { name: "Caro", photo: "https://x.test/m3.jpg", mine: true },
+      { name: "Dani", photo: "https://x.test/m4.jpg", mine: false },
+    ]);
+    // One person needs no list.
+    expect(mensaje.people).toBeUndefined();
+    expect(mensaje.name).toBe("Eva");
+  });
   it("carries the place and a typed seat name (someone without an account) as they are", () => {
     const typed = jovenesActiveDay(meeting({
       place: "Oasis Tlalpan",
