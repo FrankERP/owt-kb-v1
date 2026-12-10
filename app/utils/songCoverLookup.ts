@@ -5,7 +5,7 @@ import { serverClient } from "@/sanity/lib/serverClient";
 import { normalizeText } from "@/app/utils/normalizeText";
 import { currentVerificationRun } from "@/app/utils/srVerificationRunContext";
 import { setSongCoverIfMissing } from "@/app/utils/songCoverCommit";
-import { PHOTO_MAX_BYTES } from "@/app/utils/memberPhotoCommit";
+import { COVER_MAX_BYTES } from "@/app/utils/songCoverUpload";
 
 /**
  * Finds a new song's album cover by itself (Frank, 2026-12-10: «Quiero que cada que se agregue una
@@ -140,7 +140,7 @@ export async function findSongCover(id: string, deps: CoverLookupDeps = defaultD
     // No redirects: the host check above is the only place the image may come from.
     const img = await deps.fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "error" });
     if (!img.ok) return "failed";
-    if (Number(img.headers.get("content-length") ?? 0) > PHOTO_MAX_BYTES) return "failed";
+    if (Number(img.headers.get("content-length") ?? 0) > COVER_MAX_BYTES) return "failed";
     const buffer = Buffer.from(await img.arrayBuffer());
     const type = (img.headers.get("content-type") ?? "image/jpeg").split(";")[0].trim().toLowerCase();
     return await deps.store(id, buffer, "cover.jpg", type);
