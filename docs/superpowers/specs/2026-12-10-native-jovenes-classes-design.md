@@ -369,3 +369,8 @@ From the two approving rounds' non-blocking notes.
   golden roster in `JovenesClassesTests.swift` rather than a cases-file entry (the TS function takes stored rows).
 - A15: Frank answered 2026-12-10 15:50Z, «Sí, igual que en la web» (ADR-0090 J2b addendum).
 - The «Anteriores» fold sits above the months, as on the web (D6 said «at the end»).
+- A7 as built: the door's own belt refuses more than 120 `moves` as `invalid_body` before the writer could say
+  `invalid_shift`, so the phone shows the generic «no se pudo guardar» words instead of the writer's. Accepted: it needs
+  more than 120 later classes in one roster (over two years of weekly classes; a book is at most 60), and the result
+  is the same refusal. D5's «400 `invalid_shift` closes» row is
+  superseded by A7: it stays on the preview.

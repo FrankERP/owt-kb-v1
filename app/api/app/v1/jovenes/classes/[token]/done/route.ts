@@ -7,7 +7,7 @@ import { after } from "next/server";
 
 import { requireAppSession } from "@/app/appAuth/requireAppSession";
 import { setClassDone } from "@/app/utils/appJovenesClassesDoor";
-import { sendClassNotices } from "@/app/utils/ministryEventNotify";
+import { sendClassNotices, sendMinistryEventNotices } from "@/app/utils/ministryEventNotify";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 
 export const maxDuration = 60;
@@ -20,8 +20,11 @@ async function postHandler(request: Request, { params }: Ctx): Promise<Response>
   if (!auth.ok) return auth.response;
   const { token } = await params;
   const out = await setClassDone(auth.session, token, request);
-  // A «Hecho» flip owes nothing today (`differs` ignores `done`); sent anyway if the writer ever says otherwise.
+  // A «Hecho» flip owes nothing today (`differs` ignores `done`); both are sent anyway, as the web's PATCH route does,
+  // if the writer ever says otherwise.
+  const notices = out.effects?.notices ?? null;
   const classes = out.effects?.classNotices ?? null;
+  if (notices) after(() => sendMinistryEventNotices(notices));
   if (classes) after(() => sendClassNotices(classes));
   return out.response;
 }

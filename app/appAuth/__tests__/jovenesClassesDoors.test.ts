@@ -444,6 +444,13 @@ describe("POST …/classes/[token]/done (D4c)", () => {
     expect((await done(U.c1, { rev: "rev-1", seenDate: "2026-12-15", done: "yes" })).status).toBe(400);
     expect(anyWriter()).toBe(false);
   });
+
+  it("a leader on a readable class of a group they do not lead: 403 `not_allowed` before the writer", async () => {
+    getMemberAccess.mockResolvedValue(LEADER_ACCESS);
+    const other = await done(U.inv, { rev: "rev-6", seenDate: "2026-12-16", done: true });
+    expect([other.status, (await other.json()).error]).toEqual([403, "not_allowed"]);
+    expect(anyWriter()).toBe(false);
+  });
 });
 
 // ── D4d ────────────────────────────────────────────────────────────────────────────────────────────────
