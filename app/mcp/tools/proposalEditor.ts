@@ -56,6 +56,7 @@ import { confirmVerdict, everyFindingExplained, judgeBoard, type BoardJudgement 
 import { fairShareAdjust, monthCheck, monthCheckLines, type FairShareLedger, type MonthCheck } from "../monthProposals/monthCheck";
 import { boardView, findingView, waiverItems, whereOf, type Namer } from "../monthProposals/editorView";
 import { PROPOSAL_CARD_TOOL_META } from "../apps/proposalCard";
+import { photoLookup, withMemberPhotos } from "@/app/utils/appEditorPhotos";
 
 /** No sweep once this much of a save has passed (D12). */
 export const EDITOR_SWEEP_DEADLINE_MS = 45_000;
@@ -554,7 +555,7 @@ export async function checkProposalEditsResult(
         ...(judged ? seatRuleLines(board, judged.judgement) : []),
         ...(check ? monthCheckLines(check) : []),
       ];
-      return answer(false, lines.length ? lines : [E.allClear], {
+      const result = answer(false, lines.length ? lines : [E.allClear], {
         ok: true,
         ...head,
         board: boardView(board, ctx.namer),
@@ -570,6 +571,8 @@ export async function checkProposalEditsResult(
         ...(check ? { monthCheck: check } : {}),
         ...(candidates ? { candidates } : {}),
       });
+      // The native app's door draws faces: `photo` on each board member and candidate (the chat's answer stays as it was).
+      return tool === "app_check_proposal_edits" ? withMemberPhotos(result, photoLookup(ctx.members, (t) => ctx.tokens.idOf(t))) : result;
     },
     EDITOR_COPY,
   );

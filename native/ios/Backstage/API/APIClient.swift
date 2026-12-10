@@ -82,6 +82,11 @@ struct APIClient: Sendable {
 
     func services() async throws -> ServicesResponse { try await get("/api/app/v1/services") }
 
+    /// The Calendario's window (N-C1): the three months from `month`, the same read and rules.
+    func services(month: String) async throws -> ServicesResponse {
+        try await get("/api/app/v1/services?month=\(Self.segment(month))")
+    }
+
     func songs() async throws -> SongsResponse { try await get("/api/app/v1/songs") }
 
     func song(slug: String) async throws -> SongResponse {

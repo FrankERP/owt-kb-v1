@@ -570,10 +570,14 @@ enum MainDestinations {
         var out: [MainTab] = []
         // Inicio is Alabanza's; someone in neither Jóvenes nor Kids keeps it too (K D6).
         if worship || (!jovenes && !kids) { out.append(.home) }
+        // The web's phone bar (N-C1): Inicio · Calendario · Biblioteca · Admin, the other ministries after them. Past
+        // five tabs the system folds the last ones under «Más», as the web's «Más» holds the other sections: so the
+        // ministries go last and Admin (with its badge) stays in the bar.
+        // Without Alabanza the ministry is the first tab, as before (no Calendario, no Biblioteca).
+        if worship { out += [.calendar, .library] + (me.reviewsProposals ? [.admin] : []) }
         if jovenes { out.append(.jovenes) }
         if kids { out.append(.kids) }
-        if worship { out.append(.library) }
-        if me.reviewsProposals { out.append(.admin) }
+        if !worship, me.reviewsProposals { out.append(.admin) }
         return out
     }
 
@@ -600,10 +604,12 @@ enum MainDestinations {
 extension APIClient {
     private static let jovenesRoot = "/api/app/v1/jovenes"
 
-    func jovenes() async throws -> JovenesLoad {
+    /// Inicio's window; with `month`, the Calendario's three months from it (N-C1).
+    func jovenes(month: String? = nil) async throws -> JovenesLoad {
+        let path = month.map { "\(Self.jovenesRoot)?month=\(Self.segment($0))" } ?? Self.jovenesRoot
         let (data, status): (Data, Int)
         do {
-            (data, status) = try await send(Self.jovenesRoot, method: "GET", body: nil, timeout: 60)
+            (data, status) = try await send(path, method: "GET", body: nil, timeout: 60)
         } catch APIError.session(.network) {
             return .failed
         }
