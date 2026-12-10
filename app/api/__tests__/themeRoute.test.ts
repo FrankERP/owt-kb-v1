@@ -26,6 +26,7 @@ const h = vi.hoisted(() => ({
   commit: vi.fn(),
 }));
 
+vi.mock("server-only", () => ({}));
 vi.mock("@/app/utils/authGuards", () => ({
   requireActiveSession: () => h.requireActiveSession(),
 }));

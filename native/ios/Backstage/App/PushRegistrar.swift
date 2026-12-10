@@ -151,6 +151,8 @@ final class PushRegistrar {
     static let snooze: TimeInterval = 30 * 24 * 3600
     /// The app becoming active re-sends a token last sent longer ago than this.
     static let repost: TimeInterval = 24 * 3600
+    /// The longest a forced post waits for one already in flight.
+    static let forcedWait: TimeInterval = 15
 
     init(calls: PushCalls = .inert, defaults: UserDefaults = .standard) {
         self.calls = calls
@@ -293,7 +295,17 @@ final class PushRegistrar {
     }
 
     /// Ask Firebase for the token (never wait for the delegate) and send it when due.
+    /// A FORCED post (a fresh sign-in, or the profile's re-entry, N-PF1 D3) never yields to one in flight:
+    /// it waits for it (at most `forcedWait`), because the caller revokes the old grant right after and the
+    /// device must be bound to the new one first. An unforced one still skips.
     private func fetchAndPost(force: Bool) async {
+        if force {
+            var waited: TimeInterval = 0
+            while posting, waited < Self.forcedWait {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                waited += 0.05
+            }
+        }
         guard member != nil, authorization == .authorized, apnsReady, !pendingTokenDelete, !posting else { return }
         posting = true
         defer { posting = false }
