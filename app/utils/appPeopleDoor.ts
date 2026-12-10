@@ -251,6 +251,7 @@ export const PEOPLE_WORDS = {
   passwordShort: "La contraseña debe tener al menos 8 caracteres.",
   revokeFailed: "No se pudo cerrar; intenta de nuevo.",
   unknown: "No sabemos si se guardó. Revisa la lista.",
+  notSaved: "No se pudo guardar. Intenta de nuevo.",
 } as const;
 
 /**
@@ -276,7 +277,8 @@ const WRITER_ENGLISH: Record<string, string> = {
 
 export function writerRefusal(status: number, body: Record<string, unknown>): Response {
   const error = text(body.error);
-  const word = WRITER_ENGLISH[error] ?? (error || PEOPLE_WORDS.unknown);
+  // A refusal wrote nothing, so an empty one is «not saved», never «unknown».
+  const word = WRITER_ENGLISH[error] ?? (error || PEOPLE_WORDS.notSaved);
   const code = typeof body.code === "string" ? body.code : undefined;
   return jsonNoStore({ error: word, ...(code ? { code } : {}) }, status === 404 ? 404 : status);
 }
