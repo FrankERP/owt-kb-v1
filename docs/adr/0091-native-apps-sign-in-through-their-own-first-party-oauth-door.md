@@ -884,3 +884,29 @@ surface; approved in rounds 2+3, log beside it; amendments A1–A17).
   `draftGatingCoverage.test.ts` names `appKidsRead.ts` as a fairness-clock reader; `routeMatcher.test.ts` lists the
   seven routes. Kids sends no email or push from any surface. Rollback is a revert of the PR: every change is additive
   and no writer changed.
+
+## Addendum 2026-12-10: «Calendario» on the iPhone, and faces in the team pickers (N-C1)
+
+Frank 2026-12-10: «¿por qué no tenemos una sección de calendario? … al editar el equipo de un servicio, no aparecen las
+fotos de las personas». Calendario was not a decision: the first slice folded `/schedule`'s agenda into Inicio and
+nothing replaced the month view. Spec `docs/superpowers/specs/2026-12-10-native-calendar-design.md` (standard work:
+reads only, no writer touched).
+
+- **`?month=YYYY-MM` on three existing doors, not a new calendar door.** `GET /services`, `/kids` and `/jovenes`
+  take it through `appCalendarMonth.ts` (the page's `parseMonthParam` + `windowBounds(month, WINDOW_MONTHS)`) and
+  read that window with their own guard, query and rules. Rejected: one `GET /calendar` combining the three — it
+  would need the three ministry guards in one route and re-decide per person which reads to attempt, which each door
+  already does (a 403/404 on a door the phone then leaves out); and it would put the Jóvenes reader
+  (`readMinistryEvents`, ADR-0081) in a fourth importer. Absent, every door answers exactly as before.
+- **The Kids window is a new query** (`KIDS_MEMBER_WINDOW_QUERY`, `published == true` with a date range, the member
+  projection, no cap) beside the next-8 one; ADR-0022's draft gating holds.
+- **Tabs.** A worship person gets Inicio · Calendario · Biblioteca · Admin, then Jóvenes and Kids; past five the
+  system's «Más» holds the rest (Frank's super-admin case). A person outside worship keeps J1/K's order. A Jóvenes
+  meeting tapped in Calendario opens in the Jóvenes tab (one meeting screen, its own controller and «Mi parte»).
+- **Faces by token, app doors only.** The team, month and proposal editors' app check doors add `photo` (an
+  `https` URL from the members read the check already made, looked up by token) to seated members and candidates
+  (`appEditorPhotos.ts`). The chat card's tools (`check_service_edits_app`, the proposal check for the chat) are
+  unchanged: their tool lists' digests and the card stay as they are. No id crosses; a non-https URL is dropped.
+- **Guards:** `appCalendarMonth.test.ts`, the N-C1 cases in `servicesRoute.test.ts`, `kidsDoors.test.ts` and
+  `jovenesDoors.test.ts`; the photo cases in `serviceEditor.test.ts` and `proposalEditor.test.ts` (the hygiene test
+  still forbids a member id anywhere in an answer). Rollback is a revert: everything is additive.

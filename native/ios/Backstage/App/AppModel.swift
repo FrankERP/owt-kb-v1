@@ -83,6 +83,9 @@ final class AppModel {
     let myAvailability: MyAvailabilityStore
     /// Bumped by the profile's «Mi disponibilidad» row: Inicio is selected and the screen pushed on it.
     private(set) var myAvailabilityRequests = 0
+    /// A Jóvenes meeting the Calendario asked to open (N-C1): the tabs bring Jóvenes forward, its tab pushes it.
+    fileprivate(set) var jovenesMeetingRequest: String?
+    fileprivate(set) var jovenesMeetingTick = 0
     /// The one audio player, app-wide: a mix outlives the page that started it.
     let player: MixPlayer
     /// This install's notification registration (N-P1); the app delegate hands it its live calls.
@@ -1732,5 +1735,64 @@ extension AppModel {
 
     func kidsSaveAway(token: String, body: KidsAbsencesBody) async -> KidsWrite<[String]> {
         await kidsCall(.unknown) { try await api.kidsSaveAway(token: token, body: body) }
+    }
+}
+
+// MARK: Calendario (N-C1)
+
+/// One read of the Calendario's window.
+enum CalendarRead<Body: Equatable & Sendable>: Equatable, Sendable {
+    case loaded(Body)
+    /// 403: not in that ministry any more (`me` is read again).
+    case noAccess
+    /// Offline, 503, or an answer the app cannot read.
+    case failed
+}
+
+extension AppModel {
+    /// The worship services of the three months from `month`. A signed-out or disabled account is shown as
+    /// everywhere else; anything else is the screen's own state.
+    func calendarServices(month: String) async -> CalendarRead<ServicesResponse> {
+        do {
+            return .loaded(try await api.services(month: month))
+        } catch APIError.forbidden {
+            return .noAccess
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
+    func calendarKids(month: String) async -> KidsRead<KidsMemberBody> {
+        do {
+            return try await api.kids(month: month)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
+    func calendarJovenes(month: String) async -> JovenesLoad {
+        do {
+            return try await api.jovenes(month: month)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
+    /// «Abrir la reunión» from the Calendario: the Jóvenes tab comes forward with the meeting's page.
+    func openJovenesMeeting(_ token: String) {
+        jovenesMeetingRequest = token
+        jovenesMeetingTick += 1
+    }
+
+    /// Taken once by the Jóvenes tab.
+    func consumeJovenesMeeting() -> String? {
+        defer { jovenesMeetingRequest = nil }
+        return jovenesMeetingRequest
     }
 }
