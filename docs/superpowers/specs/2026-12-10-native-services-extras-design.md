@@ -35,8 +35,11 @@ bytes, review log beside this file. The integrity half is read-only and would be
 - Any cleanup action from the phone: the web's queue never writes either (its actions are descriptors
   naming the operator command `scripts/service-readiness-cleanup.mjs`).
 - Copying anything but instruments (the web copies instruments only).
-- The web board's card-level readiness badges («Datos incompletos» on one card): the phone shows every
-  integrity entry in one list, each naming its service when it has one (D10).
+- A copy whose DESTINATION is a past service (the web allows it on a past card; the phone's team edits
+  never touch a past service, A-W4 D9, and a past lineup is history). A past service is still a SOURCE
+  (D1: «Traer la banda de otro día», five weeks back). Frank is told both limits.
+- The web board's card-level readiness badges: the phone lists a service's integrity problems in one
+  list, each naming its service (D10).
 - Android.
 
 ## Evidence (repository premises, verified 2026-12-10 on `f2c57f5e`)
@@ -84,6 +87,14 @@ bytes, review log beside this file. The integrity half is read-only and would be
 - E7. `app/utils/appServices.ts`: `appServicesWindow(today)` = today (CDMX) through +95 days; the
   member read hides drafts and fails closed on a duplicate weekend target (`indexUniqueByKey`). The
   admin's draft list is `GET /api/app/v1/admin/draft-services` (A-W2 A11).
+- E9. `app/utils/publishReadyBundle.ts` `loadServiceReadinessSources()` reads the A1 domains once,
+  with per-domain `sources` (`roleTargets`, `setlistTargets`, `proposals`: `ready`/`error`); the MCP
+  `get_integrity_queue` (`app/mcp/tools/getIntegrityQueue.ts`) already builds the web's queue on the
+  server: `adminRolesQuery()` rows, then `loadServiceSnapshot()`, then `integrityQueueFor({ sources,
+  roles, summaries })` (`monthPreflight.ts`, the cards /admin draws), and presents a
+  `dangling_assignment` WITHOUT the missing members' ids (`presentEntry`).
+- E10. `loadCanonicalMembers(ids)` (`roleWriteOps.ts`) is the writer's dangling test: a seat's
+  `person._ref` with no `teamMembers` document of that id in the published perspective.
 - E8. iPhone: `ServiceAdminActions` (ServiceViews.swift) draws an admin's rows on a published service's
   page (Editar equipo and Editar setlist only for today or later via `TeamEditState.offered`, Mensajes,
   Despublicar); `DraftServicePage` (PublicationViews.swift) draws a draft's. The Admin tab's entries
@@ -94,40 +105,54 @@ bytes, review log beside this file. The integrity half is read-only and would be
 
 ### Copy the band to another day
 
-- **D1. Where.** A row «Copiar la banda a otro día» on a service's page for admins, beside «Editar
-  equipo», on the same days (`TeamEditState.offered`: today or later), on both a published service's
-  page and a draft's. It opens a sheet. Named «la banda», not «instrumentos», because that is what the
-  team calls the people on instruments; the sheet's first line says «Copia quién toca cada instrumento».
+- **D1. Where, and both directions.** A row «Copiar la banda» on a service's page for admins, on the
+  days «Editar equipo» is offered (`TeamEditState.offered`: today or later), on a published service's
+  page and on a draft's. It opens one sheet with two directions (a segmented control):
+  - «Llevar a otro día» (default): this service is the SOURCE; the list is the other services from
+    today to +95 days.
+  - «Traer de otro día»: this service is the TARGET; the list is every other service from five weeks
+    back (today − 35 days) to +95 days, so «repeat last Sunday's band» works.
+  The sheet's first line says «Copia quién toca cada instrumento; el otro día pierde la banda que
+  tenía.» Named «la banda» because that is what the team calls the people on instruments.
 
-- **D2. One read door.** `GET /api/app/v1/admin/band-copy/[roleId]`. First statement
-  `requireAppSession(request, { needs: "manager" })`, then `freshAdminAccess` (content-editors are
-  refused, as on the web). It answers, from ONE GROQ read in the published perspective
-  (`operationalClient`), every role of the three copyable types whose day is within
-  `appServicesWindow(today)` — published AND drafts, because an admin copies onto a draft too:
+- **D2. One read door.** `GET /api/app/v1/admin/band-copy/[roleId]`, `maxDuration = 60`. First statement
+  `requireAppSession(request, { needs: "manager" })`, then `freshAdminAccess` (content-editors refused, as
+  on the web). ONE GROQ read in the published perspective (`operationalClient`) of every role of the
+  three copyable types whose day (`coalesce(week, date)`) is within [today − 35, today + 95] (CDMX
+  today), published AND unpublished (an admin copies onto a draft too), then ONE
+  `loadCanonicalMembers` call over every seat's `person._ref` (E10, the writer's own test). Answer:
 
   ```
-  { source: Side, targets: Side[] }       // targets: every other role in the window, by date then time
+  { here: Side, others: Side[] }     // others: every other role in the range, by date, then
+                                      // compareServiceTime(time), then id
   Side = { id, rev, kind: "sunday"|"saturday"|"special", date, time|null, title, published,
-           band: [{ instrument, name|null }],   // seat order as stored; name null = empty seat or a
-                                                 // reference to nobody (see D5)
-           people: number,                       // seats with a resolvable person
-           lineup: string }                      // D6
+           past: bool,                                    // date < CDMX today
+           band: [{ instrument, state: "empty"|"person"|"missing", name|null }],
+           people: number,                                // seats in state "person"
+           missing: number,                               // seats in state "missing"
+           lineup: string }                               // D6
   ```
 
-  - `404 { error: "not_found" }` when `[roleId]` is not one of those roles in the window (a past
-    service, a deleted one, a non-role id). `503 { error: "unavailable" }` when the read fails.
-  - A weekend day that holds TWO roles of the same type is answered as neither source nor target
-    (each such role is left out; a `[roleId]` among them → `409 { error: "ambiguous" }`), the same
-    fail-closed rule as the member read (E7). The writer would refuse such a target anyway
-    (`ambiguous_target`); leaving it out keeps the list honest.
-  - No member id crosses: `band` carries names only.
+  - A seat is `empty` with no `person._ref`, `missing` when its `_ref` is not among the canonical
+    members `loadCanonicalMembers` returns (exactly the writer's dangling rule), otherwise `person`
+    with the member's display name (`alias`, else `member_name`; a member with neither is still
+    `person`, named «Sin nombre»).
+  - `title`: `serviceLabel(kind, date, service_name)` (`v3Services.ts`), the label the MCP and the
+    month tools already use.
+  - `404 { error: "not_found" }` when `[roleId]` is not one of those roles, or is past (the page's own
+    service is today or later, D1). `503 { error: "unavailable" }` when either read fails.
+  - Two roles of the same weekend type on one day: both are left out of `others`; a `[roleId]` that is
+    one of them → `409 { error: "ambiguous" }` (the member read's fail-closed rule, E7). The write door
+    does not re-check this (the web route does not either); the list simply never offers it.
+  - No member id crosses: `band` carries names and states only.
 
-- **D3. One write door.** `POST /api/app/v1/admin/band-copy`, exactly
+- **D3. One write door.** `POST /api/app/v1/admin/band-copy`, `maxDuration = 60`, exactly
   `export const POST = withVerificationRunContext(postHandler)` whose first statement is
   `requireAppSession(request, { needs: "manager" })` (it notifies). Then `freshAdminAccess`, then the
   JSON body, which must be exactly `{ source: { id, rev }, target: { id, rev } }` — the door passes it
-  to `copyInstruments(body, { actorId: auth.session.sanityId })` UNCHANGED (deferred notices, as the web
-  route). The door adds no write, no read before the writer, and no retry.
+  to `copyInstruments(body, { actorId: auth.session.sanityId })` UNCHANGED (deferred notices, as the
+  web route). The door adds no write, no read before the writer, and no retry. It does not refuse a
+  past target itself (the web writer accepts one); the phone never offers one (D5).
 
 - **D4. The door's answers** (the writer's outcome translated; the writer's own body never reaches the
   phone, because it can carry member ids):
@@ -143,111 +168,131 @@ bytes, review log beside this file. The integrity half is read-only and would be
   | any other conflict code | `409 { error: "blocked" }` |
   | the writer throws | `500 { error: "failed" }` — the outcome is UNKNOWN to the phone (D7) |
 
-  A JSON parse failure → `400 { error: "invalid" }` before the writer.
+  A JSON parse failure → `400 { error: "invalid" }` before the writer. The guards' own answers (401,
+  403, 503) keep their shared shapes.
 
-- **D5. What the sheet shows.** Head: the source's day and its band as rows (instrument · name, or
-  «Sin asignar» for an empty seat). Then the target list (D2's `targets`), grouped by week, each row:
-  date leaf, title, «Borrador» when unpublished, and its CURRENT band in one line («Bajo: Luis ·
-  Batería: Ana…», or «Sin banda»). A row whose `lineup` equals the source's says «Ya tiene esta banda»
-  and cannot be chosen. If the source has no seats at all, the sheet says «Este servicio no tiene
-  instrumentos para copiar.» and lists nothing (the web would let that empty the target; the phone does
-  not offer a copy that only erases). A source seat whose reference resolves to nobody shows «Persona
-  que ya no existe»; the copy will be refused (`dangling`), and the sheet says so up front: «Arregla
-  primero la banda de este servicio: tiene a alguien que ya no existe.» with no target choosable.
+- **D5. What the sheet shows, and what can be chosen.** Head: this service's day and its band as rows
+  (instrument · name; «Sin asignar» for `empty`; «Persona que ya no existe» for `missing`). Then the
+  list for the chosen direction, grouped by week, each row: date leaf, title, «Borrador» when
+  unpublished, and that day's CURRENT band in one line («Bajo: Luis · Batería: Ana…», or «Sin banda»).
+  A row can be chosen only when ALL hold, and otherwise says why in its subtitle:
+  - the source (here in «Llevar», the row in «Traer») has at least one `person` seat — the web hides
+    «Copiar» on a card with no filled instrument seat — («Sin banda para copiar»);
+  - the source has no `missing` seat — the writer refuses it — («Tiene a alguien que ya no existe:
+    arréglalo en «Editar equipo»»);
+  - the target (the row in «Llevar», here in «Traer») is not `past` (Non-scope);
+  - the two `lineup`s differ («Ya tiene esta banda»).
+  When «here» itself fails a rule as source or target, the direction's whole list is unchoosable and
+  the sheet says so once at the top instead of on every row.
 
-- **D6. `lineup`.** The server computes, per side, a digest of the stored `instruments` as
-  `JSON.stringify(seats.map(s => [s.instrument ?? "", s.person?._ref ?? ""]))` → SHA-256 → first 16 hex.
-  Same seats in the same order ⇔ same digest. It lets the phone tell «already copied» (D7) and «already
-  the same» (D5) without member ids on the wire. Equality, not identity: `_key`s are not part of it.
+- **D6. `lineup`.** Per side, the server computes SHA-256 of
+  `JSON.stringify(instruments.map(s => [s.instrument ?? "", s.person?._ref ?? ""]))` over the stored
+  array, first 16 hex. Same seats in the same order ⇔ same digest; `_key`s are not part of it. The
+  writer copies the stored items as-is, so after a copy source and target digests are equal. It lets
+  the phone tell «already copied» (D7) and «already the same» (D5) without member ids on the wire.
 
 - **D7. Confirm, send, and an unknown outcome.**
-  - Tapping a target opens a confirmation sheet: «Copiar la banda del {sáb 12 dic} al {dom 13 dic}»,
-    «Se reemplaza la banda de ese día: {its current line}.», «Se avisa a quienes entran o salen.» (only
-    when the target is published: an unpublished target notifies nobody until it is published, as on
-    the web), and the button «Copiar».
-  - While the POST is in flight the sheet is locked: no second tap, no other target, no close (E3's
-    lesson).
+  - Tapping a row opens a confirmation: «Copiar la banda del {sáb 12 dic} al {dom 13 dic}», «{Dom 13
+    dic} pierde su banda: {its current line}.», «Se avisa a quienes entran o salen.» (only when the
+    target is published: an unpublished target notifies nobody, as on the web), and «Copiar».
+  - While the POST is in flight the sheet is locked: no second tap, no other row, no direction change,
+    no close (E3's lesson).
   - `200` → toast «Banda copiada», the sheet closes, the page and the Servicios list read again.
-  - `409 changed` → «Alguien cambió uno de los dos servicios. Ya traje la versión nueva.» and the sheet
-    reads D2 again (new revs); nothing is re-sent.
+  - `409 changed` → «Uno de los dos servicios cambió. Ya traje la versión nueva.» and the sheet reads D2
+    again (new revs); nothing is re-sent.
   - `409 clash` → the sentences, and «Arréglalo en «Editar equipo» de ese día y vuelve a intentar.»
-  - `409 dangling` → D5's message. `409 blocked`, `400`, `404` → «No se pudo copiar a ese día.» and a
-    re-read.
-  - A network failure, a timeout, a `5xx`, or an undecodable answer → the outcome is unknown. The sheet
+  - `409 dangling` → D5's message for a `missing` seat, and a re-read. `409 blocked`, `400`, `404` →
+    «No se pudo copiar a ese día.» and a re-read.
+  - `401` → the app's usual signed-out path; `403` → «Copiar la banda es para los admins.»; `503` →
+    «No se pudo copiar ahora. Inténtalo en un momento.» (no write happened behind any of the three).
+  - A network failure, a timeout, a `500`, or an undecodable answer → the outcome is unknown. The sheet
     reads D2 again ONCE: if the target's `lineup` now equals the source's, it reports «Banda copiada»
     (the write landed); otherwise «No se pudo confirmar. Revisa e inténtalo de nuevo.» with the fresh
     revs, and a new tap is a NEW request. It never re-sends the old revs: the writer would answer
     `stale_revision` to a copy that already landed (E3), and a re-sent copy over a target someone
-    changed in between would be wrong. If that re-read fails too, the sheet says «Sin conexión.
-    Revisa en un momento.» and keeps the target unchoosable until a successful read.
+    changed in between would be wrong. If that re-read fails too, the sheet says «Sin conexión. Revisa
+    en un momento.» and nothing is choosable until a successful read.
+  - The band copy runs no availability or rule check, like the web's; a conflict it creates shows where
+    it always does (the web board's paint, the availability sweep). The confirmation says nothing about
+    rules.
 
 ### «Datos de servicios»
 
-- **D8. One read door.** `GET /api/app/v1/admin/service-integrity`. First statement
-  `requireAppSession(request, { needs: "manager" })`, then `freshAdminAccess`. The three web routes'
-  bodies (after their authorization) move VERBATIM into `app/utils/serviceIntegrityReads.ts`:
-  `readRoleIntegrity()`, `readSetlistIntegrity()`, `readProposalIntegrity()`, each returning
-  `{ ok: true, summary } | { ok: false }` and logging as today. The three web routes keep only their
-  authorization and the JSON shape they answer now (`summary` 200, or the same 500 body), so the web
-  queue does not change. The door runs the three in parallel and builds
-  `buildIntegrityQueue({ sources: { <domain>: ok ? "ready" : "failed" }, cards:
-  cardsFromRoleTargets(roles), roles, setlists, proposals })` on the SERVER (E5's module, imported
-  there; it is pure).
+- **D8. One read door, the MCP's reads.** `GET /api/app/v1/admin/service-integrity`, `maxDuration = 60`.
+  First statement `requireAppSession(request, { needs: "manager" })`, then `freshAdminAccess`. It builds
+  the queue exactly as `get_integrity_queue` does (E9): `adminRolesQuery()` rows, then
+  `loadServiceSnapshot()`, then `integrityQueueFor({ sources: snapshot.readiness.sources, roles,
+  summaries })`. The shared part moves out of `getIntegrityQueue.ts` into one server function,
+  `readIntegrityQueue(deps)` (`app/utils/integrityQueueRead.ts`), called by both the tool and the door,
+  so they cannot drift. The web routes and `/admin`'s hook are untouched. A failed roles-rows read →
+  `503 { error: "unavailable" }` (the tool fails the same way); a failed snapshot domain makes the queue
+  `incomplete` (E5), never clean.
 
 - **D9. What crosses.**
 
   ```
-  { checked: { roles: bool, setlists: bool, proposals: bool },   // which domains were read
-    incomplete: bool, unproven: [string],                         // E5's, as Spanish domain names
-    entries: [{ key, domain, kind: <INTEGRITY_KIND_LABEL>, reasons: [describeIntegrityReason(r)],
-                action: <INTEGRITY_ACTION_COPY>, blocking, ids, relatedIds,
-                service: { date, kind } | null }] }               // D10
+  { clean: bool,                    // !incomplete && general.length + inServices.length == 0
+    incomplete: bool,
+    summary: string,                // built on the server, D11
+    general: Entry[],               // queue.entries (no service owns them)
+    inServices: [{ service: { id, date, title }, entries: Entry[] }]   // queue.byCard, every role
+                                    // with ≥1 entry, by date, then compareServiceTime(time)
+  }
+  Entry = { key, kind: INTEGRITY_KIND_LABEL[kind], reasons: [describeIntegrityReason(r)],
+            action: INTEGRITY_ACTION_COPY[action], blocking,
+            ids: string[], brokenRefs: number|null }
   ```
 
-  `entries` = the global queue first, then every `byCard` entry. The labels are built on the server
-  with the web's own functions, so both say the same words. `ids` and `relatedIds` are document ids, as
-  the web shows them to the same admins (a `dangling_assignment` can name the id of a member that does
-  not exist; no existing member's id is added). Never a `200` that reads clean when a domain failed:
-  `incomplete` is then true and the phone says so.
+  `Entry` is the MCP's `presentEntry`: for a `dangling_assignment`, `ids` are the records that hold the
+  broken references (its `relatedIds`) and `brokenRefs` their count — the missing members' ids never
+  cross; for every other kind `ids` are the entry's own document ids and `brokenRefs` is null. Every
+  label is built on the server with the web's functions. `title` is `serviceLabel` (D2).
 
-- **D10. Service label.** For an entry with a `cardId`, `service` is that role record's `serviceDate`
-  and its kind from `type` (`sunday`/`saturday`/`special`; the role summary's `RoleTargetRecord` carries
-  `id`, `type`, `serviceDate`, no name), which the phone draws as «Domingo»/«Sábado»/«Especial» with the
-  date; null for a global entry or a card whose record has no date. The phone groups entries: «En un servicio»
-  (with the date leaf) and «Generales».
+- **D10. Grouping.** The phone draws «En un servicio» (one block per service: date leaf, title, its
+  entries) and «Generales» (`general`). A service's problems are listed even though the web shows them
+  as a card badge rather than in its queue, so the phone lists MORE than the web's panel: the web's
+  panel plus its badges.
 
-- **D11. Where and how it looks.** A sixth Admin entry, «Datos de servicios», after «Servicios sin
-  publicar», only for admins. Subtitle from a read made when the Admin tab opens (one read, no polling):
-  «Todo en orden» / «N problemas» / «No se pudo revisar todo». The screen: a summary line in the web's
-  words (`integrityQueueSummary`, rebuilt on the phone from the counts), the groups of D10, each entry a
-  card with its kind (title), reasons, the action text, and its ids in monospace with «Copiar ids»
-  (copies `ids` then `relatedIds`, one per line). When `incomplete`, a banner «Esta lista puede estar
-  incompleta: no se pudo revisar {dominios}.» with «Intentar de nuevo». Pull to refresh. Nothing on it
-  writes.
+- **D11. Where, and the words.** A sixth Admin entry, «Datos de servicios», after «Servicios sin
+  publicar», only for admins. Its subtitle from one read made when the Admin tab opens (no polling):
+  «Todo en orden» (`clean`), «N problemas» (complete, N = all entries), «N problemas · puede haber más»
+  (incomplete with entries), «No se pudo revisar todo» (incomplete, none). `summary` uses the same four
+  states and words, built on the server over ALL entries (general and in services), so the phone never
+  shows «Sin problemas» above a listed problem. The screen: the summary line; when `incomplete`, a
+  banner with `INTEGRITY_INCOMPLETE_NOTE` and «Intentar de nuevo»; the D10 groups; each entry a card
+  with its kind (title), reasons, the action text, its ids in monospace, and «Copiar ids» (one id per
+  line). Pull to refresh. Nothing on it writes.
 
 ### Both
 
-- **D12. Spanish lives on the server where the web has it** (integrity), and in one `ServicesExtrasCopy`
-  enum on the phone for the band copy's own words.
-- **D13. Tests.** Server: the two app doors (auth order, content-editor 403, the D4 table row by row
-  with a fake writer, no member id in any answer, the D2 window and duplicate rule, `lineup`); the three
-  web routes unchanged in body and status; `serviceCommitCallers.test.ts` gains the door module;
-  `routeMatcher.test.ts` the three paths; the delivery-capable import list the door module; a golden
-  `native/contract/band-copy-bodies.json` and `service-integrity-bodies.json` decoded by XCTests.
-  iPhone: D5's choosability rules, D7's outcomes (unknown → re-read → landed/not landed), D11's summary
-  line.
-- **D14. Docs.** CLAUDE.md, AGENTS.md and project-rules: the writers clause names the band-copy door
-  as a caller of `copyInstrumentsCommit.ts`; ADR-0091 addendum; `API_REFERENCE.md` rows;
-  `MOBILE.md` row; `UTILITIES_AND_COMPONENTS.md` (`serviceIntegrityReads.ts`).
+- **D12. Where the Spanish lives.** The integrity labels and summary: on the server (D9, D11). The
+  band copy's own words: one `BandCopyCopy` enum on the phone; the clash sentences come from the server.
+- **D13. Tests.** Server: both doors' auth order (guard first, then fresh admin; content-editor 403);
+  D2's range, past flag, duplicate rule, seat states (a member with no name is `person`; an unknown ref
+  is `missing`), `lineup`, no member id anywhere in the answer; D4 row by row with a fake writer and no
+  member id in any answer; D8 one function for the tool and the door (the tool's existing tests keep
+  passing), D9's `clean` over all entries and `brokenRefs`; D11's four summaries. Guards:
+  `serviceCommitCallers.test.ts` and `protectedReadAudit.ts` gain the band-copy door module as a caller
+  of `copyInstrumentsCommit.ts`; `draftGatingCoverage.test.ts` gains the band-copy read (an admin read
+  that includes unpublished roles on purpose); `routeMatcher.test.ts` the three paths; the
+  delivery-capable import list the door module; goldens `native/contract/band-copy-bodies.json` and
+  `service-integrity-bodies.json` decoded by XCTests. iPhone: D5's choosability rules in both
+  directions, D7's outcomes (unknown → re-read → landed / not landed / offline), D11's subtitle states.
+- **D14. Docs.** CLAUDE.md, AGENTS.md and project-rules: the writers clause names the band-copy door as
+  a caller of `copyInstrumentsCommit.ts`; ADR-0091 addendum (the two doors; the integrity answer keeps
+  the MCP's rule of no missing-member ids); `API_REFERENCE.md` rows; `MOBILE.md` row;
+  `UTILITIES_AND_COMPONENTS.md` (`readIntegrityQueue`).
 
 ## What is NOT protected, on purpose
 
-- The read door lists drafts to any admin: admins see drafts on the web board too.
+- The band-copy read lists unpublished services to any admin: admins see them on the web board too.
 - `lineup` reveals whether two services share a band, to admins who can see both bands anyway.
 
 ## Acceptance (Frank, after TestFlight)
 
-1. On a service today or later, «Copiar la banda a otro día» lists the next services with their bands.
+1. On a service today or later, «Copiar la banda» › «Llevar a otro día» lists the next services with
+   their bands; «Traer de otro día» also lists the last five weeks.
 2. Copy onto a draft or a day without a band; the day shows the band; the web board shows the same.
 3. A day with the same band says «Ya tiene esta banda».
-4. «Datos de servicios» says «Todo en orden» (or lists what the web's «Integridad de datos» lists).
+4. «Datos de servicios» says «Todo en orden», or lists what the web's «Integridad de datos» lists plus
+   the problems the web shows as badges on its service cards.
