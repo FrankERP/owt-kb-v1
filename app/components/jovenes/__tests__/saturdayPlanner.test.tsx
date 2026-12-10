@@ -235,10 +235,39 @@ describe("SaturdayPlanner", () => {
     expect(calls[0].body.date).toBe("2026-12-05");
   });
 
+  // Frank, 2026-12-10: the Christmas party falls on a Saturday and has its own program.
+  it("a Saturday can be marked special: it is sent as a `ministry` meeting, and unmarked again", async () => {
+    renderPlanner([]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Crear" })[0]);
+    const special = screen.getByRole("switch", { name: /Reunión especial/ });
+    expect(special.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(special);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(calls[0]).toMatchObject({ method: "POST", body: { kind: "ministry", date: "2026-11-07" } });
+  });
+
+  it("a special Saturday opens marked, and unmarking it sends it back to `saturday`", async () => {
+    renderPlanner([ev({ kind: "ministry", title: "Festejo" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    const special = screen.getByRole("switch", { name: /Reunión especial/ });
+    expect(special.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(special);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(calls[0]).toMatchObject({ method: "PATCH", body: { _rev: "rev-1", kind: "saturday" } });
+  });
+
+  it("offers no special switch on a day that is not a Saturday (it is always its own program there)", () => {
+    renderPlanner([]);
+    fireEvent.click(screen.getByRole("button", { name: /Nueva reunión/ }));
+    expect(screen.queryByRole("switch", { name: /Reunión especial/ })).toBeNull();
+  });
+
   it("edits through PATCH under the revision it read, keeping the seat's key", async () => {
     renderPlanner([ev()]);
     fireEvent.click(screen.getByRole("button", { name: "Editar" }));
-    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.click(screen.getByRole("switch", { name: /Publicada/ }));
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(calls[0]).toMatchObject({
