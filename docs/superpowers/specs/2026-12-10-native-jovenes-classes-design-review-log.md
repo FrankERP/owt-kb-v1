@@ -28,3 +28,20 @@ list and the J2a read's header is corrected; no «Hecha» field in the sheet (as
 reread, never repeat; the book retry's trust stated under «NOT protected»; D8 adds the writer header and NOTIFICATIONS.
 The leader away-days widening is Frank's own audience choice for this page (ADR-0090); it is named to him with the
 result.
+| 2 | `ab531d08` | `66ef91d3c8ba066c53d300d5d5ff2f71f10523d5bd955554adb8addfbfd3369e` | CHANGES_REQUIRED | 0 |
+
+## Round 2 — two blockers, both FIXED
+
+1. «Nuevo libro» froze before anything validated the form, with no D5 row for a pre-write refusal. FIXED: Swift
+   twins of `bookProblem` and `classProblem` in the cases file; mint and freeze only after the local check; a refusal
+   with no `created` on a first chunk unfreezes and discards the tokens; after an `unknown` or `created > 0` it stays
+   frozen.
+2. Shift and swap could not run the promised plannable-group check (`storedRow` needs `seenDate`). FIXED: e and f
+   carry `seenDate` (f for both classes), both rows read by `storedRow`, tests assert the writer was not called.
+
+Non-blocking adopted: the four book answer shapes (incl. a deadline stop's `created`, 503 `unknown`, A14's
+`temporarily_unavailable`); `series` prefilled from the picked roster with suggestions; the web's factual details
+(«clases hechas», the roster picker only with >1 roster, the two empty states, «No hubo clase: recorrer», the shift
+dialog's two sentences, delete is one tap on the web and two on the phone on purpose); null `rev` → A14's disabled
+state; `awayNames` over all people before the group filter; one leader-start sentence; the new read names `awayFor`
+itself so ADR-0090's scan sees it. The leader widening is named to Frank with the result.
