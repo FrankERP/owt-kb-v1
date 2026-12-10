@@ -24,6 +24,11 @@ struct RootView: View {
         .background(BS.base.ignoresSafeArea())
         .tint(BS.accent)
         .animation(.default, value: model.phase)
+        // The person's theme and text size (N-PF1 D7). One modifier each, whatever the choice, so a
+        // change never rebuilds the screen; the windows follow too, for what UIKit presents.
+        .preferredColorScheme(model.profile.theme.colorScheme)
+        .dynamicTypeSize(model.profile.textSize.range)
+        .onChange(of: model.profile.theme, initial: true) { _, theme in WindowAppearance.apply(theme) }
     }
 }
 
@@ -592,71 +597,7 @@ struct SkeletonBlock: View {
     }
 }
 
-// MARK: Profile
-
-private struct ProfileSheet: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let me: Me
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
-                    HStack(spacing: 16) {
-                        FaceView(name: me.displayName, photo: me.photoUrl, size: 64)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(me.displayName)
-                                .font(.bsDisplay(30))
-                                .foregroundStyle(BS.ink)
-                            Text(me.roleLabel)
-                                .font(.bsBody(15))
-                                .foregroundStyle(BS.inkMuted)
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 10) {
-                        SheetTitle(text: "Tus ministerios", hairline: true)
-                        ForEach(me.ministryLabels, id: \.self) { label in
-                            Text(label)
-                                .font(.bsBody(17))
-                                .foregroundStyle(BS.ink)
-                                .padding(.vertical, 6)
-                        }
-                    }
-                    // The profile's way to the person's own days: the sheet closes, Inicio pushes the screen.
-                    MyAvailabilityEntry {
-                        dismiss()
-                        model.openMyAvailability()
-                    }
-                    if me.asksForNotifications {
-                        PushProfileRows()
-                    }
-                    Button(role: .destructive) {
-                        dismiss()
-                        Task { await model.signOut() }
-                    } label: {
-                        Text("Cerrar sesión")
-                            .font(.bsBody(17, .semibold))
-                            .foregroundStyle(BS.warning)
-                            .frame(maxWidth: .infinity, minHeight: 50)
-                            .overlay(Capsule().strokeBorder(BS.warning.opacity(0.4), lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(20)
-            }
-            .background(BS.base.ignoresSafeArea())
-            .navigationTitle("Tu perfil")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(BS.base, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Listo") { dismiss() }
-                }
-            }
-        }
-    }
-}
+// The profile sheet («Tu perfil», N-PF1) lives in ProfileViews.swift.
 
 // MARK: Offline
 

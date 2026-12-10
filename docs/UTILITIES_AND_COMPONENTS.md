@@ -1030,6 +1030,21 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   token → grant → LIVE access → `meetsNeeds` ([levels.ts](../app/appAuth/levels.ts), the cookie
   guards' own predicates). Returns `{ ok: true, session: { sanityId, access, platform, grantId,
   origin } }` or a ready `Response` (401 `invalid_token`/`account_disabled`, 403, 404, 503).
+- **`requireRecentSignIn(session)`** / **`recentSignInState(session)`** ([recentSignIn.ts](../app/appAuth/recentSignIn.ts),
+  N-PF1 D3) — the step-up before the app's email and password changes: the grant's `createdAt` within
+  `RECENT_SIGN_IN_MS` (10 min), read FRESH, null = not recent → 403 `REAUTH_REQUIRED`
+  (`code: "reauth_required"`); the state twin never refuses (it feeds `/settings`' `recentSignIn`,
+  `recentUntil`). Required by `recentSignInCoverage.test.ts` wherever an app route reaches `memberCommit`
+  or `memberPasswordCommit`.
+- **The member's own settings writers** (N-PF1; each shared by its `/api/me/*` route and the app door):
+  `setOwnNotifPrefs` ([notifPrefsCommit.ts](../app/utils/notifPrefsCommit.ts), `EMAIL_PREF_FIELDS`),
+  `setOwnTheme` ([themePrefCommit.ts](../app/utils/themePrefCommit.ts)), `rotateOwnFeed`
+  ([calendarFeedCommit.ts](../app/utils/calendarFeedCommit.ts)), `setOwnPhoto`
+  ([memberPhotoCommit.ts](../app/utils/memberPhotoCommit.ts), `PHOTO_MAX_BYTES`, `hasImageMagicBytes`),
+  `setOwnPassword` ([memberPasswordCommit.ts](../app/utils/memberPasswordCommit.ts): 5 attempts per 15 min,
+  reserved before the compare; `nextReservation` is the pure step), `revokeOwnGrant`
+  ([appGrantRevoke.ts](../app/appAuth/appGrantRevoke.ts)), and `resolvedEmailPrefs`
+  ([notifyPrefs.ts](../app/utils/notifyPrefs.ts), the five switches through `wantsNotification`).
 - **`normalizeMinistryRoles(raw, ministries)`**, **`isGroupId(ministry, x)`**,
   **`ASSIGNABLE_MINISTRY_IDS`**, **`LEVELED_MINISTRY_IDS`**, **`MINISTRY_LEVELS`**
   ([ministries.ts](../app/ministries.ts)) — the one reading of `teamMembers.ministryRoles` (fails

@@ -531,11 +531,14 @@ through the publish paths above.
 
 **What the live proof could and could not show.** Email delivery was proven: every email in the
 window went to Frank alone, and he confirmed the assignment, «Setlist listo» and grouped-swap emails
-arrived. **Push delivery could not be proven for any path**, `/admin`'s included: production had no
+arrived. Push delivery could not be proven then for any path, `/admin`'s included: production had no
 member with `deviceTokens` (web push was never built), so a push from `/admin` or from the MCP reached
-nobody. The push was verified only as the tool's reported audience. The native iPhone app (N-P1,
-2026-12-09, «Native push» below) is the first real device: this sentence is replaced once its acceptance
-(a «Probar notificación» answered `sent=1` in the runtime log, then a natural notice) has passed.
+nobody, and the push was verified only as the tool's reported audience. **Push delivery is proven since
+2026-12-10** on the native iPhone app (N-P1, «Native push» below): Frank's «Probar notificación» from
+TestFlight build 42.1 reached his phone, and the runtime log of that send read
+`[push] test sent=1 failed=0 pruned=0` (2026-12-10 01:07Z, production). The natural notices (spec
+acceptance steps 4–6: the first «Setlist listo», «Sirves mañana»/«Te toca dirigir», a D11 notice with its
+tap target, and the signed-out-offline check) are confirmed as they first reach him.
 
 **The side-effect helpers return what they queued.** So that a tool can report its audience
 without re-deriving it (P3 step 2), the post-commit helpers in `serviceMutationSideEffects.ts`

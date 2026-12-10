@@ -51,6 +51,7 @@ final class PushRegistrarTests: XCTestCase {
         var token = "tok-1"
         var deleteFails = false
         var postOK = true
+        var postDelay: UInt64 = 0
         var now = Date(timeIntervalSince1970: 1_800_000_000)
         var log: [String] = []
 
@@ -69,7 +70,11 @@ final class PushRegistrarTests: XCTestCase {
                     self.log.append("deleteToken")
                     if self.deleteFails { throw PushUnavailable() }
                 },
-                post: { token in self.log.append("post \(token)"); return self.postOK },
+                post: { token in
+                    self.log.append("post \(token)")
+                    if self.postDelay > 0 { try? await Task.sleep(nanoseconds: self.postDelay) }
+                    return self.postOK
+                },
                 delete: { token in self.log.append("delete \(token)") },
                 test: { .sent(1) },
                 now: { self.now }
@@ -137,6 +142,25 @@ final class PushRegistrarTests: XCTestCase {
         await push.sessionStarted(memberId: "m1", freshSignIn: true)
         await push.apnsRegistered()
         XCTAssertTrue(fake.log.contains("post tok-1"), "a sign-in posts whatever was posted before")
+    }
+
+    /// N-PF1 D3: the profile's re-entry forces a post and revokes the old grant right after, so a forced
+    /// post waits for one in flight instead of being skipped.
+    @MainActor
+    func testAForcedPostWaitsForOneInFlight() async {
+        let fake = Fake()
+        let push = make(fake)
+        await push.sessionStarted(memberId: "m1", freshSignIn: true)
+        await push.apnsRegistered()
+        fake.log = []
+        fake.now = fake.now.addingTimeInterval(PushRegistrar.repost + 1)
+        fake.postDelay = 200_000_000
+        let active = Task { await push.becameActive() }
+        try? await Task.sleep(nanoseconds: 60_000_000)
+        fake.postDelay = 0
+        await push.sessionStarted(memberId: "m1", freshSignIn: true)
+        await active.value
+        XCTAssertEqual(fake.log.filter { $0 == "post tok-1" }.count, 2, "the forced post is not skipped")
     }
 
     @MainActor

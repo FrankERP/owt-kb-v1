@@ -107,6 +107,84 @@ actor SessionAuthority {
         }
     }
 
+    // MARK: Re-entry (N-PF1 D3)
+
+    /// A sign-in redeemed for the profile's «Volver a entrar», held by the caller and never stored
+    /// here until `adoptCandidate`. `generation` is the session it was started in.
+    struct Candidate: Equatable, Sendable {
+        let tokens: TokenSet
+        let generation: Int
+    }
+
+    /// Redeems a re-entry's code WITHOUT touching the current tokens (D3 step 2): the session in use
+    /// stays exactly as it is until the caller has checked who signed in.
+    func exchangeCandidate(code: String, verifier: String) async throws -> Candidate {
+        let started = generation
+        // Not through `postToken`: its generation check would drop a pair that arrived after a
+        // sign-out without revoking it, leaving a phantom session in «Apps conectadas».
+        var request = URLRequest(url: config.tokenURL)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpBody = Self.form([
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": config.redirectURI,
+            "client_id": AppConfig.clientID,
+            "code_verifier": verifier,
+        ])
+        let data: Data
+        let response: HTTPURLResponse
+        do {
+            (data, response) = try await transport.send(request)
+        } catch {
+            throw generation == started ? SessionError.network : SessionError.signedOut
+        }
+        let outcome = TokenEndpoint.classify(
+            status: response.statusCode,
+            body: data,
+            retryAfter: response.value(forHTTPHeaderField: "Retry-After"),
+            now: now()
+        )
+        if generation != started {
+            if case .tokens(let orphan) = outcome { _ = await revoke(refreshToken: orphan.refreshToken) }
+            throw SessionError.signedOut
+        }
+        switch outcome {
+        case .tokens(let fresh):
+            return Candidate(tokens: fresh, generation: started)
+        case .accountDisabled:
+            throw SessionError.accountDisabled
+        case .invalidGrant:
+            throw SessionError.signedOut
+        case .unavailable, .refreshInProgress:
+            throw SessionError.unavailable
+        case .failure(let status):
+            throw SessionError.server(status: status)
+        }
+    }
+
+    /// Stores a candidate of the SAME person (the caller compared the member id, D3 step 4) in one
+    /// step, as `exchange` does, and returns the refresh token it replaced, for the caller to revoke.
+    /// Throws `.signedOut` when the session ended (or another began) meanwhile: nothing is stored,
+    /// and the caller revokes the candidate.
+    func adoptCandidate(_ candidate: Candidate) throws -> String {
+        guard candidate.generation == generation, let replaced = tokens else { throw SessionError.signedOut }
+        adopt(candidate.tokens)
+        return replaced.refreshToken
+    }
+
+    /// Tells the server to end the grant behind `refreshToken` (RFC 7009). True only on its `200`;
+    /// the server answers `200` for a token it no longer knows too.
+    func revoke(refreshToken: String) async -> Bool {
+        var request = URLRequest(url: config.revokeURL)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Self.form(["token": refreshToken, "client_id": AppConfig.clientID])
+        guard let (_, response) = try? await transport.send(request) else { return false }
+        return response.statusCode == 200
+    }
+
     /// Forgets the session here at once, then tells the server (best effort: a failed revoke still
     /// signs this phone out; the person can close the grant from «Apps conectadas»).
     func signOut() async {
@@ -116,11 +194,7 @@ actor SessionAuthority {
         let refreshToken = tokens?.refreshToken
         end()
         guard let refreshToken else { return }
-        var request = URLRequest(url: config.revokeURL)
-        request.httpMethod = "POST"
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request.httpBody = Self.form(["token": refreshToken, "client_id": AppConfig.clientID])
-        _ = try? await transport.send(request)
+        _ = await revoke(refreshToken: refreshToken)
     }
 
     /// Drops the tokens without calling the server (the server already ended the session).
@@ -180,7 +254,11 @@ actor SessionAuthority {
             "refresh_token": refreshToken,
             "client_id": AppConfig.clientID,
         ], generation: started)
-        guard tokens?.refreshToken == refreshToken else { throw SessionError.signedOut }
+        // Superseded while in flight. Signed out: nothing to return (A8). A re-entry adopted a new
+        // pair (N-PF1 D3): that pair answers, whatever this flight's outcome was, so an old grant's
+        // `invalid_grant` after its revoke never ends the session the person just renewed.
+        guard let current = tokens else { throw SessionError.signedOut }
+        if current.refreshToken != refreshToken { return current }
         switch outcome {
         case .tokens(let fresh):
             adopt(fresh)
