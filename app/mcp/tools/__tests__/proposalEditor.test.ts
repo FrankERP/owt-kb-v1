@@ -108,6 +108,22 @@ describe("check_proposal_edits", () => {
     expect(sc(out).monthCheck).toBeUndefined();
   });
 
+  it("the app door's candidates and board carry each person's photo by token; the chat's do not (Frank 2026-12-10)", async () => {
+    // An asset URL never carries the member id (the hygiene test below checks every answer).
+    const photo = (id: string) => `https://cdn.sanity.io/images/p/production/face-${MEMBERS.findIndex((m) => m._id === id)}.jpg`;
+    const w = await editorWorld({ members: MEMBERS.map((m) => ({ ...m, photoUrl: photo(m._id) })) });
+    const args = { proposal: HANDLE, edits: [], seat: { service: w.sid("2026-11-08"), row: "bgv" } };
+    type Person = { token: string; photo?: string };
+    const app = sc(keep(await checkProposalEditsResult(args, PRINCIPAL, w.deps, "app_check_proposal_edits")));
+    const dani = (app.candidates as Person[]).find((c) => c.token === w.tok("m-dani"));
+    expect(dani?.photo).toBe(photo("m-dani"));
+    const seated = (app.board as Array<{ seats: Array<{ members: Person[] }> }>).flatMap((s) => s.seats.flatMap((seat) => seat.members));
+    expect(seated.length).toBeGreaterThan(0);
+    expect(seated.every((p) => p.photo !== undefined && p.photo.endsWith(".jpg"))).toBe(true);
+    const chat = sc(keep(await checkProposalEditsResult(args, PRINCIPAL, w.deps)));
+    expect((chat.candidates as Person[]).some((c) => "photo" in c)).toBe(false);
+  });
+
   it("a token resolves for a seated member who left the pool", async () => {
     const w = await editorWorld();
     w.members.current = MEMBERS.filter((m) => m._id !== "m-ana");
