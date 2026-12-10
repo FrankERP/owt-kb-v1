@@ -31,6 +31,9 @@ struct LibrarySong: Decodable, Hashable, Identifiable, Sendable {
     let tags: [SongTag]
     /// ISO instant the song joined the catalogue.
     let addedAt: String?
+    /// Each artist apart (N-S1 D11), for the «Artista» filter. Absent on an older server: `artistNames`
+    /// falls back to the joined line.
+    var artists: [String]? = nil
 
     /// «Lion and The Lamb · Leeland»: what sits under the title.
     var byline: String? {

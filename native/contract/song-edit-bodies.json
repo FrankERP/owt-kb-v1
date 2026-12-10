@@ -1,0 +1,234 @@
+{
+  "_comment": "N-S1 spec D3–D8. The song doors under /api/app/v1/admin/songs. Built by app/utils/__tests__/appSongEdit.test.ts from the door's own builders; the bodies are proven there to parse. Regenerate with UPDATE_SONG_EDIT_CONTRACT=1.",
+  "editorAnswer": {
+    "song": {
+      "id": "post-1",
+      "rev": "rev-1",
+      "slug": "way-maker",
+      "title": "Way Maker",
+      "artists": [
+        {
+          "id": "author-sinach",
+          "name": "Sinach"
+        }
+      ],
+      "legacyArtist": "",
+      "key": "Db",
+      "bpm": "68.5",
+      "timeSig": "6/8",
+      "lyrics": "# Coro\nTú estás aquí\n**obrando** en este lugar",
+      "lyricsEditable": true,
+      "charts": [
+        {
+          "chartKey": "ch-db",
+          "key": "Db",
+          "content": "[Db]Tú estás aquí"
+        }
+      ],
+      "links": [
+        {
+          "label": "Spotify",
+          "url": "https://open.spotify.com/x"
+        }
+      ],
+      "tutorials": [
+        {
+          "title": "",
+          "url": "https://t.test/k"
+        }
+      ],
+      "musicalReferenceUrl": "https://youtu.be/ref",
+      "lyricsVideoUrl": "",
+      "tagIds": [
+        "tag-ador"
+      ]
+    },
+    "studioDraft": false,
+    "canDelete": true,
+    "rehearsal": true,
+    "usedBy": 4
+  },
+  "catalogAnswer": {
+    "tags": [
+      {
+        "id": "tag-ador",
+        "name": "Adoración",
+        "slug": "adoracion"
+      },
+      {
+        "id": "tag-gozo",
+        "name": "Gozo",
+        "slug": "gozo"
+      }
+    ],
+    "authors": [
+      {
+        "id": "author-hs",
+        "name": "Hillsong Worship"
+      },
+      {
+        "id": "author-sinach",
+        "name": "Sinach"
+      }
+    ],
+    "withoutLyrics": [
+      "post-9"
+    ]
+  },
+  "patchBody": {
+    "rev": "rev-1",
+    "edits": [
+      {
+        "op": "set",
+        "field": "bpm",
+        "value": "70"
+      },
+      {
+        "op": "lyricsAll",
+        "text": "# Coro\nTú estás aquí\n**obrando** en este lugar\nOtra línea"
+      },
+      {
+        "op": "charts",
+        "list": [
+          {
+            "chartKey": "ch-db",
+            "key": "Db",
+            "content": "[Db]Tú estás aquí"
+          },
+          {
+            "key": "E",
+            "content": "[E]Nuevo"
+          }
+        ]
+      },
+      {
+        "op": "artists",
+        "list": [
+          {
+            "id": "author-sinach"
+          },
+          {
+            "name": "Elevation Worship"
+          }
+        ]
+      },
+      {
+        "op": "tags",
+        "ids": [
+          "tag-gozo"
+        ]
+      },
+      {
+        "op": "links",
+        "rows": []
+      },
+      {
+        "op": "tutorials",
+        "rows": [
+          {
+            "title": "Teclado",
+            "url": "https://t.test/k"
+          }
+        ]
+      }
+    ]
+  },
+  "createBody": {
+    "createKey": "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+    "edits": [
+      {
+        "op": "set",
+        "field": "title",
+        "value": "Canción Nueva"
+      },
+      {
+        "op": "set",
+        "field": "key",
+        "value": "Gbm"
+      },
+      {
+        "op": "artists",
+        "list": [
+          {
+            "name": "Elevation Worship"
+          }
+        ]
+      }
+    ]
+  },
+  "tagBody": {
+    "name": "Gozo"
+  },
+  "answers": {
+    "saved": {
+      "songId": "post-1",
+      "slug": "way-maker",
+      "rev": "rev-2"
+    },
+    "unchanged": {
+      "songId": "post-1",
+      "slug": "way-maker",
+      "rev": "rev-1",
+      "unchanged": true
+    },
+    "created": {
+      "songId": "post-app-134a3abd2fc23694393254f7",
+      "slug": "cancin-nueva-elevation-worship",
+      "created": true
+    },
+    "deleted": {
+      "ok": true
+    },
+    "tag": {
+      "tag": {
+        "id": "tag-gozo",
+        "name": "Gozo",
+        "slug": "gozo"
+      }
+    },
+    "refusals": [
+      {
+        "status": 409,
+        "body": {
+          "error": "stale_revision",
+          "message": "Alguien más cambió esta canción mientras la editabas."
+        }
+      },
+      {
+        "status": 409,
+        "body": {
+          "error": "slug_taken",
+          "message": "Ya existe «Canción Nueva» de Elevation Worship."
+        }
+      },
+      {
+        "status": 409,
+        "body": {
+          "error": "in_use",
+          "message": "No se puede borrar: un servicio o una propuesta todavía la usa. Quítala de ahí primero."
+        }
+      },
+      {
+        "status": 400,
+        "body": {
+          "error": "catalog_changed",
+          "message": "Cambio 5: una de las etiquetas ya no existe; vuelve a abrir el editor."
+        }
+      },
+      {
+        "status": 503,
+        "body": {
+          "error": "outcome_unknown",
+          "message": "No se pudo confirmar si se guardó. Vuelve a abrir la canción."
+        }
+      },
+      {
+        "status": 404,
+        "body": {
+          "error": "not_found",
+          "message": "Esta canción ya no existe."
+        }
+      }
+    ]
+  }
+}
