@@ -83,7 +83,8 @@ struct KidsAssignment: Codable, Equatable, Sendable {
 struct KidsWirePair: Decodable, Equatable, Sendable, Identifiable {
     let id: String
     let name: String
-    let room: KidsSeat
+    /// Nil only for a stored pair with no valid room (the server sends `null`); such a pair is in no pool.
+    let room: KidsSeat?
     let active: Bool
     let order: Int
     let members: [String?]
@@ -312,6 +313,7 @@ enum KidsCopy {
     static let gone = "Eso ya no existe. Vuelve a cargar el mes."
     static let busy = "Alguien más está guardando estos días. Intenta de nuevo."
     static let unknown = "No se pudo confirmar si se guardó."
+    static let unknownCreate = "No se pudo confirmar si se creó la pareja. Revisa la lista antes de crearla otra vez."
     static let changed = "Este domingo cambió mientras lo editabas. Revisa y guarda otra vez."
     static let unsaved = "Cambios sin guardar"
     static let leave = "¿Salir sin guardar?"
@@ -749,8 +751,9 @@ struct KidsBoard: Equatable, Sendable {
         return KidsViewInput(
             sundays: sundays,
             // A pair that is not exactly two people is not in the pool, as on the web.
-            pairs: body.pairs.filter { $0.members.count == 2 }.map {
-                KidsViewPair(id: $0.id, name: $0.name, room: $0.room, memberIds: $0.memberKeys, active: $0.active, order: $0.order)
+            pairs: body.pairs.compactMap { pair in
+                guard pair.members.count == 2, let room = pair.room else { return nil }
+                return KidsViewPair(id: pair.id, name: pair.name, room: room, memberIds: pair.memberKeys, active: pair.active, order: pair.order)
             },
             assignments: sundays.map { KidsAssignment(date: $0, seats: seats($0)) },
             unavailable: Dictionary(body.people.map { ($0.token, $0.away) }, uniquingKeysWith: { a, _ in a }),
