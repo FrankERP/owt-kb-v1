@@ -233,7 +233,8 @@ struct PlannerCard: Decodable, Equatable, Sendable, Identifiable {
     }
 }
 
-/// A Jóvenes member the pickers offer. `away` crosses only to a Jóvenes admin (ADR-0090).
+/// A Jóvenes member the pickers offer. On the planner `away` crosses only to a Jóvenes admin; on «Clases» it follows
+/// the web's audience (a leader gets the group they lead; ADR-0090 addenda).
 struct PlannerPerson: Decodable, Equatable, Sendable, Identifiable {
     let token: String
     let name: String
@@ -300,6 +301,7 @@ struct PlannerBody: Decodable, Equatable, Sendable {
     let people: [PlannerPerson]
     let newSaturday: PlannerSaturdayForm
     let newGroup: PlannerGroupForm
+    /// The web's «Clases» link; unused on the phone since J2b (kept: the server still sends it for older builds).
     let classesHref: String
 
     /// The default date of «Nueva reunión» (the server's: today in this month, else its first day).

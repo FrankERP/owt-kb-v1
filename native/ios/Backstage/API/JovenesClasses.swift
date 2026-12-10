@@ -362,6 +362,12 @@ struct BookRun: Equatable, Sendable {
     mutating func land(_ answer: BookAnswer) -> Step {
         switch answer {
         case .progress(let k):
+            // A3: every ok answer moves forward. One that does not breaks the contract: stop (frozen) rather than
+            // send the same chunk forever.
+            guard k > created || k >= total else {
+                sawUnknown = true
+                return .stopped(ClassesCopy.bookUnknown)
+            }
             created = max(created, min(k, total))
             return created >= total ? .finished(total) : .next(from: created)
         case .stopped(let i, let words):

@@ -215,6 +215,14 @@ final class JovenesClassesTests: XCTestCase {
         XCTAssertEqual(r.land(.progress(created: 5)), .finished(5), "rows that landed answer already_created and count")
     }
 
+    func testAnAnswerThatDoesNotMoveForwardStopsTheLoop() {
+        var r = run(25)
+        XCTAssertEqual(r.land(.progress(created: 10)), .next(from: 10))
+        XCTAssertEqual(r.land(.progress(created: 10)), .stopped(ClassesCopy.bookUnknown), "A3 broken: never send the same chunk forever")
+        XCTAssertTrue(r.sawUnknown)
+        XCTAssertEqual(r.land(.refused("x")), .stopped("Se crearon 10 de 25. x"), "and it never unfreezes")
+    }
+
     func testABookThatLostAccessStops() {
         var r = run(3)
         XCTAssertEqual(r.land(.noAccess), .lost)
