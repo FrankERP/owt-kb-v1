@@ -154,7 +154,7 @@ const isWide = (e: Pick<MinistryEventView, "audience">) => e.audience?.kind === 
 
 /** Every person a meeting names (seats and both slots of each line): the web's `assignedIds`. */
 function assignedIds(e: MinistryEventView): Array<string | null> {
-  return [...e.seats.map((x) => x.memberId), ...e.program.flatMap((l) => [l.memberId, l.second?.memberId ?? null])];
+  return [...e.seats.map((x) => x.memberId), ...e.program.flatMap((l) => [l.memberId, l.second?.memberId ?? null, ...(l.others ?? []).map((o) => o.memberId)])];
 }
 
 function columnsOf(e: MinistryEventView): PlannerSeatColumn[] {

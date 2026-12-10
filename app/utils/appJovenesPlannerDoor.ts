@@ -79,7 +79,7 @@ export const exactKeys = (o: Record<string, unknown>, keys: readonly string[]) =
 
 /** Every person a stored meeting names (seats and both slots of each line). */
 export function storedPeople(e: MinistryEventView): string[] {
-  const ids = [...e.seats.map((s) => s.memberId), ...e.program.flatMap((l) => [l.memberId, l.second?.memberId ?? null])];
+  const ids = [...e.seats.map((s) => s.memberId), ...e.program.flatMap((l) => [l.memberId, l.second?.memberId ?? null, ...(l.others ?? []).map((o) => o.memberId)])];
   return ids.filter((id): id is string => !!id);
 }
 

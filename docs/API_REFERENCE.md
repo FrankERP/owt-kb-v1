@@ -478,7 +478,7 @@ commit, and the route sends them in `after()` (`ministryEventNotify.ts`, `maxDur
 ADR-0089, `docs/NOTIFICATIONS.md` «Jóvenes meetings»). MCP and the admin assistant never import it
 (`ministryEventCoverage.test.ts`).
 
-**A program line** is `{_key?, label, member?, note?}` (a free line) or, since ADR-0089, a PART
+**A program line** is `{_key?, label, member?, others?, note?}` (a free line) or, since ADR-0089, a PART
 line `{_key?, part, member?, member2?, note?, music?, helpers?}`: `part` is `oracion` (one person),
 `dinamica1` / `dinamica2` (up to two) or `platica` (none on the line: its people are the
 `comparte` seats); the stored label is the table's (`ministryParts.ts`), `music` is `track` |
@@ -486,7 +486,11 @@ line `{_key?, part, member?, member2?, note?, music?, helpers?}`: `part` is `ora
 is the description. One line per part; anything else is 400 `invalid_program`. On a line whose
 `_key` names a stored part line the body must carry that same `part` (else 400) and the STORED
 `note`, `music` and `helpers` are written back whatever the body says: once a part line exists,
-only the part route below changes them.
+only the part route below changes them. A free line's `others` (2026-12-10) is up to 5 more member
+ids beside `member`, each person once (else 400); the writer stores the first person in `member`.
+A line that leaves `others` out (or sends `null`) keeps the ones the stored line with its `_key`
+holds, so an editor that knows one person per line (an older iPhone build) never empties a line;
+`[]` clears them. A part line never carries `others`.
 
 | Route | Methods | Purpose & rules |
 |-------|---------|-----------------|
