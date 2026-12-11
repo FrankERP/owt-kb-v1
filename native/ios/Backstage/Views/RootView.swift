@@ -92,7 +92,7 @@ struct SignInView: View {
 /// another. The Biblioteca is Alabanza's: someone outside it would only meet a refusal there.
 /// «Admin» is for admins and super-admins (A-W1), Alabanza or not, as `/admin`'s «Propuestas» is.
 /// The profile sheet lives here because every tab's top bar opens the same one.
-/// The tabs, named so the profile's «Mi disponibilidad» row can bring Inicio forward.
+/// The tabs, named so the profile's «Mi disponibilidad» row can bring its tab forward (the Calendario, else Inicio).
 enum MainTab: Hashable {
     case home, calendar, jovenes, kids, library, admin
 }
@@ -123,7 +123,7 @@ struct MainTabs: View {
                     }
                 }
                 .miniPlayerAccessory()
-                // The profile's «Mi disponibilidad» row: Inicio when the set has it, else Jóvenes (M-D1 D6, J1 D5).
+                // The profile's «Mi disponibilidad» row: the Calendario, else Inicio, else Jóvenes (M-D1 D6, J1 D5).
                 .onChange(of: model.myAvailabilityRequests) { _, _ in tab = MainDestinations.availabilityTab(in: set) }
                 // A tapped notice (N-P1): the tab that opens it; that tab takes the target.
                 .onChange(of: model.pushTargetTick) { _, _ in
@@ -166,15 +166,19 @@ extension MainTabs {
     fileprivate func tabView(_ destination: MainTab, in set: [MainTab]) -> some View {
         switch destination {
         case .home:
-            HomeView(me: me) { showingProfile = true }
+            HomeView(me: me, ownsAvailability: MainDestinations.availabilityTab(in: set) == .home) { showingProfile = true }
                 .tabItem { Label("Inicio", systemImage: "house") }
                 .tag(MainTab.home)
         case .calendar:
-            CalendarTab(me: me, controller: calendar) { showingProfile = true }
+            CalendarTab(me: me, controller: calendar, ownsAvailability: MainDestinations.availabilityTab(in: set) == .calendar) {
+                showingProfile = true
+            }
                 .tabItem { Label("Calendario", systemImage: "calendar") }
                 .tag(MainTab.calendar)
         case .jovenes:
-            JovenesTab(me: me, controller: jovenes, opensAvailability: !set.contains(.home)) { showingProfile = true }
+            JovenesTab(me: me, controller: jovenes, opensAvailability: MainDestinations.availabilityTab(in: set) == .jovenes) {
+                showingProfile = true
+            }
                 .tabItem { Label("Jóvenes", systemImage: "person.3") }
                 .tag(MainTab.jovenes)
         case .kids:
@@ -206,6 +210,9 @@ struct CalendarDraft: Identifiable {
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     let me: Me
+    /// «Mi disponibilidad» lives here only when there is no Calendario tab (`MainDestinations.availabilityTab`):
+    /// with one, its row is there and Inicio opens on the services (Frank 2026-12-10).
+    var ownsAvailability = true
     let profile: () -> Void
     @State private var onlyMine = false
     @State private var path: [Route] = []
@@ -225,7 +232,8 @@ struct HomeView: View {
                     open: { path.append(.service($0)) },
                     addToCalendar: { calendarEvent = ServiceEvent.make($0).map(CalendarDraft.init) },
                     adminActions: true,
-                    myAvailability: { openMyAvailability() },
+                    myAvailability: ownsAvailability ? { openMyAvailability() } : nil,
+                    invitesPush: true,
                     retry: { Task { await model.retryServices() } }
                 )
             }
@@ -254,9 +262,13 @@ struct HomeView: View {
             ServiceEventEditor(event: draft.event)
                 .ignoresSafeArea()
         }
-        // Inicio's row reads the person's days once, when Inicio first appears (M-D1 D6).
+        // The person's days are read once, when Inicio first appears (M-D1 D6), wherever the row lives: the
+        // profile's row and the Calendario's find them ready.
         .task { await model.myAvailability.loadIfNeeded() }
-        .onChange(of: model.myAvailabilityRequests) { _, _ in openMyAvailability() }
+        // On first appearance too: a request made before this tab existed is still taken.
+        .task(id: model.myAvailabilityRequests) {
+            if ownsAvailability, model.consumeMyAvailabilityRequest() { openMyAvailability() }
+        }
         // A tapped notice that opens on Inicio (N-P1 D7 «Tap»); on appear too, for a cold start.
         .task(id: model.pushTargetTick) { openPushTarget() }
     }
@@ -336,8 +348,11 @@ struct HomeScreen: View {
     var addToCalendar: ((AppService) -> Void)?
     /// The admin rows under «Próximo servicio» (they read the app model); off where there is none (a test).
     var adminActions = false
-    /// «Mi disponibilidad» under the greeting, in every state (it reads the app model); nil in a test.
+    /// «Mi disponibilidad» under the greeting, in every state (it reads the app model); nil in a test, and nil
+    /// when the row lives on the Calendario tab instead.
     var myAvailability: (() -> Void)?
+    /// «Activa las notificaciones» under the greeting (it reads the app model); off in a test.
+    var invitesPush = false
     let retry: () -> Void
 
     var body: some View {
@@ -384,11 +399,11 @@ struct HomeScreen: View {
         if let myAvailability {
             MyAvailabilityEntry(open: myAvailability)
                 .padding(.top, 16)
-            // «Activa las notificaciones» (N-P1): never before sign-in, only for worship people.
-            if me.asksForNotifications {
-                PushInviteRow()
-                    .padding(.top, 10)
-            }
+        }
+        // «Activa las notificaciones» (N-P1): never before sign-in, only for worship people.
+        if invitesPush, me.asksForNotifications {
+            PushInviteRow()
+                .padding(.top, myAvailability == nil ? 16 : 10)
         }
     }
 
