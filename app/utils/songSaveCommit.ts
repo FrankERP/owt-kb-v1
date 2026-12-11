@@ -32,6 +32,7 @@ import { isSafeHttpUrl, normalizeLinkRows, type LinkRowWrite } from "@/app/utils
 import { sanityConflictKind } from "@/app/utils/roleWriteRequest";
 import { slugifyAuthor } from "@/app/utils/slugifyAuthor.mjs";
 import type { CommitOutcome } from "@/app/utils/commitOutcome";
+import { scheduleSongCoverLookup } from "@/app/utils/songCoverLookup";
 
 function rng() { return Math.random().toString(36).slice(2, 9); }
 
@@ -343,6 +344,7 @@ export async function createSong(raw: unknown, opts?: CreateSongOptions): Promis
   if (!opts) {
     const doc = await writeClient.create(built.doc);
     revalidateSongViews();
+    scheduleSongCoverLookup(doc._id);
     return { ok: true, status: 201, body: doc as unknown as Record<string, unknown>, effects: { id: doc._id, rev: doc._rev ?? null } };
   }
 
@@ -352,6 +354,8 @@ export async function createSong(raw: unknown, opts?: CreateSongOptions): Promis
   const result = await tx.commit();
   revalidateSongViews();
   const operation = operationOf(result, opts.id);
+  // A create that wrote nothing (the id already existed) has nothing new to find a cover for.
+  if (operation !== "none") scheduleSongCoverLookup(opts.id);
   return {
     ok: true,
     status: 201,
