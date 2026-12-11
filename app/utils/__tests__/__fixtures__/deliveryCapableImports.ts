@@ -79,6 +79,8 @@ export const DELIVERY_CAPABLE_IMPORTS: readonly string[] = [
   // calendar-feed web POST stays requestless (the scan accepts it).
   "memberPasswordCommit",
   "memberPhotoCommit",
+  // A song's album cover (ADR-0088, 2026-12-10): the admin cover route and the automatic lookup.
+  "songCoverCommit",
   "notifPrefsCommit",
   "themePrefCommit",
   "calendarFeedCommit",

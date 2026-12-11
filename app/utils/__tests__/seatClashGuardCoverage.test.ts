@@ -43,6 +43,7 @@ const NON_SEAT_WRITERS = [
   "serviceThreadCommit.ts",
   "setlistSaveCommit.ts",
   "solverConfigCommit.ts", // the solver rules: never a role document (ADR-0084)
+  "songCoverCommit.ts", // a song's album cover: never a role document
   "songSaveCommit.ts",
 ];
 
