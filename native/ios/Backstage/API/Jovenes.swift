@@ -591,8 +591,11 @@ enum MainDestinations {
         set.contains(wanted) ? wanted : (set.first ?? .home)
     }
 
-    /// Where «Mi disponibilidad» opens: Inicio, else Jóvenes, else Kids (K D6).
+    /// Where «Mi disponibilidad» lives and opens: the Calendario, else Inicio, else Jóvenes, else Kids (K D6).
+    /// The Calendario first (Frank 2026-12-10): the days you can't serve belong with the dates, not as the
+    /// first thing on Inicio. Inicio keeps it only for someone without the Calendario (outside Alabanza).
     static func availabilityTab(in set: [MainTab]) -> MainTab {
+        if set.contains(.calendar) { return .calendar }
         if set.contains(.home) { return .home }
         if set.contains(.jovenes) { return .jovenes }
         return resolve(.kids, in: set)
