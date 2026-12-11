@@ -32,6 +32,18 @@ final class SnapshotTests: XCTestCase {
                 ServiceFullCard(service: services[1], today: "2026-11-25").padding(16),
                 scheme: scheme, to: "\(dir)/2-servicio-\(suffix).png"
             )
+            // Inicio's «Próximo servicio» for an admin: the card, then its options folded behind one
+            // button (Frank, 2026-12-11), closed and open (the button alone: the rows read the model).
+            for (open, name) in [(false, "2b-proximo-opciones-plegadas"), (true, "2c-proximo-opciones-boton-abierto")] {
+                try render(
+                    VStack(spacing: 14) {
+                        ServiceFullCard(service: services[0], today: "2026-11-25")
+                        ServiceOptionsToggle(open: .constant(open))
+                    }
+                    .padding(16),
+                    scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
+                )
+            }
             try render(
                 VStack(spacing: 0) {
                     TopBar(me: me) {}
@@ -426,6 +438,16 @@ final class SnapshotTests: XCTestCase {
                     scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
                 )
             }
+            // «Mi disponibilidad» on the Calendario (moved from Inicio, Frank 2026-12-10): the row reads the app model.
+            let rowModel = AppModel(config: AppConfig(origin: "https://owt-backstage.vercel.app"), store: MemoryTokenStore(), transport: ScriptedTransport())
+            try render(
+                VStack(spacing: 0) {
+                    TopBar(me: me) {}
+                    CalendarScreen(controller: calendar, zoom: nil, open: { _ in }, openMeeting: { _ in }, myAvailability: {})
+                }
+                .environment(rowModel),
+                scheme: scheme, to: "\(dir)/49-calendario-disponibilidad-\(suffix).png"
+            )
         }
     }
 

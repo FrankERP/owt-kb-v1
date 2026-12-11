@@ -68,7 +68,7 @@ enum Route: Hashable {
     case song(SongSeed)
     /// «Proponer setlist» for a service the caller leads (ADR-0091 W1).
     case proposal(AppService)
-    /// «Mi disponibilidad» (M-D1), pushed on Inicio.
+    /// «Mi disponibilidad» (M-D1), pushed on the Calendario (on Inicio for someone without one).
     case myAvailability
 }
 
