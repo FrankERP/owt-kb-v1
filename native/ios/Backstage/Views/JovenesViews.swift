@@ -665,8 +665,9 @@ struct JovenesTab: View {
         }
         // The profile's row and the «Disponibilidad» button find the person's days ready (D5).
         .task { await model.myAvailability.loadIfNeeded() }
-        .onChange(of: model.myAvailabilityRequests) { _, _ in
-            if opensAvailability { openAvailability() }
+        // On first appearance too: a request made before this tab existed is still taken.
+        .task(id: model.myAvailabilityRequests) {
+            if opensAvailability, model.consumeMyAvailabilityRequest() { openAvailability() }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await controller.refreshIfStale() } }

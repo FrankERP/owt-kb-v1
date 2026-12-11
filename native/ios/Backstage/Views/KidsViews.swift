@@ -70,8 +70,9 @@ struct KidsTab: View {
         }
         .sensoryFeedback(trigger: path) { old, new in new.count > old.count ? .impact(weight: .light) : nil }
         .task { await model.myAvailability.loadIfNeeded() }
-        .onChange(of: model.myAvailabilityRequests) { _, _ in
-            if opensAvailability { openAvailability() }
+        // On first appearance too: a request made before this tab existed is still taken.
+        .task(id: model.myAvailabilityRequests) {
+            if opensAvailability, model.consumeMyAvailabilityRequest() { openAvailability() }
         }
     }
 
