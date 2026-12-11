@@ -37,10 +37,19 @@ Sanity never costs a push (or the reverse). It never throws; a failure or a time
 failed reason=<kind>` (no ids). When `canonicalOrigin()` is null (unknown `VERCEL_ENV`), or
 `MEMBER_NOTICES_RECORD=off`, `recordNotice` writes nothing and logs `[notice] record skipped reason=<kind>`.
 
-**D2 — Recorded before the preference filter and before the Production gate, after the firewall.** The inbox is
-passive: a member who muted pushes for a category still finds the aviso there (an email preference never
-silences it either, the N-P1 rule). The recipients are the ids the caller passed, minus none; inactive members
-are not filtered at write time (they cannot sign in to read). The delivery firewall gates the record too: a
+**D2 — Recorded before `sendPush`'s preference filter and before the Production gate, after the firewall.** The
+recipients are exactly the ids the caller passed, minus none; inactive members are not filtered at write time
+(they cannot sign in to read). So a push-only switch that `sendPush` applies itself (`optedIn`: `assignments`,
+`proposals`, `reminders`) never narrows the aviso: a member who turned off that push still finds the aviso in
+the inbox, and an email preference never silences it either (the N-P1 rule).
+
+One preference narrows the audience before `sendPush` is called, and this slice keeps it that way: `setlist`.
+Its preference is a scope (`all` / `assigned` / `off`) shared by the setlist email and push, and the caller
+(`setlistPushAudiences` → `setlistRecipientIds`, `app/utils/notifyTargets.ts`) already drops members who chose
+`off`, or `assigned` without a seat that day. Those members get no setlist aviso either, which matches what they
+asked for («no me avises del setlist»). Changing that audience path is out of scope here (it is a production
+push audience). In N-N2 every Jóvenes sender passes its full audience and leaves the on/off to `sendPush`'s new
+categories, so a muted Jóvenes push still records its aviso. The delivery firewall gates the record too: a
 verification run records nothing. `recordNotice` checks `isDeliveryBlocked()` (which emits no line), not
 `blockDelivery`, because `deliver()` already emits the one fcm `delivery_blocked` line for that send; it never
 calls `recordDeliveryAttempt` (a record is not a delivery).
@@ -62,10 +71,13 @@ A random id, not a content hash: two identical pushes a minute apart are two avi
 to production never sees a rehearsal on dev, and dev shows its own (testable without Production's push).
 
 **D4 — Read state per member and per origin, one cursor plus a list bounded by the window.**
-`memberNoticeState.<originKey>.<memberId>` (private; `originKey` is `canonicalOrigin()`: `production`,
-`preview` or `local`), so marking read on dev or on a local Debug build (both write the production dataset)
-never touches production's state. Fields: `readBefore` (ISO; «Marcar todo como leído» moves it forward, see D6)
-and `readIds`: entries `{ id, createdAt }` for avisos opened one by one. An aviso is unread when
+`memberNoticeState.<originKey>.<memberId>` (private). `canonicalOrigin()` returns a URL, which a Sanity id cannot
+hold, so one pure function `originKey(origin)` in `memberNoticeCommit.ts` maps it: `PRODUCTION_ORIGIN` →
+`production`, `PREVIEW_ORIGIN` → `preview`, `LOCAL_ORIGIN` → `local`, anything else (null included) → no key and
+no write. Only the state id uses the key; the `origin` field of D3 keeps the URL. Marking read on dev or on a local
+Debug build (both write the production dataset) never touches production's state. Fields: `readBefore` (ISO; «Marcar todo como leído» moves it forward, see D6)
+and `readIds`: entries `{ _key, id, createdAt }` for avisos opened one by one (`_key` = the aviso id, the
+repo's array-of-object rule). An aviso is unread when
 `createdAt > readBefore` and its id is not in `readIds`.
 
 `readIds` is bounded by the retention window, not by a count: every write drops entries whose `createdAt` is
@@ -73,13 +85,15 @@ older than 60 days (D7) or not after `readBefore` (already covered by the cursor
 a week, so at most ~170 avisos in the window, fewer per member) the list stays under 200. A hard cap of 500 guards
 a burst: when a write would pass it, the writer compacts instead of dropping: it reads the member's unread avisos
 on this origin, moves `readBefore` to just before the oldest of them (or to the newest entry when none is
-unread), and then drops the entries the cursor now covers. A read aviso is never shown as unread again.
+unread), and then drops the entries the cursor now covers. If more than 500 read entries are still newer than
+the oldest unread aviso, the list is allowed past 500 (it is bounded by the 60-day window anyway); nothing is
+dropped that would make a read aviso unread. A read aviso is never shown as unread again.
 
 A member with no state document on an origin has read nothing there; the first write uses `createIfNotExists`,
 then every write is a patch under `ifRevisionId` with one re-read and retry on a conflict (two phones marking at
 once), the retry pattern of `memberAvailabilityCommit`.
 
-**D5 — One writer.** `app/utils/memberNoticeCommit.ts` is the only module that writes either type:
+**D5 — One writer.** A `recordNotice` whose recipient list is empty after deduplication writes nothing. `app/utils/memberNoticeCommit.ts` is the only module that writes either type:
 `recordNotice(input)` (D1/D3), `markNoticesRead(memberId, {ids} | {all: true, through})` (D4) and
 `pruneNotices(before)` (D7). Only `sendPush` calls `recordNotice`; in N-N2 the Jóvenes moments push through
 `sendPush`, so they are recorded once, there, and never by their own senders. A guard test
@@ -104,7 +118,9 @@ first:
 - `POST /api/app/v1/me/notices/read` with `{ ids: string[] }` (1–50, each an id the caller is a recipient of on
   this origin; others ignored) or `{ all: true, through: iso }`, where `through` is the newest `createdAt` the
   phone showed, so an aviso recorded while the sheet was open stays unread. `readBefore` moves to
-  `min(through, now)` and never backwards. Answers `{ unread }`. Idempotent: a repeat changes nothing.
+  `min(through, now)` and never backwards. Answers `{ unread }`. Idempotent: a repeat changes nothing. A record
+  whose `createdAt` is before `through` but that commits after the phone loaded its list (a window of at most
+  the 1500 ms record bound) is marked read unseen; that is accepted.
 
 No member id crosses: recipients never leave the server.
 
@@ -164,7 +180,10 @@ read once the member cannot sign in; `deleteMember` is not taught to remove them
 
 ## Rollout
 
-Slice 1 (`claude/selector-ministerio`) merges first: the dot this slice feeds exists only there. Then server
+Slice 1 (`claude/selector-ministerio`) merges first: the dot this slice feeds exists only there. Jóvenes unread
+stays 0 until N-N2, so the TestFlight note for this slice says the bell shows Alabanza avisos for now. Same
+delivery docs: `memberNoticeCommit.ts` joins CLAUDE.md's list of single writers beside `appPushDeviceCommit.ts`,
+and docs/NOTIFICATIONS.md's native push section says every push is also kept as an aviso. Then server
 (records start on the next production deploy; the app's doors answer before any app reads them), then
 TestFlight. Kill switch: none needed for safety (records are passive); to stop recording, one env flag
 `MEMBER_NOTICES_RECORD=off` read by `recordNotice` (documented in `docs/SECRETS.md`).
