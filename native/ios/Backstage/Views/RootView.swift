@@ -109,8 +109,36 @@ struct MainTabs: View {
     /// The Calendario's windows (N-C1): this view's own, like Jóvenes'.
     @State private var calendar = CalendarController()
 
-    /// Who sees which tab: one pure function (J1 D5, `MainDestinations`).
-    private var destinations: [MainTab] { MainDestinations.of(me) }
+    /// The ministry showing, per person and remembered across launches (Frank 2026-12-11).
+    @AppStorage private var ministryRaw: String
+
+    init(me: Me) {
+        self.me = me
+        _ministryRaw = AppStorage(wrappedValue: "", "main.ministry.\(me.id)")
+    }
+
+    private var ministries: [AppMinistry] { MainDestinations.ministries(me) }
+    private var ministry: AppMinistry { MainDestinations.showing(ministryRaw, in: ministries) }
+
+    /// Who sees which tab: one pure function (J1 D5, `MainDestinations`), for the ministry showing.
+    private var destinations: [MainTab] { MainDestinations.of(me, showing: ministry) }
+
+    /// The top bar's switch; none for someone with one ministry or none (their bar still reads «BACKSTAGE»).
+    private var ministrySwitch: MinistrySwitch? {
+        guard ministries.count > 1 else { return nil }
+        return MinistrySwitch(current: ministry, options: ministries, pending: pending) { picked in
+            guard picked != ministry else { return }
+            // A switch lands on the ministry's first tab, as the web's switch lands on its home (`sectionHome`).
+            tab = MainDestinations.of(me, showing: picked).first ?? .home
+            ministryRaw = picked.rawValue
+        }
+    }
+
+    /// What waits in each ministry. For now Alabanza's proposals for an admin (the Admin tab's badge).
+    private var pending: [AppMinistry: Int] {
+        let proposals = me.reviewsProposals ? model.pendingProposalCount : 0
+        return proposals > 0 ? [.worship: proposals] : [:]
+    }
 
     var body: some View {
         Group {
@@ -125,26 +153,32 @@ struct MainTabs: View {
                 .miniPlayerAccessory()
                 // The profile's «Mi disponibilidad» row: the Calendario, else Inicio, else Jóvenes (M-D1 D6, J1 D5).
                 .onChange(of: model.myAvailabilityRequests) { _, _ in tab = MainDestinations.availabilityTab(in: set) }
-                // A tapped notice (N-P1): the tab that opens it; that tab takes the target.
-                .onChange(of: model.pushTargetTick) { _, _ in
-                    tab = MainDestinations.resolve(model.pushOpensAdmin ? .admin : .home, in: set)
-                }
                 // A tab the set no longer has (Jóvenes taken away, J1 D5) is never left selected.
                 .onChange(of: set) { _, now in tab = MainDestinations.resolve(tab, in: now) }
                 .onAppear { tab = MainDestinations.resolve(tab, in: set) }
             } else if set.first == .jovenes {
-                // One destination needs no tab bar.
+                // One destination needs no tab bar. The mix bar rides on the page, so a song playing in Alabanza
+                // can still be stopped from here.
                 JovenesTab(me: me, controller: jovenes, opensAvailability: true) { showingProfile = true }
+                    .miniPlayer()
             } else if set.first == .kids {
                 KidsTab(me: me, controller: kids, opensAvailability: true) { showingProfile = true }
+                    .miniPlayer()
             } else {
                 HomeView(me: me) { showingProfile = true }
             }
         }
+        .environment(\.ministrySwitch, ministrySwitch)
         .sheet(isPresented: $showingProfile) {
             ProfileSheet(me: me)
         }
-        .onChange(of: model.pushTargetTick) { _, _ in showingProfile = false }
+        .onChange(of: model.pushTargetTick) { _, _ in
+            showingProfile = false
+            // A tapped notice (N-P1): every one is Alabanza's today, so it comes forward first, then the tab that
+            // opens the target, which takes it (on its first appearance too).
+            let shown = openPushMinistry()
+            tab = MainDestinations.resolve(model.pushOpensAdmin ? .admin : .home, in: MainDestinations.of(me, showing: shown))
+        }
         // «Publicado» / «Despublicado» (A-W3 D7), over whichever tab is showing.
         .overlay(alignment: .top) {
             if let toast = model.toast {
@@ -162,6 +196,15 @@ struct MainTabs: View {
 }
 
 extension MainTabs {
+    /// A tapped notice is Alabanza's (every push today, N-P1): switch there when the person has it. Answers the
+    /// ministry that shows after.
+    @discardableResult
+    fileprivate func openPushMinistry() -> AppMinistry {
+        guard ministries.contains(.worship), ministry != .worship else { return ministry }
+        ministryRaw = AppMinistry.worship.rawValue
+        return .worship
+    }
+
     @ViewBuilder
     fileprivate func tabView(_ destination: MainTab, in set: [MainTab]) -> some View {
         switch destination {
@@ -299,7 +342,27 @@ struct HomeView: View {
 }
 
 /// The web's navbar: the mark, «BACKSTAGE» in small caps, the avatar that opens the profile.
+/// The top bar's ministry switch (Frank 2026-12-11), handed down by `MainTabs` to every tab's `TopBar`.
+struct MinistrySwitch {
+    let current: AppMinistry
+    let options: [AppMinistry]
+    /// What waits in each ministry; a ministry with none is absent.
+    let pending: [AppMinistry: Int]
+    let select: (AppMinistry) -> Void
+
+    /// Something waits in a ministry other than the one showing: the dot on the switch.
+    var othersPending: Bool {
+        options.contains { $0 != current && (pending[$0] ?? 0) > 0 }
+    }
+}
+
+extension EnvironmentValues {
+    /// None outside `MainTabs`, and for someone with one ministry: the bar reads «BACKSTAGE».
+    @Entry var ministrySwitch: MinistrySwitch? = nil
+}
+
 struct TopBar: View {
+    @Environment(\.ministrySwitch) private var ministrySwitch
     let me: Me
     let profile: () -> Void
 
@@ -313,11 +376,15 @@ struct TopBar: View {
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .accessibilityHidden(true)
                 Spacer()
-                Text("BACKSTAGE")
-                    .font(.bsLabel(15))
-                    .tracking(3)
-                    .foregroundStyle(BS.ink)
-                    .accessibilityAddTraits(.isHeader)
+                if let ministrySwitch {
+                    MinistryMenu(control: ministrySwitch)
+                } else {
+                    Text("BACKSTAGE")
+                        .font(.bsLabel(15))
+                        .tracking(3)
+                        .foregroundStyle(BS.ink)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 Spacer()
                 Button(action: profile) {
                     FaceView(name: me.displayName, photo: me.photoUrl, size: 36)
@@ -331,6 +398,65 @@ struct TopBar: View {
         // The page shows through, blurred, as it slides under the bar; the navy veil keeps the
         // material from turning the system's grey.
         .background(BS.base.opacity(0.45).background(.ultraThinMaterial).ignoresSafeArea(edges: .top))
+    }
+}
+
+/// The ministry showing as the bar's title, «ALABANZA ⌄»; a tap lists the person's ministries, the one showing
+/// ticked and each other with what waits there. A dot by the title when something waits in another one.
+struct MinistryMenu: View {
+    let control: MinistrySwitch
+
+    var body: some View {
+        Menu {
+            Picker("Ministerio", selection: Binding(get: { control.current }, set: { control.select($0) })) {
+                ForEach(control.options, id: \.self) { ministry in
+                    Label(Self.row(ministry, pending: control.pending[ministry] ?? 0), systemImage: ministry.systemImage)
+                        .tag(ministry)
+                }
+            }
+        } label: {
+            MinistryMenuLabel(current: control.current, othersPending: control.othersPending)
+        }
+        .accessibilityLabel("Ministerio: \(control.current.label)")
+        .accessibilityHint(control.othersPending ? "Hay pendientes en otro ministerio" : "Cambiar de ministerio")
+    }
+
+    /// «Alabanza», or «Alabanza · 2 pendientes».
+    static func row(_ ministry: AppMinistry, pending: Int) -> String {
+        switch pending {
+        case 0: ministry.label
+        case 1: "\(ministry.label) · 1 pendiente"
+        default: "\(ministry.label) · \(pending) pendientes"
+        }
+    }
+}
+
+/// The switch's face, apart from the menu so a snapshot can draw it.
+struct MinistryMenuLabel: View {
+    let current: AppMinistry
+    let othersPending: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(current.label.uppercased())
+                .font(.bsLabel(15))
+                .tracking(3)
+                .foregroundStyle(BS.ink)
+            Image(systemName: "chevron.down")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(BS.inkMuted)
+        }
+        .overlay(alignment: .topTrailing) {
+            if othersPending {
+                Circle()
+                    .fill(BS.accent)
+                    .frame(width: 8, height: 8)
+                    .offset(x: 8, y: -4)
+            }
+        }
+        .padding(.vertical, 6)
+        .padding(.horizontal, 10)
+        .contentShape(Rectangle())
     }
 }
 
