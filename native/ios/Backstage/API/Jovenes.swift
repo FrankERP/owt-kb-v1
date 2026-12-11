@@ -557,6 +557,30 @@ enum JovenesCalendar {
     }
 }
 
+// MARK: Ministries (Frank 2026-12-11)
+
+/// A ministry the top bar can switch to. The raw values are the server's ministry ids.
+enum AppMinistry: String, CaseIterable, Hashable, Sendable {
+    case worship, jovenes, kids
+
+    /// The web's section names (`SECTION_LABEL`).
+    var label: String {
+        switch self {
+        case .worship: "Alabanza"
+        case .jovenes: "Jóvenes"
+        case .kids: "Oasis Kids"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .worship: "music.mic"
+        case .jovenes: "person.3"
+        case .kids: "figure.and.child.holdinghands"
+        }
+    }
+}
+
 // MARK: Tabs (D5)
 
 /// The destinations the signed-in person has, in the tab bar's order. Cosmetic: every door decides on live access.
@@ -570,15 +594,50 @@ enum MainDestinations {
         var out: [MainTab] = []
         // Inicio is Alabanza's; someone in neither Jóvenes nor Kids keeps it too (K D6).
         if worship || (!jovenes && !kids) { out.append(.home) }
-        // The web's phone bar (N-C1): Inicio · Calendario · Biblioteca · Admin, the other ministries after them. Past
-        // five tabs the system folds the last ones under «Más», as the web's «Más» holds the other sections: so the
-        // ministries go last and Admin (with its badge) stays in the bar.
+        // The web's phone bar (N-C1): Inicio · Calendario · Biblioteca · Admin, the other ministries after them. This
+        // whole set shows only to someone in one ministry; someone in more sees one at a time (`of(_:showing:)`,
+        // Frank 2026-12-11), so no one passes five tabs.
         // Without Alabanza the ministry is the first tab, as before (no Calendario, no Biblioteca).
         if worship { out += [.calendar, .library] + (me.reviewsProposals ? [.admin] : []) }
         if jovenes { out.append(.jovenes) }
         if kids { out.append(.kids) }
         if !worship, me.reviewsProposals { out.append(.admin) }
         return out
+    }
+
+    /// The ministries this person can switch between in the top bar (Frank 2026-12-11), in the web's order
+    /// (`availableSections`): Alabanza, Kids, Jóvenes. One or none: no switch, and the tabs stay as `of(me)` draws them.
+    static func ministries(_ me: Me) -> [AppMinistry] {
+        let superAdmin = me.role == "super-admin"
+        var out: [AppMinistry] = []
+        if superAdmin || me.ministries.contains("worship") { out.append(.worship) }
+        if superAdmin || me.ministries.contains("kids") || me.managesMinistries.contains("kids") { out.append(.kids) }
+        if superAdmin || me.ministries.contains("jovenes") { out.append(.jovenes) }
+        return out
+    }
+
+    /// The tabs while one ministry is showing (Frank 2026-12-11: «el botón de jóvenes te cambie el layout a solo las
+    /// cosas de jóvenes»). Each ministry shows what someone in only that ministry sees today: Alabanza its four tabs,
+    /// Jóvenes and Kids their one screen. Admin is Alabanza's; an admin outside Alabanza keeps it in every ministry,
+    /// as `of(me)` gives it to them. Someone with one ministry or none gets exactly `of(me)`.
+    static func of(_ me: Me, showing ministry: AppMinistry) -> [MainTab] {
+        let all = of(me)
+        let options = ministries(me)
+        guard options.count > 1 else { return all }
+        let shown = options.contains(ministry) ? ministry : options[0]
+        let mine: Set<MainTab>
+        switch shown {
+        case .worship: mine = [.home, .calendar, .library, .admin]
+        case .jovenes: mine = options.contains(.worship) ? [.jovenes] : [.jovenes, .admin]
+        case .kids: mine = options.contains(.worship) ? [.kids] : [.kids, .admin]
+        }
+        return all.filter { mine.contains($0) }
+    }
+
+    /// The ministry a stored choice names, if the person still has it; else their first (the web's `currentSection`).
+    static func showing(_ raw: String, in options: [AppMinistry]) -> AppMinistry {
+        if let stored = AppMinistry(rawValue: raw), options.contains(stored) { return stored }
+        return options.first ?? .worship
     }
 
     /// A Kids MEMBER (or super-admin) lands on the Sundays; a manager who is not a member on the planner (K D0).

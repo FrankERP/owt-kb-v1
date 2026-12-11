@@ -448,6 +448,27 @@ final class SnapshotTests: XCTestCase {
                 .environment(rowModel),
                 scheme: scheme, to: "\(dir)/49-calendario-disponibilidad-\(suffix).png"
             )
+            // The ministry switch in the top bar (Frank 2026-12-11): Alabanza showing, then Jóvenes showing with a dot,
+            // because two proposals wait in Alabanza.
+            let switchOptions: [AppMinistry] = [.worship, .kids, .jovenes]
+            try render(
+                VStack(spacing: 0) {
+                    TopBar(me: me) {}
+                    HomeScreen(me: me, banner: nil, services: .loaded(today: "2026-11-25", services: services), onlyMine: .constant(false), open: { _ in }, retry: {})
+                }
+                .environment(\.ministrySwitch, MinistrySwitch(current: .worship, options: switchOptions, pending: [:]) { _ in }),
+                scheme: scheme, to: "\(dir)/50-ministerio-alabanza-\(suffix).png"
+            )
+            try render(
+                VStack(spacing: 0) {
+                    TopBar(me: me) {}
+                    JovenesHomeScreen(
+                        phase: .loaded(jovenes), open: { _, _, _ in }, calendar: {}, availability: {}, plan: {}, addPhoto: {}, retry: {}
+                    )
+                }
+                .environment(\.ministrySwitch, MinistrySwitch(current: .jovenes, options: switchOptions, pending: [.worship: 2]) { _ in }),
+                scheme: scheme, to: "\(dir)/51-ministerio-jovenes-\(suffix).png"
+            )
         }
     }
 
