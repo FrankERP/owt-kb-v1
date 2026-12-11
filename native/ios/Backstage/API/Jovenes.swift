@@ -594,9 +594,9 @@ enum MainDestinations {
         var out: [MainTab] = []
         // Inicio is Alabanza's; someone in neither Jóvenes nor Kids keeps it too (K D6).
         if worship || (!jovenes && !kids) { out.append(.home) }
-        // The web's phone bar (N-C1): Inicio · Calendario · Biblioteca · Admin, the other ministries after them. Past
-        // five tabs the system folds the last ones under «Más», as the web's «Más» holds the other sections: so the
-        // ministries go last and Admin (with its badge) stays in the bar.
+        // The web's phone bar (N-C1): Inicio · Calendario · Biblioteca · Admin, the other ministries after them. This
+        // whole set shows only to someone in one ministry; someone in more sees one at a time (`of(_:showing:)`,
+        // Frank 2026-12-11), so no one passes five tabs.
         // Without Alabanza the ministry is the first tab, as before (no Calendario, no Biblioteca).
         if worship { out += [.calendar, .library] + (me.reviewsProposals ? [.admin] : []) }
         if jovenes { out.append(.jovenes) }

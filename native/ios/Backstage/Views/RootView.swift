@@ -101,7 +101,11 @@ struct MainTabs: View {
     @Environment(AppModel.self) private var model
     let me: Me
     @State private var showingProfile = false
-    @State private var tab: MainTab = .home
+    /// The tab showing in each ministry: a ministry comes back where the person left it.
+    @State private var tabs: [AppMinistry: MainTab] = [:]
+    /// The ministries opened since launch. Each keeps its screens alive while another shows, so a switch never
+    /// throws away what is open in the other one (a setlist draft, the Kids planner's unsaved Sundays).
+    @State private var opened: Set<AppMinistry> = []
     /// Jóvenes' answer (J1 D8): this view's own, so it goes with the person (sign-out, another person, A3).
     @State private var jovenes = JovenesController()
     /// Kids' answer (K1): this view's own, like Jóvenes'.
@@ -128,10 +132,25 @@ struct MainTabs: View {
         guard ministries.count > 1 else { return nil }
         return MinistrySwitch(current: ministry, options: ministries, pending: pending) { picked in
             guard picked != ministry else { return }
-            // A switch lands on the ministry's first tab, as the web's switch lands on its home (`sectionHome`).
-            tab = MainDestinations.of(me, showing: picked).first ?? .home
+            // The ministry comes back as it was left; the first time, on its first tab.
             ministryRaw = picked.rawValue
+            UIAccessibility.post(notification: .screenChanged, argument: nil)
         }
+    }
+
+    /// The ministries with a page built: the one showing, plus every one opened before, in the switch's order.
+    /// Someone with one ministry or none has the one page.
+    private var pages: [AppMinistry] {
+        guard ministries.count > 1 else { return [ministry] }
+        return ministries.filter { $0 == ministry || opened.contains($0) }
+    }
+
+    /// One ministry's selected tab, its first until the person picks another.
+    private func tab(_ page: AppMinistry) -> Binding<MainTab> {
+        Binding(
+            get: { tabs[page] ?? MainDestinations.of(me, showing: page).first ?? .home },
+            set: { tabs[page] = $0 }
+        )
     }
 
     /// What waits in each ministry. For now Alabanza's proposals for an admin (the Admin tab's badge).
@@ -141,32 +160,24 @@ struct MainTabs: View {
     }
 
     var body: some View {
-        Group {
-            let set = destinations
-            if set.count > 1 {
-                TabView(selection: $tab) {
-                    // In `MainDestinations`' order: past five, the system folds the last ones under «Más».
-                    ForEach(set, id: \.self) { destination in
-                        tabView(destination, in: set)
-                    }
-                }
-                .miniPlayerAccessory()
-                // The profile's «Mi disponibilidad» row: the Calendario, else Inicio, else Jóvenes (M-D1 D6, J1 D5).
-                .onChange(of: model.myAvailabilityRequests) { _, _ in tab = MainDestinations.availabilityTab(in: set) }
-                // A tab the set no longer has (Jóvenes taken away, J1 D5) is never left selected.
-                .onChange(of: set) { _, now in tab = MainDestinations.resolve(tab, in: now) }
-                .onAppear { tab = MainDestinations.resolve(tab, in: set) }
-            } else if set.first == .jovenes {
-                // One destination needs no tab bar. The mix bar rides on the page, so a song playing in Alabanza
-                // can still be stopped from here.
-                JovenesTab(me: me, controller: jovenes, opensAvailability: true) { showingProfile = true }
-                    .miniPlayer()
-            } else if set.first == .kids {
-                KidsTab(me: me, controller: kids, opensAvailability: true) { showingProfile = true }
-                    .miniPlayer()
-            } else {
-                HomeView(me: me) { showingProfile = true }
+        ZStack {
+            // Every opened ministry stays built; only the one showing is seen, touched and read aloud.
+            ForEach(pages, id: \.self) { page in
+                let showing = page == ministry
+                ministryPage(page, showing: showing)
+                    .environment(\.ministryShowing, showing)
+                    .opacity(showing ? 1 : 0)
+                    .allowsHitTesting(showing)
+                    .accessibilityHidden(!showing)
+                    .zIndex(showing ? 1 : 0)
             }
+        }
+        .onAppear { opened.insert(ministry) }
+        .onChange(of: ministry) { _, now in opened.insert(now) }
+        // The profile's «Mi disponibilidad» row: the Calendario, else Inicio, else Jóvenes (M-D1 D6, J1 D5), in
+        // the ministry showing.
+        .onChange(of: model.myAvailabilityRequests) { _, _ in
+            tabs[ministry] = MainDestinations.availabilityTab(in: destinations)
         }
         .environment(\.ministrySwitch, ministrySwitch)
         .sheet(isPresented: $showingProfile) {
@@ -177,7 +188,7 @@ struct MainTabs: View {
             // A tapped notice (N-P1): every one is Alabanza's today, so it comes forward first, then the tab that
             // opens the target, which takes it (on its first appearance too).
             let shown = openPushMinistry()
-            tab = MainDestinations.resolve(model.pushOpensAdmin ? .admin : .home, in: MainDestinations.of(me, showing: shown))
+            tabs[shown] = MainDestinations.resolve(model.pushOpensAdmin ? .admin : .home, in: MainDestinations.of(me, showing: shown))
         }
         // «Publicado» / «Despublicado» (A-W3 D7), over whichever tab is showing.
         .overlay(alignment: .top) {
@@ -205,27 +216,56 @@ extension MainTabs {
         return .worship
     }
 
+    /// One ministry's screens: its tabs, or its one screen with no tab bar. Only the page showing takes
+    /// «Mi disponibilidad»; a tapped notice waits for the page it belongs to (`ministryShowing`).
     @ViewBuilder
-    fileprivate func tabView(_ destination: MainTab, in set: [MainTab]) -> some View {
+    fileprivate func ministryPage(_ page: AppMinistry, showing: Bool) -> some View {
+        let set = MainDestinations.of(me, showing: page)
+        if set.count > 1 {
+            TabView(selection: tab(page)) {
+                ForEach(set, id: \.self) { destination in
+                    tabView(destination, in: set, showing: showing)
+                }
+            }
+            .miniPlayerAccessory()
+            // A tab the set no longer has (Jóvenes taken away, J1 D5) is never left selected.
+            .onChange(of: set) { _, now in tabs[page] = MainDestinations.resolve(tab(page).wrappedValue, in: now) }
+            .onAppear { tabs[page] = MainDestinations.resolve(tab(page).wrappedValue, in: set) }
+        } else if set.first == .jovenes {
+            // One destination needs no tab bar. The mix bar rides on the page, so a song playing in Alabanza
+            // can still be stopped from here.
+            JovenesTab(me: me, controller: jovenes, opensAvailability: showing) { showingProfile = true }
+                .miniPlayer()
+        } else if set.first == .kids {
+            KidsTab(me: me, controller: kids, opensAvailability: showing) { showingProfile = true }
+                .miniPlayer()
+        } else {
+            HomeView(me: me, ownsAvailability: showing) { showingProfile = true }
+        }
+    }
+
+    @ViewBuilder
+    fileprivate func tabView(_ destination: MainTab, in set: [MainTab], showing: Bool) -> some View {
+        let owner = showing ? MainDestinations.availabilityTab(in: set) : nil
         switch destination {
         case .home:
-            HomeView(me: me, ownsAvailability: MainDestinations.availabilityTab(in: set) == .home) { showingProfile = true }
+            HomeView(me: me, ownsAvailability: owner == .home) { showingProfile = true }
                 .tabItem { Label("Inicio", systemImage: "house") }
                 .tag(MainTab.home)
         case .calendar:
-            CalendarTab(me: me, controller: calendar, ownsAvailability: MainDestinations.availabilityTab(in: set) == .calendar) {
+            CalendarTab(me: me, controller: calendar, ownsAvailability: owner == .calendar) {
                 showingProfile = true
             }
                 .tabItem { Label("Calendario", systemImage: "calendar") }
                 .tag(MainTab.calendar)
         case .jovenes:
-            JovenesTab(me: me, controller: jovenes, opensAvailability: MainDestinations.availabilityTab(in: set) == .jovenes) {
+            JovenesTab(me: me, controller: jovenes, opensAvailability: owner == .jovenes) {
                 showingProfile = true
             }
                 .tabItem { Label("Jóvenes", systemImage: "person.3") }
                 .tag(MainTab.jovenes)
         case .kids:
-            KidsTab(me: me, controller: kids, opensAvailability: MainDestinations.availabilityTab(in: set) == .kids) { showingProfile = true }
+            KidsTab(me: me, controller: kids, opensAvailability: owner == .kids) { showingProfile = true }
                 .tabItem { Label("Kids", systemImage: "figure.and.child.holdinghands") }
                 .tag(MainTab.kids)
         case .library:
@@ -252,6 +292,7 @@ struct CalendarDraft: Identifiable {
 
 struct HomeView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.ministryShowing) private var ministryShowing
     let me: Me
     /// «Mi disponibilidad» lives here only when there is no Calendario tab (`MainDestinations.availabilityTab`):
     /// with one, its row is there and Inicio opens on the services (Frank 2026-12-10).
@@ -312,14 +353,16 @@ struct HomeView: View {
         .task(id: model.myAvailabilityRequests) {
             if ownsAvailability, model.consumeMyAvailabilityRequest() { openMyAvailability() }
         }
-        // A tapped notice that opens on Inicio (N-P1 D7 «Tap»); on appear too, for a cold start.
+        // A tapped notice that opens on Inicio (N-P1 D7 «Tap»); on appear too, for a cold start; and when
+        // Alabanza comes forward for it.
         .task(id: model.pushTargetTick) { openPushTarget() }
+        .onChange(of: ministryShowing) { _, now in if now { openPushTarget() } }
     }
 
     /// An open «Proponer setlist» may hold an unsaved draft: it stays, and the tap only brings
     /// Inicio forward. Anything else on the stack is replaced by the notice's screen.
     private func openPushTarget() {
-        guard let target = model.pushTarget, !target.isAdmin, let taken = model.consumePushTarget() else { return }
+        guard ministryShowing, let target = model.pushTarget, !target.isAdmin, let taken = model.consumePushTarget() else { return }
         if path.contains(where: { if case .proposal = $0 { return true } else { return false } }) { return }
         switch taken {
         case .service(let service): path = [.service(service)]
@@ -341,7 +384,6 @@ struct HomeView: View {
     }
 }
 
-/// The web's navbar: the mark, «BACKSTAGE» in small caps, the avatar that opens the profile.
 /// The top bar's ministry switch (Frank 2026-12-11), handed down by `MainTabs` to every tab's `TopBar`.
 struct MinistrySwitch {
     let current: AppMinistry
@@ -359,8 +401,11 @@ struct MinistrySwitch {
 extension EnvironmentValues {
     /// None outside `MainTabs`, and for someone with one ministry: the bar reads «BACKSTAGE».
     @Entry var ministrySwitch: MinistrySwitch? = nil
+    /// False on a ministry's page while another ministry shows: it stays built but takes no tapped notice.
+    @Entry var ministryShowing: Bool = true
 }
 
+/// The web's navbar: the mark, «BACKSTAGE» in small caps (or the ministry switch), the avatar that opens the profile.
 struct TopBar: View {
     @Environment(\.ministrySwitch) private var ministrySwitch
     let me: Me
@@ -418,7 +463,9 @@ struct MinistryMenu: View {
             MinistryMenuLabel(current: control.current, othersPending: control.othersPending)
         }
         .accessibilityLabel("Ministerio: \(control.current.label)")
-        .accessibilityHint(control.othersPending ? "Hay pendientes en otro ministerio" : "Cambiar de ministerio")
+        .accessibilityValue(control.othersPending ? "Pendientes en otro ministerio" : "")
+        .accessibilityHint("Cambiar de ministerio")
+        .accessibilityAddTraits(.isHeader)
     }
 
     /// «Alabanza», or «Alabanza · 2 pendientes».
@@ -442,6 +489,8 @@ struct MinistryMenuLabel: View {
                 .font(.bsLabel(15))
                 .tracking(3)
                 .foregroundStyle(BS.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             Image(systemName: "chevron.down")
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(BS.inkMuted)
@@ -456,6 +505,7 @@ struct MinistryMenuLabel: View {
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 10)
+        .frame(minHeight: 44)
         .contentShape(Rectangle())
     }
 }

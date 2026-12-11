@@ -355,6 +355,12 @@ final class JovenesTests: XCTestCase {
         XCTAssertEqual(MainDestinations.of(outside, showing: .jovenes), [.jovenes, .admin])
         XCTAssertEqual(MainDestinations.of(outside, showing: .kids), [.kids, .admin])
 
+        // A worship member who manages Kids without being in it gets the switch, and Kids is the planner's one screen.
+        let manager = Me(id: "m1", name: "Pau", alias: nil, photoUrl: nil, role: "member", ministries: ["worship"], managesMinistries: ["kids"])
+        XCTAssertEqual(MainDestinations.ministries(manager), [.worship, .kids])
+        XCTAssertEqual(MainDestinations.of(manager, showing: .worship), [.home, .calendar, .library])
+        XCTAssertEqual(MainDestinations.of(manager, showing: .kids), [.kids])
+
         // One ministry or none: no switch, and exactly today's tabs whatever is stored.
         for single in [me(["worship"]), me(role: "admin", ["worship"]), me(["jovenes"]), me(role: "admin", ["jovenes"]), me(["kids"]), me([])] {
             XCTAssertLessThanOrEqual(MainDestinations.ministries(single).count, 1)
