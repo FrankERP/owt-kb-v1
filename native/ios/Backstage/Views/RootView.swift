@@ -179,7 +179,7 @@ struct MainTabs: View {
         }
         .onChange(of: ministry) { _, now in
             opened.insert(now)
-            // The whole screen changed: VoiceOver starts again from the new page, once it is drawn.
+            // The whole screen changed: VoiceOver starts again from the new page.
             UIAccessibility.post(notification: .screenChanged, argument: nil)
         }
         // The profile's «Mi disponibilidad» row: the Calendario, else Inicio, else Jóvenes (M-D1 D6, J1 D5), in
@@ -209,8 +209,6 @@ struct MainTabs: View {
 }
 
 extension MainTabs {
-    /// A tapped notice is Alabanza's (every push today, N-P1): switch there when the person has it. Answers the
-    /// ministry that shows after.
     /// A tapped notice (N-P1): every one is Alabanza's today, so it comes forward first, then the tab that opens
     /// the target, which takes it (on its first appearance too).
     fileprivate func routePush() {
@@ -219,6 +217,8 @@ extension MainTabs {
         tabs[shown] = MainDestinations.resolve(model.pushOpensAdmin ? .admin : .home, in: MainDestinations.of(me, showing: shown))
     }
 
+    /// A tapped notice is Alabanza's (every push today, N-P1): switch there when the person has it. Answers the
+    /// ministry that shows after.
     @discardableResult
     fileprivate func openPushMinistry() -> AppMinistry {
         guard ministries.contains(.worship), ministry != .worship else { return ministry }
@@ -364,13 +364,9 @@ struct HomeView: View {
             if ownsAvailability, ministryShowing, model.consumeMyAvailabilityRequest() { openMyAvailability() }
         }
         // A tapped notice that opens on Inicio (N-P1 D7 «Tap»); on appear too, for a cold start; and when
-        // Alabanza comes forward for it, with a «Mi disponibilidad» request made meanwhile.
+        // Alabanza comes forward for it.
         .task(id: model.pushTargetTick) { openPushTarget() }
-        .onChange(of: ministryShowing) { _, now in
-            guard now else { return }
-            openPushTarget()
-            if ownsAvailability, model.consumeMyAvailabilityRequest() { openMyAvailability() }
-        }
+        .onChange(of: ministryShowing) { _, now in if now { openPushTarget() } }
     }
 
     /// An open «Proponer setlist» may hold an unsaved draft: it stays, and the tap only brings

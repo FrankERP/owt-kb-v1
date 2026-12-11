@@ -68,10 +68,6 @@ struct CalendarTab: View {
         .task(id: model.myAvailabilityRequests) {
             if ownsAvailability, ministryShowing, model.consumeMyAvailabilityRequest() { openMyAvailability() }
         }
-        // Alabanza brought forward with a request made meanwhile.
-        .onChange(of: ministryShowing) { _, now in
-            if now, ownsAvailability, model.consumeMyAvailabilityRequest() { openMyAvailability() }
-        }
     }
 
     /// One «Mi disponibilidad» on the stack: a second request while it shows changes nothing.
