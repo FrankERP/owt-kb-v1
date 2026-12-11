@@ -427,8 +427,10 @@ struct HomeScreen: View {
                     }
                 }
             if adminActions {
-                // This card opens no page, so its admin rows live here (the same as on its page).
-                ServiceAdminActions(service: next, today: today, topPadding: 14)
+                // This card opens no page, so its admin rows live here (the same as on its page),
+                // folded behind «Opciones del servicio»; keyed on the service so a new one starts closed.
+                NextServiceAdminFold(service: next, today: today)
+                    .id(next.id)
             }
             let rest = Array(list.dropFirst()).filter { !onlyMine || $0.isMine }
             HStack(spacing: 12) {
