@@ -22,7 +22,7 @@ struct ProfileSheet: View {
                 VStack(alignment: .leading, spacing: 30) {
                     ProfileHeader(me: me)
                     ProfileSection(title: "Perfil") { perfil }
-                    // The profile's way to the person's own days: the sheet closes, Inicio pushes the screen.
+                    // The profile's way to the person's own days: the sheet closes, its tab (the Calendario, else Inicio) pushes the screen.
                     MyAvailabilityEntry {
                         dismiss()
                         model.openMyAvailability()
