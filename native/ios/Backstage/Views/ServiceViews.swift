@@ -786,22 +786,21 @@ private struct PersonCell: View {
 // MARK: The service's page
 
 /// What an admin can do with one published service: on its page, and under «Próximo servicio» on
-/// Inicio, which shows that service unfolded and opens no page of its own. Nothing for anyone else.
+/// Inicio (folded there, `NextServiceAdminFold`), which shows that service unfolded and opens no
+/// page of its own. Nothing for anyone else.
 struct ServiceAdminActions: View {
     @Environment(AppModel.self) private var model
     let service: AppService
     let today: String
-    /// Space above the rows, only when there are rows (Inicio; the page's stack spaces them itself).
-    var topPadding: CGFloat = 0
 
     /// An admin or super-admin (the Admin tab's rule): the server decides again on every call.
-    private var isAdmin: Bool {
+    static func shown(_ model: AppModel) -> Bool {
         if case .signedIn(let me) = model.phase { return me.reviewsProposals }
         return false
     }
 
     var body: some View {
-        if isAdmin {
+        if Self.shown(model) {
             VStack(spacing: 14) {
                 // A-W4 D9: only for today or later; a save reloads the list this page reads.
                 if TeamEditState.offered(date: service.date, today: today) {
@@ -820,8 +819,61 @@ struct ServiceAdminActions: View {
             // identity starts the rows over and closes any sheet, so nothing of the old service is
             // ever checked or saved under the new one's card.
             .id(service.id)
-            .padding(.top, topPadding)
         }
+    }
+}
+
+/// Inicio's «Próximo servicio»: the admin rows fold behind one «Opciones del servicio» button,
+/// closed until it is tapped (Frank, 2026-12-11: «que no estén todo el tiempo desplegadas»). The
+/// caller keys this view on the service's id, so a new next service starts closed again. The
+/// service's own page keeps its rows open: there they are what the page is for.
+struct NextServiceAdminFold: View {
+    @Environment(AppModel.self) private var model
+    let service: AppService
+    let today: String
+    @State private var open = false
+
+    var body: some View {
+        if ServiceAdminActions.shown(model) {
+            VStack(spacing: 14) {
+                ServiceOptionsToggle(open: $open)
+                if open {
+                    ServiceAdminActions(service: service, today: today)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+            .padding(.top, 14)
+        }
+    }
+}
+
+/// The «⋯ Opciones del servicio» button. Presentational, so the snapshots draw it without a model.
+struct ServiceOptionsToggle: View {
+    @Binding var open: Bool
+
+    var body: some View {
+        Button {
+            withAnimation(.snappy(duration: 0.25)) { open.toggle() }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "ellipsis.circle")
+                    .font(.system(size: 17))
+                Text("Opciones del servicio")
+                    .font(.bsBody(15, .semibold))
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 12, weight: .semibold))
+                    .rotationEffect(.degrees(open ? 180 : 0))
+            }
+            .foregroundStyle(BS.inkMuted)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.ink.opacity(0.04)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(CardPressStyle())
+        .accessibilityValue(open ? "Abiertas" : "Cerradas")
     }
 }
 
