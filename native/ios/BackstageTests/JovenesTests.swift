@@ -335,6 +335,50 @@ final class JovenesTests: XCTestCase {
         XCTAssertEqual(MainDestinations.resolve(.jovenes, in: [.home, .library]), .home)
     }
 
+    /// The top bar's switch (Frank 2026-12-11): one ministry at a time for someone in several; nobody else changes.
+    func testOneMinistryAtATime() {
+        let frank = me(role: "super-admin", [])
+        XCTAssertEqual(MainDestinations.ministries(frank), [.worship, .kids, .jovenes])
+        XCTAssertEqual(MainDestinations.of(frank, showing: .worship), [.home, .calendar, .library, .admin])
+        XCTAssertEqual(MainDestinations.of(frank, showing: .jovenes), [.jovenes])
+        XCTAssertEqual(MainDestinations.of(frank, showing: .kids), [.kids])
+
+        let both = me(["worship", "jovenes"])
+        XCTAssertEqual(MainDestinations.ministries(both), [.worship, .jovenes])
+        XCTAssertEqual(MainDestinations.of(both, showing: .worship), [.home, .calendar, .library])
+        XCTAssertEqual(MainDestinations.of(both, showing: .jovenes), [.jovenes])
+        // A ministry the person does not have shows their first.
+        XCTAssertEqual(MainDestinations.of(both, showing: .kids), [.home, .calendar, .library])
+
+        // An admin outside Alabanza keeps Admin in each ministry, as today.
+        let outside = me(role: "admin", ["jovenes", "kids"])
+        XCTAssertEqual(MainDestinations.of(outside, showing: .jovenes), [.jovenes, .admin])
+        XCTAssertEqual(MainDestinations.of(outside, showing: .kids), [.kids, .admin])
+
+        // One ministry or none: no switch, and exactly today's tabs whatever is stored.
+        for single in [me(["worship"]), me(role: "admin", ["worship"]), me(["jovenes"]), me(role: "admin", ["jovenes"]), me(["kids"]), me([])] {
+            XCTAssertLessThanOrEqual(MainDestinations.ministries(single).count, 1)
+            for ministry in AppMinistry.allCases {
+                XCTAssertEqual(MainDestinations.of(single, showing: ministry), MainDestinations.of(single))
+            }
+        }
+
+        // The stored choice: kept while the person has it, else their first.
+        XCTAssertEqual(MainDestinations.showing("jovenes", in: [.worship, .jovenes]), .jovenes)
+        XCTAssertEqual(MainDestinations.showing("kids", in: [.worship, .jovenes]), .worship)
+        XCTAssertEqual(MainDestinations.showing("", in: [.kids, .jovenes]), .kids)
+    }
+
+    func testTheSwitchShowsWhatWaitsElsewhere() {
+        let options: [AppMinistry] = [.worship, .jovenes]
+        XCTAssertFalse(MinistrySwitch(current: .worship, options: options, pending: [.worship: 2]) { _ in }.othersPending)
+        XCTAssertTrue(MinistrySwitch(current: .jovenes, options: options, pending: [.worship: 2]) { _ in }.othersPending)
+        XCTAssertFalse(MinistrySwitch(current: .jovenes, options: options, pending: [:]) { _ in }.othersPending)
+        XCTAssertEqual(MinistryMenu.row(.worship, pending: 0), "Alabanza")
+        XCTAssertEqual(MinistryMenu.row(.worship, pending: 1), "Alabanza · 1 pendiente")
+        XCTAssertEqual(MinistryMenu.row(.jovenes, pending: 3), "Jóvenes · 3 pendientes")
+    }
+
     func testTheWords() {
         XCTAssertEqual(JovenesCopy.calendarButton(later: 0), "Ver el calendario")
         XCTAssertEqual(JovenesCopy.calendarButton(later: 1), "Ver el calendario · 1 reunión más")
