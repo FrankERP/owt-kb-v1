@@ -4,9 +4,9 @@ import SwiftUI
 // beside it): the days the signed-in person cannot serve. Sliding only scrolls (Frank 2026-12-08: a drag
 // that marked days marked them by accident): a tap opens the day's sheet, and «Marcar fechas» marks one
 // date or a range from a start date to an end date. Every edit stays local until «Guardar»; the
-// state lives in `MyAvailabilityStore` on the app model, so Inicio's row and the profile's say the same.
+// state lives in `MyAvailabilityStore` on the app model, so the Calendario's row (Inicio's for someone without one) and the profile's say the same.
 
-// MARK: Entry rows (Inicio, «Tu perfil»)
+// MARK: Entry rows (the Calendario or Inicio, «Tu perfil»)
 
 struct MyAvailabilityEntry: View {
     @Environment(AppModel.self) private var model
