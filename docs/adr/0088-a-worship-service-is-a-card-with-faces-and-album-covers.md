@@ -133,7 +133,25 @@ schema gains one optional image (`post.albumArt`) and the three service reads pr
   (`scripts/lib/album-art-plan.mjs`, pinned by its test). It is a script and not a connector patch
   because the connector validates against the deployed schema, which does not know `albumArt`
   until this change's schema is deployed. A song with no cover draws the neutral tile. A new song has no cover until an
-  editor uploads one in the Studio; the app's own song form does not offer the field yet. An image that fails to load falls back to the neutral tile
+  editor uploads one, in the Studio or in /admin › Canciones (the «Portada» field of `SongForm withCover`,
+  2026-12-10: the song is saved first, then the image goes to `POST /api/content/posts/[id]/cover`, `songCoverCommit.ts`).
+  Since the same day a new song also looks its own cover up (Frank: «Quiero que cada que se agregue
+  una canción se busque su imagen automáticamente»): `createSong` schedules `songCoverLookup.ts` in
+  `after()`, so /admin, the iPhone and the chat's `create_song` all get it and none waits for it.
+  MultiTracks is asked first (Frank, 2026-12-11: «MultiTracks primero»), because the covers chosen by
+  hand came from there: it has no public API, so the lookup reads its song search page
+  (`/songs/?s=<title> <artist>`, the list a visitor sees) and takes the album id from each row's
+  picture, then downloads `…/images/albums/568/<id>.jpg` (520 if not). That page can change without
+  notice; when its rows stop parsing, or the site errors, Deezer's public search answers instead. Both
+  search by the Spanish part of the title first and then the English one, and a hit counts only when
+  it is the same title (a «(En Vivo)» aside) by one of the song's artists; no match leaves no cover. The
+  image is stored with `setIfMissing` after a fresh read (`setSongCoverIfMissing`), so a cover a
+  person picked, even one that lands while the lookup runs, is never replaced (if it lands between
+  that read and the write, the downloaded image stays as an unused asset). At most two MultiTracks and three Deezer
+  searches inside 40 s in all, a download only from MultiTracks' or Deezer's image hosts with no
+  redirect, 5 MB at most. A cover found moves the
+  song's revision once, so an edit pinned to the revision read just before it gets the usual 409 and
+  re-reads. Skipped inside a verification run. An image that fails to load falls back to the neutral tile
   (`onError`); the picture is `alt=""` decoration and nothing else on the row depends on it.
 - `songSaveCommit` writes a song by `set`/`unset` of the fields it edits, so a save from the app
   or the chat keeps `albumArt`. A future writer that replaces the whole document would drop it.

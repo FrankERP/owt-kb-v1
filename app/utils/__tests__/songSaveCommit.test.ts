@@ -13,9 +13,11 @@ const h = vi.hoisted(() => ({
   commit: vi.fn(),
   revalidateSongViews: vi.fn(),
   createIfNotExists: vi.fn(),
+  scheduleCover: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/app/utils/songCoverLookup", () => ({ scheduleSongCoverLookup: (id: string) => h.scheduleCover(id) }));
 vi.mock("@/app/utils/revalidate", () => ({ revalidateSongViews: () => h.revalidateSongViews() }));
 vi.mock("@/sanity/lib/serverClient", () => {
   const transaction = () => {
@@ -65,6 +67,7 @@ beforeEach(() => {
   h.commit.mockReset();
   h.revalidateSongViews.mockReset();
   h.createIfNotExists.mockReset();
+  h.scheduleCover.mockReset();
 });
 
 describe("createSong with the chat's options", () => {
@@ -87,13 +90,16 @@ describe("createSong with the chat's options", () => {
       expect.objectContaining({ _type: "reference", _ref: NEW._id }),
     ]);
     expect(h.revalidateSongViews).toHaveBeenCalledOnce();
+    // Every new song gets its cover looked up after the response (songCoverLookup.ts).
+    expect(h.scheduleCover).toHaveBeenCalledWith("post-mcp-1");
   });
 
-  it("reports created: false when the id already existed (a retry that lost the race)", async () => {
+  it("reports created: false when the id already existed (a retry that lost the race), and looks up no cover", async () => {
     h.fetch.mockResolvedValue([]);
     h.commit.mockResolvedValue({ transactionId: "tx-2", results: [{ id: "post-mcp-1", operation: "none" }] });
     const out = await createSong({ title: "Nueva" }, { id: "post-mcp-1", newAuthors: [] });
     expect(out).toMatchObject({ ok: true, effects: { created: false } });
+    expect(h.scheduleCover).not.toHaveBeenCalled();
   });
 
   it("refuses a missing title before any write", async () => {
