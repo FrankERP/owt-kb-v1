@@ -1,5 +1,6 @@
 import AuthenticationServices
 import SwiftUI
+import UIKit
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
@@ -134,7 +135,6 @@ struct MainTabs: View {
             guard picked != ministry else { return }
             // The ministry comes back as it was left; the first time, on its first tab.
             ministryRaw = picked.rawValue
-            UIAccessibility.post(notification: .screenChanged, argument: nil)
         }
     }
 
@@ -172,8 +172,16 @@ struct MainTabs: View {
                     .zIndex(showing ? 1 : 0)
             }
         }
-        .onAppear { opened.insert(ministry) }
-        .onChange(of: ministry) { _, now in opened.insert(now) }
+        .onAppear {
+            opened.insert(ministry)
+            // A notice tapped before these tabs existed still brings its ministry forward.
+            if model.pushTarget != nil { routePush() }
+        }
+        .onChange(of: ministry) { _, now in
+            opened.insert(now)
+            // The whole screen changed: VoiceOver starts again from the new page, once it is drawn.
+            UIAccessibility.post(notification: .screenChanged, argument: nil)
+        }
         // The profile's «Mi disponibilidad» row: the Calendario, else Inicio, else Jóvenes (M-D1 D6, J1 D5), in
         // the ministry showing.
         .onChange(of: model.myAvailabilityRequests) { _, _ in
@@ -183,13 +191,7 @@ struct MainTabs: View {
         .sheet(isPresented: $showingProfile) {
             ProfileSheet(me: me)
         }
-        .onChange(of: model.pushTargetTick) { _, _ in
-            showingProfile = false
-            // A tapped notice (N-P1): every one is Alabanza's today, so it comes forward first, then the tab that
-            // opens the target, which takes it (on its first appearance too).
-            let shown = openPushMinistry()
-            tabs[shown] = MainDestinations.resolve(model.pushOpensAdmin ? .admin : .home, in: MainDestinations.of(me, showing: shown))
-        }
+        .onChange(of: model.pushTargetTick) { _, _ in routePush() }
         // «Publicado» / «Despublicado» (A-W3 D7), over whichever tab is showing.
         .overlay(alignment: .top) {
             if let toast = model.toast {
@@ -209,6 +211,14 @@ struct MainTabs: View {
 extension MainTabs {
     /// A tapped notice is Alabanza's (every push today, N-P1): switch there when the person has it. Answers the
     /// ministry that shows after.
+    /// A tapped notice (N-P1): every one is Alabanza's today, so it comes forward first, then the tab that opens
+    /// the target, which takes it (on its first appearance too).
+    fileprivate func routePush() {
+        showingProfile = false
+        let shown = openPushMinistry()
+        tabs[shown] = MainDestinations.resolve(model.pushOpensAdmin ? .admin : .home, in: MainDestinations.of(me, showing: shown))
+    }
+
     @discardableResult
     fileprivate func openPushMinistry() -> AppMinistry {
         guard ministries.contains(.worship), ministry != .worship else { return ministry }
@@ -216,8 +226,8 @@ extension MainTabs {
         return .worship
     }
 
-    /// One ministry's screens: its tabs, or its one screen with no tab bar. Only the page showing takes
-    /// «Mi disponibilidad»; a tapped notice waits for the page it belongs to (`ministryShowing`).
+    /// One ministry's screens: its tabs, or its one screen with no tab bar. Only the page showing takes the profile's
+    /// «Mi disponibilidad» request or a tapped notice (`ministryShowing`); where the row lives does not change.
     @ViewBuilder
     fileprivate func ministryPage(_ page: AppMinistry, showing: Bool) -> some View {
         let set = MainDestinations.of(me, showing: page)
@@ -240,13 +250,13 @@ extension MainTabs {
             KidsTab(me: me, controller: kids, opensAvailability: showing) { showingProfile = true }
                 .miniPlayer()
         } else {
-            HomeView(me: me, ownsAvailability: showing) { showingProfile = true }
+            HomeView(me: me) { showingProfile = true }
         }
     }
 
     @ViewBuilder
     fileprivate func tabView(_ destination: MainTab, in set: [MainTab], showing: Bool) -> some View {
-        let owner = showing ? MainDestinations.availabilityTab(in: set) : nil
+        let owner = MainDestinations.availabilityTab(in: set)
         switch destination {
         case .home:
             HomeView(me: me, ownsAvailability: owner == .home) { showingProfile = true }
@@ -259,13 +269,13 @@ extension MainTabs {
                 .tabItem { Label("Calendario", systemImage: "calendar") }
                 .tag(MainTab.calendar)
         case .jovenes:
-            JovenesTab(me: me, controller: jovenes, opensAvailability: owner == .jovenes) {
+            JovenesTab(me: me, controller: jovenes, opensAvailability: showing && owner == .jovenes) {
                 showingProfile = true
             }
                 .tabItem { Label("Jóvenes", systemImage: "person.3") }
                 .tag(MainTab.jovenes)
         case .kids:
-            KidsTab(me: me, controller: kids, opensAvailability: owner == .kids) { showingProfile = true }
+            KidsTab(me: me, controller: kids, opensAvailability: showing && owner == .kids) { showingProfile = true }
                 .tabItem { Label("Kids", systemImage: "figure.and.child.holdinghands") }
                 .tag(MainTab.kids)
         case .library:
@@ -351,12 +361,16 @@ struct HomeView: View {
         .task { await model.myAvailability.loadIfNeeded() }
         // On first appearance too: a request made before this tab existed is still taken.
         .task(id: model.myAvailabilityRequests) {
-            if ownsAvailability, model.consumeMyAvailabilityRequest() { openMyAvailability() }
+            if ownsAvailability, ministryShowing, model.consumeMyAvailabilityRequest() { openMyAvailability() }
         }
         // A tapped notice that opens on Inicio (N-P1 D7 «Tap»); on appear too, for a cold start; and when
-        // Alabanza comes forward for it.
+        // Alabanza comes forward for it, with a «Mi disponibilidad» request made meanwhile.
         .task(id: model.pushTargetTick) { openPushTarget() }
-        .onChange(of: ministryShowing) { _, now in if now { openPushTarget() } }
+        .onChange(of: ministryShowing) { _, now in
+            guard now else { return }
+            openPushTarget()
+            if ownsAvailability, model.consumeMyAvailabilityRequest() { openMyAvailability() }
+        }
     }
 
     /// An open «Proponer setlist» may hold an unsaved draft: it stays, and the tap only brings
