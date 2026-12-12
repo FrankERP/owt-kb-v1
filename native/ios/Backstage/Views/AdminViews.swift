@@ -9,6 +9,7 @@ import SwiftUI
 
 struct AdminTab: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.ministryShowing) private var ministryShowing
     @Environment(\.scenePhase) private var scenePhase
     let me: Me
     let profile: () -> Void
@@ -133,8 +134,10 @@ struct AdminTab: View {
             .navigationDestination(isPresented: $showAvailability) {
                 AvailabilityScreenHost()
             }
-            // A tapped notice that opens on Admin (N-P1 D7 «Tap»); on appear too, the tab being new.
+            // A tapped notice that opens on Admin (N-P1 D7 «Tap»); on appear too, the tab being new; and when its
+            // ministry comes forward for it.
             .task(id: model.pushTargetTick) { openPushTarget() }
+            .onChange(of: ministryShowing) { _, now in if now { openPushTarget() } }
             .navigationDestination(item: $archived) { open in
                 ArchivedProposalDetail(proposal: open.proposal)
             }
@@ -170,7 +173,7 @@ struct AdminTab: View {
     /// forward, and nothing the admin was writing is thrown away. «Personas» too: its form sheets hold typing. The rest keep their state elsewhere
     /// (the month plan lives on the model), so they close.
     private func openPushTarget() {
-        guard let target = model.pushTarget, target.isAdmin, let taken = model.consumePushTarget() else { return }
+        guard ministryShowing, let target = model.pushTarget, target.isAdmin, let taken = model.consumePushTarget() else { return }
         guard !showRules, !showEditMonth, !showPeople else { return }
         path = []
         archived = nil
