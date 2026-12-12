@@ -9,6 +9,7 @@ import SwiftUI
 
 struct CalendarTab: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.ministryShowing) private var ministryShowing
     @Environment(\.scenePhase) private var scenePhase
     let me: Me
     let controller: CalendarController
@@ -65,7 +66,7 @@ struct CalendarTab: View {
         // The profile's «Mi disponibilidad» row: MainTabs selects this tab, the screen goes on its stack. On first
         // appearance too, since this tab is only built when first shown.
         .task(id: model.myAvailabilityRequests) {
-            if ownsAvailability, model.consumeMyAvailabilityRequest() { openMyAvailability() }
+            if ownsAvailability, ministryShowing, model.consumeMyAvailabilityRequest() { openMyAvailability() }
         }
     }
 
