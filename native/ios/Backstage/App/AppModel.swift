@@ -96,6 +96,9 @@ final class AppModel {
     private var watchingConnectivity = false
     /// An automatic read (a path came back, the app came forward, the strip's «Reintentar»): one at a time.
     private(set) var reconnecting = false
+    /// Bumped by every sign-out: a read that started before it lands for nobody, so it neither shows nor is kept
+    /// on the phone as the next person's.
+    private var sessionGeneration = 0
 
     let config: AppConfig
     /// «Mi disponibilidad» (M-D1): one store for Inicio's row, the profile's and the screen.
@@ -204,7 +207,8 @@ final class AppModel {
         Task { [weak self] in
             for await connected in updates {
                 guard let self else { return }
-                await self.connectivityChanged(connected)
+                // Not awaited: a «no path» right after must not wait behind a read that may take a minute.
+                Task { await self.connectivityChanged(connected) }
             }
         }
     }
@@ -238,8 +242,10 @@ final class AppModel {
     func reload(freshSignIn: Bool = false) async {
         // From the first read with a session (a launch, or right after signing in).
         watchConnectivity()
+        let generation = sessionGeneration
         do {
             let (me, bytes) = try await api.meForLaunch()
+            guard generation == sessionGeneration else { return }
             launchCache.saveMe(bytes, memberId: me.id)
             banner = nil
             connection = .online
@@ -251,6 +257,7 @@ final class AppModel {
             case .loading, .ready: break
             }
         } catch {
+            guard generation == sessionGeneration else { return }
             show(error)
             return
         }
@@ -261,20 +268,25 @@ final class AppModel {
     /// Loads the upcoming services. A session that ended goes to the sign-in screen as anywhere
     /// else; a passing failure keeps the list already on screen and says so in the banner.
     func loadServices() async {
+        let generation = sessionGeneration
+        let readFor = signedInMemberId
         do {
             let (answer, bytes) = try await api.servicesForLaunch()
+            guard generation == sessionGeneration else { return }
             let now = Date()
             services = .loaded(today: answer.today, services: answer.services)
             lastToday = answer.today
             servicesLoadedAt = now
             servicesShownSince = now
             connection = .online
-            if case .signedIn(let me) = phase { launchCache.saveServices(bytes, memberId: me.id, at: now) }
+            if let readFor, readFor == signedInMemberId { launchCache.saveServices(bytes, memberId: readFor, at: now) }
         } catch APIError.forbidden {
+            guard generation == sessionGeneration else { return }
             services = .notInWorship
             connection = .online
-            if case .signedIn(let me) = phase { launchCache.saveNotInWorship(memberId: me.id, at: Date()) }
+            if let readFor, readFor == signedInMemberId { launchCache.saveNotInWorship(memberId: readFor, at: Date()) }
         } catch {
+            guard generation == sessionGeneration else { return }
             let cause = Self.sessionError(from: error)
             switch cause {
             case .signedOut, .accountDisabled:
@@ -287,6 +299,7 @@ final class AppModel {
                     if case .signedIn = phase { wentOffline() }
                 }
             case .unavailable, .server:
+                connection = .online
                 if case .loaded = services {
                     banner = Self.message(for: cause)
                 } else {
@@ -1242,6 +1255,7 @@ final class AppModel {
     /// Every way the phase becomes signed out: the push registration's session end (steps 2–4,
     /// idempotent; N-P1 D7) and no held tap for the next person.
     private func enterSignedOut(notice: String?) {
+        sessionGeneration += 1
         phase = .signedOut(notice: notice)
         // Nothing of this person's is kept for the next launch, nor shown as offline.
         launchCache.clear()
@@ -1293,6 +1307,18 @@ final class AppModel {
             : "Backstage no responde en este momento. Intenta de nuevo en un rato."
     }
 
+    private var signedInMemberId: String? {
+        if case .signedIn(let me) = phase { return me.id }
+        return nil
+    }
+
+    /// A launch whose `me` read failed never reads the services: a list still loading (none kept) ends on its
+    /// failure line, and a held notice tap opens on what is shown.
+    private func failFirstServicesLoad(_ message: String) {
+        if case .loading = services { services = .failed(message) }
+        resolvePendingPushRoute()
+    }
+
     private func show(_ error: Error) {
         let sessionError = Self.sessionError(from: error)
         switch sessionError {
@@ -1321,8 +1347,12 @@ final class AppModel {
             switch phase {
             case .signedIn where sessionError == .network:
                 wentOffline()
+                failFirstServicesLoad(message)
             case .signedIn:
+                // The server answered: the connection is there, Backstage is not.
+                connection = .online
                 banner = message
+                failFirstServicesLoad(message)
             case .signingIn:
                 enterSignedOut(notice: message)
             default:

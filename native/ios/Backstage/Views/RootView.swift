@@ -896,7 +896,7 @@ struct OfflineView: View {
                 .font(.bsBody(17))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(BS.inkMuted)
-            Button("Intentar de nuevo") { Task { await model.reload() } }
+            Button("Intentar de nuevo") { Task { await model.reconnect() } }
                 .buttonStyle(BrandButtonStyle())
                 .padding(.top, 8)
         }

@@ -91,6 +91,16 @@ final class OfflineLaunchTests: XCTestCase {
         XCTAssertEqual(offline.services, .notInWorship)
     }
 
+    func testAKeptPersonWithoutServicesGetsARetryNotASpinner() async {
+        let cache = MemoryLaunchCache()
+        cache.saveMe(Data(Self.meJSON.utf8), memberId: "m1")
+        let model = AppModel(config: config, store: freshTokens(), transport: ScriptedTransport(), launchCache: cache)
+        await model.start()
+        guard case .signedIn = model.phase else { return XCTFail("the kept person must open, got \(model.phase)") }
+        guard case .failed = model.services else { return XCTFail("Inicio must offer a retry, got \(model.services)") }
+        XCTAssertEqual(model.connection, .offline(shownSince: nil))
+    }
+
     // MARK: Coming back
 
     func testAConnectionComingBackReadsAgainAndTakesTheStripAway() async throws {
