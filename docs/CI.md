@@ -302,6 +302,12 @@ commit it with the runner image it came from.
   it manually with an Apple Distribution certificate and its App Store profile, and uploads it with the App Store Connect key (`IOS_DIST_P12*`, `IOS_APPSTORE_PROFILE` and
   `ASC_*` secrets of the `testflight` environment, which admits only `main`; docs/SECRETS.md). A run creates nothing in the Apple account; the build number is `<run number>.<attempt>`.
   Nothing runs it on a push: every upload reaches testers.
+- **The native Android app** (`native/android`) is NOT in `gates` either: `.github/workflows/android.yml`
+  runs the core module's JVM tests and the app's Robolectric tests, draws the screens with Roborazzi
+  and builds a debug APK, only when `native/android/**` or that file changes. Same reason as iOS: a
+  web change never waits on it. A cloud session cannot reach Google's Maven repository, so this job
+  is the only place the `app` module compiles; it prints the screen PNGs into its log (base64) because
+  a session can read logs but not download artifacts.
 
 ### Secrets
 
