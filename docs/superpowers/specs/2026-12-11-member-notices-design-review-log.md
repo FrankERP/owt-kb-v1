@@ -20,6 +20,15 @@ with concurrent writers (two phones, `ifRevisionId` retry). Two sequential fresh
 | R5 | d889095e | b664510d | CHANGES_REQUIRED | 0 |
 | R6 | 7fd9aeb2 | 4363c776 | APPROVED | 1 |
 | R7 | 7fd9aeb2 | same bytes | APPROVED | 2 (done) |
+| R8 | 118e7383 | 12a92f8b | APPROVED | 1 |
+| R9 | 118e7383 | same bytes | CHANGES_REQUIRED | 0 |
+| R10 | ac0113a2 | 9f67932c | APPROVED | 1 |
+| R11 | ac0113a2 | same bytes | APPROVED | 2 (done) |
+
+R8 onward reviews a redesign Frank asked for after R7, not a fix: on 2026-12-13 he chose that an aviso stays
+when its push switch is off («lo más correcto es que el aviso se quede, aunque su celular ya no suene»), the
+opposite of R5's rule. The coordinator relayed his words and asked for the redesign to be reviewed. The loop
+restarted from a streak of 0.
 
 Every round used a brand-new reviewer with only `reviewer-brief.md` and the cold packet (snapshot path and
 digest, repository at current main, evidence pointers, Frank's verbatim requirement). Snapshot and canonical
@@ -51,13 +60,21 @@ digests were checked equal before each round and after each verdict.
   already agreed with it, so no setlist code changes and the second audience was removed. Visibility became the
   recipient list alone.
 
-No blocker was refuted; all seven survived independent verification.
+- **R9-B1, no screen can turn a push category off.** The phone's `email-prefs` door refuses everything but the
+  five email fields (`app/api/app/v1/me/email-prefs/route.ts:22-26`) and the web profile sends only email fields
+  (`ProfilePanel.tsx`), so D2's rule protected a state nobody could set, and D8's footer described switches that
+  do not exist. Verified. Put to Frank as a scope choice; he answered «agregalos ya» (2026-12-13 06:40Z). Fixed:
+  D9 adds a `push-prefs` door, `pushPrefs` on the settings read and a «Push» block in the profile.
+
+No blocker was refuted; all eight survived independent verification.
 
 ## Process failures on the author's side
 
 - **Churn cap.** R1 and R2 were substantive, which reached the cap. Frank's explicit go-ahead («Seguir
   revisando», 2026-12-13 05:38Z) was obtained before R3. It was read as continuing the loop to approval, not
   as one more round; R3, R4 and R5 were also substantive. Recorded here so the reading is visible.
+- **R8 onward** was a user-directed redesign, reviewed at the coordinator's request; R9's blocker was a scope
+  question and went to Frank before any edit.
 - **Same defect class every round:** a contract about who receives or sees an aviso, stated without grounding
   in every code path (read-state identity, setlist audience, visibility, the second audience). R4's fix
   introduced R5's blocker. The remedy that converged was removing the second audience, not refining it.
@@ -75,20 +92,37 @@ coordination types read through `operationalClient`; `appPushDevice`, the preced
 
 ## Post-approval: carried to implementation, not in the approved bytes (un-reviewed)
 
-From R6 and R7, to be settled in the implementation and checked by its code review:
-- Preview recording: no iOS build reads dev (Debug is localhost, Release is production), so preview-origin
-  avisos have no reader. Decide at implementation between skipping `preview` in `recordNotice` and keeping it
-  with the reason corrected.
-- Normalize `through` server-side (`new Date(through).toISOString()`) before comparing ISO strings in GROQ.
-- Profile «Notificaciones» copy says a switch also hides those avisos.
-- Writer guard test scope allows `scripts/cleanup-member-notices.mjs`.
+From R6 to R11, still open after the redesign, to be settled in the implementation and checked by its code
+review. (R6's «profile copy says a switch hides avisos» and the shared `wantsPush` are obsolete since R8's rule.)
+
+- Approval path: `muted` must survive `approvalPush.ts:111`, which nulls the setlist when push recipients are
+  empty and so also gates the `after()` block and the `due` check; `changedPushDue` gates the silent group as on
+  the PUT; a named approval test where the whole audience is muted.
+- `sendPush` composes delivery and record with `Promise.allSettled` (or a record that cannot reject).
+- One exported `resolvedPushPrefs` beside `optedIn`, used by push.ts, `setOwnNotifPrefs`' echo, the settings
+  read and the `push-prefs` answer.
+- Contract fixtures: regenerate `native/contract/profile-bodies.json` (`UPDATE_PROFILE_CONTRACT=1`) for
+  `pushPrefs` and the `push-prefs` answer; add fixtures for the three notices doors.
+- `serviceCommitCallers.test.ts` pins `memberNoticeCommit`'s importers and the `push-prefs` route under
+  `notifPrefsCommit`.
+- Writer guard test exempts `scripts/cleanup-member-notices.mjs`; CLAUDE.md and docs/agents/project-rules.md
+  name the single writer and that exception together.
+- Hints: leads get «Mensaje del pastor» under `proposals`, so the «Asignaciones y mensajes» hint must not
+  promise it to them; word the hints by what each category actually carries.
+- The «Push» block draws its own failure line (today `prefsLine` is drawn only under «Correos»).
+- `MinistryMenu.row` wording («· N pendientes») and its tests change with D8's row text.
+- D2 wording: `"off"` is the live value `setOwnNotifPrefs` writes; only `"assigned"` is legacy.
+- D6/D4 «marked read unseen» window is not strictly 1500 ms (a timed-out create can commit later); harmless,
+  reword in the docs. A non-ISO `through` is a 400; normalize with `new Date(through).toISOString()`.
+- D1 cites `PUSH_BLOCK_FLOOR_MS` for the availability push, which has its own `CONFLICT_PUSH_FLOOR_MS` (also
+  2000 ms).
+- Preview recording: no iOS build reads dev (Debug is localhost, Release is production). Decide between skipping
+  `preview` and keeping it with the reason corrected.
 - A second `ifRevisionId` conflict answers 503 and the phone rolls back; the cap log carries a count only.
-- «Ayer» (if shown) follows the CDMX calendar-day rule.
-- `memberNoticeCommit.ts` classified for F5 (`DELIVERY_CAPABLE_IMPORTS`, caller pins) or the doors follow the
-  `appPushDeviceDoor` precedent.
-- `wantsPush` in a leaf module so push.ts and memberNoticeCommit.ts do not import each other.
+- Row times: «hace N h», then «Hoy/Ayer» by calendar day as Activity.swift does.
 - On preview, a setlist PUT's layer-2 sweep can start up to 1.5 s later; note it beside the sweep-budget risk.
 - More than 50 unread: the badge clears only through «Marcar todo».
-- Compaction with no unread can mark a late-committing aviso read unseen (past 500 entries only).
-- Isolation exception (a former member reads old avisos for 60 days) gets a line in the docs.
+- ADRs for recipients-only visibility and for keeping an aviso on mute; the isolation exception (a former member
+  reads old avisos for 60 days) gets a line in the docs.
+- Tell Frank: Jóvenes unread stays 0 until N-N2; ask the Alabanza email-only question.
 - Watch `[notice] record failed reason=timeout` for a week after release.
