@@ -143,6 +143,7 @@ import {
   opportunisticSweepOptions,
   notifyRoleAssignments,
   notifyRolePublished,
+  setlistAudiences,
   setlistPushAudience,
   setlistPushAudiences,
   setlistPushKind,
@@ -607,6 +608,43 @@ describe("setlistPushAudience (N-P1 D9: the PUT's audience, batched by day)", ()
     expect(operationalFetch).toHaveBeenCalledTimes(3);
     expect(out.get("2026-08-08")).toEqual(["mem-all", "sat"]);
     expect(out.get("2026-08-09")).toEqual(["mem-all", "sun"]);
+  });
+});
+
+describe("setlistAudiences (N-N1 D2: the push list and the muted list, from the same reads)", () => {
+  it("push is exactly the push audience; muted is every `off` member, in every day's list, never overlapping", async () => {
+    operationalFetch
+      .mockResolvedValueOnce([
+        { _id: "mem-all" },
+        { _id: "mem-off", setlist: "off" },
+        { _id: "mem-assigned", setlist: "assigned" },
+      ])
+      .mockResolvedValueOnce([
+        { _id: "r1", date: "2026-08-08", members: ["mem-assigned"] },
+        { _id: "r2", date: "2026-08-09", members: ["mem-off-seated"] },
+      ])
+      .mockResolvedValueOnce([
+        { _id: "mem-assigned", setlist: "assigned" },
+        { _id: "mem-off-seated", setlist: "off" },
+      ]);
+    const out = await setlistAudiences(["2026-08-08", "2026-08-09"]);
+    // The same three reads as the push audience alone.
+    expect(operationalFetch).toHaveBeenCalledTimes(3);
+    expect(out.get("2026-08-08")).toEqual({ push: ["mem-all", "mem-assigned"], muted: ["mem-off", "mem-off-seated"] });
+    expect(out.get("2026-08-09")).toEqual({ push: ["mem-all"], muted: ["mem-off", "mem-off-seated"] });
+  });
+
+  it("the legacy `assigned` keeps its meaning for the aviso too: off its seated days it is in neither list", async () => {
+    operationalFetch
+      .mockResolvedValueOnce([{ _id: "mem-assigned", setlist: "assigned" }])
+      .mockResolvedValueOnce([]);
+    const out = await setlistAudiences(["2026-08-09"]);
+    expect(out.get("2026-08-09")).toEqual({ push: [], muted: [] });
+  });
+
+  it("the thin wrappers keep answering the push list only", async () => {
+    operationalFetch.mockResolvedValueOnce([{ _id: "mem-all" }, { _id: "mem-off", setlist: "off" }]).mockResolvedValueOnce([]);
+    await expect(setlistPushAudience("2026-08-09")).resolves.toEqual(["mem-all"]);
   });
 });
 
