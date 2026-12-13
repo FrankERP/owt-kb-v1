@@ -102,6 +102,14 @@ vi.mock("@/sanity/lib/operationalClient", () => ({
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
+// N-N1: the aviso writer is not a transport (it records, it never delivers); `sendPush` and the daily
+// cron reach it, so it is stubbed here. Its own firewall gate is tested in `memberNoticeCommit.test.ts`.
+vi.mock("@/app/utils/memberNoticeCommit", () => ({
+  recordNotice: vi.fn(async () => ({ recorded: false, reason: "blocked" })),
+  pruneNotices: vi.fn(async () => ({ ok: true, deleted: 0 })),
+  NOTICE_RETENTION_MS: 60 * 24 * 60 * 60 * 1000,
+}));
+
 vi.mock("next/server", async (importOriginal) => {
   const mod = await importOriginal<typeof import("next/server")>();
   return { ...mod, after: (fn: () => unknown) => void spies.afterCallbacks.push(fn) };
