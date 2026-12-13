@@ -54,6 +54,8 @@ export const DELIVERY_CAPABLE_IMPORTS: readonly string[] = [
   "ministryEventReminder",
   // Admin parity phase 4 (slice M): the people writer, extracted from the members routes and /me.
   "memberCommit",
+  // MA1: the private activity record's writer; it sends nothing, the name keeps its routes in the scan.
+  "memberActivityCommit",
   // Admin parity phase 4 (slice R): the solver rules writer, extracted from the rules POST; it sends nothing.
   "solverConfigCommit",
   // A-W5: the native app's «Editar setlist» doors call `saveSetlist` from this module, not their route.

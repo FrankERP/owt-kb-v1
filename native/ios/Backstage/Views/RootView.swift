@@ -394,6 +394,8 @@ struct HomeView: View {
         // Alabanza comes forward for it.
         .task(id: model.pushTargetTick) { openPushTarget() }
         .onChange(of: ministryShowing) { _, now in if now { openPushTarget() } }
+        // MA1 D8: the one-time «Tu actividad en Backstage», for worship members.
+        .activityNotice(for: me)
     }
 
     /// An open «Proponer setlist» may hold an unsaved draft: it stays, and the tap only brings
@@ -681,6 +683,8 @@ struct HomeScreen: View {
                 .padding(.top, 28)
                 .padding(.bottom, 12)
             ServiceFullCard(service: next, today: today)
+                // MA1 D4: the next service shown whole counts as opened, as the web's hero card.
+                .recordsServiceOpen(next.id)
                 .contextMenu {
                     if let addToCalendar, ServiceEvent.make(next) != nil {
                         Button { addToCalendar(next) } label: { Label("Agregar al calendario", systemImage: "calendar.badge.plus") }

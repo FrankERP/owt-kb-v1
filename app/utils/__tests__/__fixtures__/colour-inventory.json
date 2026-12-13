@@ -9,7 +9,7 @@
   ],
   "summary": {
     "literalRows": 330,
-    "filesScanned": 855,
+    "filesScanned": 869,
     "filesWithColour": 72,
     "byCategory": {
       "2": 2,
@@ -260,7 +260,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 323,
+      "line": 326,
       "disposition": "B",
       "reason": null
     },
@@ -272,7 +272,7 @@
       "alpha": null,
       "utility": "to",
       "carrier": null,
-      "line": 306,
+      "line": 307,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2252,7 +2252,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 258,
+      "line": 296,
       "disposition": "B",
       "reason": null
     },
@@ -2648,7 +2648,7 @@
       "alpha": null,
       "utility": "disabled:hover:bg",
       "carrier": null,
-      "line": 793,
+      "line": 819,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2660,7 +2660,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "fill",
-      "line": 812,
+      "line": 838,
       "disposition": "B",
       "reason": null
     },
@@ -2672,7 +2672,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 802,
+      "line": 828,
       "disposition": "B",
       "reason": null
     },
@@ -2684,7 +2684,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 822,
+      "line": 848,
       "disposition": "B",
       "reason": null
     },
@@ -2696,7 +2696,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 832,
+      "line": 858,
       "disposition": "B",
       "reason": null
     },
@@ -2708,7 +2708,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 843,
+      "line": 869,
       "disposition": "B",
       "reason": null
     },
@@ -2720,7 +2720,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 852,
+      "line": 952,
       "disposition": "B",
       "reason": null
     },
@@ -2732,7 +2732,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 861,
+      "line": 961,
       "disposition": "B",
       "reason": null
     },
@@ -2744,7 +2744,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 1358,
+      "line": 1365,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2756,7 +2756,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 1951,
+      "line": 1959,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3128,7 +3128,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 413,
+      "line": 422,
       "disposition": "B",
       "reason": null
     },
@@ -3140,19 +3140,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 466,
-      "disposition": "B",
-      "reason": null
-    },
-    {
-      "file": "app/components/DayCard.tsx",
-      "category": 8,
-      "categoryName": "svg-attribute",
-      "value": "stroke=\"currentColor\"",
-      "alpha": null,
-      "utility": null,
-      "carrier": "stroke",
-      "line": 772,
+      "line": 475,
       "disposition": "B",
       "reason": null
     },
@@ -3170,13 +3158,25 @@
     },
     {
       "file": "app/components/DayCard.tsx",
+      "category": 8,
+      "categoryName": "svg-attribute",
+      "value": "stroke=\"currentColor\"",
+      "alpha": null,
+      "utility": null,
+      "carrier": "stroke",
+      "line": 790,
+      "disposition": "B",
+      "reason": null
+    },
+    {
+      "file": "app/components/DayCard.tsx",
       "category": 4,
       "categoryName": "colour-keyword",
       "value": "to-transparent",
       "alpha": null,
       "utility": "to",
       "carrier": null,
-      "line": 423,
+      "line": 432,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3188,7 +3188,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 108,
+      "line": 109,
       "disposition": "B",
       "reason": null
     },

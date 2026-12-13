@@ -914,3 +914,27 @@ reads only, no writer touched).
 - **Guards:** `appCalendarMonth.test.ts`, the N-C1 cases in `servicesRoute.test.ts`, `kidsDoors.test.ts` and
   `jovenesDoors.test.ts`; the photo cases in `serviceEditor.test.ts` and `proposalEditor.test.ts` (the hygiene test
   still forbids a member id anywhere in an answer). Rollback is a revert: everything is additive.
+
+## Addendum 2026-12-13: which days, which services and when availability changed (MA1)
+
+Spec `docs/superpowers/specs/2026-12-13-member-activity-detail-design.md` (critical: a new writer of private
+data and two admin doors; approved in round 3, log beside it).
+
+- **A different question from N-A1, so a different answer.** N-A1 rejected an app ping that writes on
+  every open, because grant times already told WHEN the app was used. MA1 asks which DAYS and which
+  SERVICES, which no existing record holds. It adds one private record per member,
+  `memberActivity.<sha256(memberId)>` (dotted, so an untokened read sees nothing), written ONLY by
+  `app/utils/memberActivityCommit.ts`: at most one write per CDMX day per surface, one per service per
+  30 minutes, one when the stored days of availability change, one for the notice. `teamMembers` is not
+  touched, so its `_rev` and the 409 retries in `memberCommit.ts` are unaffected.
+- **Worship only, never while impersonating.** The gates (`memberActivityGate.ts`) record nothing for
+  someone outside Alabanza or for an impersonated session, and never throw into the route that called them.
+- **Doors.** The iPhone writes through `POST /api/app/v1/me/activity` (`needs: { ministry: "worship", as:
+  "member" }`; an empty body is the day ping) and reads/dismisses the notice at
+  `/api/app/v1/me/activity-notice` (the same `needs`; the notice is read with the write token, checked first). Admins read who opened
+  a service at `GET /api/app/v1/admin/service-views/[roleId]` (`needs: "manager"` + a fresh admin read),
+  tokens and names only, never a member id. The web has the same three on its own routes.
+- **Fail closed.** No read token: the admin reads answer 500 (web) or 503 (app), never a list of
+  «Aún no lo abre». A person with no record yet reads «Días activos: sin registro todavía», never zeros.
+- **Rollback is a revert.** Writes and reads stop; the private records stay, unread. Deleting them is a
+  consented script by type. A member delete removes that person's record.
