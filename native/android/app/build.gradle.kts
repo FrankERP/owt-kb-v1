@@ -4,7 +4,8 @@
 //
 // AGP 9 compiles Kotlin itself (built-in Kotlin), so the Kotlin Android plugin is not applied.
 plugins {
-    alias(libs.plugins.android.application)
+    // On the root classpath already (see the root build file), so no version here.
+    id("com.android.application")
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.roborazzi)
 }
