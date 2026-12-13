@@ -18,7 +18,7 @@ with concurrent writers (two phones, `ifRevisionId` retry). Two sequential fresh
 | R3 | dd91ad5a | 86053dbf | CHANGES_REQUIRED | 0 |
 | R4 | 5b832a37 | 3c8b993e | CHANGES_REQUIRED | 0 |
 | R5 | d889095e | b664510d | CHANGES_REQUIRED | 0 |
-| R6 | 7fd9aeb2 | (this log's parent) | APPROVED | 1 |
+| R6 | 7fd9aeb2 | 4363c776 | APPROVED | 1 |
 | R7 | 7fd9aeb2 | same bytes | APPROVED | 2 (done) |
 
 Every round used a brand-new reviewer with only `reviewer-brief.md` and the cold packet (snapshot path and
