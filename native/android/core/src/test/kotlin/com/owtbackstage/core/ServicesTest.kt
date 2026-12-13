@@ -139,3 +139,15 @@ class SongRunTest {
         assertEquals(listOf("Ana", "Lia"), uniqueFaces(people).map { it.name })
     }
 }
+
+class OfflineCopyTest {
+    @Test fun agoReadsLikeThePhone() {
+        val now = 10_000_000_000L
+        assertEquals("hace un momento", OfflineCopy.ago(now - 30_000, now))
+        assertEquals("hace 5 min", OfflineCopy.ago(now - 5 * 60_000, now))
+        assertEquals("hace 2 h", OfflineCopy.ago(now - 2 * 3_600_000, now))
+        assertEquals("hace 1 día", OfflineCopy.ago(now - 30 * 3_600_000L, now))
+        assertEquals("hace 3 días", OfflineCopy.ago(now - 3 * 86_400_000L, now))
+        assertEquals(OfflineCopy.NOTHING_SHOWN, OfflineCopy.detail(null, now))
+    }
+}

@@ -1,11 +1,9 @@
 package com.owtbackstage.core
 
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 
@@ -55,7 +53,6 @@ class AppController(
     private val authority: SessionAuthority,
     private val api: ApiClient,
     private val cache: LaunchCache,
-    private val scope: CoroutineScope,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val _state = MutableStateFlow(AppState())
@@ -296,11 +293,6 @@ class AppController(
     }
 
     private val signedInMemberId: String? get() = (_state.value.phase as? Phase.SignedIn)?.me?.id
-
-    /** Runs a suspend call on the controller's scope, for the screens' buttons. */
-    fun launch(block: suspend AppController.() -> Unit) {
-        scope.launch { block() }
-    }
 
     companion object {
         const val STALE_AFTER_MILLIS = 10 * 60 * 1000L

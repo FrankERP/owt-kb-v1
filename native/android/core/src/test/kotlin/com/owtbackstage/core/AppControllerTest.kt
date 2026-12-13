@@ -1,7 +1,5 @@
 package com.owtbackstage.core
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -30,7 +28,7 @@ class AppControllerTest {
         val store = MemoryTokenStore(tokens)
         val authority = SessionAuthority(config, store, transport, now = { now })
         val api = ApiClient(config, authority, transport)
-        val controller = AppController(config, authority, api, cache, CoroutineScope(Dispatchers.Unconfined), now = { now })
+        val controller = AppController(config, authority, api, cache, now = { now })
         return Rig(controller, transport, store, cache)
     }
 
@@ -202,7 +200,7 @@ class AppControllerTest {
         val transport = ScriptedTransport()
         val local = AppConfig(AppConfig.LOCAL_ORIGIN)
         val authority = SessionAuthority(local, MemoryTokenStore(null), transport)
-        val controller = AppController(local, authority, ApiClient(local, authority, transport), LaunchCache(MemoryLaunchStorage()), CoroutineScope(Dispatchers.Unconfined))
+        val controller = AppController(local, authority, ApiClient(local, authority, transport), LaunchCache(MemoryLaunchStorage()))
         controller.start()
         val request = controller.beginSignIn()!!
         assertEquals(AppConfig.LOCAL_SCHEME, request.redirectScheme)
