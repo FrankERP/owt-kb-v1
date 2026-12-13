@@ -42,6 +42,7 @@ import { GET as SETTINGS } from "@/app/api/app/v1/me/settings/route";
 import { POST as PROFILE } from "@/app/api/app/v1/me/profile/route";
 import { POST as PASSWORD } from "@/app/api/app/v1/me/password/route";
 import { POST as EMAIL_PREFS } from "@/app/api/app/v1/me/email-prefs/route";
+import { POST as PUSH_PREFS } from "@/app/api/app/v1/me/push-prefs/route";
 import { POST as REVOKE } from "@/app/api/app/v1/me/app-sessions/[grantId]/revoke/route";
 import { RECENT_SIGN_IN_MS, signedInRecently } from "../recentSignIn";
 import { signAppAccessToken } from "../tokens";
@@ -102,6 +103,7 @@ describe("the guard", () => {
     expect((await post(PROFILE, "/api/app/v1/me/profile", { alias: "A" }, none)).status).toBe(401);
     expect((await post(PASSWORD, "/api/app/v1/me/password", { next: "12345678" }, none)).status).toBe(401);
     expect((await SETTINGS(new Request(`${ORIGIN}/api/app/v1/me/settings`, { headers: none }))).status).toBe(401);
+    expect((await post(PUSH_PREFS, "/api/app/v1/me/push-prefs", { setlist: false }, none)).status).toBe(401);
   });
 });
 
@@ -174,6 +176,42 @@ describe("POST /me/email-prefs", () => {
   });
 });
 
+describe("POST /me/push-prefs (N-N1 D9)", () => {
+  it("accepts only the four push booleans, writes through the web's writer and answers the four resolved", async () => {
+    setOwnNotifPrefs.mockResolvedValueOnce({
+      status: 200,
+      body: { email: true, assignments: true, proposals: true, reminders: true, setlist: false, emailAssigned: true },
+    });
+    const res = await post(PUSH_PREFS, "/api/app/v1/me/push-prefs", { setlist: false });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toMatch(/no-store/);
+    expect(await res.json()).toEqual({ assignments: true, proposals: true, reminders: true, setlist: false });
+    expect(setOwnNotifPrefs).toHaveBeenCalledWith("m1", { setlist: false });
+  });
+
+  it("takes each of the four alone", async () => {
+    for (const field of ["assignments", "proposals", "reminders", "setlist"]) {
+      setOwnNotifPrefs.mockClear();
+      expect((await post(PUSH_PREFS, "/api/app/v1/me/push-prefs", { [field]: true })).status).toBe(200);
+      expect(setOwnNotifPrefs).toHaveBeenCalledWith("m1", { [field]: true });
+    }
+  });
+
+  it("refuses the email and legacy fields, non-booleans, an empty body and a non-object", async () => {
+    for (const body of [{ emailSetlist: false }, { email: false }, { setlist: "off" }, { reminders: 0 }, {}, [], null, { setlist: true, other: true }]) {
+      const res = await post(PUSH_PREFS, "/api/app/v1/me/push-prefs", body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+    expect(setOwnNotifPrefs).not.toHaveBeenCalled();
+  });
+
+  it("the email door still refuses the four push fields", async () => {
+    for (const body of [{ assignments: false }, { proposals: false }, { reminders: false }, { setlist: false }]) {
+      expect((await post(EMAIL_PREFS, "/api/app/v1/me/email-prefs", body)).status).toBe(400);
+    }
+  });
+});
+
 describe("POST /me/app-sessions/[grantId]/revoke — D8", () => {
   const revoke = async (id: string) =>
     REVOKE(new Request(`${ORIGIN}/api/app/v1/me/app-sessions/${id}/revoke`, { method: "POST", headers: await bearer() }), {
@@ -233,6 +271,27 @@ describe("GET /me/settings", () => {
     expect(Object.values(body.emailPrefs)).toEqual([false, false, false, false, false]);
     expect(body.devices.map((d: { current: boolean }) => d.current)).toEqual([true, false]);
     expect(body.recentSignIn).toBe(true);
+  });
+
+  it.each([
+    ["unset (all on)", undefined, { assignments: true, proposals: true, reminders: true, setlist: true }],
+    ["a stored false", { reminders: false, proposals: false }, { assignments: true, proposals: false, reminders: false, setlist: true }],
+    ["setlist \"off\"", { setlist: "off" }, { assignments: true, proposals: true, reminders: true, setlist: false }],
+    ["the legacy \"assigned\" reads as on", { setlist: "assigned" }, { assignments: true, proposals: true, reminders: true, setlist: true }],
+    ["an email opt-out leaves the push switches on", { email: false, emailSetlist: false }, { assignments: true, proposals: true, reminders: true, setlist: true }],
+  ])("pushPrefs (N-N1 D9): %s", async (_label, notifPrefs, expected) => {
+    sanityFetch.mockResolvedValue({
+      member_name: "Ana",
+      alias: null,
+      email: null,
+      photoUrl: null,
+      hasPassword: false,
+      themePref: null,
+      notifPrefs,
+    });
+    const res = await SETTINGS(new Request(`${ORIGIN}/api/app/v1/me/settings`, { headers: await bearer() }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).pushPrefs).toEqual(expected);
   });
 });
 
