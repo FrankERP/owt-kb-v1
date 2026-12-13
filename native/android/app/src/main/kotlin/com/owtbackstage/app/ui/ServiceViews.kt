@@ -1,0 +1,401 @@
+package com.owtbackstage.app.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import com.owtbackstage.core.AppPerson
+import com.owtbackstage.core.AppSection
+import com.owtbackstage.core.AppService
+import com.owtbackstage.core.AppSong
+import com.owtbackstage.core.ServiceDay
+import com.owtbackstage.core.SongRun
+import com.owtbackstage.core.joinNames
+import com.owtbackstage.core.uniqueFaces
+import java.text.Normalizer
+
+// A worship service as the web and the iPhone draw it (ADR-0088): one card with an edge, the date
+// as a calendar leaf, the day as its title, the clock and the chips, then the songs with their
+// covers and the team as faces.
+
+private fun folded(text: String): String =
+    Normalizer.normalize(text, Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase().trim()
+
+/** The leaf, the day in the display face, the clock and the chips. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ServiceHead(service: AppService, today: String, trailing: (@Composable () -> Unit)? = null) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        DateLeaf(service.date, service.kind)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Text(
+                    service.title.uppercase(),
+                    style = bsDisplay(22, tracking = 0.02.em),
+                    color = BS.ink,
+                    modifier = Modifier.weight(1f).padding(top = 2.dp),
+                )
+                if (trailing != null) {
+                    Spacer(Modifier.width(8.dp))
+                    trailing()
+                }
+            }
+            service.time?.let { ClockLine(it) }
+            // Only when the title doesn't already say it («Noche de alabanza» twice reads as a stutter).
+            if (service.worshipNight && folded(service.title) != "noche de alabanza") {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LineIcon(LineIcons.sparkles, 13.dp, BS.inkMuted)
+                    Text("Noche de alabanza", style = bsBody(15), color = BS.inkMuted)
+                }
+            }
+            val countdown = ServiceDay.countdown(today, service.date)
+            if (countdown != null || service.isMine) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    countdown?.let { CountdownChip(it) }
+                    if (service.isMine) MineChip(service.mySeats)
+                }
+            }
+        }
+    }
+}
+
+/** What a folded service says without a sentence: who leads as faces, the set as covers. */
+@Composable
+fun ServiceFacts(service: AppService, modifier: Modifier = Modifier) {
+    val leads = uniqueFaces(service.leads)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (leads.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FaceStack(leads, max = 3, size = 24.dp)
+                Text("Lead ${joinNames(leads.map { it.name })}", style = bsBody(14), color = BS.inkMuted, maxLines = 2)
+            }
+        }
+        if (service.songs.isEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LineIcon(LineIcons.note, 12.dp, BS.inkDim)
+                Text("Setlist pendiente", style = bsBody(14), color = BS.inkDim)
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    service.songs.take(5).forEach { Cover(it.cover, 28.dp) }
+                }
+                val n = service.songs.size
+                Text(if (n == 1) "1 canción" else "$n canciones", style = bsBody(14), color = BS.inkMuted)
+            }
+        }
+    }
+}
+
+/** A service in the list; tapping it opens the service's page. */
+@Composable
+fun ServiceFoldedCard(service: AppService, today: String, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .cardSurface(service.kind)
+            .clickable(role = Role.Button, onClickLabel = "Abrir el servicio", onClick = onClick)
+            .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ServiceHead(service, today) {
+            Box(
+                Modifier.offset(4.dp, (-4).dp).size(34.dp).border(1.dp, BS.ink.copy(alpha = 0.12f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { LineIcon(LineIcons.chevronRight, 15.dp, BS.inkMuted) }
+        }
+        ServiceFacts(service, Modifier.padding(start = 72.dp))
+    }
+}
+
+/** The service as a card: the head, the messages, the setlist and the team by section. */
+@Composable
+fun ServiceFullCard(service: AppService, today: String) {
+    Column(Modifier.cardSurface(service.kind)) {
+        val wash = Brush.verticalGradient(listOf(BS.ink.copy(alpha = 0.06f), Color.Transparent), endY = 144 * 3f)
+        Box(Modifier.fillMaxWidth().background(wash).padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) {
+            ServiceHead(service, today)
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.08f)))
+        Column(Modifier.padding(start = 20.dp, end = 16.dp, top = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            service.pastorMessage?.let { NoteBox("Mensaje del pastor", it, LineIcons.megaphone, pastor = true) }
+            service.teamNotes?.let { NoteBox("Notas para el equipo", it, LineIcons.message, pastor = false) }
+            Setlist(service.songs)
+            if (service.sections.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SheetTitle("Equipo", Modifier.padding(bottom = 4.dp))
+                    service.sections.forEachIndexed { index, section ->
+                        if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.06f)))
+                        TeamSection(section)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The pastor's message and the team notes: an icon tile, a small-caps title, the text (three lines until tapped). */
+@Composable
+fun NoteBox(title: String, text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, pastor: Boolean) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val shape = RoundedCornerShape(16.dp)
+    val tint = if (pastor) BS.accent else BS.inkMuted
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (pastor) BS.accent.copy(alpha = 0.05f) else BS.ink.copy(alpha = 0.03f))
+            .border(1.dp, if (pastor) BS.accent.copy(alpha = 0.25f) else BS.ink.copy(alpha = 0.10f), shape)
+            .clickable { expanded = !expanded }
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .animateContentSize(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(if (pastor) BS.accent.copy(alpha = 0.14f) else BS.ink.copy(alpha = 0.07f)),
+            contentAlignment = Alignment.Center,
+        ) { LineIcon(icon, 15.dp, tint) }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title.uppercase(), style = bsLabel(11, 0.1f), color = if (pastor) BS.accent else BS.inkDim)
+            Text(
+                text,
+                style = bsBody(15),
+                color = BS.inkMuted,
+                maxLines = if (expanded) Int.MAX_VALUE else 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Setlist(songs: List<AppSong>) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(color = BS.sheetTitle, letterSpacing = 0.22.em)) { append("SETLIST") }
+                if (songs.isNotEmpty()) withStyle(SpanStyle(color = BS.inkDim)) { append(" · ${songs.size}") }
+            },
+            style = bsLabel(12, 0f),
+        )
+        if (songs.isEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().dashedBorder(BS.ink.copy(alpha = 0.14f), 16.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(BS.ink.copy(alpha = 0.07f)), contentAlignment = Alignment.Center) {
+                    LineIcon(LineIcons.list, 17.dp, BS.inkMuted)
+                }
+                Text("Setlist pendiente", style = bsBody(15), color = BS.inkMuted)
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SongRun.runs(songs).forEach { run ->
+                    if (run.songs.size > 1) {
+                        val shape = RoundedCornerShape(16.dp)
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(shape)
+                                .background(BS.ink.copy(alpha = 0.03f))
+                                .border(1.dp, BS.ink.copy(alpha = 0.08f), shape)
+                                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Row(
+                                Modifier.padding(start = 6.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                LineIcon(LineIcons.link, 11.dp, BS.inkDim)
+                                Text("MEDLEY · ${run.songs.size} CANCIONES SEGUIDAS", style = bsLabel(10, 0.18f), color = BS.inkDim)
+                            }
+                            run.songs.forEach { (number, song) -> SongRow(number, song) }
+                        }
+                    } else {
+                        run.songs.firstOrNull()?.let { (number, song) -> SongRow(number, song) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A song on the setlist: cover with its place, title, author and tempo, who leads it, and the key. */
+@Composable
+fun SongRow(number: Int, song: AppSong) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Cover(song.cover, 52.dp, number)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(song.title, style = bsBody(17, BodyWeight.Semibold), color = BS.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (song.author != null || song.bpm != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    song.author?.let {
+                        Text(it, style = bsBody(14), color = BS.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    }
+                    song.bpm?.let {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            LineIcon(LineIcons.metronome, 11.dp, BS.inkDim)
+                            Text("$it", style = bsBody(14), color = BS.inkDim)
+                        }
+                    }
+                }
+            }
+            if (song.leads.isNotEmpty()) {
+                Text("Dirige: ${joinNames(song.leads)}", style = bsBody(14), color = BS.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val original = song.songKey
+            val key = song.key
+            if (original != null && key != null && original != key) {
+                Text(
+                    "orig. $original",
+                    style = bsLabel(11, 0f),
+                    color = BS.inkDim,
+                    modifier = Modifier.border(1.dp, BS.ink.copy(alpha = 0.14f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+            (key ?: original)?.let {
+                Text(
+                    it,
+                    style = bsLabel(14, 0f),
+                    color = BS.ink,
+                    modifier = Modifier.border(1.dp, BS.ink.copy(alpha = 0.18f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+/** A section (Voces, Banda, Cabina): an icon tile, «Voces · 8», then the people. Folds on a tap. */
+@Composable
+private fun TeamSection(section: AppSection) {
+    var open by rememberSaveable(section.id) { mutableStateOf(true) }
+    val count = uniqueFaces(section.people).size
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = if (open) "Cerrar" else "Abrir") { open = !open }
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(BS.ink.copy(alpha = 0.07f)), contentAlignment = Alignment.Center) {
+                LineIcon(SeatGlyph.forSection(section.id), 16.dp, BS.inkMuted)
+            }
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(fontFamily = BackstageFonts.bodySemibold, color = BS.ink)) { append(section.label) }
+                    withStyle(SpanStyle(color = BS.inkDim)) { append(" · $count") }
+                },
+                style = bsBody(17),
+                modifier = Modifier.weight(1f),
+            )
+            if (!open) FaceStack(section.people, max = 4, size = 24.dp)
+            Box(Modifier.size(28.dp).border(1.dp, BS.ink.copy(alpha = 0.10f), CircleShape), contentAlignment = Alignment.Center) {
+                LineIcon(LineIcons.chevronDown, 13.dp, BS.inkDim, Modifier.rotate(if (open) 180f else 0f))
+            }
+        }
+        AnimatedVisibility(open) {
+            Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (section.id == "voces") {
+                    seatGroups(section.people).forEach { (seat, people) ->
+                        TeamBox(if (people.size > 1) "$seat · ${people.size}" else seat) { PeopleGrid(people, section.id, showSeat = false) }
+                    }
+                } else {
+                    TeamBox(null) { PeopleGrid(section.people, section.id, showSeat = true) }
+                }
+            }
+        }
+    }
+}
+
+/** The people grouped by seat, in the order the seats first appear. */
+fun seatGroups(people: List<AppPerson>): List<Pair<String, List<AppPerson>>> {
+    val groups = LinkedHashMap<String, MutableList<AppPerson>>()
+    people.forEach { groups.getOrPut(it.seat.ifEmpty { "Sin nombre" }) { mutableListOf() }.add(it) }
+    return groups.map { it.key to it.value }
+}
+
+@Composable
+private fun TeamBox(title: String?, content: @Composable () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(BS.ink.copy(alpha = 0.04f))
+            .padding(start = 12.dp, end = 12.dp, top = if (title == null) 12.dp else 8.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        title?.let { Text(it, style = bsBody(14), color = BS.inkMuted) }
+        content()
+    }
+}
+
+/** Faces with names, as many to a row as fit at 130dp or more each. */
+@Composable
+private fun PeopleGrid(people: List<AppPerson>, section: String, showSeat: Boolean) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = maxOf(1, ((maxWidth + 12.dp) / (130.dp + 12.dp)).toInt())
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            people.chunked(columns).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { Box(Modifier.weight(1f)) { PersonCell(it, section, showSeat) } }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersonCell(person: AppPerson, section: String, showSeat: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Face(person.name, person.photo, 40.dp, person.mine, badge = if (section == "voces") null else SeatGlyph.forSeat(person.seat, section))
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(person.name, style = bsBody(15, BodyWeight.Semibold), color = if (person.mine) BS.positive else BS.ink, maxLines = 2)
+            val seat = person.seat.takeIf { showSeat && it.isNotEmpty() }
+            if (person.mine || seat != null) {
+                Text(listOfNotNull(if (person.mine) "Tú" else null, seat).joinToString(" · "), style = bsBody(12), color = if (person.mine) BS.positive else BS.inkDim)
+            }
+        }
+    }
+}

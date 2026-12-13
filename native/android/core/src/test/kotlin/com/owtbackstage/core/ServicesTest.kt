@@ -1,0 +1,153 @@
+package com.owtbackstage.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The shape `GET /api/app/v1/services` answers (app/utils/appServices.ts), nulls included. */
+internal val servicesJson = """
+{
+  "today": "2026-11-28",
+  "services": [
+    {
+      "id": "sun-2026-11-29", "kind": "sunday", "date": "2026-11-29", "time": "11:00",
+      "title": "Domingo", "worshipNight": false, "seated": true, "mySeats": ["Keys", "BGV"],
+      "sections": [
+        { "id": "voces", "label": "Voces", "people": [
+          { "name": "Liu", "seat": "Lead", "photo": "https://cdn.sanity.io/x.jpg?w=144", "mine": false },
+          { "name": "Frank", "seat": "BGV", "photo": null, "mine": true }
+        ] },
+        { "id": "banda", "label": "Banda", "people": [] },
+        { "id": "cabina", "label": "Cabina", "people": [] }
+      ],
+      "songs": [
+        { "id": "s1", "slug": "gracia", "title": "Gracia sublime", "author": null, "key": "G", "songKey": "A",
+          "bpm": 72, "timeSig": null, "cover": null, "coverLarge": null, "medley": "A", "leads": [] }
+      ],
+      "teamNotes": null, "pastorMessage": "Dios es fiel"
+    },
+    {
+      "id": "sp-1", "kind": "special", "date": "2026-12-05", "time": null, "title": "Servicio especial",
+      "worshipNight": true, "seated": false, "mySeats": [], "sections": [], "songs": [], "teamNotes": null, "pastorMessage": null,
+      "someFutureField": {"x": 1}
+    }
+  ]
+}
+"""
+
+class ServicesDecodingTest {
+    private val answer = BackstageJson.decodeFromString<ServicesResponse>(servicesJson)
+
+    @Test fun decodesTheServerShape() {
+        assertEquals("2026-11-28", answer.today)
+        assertEquals(2, answer.services.size)
+        val sunday = answer.services[0]
+        assertEquals(ServiceKind.Sunday, sunday.kind)
+        assertTrue(sunday.isMine)
+        assertEquals(listOf("Keys", "BGV"), sunday.mySeats)
+        assertEquals(listOf("Liu", "Frank"), sunday.people.map { it.name })
+        assertEquals(listOf("Liu"), sunday.leads.map { it.name })
+        assertEquals(72, sunday.songs.first().bpm)
+        assertEquals("Domingo · 11:00", sunday.headline)
+        val special = answer.services[1]
+        assertFalse(special.isMine)
+        assertTrue(special.worshipNight)
+        assertNull(special.time)
+        assertEquals("Servicio especial", special.headline)
+    }
+
+    @Test fun groupsByMonthInOrder() {
+        val months = ServiceMonth.group(answer.services)
+        assertEquals(listOf("2026-11", "2026-12"), months.map { it.id })
+        assertEquals(listOf("Noviembre 2026", "Diciembre 2026"), months.map { it.title })
+    }
+}
+
+class ServiceDayTest {
+    @Test fun countsCalendarDaysAcrossMonthsAndYears() {
+        assertEquals(0, ServiceDay.daysBetween("2026-11-28", "2026-11-28"))
+        assertEquals(1, ServiceDay.daysBetween("2026-11-30", "2026-12-01"))
+        assertEquals(3, ServiceDay.daysBetween("2026-12-31", "2027-01-03"))
+        assertNull(ServiceDay.daysBetween("2026-02-30", "2026-03-01"))
+        assertNull(ServiceDay.daysBetween("", "2026-03-01"))
+    }
+
+    @Test fun countdownWords() {
+        assertEquals("Hoy", ServiceDay.countdown("2026-11-28", "2026-11-28"))
+        assertEquals("Mañana", ServiceDay.countdown("2026-11-28", "2026-11-29"))
+        assertEquals("En 7 días", ServiceDay.countdown("2026-11-28", "2026-12-05"))
+        assertNull(ServiceDay.countdown("2026-11-28", "2026-11-27"))
+    }
+
+    @Test fun labelsAreSpanish() {
+        assertEquals("domingo 29 de noviembre", ServiceDay.longLabel("2026-11-29"))
+        assertEquals("Domingo 29 de noviembre", ServiceDay.longLabel("2026-11-29").capitalizedFirst())
+        assertEquals(Triple("Dom", "29", "nov"), ServiceDay.leaf("2026-11-29"))
+        assertEquals("sábado", ServiceDay.weekday("2026-11-28"))
+        assertEquals("miércoles", ServiceDay.weekday("2026-12-02"))
+        assertEquals("Jakey", joinNames(listOf("Jakey")))
+        assertEquals("Jakey y Lali", joinNames(listOf("Jakey", "Lali")))
+        assertEquals("Ana, Jakey y Lali", joinNames(listOf("Ana", "Jakey", "Lali")))
+    }
+}
+
+class HomeGreetingTest {
+    private fun service(date: String, kind: ServiceKind = ServiceKind.Sunday, seated: Boolean = true, songs: Int = 0) = AppService(
+        id = date, kind = kind, date = date, time = "11:00", title = if (kind == ServiceKind.Special) "Noche" else "Domingo",
+        seated = seated, mySeats = if (seated) listOf("Keys") else emptyList(), songs = List(songs) { AppSong(title = "S$it") },
+    )
+
+    @Test fun notServingSaysSo() {
+        val g = HomeGreeting.make("Frank Rocha", "2026-11-28", listOf(service("2026-11-29", seated = false)))
+        assertEquals("Hola, Frank", g.hello)
+        assertEquals("Esta vez no te toca", g.lead)
+        assertNull(g.serviceId)
+    }
+
+    @Test fun theDayWordFollowsTheDistance() {
+        assertEquals("hoy", HomeGreeting.make(null, "2026-11-29", listOf(service("2026-11-29"))).day)
+        assertEquals("mañana", HomeGreeting.make(null, "2026-11-28", listOf(service("2026-11-29"))).day)
+        val soon = HomeGreeting.make(null, "2026-11-26", listOf(service("2026-11-29", songs = 3)))
+        assertEquals("Te toca el ", soon.lead)
+        assertEquals("domingo", soon.day)
+        assertEquals("Keys · 11:00 · en 3 días · 3 canciones", soon.sub)
+        assertEquals("domingo 6", HomeGreeting.make(null, "2026-11-28", listOf(service("2026-12-06"))).day)
+    }
+
+    @Test fun aSpecialServiceNamesItself() {
+        val g = HomeGreeting.make(null, "2026-11-28", listOf(service("2026-11-29", kind = ServiceKind.Special, songs = 1)))
+        assertEquals("Noche · 11:00 · Keys · 1 canción", g.sub)
+    }
+}
+
+class SongRunTest {
+    @Test fun medleysGroupOnlyWhenAdjacent() {
+        val songs = listOf(
+            AppSong(title = "A", medley = "m1"), AppSong(title = "B", medley = "m1"),
+            AppSong(title = "C"), AppSong(title = "D", medley = "m1"),
+        )
+        val runs = SongRun.runs(songs)
+        assertEquals(listOf(2, 1, 1), runs.map { it.songs.size })
+        assertEquals(listOf(1, 2), runs[0].songs.map { it.first })
+        assertEquals(4, runs[2].songs.single().first)
+    }
+
+    @Test fun facesAreUniqueByName() {
+        val people = listOf(AppPerson("Ana", "Lead"), AppPerson("ana ", "BGV"), AppPerson("Liu", "Keys"))
+        assertEquals(listOf("Ana", "Liu"), uniqueFaces(people).map { it.name })
+    }
+}
+
+class OfflineCopyTest {
+    @Test fun agoReadsLikeThePhone() {
+        val now = 10_000_000_000L
+        assertEquals("hace un momento", OfflineCopy.ago(now - 30_000, now))
+        assertEquals("hace 5 min", OfflineCopy.ago(now - 5 * 60_000, now))
+        assertEquals("hace 2 h", OfflineCopy.ago(now - 2 * 3_600_000, now))
+        assertEquals("hace 1 día", OfflineCopy.ago(now - 30 * 3_600_000L, now))
+        assertEquals("hace 3 días", OfflineCopy.ago(now - 3 * 86_400_000L, now))
+        assertEquals(OfflineCopy.NOTHING_SHOWN, OfflineCopy.detail(null, now))
+    }
+}

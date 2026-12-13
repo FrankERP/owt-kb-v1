@@ -1,0 +1,91 @@
+package com.owtbackstage.app.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.unit.dp
+
+/**
+ * The line icons, drawn from the same 24×24 paths as the web (app/components/ui/icons.tsx) and the
+ * iPhone's seat glyphs: a 2px round stroke, no fill. Built in code so there is one place to read
+ * them and no material-icons dependency (several megabytes for a dozen glyphs).
+ */
+object LineIcons {
+    private fun circle(cx: Float, cy: Float, r: Float) = "M${cx - r},${cy}a$r,$r 0 1,0 ${2 * r},0a$r,$r 0 1,0 ${-2 * r},0"
+    private fun ellipse(cx: Float, cy: Float, rx: Float, ry: Float) = "M${cx - rx},${cy}a$rx,$ry 0 1,0 ${2 * rx},0a$rx,$ry 0 1,0 ${-2 * rx},0"
+    private fun rect(x: Float, y: Float, w: Float, h: Float, r: Float) =
+        "M${x + r},${y}h${w - 2 * r}a$r,$r 0 0 1 $r,$r" + "v${h - 2 * r}a$r,$r 0 0 1 ${-r},$r" + "h${-(w - 2 * r)}a$r,$r 0 0 1 ${-r},${-r}" + "v${-(h - 2 * r)}a$r,$r 0 0 1 $r,${-r}z"
+
+    private fun icon(name: String, vararg paths: String): ImageVector {
+        val builder = ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        for (d in paths) {
+            builder.addPath(
+                pathData = addPathNodes(d),
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+        }
+        return builder.build()
+    }
+
+    val clock = icon("clock", circle(12f, 12f, 9f), "M12 7v5l3 2")
+    val chevronRight = icon("chevron-right", "m9 18 6-6-6-6")
+    val chevronDown = icon("chevron-down", "m6 9 6 6 6-6")
+    val arrowLeft = icon("arrow-left", "M19 12H5", "m12 19-7-7 7-7")
+    val close = icon("close", "M18 6 6 18", "m6 6 12 12")
+    val metronome = icon("metronome", "M9 3h6l4 18H5L9 3Z", "m12 17 5-11", "M7 15h10")
+    val message = icon("message", "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z")
+    val megaphone = icon("megaphone", "m3 11 18-5v12L3 14v-3z", "M11.6 16.8a3 3 0 1 1-5.8-1.6")
+    val link = icon("link", "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71", "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71")
+    val sparkles = icon("sparkles", "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z", "M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z")
+    val wifiOff = icon("wifi-off", "M12 20h.01", "M8.5 16.4a5 5 0 0 1 7 0", "M2 8.8a15 15 0 0 1 4.2-2.6", "M22 8.8A15 15 0 0 0 11 5", "M5 12.9a10 10 0 0 1 5.2-2.8", "M19 12.9a10 10 0 0 0-2.3-1.6", "m2 2 20 20")
+    val warning = icon("warning", "m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3z", "M12 9v4", "M12 17h.01")
+    val logOut = icon("log-out", "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4", "m16 17 5-5-5-5", "M21 12H9")
+
+    // The seats (the iPhone's SeatDrum… assets).
+    val drum = icon("seat-drum", ellipse(12f, 10.5f, 8f, 3.2f), "M4 10.5v6c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2v-6", "m7 3 4 4.5M17 3l-4 4.5")
+    val guitar = icon(
+        "seat-guitar",
+        "m14.5 9.5 5-5",
+        "m18 3 3 3",
+        "M13.2 8.3a4.4 4.4 0 0 0-3.4 1.5c-.8.9-2 1-3.1 1.2A4.5 4.5 0 1 0 13 17.3c.2-1.1.3-2.3 1.2-3.1a4.4 4.4 0 0 0 1.5-3.4",
+        circle(9.5f, 14.5f, 1.3f),
+    )
+    val keys = icon("seat-keys", rect(3f, 5f, 18f, 14f, 2f), "M8 5v8h2V5M14 5v8h2V5", "M9 13v6M15 13v6")
+    val mic = icon("seat-mic", "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z", "M19 10v2a7 7 0 0 1-14 0v-2", "M12 19v3")
+    val note = icon("seat-note", "M9 18V5l12-2v13", circle(6f, 18f, 3f), circle(18f, 16f, 3f))
+    val sliders = icon("seat-sliders", "M4 21v-7", "M4 10V3", "M12 21v-9", "M12 8V3", "M20 21v-5", "M20 12V3", "M1 14h6", "M9 8h6", "M17 16h6")
+    val list = icon("music-list", "M3 6h11", "M3 12h11", "M3 18h7", "M17 18V6l4-1", circle(15f, 18f, 2f))
+}
+
+/** The glyph for a seat, as the iPhone's SeatGlyph picks it. */
+object SeatGlyph {
+    fun forSeat(seat: String, section: String? = null): ImageVector {
+        val key = seat.trim().lowercase()
+        if (key.startsWith("foh")) return LineIcons.sliders
+        return when (key) {
+            "lead", "bgv", "bgvs", "coro" -> LineIcons.mic
+            "keys" -> LineIcons.keys
+            "drums" -> LineIcons.drum
+            "eg", "ag", "bass" -> LineIcons.guitar
+            "console" -> LineIcons.sliders
+            else -> when (section) {
+                "voces" -> LineIcons.mic
+                "cabina" -> LineIcons.sliders
+                else -> LineIcons.note
+            }
+        }
+    }
+
+    fun forSection(id: String): ImageVector = when (id) {
+        "voces" -> LineIcons.mic
+        "banda" -> LineIcons.guitar
+        else -> LineIcons.sliders
+    }
+}

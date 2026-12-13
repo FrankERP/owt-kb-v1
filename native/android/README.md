@@ -1,0 +1,67 @@
+# Backstage for Android (`native/android`)
+
+The native Android app: Kotlin and Jetpack Compose over the server API (`/api/app/v1/*`), signed in
+through the first-party OAuth door (ADR-0091, client `backstage-android`). It replaces the
+never-published Capacitor wrap in `android/` and keeps its application id, `com.owtBackstage.app`.
+
+Phase 1 is the member screens, ported from the iPhone app (`native/ios`) so both look like one
+product: sign in, Inicio (next service, the months after it, «Todos / Los míos»), the service page
+(notes, setlist with medleys, team), the profile sheet, and opening without signal on the copy kept
+from the last launch. Calendario, Biblioteca, Mi disponibilidad, Avisos, push, the ministry switch,
+Kids/Jóvenes and admin come in later slices.
+
+## Layout
+
+| Module | What | Builds where |
+|---|---|---|
+| `core` | Plain Kotlin on the JVM: PKCE and the sign-in callback, tokens and the single-flight refresh (`SessionAuthority`), the API client and models, the launch cache, and `AppController`, the app's whole state machine | anywhere with a JDK |
+| `app` | The Android app: Compose screens, theme and icons, the Keystore token store, Chrome's Auth Tab, connectivity and lifecycle wiring | needs the Android SDK and Google's Maven repository |
+
+All logic lives in `core`, so it is tested as fast JVM tests; `app` only draws state and wires Android
+pieces to it.
+
+## Build and test
+
+```sh
+cd native/android
+./gradlew :core:test                    # logic, any machine with JDK 17+
+./gradlew :app:testDebugUnitTest        # app unit tests (Robolectric)
+./gradlew :app:recordRoborazziDebug     # draws the screens to app/build/outputs/roborazzi
+./gradlew :app:assembleDebug            # app/build/outputs/apk/debug/app-debug.apk
+```
+
+A machine that cannot reach Google's Maven repository (a cloud session) builds only `core`:
+`./gradlew -Pbackstage.coreOnly=true :core:test`. CI (`.github/workflows/android.yml`) runs all
+four, uploads the screens and the debug APK as artifacts, and prints the screens into the job log
+as base64 for sessions that cannot download artifacts.
+
+## Running against a local server
+
+The debug build (`com.owtBackstage.app.debug`, «Backstage Dev») talks to `http://localhost:3000`
+and signs in through the private scheme `app.vercel.owt-backstage:/oauth/callback/android`, which
+the server accepts only on localhost. From the emulator:
+
+```sh
+adb reverse tcp:3000 tcp:3000    # the emulator's 10.0.2.2 host is refused by the sign-in door
+```
+
+Another origin: `-Pbackstage.origin=https://…`. The release build talks to production and returns
+through the verified App Link `https://owt-backstage.vercel.app/app/callback/android`.
+
+## Sign-in and session
+
+- Chrome's Auth Tab (Chrome 137+), launched in the Chrome package explicitly; without it the app
+  says «Para entrar necesitas Chrome actualizado…». minSdk 31 (Android 12).
+- The token POST is never retried automatically; refresh is single-flight.
+- Tokens are sealed with an AES-GCM key in the Android Keystore, in `noBackupFilesDir`; the launch
+  copy sits there too, and `allowBackup` is off, so no session data leaves the phone in a backup.
+
+## Distribution (pending)
+
+Planned as a signed APK outside the Play Store, delivered with Firebase App Distribution; the Play
+Store stays optional with the same code. Still to do:
+
+- A release signing key, kept as GitHub secrets (`BACKSTAGE_ANDROID_*`, see `docs/SECRETS.md`) with
+  a backup for Frank.
+- `/.well-known/assetlinks.json` with that key's SHA-256, so the App Link verifies.
+- The Android app in the Firebase project (`google-services.json`) for push and App Distribution.

@@ -1195,6 +1195,21 @@ set in `.env.local`, CI or the iOS build, which do not need it.
 
 ---
 
+## `BACKSTAGE_ANDROID_KEYSTORE_PATH`, `BACKSTAGE_ANDROID_KEYSTORE_PASSWORD`, `BACKSTAGE_ANDROID_KEY_ALIAS`, `BACKSTAGE_ANDROID_KEY_PASSWORD`, `BACKSTAGE_ANDROID_VERSION_CODE` (Android release signing)
+
+**Needed in: the Android release build only** (`native/android/app/build.gradle.kts`). The four
+signing variables point Gradle at the release keystore and unlock it; without them the release build
+is unsigned, which is how CI builds today (only the debug APK is distributed). `BACKSTAGE_ANDROID_VERSION_CODE`
+is the integer version code (default 1), not a secret. **Not needed in:** Vercel, GCF, the iOS build,
+a cloud session.
+
+**Status: NOT SET.** The release key does not exist yet. When it does, it lives as secrets of a
+GitHub environment limited to `main` (like `testflight`), with an offline backup kept by Frank:
+losing it means every installed copy has to be uninstalled before a new one installs. Its SHA-256
+goes into `/.well-known/assetlinks.json` for the App Link.
+
+---
+
 ## Vercel API token for cloud sessions (network secret `VERCEL_TOKEN`)
 
 **Needed in: the Claude cloud environment only**, as a network secret: type Bearer, host
