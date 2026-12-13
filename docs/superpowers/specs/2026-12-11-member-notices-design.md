@@ -8,8 +8,8 @@ unless marked **Frank**.
 Frank (2026-12-11): «… mostrarte con algún ícono si tienes notificaciones pendientes de Jóvenes o de Alabanza
 (Eso nos falta, una parte donde puedas revisar tus notificaciones)». Today a notice is an email or a push and
 then it is gone: nothing stores what a member was told, so nothing can be read again or counted as unread.
-Slice 1 (`claude/selector-ministerio`) shows one ministry at a time with a dot on the switch; this slice gives
-the dot a real source and adds the inbox.
+Slice 1 (`claude/selector-ministerio`, on main since 2026-12-12) shows one ministry at a time with a dot on the
+switch; this slice gives the dot a real source and adds the inbox.
 
 ## Scope
 
@@ -23,18 +23,33 @@ the dot a real source and adds the inbox.
   profile's «Notificaciones», all on unless turned off: `jovenesAssigned` («Te toca»), `jovenesDates` (a meeting
   moved), `jovenesClasses` (a group's classes), `jovenesReminders` (14 and 7 days), `jovenesMusic` (the music
   request). Unset = on, as the existing push categories. A muted category still records the aviso (D2).
-- Out: the web's bell, Kids (it sends nothing today), per-kind mute in the inbox.
+- Out: the web's bell, Kids (it sends nothing today), per-kind mute in the inbox. Alabanza moments that are
+  email-only today (NOTIFICATIONS.md's «Not pushed» list, such as a service's date, time or name moving) do not
+  become avisos in this slice: an aviso is born where a push is sent. This narrows Frank's «una parte donde puedas
+  revisar tus notificaciones» to what reaches the phone; turning an email-only Alabanza moment into a push (and so
+  an aviso) is a later, separate decision for Frank, like N-N2 is for Jóvenes.
 
 ## Decisions
 
 **D1 — One chokepoint.** `sendPush` (`app/utils/push.ts`) is the ONE push sender, called by 15 sites. It records
 the aviso itself, so no call site changes and a new push is recorded without anyone remembering to. The test
 push (`sendTestPush`, `category: null`) does not record. Recording runs **in parallel** with delivery
-(`Promise.all`), under its own bound `NOTICE_RECORD_TIMEOUT_MS = 1500`, below the push block's 2000 ms floor
-(`PUSH_BLOCK_FLOOR_MS`), so a record always settles inside the shortest block. `sendPush` then takes
-max(delivery, record): recording adds at most 1500 ms to a call, and only when delivery finished sooner. A slow
-Sanity never costs a push (or the reverse). It never throws; a failure or a timeout logs one line `[notice] record
-failed reason=<kind>` (no ids). When `canonicalOrigin()` is null (unknown `VERCEL_ENV`), or
+(`Promise.all`), under its own bound `NOTICE_RECORD_TIMEOUT_MS = 1500`. `sendPush` then takes max(delivery,
+record): recording adds at most 1500 ms to a call, and only when delivery finished sooner. The create is sent with
+`visibility: "async"` (the write is acknowledged on commit, without waiting for query visibility), which keeps it
+well inside the bound; the phone's 3 s re-ask (D6) covers the visibility lag. A slow Sanity never costs a push (or
+the reverse). It never throws; a failure logs one line `[notice] record failed reason=<kind>` (no ids). A timeout
+logs `reason=timeout` and means «not known to be written»: the create may still commit after the bound, which is
+harmless (the aviso simply appears).
+
+Where `sendPush` sits inside a caller's bound, the record is not always guaranteed to settle inside it.
+`runPushBlock` (`serviceMutationSideEffects.ts`, floor `PUSH_BLOCK_FLOOR_MS` = 2000 ms) starts every send at
+once, so there the record's 1500 ms settles inside the block. Stage 9 (`outboxFlushPush.ts`, floor 4 s) and the
+reminder step (`reminderPushStep.ts`, floor 2 s) read their audience inside their bound before calling
+`sendPush`, so a late read can leave less than 1500 ms; when that bound fires, the push and the record are both
+abandoned together, as the push alone is today, and the record may or may not land (an instance frozen after
+`after()` drops it). An aviso is best effort in exactly the cases a push already is; it never holds a caller past
+the bound the caller already has. When `canonicalOrigin()` is null (unknown `VERCEL_ENV`), or
 `MEMBER_NOTICES_RECORD=off`, `recordNotice` writes nothing and logs `[notice] record skipped reason=<kind>`.
 
 **D2 — Recorded before `sendPush`'s preference filter and before the Production gate, after the firewall.** The
@@ -76,8 +91,9 @@ hold, so one pure function `originKey(origin)` in `memberNoticeCommit.ts` maps i
 `production`, `PREVIEW_ORIGIN` → `preview`, `LOCAL_ORIGIN` → `local`, anything else (null included) → no key and
 no write. Only the state id uses the key; the `origin` field of D3 keeps the URL. Marking read on dev or on a local
 Debug build (both write the production dataset) never touches production's state. Fields: `readBefore` (ISO; «Marcar todo como leído» moves it forward, see D6)
-and `readIds`: entries `{ _key, id, createdAt }` for avisos opened one by one (`_key` = the aviso id, the
-repo's array-of-object rule). An aviso is unread when
+and `readIds`: entries `{ _key, id, createdAt }` for avisos opened one by one (`_key` = the aviso id's uuid part,
+without the `memberNotice.` prefix, so the key holds no dot; `id` keeps the full document id; the repo's
+array-of-object rule). An aviso is unread when
 `createdAt > readBefore` and its id is not in `readIds`.
 
 `readIds` is bounded by the retention window, not by a count: every write drops entries whose `createdAt` is
@@ -108,9 +124,15 @@ first:
 
 - `GET /api/app/v1/me/notices` → `{ items: [{ id, ministry, kind, title, body, path, createdAt, unread }],
   unread: { worship, jovenes, kids } }`: this origin's avisos of the last 60 days that list the caller, newest
-  first, at most 50. Items of a ministry the caller no longer belongs to are left out and not counted; membership
-  is `isMinistryMember(access, ministry)` (`app/utils/ministryAccess.ts`) on the session's live access, which
-  passes a super-admin and never treats management as membership. A failed read is 503, never an empty list.
+  first, at most 50. Items of a ministry the caller no longer has a part in are left out and not counted. That
+  test matches who the pushes go to, on the session's live access: a ministry is current for the caller when
+  `isMinistryMember(access, ministry)` (`app/utils/ministryAccess.ts`, which passes a super-admin), and, for
+  `worship` only, also when `role` is `admin` or `super-admin`. The second half exists because worship's admin
+  pushes (`proposals`: «Nueva propuesta», a lead's «Nuevo mensaje») go to `ADMIN_RECIPIENTS_QUERY`
+  (`app/utils/proposalNotifyQueries.ts`), which has no ministry filter, and the iPhone gives an admin outside
+  Alabanza the Admin tab in every ministry (`MainDestinations.of`, `Jovenes.swift`); without it that admin's
+  phone would buzz while their bell read 0. The rule lives in one exported function, `noticeMinistryVisible(access,
+  ministry)` in `memberNoticeCommit.ts`, used by all three doors. A failed read is 503, never an empty list.
 - `GET /api/app/v1/me/notices/count` → `{ unread }` only, the same query projecting ids and dates: called on
   launch, on returning to the foreground, after a push arrives and on pull-to-refresh. A push can arrive before
   its record commits (they run in parallel), so after a push the phone asks once more about 3 s later; a badge
@@ -136,11 +158,15 @@ read once the member cannot sign in; `deleteMember` is not taught to remove them
 - `TopBar` gains a bell left of the avatar, with the total unread as a small badge (none at 0, «9+» past 9). It
   opens «Avisos», a sheet: one list, newest first; each row the ministry's tag, title, body, «hace 2 h», an
   unread dot. A tap marks it read (optimistic, back on failure), closes the sheet, switches to the aviso's
-  ministry and opens its `path` through the existing `PushRoute` (the same as a tapped push). The toolbar holds
+  ministry and opens its `path` through the existing `PushRoute` (the same as a tapped push). For someone whose
+  switch has no Alabanza (an admin outside it, D6), a worship aviso stays in the ministry showing, as a tapped push
+  does today (`openPushMinistry`), and its path opens the Admin tab they already have there. The toolbar holds
   «Marcar todo como leído». Pull to refresh. Empty: «No tienes avisos». A failed read keeps the last list with a
   line «No se pudieron cargar los avisos».
 - `NoticesStore` on `AppModel` (like `ProfileStore`) holds the list and the per-ministry unread; cleared on
   sign-out.
+- The bell's badge counts every unread aviso the doors return, so an admin outside Alabanza sees worship avisos
+  there even though their switch has no Alabanza row.
 - The switch's dot (slice 1) shows for a ministry when `unread[ministry] > 0` OR (Alabanza, admin) pending
   proposals > 0, a boolean, so nothing it shows today is lost. The row text in the switch counts unread avisos
   only («Alabanza · 2 pendientes»); with none unread but proposals pending it reads «Alabanza · propuestas por
@@ -161,6 +187,12 @@ read once the member cannot sign in; `deleteMember` is not taught to remove them
   instead of dropping (D4); a test opens more than 500 avisos one by one and asserts none returns to unread.
 - **A member reads another member's avisos.** Every read filters `$member in recipients` with the session's
   member id; mark-read ignores ids the caller is not a recipient of; test with two members.
+- **A sweep on Preview takes production's notices (NOTIFICATIONS.md, known gap A2).** Its stage 9 now also
+  records those avisos under the preview origin, so production phones miss the aviso as they already miss the
+  push, and dev phones show avisos for production changes. Not new risk, the same gap seen in one more place;
+  NOTIFICATIONS.md's A2 entry gains one line saying so, and closing A2 closes it here too.
+- **An admin outside Alabanza misses worship avisos they were pushed.** D6's visibility rule counts worship
+  admins; a door test covers it.
 - **Unbounded growth.** 60-day prune (D7), ~10–20 sends a week today.
 - **Volume of writes.** One document per send, not per recipient: a setlist push to the whole team is one write.
 
@@ -172,15 +204,18 @@ read once the member cannot sign in; `deleteMember` is not taught to remove them
   math; prune bound.
 - `service-reminders` route test: the prune runs after `reportDestroyedMail` and is skipped when late.
 - `push.test.ts`: `sendPush` records once per call with the pre-filter ids, in parallel; the test push does not
-  record; a hung record does not hold the push.
+  record; a hung record does not hold the push. Every existing test that runs the real `push.ts` mocks
+  `recordNotice` (or uses fake timers), so no test starts a real 1500 ms timer or a Sanity write.
 - Door tests for the three routes (auth first, origin and recipient filter, 503 on a failed read, ministry
-  filter on live access); `appAuthStatic.test.ts` already covers the guard.
+  filter on live access, including an `admin` whose `ministries` is `["jovenes"]` who sees a `proposals` aviso and
+  a former Alabanza member with no admin role who does not); `appAuthStatic.test.ts` already covers the guard.
 - iOS: `NoticesTests` (decode, unread per ministry, optimistic read and rollback, the switch's dot from both
   sources), snapshots of the bell and the sheet.
 
 ## Rollout
 
-Slice 1 (`claude/selector-ministerio`) merges first: the dot this slice feeds exists only there. Jóvenes unread
+Slice 1 (`claude/selector-ministerio`) is already on main (2026-12-12, TestFlight 56); this slice builds on it.
+Jóvenes unread
 stays 0 until N-N2, so the TestFlight note for this slice says the bell shows Alabanza avisos for now. Same
 delivery docs: `memberNoticeCommit.ts` joins CLAUDE.md's list of single writers beside `appPushDeviceCommit.ts`,
 and docs/NOTIFICATIONS.md's native push section says every push is also kept as an aviso. Then server
