@@ -138,7 +138,10 @@ iPad half; Catalyst follows in its own change.
   phone-width cards (`AdaptiveCardStack`). A pushed page reads at 760 pt on any stack (`RouteDestination`).
 - **Biblioteca:** a `NavigationSplitView`, the list on the left and the chosen song on the right with its own stack
   (a song it links opens on top there). Both columns stay shown (the list's bar has no toggle). The chosen song's X
-  clears the choice (`closePage`), and a song deleted from its editor does the same.
+  clears the choice (`closePage`), and a song deleted from its editor does the same. The chosen song reads at
+  760 pt like the songs it opens. When the width changes with the app open (Split View, Slide Over, Stage Manager)
+  the song being read moves across: the phone stack's first song becomes the choice and the rest stays on top of it,
+  and back (`LibraryNavigation`, `LibraryNavigationTests`). iPhones are portrait-only, so they never change width.
 - **Seen in CI:** `SnapshotTests` draws `60-ipad-inicio`, `61-ipad-biblioteca`, `62-ipad-biblioteca-vacia` and
   `63-ipad-servicio` at 1 180 pt with the regular size class.
 
