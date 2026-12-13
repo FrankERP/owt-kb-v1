@@ -16,8 +16,8 @@ private func instant(_ iso: String) -> Date {
 
 private func notice(
     _ id: String, _ ministry: AppMinistry? = .worship, at createdAt: String, unread: Bool = true, path: String? = "/me"
-) -> Notice {
-    Notice(id: id, ministry: ministry, kind: "assignments", title: "T \(id)", body: "B", path: path, createdAt: createdAt, unread: unread)
+) -> MemberNotice {
+    MemberNotice(id: id, ministry: ministry, kind: "assignments", title: "T \(id)", body: "B", path: path, createdAt: createdAt, unread: unread)
 }
 
 /// N-N1 («Avisos»): the three doors' golden the server suite builds (`native/contract/notices-bodies.json`), decoded
@@ -171,6 +171,32 @@ final class NoticesContractTests: XCTestCase {
         XCTAssertEqual(NoticesCopy.bellValue(12), "12 sin leer")
     }
 
+    /// D8: the switch's dot shows for another ministry with unread avisos OR (Alabanza, admin) proposals to review.
+    func testTheSwitchsDotFromBothSources() {
+        let options: [AppMinistry] = [.worship, .jovenes, .kids]
+        let onlyAvisos = MinistrySwitch(current: .jovenes, options: options, avisos: [.worship: 1]) { _ in }
+        XCTAssertTrue(onlyAvisos.othersPending)
+        XCTAssertTrue(onlyAvisos.waits(.worship))
+        let onlyProposals = MinistrySwitch(current: .jovenes, options: options, proposals: [.worship: 3]) { _ in }
+        XCTAssertTrue(onlyProposals.othersPending)
+        let both = MinistrySwitch(current: .kids, options: options, avisos: [.worship: 2], proposals: [.worship: 3]) { _ in }
+        XCTAssertTrue(both.othersPending)
+        XCTAssertFalse(both.waits(.jovenes))
+        // What waits in the ministry showing is no dot.
+        XCTAssertFalse(MinistrySwitch(current: .worship, options: options, avisos: [.worship: 2], proposals: [.worship: 3]) { _ in }.othersPending)
+        XCTAssertTrue(MinistrySwitch(current: .worship, options: options, avisos: [.jovenes: 1]) { _ in }.othersPending, "a Jóvenes aviso (N-N2)")
+        XCTAssertFalse(MinistrySwitch(current: .jovenes, options: options, avisos: [.worship: 0], proposals: [.worship: 0]) { _ in }.othersPending)
+        XCTAssertFalse(MinistrySwitch(current: .jovenes, options: [.jovenes, .kids], avisos: [.worship: 4]) { _ in }.othersPending, "only the ministries in the switch")
+        XCTAssertEqual(MinistryMenu.row(.worship, avisos: 2, proposals: 3), "Alabanza · 2 avisos · 3 propuestas")
+    }
+
+    func testTheSpokenRow() {
+        let read = MemberNotice(id: "a", ministry: nil, kind: "x", title: "Título", body: "", path: nil, createdAt: "", unread: false)
+        XCTAssertEqual(NoticeRow.spoken(read, time: ""), "Título")
+        let unread = MemberNotice(id: "b", ministry: .worship, kind: "setlist", title: "Setlist", body: "Listo", path: "/", createdAt: "", unread: true)
+        XCTAssertEqual(NoticeRow.spoken(unread, time: "Hace 2 h"), "Sin leer. Alabanza. Setlist. Listo. Hace 2 h")
+    }
+
     func testTheRowTime() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/Mexico_City")!
@@ -244,13 +270,13 @@ final class NoticesStoreTests: XCTestCase {
         }
     }
 
-    private let three: [Notice] = [
+    private let three: [MemberNotice] = [
         notice("memberNotice.c", .worship, at: "2026-12-11T18:00:00.000Z"),
         notice("memberNotice.b", .jovenes, at: "2026-12-11T17:00:00.000Z"),
         notice("memberNotice.a", .worship, at: "2026-12-10T17:00:00.000Z", unread: false),
     ]
 
-    private func loaded(_ fake: Fake, items: [Notice]? = nil, unread: [AppMinistry: Int] = [.worship: 1, .jovenes: 1]) async -> NoticesStore {
+    private func loaded(_ fake: Fake, items: [MemberNotice]? = nil, unread: [AppMinistry: Int] = [.worship: 1, .jovenes: 1]) async -> NoticesStore {
         fake.lists = [.loaded(NoticesList(items: items ?? three, unread: NoticeUnread(unread)))]
         let store = NoticesStore(calls: fake.calls)
         await store.load()

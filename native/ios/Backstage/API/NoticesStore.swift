@@ -51,7 +51,7 @@ final class NoticesStore {
     @ObservationIgnored var calls: NoticesCalls
 
     /// The last list read, newest first.
-    private(set) var items: [Notice] = []
+    private(set) var items: [MemberNotice] = []
     /// A list has been read since sign-in: an empty `items` then means «No tienes avisos».
     private(set) var loaded = false
     private(set) var loading = false
@@ -88,7 +88,7 @@ final class NoticesStore {
     private var marking: Bool { !pendingIds.isEmpty || pendingThrough != nil }
 
     /// The marks still on their way, laid over a fresh read.
-    private func overlay(_ notice: Notice) -> Notice {
+    private func overlay(_ notice: MemberNotice) -> MemberNotice {
         var notice = notice
         if pendingIds.contains(notice.id) { notice.unread = false }
         if let through = pendingThrough, let at = ActivityClock.parse(notice.createdAt), at <= through { notice.unread = false }
@@ -109,7 +109,7 @@ final class NoticesStore {
         loading = false
         switch outcome {
         case .loaded(let list):
-            items = list.items.map(overlay)
+            items = list.items.map { overlay($0) }
             loaded = true
             line = nil
             if epoch == markEpoch, !marking { unread = list.unread }

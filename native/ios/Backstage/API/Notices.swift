@@ -9,7 +9,7 @@ import Foundation
 
 /// One aviso (D6). Decoded defensively: an unknown ministry reads as none and an unknown kind is kept as text, so a
 /// later server never empties the list.
-struct Notice: Equatable, Sendable, Identifiable {
+struct MemberNotice: Equatable, Sendable, Identifiable {
     let id: String
     /// nil: a ministry this build does not know (no tag; a tap stays in the ministry showing).
     let ministry: AppMinistry?
@@ -23,7 +23,7 @@ struct Notice: Equatable, Sendable, Identifiable {
     var unread: Bool
 }
 
-extension Notice: Decodable {
+extension MemberNotice: Decodable {
     private enum Keys: String, CodingKey { case id, ministry, kind, title, body, path, createdAt, unread }
 
     init(from decoder: Decoder) throws {
@@ -73,10 +73,10 @@ struct NoticeUnread: Decodable, Equatable, Sendable {
 
 /// `GET /api/app/v1/me/notices`: this origin's avisos of the last 60 days, newest first, at most 50.
 struct NoticesList: Decodable, Equatable, Sendable {
-    let items: [Notice]
+    let items: [MemberNotice]
     let unread: NoticeUnread
 
-    init(items: [Notice], unread: NoticeUnread) {
+    init(items: [MemberNotice], unread: NoticeUnread) {
         self.items = items
         self.unread = unread
     }
@@ -86,8 +86,8 @@ struct NoticesList: Decodable, Equatable, Sendable {
     /// One element the app cannot read is dropped, never the list. `items` itself must be there: a body without it
     /// is not «No tienes avisos».
     private struct Lossy: Decodable {
-        let notice: Notice?
-        init(from decoder: Decoder) throws { notice = try? Notice(from: decoder) }
+        let notice: MemberNotice?
+        init(from decoder: Decoder) throws { notice = try? MemberNotice(from: decoder) }
     }
 
     init(from decoder: Decoder) throws {
