@@ -4,6 +4,7 @@
      Committed by hand, unlike Backstage.entitlements, which XcodeGen writes for iPhone and iPad.
      - App Sandbox: the Mac App Store and TestFlight for Mac refuse an app without it.
      - Outgoing network: every read and the rehearsal mixes' audio.
+     - Camera: «Tomar foto» for a profile picture works on a Mac with a camera (NSCameraUsageDescription).
      - Calendars: «Agregar al calendario» shows the system's event sheet inside the app on the Mac.
      - Associated domains: the verified https sign-in callback and webcredentials, as on the iPhone.
      - Push: macOS spells the key com.apple.developer.aps-environment; same APS_ENVIRONMENT per config. -->
@@ -12,6 +13,8 @@
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
 	<key>com.apple.security.network.client</key>
+	<true/>
+	<key>com.apple.security.device.camera</key>
 	<true/>
 	<key>com.apple.security.personal-information.calendars</key>
 	<true/>
