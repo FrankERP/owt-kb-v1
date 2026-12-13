@@ -63,4 +63,12 @@ describe("recordServiceView", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock).toHaveBeenCalledWith("/api/activity/service-view", expect.objectContaining({ method: "POST", body: JSON.stringify({ roleId: "role-1" }) }));
   });
+
+  it("sends nothing while the read-only runner's key is set", () => {
+    const fetchMock = vi.fn(async () => ({ ok: true }) as Response);
+    vi.stubGlobal("fetch", fetchMock);
+    sessionStorage.setItem("owt_seen_off", "1");
+    recordServiceView("role-1");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

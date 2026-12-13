@@ -280,6 +280,9 @@ enum ActivityCopy {
         "Días activos (últimos \(dayWindow)): \(active) · Web \(web) · iPhone \(app)"
     }
 
+    /// No record yet (`countingSince` absent): zeros would read as «never came» (MA1 D5).
+    static let daysNotYet = "Días activos: sin registro todavía"
+
     /// «desde el 13 dic».
     static func countingSince(_ day: String) -> String { "desde el \(day)" }
 
