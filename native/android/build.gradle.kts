@@ -9,6 +9,7 @@
 buildscript {
     val coreOnly = providers.gradleProperty("backstage.coreOnly").orNull == "true"
     repositories {
+        if (providers.environmentVariable("CI").orNull == "true") maven("https://maven-central.storage-download.googleapis.com/maven2/")
         if (!coreOnly) google()
         mavenCentral()
     }
