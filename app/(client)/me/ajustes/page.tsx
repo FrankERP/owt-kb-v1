@@ -12,6 +12,8 @@ import { MEMBER_PROFILE_QUERY } from "../queries";
 import { loadCalendarFeedState } from "@/app/utils/calendarFeedState";
 import ConnectedAppsPanel from "@/app/components/ConnectedAppsPanel";
 import { loadConnectedApps } from "@/app/appAuth/connectedApps";
+import { getMemberAccess } from "@/app/utils/memberAccess";
+import { isMinistryMember } from "@/app/utils/ministryAccess";
 
 // Ajustes, alone (R3 F3). Tema, Tamaño de texto and Perfil used to sit at the
 // bottom of `/me`, below the services, the availability calendar and the Kids
@@ -63,6 +65,15 @@ export default async function AjustesPage() {
   // until the apps ship.
   const connectedApps = await loadConnectedApps(session.user);
 
+  // MA1 D8: worship members (the only people whose activity is recorded, D3) read what their
+  // admins can see. A failed access read shows nothing rather than a line that may not apply.
+  let activityRecorded = false;
+  try {
+    activityRecorded = isMinistryMember(await getMemberAccess(sanityId), "worship");
+  } catch {
+    activityRecorded = false;
+  }
+
   return (
     <div>
       <Navbar title={member?.alias?.trim() || "Ajustes"} />
@@ -107,6 +118,11 @@ export default async function AjustesPage() {
             </section>
             <SettingsCard member={null} calendarFeed={calendarFeed} className="mt-11" {...revealProps(2)} />
           </>
+        )}
+        {activityRecorded && (
+          <p className="mt-8 font-body text-sm leading-snug text-ink-muted">
+            Los admins pueden ver cuándo entras, qué servicios abres y cuándo cambias tu disponibilidad.
+          </p>
         )}
         <ConnectedAppsPanel initial={connectedApps} impersonating={Boolean(session.user.isImpersonating)} />
       </div>
