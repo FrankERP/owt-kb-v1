@@ -16,8 +16,7 @@ buildscript {
     dependencies {
         if (!coreOnly) {
             classpath("com.android.tools.build:gradle:${libs.versions.agp.get()}")
-            // By its artifact rather than its plugin marker: the marker is not on Google's mirror of
-            // Maven Central, so CI fetched it from Maven Central itself and got rate-limited (429).
+            // By its artifact, so it resolves through the same repositories (and CI mirror) as AGP.
             classpath("io.github.takahirom.roborazzi:roborazzi-gradle-plugin:${libs.versions.roborazzi.get()}")
         }
     }
