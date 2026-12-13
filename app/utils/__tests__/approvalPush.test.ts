@@ -141,6 +141,34 @@ describe("approvalPushGroups (A12): one push per person", () => {
       { recipients: ["m-bgv"], category: "assignments", payload: teamMessagePayload(["pastor"], "role-1", FUTURE) },
     ]);
   });
+
+  it("N-N1 D2: a muted member gets ONE silent setlist group with the base payload; their message push is unchanged", () => {
+    const groups = approvalPushGroups({
+      roleId: "role-1",
+      serviceDate: FUTURE,
+      setlist: { kind: "ready", recipients: ["m-all"], muted: ["m-off"] },
+      pastorRecipients: ["m-off"],
+      teamRecipients: [],
+      mutedSetlist: ["m-off"],
+    });
+    expect(groups).toEqual([
+      { recipients: ["m-all"], category: "setlist", payload: setlistPushPayload("ready", "role-1", FUTURE) },
+      { recipients: ["m-off"], category: "assignments", payload: teamMessagePayload(["pastor"], "role-1", FUTURE) },
+      { recipients: ["m-off"], category: "setlist", payload: setlistPushPayload("ready", "role-1", FUTURE), silent: true },
+    ]);
+  });
+
+  it("N-N1 D2: no setlist due, no silent group", () => {
+    const groups = approvalPushGroups({
+      roleId: "role-1",
+      serviceDate: FUTURE,
+      setlist: null,
+      pastorRecipients: [],
+      teamRecipients: [],
+      mutedSetlist: ["m-off"],
+    });
+    expect(groups).toEqual([]);
+  });
 });
 
 describe("registerApprovalPushes", () => {
@@ -178,6 +206,41 @@ describe("registerApprovalPushes", () => {
     expect(sendPushMock).toHaveBeenCalledTimes(1);
     expect(sendPushMock.mock.calls[0][1]).toBe("assignments");
     expect(sendPushMock.mock.calls[0][0]).toEqual(expect.arrayContaining(["m-bgv", "m-bass", "m-foh"]));
+  });
+
+  it("N-N1 D2: the whole setlist audience muted (and no message) still registers ONE block and records the aviso silently", async () => {
+    const out = registerApprovalPushes(
+      input({ setlistPush: { kind: "ready", recipients: [], muted: ["m-off"] }, pastorAppeared: false }),
+    );
+    expect(out).toEqual({ pastorRecipients: [], teamRecipients: [] });
+    expect(afterCallbacks).toHaveLength(1);
+    await flushAfter();
+    expect(sendPushMock).toHaveBeenCalledTimes(1);
+    expect(sendPushMock).toHaveBeenCalledWith(["m-off"], "setlist", setlistPushPayload("ready", "role-1", FUTURE), {
+      silent: true,
+    });
+  });
+
+  it("N-N1 D2: a CHANGED setlist debounced away drops the silent aviso with the push", async () => {
+    operationalFetch.mockResolvedValueOnce({ before: { beforeSongs: [{ ref: "z" }] } });
+    registerApprovalPushes(
+      input({ setlistPush: { kind: "changed", recipients: [], muted: ["m-off"] }, pastorAppeared: false }),
+    );
+    expect(afterCallbacks).toHaveLength(1);
+    await flushAfter();
+    expect(sendPushMock).not.toHaveBeenCalled();
+  });
+
+  it("N-N1 D2: a non-silent approval push keeps exactly three arguments", async () => {
+    operationalFetch.mockResolvedValueOnce(null);
+    registerApprovalPushes(input({ setlistPush: { kind: "changed", recipients: ["m-all"], muted: ["m-off"] }, pastorAppeared: false }));
+    await flushAfter();
+    expect(sendPushMock).toHaveBeenCalledTimes(2);
+    const loud = sendPushMock.mock.calls.find((c) => c.length === 3);
+    expect(loud?.[0]).toEqual(["m-all"]);
+    const quiet = sendPushMock.mock.calls.find((c) => c.length === 4);
+    expect(quiet?.[0]).toEqual(["m-off"]);
+    expect(quiet?.[3]).toEqual({ silent: true });
   });
 
   it("nothing due registers nothing", () => {

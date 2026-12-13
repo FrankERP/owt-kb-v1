@@ -29,7 +29,13 @@ vi.mock("@/app/appAuth/grantStore", () => ({
   readAppGrantsForPush: (...a: unknown[]) => readAppGrantsForPush(...a),
 }));
 
-import { sendPush, sendTestPush, judgeNativeDevices, FCM_TIMEOUT_MS } from "../push";
+// N-N1 D1: every send also keeps an aviso; the writer is mocked here (its own suite tests it).
+const recordNotice = vi.fn();
+vi.mock("../memberNoticeCommit", () => ({
+  recordNotice: (...a: unknown[]) => recordNotice(...a),
+}));
+
+import { sendPush, sendTestPush, judgeNativeDevices, FCM_TIMEOUT_MS, NOTICE_RECORD_TIMEOUT_MS } from "../push";
 import type { AppGrant } from "@/app/appAuth/grantDocument";
 import type { PushDevice } from "../appPushDeviceCommit";
 
@@ -82,6 +88,8 @@ beforeEach(() => {
   prunePushDevices.mockImplementation(async (d: unknown[]) => d.length);
   readAppGrantsForPush.mockReset();
   readAppGrantsForPush.mockResolvedValue({ ok: true, grants: new Map() });
+  recordNotice.mockReset();
+  recordNotice.mockResolvedValue({ recorded: true, id: "memberNotice.x" });
   process.env.FIREBASE_SERVICE_ACCOUNT = '{"project_id":"p"}';
   process.env.VERCEL_ENV = "production";
   delete process.env.SERVICE_READINESS_DELIVERY_MODE;
@@ -309,6 +317,85 @@ describe("sendPush — native devices (N-P1 D5)", () => {
     expect(patchFn).not.toHaveBeenCalled();
     expect(info.mock.calls.some((c) => String(c[0]).includes("timedOut=true"))).toBe(true);
     info.mockRestore();
+  });
+});
+
+describe("sendPush — the aviso (N-N1 D1/D2)", () => {
+  const payload = { title: "Setlist de la semana", body: "Ya están las canciones.", path: "/?service=r1" };
+
+  it("records one aviso for exactly the ids passed, before the preference filter", async () => {
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", deviceTokens: [{ token: "t1" }], notifPrefs: { setlist: "off" } }]);
+    const r = await sendPush(["m1", "m2", "m1"], "setlist", payload);
+    expect(sendEachForMulticast).not.toHaveBeenCalled(); // m1's setlist push is off
+    expect(r).toEqual({ sent: 0, pruned: 0 });
+    expect(recordNotice).toHaveBeenCalledTimes(1);
+    expect(recordNotice).toHaveBeenCalledWith({
+      recipients: ["m1", "m2", "m1"], // the writer deduplicates
+      ministry: "worship",
+      kind: "setlist",
+      title: payload.title,
+      body: payload.body,
+      path: payload.path,
+    });
+  });
+
+  it("records on Preview, where the push itself stops", async () => {
+    process.env.VERCEL_ENV = "preview";
+    await sendPush(["m1"], "assignments", payload);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(recordNotice).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts the record in parallel with the delivery, not after it", async () => {
+    let release!: (rows: unknown) => void;
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (release = resolve)));
+    const p = sendPush(["m1"], "reminders", payload);
+    await Promise.resolve();
+    expect(recordNotice).toHaveBeenCalledTimes(1);
+    release([]);
+    await p;
+  });
+
+  it("silent: records and delivers nothing (no member read, no Firebase, no firewall line)", async () => {
+    process.env.SERVICE_READINESS_DELIVERY_MODE = "disabled";
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const r = await sendPush(["m5"], "setlist", payload, { silent: true });
+    expect(r).toEqual({ sent: 0, pruned: 0 });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(getMessagingMock).not.toHaveBeenCalled();
+    expect([...log.mock.calls, ...info.mock.calls].some((c) => String(c[0]).includes("delivery_blocked"))).toBe(false);
+    expect(recordNotice).toHaveBeenCalledWith(expect.objectContaining({ recipients: ["m5"], kind: "setlist" }));
+    log.mockRestore();
+    info.mockRestore();
+  });
+
+  it("a record slower than its bound is abandoned and logged once; the push answer is unchanged", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    recordNotice.mockReturnValueOnce(new Promise(() => {}));
+    fetchMock.mockResolvedValueOnce([]);
+    const p = sendPush(["m1"], "assignments", payload);
+    await vi.advanceTimersByTimeAsync(NOTICE_RECORD_TIMEOUT_MS + 10);
+    expect(await p).toEqual({ sent: 0, pruned: 0 });
+    expect(warn.mock.calls.filter((c) => c[0] === "[notice] record failed reason=timeout")).toHaveLength(1);
+    expect(NOTICE_RECORD_TIMEOUT_MS).toBe(1500);
+    warn.mockRestore();
+  });
+
+  it("a record that rejects never makes sendPush throw or lose the delivery", async () => {
+    recordNotice.mockRejectedValueOnce(new Error("boom"));
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", deviceTokens: [{ token: "t1" }], notifPrefs: {} }]);
+    sendEachForMulticast.mockResolvedValueOnce({ responses: [{ success: true }] });
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    await expect(sendPush(["m1"], "assignments", payload)).resolves.toEqual({ sent: 1, pruned: 0 });
+    info.mockRestore();
+  });
+
+  it("the test push is never recorded", async () => {
+    readPushDevices.mockResolvedValueOnce({ ok: true, devices: [] });
+    await sendTestPush("m1");
+    expect(recordNotice).not.toHaveBeenCalled();
   });
 });
 
