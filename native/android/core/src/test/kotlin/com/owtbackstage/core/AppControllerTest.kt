@@ -1,6 +1,9 @@
 package com.owtbackstage.core
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -169,6 +172,74 @@ class AppControllerTest {
         r.controller.finishSignIn("https://owt-backstage.vercel.app/app/callback/android?code=c1&state=other&iss=https%3A%2F%2Fowt-backstage.vercel.app")
         assertEquals(Phase.SignedOut(AppController.SIGN_IN_FAILED), r.controller.state.value.phase)
         assertTrue("no code is exchanged", r.transport.requests(TOKEN).isEmpty())
+    }
+
+    @Test fun aStrayLinkCannotCancelTheSignIn() = runBlocking {
+        val r = rig(tokens = null)
+        r.controller.start()
+        val query = query(r.controller.beginSignIn()!!.url)
+        // Another app sends the activity a callback with a state it cannot know: nothing changes.
+        r.controller.linkCallback("https://owt-backstage.vercel.app/app/callback/android?code=evil&state=guess&iss=https%3A%2F%2Fowt-backstage.vercel.app")
+        assertEquals(Phase.SigningIn, r.controller.state.value.phase)
+        assertTrue(r.transport.requests(TOKEN).isEmpty())
+        // The real callback still finishes it.
+        r.transport.enqueue(TOKEN, ScriptedTransport.Reply(200, """{"access_token":"a1","token_type":"Bearer","expires_in":3600,"refresh_token":"r1"}"""))
+        r.transport.enqueue(ME, ScriptedTransport.Reply(200, meJson))
+        r.transport.enqueue(SERVICES, ScriptedTransport.Reply(200, servicesJson))
+        r.controller.linkCallback("https://owt-backstage.vercel.app/app/callback/android?code=c1&state=${query["state"]}&iss=https%3A%2F%2Fowt-backstage.vercel.app")
+        assertTrue(r.controller.state.value.phase is Phase.SignedIn)
+        assertEquals("c1", formFields(r.transport.requests(TOKEN)[0])["code"])
+    }
+
+    @Test fun unverifiedLinkExplainsWhy() = runBlocking {
+        val r = rig(tokens = null)
+        r.controller.start()
+        r.controller.beginSignIn()
+        r.controller.signInLinkUnverified()
+        assertEquals(Phase.SignedOut(AppController.LINK_UNVERIFIED), r.controller.state.value.phase)
+    }
+
+    @Test fun aSignInSurvivesTheProcessEnding() = runBlocking {
+        val first = rig(tokens = null)
+        first.controller.start()
+        val query = query(first.controller.beginSignIn()!!.url)
+        val (verifier, state) = first.controller.pendingSignIn()!!
+        // A new process: the kept pair comes back before the Auth Tab answers.
+        val r = rig(tokens = null)
+        r.controller.resumeSignIn(verifier, state)
+        r.transport.enqueue(TOKEN, ScriptedTransport.Reply(200, """{"access_token":"a1","token_type":"Bearer","expires_in":3600,"refresh_token":"r1"}"""))
+        r.transport.enqueue(ME, ScriptedTransport.Reply(200, meJson))
+        r.transport.enqueue(SERVICES, ScriptedTransport.Reply(200, servicesJson))
+        r.controller.finishSignIn("https://owt-backstage.vercel.app/app/callback/android?code=c1&state=${query["state"]}&iss=https%3A%2F%2Fowt-backstage.vercel.app")
+        assertTrue(r.controller.state.value.phase is Phase.SignedIn)
+        assertEquals(Pkce.challenge(formFields(r.transport.requests(TOKEN)[0]).getValue("code_verifier")), query["code_challenge"])
+    }
+
+    @Test fun aFinishedPageWithNothingPendingSaysTryAgain() = runBlocking {
+        val r = rig(tokens = null)
+        r.controller.start()
+        r.controller.finishSignIn("https://owt-backstage.vercel.app/app/callback/android?code=c1&state=s&iss=https%3A%2F%2Fowt-backstage.vercel.app")
+        assertEquals(Phase.SignedOut(AppController.SIGN_IN_FAILED), r.controller.state.value.phase)
+    }
+
+    @Test fun aCancelledRefreshShowsNoError() = runBlocking {
+        val r = rig()
+        r.transport.enqueue(ME, ScriptedTransport.Reply(200, meJson))
+        r.transport.enqueue(SERVICES, ScriptedTransport.Reply(200, servicesJson))
+        r.controller.start()
+        val before = r.controller.state.value
+        r.transport.enqueue(ME, ScriptedTransport.Reply(200, meJson, delayMillis = 10_000))
+        val refresh = async(start = CoroutineStart.UNDISPATCHED) { r.controller.reload() }
+        yield()
+        refresh.cancel()
+        refresh.join()
+        assertEquals("leaving the screen mid-refresh is not an outage", before, r.controller.state.value)
+    }
+
+    @Test fun theKeptCopyRecordsItsVersion() {
+        val storage = MemoryLaunchStorage()
+        LaunchCache(storage).saveMe(meJson.toByteArray(), "m1")
+        assertTrue(storage.read()!!.decodeToString().contains("\"version\":1"))
     }
 
     @Test fun closingThePageIsQuiet() = runBlocking {

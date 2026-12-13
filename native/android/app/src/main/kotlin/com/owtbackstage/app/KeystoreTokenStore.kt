@@ -1,14 +1,14 @@
 package com.owtbackstage.app
 
 import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import com.owtbackstage.core.BackstageJson
 import com.owtbackstage.core.TokenSet
 import com.owtbackstage.core.TokenStore
 import java.io.File
+import java.security.GeneralSecurityException
 import java.security.KeyStore
-import javax.crypto.AEADBadTagException
+import java.security.ProviderException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -35,16 +35,20 @@ class KeystoreTokenStore(directory: File) : TokenStore {
         if (ivLength != IV_BYTES) return dropUnreadable()
         val iv = bytes.copyOfRange(1, 1 + ivLength)
         val sealed = bytes.copyOfRange(1 + ivLength, bytes.size)
-        val key = existingKey() ?: return dropUnreadable()
         val plain = try {
+            val key = existingKey() ?: return dropUnreadable()
             Cipher.getInstance(TRANSFORMATION).run {
                 init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv))
                 doFinal(sealed)
             }
-        } catch (e: AEADBadTagException) {
-            return dropUnreadable()
-        } catch (e: KeyPermanentlyInvalidatedException) {
-            return dropUnreadable()
+        } catch (e: GeneralSecurityException) {
+            // A bad tag, a lost or damaged key: these do not heal by trying again. The key is not tied
+            // to the lock screen and this file lives in credential-encrypted storage, so «the phone is
+            // not unlocked yet» never gets here (the app cannot run before the first unlock).
+            return dropUnreadable(dropKey = true)
+        } catch (e: ProviderException) {
+            // Keystore failures from the secure hardware arrive wrapped in ProviderException.
+            return dropUnreadable(dropKey = true)
         }
         runCatching { BackstageJson.decodeFromString(TokenSet.serializer(), plain.decodeToString()) }.getOrElse { dropUnreadable() }
     }
@@ -66,8 +70,10 @@ class KeystoreTokenStore(directory: File) : TokenStore {
         synchronized(lock) { file.delete() }
     }
 
-    private fun dropUnreadable(): TokenSet? {
+    private fun dropUnreadable(dropKey: Boolean = false): TokenSet? {
         file.delete()
+        // A fresh key for the next sign-in, in case the old one is the broken part.
+        if (dropKey) runCatching { KeyStore.getInstance(KEYSTORE).apply { load(null) }.deleteEntry(ALIAS) }
         return null
     }
 
