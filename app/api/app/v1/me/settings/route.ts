@@ -1,8 +1,9 @@
 // GET /api/app/v1/me/settings — «Tu perfil»'s one read (N-PF1 D2, spec
 // `docs/superpowers/specs/2026-12-10-native-profile-design.md`): the person's own alias, email, photo,
 // whether a password is set (a boolean, never the hash), theme, the five email switches RESOLVED through
-// `wantsNotification`, the calendar feed's state (signed URLs, worship only), their live devices on this
-// deployment (the calling one marked `current`), and whether they signed in recently (D3).
+// `wantsNotification`, the four push switches resolved as `sendPush` reads them (N-N1 D9), the calendar
+// feed's state (signed URLs, worship only), their live devices on this deployment (the calling one marked
+// `current`), and whether they signed in recently (D3).
 // Answers `no-store`: the calendar URLs are per-person secrets (A9). Wrapped (D1).
 
 import { requireAppSession } from "@/app/appAuth/requireAppSession";
@@ -11,6 +12,7 @@ import { recentSignInState } from "@/app/appAuth/recentSignIn";
 import { listLiveAppGrants } from "@/app/appAuth/grantStore";
 import { loadCalendarFeedState } from "@/app/utils/calendarFeedState";
 import { resolvedEmailPrefs } from "@/app/utils/notifyPrefs";
+import { resolvedPushPrefs } from "@/app/utils/pushPrefs";
 import { isThemePref } from "@/app/utils/themePref";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 import { serverClient } from "@/sanity/lib/serverClient";
@@ -81,6 +83,7 @@ async function getHandler(request: Request): Promise<Response> {
     hasPassword: row.hasPassword === true,
     themePref: isThemePref(row.themePref) ? row.themePref : "system",
     emailPrefs: resolvedEmailPrefs(row.notifPrefs),
+    pushPrefs: resolvedPushPrefs(row.notifPrefs),
     calendar:
       calendar.kind === "ready"
         ? { kind: "ready", urls: calendar.urls, preview: calendar.preview === true }

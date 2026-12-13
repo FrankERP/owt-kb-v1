@@ -377,12 +377,16 @@ final class JovenesTests: XCTestCase {
 
     func testTheSwitchShowsWhatWaitsElsewhere() {
         let options: [AppMinistry] = [.worship, .jovenes]
-        XCTAssertFalse(MinistrySwitch(current: .worship, options: options, pending: [.worship: 2]) { _ in }.othersPending)
-        XCTAssertTrue(MinistrySwitch(current: .jovenes, options: options, pending: [.worship: 2]) { _ in }.othersPending)
-        XCTAssertFalse(MinistrySwitch(current: .jovenes, options: options, pending: [:]) { _ in }.othersPending)
-        XCTAssertEqual(MinistryMenu.row(.worship, pending: 0), "Alabanza")
-        XCTAssertEqual(MinistryMenu.row(.worship, pending: 1), "Alabanza · 1 pendiente")
-        XCTAssertEqual(MinistryMenu.row(.jovenes, pending: 3), "Jóvenes · 3 pendientes")
+        XCTAssertFalse(MinistrySwitch(current: .worship, options: options, proposals: [.worship: 2]) { _ in }.othersPending)
+        XCTAssertTrue(MinistrySwitch(current: .jovenes, options: options, proposals: [.worship: 2]) { _ in }.othersPending)
+        XCTAssertFalse(MinistrySwitch(current: .jovenes, options: options) { _ in }.othersPending)
+        // N-N1 D8: each count with its own word, a part at zero left out.
+        XCTAssertEqual(MinistryMenu.row(.worship, avisos: 0, proposals: 0), "Alabanza")
+        XCTAssertEqual(MinistryMenu.row(.worship, avisos: 2, proposals: 3), "Alabanza · 2 avisos · 3 propuestas")
+        XCTAssertEqual(MinistryMenu.row(.worship, avisos: 0, proposals: 3), "Alabanza · 3 propuestas")
+        XCTAssertEqual(MinistryMenu.row(.worship, avisos: 1, proposals: 0), "Alabanza · 1 aviso")
+        XCTAssertEqual(MinistryMenu.row(.worship, avisos: 0, proposals: 1), "Alabanza · 1 propuesta")
+        XCTAssertEqual(MinistryMenu.row(.jovenes, avisos: 3, proposals: 0), "Jóvenes · 3 avisos")
     }
 
     func testTheWords() {

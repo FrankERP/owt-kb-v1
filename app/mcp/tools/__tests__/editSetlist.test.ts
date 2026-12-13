@@ -842,6 +842,8 @@ describe("twin: the admin setlist PUT and edit_setlist", () => {
         },
       },
     ]);
+    // N-N1 D2: Caro (`off`) keeps the same aviso, silently: no buzz, the same message.
+    expect(r.silentPushes).toEqual([{ memberIds: ["mem-caro"], category: "setlist", payload: r.pushes[0].payload }]);
     const report = sc<{ notifications: { channel: string; status: string; when: string; audience: { name: string }[] }[] }>(
       tool.response,
     );
@@ -865,6 +867,7 @@ describe("twin: the admin setlist PUT and edit_setlist", () => {
     ]);
     const { route: r, tool } = await twinOf(args, route);
     expect(r.pushes).toEqual([]);
+    expect(r.silentPushes).toEqual([]);
     const report = sc<{ notifications: { channel: string; status: string }[] }>(tool.response);
     expect(report.notifications.map((n) => [n.channel, n.status])).toEqual([
       ["push", "no encolada"],
