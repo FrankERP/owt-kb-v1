@@ -1520,6 +1520,10 @@ extension ProfileCalls {
                 guard let model else { return .failed }
                 return await model.profileCall { try await model.api.saveEmailPrefs(changes) }
             },
+            savePushPrefs: { [weak model] changes in
+                guard let model else { return .failed }
+                return await model.profileCall { try await model.api.savePushPrefs(changes) }
+            },
             saveTheme: { [weak model] theme in
                 guard let model else { return .failed }
                 return await model.profileCall { try await model.api.saveTheme(theme) }
