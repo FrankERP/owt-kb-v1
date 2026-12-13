@@ -115,6 +115,8 @@ final class AppModel {
     let push: PushRegistrar
     /// «Tu perfil» (N-PF1): the sheet's settings, and the theme and text size the root applies.
     let profile: ProfileStore
+    /// «Avisos» (N-N1 D8): the bell's list and the unread per ministry.
+    let notices: NoticesStore
     /// A tapped notice not opened yet: held until the phase is signed in and the services settled
     /// (a tap that cold-starts the app, or arrives offline). The latest tap wins (N-P1 D7 «Tap»).
     private(set) var pendingPushRoute: PushRoute?
@@ -124,6 +126,11 @@ final class AppModel {
     private(set) var pushTargetTick = 0
     /// The last resolved tap opens on the Admin tab (kept after the target is taken).
     private(set) var pushOpensAdmin = false
+    /// The ministry the held tap belongs to: every push today is Alabanza's; an aviso says its own (N-N1 D8). nil: an
+    /// aviso of a ministry this build does not know, which opens in the ministry showing.
+    private var pendingPushMinistry: AppMinistry? = .worship
+    /// The ministry of the last resolved tap, which the tabs bring forward when the person has it.
+    private(set) var pushMinistry: AppMinistry? = .worship
     private let authority: SessionAuthority
     /// `fileprivate`: `ProfileCalls.live`, below, calls the profile doors through it.
     fileprivate let api: APIClient
@@ -146,11 +153,13 @@ final class AppModel {
         player = MixPlayer()
         push = PushRegistrar()
         profile = ProfileStore()
+        notices = NoticesStore()
         player.resolve = { [weak self] slug, key in
             await self?.mixSource(slug: slug, key: key) ?? .failed("")
         }
         myAvailability.calls = .live(self)
         profile.calls = .live(self)
+        notices.calls = .live(self)
     }
 
     static func live() -> AppModel {
@@ -251,6 +260,8 @@ final class AppModel {
             connection = .online
             phase = .signedIn(me)
             Task { await push.sessionStarted(memberId: me.id, freshSignIn: freshSignIn) }
+            // The bell and the switch's dot (N-N1 D6): on launch, after signing in, and on every reload (pull to refresh).
+            Task { await notices.refreshCount() }
             // The theme chosen on the web reaches the phone at launch (N-PF1 D7), once a session.
             switch profile.phase {
             case .idle, .failed: Task { await profile.load() }
@@ -315,16 +326,25 @@ final class AppModel {
     /// A tapped notice. Signed out (or signing in), it is dropped: after a session end the phone
     /// shows no notices, so such a tap can only be stale. Otherwise it is held and the services
     /// read again, so a service published since the list loaded can open.
-    func pushTapped(path: String?) {
+    /// `ministry`: the aviso's, for a row tapped in «Avisos» (N-N1 D8); a tapped push is Alabanza's.
+    func pushTapped(path: String?, ministry: AppMinistry? = .worship) {
         switch phase {
         case .signedOut, .signingIn:
             return
         case .starting, .offline:
             pendingPushRoute = PushRoute.from(path)
+            pendingPushMinistry = ministry
         case .signedIn:
             pendingPushRoute = PushRoute.from(path)
+            pendingPushMinistry = ministry
             Task { await loadServices() }
         }
+    }
+
+    /// A push reached the phone (shown in the foreground, or tapped): the bell asks again (N-N1 D6).
+    func pushArrived() {
+        guard case .signedIn = phase else { return }
+        notices.pushArrived()
     }
 
     /// Opens the held tap once the phase is signed in and the services have settled (loaded, failed
@@ -339,6 +359,7 @@ final class AppModel {
         }
         pendingPushRoute = nil
         let target = route.target(managesAdmin: me.reviewsProposals, services: list)
+        pushMinistry = pendingPushMinistry
         pushTarget = target
         pushOpensAdmin = target.isAdmin
         pushTargetTick += 1
@@ -1203,6 +1224,8 @@ final class AppModel {
         // open detail must see it before a decision (A-W1 spec D4).
         if case .signedIn = phase { Task { await loadAdminProposals() } }
         if case .signedIn = phase { Task { await myAvailability.refreshIfStale() } }
+        // The unread avisos on every return: a push may have arrived while the app was away (N-N1 D6).
+        if case .signedIn = phase { Task { await notices.refreshCount() } }
         // Signed in or not: a pending token delete is retried, and a signed-in phone registers.
         Task { await push.becameActive() }
         // Offline (or the launch could not reach the server): every return to the app tries again.
@@ -1263,7 +1286,10 @@ final class AppModel {
         servicesShownSince = nil
         // The next person starts from Dispositivo / Automático, with nothing of this one's (N-PF1 A10).
         profile.reset()
+        // The avisos were this person's (N-N1 D8).
+        notices.reset()
         pendingPushRoute = nil
+        pendingPushMinistry = .worship
         pushTarget = nil
         Task { await push.signedOut() }
     }
@@ -1373,6 +1399,41 @@ enum ReauthOutcome: Equatable, Sendable {
     case otherAccount
     /// Cancelled, refused, offline: nothing changed.
     case notCompleted
+}
+
+// MARK: Avisos (N-N1)
+
+extension AppModel {
+    /// A session that ended goes to sign-in, as anywhere else; anything else is a failed read (the list stays).
+    func noticesList() async -> NoticesListOutcome {
+        do {
+            return .loaded(try await api.notices())
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
+    func noticesCount() async -> NoticeUnread? {
+        do {
+            return try await api.noticesCount()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return nil
+        }
+    }
+
+    func markNoticesRead(_ body: NoticesReadBody) async -> NoticeUnread? {
+        do {
+            return try await api.markNoticesRead(body)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return nil
+        }
+    }
 }
 
 extension AppModel {
