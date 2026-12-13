@@ -469,6 +469,15 @@ final class SnapshotTests: XCTestCase {
                 .environment(\.ministrySwitch, MinistrySwitch(current: .jovenes, options: switchOptions, pending: [.worship: 2]) { _ in }),
                 scheme: scheme, to: "\(dir)/51-ministerio-jovenes-\(suffix).png"
             )
+            // Opening with no signal (Frank 2026-12-13): the strip over the tabs, the services the phone kept.
+            try render(
+                VStack(spacing: 0) {
+                    OfflineStrip(shownSince: Date().addingTimeInterval(-2 * 3600)) {}
+                    TopBar(me: me) {}
+                    HomeScreen(me: me, banner: nil, services: .loaded(today: "2026-11-25", services: services), onlyMine: .constant(false), open: { _ in }, retry: {})
+                },
+                scheme: scheme, to: "\(dir)/52-sin-conexion-\(suffix).png"
+            )
         }
     }
 

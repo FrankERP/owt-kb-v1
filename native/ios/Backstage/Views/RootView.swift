@@ -188,6 +188,16 @@ struct MainTabs: View {
             tabs[ministry] = MainDestinations.availabilityTab(in: destinations)
         }
         .environment(\.ministrySwitch, ministrySwitch)
+        // «Sin conexión» over every tab while the screens show what was last read (Frank 2026-12-13).
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if case .offline(let since) = model.connection {
+                OfflineStrip(shownSince: since, trying: model.reconnecting) {
+                    Task { await model.reconnect() }
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: model.connection)
         .sheet(isPresented: $showingProfile) {
             ProfileSheet(me: me)
         }
@@ -890,7 +900,7 @@ struct OfflineView: View {
                 .font(.bsBody(17))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(BS.inkMuted)
-            Button("Intentar de nuevo") { Task { await model.reload() } }
+            Button("Intentar de nuevo") { Task { await model.reconnect() } }
                 .buttonStyle(BrandButtonStyle())
                 .padding(.top, 8)
         }

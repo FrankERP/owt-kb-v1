@@ -75,8 +75,30 @@ final class AppModel {
     /// The last `today` the server sent, so a service page left open keeps its countdown while
     /// the list reloads or fails.
     private(set) var lastToday = ""
-    /// A passing problem shown over the signed-in screen («No hay conexión»…).
+    /// A passing problem shown over the signed-in screen («Backstage no responde»…). No connection is
+    /// `connection`, not this.
     var banner: String?
+
+    /// Whether the last read reached the server (Frank 2026-12-13). Offline, the screens show what was last read
+    /// (this run's, or the phone's copy from an earlier launch) and the tabs carry the «Sin conexión» strip.
+    enum Connection: Equatable {
+        case online
+        /// `shownSince`: when the services on screen were read; nil when none are.
+        case offline(shownSince: Date?)
+    }
+
+    private(set) var connection: Connection = .online
+    /// When the services on screen were read: this run's read, or the phone's copy at launch.
+    private var servicesShownSince: Date?
+    /// The phone's copy of the last `me` and services, for a launch with no signal.
+    private let launchCache: LaunchCaching
+    private let connectivity: ConnectivityWatching
+    private var watchingConnectivity = false
+    /// An automatic read (a path came back, the app came forward, the strip's «Reintentar»): one at a time.
+    private(set) var reconnecting = false
+    /// Bumped by every sign-out: a read that started before it lands for nobody, so it neither shows nor is kept
+    /// on the phone as the next person's.
+    private var sessionGeneration = 0
 
     let config: AppConfig
     /// «Mi disponibilidad» (M-D1): one store for Inicio's row, the profile's and the screen.
@@ -112,8 +134,16 @@ final class AppModel {
     /// The notice was asked about this launch (MA1 D8).
     private var activityNoticeAsked = false
 
-    init(config: AppConfig, store: TokenStoring, transport: HTTPTransport) {
+    init(
+        config: AppConfig,
+        store: TokenStoring,
+        transport: HTTPTransport,
+        launchCache: LaunchCaching = MemoryLaunchCache(),
+        connectivity: ConnectivityWatching = SilentConnectivity()
+    ) {
         self.config = config
+        self.launchCache = launchCache
+        self.connectivity = connectivity
         authority = SessionAuthority(config: config, store: store, transport: transport)
         api = APIClient(config: config, authority: authority, transport: transport)
         myAvailability = MyAvailabilityStore()
@@ -128,7 +158,13 @@ final class AppModel {
     }
 
     static func live() -> AppModel {
-        AppModel(config: .current, store: KeychainTokenStore(), transport: URLSessionTransport())
+        AppModel(
+            config: .current,
+            store: KeychainTokenStore(),
+            transport: URLSessionTransport(),
+            launchCache: FileLaunchCache(),
+            connectivity: NetworkConnectivity()
+        )
     }
 
     // MARK: Launch
@@ -147,15 +183,76 @@ final class AppModel {
             enterSignedOut(notice: nil)
             return
         }
+        // Open at once with what the phone kept (Frank 2026-12-13): the launch never waits on the network when
+        // there is something to show. The reads below replace it, or leave it with «Sin conexión».
+        if let kept = launchCache.load() {
+            showKept(kept)
+        }
         await reload()
+    }
+
+    /// The phone's copy on screen, before any read.
+    private func showKept(_ kept: LaunchSnapshot, now: Date = Date()) {
+        phase = .signedIn(kept.me)
+        if let shown = kept.shownServices(today: JovenesController.cdmxDay(now)) {
+            services = .loaded(today: shown.today, services: shown.services)
+            lastToday = shown.today
+            servicesShownSince = kept.servicesSavedAt
+        } else if kept.notInWorship {
+            services = .notInWorship
+        }
+    }
+
+    /// Reads again when a path comes back, and says «Sin conexión» at once when there is none. Started once.
+    private func watchConnectivity() {
+        guard !watchingConnectivity else { return }
+        watchingConnectivity = true
+        let updates = connectivity.updates()
+        Task { [weak self] in
+            for await connected in updates {
+                guard let self else { return }
+                // Not awaited: a «no path» right after must not wait behind a read that may take a minute.
+                Task { await self.connectivityChanged(connected) }
+            }
+        }
+    }
+
+    func connectivityChanged(_ connected: Bool) async {
+        if connected {
+            switch (phase, connection) {
+            case (.offline, _), (.signedIn, .offline): await reconnect()
+            default: break
+            }
+        } else if case .signedIn = phase {
+            connection = .offline(shownSince: servicesShownSince)
+        }
+    }
+
+    /// An automatic read (a path came back, the app came forward while offline): one at a time.
+    func reconnect() async {
+        guard !reconnecting else { return }
+        reconnecting = true
+        defer { reconnecting = false }
+        await reload()
+    }
+
+    /// A read failed for want of a connection while something is on screen: the strip, never the banner.
+    private func wentOffline() {
+        connection = .offline(shownSince: servicesShownSince)
     }
 
     /// `freshSignIn`: the reload right after a code exchange, which always sends this phone's
     /// token (the server's claim is what binds the phone to whoever signed in, N-P1 D3.1).
     func reload(freshSignIn: Bool = false) async {
+        // From the first read with a session (a launch, or right after signing in).
+        watchConnectivity()
+        let generation = sessionGeneration
         do {
-            let me = try await api.me()
+            let (me, bytes) = try await api.meForLaunch()
+            guard generation == sessionGeneration else { return }
+            launchCache.saveMe(bytes, memberId: me.id)
             banner = nil
+            connection = .online
             phase = .signedIn(me)
             // The launch's first foreground: `scenePhase` reports no change for the phase it starts in (MA1 D4).
             recordActiveDay()
@@ -166,6 +263,7 @@ final class AppModel {
             case .loading, .ready: break
             }
         } catch {
+            guard generation == sessionGeneration else { return }
             show(error)
             return
         }
@@ -176,19 +274,38 @@ final class AppModel {
     /// Loads the upcoming services. A session that ended goes to the sign-in screen as anywhere
     /// else; a passing failure keeps the list already on screen and says so in the banner.
     func loadServices() async {
+        let generation = sessionGeneration
+        let readFor = signedInMemberId
         do {
-            let answer = try await api.services()
+            let (answer, bytes) = try await api.servicesForLaunch()
+            guard generation == sessionGeneration else { return }
+            let now = Date()
             services = .loaded(today: answer.today, services: answer.services)
             lastToday = answer.today
-            servicesLoadedAt = Date()
+            servicesLoadedAt = now
+            servicesShownSince = now
+            connection = .online
+            if let readFor, readFor == signedInMemberId { launchCache.saveServices(bytes, memberId: readFor, at: now) }
         } catch APIError.forbidden {
+            guard generation == sessionGeneration else { return }
             services = .notInWorship
+            connection = .online
+            if let readFor, readFor == signedInMemberId { launchCache.saveNotInWorship(memberId: readFor, at: Date()) }
         } catch {
+            guard generation == sessionGeneration else { return }
             let cause = Self.sessionError(from: error)
             switch cause {
             case .signedOut, .accountDisabled:
                 show(cause)
-            case .network, .unavailable, .server:
+            case .network:
+                if case .loaded = services {
+                    wentOffline()
+                } else {
+                    services = .failed(Self.message(for: cause))
+                    if case .signedIn = phase { wentOffline() }
+                }
+            case .unavailable, .server:
+                connection = .online
                 if case .loaded = services {
                     banner = Self.message(for: cause)
                 } else {
@@ -1096,6 +1213,13 @@ final class AppModel {
         recordActiveDay()
         // Signed in or not: a pending token delete is retried, and a signed-in phone registers.
         Task { await push.becameActive() }
+        // Offline (or the launch could not reach the server): every return to the app tries again.
+        switch (phase, connection) {
+        case (.offline, _), (.signedIn, .offline):
+            await reconnect()
+            return
+        default: break
+        }
         guard case .signedIn = phase,
               let loadedAt = servicesLoadedAt,
               Date().timeIntervalSince(loadedAt) > 600
@@ -1139,7 +1263,12 @@ final class AppModel {
     /// Every way the phase becomes signed out: the push registration's session end (steps 2–4,
     /// idempotent; N-P1 D7) and no held tap for the next person.
     private func enterSignedOut(notice: String?) {
+        sessionGeneration += 1
         phase = .signedOut(notice: notice)
+        // Nothing of this person's is kept for the next launch, nor shown as offline.
+        launchCache.clear()
+        connection = .online
+        servicesShownSince = nil
         // The next person starts from Dispositivo / Automático, with nothing of this one's (N-PF1 A10).
         profile.reset()
         pendingPushRoute = nil
@@ -1189,6 +1318,18 @@ final class AppModel {
             : "Backstage no responde en este momento. Intenta de nuevo en un rato."
     }
 
+    private var signedInMemberId: String? {
+        if case .signedIn(let me) = phase { return me.id }
+        return nil
+    }
+
+    /// A launch whose `me` read failed never reads the services: a list still loading (none kept) ends on its
+    /// failure line, and a held notice tap opens on what is shown.
+    private func failFirstServicesLoad(_ message: String) {
+        if case .loading = services { services = .failed(message) }
+        resolvePendingPushRoute()
+    }
+
     private func show(_ error: Error) {
         let sessionError = Self.sessionError(from: error)
         switch sessionError {
@@ -1215,8 +1356,14 @@ final class AppModel {
         case .network, .unavailable, .server:
             let message = Self.message(for: sessionError)
             switch phase {
+            case .signedIn where sessionError == .network:
+                wentOffline()
+                failFirstServicesLoad(message)
             case .signedIn:
+                // The server answered: the connection is there, Backstage is not.
+                connection = .online
                 banner = message
+                failFirstServicesLoad(message)
             case .signingIn:
                 enterSignedOut(notice: message)
             default:
