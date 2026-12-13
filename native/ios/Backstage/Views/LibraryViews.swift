@@ -35,6 +35,22 @@ struct SongSeed: Hashable {
         timeSig = song.timeSig
     }
 
+    /// The same song with no zoom source: the Biblioteca's right side on an iPad shows it in place, grown from
+    /// nothing.
+    var rooted: SongSeed { SongSeed(copy: self, origin: nil) }
+
+    private init(copy seed: SongSeed, origin: String?) {
+        self.origin = origin
+        slug = seed.slug
+        title = seed.title
+        byline = seed.byline
+        cover = seed.cover
+        coverLarge = seed.coverLarge
+        key = seed.key
+        bpm = seed.bpm
+        timeSig = seed.timeSig
+    }
+
     /// A song just created (N-S1): only what the editor knew; the page reads the rest.
     init(slug: String, title: String) {
         self.slug = slug
@@ -94,10 +110,32 @@ extension EnvironmentValues {
     }
 }
 
+/// The Biblioteca keeps one navigation per width: a phone stack (`path`), or an iPad's choice plus what it
+/// opened (`chosen` + `detail`). When the width changes with the app open (Split View, Slide Over, Stage
+/// Manager), what the person was reading moves across, so nothing is lost one way and stale the other.
+enum LibraryNavigation {
+    struct Split: Equatable {
+        var chosen: SongSeed?
+        var detail: [Route]
+    }
+
+    /// Narrow to wide: the stack's first song becomes the choice, the rest stays on top of it.
+    static func toSplit(_ path: [Route]) -> Split {
+        guard case .song(let seed)? = path.first else { return Split(chosen: nil, detail: path) }
+        return Split(chosen: seed.rooted, detail: Array(path.dropFirst()))
+    }
+
+    /// Wide to narrow: the choice and what it opened become the phone stack.
+    static func toStack(_ split: Split) -> [Route] {
+        (split.chosen.map { [Route.song($0)] } ?? []) + split.detail
+    }
+}
+
 // MARK: Biblioteca
 
 struct LibraryView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let me: Me
     let profile: () -> Void
     @State private var query = ""
@@ -107,45 +145,21 @@ struct LibraryView: View {
     @State private var editingFilters = false
     @State private var creating = false
     @State private var created: SongSeed?
+    /// A regular width (iPad): the song chosen in the list, shown on the right, and what it opened on top.
+    @State private var chosen: SongSeed?
+    @State private var detailPath: [Route] = []
+    /// Both sides stay shown: the list is the way to the next song, and its bar has no button to bring it back.
+    @State private var columns: NavigationSplitViewVisibility = .all
     @Namespace private var zoom
 
+    private var split: Bool { sizeClass == .regular }
+
     var body: some View {
-        NavigationStack(path: $path) {
-            ScrollView {
-                LibraryScreen(
-                    catalogue: model.catalogue,
-                    query: $query,
-                    zoom: zoom,
-                    open: { path.append(.song($0)) },
-                    retry: { Task { await model.loadCatalogue(force: true) } },
-                    filters: filters,
-                    withoutLyrics: me.managesSongs ? model.songCatalog.map { Set($0.withoutLyrics) } : nil,
-                    editFilters: { editingFilters = true },
-                    newSong: me.managesSongs ? { creating = true } : nil
-                )
-            }
-            .scrollDismissesKeyboard(.immediately)
-            .background(BS.base.ignoresSafeArea())
-            .safeAreaInset(edge: .top, spacing: 0) {
-                TopBar(me: me, profile: profile)
-            }
-            .refreshable {
-                await model.loadCatalogue(force: true)
-                refreshes += 1
-            }
-            .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
-            .sensoryFeedback(trigger: path) { old, new in
-                new.count > old.count ? .impact(weight: .light) : nil
-            }
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: Route.self) { route in
-                RouteDestination(route: route, today: model.lastToday, zoom: zoom)
-            }
+        Group {
+            if split { splitView } else { stackView }
         }
-        // On the stack itself, so a page pushed onto it inherits both.
-        .environment(\.openSong) { path.append(.song($0)) }
-        .environment(\.songZoom, zoom)
         .miniPlayer()
+        .onChange(of: split) { _, wide in carry(toRegular: wide) }
         .task {
             await model.loadCatalogue()
             // A manager's lede counts the songs with no lyric, and «Sin letra» finds them (D1).
@@ -164,7 +178,7 @@ struct LibraryView: View {
             // The new song's page opens once the editor has closed.
             if let seed = created {
                 created = nil
-                path.append(.song(seed))
+                show(seed)
             }
         }) {
             SongEditorSheet(songId: nil) { finish in
@@ -172,6 +186,105 @@ struct LibraryView: View {
                     created = SongSeed(slug: slug, title: title)
                 }
             }
+        }
+    }
+
+    /// A phone pushes the song's page; an iPad shows it on the right, in place of the one shown.
+    private func show(_ seed: SongSeed) {
+        if split {
+            chosen = seed.rooted
+            detailPath = []
+        } else {
+            path.append(.song(seed))
+        }
+    }
+
+    private var list: some View {
+        ScrollView {
+            LibraryScreen(
+                catalogue: model.catalogue,
+                query: $query,
+                // A page that opens beside the list grows from nothing.
+                zoom: split ? nil : zoom,
+                open: { show($0) },
+                retry: { Task { await model.loadCatalogue(force: true) } },
+                filters: filters,
+                withoutLyrics: me.managesSongs ? model.songCatalog.map { Set($0.withoutLyrics) } : nil,
+                editFilters: { editingFilters = true },
+                newSong: me.managesSongs ? { creating = true } : nil
+            )
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .background(BS.base.ignoresSafeArea())
+        .safeAreaInset(edge: .top, spacing: 0) {
+            TopBar(me: me, profile: profile)
+        }
+        .refreshable {
+            await model.loadCatalogue(force: true)
+            refreshes += 1
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    /// A phone: one stack, the list at its root.
+    private var stackView: some View {
+        NavigationStack(path: $path) {
+            list
+                .sensoryFeedback(trigger: path) { old, new in
+                    new.count > old.count ? .impact(weight: .light) : nil
+                }
+                .navigationDestination(for: Route.self) { route in
+                    RouteDestination(route: route, today: model.lastToday, zoom: zoom)
+                }
+        }
+        // On the stack itself, so a page pushed onto it inherits both.
+        .environment(\.openSong) { path.append(.song($0)) }
+        .environment(\.songZoom, zoom)
+    }
+
+    /// An iPad: the list on the left, the chosen song on the right with its own stack (a song it links opens
+    /// on top of it there).
+    private var splitView: some View {
+        NavigationSplitView(columnVisibility: $columns) {
+            list
+                .toolbar(removing: .sidebarToggle)
+                .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 460)
+        } detail: {
+            NavigationStack(path: $detailPath) {
+                Group {
+                    if let chosen {
+                        // Only the chosen song closes by clearing the choice; what it opens pops as usual.
+                        SongView(seed: chosen)
+                            .environment(\.closePage) { self.chosen = nil }
+                            .readableColumn()
+                            .id(chosen.slug)
+                    } else {
+                        LibraryEmptyDetail()
+                    }
+                }
+                .navigationDestination(for: Route.self) { route in
+                    RouteDestination(route: route, today: model.lastToday, zoom: zoom)
+                }
+            }
+            .environment(\.openSong) { detailPath.append(.song($0)) }
+            .environment(\.songZoom, zoom)
+        }
+        .navigationSplitViewStyle(.balanced)
+        .onChange(of: columns) { _, now in if now != .all { columns = .all } }
+    }
+
+    /// The width changed with the Biblioteca open: carry what was shown to the other navigation.
+    private func carry(toRegular: Bool) {
+        if toRegular {
+            let next = LibraryNavigation.toSplit(path)
+            chosen = next.chosen
+            detailPath = next.detail
+            path = []
+        } else {
+            path = LibraryNavigation.toStack(.init(chosen: chosen, detail: detailPath))
+            chosen = nil
+            detailPath = []
         }
     }
 }
@@ -182,22 +295,27 @@ struct RouteDestination: View {
     let today: String
     let zoom: Namespace.ID
 
+    // Each page keeps a page's width on Inicio's wider screen (`readableColumn`, a no-op on a phone), inside its
+    // zoom so the transition still lands on the page itself.
     var body: some View {
         switch route {
         case .service(let service):
             ServiceDetailView(service: service, today: today)
+                .readableColumn()
                 .zoomDestination(id: service.id, in: zoom)
         case .proposal(let service):
             ProposalEditorView(service: service)
+                .readableColumn()
         case .myAvailability:
             MyAvailabilityScreen()
+                .readableColumn()
         case .song(let seed):
             // The page grows from the very row or tile that was tapped and returns to it;
             // opened from somewhere that names no origin, it slides in like any page.
             if let origin = seed.origin {
-                SongView(seed: seed).zoomDestination(id: origin, in: zoom)
+                SongView(seed: seed).readableColumn().zoomDestination(id: origin, in: zoom)
             } else {
-                SongView(seed: seed)
+                SongView(seed: seed).readableColumn()
             }
         }
     }
@@ -500,6 +618,8 @@ private struct ShelfTile: View {
 struct SongView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    /// The Biblioteca's chosen song on an iPad sits on no stack: a deleted song clears the choice instead.
+    @Environment(\.closePage) private var closePage
     let seed: SongSeed
     @State private var load: AppModel.SongLoad?
     /// The song's address after an edit renamed it (N-S1): the slug follows the title.
@@ -525,7 +645,7 @@ struct SongView: View {
         .background(BS.base.ignoresSafeArea())
         .closablePage(action: editAction)
         .task { await fetch() }
-        .fullScreenCover(isPresented: $editing, onDismiss: { if gone { dismiss() } }) {
+        .fullScreenCover(isPresented: $editing, onDismiss: { if gone { if let closePage { closePage() } else { dismiss() } } }) {
             if case .loaded(let detail) = load {
                 SongEditorSheet(songId: detail.song.id) { finish in
                     switch finish {
