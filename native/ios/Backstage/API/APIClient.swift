@@ -80,6 +80,17 @@ struct APIClient: Sendable {
 
     func me() async throws -> Me { try await get("/api/app/v1/me") }
 
+    /// The launch's two reads, with the bytes the server sent, so the phone can keep them for a launch with no
+    /// signal (`LaunchCache`). Thirty seconds, not the system's sixty: both are plain GETs, so giving up early
+    /// costs nothing, and with poor signal the saved copy is already on screen.
+    func meForLaunch() async throws -> (Me, Data) { try await getKeepingBytes("/api/app/v1/me", timeout: Self.launchTimeout) }
+
+    func servicesForLaunch() async throws -> (ServicesResponse, Data) {
+        try await getKeepingBytes("/api/app/v1/services", timeout: Self.launchTimeout)
+    }
+
+    static let launchTimeout: TimeInterval = 30
+
     func services() async throws -> ServicesResponse { try await get("/api/app/v1/services") }
 
     /// The Calendario's window (N-C1): the three months from `month`, the same read and rules.
@@ -706,9 +717,16 @@ struct APIClient: Sendable {
     }
 
     func get<T: Decodable>(_ path: String) async throws -> T {
+        let (value, _): (T, Data) = try await getKeepingBytes(path)
+        return value
+    }
+
+    /// `get`, answering the decoded value and the exact bytes it came from.
+    func getKeepingBytes<T: Decodable>(_ path: String, timeout: TimeInterval? = nil) async throws -> (T, Data) {
         var token = try await sessionCall { try await authority.accessToken() }
         for attempt in 0..<2 {
             var request = URLRequest(url: config.url(path))
+            if let timeout { request.timeoutInterval = timeout }
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             let data: Data
@@ -720,7 +738,7 @@ struct APIClient: Sendable {
             }
             switch response.statusCode {
             case 200..<300:
-                do { return try JSONDecoder().decode(T.self, from: data) } catch { throw APIError.decoding }
+                do { return (try JSONDecoder().decode(T.self, from: data), data) } catch { throw APIError.decoding }
             case 401:
                 if APIUnauthorized.classify(body: data) == .accountDisabled {
                     await authority.end()

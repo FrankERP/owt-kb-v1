@@ -48,6 +48,12 @@
           "emailSetlist": true,
           "emailProposals": true
         },
+        "pushPrefs": {
+          "assignments": true,
+          "proposals": true,
+          "reminders": false,
+          "setlist": false
+        },
         "calendar": {
           "kind": "ready",
           "urls": {
@@ -104,6 +110,15 @@
         "emailProposals": true
       }
     },
+    "pushPrefs": {
+      "status": 200,
+      "body": {
+        "assignments": true,
+        "proposals": true,
+        "reminders": false,
+        "setlist": true
+      }
+    },
     "theme": {
       "status": 200,
       "body": {
@@ -146,6 +161,9 @@
       "unavailable": "No se pudo cambiar la contraseña. Intenta de nuevo.",
       "changed": "Tu cuenta cambió mientras guardabas. Intenta de nuevo.",
       "notFound": "Miembro no encontrado."
+    },
+    "pushPrefs": {
+      "error": "Preferencia no válida."
     }
   }
 }

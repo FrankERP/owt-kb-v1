@@ -413,6 +413,57 @@ describe("queueSetlistNotice → { kind: 'setlist', roleId, knownRecipients } | 
     expect(upsertedDocs()).toHaveLength(1);
   });
 
+  it("N-N1 D2: the muted members get the same message SILENTLY, in the same block, before the sweep", async () => {
+    const order: string[] = [];
+    sendPushMock.mockImplementation(async (_ids: string[], _c: string, _p: unknown, options?: { silent?: true }) =>
+      void order.push(options?.silent ? "silent" : "push"),
+    );
+    sweepOutboxMock.mockImplementation(async () => {
+      order.push("sweep");
+      return ZERO_SWEEP;
+    });
+    queueSetlistNotice({ ...input, push: { kind: "ready", recipients: ["m1"], muted: ["m5"] }, committedAt: Date.now() });
+    await flushAfter();
+    const payload = {
+      title: "Setlist de la semana",
+      body: "Ya están las canciones de este servicio.",
+      path: "/?service=role-1",
+    };
+    expect(sendPushMock).toHaveBeenCalledTimes(2);
+    expect(sendPushMock).toHaveBeenCalledWith(["m1"], "setlist", payload);
+    expect(sendPushMock.mock.calls[0]).toHaveLength(3);
+    expect(sendPushMock).toHaveBeenCalledWith(["m5"], "setlist", payload, { silent: true });
+    expect(order.slice(-1)).toEqual(["sweep"]);
+  });
+
+  it("N-N1 D2: a write whose whole push audience is muted still registers its block and records the aviso", async () => {
+    // No notice to upsert (no songs), so only the push plan keeps the block alive.
+    const out = queueSetlistNotice({
+      ...input,
+      hasSongs: false,
+      push: { kind: "ready", recipients: [], muted: ["m5"] },
+      committedAt: Date.now(),
+    });
+    expect(out).toBeNull();
+    expect(afterMock).toHaveBeenCalledTimes(1);
+    await flushAfter();
+    expect(sendPushMock).toHaveBeenCalledTimes(1);
+    expect(sendPushMock).toHaveBeenCalledWith(["m5"], "setlist", expect.any(Object), { silent: true });
+    expect(upsertedDocs()).toHaveLength(0);
+  });
+
+  it("N-N1 D2: the CHANGED debounce gates the silent aviso too", async () => {
+    operationalFetch.mockResolvedValueOnce({ before: { beforeSongs: [{ ref: "song-0" }] } });
+    queueSetlistNotice({
+      ...input,
+      beforeSongs: [{ _key: "a", song: { _ref: "song-1" } }],
+      push: { kind: "changed", recipients: ["m1"], muted: ["m5"] },
+      committedAt: Date.now(),
+    });
+    await flushAfter();
+    expect(sendPushMock).not.toHaveBeenCalled();
+  });
+
   it("pushMode «caller»: the approval sends its own folded push, so this block sends none", async () => {
     queueSetlistNotice({ ...input, push: { kind: "ready", recipients: ["m1"] }, committedAt: Date.now(), pushMode: "caller" });
     await flushAfter();
@@ -510,6 +561,44 @@ describe("queuePublishedSetlistNotices → { kind: 'publishedSetlist', subjects 
     });
   });
 
+  it("N-N1 D2: the muted get the same READY message silently, in the same block; the offer still names the push only", async () => {
+    const audiences = new Map([["2026-08-09", ["m1"]]]);
+    const muted = new Map([["2026-08-09", ["m5"]]]);
+    const out = queuePublishedSetlistNotices([withSongs], { audiences, muted, committedAt: Date.now() });
+    expect(out?.setlistPush).toEqual({ recipients: ["m1"], roleIds: ["role-a"] });
+    await flushAfter();
+    const payload = {
+      title: "Setlist de la semana",
+      body: "Ya están las canciones de este servicio.",
+      path: "/?service=role-a",
+    };
+    expect(sendPushMock).toHaveBeenCalledTimes(2);
+    expect(sendPushMock).toHaveBeenCalledWith(["m1"], "setlist", payload);
+    expect(sendPushMock).toHaveBeenCalledWith(["m5"], "setlist", payload, { silent: true });
+  });
+
+  it("N-N1 D2: a multi-day publish gives the muted the same «N servicios» message an `all` member gets", async () => {
+    const alsoWithSongs = { ...withSongs, roleId: "role-c", serviceDate: "2026-08-10" };
+    const audiences = new Map([
+      ["2026-08-09", ["m1"]],
+      ["2026-08-10", ["m1"]],
+    ]);
+    const muted = new Map([
+      ["2026-08-09", ["m5"]],
+      ["2026-08-10", ["m5"]],
+    ]);
+    queuePublishedSetlistNotices([withSongs, alsoWithSongs], { audiences, muted, committedAt: Date.now() });
+    await flushAfter();
+    expect(sendPushMock).toHaveBeenCalledTimes(2);
+    const loud = sendPushMock.mock.calls.find((c) => c.length === 3);
+    const quiet = sendPushMock.mock.calls.find((c) => c.length === 4);
+    expect(loud?.[0]).toEqual(["m1"]);
+    expect(quiet?.[0]).toEqual(["m5"]);
+    expect(quiet?.[2]).toEqual(loud?.[2]);
+    expect((loud?.[2] as { path: string }).path).toBe("/");
+    expect(quiet?.[3]).toEqual({ silent: true });
+  });
+
   it("is null — and registers nothing — for an empty batch", () => {
     expect(queuePublishedSetlistNotices([])).toBeNull();
     expect(afterMock).not.toHaveBeenCalled();
@@ -537,7 +626,8 @@ describe("planSetlistPush → Promise<{ kind, recipients } | null>", () => {
   it("READY with the PUT audience, resolved now; nothing sent here", async () => {
     operationalFetch.mockResolvedValueOnce([{ _id: "mem-all" }, { _id: "mem-off", setlist: "off" }]).mockResolvedValueOnce([]);
     const out = await planSetlistPush({ published: true, serviceDate: future, beforeSongs: [], afterSongs: [song("a")] });
-    expect(out).toEqual({ kind: "ready", recipients: ["mem-all"] });
+    // N-N1 D2: the `off` member is not pushed, but keeps the aviso through the silent list.
+    expect(out).toEqual({ kind: "ready", recipients: ["mem-all"], muted: ["mem-off"] });
     expect(sendPushMock).not.toHaveBeenCalled();
   });
 

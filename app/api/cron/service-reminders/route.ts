@@ -7,6 +7,7 @@ import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext
 import { sendLeadSongReminders, sweepOptionsAfterReminders } from "@/app/utils/leadSongReminder";
 import { sendMinistryEventReminders } from "@/app/utils/ministryEventReminder";
 import { sendServiceEveReminders } from "@/app/utils/serviceEveReminder";
+import { NOTICE_RETENTION_MS, pruneNotices } from "@/app/utils/memberNoticeCommit";
 
 // The daily cron is the outbox's last-resort flush trigger (§3, Task 11); one
 // sweep can fan out dozens of emails, so give it room to finish.
@@ -135,5 +136,35 @@ async function getHandler(req: NextRequest) {
   // the JSON below goes to Vercel's scheduler, which reads none of it.
   const destroyed = await reportDestroyedMail(sweep, "El barrido diario");
 
+  // N-N1 D7: the avisos past 60 days, as the VERY LAST step, so it never takes time the sweep's
+  // admission counted. Only under 50 s, bounded to the route's 55 s; never changes the answer.
+  await pruneOldNotices(routeStarted);
+
   return NextResponse.json({ day, push, leadReminders, eveReminders, meetingReminders, sweep, liveness, destroyed });
+}
+
+/** D7: prune `memberNotice` older than the retention window, or skip when the route is late. Never throws. */
+async function pruneOldNotices(routeStarted: number): Promise<void> {
+  try {
+    if (Date.now() - routeStarted >= 50_000) {
+      console.warn("[notice] prune skipped reason=late");
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const bound = new Promise<"timeout">((resolve) => {
+      timer = setTimeout(() => resolve("timeout"), Math.max(0, routeStarted + 55_000 - Date.now()));
+    });
+    try {
+      // `pruneNotices` never throws; a rejection is still caught here, so the cron answers as before.
+      const work = pruneNotices(new Date(Date.now() - NOTICE_RETENTION_MS)).catch(() => {
+        console.warn("[notice] prune failed reason=error");
+        return null;
+      });
+      if ((await Promise.race([work, bound])) === "timeout") console.warn("[notice] prune failed reason=timeout");
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  } catch {
+    console.warn("[notice] prune failed reason=error");
+  }
 }

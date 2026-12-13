@@ -13,6 +13,10 @@
 // after the notice's upsert). The authors — the proposal's lead and contributors and
 // the approving admin — are left out of the message pushes (never the setlist push:
 // no exclusions there, D9.3).
+//
+// N-N1 D2: the members whose setlist push is off (the descriptor's `muted`) get one
+// SILENT `setlist` group with the base payload: the aviso is kept, the phone does
+// not buzz. Their message pushes are unchanged (never folded into the silent one).
 
 import { after } from "next/server";
 
@@ -56,6 +60,8 @@ export interface ApprovalPushGroup {
   recipients: string[];
   category: NotifCategory;
   payload: PushPayload;
+  /** N-N1 D2: kept as an aviso only (`sendPush(…, { silent: true })`). Present only when true. */
+  silent?: true;
 }
 
 /** The folded pushes, one per person, grouped by identical message. Pure. */
@@ -65,6 +71,8 @@ export function approvalPushGroups(input: {
   setlist: SetlistPushDescriptor | null;
   pastorRecipients: string[];
   teamRecipients: string[];
+  /** N-N1 D2: the setlist's muted members (its descriptor's `muted`); used only with `setlist`. */
+  mutedSetlist?: string[];
 }): ApprovalPushGroup[] {
   const groups = new Map<string, ApprovalPushGroup>();
   const add = (memberId: string, category: NotifCategory, payload: PushPayload) => {
@@ -92,7 +100,19 @@ export function approvalPushGroups(input: {
       add(memberId, "assignments", teamMessagePayload(kinds, input.roleId, input.serviceDate));
     }
   }
-  return [...groups.values()];
+  const out = [...groups.values()];
+  if (input.setlist) {
+    const muted = [...new Set(input.mutedSetlist ?? [])].filter((id) => !setlist.has(id));
+    if (muted.length) {
+      out.push({
+        recipients: muted,
+        category: "setlist",
+        payload: setlistPushPayload(input.setlist.kind, input.roleId, input.serviceDate),
+        silent: true,
+      });
+    }
+  }
+  return out;
 }
 
 /**
@@ -108,7 +128,10 @@ export function registerApprovalPushes(input: ApprovalPushInput): { pastorRecipi
       messagesAllowed && input.pastorAppeared ? teamMessageRecipients(input.role, "pastor", input.authorIds) : [];
     teamRecipients =
       messagesAllowed && input.teamNoteAppeared ? teamMessageRecipients(input.role, "team", input.authorIds) : [];
-    const setlist = input.setlistPush && input.setlistPush.recipients.length ? input.setlistPush : null;
+    const muted = input.setlistPush?.muted ?? [];
+    // N-N1 D2: a setlist whose whole push audience is muted still keeps its aviso, so it counts here.
+    const setlist =
+      input.setlistPush && (input.setlistPush.recipients.length || muted.length) ? input.setlistPush : null;
     if (!setlist && !pastorRecipients.length && !teamRecipients.length) return;
     const pastor = [...pastorRecipients];
     const team = [...teamRecipients];
@@ -121,11 +144,16 @@ export function registerApprovalPushes(input: ApprovalPushInput): { pastorRecipi
           setlist: setlist && due ? setlist : null,
           pastorRecipients: pastor,
           teamRecipients: team,
+          ...(muted.length ? { mutedSetlist: [...muted] } : {}),
         });
         await runPushBlock(
           "approval push",
           pushBlockBound(input.committedAt),
-          groups.map((g) => () => sendPush(g.recipients, g.category, g.payload)),
+          groups.map((g) =>
+            g.silent
+              ? () => sendPush(g.recipients, g.category, g.payload, { silent: true })
+              : () => sendPush(g.recipients, g.category, g.payload),
+          ),
         );
       }),
     );

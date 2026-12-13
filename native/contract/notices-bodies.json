@@ -1,0 +1,82 @@
+{
+  "answers": {
+    "list": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "memberNotice.6f1c2a9e-4b7d-4c1e-9a3f-2d8b5e7c1a04",
+            "ministry": "worship",
+            "kind": "setlist",
+            "title": "Setlist de la semana",
+            "body": "Ya están las canciones de este servicio.",
+            "path": "/?service=role-1",
+            "createdAt": "2026-12-13T17:00:00.000Z",
+            "unread": true
+          },
+          {
+            "id": "memberNotice.0b7e3d52-9c1a-4f6e-8d2b-5a4c3e1f7b90",
+            "ministry": "worship",
+            "kind": "assignments",
+            "title": "Nueva asignación",
+            "body": "Te asignaron a Coro el domingo 14 de diciembre.",
+            "path": "/?service=role-1",
+            "createdAt": "2026-12-12T15:30:00.000Z",
+            "unread": false
+          },
+          {
+            "id": "memberNotice.a3d9f1c4-2e5b-4a7c-b6d8-9f0e1c2b3a45",
+            "ministry": "worship",
+            "kind": "reminders",
+            "title": "Mañana sirves",
+            "body": "Coro, domingo 14 de diciembre.",
+            "path": "/?service=role-1",
+            "createdAt": "2026-12-10T01:00:00.000Z",
+            "unread": false
+          }
+        ],
+        "unread": {
+          "worship": 1,
+          "jovenes": 0,
+          "kids": 0
+        }
+      }
+    },
+    "listEmpty": {
+      "status": 200,
+      "body": {
+        "items": [],
+        "unread": {
+          "worship": 0,
+          "jovenes": 0,
+          "kids": 0
+        }
+      }
+    },
+    "count": {
+      "status": 200,
+      "body": {
+        "unread": {
+          "worship": 1,
+          "jovenes": 0,
+          "kids": 0
+        }
+      }
+    },
+    "read": {
+      "status": 200,
+      "body": {
+        "unread": {
+          "worship": 0,
+          "jovenes": 0,
+          "kids": 0
+        }
+      }
+    }
+  },
+  "refusals": {
+    "read": {
+      "error": "Solicitud no válida."
+    }
+  }
+}

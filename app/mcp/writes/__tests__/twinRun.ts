@@ -210,6 +210,8 @@ export interface TwinRun<R> {
   /** Every committed outbox upsert, in order. */
   outboxUpserts: TwinOutboxUpsert[];
   pushes: { memberIds: string[]; category: string; payload: unknown }[];
+  /** N-N1 D2: every `sendPush(…, { silent: true })` — an aviso kept with no buzz — kept apart from `pushes`. */
+  silentPushes: { memberIds: string[]; category: string; payload: unknown }[];
   /** Every `sendAssignmentEmailsBatch` argument. */
   emails: unknown[];
   /** How many times the layer-2 sweep was started. */
@@ -230,6 +232,7 @@ export function parityView<R>(run: TwinRun<R>) {
     transactions: run.transactions,
     outboxUpserts: run.outboxUpserts,
     pushes: run.pushes,
+    silentPushes: run.silentPushes,
     emails: run.emails,
     sweeps: run.sweeps,
     revalidations: run.revalidations,
@@ -384,8 +387,10 @@ export function createTwinHarness() {
       writeClient: { fetch: strictNoRead("writeClient"), transaction: () => makeTransaction() },
     }),
     push: () => ({
-      sendPush: async (memberIds: string[], category: string, payload: unknown) => {
-        current().record.pushes.push({ memberIds: [...memberIds], category, payload: structuredClone(payload) });
+      sendPush: async (memberIds: string[], category: string, payload: unknown, options?: { silent?: true }) => {
+        const entry = { memberIds: [...memberIds], category, payload: structuredClone(payload) };
+        if (options?.silent) current().record.silentPushes.push(entry);
+        else current().record.pushes.push(entry);
         return { sent: 0, pruned: 0 };
       },
     }),
@@ -434,6 +439,7 @@ export function createTwinHarness() {
       transactions: [],
       outboxUpserts: [],
       pushes: [],
+      silentPushes: [],
       emails: [],
       sweeps: 0,
       revalidations: [],

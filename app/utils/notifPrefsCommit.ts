@@ -2,11 +2,12 @@ import "server-only";
 
 import { writeClient } from "@/sanity/lib/serverClient";
 import { NOTIFY_PREF_FIELD, resolvedEmailPrefs, type NotifyKind } from "@/app/utils/notifyPrefs";
+import { resolvedPushPrefs } from "@/app/utils/pushPrefs";
 
 /**
  * A member's own notification preferences — the ONE writer of `notifPrefs` from the member's side
  * (N-PF1 D1). Moved verbatim out of `PATCH /api/me/notif-prefs`; called by that route and by the
- * native app's `POST /api/app/v1/me/email-prefs`. The caller authenticates and passes the member id
+ * native app's `POST /api/app/v1/me/email-prefs` and `POST /api/app/v1/me/push-prefs` (N-N1 D9). The caller authenticates and passes the member id
  * from its own session; this module never reads a session.
  *
  * It sends nothing. It is a `*Commit` module, so it is listed in `DELIVERY_CAPABLE_IMPORTS` (F5) and
@@ -68,10 +69,8 @@ export async function setOwnNotifPrefs(memberId: string, raw: unknown): Promise<
       // "does this member get mail". That question is only ever answered per type,
       // by `wantsNotification`, in `emailPrefs` below.
       email:       p.email !== false,
-      assignments: p.assignments !== false,
-      proposals:   p.proposals !== false,
-      reminders:   p.reminders !== false,
-      setlist:     (p.setlist ?? "all") !== "off",
+      // The four push switches through the one reader `sendPush` filters by (N-N1 D9).
+      ...resolvedPushPrefs(p),
       ...emailPrefs,
     },
   };

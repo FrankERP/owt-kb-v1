@@ -118,6 +118,51 @@ final class ProfileContractTests: XCTestCase {
         XCTAssertEqual(EmailPrefRow.visible(role: "super-admin").count, 5)
     }
 
+    /// N-N1 D9: the settings read carries the four push switches resolved as `optedIn` reads them.
+    func testPushPrefsDecodeFromTheGolden() throws {
+        let (status, body) = try answer("settings")
+        XCTAssertEqual(status, 200)
+        let settings = try JSONDecoder().decode(ProfileSettings.self, from: body)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        let golden = try XCTUnwrap(object["pushPrefs"] as? [String: Bool], "the golden carries pushPrefs")
+        XCTAssertEqual(Set(golden.keys), ["assignments", "proposals", "reminders", "setlist"])
+        XCTAssertEqual(settings.pushPrefs, golden)
+    }
+
+    func testPushPrefsAnswerDecodes() throws {
+        let (status, body) = try answer("pushPrefs")
+        guard case .saved(let stored) = ProfileWrite<[String: Bool]>.from(status: status, data: body, decode: {
+            try? JSONDecoder().decode([String: Bool].self, from: $0)
+        }) else { return XCTFail("pushPrefs") }
+        XCTAssertEqual(Set(stored.keys), ["assignments", "proposals", "reminders", "setlist"], "the four, never an email field")
+    }
+
+    func testMissingPushPrefsReadAsOn() throws {
+        let json = #"{"hasPassword":false,"themePref":"dark","emailPrefs":{}}"#
+        let settings = try JSONDecoder().decode(ProfileSettings.self, from: Data(json.utf8))
+        XCTAssertTrue(settings.pushPrefs.isEmpty)
+        let garbled = #"{"hasPassword":false,"themePref":"dark","emailPrefs":{},"pushPrefs":{"setlist":"off"}}"#
+        XCTAssertTrue(try JSONDecoder().decode(ProfileSettings.self, from: Data(garbled.utf8)).pushPrefs.isEmpty, "never a failed profile")
+    }
+
+    func testPushRowsSayWhatEachCategoryCarries() {
+        let member = PushPrefRow.visible(role: "member")
+        XCTAssertEqual(member.map(\.field), ["assignments", "setlist", "proposals", "reminders"])
+        XCTAssertEqual(member.map(\.label), ["Asignaciones y mensajes", "Setlist", "Propuestas y conversaciones", "Recordatorios"])
+        // A Lead gets «Mensaje del pastor» under proposals: the assignments hint never promises it to everyone.
+        XCTAssertTrue(PushPrefRow.assignments.hint.contains("si no diriges"))
+        XCTAssertTrue(PushPrefRow.proposals.hint.contains("si diriges"))
+        XCTAssertFalse(PushPrefRow.proposals.hint.contains("disponibilidad"), "a member never gets the admins' pushes")
+        for role in ["admin", "super-admin"] {
+            let rows = PushPrefRow.visible(role: role)
+            XCTAssertEqual(rows.map(\.field), ["assignments", "setlist", "proposals", "reminders"])
+            XCTAssertTrue(rows[2].hint.contains("disponibilidad"))
+            XCTAssertTrue(rows[2].hint.contains("equipo"))
+        }
+        XCTAssertEqual(Set(PushPrefRow.visible(role: "member").map(\.field)).intersection(EmailPrefRow.all.map(\.field)), [], "the keys never collide")
+        XCTAssertEqual(PushCopy.prefsFootnote, "Si apagas uno, tu celular no suena, pero el aviso queda en Avisos.")
+    }
+
     func testThemeAndTextSizeMapping() {
         XCTAssertNil(ThemePref.system.colorScheme)
         XCTAssertEqual(ThemePref.dark.colorScheme, .dark)
@@ -185,6 +230,7 @@ final class ProfileStoreTests: XCTestCase {
     private func calls(
         settings: ProfileSettings,
         prefs: @escaping ([String: Bool]) -> ProfileWrite<[String: Bool]> = { _ in .failed },
+        push: @escaping ([String: Bool]) -> ProfileWrite<[String: Bool]> = { _ in .failed },
         theme: @escaping (ThemePref) -> ProfileWrite<ThemePref> = { _ in .failed },
         revoke: @escaping (String) -> ProfileWrite<Done> = { _ in .failed },
         revoked: @escaping (String) -> Void = { _ in }
@@ -195,6 +241,7 @@ final class ProfileStoreTests: XCTestCase {
             changePassword: { _, _ in .failed },
             uploadPhoto: { _ in .failed },
             saveEmailPrefs: { prefs($0) },
+            savePushPrefs: { push($0) },
             saveTheme: { theme($0) },
             rotateFeed: { .failed },
             calendarICS: { nil },
@@ -220,6 +267,63 @@ final class ProfileStoreTests: XCTestCase {
         await store.setEmailPref("emailAssigned", true)
         XCTAssertTrue(store.emailPref("emailAssigned"))
         XCTAssertNil(store.prefsLine)
+    }
+
+    func testAPushSwitchMovesAtOnceAndGoesBackWithItsOwnLine() async throws {
+        var sent: [[String: Bool]] = []
+        let store = ProfileStore(calls: calls(settings: try settings(), push: { sent.append($0); return .failed }), defaults: defaults)
+        await store.load()
+        let field = "setlist"
+        let before = store.pushPref(field)
+        await store.setPushPref(field, !before)
+        XCTAssertEqual(sent, [[field: !before]], "only the changed key")
+        XCTAssertEqual(store.pushPref(field), before, "reverted")
+        XCTAssertEqual(store.pushPrefsLine, ProfileCopy.notSaved)
+        XCTAssertNil(store.prefsLine, "«Correos» keeps its own line")
+        XCTAssertFalse(store.savingPrefs.contains(field))
+    }
+
+    func testAPushSwitchKeepsWhatTheServerStored() async throws {
+        var store: ProfileStore?
+        var seenWhileSaving: Bool?
+        var savingWhileSaving = false
+        let fixture = try settings()
+        store = ProfileStore(calls: ProfileCalls(
+            settings: { .loaded(fixture) },
+            saveProfile: { _, _ in .failed },
+            changePassword: { _, _ in .failed },
+            uploadPhoto: { _ in .failed },
+            saveEmailPrefs: { _ in .failed },
+            savePushPrefs: { changes in
+                seenWhileSaving = store?.pushPref("reminders")
+                savingWhileSaving = store?.savingPrefs.contains("reminders") == true
+                return .saved(["assignments": true, "proposals": true, "reminders": changes["reminders"] ?? true, "setlist": true])
+            },
+            saveTheme: { _ in .failed },
+            rotateFeed: { .failed },
+            calendarICS: { nil },
+            revokeDevice: { _ in .failed },
+            landed: { _, _ in }
+        ), defaults: defaults)
+        await store?.load()
+        await store?.setPushPref("reminders", false)
+        XCTAssertEqual(seenWhileSaving, false, "optimistic")
+        XCTAssertTrue(savingWhileSaving, "one save at a time per switch")
+        XCTAssertEqual(store?.pushPref("reminders"), false)
+        XCTAssertEqual(store?.savingPrefs.contains("reminders"), false)
+        XCTAssertNil(store?.pushPrefsLine)
+        store?.reset()
+        XCTAssertNil(store?.pushPrefsLine)
+    }
+
+    func testAPushSwitchTheServerDidNotSendReadsAsOn() async throws {
+        let json = #"{"hasPassword":false,"themePref":"dark","emailPrefs":{}}"#
+        let bare = try JSONDecoder().decode(ProfileSettings.self, from: Data(json.utf8))
+        let store = ProfileStore(calls: calls(settings: bare), defaults: defaults)
+        await store.load()
+        for row in PushPrefRow.visible(role: "member") {
+            XCTAssertTrue(store.pushPref(row.field))
+        }
     }
 
     func testThemeLoadsFromTheServerAndAFailedChoiceGoesBack() async throws {
@@ -261,6 +365,7 @@ final class ProfileStoreTests: XCTestCase {
             changePassword: { _, _ in .failed },
             uploadPhoto: { _ in .failed },
             saveEmailPrefs: { _ in .failed },
+            savePushPrefs: { _ in .failed },
             saveTheme: { _ in .failed },
             rotateFeed: { .failed },
             calendarICS: { nil },

@@ -102,6 +102,8 @@ struct MainTabs: View {
     @Environment(AppModel.self) private var model
     let me: Me
     @State private var showingProfile = false
+    /// «Avisos» (N-N1 D8), from the bell on every tab's top bar.
+    @State private var showingNotices = false
     /// The tab showing in each ministry: a ministry comes back where the person left it.
     @State private var tabs: [AppMinistry: MainTab] = [:]
     /// The ministries opened since launch. Each keeps its screens alive while another shows, so a switch never
@@ -131,7 +133,7 @@ struct MainTabs: View {
     /// The top bar's switch; none for someone with one ministry or none (their bar still reads «BACKSTAGE»).
     private var ministrySwitch: MinistrySwitch? {
         guard ministries.count > 1 else { return nil }
-        return MinistrySwitch(current: ministry, options: ministries, pending: pending) { picked in
+        return MinistrySwitch(current: ministry, options: ministries, avisos: model.notices.unread.counts, proposals: proposalsWaiting) { picked in
             guard picked != ministry else { return }
             // The ministry comes back as it was left; the first time, on its first tab.
             ministryRaw = picked.rawValue
@@ -153,8 +155,9 @@ struct MainTabs: View {
         )
     }
 
-    /// What waits in each ministry. For now Alabanza's proposals for an admin (the Admin tab's badge).
-    private var pending: [AppMinistry: Int] {
+    /// The proposals still to review in each ministry: Alabanza's, for an admin (the Admin tab's badge). The unread
+    /// avisos are the switch's other source (N-N1 D8).
+    private var proposalsWaiting: [AppMinistry: Int] {
         let proposals = me.reviewsProposals ? model.pendingProposalCount : 0
         return proposals > 0 ? [.worship: proposals] : [:]
     }
@@ -188,8 +191,23 @@ struct MainTabs: View {
             tabs[ministry] = MainDestinations.availabilityTab(in: destinations)
         }
         .environment(\.ministrySwitch, ministrySwitch)
+        // The bell counts every unread aviso the doors return, whatever ministry shows (N-N1 D8).
+        .environment(\.noticesBell, NoticesBell(unread: model.notices.totalUnread) { showingNotices = true })
+        // «Sin conexión» over every tab while the screens show what was last read (Frank 2026-12-13).
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if case .offline(let since) = model.connection {
+                OfflineStrip(shownSince: since, trying: model.reconnecting) {
+                    Task { await model.reconnect() }
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: model.connection)
         .sheet(isPresented: $showingProfile) {
             ProfileSheet(me: me)
+        }
+        .sheet(isPresented: $showingNotices) {
+            NoticesSheet { openNotice($0) }
         }
         .onChange(of: model.pushTargetTick) { _, _ in routePush() }
         // «Publicado» / «Despublicado» (A-W3 D7), over whichever tab is showing.
@@ -209,21 +227,30 @@ struct MainTabs: View {
 }
 
 extension MainTabs {
-    /// A tapped notice (N-P1): every one is Alabanza's today, so it comes forward first, then the tab that opens
-    /// the target, which takes it (on its first appearance too).
+    /// A tapped notice (N-P1) or aviso (N-N1 D8): its ministry comes forward first, then the tab that opens the
+    /// target, which takes it (on its first appearance too).
     fileprivate func routePush() {
         showingProfile = false
+        showingNotices = false
         let shown = openPushMinistry()
         tabs[shown] = MainDestinations.resolve(model.pushOpensAdmin ? .admin : .home, in: MainDestinations.of(me, showing: shown))
     }
 
-    /// A tapped notice is Alabanza's (every push today, N-P1): switch there when the person has it. Answers the
-    /// ministry that shows after.
+    /// A tapped notice's ministry (every push today is Alabanza's, N-P1; an aviso says its own, N-N1 D8): switch there
+    /// when the person has it in their switch, else stay in the ministry showing. Answers the ministry that shows after.
     @discardableResult
     fileprivate func openPushMinistry() -> AppMinistry {
-        guard ministries.contains(.worship), ministry != .worship else { return ministry }
-        ministryRaw = AppMinistry.worship.rawValue
-        return .worship
+        guard let wanted = model.pushMinistry, ministries.contains(wanted), ministry != wanted else { return ministry }
+        ministryRaw = wanted.rawValue
+        return wanted
+    }
+
+    /// A row tapped in «Avisos»: read at once (back if the mark fails), the sheet closes, and its path opens as a
+    /// tapped push does, in its ministry.
+    fileprivate func openNotice(_ notice: MemberNotice) {
+        showingNotices = false
+        Task { await model.notices.markRead(notice.id) }
+        model.pushTapped(path: notice.path, ministry: notice.ministry)
     }
 
     /// One ministry's screens: its tabs, or its one screen with no tab bar. Only the page showing takes the profile's
@@ -398,14 +425,42 @@ struct HomeView: View {
 struct MinistrySwitch {
     let current: AppMinistry
     let options: [AppMinistry]
-    /// What waits in each ministry; a ministry with none is absent.
-    let pending: [AppMinistry: Int]
+    /// Unread avisos per ministry (N-N1 D8); a ministry with none is absent.
+    let avisos: [AppMinistry: Int]
+    /// Proposals still to review per ministry (Alabanza's, for an admin); a ministry with none is absent.
+    let proposals: [AppMinistry: Int]
     let select: (AppMinistry) -> Void
+
+    init(
+        current: AppMinistry,
+        options: [AppMinistry],
+        avisos: [AppMinistry: Int] = [:],
+        proposals: [AppMinistry: Int] = [:],
+        select: @escaping (AppMinistry) -> Void
+    ) {
+        self.current = current
+        self.options = options
+        self.avisos = avisos
+        self.proposals = proposals
+        self.select = select
+    }
+
+    /// Something waits in a ministry: an unread aviso, or a proposal to review. A yes or no; the counts stay apart.
+    func waits(_ ministry: AppMinistry) -> Bool {
+        (avisos[ministry] ?? 0) > 0 || (proposals[ministry] ?? 0) > 0
+    }
 
     /// Something waits in a ministry other than the one showing: the dot on the switch.
     var othersPending: Bool {
-        options.contains { $0 != current && (pending[$0] ?? 0) > 0 }
+        options.contains { $0 != current && waits($0) }
     }
+}
+
+/// The top bar's bell (N-N1 D8), handed down by `MainTabs` like the switch: none outside it (a test draws the bar
+/// without one).
+struct NoticesBell {
+    let unread: Int
+    let open: () -> Void
 }
 
 extension EnvironmentValues {
@@ -413,38 +468,54 @@ extension EnvironmentValues {
     @Entry var ministrySwitch: MinistrySwitch? = nil
     /// False on a ministry's page while another ministry shows: it stays built but takes no tapped notice.
     @Entry var ministryShowing: Bool = true
+    /// None outside `MainTabs`: the bar shows no bell.
+    @Entry var noticesBell: NoticesBell? = nil
 }
 
-/// The web's navbar: the mark, «BACKSTAGE» in small caps (or the ministry switch), the avatar that opens the profile.
+/// The web's navbar: the mark, «BACKSTAGE» in small caps (or the ministry switch), the bell (N-N1 D8) and the avatar
+/// that opens the profile.
 struct TopBar: View {
     @Environment(\.ministrySwitch) private var ministrySwitch
+    @Environment(\.noticesBell) private var noticesBell
     let me: Me
     let profile: () -> Void
 
+    /// The title stays centred on the bar, clear of the widest side (the bell and the avatar).
+    private static let titleInset: CGFloat = 92
+
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Image("BackstageMark")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 36, height: 36)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .accessibilityHidden(true)
-                Spacer()
-                if let ministrySwitch {
-                    MinistryMenu(control: ministrySwitch)
-                } else {
-                    Text("BACKSTAGE")
-                        .font(.bsLabel(15))
-                        .tracking(3)
-                        .foregroundStyle(BS.ink)
-                        .accessibilityAddTraits(.isHeader)
+            ZStack {
+                HStack(spacing: 4) {
+                    Image("BackstageMark")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 36, height: 36)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .accessibilityHidden(true)
+                    Spacer(minLength: 0)
+                    if let noticesBell {
+                        NoticesBellButton(bell: noticesBell)
+                    }
+                    Button(action: profile) {
+                        FaceView(name: me.displayName, photo: me.photoUrl, size: 36)
+                    }
+                    .accessibilityLabel("Tu perfil")
                 }
-                Spacer()
-                Button(action: profile) {
-                    FaceView(name: me.displayName, photo: me.photoUrl, size: 36)
+                Group {
+                    if let ministrySwitch {
+                        MinistryMenu(control: ministrySwitch)
+                    } else {
+                        Text("BACKSTAGE")
+                            .font(.bsLabel(15))
+                            .tracking(3)
+                            .foregroundStyle(BS.ink)
+                            .accessibilityAddTraits(.isHeader)
+                    }
                 }
-                .accessibilityLabel("Tu perfil")
+                .padding(.horizontal, Self.titleInset)
+                // Read first, as when it sat between the mark and the avatar.
+                .accessibilitySortPriority(1)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
@@ -465,26 +536,29 @@ struct MinistryMenu: View {
         Menu {
             Picker("Ministerio", selection: Binding(get: { control.current }, set: { control.select($0) })) {
                 ForEach(control.options, id: \.self) { ministry in
-                    Label(Self.row(ministry, pending: control.pending[ministry] ?? 0), systemImage: ministry.systemImage)
-                        .tag(ministry)
+                    Label(
+                        Self.row(ministry, avisos: control.avisos[ministry] ?? 0, proposals: control.proposals[ministry] ?? 0),
+                        systemImage: ministry.systemImage
+                    )
+                    .tag(ministry)
                 }
             }
         } label: {
             MinistryMenuLabel(current: control.current, othersPending: control.othersPending)
         }
         .accessibilityLabel("Ministerio: \(control.current.label)")
-        .accessibilityValue(control.othersPending ? "Pendientes en otro ministerio" : "")
+        .accessibilityValue(control.othersPending ? "Avisos o pendientes en otro ministerio" : "")
         .accessibilityHint("Cambiar de ministerio")
         .accessibilityAddTraits(.isHeader)
     }
 
-    /// «Alabanza», or «Alabanza · 2 pendientes».
-    static func row(_ ministry: AppMinistry, pending: Int) -> String {
-        switch pending {
-        case 0: ministry.label
-        case 1: "\(ministry.label) · 1 pendiente"
-        default: "\(ministry.label) · \(pending) pendientes"
-        }
+    /// «Alabanza · 2 avisos · 3 propuestas», «Alabanza · 3 propuestas», «Alabanza · 1 aviso», or «Alabanza» (N-N1 D8):
+    /// each count with its own word, a part at zero left out, so a number never mixes the two.
+    static func row(_ ministry: AppMinistry, avisos: Int, proposals: Int) -> String {
+        var parts = [ministry.label]
+        if avisos > 0 { parts.append(avisos == 1 ? "1 aviso" : "\(avisos) avisos") }
+        if proposals > 0 { parts.append(proposals == 1 ? "1 propuesta" : "\(proposals) propuestas") }
+        return parts.joined(separator: " · ")
     }
 }
 
@@ -886,7 +960,7 @@ struct OfflineView: View {
                 .font(.bsBody(17))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(BS.inkMuted)
-            Button("Intentar de nuevo") { Task { await model.reload() } }
+            Button("Intentar de nuevo") { Task { await model.reconnect() } }
                 .buttonStyle(BrandButtonStyle())
                 .padding(.top, 8)
         }
