@@ -1,4 +1,4 @@
-# The native iPhone/iPad app (native/ios, ADR-0091): generate the Xcode project from
+# The native iPhone/iPad/Mac app (native/ios, ADR-0091; the Mac is Mac Catalyst, IP2): generate the Xcode project from
 # project.yml, then build and run its unit tests on a Simulator. A cloud session runs on
 # Linux and cannot compile Swift for iOS, so this job is where the app is compiled at all.
 #
@@ -78,6 +78,18 @@ jobs:
           status=$?
           grep -E "error:|\*\* " release.log
           if [ "$status" -ne 0 ]; then tail -n 80 release.log; fi
+          exit "$status"
+      - name: Build for the Mac (Mac Catalyst, IP2; no signing)
+        working-directory: native/ios
+        run: |
+          set +e
+          # The same target built for Mac Catalyst: catches an iOS-only API or a package without a Mac
+          # slice long before a Mac upload. Release, as the Mac TestFlight archive builds it.
+          xcodebuild build -project Backstage.xcodeproj -scheme Backstage -configuration Release \
+            -destination "generic/platform=macOS,variant=Mac Catalyst" CODE_SIGNING_ALLOWED=NO > catalyst.log 2>&1
+          status=$?
+          grep -E "error:|\*\* " catalyst.log
+          if [ "$status" -ne 0 ]; then tail -n 80 catalyst.log; fi
           exit "$status"
       - name: Check the TestFlight signing reaches only the app target
         working-directory: native/ios
