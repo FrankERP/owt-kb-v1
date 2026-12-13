@@ -25,6 +25,7 @@ import { DayCard, type DayCardProps } from "./DayCard";
 import Collapse from "./ui/Collapse";
 import QuickActions, { type QuickAction } from "./ui/QuickActions";
 import useLongPress from "./ui/useLongPress";
+import { recordServiceView } from "./recordServiceView";
 import { daysUntil, formatCountdown } from "@/app/utils/daysUntil";
 import type { ICSEvent } from "@/app/utils/ics";
 import { downloadICS } from "@/app/utils/icsDownload";
@@ -119,7 +120,11 @@ export default function DayCardDisclosure(props: DayCardProps) {
         aria-expanded={open}
         aria-controls={id}
         aria-label={label}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          // Opening is what counts as having seen the service (MA1 D3); closing records nothing.
+          if (!open) recordServiceView(props.serviceId || props.roleId);
+          setOpen((o) => !o);
+        }}
         className="relative flex w-full gap-3.5 py-4 pl-5 pr-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
       >
         {/* `decorative`: the head's own label already says the date. */}

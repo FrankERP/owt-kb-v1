@@ -61,7 +61,9 @@ import { homeSettings } from './schemas/homeSettings';
 import { appPushDevice } from './schemas/appPushDevice';
 // A member's password-change attempt counter (N-PF1 D4): private, written only by `memberPasswordCommit.ts`.
 import { passwordAttempts } from './schemas/passwordAttempts';
+// A member's activity (MA1): private, written only by `memberActivityCommit.ts`.
+import { memberActivity } from './schemas/memberActivity';
 
 export const schema: { types: SchemaTypeDefinition[] } = {
-  types: [post, tag, author, featuredSongs, saturdaySongs, saturdayRole, sundayRole, teamMembers, specialRole, loginEvent, setlistProposal, roleTargetLock, roleCreationReceipt, notificationOutbox, specialIdentityCoordinator, solverConfig, fairnessMonth, kidsPair, kidsSchedule, mcpOauthGrant, mcpOauthCodeRedemption, appAuthGrant, appAuthCodeRedemption, appPushDevice, passwordAttempts, calendarFeed, adminChatUsage, mcpProposal, serviceThread, availabilityConflict, ministryEvent, homeSettings],
+  types: [post, tag, author, featuredSongs, saturdaySongs, saturdayRole, sundayRole, teamMembers, specialRole, loginEvent, setlistProposal, roleTargetLock, roleCreationReceipt, notificationOutbox, specialIdentityCoordinator, solverConfig, fairnessMonth, kidsPair, kidsSchedule, mcpOauthGrant, mcpOauthCodeRedemption, appAuthGrant, appAuthCodeRedemption, appPushDevice, passwordAttempts, calendarFeed, adminChatUsage, mcpProposal, serviceThread, availabilityConflict, ministryEvent, memberActivity, homeSettings],
 }

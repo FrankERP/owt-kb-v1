@@ -100,6 +100,8 @@ describe("studio protection policy", () => {
       "availabilityConflict",
       // Jóvenes' meetings (ADR-0081): written only by ministryEventCommit.ts.
       "ministryEvent",
+      // A member's activity (MA1): written only by memberActivityCommit.ts.
+      "memberActivity",
     ]);
     expect(PROTECTED_STUDIO_TYPES).toContain("saturdarSongs");
     expect(PROTECTED_STUDIO_TYPES as readonly string[]).not.toContain("saturdaySongs");
@@ -129,6 +131,7 @@ describe("studio protection policy", () => {
       "serviceThread",
       "availabilityConflict",
       "ministryEvent",
+      "memberActivity",
     ]);
   });
 
@@ -216,6 +219,7 @@ describe("studio protection policy", () => {
       "mcpProposal",
       "availabilityConflict",
       "ministryEvent",
+      "memberActivity",
     ]);
     for (const type of INTERNAL_STUDIO_TYPES) {
       expect(isInternalStudioType(type)).toBe(true);
@@ -538,6 +542,7 @@ describe("studio config installs the policy", () => {
       serviceThread: "sanity/schemas/serviceThread.ts",
       availabilityConflict: "sanity/schemas/availabilityConflict.ts",
       ministryEvent: "sanity/schemas/ministryEvent.ts",
+      memberActivity: "sanity/schemas/memberActivity.ts",
     };
     expect(Object.keys(files).sort()).toEqual([...PROTECTED_STUDIO_TYPES].sort());
     // The two MCP OAuth types declare `name:` as an IMPORTED constant
@@ -593,6 +598,7 @@ describe("studio config installs the policy", () => {
       "sanity/schemas/mcpProposal.ts",
       "sanity/schemas/availabilityConflict.ts",
       "sanity/schemas/ministryEvent.ts",
+      "sanity/schemas/memberActivity.ts",
     ]) {
       const src = read(file);
       expect(src, `${file} must be a hidden type`).toMatch(/^\s*hidden:\s*true,\s*$/m);
@@ -620,6 +626,7 @@ describe("studio config installs the policy", () => {
         "mcpProposal",
         "availabilityConflict",
         "ministryEvent",
+        "memberActivity",
       ].sort(),
     );
   });
