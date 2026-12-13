@@ -661,8 +661,9 @@ caller passed, `origin` = this deployment's canonical origin), written ONLY by `
   `delivery_blocked` line).
 - **Each push category is now a switch on the phone.** «Tu perfil» → «Notificaciones» → «Push» posts to
   `POST /api/app/v1/me/push-prefs` (only `assignments`, `proposals`, `reminders`, `setlist`; `setlist` false is
-  stored as `"off"`); `GET …/me/settings` answers `pushPrefs` resolved (unset = on, `"assigned"` = on). A switch
-  turned off stops the buzz only.
+  stored as `"off"`); `GET …/me/settings` answers `pushPrefs` resolved (unset = on, `"assigned"` = on). The rows
+  show as «Asignaciones y mensajes», «Setlist», «Propuestas y conversaciones», «Recordatorios», only to the people
+  asked for push. A switch turned off stops the buzz only.
 - **Doors.** `GET /api/app/v1/me/notices` (this origin's avisos of the last 60 days that list the caller, newest
   first, at most 50, plus `unread` per ministry), `GET …/notices/count` and `POST …/notices/read`
   (`{ids}` or `{all: true, through}`; the cursor moves forward only). Visibility is the recipient list alone, no
@@ -679,7 +680,8 @@ caller passed, `origin` = this deployment's canonical origin), written ONLY by `
 - A2: a sweep hosted on Preview (a save on dev) can consume production's due notices; under D6 its stage 9
   pushes nothing, so those flush pushes are lost (their emails are already redirected there). Since N-N1 that
   stage 9 also records those avisos under the PREVIEW origin: production phones miss the aviso as they miss the
-  push, and dev phones show avisos for production changes. Closing A2 closes this too.
+  push. No iOS build reads the preview origin today (Debug talks to localhost, Release to production), so those
+  avisos have no reader; they only matter for a build pointed at dev. Closing A2 closes this too.
 - A10: the legacy route (`/api/me/push-token`, Capacitor) has no session tie: a caller can aim their own
   notices at a token string they hold, and a token survives sign-out. It retires with Android.
 - A14/A16: a song revert inside one debounce window (A,B → A,C → A,B) leaves «cambiaron las canciones»
