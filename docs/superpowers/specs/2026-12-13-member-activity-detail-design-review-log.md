@@ -75,5 +75,3 @@ Small departures found while building, none of which changes a decision's contra
    card has. The hero records on mount, a folded card on its first open; `sessionStorage` per role, 30 min.
 4. Member delete: `deleteMember` removes the person's `memberActivity.<id>` record after the member delete
    succeeds (best effort; a leftover record names no one and is never read without its member).
-5. `availabilityDoors.test.ts` failed on `8306abc` already (a fixture day, Dec 12, is now past); its GET block
-   now pins the clock to the fixture's own read time.

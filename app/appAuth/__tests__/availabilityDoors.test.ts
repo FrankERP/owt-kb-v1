@@ -3,7 +3,7 @@
 // (`availabilityFixCommit.ts`, ADR-0079), called in process. Who: the web tab's rule, access re-read fresh;
 // people cross as tokens reversed over the fresh roster plus the role's seated ids; a fallback's waiver
 // crosses sealed; every refusal becomes one sentence; a throw once the writer runs is `unknown`.
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/sanity/env", () => ({ apiVersion: "2024-07-23", dataset: "test", projectId: "test" }));
@@ -193,11 +193,6 @@ describe.each(doors)("$name", ({ call, tool, keyed }) => {
 });
 
 describe("GET", () => {
-  // The world's services are dated around its TODAY; the overview reads from the real clock, so pin it there
-  // (the test began failing on 2026-12-13, once a fixture service fell into the past).
-  beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date(READ_AT) }));
-  afterEach(() => vi.useRealTimers());
-
   it("answers the projection; the roster scope follows the LIVE role", async () => {
     const res = await get();
     expect(res.status).toBe(200);
