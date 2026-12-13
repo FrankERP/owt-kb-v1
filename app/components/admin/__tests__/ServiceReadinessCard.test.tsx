@@ -80,10 +80,11 @@ function buildGates(overrides: Partial<CardGates> = {}): CardGates {
   };
 }
 
-function renderCard(gates: CardGates, card: ServiceCardModel = buildCard()) {
+function renderCard(gates: CardGates, card: ServiceCardModel = buildCard(), extra: { views?: Record<string, string>; swapMode?: boolean } = {}) {
   return render(
     <ServiceReadinessCard
       card={card}
+      views={extra.views}
       sources={SOURCES}
       todayIso="2026-09-08"
       gates={gates}
@@ -93,7 +94,7 @@ function renderCard(gates: CardGates, card: ServiceCardModel = buildCard()) {
       onSetlist={vi.fn()}
       onPublish={vi.fn()}
       onUnpublish={vi.fn()}
-      swapMode={false}
+      swapMode={extra.swapMode ?? false}
       swapSource={null}
       onCardSwapSelect={vi.fn()}
       onMemberChipClick={vi.fn()}
@@ -278,5 +279,37 @@ describe("ServiceReadinessCard — the compact card", () => {
     renderCard(buildGates());
     expect(screen.getByText("Sin miembros asignados")).toBeTruthy();
     expect(screen.getByText("Sin canciones todavía.")).toBeTruthy();
+  });
+});
+
+describe("ServiceReadinessCard — «Visto por servicio» (MA1 D7)", () => {
+  function staffedCard(): ServiceCardModel {
+    const card = buildCard();
+    return {
+      ...card,
+      role: {
+        ...card.role,
+        leads: [{ _id: "m-ana", member_name: "Ana Torres", alias: "Ana" }],
+        instruments: [{ _key: "k1", instrument: "Bajo", person: { _id: "m-dan", member_name: "Dan Ruiz" } }],
+      },
+    };
+  }
+
+  it("counts who of the seat holders opened it, and lists each with the date on tap", () => {
+    renderCard(buildGates(), staffedCard(), { views: { "m-ana": "2026-09-09T18:30:00.000Z" } });
+    const line = screen.getByRole("button", { name: /Lo vieron 1 de 2/ });
+    expect(line.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(line);
+    expect(line.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText(/Lo abrió el/)).toBeTruthy();
+    expect(screen.getByText("Aún no lo abre")).toBeTruthy();
+  });
+
+  it("shows no line without an answer, and none while swapping", () => {
+    renderCard(buildGates(), staffedCard());
+    expect(screen.queryByText(/Lo vieron/)).toBeNull();
+    cleanup();
+    renderCard(buildGates(), staffedCard(), { views: {}, swapMode: true });
+    expect(screen.queryByText(/Lo vieron/)).toBeNull();
   });
 });

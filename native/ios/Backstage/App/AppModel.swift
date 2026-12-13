@@ -1230,10 +1230,10 @@ final class AppModel {
         // open detail must see it before a decision (A-W1 spec D4).
         if case .signedIn = phase { Task { await loadAdminProposals() } }
         if case .signedIn = phase { Task { await myAvailability.refreshIfStale() } }
-        // The unread avisos on every return: a push may have arrived while the app was away (N-N1 D6).
-        if case .signedIn = phase { Task { await notices.refreshCount() } }
         // «Días activos» on the iPhone (MA1 D4): once per CDMX day per launch.
         recordActiveDay()
+        // The unread avisos on every return: a push may have arrived while the app was away (N-N1 D6).
+        if case .signedIn = phase { Task { await notices.refreshCount() } }
         // Signed in or not: a pending token delete is retried, and a signed-in phone registers.
         Task { await push.becameActive() }
         // Offline (or the launch could not reach the server): every return to the app tries again.
