@@ -2,7 +2,9 @@
 
 The native app over `/api/app/v1/*` (plan: Frank's «apps nativas» doc; sign-in:
 [ADR-0091](../../docs/adr/0091-native-apps-sign-in-through-their-own-first-party-oauth-door.md),
-runbook: [`docs/MOBILE.md`](../../docs/MOBILE.md)). iOS/iPadOS 17.4+ (iPhone XS/XR or newer).
+runbook: [`docs/MOBILE.md`](../../docs/MOBILE.md)). iOS/iPadOS 17.4+ (iPhone XS/XR or newer). On an iPad's regular
+width the screens keep a column, Inicio shows a grid and the Biblioteca a list beside the song (IP1,
+`Backstage/Views/AdaptiveLayout.swift`, MOBILE.md «Native apps — iPad»).
 
 ## What is here
 
