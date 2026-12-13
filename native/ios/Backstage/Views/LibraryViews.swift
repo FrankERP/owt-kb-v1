@@ -110,6 +110,27 @@ extension EnvironmentValues {
     }
 }
 
+/// The Biblioteca keeps one navigation per width: a phone stack (`path`), or an iPad's choice plus what it
+/// opened (`chosen` + `detail`). When the width changes with the app open (Split View, Slide Over, Stage
+/// Manager), what the person was reading moves across, so nothing is lost one way and stale the other.
+enum LibraryNavigation {
+    struct Split: Equatable {
+        var chosen: SongSeed?
+        var detail: [Route]
+    }
+
+    /// Narrow to wide: the stack's first song becomes the choice, the rest stays on top of it.
+    static func toSplit(_ path: [Route]) -> Split {
+        guard case .song(let seed)? = path.first else { return Split(chosen: nil, detail: path) }
+        return Split(chosen: seed.rooted, detail: Array(path.dropFirst()))
+    }
+
+    /// Wide to narrow: the choice and what it opened become the phone stack.
+    static func toStack(_ split: Split) -> [Route] {
+        (split.chosen.map { [Route.song($0)] } ?? []) + split.detail
+    }
+}
+
 // MARK: Biblioteca
 
 struct LibraryView: View {
@@ -138,6 +159,7 @@ struct LibraryView: View {
             if split { splitView } else { stackView }
         }
         .miniPlayer()
+        .onChange(of: split) { _, wide in carry(toRegular: wide) }
         .task {
             await model.loadCatalogue()
             // A manager's lede counts the songs with no lyric, and «Sin letra» finds them (D1).
@@ -235,6 +257,7 @@ struct LibraryView: View {
                         // Only the chosen song closes by clearing the choice; what it opens pops as usual.
                         SongView(seed: chosen)
                             .environment(\.closePage) { self.chosen = nil }
+                            .readableColumn()
                             .id(chosen.slug)
                     } else {
                         LibraryEmptyDetail()
@@ -249,6 +272,20 @@ struct LibraryView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .onChange(of: columns) { _, now in if now != .all { columns = .all } }
+    }
+
+    /// The width changed with the Biblioteca open: carry what was shown to the other navigation.
+    private func carry(toRegular: Bool) {
+        if toRegular {
+            let next = LibraryNavigation.toSplit(path)
+            chosen = next.chosen
+            detailPath = next.detail
+            path = []
+        } else {
+            path = LibraryNavigation.toStack(.init(chosen: chosen, detail: detailPath))
+            chosen = nil
+            detailPath = []
+        }
     }
 }
 
