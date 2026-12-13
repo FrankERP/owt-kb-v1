@@ -157,14 +157,15 @@ running on the Mac.
   never gets narrower than 820 × 600 (`MacWindowFloor` in `BackstageApp.swift`), so the phone layout never
   shows on a Mac. «Designed for iPad» on Apple silicon is off (`SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO`).
 - **Entitlements:** the committed `Support/Backstage-macOS.entitlements` (`CODE_SIGN_ENTITLEMENTS[sdk=macosx*]`):
-  App Sandbox, outgoing network, calendars (the event sheet runs inside the app there), associated domains,
-  and push as `com.apple.developer.aps-environment`.
+  App Sandbox, outgoing network, the camera («Tomar foto» works on a Mac with one), calendars, associated
+  domains, and push as `com.apple.developer.aps-environment`. `ios.yml` checks the Catalyst slice reads this file.
 - **Differences in code:** the device row reads «Esta Mac» (`ProcessInfo.isMacCatalystApp`); «Tomar foto»
-  is not offered (no camera source on the Mac, already guarded by `isSourceTypeAvailable`).
+  shows only where `isSourceTypeAvailable(.camera)` finds a camera, as on the iPhone.
 - **CI:** `ios.yml` builds the Release target for Mac Catalyst, unsigned, on every app change. The upload is
   `mac-testflight.yml`, by hand from `main`.
 - **Not checked yet:** a signed Mac build has not run (it waits on the Mac certificate and profile in the
-  Apple account), so sign-in, push and the keychain on a real Mac are untested.
+  Apple account), so sign-in, push, the keychain, the camera, «Agregar al calendario» and the
+  app icon on a real Mac are untested.
 
 ## Prerequisites (install on your Mac)
 

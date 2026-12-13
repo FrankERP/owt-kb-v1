@@ -632,7 +632,7 @@ again. Nothing else in the app reads this variable.
 **Needed in: GitHub Actions only, as secrets of the `testflight` ENVIRONMENT** (Settings →
 Environments → `testflight`, «Deployment branches and tags» → **Selected branches and tags** →
 `main` only; not «Protected branches», which would also admit `preview` if it is ever protected), read by
-`.github/workflows/ios-testflight.yml`. **Never as repository secrets:** anyone (or any session)
+`.github/workflows/ios-testflight.yml` and, since IP2 (2026-12-13), `.github/workflows/mac-testflight.yml`. **Never as repository secrets:** anyone (or any session)
 that can push a branch could add a workflow there that reads a repository secret; an environment
 limited to `main` refuses a job from any other ref. **Not needed in:** Vercel, GCF, the app itself, a
 cloud session, `.env.local`.
@@ -670,7 +670,8 @@ certificates and profiles; that is why it lives only in an environment limited t
 ## `IOS_DIST_P12`, `IOS_DIST_P12_PASSWORD` (GitHub `testflight` environment — the Apple Distribution certificate)
 
 **Needed in: GitHub Actions only, as secrets of the same `testflight` environment as the `ASC_*`
-key** (limited to `main`), read by `.github/workflows/ios-testflight.yml`. **Not needed in:** Vercel,
+key** (limited to `main`), read by `.github/workflows/ios-testflight.yml` and `mac-testflight.yml` (the Mac
+app is signed with the same certificate, IP2). **Not needed in:** Vercel,
 GCF, the app, a cloud session, `.env.local`, repository secrets.
 
 **Status: SET** (2026-11-25) by Frank; first successful upload 2026-11-25 (run 4, build 0.1.0 (4.1)).
@@ -694,7 +695,7 @@ My Certificates → «Apple Distribution: …» → Export as `.p12` with a NEW 
 
 **How to rotate.** The certificate lasts a year (an expired or revoked one stops the run at the
 identity check, «no VALID distribution identity»). Make a new one the same way, replace BOTH secrets
-AND `IOS_APPSTORE_PROFILE` (a new profile made for the new certificate, below) before the next run, then revoke the old certificate (developer.apple.com → Certificates). A team can
+AND `IOS_APPSTORE_PROFILE` and `MAC_APPSTORE_PROFILE` (new profiles made for the new certificate, below) before the next run, then revoke the old certificate (developer.apple.com → Certificates). A team can
 hold only a few distribution certificates, so revoke the ones nothing uses.
 
 **Reading a failed identity check.** The step first imports Apple's WWDR intermediates (G3–G6) from
@@ -702,9 +703,10 @@ apple.com, which the runner image may lack and without which the chain does not 
 never a trust anchor). On failure it prints only counts, `CSSMERR` trust codes and the issuers' CA names, never
 an identity's name: 0 identities = the `.p12` was exported without its private key («Certificates» instead
 of «My Certificates»); a `CSSMERR` code = expired, revoked or untrusted; an issuer OU outside G3–G6 = a newer
-Apple intermediate to add to the step. A legacy «iPhone Distribution» certificate is accepted too.
+Apple intermediate to add to the step. A legacy «iPhone Distribution» certificate is accepted for the iPhone only;
+the Mac workflow requires «Apple Distribution».
 
-**Blast radius / what breaks mid-rotation.** Only TestFlight uploads: a run with a mismatched
+**Blast radius / what breaks mid-rotation.** Only TestFlight uploads, iPhone and Mac: a run with a mismatched
 `.p12`/password stops at the import step. Revoking the certificate does not affect builds already on
 testers' phones or in TestFlight. A leaked `.p12` plus password lets someone sign apps as this team
 (they would still need the `ASC_*` key or an account login to upload): revoke the certificate at once.
