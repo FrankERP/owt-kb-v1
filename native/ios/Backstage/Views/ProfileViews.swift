@@ -30,6 +30,7 @@ struct ProfileSheet: View {
                     ProfileSection(title: "Notificaciones") {
                         if me.asksForNotifications {
                             PushProfileRows()
+                            PushPrefsBlock(me: me)
                         }
                         EmailPrefsBlock(me: me)
                     }
@@ -296,6 +297,65 @@ struct CameraPicker: UIViewControllerRepresentable {
         }
 
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { done(nil) }
+    }
+}
+
+// MARK: Push (N-N1 D9)
+
+/// One switch per Alabanza push category, for the people asked for push. They show whatever iOS allows: they are the
+/// server's choice of what buzzes, and the aviso stays in «Avisos» either way (D2).
+private struct PushPrefsBlock: View {
+    @Environment(AppModel.self) private var model
+    let me: Me
+
+    private var profile: ProfileStore { model.profile }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Push")
+                .font(.bsBody(16, .semibold))
+                .foregroundStyle(BS.ink)
+                .padding(.top, 6)
+            Text("Elige qué avisos hacen sonar tu celular.")
+                .font(.bsBody(13))
+                .foregroundStyle(BS.inkDim)
+            if profile.settings != nil {
+                VStack(spacing: 0) {
+                    let rows = PushPrefRow.visible(role: me.role)
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                        if index > 0 { ProfileDivider() }
+                        Toggle(isOn: Binding(
+                            get: { profile.pushPref(row.field) },
+                            set: { on in Task { await profile.setPushPref(row.field, on) } }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.label)
+                                    .font(.bsBody(16))
+                                    .foregroundStyle(BS.ink)
+                                Text(row.hint)
+                                    .font(.bsBody(13))
+                                    .foregroundStyle(BS.inkDim)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .tint(BS.accent)
+                        .disabled(profile.savingPrefs.contains(row.field))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                    }
+                }
+                .profileCard()
+                .sensoryFeedback(.selection, trigger: profile.settings?.pushPrefs)
+                ProfileLine(text: PushCopy.prefsFootnote, tone: BS.inkDim)
+                if let line = profile.pushPrefsLine {
+                    ProfileLine(text: line, tone: BS.warning)
+                }
+            } else if case .failed = profile.phase {
+                EmptyView()
+            } else {
+                ProfileSkeletonRows(count: 2)
+            }
+        }
     }
 }
 

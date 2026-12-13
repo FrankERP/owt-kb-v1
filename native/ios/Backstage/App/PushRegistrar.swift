@@ -73,6 +73,8 @@ enum PushCopy {
     static let noDevice = "Este iPhone aún no está registrado"
     static let notConfigured = "El servidor aún no tiene las notificaciones configuradas"
     static let notSent = "No se pudo enviar"
+    /// Under the profile's push switches (N-N1 D2, D9): a switch stops the buzz, never the aviso.
+    static let prefsFootnote = "Si apagas uno, tu celular no suena, pero el aviso queda en Avisos."
 }
 
 /// Everything the registrar asks of the system, Firebase and the server, as calls a test replaces.
