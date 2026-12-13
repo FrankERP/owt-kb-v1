@@ -136,6 +136,10 @@ final class AppModel {
     fileprivate let api: APIClient
     /// A «Volver a entrar» on its way (N-PF1 D3): one at a time.
     private var reauthenticating = false
+    /// What activity this launch has sent (MA1 D4), in memory only; a new person starts with none.
+    private var activityThrottle = MemberActivityThrottle()
+    /// The notice was asked about this launch (MA1 D8).
+    private var activityNoticeAsked = false
 
     init(
         config: AppConfig,
@@ -259,6 +263,8 @@ final class AppModel {
             banner = nil
             connection = .online
             phase = .signedIn(me)
+            // The launch's first foreground: `scenePhase` reports no change for the phase it starts in (MA1 D4).
+            recordActiveDay()
             Task { await push.sessionStarted(memberId: me.id, freshSignIn: freshSignIn) }
             // The bell and the switch's dot (N-N1 D6): on launch, after signing in, and on every reload (pull to refresh).
             Task { await notices.refreshCount() }
@@ -1226,6 +1232,8 @@ final class AppModel {
         if case .signedIn = phase { Task { await myAvailability.refreshIfStale() } }
         // The unread avisos on every return: a push may have arrived while the app was away (N-N1 D6).
         if case .signedIn = phase { Task { await notices.refreshCount() } }
+        // «Días activos» on the iPhone (MA1 D4): once per CDMX day per launch.
+        recordActiveDay()
         // Signed in or not: a pending token delete is retried, and a signed-in phone registers.
         Task { await push.becameActive() }
         // Offline (or the launch could not reach the server): every return to the app tries again.
@@ -1291,6 +1299,9 @@ final class AppModel {
         pendingPushRoute = nil
         pendingPushMinistry = .worship
         pushTarget = nil
+        // The next person's activity is their own (MA1 D4, D8).
+        activityThrottle = MemberActivityThrottle()
+        activityNoticeAsked = false
         Task { await push.signedOut() }
     }
 
@@ -1729,6 +1740,76 @@ extension AppModel {
             let cause = Self.sessionError(from: error)
             if cause == .signedOut || cause == .accountDisabled { show(cause) }
             return .failed
+        }
+    }
+
+    // MARK: «Actividad detallada» (MA1 D4, D6, D8)
+
+    /// The day ping at the CDMX day's first foreground, at most once per launch per day. Fire and forget: a failure
+    /// is silent, and gives the day back so the next foreground tries again.
+    func recordActiveDay() {
+        guard case .signedIn(let me) = phase, me.sharesActivity else { return }
+        let day = MemberActivityThrottle.day(Date())
+        guard activityThrottle.takeDay(day) else { return }
+        Task {
+            if await recordActivity(opened: nil) == .failed { activityThrottle.giveBackDay(day) }
+        }
+    }
+
+    /// A service's page appeared: «abrió el servicio», at most once per service every 30 minutes this launch.
+    func recordServiceOpened(roleId: String) {
+        guard case .signedIn(let me) = phase, me.sharesActivity else { return }
+        guard activityThrottle.takeOpened(roleId, now: Date()) else { return }
+        Task { _ = await recordActivity(opened: roleId) }
+    }
+
+    /// One activity POST. A `403` stops sending for this launch; a session that ended is shown as everywhere else;
+    /// nothing else ever reaches the screen.
+    private func recordActivity(opened: String?) async -> MemberActivityOutcome {
+        let outcome: MemberActivityOutcome
+        do {
+            outcome = try await api.recordActivity(opened: opened)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+        if outcome == .notInWorship { activityThrottle.stop() }
+        return outcome
+    }
+
+    /// Whether Inicio shows the one-time notice: asked once per launch; any failure is false (never nag on an error).
+    func activityNoticeShows() async -> Bool {
+        guard case .signedIn(let me) = phase, me.sharesActivity, !activityNoticeAsked else { return false }
+        activityNoticeAsked = true
+        do {
+            return try await api.activityNotice()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return false
+        }
+    }
+
+    /// «Entendido»: true only when the server stored it.
+    func dismissActivityNotice() async -> Bool {
+        do {
+            return try await api.dismissActivityNotice()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return false
+        }
+    }
+
+    /// «Quién ya lo vio» (admins): any refusal or failure hides the section.
+    func serviceViews(roleId: String) async -> ServiceSeenLoad {
+        do {
+            return try await api.serviceViews(roleId: roleId)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .hidden
         }
     }
 

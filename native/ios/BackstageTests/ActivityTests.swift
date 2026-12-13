@@ -61,6 +61,68 @@ final class ActivityTests: XCTestCase {
         XCTAssertEqual(read.people[0].lastAppUse, read.people[0].lastActive)
     }
 
+    // MARK: «Actividad detallada» (MA1 D5)
+
+    func testGoldenDecodesTheDetailedFields() throws {
+        let people = try golden().people
+        let anita = people[1]
+        XCTAssertEqual(anita.webDays30, 2)
+        XCTAssertEqual(anita.appDays30, 1)
+        XCTAssertEqual(anita.activeDays30, 2)
+        XCTAssertEqual(anita.countingSince, "2026-12-13T08:00:00.000Z")
+        XCTAssertEqual(anita.availabilityChangedAt, "2026-12-13T08:30:00.000Z")
+        let history = try XCTUnwrap(anita.history)
+        XCTAssertEqual(history.map(\.kind), ["availability", "service", "message", "proposal", "login", "login"])
+        XCTAssertEqual(history[1].text, "Abrió el servicio: Domingo 20 dic")
+        XCTAssertEqual(history[1].id, "bf8a09a3694fd603")
+        XCTAssertEqual(Set(history.map(\.id)).count, history.count)
+        XCTAssertTrue(anita.hasDays)
+        // No record: the counts are zero, the dates null, the history empty (never absent).
+        let beto = people[0]
+        XCTAssertEqual(beto.activeDays30, 0)
+        XCTAssertNil(beto.countingSince)
+        XCTAssertNil(beto.availabilityChangedAt)
+        XCTAssertEqual(beto.history, [])
+        XCTAssertEqual(people[2].history?.first?.text, "Entró con Google (app anterior)")
+    }
+
+    func testAnOlderServerBodyStillDecodes() throws {
+        let body = Data(#"{"people":[{"key":"k","name":"N","fullName":null,"photoUrl":null,"lastSeen":null,"lastLogin":null,"lastAppUse":null,"lastActive":null,"loginCount":0,"events":[]}]}"#.utf8)
+        guard case .loaded(let read) = ActivityLoad.from(status: 200, data: body) else { return XCTFail("did not decode") }
+        let only = try XCTUnwrap(read.people.first)
+        XCTAssertNil(only.activeDays30)
+        XCTAssertNil(only.history)
+        XCTAssertFalse(only.hasDays)
+        XCTAssertNil(ActivityCopy.availability(only, clock: clock))
+    }
+
+    func testDetailedWords() throws {
+        let people = try golden().people
+        XCTAssertEqual(ActivityCopy.days(active: 12, web: 9, app: 5), "Días activos (últimos 30): 12 · Web 9 · iPhone 5")
+        XCTAssertEqual(ActivityCopy.daysNotYet, "Días activos: sin registro todavía")
+        // Counting started on Dec 13 (CDMX), inside the window of a clock on Dec 15: «desde el 13 dic».
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Mexico_City")!
+        let later = ActivityClock(now: instant("2026-12-15T18:00:00Z"), calendar: calendar)
+        let anita = people[1]
+        XCTAssertTrue(later.countingIsRecent(anita))
+        let since = try XCTUnwrap(later.day(anita.countingSince))
+        XCTAssertTrue(since.hasPrefix("13 "), since)
+        XCTAssertFalse(since.contains("."), since)
+        XCTAssertEqual(ActivityCopy.countingSince("13 dic"), "desde el 13 dic")
+        XCTAssertTrue(ActivityCopy.availability(anita, clock: later)?.hasPrefix("Disponibilidad actualizada: ") == true)
+        // A record and no change: «Sin cambios desde el 13 dic».
+        var unchanged = anita
+        unchanged.availabilityChangedAt = nil
+        XCTAssertEqual(ActivityCopy.availability(unchanged, clock: later), "Sin cambios desde el \(since)")
+        // Neither: nothing.
+        XCTAssertNil(ActivityCopy.availability(people[0], clock: later))
+        XCTAssertFalse(later.countingIsRecent(people[0]))
+        // Forty days later the counts are a whole window's: no «desde».
+        let much = ActivityClock(now: instant("2027-01-25T18:00:00Z"), calendar: calendar)
+        XCTAssertFalse(much.countingIsRecent(anita))
+    }
+
     func testErrorsAndUnreadableAnswersAreTheirOwnStates() throws {
         let errors = try XCTUnwrap(bodies["errors"] as? [String: Any])
         XCTAssertEqual(ActivityLoad.from(status: 403, data: try json(errors["forbidden"])), .forbidden)

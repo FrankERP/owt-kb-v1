@@ -34,9 +34,12 @@
 // selection, copy-instruments source/target picking, the setlist editor, publish /
 // hide, edit and delete.
 
+import { useState } from "react";
+
 import { ChainLinkIcon } from "../ChainLinkIcon";
 import { buildRuns } from "../../utils/medley";
 import Button from "../ui/Button";
+import Collapse from "../ui/Collapse";
 import Menu, { MenuItem, MenuSeparator } from "../ui/Menu";
 import NumberRoll from "../ui/NumberRoll";
 import ServiceIssueList from "./ServiceIssueList";
@@ -119,6 +122,11 @@ export interface ServiceReadinessCardProps {
   className?: string;
   /** Route-reveal attributes (`{...revealProps(i)}`), spread on the root. */
   revealAttrs?: RevealProps;
+  /**
+   * MA1 D7 «Visto por servicio»: memberId → the instant they last opened this service. Given only for a
+   * published card whose views loaded; absent, the card shows no mark (never «nobody has seen it»).
+   */
+  views?: Record<string, string>;
 }
 
 export default function ServiceReadinessCard(props: ServiceReadinessCardProps) {
@@ -179,6 +187,14 @@ export default function ServiceReadinessCard(props: ServiceReadinessCardProps) {
 
   const bodyPad = "px-4 sm:px-5";
   const vocalConflicts = highlightConflict ? conflictIds : EMPTY_SET;
+  const views = props.views;
+  // The people on the five seats, once each, in the card's order (voices, then instruments and FOH).
+  const seatHolders = (() => {
+    const seen = new Map<string, string>();
+    for (const m of [...(role.leads ?? []), ...(role.bgvs ?? []), ...(role.chorus ?? [])]) if (!seen.has(m._id)) seen.set(m._id, dn(m));
+    for (const p of [...instrPills, ...fohPills]) if (!seen.has(p.person._id)) seen.set(p.person._id, dn(p.person));
+    return [...seen].map(([id, name]) => ({ id, name }));
+  })();
 
   function renderSection(section: CardSection) {
     switch (section) {
@@ -478,9 +494,9 @@ export default function ServiceReadinessCard(props: ServiceReadinessCardProps) {
                     // All three columns, always — an empty one shows «—» so Lead,
                     // BGVs and Coro sit in the same place on every card.
                     <div className="grid grid-cols-3 gap-x-3">
-                      <VocalCol label="Lead" members={role.leads ?? []} conflictIds={vocalConflicts} notes={conflictNotes} />
-                      <VocalCol label="BGVs" members={role.bgvs ?? []} conflictIds={vocalConflicts} notes={conflictNotes} />
-                      <VocalCol label="Coro" members={role.chorus ?? []} conflictIds={vocalConflicts} notes={conflictNotes} />
+                      <VocalCol label="Lead" members={role.leads ?? []} conflictIds={vocalConflicts} notes={conflictNotes} views={views} />
+                      <VocalCol label="BGVs" members={role.bgvs ?? []} conflictIds={vocalConflicts} notes={conflictNotes} views={views} />
+                      <VocalCol label="Coro" members={role.chorus ?? []} conflictIds={vocalConflicts} notes={conflictNotes} views={views} />
                     </div>
                   )}
                   {(instrPills.length > 0 || fohPills.length > 0) && (
@@ -497,6 +513,7 @@ export default function ServiceReadinessCard(props: ServiceReadinessCardProps) {
                             value={dn(p.person)}
                             isConflict={highlightConflict && conflictIds.has(p.person._id)}
                             conflictNote={conflictNotes.get(p.person._id)}
+                            seenAt={views?.[p.person._id]}
                           />
                         </span>
                       ))}
@@ -505,6 +522,9 @@ export default function ServiceReadinessCard(props: ServiceReadinessCardProps) {
                 </div>
               ) : (
                 <p className="mt-2 font-body text-xs italic text-mono-600">Sin miembros asignados</p>
+              )}
+              {!swapMode && views && seatHolders.length > 0 && (
+                <SeenLine roleId={role._id} people={seatHolders} views={views} />
               )}
             </section>
 
@@ -673,11 +693,13 @@ function VocalCol({
   members,
   conflictIds,
   notes,
+  views,
 }: {
   label: string;
   members: MemberOption[];
   conflictIds: Set<string>;
   notes: Map<string, string>;
+  views?: Record<string, string>;
 }) {
   return (
     <div className="min-w-0">
@@ -698,6 +720,7 @@ function VocalCol({
               ) : (
                 <span>{dn(m)}</span>
               )}
+              <SeenMark at={views?.[m._id]} />
             </span>
           ))
         )}
@@ -716,11 +739,13 @@ function TeamRow({
   value,
   isConflict,
   conflictNote,
+  seenAt,
 }: {
   label: string;
   value: string;
   isConflict?: boolean;
   conflictNote?: string;
+  seenAt?: string;
 }) {
   return (
     // No `whitespace-nowrap`: the band is running text under `CARD_STYLE.longText`,
@@ -732,6 +757,7 @@ function TeamRow({
         {isConflict && <span aria-hidden="true">⚠ </span>}
         {value}
       </span>
+      <SeenMark at={seenAt} />
     </span>
   );
 }
@@ -844,6 +870,80 @@ function CopyIcon() {
       <rect x="9" y="9" width="13" height="13" rx="2" />
       <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
     </svg>
+  );
+}
+
+/** «12 dic, 16:05» in the service's time zone (CLAUDE.md: America/Mexico_City). */
+export function seenWhen(iso: string): string {
+  return new Date(iso).toLocaleString("es-MX", {
+    timeZone: "America/Mexico_City",
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/**
+ * MA1 D7: a small eye after a name that opened this service. Decorative for the eye (the «Lo vieron» list
+ * below says it in words, and a touch browser shows no `title`); the hover title carries the instant.
+ */
+function SeenMark({ at }: { at?: string }) {
+  if (!at) return null;
+  return (
+    <span data-seen-mark="" title={`Lo abrió el ${seenWhen(at)}`} className="ml-1 inline-flex align-middle text-ink-dim">
+      <EyeIcon />
+    </span>
+  );
+}
+
+/**
+ * MA1 D7: «Lo vieron N de M» under «Equipo»; a tap lists each seat holder with «Lo abrió el …» or «Aún no lo
+ * abre», newest look first. A view from before a later change is shown as what it is: an older look.
+ */
+function SeenLine({
+  roleId,
+  people,
+  views,
+}: {
+  roleId: string;
+  people: { id: string; name: string }[];
+  views: Record<string, string>;
+}) {
+  const [open, setOpen] = useState(false);
+  const seen = people.filter((p) => views[p.id]).sort((a, b) => Date.parse(views[b.id]) - Date.parse(views[a.id]));
+  const notYet = people.filter((p) => !views[p.id]);
+  const listId = `seen-${roleId}`;
+  return (
+    <div className="mt-2" data-card-seen="">
+      <Button
+        variant="ghost"
+        size="sm"
+        className="-ml-3 text-ink-dim"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <EyeIcon />
+        <span className="ml-1.5">Lo vieron {seen.length} de {people.length}</span>
+      </Button>
+      <Collapse open={open} id={listId}>
+        <ul className="mt-1 space-y-1 font-body text-sm">
+          {seen.map((p) => (
+            <li key={p.id} className="flex min-w-0 justify-between gap-3">
+              <span className={`min-w-0 text-ink ${CARD_STYLE.longText}`}>{p.name}</span>
+              <span className="shrink-0 text-ink-dim">Lo abrió el {seenWhen(views[p.id])}</span>
+            </li>
+          ))}
+          {notYet.map((p) => (
+            <li key={p.id} className="flex min-w-0 justify-between gap-3">
+              <span className={`min-w-0 text-ink-dim ${CARD_STYLE.longText}`}>{p.name}</span>
+              <span className="shrink-0 text-ink-dim">Aún no lo abre</span>
+            </li>
+          ))}
+        </ul>
+      </Collapse>
+    </div>
   );
 }
 
