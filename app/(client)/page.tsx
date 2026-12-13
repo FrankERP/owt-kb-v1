@@ -6,6 +6,7 @@ import Navbar from "../components/Navbar";
 import { revealProps } from "../utils/reveal";
 import { DayCard, type DayCardProps } from "../components/DayCard";
 import DayCardDisclosure from "../components/DayCardDisclosure";
+import ActivityNotice from "../components/ActivityNotice";
 import { paintsDayCard } from "../utils/paintsDayCard";
 import { publishedSetlist } from "../utils/draftGating";
 import { pickUnique } from "../utils/serviceReadSelect";
@@ -317,6 +318,8 @@ export default async function Home() {
       </section>
 
       <div className="mx-auto mb-16 max-w-7xl px-6 pt-6">
+        {/* MA1 D8: shown once, until the member taps «Entendido» and it is saved. */}
+        <ActivityNotice />
         {/* No hero means no painting service at all — the quiet-week state. */}
         {!hero ? (
           <div className="flex flex-col items-center gap-3 py-16 text-mono-600">

@@ -12,6 +12,7 @@ import { after } from "next/server";
 
 import { requireAppSession } from "@/app/appAuth/requireAppSession";
 import { memberTick } from "@/app/utils/availabilityFixCommit";
+import { recordAppActivityIfWorship } from "@/app/utils/memberActivityGate";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 import { getMyAvailability, saveMyAvailability } from "@/app/utils/myAvailabilityDoor";
 
@@ -39,7 +40,11 @@ async function postHandler(request: Request): Promise<Response> {
   // conflicts. After the response; a failure is logged, never answered.
   if (delta && (delta.added.length || delta.removed.length)) {
     const { added: addedDates, removed: removedDates } = delta;
+    const access = auth.session.access;
     after(async () => {
+      // MA1 D3/D4: «Disponibilidad actualizada», as the web PATCH: when the days changed, worship members only
+      // (this door stays ministry-neutral). Never throws; first, so a failing sweep cannot drop it.
+      await recordAppActivityIfWorship(memberId, access, { availabilityChanged: true });
       try {
         await memberTick({ memberId, addedDates, removedDates, startedAt });
       } catch {

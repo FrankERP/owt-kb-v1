@@ -9,6 +9,7 @@ import {
   type OwnAvailability,
 } from "@/app/utils/memberAvailabilityCommit";
 import { memberTick } from "@/app/utils/availabilityFixCommit";
+import { recordWebActivityIfWorship } from "@/app/utils/memberActivityGate";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 
 // The availability proposals' member trigger runs in `after()` (ADR-0079) and may sweep this
@@ -117,6 +118,10 @@ async function patchHandler(req: NextRequest) {
   const { added: addedDates, removed: removedDates } = availabilityDelta(current.unavailableDates, valid);
   if (addedDates.length || removedDates.length) {
     after(async () => {
+      // MA1 D3/D4: «Disponibilidad actualizada» on the private activity record, when the DAYS changed (a note
+      // alone is not a change of availability). Worship members only, never an impersonated session (checked
+      // inside); never throws, and runs first so a failing sweep cannot drop it.
+      await recordWebActivityIfWorship(session, { availabilityChanged: true });
       try {
         await memberTick({ memberId: id, addedDates, removedDates, startedAt });
       } catch {

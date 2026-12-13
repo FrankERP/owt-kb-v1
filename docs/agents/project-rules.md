@@ -595,7 +595,14 @@ several exist precisely to stop a plausible-looking change.
   `saveProposal` (`proposalSaveCommit.ts`): the domain body of `POST /api/me/proposals`, which keeps
   only worship membership and the JSON read, moved so the native app's door `POST /api/app/v1/proposals` calls the same writer
   (ADR-0091 and its W1 addendum; spec `docs/superpowers/specs/2026-11-26-native-proposal-save-design.md`). The app's door adds a fresh
-  access read before the writer and answers any throw with 503; the editor's reads are `proposalEditorRead.ts`, shared with the web page. A native install's push
+  access read before the writer and answers any throw with 503; the editor's reads are `proposalEditorRead.ts`, shared with the web page. A member's activity detail is
+  `memberActivityCommit.ts` (MA1, ADR-0091 addendum 2026-12-13), the ONLY writer of the private
+  `memberActivity.<sha256(memberId)>` records: days per surface (one write per CDMX day), opened services (one per
+  service per 30 min, kept only for a seat holder when read), the last change of stored availability days,
+  the notice's dismissal. Reached through `memberActivityGate.ts`, which records only worship members, never
+  an impersonated session, and never throws into its route; read by `memberActivityRead.ts` and
+  `serviceViewsRead.ts`, which fail closed without the read token, and by the writer itself for the notice
+  (`readActivityNoticeShown`, write token checked first) (`memberActivityCoverage.test.ts`). A native install's push
   registration is `appPushDeviceCommit.ts` (N-P1, ADR-0091 addendum 2026-12-09), the ONLY writer of the
   private `appPushDevice.<sha256(token)>` documents: called by `POST|DELETE /api/app/v1/me/push-device`
   and by `sendPush`'s prunes, each delete pinned to the `_rev` read at send time; a register claims a
