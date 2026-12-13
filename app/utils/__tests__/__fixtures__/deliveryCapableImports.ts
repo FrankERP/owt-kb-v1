@@ -94,4 +94,7 @@ export const DELIVERY_CAPABLE_IMPORTS: readonly string[] = [
   "reminderPushStep",
   "approvalPush",
   "serviceThreadNotify",
+  // N-N1 D5: the avisos' writer (listed because every *Commit must be; it sends nothing). Its three
+  // notices doors and the daily cron import it, and all are wrapped.
+  "memberNoticeCommit",
 ];
