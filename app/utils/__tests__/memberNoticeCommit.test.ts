@@ -186,7 +186,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const lines = (spy: ReturnType<typeof vi.spyOn>) => spy.mock.calls.map((c) => String(c[0]));
+const lines = (spy: ReturnType<typeof vi.spyOn>) => spy.mock.calls.map((c: unknown[]) => String(c[0]));
 
 describe("originKey (D4)", () => {
   it("maps the three canonical origins and nothing else", () => {
