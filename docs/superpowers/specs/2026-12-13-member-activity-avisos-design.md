@@ -77,8 +77,10 @@ by December 2027. New caps: `ACTIVITY_DAYS_CAP = 400` per surface, `ACTIVITY_VIE
 raising it loses nothing and needs no migration. The «Actividad» read already slices what it shows (30-day counts,
 90-day history, 30 items), so nothing larger reaches a client; its records query projects only the windows it
 uses, not whole records: `webDays`/`appDays` from 30 days back (the counts), `views[lastAt > $since]`,
-`noticeReads[at > $since]`, `noticeMarks[at > $since]`, `noticeTrackingSince` (`$since` = the 90-day history
-window). `availabilityChanges` stays whole (at most 200 instants, about 5 KB), because MA1's «Disponibilidad
+`noticeTrackingSince`, and `noticeReads[at > $avisoSince]`, `noticeMarks[at > $avisoSince]` (`$since` = the
+90-day history window; `$avisoSince` = the 150-day aviso window of D3, because `readAt`'s earliest-wins rule runs
+over avisos up to 150 days old, and every tap or mark that can cover one of them has `at ≥ createdAt`, so it is
+inside those 150 days). `availabilityChanges` stays whole (at most 200 instants, about 5 KB), because MA1's «Disponibilidad
 actualizada» line shows the newest change of all time (`activityExtrasFor`: `availabilityChanges[0]`), not one
 inside the window. Worst-case record size with D2's fields is about 220 KB; «Actividad» reads only those slices. The
 writer still reads and rewrites the whole record on each event (as today, MA1); at about 45 records and a handful
@@ -107,6 +109,10 @@ arrives within a minute of it is not stored (a double tap writes once).
 Origin keys: `verify/service-readiness` also reports `preview`, but it uses its own dataset (`docs/CI.md`), so its
 records never mix with the shared one.
 
+Rollback note (MA3): the documented avisos rollback script (`scripts/cleanup-member-notices.mjs`) now also deletes
+the year of avisos kept for MA3; the addendum says so. With at most 200 marks, MA3 treats an aviso older than the
+oldest stored mark as unknown (a later mark that also covers it does not take over).
+
 Rollback note (MA3): `noticeTrackingSince` never moves, so after a rollback and a new release it still claims
 coverage across the gap, when no marks were recorded; a mark-derived time there is still only «read by then».
 
@@ -134,7 +140,9 @@ fill in their own record.
 
 Caller: `POST /api/app/v1/me/notices/read`, AFTER `markNoticesRead` answered `ok`, in `after()` (the phone's
 answer does not wait for it), through `recordAppActivityIfWorship(auth.session.sanityId, auth.session.access,
-{ noticeRead })`. A member who is not in Alabanza is not recorded (E6). A failed or skipped record changes
+{ noticeRead, at })`. `at` is an instant the route takes right after `markNoticesRead` answered, before `after()`,
+and the writer uses it for the entries (and the mark's clamp) instead of its own clock, so the recorded coverage
+matches the cursor. A member who is not in Alabanza is not recorded (E6). A failed or skipped record changes
 nothing the phone sees. A mark that failed records nothing. The route stays wrapped (it already is).
 
 ### D3. Admins see each member's avisos in «Actividad»
@@ -172,7 +180,8 @@ the last 60 days (`readIds` older than 60 days are dropped, E2, so older read st
 aviso `unread` is absent.
 
 `readMemberActivity` (`memberActivityRead.ts`) calls it once with the worship members it already lists, and also
-projects the windowed `noticeReads, noticeMarks` from the records. Only marks whose `origin` is this
+projects `noticeReads, noticeMarks` from the records over the 150-day aviso window (D1); only the history
+lines are limited to the 90 days. Only marks whose `origin` is this
 deployment's key count. Per row, `notices`:
 
 - `total` and `read`: over every aviso of the last 60 days; `byKind`: the same two numbers per kind (Asignaciones,
@@ -202,7 +211,9 @@ deployment's key count. Per row, `notices`:
   credit avisos past the phone's 50-row list (`NOTICE_LIST_LIMIT`), as the read state does; at today's volume (10 to
   20 sends a week) the list holds them all, and the addendum says so. A tap whose aviso is no longer returned (pruned, or another origin's) shows no line, and neither does a tap
   whose aviso's `readAt` came from an earlier mark (a stale list on a second phone): the earlier mark already
-  counts it. A worship row with `{ app: false }` still shows any notice lines its record holds. A «Marcar
+  counts it. A worship row with `{ app: false }` still shows any notice lines its record holds. At most 10 of the 30
+  history lines are notice lines (the newest), so a member who opens many avisos one by one does not push logins,
+  services and availability changes out of the list. A «Marcar
   todo» covers every ministry's avisos (one list on the phone); only Alabanza's are counted and shown.
 
 A worship member with no app grant on this origin (none in `deps.grants`) gets `notices: { app: false }` and no
@@ -284,6 +295,8 @@ gain `notices` (both shapes) and a `kind: "notice"` history line.
   `unread` agrees with `isUnread`; the state ids per origin.
 - A mark covering an aviso already 61 days old at the mark gives it no time and leaves it out of N; N stays the same
   until the mark leaves the 90-day window; a tap after a covering mark shows no tap line.
+- A mark 85 days old, an earlier mark 95 days old, and an aviso 100 days old covered by both: the 85-day mark's N
+  excludes that aviso. The writer stores the route's `at`, not its own clock. At most 10 notice lines.
 - History near the 60-day line: a mark 70 days old covering avisos 100 days old still shows «Marcó N» with the same N
   as on its first day; a failed digests read sets `historyMissesNotices`.
 - `readAt` resolution: per-aviso read, mark covering, earliest wins, mark before the aviso ignored, a mark from the
