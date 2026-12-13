@@ -242,6 +242,7 @@ struct ActivityDetailSheet: View {
     let person: ActivityPerson
     let clock: ActivityClock
     @State private var showAll = false
+    @State private var showAllMoves = false
 
     var body: some View {
         NavigationStack {
@@ -263,6 +264,8 @@ struct ActivityDetailSheet: View {
                         Spacer(minLength: 0)
                     }
                     .padding(.top, 8)
+
+                    detailed
 
                     VStack(spacing: 0) {
                         field(ActivityCopy.lastSeen, person.lastSeen)
@@ -323,6 +326,90 @@ struct ActivityDetailSheet: View {
 
     private var divider: some View {
         Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1).padding(.leading, 14)
+    }
+
+    // MARK: «Actividad detallada» (MA1 D5, D7): above the accesses; nothing for an older server's body.
+
+    @ViewBuilder
+    private var detailed: some View {
+        let availability = ActivityCopy.availability(person, clock: clock)
+        if person.hasDays || availability != nil {
+            VStack(alignment: .leading, spacing: 0) {
+                if person.hasDays {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(person.countingSince == nil
+                            ? ActivityCopy.daysNotYet
+                            : ActivityCopy.days(
+                                active: person.activeDays30 ?? 0, web: person.webDays30 ?? 0, app: person.appDays30 ?? 0
+                            ))
+                        .font(.bsBody(15, .semibold))
+                        .foregroundStyle(BS.ink)
+                        .monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
+                        if clock.countingIsRecent(person), let since = clock.day(person.countingSince) {
+                            Text(ActivityCopy.countingSince(since))
+                                .font(.bsBody(13))
+                                .foregroundStyle(BS.inkDim)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .accessibilityElement(children: .combine)
+                }
+                if let availability {
+                    if person.hasDays { divider }
+                    Text(availability)
+                        .font(.bsBody(15))
+                        .foregroundStyle(person.availabilityChangedAt == nil ? BS.inkDim : BS.ink)
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
+                }
+            }
+            .cardSurface()
+        }
+
+        let moves = person.history ?? []
+        if !moves.isEmpty {
+            SheetTitle(text: ActivityCopy.movesTitle, hairline: true, count: moves.count)
+            let shown = showAllMoves ? moves : Array(moves.prefix(ActivityCopy.movesPreview))
+            VStack(spacing: 0) {
+                ForEach(Array(shown.enumerated()), id: \.element.id) { index, move in
+                    if index > 0 { divider }
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: move.symbol)
+                            .font(.system(size: 13))
+                            .foregroundStyle(BS.inkDim)
+                            .frame(width: 18)
+                        Text(move.text)
+                            .font(.bsBody(15))
+                            .foregroundStyle(BS.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Text(clock.short(move.at))
+                            .font(.bsBody(13))
+                            .foregroundStyle(BS.inkDim)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .cardSurface()
+            if !showAllMoves, moves.count > ActivityCopy.movesPreview {
+                Button(ActivityCopy.movesShowAll) {
+                    withAnimation(.snappy) { showAllMoves = true }
+                }
+                .font(.bsBody(15, .semibold))
+                .foregroundStyle(BS.accent)
+                .buttonStyle(.plain)
+            }
+        }
     }
 
     private func field(_ label: String, _ iso: String?) -> some View {

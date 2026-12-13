@@ -11,16 +11,17 @@ exact strings used in GROQ `_type` filters.
 
 ---
 
-## Registered document types (28)
+## Registered document types (33)
 
 `post`, `tag`, `author`, `featuredSongs`, `saturdarSongs`, `saturday_role`, `sunday_role`,
 `teamMembers`, `special_role`, `loginEvent`, `setlistProposal`, `serviceThread` (ADR-0065),
-`homeSettings` (ADR-0070), the two Oasis Kids types `kidsPair` and `kidsSchedule`, and fifteen
+`homeSettings` (ADR-0070), the two Oasis Kids types `kidsPair` and `kidsSchedule`, and eighteen
 **internal** types never authored by hand:
 `roleTargetLock`, `roleCreationReceipt`, `notificationOutbox`, `specialIdentityCoordinator`,
 `solverConfig`, `fairnessMonth`, `mcpOauthGrant`, `mcpOauthCodeRedemption`, `calendarFeed`,
 `adminChatUsage`, `mcpProposal`, `availabilityConflict` (ADR-0079), `ministryEvent` (ADR-0081),
-`appAuthGrant`, `appAuthCodeRedemption` (ADR-0091).
+`appAuthGrant`, `appAuthCodeRedemption` (ADR-0091), `appPushDevice` (N-P1), `passwordAttempts` (N-PF1),
+`memberActivity` (MA1).
 
 **Not registered** (present but intentionally unused — do not wire in):
 - `sanity/schemas/youtubeType/youtubeType.ts` — object type `youtube`.
@@ -409,6 +410,34 @@ the conversation itself. The cap (`ADMIN_CHAT_MONTHLY_BUDGET_USD`) is compared w
 before each question; a new month is a new document, so it resets on the 1st. Hidden, read-only
 and protected in Studio. Shared with `preview` (same dataset), so questions asked on dev count
 toward the same admin's production cap.
+
+## `memberActivity`: what one worship member did in Backstage (MA1)
+
+File: [`memberActivity.ts`](../sanity/schemas/memberActivity.ts). One document per worship member,
+`_id` `memberActivity.<sha256hex(memberId)>` (**dotted**, so private; the hash keeps the id shape
+fixed). Fields, each list newest first and capped (the oldest drops):
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `member` | string | The member `_id`, a plain string (not a reference), so it never blocks a member delete |
+| `webDays`, `appDays` | string[] | CDMX days `YYYY-MM-DD` the web / the iPhone was used, unique, 60 each |
+| `views` | object[] | One per service opened, `{_key, role, firstAt, lastAt, web, app}`, newest `lastAt` first, 60. `_key` = the first 12 hex of sha256(role); `role` matches `^[A-Za-z0-9_-]{1,128}$` (no dot) |
+| `availabilityChanges` | string[] | Instants of the member's own availability saves that changed their days, 10 |
+| `noticeSeenAt` | datetime | When «Entendido» was pressed on «Tu actividad en Backstage»; set once |
+| `updatedAt` | datetime | The last write |
+
+Instants are the server clock; days are its CDMX day. A repeat that changes nothing writes nothing:
+a day already listed for that surface, a view of that service on that surface less than 30 minutes
+old, a notice already seen. **One writer:** `app/utils/memberActivityCommit.ts`
+(`recordMemberActivity`, and `deleteMemberActivity`, called best-effort by `deleteMember` after the
+member's delete commits); `create` when absent, else `patch` under `ifRevisionId`, one re-apply on
+a 409. It records only worship members (super-admins included), never an impersonated session, and
+an opened role only when it is a published worship role. Readers: `readMemberActivity` (the counts,
+`countingSince` = `_createdAt`, and «Movimientos») and `serviceViewsRead.ts` («Visto por servicio»)
+with `SANITY_API_READ_TOKEN`; the writer and the notice's GET read with the write-token client. Every
+reader checks its token first and fails closed (an untokened read answers «nothing»). Never served
+to the member or anyone but admins. Hidden, read-only and protected in Studio. Shared with
+`preview` (same dataset), so activity on dev lands on the same record.
 
 ## `mcpProposal` — a stored month plan of the connector (MCP P4, ADR-0061, ADR-0062)
 
@@ -872,7 +901,8 @@ copy of the leads' pastor's message (ADR-0087):
 `roleTargetLock`, `roleCreationReceipt`, `notificationOutbox`, `specialIdentityCoordinator`,
 `solverConfig`, `fairnessMonth`, `kidsPair`, `kidsSchedule`, `mcpOauthGrant`, `mcpOauthCodeRedemption`,
 `calendarFeed`, `adminChatUsage`, `mcpProposal`, `serviceThread`, `availabilityConflict`,
-`ministryEvent`, `appAuthGrant`, `appAuthCodeRedemption`.
+`ministryEvent`, `appAuthGrant`, `appAuthCodeRedemption`, `memberActivity` (MA1, «Actividad de
+miembros (solo lectura)»).
 
 `calendarFeed` and `adminChatUsage` are per-member counters, and `mcpProposal` a stored month plan (see their sections above). `mcpOauthGrant` and
 `mcpOauthCodeRedemption` hold OAuth state for the MCP connector (P0 auth): `mcpOauthGrant` is one document per

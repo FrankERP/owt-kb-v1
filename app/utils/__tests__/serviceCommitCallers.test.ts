@@ -188,6 +188,13 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/me/route.ts",
     "app/mcp/tools/members.ts",
   ],
+  // MA1 D2: the private activity record's one writer; its member-side doors, the gate the existing routes
+  // call after their own work, and the member delete (best-effort cleanup).
+  memberActivityCommit: [
+    "app/utils/memberActivityDoor.ts",
+    "app/utils/memberActivityGate.ts",
+    "app/utils/memberCommit.ts",
+  ],
   // N-PF1 D1: the member's own settings writers, moved out of their /me routes; each has the web route
   // and the native app's door.
   // N-PE1 D8/D9: the super-admin's writers moved in beside them, each with the web route and the app's door.

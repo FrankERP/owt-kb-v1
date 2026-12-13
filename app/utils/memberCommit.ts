@@ -29,6 +29,7 @@
 // Nobody is notified by a people write; service views and /me are revalidated.
 
 import { revalidatePath } from "next/cache";
+import { deleteMemberActivity } from "@/app/utils/memberActivityCommit";
 
 import { serverClient, writeClient } from "@/sanity/lib/serverClient";
 import { operationalClient } from "@/sanity/lib/operationalClient";
@@ -791,6 +792,10 @@ export async function deleteMember(id: string): Promise<{ status: number; body: 
     }
     throw err;
   }
+
+  // MA1 D9: the person's private activity record goes with them. Best-effort and never throws (a leftover
+  // record names no one: nothing reads a member it cannot find); a retry reaches it again.
+  await deleteMemberActivity(id);
 
   const stored = await operationalClient.fetch<StoredPools | null>(POOLS_QUERY, { docId: SOLVER_CONFIG_DOC_ID });
 
