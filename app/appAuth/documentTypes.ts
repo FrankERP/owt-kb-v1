@@ -69,3 +69,39 @@ export const APP_PUSH_DEVICE_FIELD = {
   createdAt: "createdAt",
   updatedAt: "updatedAt",
 } as const satisfies Record<AppPushDeviceField, AppPushDeviceField>;
+
+// ── Avisos: a member's notification history (N-N1, spec 2026-12-11 D3/D4) ──
+// One private document per push send, `memberNotice.<uuid>`, and one private read state per member and
+// origin, `memberNoticeState.<originKey>.<memberId>`. Written ONLY by `app/utils/memberNoticeCommit.ts`
+// (`memberNoticeWriters.test.ts`); `scripts/cleanup-member-notices.mjs` is the one exception (a rollback).
+
+export const MEMBER_NOTICE_TYPE = "memberNotice";
+export const MEMBER_NOTICE_ID_PREFIX = "memberNotice.";
+export const MEMBER_NOTICE_STATE_TYPE = "memberNoticeState";
+export const MEMBER_NOTICE_STATE_ID_PREFIX = "memberNoticeState.";
+
+/** Every field a `memberNotice` carries besides `_id`/`_type`, in field order. */
+export const MEMBER_NOTICE_FIELDS = ["origin", "ministry", "kind", "title", "body", "path", "createdAt", "recipients"] as const;
+export type MemberNoticeField = (typeof MEMBER_NOTICE_FIELDS)[number];
+
+export const MEMBER_NOTICE_FIELD = {
+  origin: "origin",
+  ministry: "ministry",
+  kind: "kind",
+  title: "title",
+  body: "body",
+  path: "path",
+  createdAt: "createdAt",
+  recipients: "recipients",
+} as const satisfies Record<MemberNoticeField, MemberNoticeField>;
+
+/** Every field a `memberNoticeState` carries besides `_id`/`_type`, in field order. */
+export const MEMBER_NOTICE_STATE_FIELDS = ["member", "origin", "readBefore", "readIds"] as const;
+export type MemberNoticeStateField = (typeof MEMBER_NOTICE_STATE_FIELDS)[number];
+
+export const MEMBER_NOTICE_STATE_FIELD = {
+  member: "member",
+  origin: "origin",
+  readBefore: "readBefore",
+  readIds: "readIds",
+} as const satisfies Record<MemberNoticeStateField, MemberNoticeStateField>;
