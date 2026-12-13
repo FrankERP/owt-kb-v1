@@ -3,7 +3,7 @@
 // (`availabilityFixCommit.ts`, ADR-0079), called in process. Who: the web tab's rule, access re-read fresh;
 // people cross as tokens reversed over the fresh roster plus the role's seated ids; a fallback's waiver
 // crosses sealed; every refusal becomes one sentence; a throw once the writer runs is `unknown`.
-import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/sanity/env", () => ({ apiVersion: "2024-07-23", dataset: "test", projectId: "test" }));
@@ -64,6 +64,11 @@ const tok = (id: string) => memberToken(TOKEN_KEY, AVAILABILITY_TOKEN_ROOT, id);
 
 const saved: Record<string, string | undefined> = {};
 beforeAll(() => {
+  // The world's dates (Dec 12, 13, 19) are «upcoming» only as of its own day: pin the clock to it, or the
+  // projection drops people as the real calendar passes them (main went red at 00:33 CDMX on 2026-12-13).
+  // Only Date is faked, so timers and awaits run as usual.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(READ_AT));
   for (const k of ["APP_AUTH_SECRET", "APP_AUTH_DISABLED", "VERCEL_ENV", "MCP_OAUTH_SECRET", "AVAILABILITY_SWEEP_DISABLED"]) saved[k] = process.env[k];
   process.env.APP_AUTH_SECRET = SECRET;
   process.env.MCP_OAUTH_SECRET = OAUTH;
@@ -72,6 +77,7 @@ beforeAll(() => {
   delete process.env.AVAILABILITY_SWEEP_DISABLED;
 });
 afterAll(() => {
+  vi.useRealTimers();
   for (const [k, v] of Object.entries(saved)) {
     if (v === undefined) delete process.env[k];
     else process.env[k] = v;
@@ -188,12 +194,6 @@ describe.each(doors)("$name", ({ call, tool, keyed }) => {
 
 describe("GET", () => {
   it("answers the projection; the roster scope follows the LIVE role", async () => {
-    // The fixture's marked days sit around its TODAY: past it, a person's only day drops out of the overview.
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(READ_AT));
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
     const res = await get();
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toContain("no-store");
@@ -410,6 +410,8 @@ describe("sweep", () => {
   it("its 50 s window starts before the fresh access read", async () => {
     let freshAt = 0;
     fetchMemberAccessFresh.mockImplementationOnce(async () => {
+      // The clock is pinned: move it, so «before the fresh read» and «after it» are different instants.
+      vi.setSystemTime(Date.now() + 1000);
       freshAt = Date.now();
       return ADMIN;
     });
