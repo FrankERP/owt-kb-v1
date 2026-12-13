@@ -1,0 +1,240 @@
+# MA2: avisos in «Actividad», read times, and a year of activity (2026-12-13)
+
+## Requirement (Frank's words)
+
+- 06:39Z, on the three activity options (the second was «Historial por persona», whose last item was «avisos
+  leídos, cuando exista la sección de notificaciones»): «Quiero la 1, la 2 y la 3».
+- 21:27Z, answering «¿Cuánto de los avisos de cada persona quieres ver en Actividad?» (options: only the
+  unread count; each aviso, read or not; leave it out): «Quiero poder ver resúmenes y desgloses a mucho
+  detalle. Me gustaría hacer al final del año una especia de wrapped hahahaha».
+- 21:30Z, on who the year summary is for: «Las dos cosas» (a team summary for the admins and each member's
+  own). The year summary itself is a later spec (MA3); this one only keeps the data it will need.
+
+MA1 (`2026-12-13-member-activity-detail-design.md`, in production since 2026-12-13, PR #325) left the avisos
+item out (its Non-scope). The avisos section (N-N1, `2026-12-11-member-notices-design.md`, ADR-0093/0094) is
+now in production too (PR #323).
+
+## Existing facts this depends on
+
+- E1. `memberNotice.<uuid>` (`MEMBER_NOTICE_ID_PREFIX` + `randomUUID()`, `memberNoticeCommit.ts`
+  `recordNotice`): `origin`, `ministry`, `kind` (`assignments` | `setlist` | `proposals` | `reminders`,
+  `NotifCategory` in `pushPrefs.ts`), `title`, `body`, `path`, `createdAt`, `recipients` (member id strings,
+  ≤300). Pruned after 60 days (`NOTICE_RETENTION_DAYS`, `pruneNotices`, the daily cron).
+- E2. Read state `memberNoticeState.<originKey>.<memberId>`: `readBefore` (the «Marcar todo» cursor) and
+  `readIds` `{ _key, id, createdAt }` (the aviso's createdAt, not the read time). Entries covered by the cursor or
+  older than 60 days are DROPPED on every write (`nextReadState`), so a per-aviso time stored there would not
+  survive a «Marcar todo». No read time is stored anywhere today.
+- E3. The only mark-read door is the iPhone's `POST /api/app/v1/me/notices/read` (`needs: "self"`, wrapped):
+  `{ ids }` (1–50, ids the caller did not receive are ignored) when a row is tapped (`RootView.openNotice`), or
+  `{ all: true, through }` from «Marcar todo como leído» (`NoticesStore.markAllRead`). The web has no avisos.
+- E4. ADR-0093: «Visibility is the recipient list alone. Every read filters `$member in recipients` with the
+  session's member id … Recipients never leave the server.» Reads go through `readNotices` (write-token client,
+  fail closed).
+- E5. «Actividad» is ONE read for every listed member at once (`readMemberActivity` in `memberActivityRead.ts`,
+  fail closed, `ActivityUnavailable`), served to the web tab (`GET /api/admin/login-events`) and the iPhone
+  (`GET /api/app/v1/admin/activity`, `presentAppActivity` in `appActivityDoor.ts`, no Sanity id crosses). Both
+  doors require a worship manager on a fresh access read. The list is the worship members for a worship admin,
+  but EVERY member for a super-admin (`deps.members(all)`, `all = role === "super-admin"`,
+  `WORSHIP_MEMBER_GROQ_FILTER` starts with `$all ||`).
+- E6. `memberActivity.<sha256(memberId)>` (`memberActivityModel.ts`, writer `memberActivityCommit.ts`): caps
+  `ACTIVITY_DAYS_CAP = 60` days per surface, `ACTIVITY_VIEWS_CAP = 60` services, `ACTIVITY_AVAILABILITY_CAP = 10`
+  changes. Writes only through `recordMemberActivity` via `memberActivityGate.ts` (worship members only, never
+  impersonating, never throws).
+- E7. The one-time notice (`noticeSeenAt`, set once) and the Ajustes line say admins see «cuándo entras, qué
+  servicios abres y cuándo cambias tu disponibilidad». Both apps show them only to worship members (`isMinistryMember(access, "worship")`; the
+  iPhone's `Me.sharesActivity`). The iPhone's words are constants in `MemberActivity.swift`; the server answers only
+  `{ show }` (`activityNoticeAnswer`). The shipped iPhone dismissal POSTs the body `{}`
+  (`MemberActivity.swift`, `Data("{}".utf8)`); the web's POSTs no body (`ActivityNotice.tsx`).
+- E8. An aviso is recorded for every recipient `sendPush` is given, whether or not they have the app or a device
+  (`push.ts`, ADR-0094). Avisos can be read only on the iPhone (E3), and the app is not on the App Store yet, so
+  many members have no way to read one. `readMemberActivity` already reads each member's app grants on this origin
+  (`deps.grants`, `{ sub, createdAt, lastRefreshAt }`).
+- E9. Avisos and their read state are per origin (ADR-0093); `memberActivity` is one record for every origin (a
+  preview iPhone build writes the same dataset).
+
+## Risk tier
+
+Critical for D1–D4: the activity writer gains a field fed by member requests, its caps change, the avisos'
+prune keeps documents longer, and a new admin read of other members' avisos crosses ADR-0093's boundary. D5–D7 (UI and copy over those) are standard.
+
+## Non-scope
+
+- The year summary (MA3: «Resumen del año», a team view for admins and each member's own). Only its data
+  retention is decided here (D1).
+- Avisos on the web for members (none exist), Jóvenes avisos (N-N2), push open tracking (a tapped push that never
+  opens the sheet does not mark the aviso read today, and still will not).
+- Changing `memberNotice`, `memberNoticeState`, `markNoticesRead` or `nextReadState`: untouched. The one change on the
+  avisos' side is the prune's age (D1).
+
+## Decisions
+
+### D1. Keep a year of activity (for the year summary)
+
+The caps were sized for 30-day counts. The year summary needs the whole year, and what is not kept now is gone
+by December 2027. New caps: `ACTIVITY_DAYS_CAP = 400` per surface, `ACTIVITY_VIEWS_CAP = 400`,
+`ACTIVITY_AVAILABILITY_CAP = 200`. Worst case ≈ 2×400 days (11 B) + 400 views (~140 B) + 200 instants (25 B)
+≈ 70 KB per record, ~45 records. `normalizeDays`/`normalizeViews`/`normalizeInstants` only ever cut to the cap, so
+raising it loses nothing and needs no migration. The «Actividad» read already slices what it shows (30-day counts,
+90-day history, 30 items), so nothing larger reaches a client; its records query projects only the windows it
+uses, not whole records: `webDays`/`appDays` from 30 days back (the counts), `views[lastAt > $since]`,
+`availabilityChanges[@ > $since]`, `noticeReads[at > $since]`, `noticeMarks[at > $since]` (`$since` = the 90-day
+history window). Worst-case record size with D2's fields is about 220 KB; only those slices are read.
+
+The year summary also needs the avisos themselves (how many arrived, of which kind, how many were read and how
+fast), and today they are deleted at 60 days (E1). So the daily cron prunes avisos older than **400 days**
+(`NOTICE_KEEP_DAYS = 400`, a new constant passed by `app/api/cron/service-reminders/route.ts` instead of
+`NOTICE_RETENTION_MS`). `NOTICE_RETENTION_DAYS` (60) stays the window of everything a person sees and every read
+state (the list, the counts, `nextReadState`, the bell): every read of `memberNotice` under `app/**` already
+filters `createdAt > $since` with that window (`noticesQuery`, the only read besides `PRUNE_QUERY`; the
+implementation adds a guard test that no other `memberNotice` read exists outside `memberNoticeCommit.ts`). An aviso
+between 60 and 400 days old is invisible to its recipient and to «Actividad», and is kept only for the year summary
+(MA3), which will read it under its own approved spec. ADR-0093's addendum says so, and that someone who leaves
+Alabanza no longer sees its avisos after 60 days, as today, though they are kept.
+
+A deleted member's id now stays in the `recipients` of their avisos for 400 days instead of 60 (`deleteMember` does
+not touch avisos today); the addendum says so beside the «left Alabanza» case.
+
+Rollback note: any older build (a revert included) cuts each activity record back to 60/60/10 on its next write and
+prunes avisos at 60 days again; the year is lost from that day. The addendum states it.
+
+### D2. Record when each aviso is read, in the activity record
+
+Not in `memberNoticeState` (E2 would drop the time on the next «Marcar todo»; the avisos writer stays untouched).
+Two new fields on `memberActivity`, both through `nextMemberActivity`:
+
+| field | value |
+|---|---|
+| `noticeReads` | `{ _key, notice, at }[]`: the FIRST time each aviso was opened one by one. `notice` is the aviso id, kept only when it matches `^memberNotice\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`; `_key` = the first 12 hex of sha256(id). One entry per aviso (a second open writes nothing). Aviso ids never repeat across origins (UUIDs), so no origin is stored; the read joins by id against its own origin's avisos. «First opened» means the first tap while the row was still unread: the phone sends nothing for a row already read (`NoticesStore`). Newest first, at most 1000, and nothing older than 400 days. |
+| `noticeMarks` | `{ _key, origin, through, at }[]`: each «Marcar todo» (`through` = the mark's cursor, clamped to `at`; `origin` = `originKey(canonicalOrigin())` of the deployment that recorded it; no key, no entry). `_key` = 12 hex of sha256(`origin` + `\0` + `through` + `\0` + `at`). Newest first, at most 200, nothing older than 400 days. |
+
+New `ActivityEvent` member: `noticeRead?: { ids: string[] } | { through: string }` (ids already parsed by
+`parseMarkRead`, ≤50). The event also marks today on the app surface, as every event does.
+
+Ids the caller did not receive are not filtered at write time: `markNoticesRead` does not return which ids it
+accepted, and changing it is non-scope. A stranger's id in a member's own record is inert, because the read (D3)
+only joins avisos whose `recipients` contain that member; the regex and the caps bound the space a member can
+fill in their own record.
+
+Caller: `POST /api/app/v1/me/notices/read`, AFTER `markNoticesRead` answered `ok`, in `after()` (the phone's
+answer does not wait for it), through `recordAppActivityIfWorship(auth.session.sanityId, auth.session.access,
+{ noticeRead })`. A member who is not in Alabanza is not recorded (E6). A failed or skipped record changes
+nothing the phone sees. A mark that failed records nothing. The route stays wrapped (it already is).
+
+### D3. Admins see each member's avisos in «Actividad»
+
+An addendum to ADR-0093: a worship manager's «Actividad» reads the Alabanza avisos (`ministry == "worship"`) of
+every worship member on this deployment's origin, their read state and their read times. Nothing else may. A
+member's Kids or Jóvenes avisos never reach it (ministry isolation is two-way, ADR-0075): today every aviso is
+Alabanza's, but N-N2 will add Jóvenes ones to the same documents, and a worship admin is not a Jóvenes reader.
+
+One new read in `memberNoticeCommit.ts` (the avisos' one module, its write-token client, fail closed):
+`readNoticeDigests(memberIds, now)`. `memberIds` are only the listed rows that are worship members by
+`isMinistryMember(access, "worship")` (the members query gains `role, ministries`, and the row's access comes from
+`accessFromDoc`); every other row (a super-admin's view of a Kids-only or Jóvenes-only person, or of someone an
+Alabanza push reached without being in Alabanza) gets no `notices` at all and no notice history lines. Those people
+were never told (E7). One query:
+
+```
+{
+  "notices": *[_type == "memberNotice" && origin == $origin && ministry == "worship" && createdAt > $since
+             && count(recipients[@ in $members]) > 0] | order(createdAt desc) [0...2001]
+             { _id, kind, title, body, createdAt, recipients },
+  "states":  *[_id in $stateIds]{ _id, readBefore, readIds }
+}
+```
+
+with `$stateIds` = `noticeStateId(originKey(origin), id)` for each member. It returns, per member id, that member's
+avisos (`$member in recipients`, matched in server code) with `unread` from `isUnread`, newest first. Recipients
+never leave the function. A missing token, a null origin key, a throw, a malformed answer, or 2001 avisos (the cap reached, so
+counts would be short) is `{ ok: false }`. `$since` is the 60-day window.
+
+`readMemberActivity` (`memberActivityRead.ts`) calls it once with the worship members it already lists, and also
+projects the windowed `noticeReads, noticeMarks` from the records. Only marks whose `origin` is this
+deployment's key count. Per row, `notices`:
+
+- `total` and `read`: over every aviso of the window (≤60 days by E1).
+- `items`: the newest 20, each `{ id, kind, title, body, createdAt, read, readAt }`. `id` = 16 hex of sha256(aviso
+  id), stable, never the Sanity id. `readAt` = the earliest of: that aviso's `noticeReads` entry, and the `at` of
+  each `noticeMarks` entry with `through ≥ createdAt` and `at ≥ createdAt`; null when `read` is false, and null
+  when read but no entry matches (by a cursor compaction that no person did, or a mark that fell off the 200 cap).
+  An aviso created before `NOTICE_READS_SINCE` (a constant: the release instant of this change) always has
+  `readAt` null and counts in no mark's N, because its read may have happened before anything was recorded. MA3
+  treats a missing covering mark as an unknown time, never a later one.
+  «Actividad» shows the newest 20; the full 60 days (and the 400 kept) are the year summary's.
+- History (MA1's merged list, same 90 days and cap 30): `kind: "notice"`, «Leyó el aviso: <title>» at each
+  `noticeReads` time for an aviso in the window, and «Marcó N avisos como leídos» once per `noticeMarks` entry, N =
+  the window's Alabanza avisos whose `readAt` came from that mark (a mark with N = 0 is not shown). A «Marcar
+  todo» covers every ministry's avisos (one list on the phone); only Alabanza's are counted and shown.
+
+A worship member with no app grant on this origin (none in `deps.grants`) gets `notices: { app: false }` and no
+counts or items: both apps say «No usa la app. Los avisos solo se leen en el iPhone.», so an admin never reads «0
+de M leídos» for someone who had no way to read them. A grant cannot tell a build without the avisos sheet from one
+with it; the addendum says so. With a grant, `notices: { app: true, total, read, items }`.
+
+When the digests read fails, `notices` is null for every row and both apps say «No se pudieron leer los avisos»;
+the rest of the tab still shows. Unlike MA1's history (a partial list read as complete), a section that says it
+failed misleads no one.
+
+Payload bound: 20 items × ~45 members, titles and bodies as pushed (short). The iPhone body carries the same
+`notices` (all fields optional in Swift, so an older build ignores it and a newer build tolerates an older server).
+
+### D4. Tell the members again
+
+The notice and the Ajustes line now say: «Los admins pueden ver cuándo entras, qué servicios abres, cuándo cambias
+tu disponibilidad y qué avisos lees y cuándo. Se guarda un año.» Because the members were told less, the notice shows once more,
+but only by a client that shows the new words (the iPhone's are constants, E7, and an older build would show the
+old sentence and spend the second notice):
+
+- A new field `noticeSeenVersion` (number) on `memberActivity`; `ACTIVITY_NOTICE_VERSION = 2`. The stored version is
+  `noticeSeenVersion`, or 1 when absent and `noticeSeenAt` is set, or 0.
+- The client says which words it shows: `GET …/activity-notice?version=2` and `POST …/activity-notice` with body
+  `{ "version": 2 }`, on both the web and the iPhone routes. No version (an older build: no query; a POST with no
+  body or the body `{}`) means 1: `show` is true
+  only when the stored version is 0, and the dismissal sets only `noticeSeenAt` (as today), never
+  `noticeSeenVersion`. Version 2: `show` when the stored version is below 2; the dismissal sets
+  `noticeSeenVersion = 2` and `noticeSeenAt` only when absent. Any other version or body is a 400.
+- `readActivityNoticeShown(memberId, version)` reads both fields, token first, false on any failure (as today).
+  The new ActivityEvent field is `noticeSeen: true | 2` (true = version 1).
+
+### D5. Web «Actividad»
+
+The member detail in `ActivityPanel` gains «Avisos»: «N de M leídos (últimos 60 días)», then the items: title,
+the kind in words (Asignaciones, Setlist, Propuestas, Recordatorios), «Llegó el 14 dic, 9:30» and «Leído el 14 dic,
+10:02» / «Leído (sin hora)» / «Sin leer». 5 shown, «Ver todos» for the rest. Times in America/Mexico_City.
+
+### D6. iPhone «Actividad»
+
+The same section in the admin's member detail (`ActivityViews.swift`), the same words (`ActivityCopy`).
+`APIClient`'s activity body decodes `notices` as optional. The notice sheet and the profile footer take D4's text.
+
+### D7. Docs
+
+ADR-0093 addendum (D3), ADR-0091's MA addendum (D2 caller), CLAUDE.md + AGENTS.md (the `memberActivityCommit`
+line gains the notices read door; the `memberNoticeCommit` line gains `readNoticeDigests`, read only by
+`memberActivityRead.ts`), `docs/agents/project-rules.md`, `docs/DATA_MODEL.md`, `docs/API_REFERENCE.md`,
+`docs/MOBILE.md`, `sanity/schemas/memberActivity.ts` (the three new fields, read-only in the Studio). The
+`memberNoticeCommit` import allowlist in `serviceCommitCallers.test.ts` gains `memberActivityRead.ts`; a guard test:
+`readNoticeDigests` is imported only by `memberActivityRead.ts`, and no `memberNotice` read exists outside
+`memberNoticeCommit.ts`. If the model imports `MEMBER_NOTICE_ID_PREFIX`, `memberNoticeWriters.test.ts`'s importer
+list changes with it. The shared fixtures `native/contract/activity-bodies.json` (vitest and `ActivityTests.swift`)
+gain `notices` (both shapes) and a `kind: "notice"` history line.
+
+## Tests
+
+- Model: the new caps; `noticeRead` ids (regex, first time only, 1000 cap, 400-day cut); marks (clamp, origin, no
+  key no entry, cap, cut); `noticeSeenVersion` (true sets only `noticeSeenAt`; 2 sets both, keeps the first
+  `noticeSeenAt`).
+- Notice doors: an old-shape GET (no version) is false for a v1 dismisser; an old-shape POST (no body, and `{}`)
+  answers 200 and never sets version 2;
+  a v2 GET is true for a v1 dismisser and false after a v2 dismissal; a bad version is 400.
+- Prune: the cron passes 400 days; an aviso 61 days old is kept and appears in no list, count or digest.
+- Writer and gate: the notices read route records only after `ok`, in `after()`, never for a non-member, never on a
+  400 or 503.
+- `readNoticeDigests`: fail closed on each cause; recipients matched; another member's avisos never in a row;
+  a Jóvenes or Kids aviso never in a row; a super-admin read gives no `notices` and no notice history to a
+  Kids-only or Jóvenes-only row; a worship row with no grant gets `{ app: false }` only; 2001 avisos is a failure;
+  `unread` agrees with `isUnread`; the state ids per origin.
+- `readAt` resolution: per-aviso read, mark covering, earliest wins, mark before the aviso ignored, a mark from the
+  other origin ignored, an aviso before `NOTICE_READS_SINCE` → null and out of N, read without entry → null, unread → null. History lines and N.
+- Both doors: the iPhone body carries hashed ids only (no `memberNotice.` substring anywhere in the body).
+- UI: web panel section, notice v2 shown to a v1 dismisser; Swift decode with and without `notices`.
