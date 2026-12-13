@@ -749,6 +749,64 @@ untouched.
 
 ---
 
+## `MAC_INSTALLER_P12`, `MAC_INSTALLER_P12_PASSWORD` (GitHub `testflight` environment — the Mac Installer Distribution certificate)
+
+**Needed in: GitHub Actions only, as secrets of the `testflight` environment** (limited to `main`), read by
+`.github/workflows/mac-testflight.yml`. **Not needed in:** Vercel, GCF, the app, a cloud session,
+`.env.local`, repository secrets, `ios-testflight.yml`.
+
+**Status: NOT SET** (2026-12-13). Frank makes the certificate on his Mac and enters both secrets himself;
+the `.p12` never passes through a chat or a session. Until then «Mac TestFlight» stops at «Check every
+secret is set».
+
+**Purpose.** A Mac upload is a signed installer package (`.pkg`); the app inside is signed with the Apple
+Distribution certificate already in `IOS_DIST_P12`, the package with this one. The workflow imports it into
+the same throwaway keychain and names it to the export by its SHA-1, whatever Apple calls the type today
+(«Mac Installer Distribution», shown in Keychain Access as «3rd Party Mac Developer Installer»).
+
+**Where the values come from.** developer.apple.com → Certificates → + → **Mac Installer Distribution** →
+a CSR from Keychain Access (login keychain) → Download → double-click into the **login** keychain → My
+Certificates → the installer certificate → Export as `.p12` with a NEW password.
+`MAC_INSTALLER_P12` = `base64 -i installer.p12 | pbcopy`, `MAC_INSTALLER_P12_PASSWORD` = that password.
+Delete the `.p12` afterwards.
+
+**How to rotate.** Lasts a year. Make a new one the same way, replace BOTH secrets, then revoke the old one.
+The Mac profile (below) does not name this certificate, so it does not need regenerating.
+
+**Blast radius / what breaks mid-rotation.** Only Mac uploads stop (at the identity check); iPhone uploads
+and builds already on testers' Macs are untouched. A leaked `.p12` plus password lets someone sign Mac
+installers as this team: revoke it at once.
+
+---
+
+## `MAC_APPSTORE_PROFILE` (GitHub `testflight` environment — the Mac Catalyst App Store provisioning profile)
+
+**Needed in: GitHub Actions only, as a secret of the `testflight` environment**, read by
+`.github/workflows/mac-testflight.yml`. **Not needed in:** Vercel, GCF, the app, a cloud session,
+`.env.local`, repository secrets, `ios-testflight.yml` (which keeps `IOS_APPSTORE_PROFILE`).
+
+**Status: NOT SET** (2026-12-13). Frank enters it himself.
+
+**Purpose.** The Mac half of manual signing (IP2): the archive and export of the Mac Catalyst build sign
+with the Apple Distribution certificate of `IOS_DIST_P12` and this profile. The workflow checks it is for
+`2NM4872N5S.com.owtBackstage.app`, is a Mac (`OSX`) distribution profile, carries Associated Domains and
+`com.apple.developer.aps-environment = production`, prints its app, platform and expiry, and removes it at
+the end.
+
+**Where the value comes from.** First, App Store Connect → the Backstage app → add the **macOS** platform
+(the same record; Catalyst keeps the bundle id). Then developer.apple.com → Profiles → + → Distribution →
+**Mac App Store Connect** → type **Mac Catalyst** → App ID `com.owtBackstage.app` → the Apple Distribution
+certificate in `IOS_DIST_P12` → a name → Generate → Download. `base64 -i <file>.provisionprofile | pbcopy`
+(one line) into the secret.
+
+**How to rotate.** Lasts a year and is tied to the distribution certificate: make a new one whenever
+`IOS_DIST_P12` is replaced, or the App ID gains a capability. Replace the secret; nothing else changes.
+
+**Blast radius / what breaks mid-rotation.** Only Mac uploads: a wrong profile stops the run before
+anything is uploaded.
+
+---
+
 ## `FIREBASE_SERVICE_ACCOUNT` (Vercel, Production only — FCM sender)
 
 **Needed in: Vercel PRODUCTION only.** **Not needed in, and must never be set on:** Preview (dev writes the
