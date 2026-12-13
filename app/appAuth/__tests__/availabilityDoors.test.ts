@@ -191,7 +191,9 @@ describe("GET", () => {
     // The fixture's marked days sit around its TODAY: past it, a person's only day drops out of the overview.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(READ_AT));
-    onTestFinished(() => vi.useRealTimers());
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const res = await get();
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toContain("no-store");
