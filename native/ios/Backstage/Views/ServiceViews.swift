@@ -894,11 +894,15 @@ struct ServiceDetailView: View {
             VStack(spacing: 14) {
                 ServiceFullCard(service: current, today: today)
                 ServiceAdminActions(service: current, today: today)
+                // MA1 D6: who in its seats has opened it (admins; nothing on any failure).
+                ServiceSeenSection(roleId: current.id)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
         }
         .background(BS.base.ignoresSafeArea())
         .closablePage()
+        // MA1 D4: «abrió el servicio» (throttled per service).
+        .recordsServiceOpen(service.id)
     }
 }
