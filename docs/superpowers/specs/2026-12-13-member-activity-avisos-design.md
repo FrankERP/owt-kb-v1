@@ -98,13 +98,22 @@ Alabanza no longer sees its avisos after 60 days, as today, though they are kept
 A deleted member's id now stays in the `recipients` of their avisos for 400 days instead of 60 (`deleteMember` does
 not touch avisos today); the addendum says so beside the «left Alabanza» case.
 
+Write frequency: MA1 bounded writes per surface and day; a member can now cause one write per mark-read request
+(each new UUID-shaped id is recorded, each «Marcar todo» adds a mark). The caps bound the size, not the number of
+writes, and the harm stays inside that member's own record, behind their own session; the route is a member's own
+door like `/me/activity`. A mark whose `through` is not later than the newest stored mark's for that origin and that
+arrives within a minute of it is not stored (a double tap writes once).
+
+Origin keys: `verify/service-readiness` also reports `preview`, but it uses its own dataset (`docs/CI.md`), so its
+records never mix with the shared one.
+
 Rollback note: any older build (a revert included) cuts each activity record back to 60/60/10 on its next write and
 prunes avisos at 60 days again; the year is lost from that day. The addendum states it.
 
 ### D2. Record when each aviso is read, in the activity record
 
 Not in `memberNoticeState` (E2 would drop the time on the next «Marcar todo»; the avisos writer stays untouched).
-Two new fields on `memberActivity`, both through `nextMemberActivity`:
+Three new fields on `memberActivity` here (a fourth, `noticeSeenVersion`, in D4), all through `nextMemberActivity`:
 
 | field | value |
 |---|---|
@@ -151,17 +160,24 @@ were never told (E7). One query:
 with `$stateIds` = `noticeStateId(originKey(origin), id)` for each member. It returns, per member id, that member's
 avisos (`$member in recipients`, matched in server code) with `unread` from `isUnread`, newest first. Recipients
 never leave the function. A missing token, a null origin key, a throw, a malformed answer, or 2001 avisos (the cap reached, so
-counts would be short) is `{ ok: false }`. `$since` is the 60-day window.
+counts would be short) is `{ ok: false }`.
+
+`$since` is 150 days back: the 90-day history window plus the 60 days an aviso can already be old when a mark
+covers it (the phone lists 60 days). Avisos are kept 400 days (D1), so every aviso a history line can name is still
+there. The function returns each member's avisos of those 150 days, with `unread` filled only for the avisos of
+the last 60 days (`readIds` older than 60 days are dropped, E2, so older read state is not trusted); for an older
+aviso `unread` is absent.
 
 `readMemberActivity` (`memberActivityRead.ts`) calls it once with the worship members it already lists, and also
 projects the windowed `noticeReads, noticeMarks` from the records. Only marks whose `origin` is this
 deployment's key count. Per row, `notices`:
 
-- `total` and `read`: over every aviso of the window (≤60 days by E1).
+- `total` and `read`: over every aviso of the last 60 days; `byKind`: the same two numbers per kind (Asignaciones,
+  Setlist, Propuestas, Recordatorios).
 - `items`: the newest 20, each `{ id, kind, title, body, createdAt, read, readAt }`. `id` = 16 hex of sha256(aviso
-  id), stable, never the Sanity id. `readAt` = the earliest of: that aviso's `noticeReads` entry, and the `at` of
-  each `noticeMarks` entry with `through ≥ createdAt` and `at ≥ createdAt`; null when `read` is false, and null
-  when read but no entry matches (by a cursor compaction that no person did, or a mark that fell off the 200 cap).
+  id), stable, never the Sanity id. `readAt` (one rule for items and history) = the earliest of: that aviso's `noticeReads` entry, and the `at` of
+  each `noticeMarks` entry with `through ≥ createdAt` and `at ≥ createdAt`; null for an item whose `read` is false, and null
+  when no entry matches (by a cursor compaction that no person did, or a mark that fell off the 200 cap).
   A mark-derived time counts only for an aviso created at or after that origin's `noticeTrackingSince`
   (no entry for the origin: none counts). From that instant on, every read on that origin goes through this code,
   so a covering mark is the first mark; an earlier aviso may have been read before anything was recorded, so it
@@ -172,19 +188,23 @@ deployment's key count. Per row, `notices`:
   «Marcado como leído el 14 dic, 10:02» for a mark. MA3 treats a mark-derived time as an upper bound and a missing
   covering mark (one fallen off the 200 cap) as unknown, never a later time.
   «Actividad» shows the newest 20; the full 60 days (and the 400 kept) are the year summary's.
-- History (MA1's merged list, same 90 days and cap 30): `kind: "notice"`, «Leyó el aviso: <title>» at each
-  `noticeReads` time for an aviso in the window, and «Marcó N avisos como leídos» once per `noticeMarks` entry, N =
-  the window's Alabanza avisos whose `readAt` came from that mark (a mark with N = 0 is not shown). A «Marcar
+- History (MA1's merged list, same 90 days and cap 30, judged by the time of the event): `kind: "notice"`, «Leyó el
+  aviso: <title>» at each `noticeReads` time inside the 90 days, its aviso among the 150 days returned; and «Marcó N
+  avisos como leídos» once per `noticeMarks` entry inside the 90 days, N = the returned Alabanza avisos whose
+  `readAt` came from that mark (a mark with N = 0 is not shown). An aviso a mark covers was read by that mark, so N
+  needs no read state, and it does not shrink as the avisos age: a mark 89 days old covers avisos at most 149 days
+  old, all returned. A tap whose aviso is no longer returned (pruned, or another origin's) shows no line. A «Marcar
   todo» covers every ministry's avisos (one list on the phone); only Alabanza's are counted and shown.
 
 A worship member with no app grant on this origin (none in `deps.grants`) gets `notices: { app: false }` and no
 counts or items: both apps say «No usa la app. Los avisos solo se leen en el iPhone.», so an admin never reads «0
 de M leídos» for someone who had no way to read them. A grant cannot tell a build without the avisos sheet from one
-with it; the addendum says so. With a grant, `notices: { app: true, total, read, items }`.
+with it; the addendum says so. With a grant, `notices: { app: true, total, read, byKind, items }`.
 
-When the digests read fails, `notices` is null for every row and both apps say «No se pudieron leer los avisos»;
-the rest of the tab still shows. Unlike MA1's history (a partial list read as complete), a section that says it
-failed misleads no one.
+When the digests read fails, `notices` is null for every row and both apps say «No se pudieron leer los avisos. El
+historial no incluye las lecturas de avisos.»; the rest of the tab still shows. The history also carries
+`historyMissesNotices: true`, and both apps show that same second sentence over the history, so the shorter list is
+never read as complete.
 
 Payload bound: 20 items × ~45 members, titles and bodies as pushed (short). The iPhone body carries the same
 `notices` (all fields optional in Swift, so an older build ignores it and a newer build tolerates an older server).
@@ -207,6 +227,8 @@ old sentence and spend the second notice):
   `noticeSeenVersion = 2` and `noticeSeenAt` only when absent. Any other version or body is a 400.
 - `readActivityNoticeShown(memberId, version)` reads both fields, token first, false on any failure (as today).
   The new ActivityEvent field is `noticeSeen: true | 2` (true = version 1).
+- As with MA1 (its D8: the notice informs, it does not gate), read times are recorded and shown from the release on,
+  also for a member on an older iPhone build who has not seen the v2 words yet. The ADR addendum says so.
 
 ### D5. Web «Actividad»
 
@@ -224,7 +246,8 @@ The same section in the admin's member detail (`ActivityViews.swift`), the same 
 ADR-0093 addendum (D3), ADR-0091's MA addendum (D2 caller), CLAUDE.md + AGENTS.md (the `memberActivityCommit`
 line gains the notices read door; the `memberNoticeCommit` line gains `readNoticeDigests`, read only by
 `memberActivityRead.ts`), `docs/agents/project-rules.md`, `docs/DATA_MODEL.md`, `docs/API_REFERENCE.md`,
-`docs/MOBILE.md`, `sanity/schemas/memberActivity.ts` (the three new fields, read-only in the Studio). The
+`docs/MOBILE.md`, `sanity/schemas/memberActivity.ts` (the four new fields, read-only in the Studio) and `INTERNAL_STUDIO_FIELDS.memberActivity` in
+`studioProtection.ts`, plus a test that pins that list to the schema's field names. The
 `memberNoticeCommit` import allowlist in `serviceCommitCallers.test.ts` gains `memberActivityRead.ts`; a guard test:
 `readNoticeDigests` is imported only by `memberActivityRead.ts`, and no `memberNotice` read exists under `app/**` outside
 `memberNoticeCommit.ts` (`scripts/cleanup-member-notices.mjs` is the documented rollback script, outside `app/**`). If the model imports `MEMBER_NOTICE_ID_PREFIX`, `memberNoticeWriters.test.ts`'s importer
@@ -247,6 +270,8 @@ gain `notices` (both shapes) and a `kind: "notice"` history line.
   a Jóvenes or Kids aviso never in a row; a super-admin read gives no `notices` and no notice history to a
   Kids-only or Jóvenes-only row; a worship row with no grant gets `{ app: false }` only; 2001 avisos is a failure;
   `unread` agrees with `isUnread`; the state ids per origin.
+- History near the 60-day line: a mark 70 days old covering avisos 100 days old still shows «Marcó N» with the same N
+  as on its first day; a failed digests read sets `historyMissesNotices`.
 - `readAt` resolution: per-aviso read, mark covering, earliest wins, mark before the aviso ignored, a mark from the
   other origin ignored, an aviso before the origin's `noticeTrackingSince` (or with no entry) → no mark-derived time
   and out of N, a tap entry counts whatever its aviso's date, tap and mark labelled apart, read without entry → null, unread → null. History lines and N.
