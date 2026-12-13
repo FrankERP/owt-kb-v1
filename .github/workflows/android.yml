@@ -71,14 +71,14 @@ jobs:
           retention-days: 7
       - name: Print the screens into the log
         if: always()
-        working-directory: native/android/app/build/outputs
+        working-directory: native/android
         run: |
           # A cloud session can read this job's log through the API but cannot download artifacts
           # (their storage host is outside its network), so the PNGs also travel here, as base64.
-          if [ -d roborazzi ]; then
+          if [ -d app/build/outputs/roborazzi ]; then
             echo "::group::screens (base64 tar.gz)"
             echo "BEGIN-ANDROID-SCREENS"
-            tar -czf - roborazzi | base64 -w 120
+            tar -czf - -C app/build/outputs roborazzi | base64 -w 120
             echo "END-ANDROID-SCREENS"
             echo "::endgroup::"
           fi
