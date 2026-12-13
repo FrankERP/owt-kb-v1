@@ -1,5 +1,6 @@
 package com.owtbackstage.core
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,14 +65,17 @@ class AppController(
     private var servicesShownSince: Long? = null
     private var reconnecting = false
 
-    private var pendingVerifier: String? = null
-    private var pendingState: String? = null
+    // Read from the main thread when the activity saves its state; everything else runs on the app's one worker.
+    @Volatile private var pendingVerifier: String? = null
+    @Volatile private var pendingState: String? = null
 
     // Launch
 
     suspend fun start() {
         val hasSession = try {
             authority.restore()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             // The store could not answer (the phone not unlocked yet, a keystore hiccup): not signed out.
             _state.update { it.copy(phase = Phase.Offline, banner = SESSION_NOT_READY) }
@@ -110,6 +114,8 @@ class AppController(
             if (started != generation) return
             cache.saveMe(bytes, me.id)
             _state.update { it.copy(banner = null, connection = Connection.Online, phase = Phase.SignedIn(me)) }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (started != generation) return
             show(e)
@@ -133,6 +139,8 @@ class AppController(
             if (started != generation) return
             _state.update { it.copy(services = ServicesState.NotInWorship, connection = Connection.Online) }
             if (readFor != null && readFor == signedInMemberId) cache.saveNotInWorship(readFor, now())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (started != generation) return
             when (val cause = sessionError(e)) {
@@ -218,12 +226,20 @@ class AppController(
         if (_state.value.phase == Phase.SigningIn) enterSignedOut(notice)
     }
 
-    /** The page closed. `callbackUri` is null when the person closed it without finishing. */
+    /**
+     * The Auth Tab closed. `callbackUri` is null when the person closed it without finishing. The
+     * pending pair is spent here whatever happens: the Auth Tab answers once per sign-in.
+     */
     suspend fun finishSignIn(callbackUri: String?) {
         val verifier = pendingVerifier
         val expectedState = pendingState
         clearPending()
-        if (_state.value.phase != Phase.SigningIn) return
+        if (_state.value.phase != Phase.SigningIn) {
+            // A finished page whose sign-in this process no longer holds (Android ended the app while
+            // Chrome was open, and nothing was saved): say so instead of a silent «Entrar».
+            if (callbackUri != null && _state.value.phase is Phase.SignedOut) enterSignedOut(SIGN_IN_FAILED)
+            return
+        }
         if (callbackUri == null || verifier == null || expectedState == null) {
             enterSignedOut(null)
             return
@@ -231,21 +247,65 @@ class AppController(
         when (val result = AuthCallback.parse(callbackUri, expectedState, config.issuer)) {
             AuthCallbackResult.Denied -> enterSignedOut(null)
             AuthCallbackResult.Invalid -> enterSignedOut(SIGN_IN_FAILED)
-            is AuthCallbackResult.Code -> try {
-                authority.exchange(result.code, verifier)
-                // Signed in from here on: a failure loading the profile is «try again», never the sign-in screen.
-                _state.update { it.copy(phase = Phase.Starting) }
-                reload(freshSignIn = true)
-            } catch (e: SessionException) {
-                if (e.error == SessionError.SignedOut) {
-                    // The code was refused (it lives 60 s, and is good once).
-                    enterSignedOut(SIGN_IN_FAILED)
-                } else {
-                    show(e)
-                }
-            } catch (e: Exception) {
+            is AuthCallbackResult.Code -> exchange(result.code, verifier)
+        }
+    }
+
+    /**
+     * The same callback arriving by intent (a browser without the Auth Tab opened the App Link). Any
+     * app can send this activity an intent, so one that does not match the sign-in under way is
+     * ignored, never allowed to cancel it (docs/MOBILE.md).
+     */
+    suspend fun linkCallback(callbackUri: String) {
+        val verifier = pendingVerifier ?: return
+        val expectedState = pendingState ?: return
+        if (_state.value.phase != Phase.SigningIn) return
+        val result = AuthCallback.parse(callbackUri, expectedState, config.issuer)
+        if (result == AuthCallbackResult.Invalid) return
+        clearPending()
+        when (result) {
+            is AuthCallbackResult.Code -> exchange(result.code, verifier)
+            else -> enterSignedOut(null)
+        }
+    }
+
+    /** Chrome could not verify the App Link the page returns through: nothing reached the app. */
+    fun signInLinkUnverified() {
+        clearPending()
+        if (_state.value.phase == Phase.SigningIn) enterSignedOut(LINK_UNVERIFIED)
+    }
+
+    /** The sign-in under way, to keep across the process ending while Chrome is open. */
+    fun pendingSignIn(): Pair<String, String>? {
+        val verifier = pendingVerifier ?: return null
+        val state = pendingState ?: return null
+        return if (_state.value.phase == Phase.SigningIn) verifier to state else null
+    }
+
+    /** Puts back a sign-in kept by [pendingSignIn] in a new process, before the Auth Tab answers. */
+    fun resumeSignIn(verifier: String, state: String) {
+        pendingVerifier = verifier
+        pendingState = state
+        _state.update { it.copy(phase = Phase.SigningIn) }
+    }
+
+    private suspend fun exchange(code: String, verifier: String) {
+        try {
+            authority.exchange(code, verifier)
+            // Signed in from here on: a failure loading the profile is «try again», never the sign-in screen.
+            _state.update { it.copy(phase = Phase.Starting) }
+            reload(freshSignIn = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SessionException) {
+            if (e.error == SessionError.SignedOut) {
+                // The code was refused (it lives 60 s, and is good once).
+                enterSignedOut(SIGN_IN_FAILED)
+            } else {
                 show(e)
             }
+        } catch (e: Exception) {
+            show(e)
         }
     }
 
@@ -297,6 +357,7 @@ class AppController(
     companion object {
         const val STALE_AFTER_MILLIS = 10 * 60 * 1000L
         const val SIGN_IN_FAILED = "No se pudo terminar de entrar. Intenta de nuevo."
+        const val LINK_UNVERIFIED = "No se pudo confirmar el regreso a la app. Actualiza Backstage e intenta de nuevo."
         const val ACCOUNT_DISABLED = "Tu acceso está desactivado. Habla con un administrador."
         const val SESSION_NOT_READY = "No se pudo abrir tu sesión todavía. Intenta de nuevo."
         const val NO_CONNECTION = "No hay conexión. Revisa tu internet e intenta de nuevo."

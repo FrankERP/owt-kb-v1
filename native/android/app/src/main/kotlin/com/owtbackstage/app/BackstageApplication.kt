@@ -8,7 +8,14 @@ import com.owtbackstage.core.FileLaunchStorage
 import com.owtbackstage.core.LaunchCache
 import com.owtbackstage.core.OkHttpTransport
 import com.owtbackstage.core.SessionAuthority
+import coil3.SingletonImageLoader
+import com.owtbackstage.core.Phase
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.io.File
@@ -18,7 +25,13 @@ import java.io.File
  * browser never starts a second session or a second refresh.
  */
 class BackstageApplication : Application() {
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    /**
+     * Where the controller runs: ONE background worker. One, so the controller's own fields are only
+     * ever touched by a single thread and its steps keep their order; in the background, so the
+     * Keystore and the kept-copy file are never read or written on the main thread.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
     /** The launch ran once for this process (the activity is recreated on rotation). */
     var started = false
@@ -32,5 +45,18 @@ class BackstageApplication : Application() {
         val authority = SessionAuthority(config, KeystoreTokenStore(noBackupFilesDir), transport)
         val cache = LaunchCache(FileLaunchStorage(File(noBackupFilesDir, "launch/snapshot.json")))
         AppController(config, authority, ApiClient(config, authority, transport), cache)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Signed out, by tap or because the session ended: the last person's team photos go too
+        // (the iPhone app clears its image store the same way).
+        scope.launch {
+            controller.state.map { it.phase is Phase.SignedOut }.distinctUntilChanged().filter { it }.collect {
+                val images = SingletonImageLoader.get(this@BackstageApplication)
+                images.memoryCache?.clear()
+                images.diskCache?.clear()
+            }
+        }
     }
 }
