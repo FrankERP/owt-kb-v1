@@ -17,7 +17,7 @@ class AppConfig(origin: String) {
 
     /** The exact string the server compares, both at `/app/authorize` and at the token exchange. */
     val redirectUri: String
-        get() = if (isLocal) "$LOCAL_SCHEME:/oauth/callback/android" else "$origin/app/callback/android"
+        get() = if (isLocal) "$LOCAL_SCHEME:/oauth/callback/android" else "$origin$CALLBACK_PATH"
 
     /** The `iss` the server puts on every authorization response (RFC 9207): its own origin. */
     val issuer: String get() = origin
@@ -49,6 +49,7 @@ class AppConfig(origin: String) {
 
     companion object {
         const val CLIENT_ID = "backstage-android"
+        const val CALLBACK_PATH = "/app/callback/android"
         const val LOCAL_SCHEME = "app.vercel.owt-backstage"
         const val LOCAL_ORIGIN = "http://localhost:3000"
         const val PRODUCTION_ORIGIN = "https://owt-backstage.vercel.app"
