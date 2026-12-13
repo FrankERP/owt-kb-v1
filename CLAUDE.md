@@ -314,6 +314,10 @@ looks wrong** — several exist to stop a plausible-looking change.
   `appPushDevice.*` documents), called by the app's `POST|DELETE /api/app/v1/me/push-device` and by
   `sendPush`'s prunes (each pinned to the `_rev` read at send time); a native push goes only to an active
   member's device whose grant is live on this origin, and only from Production (N-P1, ADR-0091 addendum);
+  a member's «avisos» in `memberNoticeCommit.ts` (the ONLY writer of the private `memberNotice.*` and
+  `memberNoticeState.*` documents): `recordNotice`, called only by `sendPush`, `markNoticesRead`, called by
+  `POST /api/app/v1/me/notices/read`, and `pruneNotices`, called by the daily cron; the one exception is the
+  rollback script `scripts/cleanup-member-notices.mjs`, run only with Frank's yes (N-N1, ADR-0093, ADR-0094);
   a Lead's message in a saved proposal's thread in `proposalMessageCommit.ts`, called by
   `POST /api/me/proposals/[id]/messages` and the app's `POST /api/app/v1/proposal-messages/[proposalId]` (W1b);
   the admin's message there too (`postAdminProposalMessage`), called by `POST /api/admin/proposals/[id]/messages`

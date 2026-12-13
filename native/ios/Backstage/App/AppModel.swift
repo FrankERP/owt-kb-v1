@@ -75,8 +75,30 @@ final class AppModel {
     /// The last `today` the server sent, so a service page left open keeps its countdown while
     /// the list reloads or fails.
     private(set) var lastToday = ""
-    /// A passing problem shown over the signed-in screen («No hay conexión»…).
+    /// A passing problem shown over the signed-in screen («Backstage no responde»…). No connection is
+    /// `connection`, not this.
     var banner: String?
+
+    /// Whether the last read reached the server (Frank 2026-12-13). Offline, the screens show what was last read
+    /// (this run's, or the phone's copy from an earlier launch) and the tabs carry the «Sin conexión» strip.
+    enum Connection: Equatable {
+        case online
+        /// `shownSince`: when the services on screen were read; nil when none are.
+        case offline(shownSince: Date?)
+    }
+
+    private(set) var connection: Connection = .online
+    /// When the services on screen were read: this run's read, or the phone's copy at launch.
+    private var servicesShownSince: Date?
+    /// The phone's copy of the last `me` and services, for a launch with no signal.
+    private let launchCache: LaunchCaching
+    private let connectivity: ConnectivityWatching
+    private var watchingConnectivity = false
+    /// An automatic read (a path came back, the app came forward, the strip's «Reintentar»): one at a time.
+    private(set) var reconnecting = false
+    /// Bumped by every sign-out: a read that started before it lands for nobody, so it neither shows nor is kept
+    /// on the phone as the next person's.
+    private var sessionGeneration = 0
 
     let config: AppConfig
     /// «Mi disponibilidad» (M-D1): one store for Inicio's row, the profile's and the screen.
@@ -93,6 +115,8 @@ final class AppModel {
     let push: PushRegistrar
     /// «Tu perfil» (N-PF1): the sheet's settings, and the theme and text size the root applies.
     let profile: ProfileStore
+    /// «Avisos» (N-N1 D8): the bell's list and the unread per ministry.
+    let notices: NoticesStore
     /// A tapped notice not opened yet: held until the phase is signed in and the services settled
     /// (a tap that cold-starts the app, or arrives offline). The latest tap wins (N-P1 D7 «Tap»).
     private(set) var pendingPushRoute: PushRoute?
@@ -102,29 +126,50 @@ final class AppModel {
     private(set) var pushTargetTick = 0
     /// The last resolved tap opens on the Admin tab (kept after the target is taken).
     private(set) var pushOpensAdmin = false
+    /// The ministry the held tap belongs to: every push today is Alabanza's; an aviso says its own (N-N1 D8). nil: an
+    /// aviso of a ministry this build does not know, which opens in the ministry showing.
+    private var pendingPushMinistry: AppMinistry? = .worship
+    /// The ministry of the last resolved tap, which the tabs bring forward when the person has it.
+    private(set) var pushMinistry: AppMinistry? = .worship
     private let authority: SessionAuthority
     /// `fileprivate`: `ProfileCalls.live`, below, calls the profile doors through it.
     fileprivate let api: APIClient
     /// A «Volver a entrar» on its way (N-PF1 D3): one at a time.
     private var reauthenticating = false
 
-    init(config: AppConfig, store: TokenStoring, transport: HTTPTransport) {
+    init(
+        config: AppConfig,
+        store: TokenStoring,
+        transport: HTTPTransport,
+        launchCache: LaunchCaching = MemoryLaunchCache(),
+        connectivity: ConnectivityWatching = SilentConnectivity()
+    ) {
         self.config = config
+        self.launchCache = launchCache
+        self.connectivity = connectivity
         authority = SessionAuthority(config: config, store: store, transport: transport)
         api = APIClient(config: config, authority: authority, transport: transport)
         myAvailability = MyAvailabilityStore()
         player = MixPlayer()
         push = PushRegistrar()
         profile = ProfileStore()
+        notices = NoticesStore()
         player.resolve = { [weak self] slug, key in
             await self?.mixSource(slug: slug, key: key) ?? .failed("")
         }
         myAvailability.calls = .live(self)
         profile.calls = .live(self)
+        notices.calls = .live(self)
     }
 
     static func live() -> AppModel {
-        AppModel(config: .current, store: KeychainTokenStore(), transport: URLSessionTransport())
+        AppModel(
+            config: .current,
+            store: KeychainTokenStore(),
+            transport: URLSessionTransport(),
+            launchCache: FileLaunchCache(),
+            connectivity: NetworkConnectivity()
+        )
     }
 
     // MARK: Launch
@@ -143,23 +188,87 @@ final class AppModel {
             enterSignedOut(notice: nil)
             return
         }
+        // Open at once with what the phone kept (Frank 2026-12-13): the launch never waits on the network when
+        // there is something to show. The reads below replace it, or leave it with «Sin conexión».
+        if let kept = launchCache.load() {
+            showKept(kept)
+        }
         await reload()
+    }
+
+    /// The phone's copy on screen, before any read.
+    private func showKept(_ kept: LaunchSnapshot, now: Date = Date()) {
+        phase = .signedIn(kept.me)
+        if let shown = kept.shownServices(today: JovenesController.cdmxDay(now)) {
+            services = .loaded(today: shown.today, services: shown.services)
+            lastToday = shown.today
+            servicesShownSince = kept.servicesSavedAt
+        } else if kept.notInWorship {
+            services = .notInWorship
+        }
+    }
+
+    /// Reads again when a path comes back, and says «Sin conexión» at once when there is none. Started once.
+    private func watchConnectivity() {
+        guard !watchingConnectivity else { return }
+        watchingConnectivity = true
+        let updates = connectivity.updates()
+        Task { [weak self] in
+            for await connected in updates {
+                guard let self else { return }
+                // Not awaited: a «no path» right after must not wait behind a read that may take a minute.
+                Task { await self.connectivityChanged(connected) }
+            }
+        }
+    }
+
+    func connectivityChanged(_ connected: Bool) async {
+        if connected {
+            switch (phase, connection) {
+            case (.offline, _), (.signedIn, .offline): await reconnect()
+            default: break
+            }
+        } else if case .signedIn = phase {
+            connection = .offline(shownSince: servicesShownSince)
+        }
+    }
+
+    /// An automatic read (a path came back, the app came forward while offline): one at a time.
+    func reconnect() async {
+        guard !reconnecting else { return }
+        reconnecting = true
+        defer { reconnecting = false }
+        await reload()
+    }
+
+    /// A read failed for want of a connection while something is on screen: the strip, never the banner.
+    private func wentOffline() {
+        connection = .offline(shownSince: servicesShownSince)
     }
 
     /// `freshSignIn`: the reload right after a code exchange, which always sends this phone's
     /// token (the server's claim is what binds the phone to whoever signed in, N-P1 D3.1).
     func reload(freshSignIn: Bool = false) async {
+        // From the first read with a session (a launch, or right after signing in).
+        watchConnectivity()
+        let generation = sessionGeneration
         do {
-            let me = try await api.me()
+            let (me, bytes) = try await api.meForLaunch()
+            guard generation == sessionGeneration else { return }
+            launchCache.saveMe(bytes, memberId: me.id)
             banner = nil
+            connection = .online
             phase = .signedIn(me)
             Task { await push.sessionStarted(memberId: me.id, freshSignIn: freshSignIn) }
+            // The bell and the switch's dot (N-N1 D6): on launch, after signing in, and on every reload (pull to refresh).
+            Task { await notices.refreshCount() }
             // The theme chosen on the web reaches the phone at launch (N-PF1 D7), once a session.
             switch profile.phase {
             case .idle, .failed: Task { await profile.load() }
             case .loading, .ready: break
             }
         } catch {
+            guard generation == sessionGeneration else { return }
             show(error)
             return
         }
@@ -170,19 +279,38 @@ final class AppModel {
     /// Loads the upcoming services. A session that ended goes to the sign-in screen as anywhere
     /// else; a passing failure keeps the list already on screen and says so in the banner.
     func loadServices() async {
+        let generation = sessionGeneration
+        let readFor = signedInMemberId
         do {
-            let answer = try await api.services()
+            let (answer, bytes) = try await api.servicesForLaunch()
+            guard generation == sessionGeneration else { return }
+            let now = Date()
             services = .loaded(today: answer.today, services: answer.services)
             lastToday = answer.today
-            servicesLoadedAt = Date()
+            servicesLoadedAt = now
+            servicesShownSince = now
+            connection = .online
+            if let readFor, readFor == signedInMemberId { launchCache.saveServices(bytes, memberId: readFor, at: now) }
         } catch APIError.forbidden {
+            guard generation == sessionGeneration else { return }
             services = .notInWorship
+            connection = .online
+            if let readFor, readFor == signedInMemberId { launchCache.saveNotInWorship(memberId: readFor, at: Date()) }
         } catch {
+            guard generation == sessionGeneration else { return }
             let cause = Self.sessionError(from: error)
             switch cause {
             case .signedOut, .accountDisabled:
                 show(cause)
-            case .network, .unavailable, .server:
+            case .network:
+                if case .loaded = services {
+                    wentOffline()
+                } else {
+                    services = .failed(Self.message(for: cause))
+                    if case .signedIn = phase { wentOffline() }
+                }
+            case .unavailable, .server:
+                connection = .online
                 if case .loaded = services {
                     banner = Self.message(for: cause)
                 } else {
@@ -198,16 +326,25 @@ final class AppModel {
     /// A tapped notice. Signed out (or signing in), it is dropped: after a session end the phone
     /// shows no notices, so such a tap can only be stale. Otherwise it is held and the services
     /// read again, so a service published since the list loaded can open.
-    func pushTapped(path: String?) {
+    /// `ministry`: the aviso's, for a row tapped in «Avisos» (N-N1 D8); a tapped push is Alabanza's.
+    func pushTapped(path: String?, ministry: AppMinistry? = .worship) {
         switch phase {
         case .signedOut, .signingIn:
             return
         case .starting, .offline:
             pendingPushRoute = PushRoute.from(path)
+            pendingPushMinistry = ministry
         case .signedIn:
             pendingPushRoute = PushRoute.from(path)
+            pendingPushMinistry = ministry
             Task { await loadServices() }
         }
+    }
+
+    /// A push reached the phone (shown in the foreground, or tapped): the bell asks again (N-N1 D6).
+    func pushArrived() {
+        guard case .signedIn = phase else { return }
+        notices.pushArrived()
     }
 
     /// Opens the held tap once the phase is signed in and the services have settled (loaded, failed
@@ -222,6 +359,7 @@ final class AppModel {
         }
         pendingPushRoute = nil
         let target = route.target(managesAdmin: me.reviewsProposals, services: list)
+        pushMinistry = pendingPushMinistry
         pushTarget = target
         pushOpensAdmin = target.isAdmin
         pushTargetTick += 1
@@ -1086,8 +1224,17 @@ final class AppModel {
         // open detail must see it before a decision (A-W1 spec D4).
         if case .signedIn = phase { Task { await loadAdminProposals() } }
         if case .signedIn = phase { Task { await myAvailability.refreshIfStale() } }
+        // The unread avisos on every return: a push may have arrived while the app was away (N-N1 D6).
+        if case .signedIn = phase { Task { await notices.refreshCount() } }
         // Signed in or not: a pending token delete is retried, and a signed-in phone registers.
         Task { await push.becameActive() }
+        // Offline (or the launch could not reach the server): every return to the app tries again.
+        switch (phase, connection) {
+        case (.offline, _), (.signedIn, .offline):
+            await reconnect()
+            return
+        default: break
+        }
         guard case .signedIn = phase,
               let loadedAt = servicesLoadedAt,
               Date().timeIntervalSince(loadedAt) > 600
@@ -1131,10 +1278,18 @@ final class AppModel {
     /// Every way the phase becomes signed out: the push registration's session end (steps 2–4,
     /// idempotent; N-P1 D7) and no held tap for the next person.
     private func enterSignedOut(notice: String?) {
+        sessionGeneration += 1
         phase = .signedOut(notice: notice)
+        // Nothing of this person's is kept for the next launch, nor shown as offline.
+        launchCache.clear()
+        connection = .online
+        servicesShownSince = nil
         // The next person starts from Dispositivo / Automático, with nothing of this one's (N-PF1 A10).
         profile.reset()
+        // The avisos were this person's (N-N1 D8).
+        notices.reset()
         pendingPushRoute = nil
+        pendingPushMinistry = .worship
         pushTarget = nil
         Task { await push.signedOut() }
     }
@@ -1178,6 +1333,18 @@ final class AppModel {
             : "Backstage no responde en este momento. Intenta de nuevo en un rato."
     }
 
+    private var signedInMemberId: String? {
+        if case .signedIn(let me) = phase { return me.id }
+        return nil
+    }
+
+    /// A launch whose `me` read failed never reads the services: a list still loading (none kept) ends on its
+    /// failure line, and a held notice tap opens on what is shown.
+    private func failFirstServicesLoad(_ message: String) {
+        if case .loading = services { services = .failed(message) }
+        resolvePendingPushRoute()
+    }
+
     private func show(_ error: Error) {
         let sessionError = Self.sessionError(from: error)
         switch sessionError {
@@ -1204,8 +1371,14 @@ final class AppModel {
         case .network, .unavailable, .server:
             let message = Self.message(for: sessionError)
             switch phase {
+            case .signedIn where sessionError == .network:
+                wentOffline()
+                failFirstServicesLoad(message)
             case .signedIn:
+                // The server answered: the connection is there, Backstage is not.
+                connection = .online
                 banner = message
+                failFirstServicesLoad(message)
             case .signingIn:
                 enterSignedOut(notice: message)
             default:
@@ -1226,6 +1399,41 @@ enum ReauthOutcome: Equatable, Sendable {
     case otherAccount
     /// Cancelled, refused, offline: nothing changed.
     case notCompleted
+}
+
+// MARK: Avisos (N-N1)
+
+extension AppModel {
+    /// A session that ended goes to sign-in, as anywhere else; anything else is a failed read (the list stays).
+    func noticesList() async -> NoticesListOutcome {
+        do {
+            return .loaded(try await api.notices())
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
+    func noticesCount() async -> NoticeUnread? {
+        do {
+            return try await api.noticesCount()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return nil
+        }
+    }
+
+    func markNoticesRead(_ body: NoticesReadBody) async -> NoticeUnread? {
+        do {
+            return try await api.markNoticesRead(body)
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return nil
+        }
+    }
 }
 
 extension AppModel {
@@ -1372,6 +1580,10 @@ extension ProfileCalls {
             saveEmailPrefs: { [weak model] changes in
                 guard let model else { return .failed }
                 return await model.profileCall { try await model.api.saveEmailPrefs(changes) }
+            },
+            savePushPrefs: { [weak model] changes in
+                guard let model else { return .failed }
+                return await model.profileCall { try await model.api.savePushPrefs(changes) }
             },
             saveTheme: { [weak model] theme in
                 guard let model else { return .failed }

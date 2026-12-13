@@ -45,6 +45,13 @@ vi.mock("@/sanity/lib/serverClient", () => ({
   writeClient: { transaction: vi.fn(), patch: vi.fn() },
 }));
 
+// N-N1 D7: the daily cron's last step prunes avisos older than 60 days.
+const pruneNoticesMock = vi.fn();
+vi.mock("@/app/utils/memberNoticeCommit", () => ({
+  pruneNotices: (...a: unknown[]) => pruneNoticesMock(...a),
+  NOTICE_RETENTION_MS: 60 * 24 * 60 * 60 * 1000,
+}));
+
 // The availability proposals ride layer 1 after the response (ADR-0079); this file asserts only
 // that the tick is queued and that the drain's answer never depends on it.
 const availabilityTickMock = vi.fn();
@@ -102,6 +109,7 @@ beforeEach(() => {
   sendEmailMock.mockResolvedValue({ ok: true });
   sendPushMock.mockResolvedValue({ sent: 0 });
   operationalFetch.mockResolvedValue([]);
+  pruneNoticesMock.mockResolvedValue({ ok: true, deleted: 0 });
 });
 
 afterEach(() => {
@@ -304,6 +312,67 @@ describe("layer 3 — the daily cron also sweeps", () => {
 
     expect(res.status).toBe(200);
     expect(await bodyField(res, "destroyed")).toEqual({ destroyed: 0, alerted: false });
+  });
+});
+
+describe("layer 3 — the avisos prune, the very last step (N-N1 D7)", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it("runs after the sweep and its destroyed-mail report, with a 60-day cutoff, and leaves the answer as it was", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    serveReminderFetches({ count: 0, oldest: null });
+    const order: string[] = [];
+    sweepOutboxMock.mockImplementation(async () => {
+      order.push("sweep");
+      return sweepReport({ failed: 2 });
+    });
+    sendEmailMock.mockImplementation(async (msg: { subject?: string }) => {
+      if (/descartaron/.test(String(msg.subject))) order.push("destroyed-mail");
+      return { ok: true };
+    });
+    pruneNoticesMock.mockImplementation(async () => {
+      order.push("prune");
+      return { ok: true, deleted: 3 };
+    });
+    const GET = await remindersRoute();
+    const before = Date.now();
+    const res = await GET(req({ authorization: `Bearer ${SECRET}` }));
+    expect(res.status).toBe(200);
+    expect(order).toEqual(["sweep", "destroyed-mail", "prune"]);
+    const cutoff = (pruneNoticesMock.mock.calls[0][0] as Date).getTime();
+    expect(cutoff).toBeGreaterThanOrEqual(before - 60 * DAY);
+    expect(cutoff).toBeLessThanOrEqual(Date.now() - 60 * DAY);
+    expect(Object.keys(await res.json()).sort()).toEqual(
+      ["day", "destroyed", "eveReminders", "leadReminders", "liveness", "meetingReminders", "push", "sweep"],
+    );
+  });
+
+  it("is skipped, with one line, when the route is already 50 s in", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    serveReminderFetches({ count: 0, oldest: null });
+    const base = Date.now();
+    let offset = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => base + offset);
+    sweepOutboxMock.mockImplementation(async () => {
+      offset = 51_000; // the sweep took the route past 50 s
+      return sweepReport();
+    });
+    const GET = await remindersRoute();
+    const res = await GET(req({ authorization: `Bearer ${SECRET}` }));
+    expect(res.status).toBe(200);
+    expect(pruneNoticesMock).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith("[notice] prune skipped reason=late");
+  });
+
+  it("a failed prune is logged and the cron still answers as before", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    serveReminderFetches({ count: 0, oldest: null });
+    pruneNoticesMock.mockRejectedValue(new Error("sanity down"));
+    const GET = await remindersRoute();
+    const res = await GET(req({ authorization: `Bearer ${SECRET}` }));
+    expect(res.status).toBe(200);
+    expect(await bodyField(res, "destroyed")).toEqual({ destroyed: 0, alerted: false });
+    expect(warn).toHaveBeenCalledWith("[notice] prune failed reason=error");
   });
 });
 

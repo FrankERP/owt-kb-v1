@@ -790,6 +790,32 @@ the file only if the Firebase iOS app is recreated or its key is rotated; a mism
 
 ---
 
+## `MEMBER_NOTICES_RECORD`
+
+**Needed in: nowhere by default — leave unset.** Set it on Vercel (production or preview) only to stop
+recording avisos, or in `.env.local` only to record on a local run. **Not needed in:** GitHub Actions, the app
+builds, GCF.
+
+**Not a secret** — plain config (N-N1, spec `docs/superpowers/specs/2026-12-11-member-notices-design.md`).
+`recordNotice` (`app/utils/memberNoticeCommit.ts`) reads it at every send:
+
+- unset (or any other value) on a Vercel deployment: every push is also kept as an aviso, under that
+  deployment's origin;
+- `off`: nothing is recorded anywhere (`[notice] record skipped reason=off`); pushes are untouched;
+- `on`: also record on a local run (`http://localhost:3000`), which otherwise records nothing
+  (`reason=local`). A local run writes the PRODUCTION dataset, separated by `origin`.
+
+A verification deployment records nothing whatever the value (the delivery firewall). Recording also needs
+`SANITY_WRITE_TOKEN` (`[notice] record failed reason=no_token` without it).
+
+**How to change it.** `vercel env add MEMBER_NOTICES_RECORD production` with the value `off`, then redeploy;
+remove it and redeploy to record again. Records are passive, so this is not a safety switch.
+
+**Blast radius.** Avisos only: with `off`, the phone's «Avisos» stops receiving new entries and its unread
+count stops growing; the avisos already kept stay until the 60-day prune.
+
+---
+
 ## `APP_AUTH_DISABLED`
 
 **Needed in: Vercel production and preview, ONLY when switching the native-app sign-in off — leave

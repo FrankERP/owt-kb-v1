@@ -51,7 +51,7 @@ import { sealWaive } from "@/app/appAuth/availabilitySeal";
 import { AVAILABILITY_TOKEN_ROOT } from "@/app/utils/appAvailability";
 import { SWEEP_WINDOW_MS } from "@/app/utils/availabilityFixCommit";
 import { signAppAccessToken } from "../tokens";
-import { ALL_ROSTER, BREAK_M, BREAK_S, ID, PANEL, R1, R2, ROLES, ROLE_READS, WORSHIP_ROSTER } from "@/app/utils/__tests__/__fixtures__/availabilityWorld";
+import { ALL_ROSTER, BREAK_M, BREAK_S, ID, PANEL, R1, R2, READ_AT, ROLES, ROLE_READS, WORSHIP_ROSTER } from "@/app/utils/__tests__/__fixtures__/availabilityWorld";
 
 const SECRET = "s".repeat(40);
 const KEY = new TextEncoder().encode(SECRET);
@@ -64,6 +64,11 @@ const tok = (id: string) => memberToken(TOKEN_KEY, AVAILABILITY_TOKEN_ROOT, id);
 
 const saved: Record<string, string | undefined> = {};
 beforeAll(() => {
+  // The world's dates (Dec 12, 13, 19) are «upcoming» only as of its own day: pin the clock to it, or the
+  // projection drops people as the real calendar passes them (main went red at 00:33 CDMX on 2026-12-13).
+  // Only Date is faked, so timers and awaits run as usual.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(READ_AT));
   for (const k of ["APP_AUTH_SECRET", "APP_AUTH_DISABLED", "VERCEL_ENV", "MCP_OAUTH_SECRET", "AVAILABILITY_SWEEP_DISABLED"]) saved[k] = process.env[k];
   process.env.APP_AUTH_SECRET = SECRET;
   process.env.MCP_OAUTH_SECRET = OAUTH;
@@ -72,6 +77,7 @@ beforeAll(() => {
   delete process.env.AVAILABILITY_SWEEP_DISABLED;
 });
 afterAll(() => {
+  vi.useRealTimers();
   for (const [k, v] of Object.entries(saved)) {
     if (v === undefined) delete process.env[k];
     else process.env[k] = v;
@@ -404,6 +410,8 @@ describe("sweep", () => {
   it("its 50 s window starts before the fresh access read", async () => {
     let freshAt = 0;
     fetchMemberAccessFresh.mockImplementationOnce(async () => {
+      // The clock is pinned: move it, so «before the fresh read» and «after it» are different instants.
+      vi.setSystemTime(Date.now() + 1000);
       freshAt = Date.now();
       return ADMIN;
     });

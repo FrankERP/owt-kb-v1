@@ -80,6 +80,15 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   // N-P1: the native app's push devices — the device doors' module, and the send path's own
   // read and prune (spec 2026-12-09 D3/D5).
   appPushDeviceCommit: ["app/utils/appPushDeviceDoor.ts", "app/utils/push.ts"],
+  // N-N1 D5: the avisos — the send path records (`push.ts`), the three notices doors read and mark,
+  // the daily cron prunes. Nothing else (the rollback script is a raw client, not an importer).
+  memberNoticeCommit: [
+    "app/api/app/v1/me/notices/count/route.ts",
+    "app/api/app/v1/me/notices/read/route.ts",
+    "app/api/app/v1/me/notices/route.ts",
+    "app/api/cron/service-reminders/route.ts",
+    "app/utils/push.ts",
+  ],
   // N-SV1: the native app's «Copiar la banda» door module (spec 2026-12-10-native-services-extras D3).
   copyInstrumentsCommit: [
     "app/api/admin/roles/copy-instruments/route.ts",
@@ -199,7 +208,12 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   // A song's album cover (ADR-0088, 2026-12-10): /admin's cover route, and the lookup `createSong`
   // schedules after every new song.
   songCoverCommit: ["app/api/content/posts/[id]/cover/route.ts", "app/utils/songCoverLookup.ts"],
-  notifPrefsCommit: ["app/api/app/v1/me/email-prefs/route.ts", "app/api/me/notif-prefs/route.ts"],
+  // N-N1 D9: the native app's push switches door joins the email one.
+  notifPrefsCommit: [
+    "app/api/app/v1/me/email-prefs/route.ts",
+    "app/api/app/v1/me/push-prefs/route.ts",
+    "app/api/me/notif-prefs/route.ts",
+  ],
   themePrefCommit: ["app/api/app/v1/me/theme/route.ts", "app/api/me/theme/route.ts"],
   calendarFeedCommit: ["app/api/app/v1/me/calendar-feed/route.ts", "app/api/me/calendar-feed/route.ts"],
   // Admin parity phase 4 (slice R): the rules POST and the MCP rule tools (ADR-0084); A-M4: the native

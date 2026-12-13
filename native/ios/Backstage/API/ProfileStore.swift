@@ -98,6 +98,8 @@ struct ProfileCalls {
     let changePassword: @MainActor (_ current: String?, _ next: String) async -> ProfileWrite<Done>
     let uploadPhoto: @MainActor (Data) async -> ProfileWrite<PhotoAnswer>
     let saveEmailPrefs: @MainActor ([String: Bool]) async -> ProfileWrite<[String: Bool]>
+    /// One push switch (N-N1 D9), only the changed key; the answer is the four as stored.
+    let savePushPrefs: @MainActor ([String: Bool]) async -> ProfileWrite<[String: Bool]>
     let saveTheme: @MainActor (ThemePref) async -> ProfileWrite<ThemePref>
     let rotateFeed: @MainActor () async -> ProfileWrite<CalendarFeed>
     let calendarICS: @MainActor () async -> Data?
@@ -112,6 +114,7 @@ struct ProfileCalls {
         changePassword: { _, _ in .failed },
         uploadPhoto: { _ in .failed },
         saveEmailPrefs: { _ in .failed },
+        savePushPrefs: { _ in .failed },
         saveTheme: { _ in .failed },
         rotateFeed: { .failed },
         calendarICS: { nil },
@@ -146,9 +149,12 @@ final class ProfileStore {
     /// The theme the app shows: the cached copy at launch, then the server's (D7).
     private(set) var theme: ThemePref
     private(set) var textSize: TextSize
-    /// Email switches waiting for their answer.
+    /// Email and push switches waiting for their answer. The keys never collide (`setlist` vs `emailSetlist`).
     private(set) var savingPrefs: Set<String> = []
+    /// «Correos»' failure line.
     private(set) var prefsLine: String?
+    /// The «Push» block's own failure line (N-N1 D9), drawn under its switches.
+    private(set) var pushPrefsLine: String?
     private(set) var themeLine: String?
     private(set) var photoBusy = false
     private(set) var photoLine: String?
@@ -274,6 +280,34 @@ final class ProfileStore {
         }
     }
 
+    // MARK: Push (N-N1 D9)
+
+    /// The push switch as shown: what the server last said (a missing key is on, as `optedIn` reads it), with a save
+    /// in flight already applied. Whatever iOS allows: these are the server's choice, not the phone's.
+    func pushPref(_ field: String) -> Bool { settings?.pushPrefs[field] ?? true }
+
+    /// The email switches' behaviour: optimistic, back on failure with the block's own line, one save at a time per
+    /// switch. Only the changed key is sent.
+    func setPushPref(_ field: String, _ on: Bool) async {
+        guard settings != nil, !savingPrefs.contains(field) else { return }
+        let before = settings?.pushPrefs[field]
+        settings?.pushPrefs[field] = on
+        savingPrefs.insert(field)
+        pushPrefsLine = nil
+        let started = session
+        let outcome = await calls.savePushPrefs([field: on])
+        guard started == session else { return }
+        savingPrefs.remove(field)
+        switch outcome {
+        case .saved(let stored):
+            // Only this switch: another one still on its way must not be put back by this answer.
+            if let value = stored[field] { settings?.pushPrefs[field] = value }
+        case .refused, .reauthRequired, .failed:
+            settings?.pushPrefs[field] = before
+            pushPrefsLine = ProfileCopy.notSaved
+        }
+    }
+
     // MARK: Apariencia (D7)
 
     private var savingTheme = false
@@ -382,6 +416,7 @@ final class ProfileStore {
         settings = nil
         savingPrefs = []
         prefsLine = nil
+        pushPrefsLine = nil
         themeLine = nil
         photoLine = nil
         feedLine = nil

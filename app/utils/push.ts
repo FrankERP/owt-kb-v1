@@ -5,6 +5,8 @@ import { APP_GRANT_LIFETIME_MS, readAppGrantsForPush } from "@/app/appAuth/grant
 import { getMessaging } from "./firebaseAdmin";
 import { blockDelivery, recordDeliveryAttempt } from "./deliveryFirewall";
 import { prunePushDevices, readPushDevices, type PushDevice } from "./appPushDeviceCommit";
+import { recordNotice } from "./memberNoticeCommit";
+import { optedIn, type NotifCategory } from "./pushPrefs";
 
 // Push delivery (FCM), the ONE sender. N-P1 (spec 2026-12-09 D5/D6, A3/A7/A9):
 //
@@ -24,9 +26,17 @@ import { prunePushDevices, readPushDevices, type PushDevice } from "./appPushDev
 //   6. ONE log line per send that reaches FCM, every failure code counted; no
 //      token, member id or device id is ever logged.
 //
+//   7. N-N1 (spec 2026-12-11 D1): every send is also kept as an aviso — `recordNotice`, in PARALLEL
+//      with steps 1–6 and under its own 1.5 s bound, for the ids the caller passed (the record does not
+//      depend on preferences, devices or FCM). `{ silent: true }` records without delivering: the
+//      setlist paths pass the members who turned the setlist push off (D2). The test push is never
+//      recorded.
+//
 // Never throws.
 
-export type NotifCategory = "assignments" | "setlist" | "proposals" | "reminders";
+export type { NotifCategory };
+/** The one reading of the four push switches (N-N1 D9), beside the filter that uses it. */
+export { resolvedPushPrefs } from "./pushPrefs";
 export type PushPayload = { title: string; body: string; path: string };
 
 type MemberRow = {
@@ -53,11 +63,8 @@ export const FCM_CHUNK = 500;
 /** An absent grant prunes a device only once its last registration is older than this (D5.3). */
 export const ABSENT_GRANT_GRACE_MS = 10 * 60 * 1000;
 
-function optedIn(prefs: Record<string, unknown> | undefined, category: NotifCategory): boolean {
-  const p = prefs ?? {};
-  if (category === "setlist") return (p.setlist ?? "all") !== "off"; // scope resolved by caller
-  return (p[category] ?? true) !== false;
-}
+/** The aviso record's bound inside `sendPush` (N-N1 D1): the caller's push block never waits longer for it. */
+export const NOTICE_RECORD_TIMEOUT_MS = 1_500;
 
 /** A credential that at least parses (D5.7): otherwise `not configured`, never the generic failure. */
 function pushConfigured(): boolean {
@@ -327,14 +334,34 @@ async function deliver(input: DeliverInput): Promise<DeliveryResult> {
 }
 
 /**
- * Send a push to the given members for a category. Filters by preference and
- * activity, sends via FCM, and self-heals. Never throws.
+ * N-N1 D1: keep the aviso, bounded. A record still running at the bound is abandoned (it may still land;
+ * the phone's next read shows it) and logged once; it never rejects.
  */
-export async function sendPush(
-  memberIds: string[],
-  category: NotifCategory,
-  payload: PushPayload
-): Promise<{ sent: number; pruned: number }> {
+async function recordWithin(memberIds: string[], category: NotifCategory, payload: PushPayload): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), NOTICE_RECORD_TIMEOUT_MS);
+  });
+  const work = recordNotice({
+    recipients: memberIds,
+    // Every push category today is Worship's; N-N2 adds Jóvenes' own.
+    ministry: "worship",
+    kind: category,
+    title: payload.title,
+    body: payload.body,
+    path: payload.path,
+  }).then(
+    () => "done" as const,
+    () => "done" as const, // recordNotice never throws; belt and braces on a shared instance
+  );
+  try {
+    if ((await Promise.race([work, timeout])) === "timeout") console.warn("[notice] record failed reason=timeout");
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function deliverSafely(memberIds: string[], category: NotifCategory, payload: PushPayload): Promise<{ sent: number; pruned: number }> {
   try {
     const r = await deliver({ memberIds, label: category, category, payload, legacy: true });
     return { sent: r.sent, pruned: r.pruned };
@@ -342,6 +369,23 @@ export async function sendPush(
     console.error("[push] sendPush failed:", err instanceof Error ? err.message : "error");
     return { sent: 0, pruned: 0 };
   }
+}
+
+/**
+ * Send a push to the given members for a category. Filters by preference and
+ * activity, sends via FCM, and self-heals; keeps the aviso in parallel (N-N1 D1).
+ * `{ silent: true }` keeps the aviso and sends nothing (N-N1 D2). Never throws.
+ */
+export async function sendPush(
+  memberIds: string[],
+  category: NotifCategory,
+  payload: PushPayload,
+  options: { silent?: true } = {},
+): Promise<{ sent: number; pruned: number }> {
+  const delivery = options.silent ? Promise.resolve({ sent: 0, pruned: 0 }) : deliverSafely(memberIds, category, payload);
+  const record = recordWithin(memberIds, category, payload);
+  const [delivered] = await Promise.allSettled([delivery, record]);
+  return delivered.status === "fulfilled" ? delivered.value : { sent: 0, pruned: 0 };
 }
 
 export type TestPushAnswer =
