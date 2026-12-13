@@ -32,7 +32,18 @@ vi.mock("@/app/utils/notifPrefsCommit", async (original) => ({
   ...(await original<typeof import("@/app/utils/notifPrefsCommit")>()),
   setOwnNotifPrefs: async () => ({
     status: 200,
-    body: { email: true, emailAssigned: false, emailRemoved: true, emailRoleChanged: true, emailSetlist: true, emailProposals: true },
+    body: {
+      email: true,
+      assignments: true,
+      proposals: true,
+      reminders: false,
+      setlist: true,
+      emailAssigned: false,
+      emailRemoved: true,
+      emailRoleChanged: true,
+      emailSetlist: true,
+      emailProposals: true,
+    },
   }),
 }));
 vi.mock("@/app/utils/themePrefCommit", () => ({ setOwnTheme: async (_: string, theme: string) => ({ status: 200, body: { themePref: theme } }) }));
@@ -50,6 +61,7 @@ vi.mock("@/app/utils/calendarFeedCommit", () => ({ rotateOwnFeed: async () => ({
 import { GET as SETTINGS } from "@/app/api/app/v1/me/settings/route";
 import { POST as PROFILE } from "@/app/api/app/v1/me/profile/route";
 import { POST as EMAIL_PREFS } from "@/app/api/app/v1/me/email-prefs/route";
+import { POST as PUSH_PREFS } from "@/app/api/app/v1/me/push-prefs/route";
 import { POST as THEME } from "@/app/api/app/v1/me/theme/route";
 import { POST as FEED } from "@/app/api/app/v1/me/calendar-feed/route";
 import { POST as REVOKE } from "@/app/api/app/v1/me/app-sessions/[grantId]/revoke/route";
@@ -110,7 +122,8 @@ async function buildContract() {
     photoUrl: "https://cdn.example.test/ana.jpg",
     hasPassword: true,
     themePref: "dark",
-    notifPrefs: { emailAssigned: false },
+    // N-N1 D9: two push switches off, read back as `pushPrefs` (the email switches are untouched by them).
+    notifPrefs: { emailAssigned: false, setlist: "off", reminders: false },
   });
   const settings = await answer(await SETTINGS(new Request(`${ORIGIN}/api/app/v1/me/settings`, { headers: await headers() })));
 
@@ -120,6 +133,10 @@ async function buildContract() {
   const reauth = await post(PROFILE, "/api/app/v1/me/profile", { email: "nueva@example.com" });
   const profile = await post(PROFILE, "/api/app/v1/me/profile", { alias: "Ana" });
   const emailPrefs = await post(EMAIL_PREFS, "/api/app/v1/me/email-prefs", { emailAssigned: false });
+  const pushPrefs = await post(PUSH_PREFS, "/api/app/v1/me/push-prefs", { reminders: false });
+  // An email field through the push door: the 400 the phone never sends, pinned so its sentence is known.
+  const pushPrefsRefusal = await post(PUSH_PREFS, "/api/app/v1/me/push-prefs", { emailAssigned: false });
+  if (pushPrefsRefusal.status !== 400) throw new Error("push-prefs: expected a 400 for an email field");
   const theme = await post(THEME, "/api/app/v1/me/theme", { theme: "light" });
   const feed = await post(FEED, "/api/app/v1/me/calendar-feed");
   const ownRevoke = await answer(
@@ -130,8 +147,8 @@ async function buildContract() {
 
   return {
     emailRows: EMAIL_PREF_ROWS.map((r) => ({ field: r.field, label: r.label, hint: r.hint, adminOnly: r.adminOnly === true })),
-    answers: { settings, reauth, profile, emailPrefs, theme, feed, ownRevoke },
-    refusals: { reauth: { ...REAUTH_REQUIRED }, password: { ...PASSWORD_ERROR } },
+    answers: { settings, reauth, profile, emailPrefs, pushPrefs, theme, feed, ownRevoke },
+    refusals: { reauth: { ...REAUTH_REQUIRED }, password: { ...PASSWORD_ERROR }, pushPrefs: pushPrefsRefusal.body },
   };
 }
 

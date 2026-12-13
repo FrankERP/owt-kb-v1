@@ -601,7 +601,12 @@ several exist precisely to stop a plausible-looking change.
   and by `sendPush`'s prunes, each delete pinned to the `_rev` read at send time; a register claims a
   token from another member, replaces the same grant's older token, keeps at most 10 per member per
   origin. `sendPush` sends to a native device only for an active member whose grant is live on THIS
-  origin, and only on Production; another origin's device is never pruned. A Lead's message in a saved
+  origin, and only on Production; another origin's device is never pruned. A member's «avisos» are
+  `memberNoticeCommit.ts` (N-N1, ADR-0093, ADR-0094), the ONLY writer of the private `memberNotice.<uuid>`
+  and `memberNoticeState.<originKey>.<memberId>` documents: `recordNotice` (called only by `sendPush`, before
+  its preference filter and Production gate, after the firewall), `markNoticesRead` (called by
+  `POST /api/app/v1/me/notices/read`) and `pruneNotices` (called by the daily cron); the one exception is the
+  rollback script `scripts/cleanup-member-notices.mjs`, run only with Frank's yes. A Lead's message in a saved
   proposal's thread is `postProposalMessage` (`proposalMessageCommit.ts`, W1b): the domain body of
   `POST /api/me/proposals/[id]/messages` (no `ifRevisionId` on purpose, the Lead check on the
   canonical proposal's role, `isThreadOpen`, the PRE-COMMIT notice snapshot, the admin push — on any

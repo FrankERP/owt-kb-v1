@@ -456,7 +456,7 @@ final class SnapshotTests: XCTestCase {
                     TopBar(me: me) {}
                     HomeScreen(me: me, banner: nil, services: .loaded(today: "2026-11-25", services: services), onlyMine: .constant(false), open: { _ in }, retry: {})
                 }
-                .environment(\.ministrySwitch, MinistrySwitch(current: .worship, options: switchOptions, pending: [:]) { _ in }),
+                .environment(\.ministrySwitch, MinistrySwitch(current: .worship, options: switchOptions) { _ in }),
                 scheme: scheme, to: "\(dir)/50-ministerio-alabanza-\(suffix).png"
             )
             try render(
@@ -466,8 +466,51 @@ final class SnapshotTests: XCTestCase {
                         phase: .loaded(jovenes), open: { _, _, _ in }, calendar: {}, availability: {}, plan: {}, addPhoto: {}, retry: {}
                     )
                 }
-                .environment(\.ministrySwitch, MinistrySwitch(current: .jovenes, options: switchOptions, pending: [.worship: 2]) { _ in }),
+                .environment(\.ministrySwitch, MinistrySwitch(current: .jovenes, options: switchOptions, avisos: [.worship: 1], proposals: [.worship: 2]) { _ in }),
                 scheme: scheme, to: "\(dir)/51-ministerio-jovenes-\(suffix).png"
+            )
+            // Opening with no signal (Frank 2026-12-13): the strip over the tabs, the services the phone kept.
+            try render(
+                VStack(spacing: 0) {
+                    OfflineStrip(shownSince: Date().addingTimeInterval(-2 * 3600)) {}
+                    TopBar(me: me) {}
+                    HomeScreen(me: me, banner: nil, services: .loaded(today: "2026-11-25", services: services), onlyMine: .constant(false), open: { _ in }, retry: {})
+                },
+                scheme: scheme, to: "\(dir)/52-sin-conexion-\(suffix).png"
+            )
+            // «Avisos» (N-N1 D8): the bell with its badge on the bar, then the sheet's list, every ministry together.
+            let now = Date()
+            func ago(_ seconds: TimeInterval) -> String { ISO8601DateFormatter().string(from: now.addingTimeInterval(-seconds)) }
+            let avisos = [
+                MemberNotice(
+                    id: "memberNotice.3", ministry: .worship, kind: "setlist", title: "Setlist de la semana",
+                    body: "Ya está el setlist del domingo 14.", path: "/?service=r1", createdAt: ago(20 * 60), unread: true
+                ),
+                MemberNotice(
+                    id: "memberNotice.2", ministry: .worship, kind: "assignments", title: "Nuevo servicio asignado",
+                    body: "Te asignaron a Teclado el sábado 20.", path: "/me", createdAt: ago(3 * 3600), unread: true
+                ),
+                MemberNotice(
+                    id: "memberNotice.1", ministry: .jovenes, kind: "jovenesAssigned", title: "Te toca",
+                    body: "Diriges la oración el viernes.", path: "/", createdAt: ago(30 * 3600), unread: false
+                ),
+            ]
+            try render(
+                VStack(spacing: 0) {
+                    TopBar(me: me) {}
+                    NoticesScreen(items: avisos, loaded: true, line: nil, open: { _ in }, retry: {})
+                }
+                .environment(\.ministrySwitch, MinistrySwitch(current: .jovenes, options: switchOptions, avisos: [.worship: 2]) { _ in })
+                .environment(\.noticesBell, NoticesBell(unread: 2) {}),
+                scheme: scheme, to: "\(dir)/53-avisos-\(suffix).png"
+            )
+            try render(
+                VStack(spacing: 0) {
+                    TopBar(me: me) {}
+                    NoticesScreen(items: [], loaded: true, line: nil, open: { _ in }, retry: {})
+                }
+                .environment(\.noticesBell, NoticesBell(unread: 12) {}),
+                scheme: scheme, to: "\(dir)/54-avisos-vacio-\(suffix).png"
             )
         }
     }
