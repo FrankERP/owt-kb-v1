@@ -22,8 +22,8 @@ switch; this slice gives the dot a real source and adds the inbox.
   pushes through `sendPush` (which records it, D1) under new push categories, each its own switch in the
   profile's «Notificaciones», all on unless turned off: `jovenesAssigned` («Te toca»), `jovenesDates` (a meeting
   moved), `jovenesClasses` (a group's classes), `jovenesReminders` (14 and 7 days), `jovenesMusic` (the music
-  request). Unset = on, as the existing push categories. A switch turned off silences that kind entirely: no
-  buzz and no aviso (D2), which is what «configurables, encendidos por default» asks for.
+  request). Unset = on, as the existing push categories. A switch turned off stops the buzz only; the aviso is
+  still kept (D2, Frank 2026-12-13).
 - Out: the web's bell, Kids (it sends nothing today), per-kind mute in the inbox. Alabanza moments that are
   email-only today (NOTIFICATIONS.md's «Not pushed» list, such as a service's date, time or name moving) do not
   become avisos in this slice: an aviso is born where a push is sent. This narrows Frank's «una parte donde puedas
@@ -34,11 +34,15 @@ switch; this slice gives the dot a real source and adds the inbox.
 ## Decisions
 
 **D1 — One chokepoint.** `sendPush` (`app/utils/push.ts`) is the ONE push sender, called by 15 sites. It records
-the aviso itself, so no call site changes and a new push is recorded without anyone remembering to. The test
+the aviso itself, so a new push is recorded without anyone remembering to. Its signature gains one optional
+argument, `sendPush(memberIds, category, payload, { silent?: true })`: a silent call records the aviso for
+`memberIds` and delivers nothing (no member read for tokens, no FCM call, no `delivery_blocked` line). It exists
+only for the setlist members whose push is off, whom today's setlist code leaves out of the push list (D2).
+Ordinary calls are unchanged; the only call sites that change are the three setlist sites named in D2. The test
 push (`sendTestPush`, `category: null`) does not record. Recording runs **in parallel** with delivery
 (`Promise.all`), under its own bound `NOTICE_RECORD_TIMEOUT_MS = 1500`. `sendPush` then takes max(delivery,
 record): recording adds at most 1500 ms to a call, and only when delivery finished sooner. The race follows
-`withTimeout` in push.ts: the abandoned record (one member read, then one create, D2) is guarded so it can never become an unhandled rejection on a shared
+`withTimeout` in push.ts: the abandoned create is guarded so it can never become an unhandled rejection on a shared
 instance, and the timer is cleared. The create is sent with
 `visibility: "async"` (the write is acknowledged on commit, without waiting for query visibility), which keeps it
 well inside the bound; the phone's 3 s re-ask (D6) covers the visibility lag. A slow Sanity never costs a push (or
@@ -56,27 +60,46 @@ abandoned together, as the push alone is today, and the record may or may not la
 the bound the caller already has. When `canonicalOrigin()` is null (unknown `VERCEL_ENV`), or
 `MEMBER_NOTICES_RECORD=off`, `recordNotice` writes nothing and logs `[notice] record skipped reason=<kind>`.
 
-**D2 — The aviso is the push the member chose to get: recorded after the push switch, before the Production
-gate, after the firewall.** One rule for every category: **a push switch turned off silences that kind
-entirely, no buzz and no aviso.** That is Frank's «completamente configurables», and it needs no second audience
-anywhere: the aviso's recipients are exactly the members the push is for.
+**D2 — A push switch decides only whether the phone buzzes; the aviso is always kept** (Frank 2026-12-13: «lo
+más correcto es que el aviso se quede, aunque su celular ya no suene»). Recorded before `sendPush`'s preference
+filter and before the Production gate, after the firewall. The recipients are exactly the ids the caller passed;
+inactive members are not filtered at write time (they cannot sign in to read). So the switches `sendPush`
+applies itself (`optedIn`: `assignments`, `proposals`, `reminders`, and `setlist`'s `off`) never narrow the
+aviso, and an email preference never touches it either (email and push are separate switches, the N-P1 rule).
+On preview, where the Production gate stops the push, the aviso is still recorded.
 
-`deliver()` today reads the members and keeps those that pass `optedIn(notifPrefs, category)` and are not
-`disabled`, after the Production gate. That test moves into one exported function in push.ts,
-`wantsPush(member, category)`, used by `deliver()` (unchanged behaviour) and by `recordNotice`. `recordNotice`
-does its own read of the passed ids (`_id, notifPrefs, disabled`, write-token client), keeps those for which
-`wantsPush` is true, and records them; on preview, where the Production gate stops the push, the aviso is still
-recorded for the same members, so dev can be tested. An email preference never touches the aviso (the N-P1 rule:
-email and push are separate switches).
+Only `setlist` needs work, because three of its four send sites drop `off` members before `sendPush` is called.
+`notifPrefs.setlist` is the setlist push switch (the app writes `"all"` or `"off"`, `notifPrefsCommit.ts`),
+separate from the email's `emailSetlist` (`notifyPrefs.ts`). Production on 2026-12-13: 45 members, 1 with
+`"off"`, 0 with the legacy `"assigned"`.
 
-`setlist` is consistent with this on every path, with no change to any setlist code. `notifPrefs.setlist` is the
-setlist push switch (the app writes `"all"` or `"off"`, `notifPrefsCommit.ts`; a legacy `"assigned"` can remain),
-separate from the email's `emailSetlist` (`notifyPrefs.ts`). The PUT, approval and publish paths already narrow
-their push audience before `sendPush` (`setlistPushAudiences` → `setlistRecipientIds`: `off` dropped, `assigned`
-kept only with a seat that day); stage 9's «Cambió el setlist» (`outboxFlushPush.ts`) passes the line's seated
-members and `wantsPush` drops `off`. Both give the same result: a member with the setlist push off gets neither
-the buzz nor the aviso, on every path; a seated `assigned` member gets both. Tests drive a setlist-`off` member and
-a seated `assigned` member through a PUT setlist push, an approval, a multi-day publish and a stage-9 setlist push.
+- **Audience.** `setlistPushAudiences` (`serviceMutationSideEffects.ts`) already reads every member it needs
+  with their pref. Its internals become `setlistAudiences(dates)` returning, per day, `{ push, muted }` from those
+  same reads: `push` is exactly today's list (`setlistRecipientIds`), `muted` is the members whose pref is
+  `"off"`, placed as if their pref were `"all"` (in every day's audience, which is where an `"all"` member is).
+  `setlistPushAudiences` and `setlistPushAudience` stay as thin wrappers returning `push` only, so their other
+  users, the MCP report's audience text (`app/mcp/writes/reports.ts`) included, keep describing the push. The
+  two lists never overlap. The legacy `"assigned"` keeps today's meaning for both buzz and aviso (it narrows to
+  seated days): no member has it and the app cannot write it.
+- **PUT** (`planSetlistPush` → `SetlistPushDescriptor`, sent by `queueSetlistNotice`): the descriptor gains
+  `muted: string[]`. The same `runPushBlock` sends the push to `recipients` and a silent call
+  `sendPush(muted, "setlist", samePayload, { silent: true })`. The early returns test
+  `recipients.length || muted.length`, so a setlist change whose whole push audience is muted still records.
+  The CHANGED debounce (`changedPushDue`) gates both, so the aviso follows the same moment as the push.
+- **Publish** (`PublishSetlistPushPlan`, `publishSetlistPushes`): the plan gains `muted: Map<day, ids>`.
+  `publishSetlistPushes` runs once on `push` audiences (unchanged push groups) and once on `muted` audiences; the
+  muted groups get the same payload an `"all"` member gets («N servicios» by the same day count) and go out as
+  silent calls in the same block.
+- **Approval** (`approvalPushGroups`): it gains `mutedSetlist: string[]` (from the descriptor). A muted member
+  gets one silent `setlist` group with the base setlist payload. Their message pushes are unchanged: a muted
+  member in a pastor or team audience still gets today's `assignments` push (which records its own aviso), never
+  folded into the silent setlist one. Groups carry `silent`, and `registerApprovalPushes`' early return counts
+  muted members too.
+- **Stage 9** («Cambió el setlist», `outboxFlushPush.ts`) needs nothing: it passes the line's seated members and
+  `optedIn` drops `off` after the record.
+
+Result on every path: a member with the setlist push off gets the setlist aviso and no buzz, exactly as
+`assignments`, `proposals` and `reminders` behave. No push audience, payload or count changes for anyone.
 
 In N-N2 every Jóvenes sender passes its full audience and leaves the on/off to `sendPush`'s new categories, the
 same rule. The delivery firewall gates the record too: a
@@ -106,7 +129,7 @@ write the plan accepts, and `MEMBER_NOTICES_RECORD=off` in `.env.local` turns it
 
 A publish or an approval can start several `sendPush` calls at once (one per payload group), so several creates
 run in parallel. A create Sanity refuses (a 429 included) is logged as `[notice] record failed` and that group's
-aviso is lost, while its push still goes; at today's volume (a month publish is a handful of groups) this is
+aviso is lost, while its push still goes (a silent call simply records nothing); at today's volume (a month publish is a handful of groups) this is
 accepted, and it is the same best effort as D1's bound.
 
 **D4 — Read state per member and per origin, one cursor plus a list bounded by the window.**
@@ -133,7 +156,7 @@ A member with no state document on an origin has read nothing there; the first w
 then every write is a patch under `ifRevisionId` with one re-read and retry on a conflict (two phones marking at
 once), the retry pattern of `memberAvailabilityCommit`.
 
-**D5 — One writer.** A `recordNotice` whose recipient list is empty after deduplication and `wantsPush` (D2) writes nothing. `app/utils/memberNoticeCommit.ts` is the only module that writes either type:
+**D5 — One writer.** A `recordNotice` whose recipient list is empty after deduplication writes nothing. `app/utils/memberNoticeCommit.ts` is the only module that writes either type:
 `recordNotice(input)` (D1/D3), `markNoticesRead(memberId, {ids} | {all: true, through})` (D4) and
 `pruneNotices(before)` (D7). Only `sendPush` calls `recordNotice`; in N-N2 the Jóvenes moments push through
 `sendPush`, so they are recorded once, there, and never by their own senders. A guard test
@@ -195,13 +218,18 @@ read once the member cannot sign in; `deleteMember` is not taught to remove them
   «Alabanza · 1 aviso». The two count different things (avisos not yet opened, proposals still to review), so
   the proposal count shown today is never lost and a number never mixes the two.
 - `NoticesStore` lives in `native/ios/Backstage/App/` beside `AppModel.swift`.
+- The profile's «Notificaciones» section gains one footer line under its push switches: «Si apagas uno, tu
+  celular no suena, pero el aviso queda en Avisos.», so the D2 rule is visible where the switches are.
 - **Frank:** the bell lists every ministry together with a tag per row (recommended), or only the ministry
   showing. Default built: together.
 
 ## Risks and how they are closed
 
-- **One setlist switch behaves differently by path.** Every path ends in `wantsPush` (D2); tests on PUT,
-  approval, multi-day publish and stage 9.
+- **One setlist switch behaves differently by path.** `muted` lists on the three pre-filtering sites, stage 9
+  pre-filter by nature (D2); tests on all four.
+- **A silent call buzzes someone.** `silent` returns before `deliver()`; a test asserts no member read and no FCM
+  call for a silent call, and that push groups, payloads and counts are byte-identical to today's on all three
+  setlist sites.
 - **A slow or failed record delays or drops a push.** Parallel with its own 1500 ms bound (D1); a test drives a
   record that never answers and asserts the push still goes and `sendPush` returns within 2000 ms
   (`PUSH_BLOCK_FLOOR_MS`), the shortest block.
@@ -233,11 +261,12 @@ read once the member cannot sign in; `deleteMember` is not taught to remove them
   math; prune bound.
 - `service-reminders` route test: the prune runs after `reportDestroyedMail`, is skipped when late, and a failing
   prune does not change the route's answer.
-- Setlist paths: a setlist-`off` member gets no aviso and no push, and a seated `assigned` member gets both, on a
-  PUT setlist push, an approval (including a member also in a message audience), a multi-day publish and a
-  stage-9 setlist push.
-- `push.test.ts`: `sendPush` records once per call, in parallel, for the members `wantsPush` keeps (a muted
-  category and a disabled member record nothing); `deliver()`'s audience is unchanged by the move to `wantsPush`; the test push does not
+- Setlist paths: a setlist-`off` member gets the aviso and no push on a PUT setlist push, an approval (including a
+  member also in a pastor audience, who keeps today's `assignments` push), a multi-day publish (the «N servicios»
+  body an `"all"` member gets) and a stage-9 setlist push; a change whose push audience is all muted still records;
+  `setlistPushAudiences`' output and the MCP report text are unchanged.
+- `push.test.ts`: `sendPush` records once per call with the ids passed, before the preference filter, in
+  parallel (a member who turned a category off still gets the aviso); a silent call records and never delivers; the test push does not
   record; a hung record does not hold the push. Every existing test that runs the real `push.ts` mocks
   `recordNotice` (or uses fake timers), so no test starts a real 1500 ms timer or a Sanity write.
 - Door tests for the three routes (auth first, origin and recipient filter, 503 on a failed read, ministry
