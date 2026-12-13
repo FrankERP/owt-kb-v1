@@ -15,7 +15,8 @@ switch; this slice gives the dot a real source and adds the inbox.
 
 - In: every native push the server sends today (all Alabanza, N-P1's table) is also kept as an «aviso» for its
   recipients; three app doors (list, count, mark read); the bell and the «Avisos» sheet on the iPhone; the
-  switch's dot fed by unread avisos per ministry.
+  switch's dot fed by unread avisos per ministry; and one switch per Alabanza push category in the profile's
+  «Notificaciones» (D9; Frank 2026-12-13: «agregalos ya»), which no screen offers today.
 - Next slice (N-N2): Jóvenes' email-only moments («Te toca», date change, class change, reminders, music
   request) recorded with `ministry: "jovenes"` AND pushed. Frank 2026-12-11: «Quiero que los avisos puedan ser
   push para todo, pero completamente configurables. Por default que estén encendidos». So every Jóvenes moment
@@ -51,14 +52,18 @@ logs `reason=timeout` and means «not known to be written»: the create may stil
 harmless (the aviso simply appears).
 
 Where `sendPush` sits inside a caller's bound, the record is not always guaranteed to settle inside it.
-`runPushBlock` (`serviceMutationSideEffects.ts`, floor `PUSH_BLOCK_FLOOR_MS` = 2000 ms) starts every send at
-once, so there the record's 1500 ms settles inside the block. Stage 9 (`outboxFlushPush.ts`, floor 4 s) and the
+`runPushBlock` (`serviceMutationSideEffects.ts`, floor `PUSH_BLOCK_FLOOR_MS` = 2000 ms; used by the service
+writes, the team-message push and the availability sweep's push, `availabilityFixCommit.ts`) starts every send
+at once, so there the record's 1500 ms settles inside the block. A caller with no bound of its own (the leads'
+service-message notice, `notifyLeadsAboutServiceMessage`, under `Promise.allSettled` beside its email) waits at
+most 1500 ms more, inside `after()`. Stage 9 (`outboxFlushPush.ts`, floor 4 s) and the
 reminder step (`reminderPushStep.ts`, floor 2 s) read their audience inside their bound before calling
 `sendPush`, so a late read can leave less than 1500 ms; when that bound fires, the push and the record are both
 abandoned together, as the push alone is today, and the record may or may not land (an instance frozen after
 `after()` drops it). An aviso is best effort in exactly the cases a push already is; it never holds a caller past
-the bound the caller already has. When `canonicalOrigin()` is null (unknown `VERCEL_ENV`), or
-`MEMBER_NOTICES_RECORD=off`, `recordNotice` writes nothing and logs `[notice] record skipped reason=<kind>`.
+the bound the caller already has. When `canonicalOrigin()` is null (unknown `VERCEL_ENV`), when
+`MEMBER_NOTICES_RECORD=off`, or on a local run without `MEMBER_NOTICES_RECORD=on` (D3), `recordNotice` writes
+nothing and logs `[notice] record skipped reason=<kind>`.
 
 **D2 — A push switch decides only whether the phone buzzes; the aviso is always kept** (Frank 2026-12-13: «lo
 más correcto es que el aviso se quede, aunque su celular ya no suene»). Recorded before `sendPush`'s preference
@@ -69,9 +74,11 @@ aviso, and an email preference never touches it either (email and push are separ
 On preview, where the Production gate stops the push, the aviso is still recorded.
 
 Only `setlist` needs work, because three of its four send sites drop `off` members before `sendPush` is called.
-`notifPrefs.setlist` is the setlist push switch (the app writes `"all"` or `"off"`, `notifPrefsCommit.ts`),
-separate from the email's `emailSetlist` (`notifyPrefs.ts`). Production on 2026-12-13: 45 members, 1 with
-`"off"`, 0 with the legacy `"assigned"`.
+`notifPrefs.setlist` is the setlist push switch (`setOwnNotifPrefs`, `notifPrefsCommit.ts`, writes `"all"` or
+`"off"`), separate from the email's `emailSetlist` (`notifyPrefs.ts`). Today no screen sends any push category:
+the phone's `email-prefs` door refuses everything but the five email fields and the web's profile sends only
+those, so production on 2026-12-13 has 45 members, 1 with `"off"` (a legacy value), 0 with `"assigned"`, and no
+`false` on the other three. D9 adds the four switches to the phone; this rule is what they then mean.
 
 - **Audience.** `setlistPushAudiences` (`serviceMutationSideEffects.ts`) already reads every member it needs
   with their pref. Its internals become `setlistAudiences(dates)` returning, per day, `{ push, muted }` from those
@@ -123,9 +130,10 @@ the dataset is public), type `memberNotice`:
 A random id, not a content hash: two identical pushes a minute apart are two avisos, as they were two buzzes.
 `preview` writes the production dataset, so every read filters `origin == canonicalOrigin()`: a phone signed in
 to production never sees a rehearsal on dev, and dev shows its own (testable without Production's push). A local
-run (`VERCEL_ENV` unset, `LOCAL_ORIGIN`) records into the production dataset too, under the local origin: real
-member ids in private documents only a local build reads, pruned at 60 days like the rest; this is a production
-write the plan accepts, and `MEMBER_NOTICES_RECORD=off` in `.env.local` turns it off.
+run (`VERCEL_ENV` unset, `LOCAL_ORIGIN`) records nothing unless `.env.local` sets `MEMBER_NOTICES_RECORD=on`,
+because a local run writes the production dataset; with it on, avisos land under the local origin (real member
+ids in private documents only a local build reads, pruned at 60 days like the rest). On Vercel deployments the
+flag is unset (recording on) and `off` stops it.
 
 A publish or an approval can start several `sendPush` calls at once (one per payload group), so several creates
 run in parallel. A create Sanity refuses (a 429 included) is logged as `[notice] record failed` and that group's
@@ -161,7 +169,10 @@ once), the retry pattern of `memberAvailabilityCommit`.
 `pruneNotices(before)` (D7). Only `sendPush` calls `recordNotice`; in N-N2 the Jóvenes moments push through
 `sendPush`, so they are recorded once, there, and never by their own senders. A guard test
 (`memberNoticeWriters.test.ts`) fails if any other file writes `memberNotice` or `memberNoticeState`.
-Reads go through `readNotices` in the same module with the write-token client, fail closed (an untokened read of
+It is a `*Commit` module, so it joins `DELIVERY_CAPABLE_IMPORTS`
+(`app/utils/__tests__/__fixtures__/deliveryCapableImports.ts`, F5) and every route importing it takes the wrapped
+form `withVerificationRunContext(handler)`, as `email-prefs` does. Reads go through `readNotices` in the same
+module with the write-token client, fail closed (an untokened read of
 a dotted id answers «nothing» with no error, the `appPushDevice` lesson). Both types are registered in
 `sanity/schema.ts`, hidden and read-only in Studio like `appPushDevice`, with their id prefixes beside the others
 in `app/appAuth/documentTypes.ts`.
@@ -177,14 +188,15 @@ first:
   `ADMIN_RECIPIENTS_QUERY` (`app/utils/proposalNotifyQueries.ts`, no ministry filter), and assignment and
   reminder pushes go to whoever is seated, member or not. Someone who left Alabanza keeps its avisos until they
   age out at 60 days, which is accepted (they were told those things). `ministry` only tags and counts. A failed read is 503, never an empty list.
-- `GET /api/app/v1/me/notices/count` → `{ unread }` only, the same query projecting ids and dates: called on
+- `GET /api/app/v1/me/notices/count` → `{ unread: { worship, jovenes, kids } }` (the list's `unread` object,
+  the same shape), the same query projecting ids and dates: called on
   launch, on returning to the foreground, after a push arrives and on pull-to-refresh. A push can arrive before
   its record commits (they run in parallel), so after a push the phone asks once more about 3 s later; a badge
   that lags by one aviso until then is accepted.
 - `POST /api/app/v1/me/notices/read` with `{ ids: string[] }` (1–50, each an id the caller is a recipient of on
   this origin; others ignored) or `{ all: true, through: iso }`, where `through` is the newest `createdAt` the
   phone showed, so an aviso recorded while the sheet was open stays unread. `readBefore` moves to
-  `min(through, now)` and never backwards. Answers `{ unread }`. Idempotent: a repeat changes nothing. A record
+  `min(through, now)` and never backwards. Answers `{ unread: { worship, jovenes, kids } }`. Idempotent: a repeat changes nothing. A record
   whose `createdAt` is before `through` but that commits after the phone loaded its list (a window of at most
   the 1500 ms record bound) is marked read unseen; that is accepted.
 
@@ -208,8 +220,8 @@ read once the member cannot sign in; `deleteMember` is not taught to remove them
   does today (`openPushMinistry`), and its path opens the Admin tab they already have there. The toolbar holds
   «Marcar todo como leído». Pull to refresh. Empty: «No tienes avisos». A failed read keeps the last list with a
   line «No se pudieron cargar los avisos».
-- `NoticesStore` on `AppModel` (like `ProfileStore`) holds the list and the per-ministry unread; cleared on
-  sign-out.
+- `NoticesStore` on `AppModel` holds the list and the per-ministry unread; cleared on sign-out. It lives in
+  `native/ios/Backstage/API/NoticesStore.swift`, beside `ProfileStore.swift`.
 - The bell's badge counts every unread aviso the doors return, so an admin outside Alabanza sees worship avisos
   there even though their switch has no Alabanza row.
 - The switch's dot (slice 1) shows for a ministry when `unread[ministry] > 0` OR (Alabanza, admin) pending
@@ -217,11 +229,40 @@ read once the member cannot sign in; `deleteMember` is not taught to remove them
   zero: «Alabanza · 2 avisos · 3 propuestas», «Alabanza · 3 propuestas» (today's information, now worded), or
   «Alabanza · 1 aviso». The two count different things (avisos not yet opened, proposals still to review), so
   the proposal count shown today is never lost and a number never mixes the two.
-- `NoticesStore` lives in `native/ios/Backstage/App/` beside `AppModel.swift`.
-- The profile's «Notificaciones» section gains one footer line under its push switches: «Si apagas uno, tu
-  celular no suena, pero el aviso queda en Avisos.», so the D2 rule is visible where the switches are.
 - **Frank:** the bell lists every ministry together with a tag per row (recommended), or only the ministry
   showing. Default built: together.
+
+**D9 — One push switch per Alabanza category on the phone** (Frank 2026-12-13: «agregalos ya», after being
+told no screen has them). The server already filters by these four keys (`optedIn`, push.ts) and
+`setOwnNotifPrefs` already writes them; only a door, the settings read and the rows are missing.
+
+- **Door.** `POST /api/app/v1/me/push-prefs` `{ assignments?, proposals?, reminders?, setlist? }`, booleans
+  only; any other key, a non-boolean or an empty body is a 400, so the phone never touches the email fields
+  through it (and `email-prefs` keeps refusing these four). `requireAppSession(request, { needs: "self" })`,
+  then `setOwnNotifPrefs(session.sanityId, body)` (`setlist: true|false` is stored `"all"|"off"`). Answers the
+  four resolved as `optedIn` reads them: `assignments`, `proposals`, `reminders` are `!== false`; `setlist` is
+  `(value ?? "all") !== "off"`. `notifPrefsCommit.ts` is a `*Commit`, so the route is wrapped
+  (`withVerificationRunContext`).
+- **Read.** `GET /api/app/v1/me/settings` gains `pushPrefs: { assignments, proposals, reminders, setlist }`,
+  resolved the same way, from the `notifPrefs` it already reads. The legacy `"assigned"` (no member has it)
+  shows as on; a later save from the phone writes `"all"` or `"off"`, which is accepted.
+- **Rows.** In «Notificaciones», under `PushProfileRows` and only when `me.asksForNotifications` (the people
+  asked for push today, worship or super-admin, `PushViews.swift`), a block «Push» with one switch per category,
+  each with a one-line hint of what it covers (from NOTIFICATIONS.md's push table):
+  «Asignaciones y mensajes» (`assignments`: added, published, removed or moved, the pastor's and the team's
+  message), «Setlist» (`setlist`: ready, changed), «Propuestas y conversaciones» (`proposals`: proposal and
+  service messages, reviews; for admins also team changes and availability conflicts), «Recordatorios»
+  (`reminders`: the eve reminder and the leads' reminders). All four are shown to everyone in that group,
+  because each category reaches non-admins too (a Lead gets `proposals` reviews). The switches show whether or
+  not iOS allows notifications, since they are the server's choice, not the phone's. Under them one line: «Si
+  apagas uno, tu celular no suena, pero el aviso queda en Avisos.» (the D2 rule, where the switches are).
+- **Store.** `ProfileStore` gains `savePushPrefs` beside `saveEmailPrefs` and `setPushPref(field, on)`, with the
+  email switches' behaviour: optimistic, back on failure with `prefsLine`, one save at a time per field
+  (`savingPrefs`, whose keys cannot collide: `setlist` vs `emailSetlist`). `PushPrefRow` in `Profile.swift`
+  mirrors `EmailPrefRow`.
+- Jóvenes-only members are not asked for push today, so they see no block; N-N2 widens `asksForNotifications`
+  and adds its five categories to the same block. The web gets no push switches (push is the phone's), and its
+  PATCH, which already accepts the four, is unchanged.
 
 ## Risks and how they are closed
 
@@ -250,6 +291,9 @@ read once the member cannot sign in; `deleteMember` is not taught to remove them
   `remindersMs`, `service-reminders/route.ts`) now includes the record, at most 1500 ms more when FCM answers
   sooner; the sweep's budget is derived from it, so it shrinks by at most that. Accepted: the sweep's floor and
   the A2 rules are unchanged.
+- **A push switch writes the wrong field, or silences email.** The `push-prefs` door accepts only the four push
+  keys and `email-prefs` only the five email keys (D9); route tests send each door the other's fields and get a
+  400. `push.ts` reads only `notifPrefs.<category>` and email only `wantsNotification`, unchanged.
 - **Unbounded growth.** 60-day prune (D7), ~10–20 sends a week today.
 - **Volume of writes.** One document per send, not per recipient: a setlist push to the whole team is one write.
 
@@ -273,8 +317,12 @@ read once the member cannot sign in; `deleteMember` is not taught to remove them
   by recipients alone: an `admin` whose `ministries` is `["jovenes"]` sees a `proposals` aviso, a seated member
   outside Alabanza sees an assignment aviso, a non-recipient sees nothing); `appAuthStatic.test.ts` already covers
   the guard.
+- `push-prefs` route test: auth first; each of the four alone; `setlist` false stored as `"off"` and true as
+  `"all"`; email fields, unknown keys, non-booleans and `{}` are 400; the answer is resolved. `settings` route
+  test: `pushPrefs` with unset (all on), `false`, `"off"` and `"assigned"` (on).
 - iOS: `NoticesTests` (decode, unread per ministry, optimistic read and rollback, the switch's dot from both
-  sources), snapshots of the bell and the sheet.
+  sources), snapshots of the bell and the sheet; `ProfileTests` gains `pushPrefs` decoding, the `PushPrefRow`
+  list, and `setPushPref` optimistic save and rollback.
 
 ## Rollout
 
@@ -282,10 +330,13 @@ Slice 1 (`claude/selector-ministerio`) is already on main (2026-12-12, TestFligh
 Jóvenes unread
 stays 0 until N-N2, so the TestFlight note for this slice says the bell shows Alabanza avisos for now. Same
 delivery docs: `memberNoticeCommit.ts` joins CLAUDE.md's list of single writers beside `appPushDeviceCommit.ts`,
-and docs/NOTIFICATIONS.md's native push section says every push is also kept as an aviso. Then server
+docs/NOTIFICATIONS.md's native push section says every push is also kept as an aviso and that each push
+category is now a switch on the phone, and docs/MOBILE.md gains a row for the three `notices` doors and adds
+`…/push-prefs` and the «Push» block to «Tu perfil»'s row. Then server
 (records start on the next production deploy; the app's doors answer before any app reads them), then
 TestFlight. Kill switch: none needed for safety (records are passive); to stop recording, one env flag
-`MEMBER_NOTICES_RECORD=off` read by `recordNotice` (documented in `docs/SECRETS.md`). Rollback: reverting the code
+`MEMBER_NOTICES_RECORD=off` read by `recordNotice` (and `=on` to record on a local run; both documented in
+`docs/SECRETS.md`). Rollback: reverting the code
 leaves `memberNotice` and `memberNoticeState` documents with no pruner, so the delivery ships
 `scripts/cleanup-member-notices.mjs` (dry run by default, `--apply` to delete; private ids, write token), run only
 with Frank's yes, since it writes production.
