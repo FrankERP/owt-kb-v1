@@ -16,7 +16,14 @@ val releaseKeystore: String? = System.getenv("BACKSTAGE_ANDROID_KEYSTORE_PATH")
 
 android {
     namespace = "com.owtbackstage.app"
-    compileSdk = 36
+    // Compose 1.13 (BOM 2026.12) is built against API 37.1, and AAR metadata makes every app that
+    // uses it compile against at least that. targetSdk stays 36, the level Play currently asks for:
+    // compiling against newer APIs changes no runtime behavior.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         // The id the old Capacitor shell reserved (never published), kept so nothing new is claimed.
