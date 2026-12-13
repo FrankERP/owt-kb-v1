@@ -77,8 +77,12 @@ by December 2027. New caps: `ACTIVITY_DAYS_CAP = 400` per surface, `ACTIVITY_VIE
 raising it loses nothing and needs no migration. The «Actividad» read already slices what it shows (30-day counts,
 90-day history, 30 items), so nothing larger reaches a client; its records query projects only the windows it
 uses, not whole records: `webDays`/`appDays` from 30 days back (the counts), `views[lastAt > $since]`,
-`availabilityChanges[@ > $since]`, `noticeReads[at > $since]`, `noticeMarks[at > $since]` (`$since` = the 90-day
-history window). Worst-case record size with D2's fields is about 220 KB; only those slices are read.
+`noticeReads[at > $since]`, `noticeMarks[at > $since]`, `noticeTrackingSince` (`$since` = the 90-day history
+window). `availabilityChanges` stays whole (at most 200 instants, about 5 KB), because MA1's «Disponibilidad
+actualizada» line shows the newest change of all time (`activityExtrasFor`: `availabilityChanges[0]`), not one
+inside the window. Worst-case record size with D2's fields is about 220 KB; «Actividad» reads only those slices. The
+writer still reads and rewrites the whole record on each event (as today, MA1); at about 45 records and a handful
+of events per member per day that stays small, and the caps bound it.
 
 The year summary also needs the avisos themselves (how many arrived, of which kind, how many were read and how
 fast), and today they are deleted at 60 days (E1). So the daily cron prunes avisos older than **400 days**
@@ -105,6 +109,7 @@ Two new fields on `memberActivity`, both through `nextMemberActivity`:
 | field | value |
 |---|---|
 | `noticeReads` | `{ _key, notice, at }[]`: the FIRST time each aviso was opened one by one. `notice` is the aviso id, kept only when it matches `^memberNotice\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`; `_key` = the first 12 hex of sha256(id). One entry per aviso (a second open writes nothing). Aviso ids never repeat across origins (UUIDs), so no origin is stored; the read joins by id against its own origin's avisos. «First opened» means the first tap while the row was still unread: the phone sends nothing for a row already read (`NoticesStore`). Newest first, at most 1000, and nothing older than 400 days. |
+| `noticeTrackingSince` | `{ _key, origin, at }[]` (at most 3, one per origin key): the first time this writer wrote this record on that origin, whatever the event (a day, a service, a notice dismissal, a read). Set once per origin and never moved. An older build's writer never sets it, and its `set` leaves it alone. |
 | `noticeMarks` | `{ _key, origin, through, at }[]`: each «Marcar todo» (`through` = the mark's cursor, clamped to `at`; `origin` = `originKey(canonicalOrigin())` of the deployment that recorded it; no key, no entry). `_key` = 12 hex of sha256(`origin` + `\0` + `through` + `\0` + `at`). Newest first, at most 200, nothing older than 400 days. |
 
 New `ActivityEvent` member: `noticeRead?: { ids: string[] } | { through: string }` (ids already parsed by
@@ -157,9 +162,15 @@ deployment's key count. Per row, `notices`:
   id), stable, never the Sanity id. `readAt` = the earliest of: that aviso's `noticeReads` entry, and the `at` of
   each `noticeMarks` entry with `through ≥ createdAt` and `at ≥ createdAt`; null when `read` is false, and null
   when read but no entry matches (by a cursor compaction that no person did, or a mark that fell off the 200 cap).
-  An aviso created before `NOTICE_READS_SINCE` (a constant: the release instant of this change) always has
-  `readAt` null and counts in no mark's N, because its read may have happened before anything was recorded. MA3
-  treats a missing covering mark as an unknown time, never a later one.
+  A mark-derived time counts only for an aviso created at or after that origin's `noticeTrackingSince`
+  (no entry for the origin: none counts). From that instant on, every read on that origin goes through this code,
+  so a covering mark is the first mark; an earlier aviso may have been read before anything was recorded, so it
+  has no mark-derived time and counts in no mark's N. A `noticeReads` entry is always a real recorded tap and always
+  counts. This needs no constant set at release time.
+  Even after that instant, a read can go unrecorded (the record step is best-effort, in `after()`), so a mark-derived
+  time means «read by then», not «read then». Both apps say it so: «Leído el 14 dic, 10:02» for a tap,
+  «Marcado como leído el 14 dic, 10:02» for a mark. MA3 treats a mark-derived time as an upper bound and a missing
+  covering mark (one fallen off the 200 cap) as unknown, never a later time.
   «Actividad» shows the newest 20; the full 60 days (and the 400 kept) are the year summary's.
 - History (MA1's merged list, same 90 days and cap 30): `kind: "notice"`, «Leyó el aviso: <title>» at each
   `noticeReads` time for an aviso in the window, and «Marcó N avisos como leídos» once per `noticeMarks` entry, N =
@@ -181,7 +192,8 @@ Payload bound: 20 items × ~45 members, titles and bodies as pushed (short). The
 ### D4. Tell the members again
 
 The notice and the Ajustes line now say: «Los admins pueden ver cuándo entras, qué servicios abres, cuándo cambias
-tu disponibilidad y qué avisos lees y cuándo. Se guarda un año.» Because the members were told less, the notice shows once more,
+tu disponibilidad y qué avisos lees y cuándo.» (No duration: nothing enforces one for every part, login events included, so
+the copy promises none.) Because the members were told less, the notice shows once more,
 but only by a client that shows the new words (the iPhone's are constants, E7, and an older build would show the
 old sentence and spend the second notice):
 
@@ -200,7 +212,7 @@ old sentence and spend the second notice):
 
 The member detail in `ActivityPanel` gains «Avisos»: «N de M leídos (últimos 60 días)», then the items: title,
 the kind in words (Asignaciones, Setlist, Propuestas, Recordatorios), «Llegó el 14 dic, 9:30» and «Leído el 14 dic,
-10:02» / «Leído (sin hora)» / «Sin leer». 5 shown, «Ver todos» for the rest. Times in America/Mexico_City.
+10:02» (a tap) / «Marcado como leído el 14 dic, 10:02» (a mark) / «Leído (sin hora)» / «Sin leer». 5 shown, «Ver todos» for the rest. Times in America/Mexico_City.
 
 ### D6. iPhone «Actividad»
 
@@ -214,19 +226,20 @@ line gains the notices read door; the `memberNoticeCommit` line gains `readNotic
 `memberActivityRead.ts`), `docs/agents/project-rules.md`, `docs/DATA_MODEL.md`, `docs/API_REFERENCE.md`,
 `docs/MOBILE.md`, `sanity/schemas/memberActivity.ts` (the three new fields, read-only in the Studio). The
 `memberNoticeCommit` import allowlist in `serviceCommitCallers.test.ts` gains `memberActivityRead.ts`; a guard test:
-`readNoticeDigests` is imported only by `memberActivityRead.ts`, and no `memberNotice` read exists outside
-`memberNoticeCommit.ts`. If the model imports `MEMBER_NOTICE_ID_PREFIX`, `memberNoticeWriters.test.ts`'s importer
+`readNoticeDigests` is imported only by `memberActivityRead.ts`, and no `memberNotice` read exists under `app/**` outside
+`memberNoticeCommit.ts` (`scripts/cleanup-member-notices.mjs` is the documented rollback script, outside `app/**`). If the model imports `MEMBER_NOTICE_ID_PREFIX`, `memberNoticeWriters.test.ts`'s importer
 list changes with it. The shared fixtures `native/contract/activity-bodies.json` (vitest and `ActivityTests.swift`)
 gain `notices` (both shapes) and a `kind: "notice"` history line.
 
 ## Tests
 
-- Model: the new caps; `noticeRead` ids (regex, first time only, 1000 cap, 400-day cut); marks (clamp, origin, no
+- Model: `noticeTrackingSince` set once per origin on any event, never moved, no key no entry; the new caps; `noticeRead` ids (regex, first time only, 1000 cap, 400-day cut); marks (clamp, origin, no
   key no entry, cap, cut); `noticeSeenVersion` (true sets only `noticeSeenAt`; 2 sets both, keeps the first
   `noticeSeenAt`).
 - Notice doors: an old-shape GET (no version) is false for a v1 dismisser; an old-shape POST (no body, and `{}`)
   answers 200 and never sets version 2;
   a v2 GET is true for a v1 dismisser and false after a v2 dismissal; a bad version is 400.
+- Read: an availability change older than 90 days still sets `availabilityChangedAt`.
 - Prune: the cron passes 400 days; an aviso 61 days old is kept and appears in no list, count or digest.
 - Writer and gate: the notices read route records only after `ok`, in `after()`, never for a non-member, never on a
   400 or 503.
@@ -235,6 +248,7 @@ gain `notices` (both shapes) and a `kind: "notice"` history line.
   Kids-only or Jóvenes-only row; a worship row with no grant gets `{ app: false }` only; 2001 avisos is a failure;
   `unread` agrees with `isUnread`; the state ids per origin.
 - `readAt` resolution: per-aviso read, mark covering, earliest wins, mark before the aviso ignored, a mark from the
-  other origin ignored, an aviso before `NOTICE_READS_SINCE` → null and out of N, read without entry → null, unread → null. History lines and N.
+  other origin ignored, an aviso before the origin's `noticeTrackingSince` (or with no entry) → no mark-derived time
+  and out of N, a tap entry counts whatever its aviso's date, tap and mark labelled apart, read without entry → null, unread → null. History lines and N.
 - Both doors: the iPhone body carries hashed ids only (no `memberNotice.` substring anywhere in the body).
 - UI: web panel section, notice v2 shown to a v1 dismisser; Swift decode with and without `notices`.
