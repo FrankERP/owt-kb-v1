@@ -1,0 +1,134 @@
+package com.owtbackstage.core
+
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
+import java.time.temporal.ChronoUnit
+
+/**
+ * Calendar-day arithmetic on `YYYY-MM-DD` strings. `LocalDate` has no time zone, so no device
+ * zone or daylight-saving change can move a day (the web's «local noon» rule, in date-only form).
+ * The Spanish names are spelled here, not taken from the phone's locale data, so every phone
+ * says exactly what the web says.
+ */
+object ServiceDay {
+    fun parse(iso: String): LocalDate? =
+        try {
+            LocalDate.parse(iso.take(10))
+        } catch (e: DateTimeParseException) {
+            null
+        }
+
+    /** Whole days from [today] to [date]; null when either is not a real date. */
+    fun daysBetween(today: String, date: String): Int? {
+        val a = parse(today) ?: return null
+        val b = parse(date) ?: return null
+        return ChronoUnit.DAYS.between(a, b).toInt()
+    }
+
+    /** «Hoy», «Mañana», «En 5 días»: the web's `formatCountdown`, word for word. */
+    fun countdown(today: String, date: String): String? {
+        val days = daysBetween(today, date) ?: return null
+        if (days < 0) return null
+        return when (days) {
+            0 -> "Hoy"
+            1 -> "Mañana"
+            else -> "En $days días"
+        }
+    }
+
+    private val weekdays = listOf("domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado")
+    private val weekdaysShort = listOf("Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb")
+    private val monthsShort = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+    private val months = listOf(
+        "enero", "febrero", "marzo", "abril", "mayo", "junio",
+        "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+    )
+
+    /** Sunday = 0, like the web. */
+    private fun weekdayIndex(date: LocalDate): Int = if (date.dayOfWeek == DayOfWeek.SUNDAY) 0 else date.dayOfWeek.value
+
+    /** «domingo», for «Te toca el domingo». */
+    fun weekday(iso: String): String = parse(iso)?.let { weekdays[weekdayIndex(it)] } ?: ""
+
+    /** The date leaf's three parts, as the web's `DateTile` draws them: («Dom», «29», «nov»). */
+    fun leaf(iso: String): Triple<String, String, String> {
+        val date = parse(iso) ?: return Triple("", "", "")
+        return Triple(weekdaysShort[weekdayIndex(date)], date.dayOfMonth.toString(), monthsShort[date.monthValue - 1])
+    }
+
+    /** «domingo 29 de noviembre». */
+    fun longLabel(iso: String): String {
+        val date = parse(iso) ?: return iso
+        return "${weekdays[weekdayIndex(date)]} ${date.dayOfMonth} de ${months[date.monthValue - 1]}"
+    }
+
+    /** «Noviembre 2026», the list's month headers. */
+    fun monthHeader(iso: String): String {
+        val date = parse(iso) ?: return ""
+        return "${months[date.monthValue - 1].capitalizedFirst()} ${date.year}"
+    }
+}
+
+/** «domingo 29 de noviembre» → «Domingo 29 de noviembre». */
+fun String.capitalizedFirst(): String = if (isEmpty()) this else substring(0, 1).uppercase() + substring(1)
+
+/** «Jakey», «Jakey y Lali», «Ana, Jakey y Lali»: the web's `joinNames`. */
+fun joinNames(names: List<String>): String =
+    if (names.size <= 1) names.firstOrNull().orEmpty() else names.dropLast(1).joinToString(", ") + " y " + names.last()
+
+/** The services grouped by month, in order, for the list's section headers. */
+data class ServiceMonth(val id: String, val title: String, val services: List<AppService>) {
+    companion object {
+        fun group(services: List<AppService>): List<ServiceMonth> {
+            val months = mutableListOf<ServiceMonth>()
+            for (service in services) {
+                val key = service.date.take(7)
+                val last = months.lastOrNull()
+                if (last != null && last.id == key) {
+                    months[months.size - 1] = last.copy(services = last.services + service)
+                } else {
+                    months.add(ServiceMonth(key, ServiceDay.monthHeader(service.date), listOf(service)))
+                }
+            }
+            return months
+        }
+    }
+}
+
+/**
+ * Inicio's greeting (the web's `homeGreeting`): «Hola, Frank» over «Te toca el domingo», the day in
+ * green; the line under it says the rest when the card below is another service.
+ */
+data class HomeGreeting(
+    val hello: String?,
+    val lead: String,
+    val day: String,
+    val sub: String?,
+    /** The service the greeting speaks of, so the page can tell whether it is the card below. */
+    val serviceId: String?,
+) {
+    companion object {
+        fun make(name: String?, today: String, services: List<AppService>): HomeGreeting {
+            val first = name?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.takeIf { it.isNotEmpty() }
+            val hello = first?.let { "Hola, $it" }
+            val mine = services.firstOrNull { it.isMine }
+            val days = mine?.let { ServiceDay.daysBetween(today, it.date) }
+            if (mine == null || days == null) return HomeGreeting(hello, "Esta vez no te toca", "", null, null)
+            val (lead, day) = when {
+                days == 0 -> "Te toca " to "hoy"
+                days == 1 -> "Te toca " to "mañana"
+                days in 2..6 -> "Te toca el " to ServiceDay.weekday(mine.date)
+                else -> "Te toca el " to "${ServiceDay.weekday(mine.date)} ${ServiceDay.leaf(mine.date).second}"
+            }
+            val weekend = mine.kind != ServiceKind.Special
+            val parts = mutableListOf<String>()
+            if (!weekend) parts.add(mine.headline)
+            if (mine.mySeats.isNotEmpty()) parts.add(mine.mySeats.joinToString(" · "))
+            if (weekend && mine.time != null) parts.add(mine.time)
+            if (days >= 2) parts.add("en $days días")
+            if (mine.songs.isNotEmpty()) parts.add(if (mine.songs.size == 1) "1 canción" else "${mine.songs.size} canciones")
+            return HomeGreeting(hello, lead, day, parts.joinToString(" · "), mine.id)
+        }
+    }
+}

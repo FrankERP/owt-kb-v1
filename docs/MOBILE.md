@@ -8,6 +8,10 @@ Full strategy: `~/.claude/plans/merry-cuddling-crayon.md`. This doc is the opera
 > replace the Capacitor phases below; the Capacitor wrap stays as it is until the native apps reach
 > parity. Plan: Frank's «apps nativas» doc; sign-in: [ADR-0091](adr/0091-native-apps-sign-in-through-their-own-first-party-oauth-door.md).
 >
+> **Android status (2026-12-13):** `native/android` holds the Kotlin/Compose app, phase 1 (member
+> screens); build, test and run notes in `native/android/README.md`. Distribution is planned as a
+> signed APK outside the Play Store (Firebase App Distribution), the Play Store optional later.
+>
 > **Superseded plan (kept for the wrap):** Capacitor wrap, one codebase. Phase 1: online-only wrap →
 > TestFlight / Play internal testing. Phase 2: offline bundled SPA + bearer-token auth. Phase 3:
 > push notifications, native camera, add-to-calendar.
