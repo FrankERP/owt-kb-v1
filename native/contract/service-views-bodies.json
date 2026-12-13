@@ -1,0 +1,39 @@
+{
+  "_comment": "MA1 spec D6. GET /api/app/v1/admin/service-views/{roleId}. Built by app/utils/__tests__/serviceViewsRead.test.ts from readServiceViewPeople. Regenerate with UPDATE_SERVICE_VIEWS_CONTRACT=1.",
+  "answer": {
+    "people": [
+      {
+        "key": "c030f9f519bbcd78",
+        "name": "Ana",
+        "seat": "Lead · FOH: Console",
+        "seenAt": "2026-12-12T10:00:00.000Z"
+      },
+      {
+        "key": "6a10d627ca32740f",
+        "name": "Dan",
+        "seat": "Bajo",
+        "seenAt": null
+      },
+      {
+        "key": "06a0d0c876fed311",
+        "name": "Cid",
+        "seat": "BGV",
+        "seenAt": null
+      }
+    ]
+  },
+  "empty": {
+    "people": []
+  },
+  "errors": {
+    "forbidden": {
+      "error": "forbidden"
+    },
+    "notFound": {
+      "error": "not_found"
+    },
+    "unavailable": {
+      "error": "temporarily_unavailable"
+    }
+  }
+}

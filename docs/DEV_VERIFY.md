@@ -62,7 +62,16 @@ only because the runner holds no Sanity login and imports no Sanity client.
 - **`lastSeen` heartbeat — suppressed.** `ActivityPing` would POST `/api/activity/ping` on the
   first authenticated page of every fresh browser; the runner seeds its `sessionStorage` key so
   the request never fires. It is not allow-listed: if the seed ever stops working, the POST is
-  blocked and the run exits 3, which is the correct failure.
+  blocked and the run exits 3, which is the correct failure. (Since MA1 the ping also marks the
+  day on the bot's private `memberActivity` record; suppressing the ping suppresses that too.)
+- **«Visto por servicio»: suppressed.** A hero `DayCard` POSTs `/api/activity/service-view` on
+  mount (MA1, `recordServiceView`); the runner seeds `owt_seen_off` (`SERVICE_VIEW_OFF_KEY`,
+  `scripts/lib/dev-verify/pingKey.ts`) in `sessionStorage` before any page script, so no view is
+  ever posted. Not allow-listed either: a broken seed is a blocked POST and exit 3.
+- **«Tu actividad en Backstage»: shown, never dismissed.** The bot is a worship member, so the
+  one-time notice card can show on `/` until someone dismisses it for that account: `ActivityNotice`
+  only GETs `/api/me/activity-notice`. The runner never presses «Entendido», which is a POST it
+  blocks. Expect the card at the top of `/` in captures.
 
 ## Session and secrets
 

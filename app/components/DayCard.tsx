@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Setlist, SetlistSong } from "../utils/interface";
 import { buildRuns } from "../utils/medley";
 import { ChainLinkIcon } from "./ChainLinkIcon";
@@ -25,6 +25,7 @@ import NumberRoll from "./ui/NumberRoll";
 import QuickActions, { type QuickAction } from "./ui/QuickActions";
 import useLongPress from "./ui/useLongPress";
 import { useToast } from "./ui/Toast";
+import { recordServiceView } from "./recordServiceView";
 import TeamSections from "./TeamSections";
 import { formatKey } from "@/app/utils/formatKey";
 // The sheet's one small-caps title lives in a NEUTRAL module (ADR-0028): the home
@@ -146,6 +147,14 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
     setActionsFor(song);
     setActionsOpen(true);
   }, []);
+
+  // «Visto por servicio» (MA1 D3): a hero card is an opened service. The service document's
+  // id is `serviceId` on a weekend card and `roleId` on a special. The server keeps a view of
+  // any published worship service; the admin read shows only the service's own seat holders.
+  const viewedId = hero ? serviceId || roleId || null : null;
+  useEffect(() => {
+    recordServiceView(viewedId);
+  }, [viewedId]);
 
   const sheet = hero || sheetProp;
   const hasRole     = !!(leads?.length || instruments?.length || fohTeam?.length || bgvs?.length || chorus?.length);
