@@ -46,8 +46,9 @@ jobs:
           # connection), and Gradle then reports the plugin as "not found". Resolving the build up
           # front, up to three times, keeps that from failing the tests that follow.
           for attempt in 1 2 3; do
-            if ./gradlew --quiet :app:dependencies --configuration debugRuntimeClasspath > /dev/null; then exit 0; fi
+            if ./gradlew --info :app:dependencies --configuration debugRuntimeClasspath > resolve.log 2>&1; then exit 0; fi
             echo "::warning::Resolving the build failed (attempt $attempt), retrying"
+            grep -iE "status code|could not (get|head|resolve)|429|refused|timed out" resolve.log | head -n 20
             sleep $((attempt * 20))
           done
           exit 1
