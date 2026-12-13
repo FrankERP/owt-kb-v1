@@ -247,6 +247,11 @@ export interface PublishedSetlistNoticesDescriptor {
 export interface PublishSetlistPushPlan {
   /** Service day → that day's setlist push audience ({@link setlistPushAudiences}). */
   audiences: Map<string, string[]>;
+  /**
+   * N-N1 D2: service day → the members whose setlist push is off, who get the same aviso silently
+   * ({@link setlistAudiences}). Absent reads as none.
+   */
+  muted?: Map<string, string[]>;
   committedAt: number;
 }
 
@@ -262,7 +267,14 @@ export async function planPublishSetlistPush(
     const today = cdmxToday();
     const days = [...new Set(dates.filter((d) => d && d >= today))];
     if (!days.length) return null;
-    return { audiences: await setlistPushAudiences(days), committedAt };
+    const both = await setlistAudiences(days);
+    const audiences = new Map<string, string[]>();
+    const muted = new Map<string, string[]>();
+    for (const [day, lists] of both) {
+      audiences.set(day, lists.push);
+      muted.set(day, lists.muted);
+    }
+    return { audiences, muted, committedAt };
   } catch {
     console.error("[sideEffects] publish setlist push audience failed");
     return null;
@@ -311,6 +323,11 @@ export function publishSetlistPushes(
 export interface SetlistPushDescriptor {
   kind: SetlistPushKind;
   recipients: string[];
+  /**
+   * N-N1 D2: the members whose setlist push is off. They get the same aviso through a silent
+   * `sendPush` in the same block, and no buzz. Absent reads as none; never overlaps `recipients`.
+   */
+  muted?: string[];
 }
 
 // ── Role assignment notices ─────────────────────────────────────────────────
@@ -1029,19 +1046,24 @@ export function queueSetlistNotice(input: QueueSetlistNoticeInput): SetlistNotic
   attemptSync("queueSetlistNotice build", () => {
     const upsert = setlistUpsert(input, new Date());
     const plan = input.pushMode === "caller" ? null : (input.push ?? null);
-    if (!upsert && !(plan && plan.recipients.length)) return;
+    const muted = plan?.muted ?? [];
+    // N-N1 D2: a change whose whole push audience is muted still records its aviso.
+    if (!upsert && !(plan && (plan.recipients.length || muted.length))) return;
     const committedAt = input.committedAt ?? Date.now();
     const { roleId, serviceDate, beforeSongs } = input;
     after(async () => {
-      // D9.1: CHANGED is debounced on its leading edge, judged BEFORE the upsert.
+      // D9.1: CHANGED is debounced on its leading edge, judged BEFORE the upsert. It gates the
+      // silent aviso too, so the aviso follows the same moment as the push (N-N1 D2).
       const due = plan?.kind === "changed" ? await changedPushDue(roleId, beforeSongs) : true;
-      const push =
-        plan && due && plan.recipients.length
-          ? () =>
-              runPushBlock("setlist push", pushBlockBound(committedAt), [
-                () => sendPush(plan.recipients, "setlist", setlistPushPayload(plan.kind, roleId, serviceDate)),
-              ])
-          : undefined;
+      const sends: (() => Promise<unknown>)[] = [];
+      if (plan && due) {
+        const payload = setlistPushPayload(plan.kind, roleId, serviceDate);
+        if (plan.recipients.length) sends.push(() => sendPush(plan.recipients, "setlist", payload));
+        if (muted.length) sends.push(() => sendPush(muted, "setlist", payload, { silent: true }));
+      }
+      const push = sends.length
+        ? () => runPushBlock("setlist push", pushBlockBound(committedAt), sends)
+        : undefined;
       if (upsert) await commitUpserts("outbox setlist upsert", [upsert], { beforeSweep: push, committedAt });
       else if (push) await attempt("setlist push", push);
     });
@@ -1178,15 +1200,15 @@ export function queuePublishedSetlistNotices(
         // «Setlist listo» email of this same moment (debounce 0). Only services
         // with songs; one push per member per write; one bound for the block.
         if (push && withSongs.length) {
-          const groups = publishSetlistPushes(
-            withSongs.map((s) => ({ roleId: s.roleId, serviceDate: s.serviceDate })),
-            push.audiences,
-          );
-          await runPushBlock(
-            "publish setlist push",
-            pushBlockBound(push.committedAt),
-            groups.map((g) => () => sendPush(g.recipients, "setlist", g.payload)),
-          );
+          const songSubjects = withSongs.map((s) => ({ roleId: s.roleId, serviceDate: s.serviceDate }));
+          const groups = publishSetlistPushes(songSubjects, push.audiences);
+          // N-N1 D2: the members whose setlist push is off get the same message as an aviso only,
+          // grouped the same way («N servicios» by the same day count), in the same block.
+          const silentGroups = publishSetlistPushes(songSubjects, push.muted ?? new Map());
+          await runPushBlock("publish setlist push", pushBlockBound(push.committedAt), [
+            ...groups.map((g) => () => sendPush(g.recipients, "setlist", g.payload)),
+            ...silentGroups.map((g) => () => sendPush(g.recipients, "setlist", g.payload, { silent: true })),
+          ]);
         }
       });
     });
@@ -1458,8 +1480,21 @@ export async function changedPushDue(roleId: string, beforeSongs: unknown): Prom
  * the filter has no super-admin arm (seeing someone is not a reason to notify them).
  */
 export async function setlistPushAudiences(dates: string[]): Promise<Map<string, string[]>> {
-  const days = [...new Set(dates.filter(Boolean))];
   const out = new Map<string, string[]>();
+  for (const [day, lists] of await setlistAudiences(dates)) out.set(day, lists.push);
+  return out;
+}
+
+/**
+ * N-N1 D2: per service day, the setlist push audience (`push`, exactly
+ * {@link setlistPushAudiences}) and the members whose setlist push is `"off"`
+ * (`muted`), placed as if their pref were `"all"`: in every day's audience. The
+ * muted get the same aviso through a silent `sendPush`. The two never overlap.
+ * The same three reads as before.
+ */
+export async function setlistAudiences(dates: string[]): Promise<Map<string, { push: string[]; muted: string[] }>> {
+  const days = [...new Set(dates.filter(Boolean))];
+  const out = new Map<string, { push: string[]; muted: string[] }>();
   if (!days.length) return out;
   const members = await operationalClient.fetch<{ _id: string; setlist?: SetlistPref }[]>(SETLIST_PUSH_WORSHIP_QUERY);
   const roles = await operationalClient.fetch<{ date?: string; members?: string[] }[]>(
@@ -1483,8 +1518,12 @@ export async function setlistPushAudiences(dates: string[]): Promise<Map<string,
   const audience = [
     ...new Map([...(members ?? []), ...(assignedMembers ?? [])].map((m) => [m._id, m])).values(),
   ];
+  // Placed where an "all" member is: in every day's list (D2).
+  const muted = audience.filter((m) => m.setlist === "off").map((m) => m._id);
   for (const day of days) {
-    out.set(day, setlistRecipientIds(audience, [...(assignedByDay.get(day) ?? [])]));
+    const push = setlistRecipientIds(audience, [...(assignedByDay.get(day) ?? [])]);
+    const pushSet = new Set(push);
+    out.set(day, { push, muted: muted.filter((id) => !pushSet.has(id)) });
   }
   return out;
 }
@@ -1507,8 +1546,8 @@ export async function planSetlistPush(input: {
   try {
     const kind = setlistPushKind({ ...input, today: cdmxToday() });
     if (!kind) return null;
-    const recipients = await setlistPushAudience(input.serviceDate);
-    return { kind, recipients };
+    const lists = (await setlistAudiences([input.serviceDate])).get(input.serviceDate) ?? { push: [], muted: [] };
+    return { kind, recipients: lists.push, muted: lists.muted };
   } catch {
     console.error("[sideEffects] setlist push audience failed");
     return null;

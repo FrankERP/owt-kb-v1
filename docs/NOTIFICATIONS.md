@@ -638,9 +638,50 @@ and is not retried (the emails went). `routeDeadlineAt` also caps the sweep's ow
 (the destroyed-mail alarm) its reserve (A5). The role notice carries `actors` (member ids appended at each
 upsert by the five team writers) so the admin push leaves out an admin who made every change.
 
+**Every push is also kept as an «aviso» (N-N1, 2026-12-13).** Spec
+`docs/superpowers/specs/2026-12-11-member-notices-design.md`; ADR-0093, ADR-0094. `sendPush` records ONE private
+`memberNotice.<uuid>` per call (title, body, path, `kind` = the category, `ministry: "worship"`, the ids the
+caller passed, `origin` = this deployment's canonical origin), written ONLY by `memberNoticeCommit.ts`:
+- **Before the preference filter and the Production gate, after the firewall.** A member who turned a push
+  category off still gets the aviso, and a preview deployment records (under the preview origin) though it
+  pushes nothing. `sendTestPush` («Probar notificación») records nothing.
+- **Setlist «off» members get a silent call.** Three setlist sites drop them before `sendPush` (PUT, publish,
+  approval), so `setlistAudiences` returns, per day, `{ push, muted }` and each site adds
+  `sendPush(muted, "setlist", samePayload, { silent: true })` in the same `runPushBlock`, gated by the same
+  CHANGED debounce: the aviso, never the buzz. Push audiences, payloads and counts are unchanged. Stage 9 needs
+  nothing (it passes the seated members and `optedIn` drops `off` after the record).
+- **The record runs in parallel with the push, bounded at 1500 ms** (`NOTICE_RECORD_TIMEOUT_MS`); it never throws
+  and never delays or drops a push. Watch for `[notice] record failed reason=timeout` after a release: a few are
+  expected, a steady stream means Sanity is slow at send time and avisos are being lost.
+- **Isolation exception.** Preview and a local run write the PRODUCTION dataset (as everything else does); avisos
+  and read state are separated by `origin` (every read filters it; the read state's id carries an origin key), so
+  a rehearsal on dev never shows on a production phone and marking read on dev never clears production's unread.
+- **Switches.** Unset `MEMBER_NOTICES_RECORD` records on Vercel; `off` stops recording; a local run records only
+  with `on` (`docs/SECRETS.md`). A verification run records nothing (`isDeliveryBlocked`, no extra
+  `delivery_blocked` line).
+- **Each push category is now a switch on the phone.** «Tu perfil» → «Notificaciones» → «Push» posts to
+  `POST /api/app/v1/me/push-prefs` (only `assignments`, `proposals`, `reminders`, `setlist`; `setlist` false is
+  stored as `"off"`); `GET …/me/settings` answers `pushPrefs` resolved (unset = on, `"assigned"` = on). The rows
+  show as «Asignaciones y mensajes», «Setlist», «Propuestas y conversaciones», «Recordatorios», only to the people
+  asked for push. A switch turned off stops the buzz only.
+- **Doors.** `GET /api/app/v1/me/notices` (this origin's avisos of the last 60 days that list the caller, newest
+  first, at most 50, plus `unread` per ministry), `GET …/notices/count` and `POST …/notices/read`
+  (`{ids}` or `{all: true, through}`; the cursor moves forward only). Visibility is the recipient list alone, no
+  ministry filter (ADR-0093). A failed read is 503, never an empty list.
+- **Retention.** The daily cron prunes avisos older than 60 days (every origin, at most 200 a run) as its very
+  last step, after `reportDestroyedMail`, only when under 50 s in, bounded to the route's 55 s; it never changes
+  the cron's answer. Rollback: `scripts/cleanup-member-notices.mjs` (dry run; `--apply` only with Frank's yes).
+- **Log lines** (no ids, no text): `[notice] record skipped reason=blocked|no_origin|off|local`,
+  `[notice] record failed reason=no_token|timeout|conflict|rate_limited|unavailable|rejected|error`,
+  `[notice] recipients capped count=<n>` (over 300), `[notice] mark read failed reason=<kind>`,
+  `[notice] pruned count=<n>`, `[notice] prune skipped reason=late`, `[notice] prune failed reason=<kind>`.
+
 **Known gaps, recorded.**
 - A2: a sweep hosted on Preview (a save on dev) can consume production's due notices; under D6 its stage 9
-  pushes nothing, so those flush pushes are lost (their emails are already redirected there).
+  pushes nothing, so those flush pushes are lost (their emails are already redirected there). Since N-N1 that
+  stage 9 also records those avisos under the PREVIEW origin: production phones miss the aviso as they miss the
+  push. No iOS build reads the preview origin today (Debug talks to localhost, Release to production), so those
+  avisos have no reader; they only matter for a build pointed at dev. Closing A2 closes this too.
 - A10: the legacy route (`/api/me/push-token`, Capacitor) has no session tie: a caller can aim their own
   notices at a token string they hold, and a token survives sign-out. It retires with Android.
 - A14/A16: a song revert inside one debounce window (A,B → A,C → A,B) leaves «cambiaron las canciones»

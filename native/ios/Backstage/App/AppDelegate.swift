@@ -38,13 +38,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 }
 
 extension AppDelegate: UNUserNotificationCenterDelegate {
-    /// Foreground: shown as when the app is closed.
+    /// Foreground: shown as when the app is closed, and the bell asks again for its aviso (N-N1 D6).
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
         completionHandler([.banner, .list, .sound])
+        Task { @MainActor in self.model.pushArrived() }
     }
 
     /// A tap: the notice's `path` (the web's), held by the model until it can open.
@@ -55,7 +56,10 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     ) {
         let path = response.notification.request.content.userInfo["path"] as? String
         completionHandler()
-        Task { @MainActor in self.model.pushTapped(path: path) }
+        Task { @MainActor in
+            self.model.pushArrived()
+            self.model.pushTapped(path: path)
+        }
     }
 }
 
