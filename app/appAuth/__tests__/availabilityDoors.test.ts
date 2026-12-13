@@ -3,7 +3,7 @@
 // (`availabilityFixCommit.ts`, ADR-0079), called in process. Who: the web tab's rule, access re-read fresh;
 // people cross as tokens reversed over the fresh roster plus the role's seated ids; a fallback's waiver
 // crosses sealed; every refusal becomes one sentence; a throw once the writer runs is `unknown`.
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/sanity/env", () => ({ apiVersion: "2024-07-23", dataset: "test", projectId: "test" }));
@@ -51,7 +51,7 @@ import { sealWaive } from "@/app/appAuth/availabilitySeal";
 import { AVAILABILITY_TOKEN_ROOT } from "@/app/utils/appAvailability";
 import { SWEEP_WINDOW_MS } from "@/app/utils/availabilityFixCommit";
 import { signAppAccessToken } from "../tokens";
-import { ALL_ROSTER, BREAK_M, BREAK_S, ID, PANEL, R1, R2, ROLES, ROLE_READS, WORSHIP_ROSTER } from "@/app/utils/__tests__/__fixtures__/availabilityWorld";
+import { ALL_ROSTER, BREAK_M, BREAK_S, ID, PANEL, R1, R2, READ_AT, ROLES, ROLE_READS, WORSHIP_ROSTER } from "@/app/utils/__tests__/__fixtures__/availabilityWorld";
 
 const SECRET = "s".repeat(40);
 const KEY = new TextEncoder().encode(SECRET);
@@ -188,6 +188,10 @@ describe.each(doors)("$name", ({ call, tool, keyed }) => {
 
 describe("GET", () => {
   it("answers the projection; the roster scope follows the LIVE role", async () => {
+    // The fixture's marked days sit around its TODAY: past it, a person's only day drops out of the overview.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(READ_AT));
+    onTestFinished(() => vi.useRealTimers());
     const res = await get();
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toContain("no-store");
