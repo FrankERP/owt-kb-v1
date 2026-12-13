@@ -39,6 +39,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Accept the Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Resolve the build (retried)
+        working-directory: native/android
+        run: |
+          # Maven Central and the plugin portal now and then refuse a request (a 429 or a dropped
+          # connection), and Gradle then reports the plugin as "not found". Resolving the build up
+          # front, up to three times, keeps that from failing the tests that follow.
+          for attempt in 1 2 3; do
+            if ./gradlew --quiet :app:dependencies --configuration debugRuntimeClasspath > /dev/null; then exit 0; fi
+            echo "::warning::Resolving the build failed (attempt $attempt), retrying"
+            sleep $((attempt * 20))
+          done
+          exit 1
       - name: Test the core module and the app
         working-directory: native/android
         run: ./gradlew --stacktrace :core:test :app:testDebugUnitTest
