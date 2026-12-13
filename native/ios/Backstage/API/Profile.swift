@@ -68,6 +68,9 @@ struct ProfileSettings: Decodable, Equatable, Sendable {
     var hasPassword: Bool
     var themePref: ThemePref
     var emailPrefs: [String: Bool]
+    /// The four Alabanza push switches (N-N1 D9), as `optedIn` reads them. A key the server did not send reads as on
+    /// (`pushPref`), so an older server's answer still decodes.
+    var pushPrefs: [String: Bool]
     var calendar: CalendarFeed?
     /// `nil`: the list could not be read («no se pudo cargar»), never «no devices».
     var devices: [ConnectedDevice]?
@@ -75,7 +78,7 @@ struct ProfileSettings: Decodable, Equatable, Sendable {
     var recentUntil: String?
 
     private enum Keys: String, CodingKey {
-        case name, alias, email, photoUrl, hasPassword, themePref, emailPrefs, calendar, devices, recentSignIn, recentUntil
+        case name, alias, email, photoUrl, hasPassword, themePref, emailPrefs, pushPrefs, calendar, devices, recentSignIn, recentUntil
     }
 
     init(from decoder: Decoder) throws {
@@ -87,6 +90,8 @@ struct ProfileSettings: Decodable, Equatable, Sendable {
         hasPassword = (try c.decodeIfPresent(Bool.self, forKey: .hasPassword)) ?? false
         themePref = ThemePref(raw: try c.decodeIfPresent(String.self, forKey: .themePref))
         emailPrefs = (try c.decodeIfPresent([String: Bool].self, forKey: .emailPrefs)) ?? [:]
+        // Defensive: a missing or unreadable object leaves every switch on, never a failed profile.
+        pushPrefs = (try? c.decodeIfPresent([String: Bool].self, forKey: .pushPrefs)) ?? [:]
         calendar = try? c.decodeIfPresent(CalendarFeed.self, forKey: .calendar)
         devices = try? c.decodeIfPresent([ConnectedDevice].self, forKey: .devices)
         recentSignIn = (try c.decodeIfPresent(Bool.self, forKey: .recentSignIn)) ?? false
@@ -126,6 +131,46 @@ struct EmailPrefRow: Equatable, Sendable, Identifiable {
     static func visible(role: String) -> [EmailPrefRow] {
         let admin = role == "admin" || role == "super-admin"
         return all.filter { admin || !$0.adminOnly }
+    }
+}
+
+/// One push switch (N-N1 D9): the four categories `sendPush` filters by, in the spec's order. The hints say what each
+/// category really carries (docs/NOTIFICATIONS.md's push table): a Lead gets «Mensaje del pastor» under `proposals`,
+/// not `assignments`, and the admins' team and availability pushes are `proposals` too.
+struct PushPrefRow: Equatable, Sendable, Identifiable {
+    let field: String
+    let label: String
+    let hint: String
+    var id: String { field }
+
+    static let assignments = PushPrefRow(
+        field: "assignments",
+        label: "Asignaciones y mensajes",
+        hint: "Cuando te asignan, se publica tu servicio o cambia tu participación. También el mensaje para el equipo y el del pastor si no diriges."
+    )
+    static let setlist = PushPrefRow(field: "setlist", label: "Setlist", hint: "Cuando el setlist queda listo o cambia.")
+    static let proposals = PushPrefRow(
+        field: "proposals",
+        label: "Propuestas y conversaciones",
+        hint: "Mensajes de tu propuesta o de tu servicio, cuando la revisan, y el mensaje del pastor si diriges."
+    )
+    /// The same switch for an admin, who also gets new proposals, team changes and availability conflicts.
+    static let proposalsAdmin = PushPrefRow(
+        field: "proposals",
+        label: "Propuestas y conversaciones",
+        hint: "Propuestas y mensajes nuevos, revisiones, cambios en el equipo, conflictos de disponibilidad y el mensaje del pastor si diriges."
+    )
+    static let reminders = PushPrefRow(
+        field: "reminders",
+        label: "Recordatorios",
+        hint: "Un día antes de servir y, si diriges, cuando tu setlist sigue pendiente."
+    )
+
+    /// All four for everyone asked for push (each reaches non-admins too); only the proposals hint changes for an
+    /// admin or super-admin.
+    static func visible(role: String) -> [PushPrefRow] {
+        let admin = role == "admin" || role == "super-admin"
+        return [assignments, setlist, admin ? proposalsAdmin : proposals, reminders]
     }
 }
 
@@ -241,6 +286,13 @@ extension APIClient {
     /// One or more email switches; the answer is all five as stored.
     func saveEmailPrefs(_ changes: [String: Bool]) async throws -> ProfileWrite<[String: Bool]> {
         try await profileWrite("/email-prefs", body: try? JSONEncoder().encode(changes)) {
+            try? JSONDecoder().decode([String: Bool].self, from: $0)
+        }
+    }
+
+    /// One push switch (N-N1 D9): only the changed key; the answer is all four as `optedIn` reads them.
+    func savePushPrefs(_ changes: [String: Bool]) async throws -> ProfileWrite<[String: Bool]> {
+        try await profileWrite("/push-prefs", body: try? JSONEncoder().encode(changes)) {
             try? JSONDecoder().decode([String: Bool].self, from: $0)
         }
     }
