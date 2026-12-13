@@ -22,7 +22,8 @@ switch; this slice gives the dot a real source and adds the inbox.
   pushes through `sendPush` (which records it, D1) under new push categories, each its own switch in the
   profile's «Notificaciones», all on unless turned off: `jovenesAssigned` («Te toca»), `jovenesDates` (a meeting
   moved), `jovenesClasses` (a group's classes), `jovenesReminders` (14 and 7 days), `jovenesMusic` (the music
-  request). Unset = on, as the existing push categories. A muted category still records the aviso (D2).
+  request). Unset = on, as the existing push categories. A switch turned off silences that kind entirely: no
+  buzz and no aviso (D2), which is what «configurables, encendidos por default» asks for.
 - Out: the web's bell, Kids (it sends nothing today), per-kind mute in the inbox. Alabanza moments that are
   email-only today (NOTIFICATIONS.md's «Not pushed» list, such as a service's date, time or name moving) do not
   become avisos in this slice: an aviso is born where a push is sent. This narrows Frank's «una parte donde puedas
@@ -33,14 +34,11 @@ switch; this slice gives the dot a real source and adds the inbox.
 ## Decisions
 
 **D1 — One chokepoint.** `sendPush` (`app/utils/push.ts`) is the ONE push sender, called by 15 sites. It records
-the aviso itself, so a new push is recorded without anyone remembering to. Its signature gains one optional
-argument, `sendPush(memberIds, category, payload, { noticeRecipients? })`: the aviso's audience when it is wider
-than the push's (only the setlist block passes it, D2); absent, the aviso's audience is `memberIds`. No other call
-site changes. The test
+the aviso itself, so no call site changes and a new push is recorded without anyone remembering to. The test
 push (`sendTestPush`, `category: null`) does not record. Recording runs **in parallel** with delivery
 (`Promise.all`), under its own bound `NOTICE_RECORD_TIMEOUT_MS = 1500`. `sendPush` then takes max(delivery,
 record): recording adds at most 1500 ms to a call, and only when delivery finished sooner. The race follows
-`withTimeout` in push.ts: the abandoned create is guarded so it can never become an unhandled rejection on a shared
+`withTimeout` in push.ts: the abandoned record (one member read, then one create, D2) is guarded so it can never become an unhandled rejection on a shared
 instance, and the timer is cleared. The create is sent with
 `visibility: "async"` (the write is acknowledged on commit, without waiting for query visibility), which keeps it
 well inside the bound; the phone's 3 s re-ask (D6) covers the visibility lag. A slow Sanity never costs a push (or
@@ -58,32 +56,32 @@ abandoned together, as the push alone is today, and the record may or may not la
 the bound the caller already has. When `canonicalOrigin()` is null (unknown `VERCEL_ENV`), or
 `MEMBER_NOTICES_RECORD=off`, `recordNotice` writes nothing and logs `[notice] record skipped reason=<kind>`.
 
-**D2 — Recorded before `sendPush`'s preference filter and before the Production gate, after the firewall.** One
-rule for every category: **a push switch decides whether the phone buzzes, never whether the aviso is kept.** The
-recipients are the ids the caller passed (or `noticeRecipients`, below), minus none; inactive members are not
-filtered at write time (they cannot sign in to read). So a push switch that `sendPush` applies itself (`optedIn`:
-`assignments`, `proposals`, `reminders`, and `setlist`'s `off`) never narrows the aviso: a member who turned off
-that push still finds the aviso in the inbox, and an email preference never silences it either (the N-P1 rule).
+**D2 — The aviso is the push the member chose to get: recorded after the push switch, before the Production
+gate, after the firewall.** One rule for every category: **a push switch turned off silences that kind
+entirely, no buzz and no aviso.** That is Frank's «completamente configurables», and it needs no second audience
+anywhere: the aviso's recipients are exactly the members the push is for.
 
-`setlist` needs one more step because its push audience is narrowed before `sendPush` is called.
-`notifPrefs.setlist` is the setlist PUSH switch (the app writes `"all"` or `"off"`, `notifPrefsCommit.ts`; a
-legacy `"assigned"` can remain), separate from the setlist email's `emailSetlist` (`notifyPrefs.ts`). On the PUT,
-approval and publish paths, `setlistPushAudiences` (`serviceMutationSideEffects.ts`) → `setlistRecipientIds`
-(`notifyTargets.ts`) drops `off` members, and `assigned` members without a seat that day, before `sendPush`;
-stage 9's «Cambió el setlist» (`outboxFlushPush.ts`) passes the line's members unfiltered and lets `optedIn`
-drop `off`. Left alone, the same switch would hide the aviso on one path and keep it on the other. So
-`setlistPushAudiences` returns two lists per day from the same reads: `push` (exactly today's audience,
-unchanged, so no production push audience moves) and `notice` (the same members with every `setlist` pref read as
-`"all"`, i.e. the whole worship audience plus that day's seated members). The setlist block passes `push` as
-`memberIds` and `notice` as `noticeRecipients`. Stage 9 needs nothing: its recipients are already pre-preference.
-Result on every path: a member with the setlist push off, or on `assigned` without a seat, gets the setlist aviso
-and no buzz, exactly as `assignments`, `proposals` and `reminders` behave. A test drives a setlist-`off` member
-through a PUT setlist push and a stage-9 setlist push and asserts an aviso and no push on both.
+`deliver()` today reads the members and keeps those that pass `optedIn(notifPrefs, category)` and are not
+`disabled`, after the Production gate. That test moves into one exported function in push.ts,
+`wantsPush(member, category)`, used by `deliver()` (unchanged behaviour) and by `recordNotice`. `recordNotice`
+does its own read of the passed ids (`_id, notifPrefs, disabled`, write-token client), keeps those for which
+`wantsPush` is true, and records them; on preview, where the Production gate stops the push, the aviso is still
+recorded for the same members, so dev can be tested. An email preference never touches the aviso (the N-P1 rule:
+email and push are separate switches).
 
-In N-N2 every Jóvenes sender passes its full audience and leaves the on/off to `sendPush`'s new categories, so a
-muted Jóvenes push still records its aviso, the same rule. The delivery firewall gates the record too: a
-verification run records nothing (this is what keeps a `verify/service-readiness` deployment, whose
-`canonicalOrigin()` is `PREVIEW_ORIGIN`, out of dev's inbox: its env firewall). `recordNotice` checks `isDeliveryBlocked()` (which emits no line), not
+`setlist` is consistent with this on every path, with no change to any setlist code. `notifPrefs.setlist` is the
+setlist push switch (the app writes `"all"` or `"off"`, `notifPrefsCommit.ts`; a legacy `"assigned"` can remain),
+separate from the email's `emailSetlist` (`notifyPrefs.ts`). The PUT, approval and publish paths already narrow
+their push audience before `sendPush` (`setlistPushAudiences` → `setlistRecipientIds`: `off` dropped, `assigned`
+kept only with a seat that day); stage 9's «Cambió el setlist» (`outboxFlushPush.ts`) passes the line's seated
+members and `wantsPush` drops `off`. Both give the same result: a member with the setlist push off gets neither
+the buzz nor the aviso, on every path; a seated `assigned` member gets both. Tests drive a setlist-`off` member and
+a seated `assigned` member through a PUT setlist push, an approval, a multi-day publish and a stage-9 setlist push.
+
+In N-N2 every Jóvenes sender passes its full audience and leaves the on/off to `sendPush`'s new categories, the
+same rule. The delivery firewall gates the record too: a
+verification run records nothing (a `verify/service-readiness` deployment is also held to its own isolated
+verification dataset, `docs/SECRETS.md`; the firewall is the second guard). `recordNotice` checks `isDeliveryBlocked()` (which emits no line), not
 `blockDelivery`, because `deliver()` already emits the one fcm `delivery_blocked` line for that send; it never
 calls `recordDeliveryAttempt` (a record is not a delivery).
 
@@ -97,11 +95,14 @@ the dataset is public), type `memberNotice`:
 | `kind` | the push category (`assignments`, `setlist`, `proposals`, `reminders`) |
 | `title`, `body`, `path` | the push payload, as sent |
 | `createdAt` | server ISO time |
-| `recipients` | member ids as plain strings (never `_ref`, so a member delete is never blocked by referential integrity), deduplicated, at most 300 (a longer list is cut and logged) |
+| `recipients` | member ids as plain strings (never `_ref`, so a member delete is never blocked by referential integrity), deduplicated, at most 300; members past 300 get no aviso for that send and a line `[notice] recipients capped` is logged (the worship team is far below it) |
 
 A random id, not a content hash: two identical pushes a minute apart are two avisos, as they were two buzzes.
 `preview` writes the production dataset, so every read filters `origin == canonicalOrigin()`: a phone signed in
-to production never sees a rehearsal on dev, and dev shows its own (testable without Production's push).
+to production never sees a rehearsal on dev, and dev shows its own (testable without Production's push). A local
+run (`VERCEL_ENV` unset, `LOCAL_ORIGIN`) records into the production dataset too, under the local origin: real
+member ids in private documents only a local build reads, pruned at 60 days like the rest; this is a production
+write the plan accepts, and `MEMBER_NOTICES_RECORD=off` in `.env.local` turns it off.
 
 A publish or an approval can start several `sendPush` calls at once (one per payload group), so several creates
 run in parallel. A create Sanity refuses (a 429 included) is logged as `[notice] record failed` and that group's
@@ -132,7 +133,7 @@ A member with no state document on an origin has read nothing there; the first w
 then every write is a patch under `ifRevisionId` with one re-read and retry on a conflict (two phones marking at
 once), the retry pattern of `memberAvailabilityCommit`.
 
-**D5 — One writer.** A `recordNotice` whose recipient list is empty after deduplication writes nothing. `app/utils/memberNoticeCommit.ts` is the only module that writes either type:
+**D5 — One writer.** A `recordNotice` whose recipient list is empty after deduplication and `wantsPush` (D2) writes nothing. `app/utils/memberNoticeCommit.ts` is the only module that writes either type:
 `recordNotice(input)` (D1/D3), `markNoticesRead(memberId, {ids} | {all: true, through})` (D4) and
 `pruneNotices(before)` (D7). Only `sendPush` calls `recordNotice`; in N-N2 the Jóvenes moments push through
 `sendPush`, so they are recorded once, there, and never by their own senders. A guard test
@@ -147,17 +148,12 @@ first:
 
 - `GET /api/app/v1/me/notices` → `{ items: [{ id, ministry, kind, title, body, path, createdAt, unread }],
   unread: { worship, jovenes, kids } }`: this origin's avisos of the last 60 days that list the caller, newest
-  first, at most 50. Items of a ministry the caller no longer has a part in are left out and not counted. That
-  test matches who the pushes go to, on the session's live access: a ministry is current for the caller when
-  `isMinistryMember(access, ministry)` (`app/utils/ministryAccess.ts`, which passes a super-admin), and, for
-  `worship` only, also when `role` is `admin` or `super-admin`. The second half exists because worship's admin
-  pushes (`proposals`: «Nueva propuesta», a lead's «Nuevo mensaje») go to `ADMIN_RECIPIENTS_QUERY`
-  (`app/utils/proposalNotifyQueries.ts`), which has no ministry filter, and the iPhone gives an admin outside
-  Alabanza the Admin tab in every ministry (`MainDestinations.of`, `Jovenes.swift`); without it that admin's
-  phone would buzz while their bell read 0. The rule lives in one exported function, `noticeMinistryVisible(access,
-  ministry)` in `memberNoticeCommit.ts`, used by all three doors. The doors turn it into the list of visible
-  ministries first and pass it to the GROQ query (`ministry in $visible`), so the filter runs before the
-  `[0...50]` slice and hidden items never shorten the list. A failed read is 503, never an empty list.
+  first, at most 50. Visibility is the recipient list alone, with no ministry filter: whoever was pushed
+  finds the aviso. A ministry filter would hide avisos from people the pushes deliberately reach without
+  membership: worship's admin pushes (`proposals`: «Nueva propuesta», a lead's «Nuevo mensaje») go to
+  `ADMIN_RECIPIENTS_QUERY` (`app/utils/proposalNotifyQueries.ts`, no ministry filter), and assignment and
+  reminder pushes go to whoever is seated, member or not. Someone who left Alabanza keeps its avisos until they
+  age out at 60 days, which is accepted (they were told those things). `ministry` only tags and counts. A failed read is 503, never an empty list.
 - `GET /api/app/v1/me/notices/count` → `{ unread }` only, the same query projecting ids and dates: called on
   launch, on returning to the foreground, after a push arrives and on pull-to-refresh. A push can arrive before
   its record commits (they run in parallel), so after a push the phone asks once more about 3 s later; a badge
@@ -204,7 +200,8 @@ read once the member cannot sign in; `deleteMember` is not taught to remove them
 
 ## Risks and how they are closed
 
-- **One setlist switch behaves differently by path.** Closed by `noticeRecipients` (D2); test on both paths.
+- **One setlist switch behaves differently by path.** Every path ends in `wantsPush` (D2); tests on PUT,
+  approval, multi-day publish and stage 9.
 - **A slow or failed record delays or drops a push.** Parallel with its own 1500 ms bound (D1); a test drives a
   record that never answers and asserts the push still goes and `sendPush` returns within 2000 ms
   (`PUSH_BLOCK_FLOOR_MS`), the shortest block.
@@ -219,8 +216,12 @@ read once the member cannot sign in; `deleteMember` is not taught to remove them
   records those avisos under the preview origin, so production phones miss the aviso as they already miss the
   push, and dev phones show avisos for production changes. Not new risk, the same gap seen in one more place;
   NOTIFICATIONS.md's A2 entry gains one line saying so, and closing A2 closes it here too.
-- **An admin outside Alabanza misses worship avisos they were pushed.** D6's visibility rule counts worship
-  admins; a door test covers it.
+- **Someone pushed without being a ministry member misses the aviso.** Visibility is the recipient list alone
+  (D6); a door test covers an admin outside Alabanza and a seated non-member.
+- **Recording time shrinks the daily sweep's budget.** The reminder push step's `elapsedMs` (counted in
+  `remindersMs`, `service-reminders/route.ts`) now includes the record, at most 1500 ms more when FCM answers
+  sooner; the sweep's budget is derived from it, so it shrinks by at most that. Accepted: the sweep's floor and
+  the A2 rules are unchanged.
 - **Unbounded growth.** 60-day prune (D7), ~10–20 sends a week today.
 - **Volume of writes.** One document per send, not per recipient: a setlist push to the whole team is one write.
 
@@ -232,16 +233,17 @@ read once the member cannot sign in; `deleteMember` is not taught to remove them
   math; prune bound.
 - `service-reminders` route test: the prune runs after `reportDestroyedMail`, is skipped when late, and a failing
   prune does not change the route's answer.
-- `serviceMutationSideEffects` tests: `setlistPushAudiences` returns `push` unchanged from today and `notice` with
-  `off` and unseated `assigned` members included; a setlist-`off` member gets an aviso and no push on a PUT setlist
-  push and on a stage-9 setlist push.
-- `push.test.ts`: `sendPush` records once per call with the pre-filter ids (or `noticeRecipients` when given),
-  in parallel; the test push does not
+- Setlist paths: a setlist-`off` member gets no aviso and no push, and a seated `assigned` member gets both, on a
+  PUT setlist push, an approval (including a member also in a message audience), a multi-day publish and a
+  stage-9 setlist push.
+- `push.test.ts`: `sendPush` records once per call, in parallel, for the members `wantsPush` keeps (a muted
+  category and a disabled member record nothing); `deliver()`'s audience is unchanged by the move to `wantsPush`; the test push does not
   record; a hung record does not hold the push. Every existing test that runs the real `push.ts` mocks
   `recordNotice` (or uses fake timers), so no test starts a real 1500 ms timer or a Sanity write.
 - Door tests for the three routes (auth first, origin and recipient filter, 503 on a failed read, ministry
-  filter on live access, including an `admin` whose `ministries` is `["jovenes"]` who sees a `proposals` aviso and
-  a former Alabanza member with no admin role who does not); `appAuthStatic.test.ts` already covers the guard.
+  by recipients alone: an `admin` whose `ministries` is `["jovenes"]` sees a `proposals` aviso, a seated member
+  outside Alabanza sees an assignment aviso, a non-recipient sees nothing); `appAuthStatic.test.ts` already covers
+  the guard.
 - iOS: `NoticesTests` (decode, unread per ministry, optimistic read and rollback, the switch's dot from both
   sources), snapshots of the bell and the sheet.
 
