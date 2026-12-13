@@ -281,7 +281,9 @@ cannot be recovered — see [Retrievability](#retrievability-assume-nothing-is-r
   ids, so without it every `/api/app/v1/*` route and the app sign-in answer 503 (fail closed, never
   a sign-out). «Actividad» reads the grants for «último uso de la app» (N-A1), so without it the web tab
   (`GET /api/admin/login-events`) answers 500 `activity_unavailable` and the iPhone's 503 — a local run
-  without it too.
+  without it too. MA1: it is also the only writer's and the notice's client for the private
+  `memberActivity` records, so without it activity recording and the notice dismissal stop (the ping and
+  the availability saves still answer as before, the notice GET answers `{show: false}` and its POST 503).
 - **Role needed:** Editor.
 - **Platforms:** Vercel **twice** — once for `Preview, Production`, and once
   branch-scoped to `Preview (verify/service-readiness)`. Also local `.env.local`.
@@ -301,7 +303,10 @@ cannot be recovered — see [Retrievability](#retrievability-assume-nothing-is-r
   to solve; the record writer refuses to read without it too. **Needed to read `loginEvent`**:
   new ids are dotted, so private — without the token Actividad (`GET /api/admin/login-events`)
   fails closed (`500 activity_unavailable`), and so does the iPhone's (`GET /api/app/v1/admin/activity`,
-  503). The MCP month tools (P4, in production since 2026-10-20) read the
+  503). **Needed to read `memberActivity`** (MA1, dotted ids): without it «Actividad» fails closed as
+  above, and the «Visto por servicio» doors check it before any read and refuse (web
+  `GET /api/admin/service-views` 500 `activity_unavailable`, app
+  `GET /api/app/v1/admin/service-views/[roleId]` 503), never «nobody has seen it». The MCP month tools (P4, in production since 2026-10-20) read the
   ledger and the records through the same reader, so without it `solve_month` refuses before
   solving and `apply_schedule`'s PUT fails closed; their `mcpProposal` records are dotted too.
 - **Role needed:** Viewer.

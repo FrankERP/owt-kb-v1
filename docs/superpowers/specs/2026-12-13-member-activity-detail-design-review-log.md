@@ -67,11 +67,23 @@ Small departures found while building, none of which changes a decision's contra
 
 1. D4: the availability change is recorded inside each availability route's existing `after()` that already
    runs only when the stored DAYS changed, first in that callback. So a save that only edits a note records
-   nothing, the same way the «Ajustar» proposals ignore it. The spec's «after a successful commit» still holds.
+   nothing, the same way the «Ajustar» proposals ignore it. This REPLACES D5's line that a web save changing
+   nothing still records. The spec's «after a successful commit» still holds.
 2. D7: «Visto por servicio» on the web card is an eye beside each seat holder who opened the service, and one
    line under «Equipo», «Lo vieron N de M», that opens the list with «Lo abrió el …» / «Aún no lo abre». The date
    is in the list itself, so it reads on a phone with no tooltip (round 3's note 5).
-3. D3 web: a weekend card names its role by `serviceId`, a special by `roleId`; the client sends whichever the
+3. D4 web: a weekend card names its role by `serviceId`, a special by `roleId`; the client sends whichever the
    card has. The hero records on mount, a folded card on its first open; `sessionStorage` per role, 30 min.
 4. Member delete: `deleteMember` removes the person's `memberActivity.<id>` record after the member delete
    succeeds (best effort; a leftover record names no one and is never read without its member).
+5. D2.5 / D4: the web does NOT wait for the day ping before sending a view. The ping records inside `after()`,
+   so its response says nothing about the write; the two writes may race on a first load, and the writer's one
+   re-read retry covers the usual case. A rare third concurrent write can be dropped (a lost view, re-sent on
+   the next open after 30 min).
+6. D5: «con la versión nueva» on the iPhone count is not built. Instead, both apps show «Contando desde el …»
+   while the record is under 30 days old, and «Días activos: sin registro todavía» when there is no record, so
+   zeros never read as «never came» (the review's MEDIUM 2).
+7. `scripts/dev-verify.ts` seeds `owt_seen_off`, which turns the web's view call off, so the read-only runner
+   still never posts (the review's MEDIUM 1; pinned in `devVerifyPingKey.test.ts`).
+8. Known and left: an in-flight iPhone record from a signed-out person may touch the next person's throttle
+   (harmless), and the notice sheet sits beside other sheets on Inicio (cosmetic).

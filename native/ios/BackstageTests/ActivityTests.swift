@@ -99,6 +99,7 @@ final class ActivityTests: XCTestCase {
     func testDetailedWords() throws {
         let people = try golden().people
         XCTAssertEqual(ActivityCopy.days(active: 12, web: 9, app: 5), "Días activos (últimos 30): 12 · Web 9 · iPhone 5")
+        XCTAssertEqual(ActivityCopy.daysNotYet, "Días activos: sin registro todavía")
         // Counting started on Dec 13 (CDMX), inside the window of a clock on Dec 15: «desde el 13 dic».
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/Mexico_City")!

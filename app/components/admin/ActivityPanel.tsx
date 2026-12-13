@@ -115,7 +115,11 @@ function formatDay(iso: string) {
 /** MA1 D7: the days line, its «desde» note, and the availability line; null when the answer has none. */
 function activitySummary(m: MemberActivity): { days: string; since: string | null; availability: string | null } | null {
   if (typeof m.activeDays30 !== "number") return null;
-  const days = `Días activos (últimos 30): ${m.activeDays30} · Web ${m.webDays30 ?? 0} · iPhone ${m.appDays30 ?? 0}`;
+  // No record yet: zeros would read as «never came», when the person may have come before the record
+  // existed. Say there is nothing counted instead (spec D5).
+  const days = m.countingSince
+    ? `Días activos (últimos 30): ${m.activeDays30} · Web ${m.webDays30 ?? 0} · iPhone ${m.appDays30 ?? 0}`
+    : "Días activos: sin registro todavía";
   // The record began recently: the counts cover only the days since, so say so.
   const sinceDays = daysSince(m.countingSince ?? null);
   const since = m.countingSince && sinceDays !== null && sinceDays < 30 ? `Contando desde el ${formatDay(m.countingSince)}` : null;

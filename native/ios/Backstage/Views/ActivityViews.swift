@@ -337,9 +337,11 @@ struct ActivityDetailSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 if person.hasDays {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(ActivityCopy.days(
-                            active: person.activeDays30 ?? 0, web: person.webDays30 ?? 0, app: person.appDays30 ?? 0
-                        ))
+                        Text(person.countingSince == nil
+                            ? ActivityCopy.daysNotYet
+                            : ActivityCopy.days(
+                                active: person.activeDays30 ?? 0, web: person.webDays30 ?? 0, app: person.appDays30 ?? 0
+                            ))
                         .font(.bsBody(15, .semibold))
                         .foregroundStyle(BS.ink)
                         .monospacedDigit()

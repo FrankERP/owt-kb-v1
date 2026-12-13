@@ -149,8 +149,8 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
   }, []);
 
   // «Visto por servicio» (MA1 D3): a hero card is an opened service. The service document's
-  // id is `serviceId` on a weekend card and `roleId` on a special; the server ignores ids that
-  // are not a role this member serves on, so a preview card costs one throttled call at most.
+  // id is `serviceId` on a weekend card and `roleId` on a special. The server keeps a view of
+  // any published worship service; the admin read shows only the service's own seat holders.
   const viewedId = hero ? serviceId || roleId || null : null;
   useEffect(() => {
     recordServiceView(viewedId);

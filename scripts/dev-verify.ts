@@ -19,7 +19,7 @@ import { isArgsError, parseArgs, type ParsedArgs } from "./lib/dev-verify/args";
 import { resolveTarget } from "./lib/dev-verify/hostPolicy";
 import { decideRequest, type Phase } from "./lib/dev-verify/mutationPolicy";
 import { LAYOUT_PROBE_SOURCE, type LayoutReport } from "./lib/dev-verify/layoutProbe";
-import { PING_KEY } from "./lib/dev-verify/pingKey";
+import { PING_KEY, SERVICE_VIEW_OFF_KEY } from "./lib/dev-verify/pingKey";
 import { assertNoLeak, decideExitCode, formatHuman, redactReport, type RunReport } from "./lib/dev-verify/report";
 
 const STORAGE_STATE = path.resolve("playwright/.dev-verify-storageState.json");
@@ -76,6 +76,10 @@ async function newContext(origin: string, args: ParsedArgs, bypass: string | nul
   await context.addInitScript((key: string) => {
     try { sessionStorage.setItem(key, String(Date.now())); } catch { /* no storage: the request would be blocked by lock 1 */ }
   }, PING_KEY);
+  // The same for «Visto por servicio» (MA1): a hero card posts a view on mount unless this key is set.
+  await context.addInitScript((key: string) => {
+    try { sessionStorage.setItem(key, "1"); } catch { /* no storage: the request would be blocked by lock 1 */ }
+  }, SERVICE_VIEW_OFF_KEY);
   return context;
 }
 
