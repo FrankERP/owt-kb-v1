@@ -9,9 +9,9 @@ import com.owtbackstage.core.ServiceKind
 
 /** Made-up people and songs for the screenshots: nothing here is read from Backstage. */
 object SampleData {
-    const val TODAY = "2026-12-13"
-    // 2026-12-13 18:00 UTC.
-    const val NOW = 1_797_184_800_000L
+    const val TODAY = "2026-12-12"
+    // 2026-12-12 18:00 UTC (a Saturday at noon in Mexico City, so Sunday is «mañana»).
+    const val NOW = 1_797_098_400_000L
 
     val me = Me(id = "m1", name = "Ana Torres", role = "member", ministries = listOf("worship"))
     val jovenes = Me(id = "m2", name = "Leo Ruiz", role = "member", ministries = listOf("jovenes"))
@@ -22,7 +22,7 @@ object SampleData {
         listOf(
             AppPerson("Daniela", "Lead"),
             AppPerson("Marcos", "Lead"),
-            AppPerson("Ana Torres", "BGV", mine = mine),
+            if (mine) AppPerson("Ana Torres", "BGV", mine = true) else AppPerson("Lucía", "BGV"),
             AppPerson("Sofía", "BGV"),
             AppPerson("Iván", "BGV"),
         ),
@@ -46,7 +46,7 @@ object SampleData {
     val next = AppService(
         id = "sun-1",
         kind = ServiceKind.Sunday,
-        date = "2026-12-14",
+        date = "2026-12-13",
         time = "11:00",
         title = "Domingo",
         seated = true,
@@ -59,7 +59,7 @@ object SampleData {
 
     val later = listOf(
         AppService(
-            id = "sat-1", kind = ServiceKind.Saturday, date = "2026-12-20", time = "19:00", title = "Sábado",
+            id = "sat-1", kind = ServiceKind.Saturday, date = "2026-12-19", time = "19:00", title = "Sábado",
             sections = listOf(voces(mine = false), banda), songs = songs.take(3),
         ),
         AppService(

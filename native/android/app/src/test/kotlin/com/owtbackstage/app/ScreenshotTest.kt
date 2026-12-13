@@ -73,7 +73,7 @@ class ScreenshotTest {
         }
     }
 
-    @Config(qualifiers = "+h1700dp")
+    @Config(qualifiers = "+h1150dp")
     @Test fun servicePage() = shot("06-servicio") {
         Column(Modifier.fillMaxWidth().background(BS.base)) { ServicePage(SampleData.later[0], SampleData.TODAY) }
     }
