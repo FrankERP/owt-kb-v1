@@ -512,18 +512,64 @@ final class SnapshotTests: XCTestCase {
                 .environment(\.noticesBell, NoticesBell(unread: 12) {}),
                 scheme: scheme, to: "\(dir)/54-avisos-vacio-\(suffix).png"
             )
+            // iPad (a regular width): Inicio in its wider screen with the later services in a grid, and the
+            // Biblioteca's list beside the chosen song, as `LibraryView`'s split view lays them out.
+            try render(
+                VStack(spacing: 0) {
+                    TopBar(me: me) {}
+                    HomeScreen(me: me, banner: nil, services: .loaded(today: "2026-11-25", services: services), onlyMine: .constant(false), open: { _ in }, retry: {})
+                }
+                .readableColumn(AdaptiveLayout.wide),
+                scheme: scheme, width: 1_180, regular: true, to: "\(dir)/60-ipad-inicio-\(suffix).png"
+            )
+            try render(
+                HStack(alignment: .top, spacing: 0) {
+                    VStack(spacing: 0) {
+                        TopBar(me: me) {}
+                        LibraryScreen(catalogue: .loaded(Fixture.catalogue), query: .constant(""), open: { _ in }, retry: {})
+                    }
+                    .frame(width: 380)
+                    Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
+                    SongPage(seed: SongSeed(Fixture.detail.song), load: .loaded(Fixture.detail), retry: {})
+                        .frame(maxWidth: .infinity)
+                },
+                scheme: scheme, width: 1_180, regular: true, to: "\(dir)/61-ipad-biblioteca-\(suffix).png"
+            )
+            try render(
+                HStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        TopBar(me: me) {}
+                        LibraryScreen(catalogue: .loaded(Fixture.catalogue), query: .constant(""), open: { _ in }, retry: {})
+                    }
+                    .frame(width: 380)
+                    Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
+                    LibraryEmptyDetail().frame(height: 700)
+                },
+                scheme: scheme, width: 1_180, regular: true, to: "\(dir)/62-ipad-biblioteca-vacia-\(suffix).png"
+            )
+            try render(
+                ServiceFullCard(service: services[1], today: "2026-11-25").padding(16).readableColumn(),
+                scheme: scheme, width: 1_180, regular: true, to: "\(dir)/63-ipad-servicio-\(suffix).png"
+            )
         }
     }
 
     /// Hosts the view in a real window and draws its layer tree: what the phone shows, fonts and
     /// dynamic colours resolved for `scheme`. (`ImageRenderer` timed out on this content.)
-    private func render<V: View>(_ view: V, scheme: ColorScheme, to path: String) throws {
-        let host = UIHostingController(rootView: view.frame(width: 393).background(BS.base))
+    /// `width` and `regular` draw an iPad's wide screen on the phone Simulator: the regular size class is set on the
+    /// view itself, where the screens read it.
+    private func render<V: View>(_ view: V, scheme: ColorScheme, width: CGFloat = 393, regular: Bool = false, to path: String) throws {
+        let host = UIHostingController(
+            rootView: view
+                .frame(width: width)
+                .background(BS.base)
+                .environment(\.horizontalSizeClass, regular ? .regular : .compact)
+        )
         let style: UIUserInterfaceStyle = scheme == .dark ? .dark : .light
         host.overrideUserInterfaceStyle = style
         host.safeAreaRegions = []
-        var size = host.sizeThatFits(in: CGSize(width: 393, height: 20_000))
-        size.width = 393
+        var size = host.sizeThatFits(in: CGSize(width: width, height: 20_000))
+        size.width = width
         size.height = min(max(size.height, 100), 6_000)
         let window = UIWindow(frame: CGRect(origin: .zero, size: size))
         window.overrideUserInterfaceStyle = style
