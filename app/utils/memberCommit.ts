@@ -793,7 +793,7 @@ export async function deleteMember(id: string): Promise<{ status: number; body: 
     throw err;
   }
 
-  // MA1 D2: the person's private activity record goes with them. Best-effort and never throws (a leftover
+  // MA1 D9: the person's private activity record goes with them. Best-effort and never throws (a leftover
   // record names no one: nothing reads a member it cannot find); a retry reaches it again.
   await deleteMemberActivity(id);
 

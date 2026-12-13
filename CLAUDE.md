@@ -308,7 +308,7 @@ looks wrong** — several exist to stop a plausible-looking change.
   versions of the last two (`setMemberPhoto`, `setMemberPasswordAsAdmin`) by the web's admin photo and
   set-password routes and the app's `…/admin/people/[token]/photo|password` (N-PE1);
   a member's ACTIVITY detail (days, opened services, availability changes, the notice) in
-  `memberActivityCommit.ts`, the ONLY writer of the private `memberActivity.<memberId>` records, reached
+  `memberActivityCommit.ts`, the ONLY writer of the private `memberActivity.<sha256(memberId)>` records, reached
   through `memberActivityGate.ts` (worship members only, never while impersonating, never throws), the
   app's `POST /api/app/v1/me/activity` and the two notice doors, and `deleteMember` (MA1, ADR-0091 addendum);
   a native install's push registration in `appPushDeviceCommit.ts` (the ONLY writer of the private
