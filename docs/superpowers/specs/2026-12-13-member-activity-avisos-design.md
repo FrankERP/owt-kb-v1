@@ -250,7 +250,7 @@ the kind in words (Asignaciones, Setlist, Propuestas, Recordatorios), «Llegó e
 The same section in the admin's member detail (`ActivityViews.swift`), the same words (`ActivityCopy`).
 `APIClient`'s activity body decodes `notices` and `historyMissesNotices` as optional. An older admin
 build ignores both, so on a failed digests read it shows the shorter history with no warning; accepted, because
-admins are two or three people who update by TestFlight. The notice sheet and the profile footer take D4's text.
+the admin builds come by TestFlight, which offers each new build, and the web shows the warning. The notice sheet and the profile footer take D4's text.
 
 ### D7. Docs
 
