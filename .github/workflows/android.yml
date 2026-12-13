@@ -1,0 +1,101 @@
+# The native Android app (native/android, Kotlin + Jetpack Compose): run the core module's
+# JVM tests, the app's unit tests, draw the screens to PNG with Roborazzi and build a debug
+# APK. A cloud session cannot reach Google's Maven repository, so this job is where the app
+# module is compiled at all; the core module also builds locally with -Pbackstage.coreOnly.
+#
+# Path-scoped on purpose, like ios.yml: it runs only when the app or this file changes. It is
+# NOT part of ci.yml's `gates` (main's one required check), because a web change must never
+# wait on an Android build, and a red Android build must never block a web hotfix.
+name: Android
+
+on:
+  push:
+    paths:
+      - "native/android/**"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "native/android/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Accept the Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Resolve the build (retried)
+        working-directory: native/android
+        run: |
+          # Maven Central and the plugin portal now and then refuse a request (a 429 or a dropped
+          # connection), and Gradle then reports the plugin as "not found". Resolving the build up
+          # front, up to three times, keeps that from failing the tests that follow.
+          for attempt in 1 2 3; do
+            if ./gradlew --info :app:dependencies --configuration debugRuntimeClasspath > resolve.log 2>&1; then exit 0; fi
+            echo "::warning::Resolving the build failed (attempt $attempt), retrying"
+            grep -iE "status code|could not (get|head|resolve)|429|refused|timed out" resolve.log | head -n 20
+            sleep $((attempt * 20))
+          done
+          exit 1
+      - name: Test the core module and the app
+        working-directory: native/android
+        run: ./gradlew --stacktrace :core:test :app:testDebugUnitTest
+      - name: Draw the screens
+        working-directory: native/android
+        run: ./gradlew :app:recordRoborazziDebug
+      - name: Build the debug APK
+        working-directory: native/android
+        run: ./gradlew :app:assembleDebug
+      - name: Upload the screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-screens
+          path: native/android/app/build/outputs/roborazzi
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Print the screens into the log
+        if: always()
+        working-directory: native/android/app/build/outputs
+        run: |
+          # A cloud session can read this job's log through the API but cannot download artifacts
+          # (their storage host is outside its network), so the PNGs also travel here, as base64.
+          if [ -d roborazzi ]; then
+            echo "::group::screens (base64 tar.gz)"
+            echo "BEGIN-ANDROID-SCREENS"
+            tar -czf - roborazzi | base64 -w 120
+            echo "END-ANDROID-SCREENS"
+            echo "::endgroup::"
+          fi
+      - name: Upload the test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-reports
+          path: |
+            native/android/core/build/reports/tests
+            native/android/app/build/reports/tests
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload the debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk
+          path: native/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
