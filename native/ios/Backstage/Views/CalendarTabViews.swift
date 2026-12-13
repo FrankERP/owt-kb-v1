@@ -532,6 +532,8 @@ struct CalendarDaySheet: View {
                             VStack(alignment: .leading, spacing: 10) {
                                 // «Proponer setlist» lives on the service's page: a link here would have no stack.
                                 ServiceFullCard(service: service, today: today, proposes: false)
+                                    // MA1 D4: the day's service shown whole counts as opened.
+                                    .recordsServiceOpen(service.id)
                                 Button("Abrir el servicio") { open(service) }
                                     .buttonStyle(JovenesQuietStyle())
                             }

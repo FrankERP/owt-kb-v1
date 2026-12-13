@@ -19,8 +19,11 @@ import { readAppGrantsForActivity } from "@/app/appAuth/grantStore";
 import {
   ACTIVITY_EVENTS_CAP,
   ActivityUnavailable,
+  activityExtrasFor,
   buildActivityRows,
+  collectActivityExtras,
   newest,
+  roleLabels,
   readMemberActivity,
   type MemberActivityDeps,
 } from "../memberActivityRead";
@@ -35,6 +38,11 @@ function deps(over: Partial<MemberActivityDeps> = {}): MemberActivityDeps {
     members: async () => [],
     events: async () => [],
     grants: async () => ({ ok: true, grants: [] }),
+    records: async () => [],
+    threads: async () => [],
+    proposals: async () => [],
+    roles: async () => [],
+    now: () => new Date("2026-12-13T18:00:00.000Z"),
     ...over,
   };
 }
@@ -191,10 +199,32 @@ function contract() {
     ],
     [{ sub: "m-beto", at: "2026-12-10T06:26:49.659Z" }],
   );
+  const now = "2026-12-13T18:00:00.000Z";
+  const since = "2026-09-14T18:00:00.000Z";
+  const extras = collectActivityExtras(
+    [
+      {
+        member: "m-ana",
+        createdAt: "2026-12-13T08:00:00.000Z",
+        webDays: ["2026-12-13", "2026-12-12"],
+        appDays: ["2026-12-13"],
+        views: [{ role: "role-sun-20", firstAt: "2026-12-13T08:05:00.000Z", lastAt: "2026-12-13T09:00:00.000Z", web: true, app: true }],
+        availabilityChanges: ["2026-12-13T08:30:00.000Z"],
+      },
+    ],
+    [{ _id: "serviceThread.role-sat-19", role_id: "role-sat-19", messages: [{ _key: "k1", author: "m-ana", at: "2026-12-12T20:00:00.000Z" }], pastor: null }],
+    [{ _id: "prop-1", role: "role-sun-22", messages: [], editor: "m-ana", editedAt: "2026-12-11T17:00:00.000Z" }],
+    since,
+  );
+  const labels = roleLabels([
+    { _id: "role-sun-20", _type: "sunday_role", date: "2026-12-20" },
+    { _id: "role-sat-19", _type: "saturday_role", date: "2026-12-19" },
+  ]);
+  const full = rows.map((row) => ({ ...row, ...activityExtrasFor(row, extras, labels, now) }));
   return {
     _comment:
-      "N-A1 spec D4. GET /api/app/v1/admin/activity. Built by app/utils/__tests__/memberActivityRead.test.ts from presentAppActivity. Regenerate with UPDATE_ACTIVITY_CONTRACT=1.",
-    answer: presentAppActivity(rows),
+      "N-A1 spec D4 + MA1 D5. GET /api/app/v1/admin/activity. Built by app/utils/__tests__/memberActivityRead.test.ts from presentAppActivity. Regenerate with UPDATE_ACTIVITY_CONTRACT=1.",
+    answer: presentAppActivity(full),
     errors: { forbidden: { error: "forbidden" }, unavailable: { error: "temporarily_unavailable" } },
   };
 }
@@ -205,6 +235,83 @@ describe("contract fixture", () => {
     if (process.env.UPDATE_ACTIVITY_CONTRACT === "1") writeFileSync(FIXTURE, built);
     expect(readFileSync(FIXTURE, "utf8")).toBe(built);
     // D4: no member id, event id or email anywhere.
-    for (const secret of ["m-ana", "m-beto", "loginEvent.", "ev-old", "@"]) expect(built.split('"_comment"')[1]).not.toContain(secret);
+    for (const secret of ["m-ana", "m-beto", "loginEvent.", "ev-old", "@", "role-", "prop-1", "serviceThread."]) expect(built.split('"_comment"')[1]).not.toContain(secret);
+  });
+});
+
+// ── MA1 D5: the extra reads ─────────────────────────────────────────────────────────────────────────────
+describe("MA1 extras", () => {
+  const member = { _id: "m1", member_name: "Uno", lastSeen: null, photoUrl: null };
+
+  it("fails closed when any new read fails or answers a non-array", async () => {
+    for (const over of [
+      { records: async () => null },
+      { threads: async () => ({}) },
+      { proposals: async () => { throw new Error("down"); } },
+    ] as Partial<MemberActivityDeps>[]) {
+      await expect(readMemberActivity({ all: false }, deps({ members: async () => [member], ...over }))).rejects.toBeInstanceOf(ActivityUnavailable);
+    }
+  });
+
+  it("fails closed when the role label read fails, never labelling everything deleted", async () => {
+    const d = deps({
+      members: async () => [member],
+      records: async () => [{ member: "m1", views: [{ role: "r1", firstAt: "2026-12-13T10:00:00.000Z", lastAt: "2026-12-13T10:00:00.000Z" }] }],
+      roles: async () => null,
+    });
+    await expect(readMemberActivity({ all: false }, d)).rejects.toBeInstanceOf(ActivityUnavailable);
+  });
+
+  it("skips the role read when nothing names a role", async () => {
+    const roles = vi.fn(async () => []);
+    const [row] = await readMemberActivity({ all: false }, deps({ members: async () => [member], roles }));
+    expect(roles).not.toHaveBeenCalled();
+    expect(row).toMatchObject({ webDays30: 0, appDays30: 0, activeDays30: 0, countingSince: null, availabilityChangedAt: null, history: [] });
+  });
+
+  it("merges views, availability, messages, the pastor message and the last edit, newest first, within 90 days", async () => {
+    const [row] = await readMemberActivity(
+      { all: false },
+      deps({
+        members: async () => [member],
+        records: async () => [
+          {
+            member: "m1",
+            createdAt: "2026-12-01T00:00:00.000Z",
+            webDays: ["2026-12-13", "2026-12-01", "2026-10-01"],
+            appDays: ["2026-12-13", "2026-12-02"],
+            views: [
+              { role: "r1", firstAt: "2026-12-13T10:00:00.000Z", lastAt: "2026-12-13T11:00:00.000Z", web: true },
+              { role: "rOld", firstAt: "2026-08-01T10:00:00.000Z", lastAt: "2026-08-01T10:00:00.000Z", web: true },
+            ],
+            availabilityChanges: ["2026-12-12T10:00:00.000Z"],
+          },
+        ],
+        threads: async () => [
+          { _id: "serviceThread.r1", role_id: "r1", messages: [{ _key: "a", author: "m1", at: "2026-12-11T10:00:00.000Z" }], pastor: { author: "m1", at: "2026-12-10T10:00:00.000Z" } },
+        ],
+        proposals: async () => [{ _id: "p1", role: "r1", messages: [{ _key: "b", author: "someone-else", at: "2026-12-09T10:00:00.000Z" }], editor: "m1", editedAt: "2026-12-08T10:00:00.000Z" }],
+        roles: async () => [{ _id: "r1", _type: "sunday_role", date: "2026-12-20" }],
+      }),
+    );
+    expect(row.webDays30).toBe(2);
+    expect(row.appDays30).toBe(2);
+    expect(row.activeDays30).toBe(3);
+    expect(row.countingSince).toBe("2026-12-01T00:00:00.000Z");
+    expect(row.availabilityChangedAt).toBe("2026-12-12T10:00:00.000Z");
+    expect(row.history.map((h) => h.text)).toEqual([
+      "Abrió el servicio: Domingo 20 dic",
+      "Cambió su disponibilidad",
+      "Escribió en el servicio: Domingo 20 dic",
+      "Puso el mensaje del pastor: Domingo 20 dic",
+      "Editó la propuesta de setlist: Domingo 20 dic",
+    ]);
+    expect(new Set(row.history.map((h) => h.id)).size).toBe(row.history.length);
+    for (const h of row.history) expect(h.id).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it("asks only for the Leads' non-system proposal messages", async () => {
+    const { MEMBER_ACTIVITY_PROPOSALS_QUERY } = await import("../memberActivityRead");
+    expect(MEMBER_ACTIVITY_PROPOSALS_QUERY).toContain('kind != "system"');
   });
 });

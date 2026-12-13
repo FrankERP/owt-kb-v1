@@ -27,6 +27,14 @@ interface MemberActivity {
   lastActive: string | null;
   loginCount: number;
   events: LoginEvent[];
+  // MA1 D5 (optional: an older deployment's answer omits them).
+  webDays30?: number;
+  appDays30?: number;
+  activeDays30?: number;
+  /** When the private record began: the counts and the history cover only the time since. */
+  countingSince?: string | null;
+  availabilityChangedAt?: string | null;
+  history?: { id: string; kind: string; at: string; text: string }[];
 }
 
 const PROVIDER_LABEL: Record<string, string> = {
@@ -39,6 +47,8 @@ const PROVIDER_LABEL: Record<string, string> = {
 
 /** The accesses an open row lists before «Ver los N». */
 const HISTORY_PREVIEW = 4;
+/** The «Movimientos» an open row lists before «Ver todos» (MA1 D7). */
+const MOVES_PREVIEW = 5;
 
 /** One locale for every clock and date in the panel, so a row and its detail spell 09:14 alike. */
 const LOCALE = "es-ES";
@@ -97,6 +107,30 @@ function formatDate(iso: string) {
   });
 }
 
+/** «12 dic» for the «desde …» note. */
+function formatDay(iso: string) {
+  return new Date(iso).toLocaleDateString(LOCALE, { month: "short", day: "numeric" });
+}
+
+/** MA1 D7: the days line, its «desde» note, and the availability line; null when the answer has none. */
+function activitySummary(m: MemberActivity): { days: string; since: string | null; availability: string | null } | null {
+  if (typeof m.activeDays30 !== "number") return null;
+  // No record yet: zeros would read as «never came», when the person may have come before the record
+  // existed. Say there is nothing counted instead (spec D5).
+  const days = m.countingSince
+    ? `Días activos (últimos 30): ${m.activeDays30} · Web ${m.webDays30 ?? 0} · iPhone ${m.appDays30 ?? 0}`
+    : "Días activos: sin registro todavía";
+  // The record began recently: the counts cover only the days since, so say so.
+  const sinceDays = daysSince(m.countingSince ?? null);
+  const since = m.countingSince && sinceDays !== null && sinceDays < 30 ? `Contando desde el ${formatDay(m.countingSince)}` : null;
+  const availability = m.availabilityChangedAt
+    ? `Disponibilidad actualizada: ${formatDate(m.availabilityChangedAt)}`
+    : m.countingSince
+      ? `Sin cambios de disponibilidad desde el ${formatDay(m.countingSince)}`
+      : null;
+  return { days, since, availability };
+}
+
 function formatDateTime(iso: string) {
   return new Date(iso).toLocaleString(LOCALE, {
     year: "numeric", month: "short", day: "numeric",
@@ -130,6 +164,7 @@ export default function ActivityPanel() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [scope, setScope]       = useState<Scope>("all");
   const [fullHistory, setFullHistory] = useState<string | null>(null);
+  const [allMoves, setAllMoves] = useState<string | null>(null);
 
   // `res.ok` is checked BEFORE parsing, and the payload's shape after it. The
   // route answers a lapsed session with `{ error: "Forbidden" }` and status 403
@@ -224,7 +259,10 @@ export default function ActivityPanel() {
         )}
         {visible.map((m) => {
           const status = STATUS[statusOf(m.lastActive)];
-          const hasDetail = m.loginCount > 0 || !!m.lastSeen || !!m.lastAppUse;
+          const summary = activitySummary(m);
+          const moves = m.history ?? [];
+          const shownMoves = allMoves === m._id ? moves : moves.slice(0, MOVES_PREVIEW);
+          const hasDetail = m.loginCount > 0 || !!m.lastSeen || !!m.lastAppUse || moves.length > 0 || (m.activeDays30 ?? 0) > 0 || !!m.availabilityChangedAt;
           const open = expanded === m._id;
           const name = displayName(m);
           const events = fullHistory === m._id ? m.events : m.events.slice(0, HISTORY_PREVIEW);
@@ -288,6 +326,33 @@ export default function ActivityPanel() {
                   id={`activity-${m._id}`}
                   className="space-y-5 border-b border-ink/[0.10] pb-5 pt-1 sm:pl-[58px]"
                 >
+                  {summary && (
+                    <div className="space-y-1 font-body text-sm sm:max-w-[720px]" data-activity-summary="">
+                      <p className="text-ink">{summary.days}</p>
+                      {summary.since && <p className="text-ink-muted">{summary.since}</p>}
+                      {summary.availability && <p className="text-ink">{summary.availability}</p>}
+                    </div>
+                  )}
+
+                  {moves.length > 0 && (
+                    <div className="sm:max-w-[540px]" data-activity-moves="">
+                      <p className="font-label text-[11px] uppercase tracking-widest text-ink-muted">Movimientos</p>
+                      <ul className="mt-1.5 border-t border-ink/[0.10]">
+                        {shownMoves.map((h) => (
+                          <li key={h.id} className="flex min-h-[40px] items-center justify-between gap-4 border-b border-ink/[0.10] py-2 font-body text-sm">
+                            <span className="min-w-0 text-ink">{h.text}</span>
+                            <span className="shrink-0 text-ink-muted">{formatDate(h.at)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      {moves.length > MOVES_PREVIEW && allMoves !== m._id && (
+                        <Button variant="ghost" size="sm" className="mt-2 -ml-3 text-accent" onClick={() => setAllMoves(m._id)}>
+                          Ver todos
+                        </Button>
+                      )}
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-1 gap-4 sm:max-w-[720px] sm:grid-cols-3">
                     <div>
                       <p className="font-label text-[10px] uppercase tracking-widest text-ink-dim">Última visita en la web</p>

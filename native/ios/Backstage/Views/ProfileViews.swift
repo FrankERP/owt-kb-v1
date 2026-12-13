@@ -21,7 +21,11 @@ struct ProfileSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 30) {
                     ProfileHeader(me: me)
-                    ProfileSection(title: "Perfil") { perfil }
+                    ProfileSection(title: "Perfil") {
+                        perfil
+                        // MA1 D8: worship members only.
+                        ActivityProfileFooter(me: me)
+                    }
                     // The profile's way to the person's own days: the sheet closes, its tab (the Calendario, else Inicio) pushes the screen.
                     MyAvailabilityEntry {
                         dismiss()

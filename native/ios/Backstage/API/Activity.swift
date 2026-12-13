@@ -29,10 +29,50 @@ struct ActivityPerson: Decodable, Equatable, Sendable, Identifiable {
     let lastActive: String?
     let loginCount: Int
     let events: [ActivityEvent]
+    // «Actividad detallada» (MA1 spec D5, `docs/superpowers/specs/2026-12-13-member-activity-detail-design.md`):
+    // optional, so a newer build still reads an older server's body (nil = the server did not send it).
+    /// Days with any use in the last 30 CDMX days, today included: on the web, on the iPhone, and either (a day on
+    /// both counts once).
+    var webDays30: Int? = nil
+    var appDays30: Int? = nil
+    var activeDays30: Int? = nil
+    /// When the server started counting for this person (null with no record yet).
+    var countingSince: String? = nil
+    /// The newest change of their own availability (null: none since `countingSince`).
+    var availabilityChangedAt: String? = nil
+    /// «Movimientos», newest first, the Spanish line already built on the server.
+    var history: [ActivityHistoryItem]? = nil
     var id: String { key }
 
     /// The row opens only when there is something to show (the web's `hasDetail`, D5b).
-    var hasDetail: Bool { loginCount > 0 || lastSeen != nil || lastAppUse != nil }
+    var hasDetail: Bool {
+        loginCount > 0 || lastSeen != nil || lastAppUse != nil
+            || !(history ?? []).isEmpty || availabilityChangedAt != nil || (activeDays30 ?? 0) > 0
+    }
+
+    /// The detail shows the days line only for a server that sends them.
+    var hasDays: Bool { activeDays30 != nil }
+}
+
+/// One «Movimientos» line (MA1 D5). `kind` is a string on the wire (`login`, `service`, `availability`,
+/// `message`, `proposal`), so a kind this build does not know never fails the whole read.
+struct ActivityHistoryItem: Decodable, Equatable, Sendable, Identifiable {
+    let id: String
+    let kind: String
+    let at: String
+    let text: String
+
+    /// The line's symbol (decoration only; the text says it).
+    var symbol: String {
+        switch kind {
+        case "login": "person.badge.key"
+        case "service": "eye"
+        case "availability": "calendar.badge.clock"
+        case "message": "text.bubble"
+        case "proposal": "music.note.list"
+        default: "circle"
+        }
+    }
 }
 
 struct ActivityRead: Decodable, Equatable, Sendable {
@@ -120,6 +160,18 @@ struct ActivityClock {
     func long(_ iso: String?) -> String {
         guard let iso, let date = Self.parse(iso) else { return "—" }
         return formatter("d MMM yyyy, HH:mm").string(from: date).replacingOccurrences(of: ".", with: "")
+    }
+
+    /// A day alone, for «desde el 13 dic». Nil when absent or unreadable.
+    func day(_ iso: String?) -> String? {
+        guard let date = Self.parse(iso) else { return nil }
+        return formatter("d MMM").string(from: date).replacingOccurrences(of: ".", with: "")
+    }
+
+    /// The counts started inside the 30-day window, so they are not yet a month's (MA1 D5): «desde …» beside them.
+    func countingIsRecent(_ person: ActivityPerson) -> Bool {
+        guard let days = daysAgo(person.countingSince) else { return false }
+        return days < ActivityCopy.dayWindow
     }
 }
 
@@ -214,6 +266,36 @@ enum ActivityCopy {
     }
 
     static let historyTitle = "Historial de accesos"
+
+    // «Actividad detallada» (MA1 D5, D7)
+    /// The window the server counts days over, today included.
+    static let dayWindow = 30
+    static let movesTitle = "Movimientos"
+    /// The «Movimientos» an open sheet lists before «Ver todos».
+    static let movesPreview = 5
+    static let movesShowAll = "Ver todos"
+
+    /// «Días activos (últimos 30): 12 · Web 9 · iPhone 5».
+    static func days(active: Int, web: Int, app: Int) -> String {
+        "Días activos (últimos \(dayWindow)): \(active) · Web \(web) · iPhone \(app)"
+    }
+
+    /// No record yet (`countingSince` absent): zeros would read as «never came» (MA1 D5).
+    static let daysNotYet = "Días activos: sin registro todavía"
+
+    /// «desde el 13 dic».
+    static func countingSince(_ day: String) -> String { "desde el \(day)" }
+
+    /// «Disponibilidad actualizada: Hoy 2:30», else «Sin cambios desde el 13 dic», else nil (nothing known).
+    static func availability(_ person: ActivityPerson, clock: ActivityClock) -> String? {
+        if let changed = person.availabilityChangedAt, ActivityClock.parse(changed) != nil {
+            return "Disponibilidad actualizada: \(clock.short(changed))"
+        }
+        if let since = clock.day(person.countingSince) {
+            return "Sin cambios desde el \(since)"
+        }
+        return nil
+    }
     static func history(_ n: Int) -> String { "\(historyTitle) · \(n)" }
 
     /// «Ver los 12», or «Ver los últimos 20» when the server's cap is under the count.

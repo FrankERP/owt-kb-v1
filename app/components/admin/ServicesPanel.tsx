@@ -75,6 +75,7 @@ import {
   type ServiceRole,
   type ServiceType,
 } from "./serviceCardModel";
+import { useServiceViews } from "./useServiceViews";
 import ServiceReadinessCard, {
   type CardGate,
   type CardGates,
@@ -908,6 +909,12 @@ export default function ServicesPanel({
     [cards, selectedMonths],
   );
   const visibleRoles = useMemo(() => visibleCards.map(c => c.role), [visibleCards]);
+  // MA1 D7: «Lo vieron N de M» on the PUBLISHED cards shown (a draft is not visible to members).
+  const seenRoleIds = useMemo(
+    () => visibleCards.filter((c) => c.readiness.publishState !== "draft").map((c) => c.role._id),
+    [visibleCards],
+  );
+  const serviceViews = useServiceViews(seenRoleIds);
 
   const monthLabel =
     selectedMonths.size === 0 ? "Próximos"
@@ -1568,6 +1575,7 @@ export default function ServicesPanel({
               isCopySource={copySource === card.role._id}
               onCopyStart={() => startCopyInstruments(card.role._id)}
               onCopyPick={() => copyInstrumentsTo(card.role._id)}
+              views={card.readiness.publishState !== "draft" ? serviceViews?.[card.role._id] : undefined}
             />
           ))}
           </div>

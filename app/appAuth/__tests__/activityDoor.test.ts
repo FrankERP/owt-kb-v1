@@ -27,6 +27,8 @@ vi.mock("@/sanity/lib/serverClient", () => ({
   serverClient: { fetch: (...a: unknown[]) => serverFetch(...a) },
   writeClient: { fetch: vi.fn() },
 }));
+// MA1 D5: the service conversations, proposals and role labels (none in these fixtures).
+vi.mock("@/sanity/lib/operationalClient", () => ({ operationalClient: { fetch: async () => [] } }));
 
 import { GET } from "@/app/api/app/v1/admin/activity/route";
 import { activityKey } from "@/app/utils/appActivityDoor";
@@ -68,7 +70,7 @@ beforeEach(() => {
   });
   getMemberAccess.mockReset().mockResolvedValue(access("admin"));
   fetchMemberAccessFresh.mockReset().mockResolvedValue(access("admin"));
-  serverFetch.mockReset().mockImplementation(async (q: string) => (q.includes("teamMembers") ? MEMBERS : EVENTS));
+  serverFetch.mockReset().mockImplementation(async (q: string) => (q.includes("teamMembers") ? MEMBERS : q.includes("memberActivity") ? [] : EVENTS));
   readAppGrantsForActivity.mockReset().mockResolvedValue({
     ok: true,
     grants: [{ _id: GRANT_ID, sub: "member-beto", createdAt: "2026-11-01T10:00:00Z", lastRefreshAt: "2026-12-03T10:00:00Z", revoked: true }],

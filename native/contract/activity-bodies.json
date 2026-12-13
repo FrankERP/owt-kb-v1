@@ -1,5 +1,5 @@
 {
-  "_comment": "N-A1 spec D4. GET /api/app/v1/admin/activity. Built by app/utils/__tests__/memberActivityRead.test.ts from presentAppActivity. Regenerate with UPDATE_ACTIVITY_CONTRACT=1.",
+  "_comment": "N-A1 spec D4 + MA1 D5. GET /api/app/v1/admin/activity. Built by app/utils/__tests__/memberActivityRead.test.ts from presentAppActivity. Regenerate with UPDATE_ACTIVITY_CONTRACT=1.",
   "answer": {
     "people": [
       {
@@ -12,7 +12,13 @@
         "lastAppUse": "2026-12-10T06:26:49.659Z",
         "lastActive": "2026-12-10T06:26:49.659Z",
         "loginCount": 0,
-        "events": []
+        "events": [],
+        "webDays30": 0,
+        "appDays30": 0,
+        "activeDays30": 0,
+        "countingSince": null,
+        "availabilityChangedAt": null,
+        "history": []
       },
       {
         "key": "b7d97cf4db643185",
@@ -35,6 +41,49 @@
             "at": "2026-11-30T18:00:00.000Z",
             "via": "credentials"
           }
+        ],
+        "webDays30": 2,
+        "appDays30": 1,
+        "activeDays30": 2,
+        "countingSince": "2026-12-13T08:00:00.000Z",
+        "availabilityChangedAt": "2026-12-13T08:30:00.000Z",
+        "history": [
+          {
+            "id": "dce80e983ecd0030",
+            "kind": "availability",
+            "at": "2026-12-13T08:30:00.000Z",
+            "text": "Cambió su disponibilidad"
+          },
+          {
+            "id": "bf8a09a3694fd603",
+            "kind": "service",
+            "at": "2026-12-13T08:05:00.000Z",
+            "text": "Abrió el servicio: Domingo 20 dic"
+          },
+          {
+            "id": "26da642663be6175",
+            "kind": "message",
+            "at": "2026-12-12T20:00:00.000Z",
+            "text": "Escribió en el servicio: Sábado 19 dic"
+          },
+          {
+            "id": "b13fdb432b5632d3",
+            "kind": "proposal",
+            "at": "2026-12-11T17:00:00.000Z",
+            "text": "Editó la propuesta de setlist de un servicio que ya se borró"
+          },
+          {
+            "id": "6292a784c366439e",
+            "kind": "login",
+            "at": "2026-12-08T09:14:00.000Z",
+            "text": "Entró con Google"
+          },
+          {
+            "id": "aacf75851a086670",
+            "kind": "login",
+            "at": "2026-11-30T18:00:00.000Z",
+            "text": "Entró con email y contraseña"
+          }
         ]
       },
       {
@@ -53,6 +102,19 @@
             "at": "2026-09-15T12:00:00.000Z",
             "via": "google-native"
           }
+        ],
+        "webDays30": 0,
+        "appDays30": 0,
+        "activeDays30": 0,
+        "countingSince": null,
+        "availabilityChangedAt": null,
+        "history": [
+          {
+            "id": "73a188b142384f6c",
+            "kind": "login",
+            "at": "2026-09-15T12:00:00.000Z",
+            "text": "Entró con Google (app anterior)"
+          }
         ]
       },
       {
@@ -65,7 +127,13 @@
         "lastAppUse": null,
         "lastActive": null,
         "loginCount": 0,
-        "events": []
+        "events": [],
+        "webDays30": 0,
+        "appDays30": 0,
+        "activeDays30": 0,
+        "countingSince": null,
+        "availabilityChangedAt": null,
+        "history": []
       }
     ]
   },

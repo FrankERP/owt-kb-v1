@@ -103,8 +103,22 @@ describe("/me/ajustes", () => {
     // No worship copy anywhere: this page answers "my settings", not "my week".
     expect(html).not.toContain("Sin servicios asignados próximamente");
     expect(html).not.toContain("Mis roles en Oasis Kids");
-    // The gate is the session, never the ministry — nothing here is scoped to one.
-    expect(getMemberAccess).not.toHaveBeenCalled();
+    // The gate is the session, never the ministry. The one ministry read on the page itself is the
+    // MA1 activity line's (shown to worship members only), and it never hides the card.
+    expect(html).not.toContain("Los admins pueden ver");
+  });
+
+  it("tells a WORSHIP member what their admins can see (MA1 D8), and nobody else", async () => {
+    getMemberAccess.mockResolvedValue({ role: "member", ministries: ["worship"] });
+    expect(await renderPage()).toContain(
+      "Los admins pueden ver cuándo entras, qué servicios abres y cuándo cambias tu disponibilidad.",
+    );
+    getMemberAccess.mockResolvedValue({ role: "member", ministries: ["kids"] });
+    expect(await renderPage()).not.toContain("Los admins pueden ver");
+    getMemberAccess.mockRejectedValue(new Error("down"));
+    const html = await renderPage();
+    expect(html).not.toContain("Los admins pueden ver");
+    expect(html).toContain('id="tema"');
   });
 
   it("says so when the member read comes back empty, and still renders the device-local settings", async () => {

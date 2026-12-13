@@ -33,6 +33,21 @@ export interface AppActivityPerson {
   lastActive: string | null;
   loginCount: number;
   events: AppActivityEvent[];
+  /** MA1 D5 (optional in Swift, so an older server still decodes). */
+  webDays30: number;
+  appDays30: number;
+  activeDays30: number;
+  countingSince: string | null;
+  availabilityChangedAt: string | null;
+  history: AppActivityHistoryItem[];
+}
+
+export interface AppActivityHistoryItem {
+  /** 16 hex, stable across reads (no Sanity id). */
+  id: string;
+  kind: string;
+  at: string;
+  text: string;
 }
 
 export interface AppActivityBody {
@@ -79,6 +94,15 @@ export function presentAppActivity(rows: ActivityRow[]): AppActivityBody {
           events: row.events.flatMap((e) => {
             const at = isoOf(e.timestamp);
             return at ? [{ key: activityKey(e._id), at, via: textOf(e.provider) }] : [];
+          }),
+          webDays30: row.webDays30,
+          appDays30: row.appDays30,
+          activeDays30: row.activeDays30,
+          countingSince: isoOf(row.countingSince),
+          availabilityChangedAt: isoOf(row.availabilityChangedAt),
+          history: row.history.flatMap((h) => {
+            const at = isoOf(h.at);
+            return at ? [{ id: h.id, kind: h.kind, at, text: h.text }] : [];
           }),
         },
       ];

@@ -43,6 +43,9 @@ vi.mock("next/server", async (importOriginal) => {
   return { ...mod, after: (fn: () => unknown) => void h.afters.push(fn) };
 });
 
+// MA1 D4: the route records an availability change after its commit; its writer is tested elsewhere.
+vi.mock("@/app/utils/memberActivityGate", () => ({ recordWebActivityIfWorship: async () => "skipped" }));
+
 vi.mock("@/app/utils/authGuards", () => ({
   requireActiveSession: () => h.requireActiveSession(),
 }));

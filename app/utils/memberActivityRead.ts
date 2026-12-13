@@ -14,10 +14,24 @@ import "server-only";
 // origin, a throwing read or a non-array answer throws `ActivityUnavailable`, never an empty list that would
 // paint everyone «Sin actividad».
 
+//
+// MA1 (spec `docs/superpowers/specs/2026-12-13-member-activity-detail-design.md` D5) adds, under the same
+// fail-closed rules: the private `memberActivity` records (days per surface, services opened, availability
+// changes), the service conversations' and the proposals' messages and last edits of the last 90 days, and a
+// second read of the roles those name, for the labels. Any of them failing fails the whole tab (a partial
+// history would be shown as complete). Roles, proposals and threads go through `operationalClient` (the
+// protected-type audit); the records and the login events through `serverClient`.
+
+import { createHash } from "node:crypto";
+
 import { WORSHIP_MEMBER_GROQ_FILTER } from "@/app/ministries";
 import { canonicalOrigin } from "@/app/mcp/oauth/origin";
 import { readAppGrantsForActivity } from "@/app/appAuth/grantStore";
 import { serverClient } from "@/sanity/lib/serverClient";
+import { operationalClient } from "@/sanity/lib/operationalClient";
+import { ROLE_TYPES } from "@/app/utils/serviceReadModel";
+import { serviceLabel } from "@/app/utils/emailServiceLabel";
+import { cdmxDay, daysInLast30, readActivityFields } from "@/app/utils/memberActivityModel";
 
 export class ActivityUnavailable extends Error {
   constructor(reason: string) {
@@ -35,6 +49,21 @@ export interface ActivityEvent {
   provider: string;
 }
 
+/** How far back the history reaches (MA1 D5). */
+export const ACTIVITY_HISTORY_DAYS = 90;
+/** The most history items a row carries. */
+export const ACTIVITY_HISTORY_CAP = 30;
+
+export type ActivityHistoryKind = "login" | "service" | "availability" | "message" | "proposal";
+
+/** One line of «Movimientos»: the text is built here once, for both apps. `id` is a 16-hex digest. */
+export interface ActivityHistoryItem {
+  id: string;
+  kind: ActivityHistoryKind;
+  at: string;
+  text: string;
+}
+
 /** One row, as the web panel reads it (D4: no email, no member ref on an event, no grant field). */
 export interface ActivityRow {
   _id: string;
@@ -47,7 +76,18 @@ export interface ActivityRow {
   lastActive: string | null;
   loginCount: number;
   events: ActivityEvent[];
+  /** MA1 D5: days used in the last 30 CDMX days (today included), per surface and in all. */
+  webDays30: number;
+  appDays30: number;
+  activeDays30: number;
+  /** When the private record began (null with none): the counts are only from then on. */
+  countingSince: string | null;
+  availabilityChangedAt: string | null;
+  history: ActivityHistoryItem[];
 }
+
+/** A row before MA1's fields (what `buildActivityRows` computes from N-A1's three reads). */
+export type BaseActivityRow = Omit<ActivityRow, "webDays30" | "appDays30" | "activeDays30" | "countingSince" | "availabilityChangedAt" | "history">;
 
 interface MemberRow {
   _id: string;
@@ -70,6 +110,15 @@ export interface MemberActivityDeps {
   members: (all: boolean) => Promise<unknown>;
   events: () => Promise<unknown>;
   grants: (origin: string) => Promise<{ ok: true; grants: { sub: string; lastRefreshAt: string | null; createdAt: string | null }[] } | { ok: false }>;
+  /** MA1: every private activity record. */
+  records: () => Promise<unknown>;
+  /** MA1: the service conversations' messages since `since`. */
+  threads: (since: string) => Promise<unknown>;
+  /** MA1: the proposals' messages and last edits since `since`. */
+  proposals: (since: string) => Promise<unknown>;
+  /** MA1: the roles named above, for the labels. */
+  roles: (ids: string[]) => Promise<unknown>;
+  now: () => Date;
 }
 
 export const MEMBER_ACTIVITY_MEMBERS_QUERY =
@@ -85,13 +134,216 @@ export const MEMBER_ACTIVITY_EVENTS_QUERY = `*[_type == "loginEvent"] | order(ti
   timestamp
 }`;
 
+export const MEMBER_ACTIVITY_RECORDS_QUERY = `*[_type == "memberActivity" && _id in path("memberActivity.**")]{
+  member, webDays, appDays, views, availabilityChanges, "createdAt": _createdAt
+}`;
+
+export const MEMBER_ACTIVITY_THREADS_QUERY = `*[_type == "serviceThread" && (pastor_message.at > $since || count(messages[at > $since]) > 0)]{
+  _id,
+  role_id,
+  "messages": messages[at > $since && defined(author._ref)]{ _key, "author": author._ref, at },
+  "pastor": pastor_message{ "author": author._ref, at }
+}`;
+
+export const MEMBER_ACTIVITY_PROPOSALS_QUERY = `*[_type == "setlistProposal" && (last_edited_at > $since || count(messages[at > $since]) > 0)]{
+  _id,
+  "role": service_ref._ref,
+  "messages": messages[at > $since && defined(author._ref) && kind != "system"]{ _key, "author": author._ref, at },
+  "editor": last_edited_by._ref,
+  "editedAt": last_edited_at
+}`;
+
+export const MEMBER_ACTIVITY_ROLES_QUERY = `*[_id in $ids && _type in $types]{ _id, _type, "date": coalesce(date, week), service_name, time }`;
+
 export const defaultMemberActivityDeps: MemberActivityDeps = {
   readToken: () => process.env.SANITY_API_READ_TOKEN,
   origin: () => canonicalOrigin(),
   members: (all) => serverClient.fetch<unknown>(MEMBER_ACTIVITY_MEMBERS_QUERY, { all }),
   events: () => serverClient.fetch<unknown>(MEMBER_ACTIVITY_EVENTS_QUERY),
   grants: (origin) => readAppGrantsForActivity(origin),
+  records: () => serverClient.fetch<unknown>(MEMBER_ACTIVITY_RECORDS_QUERY),
+  threads: (since) => operationalClient.fetch<unknown>(MEMBER_ACTIVITY_THREADS_QUERY, { since }),
+  proposals: (since) => operationalClient.fetch<unknown>(MEMBER_ACTIVITY_PROPOSALS_QUERY, { since }),
+  roles: (ids) => operationalClient.fetch<unknown>(MEMBER_ACTIVITY_ROLES_QUERY, { ids, types: [...ROLE_TYPES] }),
+  now: () => new Date(),
 };
+
+// ── MA1: the extra facts each row carries ───────────────────────────────────────────────────────────────
+
+/** A history line's id: 16 hex of sha256 over kind, source document, entry and time (stable across reads). */
+export function historyId(kind: ActivityHistoryKind, source: string, entry: string, at: string): string {
+  return createHash("sha256").update([kind, source, entry, at].join("\0")).digest("hex").slice(0, 16);
+}
+
+const LOGIN_TEXT: Record<string, string> = {
+  google: "Entró con Google",
+  credentials: "Entró con email y contraseña",
+  "google-native": "Entró con Google (app anterior)",
+};
+
+/** The facts per member that the extra reads give, before the labels. */
+export interface ActivityExtras {
+  records: Map<string, ReturnType<typeof readActivityFields> & { createdAt: string | null }>;
+  /** Per member: messages, pastor messages and proposal edits, each with its role. */
+  writes: Map<string, { kind: "message" | "pastor" | "proposal"; role: string | null; at: string; source: string; entry: string }[]>;
+}
+
+function str(v: unknown): string | null {
+  return typeof v === "string" && v !== "" ? v : null;
+}
+
+function pushWrite(extras: ActivityExtras, member: unknown, item: ActivityExtras["writes"] extends Map<string, (infer T)[]> ? T : never) {
+  const m = str(member);
+  if (!m || instant(item.at) === null) return;
+  const list = extras.writes.get(m) ?? [];
+  list.push(item);
+  extras.writes.set(m, list);
+}
+
+/** Pure: the extra answers reduced per member (MA1 D5). Malformed entries are skipped, never thrown on. */
+export function collectActivityExtras(records: unknown[], threads: unknown[], proposals: unknown[], sinceIso: string): ActivityExtras {
+  const extras: ActivityExtras = { records: new Map(), writes: new Map() };
+  for (const raw of records) {
+    if (!raw || typeof raw !== "object") continue;
+    const r = raw as Record<string, unknown>;
+    const member = str(r.member);
+    if (!member) continue;
+    extras.records.set(member, { ...readActivityFields(member, r), createdAt: instant(r.createdAt) === null ? null : (r.createdAt as string) });
+  }
+  const sinceMs = instant(sinceIso) ?? 0;
+  for (const raw of threads) {
+    if (!raw || typeof raw !== "object") continue;
+    const t = raw as Record<string, unknown>;
+    const source = str(t._id);
+    if (!source) continue;
+    const role = str(t.role_id);
+    for (const m of Array.isArray(t.messages) ? t.messages : []) {
+      if (!m || typeof m !== "object") continue;
+      const msg = m as Record<string, unknown>;
+      const at = str(msg.at);
+      if (!at) continue;
+      pushWrite(extras, msg.author, { kind: "message", role, at, source, entry: str(msg._key) ?? at });
+    }
+    const pastor = t.pastor && typeof t.pastor === "object" ? (t.pastor as Record<string, unknown>) : null;
+    const pastorAt = str(pastor?.at);
+    if (pastor && pastorAt && (instant(pastorAt) ?? 0) > sinceMs) {
+      pushWrite(extras, pastor.author, { kind: "pastor", role, at: pastorAt, source, entry: "pastor_message" });
+    }
+  }
+  for (const raw of proposals) {
+    if (!raw || typeof raw !== "object") continue;
+    const p = raw as Record<string, unknown>;
+    const source = str(p._id);
+    if (!source) continue;
+    const role = str(p.role);
+    for (const m of Array.isArray(p.messages) ? p.messages : []) {
+      if (!m || typeof m !== "object") continue;
+      const msg = m as Record<string, unknown>;
+      const at = str(msg.at);
+      if (!at) continue;
+      pushWrite(extras, msg.author, { kind: "message", role, at, source, entry: str(msg._key) ?? at });
+    }
+    const editedAt = str(p.editedAt);
+    if (editedAt && (instant(editedAt) ?? 0) > sinceMs) {
+      pushWrite(extras, p.editor, { kind: "proposal", role, at: editedAt, source, entry: "last_edited" });
+    }
+  }
+  return extras;
+}
+
+/** Every role id the extras name (views since `since`, messages, edits), for the label read. */
+export function roleIdsOf(extras: ActivityExtras, sinceIso: string): string[] {
+  const sinceMs = instant(sinceIso) ?? 0;
+  const ids = new Set<string>();
+  for (const rec of extras.records.values()) {
+    for (const v of rec.views) if ((instant(v.firstAt) ?? 0) > sinceMs) ids.add(v.role);
+  }
+  for (const list of extras.writes.values()) for (const w of list) if (w.role) ids.add(w.role);
+  return [...ids].sort();
+}
+
+/** Pure: role id → «Domingo 15 dic» (a special adds its name and time), from the label read's answer. */
+export function roleLabels(roles: unknown[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const raw of roles) {
+    if (!raw || typeof raw !== "object") continue;
+    const r = raw as Record<string, unknown>;
+    const id = str(r._id);
+    const date = str(r.date);
+    if (!id || !date) continue;
+    out.set(
+      id,
+      serviceLabel({
+        date: date.slice(0, 10),
+        roleType: str(r._type),
+        serviceName: str(r.service_name) ?? undefined,
+        serviceTime: str(r.time) ?? undefined,
+      }),
+    );
+  }
+  return out;
+}
+
+function lineFor(kind: "service" | "message" | "pastor" | "proposal", label: string | undefined): string {
+  if (kind === "service") return label ? `Abrió el servicio: ${label}` : "Abrió un servicio que ya se borró";
+  if (kind === "pastor") return label ? `Puso el mensaje del pastor: ${label}` : "Puso el mensaje del pastor de un servicio que ya se borró";
+  if (kind === "proposal") return label ? `Editó la propuesta de setlist: ${label}` : "Editó la propuesta de setlist de un servicio que ya se borró";
+  return label ? `Escribió en el servicio: ${label}` : "Escribió en un servicio que ya se borró";
+}
+
+/** Pure: a row's MA1 fields (D5). */
+export function activityExtrasFor(
+  row: { _id: string; events: ActivityEvent[] },
+  extras: ActivityExtras,
+  labels: Map<string, string>,
+  nowIso: string,
+): Pick<ActivityRow, "webDays30" | "appDays30" | "activeDays30" | "countingSince" | "availabilityChangedAt" | "history"> {
+  const today = cdmxDay(nowIso);
+  const sinceMs = (instant(nowIso) ?? 0) - ACTIVITY_HISTORY_DAYS * 24 * 60 * 60 * 1000;
+  const rec = extras.records.get(row._id);
+  const items: ActivityHistoryItem[] = [];
+
+  for (const e of row.events) {
+    const ms = instant(e.timestamp);
+    if (ms === null || ms <= sinceMs) continue;
+    items.push({ id: historyId("login", e._id, e.provider, e.timestamp), kind: "login", at: new Date(ms).toISOString(), text: LOGIN_TEXT[e.provider] ?? "Entró" });
+  }
+  if (rec) {
+    for (const v of rec.views) {
+      const ms = instant(v.firstAt);
+      if (ms === null || ms <= sinceMs) continue;
+      items.push({ id: historyId("service", row._id, v.role, v.firstAt), kind: "service", at: new Date(ms).toISOString(), text: lineFor("service", labels.get(v.role)) });
+    }
+    for (const at of rec.availabilityChanges) {
+      const ms = instant(at);
+      if (ms === null || ms <= sinceMs) continue;
+      items.push({ id: historyId("availability", row._id, "availability", at), kind: "availability", at: new Date(ms).toISOString(), text: "Cambió su disponibilidad" });
+    }
+  }
+  for (const w of extras.writes.get(row._id) ?? []) {
+    const ms = instant(w.at);
+    if (ms === null || ms <= sinceMs) continue;
+    const kind: ActivityHistoryKind = w.kind === "proposal" ? "proposal" : "message";
+    items.push({
+      id: historyId(kind, w.source, w.entry, w.at),
+      kind,
+      at: new Date(ms).toISOString(),
+      text: lineFor(w.kind, w.role ? labels.get(w.role) : undefined),
+    });
+  }
+  items.sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || (a.id < b.id ? -1 : 1));
+
+  const webDays = rec?.webDays ?? [];
+  const appDays = rec?.appDays ?? [];
+  return {
+    webDays30: daysInLast30(webDays, today),
+    appDays30: daysInLast30(appDays, today),
+    activeDays30: daysInLast30([...new Set([...webDays, ...appDays])], today),
+    countingSince: rec?.createdAt ?? null,
+    availabilityChangedAt: rec?.availabilityChanges[0] ?? null,
+    history: items.slice(0, ACTIVITY_HISTORY_CAP),
+  };
+}
 
 /** A stored timestamp as milliseconds, or null when absent or unparseable (A1: never a NaN in a max or a sort). */
 export function instant(value: unknown): number | null {
@@ -119,7 +371,7 @@ export function buildActivityRows(
   members: MemberRow[],
   events: EventRow[],
   grants: { sub: string; at: string }[],
-): ActivityRow[] {
+): BaseActivityRow[] {
   const byMember = new Map<string, EventRow[]>();
   for (const e of events) {
     if (!e || typeof e.memberId !== "string") continue;
@@ -133,7 +385,7 @@ export function buildActivityRows(
     if (best) appUse.set(g.sub, best);
   }
 
-  const rows = members.map((m): ActivityRow => {
+  const rows = members.map((m): BaseActivityRow => {
     // Newest first by instant (the query orders by the stored string; A1 does not trust it for the max).
     const memberEvents = [...(byMember.get(m._id) ?? [])].sort(
       (a, b) => (instant(b.timestamp) ?? -Infinity) - (instant(a.timestamp) ?? -Infinity),
@@ -177,17 +429,46 @@ export async function readMemberActivity(
   const origin = deps.origin();
   if (!origin) throw new ActivityUnavailable("no canonical origin");
 
+  const nowIso = deps.now().toISOString();
+  const since = new Date(Date.parse(nowIso) - ACTIVITY_HISTORY_DAYS * 24 * 60 * 60 * 1000).toISOString();
+
   let members: unknown;
   let events: unknown;
   let grants: Awaited<ReturnType<MemberActivityDeps["grants"]>>;
+  let records: unknown;
+  let threads: unknown;
+  let proposals: unknown;
   try {
-    [members, events, grants] = await Promise.all([deps.members(all), deps.events(), deps.grants(origin)]);
+    [members, events, grants, records, threads, proposals] = await Promise.all([
+      deps.members(all),
+      deps.events(),
+      deps.grants(origin),
+      deps.records(),
+      deps.threads(since),
+      deps.proposals(since),
+    ]);
   } catch (err) {
     throw new ActivityUnavailable(err instanceof Error ? err.message : "read failed");
   }
   if (!Array.isArray(members)) throw new ActivityUnavailable("members answer is not an array");
   if (!Array.isArray(events)) throw new ActivityUnavailable("events answer is not an array");
   if (!grants.ok) throw new ActivityUnavailable("app grants read failed");
+  if (!Array.isArray(records)) throw new ActivityUnavailable("activity records answer is not an array");
+  if (!Array.isArray(threads)) throw new ActivityUnavailable("service threads answer is not an array");
+  if (!Array.isArray(proposals)) throw new ActivityUnavailable("proposals answer is not an array");
+
+  const extras = collectActivityExtras(records, threads, proposals, since);
+  const roleIds = roleIdsOf(extras, since);
+  let roles: unknown = [];
+  if (roleIds.length > 0) {
+    try {
+      roles = await deps.roles(roleIds);
+    } catch (err) {
+      throw new ActivityUnavailable(err instanceof Error ? err.message : "roles read failed");
+    }
+    if (!Array.isArray(roles)) throw new ActivityUnavailable("roles answer is not an array");
+  }
+  const labels = roleLabels(roles as unknown[]);
 
   // A2: each grant is reduced to who and when at once; nothing else of it goes further.
   const uses: { sub: string; at: string }[] = [];
@@ -195,5 +476,8 @@ export async function readMemberActivity(
     const at = newest(g.lastRefreshAt) ?? newest(g.createdAt);
     if (at) uses.push({ sub: g.sub, at });
   }
-  return buildActivityRows(members as MemberRow[], events as EventRow[], uses);
+  return buildActivityRows(members as MemberRow[], events as EventRow[], uses).map((row) => ({
+    ...row,
+    ...activityExtrasFor(row, extras, labels, nowIso),
+  }));
 }
