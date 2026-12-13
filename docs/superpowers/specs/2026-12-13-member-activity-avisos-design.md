@@ -107,6 +107,9 @@ arrives within a minute of it is not stored (a double tap writes once).
 Origin keys: `verify/service-readiness` also reports `preview`, but it uses its own dataset (`docs/CI.md`), so its
 records never mix with the shared one.
 
+Rollback note (MA3): `noticeTrackingSince` never moves, so after a rollback and a new release it still claims
+coverage across the gap, when no marks were recorded; a mark-derived time there is still only «read by then».
+
 Rollback note: any older build (a revert included) cuts each activity record back to 60/60/10 on its next write and
 prunes avisos at 60 days again; the year is lost from that day. The addendum states it.
 
@@ -176,7 +179,9 @@ deployment's key count. Per row, `notices`:
   Setlist, Propuestas, Recordatorios).
 - `items`: the newest 20, each `{ id, kind, title, body, createdAt, read, readAt }`. `id` = 16 hex of sha256(aviso
   id), stable, never the Sanity id. `readAt` (one rule for items and history) = the earliest of: that aviso's `noticeReads` entry, and the `at` of
-  each `noticeMarks` entry with `through ≥ createdAt` and `at ≥ createdAt`; null for an item whose `read` is false, and null
+  each `noticeMarks` entry with `through ≥ createdAt`, `at ≥ createdAt` and `createdAt > at − 60 days`
+  (`NOTICE_RETENTION_MS`: the phone lists only the last 60 days, so a mark never reached an older aviso on screen,
+  even though the cursor covers it in the read state now that avisos are kept 400 days); null for an item whose `read` is false, and null
   when no entry matches (by a cursor compaction that no person did, or a mark that fell off the 200 cap).
   A mark-derived time counts only for an aviso created at or after that origin's `noticeTrackingSince`
   (no entry for the origin: none counts). From that instant on, every read on that origin goes through this code,
@@ -192,8 +197,12 @@ deployment's key count. Per row, `notices`:
   aviso: <title>» at each `noticeReads` time inside the 90 days, its aviso among the 150 days returned; and «Marcó N
   avisos como leídos» once per `noticeMarks` entry inside the 90 days, N = the returned Alabanza avisos whose
   `readAt` came from that mark (a mark with N = 0 is not shown). An aviso a mark covers was read by that mark, so N
-  needs no read state, and it does not shrink as the avisos age: a mark 89 days old covers avisos at most 149 days
-  old, all returned. A tap whose aviso is no longer returned (pruned, or another origin's) shows no line. A «Marcar
+  needs no read state, and it does not shrink as the avisos age: a mark 89 days old is credited only with avisos
+  younger than 60 days at the mark, so at most 149 days old today, all returned. Within those 60 days a mark can also
+  credit avisos past the phone's 50-row list (`NOTICE_LIST_LIMIT`), as the read state does; at today's volume (10 to
+  20 sends a week) the list holds them all, and the addendum says so. A tap whose aviso is no longer returned (pruned, or another origin's) shows no line, and neither does a tap
+  whose aviso's `readAt` came from an earlier mark (a stale list on a second phone): the earlier mark already
+  counts it. A worship row with `{ app: false }` still shows any notice lines its record holds. A «Marcar
   todo» covers every ministry's avisos (one list on the phone); only Alabanza's are counted and shown.
 
 A worship member with no app grant on this origin (none in `deps.grants`) gets `notices: { app: false }` and no
@@ -239,7 +248,9 @@ the kind in words (Asignaciones, Setlist, Propuestas, Recordatorios), «Llegó e
 ### D6. iPhone «Actividad»
 
 The same section in the admin's member detail (`ActivityViews.swift`), the same words (`ActivityCopy`).
-`APIClient`'s activity body decodes `notices` as optional. The notice sheet and the profile footer take D4's text.
+`APIClient`'s activity body decodes `notices` and `historyMissesNotices` as optional. An older admin
+build ignores both, so on a failed digests read it shows the shorter history with no warning; accepted, because
+admins are two or three people who update by TestFlight. The notice sheet and the profile footer take D4's text.
 
 ### D7. Docs
 
@@ -263,13 +274,16 @@ gain `notices` (both shapes) and a `kind: "notice"` history line.
   answers 200 and never sets version 2;
   a v2 GET is true for a v1 dismisser and false after a v2 dismissal; a bad version is 400.
 - Read: an availability change older than 90 days still sets `availabilityChangedAt`.
-- Prune: the cron passes 400 days; an aviso 61 days old is kept and appears in no list, count or digest.
+- Prune: the cron passes 400 days; an aviso 61 days old is kept and appears in no list, count, item or unread state
+  (the digest still returns it for history, up to 150 days).
 - Writer and gate: the notices read route records only after `ok`, in `after()`, never for a non-member, never on a
   400 or 503.
 - `readNoticeDigests`: fail closed on each cause; recipients matched; another member's avisos never in a row;
   a Jóvenes or Kids aviso never in a row; a super-admin read gives no `notices` and no notice history to a
   Kids-only or Jóvenes-only row; a worship row with no grant gets `{ app: false }` only; 2001 avisos is a failure;
   `unread` agrees with `isUnread`; the state ids per origin.
+- A mark covering an aviso already 61 days old at the mark gives it no time and leaves it out of N; N stays the same
+  until the mark leaves the 90-day window; a tap after a covering mark shows no tap line.
 - History near the 60-day line: a mark 70 days old covering avisos 100 days old still shows «Marcó N» with the same N
   as on its first day; a failed digests read sets `historyMissesNotices`.
 - `readAt` resolution: per-aviso read, mark covering, earliest wins, mark before the aviso ignored, a mark from the
