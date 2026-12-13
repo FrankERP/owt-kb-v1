@@ -130,7 +130,8 @@ Three new fields on `memberActivity` here (a fourth, `noticeSeenVersion`, in D4)
 | `noticeTrackingSince` | `{ _key, origin, at }[]` (at most 3, one per origin key): the first time this writer wrote this record on that origin, whatever the event (a day, a service, a notice dismissal, a read). Set once per origin and never moved. An older build's writer never sets it, and its `set` leaves it alone. |
 | `noticeMarks` | `{ _key, origin, through, at }[]`: each «Marcar todo» (`through` = the mark's cursor, clamped to `at`; `origin` = `originKey(canonicalOrigin())` of the deployment that recorded it; no key, no entry). `_key` = 12 hex of sha256(`origin` + `\0` + `through` + `\0` + `at`). Newest first, at most 200, nothing older than 400 days. |
 
-New `ActivityEvent` member: `noticeRead?: { ids: string[] } | { through: string }` (ids already parsed by
+New `ActivityEvent` members: `noticeRead?: { ids: string[] } | { through: string }` and `at?: Date` (the instant
+the entries carry; absent, the writer's clock) (ids already parsed by
 `parseMarkRead`, ≤50). The event also marks today on the app surface, as every event does.
 
 Ids the caller did not receive are not filtered at write time: `markNoticesRead` does not return which ids it
