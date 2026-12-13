@@ -60,3 +60,20 @@ differs from the approved snapshot:
 
 Declined: the 60-entry `views` cap can drop an old view of an upcoming service for a heavy browser (kept;
 unlikely at 44 members, revisit if seen).
+
+## Implementation notes (2026-12-13, after approval)
+
+Small departures found while building, none of which changes a decision's contract:
+
+1. D4: the availability change is recorded inside each availability route's existing `after()` that already
+   runs only when the stored DAYS changed, first in that callback. So a save that only edits a note records
+   nothing, the same way the «Ajustar» proposals ignore it. The spec's «after a successful commit» still holds.
+2. D7: «Visto por servicio» on the web card is an eye beside each seat holder who opened the service, and one
+   line under «Equipo», «Lo vieron N de M», that opens the list with «Lo abrió el …» / «Aún no lo abre». The date
+   is in the list itself, so it reads on a phone with no tooltip (round 3's note 5).
+3. D3 web: a weekend card names its role by `serviceId`, a special by `roleId`; the client sends whichever the
+   card has. The hero records on mount, a folded card on its first open; `sessionStorage` per role, 30 min.
+4. Member delete: `deleteMember` removes the person's `memberActivity.<id>` record after the member delete
+   succeeds (best effort; a leftover record names no one and is never read without its member).
+5. `availabilityDoors.test.ts` failed on `8306abc` already (a fixture day, Dec 12, is now past); its GET block
+   now pins the clock to the fixture's own read time.

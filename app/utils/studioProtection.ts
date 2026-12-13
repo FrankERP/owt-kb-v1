@@ -105,6 +105,9 @@ export const PROTECTED_STUDIO_TYPES = [
   // Jóvenes' meetings (ADR-0081): dotted ids, read only through `ministryEventReads.ts` and
   // written only by `ministryEventCommit.ts`, whose audience rules a Studio edit would bypass.
   "ministryEvent",
+  // A member's activity (MA1): dotted ids, written only by `memberActivityCommit.ts`. Internal machine
+  // state; a Studio delete or duplicate would be a second, unguarded write path.
+  "memberActivity",
 ] as const;
 
 export type ProtectedStudioType = (typeof PROTECTED_STUDIO_TYPES)[number];
@@ -208,6 +211,7 @@ export const INTERNAL_STUDIO_TYPES = [
   "mcpProposal",
   "availabilityConflict",
   "ministryEvent",
+  "memberActivity",
 ] as const;
 
 /**
@@ -318,6 +322,7 @@ export const INTERNAL_STUDIO_FIELDS: Readonly<Record<string, readonly string[]>>
   appAuthCodeRedemption: ["redeemedAt"],
   calendarFeed: ["member", "generation", "rotatedAt"],
   passwordAttempts: ["member", "count", "windowStart"],
+  memberActivity: ["member", "webDays", "appDays", "views", "availabilityChanges", "noticeSeenAt", "updatedAt"],
   adminChatUsage: ["member", "month", "spentMicroUsd", "questions", "updatedAt"],
   // Every field an `mcpProposal` may carry — written only by
   // `app/mcp/monthProposals/proposalStore.ts`, mirroring `PROPOSAL_FIELDS`
@@ -640,4 +645,5 @@ export const PROTECTED_STUDIO_TITLES: Readonly<Record<ProtectedStudioType, strin
   serviceThread: "Mensajes del servicio (solo lectura)",
   availabilityConflict: "Conflictos de disponibilidad (solo lectura)",
   ministryEvent: "Reuniones de Jóvenes (solo lectura)",
+  memberActivity: "Actividad de miembros (solo lectura)",
 });
