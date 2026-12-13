@@ -108,6 +108,15 @@ jobs:
             fi
           done
           echo "The app target signs manually from the xcconfig."
+          # The Mac slice (IP2) must read its own committed entitlements, not XcodeGen's iPhone file.
+          xcodebuild -showBuildSettings -project Backstage.xcodeproj -target Backstage -configuration Release \
+            -destination "generic/platform=macOS,variant=Mac Catalyst" > catalyst-settings.txt 2>&1
+          if ! grep -qE "^ +CODE_SIGN_ENTITLEMENTS = Support/Backstage-macOS.entitlements$" catalyst-settings.txt; then
+            echo "::error::The Mac Catalyst build does not read Support/Backstage-macOS.entitlements."
+            grep -E "CODE_SIGN_ENTITLEMENTS|SDKROOT|SUPPORTS_MACCATALYST|IS_MACCATALYST" catalyst-settings.txt
+            exit 1
+          fi
+          echo "The Mac slice reads its own entitlements."
       - name: Upload the screen snapshots
         if: always()
         uses: actions/upload-artifact@v4

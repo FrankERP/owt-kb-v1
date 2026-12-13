@@ -101,8 +101,9 @@ jobs:
               security import "$RUNNER_TEMP/AppleWWDRCA$g.cer" -k "$keychain" > /dev/null || true
             fi
           done
-          if ! security find-identity -v -p codesigning "$keychain" | grep -qE "(Apple|iPhone) Distribution"; then
-            echo "::error::IOS_DIST_P12 holds no valid distribution identity (see ios-testflight.yml's check for the causes)."
+          # Only «Apple Distribution» signs a Mac app; a legacy «iPhone Distribution» one cannot.
+          if ! security find-identity -v -p codesigning "$keychain" | grep -qE "Apple Distribution"; then
+            echo "::error::IOS_DIST_P12 holds no valid Apple Distribution identity (causes: see ios-testflight.yml's check; a legacy iPhone Distribution certificate cannot sign a Mac app)."
             exit 1
           fi
           # An installer identity is not a code-signing one: it shows under the basic policy. Its SHA-1
