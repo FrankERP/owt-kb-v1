@@ -410,6 +410,8 @@ describe("sweep", () => {
   it("its 50 s window starts before the fresh access read", async () => {
     let freshAt = 0;
     fetchMemberAccessFresh.mockImplementationOnce(async () => {
+      // The clock is pinned: move it, so «before the fresh read» and «after it» are different instants.
+      vi.setSystemTime(Date.now() + 1000);
       freshAt = Date.now();
       return ADMIN;
     });
