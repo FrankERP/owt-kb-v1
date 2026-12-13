@@ -1,5 +1,7 @@
 package com.owtbackstage.core
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import java.io.File
 
@@ -67,6 +69,10 @@ class FileLaunchStorage(private val file: File) : LaunchStorage {
 /** The envelope on disk: versioned, so a later build that changes it reads an older one as nothing kept. */
 @Serializable
 private data class LaunchEnvelope(
+    // Written even though it is the default (BackstageJson leaves defaults out): a later build must
+    // see which version wrote the file, not assume its own.
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault
     val version: Int = CURRENT_VERSION,
     val memberId: String,
     val me: String,
