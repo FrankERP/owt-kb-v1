@@ -56,12 +56,20 @@ through the verified App Link `https://owt-backstage.vercel.app/app/callback/and
 - Tokens are sealed with an AES-GCM key in the Android Keystore, in `noBackupFilesDir`; the launch
   copy sits there too, and `allowBackup` is off, so no session data leaves the phone in a backup.
 
-## Distribution (pending)
+## Distribution
 
 Planned as a signed APK outside the Play Store, delivered with Firebase App Distribution; the Play
-Store stays optional with the same code. Still to do:
+Store stays optional with the same code.
 
-- A release signing key, kept as GitHub secrets (`BACKSTAGE_ANDROID_*`, see `docs/SECRETS.md`) with
-  a backup for Frank.
-- `/.well-known/assetlinks.json` with that key's SHA-256, so the App Link verifies.
+- **Release key:** made once on Frank's Mac with `scripts/make-release-key.sh`. It generates a random
+  password that goes straight into the macOS Keychain and GitHub's secrets (never printed), keeps the
+  key in `~/Documents/Backstage llave Android` as the backup, creates the `android-release`
+  environment (only `main`) and prints the certificate SHA-256. Made on the Mac, not in a cloud
+  session, so the password never passes through a chat or a shared folder.
+- **Signed APK:** Actions -> «Android release» (`.github/workflows/android-release.yml`), from `main`.
+- **App Link:** `/.well-known/assetlinks.json` comes from `app/appAuth/androidAssetLinks.ts`. Add the
+  SHA-256 the script printed to `ANDROID_RELEASE_CERT_SHA256`; until then it is an empty list and the
+  Auth Tab cannot hand the production callback back to the app.
+
+Still to do:
 - The Android app in the Firebase project (`google-services.json`) for push and App Distribution.

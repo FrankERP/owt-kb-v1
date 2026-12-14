@@ -126,6 +126,11 @@ const nextConfig = {
           source: "/.well-known/apple-app-site-association",
           destination: "/api/app/association/apple",
         },
+        // The Android counterpart: the Digital Asset Links file for the Auth Tab callback.
+        {
+          source: "/.well-known/assetlinks.json",
+          destination: "/api/app/association/android",
+        },
       ],
     };
   },

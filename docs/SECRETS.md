@@ -1255,18 +1255,25 @@ set in `.env.local`, CI or the iOS build, which do not need it.
 
 ---
 
-## `BACKSTAGE_ANDROID_KEYSTORE_PATH`, `BACKSTAGE_ANDROID_KEYSTORE_PASSWORD`, `BACKSTAGE_ANDROID_KEY_ALIAS`, `BACKSTAGE_ANDROID_KEY_PASSWORD`, `BACKSTAGE_ANDROID_VERSION_CODE` (Android release signing)
+## `BACKSTAGE_ANDROID_KEYSTORE_B64`, `BACKSTAGE_ANDROID_KEYSTORE_PASSWORD`, `BACKSTAGE_ANDROID_KEY_ALIAS` (Android release signing)
 
-**Needed in: the Android release build only** (`native/android/app/build.gradle.kts`). The four
-signing variables point Gradle at the release keystore and unlock it; without them the release build
-is unsigned, which is how CI builds today (only the debug APK is distributed). `BACKSTAGE_ANDROID_VERSION_CODE`
-is the integer version code (default 1), not a secret. **Not needed in:** Vercel, GCF, the iOS build,
-a cloud session.
+**Needed in: the `android-release` GitHub environment only**, read by
+`.github/workflows/android-release.yml`. The workflow decodes the keystore to a temp file and hands
+Gradle (`native/android/app/build.gradle.kts`) `BACKSTAGE_ANDROID_KEYSTORE_PATH`,
+`BACKSTAGE_ANDROID_KEYSTORE_PASSWORD`, `BACKSTAGE_ANDROID_KEY_ALIAS` and `BACKSTAGE_ANDROID_KEY_PASSWORD`
+(the same password: a PKCS12 keystore has one), plus `BACKSTAGE_ANDROID_VERSION_CODE` = the run number
+(not a secret). Without them a release build is unsigned; the debug APK from `android.yml` needs none.
+**Not needed in:** Vercel, GCF, the iOS build, a cloud session.
 
-**Status: NOT SET.** The release key does not exist yet. When it does, it lives as secrets of a
-GitHub environment limited to `main` (like `testflight`), with an offline backup kept by Frank:
-losing it means every installed copy has to be uninstalled before a new one installs. Its SHA-256
-goes into `/.well-known/assetlinks.json` for the App Link.
+**How they are set:** Frank runs `native/android/scripts/make-release-key.sh` once on his Mac. It
+makes the key with a random password that goes only into his Keychain («Backstage Android release
+key») and these secrets, keeps the keystore in `~/Documents/Backstage llave Android` as the offline
+backup, and creates the environment limited to `main` (like `testflight`). A cloud session cannot
+read or set environment secrets, and must never see the password. Losing the key means every
+installed copy has to be uninstalled before a new one installs. Its SHA-256 (public) goes into
+`app/appAuth/androidAssetLinks.ts` for `/.well-known/assetlinks.json`.
+
+**Status: NOT SET.** The script exists; the key does not yet.
 
 ---
 

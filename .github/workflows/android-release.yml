@@ -1,0 +1,96 @@
+# Builds the signed release APK of the native Android app (native/android, ADR-0091).
+# Run by hand only: Actions -> «Android release» -> Run workflow, from main. Nothing triggers it on
+# a push, because every signed APK is one that people may install.
+#
+# The release key never lives in the repository. Frank makes it once on his Mac with
+# native/android/scripts/make-release-key.sh, which keeps the backup and the password with him and
+# stores three secrets in the `android-release` ENVIRONMENT (docs/SECRETS.md). The environment admits
+# only `main`, so a workflow pushed on any other branch cannot read the key; the `if:` below only
+# skips a run started elsewhere, the environment is the boundary (the same arrangement as the
+# `testflight` environment for iOS).
+#
+# versionCode = the run number, so every APK installs over the last one (Android refuses a lower or
+# equal code). The run number belongs to this file: renaming it restarts at 1, so bump versionName in
+# app/build.gradle.kts if you ever do. Not part of ci.yml's `gates`, like android.yml (docs/CI.md).
+name: Android release
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release-apk:
+    if: github.ref == 'refs/heads/main'
+    environment: android-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Accept the Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Unpack the release key
+        env:
+          KEYSTORE_B64: ${{ secrets.BACKSTAGE_ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.BACKSTAGE_ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BACKSTAGE_ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::BACKSTAGE_ANDROID_KEYSTORE_B64, BACKSTAGE_ANDROID_KEYSTORE_PASSWORD and BACKSTAGE_ANDROID_KEY_ALIAS must be secrets of the android-release environment (docs/SECRETS.md)."
+            exit 1
+          fi
+          keystore="$RUNNER_TEMP/release.p12"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$keystore"
+          {
+            echo "BACKSTAGE_ANDROID_KEYSTORE_PATH=$keystore"
+            echo "BACKSTAGE_ANDROID_VERSION_CODE=${{ github.run_number }}"
+          } >> "$GITHUB_ENV"
+      - name: Resolve the build (retried)
+        working-directory: native/android
+        run: |
+          # Same reason as android.yml: Maven Central now and then refuses a request.
+          for attempt in 1 2 3; do
+            if ./gradlew --info :app:dependencies --configuration releaseRuntimeClasspath > resolve.log 2>&1; then exit 0; fi
+            echo "::warning::Resolving the build failed (attempt $attempt), retrying"
+            grep -iE "status code|could not (get|head|resolve)|429|refused|timed out" resolve.log | head -n 20
+            sleep $((attempt * 20))
+          done
+          exit 1
+      - name: Test and build the signed APK
+        working-directory: native/android
+        env:
+          BACKSTAGE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.BACKSTAGE_ANDROID_KEYSTORE_PASSWORD }}
+          BACKSTAGE_ANDROID_KEY_PASSWORD: ${{ secrets.BACKSTAGE_ANDROID_KEYSTORE_PASSWORD }}
+          BACKSTAGE_ANDROID_KEY_ALIAS: ${{ secrets.BACKSTAGE_ANDROID_KEY_ALIAS }}
+        run: ./gradlew --stacktrace :core:test :app:testDebugUnitTest :app:assembleRelease
+      - name: Check the signature and print the certificate
+        working-directory: native/android
+        run: |
+          # The SHA-256 printed here is public (anyone with the APK can read it) and is what
+          # app/appAuth/androidAssetLinks.ts lists, so Chrome hands the sign-in back to this app.
+          apk=app/build/outputs/apk/release/app-release.apk
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
+          "$apksigner" verify --print-certs "$apk" | tee certs.txt
+          grep -q "SHA-256 digest" certs.txt
+          echo "### Release certificate" >> "$GITHUB_STEP_SUMMARY"
+          grep "SHA-256 digest" certs.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the release key from the runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.p12"
+      - name: Upload the signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: backstage-${{ github.run_number }}.apk
+          path: native/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
