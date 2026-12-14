@@ -877,7 +877,7 @@ A verification deployment records nothing whatever the value (the delivery firew
 remove it and redeploy to record again. Records are passive, so this is not a safety switch.
 
 **Blast radius.** Avisos only: with `off`, the phone's «Avisos» stops receiving new entries and its unread
-count stops growing; the avisos already kept stay until the 60-day prune.
+count stops growing; the avisos already kept stay until the prune (400 days since MA2).
 
 ---
 

@@ -41,6 +41,12 @@ vi.mock("@/sanity/lib/serverClient", () => {
   };
 });
 
+// MA2 D2: the read door records the mark for «Actividad» in `after()`; nothing of it is in the fixture.
+vi.mock("next/server", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("next/server")>();
+  return { ...mod, after: () => undefined };
+});
+
 import { GET as LIST } from "@/app/api/app/v1/me/notices/route";
 import { GET as COUNT } from "@/app/api/app/v1/me/notices/count/route";
 import { POST as READ } from "@/app/api/app/v1/me/notices/read/route";

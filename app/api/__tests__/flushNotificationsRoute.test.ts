@@ -45,11 +45,12 @@ vi.mock("@/sanity/lib/serverClient", () => ({
   writeClient: { transaction: vi.fn(), patch: vi.fn() },
 }));
 
-// N-N1 D7: the daily cron's last step prunes avisos older than 60 days.
+// N-N1 D7: the daily cron's last step prunes avisos older than 400 days (MA2; it was 60 under N-N1).
 const pruneNoticesMock = vi.fn();
 vi.mock("@/app/utils/memberNoticeCommit", () => ({
   pruneNotices: (...a: unknown[]) => pruneNoticesMock(...a),
   NOTICE_RETENTION_MS: 60 * 24 * 60 * 60 * 1000,
+  NOTICE_KEEP_MS: 400 * 24 * 60 * 60 * 1000,
 }));
 
 // The availability proposals ride layer 1 after the response (ADR-0079); this file asserts only
@@ -318,7 +319,7 @@ describe("layer 3 — the daily cron also sweeps", () => {
 describe("layer 3 — the avisos prune, the very last step (N-N1 D7)", () => {
   const DAY = 24 * 60 * 60 * 1000;
 
-  it("runs after the sweep and its destroyed-mail report, with a 60-day cutoff, and leaves the answer as it was", async () => {
+  it("runs after the sweep and its destroyed-mail report, with a 400-day cutoff (MA2 D1), and leaves the answer as it was", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     serveReminderFetches({ count: 0, oldest: null });
     const order: string[] = [];
@@ -340,8 +341,8 @@ describe("layer 3 — the avisos prune, the very last step (N-N1 D7)", () => {
     expect(res.status).toBe(200);
     expect(order).toEqual(["sweep", "destroyed-mail", "prune"]);
     const cutoff = (pruneNoticesMock.mock.calls[0][0] as Date).getTime();
-    expect(cutoff).toBeGreaterThanOrEqual(before - 60 * DAY);
-    expect(cutoff).toBeLessThanOrEqual(Date.now() - 60 * DAY);
+    expect(cutoff).toBeGreaterThanOrEqual(before - 400 * DAY);
+    expect(cutoff).toBeLessThanOrEqual(Date.now() - 400 * DAY);
     expect(Object.keys(await res.json()).sort()).toEqual(
       ["day", "destroyed", "eveReminders", "leadReminders", "liveness", "meetingReminders", "push", "sweep"],
     );
