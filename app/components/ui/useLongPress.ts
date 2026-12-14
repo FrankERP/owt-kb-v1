@@ -4,9 +4,9 @@
 // quick actions open. Spread the returned handlers — and `style` — on the row.
 //
 // While the timer is pending the row shows NOTHING: no progress ring, no growing
-// fill. The whole feedback is the sheet opening the instant it fires. A press that is going to be cancelled (a scroll,
-// a drag, a lift) therefore costs the row no visual state at all, which is what
-// keeps a list of ~140 of these cheap.
+// fill. The whole feedback is the sheet opening the instant it fires. A press that
+// is going to be cancelled (a scroll, a drag, a lift) therefore costs the row no
+// visual state at all, which is what keeps a list of ~140 of these cheap.
 //
 // Every way a press can STOP being a press cancels it: lift, cancel, the pointer
 // leaving the row, a move past 8 px, or a `scroll` anywhere (capture phase, so a
