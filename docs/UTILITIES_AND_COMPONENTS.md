@@ -162,6 +162,24 @@ wrong.** Utils live in [`app/utils/`](../app/utils/); **most** have a matching t
   leaders to the current Lead; `sortedLeadIds` is the one snapshot-id normalizer shared by
   the outbox queue and flush sides.
 
+### Year in review («Tu año» and «El equipo en el año», 2026-12-14)
+- **`teamYear(input)`, `memberYears(input)`, `memberYear(input, person)`, `countedServices`,
+  `longestWeekStreak`, `breakdownWords`, `shareText`** ([yearInReview.ts](../app/utils/yearInReview.ts))
+  — PURE counts for both pages. A service is one published role document dated in the year and on or
+  before today; two seats on one service are one service; seat counts are one per person per category
+  per service; the team's songs are every setlist of the year, a member's only those of the services
+  they served; month ties go to the earlier month. Weeks group through `serviceWeekKey`.
+- **`readYearInput(year, today)`, `yearInputFrom(raw, year, today)`, `cdmxToday(now)`**
+  ([yearInReviewRead.ts](../app/utils/yearInReviewRead.ts), server-only) — ONE published read of the
+  year's roles and weekend setlists; `yearInputFrom` is the pure mapping (BGVs and Chorus → «Voces»,
+  newest setlist per type and week).
+- **`teamAppFacts(rows, today)`, `waitWords(min)`** ([yearInReviewApp.ts](../app/utils/yearInReviewApp.ts))
+  — the team card's «La app» facts from `readMemberActivity`'s rows (no new private read).
+- **`MemberYearCards`** (neutral; `preview` hides the share button), **`TeamYearView`** [C],
+  **`ShareYearButton`** [C] (`app/components/yearInReview/`). Both pages gate on `rolloutAllows`
+  (`yearInReviewTeam`, `yearInReviewMember`), both at `superAdmin` until Frank opens them.
+  Tested in `app/utils/__tests__/yearInReview.test.ts`.
+
 ### Solver fairness history (MCP P2, cut over 2026-09-28 — ADR-0042)
 - **`historyWindow(target)`, `DERIVED_HISTORY_ROLE_KEYS`, `deriveSolverHistory({ target, roles,
   members })`** ([solverHistory.ts](../app/utils/solverHistory.ts)) — the ONE derivation:

@@ -20,6 +20,7 @@ import {
   type ProposalReviewTarget,
 } from "./proposalHandoff";
 import { visibleAdminTabs } from "./adminTabs";
+import { ROLLOUT, navRolloutAllows } from "@/app/utils/rollout";
 
 // Five secondary tabs load on demand (Task 6): Servicios + IntegrityQueuePanel
 // stay static above, since Servicios is the default tab for most roles and the
@@ -264,7 +265,10 @@ export default function AdminPanel({
       case "activity":
         return (
           <PanelBoundary>
-            <ActivityPanel />
+            {/* Only admins reach Actividad, so at the `admins` stage everyone here sees the way in. */}
+            <ActivityPanel
+              showYear={ROLLOUT.yearInReviewTeam.stage === "admins" || navRolloutAllows("yearInReviewTeam", role === "super-admin")}
+            />
           </PanelBoundary>
         );
       default:
