@@ -223,12 +223,17 @@ struct ActivityClock {
     /// An aviso's time, «14 dic, 10:02», always in Mexico City (MA2 D5, as the web's), whatever the phone's zone.
     static func noticeStamp(_ iso: String?) -> String? {
         guard let date = parse(iso) else { return nil }
+        return noticeStampFormatter.string(from: date).replacingOccurrences(of: ".", with: "")
+    }
+
+    /// One formatter for every aviso line: a detail sheet draws up to 40 of them.
+    private static let noticeStampFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "es_MX")
         f.timeZone = TimeZone(identifier: "America/Mexico_City")
         f.dateFormat = "d MMM, HH:mm"
-        return f.string(from: date).replacingOccurrences(of: ".", with: "")
-    }
+        return f
+    }()
 
     /// A day alone, for «desde el 13 dic». Nil when absent or unreadable.
     func day(_ iso: String?) -> String? {

@@ -136,7 +136,7 @@ async function getHandler(req: NextRequest) {
   // the JSON below goes to Vercel's scheduler, which reads none of it.
   const destroyed = await reportDestroyedMail(sweep, "El barrido diario");
 
-  // N-N1 D7: the avisos past 60 days, as the VERY LAST step, so it never takes time the sweep's
+  // N-N1 D7: the avisos past 400 days (NOTICE_KEEP_DAYS, MA2), as the VERY LAST step, so it never takes time the sweep's
   // admission counted. Only under 50 s, bounded to the route's 55 s; never changes the answer.
   await pruneOldNotices(routeStarted);
 
