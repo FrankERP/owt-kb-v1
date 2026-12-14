@@ -72,7 +72,7 @@ final class ActivityTests: XCTestCase {
         XCTAssertEqual(anita.countingSince, "2026-12-13T08:00:00.000Z")
         XCTAssertEqual(anita.availabilityChangedAt, "2026-12-13T08:30:00.000Z")
         let history = try XCTUnwrap(anita.history)
-        XCTAssertEqual(history.map(\.kind), ["availability", "service", "message", "proposal", "login", "login"])
+        XCTAssertEqual(history.map(\.kind), ["availability", "service", "notice", "message", "proposal", "notice", "login", "login"])
         XCTAssertEqual(history[1].text, "Abrió el servicio: Domingo 20 dic")
         XCTAssertEqual(history[1].id, "bf8a09a3694fd603")
         XCTAssertEqual(Set(history.map(\.id)).count, history.count)
@@ -86,12 +86,45 @@ final class ActivityTests: XCTestCase {
         XCTAssertEqual(people[2].history?.first?.text, "Entró con Google (app anterior)")
     }
 
+    // MARK: «Avisos» (MA2 D3, D6)
+
+    func testGoldenDecodesTheAvisos() throws {
+        let people = try golden().people
+        let anita = people[1]
+        guard case .shown(let n) = anita.noticesState else { return XCTFail("Anita's avisos did not decode") }
+        XCTAssertEqual(n.total, 3)
+        XCTAssertEqual(n.read, 2)
+        XCTAssertEqual(ActivityCopy.noticeCount(read: 2, total: 3), "2 de 3 leídos (últimos 60 días)")
+        XCTAssertEqual(ActivityCopy.noticeKinds(n.byKind ?? []), "Asignaciones 1 de 1 · Setlist 1 de 1 · Recordatorios 0 de 1")
+        let items = try XCTUnwrap(n.items)
+        XCTAssertEqual(items.map(\.readBy), ["tap", nil, "mark"])
+        XCTAssertEqual(ActivityCopy.noticeArrived(items[0]), "Llegó el 13 dic, 01:00")
+        XCTAssertEqual(ActivityCopy.noticeRead(items[0]), "Leído el 13 dic, 01:10")
+        XCTAssertEqual(ActivityCopy.noticeRead(items[1]), "Sin leer")
+        XCTAssertEqual(ActivityCopy.noticeRead(items[2]), "Marcado como leído el 11 dic, 06:00")
+        XCTAssertFalse(items.contains { $0.id.hasPrefix("memberNotice") })
+        XCTAssertEqual(anita.history?.first { $0.kind == "notice" }?.symbol, "bell")
+        // Beto has no app on this origin, Carla's avisos could not be read, Dani is not in Alabanza.
+        XCTAssertEqual(people[0].noticesState, .noApp)
+        XCTAssertEqual(people[2].noticesState, .failed)
+        XCTAssertEqual(people[2].historyMissesNotices, true)
+        XCTAssertEqual(people[3].noticesState, .hidden)
+    }
+
+    func testAvisoReadWithoutATime() {
+        let item = ActivityNoticeItem(id: "h", kind: "proposals", title: "T", body: "", createdAt: "2026-12-14T15:30:00.000Z", read: true)
+        XCTAssertEqual(ActivityCopy.noticeRead(item), "Leído (sin hora)")
+        XCTAssertEqual(ActivityCopy.noticeKind(item.kind), "Propuestas")
+        XCTAssertEqual(ActivityCopy.noticeCount(read: 0, total: 1), "0 de 1 leído (últimos 60 días)")
+    }
+
     func testAnOlderServerBodyStillDecodes() throws {
         let body = Data(#"{"people":[{"key":"k","name":"N","fullName":null,"photoUrl":null,"lastSeen":null,"lastLogin":null,"lastAppUse":null,"lastActive":null,"loginCount":0,"events":[]}]}"#.utf8)
         guard case .loaded(let read) = ActivityLoad.from(status: 200, data: body) else { return XCTFail("did not decode") }
         let only = try XCTUnwrap(read.people.first)
         XCTAssertNil(only.activeDays30)
         XCTAssertNil(only.history)
+        XCTAssertEqual(only.noticesState, .hidden)
         XCTAssertFalse(only.hasDays)
         XCTAssertNil(ActivityCopy.availability(only, clock: clock))
     }

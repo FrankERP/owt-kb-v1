@@ -17,10 +17,13 @@ extension Me {
 
 enum MemberActivityCopy {
     static let noticeTitle = "Tu actividad en Backstage"
-    static let noticeBody = "Para organizar mejor los servicios, los admins de tu ministerio pueden ver cuándo entras, qué servicios abres y cuándo cambias tu disponibilidad."
+    static let noticeBody = "Para organizar mejor los servicios, los admins de tu ministerio pueden ver cuándo entras, qué servicios abres, cuándo cambias tu disponibilidad y qué avisos lees y cuándo."
     static let noticeAction = "Entendido"
     static let noticeFailed = "No se pudo guardar, intenta otra vez"
-    static let profileLine = "Los admins pueden ver cuándo entras, qué servicios abres y cuándo cambias tu disponibilidad."
+    static let profileLine = "Los admins pueden ver cuándo entras, qué servicios abres, cuándo cambias tu disponibilidad y qué avisos lees y cuándo."
+    /// MA2 D4: these words are the notice's second version; the calls say so, so a member who dismissed the first
+    /// words sees these once more, and an older build (no version) never spends the second showing.
+    static let noticeVersion = 2
 }
 
 // MARK: The wire
@@ -111,6 +114,8 @@ struct MemberActivityThrottle: Equatable {
 extension APIClient {
     private static let activityPath = "/api/app/v1/me/activity"
     private static let activityNoticePath = "/api/app/v1/me/activity-notice"
+    static let activityNoticeReadPath = "\(activityNoticePath)?version=\(MemberActivityCopy.noticeVersion)"
+    static let activityNoticeDismissBody = Data("{\"version\":\(MemberActivityCopy.noticeVersion)}".utf8)
 
     /// The day ping (`opened` nil, body `{}`) or «abrió el servicio» (`{ opened }`). A lost answer is `.failed`;
     /// a session that ended throws, as on every call.
@@ -129,7 +134,7 @@ extension APIClient {
     func activityNotice() async throws -> Bool {
         let (data, status): (Data, Int)
         do {
-            (data, status) = try await send(Self.activityNoticePath, method: "GET", body: nil, timeout: 20)
+            (data, status) = try await send(Self.activityNoticeReadPath, method: "GET", body: nil, timeout: 20)
         } catch APIError.session(let cause) where cause != .signedOut && cause != .accountDisabled {
             return false
         }
@@ -143,7 +148,7 @@ extension APIClient {
     func dismissActivityNotice() async throws -> Bool {
         let (data, status): (Data, Int)
         do {
-            (data, status) = try await send(Self.activityNoticePath, method: "POST", body: Data("{}".utf8), timeout: 20)
+            (data, status) = try await send(Self.activityNoticePath, method: "POST", body: Self.activityNoticeDismissBody, timeout: 20)
         } catch APIError.session(let cause) where cause != .signedOut && cause != .accountDisabled {
             return false
         }

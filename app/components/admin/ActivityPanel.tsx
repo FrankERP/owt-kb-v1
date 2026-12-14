@@ -8,6 +8,15 @@ import Button from "@/app/components/ui/Button";
 import NumberRoll from "@/app/components/ui/NumberRoll";
 import SegmentedControl from "@/app/components/ui/SegmentedControl";
 import Skeleton, { SkeletonGroup } from "@/app/components/ui/Skeleton";
+import {
+  HISTORY_MISSES_NOTICES,
+  NOTICES_FAILED,
+  NOTICES_NO_APP,
+  NOTICE_KIND_LABEL,
+  noticeArrivedLine,
+  noticeCountLine,
+  noticeReadLine,
+} from "@/app/utils/activityNoticeCopy";
 
 interface LoginEvent {
   _id: string;
@@ -35,7 +44,25 @@ interface MemberActivity {
   countingSince?: string | null;
   availabilityChangedAt?: string | null;
   history?: { id: string; kind: string; at: string; text: string }[];
+  // MA2 D3 (optional: absent for a member outside Alabanza and from an older deployment; null when the read failed).
+  notices?: ActivityNotices | null;
+  historyMissesNotices?: boolean;
 }
+
+interface ActivityNoticeItem {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  createdAt: string;
+  read: boolean;
+  readAt: string | null;
+  readBy: "tap" | "mark" | null;
+}
+
+type ActivityNotices =
+  | { app: false }
+  | { app: true; total: number; read: number; byKind: { kind: string; total: number; read: number }[]; items: ActivityNoticeItem[] };
 
 const PROVIDER_LABEL: Record<string, string> = {
   google:      "Google",
@@ -49,6 +76,8 @@ const PROVIDER_LABEL: Record<string, string> = {
 const HISTORY_PREVIEW = 4;
 /** The «Movimientos» an open row lists before «Ver todos» (MA1 D7). */
 const MOVES_PREVIEW = 5;
+/** The avisos an open row lists before «Ver todos» (MA2 D5). */
+const NOTICES_PREVIEW = 5;
 
 /** One locale for every clock and date in the panel, so a row and its detail spell 09:14 alike. */
 const LOCALE = "es-ES";
@@ -165,6 +194,7 @@ export default function ActivityPanel() {
   const [scope, setScope]       = useState<Scope>("all");
   const [fullHistory, setFullHistory] = useState<string | null>(null);
   const [allMoves, setAllMoves] = useState<string | null>(null);
+  const [allNotices, setAllNotices] = useState<string | null>(null);
 
   // `res.ok` is checked BEFORE parsing, and the payload's shape after it. The
   // route answers a lapsed session with `{ error: "Forbidden" }` and status 403
@@ -262,7 +292,12 @@ export default function ActivityPanel() {
           const summary = activitySummary(m);
           const moves = m.history ?? [];
           const shownMoves = allMoves === m._id ? moves : moves.slice(0, MOVES_PREVIEW);
-          const hasDetail = m.loginCount > 0 || !!m.lastSeen || !!m.lastAppUse || moves.length > 0 || (m.activeDays30 ?? 0) > 0 || !!m.availabilityChangedAt;
+          const notices = m.notices;
+          const noticeItems = notices && notices.app ? notices.items : [];
+          const shownNotices = allNotices === m._id ? noticeItems : noticeItems.slice(0, NOTICES_PREVIEW);
+          const hasDetail =
+            m.loginCount > 0 || !!m.lastSeen || !!m.lastAppUse || moves.length > 0 || (m.activeDays30 ?? 0) > 0 ||
+            !!m.availabilityChangedAt || (notices !== undefined && (notices === null || !notices.app || notices.total > 0));
           const open = expanded === m._id;
           const name = displayName(m);
           const events = fullHistory === m._id ? m.events : m.events.slice(0, HISTORY_PREVIEW);
@@ -334,9 +369,56 @@ export default function ActivityPanel() {
                     </div>
                   )}
 
+                  {notices !== undefined && (
+                    <div className="sm:max-w-[540px]" data-activity-notices="">
+                      <p className="font-label text-[11px] uppercase tracking-widest text-ink-muted">Avisos</p>
+                      {notices === null ? (
+                        <p className="mt-1.5 font-body text-sm text-ink-muted">
+                          {NOTICES_FAILED} {HISTORY_MISSES_NOTICES}
+                        </p>
+                      ) : !notices.app ? (
+                        <p className="mt-1.5 font-body text-sm text-ink-muted">{NOTICES_NO_APP}</p>
+                      ) : (
+                        <>
+                          <p className="mt-1.5 font-body text-sm text-ink">{noticeCountLine(notices.read, notices.total)}</p>
+                          {notices.byKind.length > 0 && (
+                            <p className="mt-0.5 font-body text-sm text-ink-muted">
+                              {notices.byKind
+                                .map((k) => `${NOTICE_KIND_LABEL[k.kind] ?? k.kind} ${k.read} de ${k.total}`)
+                                .join(" · ")}
+                            </p>
+                          )}
+                          {shownNotices.length > 0 && (
+                            <ul className="mt-1.5 border-t border-ink/[0.10]">
+                              {shownNotices.map((n) => (
+                                <li key={n.id} className="border-b border-ink/[0.10] py-2 font-body text-sm">
+                                  <span className="flex items-baseline justify-between gap-4">
+                                    <span className="min-w-0 text-ink">{n.title}</span>
+                                    <span className="shrink-0 text-ink-muted">{NOTICE_KIND_LABEL[n.kind] ?? n.kind}</span>
+                                  </span>
+                                  <span className="mt-0.5 block text-ink-muted">
+                                    {noticeArrivedLine(n)} · <span className={n.read ? "" : "text-ink"}>{noticeReadLine(n)}</span>
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          {noticeItems.length > NOTICES_PREVIEW && allNotices !== m._id && (
+                            <Button variant="ghost" size="sm" className="mt-2 -ml-3 text-accent" onClick={() => setAllNotices(m._id)}>
+                              Ver todos
+                            </Button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+
                   {moves.length > 0 && (
                     <div className="sm:max-w-[540px]" data-activity-moves="">
                       <p className="font-label text-[11px] uppercase tracking-widest text-ink-muted">Movimientos</p>
+                      {m.historyMissesNotices && (
+                        <p className="mt-1 font-body text-sm text-ink-muted">{HISTORY_MISSES_NOTICES}</p>
+                      )}
                       <ul className="mt-1.5 border-t border-ink/[0.10]">
                         {shownMoves.map((h) => (
                           <li key={h.id} className="flex min-h-[40px] items-center justify-between gap-4 border-b border-ink/[0.10] py-2 font-body text-sm">
