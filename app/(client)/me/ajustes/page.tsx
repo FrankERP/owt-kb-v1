@@ -121,7 +121,7 @@ export default async function AjustesPage() {
         )}
         {activityRecorded && (
           <p className="mt-8 font-body text-sm leading-snug text-ink-muted">
-            Los admins pueden ver cuándo entras, qué servicios abres y cuándo cambias tu disponibilidad.
+            Los admins pueden ver cuándo entras, qué servicios abres, cuándo cambias tu disponibilidad y qué avisos lees y cuándo.
           </p>
         )}
         <ConnectedAppsPanel initial={connectedApps} impersonating={Boolean(session.user.isImpersonating)} />

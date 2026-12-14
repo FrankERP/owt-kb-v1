@@ -411,7 +411,7 @@ before each question; a new month is a new document, so it resets on the 1st. Hi
 and protected in Studio. Shared with `preview` (same dataset), so questions asked on dev count
 toward the same admin's production cap.
 
-## `memberActivity`: what one worship member did in Backstage (MA1)
+## `memberActivity`: what one worship member did in Backstage (MA1, MA2)
 
 File: [`memberActivity.ts`](../sanity/schemas/memberActivity.ts). One document per worship member,
 `_id` `memberActivity.<sha256hex(memberId)>` (**dotted**, so private; the hash keeps the id shape
@@ -420,15 +420,19 @@ fixed). Fields, each list newest first and capped (the oldest drops):
 | Field | Type | Notes |
 |-------|------|-------|
 | `member` | string | The member `_id`, a plain string (not a reference), so it never blocks a member delete |
-| `webDays`, `appDays` | string[] | CDMX days `YYYY-MM-DD` the web / the iPhone was used, unique, 60 each |
-| `views` | object[] | One per service opened, `{_key, role, firstAt, lastAt, web, app}`, newest `lastAt` first, 60. `_key` = the first 12 hex of sha256(role); `role` matches `^[A-Za-z0-9_-]{1,128}$` (no dot) |
-| `availabilityChanges` | string[] | Instants of the member's own availability saves that changed their days, 10 |
+| `webDays`, `appDays` | string[] | CDMX days `YYYY-MM-DD` the web / the iPhone was used, unique, 400 each (MA2: a year, for the year-end summary) |
+| `views` | object[] | One per service opened, `{_key, role, firstAt, lastAt, web, app}`, newest `lastAt` first, 400. `_key` = the first 12 hex of sha256(role); `role` matches `^[A-Za-z0-9_-]{1,128}$` (no dot) |
+| `availabilityChanges` | string[] | Instants of the member's own availability saves that changed their days, 200 |
 | `noticeSeenAt` | datetime | When «Entendido» was pressed on «Tu actividad en Backstage»; set once |
+| `noticeSeenVersion` | number | MA2: the notice's words dismissed (2 = the avisos line); absent with `noticeSeenAt` set means 1 |
+| `noticeReads` | object[] | MA2: `{_key, notice, at}`, the FIRST time each aviso was opened one by one on the iPhone. `notice` is a `memberNotice.<uuid>` id (by regex), `_key` the first 12 hex of sha256(id); newest first, 1000, nothing older than 400 days |
+| `noticeMarks` | object[] | MA2: `{_key, origin, through, at}`, each «Marcar todo como leído» (`through` clamped to `at`); 400 per origin, nothing older than 400 days; a repeat within a minute that adds nothing writes nothing |
+| `noticeTrackingSince` | object[] | MA2: `{_key, origin, at}`, `_key` = the origin key; when this origin's reads began to be recorded (set once, on any event) |
 | `updatedAt` | datetime | The last write |
 
 Instants are the server clock; days are its CDMX day. A repeat that changes nothing writes nothing:
 a day already listed for that surface, a view of that service on that surface less than 30 minutes
-old, a notice already seen. **One writer:** `app/utils/memberActivityCommit.ts`
+old, a notice already seen (for that version), an aviso already opened. **One writer:** `app/utils/memberActivityCommit.ts`
 (`recordMemberActivity`, and `deleteMemberActivity`, called best-effort by `deleteMember` after the
 member's delete commits); `create` when absent, else `patch` under `ifRevisionId`, one re-apply on
 a 409. It records only worship members (super-admins included), never an impersonated session, and
