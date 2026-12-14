@@ -41,9 +41,9 @@ routes, the service-readiness identity route and the theme gallery — see ADR-0
 | Solver | **Python 3.12 + OR-Tools CP-SAT** | Two Gen-2 Google Cloud Functions: `owt-solver-v3` serves Auto since the 2026-10-15 cutover; `owt-solver` (v2) stays deployed as the rollback engine (ADR-0056). |
 | Email | **nodemailer (SMTP)** primary, **Resend** fallback | Live via Gmail SMTP as `dev.raccoon.labs@gmail.com`. |
 | Push | **Firebase Admin (FCM)** | Self-healing dead-token pruning. |
-| Mobile | **Capacitor 8** | Wraps the web app; iOS + Android projects committed. |
+| Mobile | **SwiftUI** (`native/ios`) + **Kotlin/Compose** (`native/android`) | Native apps over `/api/app/v1` ([MOBILE.md](MOBILE.md)); the Capacitor wrap was removed 2026-12-13. |
 | Hosting | **Vercel** (web) + **Google Cloud** (solver) | `vercel.json` defines one daily cron. |
-| Runtime | **Node 22** (`.nvmrc`, `engines.node`) | Capacitor 8 needs ≥22; pinned to exact `22.x` per [ADR-0002](adr/0002-node-pinned-to-exact-22x.md). |
+| Runtime | **Node 22** (`.nvmrc`, `engines.node`) | Pinned to exact `22.x` per [ADR-0002](adr/0002-node-pinned-to-exact-22x.md). |
 | Tests | **Vitest** (JS/TS), **unittest** (Python solver) | `npm test` runs vitest. |
 
 ---
@@ -54,7 +54,7 @@ routes, the service-readiness identity route and the theme gallery — see ADR-0
 flowchart TB
   subgraph Clients
     Web[Web browser]
-    iOS[iOS/Android app - Capacitor wrap]
+    iOS[iOS/iPad/Mac and Android native apps]
   end
 
   subgraph Vercel[Vercel - Next.js 16]
@@ -484,13 +484,13 @@ owt-kb-v1/
 ├─ gcf/                      # Python OR-Tools solver (owt-solver Cloud Function)
 ├─ scripts/                  # one-off migrations, imports, guarded ops (--apply)
 │                            # + 5 RETIRED one-shot writers that now fail closed
-├─ ios/, android/, mobile/   # Capacitor native projects + offline fallback
+├─ native/                   # native apps: ios (SwiftUI), android (Kotlin/Compose), contract fixtures
 ├─ public/                   # PWA manifest, icons, brand images
 ├─ docs/                     # ← you are here
 ├─ auth.ts                   # NextAuth config (providers, callbacks, impersonation)
 ├─ proxy.ts                  # Next.js middleware (auth gate)
 ├─ next.config.mjs           # security headers, image domains
-├─ capacitor.config.ts, cloudbuild.yaml, vercel.json
+├─ cloudbuild.yaml, vercel.json
 ├─ CLAUDE.md, AGENTS.md      # terse invariants briefing
 └─ package.json, tsconfig.json, tailwind.config.ts, vitest.config.ts
 ```
