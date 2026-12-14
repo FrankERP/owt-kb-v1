@@ -1049,7 +1049,9 @@ songs the Biblioteca's shelf shows), `LibraryShelf` and `song/SongHeroCover` (pa
 two drawings larger than a tile; every other cover is `SongCover`, which gained `size="lg"` for the
 song sheet), `greetingService`
 (`app/utils/homeGreeting.ts` — the service Inicio's greeting is about, so the page does not repeat
-in the lede what the card under it says in chips). The lit border pass has two sites (the next
+in the lede what the card under it says in chips), `yearInReview.ts` (the year summary's counts, pure;
+`yearInReviewRead.ts` is its one published read and `yearInReviewApp.ts` folds `readMemberActivity`'s rows
+into the team's app facts, so the summary adds no private read and no writer). The lit border pass has two sites (the next
 Jóvenes meeting, Inicio's next service) and ONE worship host; a third is an ADR, then
 `litCard.test.ts`.
 
@@ -1234,7 +1236,9 @@ pass.
   `navRolloutAllows` is cosmetic and, since the session carries no ministry level, shows the
   `admins` stage to the super-admin only. `jovenesEvents` is at `all` since 2026-11-12 (Frank opened
   Jóvenes to every pastor); each page's and route's own guard still decides who gets in, and
-  `rollout.test.ts` pins the stage so it never moves as a side effect.
+  `rollout.test.ts` pins the stage so it never moves as a side effect. `yearInReviewTeam` and
+  `yearInReviewMember` (the year summary, 2026-12-14) are at `superAdmin` until Frank opens them
+  (team → `admins`, members → `all`), pinned the same way.
 - **Readable ≠ writable (`ASSIGNABLE_MINISTRY_IDS`).** Registering a ministry in `MINISTRIES`
   makes a stored id mean something; only `ASSIGNABLE_MINISTRY_IDS` makes it storable — it feeds
   `validateMinistryWrite("ministries")`, the «Personas» pills and scope bar, and the Studio

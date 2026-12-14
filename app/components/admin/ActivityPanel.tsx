@@ -186,7 +186,12 @@ function Avatar({ name, photoUrl }: { name: string; photoUrl?: string | null }) 
   );
 }
 
-export default function ActivityPanel() {
+export default function ActivityPanel({
+  showYear = false,
+}: {
+  /** The year-end summary's way in, decided by `AdminPanel` (cosmetic: `/admin/resumen` decides on the server). */
+  showYear?: boolean;
+} = {}) {
   const [activity, setActivity] = useState<MemberActivity[]>([]);
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState<string | null>(null);
@@ -266,6 +271,11 @@ export default function ActivityPanel() {
         <p className="mt-2 font-body text-sm text-ink-muted">
           De {plural(activity.length, "persona", "personas")} con acceso. Activo = entró en los últimos 7 días; reciente, en los últimos 30.
         </p>
+        {showYear && (
+          <Button variant="ghost" size="sm" href="/admin/resumen" className="mt-2 -ml-3 text-accent">
+            Resumen del año
+          </Button>
+        )}
       </div>
 
       <SegmentedControl
