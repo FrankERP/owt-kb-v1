@@ -1,0 +1,33 @@
+# Resumen del año («Tu año» y «El equipo en el año») — design
+
+Date: 2026-12-14. Asked by Frank on 2026-12-13 ("una especie de wrapped"): both a team summary for
+admins and one for each member. Mockups reviewed on 2026-12-14; his answer shapes this spec.
+
+## What Frank chose (2026-12-14)
+- **Each member's summary:** how many times they served, the songs they sang most, who they served
+  with most, and their busiest month. **No** «dónde estuvo más» (seat breakdown) on the member card.
+- **The team summary** stays as in the mockup: services, people, songs, the most-sung songs, who
+  served where, services by month, and the app facts.
+- **Frank sees it first.** Neither summary is visible to anyone else until he says so.
+
+## Where the numbers come from
+- One published read (`yearInReviewRead.ts`) of the year's `sunday_role`, `saturday_role` and
+  `special_role` documents (`published != false`, dated in the year) and the weekend setlists.
+- A service counts only when dated on or before today (CDMX). Role documents start on 2026-04-26,
+  so services and people count from the first service; songs count all year, because weekend
+  setlists go back to January. The team page says so in one line.
+- Counting rules live in `yearInReview.ts` (pure) and are pinned by
+  `app/utils/__tests__/yearInReview.test.ts`.
+- The team's «La app» card reuses `readMemberActivity` (MA1/MA2); no new private read and no writer.
+
+## Release gate
+- Two rollout features in `app/utils/rollout.ts`: `yearInReviewTeam` and `yearInReviewMember`, both
+  at stage `superAdmin`. The pages call `rolloutAllows` on the server and answer 404 otherwise.
+- Frank previews every member's card from `/admin/resumen` («Ver a cada persona»).
+- Opening is a one-line PR when Frank asks: team → `admins`, members → `all`.
+- Rejected: a Sanity toggle Frank flips himself. It would add a production writer and a settings
+  surface for a once-a-year switch; the rollout registry already exists for exactly this.
+
+## Not in this cut
+- The native iPhone and Android screens. Web first; native after Frank's review.
+- Sharing an image. «Compartir mi año» shares text (Web Share, clipboard fallback).
