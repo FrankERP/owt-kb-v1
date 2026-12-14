@@ -46,7 +46,6 @@ import { CalendarIcon } from "@/app/components/ui/icons";
 import type { AdminTabId } from "./proposalHandoff";
 import Button from "../ui/Button";
 import SlidingIndicator, { useActiveIntoView } from "../ui/SlidingIndicator";
-import { haptic } from "@/app/utils/haptics";
 import { SHEET_TITLE } from "@/app/utils/homeHero";
 
 /** The three states the integrity queue can be in. `unknown` never reads clean. */
@@ -95,7 +94,6 @@ export default function AdminRail({
   const [collapsed, toggleCollapsed] = useRailCollapsed();
 
   const select = (id: AdminTabId) => {
-    void haptic("selection");
     onChange(id);
   };
 

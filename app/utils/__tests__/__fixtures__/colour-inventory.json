@@ -9,7 +9,7 @@
   ],
   "summary": {
     "literalRows": 330,
-    "filesScanned": 869,
+    "filesScanned": 865,
     "filesWithColour": 72,
     "byCategory": {
       "2": 2,
@@ -44,7 +44,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "fill",
-      "line": 188,
+      "line": 171,
       "disposition": "exempt",
       "reason": "Google brand mark — a third-party mark that must not be themed"
     },
@@ -56,7 +56,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "fill",
-      "line": 187,
+      "line": 170,
       "disposition": "exempt",
       "reason": "Google brand mark — a third-party mark that must not be themed"
     },
@@ -68,7 +68,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "fill",
-      "line": 190,
+      "line": 173,
       "disposition": "exempt",
       "reason": "Google brand mark — a third-party mark that must not be themed"
     },
@@ -80,7 +80,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "fill",
-      "line": 189,
+      "line": 172,
       "disposition": "exempt",
       "reason": "Google brand mark — a third-party mark that must not be themed"
     },
@@ -164,7 +164,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 52,
+      "line": 51,
       "disposition": "exempt",
       "reason": "Static viewport themeColor. Child E makes it theme-responsive under parent invariant 17."
     },
@@ -2264,7 +2264,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 295,
+      "line": 293,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2840,7 +2840,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 132,
+      "line": 129,
       "disposition": "B",
       "reason": null
     },
@@ -2948,6 +2948,18 @@
       "alpha": null,
       "utility": null,
       "carrier": "fill",
+      "line": 160,
+      "disposition": "B",
+      "reason": null
+    },
+    {
+      "file": "app/components/BottomNavBar.tsx",
+      "category": 8,
+      "categoryName": "svg-attribute",
+      "value": "fill=\"currentColor\"",
+      "alpha": null,
+      "utility": null,
+      "carrier": "fill",
       "line": 161,
       "disposition": "B",
       "reason": null
@@ -2968,11 +2980,11 @@
       "file": "app/components/BottomNavBar.tsx",
       "category": 8,
       "categoryName": "svg-attribute",
-      "value": "fill=\"currentColor\"",
+      "value": "stroke=\"currentColor\"",
       "alpha": null,
       "utility": null,
-      "carrier": "fill",
-      "line": 163,
+      "carrier": "stroke",
+      "line": 101,
       "disposition": "B",
       "reason": null
     },
@@ -2984,7 +2996,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 102,
+      "line": 110,
       "disposition": "B",
       "reason": null
     },
@@ -2996,7 +3008,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 111,
+      "line": 121,
       "disposition": "B",
       "reason": null
     },
@@ -3008,7 +3020,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 122,
+      "line": 131,
       "disposition": "B",
       "reason": null
     },
@@ -3020,7 +3032,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 132,
+      "line": 141,
       "disposition": "B",
       "reason": null
     },
@@ -3032,7 +3044,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 142,
+      "line": 151,
       "disposition": "B",
       "reason": null
     },
@@ -3044,19 +3056,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 152,
-      "disposition": "B",
-      "reason": null
-    },
-    {
-      "file": "app/components/BottomNavBar.tsx",
-      "category": 8,
-      "categoryName": "svg-attribute",
-      "value": "stroke=\"currentColor\"",
-      "alpha": null,
-      "utility": null,
-      "carrier": "stroke",
-      "line": 160,
+      "line": 159,
       "disposition": "B",
       "reason": null
     },
@@ -3824,7 +3824,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 61,
+      "line": 60,
       "disposition": "C",
       "reason": null
     },
@@ -3836,7 +3836,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 51,
+      "line": 50,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },

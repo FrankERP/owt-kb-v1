@@ -3,7 +3,6 @@
 import { Suspense, useId, useState } from "react";
 import { signIn } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
-import { isNativeApp, nativeGoogleIdToken } from "@/app/utils/native";
 import Image from "next/image";
 import Button from "@/app/components/ui/Button";
 import Presence from "@/app/components/ui/Presence";
@@ -24,24 +23,8 @@ function SignInForm() {
   const emailId = useId();
   const passwordId = useId();
 
-  async function handleGoogle() {
-    if (isNativeApp()) {
-      setLoading(true);
-      try {
-        const idToken = await nativeGoogleIdToken();
-        if (!idToken) { setCredError("No se pudo iniciar sesión con Google."); return; }
-        const res = await signIn("google-native", { idToken, callbackUrl, redirect: false });
-        if (res?.error) setCredError("Acceso denegado."); else window.location.assign(res?.url ?? "/");
-      } catch {
-        // The native sign-in sheet was dismissed or the plugin threw: without
-        // this the spinner just stops and the screen stays silent.
-        setCredError("No se pudo iniciar sesión con Google.");
-      } finally {
-        setLoading(false);
-      }
-      return;
-    }
-    signIn("google", { callbackUrl }); // unchanged web behavior
+  function handleGoogle() {
+    signIn("google", { callbackUrl });
   }
 
   const handleCredentials = async (e: React.FormEvent) => {

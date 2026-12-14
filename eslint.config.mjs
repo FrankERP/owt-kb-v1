@@ -35,8 +35,6 @@ export default defineConfig([
     // `.git` — so do NOT "fix" the sibling configs to match this one.
     ".claude/**",
     "out/**",
-    "ios/**",
-    "android/**",
     "public/**",
     "next-env.d.ts",
     // The MCP Apps card's bundle (`node mcp-app/build.mjs`): one minified line of React and

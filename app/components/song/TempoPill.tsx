@@ -24,7 +24,6 @@
 // Audio does — the ring keeps running with the sound muted.
 
 import { useEffect, useRef, useState } from "react";
-import { haptic } from "@/app/utils/haptics";
 import { beatsPerBar, tempoPeriodMs } from "@/app/utils/practice";
 import { createMetronome, type Metronome } from "./metronome";
 
@@ -89,7 +88,6 @@ export default function TempoPill({
         // chrome and its focus behaviour, it simply cannot start a click nobody
         // can see stop.
         if (!enabled) return;
-        void haptic("light");
         if (active) {
           metronome.current?.stop();
           setActive(false);
