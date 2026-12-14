@@ -17,7 +17,9 @@ vi.mock("@/app/appAuth/grantStore", () => ({
 
 const getMemberAccess = vi.hoisted(() => vi.fn());
 const fetchMemberAccessFresh = vi.hoisted(() => vi.fn());
-vi.mock("@/app/utils/memberAccess", () => ({
+// The real pure helpers (MA2's read builds each row's access with `accessFromDoc`); only the reads are stubbed.
+vi.mock("@/app/utils/memberAccess", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/utils/memberAccess")>()),
   getMemberAccess: (...a: unknown[]) => getMemberAccess(...a),
   fetchMemberAccessFresh: (...a: unknown[]) => fetchMemberAccessFresh(...a),
 }));

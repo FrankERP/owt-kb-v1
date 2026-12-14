@@ -75,5 +75,10 @@ final class MemberActivityTests: XCTestCase {
         ]
         XCTAssertFalse(all.contains { $0.contains("\u{2014}") })
         XCTAssertEqual(MemberActivityCopy.noticeTitle, "Tu actividad en Backstage")
+        // MA2 D4: the second version's words, and the calls that say so.
+        XCTAssertTrue(MemberActivityCopy.noticeBody.contains("qué avisos lees y cuándo"))
+        XCTAssertTrue(MemberActivityCopy.profileLine.contains("qué avisos lees y cuándo"))
+        XCTAssertEqual(APIClient.activityNoticeReadPath, "/api/app/v1/me/activity-notice?version=2")
+        XCTAssertEqual(String(decoding: APIClient.activityNoticeDismissBody, as: UTF8.self), #"{"version":2}"#)
     }
 }

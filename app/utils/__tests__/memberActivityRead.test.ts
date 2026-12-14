@@ -26,7 +26,9 @@ import {
   roleLabels,
   readMemberActivity,
   type MemberActivityDeps,
+  type RowNoticeInput,
 } from "../memberActivityRead";
+import type { NoticeDigestItem } from "../memberNoticeCommit";
 import { presentAppActivity } from "../appActivityDoor";
 
 const ORIGIN = "https://owt-backstage.vercel.app";
@@ -42,6 +44,7 @@ function deps(over: Partial<MemberActivityDeps> = {}): MemberActivityDeps {
     threads: async () => [],
     proposals: async () => [],
     roles: async () => [],
+    noticeDigests: async () => ({ ok: true, originKey: "production", byMember: new Map() }),
     now: () => new Date("2026-12-13T18:00:00.000Z"),
     ...over,
   };
@@ -183,6 +186,7 @@ describe("readAppGrantsForActivity (grantStore, D2)", () => {
 // ── The contract fixture the XCTests decode ─────────────────────────────────────────────────────────────
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const FIXTURE = path.join(ROOT, "native/contract/activity-bodies.json");
+const CONTRACT_NOTICE = (n: number) => `memberNotice.00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 function contract() {
   const rows = buildActivityRows(
@@ -210,6 +214,9 @@ function contract() {
         appDays: ["2026-12-13"],
         views: [{ role: "role-sun-20", firstAt: "2026-12-13T08:05:00.000Z", lastAt: "2026-12-13T09:00:00.000Z", web: true, app: true }],
         availabilityChanges: ["2026-12-13T08:30:00.000Z"],
+        noticeTrackingSince: [{ _key: "production", origin: "production", at: "2026-12-01T00:00:00.000Z" }],
+        noticeReads: [{ _key: "r1", notice: CONTRACT_NOTICE(1), at: "2026-12-13T07:10:00.000Z" }],
+        noticeMarks: [{ _key: "m1", origin: "production", through: "2026-12-11T12:00:00.000Z", at: "2026-12-11T12:00:00.000Z" }],
       },
     ],
     [{ _id: "serviceThread.role-sat-19", role_id: "role-sat-19", messages: [{ _key: "k1", author: "m-ana", at: "2026-12-12T20:00:00.000Z" }], pastor: null }],
@@ -220,10 +227,22 @@ function contract() {
     { _id: "role-sun-20", _type: "sunday_role", date: "2026-12-20" },
     { _id: "role-sat-19", _type: "saturday_role", date: "2026-12-19" },
   ]);
-  const full = rows.map((row) => ({ ...row, ...activityExtrasFor(row, extras, labels, now) }));
+  // MA2 D3: Ana has the app (one aviso tapped, one covered by «Marcar todo», one unread), Beto has no app on this
+  // origin, Carla's avisos could not be read, Dani is not in Alabanza (no notices at all).
+  const anaItems: NoticeDigestItem[] = [
+    { id: CONTRACT_NOTICE(1), kind: "setlist", title: "Nuevo setlist del domingo", body: "Ya está el setlist del 20.", createdAt: "2026-12-13T07:00:00.000Z", unread: false },
+    { id: CONTRACT_NOTICE(2), kind: "reminders", title: "Ensayo el sábado", body: "Ensayo a las 5.", createdAt: "2026-12-12T10:00:00.000Z", unread: true },
+    { id: CONTRACT_NOTICE(3), kind: "assignments", title: "Te asignaron", body: "Domingo 20, voz.", createdAt: "2026-12-10T10:00:00.000Z", unread: false },
+  ];
+  const notice: Record<string, RowNoticeInput | undefined> = {
+    "m-ana": { items: anaItems, app: true, originKey: "production" },
+    "m-beto": { items: [], app: false, originKey: "production" },
+    "m-carla": { items: null, app: true, originKey: "production" },
+  };
+  const full = rows.map((row) => ({ ...row, ...activityExtrasFor(row, extras, labels, now, notice[row._id]) }));
   return {
     _comment:
-      "N-A1 spec D4 + MA1 D5. GET /api/app/v1/admin/activity. Built by app/utils/__tests__/memberActivityRead.test.ts from presentAppActivity. Regenerate with UPDATE_ACTIVITY_CONTRACT=1.",
+      "N-A1 spec D4 + MA1 D5 + MA2 D3. GET /api/app/v1/admin/activity. Built by app/utils/__tests__/memberActivityRead.test.ts from presentAppActivity. Regenerate with UPDATE_ACTIVITY_CONTRACT=1.",
     answer: presentAppActivity(full),
     errors: { forbidden: { error: "forbidden" }, unavailable: { error: "temporarily_unavailable" } },
   };
@@ -235,7 +254,7 @@ describe("contract fixture", () => {
     if (process.env.UPDATE_ACTIVITY_CONTRACT === "1") writeFileSync(FIXTURE, built);
     expect(readFileSync(FIXTURE, "utf8")).toBe(built);
     // D4: no member id, event id or email anywhere.
-    for (const secret of ["m-ana", "m-beto", "loginEvent.", "ev-old", "@", "role-", "prop-1", "serviceThread."]) expect(built.split('"_comment"')[1]).not.toContain(secret);
+    for (const secret of ["m-ana", "m-beto", "loginEvent.", "ev-old", "@", "role-", "prop-1", "serviceThread.", "memberNotice."]) expect(built.split('"_comment"')[1]).not.toContain(secret);
   });
 });
 
