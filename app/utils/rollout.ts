@@ -26,11 +26,16 @@ type Feature = { ministry: MinistryId; stage: RolloutStage };
 
 // Typed as the wide stage on purpose: a literal type would make each later stage's code
 // unreachable to the compiler, and moving a stage would then turn into a type error.
-export const ROLLOUT: Record<"jovenesEvents", Feature> = {
+export const ROLLOUT: Record<"jovenesEvents" | "yearInReviewTeam" | "yearInReviewMember", Feature> = {
   // Jóvenes' meetings: `/jovenes`, Planear Jóvenes and its write routes. Open to every pastor since
   // 2026-11-12 (Frank's call, once the accounts, per-group leadership and the card design were in
   // production). Each page's and route's own guard still decides who gets in.
   jovenesEvents: { ministry: "jovenes", stage: "all" },
+  // The year-end summary (Frank, 2026-12-14: «quiero verlo yo antes que los demás»). The team's
+  // summary (`/admin/resumen`) and each member's own (`/me/resumen`) start with the super-admin
+  // only; Frank says when each one opens (the team's to `admins`, the members' to `all`).
+  yearInReviewTeam: { ministry: "worship", stage: "superAdmin" },
+  yearInReviewMember: { ministry: "worship", stage: "superAdmin" },
 };
 
 export type RolloutFeature = keyof typeof ROLLOUT;

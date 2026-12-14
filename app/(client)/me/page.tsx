@@ -11,7 +11,8 @@ import MeHeader from "@/app/components/MeHeader";
 import Button from "@/app/components/ui/Button";
 import AccountList, { AccountLinkRow } from "@/app/components/account/AccountList";
 import DownloadCalendarRow from "@/app/components/account/DownloadCalendarRow";
-import { ArrowRightIcon, CalendarIcon, CalendarOffIcon, CheckIcon, ClockIcon, GearIcon, MessageIcon, PlusIcon } from "@/app/components/ui/icons";
+import { ArrowRightIcon, CalendarIcon, CalendarOffIcon, CheckIcon, ClockIcon, GearIcon, MessageIcon, MusicNoteIcon, PlusIcon } from "@/app/components/ui/icons";
+import { rolloutAllows } from "@/app/utils/rollout";
 import { SHEET_TITLE } from "@/app/utils/homeHero";
 import { SONG_COVER_GROQ } from "@/app/utils/songCover";
 import { serviceStartTime } from "@/app/utils/calendarFeed";
@@ -95,8 +96,13 @@ export default async function MePage() {
   // resolved BEFORE the reads: a kids-only member must not even query worship.
   // `getMemberAccess` is the 30s-TTL entry `requireActiveSession` already filled,
   // so both checks are free.
-  const { ministries } = await getMemberAccess(sanityId);
+  const access = await getMemberAccess(sanityId);
+  const { ministries } = access;
   const inWorship = ministries.includes("worship");
+  // «Tu año» (the year-end summary): a row only once its rollout reaches this person — Frank alone
+  // until he opens it (`rollout.ts`). The page itself answers 404 to anyone else.
+  const showYear = inWorship && rolloutAllows("yearInReviewMember", access);
+  const yearLabel = new Date().toLocaleDateString("sv", { timeZone: "America/Mexico_City" }).slice(0, 4);
   const inKids = ministries.includes("kids");
 
   // What this page still needs, and nothing else. `unavailableDates` survives the
@@ -612,6 +618,14 @@ export default async function MePage() {
             </div>
           )}
           <AccountList labelledBy="tu-cuenta-title">
+            {showYear && (
+              <AccountLinkRow
+                href="/me/resumen"
+                icon={<MusicNoteIcon size={17} />}
+                title={`Tu ${yearLabel}`}
+                status="Tu año en Alabanza"
+              />
+            )}
             {member && (
               <AccountLinkRow
                 href="/me/disponibilidad"
