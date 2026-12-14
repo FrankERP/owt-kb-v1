@@ -310,18 +310,20 @@ looks wrong** — several exist to stop a plausible-looking change.
   each called by its `/api/me/*` route and the app's door under `/api/app/v1/me/*` (N-PF1); the admin's
   versions of the last two (`setMemberPhoto`, `setMemberPasswordAsAdmin`) by the web's admin photo and
   set-password routes and the app's `…/admin/people/[token]/photo|password` (N-PE1);
-  a member's ACTIVITY detail (days, opened services, availability changes, the notice) in
-  `memberActivityCommit.ts`, the ONLY writer of the private `memberActivity.<sha256(memberId)>` records, reached
-  through `memberActivityGate.ts` (worship members only, never while impersonating, never throws), the
-  app's `POST /api/app/v1/me/activity` and the two notice doors, and `deleteMember` (MA1, ADR-0091 addendum);
+  a member's ACTIVITY detail (days, opened services, availability changes, the notice and its version, when each
+  aviso was read) in `memberActivityCommit.ts`, the ONLY writer of the private `memberActivity.<sha256(memberId)>`
+  records, reached through `memberActivityGate.ts` (worship members only, never while impersonating, never throws), the
+  app's `POST /api/app/v1/me/activity`, the two notice doors, the notices read door (in `after()`, only after an
+  `ok` mark; MA2), and `deleteMember` (MA1, MA2, ADR-0091 addenda);
   a native install's push registration in `appPushDeviceCommit.ts` (the ONLY writer of the private
   `appPushDevice.*` documents), called by the app's `POST|DELETE /api/app/v1/me/push-device` and by
   `sendPush`'s prunes (each pinned to the `_rev` read at send time); a native push goes only to an active
   member's device whose grant is live on this origin, and only from Production (N-P1, ADR-0091 addendum);
   a member's «avisos» in `memberNoticeCommit.ts` (the ONLY writer of the private `memberNotice.*` and
   `memberNoticeState.*` documents): `recordNotice`, called only by `sendPush`, `markNoticesRead`, called by
-  `POST /api/app/v1/me/notices/read`, and `pruneNotices`, called by the daily cron; the one exception is the
-  rollback script `scripts/cleanup-member-notices.mjs`, run only with Frank's yes (N-N1, ADR-0093, ADR-0094);
+  `POST /api/app/v1/me/notices/read`, `pruneNotices`, called by the daily cron (at 400 days, MA2), and the one admin
+  read, `readNoticeDigests` (Alabanza only), called only by `memberActivityRead.ts`; the one exception is the
+  rollback script `scripts/cleanup-member-notices.mjs`, run only with Frank's yes (N-N1, ADR-0093 + MA2 addendum, ADR-0094);
   a Lead's message in a saved proposal's thread in `proposalMessageCommit.ts`, called by
   `POST /api/me/proposals/[id]/messages` and the app's `POST /api/app/v1/proposal-messages/[proposalId]` (W1b);
   the admin's message there too (`postAdminProposalMessage`), called by `POST /api/admin/proposals/[id]/messages`

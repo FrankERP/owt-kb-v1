@@ -29,6 +29,17 @@ vi.mock("@/app/utils/memberNoticeCommit", async (original) => ({
   markNoticesRead: (...a: unknown[]) => markNoticesRead(...a),
 }));
 
+// MA2 D2: after a mark that answered ok, the activity record notes it, in `after()`.
+const afterCallbacks: (() => unknown)[] = [];
+vi.mock("next/server", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("next/server")>();
+  return { ...mod, after: (fn: () => unknown) => void afterCallbacks.push(fn) };
+});
+const recordActivity = vi.hoisted(() => vi.fn(async () => "written"));
+vi.mock("@/app/utils/memberActivityGate", () => ({
+  recordAppActivityIfWorship: (...a: unknown[]) => (recordActivity as (...x: unknown[]) => unknown)(...a),
+}));
+
 import { GET as LIST } from "@/app/api/app/v1/me/notices/route";
 import { GET as COUNT } from "@/app/api/app/v1/me/notices/count/route";
 import { POST as READ } from "@/app/api/app/v1/me/notices/read/route";
@@ -74,6 +85,8 @@ beforeEach(() => {
   getMemberAccess.mockReset().mockResolvedValue(MEMBER);
   readNotices.mockReset().mockResolvedValue({ ok: true, items: [ITEM], unread: UNREAD });
   markNoticesRead.mockReset().mockResolvedValue({ ok: true, unread: { worship: 1, jovenes: 0, kids: 0 } });
+  afterCallbacks.length = 0;
+  recordActivity.mockClear();
 });
 
 async function bearer(): Promise<Record<string, string>> {
@@ -167,5 +180,34 @@ describe("POST /me/notices/read", () => {
   it.each(["conflict", "unavailable"])("a mark that failed (%s) is 503", async (reason) => {
     markNoticesRead.mockResolvedValue({ ok: false, reason });
     expect((await post({ ids: [ITEM.id] })).status).toBe(503);
+    expect(afterCallbacks).toHaveLength(0);
+  });
+
+  // MA2 D2: the activity record notes the mark only after it answered ok, in `after()`, with the route's instant.
+  it("records the ids opened for «Actividad» after an ok mark, in after()", async () => {
+    const before = Date.now();
+    await post({ ids: [ITEM.id] });
+    expect(recordActivity).not.toHaveBeenCalled();
+    expect(afterCallbacks).toHaveLength(1);
+    await afterCallbacks[0]!();
+    expect(recordActivity).toHaveBeenCalledTimes(1);
+    const [memberId, access, event] = recordActivity.mock.calls[0] as unknown as [string, unknown, { noticeRead: unknown; at: Date }];
+    expect(memberId).toBe("m1");
+    expect(access).toMatchObject({ ministries: ["jovenes"] });
+    expect(event.noticeRead).toEqual({ ids: [ITEM.id] });
+    expect(event.at.getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  it("records a «Marcar todo» with its normalized cursor", async () => {
+    await post({ all: true, through: "2026-12-13T11:00:00-06:00" });
+    await afterCallbacks[0]!();
+    expect((recordActivity.mock.calls[0] as unknown as [string, unknown, { noticeRead: unknown }])[2].noticeRead).toEqual({
+      through: "2026-12-13T17:00:00.000Z",
+    });
+  });
+
+  it("records nothing on a 400", async () => {
+    await post({ ids: [] });
+    expect(afterCallbacks).toHaveLength(0);
   });
 });

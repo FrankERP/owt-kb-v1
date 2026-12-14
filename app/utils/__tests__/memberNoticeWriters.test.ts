@@ -69,4 +69,19 @@ describe("memberNotice and memberNoticeState have one writer", () => {
     }
     expect(callers).toEqual(["app/utils/push.ts"]);
   });
+
+  // MA2 D3: «Actividad» reads the avisos only through the writer's own `readNoticeDigests`, called by one module.
+  it("only the activity read calls `readNoticeDigests`, and no other app module queries avisos", () => {
+    const callers: string[] = [];
+    const readers: string[] = [];
+    for (const f of SOURCES) {
+      const rel = path.relative(REPO, f).split(path.sep).join("/");
+      if (!rel.startsWith("app/") || rel === WRITER || rel === "app/appAuth/documentTypes.ts") continue;
+      const src = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+      if (/\breadNoticeDigests\b/.test(src)) callers.push(rel);
+      if (/memberNotice(State)?\.|["'`]memberNotice(State)?["'`]|_type\s*==\s*\\?["']memberNotice/.test(src)) readers.push(rel);
+    }
+    expect(callers).toEqual(["app/utils/memberActivityRead.ts"]);
+    expect(readers).toEqual([]);
+  });
 });

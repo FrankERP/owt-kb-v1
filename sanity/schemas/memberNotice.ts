@@ -9,7 +9,8 @@ import { MEMBER_NOTICE_FIELD, MEMBER_NOTICE_TYPE } from "../../app/appAuth/docum
  * recorded, and the member ids it was sent to as plain strings (never references, so deleting a member
  * is never blocked).
  *
- * Written only by `app/utils/memberNoticeCommit.ts` (and deleted by its 60-day prune); hidden and
+ * Written only by `app/utils/memberNoticeCommit.ts` (and deleted by its prune at 400 days, MA2; members see only
+ * the last 60 days, admins read up to 150 days in «Actividad»); hidden and
  * read-only in the Studio. Names come from the import-free `app/appAuth/documentTypes.ts`.
  */
 export const memberNotice = defineType({

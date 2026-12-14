@@ -6,7 +6,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/sanity/env", () => ({ apiVersion: "2024-07-23", dataset: "test", projectId: "test" }));
 const fetchMemberAccessFresh = vi.hoisted(() => vi.fn());
-vi.mock("@/app/utils/memberAccess", () => ({ fetchMemberAccessFresh: (...a: unknown[]) => fetchMemberAccessFresh(...a) }));
+vi.mock("@/app/utils/memberAccess", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/utils/memberAccess")>()),
+  fetchMemberAccessFresh: (...a: unknown[]) => fetchMemberAccessFresh(...a),
+}));
 
 import { projectAvailability } from "../appAvailability";
 import { applyAvailability, getAvailability, keepAvailability, sweepAvailability } from "../appAvailabilityDoor";

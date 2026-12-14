@@ -108,6 +108,7 @@ vi.mock("@/app/utils/memberNoticeCommit", () => ({
   recordNotice: vi.fn(async () => ({ recorded: false, reason: "blocked" })),
   pruneNotices: vi.fn(async () => ({ ok: true, deleted: 0 })),
   NOTICE_RETENTION_MS: 60 * 24 * 60 * 60 * 1000,
+  NOTICE_KEEP_MS: 400 * 24 * 60 * 60 * 1000,
 }));
 
 vi.mock("next/server", async (importOriginal) => {

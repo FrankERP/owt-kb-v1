@@ -322,7 +322,11 @@ export const INTERNAL_STUDIO_FIELDS: Readonly<Record<string, readonly string[]>>
   appAuthCodeRedemption: ["redeemedAt"],
   calendarFeed: ["member", "generation", "rotatedAt"],
   passwordAttempts: ["member", "count", "windowStart"],
-  memberActivity: ["member", "webDays", "appDays", "views", "availabilityChanges", "noticeSeenAt", "updatedAt"],
+  memberActivity: [
+    "member", "webDays", "appDays", "views", "availabilityChanges", "noticeSeenAt", "updatedAt",
+    // MA2 D2, D4.
+    "noticeSeenVersion", "noticeReads", "noticeTrackingSince", "noticeMarks",
+  ],
   adminChatUsage: ["member", "month", "spentMicroUsd", "questions", "updatedAt"],
   // Every field an `mcpProposal` may carry — written only by
   // `app/mcp/monthProposals/proposalStore.ts`, mirroring `PROPOSAL_FIELDS`

@@ -11,16 +11,25 @@ import "server-only";
 //   delete — the member delete's best-effort cleanup (D9).
 //
 // Nothing here logs a member id, a role id or a document id: only the outcome kind.
+//
+// MA2 (spec `docs/superpowers/specs/2026-12-13-member-activity-avisos-design.md` D2, D4): every event carries this
+// deployment's origin key (`noticeTrackingSince`, the marks' origin), and the notices read door records the
+// avisos opened and each «Marcar todo» through the same path (`recordAppActivityIfWorship`).
 
 import { writeClient } from "@/sanity/lib/serverClient";
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { ROLE_TYPES } from "@/app/utils/serviceReadModel";
 import { sanityConflictKind } from "@/app/utils/roleWriteRequest";
+import { canonicalOrigin } from "@/app/mcp/oauth/origin";
+import { originKey, type OriginKey } from "@/app/utils/noticeOriginKey";
 import {
   MEMBER_ACTIVITY_TYPE,
   ROLE_ID_RE,
   memberActivityId,
   nextMemberActivity,
+  noticeShownFor,
+  readActivityFields,
+  storedNoticeVersion,
   type ActivityInput,
 } from "@/app/utils/memberActivityModel";
 
@@ -44,6 +53,8 @@ export interface ActivityDeps {
   roles?: RoleReader;
   now?: () => Date;
   hasWriteToken?: () => boolean;
+  /** MA2 D2: this deployment's origin key (null: no notice tracking, no mark). */
+  origin?: () => OriginKey | null;
 }
 
 function defaultStore(): ActivityStore {
@@ -75,8 +86,10 @@ export async function recordMemberActivity(
   const roles = deps.roles ?? defaultRoles();
   const now = deps.now ?? (() => new Date());
   const hasToken = deps.hasWriteToken ?? writeTokenSet;
+  const origin = deps.origin ?? (() => originKey(canonicalOrigin()));
   if (typeof memberId !== "string" || memberId === "") return "ignored";
   if (!hasToken()) return logOutcome("unavailable");
+  const withOrigin: ActivityInput = { ...input, origin: origin() };
 
   if (input.opened !== undefined) {
     if (typeof input.opened !== "string" || !ROLE_ID_RE.test(input.opened)) return "ignored";
@@ -97,7 +110,7 @@ export async function recordMemberActivity(
     } catch {
       return logOutcome("failed");
     }
-    const next = nextMemberActivity(memberId, prev, input, now().toISOString());
+    const next = nextMemberActivity(memberId, prev, withOrigin, now().toISOString());
     if (next === null) return "unchanged";
     try {
       if (prev === null) {
@@ -133,14 +146,16 @@ export async function deleteMemberActivity(memberId: string, deps: ActivityDeps 
  * D8: should the member see the one-time notice? Reads the record with the write-token client, token checked
  * FIRST (an untokened read of a dotted id answers «nothing», which would nag forever while the dismissal can
  * never save). A missing token or any failure answers false: never nag on an error.
+ * MA2 D4: `version` is the words the client shows (1: an older client, shown only to someone who dismissed
+ * nothing; 2: shown to anyone who has not dismissed version 2).
  */
-export async function readActivityNoticeShown(memberId: string, deps: ActivityDeps = {}): Promise<boolean> {
+export async function readActivityNoticeShown(memberId: string, version: 1 | 2 = 1, deps: ActivityDeps = {}): Promise<boolean> {
   const store = deps.store ?? defaultStore();
   const hasToken = deps.hasWriteToken ?? writeTokenSet;
   if (typeof memberId !== "string" || memberId === "" || !hasToken()) return false;
   try {
-    const seen = await store.fetch(`*[_id == $id][0].noticeSeenAt`, { id: memberActivityId(memberId) });
-    return !(typeof seen === "string" && seen !== "");
+    const raw = await store.fetch(`*[_id == $id][0]{ noticeSeenAt, noticeSeenVersion }`, { id: memberActivityId(memberId) });
+    return noticeShownFor(storedNoticeVersion(readActivityFields(memberId, raw)), version);
   } catch {
     return false;
   }

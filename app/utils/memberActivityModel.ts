@@ -5,23 +5,46 @@
 // The record answers three questions an admin asks (which days, which services, when availability last
 // changed) and one the member answers once (the notice). Each list is capped, newest first, so the record stays
 // small and old activity ages out on its own (D9).
+//
+// MA2 (spec `docs/superpowers/specs/2026-12-13-member-activity-avisos-design.md` D1, D2, D4): the caps keep about
+// a year (for the year summary); three notice fields record when each aviso was opened one by one
+// (`noticeReads`), each «Marcar todo» (`noticeMarks`, per origin) and since when this writer has recorded on each
+// origin (`noticeTrackingSince`); `noticeSeenVersion` says which words of the notice the member dismissed.
 
 import { createHash } from "node:crypto";
+
+import type { OriginKey } from "@/app/utils/noticeOriginKey";
 
 export const MEMBER_ACTIVITY_TYPE = "memberActivity";
 export const MEMBER_ACTIVITY_ID_PREFIX = "memberActivity.";
 
-/** Days kept per surface (≈ two months, enough for the 30-day counts). */
-export const ACTIVITY_DAYS_CAP = 60;
+/** Days kept per surface (MA2 D1: a year and a bit, for the year summary). */
+export const ACTIVITY_DAYS_CAP = 400;
 /** Services kept, newest `lastAt` first. */
-export const ACTIVITY_VIEWS_CAP = 60;
+export const ACTIVITY_VIEWS_CAP = 400;
 /** Availability changes kept. */
-export const ACTIVITY_AVAILABILITY_CAP = 10;
+export const ACTIVITY_AVAILABILITY_CAP = 200;
+/** MA2 D2: avisos opened one by one, kept (newest first). */
+export const NOTICE_READS_CAP = 1000;
+/** MA2 D2: «Marcar todo» marks kept per origin. */
+export const NOTICE_MARKS_PER_ORIGIN_CAP = 400;
+/** MA2 D2: notice entries older than this are cut on every write. */
+export const NOTICE_ENTRY_KEEP_DAYS = 400;
+const NOTICE_ENTRY_KEEP_MS = NOTICE_ENTRY_KEEP_DAYS * 24 * 60 * 60 * 1000;
+/** MA2 D1: a mark that adds nothing and arrives within this of the newest one is not stored (a double tap). */
+export const NOTICE_MARK_REPEAT_MS = 60 * 1000;
+/** MA2 D4: the notice's words now; a client that shows them sends this version. */
+export const ACTIVITY_NOTICE_VERSION = 2;
 /** A repeat view of the same service on the same surface inside this window writes nothing. */
 export const VIEW_REFRESH_MS = 30 * 60 * 1000;
 
 /** A role id the writer accepts: no dot, so never a `drafts.*` or a private id. */
 export const ROLE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+
+/** MA2 D2: an aviso id the writer keeps (the avisos' id prefix and a UUID). */
+export const NOTICE_ID_RE = /^memberNotice\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const ORIGIN_KEY_WORDS: readonly OriginKey[] = ["production", "preview", "local"];
 
 export type ActivitySurface = "web" | "app";
 
@@ -34,6 +57,28 @@ export interface ActivityView {
   app: boolean;
 }
 
+/** MA2 D2: the first time an aviso was opened one by one. */
+export interface NoticeReadEntry {
+  _key: string;
+  notice: string;
+  at: string;
+}
+
+/** MA2 D2: the first time this writer recorded on an origin. */
+export interface NoticeTrackingEntry {
+  _key: string;
+  origin: OriginKey;
+  at: string;
+}
+
+/** MA2 D2: one «Marcar todo» (`through` = its cursor, never later than `at`). */
+export interface NoticeMarkEntry {
+  _key: string;
+  origin: OriginKey;
+  through: string;
+  at: string;
+}
+
 /** The writable fields of the record (what the writer sets as a whole). */
 export interface MemberActivityFields {
   member: string;
@@ -42,6 +87,10 @@ export interface MemberActivityFields {
   views: ActivityView[];
   availabilityChanges: string[];
   noticeSeenAt: string | null;
+  noticeSeenVersion: number | null;
+  noticeReads: NoticeReadEntry[];
+  noticeTrackingSince: NoticeTrackingEntry[];
+  noticeMarks: NoticeMarkEntry[];
   updatedAt: string;
 }
 
@@ -50,10 +99,16 @@ export interface ActivityEvent {
   /** A role id the member opened (the writer checks it is a published worship role first). */
   opened?: string;
   availabilityChanged?: true;
-  noticeSeen?: true;
+  /** The notice was dismissed: `true` = the first words (version 1), `2` = MA2's (D4). */
+  noticeSeen?: true | 2;
+  /** MA2 D2: avisos marked read on the phone (ids parsed by `parseMarkRead`) or a «Marcar todo». */
+  noticeRead?: { ids: string[] } | { through: string };
+  /** MA2 D2: the instant the notice entries carry (absent: the writer's clock). */
+  at?: Date;
 }
 
-export type ActivityInput = { surface: ActivitySurface } & ActivityEvent;
+/** `origin` is the writer's deployment key (null: no notice tracking, no mark). */
+export type ActivityInput = { surface: ActivitySurface; origin?: OriginKey | null } & ActivityEvent;
 
 function sha256Hex(value: string): string {
   return createHash("sha256").update(value).digest("hex");
@@ -65,6 +120,16 @@ export function memberActivityId(memberId: string): string {
 
 export function viewKey(roleId: string): string {
   return sha256Hex(roleId).slice(0, 12);
+}
+
+/** MA2 D2: a `noticeReads` entry's key. */
+export function noticeReadKey(noticeId: string): string {
+  return sha256Hex(noticeId).slice(0, 12);
+}
+
+/** MA2 D2: a `noticeMarks` entry's key. */
+export function noticeMarkKey(origin: OriginKey, through: string, at: string): string {
+  return sha256Hex(`${origin}\0${through}\0${at}`).slice(0, 12);
 }
 
 /** The CDMX calendar day of an instant (CLAUDE.md timezone invariant). */
@@ -121,9 +186,76 @@ function normalizeInstants(value: unknown, cap: number): string[] {
     .slice(0, cap);
 }
 
-/** A stored record (or null) read as clean fields. Unknown shapes never throw. */
-export function readActivityFields(memberId: string, doc: unknown): Omit<MemberActivityFields, "updatedAt"> {
+function isOriginKey(value: unknown): value is OriginKey {
+  return typeof value === "string" && (ORIGIN_KEY_WORDS as readonly string[]).includes(value);
+}
+
+function entries(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value) ? value.filter((v): v is Record<string, unknown> => !!v && typeof v === "object") : [];
+}
+
+/** `noticeReads`: valid ids, one per aviso (the earliest), newest first, capped, nothing older than `cutMs`. */
+function normalizeNoticeReads(value: unknown, cutMs: number): NoticeReadEntry[] {
+  const byNotice = new Map<string, NoticeReadEntry>();
+  for (const r of entries(value)) {
+    if (typeof r.notice !== "string" || !NOTICE_ID_RE.test(r.notice)) continue;
+    const ms = finiteMs(r.at);
+    if (ms === null || ms <= cutMs) continue;
+    const prior = byNotice.get(r.notice);
+    if (prior && Date.parse(prior.at) <= ms) continue;
+    byNotice.set(r.notice, { _key: noticeReadKey(r.notice), notice: r.notice, at: r.at as string });
+  }
+  return [...byNotice.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, NOTICE_READS_CAP);
+}
+
+/** `noticeTrackingSince`: one entry per origin key (the earliest). */
+function normalizeTracking(value: unknown): NoticeTrackingEntry[] {
+  const byOrigin = new Map<OriginKey, NoticeTrackingEntry>();
+  for (const r of entries(value)) {
+    if (!isOriginKey(r.origin)) continue;
+    const ms = finiteMs(r.at);
+    if (ms === null) continue;
+    const prior = byOrigin.get(r.origin);
+    if (prior && Date.parse(prior.at) <= ms) continue;
+    byOrigin.set(r.origin, { _key: r.origin, origin: r.origin, at: r.at as string });
+  }
+  return ORIGIN_KEY_WORDS.flatMap((o) => (byOrigin.has(o) ? [byOrigin.get(o)!] : []));
+}
+
+/** `noticeMarks`: valid, unique, newest first, at most 400 per origin, nothing older than `cutMs`. */
+function normalizeMarks(value: unknown, cutMs: number): NoticeMarkEntry[] {
+  const seen = new Set<string>();
+  const valid: NoticeMarkEntry[] = [];
+  for (const r of entries(value)) {
+    if (!isOriginKey(r.origin)) continue;
+    const atMs = finiteMs(r.at);
+    const throughMs = finiteMs(r.through);
+    if (atMs === null || throughMs === null || atMs <= cutMs || throughMs > atMs) continue;
+    const key = noticeMarkKey(r.origin, r.through as string, r.at as string);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    valid.push({ _key: key, origin: r.origin, through: r.through as string, at: r.at as string });
+  }
+  valid.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const perOrigin = new Map<OriginKey, number>();
+  return valid.filter((m) => {
+    const n = perOrigin.get(m.origin) ?? 0;
+    perOrigin.set(m.origin, n + 1);
+    return n < NOTICE_MARKS_PER_ORIGIN_CAP;
+  });
+}
+
+function seenVersion(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;
+}
+
+/**
+ * A stored record (or null) read as clean fields. Unknown shapes never throw. With `nowMs`, notice entries
+ * older than 400 days are cut (the writer passes it; a reader projects its own window).
+ */
+export function readActivityFields(memberId: string, doc: unknown, nowMs?: number): Omit<MemberActivityFields, "updatedAt"> {
   const d = doc && typeof doc === "object" ? (doc as Record<string, unknown>) : {};
+  const cutMs = nowMs === undefined ? -Infinity : nowMs - NOTICE_ENTRY_KEEP_MS;
   return {
     member: memberId,
     webDays: normalizeDays(d.webDays),
@@ -131,7 +263,22 @@ export function readActivityFields(memberId: string, doc: unknown): Omit<MemberA
     views: normalizeViews(d.views),
     availabilityChanges: normalizeInstants(d.availabilityChanges, ACTIVITY_AVAILABILITY_CAP),
     noticeSeenAt: finiteMs(d.noticeSeenAt) === null ? null : (d.noticeSeenAt as string),
+    noticeSeenVersion: seenVersion(d.noticeSeenVersion),
+    noticeReads: normalizeNoticeReads(d.noticeReads, cutMs),
+    noticeTrackingSince: normalizeTracking(d.noticeTrackingSince),
+    noticeMarks: normalizeMarks(d.noticeMarks, cutMs),
   };
+}
+
+/** MA2 D4: which words the member dismissed: `noticeSeenVersion`, else 1 with `noticeSeenAt`, else 0. */
+export function storedNoticeVersion(fields: { noticeSeenAt: string | null; noticeSeenVersion: number | null }): number {
+  if (fields.noticeSeenVersion !== null) return fields.noticeSeenVersion;
+  return fields.noticeSeenAt !== null ? 1 : 0;
+}
+
+/** MA2 D4: should a client that shows `version`'s words show the notice? */
+export function noticeShownFor(stored: number, version: 1 | 2): boolean {
+  return version === 1 ? stored === 0 : stored < ACTIVITY_NOTICE_VERSION;
 }
 
 /**
@@ -144,8 +291,8 @@ export function nextMemberActivity(
   input: ActivityInput,
   nowIso: string,
 ): MemberActivityFields | null {
-  const cur = readActivityFields(memberId, prev);
   const nowMs = Date.parse(nowIso);
+  const cur = readActivityFields(memberId, prev, nowMs);
   const today = cdmxDay(nowIso);
   let changed = prev === null || prev === undefined;
 
@@ -184,11 +331,63 @@ export function nextMemberActivity(
   }
 
   let noticeSeenAt = cur.noticeSeenAt;
-  if (input.noticeSeen === true && noticeSeenAt === null) {
-    noticeSeenAt = nowIso;
+  let noticeSeenVersion = cur.noticeSeenVersion;
+  if (input.noticeSeen === true || input.noticeSeen === 2) {
+    if (noticeSeenAt === null) {
+      noticeSeenAt = nowIso;
+      changed = true;
+    }
+    // Version 1 (an older client) never sets the version: it showed the first words (D4).
+    if (input.noticeSeen === 2 && storedNoticeVersion({ noticeSeenAt: cur.noticeSeenAt, noticeSeenVersion }) < 2) {
+      noticeSeenVersion = 2;
+      changed = true;
+    }
+  }
+
+  const eventAt = input.at instanceof Date && Number.isFinite(input.at.getTime()) ? input.at.toISOString() : nowIso;
+
+  // MA2 D2: since when this writer records on this origin (set once, on any event; never after the event's
+  // own instant, so the first mark it records is covered by it).
+  const origin = isOriginKey(input.origin) ? input.origin : null;
+  let noticeTrackingSince = cur.noticeTrackingSince;
+  if (origin !== null && !noticeTrackingSince.some((t) => t.origin === origin)) {
+    const since = Date.parse(eventAt) < nowMs ? eventAt : nowIso;
+    noticeTrackingSince = normalizeTracking([...noticeTrackingSince, { origin, at: since }]);
     changed = true;
   }
 
+  let noticeReads = cur.noticeReads;
+  let noticeMarks = cur.noticeMarks;
+  const read = input.noticeRead;
+  if (read && "ids" in read && Array.isArray(read.ids)) {
+    const known = new Set(noticeReads.map((r) => r.notice));
+    const fresh = read.ids.filter((id) => typeof id === "string" && NOTICE_ID_RE.test(id) && !known.has(id));
+    if (fresh.length > 0) {
+      noticeReads = normalizeNoticeReads(
+        [...[...new Set(fresh)].map((notice) => ({ notice, at: eventAt })), ...noticeReads],
+        nowMs - NOTICE_ENTRY_KEEP_MS,
+      );
+      changed = true;
+    }
+  } else if (read && "through" in read && origin !== null) {
+    const throughMs = finiteMs(read.through);
+    if (throughMs !== null) {
+      const atMs = Date.parse(eventAt);
+      const through = throughMs > atMs ? eventAt : new Date(throughMs).toISOString();
+      const newest = noticeMarks.find((m) => m.origin === origin);
+      const repeat =
+        newest !== undefined &&
+        !(Date.parse(through) > Date.parse(newest.through)) &&
+        Math.abs(atMs - Date.parse(newest.at)) < NOTICE_MARK_REPEAT_MS;
+      if (!repeat) {
+        noticeMarks = normalizeMarks(
+          [{ origin, through, at: eventAt }, ...noticeMarks],
+          nowMs - NOTICE_ENTRY_KEEP_MS,
+        );
+        changed = true;
+      }
+    }
+  }
   if (!changed) return null;
   return {
     member: memberId,
@@ -197,9 +396,14 @@ export function nextMemberActivity(
     views,
     availabilityChanges,
     noticeSeenAt,
+    noticeSeenVersion,
+    noticeReads,
+    noticeTrackingSince,
+    noticeMarks,
     updatedAt: nowIso,
   };
 }
+
 
 /** How many of `days` fall in the 30 CDMX days ending today (today included). */
 export function daysInLast30(days: string[], todayDay: string): number {

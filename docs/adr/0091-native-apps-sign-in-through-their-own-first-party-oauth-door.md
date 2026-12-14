@@ -938,3 +938,29 @@ data and two admin doors; approved in round 3, log beside it).
   «Aún no lo abre». A person with no record yet reads «Días activos: sin registro todavía», never zeros.
 - **Rollback is a revert.** Writes and reads stop; the private records stay, unread. Deleting them is a
   consented script by type. A member delete removes that person's record.
+
+## Addendum 2026-12-13: when each aviso is read, a year of activity, the notice's second version (MA2)
+
+Spec `docs/superpowers/specs/2026-12-13-member-activity-avisos-design.md` (critical; approved in two fresh rounds
+in a row, log beside it). ADR-0093's MA2 addendum covers the admins' read of the avisos.
+
+- **The notices read door records, after the mark.** `POST /api/app/v1/me/notices/read` calls
+  `recordAppActivityIfWorship` in `after()` only once its mark answered `ok`, with the route's own instant: a tap
+  (`{ ids }`) becomes a `noticeReads` entry the first time (aviso ids only, by regex; at most 1000, nothing older
+  than 400 days), a «Marcar todo» (`{ through }`) a `noticeMarks` entry with this origin's key (at most 400 per
+  origin; a repeat within a minute that adds nothing writes nothing). The first event of each origin sets
+  `noticeTrackingSince` for that origin, once. Nothing is recorded on a 400 or a 503, for a non-member, or while
+  impersonating. `memberActivityCommit.ts` stays the only writer.
+- **A year of activity.** The record keeps 400 days of `webDays` and `appDays`, 400 services and 200 availability
+  changes, so the year-end summary (MA3) has a year to read; «Actividad» still reads 30 days of days and 90 days of
+  history through windowed projections.
+- **When a read time counts.** A tap gives «Leído el …». A mark gives «Marcado como leído el …» (read by then, not
+  then), only for an aviso created at or after that origin's `noticeTrackingSince`, never for one already 60 days
+  old at the mark, and, once that origin's marks reached their cap, never for one older than the oldest stored
+  mark. The earliest wins. An aviso read before anything was recorded shows «Leído (sin hora)».
+- **The notice's second version.** `noticeSeenVersion` (`ACTIVITY_NOTICE_VERSION = 2`). The client names the words
+  it shows: `GET …/activity-notice?version=2`, `POST` with `{ "version": 2 }`, on the web and iPhone routes. No
+  version (an older build) is 1: it shows only to someone who never dismissed, and its dismissal never sets version
+  2, so an old build never spends the second showing on the old words. Anything else is a 400. As with MA1, the
+  notice informs and does not gate: read times are recorded from the release on, also for a member on an older
+  build who has not seen the new words yet.

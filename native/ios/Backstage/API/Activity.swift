@@ -42,16 +42,73 @@ struct ActivityPerson: Decodable, Equatable, Sendable, Identifiable {
     var availabilityChangedAt: String? = nil
     /// «Movimientos», newest first, the Spanish line already built on the server.
     var history: [ActivityHistoryItem]? = nil
+    // MA2 D3 (`docs/superpowers/specs/2026-12-13-member-activity-avisos-design.md`): the person's Alabanza avisos.
+    // Absent for someone outside Alabanza and from an older server; null when the server could not read the avisos,
+    // which it also says with `historyMissesNotices: true` (JSON null and absent both decode to nil here).
+    var notices: ActivityNotices? = nil
+    /// True when «Movimientos» lacks the avisos lines (the avisos read failed).
+    var historyMissesNotices: Bool? = nil
     var id: String { key }
+
+    /// The «Avisos» section to draw: none, the failure, no app, or the counts and items.
+    var noticesState: ActivityNoticesState {
+        if let notices {
+            guard notices.app else { return .noApp }
+            return .shown(notices)
+        }
+        return historyMissesNotices == true ? .failed : .hidden
+    }
 
     /// The row opens only when there is something to show (the web's `hasDetail`, D5b).
     var hasDetail: Bool {
         loginCount > 0 || lastSeen != nil || lastAppUse != nil
             || !(history ?? []).isEmpty || availabilityChangedAt != nil || (activeDays30 ?? 0) > 0
+            || noticesState.hasDetail
     }
 
     /// The detail shows the days line only for a server that sends them.
     var hasDays: Bool { activeDays30 != nil }
+}
+
+/// A person's avisos (MA2 D3): `{ app: false }`, or the counts over the last 60 days and the newest 20 items.
+struct ActivityNotices: Decodable, Equatable, Sendable {
+    let app: Bool
+    var total: Int? = nil
+    var read: Int? = nil
+    var byKind: [ActivityNoticeKind]? = nil
+    var items: [ActivityNoticeItem]? = nil
+}
+
+struct ActivityNoticeKind: Decodable, Equatable, Sendable {
+    let kind: String
+    let total: Int
+    let read: Int
+}
+
+struct ActivityNoticeItem: Decodable, Equatable, Sendable, Identifiable {
+    /// A digest of the aviso's id, never the stored id.
+    let id: String
+    let kind: String
+    let title: String
+    let body: String
+    let createdAt: String
+    let read: Bool
+    var readAt: String? = nil
+    /// `tap` (opened one by one), `mark` («Marcar todo como leído»: read by then), or nil.
+    var readBy: String? = nil
+}
+
+enum ActivityNoticesState: Equatable {
+    case hidden, failed, noApp
+    case shown(ActivityNotices)
+
+    var hasDetail: Bool {
+        switch self {
+        case .hidden: return false
+        case .failed, .noApp: return true
+        case .shown(let n): return (n.total ?? 0) > 0
+        }
+    }
 }
 
 /// One «Movimientos» line (MA1 D5). `kind` is a string on the wire (`login`, `service`, `availability`,
@@ -70,6 +127,7 @@ struct ActivityHistoryItem: Decodable, Equatable, Sendable, Identifiable {
         case "availability": "calendar.badge.clock"
         case "message": "text.bubble"
         case "proposal": "music.note.list"
+        case "notice": "bell"
         default: "circle"
         }
     }
@@ -161,6 +219,21 @@ struct ActivityClock {
         guard let iso, let date = Self.parse(iso) else { return "—" }
         return formatter("d MMM yyyy, HH:mm").string(from: date).replacingOccurrences(of: ".", with: "")
     }
+
+    /// An aviso's time, «14 dic, 10:02», always in Mexico City (MA2 D5, as the web's), whatever the phone's zone.
+    static func noticeStamp(_ iso: String?) -> String? {
+        guard let date = parse(iso) else { return nil }
+        return noticeStampFormatter.string(from: date).replacingOccurrences(of: ".", with: "")
+    }
+
+    /// One formatter for every aviso line: a detail sheet draws up to 40 of them.
+    private static let noticeStampFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "es_MX")
+        f.timeZone = TimeZone(identifier: "America/Mexico_City")
+        f.dateFormat = "d MMM, HH:mm"
+        return f
+    }()
 
     /// A day alone, for «desde el 13 dic». Nil when absent or unreadable.
     func day(_ iso: String?) -> String? {
@@ -297,6 +370,47 @@ enum ActivityCopy {
         return nil
     }
     static func history(_ n: Int) -> String { "\(historyTitle) · \(n)" }
+
+    // «Avisos» (MA2 D5, D6): the web's words (`app/utils/activityNoticeCopy.ts`).
+    static let noticesTitle = "Avisos"
+    static let noticesPreview = 5
+    static let noticesFailed = "No se pudieron leer los avisos."
+    static let historyMissesNotices = "El historial no incluye las lecturas de avisos."
+    static let noticesNoApp = "No usa la app. Los avisos solo se leen en el iPhone."
+
+    static func noticeKind(_ kind: String) -> String {
+        switch kind {
+        case "assignments": return "Asignaciones"
+        case "setlist": return "Setlist"
+        case "proposals": return "Propuestas"
+        case "reminders": return "Recordatorios"
+        default: return kind
+        }
+    }
+
+    /// «N de M leídos (últimos 60 días)».
+    static func noticeCount(read: Int, total: Int) -> String {
+        "\(read) de \(total) \(total == 1 ? "leído" : "leídos") (últimos 60 días)"
+    }
+
+    /// «Setlist 2 de 5 · Recordatorios 1 de 1».
+    static func noticeKinds(_ kinds: [ActivityNoticeKind]) -> String {
+        kinds.map { "\(noticeKind($0.kind)) \($0.read) de \($0.total)" }.joined(separator: " · ")
+    }
+
+    static func noticeArrived(_ item: ActivityNoticeItem) -> String {
+        "Llegó el \(ActivityClock.noticeStamp(item.createdAt) ?? "—")"
+    }
+
+    /// «Leído el …» (a tap), «Marcado como leído el …» (a mark), «Leído (sin hora)», «Sin leer».
+    static func noticeRead(_ item: ActivityNoticeItem) -> String {
+        guard item.read else { return "Sin leer" }
+        if let at = ActivityClock.noticeStamp(item.readAt) {
+            if item.readBy == "tap" { return "Leído el \(at)" }
+            if item.readBy == "mark" { return "Marcado como leído el \(at)" }
+        }
+        return "Leído (sin hora)"
+    }
 
     /// «Ver los 12», or «Ver los últimos 20» when the server's cap is under the count.
     static func showAll(shown: Int, total: Int) -> String {

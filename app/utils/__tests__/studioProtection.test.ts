@@ -638,3 +638,14 @@ describe("studio config installs the policy", () => {
     expect(src).toMatch(/types:\s*\[[\s\S]*mcpOauthGrant[\s\S]*mcpOauthCodeRedemption[\s\S]*\]/);
   });
 });
+
+// MA2 D7: the internal field list of `memberActivity` is the schema's own field list, so a field added to one
+// is never left editable or unlisted in the other.
+describe("memberActivity internal fields match its schema", () => {
+  it("lists exactly the schema's top-level fields", async () => {
+    const { memberActivity } = await import("@/sanity/schemas/memberActivity");
+    const { INTERNAL_STUDIO_FIELDS } = await import("../studioProtection");
+    const names = (memberActivity as unknown as { fields: { name: string }[] }).fields.map((f) => f.name).sort();
+    expect([...INTERNAL_STUDIO_FIELDS.memberActivity].sort()).toEqual(names);
+  });
+});

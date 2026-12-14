@@ -668,9 +668,12 @@ caller passed, `origin` = this deployment's canonical origin), written ONLY by `
   first, at most 50, plus `unread` per ministry), `GET …/notices/count` and `POST …/notices/read`
   (`{ids}` or `{all: true, through}`; the cursor moves forward only). Visibility is the recipient list alone, no
   ministry filter (ADR-0093). A failed read is 503, never an empty list.
-- **Retention.** The daily cron prunes avisos older than 60 days (every origin, at most 200 a run) as its very
+- **Retention.** The daily cron prunes avisos older than 400 days (`NOTICE_KEEP_DAYS`, MA2, kept for the year-end
+  summary; members still see only the last 60 days and the read state keeps its 60-day window; «Actividad» reads up
+  to 150 days through `readNoticeDigests`, ADR-0093 MA2 addendum) (every origin, at most 200 a run) as its very
   last step, after `reportDestroyedMail`, only when under 50 s in, bounded to the route's 55 s; it never changes
-  the cron's answer. Rollback: `scripts/cleanup-member-notices.mjs` (dry run; `--apply` only with Frank's yes).
+  the cron's answer. Rollback: `scripts/cleanup-member-notices.mjs` (dry run; `--apply` only with Frank's yes; it
+  now also deletes the year kept for the summary, so export first).
 - **Log lines** (no ids, no text): `[notice] record skipped reason=blocked|no_origin|off|local`,
   `[notice] record failed reason=no_token|timeout|conflict|rate_limited|unavailable|rejected|error`,
   `[notice] recipients capped count=<n>` (over 300), `[notice] mark read failed reason=<kind>`,
