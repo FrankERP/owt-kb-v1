@@ -2,7 +2,7 @@
 
 The native Android app: Kotlin and Jetpack Compose over the server API (`/api/app/v1/*`), signed in
 through the first-party OAuth door (ADR-0091, client `backstage-android`). It replaces the
-never-published Capacitor wrap in `android/` and keeps its application id, `com.owtBackstage.app`.
+never-published Capacitor wrap (removed 2026-12-13) and keeps its application id, `com.owtBackstage.app`.
 
 Phase 1 is the member screens, ported from the iPhone app (`native/ios`) so both look like one
 product: sign in, Inicio (next service, the months after it, «Todos / Los míos»), the service page

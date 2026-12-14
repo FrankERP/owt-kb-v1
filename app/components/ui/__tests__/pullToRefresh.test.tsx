@@ -16,8 +16,6 @@ import CueDialog from "../CueDialog";
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
-const haptic = vi.fn();
-vi.mock("@/app/utils/haptics", () => ({ haptic: (kind?: string) => haptic(kind) }));
 
 import PullToRefresh from "../PullToRefresh";
 
@@ -89,7 +87,6 @@ function mount(children?: React.ReactNode) {
 describe("PullToRefresh", () => {
   beforeEach(() => {
     refresh.mockClear();
-    haptic.mockClear();
     stubMatchMedia(true);
     setScrollY(0);
     document.documentElement.classList.add("has-bottom-nav");
@@ -109,7 +106,7 @@ describe("PullToRefresh", () => {
     expect(railHeightPx()).toBeGreaterThan(0);
   });
 
-  it("refreshes once past the threshold, with a haptic", () => {
+  it("refreshes once past the threshold", () => {
     // Exactly one refresh per pull: the listener effect must not re-run
     // mid-gesture on a new `useRouter()` identity (it reads `routerRef`), or the
     // travel would be dropped before `touchend` and the pull would do nothing.
@@ -118,7 +115,6 @@ describe("PullToRefresh", () => {
     fire("touchmove", 180);
     fire("touchend", 180);
     expect(refresh).toHaveBeenCalledTimes(1);
-    expect(haptic).toHaveBeenCalledWith("medium");
   });
 
   it("does not refresh a pull that never reached the threshold", () => {
@@ -241,7 +237,6 @@ describe("PullToRefresh", () => {
     fire("touchend", 180);
     expect(move.defaultPrevented).toBe(false);
     expect(refresh).toHaveBeenCalledTimes(1);
-    expect(haptic).toHaveBeenCalledTimes(1);
   });
 
   it("never claims an upward drag from the top", () => {

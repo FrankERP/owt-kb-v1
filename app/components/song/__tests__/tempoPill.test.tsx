@@ -8,12 +8,6 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TempoPill from "../TempoPill";
-import { haptic } from "@/app/utils/haptics";
-
-// The tap is a tap: one light haptic per TOGGLE. Mocked rather than left to the
-// real module's `isNativeApp()` no-op, so "fires on every render" — the failure
-// an inline `void haptic()` outside the handler would produce — is visible here.
-vi.mock("@/app/utils/haptics", () => ({ haptic: vi.fn(() => Promise.resolve()) }));
 
 // jsdom ships no Web Audio API, so the pill would ring silently and schedule
 // nothing. The fake is the smallest context the scheduler touches.
@@ -48,7 +42,6 @@ afterEach(() => {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.mocked(haptic).mockClear();
   vi.stubGlobal("AudioContext", FakeAudioContext);
 });
 
@@ -65,19 +58,14 @@ describe("TempoPill", () => {
     expect(pill.style.getPropertyValue("--tempo-period")).toBe("500ms");
     expect(pill.getAttribute("aria-label")).toBe("Marcar tempo con clic, 120 BPM");
 
-    expect(haptic).not.toHaveBeenCalled();
-
     fireEvent.click(pill);
     expect(pill.getAttribute("aria-pressed")).toBe("true");
     expect(pill.dataset.active).toBe("true");
     expect(pill.getAttribute("aria-label")).toBe("Detener el clic, 120 BPM");
-    expect(haptic).toHaveBeenCalledTimes(1);
-    expect(haptic).toHaveBeenLastCalledWith("light");
 
     fireEvent.click(pill);
     expect(pill.getAttribute("aria-pressed")).toBe("false");
     expect(pill.dataset.active).toBeUndefined();
-    expect(haptic).toHaveBeenCalledTimes(2);
   });
 
   it("schedules the click loop only while active, and unmounts clean", () => {
@@ -137,7 +125,6 @@ describe("TempoPill", () => {
     expect(pill.getAttribute("aria-pressed")).toBe("false");
     expect(pill.dataset.active).toBeUndefined();
     expect(vi.getTimerCount()).toBe(0);
-    expect(haptic).not.toHaveBeenCalled();
   });
 
   it("wears the hero's 48 px ring — the ONE chrome, on the song page and the sheet alike", () => {

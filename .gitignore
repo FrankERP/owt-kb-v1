@@ -67,7 +67,6 @@ scripts/ux-verify.mjs
 
 # Local config / generated artifacts left untracked
 .claudeignore
-ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
 
 # Python (solver in gcf/)
 __pycache__/

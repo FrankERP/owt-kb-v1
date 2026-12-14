@@ -8,7 +8,6 @@
 // exactly what `BottomNav` rendered before the split.
 
 import Link from "next/link";
-import { haptic } from "@/app/utils/haptics";
 import SlidingIndicator from "./ui/SlidingIndicator";
 import CueDialog from "./ui/CueDialog";
 
@@ -55,7 +54,7 @@ export default function BottomNavBar({
               <Link
                 key={tab.href}
                 href={tab.href}
-                onClick={() => { void haptic("selection"); onMore(false); onNavigate?.(); }}
+                onClick={() => { onMore(false); onNavigate?.(); }}
                 aria-current={active ? "page" : undefined}
                 className={`relative flex-1 flex flex-col items-center justify-center gap-1 transition-colors duration-fast ease-out-brand ${
                   active ? "text-accent" : "text-mono-500 hover:text-mono-300"
@@ -70,7 +69,7 @@ export default function BottomNavBar({
           {moreRows.length > 0 && (
             <button
               type="button"
-              onClick={() => { void haptic("selection"); onMore(true); }}
+              onClick={() => { onMore(true); }}
               aria-haspopup="dialog"
               aria-expanded={moreOpen}
               className={`relative flex-1 flex flex-col items-center justify-center gap-1 transition-colors duration-fast ease-out-brand ${
