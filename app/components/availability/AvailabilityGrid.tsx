@@ -21,7 +21,7 @@
 // range and the only way to scroll was the gutter. Now the container allows
 // `pan-y`: a finger that moves at once is a scroll, which the browser keeps (it
 // cancels our pointer); a finger that stays put for `HOLD_MS` arms the drag
-// (haptic), and from then on a non-passive `touchmove` listener cancels the
+// and from then on a non-passive `touchmove` listener cancels the
 // page's scroll so the span, not the page, follows the finger. A mouse has no
 // scroll to protect and drags from the first move, as before. The old rule
 // «no long-press anywhere» was about ARMING THE MODE by accident; the mode is
@@ -65,7 +65,6 @@ import { ChevronLeftIcon, ChevronRightIcon } from "@/app/components/ui/icons";
 import type { Availability } from "@/app/components/availability/useAvailability";
 import { fmtDayLabel, isoFromPoint, isoRange, shadowOpacity } from "@/app/components/availability/dragSelect";
 import { DOW_SHORT, TONE_RAIL, type Tone } from "@/app/utils/agenda";
-import { haptic } from "@/app/utils/haptics";
 import { SHEET_TITLE } from "@/app/utils/homeHero";
 
 interface Props {
@@ -310,7 +309,6 @@ export default function AvailabilityGrid({ state, selecting, services = {}, open
       // still works through `elementFromPoint`; capture only keeps it smooth.
     }
     setDragNow({ anchor: iso, current: iso, pointerId });
-    void haptic("medium");
   }
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
@@ -354,10 +352,9 @@ export default function AvailabilityGrid({ state, selecting, services = {}, open
     if (!live || e.pointerId !== live.pointerId) return;
     const iso = isoFromPoint(e.clientX, e.clientY);
     // Against the REF, not the state: two moves in one frame would otherwise
-    // both read the old `current` and fire the selection haptic twice.
+    // both read the old `current` and set the same day twice.
     if (iso && iso !== live.current) {
       setDragNow({ ...live, current: iso });
-      void haptic("selection");
     }
     // How close the finger is to the bottom of the last VISIBLE month decides
     // how solid the next one looks — the page itself never scrolls. Once it has

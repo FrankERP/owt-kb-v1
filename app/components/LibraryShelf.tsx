@@ -17,7 +17,6 @@ import { memo, useState } from "react";
 import Image from "next/image";
 import type { Post } from "@/app/utils/interface";
 import { usePlayer } from "@/app/context/PlayerContext";
-import { haptic } from "@/app/utils/haptics";
 import { formatKey } from "@/app/utils/formatKey";
 import { SHEET_TITLE } from "@/app/utils/homeHero";
 import { songCoverUrl } from "@/app/utils/songCover";
@@ -36,7 +35,6 @@ const ShelfCard = memo(function ShelfCard({ post, index }: { post: Post; index: 
       <button
         type="button"
         onClick={() => {
-          void haptic("selection");
           openSheet(post._id);
         }}
         aria-label={`${post.title}${artist ? `, ${artist}` : ""}${post.key ? `, tonalidad ${formatKey(post.key)}` : ""}`}
