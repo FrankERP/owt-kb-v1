@@ -43,7 +43,10 @@ vi.mock("@/sanity/lib/serverClient", () => ({
 vi.mock("@/app/appAuth/grantStore", () => ({
   readAppGrantsForActivity: (origin: string) => h.grants(origin),
 }));
-vi.mock("@/app/mcp/oauth/origin", () => ({ canonicalOrigin: () => "https://owt-backstage.vercel.app" }));
+vi.mock("@/app/mcp/oauth/origin", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/mcp/oauth/origin")>()),
+  canonicalOrigin: () => "https://owt-backstage.vercel.app",
+}));
 
 vi.mock("@/sanity/lib/operationalClient", () => ({
   operationalClient: { fetch: (q: string, p?: Record<string, unknown>) => groq(q, p) },

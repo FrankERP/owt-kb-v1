@@ -10,7 +10,13 @@ import { createHash } from "node:crypto";
 import type { AppSession } from "@/app/appAuth/requireAppSession";
 import { freshAdminAccess } from "@/app/appAuth/freshAdmin";
 import { appUnavailableResponse, jsonNoStore } from "@/app/appAuth/responses";
-import { instant, readMemberActivity, type ActivityRow, type MemberActivityDeps } from "@/app/utils/memberActivityRead";
+import {
+  instant,
+  readMemberActivity,
+  type ActivityNotices,
+  type ActivityRow,
+  type MemberActivityDeps,
+} from "@/app/utils/memberActivityRead";
 import { appAvatarUrl } from "@/app/utils/appServices";
 
 export interface AppActivityEvent {
@@ -40,6 +46,9 @@ export interface AppActivityPerson {
   countingSince: string | null;
   availabilityChangedAt: string | null;
   history: AppActivityHistoryItem[];
+  /** MA2 D3 (optional in Swift): worship rows only; null when the avisos read failed. Ids are 16-hex digests. */
+  notices?: ActivityNotices | null;
+  historyMissesNotices?: boolean;
 }
 
 export interface AppActivityHistoryItem {
@@ -66,6 +75,24 @@ function isoOf(value: unknown): string | null {
 
 function textOf(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+/** MA2 D3: the row's avisos with every instant strict ISO; an item without a readable arrival is dropped. */
+function presentNotices(notices: ActivityNotices | null | undefined): { notices?: ActivityNotices | null } {
+  if (notices === undefined) return {};
+  if (notices === null || !notices.app) return { notices };
+  return {
+    notices: {
+      ...notices,
+      byKind: notices.byKind.map((k) => ({ kind: textOf(k.kind), total: k.total, read: k.read })),
+      items: notices.items.flatMap((n) => {
+        const createdAt = isoOf(n.createdAt);
+        if (!createdAt) return [];
+        const readAt = isoOf(n.readAt);
+        return [{ id: n.id, kind: textOf(n.kind), title: textOf(n.title), body: textOf(n.body), createdAt, read: n.read, readAt, readBy: readAt ? n.readBy : null }];
+      }),
+    },
+  };
 }
 
 /**
@@ -104,6 +131,8 @@ export function presentAppActivity(rows: ActivityRow[]): AppActivityBody {
             const at = isoOf(h.at);
             return at ? [{ id: h.id, kind: h.kind, at, text: h.text }] : [];
           }),
+          ...presentNotices(row.notices),
+          ...(row.historyMissesNotices !== undefined ? { historyMissesNotices: row.historyMissesNotices } : {}),
         },
       ];
     }),
