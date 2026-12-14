@@ -25,8 +25,6 @@ installMotionTestEnv();
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
-const haptic = vi.fn();
-vi.mock("../../utils/haptics", () => ({ haptic: (kind: string) => haptic(kind) }));
 
 vi.mock("../ui/SwipeStrip", () => ({
   default: ({
@@ -52,7 +50,6 @@ import ScheduleHeader from "../ScheduleHeader";
 afterEach(() => {
   cleanup();
   push.mockReset();
-  haptic.mockReset();
 });
 
 const sunday = (date: string): ActiveDay => ({ day: "Domingo", date, leads: ["Ana"] });
@@ -132,12 +129,10 @@ describe("DayStrip", () => {
     expect(dotsOf(cell("16 de septiembre"))).toBeNull();
   });
 
-  it("reports the ISO date of a picked service day, with one haptic", () => {
+  it("reports the ISO date of a picked service day", () => {
     const onPick = mountStrip();
     fireEvent.click(cell("13 de septiembre"));
     expect(onPick).toHaveBeenCalledWith("2026-09-13");
-    expect(haptic).toHaveBeenCalledTimes(1);
-    expect(haptic).toHaveBeenCalledWith("selection");
   });
 
   it("never reports a day with no service", () => {

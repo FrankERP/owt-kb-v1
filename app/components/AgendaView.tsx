@@ -40,7 +40,6 @@ import { daysUntil, formatCountdown } from "../utils/daysUntil";
 import { monthLabel } from "../utils/scheduleMonths";
 import { SHEET_TITLE } from "../utils/homeHero";
 import NumberRoll from "./ui/NumberRoll";
-import { haptic } from "../utils/haptics";
 
 /** Local-noon render, never a bare `new Date(iso)` — the UTC day-flip rule. */
 const fmt = (iso: string, options: Intl.DateTimeFormatOptions) =>
@@ -121,8 +120,6 @@ export default function AgendaView({
               // connects the two, so they move together.
               data-date={row.date}
               onClick={() => {
-                // Native only, fire-and-forget (see haptics.ts) — never gates the sheet.
-                void haptic("selection");
                 onSelect(row.date);
               }}
               // The label carries what the eye sees, in the same order: the day
