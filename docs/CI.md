@@ -313,6 +313,11 @@ commit it with the runner image it came from.
   web change never waits on it. A cloud session cannot reach Google's Maven repository, so this job
   is the only place the `app` module compiles; it prints the screen PNGs into its log (base64) because
   a session can read logs but not download artifacts.
+- **The signed Android APK** comes from `.github/workflows/android-release.yml`, run by hand from `main`
+  only (Actions -> «Android release»). It reads the release key from the `android-release` environment,
+  which admits only `main` (docs/SECRETS.md), builds `assembleRelease` with versionCode = the run
+  number, checks the signature with `apksigner`, writes the certificate SHA-256 into the run summary and
+  uploads the APK as an artifact. Not in `gates`, like the rest of Android.
 
 ### Secrets
 
