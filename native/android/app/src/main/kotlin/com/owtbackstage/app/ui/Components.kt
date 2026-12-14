@@ -1,0 +1,322 @@
+package com.owtbackstage.app.ui
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.owtbackstage.core.OfflineCopy
+import com.owtbackstage.core.ServiceDay
+import com.owtbackstage.core.ServiceKind
+import com.owtbackstage.core.AppPerson
+import com.owtbackstage.core.uniqueFaces
+
+/** A card with an edge: the card colour, the day's 3dp rail on the left, a hairline and a soft shadow. */
+@Composable
+fun Modifier.cardSurface(kind: ServiceKind? = null): Modifier {
+    val shape = RoundedCornerShape(PanelRadius)
+    val rail = if (kind != null) toneColor(kind) else Color.Transparent
+    val card = BS.card
+    val border = BS.ink.copy(alpha = 0.08f)
+    return this
+        .fillMaxWidth()
+        .shadow(elevation = 3.dp, shape = shape, ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.12f))
+        .clip(shape)
+        .background(card)
+        .drawBehind { if (kind != null) drawRect(rail, size = Size(3.dp.toPx(), size.height)) }
+        .border(1.dp, border, shape)
+}
+
+/** «PRÓXIMO SERVICIO ———— 3»: Jura in capitals, an optional hairline and count. */
+@Composable
+fun SheetTitle(text: String, modifier: Modifier = Modifier, hairline: Boolean = false, count: Int? = null) {
+    Row(modifier.semantics { heading() }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(text.uppercase(), style = bsLabel(12, 0.22f), color = BS.sheetTitle)
+        if (hairline) Box(Modifier.weight(1f).height(1.dp).background(BS.ink.copy(alpha = 0.10f)))
+        if (count != null) Text("$count", style = bsLabel(12), color = BS.sheetTitle)
+    }
+}
+
+/** The brand's one button: an accent capsule, full width, the base colour for its words. */
+@Composable
+fun BrandButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, busy: Boolean = false, enabled: Boolean = true) {
+    val active = enabled && !busy
+    Box(
+        modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 50.dp)
+            .clip(CircleShape)
+            .background(BS.accent.copy(alpha = if (active || busy) 1f else 0.5f))
+            .clickable(enabled = active, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (busy) {
+            CircularProgressIndicator(Modifier.size(22.dp), color = BS.base, strokeWidth = 2.dp)
+        } else {
+            Text(text, style = bsBody(17, BodyWeight.Semibold), color = BS.base)
+        }
+    }
+}
+
+@Composable
+fun LineIcon(icon: ImageVector, size: Dp = 14.dp, tint: Color = BS.inkMuted, modifier: Modifier = Modifier) {
+    Icon(icon, contentDescription = null, modifier = modifier.size(size), tint = tint)
+}
+
+/** The date as a calendar leaf: the weekday on the day's wash, the day number, the month. */
+@Composable
+fun DateLeaf(date: String, kind: ServiceKind) {
+    val (weekday, day, month) = ServiceDay.leaf(date)
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        Modifier
+            .width(58.dp)
+            .clip(shape)
+            .background(BS.base.copy(alpha = 0.6f))
+            .border(1.dp, BS.ink.copy(alpha = 0.12f), shape),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            weekday.uppercase(),
+            style = bsLabel(10, 0.16f),
+            color = toneColor(kind),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().background(toneWash(kind)).padding(vertical = 3.dp),
+        )
+        Text(day, style = bsDisplay(28), color = BS.ink, modifier = Modifier.padding(top = 6.dp))
+        Text(month.uppercase(), style = bsLabel(10, 0.16f), color = BS.inkDim, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
+    }
+}
+
+/** «En 4 días»: a quiet outlined chip. */
+@Composable
+fun CountdownChip(text: String) {
+    Text(
+        text.uppercase(),
+        style = bsLabel(10, 0.1f),
+        color = BS.inkMuted,
+        modifier = Modifier.border(1.dp, BS.ink.copy(alpha = 0.16f), CircleShape).padding(horizontal = 10.dp, vertical = 3.dp),
+    )
+}
+
+/** «Tú · EG» with the seat's glyph in the app's one green; a seat with no name says «Te toca». */
+@Composable
+fun MineChip(seats: List<String>) {
+    val green = BS.positive
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(green.copy(alpha = 0.10f))
+            .border(1.dp, green.copy(alpha = 0.35f), CircleShape)
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        LineIcon(SeatGlyph.forSeat(seats.firstOrNull().orEmpty()), 11.dp, green)
+        Text((if (seats.isEmpty()) "Te toca" else "Tú · ${seats.joinToString(", ")}").uppercase(), style = bsLabel(10, 0.1f), color = green)
+    }
+}
+
+@Composable
+fun ClockLine(time: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LineIcon(LineIcons.clock, 13.dp, BS.inkDim)
+        Text(time, style = bsBody(15, BodyWeight.Semibold), color = BS.ink)
+    }
+}
+
+/** A remote picture over its fallback: the fallback shows until (and unless) the picture loads. */
+@Composable
+fun RemoteImage(url: String?, modifier: Modifier, fallback: @Composable () -> Unit) {
+    Box(modifier) {
+        fallback()
+        if (!url.isNullOrBlank()) {
+            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+/** A member as a face: the photo, or two initials. «Tú» takes the green ring. */
+@Composable
+fun Face(name: String, photo: String?, size: Dp = 36.dp, mine: Boolean = false, badge: ImageVector? = null) {
+    Box {
+        RemoteImage(
+            photo,
+            Modifier
+                .size(size)
+                .clip(CircleShape)
+                .border(if (mine) 2.dp else 1.dp, if (mine) BS.positive else BS.ink.copy(alpha = 0.10f), CircleShape),
+        ) {
+            Box(Modifier.fillMaxSize().background(BS.raised), contentAlignment = Alignment.Center) {
+                Text(name.trim().take(2).uppercase(), style = bsLabel((size.value * 0.3f).toInt()), color = if (mine) BS.positive else BS.ink)
+            }
+        }
+        if (badge != null) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(4.dp, 4.dp)
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(BS.base)
+                    .border(1.dp, BS.ink.copy(alpha = 0.14f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { LineIcon(badge, 10.dp, if (mine) BS.positive else BS.inkMuted) }
+        }
+    }
+}
+
+/** Several faces overlapped, then «+N». One face per person. */
+@Composable
+fun FaceStack(people: List<AppPerson>, max: Int = 5, size: Dp = 28.dp) {
+    val unique = uniqueFaces(people)
+    Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+        unique.take(max).forEach { person ->
+            Box(Modifier.clip(CircleShape).background(BS.card).padding(2.dp)) {
+                Face(person.name, person.photo, size, person.mine)
+            }
+        }
+        if (unique.size > max) {
+            Box(Modifier.clip(CircleShape).background(BS.card).padding(2.dp)) {
+                Box(
+                    Modifier.size(size).clip(CircleShape).background(BS.raised).border(1.dp, BS.ink.copy(alpha = 0.10f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { Text("+${unique.size - max}", style = bsLabel((size.value * 0.36f).toInt()), color = BS.inkMuted) }
+            }
+        }
+    }
+}
+
+/** A song's cover, or a neutral tile with a note; `number` is its place in the set. */
+@Composable
+fun Cover(url: String?, size: Dp = 52.dp, number: Int? = null) {
+    val radius = if (size >= 52.dp) 10.dp else if (size >= 40.dp) 8.dp else 6.dp
+    val shape = RoundedCornerShape(radius)
+    Box {
+        val wash = Brush.linearGradient(listOf(BS.ink.copy(alpha = 0.10f), BS.ink.copy(alpha = 0.03f)))
+        val dim = BS.inkDim
+        RemoteImage(url, Modifier.size(size).clip(shape).border(1.dp, BS.ink.copy(alpha = 0.10f), shape)) {
+            Box(Modifier.fillMaxSize().background(wash), contentAlignment = Alignment.Center) {
+                LineIcon(LineIcons.note, size * 0.34f, dim)
+            }
+        }
+        if (number != null) {
+            Box(
+                Modifier
+                    .offset((-6).dp, (-6).dp)
+                    .defaultMinSize(19.dp, 19.dp)
+                    .clip(CircleShape)
+                    .background(BS.base)
+                    .border(1.dp, BS.ink.copy(alpha = 0.14f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { Text("$number", style = bsLabel(10, 0f), color = BS.inkMuted, modifier = Modifier.padding(horizontal = 5.dp)) }
+        }
+    }
+}
+
+/** A grey block that breathes while something loads. */
+@Composable
+fun SkeletonBlock(width: Dp?, height: Dp, radius: Dp = 6.dp) {
+    val transition = rememberInfiniteTransition(label = "skeleton")
+    val alpha by transition.animateFloat(0.06f, 0.12f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "lit")
+    val base = if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()
+    Box(base.height(height).clip(RoundedCornerShape(radius)).background(BS.ink.copy(alpha = alpha)))
+}
+
+/** A warning line with a 2dp rule on its left: Backstage answered with an error. */
+@Composable
+fun Banner(text: String, modifier: Modifier = Modifier) {
+    val warning = BS.warning
+    Row(
+        modifier
+            .fillMaxWidth()
+            .drawBehind { drawRect(warning, size = Size(2.dp.toPx(), size.height)) }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        LineIcon(LineIcons.warning, 16.dp, warning)
+        Text(text, style = bsBody(14), color = warning)
+    }
+}
+
+/** «Sin conexión · Mostrando lo guardado hace 2 h · Reintentar», under the top bar. */
+@Composable
+fun OfflineStrip(shownSince: Long?, now: Long, retry: () -> Unit) {
+    val warning = BS.warning
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(BS.card)
+            .drawBehind { drawRect(warning.copy(alpha = 0.35f), topLeft = Offset(0f, size.height - 1.dp.toPx()), size = Size(size.width, 1.dp.toPx())) }
+            .padding(start = 16.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        LineIcon(LineIcons.wifiOff, 16.dp, warning)
+        Column(Modifier.weight(1f)) {
+            Text(OfflineCopy.TITLE, style = bsBody(14, BodyWeight.Semibold), color = warning)
+            Text(OfflineCopy.detail(shownSince, now), style = bsBody(13), color = BS.inkMuted, maxLines = 2)
+        }
+        Text(
+            OfflineCopy.RETRY,
+            style = bsBody(14, BodyWeight.Semibold),
+            color = warning,
+            modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = retry).padding(horizontal = 10.dp, vertical = 12.dp),
+        )
+    }
+}
+
+/** A box drawn with a dashed hairline («Setlist pendiente»). */
+@Composable
+fun Modifier.dashedBorder(color: Color, radius: Dp): Modifier = drawBehind {
+    val stroke = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
+    drawRoundRect(color, style = stroke, cornerRadius = CornerRadius(radius.toPx()))
+}
+

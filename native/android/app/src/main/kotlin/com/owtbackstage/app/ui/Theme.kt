@@ -1,0 +1,144 @@
+package com.owtbackstage.app.ui
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.owtbackstage.app.R
+import com.owtbackstage.core.ServiceKind
+
+/**
+ * The Backstage palette, the iPhone's Theme.swift role for role: every colour has a dark and a
+ * light value and follows the phone's setting, so both apps read as the same product.
+ */
+@Immutable
+data class BackstageColors(
+    val base: Color,
+    val card: Color,
+    val raised: Color,
+    val ink: Color,
+    val inkMuted: Color,
+    val inkDim: Color,
+    val accent: Color,
+    val warning: Color,
+    val info: Color,
+    val positive: Color,
+    val negative: Color,
+    val key: Color,
+    val availability: Color,
+    val sheetTitle: Color,
+    val isDark: Boolean,
+)
+
+private fun rgb(r: Int, g: Int, b: Int) = Color(r, g, b)
+
+val DarkColors = BackstageColors(
+    base = rgb(1, 11, 23),
+    card = rgb(10, 25, 41),
+    raised = rgb(13, 34, 52),
+    ink = rgb(215, 231, 246),
+    inkMuted = rgb(200, 216, 235),
+    inkDim = rgb(127, 148, 168),
+    accent = rgb(0, 191, 255),
+    warning = rgb(245, 158, 11),
+    info = rgb(167, 139, 250),
+    positive = rgb(55, 245, 138),
+    negative = rgb(248, 113, 113),
+    key = rgb(227, 155, 198),
+    availability = rgb(249, 115, 22),
+    sheetTitle = rgb(200, 216, 235).copy(alpha = 0.5f),
+    isDark = true,
+)
+
+val LightColors = BackstageColors(
+    base = rgb(245, 247, 250),
+    card = Color.White,
+    raised = Color.White,
+    ink = rgb(10, 25, 41),
+    inkMuted = rgb(31, 50, 71),
+    inkDim = rgb(74, 92, 114),
+    accent = rgb(0, 53, 114),
+    warning = rgb(120, 53, 15),
+    info = rgb(76, 29, 149),
+    positive = rgb(15, 107, 52),
+    negative = rgb(161, 27, 27),
+    key = rgb(163, 63, 117),
+    availability = rgb(234, 88, 12),
+    sheetTitle = rgb(31, 50, 71).copy(alpha = 0.7f),
+    isDark = false,
+)
+
+val LocalBackstageColors = staticCompositionLocalOf { DarkColors }
+
+/** The palette in effect: `BS.ink`, `BS.accent`… as on the iPhone. */
+val BS: BackstageColors
+    @Composable get() = LocalBackstageColors.current
+
+val PanelRadius = 16.dp
+
+/** The three faces the app ships (OFL), the same files as the iPhone. */
+object BackstageFonts {
+    val display = FontFamily(Font(R.font.advent_pro_semibold))
+    val body = FontFamily(Font(R.font.urbanist_regular))
+    val bodySemibold = FontFamily(Font(R.font.urbanist_semibold))
+    val bodyExtrabold = FontFamily(Font(R.font.urbanist_extrabold))
+    val label = FontFamily(Font(R.font.jura_semibold))
+}
+
+enum class BodyWeight { Regular, Semibold, Extrabold }
+
+/** Advent Pro: titles and the big numbers. */
+fun bsDisplay(size: Int, tracking: TextUnit = TextUnit.Unspecified) =
+    TextStyle(fontFamily = BackstageFonts.display, fontSize = size.sp, letterSpacing = tracking, lineHeight = (size * 1.08).sp)
+
+/** Urbanist: everything people read. */
+fun bsBody(size: Int, weight: BodyWeight = BodyWeight.Regular) = TextStyle(
+    fontFamily = when (weight) {
+        BodyWeight.Regular -> BackstageFonts.body
+        BodyWeight.Semibold -> BackstageFonts.bodySemibold
+        BodyWeight.Extrabold -> BackstageFonts.bodyExtrabold
+    },
+    fontSize = size.sp,
+    lineHeight = (size * 1.3).sp,
+)
+
+/** Jura in capitals: the small labels. `tracking` in em (0.22 is the sheet titles' spacing). */
+fun bsLabel(size: Int, tracking: Float = 0.08f) =
+    TextStyle(fontFamily = BackstageFonts.label, fontSize = size.sp, letterSpacing = tracking.em, lineHeight = (size * 1.25).sp)
+
+/** The day's colour: Sunday accent, Saturday warning, special info (ServiceTone). */
+@Composable
+fun toneColor(kind: ServiceKind?): Color = when (kind) {
+    ServiceKind.Sunday -> BS.accent
+    ServiceKind.Saturday -> BS.warning
+    ServiceKind.Special -> BS.info
+    null -> BS.ink.copy(alpha = 0f)
+}
+
+@Composable
+fun toneWash(kind: ServiceKind): Color = toneColor(kind).copy(alpha = if (kind == ServiceKind.Special) 0.16f else 0.14f)
+
+@Composable
+fun BackstageTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val colors = if (dark) DarkColors else LightColors
+    val scheme = if (dark) {
+        darkColorScheme(primary = colors.accent, background = colors.base, surface = colors.card, onBackground = colors.ink, onSurface = colors.ink)
+    } else {
+        lightColorScheme(primary = colors.accent, background = colors.base, surface = colors.card, onBackground = colors.ink, onSurface = colors.ink)
+    }
+    CompositionLocalProvider(LocalBackstageColors provides colors) {
+        MaterialTheme(colorScheme = scheme, content = content)
+    }
+}
