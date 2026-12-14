@@ -307,6 +307,12 @@ commit it with the runner image it came from.
   `.github/workflows/mac-testflight.yml` (Actions → «Mac TestFlight», `main` only), with the same
   distribution certificate plus `MAC_INSTALLER_P12*` and `MAC_APPSTORE_PROFILE` (docs/SECRETS.md). Kept
   apart from the iPhone's so a Mac setup still missing in the Apple account never blocks an iPhone build.
+- **The native Android app** (`native/android`) is NOT in `gates` either: `.github/workflows/android.yml`
+  runs the core module's JVM tests and the app's Robolectric tests, draws the screens with Roborazzi
+  and builds a debug APK, only when `native/android/**` or that file changes. Same reason as iOS: a
+  web change never waits on it. A cloud session cannot reach Google's Maven repository, so this job
+  is the only place the `app` module compiles; it prints the screen PNGs into its log (base64) because
+  a session can read logs but not download artifacts.
 
 ### Secrets
 
