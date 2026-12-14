@@ -28,10 +28,6 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/image", () => ({
   default: ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} />,
 }));
-vi.mock("@/app/utils/native", () => ({
-  isNativeApp: () => false,
-  nativeGoogleIdToken: vi.fn(),
-}));
 
 import SignInPage from "../signin/page";
 import { HAIRLINE_INPUT_CLASS } from "@/app/components/ui/hairlineField";

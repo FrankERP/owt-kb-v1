@@ -30,7 +30,7 @@ and per-page guards (`requireActiveSession` / `requireActiveManager`).
   icons, Apple web-app config) and `viewport` (`viewportFit: "cover"`, themeColor `#010b17`).
   Wraps children in [`<Provider>`](../app/utils/Provider.tsx) (SessionProvider → ThemeProvider
   system-default, `enableSystem` → `ThemeBootstrap` → PlayerProvider) and mounts persistent chrome: `ImpersonationBanner`,
-  `ActivityPing`, `NativeAuthBootstrap`, `TextScaleBootstrap`, `AudioPlayer`, `SongSheet`, `BottomNav`.
+  `ActivityPing`, `TextScaleBootstrap`, `AudioPlayer`, `SongSheet`, `BottomNav`.
   `BottomNav` is mounted on every `(client)` route for signed-in members (hidden ≥ `lg`, and on
   `/auth*`/`/studio*`); see "Safe area and the tab bar" in [MOBILE.md](MOBILE.md).
 - **`app/(admin)/layout.tsx`** (server) — separate root used only for Studio (Orbitron font,
@@ -177,7 +177,7 @@ because their own headers already show the countdown.
   `ChordChart`, `SongAudioSection`, `EditSongButton`, `PortableText`.
 - **`/admin`** — `Navbar`, an `h1`, `AdminPanel` composing the `app/components/admin/*` panels inside `brand-admin-frame` (kept only as the planner's `:has(.planner-wide)` hook — the bordered `.brand-admin-shell` is gone, ADR-0035).
 - **Always mounted (client layout)** — `ImpersonationBanner`, `ActivityPing`, `AudioPlayer`,
-  `SongSheet`, `NativeAuthBootstrap`, `TextScaleBootstrap`, `BottomNav`.
+  `SongSheet`, `TextScaleBootstrap`, `BottomNav`.
 
 See [UTILITIES_AND_COMPONENTS.md](UTILITIES_AND_COMPONENTS.md) for the full component inventory.
 

@@ -26,7 +26,6 @@
 import { useEffect, useState } from "react";
 import Button from "@/app/components/ui/Button";
 import { autoscrollPxPerSecond } from "@/app/utils/practice";
-import { haptic } from "@/app/utils/haptics";
 
 /** Largest gap a single frame may advance, ms — a background tab must not leap. */
 const MAX_FRAME_MS = 50;
@@ -284,7 +283,6 @@ export default function LyricsAutoscroll({
       active={running}
       className="min-h-[44px]"
       onClick={() => {
-        void haptic("light");
         setRunning((on) => !on);
       }}
     >

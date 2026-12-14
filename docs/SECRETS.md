@@ -357,17 +357,17 @@ in that order, and the window is zero.
 
 **How to rotate.** Create a new key in Resend, update `RESEND_API_KEY` in Vercel (Production and Preview), redeploy, then revoke the old one. **Blast radius is currently nil** because SMTP is preferred and this path is dormant — but that is a property of `SMTP_HOST` being set, not of the key. If SMTP is ever removed, this becomes the only transport and the same create-then-revoke order applies.
 
-## Google OAuth — `GOOGLE_CLIENT_SECRET` and the three client IDs
+## Google OAuth — `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
 
-**Needed in: Vercel.** `GOOGLE_CLIENT_SECRET` and `GOOGLE_CLIENT_ID` back the web `GoogleProvider`; `GOOGLE_IOS_CLIENT_ID` and `GOOGLE_ANDROID_CLIENT_ID` are accepted audiences for the native `google-native` credentials path (Capacitor). Not needed in GitHub Actions.
+**Needed in: Vercel.** `GOOGLE_CLIENT_SECRET` and `GOOGLE_CLIENT_ID` back the web `GoogleProvider`. Not needed in GitHub Actions.
 
 **Purpose.** Sign-in. Without them nobody can authenticate, on any surface.
 
-**A FOURTH variable holds the same value as one of them.** `NEXT_PUBLIC_GOOGLE_IOS_CLIENT_ID` (`app/utils/native.ts`) is the client-side half of the iOS flow and **must equal the server's `GOOGLE_IOS_CLIENT_ID`** — the server validates the audience of a token the client obtained with it, so a mismatch fails sign-in on iOS only, silently on every other surface. Being `NEXT_PUBLIC_`, it is inlined into the bundle at build time, so changing it needs a rebuild rather than just a redeploy.
+**Retired (2026-12-13): `GOOGLE_IOS_CLIENT_ID`, `GOOGLE_ANDROID_CLIENT_ID`, `NEXT_PUBLIC_GOOGLE_IOS_CLIENT_ID`, `NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID`.** They served the Capacitor wrap's `google-native` sign-in, removed with the wrap; no code reads them. They can be deleted from Vercel at any time; nothing breaks either way. The native apps sign in through their own OAuth door (ADR-0091) and need none of them.
 
 **Where the values came from.** Google Cloud console → APIs & Services → Credentials, in the project that owns the OAuth consent screen. The client IDs are **not secret** and appear in client bundles by design; only `GOOGLE_CLIENT_SECRET` is.
 
-**How to rotate the secret.** Add a second secret to the same OAuth client in the Google console, update `GOOGLE_CLIENT_SECRET` in Vercel, redeploy, confirm a web sign-in works, then delete the old secret. **Blast radius:** between updating Vercel and the redeploy completing, web Google sign-in fails; existing sessions survive because they are JWT-backed. The native paths do not use the secret and are unaffected. Rotating a client **ID** is a different and much larger job — it invalidates the mobile builds that hard-code it.
+**How to rotate the secret.** Add a second secret to the same OAuth client in the Google console, update `GOOGLE_CLIENT_SECRET` in Vercel, redeploy, confirm a web sign-in works, then delete the old secret. **Blast radius:** between updating Vercel and the redeploy completing, web Google sign-in fails; existing sessions survive because they are JWT-backed. Rotating the client **ID** is a different and larger job — a new OAuth client, its redirect URIs and consent screen.
 
 ## `DEV_VERIFY_EMAIL`, `DEV_VERIFY_PASSWORD`, `DEV_VERIFY_PASSWORD_HASH`
 
@@ -896,7 +896,7 @@ issuer.
 
 **Rotate:** n/a — set a value to switch the door off, remove it to switch back on. **Takes effect on
 the next deployment.** **Blast radius:** the native apps on that environment, and nothing else; the
-web, the MCP connector and the Capacitor wrap do not read it.
+web and the MCP connector do not read it.
 
 ---
 

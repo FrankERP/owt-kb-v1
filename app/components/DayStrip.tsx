@@ -29,7 +29,6 @@ import { useState } from "react";
 import SwipeStrip from "./ui/SwipeStrip";
 import type { ActiveDay } from "./CalendarView";
 import { addDays, dayCellLabel, mondayOf, weekStripDays } from "../utils/agenda";
-import { haptic } from "../utils/haptics";
 import DayDots, { DAY_CELL_BASE, DAY_CELL_EMPTY, DAY_CELL_LIT, DAY_CELL_LIT_PAST, DAY_CELL_TODAY } from "./DayDots";
 
 /** Local-noon render, never a bare `new Date(iso)` — the UTC day-flip rule. */
@@ -73,8 +72,6 @@ export default function DayStrip({
 
   const handleSwipe = (direction: -1 | 1) => {
     const next = addDays(weekStart, 7 * direction);
-    // Native only, fire-and-forget (see haptics.ts) — never gates the paging.
-    void haptic("selection");
     setWeekStart(next);
     onWeekChange?.(next);
   };
@@ -99,8 +96,6 @@ export default function DayStrip({
                 aria-current={d.today ? "date" : undefined}
                 aria-label={dayCellLabel(d, entries)}
                 onClick={() => {
-                  // Native only, fire-and-forget (see haptics.ts) — never gates the pick.
-                  void haptic("selection");
                   onPick(d.date);
                 }}
                 // A lit day the fetch already passed (a browsed month's, or a week paged

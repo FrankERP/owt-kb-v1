@@ -12,7 +12,8 @@ lifecycle = "2.11.1"
 coil = "3.5.0"
 junit = "4.13.2"
 robolectric = "4.18.1"
-roborazzi = "1.82.0"
+# Google's mirror of Maven Central (used on CI) lags new releases; check it has a version before bumping.
+roborazzi = "1.81.0"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }

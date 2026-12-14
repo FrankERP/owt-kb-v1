@@ -1,9 +1,7 @@
 // Layout that survives TEXT-ONLY zoom (the «Máximo» text size).
 //
-// `app/utils/textZoom.ts` scales text to 1.6×. BOTH paths end at the same CSS:
-// `@capacitor/text-zoom` has no native `set` on iOS (only `getPreferred`), so it
-// falls back to its own JS, which sets `document.body.style.webkitTextSizeAdjust`
-// — the same property the web path sets. Only the TEXT grows. Every px/rem box —
+// `app/utils/textZoom.ts` scales text to 1.6× through `-webkit-text-size-adjust`.
+// Only the TEXT grows. Every px/rem box —
 // grid tracks, fixed widths, paddings — stays exactly where it was, because the
 // root font-size is never touched. FONT-RELATIVE lengths (`em`, `ch`) DO follow,
 // which is what makes the `em` track floor below reflow rather than sit still;

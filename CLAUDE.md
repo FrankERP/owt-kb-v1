@@ -12,7 +12,7 @@ rule changes, change both; if they disagree, this file wins.
 ## Stack & commands
 - Next.js 16 (App Router; `proxy.ts` = middleware), React 19, Sanity v5 (`next-sanity`),
   Tailwind, NextAuth v4, Fuse.js. Node 22. Dark and light themes (device by default, pinnable
-  at `/me`). Studio embedded at `/studio`. iOS app via Capacitor.
+  at `/me`). Studio embedded at `/studio`. Native apps in `native/` (SwiftUI, Kotlin/Compose) over `/api/app/v1`.
 - **Before claiming done, these must pass:** always `npx tsc --noEmit`, `npm test` (vitest)
   and `npx eslint .` with **0 errors** (warnings are a deliberate backlog — see
   `eslint.config.mjs`); plus the solver suite of each tree the change touches — `gcf/**`:
@@ -403,7 +403,7 @@ each one owns, and its rules) and `docs/UTILITIES_AND_COMPONENTS.md`. Most are "
   `Presence`, `Skeleton`/`SkeletonGroup`, `AnimatedList`, `SlidingIndicator`, `NumberRoll`,
   `SwipeStrip`, `useToast` (fixed stack) vs `useTransientValue` (inline flash) — not
   interchangeable, `useLongPress`, `useMediaQuery` (a media query a RENDER depends on; server/jsdom = false), `QuickActions`, `PullToRefresh` (mounted once),
-  `blackout()`, `Equalizer`/`PlayPauseGlyph`, `revealProps`, `haptic()`, `CueStrip`,
+  `blackout()`, `Equalizer`/`PlayPauseGlyph`, `revealProps`, `CueStrip`,
   `NAVBAR_H_CLASS`, `AdminRail`, `PanelSkeleton`/`PanelBoundary`, `MembersPanel`,
   `BottomNavBar` (presentational half of `BottomNav`).
 - **Song page:** `TransposeProvider`/`useTransposeOptional`, `SongHeroPills` (the one key
@@ -502,7 +502,7 @@ honesty gate (empty runs over churn).
 - ~15 songs have no lyrics source in the catalog PDF (expected).
 - Native Android app (`native/android`, Kotlin + Compose): phase 1 member screens built in
   `.github/workflows/android.yml`; release key, `assetlinks.json` and APK distribution pending. Apple Developer: Team ID `2NM4872N5S`, paid 2026-11-24, activation pending (App Store
-  Connect keys wait on it). The native iPhone app (`native/ios`) takes over `com.owtBackstage.app` from the never-published Capacitor wrap.
+  Connect keys wait on it). The native iPhone app (`native/ios`) took over `com.owtBackstage.app` from the never-published Capacitor wrap (removed 2026-12-13).
 - **Email templates are LIGHT on purpose**, not `brand.css` — five dark palettes lost to
   Outlook for Mac. Don't "restore the brand colours".
 - `MEASURED_MS_PER_SEND` in `outboxSweep.test.ts` is 500 ms, deliberately not the real number,

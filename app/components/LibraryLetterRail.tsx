@@ -8,7 +8,6 @@
 // Plain <button>s by the recorded row exemption (spec Part X): bare tap targets
 // in an index rail, not the Button primitive's chrome.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { haptic } from "@/app/utils/haptics";
 
 /** One letter's box in the rail, in CSS px, at the default text size — the rail's height
  *  before it has been measured (the server render, the first paint). See the rail's `top`. */
@@ -75,7 +74,6 @@ export default function LibraryLetterRail({ letters, active, onJump }: LibraryLe
     (letter: string, behavior: ScrollBehavior, force = false) => {
       if (!letter || (!force && letter === lastLetter.current)) return;
       lastLetter.current = letter;
-      void haptic("selection");
       onJump(letter, behavior);
     },
     [onJump],

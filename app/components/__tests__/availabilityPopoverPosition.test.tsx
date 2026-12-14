@@ -30,7 +30,6 @@ import NotePopover, { popoverPosition } from "../availability/NotePopover";
 vi.mock("@/app/components/ui/Toast", () => ({
   useToast: () => ({ toast: vi.fn(), dismiss: vi.fn() }),
 }));
-vi.mock("@/app/utils/haptics", () => ({ haptic: vi.fn() }));
 
 installMotionTestEnv();
 // Warm the LazyMotion feature chunk (ADR-0031), precedent Menu.test.tsx.

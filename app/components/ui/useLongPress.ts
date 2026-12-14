@@ -4,10 +4,9 @@
 // quick actions open. Spread the returned handlers — and `style` — on the row.
 //
 // While the timer is pending the row shows NOTHING: no progress ring, no growing
-// fill. The whole feedback is the one the spec asks for — a medium haptic the
-// instant it fires, and the sheet. A press that is going to be cancelled (a scroll,
-// a drag, a lift) therefore costs the row no visual state at all, which is what
-// keeps a list of ~140 of these cheap.
+// fill. The whole feedback is the sheet opening the instant it fires. A press that
+// is going to be cancelled (a scroll, a drag, a lift) therefore costs the row no
+// visual state at all, which is what keeps a list of ~140 of these cheap.
 //
 // Every way a press can STOP being a press cancels it: lift, cancel, the pointer
 // leaving the row, a move past 8 px, or a `scroll` anywhere (capture phase, so a
@@ -35,7 +34,6 @@
 // and every quick action it would have offered is reachable another way.
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type React from "react";
-import { haptic } from "@/app/utils/haptics";
 
 export const LONG_PRESS_MS = 450;
 export const LONG_PRESS_MOVE = 8;
@@ -104,7 +102,6 @@ export default function useLongPress(
     const fire = (suppress: boolean) => {
       cancel();
       if (suppress) suppressClick.current = true;
-      void haptic("medium");
       latest.current();
     };
 

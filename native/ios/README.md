@@ -83,5 +83,5 @@ certificates» and the extras had to be revoked by hand.
 
 ## Bundle id
 
-`com.owtBackstage.app`, Team `2NM4872N5S`. The Capacitor wrap (`ios/`) reserved the same id but was
-never published; this app takes it over, and the wrap must never be uploaded under it.
+`com.owtBackstage.app`, Team `2NM4872N5S`. The Capacitor wrap reserved the same id but was
+never published (removed from the repo 2026-12-13); this app took it over.

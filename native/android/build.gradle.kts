@@ -14,7 +14,11 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        if (!coreOnly) classpath("com.android.tools.build:gradle:${libs.versions.agp.get()}")
+        if (!coreOnly) {
+            classpath("com.android.tools.build:gradle:${libs.versions.agp.get()}")
+            // By its artifact, so it resolves through the same repositories (and CI mirror) as AGP.
+            classpath("io.github.takahirom.roborazzi:roborazzi-gradle-plugin:${libs.versions.roborazzi.get()}")
+        }
     }
 }
 
