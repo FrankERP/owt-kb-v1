@@ -141,8 +141,11 @@ function breakdownOf(services: YearService[]): ServiceBreakdown {
 function tallySongs(lists: YearSong[][]): SongCount[] {
   const map = new Map<string, SongCount>();
   for (const songs of lists) {
+    // A reprise in one setlist is still one time that song was sung that day.
+    const seen = new Set<string>();
     for (const song of songs) {
-      if (!song.id) continue;
+      if (!song.id || seen.has(song.id)) continue;
+      seen.add(song.id);
       const e = map.get(song.id);
       if (e) e.count++;
       else map.set(song.id, { id: song.id, title: song.title || "Sin título", cover: song.cover ?? null, count: 1 });
