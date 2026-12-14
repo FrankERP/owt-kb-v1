@@ -31,7 +31,6 @@ vi.mock("@/app/utils/memberAccess", () => ({
   isMemberActive: vi.fn(async () => true),
   getMemberAccess: (...a: unknown[]) => getMemberAccessMock(...a),
 }));
-vi.mock("@/app/utils/googleIdToken", () => ({ verifyGoogleIdToken: vi.fn() }));
 vi.mock("@/app/utils/srVerificationLoginEvent", () => ({
   createLoginEvent: vi.fn(),
   resolveVerificationOwnership: vi.fn(),

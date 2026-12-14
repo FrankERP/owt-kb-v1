@@ -9,7 +9,7 @@ church worship ministry. It manages a **song library** (lyrics, chord charts, au
 references), **weekly setlists**, **team role assignments** (who plays/sings each service),
 **member availability**, **shared setlist proposals**, and an **OR-Tools scheduling solver**
 that auto-generates a monthly roster. It ships as a web app (Vercel), an embedded Sanity
-Studio, and native iOS/Android apps (Capacitor).
+Studio, and native apps (SwiftUI for iPhone/iPad/Mac, Kotlin/Compose for Android).
 
 ---
 
@@ -23,7 +23,7 @@ Studio, and native iOS/Android apps (Capacitor).
 | 4 | [`API_REFERENCE.md`](API_REFERENCE.md) | Every `app/api` endpoint: method, auth, body, response, side effects (writes, email, push, revalidation). |
 | 5 | [`AUTH_AND_SECURITY.md`](AUTH_AND_SECURITY.md) | NextAuth config, the role model, impersonation, the middleware gate, the 30s-TTL access cache, env vars, security headers. |
 | 6 | [`UTILITIES_AND_COMPONENTS.md`](UTILITIES_AND_COMPONENTS.md) | The reusable `app/utils` helpers (don't reinvent these), the single React context, and the component inventory. |
-| 7 | [`SOLVER_AND_INFRA.md`](SOLVER_AND_INFRA.md) | The Python OR-Tools solver, its DSL, Cloud Build CI/CD, the `scripts/` catalog, mobile/Capacitor, testing. |
+| 7 | [`SOLVER_AND_INFRA.md`](SOLVER_AND_INFRA.md) | The Python OR-Tools solver, its DSL, Cloud Build CI/CD, the `scripts/` catalog, mobile, testing. |
 | 8 | [`DEVELOPMENT.md`](DEVELOPMENT.md) | Setup, commands, the verification gate, branching/commit conventions, how to run data scripts safely, common tasks. |
 | 9 | [`SERVICE_READINESS_UI.md`](SERVICE_READINESS_UI.md) | The `/admin → Servicios` readiness layer: the five sources, the dimensions, the 15-rule primary-action ladder, the integrity queue, bulk-publish blockers. |
 | 10 | [`MONTH_GRID_EDITING.md`](MONTH_GRID_EDITING.md) | The stored-service month editor: role-ID grid, create/save/swap contracts, mutation recovery, server hardening, and preview delivery evidence. |
