@@ -728,7 +728,9 @@ private struct DevicesBlock: View {
     }
 
     @MainActor static var thisDevice: String {
-        UIDevice.current.userInterfaceIdiom == .pad ? "Este iPad" : "Este iPhone"
+        // A Mac Catalyst app scaled to match iPad reports the iPad idiom (IP2).
+        if ProcessInfo.processInfo.isMacCatalystApp { return "Esta Mac" }
+        return UIDevice.current.userInterfaceIdiom == .pad ? "Este iPad" : "Este iPhone"
     }
 
     static func platform(_ device: ConnectedDevice) -> String {
