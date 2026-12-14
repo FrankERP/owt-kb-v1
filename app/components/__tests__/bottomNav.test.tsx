@@ -13,7 +13,6 @@ vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 vi.mock("next-auth/react", () => ({
   useSession: () => ({ data: session, status: session ? "authenticated" : "unauthenticated" }),
 }));
-vi.mock("@/app/utils/haptics", () => ({ haptic: vi.fn(async () => {}) }));
 
 import BottomNav, { NAV_CLASS, NAV_H_VAR } from "../BottomNav";
 

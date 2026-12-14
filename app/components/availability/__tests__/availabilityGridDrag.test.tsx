@@ -29,8 +29,6 @@ import AvailabilityGrid, { HOLD_MS } from "../AvailabilityGrid";
 import MarkDaysButton from "../MarkDaysButton";
 import type { Availability } from "../useAvailability";
 
-const hapticMock = vi.fn();
-vi.mock("@/app/utils/haptics", () => ({ haptic: (k: string) => hapticMock(k) }));
 
 installMotionTestEnv();
 // Warm the LazyMotion feature chunk (ADR-0031), precedent Menu.test.tsx.
@@ -74,7 +72,6 @@ beforeEach(() => {
   applyRangeMock.mockReset();
   openNoteMock.mockReset();
   closeNoteMock.mockReset();
-  hapticMock.mockReset();
   // The release opens the popover from an EFFECT, not a frame callback: the
   // anchor cell only exists once the page turn has committed. `fireEvent` already
   // flushes effects, so nothing has to be stubbed or advanced here.

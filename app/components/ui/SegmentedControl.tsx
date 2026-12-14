@@ -12,7 +12,6 @@
 import { useId, type KeyboardEvent } from "react";
 import * as m from "motion/react-m";
 import { SPRINGS } from "@/app/utils/motionPresets";
-import { haptic } from "@/app/utils/haptics";
 
 export type SegmentedOption<V extends string> = {
   value: V;
@@ -92,17 +91,16 @@ export default function SegmentedControl<V extends string>({
   const index = options.findIndex((o) => o.value === value);
 
   // Navigates to `next` (wrapped) — the one path shared by click and every
-  // keyboard move. `onChange`/haptic only fire when the target option's value
+  // keyboard move. `onChange` only fires when the target option's value
   // actually differs from the current `value` prop: a click on the already-
   // checked option is a no-op (spec note b), and so is a Home/End/Arrow that
   // lands back on the already-checked, already-focused option in a normal
   // controlled parent — that guard must live here, once, rather than only on
   // the click path, or a keyboard move that resolves to the same option fires
-  // a spurious onChange + haptic on every re-render.
+  // a spurious onChange on every re-render.
   const select = (next: number) => {
     const opt = options[(next + options.length) % options.length];
     if (!opt || opt.value === value) return;
-    void haptic("light");
     onChange(opt.value);
   };
 
@@ -118,7 +116,7 @@ export default function SegmentedControl<V extends string>({
     select(next);
     // Selection follows focus, as native radios do; the radio we move to is
     // the one that becomes the tab stop on the next render. Focus moves even
-    // when `select` above short-circuited the onChange/haptic — focus and
+    // when `select` above short-circuited the onChange — focus and
     // selection are separate steps, and a keyboard move that resolves to the
     // already-checked option still needs to land (or stay) on that option.
     const target = e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[

@@ -1,8 +1,12 @@
-# Backstage for iPhone and iPad (SwiftUI)
+# Backstage for iPhone, iPad and Mac (SwiftUI)
 
 The native app over `/api/app/v1/*` (plan: Frank's «apps nativas» doc; sign-in:
 [ADR-0091](../../docs/adr/0091-native-apps-sign-in-through-their-own-first-party-oauth-door.md),
-runbook: [`docs/MOBILE.md`](../../docs/MOBILE.md)). iOS/iPadOS 17.4+ (iPhone XS/XR or newer).
+runbook: [`docs/MOBILE.md`](../../docs/MOBILE.md)). iOS/iPadOS 17.4+ (iPhone XS/XR or newer). On an iPad's regular
+width the screens keep a column, Inicio shows a grid and the Biblioteca a list beside the song (IP1,
+`Backstage/Views/AdaptiveLayout.swift`, MOBILE.md «Native apps — iPad»). The Mac app is the same target
+built for Mac Catalyst (IP2, macOS 14.4+), «Scaled to match iPad», under the same bundle id; its entitlements
+are the committed `Support/Backstage-macOS.entitlements`.
 
 ## What is here
 
@@ -50,6 +54,13 @@ First successful upload: run 4, 2026-11-25 (build 0.1.0 (4.1)). Runs 1–3 faile
 because App Store Connect refused Xcode's cloud signing; run 2 stopped at the identity check; run 3's `.p12` held an Apple
 Development identity (the Distribution `.cer` sat in the System keychain, apart from its key).
 
+**Mac:** Actions → «Mac TestFlight» on `main` (`.github/workflows/mac-testflight.yml`). Before its first
+run: the macOS platform added to the same App Store Connect app record, a Mac Installer Distribution
+certificate (`MAC_INSTALLER_P12`) and a Mac Catalyst App Store profile for `com.owtBackstage.app`
+(`MAC_APPSTORE_PROFILE`) in the `testflight` environment ([`docs/SECRETS.md`](../../docs/SECRETS.md)). It
+reuses the Apple Distribution certificate and the App Store Connect key. Until then the run stops at
+«Check every secret is set», naming what is missing.
+
 Signing is manual since 2026-11-26: the archive and the export both sign with the Apple Distribution
 certificate and the App Store profile kept as secrets, and a run creates nothing in the Apple
 account. Before that the archive used automatic signing, and every fresh runner asked Apple for a
@@ -72,5 +83,5 @@ certificates» and the extras had to be revoked by hand.
 
 ## Bundle id
 
-`com.owtBackstage.app`, Team `2NM4872N5S`. The Capacitor wrap (`ios/`) reserved the same id but was
-never published; this app takes it over, and the wrap must never be uploaded under it.
+`com.owtBackstage.app`, Team `2NM4872N5S`. The Capacitor wrap reserved the same id but was
+never published (removed from the repo 2026-12-13); this app took it over.

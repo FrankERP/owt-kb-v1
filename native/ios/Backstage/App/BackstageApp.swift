@@ -11,12 +11,34 @@ struct BackstageApp: App {
             RootView()
                 .environment(delegate.model)
                 .environment(delegate.model.player)
+                .background(MacWindowFloor())
                 .task { await delegate.model.start() }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
                         Task { await delegate.model.refreshIfStale() }
                     }
                 }
+        }
+    }
+}
+
+/// On the Mac (Catalyst, IP2) a window can be dragged as narrow as a phone; below this floor the iPad layout
+/// would give way to the phone's, which reads oddly in a Mac window. iPhone and iPad are untouched.
+private struct MacWindowFloor: UIViewRepresentable {
+    static let minimum = CGSize(width: 820, height: 600)
+
+    func makeUIView(context: Context) -> FloorView {
+        let view = FloorView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+    func updateUIView(_ view: FloorView, context: Context) {}
+
+    final class FloorView: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard ProcessInfo.processInfo.isMacCatalystApp, let scene = window?.windowScene else { return }
+            scene.sizeRestrictions?.minimumSize = MacWindowFloor.minimum
         }
     }
 }
