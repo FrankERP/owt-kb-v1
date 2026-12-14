@@ -129,6 +129,16 @@ describe("memberYear", () => {
   });
 });
 
+describe("songs", () => {
+  it("counts a reprise once per service", () => {
+    const one = service("r1", "sunday_role", "2026-06-07", [{ seat: "lead", person: ana }], ["a", "b", "a"]);
+    const y = memberYear({ year: 2026, today: "2026-12-14", services: [one], setlists: [{ date: "2026-06-07", songs: ["a", "b", "a"].map(song) }] }, ana);
+    expect(y.topSongs.find((x) => x.id === "a")?.count).toBe(1);
+    const t = teamYear({ year: 2026, today: "2026-12-14", services: [one], setlists: [{ date: "2026-06-07", songs: ["a", "b", "a"].map(song) }] });
+    expect(t.songs.find((x) => x.id === "a")?.count).toBe(1);
+  });
+});
+
 describe("words", () => {
   it("names the parts that are not zero", () => {
     expect(breakdownWords({ sundays: 12, saturdays: 11, specials: 2, worshipNights: 1 })).toBe("12 domingos, 11 sábados y 2 especiales (1 de alabanza)");

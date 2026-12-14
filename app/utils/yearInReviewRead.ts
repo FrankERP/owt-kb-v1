@@ -28,7 +28,9 @@ export const YEAR_IN_REVIEW_QUERY = `{
       *[_type == "saturdarSongs" && week == ^.week] | order(_updatedAt desc)[0].${SONGS}
     )
   },
-  "weekendSetlists": *[_type in ["featuredSongs", "saturdarSongs"] && week >= $from && week <= $to]
+  "weekendSetlists": *[_type in ["featuredSongs", "saturdarSongs"] && week >= $from && week <= $to
+    && !(_type == "featuredSongs" && count(*[_type == "sunday_role" && week == ^.week && published == false]) > 0)
+    && !(_type == "saturdarSongs" && count(*[_type == "saturday_role" && week == ^.week && published == false]) > 0)]
     | order(_updatedAt desc) { _type, week, ${SONGS} }
 }`;
 

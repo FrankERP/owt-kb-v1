@@ -184,7 +184,7 @@ export default function TeamYearView({
 
       <section className={SECTION}>
         <h2 className={`${SHEET_TITLE} mb-4`}>Ver a cada persona</h2>
-        <p className="mb-4 font-body text-[15px] text-ink-muted">Así verá cada quien su año cuando lo abras para todos.</p>
+        <p className="mb-4 font-body text-[15px] text-ink-muted">Así verá cada quien su año cuando se abra para todos.</p>
         <Select label="Persona" id="year-person" value={personIndex} onChange={(e) => setPersonIndex(e.target.value)}>
           <option value="">Elige a alguien</option>
           {members.map((m, i) => (
