@@ -23,7 +23,6 @@ const toastMock = vi.fn();
 vi.mock("@/app/components/ui/Toast", () => ({
   useToast: () => ({ toast: toastMock, dismiss: vi.fn() }),
 }));
-vi.mock("@/app/utils/haptics", () => ({ haptic: vi.fn() }));
 
 installMotionTestEnv();
 beforeAll(async () => { await import("@/app/components/ui/motionFeatures"); });

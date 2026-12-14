@@ -123,7 +123,7 @@ describe("SegmentedControl", () => {
     // Regression coverage for the review finding: keyboard navigation that
     // resolves to the option already checked (and already focused) in a
     // normal, re-rendering controlled parent must be a genuine no-op — no
-    // onChange, no haptic — the same guard a click on the checked option
+    // onChange — the same guard a click on the checked option
     // already has.
     const onChangeSpy = vi.fn();
     render(<StatefulControl initial="calendar" onChangeSpy={onChangeSpy} />);

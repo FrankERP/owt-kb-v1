@@ -19,7 +19,6 @@ vi.mock("@/app/utils/memberAccess", () => ({
   isMemberActive: vi.fn(async () => true),
   getMemberAccess: vi.fn(),
 }));
-vi.mock("@/app/utils/googleIdToken", () => ({ verifyGoogleIdToken: vi.fn() }));
 
 const DOTTED_UUID_V4 = /^loginEvent\.[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 

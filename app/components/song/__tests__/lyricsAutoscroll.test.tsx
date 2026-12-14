@@ -7,9 +7,7 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LyricsAutoscroll from "../LyricsAutoscroll";
-import { haptic } from "@/app/utils/haptics";
 
-vi.mock("@/app/utils/haptics", () => ({ haptic: vi.fn(() => Promise.resolve()) }));
 
 // A controllable rAF queue: nothing runs until the test hands it a timestamp,
 // so `dt` is exact rather than whatever the environment felt like.
@@ -52,7 +50,6 @@ beforeEach(() => {
   Object.defineProperty(window, "scrollTo", { value: scrollSpy, writable: true, configurable: true });
   Object.defineProperty(window, "scrollY", { value: 0, writable: true, configurable: true });
   Object.defineProperty(window, "innerHeight", { value: 800, writable: true, configurable: true });
-  vi.mocked(haptic).mockClear();
 });
 
 afterEach(() => {
@@ -82,7 +79,6 @@ describe("LyricsAutoscroll", () => {
     const { button } = start(120);
 
     expect(button.getAttribute("aria-pressed")).toBe("true");
-    expect(haptic).toHaveBeenCalledTimes(1);
 
     // The first frame only seeds the clock — there is no previous timestamp to
     // subtract, so it must not leap by an arbitrary amount.

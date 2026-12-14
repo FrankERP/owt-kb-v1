@@ -9,7 +9,6 @@ import ImpersonationBanner from "../components/ImpersonationBanner";
 import AudioPlayer from "../components/AudioPlayer";
 import SongSheet from "../components/SongSheet";
 import BottomNav from "../components/BottomNav";
-import NativeAuthBootstrap from "../components/NativeAuthBootstrap";
 import TextScaleBootstrap from "../components/TextScaleBootstrap";
 import PullToRefresh from "../components/ui/PullToRefresh";
 import AssistantBubble from "../components/assistant/AssistantBubble";
@@ -96,7 +95,6 @@ export default function RootLayout({
           <main data-route-main="" tabIndex={-1} className="mx-auto max-w-7xl pb-0 focus:outline-none">
             {children}
           </main>
-          <NativeAuthBootstrap />
           <TextScaleBootstrap />
           <AudioPlayer />
           <SongSheet />

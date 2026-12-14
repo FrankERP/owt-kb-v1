@@ -57,7 +57,6 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
-import { haptic } from "@/app/utils/haptics";
 import { NAV_CLASS } from "@/app/components/BottomNav";
 import { useCueDialogContext } from "./CueDialogProvider";
 import { railHeight, shouldRefresh } from "./pullModel";
@@ -172,7 +171,6 @@ export default function PullToRefresh() {
       const distance = dyRef.current;
       reset();
       if (refreshingRef.current || !shouldRefresh(distance)) return;
-      void haptic("medium");
       startedAt.current = Date.now();
       // Set BEFORE the state update: the ref is what the next `touchstart` in
       // this same task reads.
