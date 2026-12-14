@@ -199,6 +199,27 @@ describe("yearInputFrom", () => {
     expect(out.setlists.map((l) => l.songs[0].id)).toEqual(["new", "sat", "x"]);
   });
 
+  it("counts a setlist from the first role of its type on only beside a published role", () => {
+    const sunday = (id: string, week: string) => ({ _id: id, _type: "sunday_role" as const, date: week });
+    const out = yearInputFrom(
+      {
+        roles: [sunday("r1", "2026-04-26"), sunday("r2", "2026-05-10")],
+        weekendSetlists: [
+          { _type: "featuredSongs", week: "2026-01-04", songs: [{ id: "jan", title: "Enero" }] },
+          { _type: "featuredSongs", week: "2026-04-26", songs: [{ id: "a", title: "A" }] },
+          // A draft or deleted service on 2026-05-03: no published role, no songs.
+          { _type: "featuredSongs", week: "2026-05-03", songs: [{ id: "draft", title: "Borrador" }] },
+          { _type: "featuredSongs", week: "2026-05-10", songs: [{ id: "b", title: "B" }] },
+          // No Saturday role yet: every Saturday setlist counts.
+          { _type: "saturdarSongs", week: "2026-05-02", songs: [{ id: "sat", title: "Sábado" }] },
+        ],
+      },
+      2026,
+      "2026-12-14",
+    );
+    expect(out.setlists.map((l) => l.songs[0].id)).toEqual(["jan", "a", "b", "sat"]);
+  });
+
   it("reads today and the year in Mexico City", () => {
     // 2027-01-01 03:00 UTC is still 31 Dec 2026 in CDMX.
     expect(cdmxToday(new Date("2027-01-01T03:00:00Z"))).toEqual({ today: "2026-12-31", year: 2026 });
