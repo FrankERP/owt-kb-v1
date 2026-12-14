@@ -93,21 +93,21 @@ describe("the gate", () => {
 describe("/api/me/activity-notice", () => {
   it("an impersonated session neither reads nor dismisses for the target", async () => {
     h.worshipSession = session({ isImpersonating: true });
-    expect(await (await noticeGet()).json()).toEqual({ show: false });
-    expect(await (await noticePost()).json()).toEqual({ ok: true });
+    expect(await (await noticeGet(new Request("http://x/api/me/activity-notice"))).json()).toEqual({ show: false });
+    expect(await (await noticePost(new Request("http://x/api/me/activity-notice", { method: "POST" }))).json()).toEqual({ ok: true });
     expect(h.noticeShown).not.toHaveBeenCalled();
     expect(h.record).not.toHaveBeenCalled();
   });
 
   it("403 for a non-worship member", async () => {
     h.worshipSession = null;
-    expect((await noticeGet()).status).toBe(403);
-    expect((await noticePost()).status).toBe(403);
+    expect((await noticeGet(new Request("http://x/api/me/activity-notice"))).status).toBe(403);
+    expect((await noticePost(new Request("http://x/api/me/activity-notice", { method: "POST" }))).status).toBe(403);
   });
 
   it("the dismissal answers 503 when it did not save", async () => {
     h.record.mockResolvedValueOnce("failed" as never);
-    expect((await noticePost()).status).toBe(503);
+    expect((await noticePost(new Request("http://x/api/me/activity-notice", { method: "POST" }))).status).toBe(503);
   });
 });
 

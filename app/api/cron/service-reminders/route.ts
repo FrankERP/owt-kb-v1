@@ -7,7 +7,7 @@ import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext
 import { sendLeadSongReminders, sweepOptionsAfterReminders } from "@/app/utils/leadSongReminder";
 import { sendMinistryEventReminders } from "@/app/utils/ministryEventReminder";
 import { sendServiceEveReminders } from "@/app/utils/serviceEveReminder";
-import { NOTICE_RETENTION_MS, pruneNotices } from "@/app/utils/memberNoticeCommit";
+import { NOTICE_KEEP_MS, pruneNotices } from "@/app/utils/memberNoticeCommit";
 
 // The daily cron is the outbox's last-resort flush trigger (§3, Task 11); one
 // sweep can fan out dozens of emails, so give it room to finish.
@@ -156,7 +156,7 @@ async function pruneOldNotices(routeStarted: number): Promise<void> {
     });
     try {
       // `pruneNotices` never throws; a rejection is still caught here, so the cron answers as before.
-      const work = pruneNotices(new Date(Date.now() - NOTICE_RETENTION_MS)).catch(() => {
+      const work = pruneNotices(new Date(Date.now() - NOTICE_KEEP_MS)).catch(() => {
         console.warn("[notice] prune failed reason=error");
         return null;
       });
