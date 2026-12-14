@@ -1,7 +1,7 @@
 "use client";
 
 // The ONE switch (spec §4, §19.3): EmailPrefToggles' knob promoted, with a spring
-// and a haptic on the flip. Keeps the a11y contract the two sites' tests pin —
+// on the flip. Keeps the a11y contract the two sites' tests pin —
 // role=switch, aria-checked, a name from aria-label — and stays a <button>, so
 // Space/Enter toggle and `disabled` drops it from the tab order.
 //
@@ -11,7 +11,6 @@
 
 import * as m from "motion/react-m";
 import { SPRINGS } from "@/app/utils/motionPresets";
-import { haptic } from "@/app/utils/haptics";
 
 const SIZE = {
   sm: { track: "h-5 w-9", knob: "h-4 w-4", travel: 16 },
@@ -47,7 +46,7 @@ export default function Switch({
       aria-labelledby={aria["aria-labelledby"]}
       aria-describedby={aria["aria-describedby"]}
       disabled={disabled}
-      onClick={() => { void haptic("light"); onChange(!checked); }}
+      onClick={() => { onChange(!checked); }}
       className={`relative inline-flex shrink-0 items-center rounded-full border-2 border-transparent transition-colors duration-base ease-out-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base disabled:opacity-50 ${s.track} ${
         checked ? "bg-accent" : "bg-mono-300 dark:bg-mono-600"
       } ${className}`.trim()}
