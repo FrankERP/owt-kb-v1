@@ -28,17 +28,17 @@ async function guard() {
 export async function GET(request: Request) {
   const g = await guard();
   if (!g.session) return g.response;
+  if (g.session.user.isImpersonating) return NextResponse.json({ show: false }, { headers: { "Cache-Control": "no-store" } });
   const version = parseNoticeVersionQuery(request);
   if (version === null) return badNoticeRequest();
-  if (g.session.user.isImpersonating) return NextResponse.json({ show: false }, { headers: { "Cache-Control": "no-store" } });
   return activityNoticeAnswer(g.session.user.sanityId, version);
 }
 
 export async function POST(request: Request) {
   const g = await guard();
   if (!g.session) return g.response;
+  if (g.session.user.isImpersonating) return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
   const version = await parseNoticeDismissBody(request);
   if (version === null) return badNoticeRequest();
-  if (g.session.user.isImpersonating) return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
   return dismissActivityNotice(g.session.user.sanityId, "web", version);
 }
