@@ -302,6 +302,11 @@ commit it with the runner image it came from.
   it manually with an Apple Distribution certificate and its App Store profile, and uploads it with the App Store Connect key (`IOS_DIST_P12*`, `IOS_APPSTORE_PROFILE` and
   `ASC_*` secrets of the `testflight` environment, which admits only `main`; docs/SECRETS.md). A run creates nothing in the Apple account; the build number is `<run number>.<attempt>`.
   Nothing runs it on a push: every upload reaches testers.
+  **The Mac** is the same target built for Mac Catalyst (IP2): `ios.yml` also builds it unsigned for
+  `generic/platform=macOS,variant=Mac Catalyst`, and its upload is a third hand-run workflow,
+  `.github/workflows/mac-testflight.yml` (Actions → «Mac TestFlight», `main` only), with the same
+  distribution certificate plus `MAC_INSTALLER_P12*` and `MAC_APPSTORE_PROFILE` (docs/SECRETS.md). Kept
+  apart from the iPhone's so a Mac setup still missing in the Apple account never blocks an iPhone build.
 - **The native Android app** (`native/android`) is NOT in `gates` either: `.github/workflows/android.yml`
   runs the core module's JVM tests and the app's Robolectric tests, draws the screens with Roborazzi
   and builds a debug APK, only when `native/android/**` or that file changes. Same reason as iOS: a

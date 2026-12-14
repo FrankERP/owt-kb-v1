@@ -149,6 +149,28 @@ iPad half; Catalyst follows in its own change.
 - **Seen in CI:** `SnapshotTests` draws `60-ipad-inicio`, `61-ipad-biblioteca`, `62-ipad-biblioteca-vacia` and
   `63-ipad-servicio` at 1 180 pt with the regular size class.
 
+## Native apps — Mac (IP2, Mac Catalyst, 2026-12-13)
+
+Frank chose iPad + Mac Catalyst (2026-12-13) over a separate Mac app: one target, one bundle id
+(`com.owtBackstage.app`, `DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO`), one App Store Connect record
+with the macOS platform added, so the OAuth client `backstage-ios`, the verified `https` callback, the App ID's
+push and associated domains all carry over. An iPad cannot run a Mac app; a Catalyst app is the iPad app
+running on the Mac.
+
+- **Look:** «Scaled to match iPad» (family 2 on the Mac): the Mac shows the iPad layout of IP1. A window
+  never gets narrower than 820 × 600 (`MacWindowFloor` in `BackstageApp.swift`), so the phone layout never
+  shows on a Mac. «Designed for iPad» on Apple silicon is off (`SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO`).
+- **Entitlements:** the committed `Support/Backstage-macOS.entitlements` (`CODE_SIGN_ENTITLEMENTS[sdk=macosx*]`):
+  App Sandbox, outgoing network, the camera («Tomar foto» works on a Mac with one), calendars, associated
+  domains, and push as `com.apple.developer.aps-environment`. `ios.yml` checks the Catalyst slice reads this file.
+- **Differences in code:** the device row reads «Esta Mac» (`ProcessInfo.isMacCatalystApp`); «Tomar foto»
+  shows only where `isSourceTypeAvailable(.camera)` finds a camera, as on the iPhone.
+- **CI:** `ios.yml` builds the Release target for Mac Catalyst, unsigned, on every app change. The upload is
+  `mac-testflight.yml`, by hand from `main`.
+- **Not checked yet:** a signed Mac build has not run (it waits on the Mac certificate and profile in the
+  Apple account), so sign-in, push, the keychain, the camera, «Agregar al calendario» and the
+  app icon on a real Mac are untested.
+
 ## Prerequisites (install on your Mac)
 
 The JavaScript side (`@capacitor/*`) is already installed. To generate/build/sign the native apps

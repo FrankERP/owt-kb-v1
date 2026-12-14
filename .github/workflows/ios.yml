@@ -1,4 +1,4 @@
-# The native iPhone/iPad app (native/ios, ADR-0091): generate the Xcode project from
+# The native iPhone/iPad/Mac app (native/ios, ADR-0091; the Mac is Mac Catalyst, IP2): generate the Xcode project from
 # project.yml, then build and run its unit tests on a Simulator. A cloud session runs on
 # Linux and cannot compile Swift for iOS, so this job is where the app is compiled at all.
 #
@@ -79,6 +79,18 @@ jobs:
           grep -E "error:|\*\* " release.log
           if [ "$status" -ne 0 ]; then tail -n 80 release.log; fi
           exit "$status"
+      - name: Build for the Mac (Mac Catalyst, IP2; no signing)
+        working-directory: native/ios
+        run: |
+          set +e
+          # The same target built for Mac Catalyst: catches an iOS-only API or a package without a Mac
+          # slice long before a Mac upload. Release, as the Mac TestFlight archive builds it.
+          xcodebuild build -project Backstage.xcodeproj -scheme Backstage -configuration Release \
+            -destination "generic/platform=macOS,variant=Mac Catalyst" CODE_SIGNING_ALLOWED=NO > catalyst.log 2>&1
+          status=$?
+          grep -E "error:|\*\* " catalyst.log
+          if [ "$status" -ne 0 ]; then tail -n 80 catalyst.log; fi
+          exit "$status"
       - name: Check the TestFlight signing reaches only the app target
         working-directory: native/ios
         run: |
@@ -96,6 +108,16 @@ jobs:
             fi
           done
           echo "The app target signs manually from the xcconfig."
+          # The Mac slice (IP2) must read its own committed entitlements, not XcodeGen's iPhone file.
+          # `-target` ignores `-destination` (it answers for the iPhone SDK): the scheme resolves the Catalyst slice.
+          xcodebuild -showBuildSettings -project Backstage.xcodeproj -scheme Backstage -configuration Release \
+            -destination "generic/platform=macOS,variant=Mac Catalyst" > catalyst-settings.txt 2>&1
+          if ! grep -qE "^ +CODE_SIGN_ENTITLEMENTS = Support/Backstage-macOS.entitlements$" catalyst-settings.txt; then
+            echo "::error::The Mac Catalyst build does not read Support/Backstage-macOS.entitlements."
+            grep -E "CODE_SIGN_ENTITLEMENTS|SDKROOT|SUPPORTS_MACCATALYST|IS_MACCATALYST" catalyst-settings.txt
+            exit 1
+          fi
+          echo "The Mac slice reads its own entitlements."
       - name: Upload the screen snapshots
         if: always()
         uses: actions/upload-artifact@v4

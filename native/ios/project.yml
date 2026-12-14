@@ -1,4 +1,5 @@
-# XcodeGen spec for the native iPhone/iPad app (ADR-0091; native/ios/README.md).
+# XcodeGen spec for the native iPhone/iPad/Mac app (ADR-0091; native/ios/README.md). The Mac app is the
+# same target built for Mac Catalyst (IP2, Frank 2026-12-13): one app, one bundle id, one App Store record.
 # The .xcodeproj is GENERATED from this file and never committed: `xcodegen generate`.
 name: Backstage
 options:
@@ -70,6 +71,8 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         ITSAppUsesNonExemptEncryption: false
+        # The Mac App Store files every Mac app under a category (Mac Catalyst, IP2).
+        LSApplicationCategoryType: public.app-category.music
         # A song row dragged inside the proposal editor (ProposalViews.swift): its own type, so no
         # text field or other app takes the drop as text.
         UTExportedTypeDeclarations:
@@ -100,6 +103,16 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.owtBackstage.app
         TARGETED_DEVICE_FAMILY: "1,2"
+        # Mac Catalyst (IP2): the iPad app built for the Mac, «Scaled to match iPad» (family 2 on the
+        # Mac), under the SAME bundle id so the Mac shares the App Store record, the App ID's push and
+        # associated domains, the OAuth client and the keychain items' identity.
+        SUPPORTS_MACCATALYST: YES
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        # On Apple silicon the iPad build would otherwise also be offered as «Designed for iPad».
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        # The Mac reads its own committed entitlements: the App Store requires the sandbox there, and
+        # push is spelled differently on macOS. The iPhone/iPad file stays as XcodeGen writes it.
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Support/Backstage-macOS.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_PREVIEWS: YES

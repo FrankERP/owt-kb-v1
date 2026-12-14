@@ -1,0 +1,208 @@
+# Uploads the Mac build of the native app (Mac Catalyst, IP2) to TestFlight for Mac. Run by hand only:
+# Actions -> «Mac TestFlight» -> Run workflow, from main. The iPhone/iPad upload is ios-testflight.yml;
+# the two are apart so a Mac setup still missing in the Apple account never blocks an iPhone build.
+#
+# Same app, same bundle id (com.owtBackstage.app), same App Store Connect record with the macOS platform
+# added. Signing is MANUAL like the iPhone's (see ios-testflight.yml's header for why), with three things:
+#  - the Apple Distribution certificate already in IOS_DIST_P12 (it signs Mac apps too);
+#  - a Mac Installer Distribution certificate (MAC_INSTALLER_P12): a Mac upload is a signed .pkg;
+#  - a Mac Catalyst App Store provisioning profile for the same App ID (MAC_APPSTORE_PROFILE).
+# All in the `testflight` ENVIRONMENT, which admits only `main` (docs/SECRETS.md).
+#
+# Build number = "<this file's run number>.<attempt>": App Store Connect numbers each platform's builds
+# on their own, so the Mac's sequence does not have to follow the iPhone's. The version is project.yml's
+# MARKETING_VERSION, shared with the iPhone. Not part of ci.yml's `gates` (docs/CI.md).
+name: Mac TestFlight
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: mac-testflight
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main'
+    environment: testflight
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the newest Xcode 27
+        run: |
+          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1)
+          if [ -z "$xcode" ]; then
+            echo "::error::No Xcode 27 on this runner."
+            ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+      - name: Check every secret is set
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          IOS_DIST_P12: ${{ secrets.IOS_DIST_P12 }}
+          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          MAC_INSTALLER_P12: ${{ secrets.MAC_INSTALLER_P12 }}
+          MAC_INSTALLER_P12_PASSWORD: ${{ secrets.MAC_INSTALLER_P12_PASSWORD }}
+          MAC_APPSTORE_PROFILE: ${{ secrets.MAC_APPSTORE_PROFILE }}
+        run: |
+          missing=""
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 IOS_DIST_P12 IOS_DIST_P12_PASSWORD MAC_INSTALLER_P12 MAC_INSTALLER_P12_PASSWORD MAC_APPSTORE_PROFILE; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing in the testflight environment:$missing (docs/SECRETS.md, «Mac TestFlight»)."
+            exit 1
+          fi
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate the Xcode project
+        working-directory: native/ios
+        run: xcodegen generate
+      - name: Write the App Store Connect key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          key="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$key"
+          chmod 600 "$key"
+          echo "ASC_KEY_PATH=$key" >> "$GITHUB_ENV"
+      - name: Install the two certificates
+        env:
+          IOS_DIST_P12: ${{ secrets.IOS_DIST_P12 }}
+          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          MAC_INSTALLER_P12: ${{ secrets.MAC_INSTALLER_P12 }}
+          MAC_INSTALLER_P12_PASSWORD: ${{ secrets.MAC_INSTALLER_P12_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          kc_pass=$(openssl rand -hex 24)
+          echo "::add-mask::$kc_pass"
+          security create-keychain -p "$kc_pass" "$keychain"
+          echo "SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$kc_pass" "$keychain"
+          printf '%s' "$IOS_DIST_P12" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          printf '%s' "$MAC_INSTALLER_P12" | base64 --decode > "$RUNNER_TEMP/installer.p12"
+          security import "$RUNNER_TEMP/dist.p12" -k "$keychain" -f pkcs12 -P "$IOS_DIST_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security -T /usr/bin/productbuild
+          security import "$RUNNER_TEMP/installer.p12" -k "$keychain" -f pkcs12 -P "$MAC_INSTALLER_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security -T /usr/bin/productbuild
+          rm -f "$RUNNER_TEMP/dist.p12" "$RUNNER_TEMP/installer.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kc_pass" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          for g in G3 G4 G5 G6; do
+            if curl -fsSL --retry 3 -o "$RUNNER_TEMP/AppleWWDRCA$g.cer" "https://www.apple.com/certificateauthority/AppleWWDRCA$g.cer"; then
+              security import "$RUNNER_TEMP/AppleWWDRCA$g.cer" -k "$keychain" > /dev/null || true
+            fi
+          done
+          # Only «Apple Distribution» signs a Mac app; a legacy «iPhone Distribution» one cannot.
+          if ! security find-identity -v -p codesigning "$keychain" | grep -qE "Apple Distribution"; then
+            echo "::error::IOS_DIST_P12 holds no valid Apple Distribution identity (causes: see ios-testflight.yml's check; a legacy iPhone Distribution certificate cannot sign a Mac app)."
+            exit 1
+          fi
+          # An installer identity is not a code-signing one: it shows under the basic policy. Its SHA-1
+          # names it to the export, whatever Apple's current name for the certificate type.
+          installer=$(security find-identity -v -p basic "$keychain" | grep -E "(3rd Party Mac Developer Installer|Mac Installer Distribution)" | head -n 1 | awk '{print $2}')
+          if ! printf '%s' "$installer" | grep -qE '^[0-9A-F]{40}$'; then
+            echo "::error::MAC_INSTALLER_P12 holds no valid Mac Installer Distribution identity: export it from «My Certificates» with its private key."
+            exit 1
+          fi
+          echo "INSTALLER_SHA1=$installer" >> "$GITHUB_ENV"
+          echo "Both identities found."
+      - name: Install the Mac App Store provisioning profile
+        env:
+          MAC_APPSTORE_PROFILE: ${{ secrets.MAC_APPSTORE_PROFILE }}
+        run: |
+          profile="$RUNNER_TEMP/mac.provisionprofile"
+          plist="$RUNNER_TEMP/mac-profile.plist"
+          printf '%s' "$MAC_APPSTORE_PROFILE" | base64 --decode > "$profile" || true
+          if ! security cms -D -i "$profile" -o "$plist" 2> /dev/null; then
+            echo "::error::MAC_APPSTORE_PROFILE is not a provisioning profile (base64 of the downloaded .provisionprofile, one line)."
+            exit 1
+          fi
+          read_key() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist" 2> /dev/null; }
+          uuid=$(read_key UUID || true)
+          app_id=$(read_key Entitlements:com.apple.application-identifier || read_key Entitlements:application-identifier || true)
+          echo "Profile for: ${app_id:-unknown} · platforms: $(read_key Platform | tr -d '\n ' || true) · expires: $(read_key ExpirationDate || true)"
+          if ! printf '%s' "$uuid" | grep -qE '^[0-9A-Fa-f-]{36}$'; then
+            echo "::error::The profile has no UUID."
+            exit 1
+          fi
+          if [ "$app_id" != "2NM4872N5S.com.owtBackstage.app" ]; then
+            echo "::error::The profile is for another app: it must be made for com.owtBackstage.app of team 2NM4872N5S."
+            exit 1
+          fi
+          if ! read_key Platform | grep -q OSX; then
+            echo "::error::The profile is not a Mac one: make it under Distribution → «Mac App Store Connect», type Mac Catalyst."
+            exit 1
+          fi
+          if read_key ProvisionedDevices > /dev/null || [ "$(read_key ProvisionsAllDevices)" = "true" ]; then
+            echo "::error::The profile is a development or Developer ID one. Make it under Distribution → «Mac App Store Connect»."
+            exit 1
+          fi
+          if ! read_key Entitlements:com.apple.developer.associated-domains > /dev/null; then
+            echo "::error::The profile lacks Associated Domains: generate it again after ticking it on the App ID."
+            exit 1
+          fi
+          if [ "$(read_key Entitlements:com.apple.developer.aps-environment || true)" != "production" ]; then
+            echo "::error::The profile lacks Push Notifications for the Mac: generate it again after ticking Push on the App ID."
+            exit 1
+          fi
+          echo "PROFILE_UUID=$uuid" >> "$GITHUB_ENV"
+          for dir in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$dir"
+            cp "$profile" "$dir/$uuid.provisionprofile"
+          done
+          rm -f "$profile" "$plist"
+      - name: Sign the app target manually
+        working-directory: native/ios
+        run: |
+          # The app target's Release config only (project.yml `configFiles`), as ios-testflight.yml does.
+          printf '%s\n' \
+            "// Written by mac-testflight.yml for this run only." \
+            "CODE_SIGN_STYLE = Manual" \
+            "CODE_SIGN_IDENTITY = Apple Distribution" \
+            "PROVISIONING_PROFILE_SPECIFIER = $PROFILE_UUID" > Support/ReleaseSigning.xcconfig
+      - name: Archive for the Mac
+        working-directory: native/ios
+        run: |
+          set +e
+          xcodebuild archive -project Backstage.xcodeproj -scheme Backstage -configuration Release \
+            -destination "generic/platform=macOS,variant=Mac Catalyst" -archivePath "$RUNNER_TEMP/BackstageMac.xcarchive" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" > archive.log 2>&1
+          status=$?
+          grep -E "error:|warning: .*(sign|provision|entitlement)|\*\* " archive.log
+          if [ "$status" -ne 0 ]; then tail -n 80 archive.log; fi
+          exit "$status"
+      - name: Sign and upload to TestFlight for Mac
+        working-directory: native/ios
+        run: |
+          set +e
+          options="$RUNNER_TEMP/ExportOptions.plist"
+          cp ExportOptions.plist "$options"
+          /usr/libexec/PlistBuddy -c "Add :provisioningProfiles dict" \
+            -c "Add :provisioningProfiles:com.owtBackstage.app string $PROFILE_UUID" \
+            -c "Add :installerSigningCertificate string $INSTALLER_SHA1" "$options" || exit 1
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/BackstageMac.xcarchive" \
+            -exportOptionsPlist "$options" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" > export.log 2>&1
+          status=$?
+          grep -E "error:|Upload|\*\* " export.log
+          if [ "$status" -ne 0 ]; then tail -n 80 export.log; fi
+          exit "$status"
+      - name: Remove the key, the certificates and the profile
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/dist.p12" "$RUNNER_TEMP/installer.p12" "$RUNNER_TEMP/mac.provisionprofile" "$RUNNER_TEMP/mac-profile.plist"
+          if [ -n "${PROFILE_UUID:-}" ]; then
+            rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.provisionprofile" \
+              "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$PROFILE_UUID.provisionprofile"
+          fi
+          if [ -n "${SIGNING_KEYCHAIN:-}" ]; then security delete-keychain "$SIGNING_KEYCHAIN" || true; fi
