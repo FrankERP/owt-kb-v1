@@ -10,7 +10,7 @@ disagree, `CLAUDE.md` wins and this file is the one to fix.
 ## Stack & commands
 - Next.js 16 (App Router; `proxy.ts` = middleware), React 19, Sanity v5
   (`next-sanity`), Tailwind, NextAuth v4, Fuse.js. Node 22. Dark and light themes — follows the device by default; members can pin either at `/me`.
-  Studio embedded at `/studio`. iOS app via Capacitor.
+  Studio embedded at `/studio`. Native apps in `native/` (SwiftUI, Kotlin/Compose) over `/api/app/v1`.
 - **Before claiming done, these must pass:** always `npx tsc --noEmit`, `npm test`
   (vitest) and `npx eslint .` with **0 errors** (warnings are a deliberate backlog —
   see `eslint.config.mjs`); plus the solver suite of each tree the change touches —
@@ -875,7 +875,6 @@ past a distance/velocity threshold; the schedule's week strip is its one consume
 `findDuplicates`/`serviceConflicts` (`app/utils/agenda.ts` — the ONE same-section-repeat check;
 `DayCard`'s ⚠ marks and the schedule agenda's conflict count both read it so they can never
 disagree), `daysUntil`/`formatCountdown` (`app/utils/daysUntil.ts` — the ONLY countdown; CDMX-pinned),
-`haptic()` (`app/utils/haptics.ts` — native only, fire-and-forget),
 `CueDialog` (`app/components/ui/CueDialog.tsx` — every dialog, never a hand-rolled
 `fixed inset-0` shell; render `<CueDialog open={x}>`, never a literal `open` behind a
 conditional — directly or inside a wrapper component (a local `Modal`, a
@@ -1332,9 +1331,8 @@ honesty gate (empty runs over churn).
 - Android build pending. Apple Developer Program: Team ID `2NM4872N5S` (Frank,
   2026-11-24), paid; Apple was still activating the membership, so App Store Connect API keys
   (TestFlight uploads from CI) wait on it. The native iPhone app (`native/ios`) takes over the
-  bundle id `com.owtBackstage.app`, which the Capacitor wrap reserved but never published: never
-  upload the wrap under that id, or the two would fight over one App Store record and the
-  association file.
+  bundle id `com.owtBackstage.app`, which the Capacitor wrap reserved but never published (the wrap
+  was removed from the repo on 2026-12-13).
 - **Email templates are LIGHT, deliberately not `brand.css`.** Five attempts to
   hold a dark palette against Outlook for Mac failed (spec §6 has the table).
   Client dark-mode transforms assume email is light; there is no reliable hook to

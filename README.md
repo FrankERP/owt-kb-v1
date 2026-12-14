@@ -4,7 +4,7 @@ Internal app for the **Oasis Worship Team** (Oasis church music ministry). A sin
 truth for the **song library**, **weekly setlists**, **team role assignments**, **member
 availability**, **shared setlist proposals**, and an **OR-Tools auto-scheduler**. Spanish-language
 UI, dark and light themes (following the device by default), timezone **America/Mexico_City**. Ships as a web app (Vercel), an embedded
-Sanity Studio, and native iOS/Android apps (Capacitor).
+Sanity Studio, and native apps (SwiftUI for iPhone/iPad/Mac, Kotlin/Compose for Android).
 
 > **New here — human or AI agent? Read [`docs/`](docs/README.md) first.** It is the complete,
 > AI-agent-ready reference. Also read [`AGENTS.md`](AGENTS.md) / [`CLAUDE.md`](CLAUDE.md) for the
@@ -16,7 +16,7 @@ Sanity Studio, and native iOS/Android apps (Capacitor).
 
 Next.js 16 (App Router; `proxy.ts` = middleware) · React 19 · Sanity v5 (`next-sanity`) ·
 Tailwind · NextAuth v4 · Fuse.js · Node 22 · Python OR-Tools solver (Google Cloud Function) ·
-Capacitor 8. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+SwiftUI and Kotlin/Compose native apps. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Quick start
 
@@ -74,7 +74,7 @@ belongs on Vercel, in CI or in `.env.local`. See
 | [docs/UTILITIES_AND_COMPONENTS.md](docs/UTILITIES_AND_COMPONENTS.md) | Reusable helpers, context, component inventory. |
 | [docs/SOLVER_AND_INFRA.md](docs/SOLVER_AND_INFRA.md) | OR-Tools solver, CI/CD, scripts, mobile, testing. |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Setup, commands, conventions, data scripts, common tasks. |
-| [docs/MOBILE.md](docs/MOBILE.md) | iOS/Android (Capacitor) setup & handoff. |
+| [docs/MOBILE.md](docs/MOBILE.md) | Native iOS/iPad/Mac and Android apps: setup & handoff. |
 | [docs/superpowers/](docs/superpowers/) | Dated design specs + plans for every shipped feature. |
 
 ## The five things most likely to bite you
