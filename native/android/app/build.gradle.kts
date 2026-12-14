@@ -7,7 +7,7 @@ plugins {
     // On the root classpath already (see the root build file), so no version here.
     id("com.android.application")
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.roborazzi)
+    id("io.github.takahirom.roborazzi") // on the root classpath too
 }
 
 // Release signing comes from the environment (GitHub secrets in CI). Without it a release
