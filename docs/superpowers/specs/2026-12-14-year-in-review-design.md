@@ -15,7 +15,9 @@ admins and one for each member. Mockups reviewed on 2026-12-14; his answer shape
   `special_role` documents (`published != false`, dated in the year) and the weekend setlists.
 - A service counts only when dated on or before today (CDMX). Role documents start on 2026-04-26,
   so services and people count from the first service; songs count all year, because weekend
-  setlists go back to January. The team page says so in one line.
+  setlists go back to January. The team page says so in one line. From the first role of each day
+  (Sunday, Saturday), a setlist counts only beside a published role, so a draft or deleted service adds
+  no songs; the check runs in `yearInputFrom` on the published roles, so the read stays draft-gated.
 - Counting rules live in `yearInReview.ts` (pure) and are pinned by
   `app/utils/__tests__/yearInReview.test.ts`.
 - The team's «La app» card reuses `readMemberActivity` (MA1/MA2); no new private read and no writer.
