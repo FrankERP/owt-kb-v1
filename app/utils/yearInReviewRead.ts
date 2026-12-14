@@ -28,9 +28,7 @@ export const YEAR_IN_REVIEW_QUERY = `{
       *[_type == "saturdarSongs" && week == ^.week] | order(_updatedAt desc)[0].${SONGS}
     )
   },
-  "weekendSetlists": *[_type in ["featuredSongs", "saturdarSongs"] && week >= $from && week <= $to
-    && !(_type == "featuredSongs" && count(*[_type == "sunday_role" && week == ^.week && published == false]) > 0)
-    && !(_type == "saturdarSongs" && count(*[_type == "saturday_role" && week == ^.week && published == false]) > 0)]
+  "weekendSetlists": *[_type in ["featuredSongs", "saturdarSongs"] && week >= $from && week <= $to]
     | order(_updatedAt desc) { _type, week, ${SONGS} }
 }`;
 
@@ -98,7 +96,18 @@ export function yearInputFrom(raw: { roles?: RawRole[] | null; weekendSetlists?:
   }
 
   // The year's setlists: one per weekend day (the newest, if a week ever has two) plus each counted
-  // special's songs, which live on the special itself.
+  // special's songs, which live on the special itself. Once the app keeps that day's role documents,
+  // a setlist counts only beside a PUBLISHED role (the roles above are published-only), so a draft or
+  // a deleted service adds no songs; before the first role of its type, every setlist counts.
+  const roleType = { featuredSongs: "sunday_role", saturdarSongs: "saturday_role" } as const;
+  const roleDays = new Map<string, Set<string>>();
+  const firstRole = new Map<string, string>();
+  for (const s of services) {
+    if (!roleDays.has(s.type)) roleDays.set(s.type, new Set());
+    roleDays.get(s.type)!.add(s.date);
+    const first = firstRole.get(s.type);
+    if (!first || s.date < first) firstRole.set(s.type, s.date);
+  }
   const setlists: YearInput["setlists"] = [];
   const seenWeeks = new Set<string>();
   for (const l of raw.weekendSetlists ?? []) {
@@ -106,7 +115,11 @@ export function yearInputFrom(raw: { roles?: RawRole[] | null; weekendSetlists?:
     const key = `${l._type}:${l.week}`;
     if (seenWeeks.has(key)) continue;
     seenWeeks.add(key);
-    setlists.push({ date: l.week.slice(0, 10), songs: songsOf(l.songs) });
+    const type = roleType[l._type as keyof typeof roleType];
+    const day = l.week.slice(0, 10);
+    const first = type ? firstRole.get(type) : undefined;
+    if (type && first && day >= first && !roleDays.get(type)?.has(day)) continue;
+    setlists.push({ date: day, songs: songsOf(l.songs) });
   }
   for (const s of services) if (s.type === "special_role") setlists.push({ date: s.date, songs: s.songs });
 
