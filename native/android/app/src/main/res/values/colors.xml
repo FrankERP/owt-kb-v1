@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The icon's own navy, so the launcher's mask never shows a seam. -->
+    <color name="ic_launcher_background">#010618</color>
+    <!-- Theme.swift's base (dark) and its light twin, for the window behind the first frame. -->
+    <color name="base_dark">#010B17</color>
+    <color name="base_light">#F5F7FA</color>
+</resources>

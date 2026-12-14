@@ -30,18 +30,17 @@ Gate server-side with `requireActiveManager()` (content-editor and up) or `requi
 
 ---
 
-## Providers (three)
+## Providers (two)
 
 1. **`GoogleProvider`** — standard web Google OAuth (`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`).
-2. **`CredentialsProvider` id `"google-native"`** — the Capacitor app sends a Google **ID
-   token**; the server verifies it with `verifyGoogleIdToken` (JWKS signature, `aud` against the
-   web/iOS/Android client-id allowlist, `iss`, `exp`, `email_verified === true`) and looks up the
-   member by verified email. Client side is [`app/utils/native.ts`](../app/utils/native.ts)
-   (`@capgo/capacitor-social-login`).
-3. **`CredentialsProvider` "Email y contraseña"** — bcrypt (`bcryptjs`) compare against
+2. **`CredentialsProvider` "Email y contraseña"** — bcrypt (`bcryptjs`) compare against
    `passwordHash`.
 
-All three attach `role`, `sanityId`, `alias` to the user, and reject non-members / disabled
+The Capacitor wrap's `"google-native"` provider (a Google ID token from the app) was removed on
+2026-12-13 with the wrap; its old `loginEvent`s still read «Google (app anterior)» in Actividad.
+The native apps sign in through their own OAuth door ([ADR-0091](adr/0091-native-apps-sign-in-through-their-own-first-party-oauth-door.md)).
+
+Both attach `role`, `sanityId`, `alias` to the user, and reject non-members / disabled
 members (`isMemberActive`).
 
 **Sessions:** JWT strategy, **7-day** `maxAge`. Sign-in page `/auth/signin`. Secret from
@@ -342,9 +341,7 @@ Full list (names only — never print values; `.env.local` is git/claude-ignored
 |----------|---------|
 | `NEXTAUTH_SECRET` | JWT signing secret |
 | `NEXTAUTH_URL` | Auth/email base URL (may be unset in prod — Vercel var covers it) |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google web OAuth (+ `aud` allowlist) |
-| `GOOGLE_IOS_CLIENT_ID` / `GOOGLE_ANDROID_CLIENT_ID` | Native token `aud` allowlist |
-| `NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID` / `NEXT_PUBLIC_GOOGLE_IOS_CLIENT_ID` | Client-side @capgo ids (must mirror the server ids) |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google web OAuth |
 | `NEXT_PUBLIC_SANITY_PROJECT_ID` / `NEXT_PUBLIC_SANITY_DATASET` / `NEXT_PUBLIC_SANITY_API_VERSION` | Sanity project |
 | `SANITY_API_READ_TOKEN` | `serverClient` read token |
 | `SANITY_WRITE_TOKEN` | `writeClient` write token |

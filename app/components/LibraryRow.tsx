@@ -22,7 +22,6 @@
 import { memo } from "react";
 import type { Post } from "@/app/utils/interface";
 import { usePlayer } from "@/app/context/PlayerContext";
-import { haptic } from "@/app/utils/haptics";
 import useLongPress from "./ui/useLongPress";
 import { formatKey } from "@/app/utils/formatKey";
 import { splitSongTitle } from "@/app/utils/songTitle";
@@ -50,8 +49,6 @@ const LibraryRow = memo(function LibraryRow({
       type="button"
       {...longPress}
       onClick={() => {
-        // Native only, fire-and-forget (see haptics.ts) — never gates opening the sheet.
-        void haptic("selection");
         openSheet(post._id);
       }}
       aria-label={`${post.title}${post.author ? `, ${post.author}` : ""}${post.key ? `, tonalidad ${formatKey(post.key)}` : ""}`}

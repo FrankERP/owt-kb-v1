@@ -259,61 +259,107 @@ extension MainTabs {
     fileprivate func ministryPage(_ page: AppMinistry, showing: Bool) -> some View {
         let set = MainDestinations.of(me, showing: page)
         if set.count > 1 {
-            TabView(selection: tab(page)) {
-                ForEach(set, id: \.self) { destination in
-                    tabView(destination, in: set, showing: showing)
-                }
-            }
-            .miniPlayerAccessory()
-            // A tab the set no longer has (Jóvenes taken away, J1 D5) is never left selected.
-            .onChange(of: set) { _, now in tabs[page] = MainDestinations.resolve(tab(page).wrappedValue, in: now) }
-            .onAppear { tabs[page] = MainDestinations.resolve(tab(page).wrappedValue, in: set) }
+            ministryTabs(page, set: set, showing: showing)
+                .miniPlayerAccessory()
+                // A tab the set no longer has (Jóvenes taken away, J1 D5) is never left selected.
+                .onChange(of: set) { _, now in tabs[page] = MainDestinations.resolve(tab(page).wrappedValue, in: now) }
+                .onAppear { tabs[page] = MainDestinations.resolve(tab(page).wrappedValue, in: set) }
         } else if set.first == .jovenes {
             // One destination needs no tab bar. The mix bar rides on the page, so a song playing in Alabanza
             // can still be stopped from here.
             JovenesTab(me: me, controller: jovenes, opensAvailability: showing) { showingProfile = true }
                 .miniPlayer()
+                .readableColumn()
         } else if set.first == .kids {
             KidsTab(me: me, controller: kids, opensAvailability: showing) { showingProfile = true }
                 .miniPlayer()
+                .readableColumn()
         } else {
             HomeView(me: me) { showingProfile = true }
+                .readableColumn(AdaptiveLayout.wide)
         }
     }
 
+    /// One ministry's tab view. From iOS 18 a regular width (iPad, and the Mac) can turn the tab bar into a sidebar;
+    /// a phone draws the same tab bar either way.
     @ViewBuilder
-    fileprivate func tabView(_ destination: MainTab, in set: [MainTab], showing: Bool) -> some View {
+    fileprivate func ministryTabs(_ page: AppMinistry, set: [MainTab], showing: Bool) -> some View {
+        if #available(iOS 18.0, *) {
+            TabView(selection: tab(page)) {
+                ForEach(set, id: \.self) { destination in
+                    Tab(value: destination) {
+                        tabContent(destination, in: set, showing: showing)
+                    } label: {
+                        Label(destination.title, systemImage: destination.systemImage)
+                    }
+                    .badge(destination == .admin ? model.pendingProposalCount : 0)
+                }
+            }
+            .tabViewStyle(.sidebarAdaptable)
+        } else {
+            TabView(selection: tab(page)) {
+                ForEach(set, id: \.self) { destination in
+                    tabContent(destination, in: set, showing: showing)
+                        .tabItem { Label(destination.title, systemImage: destination.systemImage) }
+                        .badge(destination == .admin ? model.pendingProposalCount : 0)
+                        .tag(destination)
+                }
+            }
+        }
+    }
+
+    /// A tab's screens. On a regular width each keeps a centred column (`readableColumn`), Inicio a wider one for its
+    /// grid; the Biblioteca uses the whole width for its list and song side by side.
+    @ViewBuilder
+    fileprivate func tabContent(_ destination: MainTab, in set: [MainTab], showing: Bool) -> some View {
         let owner = MainDestinations.availabilityTab(in: set)
         switch destination {
         case .home:
             HomeView(me: me, ownsAvailability: owner == .home) { showingProfile = true }
-                .tabItem { Label("Inicio", systemImage: "house") }
-                .tag(MainTab.home)
+                .readableColumn(AdaptiveLayout.wide)
         case .calendar:
             CalendarTab(me: me, controller: calendar, ownsAvailability: owner == .calendar) {
                 showingProfile = true
             }
-                .tabItem { Label("Calendario", systemImage: "calendar") }
-                .tag(MainTab.calendar)
+                .readableColumn()
         case .jovenes:
             JovenesTab(me: me, controller: jovenes, opensAvailability: showing && owner == .jovenes) {
                 showingProfile = true
             }
-                .tabItem { Label("Jóvenes", systemImage: "person.3") }
-                .tag(MainTab.jovenes)
+                .readableColumn()
         case .kids:
             KidsTab(me: me, controller: kids, opensAvailability: showing && owner == .kids) { showingProfile = true }
-                .tabItem { Label("Kids", systemImage: "figure.and.child.holdinghands") }
-                .tag(MainTab.kids)
+                .readableColumn()
         case .library:
             LibraryView(me: me) { showingProfile = true }
-                .tabItem { Label("Biblioteca", systemImage: "music.note.list") }
-                .tag(MainTab.library)
         case .admin:
             AdminTab(me: me) { showingProfile = true }
-                .tabItem { Label("Admin", systemImage: "checkmark.seal") }
-                .badge(model.pendingProposalCount)
-                .tag(MainTab.admin)
+                .readableColumn()
+        }
+    }
+}
+
+extension MainTab {
+    /// The tab's name, in the tab bar and the sidebar.
+    var title: String {
+        switch self {
+        case .home: "Inicio"
+        case .calendar: "Calendario"
+        case .jovenes: "Jóvenes"
+        case .kids: "Kids"
+        case .library: "Biblioteca"
+        case .admin: "Admin"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .home: "house"
+        case .calendar: "calendar"
+        case .jovenes: "person.3"
+        case .kids: "figure.and.child.holdinghands"
+        case .library: "music.note.list"
+        case .admin: "checkmark.seal"
         }
     }
 }
@@ -690,11 +736,14 @@ struct HomeScreen: View {
                         Button { addToCalendar(next) } label: { Label("Agregar al calendario", systemImage: "calendar.badge.plus") }
                     }
                 }
+                // A wide screen keeps the whole card at a page's width; the later services use the room.
+                .columnWide()
             if adminActions {
                 // This card opens no page, so its admin rows live here (the same as on its page),
                 // folded behind «Opciones del servicio»; keyed on the service so a new one starts closed.
                 NextServiceAdminFold(service: next, today: today)
                     .id(next.id)
+                    .columnWide()
             }
             let rest = Array(list.dropFirst()).filter { !onlyMine || $0.isMine }
             HStack(spacing: 12) {
@@ -713,7 +762,8 @@ struct HomeScreen: View {
                 SheetTitle(text: month.title, count: month.services.count)
                     .padding(.top, 20)
                     .padding(.bottom, 10)
-                VStack(spacing: 12) {
+                // One under another on a phone; a grid of phone-width cards on a wide screen.
+                AdaptiveCardStack {
                     ForEach(month.services) { service in
                         Button { open(service) } label: {
                             ServiceFoldedCard(service: service, today: today)
@@ -832,6 +882,8 @@ extension View {
 /// back button and title, when a page was opened and closed quickly through the zoom.
 private struct ClosablePage: ViewModifier {
     @Environment(\.dismiss) private var dismiss
+    /// Set only on the Biblioteca's chosen song on an iPad, which sits on no stack to pop.
+    @Environment(\.closePage) private var closePage
     /// A word beside the X («Editar» on a song, for managers; N-S1 D1).
     var action: PageAction?
 
@@ -855,7 +907,7 @@ private struct ClosablePage: ViewModifier {
                         }
                         .buttonStyle(.plain)
                     }
-                    Button { dismiss() } label: {
+                    Button { if let closePage { closePage() } else { dismiss() } } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 14, weight: .bold))
                             .foregroundStyle(BS.ink)

@@ -213,8 +213,7 @@ document byte-for-byte unchanged.
 
 ### `GET|POST /api/auth/[...nextauth]`
 `app/api/auth/[...nextauth]/route.ts` re-exports `GET, POST` from [`auth.ts`](../auth.ts).
-NextAuth handler with three providers (Google web OAuth, `google-native` credentials verifying a
-native Google ID token, email/password bcrypt). **Public** (this *is* the auth endpoint), but
+NextAuth handler with two providers (Google web OAuth, email/password bcrypt). **Public** (this *is* the auth endpoint), but
 each provider rejects non-members / disabled members. Side effects: writes a `loginEvent` (private
 dotted id) on every sign-in; patches `googlePhotoUrl` on Google sign-in; the `jwt` callback enforces
 super-admin-only impersonation and live role/revocation refresh. Full detail in
