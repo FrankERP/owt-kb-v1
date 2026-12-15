@@ -187,8 +187,13 @@ search or charts, still a full App Review and Apple's approval of the unlisted r
 - **Privacy manifest:** `Backstage/Resources/PrivacyInfo.xcprivacy` (UserDefaults → `CA92.1`; no tracking; the
   collected types that the App Store Connect labels must repeat). Guard: `PrivacyManifestTests`. A new use of
   another required-reason API (file timestamps, disk space, boot time, keyboards) adds its reason there.
-- **Still open before a submission:** a public privacy policy and support page (neither exists; `proxy.ts` gates every
-  page but sign-in and a few technical paths); in-app account deletion (5.1.1(v); members cannot create accounts, but a member can only
+- **Public pages:** `/privacidad` (privacy policy URL) and `/soporte` (support URL), `app/(public)`: their own root
+  layout, fixed text, force-static, no session/network/Sanity in their import closure
+  (`publicPagesStatic.test.ts`), left out of the auth middleware (`proxy.ts`, `MIDDLEWARE_MATCHER`,
+  `routeMatcher.test.ts`). Contact address in one place: `app/(public)/publicContact.ts` (contacto@example.org, Frank
+  2026-12-15). When the app starts collecting something new, or in-app deletion ships, `/privacidad` changes in the
+  same delivery.
+- **Still open before a submission:** in-app account deletion (5.1.1(v); members cannot create accounts, but a member can only
   be retired, not deleted, once they have served); a reviewer account; screenshots (iPhone 6.9" and iPad 13",
   the app is universal); `MARKETING_VERSION` to 1.0.0 at submission; App Review notes (accounts made by the
   team's admins, Google only signs in an existing account, how to hear a rehearsal mix with the screen locked).
