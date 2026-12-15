@@ -177,7 +177,9 @@ wrong.** Utils live in [`app/utils/`](../app/utils/); **most** have a matching t
   — the team card's «La app» facts from `readMemberActivity`'s rows (no new private read).
 - **`MemberYearCards`** (neutral; `preview` hides the share button), **`TeamYearView`** [C],
   **`ShareYearButton`** [C] (`app/components/yearInReview/`). Both pages gate on `rolloutAllows`
-  (`yearInReviewTeam`, `yearInReviewMember`), both at `superAdmin` until Frank opens them.
+  (`yearInReviewTeam` at `admins` since 2026-12-15, `yearInReviewMember` at `superAdmin` until Frank
+  opens it); `TeamYearView` leaves out «Ver a cada persona» when `members` is empty, which it is for
+  anyone `yearInReviewMember` does not reach.
   Tested in `app/utils/__tests__/yearInReview.test.ts`.
 
 ### Solver fairness history (MCP P2, cut over 2026-09-28 — ADR-0042)
@@ -806,8 +808,8 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   PURE `nextMemberActivity` (`memberActivityModel.ts`: caps, the 30-minute view window, `null` when nothing
   changes), then `create` or `patch` under `ifRevisionId`, one re-apply on a 409. Never throws; answers
   `written`/`unchanged`/`ignored`/`unavailable` (no `SANITY_WRITE_TOKEN`)/`failed`, logging only the kind. The
-  same module holds `deleteMemberActivity` (the member delete's best-effort cleanup) and
-  `readActivityNoticeShown` (the notice's GET, token first, false on any failure).
+  same module holds `deleteMemberActivity` (the member delete's best-effort cleanup). (`readActivityNoticeShown`
+  went with the notice card on 2026-12-15: the notice's GET now always answers `{ show: false }`.)
 - **`recordWebActivityIfWorship(session, event?)` / `recordAppActivityIfWorship(memberId, access, event?)`**
   ([memberActivityGate.ts](../app/utils/memberActivityGate.ts)) decide who gets recorded: worship members only
   (`isMinistryMember`, super-admins included), never an impersonated web session, always the session's own
@@ -1417,7 +1419,6 @@ Legend: **[C]** client, **[S]** server.
 | `ProfilePanel` [C] | **The member's own profile on `/me/ajustes`, three inline sections since the «millones» pass (2026-10-26)** — rendered as a FRAGMENT so `SettingsCard` stacks them: **Perfil** (a 72 px `Avatar` that opens the photo picker, the name at 20 px, «Nombre · Rol» via `roleLabel`, a ghost «Cambiar foto», Alias/Email as hairline 17 px fields with `font-label` labels, «Guardar perfil» `secondary`; `PATCH /api/me`, `POST /api/me/photo`), **Contraseña** (ONE `AccountRowBody` row — «Cambiar contraseña» / «Establecer contraseña» — opening a `CueDialog` sheet with the password form, `restoreFocusRef` on the row; `POST /api/me/password`, success closes the sheet) and **Correos** (`EmailPrefToggles layout="list"`, `PATCH /api/me/notif-prefs`, optimistic with revert). It was a compact card whose «Editar perfil» opened a sheet holding all of it — a member changing one switch went through a dialog to reach it. Re-seeds on `_id` only (never the object: a `router.refresh()` must not wipe a half-typed alias). |
 | `ImpersonationBanner` [C] | Banner + "stop impersonating" when `session.user.isImpersonating`. |
 | `ActivityPing` [C] | "Last seen" ping, ≤ once / 30 min. Since MA1 the ping also marks a worship member's web day (server side). |
-| `ActivityNotice` [C] | **The one-time notice on `/` (MA1 D8):** asks `GET /api/me/activity-notice` and shows the card «Tu actividad en Backstage» only on `{show: true}` (a refusal or failure shows nothing). «Entendido» (`Button variant="secondary"`, `busy` while saving) keeps the card until the POST answers ok; a failure says «No se pudo guardar, intenta otra vez» (`role="alert"`) in place. |
 | `Navbar` [S] | Top navbar shell; deliberately **non-async** (session resolved client-side) so pages stay ISR-renderable. Props: `title`, `author?`, `cue?` — the `tags`/`schedule` flags were removed in R5 (ruling 9). |
 | `NavMenu` [C] | Account menu (Mi semana, Disponibilidad, Ajustes, Super admin for the super-admin only, Cerrar sesión) + notification badge (the badge pops in on `Presence appear variant="scale"`). |
 | `BottomNav` [C] | Mobile bottom tab bar — one ministry at a time (`navSections.ts`): three worship tabs (Inicio · Calendario · Biblioteca), under `/kids…` the kids set, or under `/jovenes…` Jóvenes' two (Inicio · Calendario since 2026-11-17, so a pastor only in Jóvenes has a bar; «Planear» is a button on those pages, never a tab, and on the planner no tab is lit); «Más» only when the switch to the other ministry or (in worship) Admin applies; hidden when fewer than two items; «Más» is a `CueDialog` sheet. Publishes its measured height as `--bottom-nav-h` + a `has-bottom-nav` class on `<html>` while on screen; hidden ≥ `lg` and on `/auth*`/`/studio*`. **Since R6 it is the STATEFUL half only** — the session, the pathname, the tab/row derivation and the measurement effect — and it renders `BottomNavBar` for everything that paints, forwarding its `barRef`. |

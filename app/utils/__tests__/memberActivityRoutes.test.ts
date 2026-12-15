@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   managerSession: null as unknown,
   access: { active: true, role: "member", ministries: ["worship"], managesMinistries: [], ministryRoles: [] } as Record<string, unknown>,
   record: vi.fn(async () => "written"),
+  // The notice's read was removed with the card (2026-12-15); kept as a spy so a test can prove nothing reads.
   noticeShown: vi.fn(async () => true),
 }));
 
@@ -99,6 +100,13 @@ describe("/api/me/activity-notice", () => {
     expect(h.record).not.toHaveBeenCalled();
   });
 
+  it("GET always answers show false now that the card is gone (2026-12-15), and reads nothing", async () => {
+    expect(await (await noticeGet(new Request("http://x/api/me/activity-notice?version=2"))).json()).toEqual({ show: false });
+    expect(await (await noticeGet(new Request("http://x/api/me/activity-notice"))).json()).toEqual({ show: false });
+    expect((await noticeGet(new Request("http://x/api/me/activity-notice?version=9"))).status).toBe(400);
+    expect(h.noticeShown).not.toHaveBeenCalled();
+  });
+
   it("403 for a non-worship member", async () => {
     h.worshipSession = null;
     expect((await noticeGet(new Request("http://x/api/me/activity-notice"))).status).toBe(403);
@@ -116,13 +124,12 @@ describe("the app's activity door", () => {
   it("refuses a body with anything but `opened`, writing nothing", async () => {
     const res = await appRecordActivity(appSession, new Request("http://x", { method: "POST", body: JSON.stringify({ member: "m-2" }) }), {
       record: h.record as never,
-      noticeShown: h.noticeShown,
     });
     expect(res.status).toBe(400);
     expect(h.record).not.toHaveBeenCalled();
   });
   it("an empty body is the day ping", async () => {
-    const res = await appRecordActivity(appSession, new Request("http://x", { method: "POST" }), { record: h.record as never, noticeShown: h.noticeShown });
+    const res = await appRecordActivity(appSession, new Request("http://x", { method: "POST" }), { record: h.record as never });
     expect(res.status).toBe(204);
     expect(h.record).toHaveBeenCalledWith("m-1", { surface: "app" });
   });

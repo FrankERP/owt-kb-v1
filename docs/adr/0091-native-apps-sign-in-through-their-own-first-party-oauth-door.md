@@ -931,7 +931,8 @@ data and two admin doors; approved in round 3, log beside it).
   someone outside Alabanza or for an impersonated session, and never throw into the route that called them.
 - **Doors.** The iPhone writes through `POST /api/app/v1/me/activity` (`needs: { ministry: "worship", as:
   "member" }`; an empty body is the day ping) and reads/dismisses the notice at
-  `/api/app/v1/me/activity-notice` (the same `needs`; the notice is read with the write token, checked first). Admins read who opened
+  `/api/app/v1/me/activity-notice` (the same `needs`; since 2026-12-15 the notice is removed and its GET always
+  answers `{ show: false }`, so installed builds stop showing it; the POST still stores their dismissal). Admins read who opened
   a service at `GET /api/app/v1/admin/service-views/[roleId]` (`needs: "manager"` + a fresh admin read),
   tokens and names only, never a member id. The web has the same three on its own routes.
 - **Fail closed.** No read token: the admin reads answer 500 (web) or 503 (app), never a list of

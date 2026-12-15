@@ -13,11 +13,10 @@ import {
   NOTICE_READS_CAP,
   nextMemberActivity,
   noticeMarkKey,
-  noticeShownFor,
   readActivityFields,
   storedNoticeVersion,
 } from "../memberActivityModel";
-import { readActivityNoticeShown, recordMemberActivity, type ActivityStore } from "../memberActivityCommit";
+import { recordMemberActivity, type ActivityStore } from "../memberActivityCommit";
 import {
   activityNoticeAnswer,
   dismissActivityNotice,
@@ -127,14 +126,6 @@ describe("MA2 model: notice fields", () => {
     expect(nextMemberActivity(M, v2, { surface: "web", noticeSeen: true }, later)).toBeNull();
     expect(storedNoticeVersion(readActivityFields(M, {}))).toBe(0);
   });
-
-  it("who sees which notice", () => {
-    expect(noticeShownFor(0, 1)).toBe(true);
-    expect(noticeShownFor(1, 1)).toBe(false);
-    expect(noticeShownFor(1, 2)).toBe(true);
-    expect(noticeShownFor(2, 2)).toBe(false);
-    expect(noticeShownFor(2, 1)).toBe(false);
-  });
 });
 
 describe("MA2 writer", () => {
@@ -164,15 +155,6 @@ describe("MA2 writer", () => {
     expect(sets[0]!.noticeTrackingSince).toEqual([{ _key: "production", origin: "production", at: at.toISOString() }]);
   });
 
-  it("reads the notice for a version, false on any failure", async () => {
-    const v1 = { noticeSeenAt: NOW, noticeSeenVersion: null };
-    const deps = (doc: unknown) => ({ store: { ...store(null).s, fetch: vi.fn(async () => doc) }, hasWriteToken: () => true });
-    expect(await readActivityNoticeShown(M, 1, deps(v1))).toBe(false);
-    expect(await readActivityNoticeShown(M, 2, deps(v1))).toBe(true);
-    expect(await readActivityNoticeShown(M, 2, deps({ noticeSeenAt: NOW, noticeSeenVersion: 2 }))).toBe(false);
-    expect(await readActivityNoticeShown(M, 1, deps(null))).toBe(true);
-    expect(await readActivityNoticeShown(M, 2, { ...deps(null), hasWriteToken: () => false })).toBe(false);
-  });
 });
 
 // ── the notice doors (D4) ───────────────────────────────────────────────────────────────────────────────
@@ -201,13 +183,11 @@ describe("MA2 notice doors: versions", () => {
 
   it("an old dismissal never sets version 2; a v2 one does", async () => {
     const record = vi.fn(async () => "written" as const);
-    const noticeShown = vi.fn(async () => true);
-    expect((await dismissActivityNotice(M, "app", 1, { record, noticeShown })).status).toBe(200);
+    expect((await dismissActivityNotice(M, "app", 1, { record })).status).toBe(200);
     expect(record).toHaveBeenLastCalledWith(M, { noticeSeen: true, surface: "app" });
-    await dismissActivityNotice(M, "app", 2, { record, noticeShown });
+    await dismissActivityNotice(M, "app", 2, { record });
     expect(record).toHaveBeenLastCalledWith(M, { noticeSeen: 2, surface: "app" });
-    await activityNoticeAnswer(M, 2, { record, noticeShown });
-    expect(noticeShown).toHaveBeenLastCalledWith(M, 2);
+    expect(await (await activityNoticeAnswer()).json()).toEqual({ show: false });
   });
 });
 

@@ -16,10 +16,6 @@ extension Me {
 // MARK: The words
 
 enum MemberActivityCopy {
-    static let noticeTitle = "Tu actividad en Backstage"
-    static let noticeBody = "Para organizar mejor los servicios, los admins de tu ministerio pueden ver cuándo entras, qué servicios abres, cuándo cambias tu disponibilidad y qué avisos lees y cuándo."
-    static let noticeAction = "Entendido"
-    static let noticeFailed = "No se pudo guardar, intenta otra vez"
     static let profileLine = "Los admins pueden ver cuándo entras, qué servicios abres, cuándo cambias tu disponibilidad y qué avisos lees y cuándo."
     /// MA2 D4: these words are the notice's second version; the calls say so, so a member who dismissed the first
     /// words sees these once more, and an older build (no version) never spends the second showing.
