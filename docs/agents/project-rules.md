@@ -606,8 +606,7 @@ several exist precisely to stop a plausible-looking change.
   400 services, 200 availability changes, 1000 taps, 400 marks per origin) for the year-end summary; «Actividad» reads
   them through windowed projections. Reached through `memberActivityGate.ts`, which records only worship members, never
   an impersonated session, and never throws into its route; read by `memberActivityRead.ts` and
-  `serviceViewsRead.ts`, which fail closed without the read token, and by the writer itself for the notice
-  (`readActivityNoticeShown`, write token checked first) (`memberActivityCoverage.test.ts`). A native install's push
+  `serviceViewsRead.ts`, which fail closed without the read token (`memberActivityCoverage.test.ts`). A native install's push
   registration is `appPushDeviceCommit.ts` (N-P1, ADR-0091 addendum 2026-12-09), the ONLY writer of the
   private `appPushDevice.<sha256(token)>` documents: called by `POST|DELETE /api/app/v1/me/push-device`
   and by `sendPush`'s prunes, each delete pinned to the `_rev` read at send time; a register claims a
@@ -1234,11 +1233,14 @@ pass.
   one entry (`hidden → superAdmin → admins → all`), keyed by a feature name. `rolloutAllows`
   is the SERVER gate each page and route of the feature calls (a page answers 404); the nav's
   `navRolloutAllows` is cosmetic and, since the session carries no ministry level, shows the
-  `admins` stage to the super-admin only. `jovenesEvents` is at `all` since 2026-11-12 (Frank opened
+  `admins` stage to the super-admin only, except where the way in already sits on an admins-only
+  surface (AdminPanel's year-summary link in «Actividad»). `jovenesEvents` is at `all` since 2026-11-12 (Frank opened
   Jóvenes to every pastor); each page's and route's own guard still decides who gets in, and
-  `rollout.test.ts` pins the stage so it never moves as a side effect. `yearInReviewTeam` and
-  `yearInReviewMember` (the year summary, 2026-12-14) are at `superAdmin` until Frank opens them
-  (team → `admins`, members → `all`), pinned the same way.
+  `rollout.test.ts` pins the stage so it never moves as a side effect. The year summary (2026-12-14):
+  `yearInReviewTeam` is at `admins` since 2026-12-15 (Frank: «solo para los admins por ahora»);
+  `yearInReviewMember` stays at `superAdmin` until he opens it (→ `all`), pinned the same way. For
+  `worship`, `admins` means an `admin` in Alabanza (worship's level is the legacy `role`; no worship
+  admin carries `managesMinistries`), never a content-editor.
 - **Readable ≠ writable (`ASSIGNABLE_MINISTRY_IDS`).** Registering a ministry in `MINISTRIES`
   makes a stored id mean something; only `ASSIGNABLE_MINISTRY_IDS` makes it storable — it feeds
   `validateMinistryWrite("ministries")`, the «Personas» pills and scope bar, and the Studio

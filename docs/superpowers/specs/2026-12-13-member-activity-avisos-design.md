@@ -45,6 +45,7 @@ now in production too (PR #323).
   iPhone's `Me.sharesActivity`). The iPhone's words are constants in `MemberActivity.swift`; the server answers only
   `{ show }` (`activityNoticeAnswer`). The shipped iPhone dismissal POSTs the body `{}`
   (`MemberActivity.swift`, `Data("{}".utf8)`); the web's POSTs no body (`ActivityNotice.tsx`).
+  (2026-12-15: the notice was removed at Frank's request; the GET doors answer `{ show: false }`, see the detail spec's D8.)
 - E8. An aviso is recorded for every recipient `sendPush` is given, whether or not they have the app or a device
   (`push.ts`, ADR-0094). Avisos can be read only on the iPhone (E3), and the app is not on the App Store yet, so
   many members have no way to read one. `readMemberActivity` already reads each member's app grants on this origin
