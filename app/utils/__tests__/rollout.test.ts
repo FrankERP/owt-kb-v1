@@ -44,18 +44,24 @@ describe("the registry", () => {
     expect(rolloutAllows("jovenesEvents", person({ active: false }))).toBe(false);
   });
 
-  // Frank's year summary (2026-12-14): he sees both first and says when each opens. Pinned so it
-  // never opens as a side effect of another change.
-  it("the year summaries reach the super-admin only", () => {
-    expect(ROLLOUT.yearInReviewTeam).toEqual({ ministry: "worship", stage: "superAdmin" });
+  // Frank's year summary: he saw both first (2026-12-14), then opened the team's to admins and kept
+  // each member's own hidden (2026-12-15). Pinned so neither moves as a side effect of another change.
+  it("the team's year summary reaches Alabanza's admins; each member's own, the super-admin only", () => {
+    expect(ROLLOUT.yearInReviewTeam).toEqual({ ministry: "worship", stage: "admins" });
     expect(ROLLOUT.yearInReviewMember).toEqual({ ministry: "worship", stage: "superAdmin" });
     const worshipMember = person({ ministries: ["worship"] });
-    for (const feature of ["yearInReviewTeam", "yearInReviewMember"] as const) {
-      expect(rolloutAllows(feature, superAdmin)).toBe(true);
-      expect(rolloutAllows(feature, worshipAdmin)).toBe(false);
-      expect(rolloutAllows(feature, worshipMember)).toBe(false);
-      expect(rolloutAllows(feature, inactiveSuper)).toBe(false);
-    }
+    expect(rolloutAllows("yearInReviewTeam", superAdmin)).toBe(true);
+    expect(rolloutAllows("yearInReviewTeam", worshipAdmin)).toBe(true);
+    expect(rolloutAllows("yearInReviewTeam", worshipMember)).toBe(false);
+    expect(rolloutAllows("yearInReviewTeam", inactiveSuper)).toBe(false);
+    // Worship admins as stored: role alone, no `managesMinistries` (absent ministries = worship).
+    expect(rolloutAllows("yearInReviewTeam", person({ role: "admin", ministries: ["worship", "jovenes"] }))).toBe(true);
+    expect(rolloutAllows("yearInReviewTeam", person({ role: "content-editor", ministries: ["worship"] }))).toBe(false);
+    expect(rolloutAllows("yearInReviewTeam", person({ role: "admin", ministries: ["jovenes"] }))).toBe(false);
+    expect(rolloutAllows("yearInReviewMember", superAdmin)).toBe(true);
+    expect(rolloutAllows("yearInReviewMember", worshipAdmin)).toBe(false);
+    expect(rolloutAllows("yearInReviewMember", worshipMember)).toBe(false);
+    expect(rolloutAllows("yearInReviewMember", inactiveSuper)).toBe(false);
   });
 
   // The registry entry is moved here and put back, so the nav copy's arms stay exercised whatever

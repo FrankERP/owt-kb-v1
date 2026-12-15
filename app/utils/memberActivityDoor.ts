@@ -16,7 +16,7 @@ import { z } from "zod";
 
 import type { AppSession } from "@/app/appAuth/requireAppSession";
 import { appUnavailableResponse, jsonNoStore } from "@/app/appAuth/responses";
-import { readActivityNoticeShown, recordMemberActivity, type RecordOutcome } from "@/app/utils/memberActivityCommit";
+import { recordMemberActivity, type RecordOutcome } from "@/app/utils/memberActivityCommit";
 import { ACTIVITY_NOTICE_VERSION, ROLE_ID_RE, type ActivityEvent } from "@/app/utils/memberActivityModel";
 
 export type NoticeVersion = 1 | 2;
@@ -103,13 +103,11 @@ export function noContent(): Response {
 
 export interface ActivityDoorDeps {
   record: (memberId: string, event: ActivityEvent & { surface: "web" | "app" }) => Promise<RecordOutcome>;
-  noticeShown: (memberId: string, version: NoticeVersion) => Promise<boolean>;
 }
 
 export function defaultActivityDoorDeps(): ActivityDoorDeps {
   return {
     record: (memberId, input) => recordMemberActivity(memberId, input),
-    noticeShown: (memberId, version) => readActivityNoticeShown(memberId, version),
   };
 }
 
@@ -125,19 +123,14 @@ export async function appRecordActivity(
   return noContent();
 }
 
-/** GET …/activity-notice: `{ show }`, false on any failure. */
-export async function activityNoticeAnswer(
-  memberId: string,
-  version: NoticeVersion = 1,
-  deps: ActivityDoorDeps = defaultActivityDoorDeps(),
-): Promise<Response> {
-  let show = false;
-  try {
-    show = await deps.noticeShown(memberId, version);
-  } catch {
-    show = false;
-  }
-  return jsonNoStore({ show }, 200);
+/**
+ * GET …/activity-notice: always `{ show: false }`. Frank removed the one-time card on 2026-12-15 (the web's and
+ * the iPhone's); the profile's line in Ajustes is the one place that says what admins see. The door stays so the
+ * iPhone builds already installed, which still ask, get a quiet no instead of an error, and their «Entendido»
+ * (POST, below) still saves.
+ */
+export async function activityNoticeAnswer(): Promise<Response> {
+  return jsonNoStore({ show: false }, 200);
 }
 
 /** POST …/activity-notice: the dismissal. 503 when it did not save, so the client keeps the notice open. */

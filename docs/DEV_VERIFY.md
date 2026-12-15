@@ -68,10 +68,9 @@ only because the runner holds no Sanity login and imports no Sanity client.
   mount (MA1, `recordServiceView`); the runner seeds `owt_seen_off` (`SERVICE_VIEW_OFF_KEY`,
   `scripts/lib/dev-verify/pingKey.ts`) in `sessionStorage` before any page script, so no view is
   ever posted. Not allow-listed either: a broken seed is a blocked POST and exit 3.
-- **«Tu actividad en Backstage»: shown, never dismissed.** The bot is a worship member, so the
-  one-time notice card can show on `/` until someone dismisses it for that account: `ActivityNotice`
-  only GETs `/api/me/activity-notice`. The runner never presses «Entendido», which is a POST it
-  blocks. Expect the card at the top of `/` in captures.
+- **«Tu actividad en Backstage»: gone (2026-12-15).** The one-time notice card was removed from
+  `/` at Frank's request; `GET /api/me/activity-notice` now always answers `{show: false}` and no
+  page calls it. Captures of `/` no longer show a card at the top.
 
 ## Session and secrets
 
