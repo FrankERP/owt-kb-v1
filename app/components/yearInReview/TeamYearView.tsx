@@ -2,8 +2,8 @@
 
 // «El equipo en el año»: the team's year-end summary for admins (the «Main» mock; Frank left it as
 // drawn on 2026-12-14). Everything is computed on the server (`/admin/resumen`); this only opens
-// and closes: the whole song list, each seat's people, and one person's own year as they will see
-// it (the preview Frank asked for: «quiero verlo yo antes que los demás»).
+// and closes: the whole song list, each seat's people, and, for the super-admin only, one person's own
+// year as they will see it (the preview Frank asked for: «quiero verlo yo antes que los demás»).
 
 import { useState } from "react";
 import Button from "@/app/components/ui/Button";
@@ -38,6 +38,7 @@ export default function TeamYearView({
   app,
 }: {
   team: TeamYear;
+  /** Every member's own year for the preview; empty (and the section left out) unless the viewer may see them. */
   members: MemberYear[];
   /** Null: «Actividad»'s read failed, and the card says so rather than showing zeros. */
   app: TeamAppFacts | null;
@@ -182,23 +183,25 @@ export default function TeamYearView({
         <p className="mt-3 font-body text-sm text-ink-muted">Desde diciembre, cuando la app empezó a guardar esto.</p>
       </section>
 
-      <section className={SECTION}>
-        <h2 className={`${SHEET_TITLE} mb-4`}>Ver a cada persona</h2>
-        <p className="mb-4 font-body text-[15px] text-ink-muted">Así verá cada quien su año cuando se abra para todos.</p>
-        <Select label="Persona" id="year-person" value={personIndex} onChange={(e) => setPersonIndex(e.target.value)}>
-          <option value="">Elige a alguien</option>
-          {members.map((m, i) => (
-            <option key={m.person.id} value={String(i)}>
-              {m.person.name}
-            </option>
-          ))}
-        </Select>
-        {person && (
-          <div className="mt-6 max-w-xl">
-            <MemberYearCards data={person} year={team.year} preview />
-          </div>
-        )}
-      </section>
+      {members.length > 0 && (
+        <section className={SECTION}>
+          <h2 className={`${SHEET_TITLE} mb-4`}>Ver a cada persona</h2>
+          <p className="mb-4 font-body text-[15px] text-ink-muted">Así verá cada quien su año cuando se abra para todos.</p>
+          <Select label="Persona" id="year-person" value={personIndex} onChange={(e) => setPersonIndex(e.target.value)}>
+            <option value="">Elige a alguien</option>
+            {members.map((m, i) => (
+              <option key={m.person.id} value={String(i)}>
+                {m.person.name}
+              </option>
+            ))}
+          </Select>
+          {person && (
+            <div className="mt-6 max-w-xl">
+              <MemberYearCards data={person} year={team.year} preview />
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }
