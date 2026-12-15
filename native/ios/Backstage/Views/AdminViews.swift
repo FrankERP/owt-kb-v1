@@ -37,6 +37,8 @@ struct AdminTab: View {
     @State private var showIntegrity = false
     /// «Actividad» (N-A1): a new screen (and a fresh read) per visit.
     @State private var showActivity = false
+    /// «Resumen del año» (2026-12-15): admins and the super-admin; a new screen (and a fresh read) per visit.
+    @State private var showYearSummary = false
     /// «Personas» (N-PE1): super-admin only; a new screen (and a fresh read) per visit.
     @State private var showPeople = false
     /// «Opciones de servicios»: folded until the admin opens it (Frank, 2026-12-10).
@@ -79,6 +81,9 @@ struct AdminTab: View {
                         AvailabilityEntry { showAvailability = true }
                         ServiceIntegrityEntry(load: integrityStale ? .failed : integrity) { showIntegrity = true }
                         ActivityEntry { showActivity = true }
+                        if me.role == "admin" || me.role == "super-admin" {
+                            YearSummaryEntry { showYearSummary = true }
+                        }
                         if me.role == "super-admin" {
                             PeopleEntry { showPeople = true }
                         }
@@ -124,6 +129,9 @@ struct AdminTab: View {
             }
             .navigationDestination(isPresented: $showActivity) {
                 ActivityScreen()
+            }
+            .navigationDestination(isPresented: $showYearSummary) {
+                YearSummaryScreen()
             }
             .navigationDestination(isPresented: $showPeople) {
                 PeopleScreen()
@@ -181,6 +189,7 @@ struct AdminTab: View {
         showDrafts = false
         showIntegrity = false
         showActivity = false
+        showYearSummary = false
         showAvailability = taken == .adminAvailability
     }
 
