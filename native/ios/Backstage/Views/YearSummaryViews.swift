@@ -86,7 +86,7 @@ struct YearSummaryScreen: View {
 
     private func header(_ year: YearSummary?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("ADMIN")
+            Text(YearSummaryCopy.eyebrow.uppercased())
                 .font(.bsLabel(11))
                 .tracking(11 * 0.22)
                 .foregroundStyle(BS.sheetTitle)
@@ -106,7 +106,8 @@ struct YearSummaryScreen: View {
             withAnimation(.snappy) { load = answer }
             return true
         }
-        if case .loaded = load {
+        // Only a failed read keeps the summary on screen; a refusal (no longer admin, closed) replaces it.
+        if case .loaded = load, answer == .failed {
             model.banner = YearSummaryCopy.failed
             return false
         }
@@ -148,7 +149,7 @@ private struct YearStats: View {
                 stat(year.peopleServed, YearSummaryCopy.people(year.peopleServed))
             }
             if let breakdown = year.breakdown {
-                Text(breakdown)
+                Text(breakdown + ".")
                     .font(.bsBody(15))
                     .foregroundStyle(BS.ink)
                     .fixedSize(horizontal: false, vertical: true)
@@ -336,7 +337,7 @@ private struct YearMonthsCard: View {
             }
             .frame(height: 130)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(months.enumerated().map { "\(YearSummaryCopy.monthInitials[safe: $0.offset] ?? ""): \($0.element)" }.joined(separator: ", "))
+            .accessibilityLabel(months.enumerated().map { "\(YearSummaryCopy.monthNames[safe: $0.offset] ?? ""): \($0.element)" }.joined(separator: ", "))
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
