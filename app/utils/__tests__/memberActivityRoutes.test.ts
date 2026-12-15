@@ -8,8 +8,6 @@ const h = vi.hoisted(() => ({
   managerSession: null as unknown,
   access: { active: true, role: "member", ministries: ["worship"], managesMinistries: [], ministryRoles: [] } as Record<string, unknown>,
   record: vi.fn(async () => "written"),
-  // The notice's read was removed with the card (2026-12-15); kept as a spy so a test can prove nothing reads.
-  noticeShown: vi.fn(async () => true),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -21,7 +19,6 @@ vi.mock("@/app/utils/authGuards", () => ({
 vi.mock("@/app/utils/memberAccess", () => ({ getMemberAccess: async () => h.access }));
 vi.mock("@/app/utils/memberActivityCommit", () => ({
   recordMemberActivity: h.record,
-  readActivityNoticeShown: h.noticeShown,
 }));
 vi.mock("@/sanity/lib/serverClient", () => ({ serverClient: { fetch: vi.fn() } }));
 vi.mock("@/sanity/lib/operationalClient", () => ({ operationalClient: { fetch: vi.fn() } }));
@@ -43,7 +40,6 @@ beforeEach(() => {
   h.managerSession = session({ role: "admin" });
   h.access = { active: true, role: "member", ministries: ["worship"], managesMinistries: [], ministryRoles: [] };
   h.record.mockClear();
-  h.noticeShown.mockClear();
 });
 
 describe("POST /api/activity/service-view", () => {
@@ -96,15 +92,13 @@ describe("/api/me/activity-notice", () => {
     h.worshipSession = session({ isImpersonating: true });
     expect(await (await noticeGet(new Request("http://x/api/me/activity-notice"))).json()).toEqual({ show: false });
     expect(await (await noticePost(new Request("http://x/api/me/activity-notice", { method: "POST" }))).json()).toEqual({ ok: true });
-    expect(h.noticeShown).not.toHaveBeenCalled();
     expect(h.record).not.toHaveBeenCalled();
   });
 
-  it("GET always answers show false now that the card is gone (2026-12-15), and reads nothing", async () => {
+  it("GET always answers show false now that the card is gone (2026-12-15)", async () => {
     expect(await (await noticeGet(new Request("http://x/api/me/activity-notice?version=2"))).json()).toEqual({ show: false });
     expect(await (await noticeGet(new Request("http://x/api/me/activity-notice"))).json()).toEqual({ show: false });
     expect((await noticeGet(new Request("http://x/api/me/activity-notice?version=9"))).status).toBe(400);
-    expect(h.noticeShown).not.toHaveBeenCalled();
   });
 
   it("403 for a non-worship member", async () => {

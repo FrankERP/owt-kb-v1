@@ -1223,7 +1223,8 @@ pass.
   one entry (`hidden → superAdmin → admins → all`), keyed by a feature name. `rolloutAllows`
   is the SERVER gate each page and route of the feature calls (a page answers 404); the nav's
   `navRolloutAllows` is cosmetic and, since the session carries no ministry level, shows the
-  `admins` stage to the super-admin only. `jovenesEvents` is at `all` since 2026-11-12 (Frank opened
+  `admins` stage to the super-admin only, except where the way in already sits on an admins-only
+  surface (AdminPanel's year-summary link in «Actividad»). `jovenesEvents` is at `all` since 2026-11-12 (Frank opened
   Jóvenes to every pastor); each page's and route's own guard still decides who gets in, and
   `rollout.test.ts` pins the stage so it never moves as a side effect. The year summary (2026-12-14):
   `yearInReviewTeam` is at `admins` since 2026-12-15 (Frank: «solo para los admins por ahora»);

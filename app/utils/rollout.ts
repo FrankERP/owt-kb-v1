@@ -6,13 +6,14 @@
 // The stages widen in order:
 //   hidden     — nobody; the pages answer 404, the routes refuse, the nav shows nothing.
 //   superAdmin — the super-admin only.
-//   admins     — plus the ministry's admins (in Jóvenes, the `admin` level).
+//   admins     — plus the ministry's admins (in Jóvenes, the `admin` level; in Alabanza, the `admin` role).
 //   all        — everyone the page's own guard lets in.
 //
 // `rolloutAllows` is the SERVER decision every page and route of the feature calls, on the same
 // access snapshot as its guard. `navRolloutAllows` is the nav's COSMETIC copy over the session,
 // which carries no ministry level: at `admins` the nav shows the feature to the super-admin only,
-// and a ministry admin opens it by its address. Neutral module (no "use client", no server-only):
+// and a ministry admin opens it by its address, except where the way in already sits behind an
+// admin-only surface (AdminPanel's link to the year summary, inside the admins-only «Actividad» tab). Neutral module (no "use client", no server-only):
 // the nav imports it.
 
 import type { MinistryId } from "@/app/ministries";
