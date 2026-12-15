@@ -36,5 +36,7 @@ admins and one for each member. Mockups reviewed on 2026-12-14; his answer shape
   surface for a once-a-year switch; the rollout registry already exists for exactly this.
 
 ## Not in this cut
-- The native iPhone and Android screens. Web first; native after Frank's review.
+- The native Android screens, and each member's own year on the iPhone. The iPhone's team summary
+  was built 2026-12-15 (Frank: «que esté también en iOS»): `GET /api/app/v1/admin/year-summary`, an
+  Admin row «Resumen del año», words built on the server, digests instead of ids.
 - Sharing an image. «Compartir mi año» shares text (Web Share, clipboard fallback).

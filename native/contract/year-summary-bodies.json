@@ -1,0 +1,155 @@
+{
+  "_comment": "GET /api/app/v1/admin/year-summary (2026-12-15). Built by app/utils/__tests__/appYearSummaryDoor.test.ts from presentAppYearSummary. Regenerate with UPDATE_YEAR_SUMMARY_CONTRACT=1.",
+  "answer": {
+    "year": 2026,
+    "services": 3,
+    "distinctSongs": 2,
+    "peopleServed": 2,
+    "breakdown": "2 domingos y 1 especial (noche de alabanza)",
+    "countingNote": "Los servicios y las personas cuentan desde el 1 de noviembre, el primer servicio armado en la app. Las canciones cuentan todo el año.",
+    "songs": [
+      {
+        "key": "34785686ede89364",
+        "title": "Gracia sublime",
+        "coverUrl": "https://cdn.sanity.io/images/p/d/a.jpg?w=160&h=160&fit=crop&fm=jpg",
+        "count": 3
+      },
+      {
+        "key": "8e255c1162bb5278",
+        "title": "Way Maker",
+        "coverUrl": null,
+        "count": 1
+      }
+    ],
+    "seats": [
+      {
+        "seat": "lead",
+        "label": "Lead",
+        "people": [
+          {
+            "key": "b7d97cf4db643185",
+            "name": "Ana López",
+            "photoUrl": "https://cdn.sanity.io/images/p/d/ana.jpg?w=144&h=144&fit=crop&fm=jpg",
+            "count": 2
+          }
+        ]
+      },
+      {
+        "seat": "voices",
+        "label": "Voces",
+        "people": []
+      },
+      {
+        "seat": "instruments",
+        "label": "Instrumentos",
+        "people": [
+          {
+            "key": "d06a948becdc052b",
+            "name": "Beto",
+            "photoUrl": null,
+            "count": 3
+          }
+        ]
+      },
+      {
+        "seat": "foh",
+        "label": "Cabina",
+        "people": []
+      }
+    ],
+    "servicesByMonth": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      2
+    ],
+    "app": {
+      "members": 20,
+      "activeThisMonth": 12,
+      "avisos": {
+        "total": 40,
+        "read": 30
+      },
+      "medianReadWords": "2 h"
+    }
+  },
+  "answerWithoutApp": {
+    "year": 2026,
+    "services": 3,
+    "distinctSongs": 2,
+    "peopleServed": 2,
+    "breakdown": "2 domingos y 1 especial (noche de alabanza)",
+    "countingNote": null,
+    "songs": [],
+    "seats": [
+      {
+        "seat": "lead",
+        "label": "Lead",
+        "people": [
+          {
+            "key": "b7d97cf4db643185",
+            "name": "Ana López",
+            "photoUrl": "https://cdn.sanity.io/images/p/d/ana.jpg?w=144&h=144&fit=crop&fm=jpg",
+            "count": 2
+          }
+        ]
+      },
+      {
+        "seat": "voices",
+        "label": "Voces",
+        "people": []
+      },
+      {
+        "seat": "instruments",
+        "label": "Instrumentos",
+        "people": [
+          {
+            "key": "d06a948becdc052b",
+            "name": "Beto",
+            "photoUrl": null,
+            "count": 3
+          }
+        ]
+      },
+      {
+        "seat": "foh",
+        "label": "Cabina",
+        "people": []
+      }
+    ],
+    "servicesByMonth": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      2
+    ],
+    "app": null
+  },
+  "errors": {
+    "forbidden": {
+      "error": "forbidden"
+    },
+    "notFound": {
+      "error": "not_found"
+    },
+    "unavailable": {
+      "error": "temporarily_unavailable"
+    }
+  }
+}
