@@ -42,13 +42,30 @@ already served keep their place in the history, shown as «Exmiembro».
   world-readable, so whatever stays on the member document stays public.
 - E7. An absent or empty `ministries` is read as worship (`WORSHIP_AUDIENCE_GROQ_FILTER` in
   `app/ministries.ts`). Emptying it would move a Jóvenes or Kids person INTO worship audiences.
-- E8. Private records keyed to a member (dotted ids, read with a token):
-  `memberActivity.<sha256(id)>` (`deleteMemberActivity`), `appPushDevice.<sha256(token)>` (field `member`),
-  `calendarFeed.<id>`, `passwordAttempts.<id>`, `adminChatUsage.<id>.<YYYY-MM>`,
-  `memberNoticeState.<originKey>.<id>`, `loginEvent` (strong `member` reference, holds the `email`),
-  `appAuthGrant.*` (field `sub`, revoked through `revokeAppGrant`), `mcpOauthGrant.*` (field `sub`, revoked
-  through `revokeGrant` in `app/mcp/oauth/grantStore.ts`). `memberNotice.recipients` lists ids only and is
-  pruned after 60 days (`pruneNotices`).
+- E8. Private records keyed to a member (dotted ids, read with a token) and the module that owns each
+  (CLAUDE.md «Single writers»): `memberActivity.<sha256(id)>` → `memberActivityCommit.ts`
+  (`deleteMemberActivity`); `appPushDevice.<sha256(token)>` (field `member`) → `appPushDeviceCommit.ts`, the
+  ONLY writer; `memberNoticeState.<originKey>.<id>` → `memberNoticeCommit.ts`, the ONLY writer;
+  `calendarFeed.<id>` → `calendarFeedCommit.ts`; `passwordAttempts.<id>` → `memberPasswordCommit.ts`;
+  `adminChatUsage.<id>.<YYYY-MM>` → `adminChatServer.ts`; `loginEvent` (strong `member` reference, holds the
+  `email`) → written only by `auth.ts`'s sign-in event, deleted today only by an operator in the Studio and
+  by the verification reset; `appAuthGrant.*` (field `sub`) → `app/appAuth/grantStore.ts`
+  (`revokeAppGrant`); `mcpOauthGrant.*` (field `sub`) → `app/mcp/oauth/grantStore.ts` (`revokeGrant`).
+  Guards hold the single writers: `pushDeviceCoverage.test.ts`, `memberNoticeWriters.test.ts`,
+  `memberActivityCoverage.test.ts`. `memberNotice.recipients` lists ids only and is kept 400 days
+  (`NOTICE_KEEP_DAYS`); a notice's text can name a person as the one who acted.
+- E8b. `fairnessMonth.YYYY-MM` (dotted) lists every worship person of the month in `people[]`: a weak
+  `member` reference, a display snapshot `name`, and `blocks[]` (date, unavailable, excludedRoles) that feed
+  the fairness balances. It is mutated only through `executeFairnessMonthWrites`
+  (`fairnessMonthWriteRequest.ts`). The content hash excludes `_key`, `name` and the stamps
+  (`fairnessMonthWriteRequest.ts:167`), so rewriting `name` leaves an intact record intact. The admin
+  ledger shows the snapshot `name` only for a member that no longer exists (`fairnessLedger.ts:669-672`).
+- E8c. `GET /api/admin/members` (`adminMembersQuery`, `serviceReadQueries.ts`) is not only the people list:
+  it is the planner's roster (`SOURCE_ENDPOINTS.members`), the rules roster («disabled included»,
+  `ruleEdits.ts`), the month editor and others. A seat whose member is missing from it renders the raw
+  `_id` (`PlannerGrid.tsx:706-710`).
+- E8d. `kidsPair.members[]` are strong references and the Kids month plan schedules active pairs without
+  a disabled filter (`kidsMonthPlan.ts`); production has no `kidsPair` referencing a member today (E4).
 - E9. `requireRecentSignIn` (`app/appAuth/recentSignIn.ts`): the app grant was created in the last 10
   minutes, else 403 `reauth_required`; the iPhone already answers it with «Volver a entrar» for the password
   change (`native/ios/Backstage/Views/ProfileViews.swift`, `API/ProfileStore.swift`).
@@ -85,77 +102,107 @@ read). `requireAppSession(request, { needs: "self" })`, then `requireRecentSignI
   is the only one who can make or restore accounts; the last one deleting themselves locks the church out,
   and two of them deleting at once is a race this slice need not solve.
 - 409 `{ error, code: "changed" }`: the member document moved twice under us (D3 step C).
-- 503 `{ error, code: "unavailable" }`: a read or a step B delete failed; nothing about the person was
-  anonymized; the phone offers «Reintentar» (the person is still signed in, the grant still recent or
-  reauth again).
+- 503 `{ error, code: "unavailable" }`: a read, a step B erasure or the step C patch failed. The member
+  document is not anonymized and the person is still active and signed in; whatever step B already erased
+  stays erased; the phone offers «Reintentar» (with «Volver a entrar» again if the grant is no longer
+  recent).
 
-### D3. The writer `deleteOwnAccount(memberId)` — `app/utils/memberSelfDeleteCommit.ts`
+### D3. The orchestrator `deleteOwnAccount(memberId)` — `app/utils/memberSelfDeleteCommit.ts`
 
-The only module that writes the account-deletion fields. Called only by the D2 route (coverage test, D7).
+The only module that writes the account-deletion fields of `teamMembers`. Called only by the D2 route
+(coverage test, D7). It never writes a private record itself: each private record is erased by a new
+function of the module that already owns it (E8), so every single-writer invariant and its guard test
+stays true; CLAUDE.md's writer lists gain one line each. Each such function is idempotent: it reads the
+ids it deletes fresh, deletes them by explicit id (so a re-run finds nothing and does nothing), refuses an
+untokened client before the read (an untokened read answers «nothing» with no error), and throws on failure.
 
 - **Step A — pinned read.** `*[_id == $id][0]{ _id, _type, _rev, role, profilePhoto }` with the server
   client (token). Missing, a draft id, or `_type != "teamMembers"` → 404 (cannot happen from a live
   session; fail closed). `role == "super-admin"` → 403 (D2).
-- **Step B — private records, before anything public changes.** Delete, by query on the member id, every
-  private record of E8 that holds personal data: `memberActivity` (via `deleteMemberActivity`; its `false`
-  is a failure here), `appPushDevice` where `member == $id`, `calendarFeed.<id>`, `passwordAttempts.<id>`,
-  `adminChatUsage` where `_id in path("adminChatUsage." + $id + ".*")`, `memberNoticeState` where
-  `member == $id`, `loginEvent` where `member._ref == $id`. One Sanity transaction of explicit-id deletes
-  built from one tokened read (ids collected first; an untokened client is refused before the read, as
-  every private read does). Any failure → 503 and step C does not run. Re-running is safe: deleting an id
-  already gone is a no-op in the transaction (ids come from a fresh read each run).
-  Grants are NOT touched here: revoking them would end the very session the person needs to retry.
+- **Step B — erase private data while the person is still signed in**, in this order, each awaited; the
+  first that throws ends the request with 503 and step C does not run (the phone offers «Reintentar»; a
+  retry redoes every step from A, and the steps already done find nothing):
+  1. `scrubFairnessName(memberId)` (new, `fairnessMonthWriteRequest.ts`): for each `fairnessMonth` whose
+     `people[]` lists the member, set `people[_key=="k"].name` to «Exmiembro», pinned to that document's
+     `_rev`, one retry on a conflict. `blocks` stay: they are the month's fairness history, kept like the
+     services themselves (D5 says so to the person). Registered in the protected-writer audit beside the
+     executor.
+  2. `deleteMemberActivity(memberId)` (exists); its `false` counts as a failure here.
+  3. `forgetMemberDevices(memberId)` (new, `appPushDeviceCommit.ts`): every `appPushDevice` with
+     `member == $id`.
+  4. `deleteMemberNoticeState(memberId)` (new, `memberNoticeCommit.ts`): every `memberNoticeState` with
+     `member == $id`.
+  5. `deletePasswordAttempts(memberId)` (new, `memberPasswordCommit.ts`): `passwordAttempts.<id>`.
+  6. `deleteMemberChatUsage(memberId)` (new, `adminChatServer.ts`): `adminChatUsage.<id>.*`.
+  7. `deleteMemberLoginEvents(memberId)` (new, `app/utils/loginEventCommit.ts`, the one runtime deleter of
+     `loginEvent`; `auth.ts` stays its only creator): every `loginEvent` with `member._ref == $id`.
+  Grants and the calendar feed are NOT touched here: revoking a grant would end the very session the
+  person needs to retry, and deleting `calendarFeed.<id>` resets its generation, which would revive old
+  feed links if step C then failed.
 - **Step C — anonymize, one patch, `ifRevisionId(A._rev)`.**
   - set: `member_name: "Exmiembro"`, `disabled: true`, `accountDeletedAt: <now ISO>`, `memberType: []`,
     `role: "member"`, `slug: { _type: "slug", current: "exmiembro-" + first 10 hex of sha256(id) }`.
   - unset: `alias`, `email`, `passwordHash`, `profilePhoto`, `googlePhotoUrl`, `unavailableDates`,
     `unavailabilityNotes`, `deviceTokens`, `notifPrefs`, `themePref`, `instruments`, `singsAndPlays`,
     `ministryRoles`, `managesMinistries`, `lastSeen`.
-  - kept: `_id` (past services reference it), `ministries` (E7: emptying it would move the placeholder into
-    worship), and any field this list does not name (the schema test of D7 fails when a new
-    `teamMembers` field is added without being classified as set, unset or kept).
+  - kept: `_id` (past services reference it) and `ministries` (E7: emptying it would move the placeholder
+    into worship). The fields test of D7 fails when a new `teamMembers` field is not classified.
   - A revision conflict (the person's own `lastSeen` ping is the likely cause) re-runs step A once and
-    retries step C with the new `_rev`, re-checking the role; a second conflict → 409 `changed`.
+    retries with the new `_rev`, re-checking the role; a second conflict → 409 `changed`. Any other failure
+    → 503. In both cases the person is still active and signed in, step B's erasures stand, and a retry
+    completes the deletion.
   - `disabled: true` lands in the same patch as the erasure, so from this commit on every web, app, MCP and
     calendar session of the person ends within the existing TTLs (E2), whatever step D does.
   - Name uniqueness (D12) is deliberately not applied: every placeholder is «Exmiembro». A rule cannot name
     one by text (E5, id mode), and D12 keeps refusing a living member renamed to «Exmiembro» because
-    `readRoster` includes them (E11), which is the behavior we want.
-- **Step D — best effort, after the answer is decided, each step isolated (`try`/`catch`, logged with the
-  member id hash, never the name).**
-  1. Revoke every live `appAuthGrant` and `mcpOauthGrant` whose `sub` is the id, in every origin, through
-     each store's own revoke function (reason `account_deleted`). Disabled already makes them useless
-     (E2); revoking stops refresh-token rotation and empties «Sesiones» for good.
-  2. Delete the profile photo asset read in step A, when nothing else references it
-     (`count(*[references($assetId)]) == 0`). The asset URL is public on the CDN.
-  3. Solver pool cleanup: `solverPoolCleanupPatch(stored, id)` under the `solverConfig` `_rev`, one retry on
-     a conflict (same as `deleteMember`, E3). A leftover pool id names an unassignable, disabled
-     placeholder.
-  4. `writeClient.delete(id)` (D1). A referential-integrity error is expected and silent; another error is
-     logged.
-  5. `revalidateServiceViews()` and `revalidatePath("/me")` (the name changes on ISR pages).
-  None of these can bring personal data back; a failure leaves an orphan revoked grant, an orphan asset,
-  or a pool id, each logged.
+    `readRoster` includes them (E11).
+- **Step D — after the answer is decided (it is 200 from here), each step isolated in its own
+  `try`/`catch`, logged with a hash of the id, never a name.**
+  1. Sweep again: B.2, B.3 and B.4. A request that was already in flight, or a door that still trusts the
+     30 s access cache, can re-create an activity record, a push device (the phone's re-registration after
+     «Volver a entrar») or a notice read state just after step C.
+  2. `deleteOwnFeed(memberId)` (new, `calendarFeedCommit.ts`): `calendarFeed.<id>`. The feed already
+     answers 404 for a disabled member (E2).
+  3. Revoke every live `appAuthGrant` and `mcpOauthGrant` whose `sub` is the id, in every origin, through
+     each store's own revoke function (reason `account_deleted`). Disabled already makes them useless.
+  4. Delete the profile photo asset read in step A, when nothing references it any more
+     (`count(*[references($assetId)]) == 0`): its CDN URL is public.
+  5. `deleteMember(memberId)` (exists, E3): a person nobody references disappears, and its own pool
+     cleanup and activity delete run as they do for an admin's delete; its 409 `member_has_references`
+     is the expected outcome for anyone who has served and is silent; its 409 pool-cleanup failure is
+     logged (a pool id of a deleted person names nobody). No new `solverConfig` writer is added.
+  6. `revalidateServiceViews()` and `revalidatePath("/me")` (the name changes on ISR pages).
+- **The daily sweep.** The existing daily cron that calls `pruneNotices`
+  (`app/api/cron/service-reminders/route.ts`) also runs B.2–B.7, D.2
+  and D.3 for every member with `accountDeletedAt` (one query for those ids; normally none). This catches
+  anything step D missed (a failure, a record re-created after it, a device the phone could not forget
+  because its session had already ended), within a day, with no admin action.
 
-### D4. Hiding the placeholder from people lists, and keeping it dead
+### D4. Hiding the placeholder from the people lists, and keeping it dead
 
-- `accountDeletedAt` defined ⇒ left out of: the web admin people list, the app's Personas door
-  (`appPeopleDoor.ts`), MCP `memberDirectory.ts` and `memberRoster.ts`. Services, history, fairness and the
-  year summary keep it (it shows «Exmiembro»).
-- `setMemberDisabled(id, false, …)` refuses a member with `accountDeletedAt` (409, «Esta cuenta se borró a
-  petición de la persona; crea una nueva si vuelve.»), on every surface that calls it (admin route, app
-  door, MCP `set_member_access`). `patchMember` and `POST /api/admin/set-password` refuse such a member the same way (an
-  admin typing an email or a password back in would make a sign-in-able account out of a deleted one).
+- The shared rosters keep it (E8c): `adminMembersQuery` and every read built on it still return members
+  with `accountDeletedAt`, so a seat they hold shows «Exmiembro», never a raw id. Only what a person
+  browses as a list of people leaves them out, after the shared read: `MembersPanel.tsx`'s list, the app
+  Personas list built in `appPeopleDoor.ts`, and the MCP `list_members` output.
+- The writers refuse to bring it back: `planPatch` (so the admin form, the app door and the MCP chat edit
+  all refuse), `setMemberDisabled(…, false)` and `setMemberPasswordAsAdmin` answer 409 «Esta cuenta se
+  borró a petición de la persona; crea una nueva si vuelve.» for a member with `accountDeletedAt`. (An
+  email or password typed back in would make a deleted account sign-in-able.)
 - Schema: `accountDeletedAt` (datetime, read-only, hidden) on `teamMembers`.
+- Kids (E8d): a placeholder left in an active `kidsPair` would still be scheduled by the Kids month plan,
+  shown as «Exmiembro». No pair references a member in production today; the Kids month plan skipping
+  disabled people is a follow-up, not this slice.
+- Upcoming services keep the person seated as «Exmiembro»; admins see it in the seat. The person is told
+  to warn their leader (D5). No admin notification in this slice.
 
 ### D5. iPhone
 
 Perfil → Seguridad: a red row «Eliminar mi cuenta» under «Contraseña».
 
 1. Explanation screen (scrollable): «Se borran tu nombre, correo, foto, contraseña, tus fechas de
-   disponibilidad y tus notas, tus avisos y tu actividad. Los servicios en los que ya participaste se quedan
-   en el historial del equipo como "Exmiembro". Si tienes servicios próximos, avísale a tu líder. Esto no se
-   puede deshacer.» Button «Eliminar mi cuenta» (destructive).
+   disponibilidad y tus notas, tus avisos, tu actividad y tus sesiones. Los servicios en los que ya
+   participaste y los registros del equipo de meses pasados se quedan en el historial como "Exmiembro". Si
+   tienes servicios próximos, avísale a tu líder. Esto no se puede deshacer.» Button «Eliminar mi cuenta» (destructive).
 2. If the server answers `reauth_required`, the existing «Volver a entrar» flow runs, then the request is
    sent again once.
 3. A confirmation alert («¿Eliminar tu cuenta? No se puede deshacer.», «Eliminar» destructive / «Cancelar»).
@@ -164,31 +211,45 @@ Perfil → Seguridad: a red row «Eliminar mi cuenta» under «Contraseña».
    409/503 show the server's message; 503 offers «Reintentar».
 
 The deletion is immediate, so the screen states no waiting period (Apple asks to state the timeline only
-when it is not immediate).
+when it is not immediate). Two limits go in the privacy page and docs, not the screen: Sanity keeps a
+document's earlier revisions in its history for the plan's retention window, and a photo the person
+replaced earlier is an asset nothing references (`memberPhotoCommit` never deleted old assets).
+
+App Review: the demo account is a plain member (a super-admin would get the 403), and the reviewer may
+delete it, so the reviewer-account script can recreate it.
 
 ### D6. Scope
 
 - In: the door, the writer, D4, the iPhone screen, tests, docs.
 - Out (follow-ups, told to Frank): the same entry on the web `/me` (the web has no recent-sign-in signal
   yet; Frank's parity rule of 2026-12-05 is the reason it is listed, not dropped) and on Android (not on a
-  store yet). An admin-side «Borrar datos de esta persona» for someone who asks by message.
+  store yet). An admin-side «Borrar datos de esta persona» for someone who asks by message. The Kids month plan
+  skipping disabled people (D4). Deleting earlier replaced photo assets.
 
-### D7. Tests
+### D7. Tests and docs
 
-- `memberSelfDeleteCommit.test.ts` (writer, with fake clients): super-admin refused before any write;
-  step B failure → 503 and no member patch; step C carries `ifRevisionId`, the exact set/unset lists, keeps
-  `ministries`; one conflict retries with the new revision, two → 409; step D failures still answer 200;
-  referential-integrity refusal on the final delete is silent; photo asset deleted only when unreferenced.
-- `memberSelfDeleteFields.test.ts`: every field of `worshipTeam.ts` is in exactly one of SET, UNSET, KEPT
-  (a new field fails the test until classified).
-- `memberSelfDeleteRecords.test.ts`: every schema type that names a member (a `reference` to
-  `teamMembers`, or a documented `member`/`sub` id field) is classified as SHARED_HISTORY (kept) or
-  PERSONAL (deleted in step B or revoked in step D).
-- Route test: 400 on a wrong body, `reauth_required` passes through, the writer is called with
-  `session.sanityId` only. Coverage: only the route imports the writer; `recentSignInCoverage.test.ts`
-  lists the new route.
-- D4: list queries exclude `accountDeletedAt`; `setMemberDisabled`, `patchMember` and set-password refuse.
+- `memberSelfDeleteCommit.test.ts` (orchestrator, fake owners and clients): super-admin refused before any
+  write; B runs in order and the first throw → 503 with no member patch; C carries `ifRevisionId`, the
+  exact set/unset lists, keeps `ministries`; one conflict re-reads and retries, two → 409; a non-conflict
+  C failure → 503; D failures still answer 200; D runs the sweep, the feed, the grants, the photo (only
+  when unreferenced) and `deleteMember`, whose `member_has_references` is silent.
+- One test per new owner function (idempotent: a second run deletes nothing; untokened client refused;
+  explicit ids only). `scrubFairnessName` keeps `contentHashOfStored` equal to the stored hash.
+- `memberSelfDeleteFields.test.ts`: every field of `worshipTeam.ts` is in exactly one of SET, UNSET, KEPT.
+- `memberSelfDeleteRecords.test.ts`: every schema type that references `teamMembers` or carries a member id
+  field (`member`, `sub`, `recipients`) is classified: SHARED_HISTORY (role documents, `setlistProposal`,
+  `serviceThread`, `ministryEvent`, `memberNotice`), SCRUBBED (`fairnessMonth`), LIVE_CONFIG (`kidsPair`,
+  D4), or PERSONAL with its owner function. A new type fails until classified.
+- The existing single-writer guards stay green unchanged except their documented caller lists
+  (`memberActivityCoverage`, `serviceCommitCallers` for `deleteMember`, the protected-writer audit).
+- Route test: 400 on a wrong body, `reauth_required` passes through, the orchestrator is called with
+  `session.sanityId` only; only the route imports it; `recentSignInCoverage.test.ts` lists the route.
+- D4: `adminMembersQuery` still returns an `accountDeletedAt` member; the three lists leave it out;
+  `planPatch`, `setMemberDisabled` and `setMemberPasswordAsAdmin` refuse.
+- The daily sweep: runs the owners for each `accountDeletedAt` id, and nothing when there are none.
 - iOS: `ProfileStore` request/decoding tests and a snapshot of the explanation screen.
+- Docs: CLAUDE.md (each owner's line gains its delete function and caller; the N-PE1 «no self delete»
+  line says it is about the admin door, and the self-deletion door is listed), docs/MOBILE.md, an ADR.
 
 ### D8. Release
 
