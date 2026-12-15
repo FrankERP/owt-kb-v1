@@ -90,11 +90,13 @@ enum YearSummaryCopy {
     static let seatsTitle = "Quién sirvió y dónde"
     static let monthsTitle = "Servicios por mes"
     static let appTitle = "La app"
-    static let noSongs = "Todavía no hay canciones en servicios este año."
+    static let noSongs = "Aún no hay setlists este año."
     static let nobody = "Nadie todavía."
+    static let eyebrow = "Alabanza · Solo admins"
+    static let monthNames = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
     static let monthInitials = ["E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]
 
-    static func heading(_ year: Int) -> String { "Tu equipo en \(year)" }
+    static func heading(_ year: Int) -> String { "El equipo en \(year)" }
 
     static func plural(_ n: Int, _ one: String, _ many: String) -> String { n == 1 ? one : many }
 
