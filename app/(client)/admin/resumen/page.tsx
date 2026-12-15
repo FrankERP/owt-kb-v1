@@ -16,8 +16,10 @@ import { teamAppFacts, type TeamAppFacts } from "@/app/utils/yearInReviewApp";
 // «El equipo en el año»: Alabanza's year-end summary for its admins (spec
 // `docs/superpowers/specs/2026-12-14-year-in-review-design.md`). Admins and the super-admin, never a
 // content-editor (the «Actividad» audience, since the page folds its numbers in), and only once the
-// `yearInReviewTeam` rollout reaches them: the super-admin alone until Frank opens it. Anyone else
-// gets a 404. It also carries every member's own year, for the preview.
+// `yearInReviewTeam` rollout reaches them (open to Alabanza's admins since 2026-12-15). Anyone else
+// gets a 404. For the super-admin alone it also carries every member's own year, for the preview: each
+// member's summary is still his to see first («dejemos lo de por miembro por ahora», 2026-12-15), so an
+// admin's page gets no member years at all, not merely a hidden section.
 
 export const metadata: Metadata = { title: "Resumen del año — Backstage" };
 
@@ -39,7 +41,7 @@ export default async function TeamYearPage() {
   ]);
   if (input.status === "fulfilled") {
     team = teamYear(input.value);
-    members = memberYears(input.value);
+    if (rolloutAllows("yearInReviewMember", access)) members = memberYears(input.value);
   } else {
     console.error("[admin/resumen] year read failed:", input.reason instanceof Error ? input.reason.message : input.reason);
   }

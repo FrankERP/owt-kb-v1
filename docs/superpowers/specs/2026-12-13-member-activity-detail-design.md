@@ -248,6 +248,11 @@ fields optional in Swift).
 
 ### D8. Telling the members (standard)
 
+> **2026-12-15: the notice is gone.** Frank: «No me gusta el aviso que sale de “Tu actividad en Backstage”» and
+> «Quita la tarjeta del aviso». The web card and the iPhone sheet were removed; the profile line in Ajustes stays as
+> the one place that says what admins see. Both GET doors now always answer `{ show: false }` (builds installed
+> before the removal stop showing the sheet); the POST doors still store a dismissal from those builds.
+
 - One-time notice, web and iPhone, shown until dismissed (server-stored, E7). Web: a card at the top of `/`;
   iPhone: a sheet on Inicio. «Entendido» keeps the card (or sheet) until the POST answers ok; a failure says
   «No se pudo guardar, intenta otra vez» in place and keeps it open (the client mutation invariant). Text: title «Tu actividad en Backstage», body «Para organizar mejor los servicios,

@@ -27,9 +27,16 @@ admins and one for each member. Mockups reviewed on 2026-12-14; his answer shape
   at stage `superAdmin`. The pages call `rolloutAllows` on the server and answer 404 otherwise.
 - Frank previews every member's card from `/admin/resumen` («Ver a cada persona»).
 - Opening is a one-line PR when Frank asks: team → `admins`, members → `all`.
+- 2026-12-15, Frank: «Que el resumen sea solo para los admins por ahora y dejemos lo de por miembro por
+  ahora, pero sigamos juntando las estadísticas». `yearInReviewTeam` → `admins`; `yearInReviewMember`
+  stays at `superAdmin`, and «Ver a cada persona» on the team page with it (the server sends an admin no
+  member years). Nothing stops collecting: the summary is computed from the services and «Actividad»'s
+  records, which keep being written. For worship, `admins` = an `admin` in Alabanza (`stageAllows`).
 - Rejected: a Sanity toggle Frank flips himself. It would add a production writer and a settings
   surface for a once-a-year switch; the rollout registry already exists for exactly this.
 
 ## Not in this cut
-- The native iPhone and Android screens. Web first; native after Frank's review.
+- The native Android screens, and each member's own year on the iPhone. The iPhone's team summary
+  was built 2026-12-15 (Frank: «que esté también en iOS»): `GET /api/app/v1/admin/year-summary`, an
+  Admin row «Resumen del año», words built on the server, digests instead of ids.
 - Sharing an image. «Compartir mi año» shares text (Web Share, clipboard fallback).

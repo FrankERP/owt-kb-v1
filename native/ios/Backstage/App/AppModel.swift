@@ -138,8 +138,6 @@ final class AppModel {
     private var reauthenticating = false
     /// What activity this launch has sent (MA1 D4), in memory only; a new person starts with none.
     private var activityThrottle = MemberActivityThrottle()
-    /// The notice was asked about this launch (MA1 D8).
-    private var activityNoticeAsked = false
 
     init(
         config: AppConfig,
@@ -1301,7 +1299,6 @@ final class AppModel {
         pushTarget = nil
         // The next person's activity is their own (MA1 D4, D8).
         activityThrottle = MemberActivityThrottle()
-        activityNoticeAsked = false
         Task { await push.signedOut() }
     }
 
@@ -1743,6 +1740,17 @@ extension AppModel {
         }
     }
 
+    /// «Resumen del año» (2026-12-15): the team's year, for admins.
+    func yearSummary() async -> YearSummaryLoad {
+        do {
+            return try await api.yearSummary()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
     // MARK: «Actividad detallada» (MA1 D4, D6, D8)
 
     /// The day ping at the CDMX day's first foreground, at most once per launch per day. Fire and forget: a failure
@@ -1776,30 +1784,6 @@ extension AppModel {
         }
         if outcome == .notInWorship { activityThrottle.stop() }
         return outcome
-    }
-
-    /// Whether Inicio shows the one-time notice: asked once per launch; any failure is false (never nag on an error).
-    func activityNoticeShows() async -> Bool {
-        guard case .signedIn(let me) = phase, me.sharesActivity, !activityNoticeAsked else { return false }
-        activityNoticeAsked = true
-        do {
-            return try await api.activityNotice()
-        } catch {
-            let cause = Self.sessionError(from: error)
-            if cause == .signedOut || cause == .accountDisabled { show(cause) }
-            return false
-        }
-    }
-
-    /// «Entendido»: true only when the server stored it.
-    func dismissActivityNotice() async -> Bool {
-        do {
-            return try await api.dismissActivityNotice()
-        } catch {
-            let cause = Self.sessionError(from: error)
-            if cause == .signedOut || cause == .accountDisabled { show(cause) }
-            return false
-        }
     }
 
     /// «Quién ya lo vio» (admins): any refusal or failure hides the section.
