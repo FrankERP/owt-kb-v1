@@ -41,12 +41,20 @@ describe("ActivityNotice", () => {
     const fetchMock = stubFetch([{ ok: true, body: { show: true } }, { ok: false }, { ok: true, body: { ok: true } }]);
     render(<ActivityNotice />);
     expect(await screen.findByText("Tu actividad en Backstage")).toBeTruthy();
+    expect(document.body.textContent).toContain("qué avisos lees y cuándo");
     fireEvent.click(screen.getByRole("button", { name: "Entendido" }));
     expect(await screen.findByText("No se pudo guardar, intenta otra vez")).toBeTruthy();
     expect(screen.getByText("Tu actividad en Backstage")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Entendido" }));
     await waitFor(() => expect(screen.queryByText("Tu actividad en Backstage")).toBeNull());
-    expect(fetchMock).toHaveBeenLastCalledWith("/api/me/activity-notice", { method: "POST" });
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/me/activity-notice", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version: 2 }),
+    });
+    // MA2 D4: the client names the words it shows, so a v1 dismisser sees the avisos line once more.
+    expect(fetchMock.mock.calls[0]).toEqual(["/api/me/activity-notice?version=2", { cache: "no-store" }]);
+    expect(document.body.textContent).not.toContain("qué avisos lees");
   });
 });
 

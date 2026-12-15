@@ -243,6 +243,7 @@ struct ActivityDetailSheet: View {
     let clock: ActivityClock
     @State private var showAll = false
     @State private var showAllMoves = false
+    @State private var showAllNotices = false
 
     var body: some View {
         NavigationStack {
@@ -371,9 +372,17 @@ struct ActivityDetailSheet: View {
             .cardSurface()
         }
 
+        notices
+
         let moves = person.history ?? []
         if !moves.isEmpty {
             SheetTitle(text: ActivityCopy.movesTitle, hairline: true, count: moves.count)
+            if person.historyMissesNotices == true {
+                Text(ActivityCopy.historyMissesNotices)
+                    .font(.bsBody(13))
+                    .foregroundStyle(BS.inkDim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             let shown = showAllMoves ? moves : Array(moves.prefix(ActivityCopy.movesPreview))
             VStack(spacing: 0) {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { index, move in
@@ -410,6 +419,93 @@ struct ActivityDetailSheet: View {
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    // MARK: «Avisos» (MA2 D6): between the days card and «Movimientos»; nothing outside Alabanza.
+
+    @ViewBuilder
+    private var notices: some View {
+        switch person.noticesState {
+        case .hidden:
+            EmptyView()
+        case .failed:
+            SheetTitle(text: ActivityCopy.noticesTitle, hairline: true)
+            quietCard("\(ActivityCopy.noticesFailed) \(ActivityCopy.historyMissesNotices)")
+        case .noApp:
+            SheetTitle(text: ActivityCopy.noticesTitle, hairline: true)
+            quietCard(ActivityCopy.noticesNoApp)
+        case .shown(let n):
+            let items = n.items ?? []
+            SheetTitle(text: ActivityCopy.noticesTitle, hairline: true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(ActivityCopy.noticeCount(read: n.read ?? 0, total: n.total ?? 0))
+                    .font(.bsBody(15, .semibold))
+                    .foregroundStyle(BS.ink)
+                    .monospacedDigit()
+                if let kinds = n.byKind, !kinds.isEmpty {
+                    Text(ActivityCopy.noticeKinds(kinds))
+                        .font(.bsBody(13))
+                        .foregroundStyle(BS.inkDim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .cardSurface()
+            .accessibilityElement(children: .combine)
+            if !items.isEmpty {
+                let shown = showAllNotices ? items : Array(items.prefix(ActivityCopy.noticesPreview))
+                VStack(spacing: 0) {
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
+                        if index > 0 { divider }
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(item.title)
+                                    .font(.bsBody(15))
+                                    .foregroundStyle(BS.ink)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 8)
+                                Text(ActivityCopy.noticeKind(item.kind))
+                                    .font(.bsBody(13))
+                                    .foregroundStyle(BS.inkDim)
+                                    .lineLimit(1)
+                                    .fixedSize()
+                            }
+                            Text("\(ActivityCopy.noticeArrived(item)) · \(ActivityCopy.noticeRead(item))")
+                                .font(.bsBody(13))
+                                .foregroundStyle(item.read ? BS.inkDim : BS.ink)
+                                .monospacedDigit()
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .cardSurface()
+                if !showAllNotices, items.count > ActivityCopy.noticesPreview {
+                    Button(ActivityCopy.movesShowAll) {
+                        withAnimation(.snappy) { showAllNotices = true }
+                    }
+                    .font(.bsBody(15, .semibold))
+                    .foregroundStyle(BS.accent)
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func quietCard(_ text: String) -> some View {
+        Text(text)
+            .font(.bsBody(15))
+            .foregroundStyle(BS.inkDim)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .cardSurface()
     }
 
     private func field(_ label: String, _ iso: String?) -> some View {

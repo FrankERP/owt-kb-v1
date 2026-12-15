@@ -111,7 +111,7 @@ describe("/me/ajustes", () => {
   it("tells a WORSHIP member what their admins can see (MA1 D8), and nobody else", async () => {
     getMemberAccess.mockResolvedValue({ role: "member", ministries: ["worship"] });
     expect(await renderPage()).toContain(
-      "Los admins pueden ver cuándo entras, qué servicios abres y cuándo cambias tu disponibilidad.",
+      "Los admins pueden ver cuándo entras, qué servicios abres, cuándo cambias tu disponibilidad y qué avisos lees y cuándo.",
     );
     getMemberAccess.mockResolvedValue({ role: "member", ministries: ["kids"] });
     expect(await renderPage()).not.toContain("Los admins pueden ver");

@@ -81,12 +81,14 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   // read and prune (spec 2026-12-09 D3/D5).
   appPushDeviceCommit: ["app/utils/appPushDeviceDoor.ts", "app/utils/push.ts"],
   // N-N1 D5: the avisos — the send path records (`push.ts`), the three notices doors read and mark,
-  // the daily cron prunes. Nothing else (the rollback script is a raw client, not an importer).
+  // the daily cron prunes, «Actividad» reads each member's avisos (MA2 D3, `readNoticeDigests`). Nothing else
+  // (the rollback script is a raw client, not an importer).
   memberNoticeCommit: [
     "app/api/app/v1/me/notices/count/route.ts",
     "app/api/app/v1/me/notices/read/route.ts",
     "app/api/app/v1/me/notices/route.ts",
     "app/api/cron/service-reminders/route.ts",
+    "app/utils/memberActivityRead.ts",
     "app/utils/push.ts",
   ],
   // N-SV1: the native app's «Copiar la banda» door module (spec 2026-12-10-native-services-extras D3).

@@ -22,13 +22,17 @@ import "server-only";
 //            500 entries, so a read aviso is never unread again. First write `createIfNotExists`, then a
 //            patch under `ifRevisionId` with one re-read and retry on a conflict; a second conflict is
 //            `conflict` (the door answers 503 and the phone rolls back).
-//   prune  — `pruneNotices`: the daily cron's last step, avisos older than 60 days (every origin), at most
-//            200 per run. Never throws.
+//   prune  — `pruneNotices`: the daily cron's last step, avisos older than 400 days (`NOTICE_KEEP_DAYS`, MA2 D1;
+//            every origin), at most 200 per run. Never throws.
+//   digest — `readNoticeDigests` (MA2 D3, ADR-0093 addendum): the Alabanza avisos of the worship members
+//            «Actividad» lists, with their read state, for that one read (`memberActivityRead.ts`). Fails
+//            closed. Recipients never leave this module.
 
 import { randomUUID } from "node:crypto";
 
 import { writeClient } from "@/sanity/lib/serverClient";
-import { canonicalOrigin, LOCAL_ORIGIN, PREVIEW_ORIGIN, PRODUCTION_ORIGIN } from "@/app/mcp/oauth/origin";
+import { canonicalOrigin } from "@/app/mcp/oauth/origin";
+import { originKey, type OriginKey } from "@/app/utils/noticeOriginKey";
 import {
   MEMBER_NOTICE_ID_PREFIX,
   MEMBER_NOTICE_STATE_ID_PREFIX,
@@ -38,9 +42,15 @@ import {
 import { isDeliveryBlocked } from "@/app/utils/deliveryFirewall";
 import { sanityConflictKind } from "@/app/utils/roleWriteRequest";
 
-/** How long an aviso is kept, read and listed (D7). */
+/** How long an aviso is read and listed: the window of every read and read state (D7). */
 export const NOTICE_RETENTION_DAYS = 60;
 export const NOTICE_RETENTION_MS = NOTICE_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+/**
+ * MA2 D1: how long an aviso is KEPT (the daily prune's age). Between 60 and 400 days it is invisible to its
+ * recipients and to «Actividad», and kept only for the year summary.
+ */
+export const NOTICE_KEEP_DAYS = 400;
+export const NOTICE_KEEP_MS = NOTICE_KEEP_DAYS * 24 * 60 * 60 * 1000;
 /** Recipients kept on one aviso (D3). */
 export const MAX_NOTICE_RECIPIENTS = 300;
 /** Past this many `readIds` entries a write compacts into the cursor (D4). */
@@ -58,15 +68,8 @@ export const NOTICE_MINISTRIES = ["worship", "jovenes", "kids"] as const;
 export type NoticeMinistry = (typeof NOTICE_MINISTRIES)[number];
 export type UnreadCounts = Record<NoticeMinistry, number>;
 
-export type OriginKey = "production" | "preview" | "local";
-
-/** The state id's origin part (D4): a Sanity id cannot hold a URL. Anything else, null included, has no key. */
-export function originKey(origin: string | null | undefined): OriginKey | null {
-  if (origin === PRODUCTION_ORIGIN) return "production";
-  if (origin === PREVIEW_ORIGIN) return "preview";
-  if (origin === LOCAL_ORIGIN) return "local";
-  return null;
-}
+/** The state id's origin part (D4), from `noticeOriginKey.ts` (the activity writer shares it, MA2 D2). */
+export { originKey, type OriginKey };
 
 export function noticeStateId(key: OriginKey, memberId: string): string {
   return `${MEMBER_NOTICE_STATE_ID_PREFIX}${key}.${memberId}`;
@@ -399,6 +402,101 @@ export async function readNotices(
     });
     return { ok: true, items, unread };
   } catch {
+    return { ok: false };
+  }
+}
+
+// ── «Actividad»'s digest (MA2 D3, ADR-0093 addendum) ──────────────────────
+
+/** How far back the digest reads: the 90-day history plus the 60 days an aviso can be old when a mark covers it. */
+export const NOTICE_DIGEST_DAYS = 150;
+export const NOTICE_DIGEST_MS = NOTICE_DIGEST_DAYS * 24 * 60 * 60 * 1000;
+/** Avisos one digest may hold; reaching it is a failure (the counts would be short). */
+export const NOTICE_DIGEST_CAP = 2000;
+
+/** One Alabanza aviso of one member, as «Actividad» reads it. `id` is the Sanity id: it never leaves the server. */
+export interface NoticeDigestItem {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  createdAt: string;
+  /** Only for an aviso of the last 60 days (older read state is not kept, D4). */
+  unread?: boolean;
+}
+
+export type NoticeDigests =
+  | { ok: true; originKey: OriginKey; byMember: Map<string, NoticeDigestItem[]> }
+  | { ok: false };
+
+export function noticeDigestQuery(): string {
+  return `{
+  "notices": *[_type == $type && origin == $origin && ministry == "worship" && createdAt > $since && count(recipients[@ in $members]) > 0] | order(createdAt desc) [0...${NOTICE_DIGEST_CAP + 1}] { _id, kind, title, body, createdAt, "recipients": recipients[@ in $members] },
+  "states": *[_id in $stateIds]{ _id, readBefore, readIds }
+}`;
+}
+
+/**
+ * MA2 D3: the Alabanza avisos (`ministry == "worship"`) of `memberIds` on this origin from the last 150 days,
+ * per member, newest first, with `unread` for those of the last 60 days. The caller passes ONLY worship members
+ * (the one importer, `memberActivityRead.ts`, filters by `isMinistryMember`). Fails closed: a missing token, no
+ * origin key, a throw, a malformed answer or the cap reached is `{ ok: false }`. Never throws.
+ */
+export async function readNoticeDigests(
+  memberIds: readonly string[],
+  now: Date,
+  c: NoticeClient = client(),
+): Promise<NoticeDigests> {
+  try {
+    if (!hasWriteToken()) return { ok: false };
+    const origin = canonicalOrigin();
+    const key = originKey(origin);
+    if (key === null) return { ok: false };
+    const members = [...new Set(memberIds.filter((id) => typeof id === "string" && id !== ""))];
+    const byMember = new Map<string, NoticeDigestItem[]>();
+    if (members.length === 0) return { ok: true, originKey: key, byMember };
+    const raw = (await c.fetch(noticeDigestQuery(), {
+      type: MEMBER_NOTICE_TYPE,
+      origin,
+      members,
+      since: new Date(now.getTime() - NOTICE_DIGEST_MS).toISOString(),
+      stateIds: members.map((m) => noticeStateId(key, m)),
+    })) as { notices?: unknown; states?: unknown } | null;
+    if (!raw || typeof raw !== "object" || !Array.isArray(raw.notices) || !Array.isArray(raw.states)) return { ok: false };
+    if (raw.notices.length > NOTICE_DIGEST_CAP) return { ok: false };
+    const states = new Map<string, ReadState>();
+    for (const st of raw.states as unknown[]) {
+      const id = st && typeof st === "object" ? (st as RawRow)._id : null;
+      if (typeof id === "string") states.set(id, parseReadState(st));
+    }
+    const listedSince = now.getTime() - NOTICE_RETENTION_MS;
+    const memberSet = new Set(members);
+    for (const r of raw.notices as unknown[]) {
+      if (!r || typeof r !== "object") continue;
+      const row = r as RawRow;
+      if (typeof row._id !== "string" || typeof row.createdAt !== "string" || !Number.isFinite(time(row.createdAt))) continue;
+      const recipients = Array.isArray(row.recipients) ? row.recipients : [];
+      for (const m of new Set(recipients.filter((x): x is string => typeof x === "string" && memberSet.has(x)))) {
+        const item: NoticeDigestItem = {
+          id: row._id,
+          kind: text(row.kind),
+          title: text(row.title),
+          body: text(row.body),
+          createdAt: row.createdAt,
+        };
+        if (time(row.createdAt) > listedSince) {
+          const state = states.get(noticeStateId(key, m)) ?? { readBefore: null, readIds: [] };
+          item.unread = isUnread({ _id: row._id, createdAt: row.createdAt }, state);
+        }
+        const list = byMember.get(m) ?? [];
+        list.push(item);
+        byMember.set(m, list);
+      }
+    }
+    for (const list of byMember.values()) list.sort((a, b) => time(b.createdAt) - time(a.createdAt));
+    return { ok: true, originKey: key, byMember };
+  } catch (err) {
+    console.warn(`[notice] digest failed reason=${noticeErrorKind(err)}`);
     return { ok: false };
   }
 }

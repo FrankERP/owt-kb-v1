@@ -56,11 +56,12 @@ describe("memberActivityModel", () => {
   });
 
   it("caps days, views and availability changes, dropping the oldest", () => {
-    const days = Array.from({ length: ACTIVITY_DAYS_CAP }, (_, i) => `2026-0${1 + Math.floor(i / 28)}-${String(1 + (i % 28)).padStart(2, "0")}`);
+    const day0 = Date.parse("2025-01-01T12:00:00.000Z");
+    const days = Array.from({ length: ACTIVITY_DAYS_CAP }, (_, i) => new Date(day0 + i * 86_400_000).toISOString().slice(0, 10));
     const views = Array.from({ length: ACTIVITY_VIEWS_CAP }, (_, i) => ({
       role: `old${i}`,
-      firstAt: `2026-01-01T00:${String(i).padStart(2, "0")}:00.000Z`,
-      lastAt: `2026-01-01T00:${String(i).padStart(2, "0")}:00.000Z`,
+      firstAt: new Date(day0 + i * 60_000).toISOString(),
+      lastAt: new Date(day0 + i * 60_000).toISOString(),
       web: true,
       app: false,
     }));

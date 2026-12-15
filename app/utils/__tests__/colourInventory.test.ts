@@ -56,9 +56,11 @@ describe("colour inventory — the committed artifact tracks the tree", () => {
     expect(live.pairs).toEqual(committed.pairs);
   });
 
+  // A second scan of the whole tree: ~1.7 s alone, past vitest's 5 s default under the full
+  // suite's parallel load on CI (main e49aec25 timed out with the same tree green on its PR).
   it("is stable: a second build of the same tree is identical", () => {
     expect(keyed((build() as typeof live).literalRows)).toEqual(keyed(live.literalRows));
-  });
+  }, 30_000);
 
   it("line numbers are informational — they are excluded from the assertion", () => {
     // Proven by construction: shifting every line must not change the compared key.
