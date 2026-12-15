@@ -9,21 +9,14 @@ import Foundation
 
 extension Me {
     /// A worship member (a super-admin counts as a member of every ministry): the only people whose activity the
-    /// admins see, so the only ones the profile's line and the notice speak to (D3, D8).
+    /// admins see, so the only ones the profile's line speaks to (D3, D8).
     var sharesActivity: Bool { ministries.contains("worship") || role == "super-admin" }
 }
 
 // MARK: The words
 
 enum MemberActivityCopy {
-    static let noticeTitle = "Tu actividad en Backstage"
-    static let noticeBody = "Para organizar mejor los servicios, los admins de tu ministerio pueden ver cuándo entras, qué servicios abres, cuándo cambias tu disponibilidad y qué avisos lees y cuándo."
-    static let noticeAction = "Entendido"
-    static let noticeFailed = "No se pudo guardar, intenta otra vez"
     static let profileLine = "Los admins pueden ver cuándo entras, qué servicios abres, cuándo cambias tu disponibilidad y qué avisos lees y cuándo."
-    /// MA2 D4: these words are the notice's second version; the calls say so, so a member who dismissed the first
-    /// words sees these once more, and an older build (no version) never spends the second showing.
-    static let noticeVersion = 2
 }
 
 // MARK: The wire
@@ -56,14 +49,6 @@ struct MemberActivityBody: Encodable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey { case opened }
-}
-
-struct ActivityNoticeAnswer: Decodable, Equatable, Sendable {
-    let show: Bool
-}
-
-struct ActivityNoticeDismissAnswer: Decodable, Equatable, Sendable {
-    let ok: Bool
 }
 
 // MARK: The throttle (D4)
@@ -113,9 +98,6 @@ struct MemberActivityThrottle: Equatable {
 
 extension APIClient {
     private static let activityPath = "/api/app/v1/me/activity"
-    private static let activityNoticePath = "/api/app/v1/me/activity-notice"
-    static let activityNoticeReadPath = "\(activityNoticePath)?version=\(MemberActivityCopy.noticeVersion)"
-    static let activityNoticeDismissBody = Data("{\"version\":\(MemberActivityCopy.noticeVersion)}".utf8)
 
     /// The day ping (`opened` nil, body `{}`) or «abrió el servicio» (`{ opened }`). A lost answer is `.failed`;
     /// a session that ended throws, as on every call.
@@ -128,33 +110,5 @@ extension APIClient {
             return .failed
         }
         return MemberActivityOutcome.from(status: status)
-    }
-
-    /// Whether the one-time notice should show. Anything but a readable `200 { show: true }` is false.
-    func activityNotice() async throws -> Bool {
-        let (data, status): (Data, Int)
-        do {
-            (data, status) = try await send(Self.activityNoticeReadPath, method: "GET", body: nil, timeout: 20)
-        } catch APIError.session(let cause) where cause != .signedOut && cause != .accountDisabled {
-            return false
-        }
-        guard (200..<300).contains(status),
-              let answer = try? JSONDecoder().decode(ActivityNoticeAnswer.self, from: data)
-        else { return false }
-        return answer.show
-    }
-
-    /// «Entendido»: true only when the server answered `{ ok: true }`; the sheet stays open otherwise.
-    func dismissActivityNotice() async throws -> Bool {
-        let (data, status): (Data, Int)
-        do {
-            (data, status) = try await send(Self.activityNoticePath, method: "POST", body: Self.activityNoticeDismissBody, timeout: 20)
-        } catch APIError.session(let cause) where cause != .signedOut && cause != .accountDisabled {
-            return false
-        }
-        guard (200..<300).contains(status),
-              let answer = try? JSONDecoder().decode(ActivityNoticeDismissAnswer.self, from: data)
-        else { return false }
-        return answer.ok
     }
 }

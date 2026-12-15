@@ -53,8 +53,6 @@ final class MemberActivityTests: XCTestCase {
         XCTAssertEqual(
             String(decoding: try JSONEncoder().encode(MemberActivityBody(opened: "abc")), as: UTF8.self), #"{"opened":"abc"}"#
         )
-        XCTAssertEqual(try JSONDecoder().decode(ActivityNoticeAnswer.self, from: Data(#"{"show":true}"#.utf8)).show, true)
-        XCTAssertEqual(try JSONDecoder().decode(ActivityNoticeDismissAnswer.self, from: Data(#"{"ok":true}"#.utf8)).ok, true)
     }
 
     func testOnlyWorshipMembersShare() {
@@ -69,16 +67,8 @@ final class MemberActivityTests: XCTestCase {
     }
 
     func testWordsHaveNoLongDashes() {
-        let all = [
-            MemberActivityCopy.noticeTitle, MemberActivityCopy.noticeBody, MemberActivityCopy.noticeAction,
-            MemberActivityCopy.noticeFailed, MemberActivityCopy.profileLine,
-        ]
-        XCTAssertFalse(all.contains { $0.contains("\u{2014}") })
-        XCTAssertEqual(MemberActivityCopy.noticeTitle, "Tu actividad en Backstage")
-        // MA2 D4: the second version's words, and the calls that say so.
-        XCTAssertTrue(MemberActivityCopy.noticeBody.contains("qué avisos lees y cuándo"))
+        XCTAssertFalse(MemberActivityCopy.profileLine.contains("\u{2014}"))
+        // MA2 D4: the line names the avisos too. (The one-time notice and its calls went on 2026-12-15.)
         XCTAssertTrue(MemberActivityCopy.profileLine.contains("qué avisos lees y cuándo"))
-        XCTAssertEqual(APIClient.activityNoticeReadPath, "/api/app/v1/me/activity-notice?version=2")
-        XCTAssertEqual(String(decoding: APIClient.activityNoticeDismissBody, as: UTF8.self), #"{"version":2}"#)
     }
 }
