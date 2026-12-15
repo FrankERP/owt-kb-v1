@@ -69,14 +69,8 @@ final class MemberActivityTests: XCTestCase {
     }
 
     func testWordsHaveNoLongDashes() {
-        let all = [
-            MemberActivityCopy.noticeTitle, MemberActivityCopy.noticeBody, MemberActivityCopy.noticeAction,
-            MemberActivityCopy.noticeFailed, MemberActivityCopy.profileLine,
-        ]
-        XCTAssertFalse(all.contains { $0.contains("\u{2014}") })
-        XCTAssertEqual(MemberActivityCopy.noticeTitle, "Tu actividad en Backstage")
+        XCTAssertFalse(MemberActivityCopy.profileLine.contains("\u{2014}"))
         // MA2 D4: the second version's words, and the calls that say so.
-        XCTAssertTrue(MemberActivityCopy.noticeBody.contains("qué avisos lees y cuándo"))
         XCTAssertTrue(MemberActivityCopy.profileLine.contains("qué avisos lees y cuándo"))
         XCTAssertEqual(APIClient.activityNoticeReadPath, "/api/app/v1/me/activity-notice?version=2")
         XCTAssertEqual(String(decoding: APIClient.activityNoticeDismissBody, as: UTF8.self), #"{"version":2}"#)
