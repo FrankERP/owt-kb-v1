@@ -276,11 +276,6 @@ export function storedNoticeVersion(fields: { noticeSeenAt: string | null; notic
   return fields.noticeSeenAt !== null ? 1 : 0;
 }
 
-/** MA2 D4: should a client that shows `version`'s words show the notice? */
-export function noticeShownFor(stored: number, version: 1 | 2): boolean {
-  return version === 1 ? stored === 0 : stored < ACTIVITY_NOTICE_VERSION;
-}
-
 /**
  * The next field set after `input` at `nowIso`, or null when nothing would change (the write budget, D2.3).
  * Every input marks today on its surface; `opened` adds or refreshes a view; the other two set their field.

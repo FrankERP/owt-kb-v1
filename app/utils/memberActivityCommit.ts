@@ -27,9 +27,7 @@ import {
   ROLE_ID_RE,
   memberActivityId,
   nextMemberActivity,
-  noticeShownFor,
   readActivityFields,
-  storedNoticeVersion,
   type ActivityInput,
 } from "@/app/utils/memberActivityModel";
 
@@ -142,21 +140,3 @@ export async function deleteMemberActivity(memberId: string, deps: ActivityDeps 
   }
 }
 
-/**
- * D8: should the member see the one-time notice? Reads the record with the write-token client, token checked
- * FIRST (an untokened read of a dotted id answers «nothing», which would nag forever while the dismissal can
- * never save). A missing token or any failure answers false: never nag on an error.
- * MA2 D4: `version` is the words the client shows (1: an older client, shown only to someone who dismissed
- * nothing; 2: shown to anyone who has not dismissed version 2).
- */
-export async function readActivityNoticeShown(memberId: string, version: 1 | 2 = 1, deps: ActivityDeps = {}): Promise<boolean> {
-  const store = deps.store ?? defaultStore();
-  const hasToken = deps.hasWriteToken ?? writeTokenSet;
-  if (typeof memberId !== "string" || memberId === "" || !hasToken()) return false;
-  try {
-    const raw = await store.fetch(`*[_id == $id][0]{ noticeSeenAt, noticeSeenVersion }`, { id: memberActivityId(memberId) });
-    return noticeShownFor(storedNoticeVersion(readActivityFields(memberId, raw)), version);
-  } catch {
-    return false;
-  }
-}
