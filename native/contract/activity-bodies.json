@@ -1,5 +1,5 @@
 {
-  "_comment": "N-A1 spec D4 + MA1 D5. GET /api/app/v1/admin/activity. Built by app/utils/__tests__/memberActivityRead.test.ts from presentAppActivity. Regenerate with UPDATE_ACTIVITY_CONTRACT=1.",
+  "_comment": "N-A1 spec D4 + MA1 D5 + MA2 D3. GET /api/app/v1/admin/activity. Built by app/utils/__tests__/memberActivityRead.test.ts from presentAppActivity. Regenerate with UPDATE_ACTIVITY_CONTRACT=1.",
   "answer": {
     "people": [
       {
@@ -18,7 +18,11 @@
         "activeDays30": 0,
         "countingSince": null,
         "availabilityChangedAt": null,
-        "history": []
+        "history": [],
+        "notices": {
+          "app": false
+        },
+        "historyMissesNotices": false
       },
       {
         "key": "b7d97cf4db643185",
@@ -61,6 +65,12 @@
             "text": "Abrió el servicio: Domingo 20 dic"
           },
           {
+            "id": "037144e05ea5e175",
+            "kind": "notice",
+            "at": "2026-12-13T07:10:00.000Z",
+            "text": "Leyó el aviso: Nuevo setlist del domingo"
+          },
+          {
             "id": "26da642663be6175",
             "kind": "message",
             "at": "2026-12-12T20:00:00.000Z",
@@ -71,6 +81,12 @@
             "kind": "proposal",
             "at": "2026-12-11T17:00:00.000Z",
             "text": "Editó la propuesta de setlist de un servicio que ya se borró"
+          },
+          {
+            "id": "446ec10b383d1576",
+            "kind": "notice",
+            "at": "2026-12-11T12:00:00.000Z",
+            "text": "Marcó 1 aviso como leído"
           },
           {
             "id": "6292a784c366439e",
@@ -84,7 +100,62 @@
             "at": "2026-11-30T18:00:00.000Z",
             "text": "Entró con email y contraseña"
           }
-        ]
+        ],
+        "notices": {
+          "app": true,
+          "total": 3,
+          "read": 2,
+          "byKind": [
+            {
+              "kind": "assignments",
+              "total": 1,
+              "read": 1
+            },
+            {
+              "kind": "setlist",
+              "total": 1,
+              "read": 1
+            },
+            {
+              "kind": "reminders",
+              "total": 1,
+              "read": 0
+            }
+          ],
+          "items": [
+            {
+              "id": "64c77069a2204693",
+              "kind": "setlist",
+              "title": "Nuevo setlist del domingo",
+              "body": "Ya está el setlist del 20.",
+              "createdAt": "2026-12-13T07:00:00.000Z",
+              "read": true,
+              "readAt": "2026-12-13T07:10:00.000Z",
+              "readBy": "tap"
+            },
+            {
+              "id": "afbaadb1eea9cf05",
+              "kind": "reminders",
+              "title": "Ensayo el sábado",
+              "body": "Ensayo a las 5.",
+              "createdAt": "2026-12-12T10:00:00.000Z",
+              "read": false,
+              "readAt": null,
+              "readBy": null
+            },
+            {
+              "id": "c715675cd034bb1f",
+              "kind": "assignments",
+              "title": "Te asignaron",
+              "body": "Domingo 20, voz.",
+              "createdAt": "2026-12-10T10:00:00.000Z",
+              "read": true,
+              "readAt": "2026-12-11T12:00:00.000Z",
+              "readBy": "mark"
+            }
+          ]
+        },
+        "historyMissesNotices": false
       },
       {
         "key": "b71bffcba75a0c00",
@@ -115,7 +186,9 @@
             "at": "2026-09-15T12:00:00.000Z",
             "text": "Entró con Google (app anterior)"
           }
-        ]
+        ],
+        "notices": null,
+        "historyMissesNotices": true
       },
       {
         "key": "2730d902f9bb213b",
