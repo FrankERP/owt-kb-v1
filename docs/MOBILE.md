@@ -176,6 +176,22 @@ running on the Mac.
   Apple account), so sign-in, push, the keychain, the camera, «Agregar al calendario» and the
   app icon on a real Mac are untested.
 
+## Native apps — App Store (2026-12-15)
+
+Readiness check against App Review for the iPhone/iPad app (Frank asked 2026-12-15). The Mac build shares the
+record but is its own platform version there, with its own screenshots and review; it is out of this first submission. Distribution chosen to
+propose: **unlisted** (Apple's App Store distribution for a closed group: installs from a direct link, never in
+search or charts, still a full App Review and Apple's approval of the unlisted request).
+
+- **Privacy manifest:** `Backstage/Resources/PrivacyInfo.xcprivacy` (UserDefaults → `CA92.1`; no tracking; the
+  collected types that the App Store Connect labels must repeat). Guard: `PrivacyManifestTests`. A new use of
+  another required-reason API (file timestamps, disk space, boot time, keyboards) adds its reason there.
+- **Still open before a submission:** a public privacy policy and support page (neither exists; `proxy.ts` gates every
+  page but sign-in and a few technical paths); in-app account deletion (5.1.1(v); members cannot create accounts, but a member can only
+  be retired, not deleted, once they have served); a reviewer account; screenshots (iPhone 6.9" and iPad 13",
+  the app is universal); `MARKETING_VERSION` to 1.0.0 at submission; App Review notes (accounts made by the
+  team's admins, Google only signs in an existing account, how to hear a rehearsal mix with the screen locked).
+
 ## Safe area and the tab bar
 
 `BottomNav` (phone-only, `lg:hidden`) carries the bottom safe-area inset itself
