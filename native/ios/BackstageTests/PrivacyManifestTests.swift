@@ -1,5 +1,4 @@
 import XCTest
-@testable import Backstage
 
 /// The App Store refuses a binary whose privacy manifest is missing or leaves out a reason for an API it uses
 /// (Resources/PrivacyInfo.xcprivacy, docs/MOBILE.md «App Store»). The test host is the app, so `Bundle.main` is
