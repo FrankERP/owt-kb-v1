@@ -181,6 +181,11 @@ wrong.** Utils live in [`app/utils/`](../app/utils/); **most** have a matching t
   opens it); `TeamYearView` leaves out «Ver a cada persona» when `members` is empty, which it is for
   anyone `yearInReviewMember` does not reach.
   Tested in `app/utils/__tests__/yearInReview.test.ts`.
+- **`presentAppYearSummary(team, app)`, `readAppYearSummary(session)`**
+  ([appYearSummaryDoor.ts](../app/utils/appYearSummaryDoor.ts), server-only) — the iPhone's team summary
+  (2026-12-15): the same `teamYear` and `teamAppFacts`, turned into the app's body with the Spanish words
+  built here and 16-hex digests for songs and people. Gated on `yearInReviewTeam` like the page. Tested in
+  `app/utils/__tests__/appYearSummaryDoor.test.ts`, which also writes `native/contract/year-summary-bodies.json`.
 
 ### Solver fairness history (MCP P2, cut over 2026-09-28 — ADR-0042)
 - **`historyWindow(target)`, `DERIVED_HISTORY_ROLE_KEYS`, `deriveSolverHistory({ target, roles,

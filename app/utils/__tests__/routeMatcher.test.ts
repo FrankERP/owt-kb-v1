@@ -81,6 +81,7 @@ const PUBLIC_ROUTES = [
   "/api/app/v1/admin/songs/tags", // native-app API — same guard; «Nuevo tema» through the web's ensureTag (ADR-0091 N-S1)
   "/api/app/v1/admin/team-edits/sample/check", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; one service's team edit judged by the saved-month editor, writes nothing (ADR-0091 A-W4)
   "/api/app/v1/admin/team-edits/sample/save", // native-app API — the same guard; one service's change saved by the saved-month editor through editRole (ADR-0091 A-W4)
+  "/api/app/v1/admin/year-summary", // native-app API — requireAppSession (manager) first, then a fresh admin read and the yearInReviewTeam rollout; «El equipo en el año»: no member year, no member or song id, writes nothing
   "/api/app/v1/auth/revoke", // native-app sign-out — authenticated by the refresh token itself; 200 either way (ADR-0091)
   "/api/app/v1/auth/token", // native-app token endpoint — a signed code + PKCE or a signed refresh token, no session (ADR-0091)
   "/api/app/v1/jovenes", // native-app API — requireAppSession (Jóvenes member) then the rollout; member-mode read (J1)

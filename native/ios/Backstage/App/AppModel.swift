@@ -1740,6 +1740,17 @@ extension AppModel {
         }
     }
 
+    /// «Resumen del año» (2026-12-15): the team's year, for admins.
+    func yearSummary() async -> YearSummaryLoad {
+        do {
+            return try await api.yearSummary()
+        } catch {
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+    }
+
     // MARK: «Actividad detallada» (MA1 D4, D6, D8)
 
     /// The day ping at the CDMX day's first foreground, at most once per launch per day. Fire and forget: a failure
