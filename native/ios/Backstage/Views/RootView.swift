@@ -440,8 +440,6 @@ struct HomeView: View {
         // Alabanza comes forward for it.
         .task(id: model.pushTargetTick) { openPushTarget() }
         .onChange(of: ministryShowing) { _, now in if now { openPushTarget() } }
-        // MA1 D8: the one-time «Tu actividad en Backstage», for worship members.
-        .activityNotice(for: me)
     }
 
     /// An open «Proponer setlist» may hold an unsaved draft: it stays, and the tap only brings
