@@ -1,6 +1,6 @@
 # «Eliminar mi cuenta»: a member deletes their own account from the app (AD1)
 
-Status: DRAFT for adversarial plan review, round 3 (critical tier: a new production writer of `teamMembers` and of
+Status: DRAFT for adversarial plan review, round 4 (critical tier: a new production writer of `teamMembers` and of
 the private records that name a member, behind the app's auth boundary).
 Author: the App Store thread, 2026-12-15.
 
@@ -58,7 +58,7 @@ already served keep their place in the history, shown as «Exmiembro».
   `member` reference, a display snapshot `name`, and `blocks[]` (date, unavailable, excludedRoles) that feed
   the fairness balances. It is mutated only through `executeFairnessMonthWrites`
   (`fairnessMonthWriteRequest.ts`). The content hash excludes `_key`, `name` and the stamps
-  (`fairnessMonthWriteRequest.ts:167`), so rewriting `name` leaves an intact record intact. The admin
+  (`fairnessMonthWriteRequest.ts:360-366`), so rewriting `name` leaves an intact record intact. The admin
   ledger shows the snapshot `name` only for a member that no longer exists (`fairnessLedger.ts:669-672`).
 - E8c. `GET /api/admin/members` (`adminMembersQuery`, `serviceReadQueries.ts`) is not only the people list:
   it is the planner's roster (`SOURCE_ENDPOINTS.members`), the rules roster («disabled included»,
@@ -106,9 +106,10 @@ the person (a writer of every role document, and it changes the team's history, 
 
 ### D2. The door
 
-`POST /api/app/v1/me/delete-account`, body `{ "confirm": "delete-account" }` (any other body: 400, nothing
-read). `requireAppSession(request, { needs: "self" })`, then `requireRecentSignIn(session)` (403
-`reauth_required`). App sessions never impersonate (MA1 spec `2026-12-13-member-activity-detail-design.md` E8), so the person deleted is always
+`POST /api/app/v1/me/delete-account`, body `{ "confirm": "delete-account" }`. Order, as CLAUDE.md requires
+(`appAuthStatic.test.ts`): `requireAppSession(request, { needs: "self" })` is the first statement; then
+`requireRecentSignIn(session)` (403 `reauth_required`); then the body check (any other body: 400, nothing
+else read). App sessions never impersonate (MA1 spec `2026-12-13-member-activity-detail-design.md` E8), so the person deleted is always
 `session.sanityId`. Wrapped in `withVerificationRunContext` like its siblings. Answers `jsonNoStore`.
 
 - 200 `{ ok: true }`: the account is anonymized and disabled (D3 step C committed). D3 step D failures do
@@ -118,6 +119,11 @@ read). `requireAppSession(request, { needs: "self" })`, then `requireRecentSignI
   is the only one who can make or restore accounts; the last one deleting themselves locks the church out,
   and two of them deleting at once is a race this slice need not solve.
 - 409 `{ error, code: "changed" }`: the member document moved twice under us (D3 step C).
+- After step C, every app request of the person answers 401 `account_deleted` instead of
+  `account_disabled`: `ACCESS_PROJECTION` (`memberAccess.ts:32`) gains `accountDeletedAt`, the access result
+  carries `deleted`, and `requireAppSession` (`requireAppSession.ts:76`) picks the code. The phone shows «Tu
+  cuenta se eliminó.» for that code wherever it arrives (a lost 200, a background call racing the delete, a
+  relaunch), and keeps «Tu acceso está desactivado…» for an admin's disable, so the two are never confused.
 - 503 `{ error, code: "unavailable" }`: a read, a step B erasure or the step C patch failed. The member
   document is not anonymized and the person is still active and signed in; whatever step B already erased
   stays erased; the phone offers «Reintentar» (with «Volver a entrar» again if the grant is no longer
@@ -132,7 +138,7 @@ stays true; CLAUDE.md's writer lists gain one line each. Each such function is i
 ids it deletes fresh, deletes them by explicit id (so a re-run finds nothing and does nothing), refuses an
 untokened client before the read (an untokened read answers «nothing» with no error), and throws on failure.
 
-- **Step A — pinned read.** `*[_id == $id][0]{ _id, _type, _rev, role, profilePhoto }` with the server
+- **Step A — pinned read.** `*[_id == $id][0]{ _id, _type, _rev, role, profilePhoto, member_name, alias }` with the server
   client (token). Missing, a draft id, or `_type != "teamMembers"` → 404 (cannot happen from a live
   session; fail closed). `role == "super-admin"` → 403 (D2).
 - **Step B — detach the person from the live rules, then erase private data while the person is still
@@ -148,8 +154,10 @@ untokened client before the read (an untokened read answers «nothing» with no 
      every restriction whose `person` is the person removed; every conflict naming the person on either side
      removed; the person removed from each presence's `persons`, and a presence left with no one removed. The
      person is matched by `_id` when the document carries `personTokens: "id"` (production, E5), else by
-     exact `member_name` or `alias` (D12 keeps names and aliases unique across the roster, disabled people
-     included, E11, so no namesake is matched). Every other item keeps its bytes and its `_key`. Nothing to remove → no
+     `rulePersonNamesMember` (`memberRuleNames.ts`, the resolver's own match: trimmed, case-insensitive,
+     `member_name` or `alias`) against step A's names; D12 keeps names and aliases unique across the roster,
+     disabled people included (E11), so no namesake is matched. Names mode returns after an ADR-0092
+     `--to-names` rollback, so it is tested, not assumed away. Every other item keeps its bytes and its `_key`. Nothing to remove → no
      write. Otherwise one `set` of only the changed fields plus the usual stamp (`updatedAt`, `updatedBy:
      "account-deletion"`) under `ifRevisionId`; a conflict re-reads and retries once; a second conflict or
      any other failure throws (→ 503, the person is still active, a retry finishes).
@@ -192,7 +200,14 @@ untokened client before the read (an untokened read answers «nothing» with no 
     → 503. In both cases the person is still active and signed in, step B's erasures stand, and a retry
     completes the deletion.
   - `disabled: true` lands in the same patch as the erasure, so from this commit on every web, app, MCP and
-    calendar session of the person ends within the existing TTLs (E2), whatever step D does.
+    calendar session of the person ends within the existing TTLs (E2), whatever step D does. Right after the
+    commit the orchestrator drops the person's entry from this instance's access cache (the route's own
+    `requireAppSession` has just cached them as active); other instances still wait out the 30 s TTL, which
+    D.1 covers.
+  - If step C never commits and the person gives up, B.0 has already taken them out of the rules and B.3/B.4
+    have forgotten their devices and notice reads while they stay an active member. Accepted: they asked to
+    be deleted, their next retry finishes it, and nothing of anyone else's changed. The orchestrator logs
+    `account_delete_incomplete` with the hashed id so an operator can see it; the ADR states the trade.
   - Name uniqueness (D12) is deliberately not applied: every placeholder is «Exmiembro». A rule cannot name
     one by text (E5, id mode), and D12 keeps refusing a living member renamed to «Exmiembro» because
     `readRoster` includes them (E11).
@@ -201,7 +216,8 @@ untokened client before the read (an untokened read answers «nothing» with no 
   turns a committed deletion into a timeout the phone would read as a failure. Each step isolated in its
   own `try`/`catch`, logged with a hash of the id, never a name. If the 200 is still lost (the network),
   the phone's retry meets 401 `account_disabled`, and D5 reads that, after a sent delete, as success.
-  1. Sweep again: B.2, B.3 and B.4. A request that was already in flight, or a door that still trusts the
+  1. Wait 31 s inside `after()` (the route sets `maxDuration = 60`), past the access cache's 30 s TTL on
+     every instance, then sweep again: B.2, B.3 and B.4. A request that was already in flight, or a door that still trusts the
      30 s access cache, can re-create an activity record, a push device (the phone's re-registration after
      «Volver a entrar») or a notice read state just after step C.
   2. `deleteOwnFeed(memberId)` (new, `calendarFeedCommit.ts`): `calendarFeed.<id>`. The feed already
@@ -209,22 +225,32 @@ untokened client before the read (an untokened read answers «nothing» with no 
   3. Revoke every live `appAuthGrant` and `mcpOauthGrant` whose `sub` is the id, in every origin, through
      each store's own revoke function (reason `account_deleted`). Disabled already makes them useless.
   4. Delete the profile photo asset read in step A, when nothing references it any more
-     (`count(*[references($assetId)]) == 0`): its CDN URL is public.
-  5. `deleteMember(memberId)` (exists, E3): a person nobody references disappears, and its own pool
+     (`count(*[references($assetId)]) == 0`): its CDN URL is public. The same check-and-delete runs for any
+     photo the sweep unsets later (a photo uploaded inside the cache window).
+  5. `deleteMember(memberId)` (exists, E3), but ONLY when no `fairnessMonth` lists the person (one tokened
+     count, `count(*[_type == "fairnessMonth" && $id in people[].member._ref])`; a failed count skips the
+     delete). `people[].member` is a weak reference, so Sanity would let the delete through, and Auto then
+     builds a registered month's eligibility from the record's people whether or not they still exist
+     (`v3SolveRequest.ts:203-212`): it would seat an id with no document, the planner would show the raw id
+     (`PlannerGrid.tsx:706-710`) and saving the month would write a strong reference to a missing document,
+     which Sanity refuses. Kept, the placeholder shows «Exmiembro». Otherwise a person nobody references disappears, and its own pool
      cleanup (normally nothing left after B.0) and activity delete run as they do for an admin's delete; its
      409 `member_has_references` is the expected outcome for anyone who has served and is silent; its 409
      pool-cleanup failure is logged. `deleteMember`'s callers today are the admin DELETE route and the app's
      admin people door (`peopleDoors.test.ts`); `serviceCommitCallers.test.ts` pins `memberCommit`'s importers
      at module level, so `memberSelfDeleteCommit.ts` joins that list.
   6. `revalidateServiceViews()` and `revalidatePath("/me")` (the name changes on ISR pages).
-- **The daily sweep.** The existing daily cron that calls `pruneNotices`
-  (`app/api/cron/service-reminders/route.ts`) also runs, for every member with `accountDeletedAt` (one query
+- **The daily sweep.** `sweepDeletedAccounts()`, exported by `memberSelfDeleteCommit.ts` (so step C's set
+  and unset lists keep one writer), called by the existing daily cron that calls `pruneNotices`
+  (`app/api/cron/service-reminders/route.ts`). It runs, for every member with `accountDeletedAt` (one query
   for those ids; normally none): B.0 (an admin can type the placeholder's name into a rule while it is the
   only «Exmiembro»; until the sweep, Auto names it with the existing `no_tipo` line), B.2–B.7, D.2, D.3, and
   step C's set and unset lists again as one `ifRevisionId` patch when any UNSET field is present or a SET
-  field differs (a request already in flight inside the 30 s access cache, such as the photo upload, an
+  field other than `accountDeletedAt` differs (that one is a timestamp and keeps its first value; comparing
+  it would rewrite every day) (a request already in flight inside the 30 s access cache, such as the photo upload, an
   availability save or the `lastSeen` ping, can write a field back just after step C). This catches anything
-  step D missed within a day, with no admin action. Each sweep step is isolated like step D.
+  step D missed within a day, with no admin action. Each sweep step is isolated like step D. The D.5
+  hard delete is not retried by the sweep.
 
 ### D4. Hiding the placeholder from the people lists, and keeping it dead
 
@@ -237,15 +263,18 @@ untokened client before the read (an untokened read answers «nothing» with no 
   borró a petición de la persona; crea una nueva si vuelve.» for a member with `accountDeletedAt`. (An
   email or password typed back in would make a deleted account sign-in-able.)
 - Schema: `accountDeletedAt` (datetime, read-only, hidden) on `teamMembers`.
-- Kids (E8d): a placeholder left in an active `kidsPair` would still be scheduled by the Kids month plan,
-  shown as «Exmiembro». No pair references a member in production today; the Kids month plan skipping
-  disabled people is a follow-up, not this slice.
+- Kids and Jóvenes (E8d): the rosters people pick from leave out members with `accountDeletedAt`
+  (`app/api/admin/kids/members/route.ts:19`, `app/mcp/reads/kidsRoster.ts:43`, `appKidsRead.ts:98`), and the
+  Kids pair writer refuses a pair that names one. A placeholder already in an active `kidsPair` would still be
+  scheduled by the Kids month plan (`kidsMonthPlan.ts:133`), shown as «Exmiembro»; no pair references a
+  member in production today, and the month plan skipping disabled people stays a follow-up.
 - Upcoming services keep the person seated as «Exmiembro»; admins see it in the seat. The person is told
   to warn their leader (D5). No admin notification in this slice.
 - A month without a record never seats the placeholder (its Tipo is empty, E13). A month already
-  registered keeps the person in its record (its `blocks` are history, D3 B.1), so an Auto run again for
-  that month can seat «Exmiembro»; the admin sees the name in the seat and reassigns it, as for anyone who
-  left. Excluding them from a bound month's body would make the solve disagree with the record the confirm
+  registered keeps the person in its record (its `blocks` are history, D3 B.1), and its exact (`==`) counts
+  come from that record (`v3Rules.ts:97-99`), so an Auto run again for that month WILL seat «Exmiembro» where
+  such a count names them, and may elsewhere; the admin sees the name in the seat and reassigns it, as for
+  anyone who left (which is also why D.5 keeps the placeholder for anyone a record lists). Excluding them from a bound month's body would make the solve disagree with the record the confirm
   checks; the clean fix (the record builder skipping disabled people) belongs to the fairness owner and is a
   follow-up (D6), not this slice.
 
@@ -253,12 +282,15 @@ untokened client before the read (an untokened read answers «nothing» with no 
 
 Perfil → Seguridad: a red row «Eliminar mi cuenta» under «Contraseña».
 
-1. Explanation screen (scrollable): «Se borran tu nombre, correo, foto, contraseña, tus fechas de
-   disponibilidad y tus notas, tus preferencias y lecturas de avisos, tu actividad y tus sesiones. Se
-   quedan, con tu nombre cambiado a "Exmiembro": los servicios en los que participaste, los mensajes que
-   escribiste en ellos y los registros del equipo de meses pasados. Los avisos que ya se enviaron al equipo
-   se borran solos con el tiempo. Si tienes servicios próximos, avísale a tu líder. Esto no se puede
-   deshacer.» Button «Eliminar mi cuenta» (destructive). Tapping it sends NOTHING.
+1. Explanation screen (scrollable): «Se borran tu nombre, correo, foto, contraseña, tu lista de fechas en
+   que no puedes y tus notas, tus preferencias y lecturas de avisos, tu actividad y tus sesiones. Se quedan,
+   con tu nombre cambiado a "Exmiembro": los servicios en los que participaste o en los que estás asignado,
+   los mensajes y propuestas que escribiste en ellos, y los registros de turnos del equipo (los meses
+   pasados, este mes y los ya planeados), con los días que marcaste que no podías. Los avisos que ya se
+   enviaron al equipo se borran solos con el tiempo. Si tienes servicios próximos, avísale a tu líder. Esto
+   no se puede deshacer.» Every clause is checked against D3 and D7's records test: what stays is
+   `fairnessMonth` blocks (B.1), `availabilityConflict` (ids and a date, E14), role documents,
+   `serviceThread`, `setlistProposal` and `memberNotice`. Button «Eliminar mi cuenta» (destructive). Tapping it sends NOTHING.
 2. A confirmation alert («¿Eliminar tu cuenta? No se puede deshacer.», «Eliminar» destructive / «Cancelar»).
    Only «Eliminar» sends the POST. «Cancelar» sends nothing.
 3. If the server answers `reauth_required`, the existing «Volver a entrar» flow runs; when it succeeds the
@@ -266,8 +298,8 @@ Perfil → Seguridad: a red row «Eliminar mi cuenta» under «Contraseña».
    on its own.
 4. 200 → the app runs its full sign-out (`AppModel.signOut`: tokens, keychain, cached me and services, push
    registration) and shows a one-line «Tu cuenta se eliminó.» on the sign-in screen. A 401
-   `account_disabled` answering a delete the phone has already sent (a retry after a lost answer) is read
-   the same way. 403 `super_admin` and 409/503 show the server's message; 503 offers «Reintentar», which
+   `account_deleted` anywhere (D2) does the same; `APIClient.swift:705-707` and `AppModel.swift:1378` gain
+   that code beside `account_disabled`. 403 `super_admin` and 409/503 show the server's message; 503 offers «Reintentar», which
    goes through the alert of step 2 again.
 
 The deletion is immediate, so the screen states no waiting period (Apple asks to state the timeline only
@@ -289,7 +321,8 @@ delete it, so the reviewer-account script can recreate it.
 - Out (follow-ups, told to Frank): the same entry on the web `/me` (the web has no recent-sign-in signal
   yet; Frank's parity rule of 2026-12-05 is the reason it is listed, not dropped) and on Android (not on a
   store yet). An admin-side «Borrar datos de esta persona» for someone who asks by message. The Kids month plan
-  skipping disabled people (D4). The fairness record builder skipping disabled people in a bound month (D4).
+  skipping disabled people (D4). The fairness record builder skipping disabled people in a bound month, and an
+  admin notice listing the upcoming seats a deleted person held (D4).
   Deleting earlier replaced photo assets.
 
 ### D7. Tests and docs
@@ -310,24 +343,33 @@ delete it, so the reviewer-account script can recreate it.
   (the regression this step prevents).
 - `memberSelfDeleteFields.test.ts`: every field of `worshipTeam.ts` is in exactly one of SET, UNSET, KEPT.
 - `memberSelfDeleteRecords.test.ts`: every schema type that references `teamMembers` or carries a member id
-  field (`member`, `memberId`, `sub`, `recipients`, E14) is classified: SHARED_HISTORY (role documents,
+  field is classified. The field names searched are `member`, `memberId`, `sub`, `recipients`,
+  `knownRecipients`, `servedRecipients`, `principal`, `appliedBy`, `from`, `to`, `by`, `recordedBy` and
+  `updatedBy` (E14 and the reviewer's list; a field named after a person that the list misses is the
+  test's own gap, so the list lives beside the classification). Each type is SHARED_HISTORY (role documents,
   `setlistProposal`, `serviceThread`, `ministryEvent`, `memberNotice`), SCRUBBED (`fairnessMonth`),
   LIVE_CONFIG (`kidsPair`, D4; `solverConfig`, B.0), IDS_ONLY_KEPT (`availabilityConflict`: an admin record of
   ids that shows «Exmiembro»; `notificationOutbox`: a queued message whose delivery reads the member's email
   and devices, both gone after step C, so it delivers nothing), or PERSONAL with its owner function. A new
-  type fails until classified.
+  type fails until classified. (`mcpProposal.principal` is PERSONAL with the MCP grant store's owner;
+  `updatedBy`/`recordedBy`/`appliedBy`/`by` are actor stamps on shared records, SHARED_HISTORY.)
 - The existing single-writer guards stay green unchanged except their documented caller lists
   (`memberActivityCoverage`, `serviceCommitCallers` for `deleteMember`, the protected-writer audit).
-- Route test: 400 on a wrong body, `reauth_required` passes through, the orchestrator is called with
-  `session.sanityId` only; only the route imports it; `recentSignInCoverage.test.ts` lists the route.
+- Route test: the session guard runs before the body is read; 400 on a wrong body, `reauth_required` passes
+  through, the orchestrator is called with `session.sanityId` only; only the route imports `deleteOwnAccount`
+  and only the cron route imports `sweepDeletedAccounts`; `recentSignInCoverage.test.ts` lists the route.
 - D4: `adminMembersQuery` still returns an `accountDeletedAt` member; the three lists leave it out;
   `planPatch`, `setMemberDisabled` and `setMemberPasswordAsAdmin` refuse.
 - The daily sweep: runs the owners for each `accountDeletedAt` id, and nothing when there are none.
-- The sweep re-applies step C when a field came back, and writes nothing when the placeholder is clean.
+- The sweep re-applies step C when a field came back, and writes nothing when the placeholder is clean
+  (`accountDeletedAt` ignored in the comparison); an unset photo's asset is deleted when unreferenced.
+- D.5: a person listed in any `fairnessMonth` is not hard-deleted; a failed count skips the delete.
+- Access: `accountDeletedAt` → 401 `account_deleted`; plain `disabled` → `account_disabled`.
+- Kids: the three rosters leave the placeholder out; the pair writer refuses it.
 - iOS: `ProfileStore` request/decoding tests; a view-model test that the explanation button and «Cancelar»
   send no request, «Eliminar» sends exactly one, and after a `reauth_required` and a successful «Volver a
-  entrar» nothing is sent until «Eliminar» is tapped again; 401 `account_disabled` after a sent delete →
-  signed out with «Tu cuenta se eliminó.»; a snapshot of the explanation screen.
+  entrar» nothing is sent until «Eliminar» is tapped again; 401 `account_deleted` from any call → signed out
+  with «Tu cuenta se eliminó.», 401 `account_disabled` keeps its own line; a snapshot of the explanation screen.
 - Docs: CLAUDE.md (each owner's line gains its delete function and caller; the `solverConfig` targeted
   writers gain B.0; the fairness paragraph names `scrubFairnessName`; the N-PE1 «no self delete» line says it
   is about the admin door, and the self-deletion door is listed), ADR-0049, ADR-0050 and ADR-0092 amended,
