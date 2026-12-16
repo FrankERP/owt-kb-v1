@@ -18,7 +18,7 @@ y quién sirve también debe ser oculto», 17:14Z), picked «Códigos sin nombre
 go-ahead, «Sigue hasta que pase» (17:32Z), to keep running rounds until two consecutive approvals.
 Rounds 4 to 15 ran under that go-ahead.
 
-**Outcome:** 15 rounds. 10 `CHANGES_REQUIRED` with 17 blockers (all verified, all fixed, none refuted),
+**Outcome:** 15 rounds. 10 `CHANGES_REQUIRED` with 18 blockers (all verified; 17 fixed, 1 superseded by Frank's scope change, none refuted),
 5 `APPROVED`, the last two (rounds 14 and 15) on the same digest.
 
 **Approved digest:** `8cae9988820697d5412a179743cccd57ca906b7d6e68afeedf8c9c2c84dd517e` (commit `fccee96`).
