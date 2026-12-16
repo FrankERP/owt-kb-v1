@@ -285,6 +285,9 @@ cannot be recovered — see [Retrievability](#retrievability-assume-nothing-is-r
   without it too. MA1: it is also the only writer's and the notice's client for the private
   `memberActivity` records, so without it activity recording and the notice dismissal stop (the ping and
   the availability saves still answer as before, the notice GET answers `{show: false}` and its POST 503).
+- **Required on Vercel since ADR-0095:** `writeClient` (`sanity/lib/tokenGuard.ts`) throws
+  `MissingSanityTokenError` at call time when this token is empty and `VERCEL_ENV` is `production` or
+  `preview`, so a missing write token is a named error, never a write that quietly lands nowhere.
 - **Role needed:** Editor.
 - **Platforms:** Vercel **twice** — once for `Preview, Production`, and once
   branch-scoped to `Preview (verify/service-readiness)`. Also local `.env.local`.
@@ -310,6 +313,14 @@ cannot be recovered — see [Retrievability](#retrievability-assume-nothing-is-r
   `GET /api/app/v1/admin/service-views/[roleId]` 503), never «nobody has seen it». The MCP month tools (P4, in production since 2026-10-20) read the
   ledger and the records through the same reader, so without it `solve_month` refuses before
   solving and `apply_schedule`'s PUT fails closed; their `mcpProposal` records are dotted too.
+- **Required on Vercel since ADR-0095 (member data in hidden documents).** Every member's
+  profile lives at a dotted id (`memberPrivate.<id>`), which an untokened read answers as «no
+  record», not as an error. So `serverClient`, `operationalClient` and `rawIntegrityClient`
+  (`sanity/lib/tokenGuard.ts`) throw `MissingSanityTokenError` at the moment a query runs when this
+  token is empty and `VERCEL_ENV` is `production` or `preview`. **Blast radius: without it nobody can
+  sign in and every page or endpoint that shows a person fails with that named error.** That is on
+  purpose (I5b): a page that loads with every member blank does more harm than one that does not
+  load. Locally and in CI (no `VERCEL_ENV`) the clients behave as before.
 - **Role needed:** Viewer.
 - **Platforms:** same two Vercel scopes as above, plus local `.env.local`. **Not**
   in GitHub Actions. The fairness ledger reads it on the `Preview, Production` pair and in
@@ -588,6 +599,41 @@ Subscribed calendars do not error loudly — they simply stop updating — so an
 cache may keep serving an old URL's last body for up to an hour. Nothing else in the app reads
 this variable. To revoke ONE member's link, do not rotate this: the member uses «Generar un enlace
 nuevo» (it bumps their `calendarFeed.<memberId>` generation).
+
+---
+
+## `MEMBER_PHOTO_URL_SECRET`
+
+**Needed in: Vercel preview AND production, each generated SEPARATELY (`openssl rand -hex 32`, at
+least 32 bytes). Optional in local `.env.local`. Not needed in: GitHub Actions, the iOS or Android
+builds, GCF.**
+
+**Status: NOT SET yet.** Added with member photos in hidden documents (ADR-0095). It must be set in
+both environments, and a deployment made, before any member is moved: a moved member's uploaded
+photo is shown only through a signed URL.
+
+**Purpose.** The HMAC-SHA256 key behind every member photo URL
+(`app/utils/memberPhotoUrl.ts`): `/api/member-photo/<key>?v=<version>&e=<expiry>&s=<signature>`.
+The server derives its signing key as `HMAC(secret, "photo-url-key")` and signs the photo's random
+key, its version (the first 12 hex characters of its sha256) and an expiry rounded to a week, so one
+URL serves the same bytes for a week and browsers can cache it. Nothing is stored about a URL: the
+route recomputes the signature (constant time) before it reads anything. A missing or under-length
+value fails closed: the route answers 503, and every place that would show an uploaded photo shows
+the Google photo or the initials instead.
+
+**Its own value, never `NEXTAUTH_SECRET` or `CALENDAR_FEED_SECRET`:** rotating it after a leak must
+not sign the team out or kill subscribed calendars. **Separate per environment** so a URL made by
+preview never verifies on production.
+
+**Where the value came from.** `openssl rand -hex 32`, entered directly into Vercel (preferably
+`printf '%s' "$SECRET" | npx vercel env add MEMBER_PHOTO_URL_SECRET <env> --sensitive`).
+
+**How to rotate.** `npx vercel env rm MEMBER_PHOTO_URL_SECRET <env>`, add the new value, **redeploy
+that environment** (env vars bind at build time).
+
+**Blast radius / what breaks mid-rotation.** Every photo URL already handed out stops working (404),
+so photos fall back to initials until the page or the app reloads and gets new URLs. Nothing is lost:
+the photos themselves are untouched. Nothing else reads this variable.
 
 ---
 
