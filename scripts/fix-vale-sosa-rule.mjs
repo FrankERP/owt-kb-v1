@@ -53,8 +53,18 @@ if (!process.env.SANITY_WRITE_TOKEN) {
   process.exit(1);
 }
 
-const cfg = await client.fetch(`*[_type == "solverConfig"][0]{ _id, _rev, restrictions, personTokens }`);
+// The rules live under `solverConfig.rules`, or the legacy `solverConfig` until the move (ADR-0095); the
+// dotted one wins when both exist. The same pick as `solverConfigPickGroq()` in
+// app/utils/solverConfigWriteRequest.ts (not importable here: it uses the `@/` alias), written out. The
+// patch below goes to the `_id` this read returned, under its `_rev`.
+const cfg = await client.fetch(
+  `*[_id in ["solverConfig.rules", "solverConfig"]] | order(_id == "solverConfig.rules" desc)[0]{ _id, _rev, restrictions, personTokens }`,
+);
 if (!cfg) { console.error("No solverConfig document."); process.exit(1); }
+if (cfg._id !== "solverConfig.rules" && cfg._id !== "solverConfig") {
+  console.error(`Unexpected rules document id ${JSON.stringify(cfg._id)}; nothing done.`);
+  process.exit(1);
+}
 // ADR-0092: once the rules name people by member id, this script's name text would read as a
 // deleted person. It ran once (2026-08-31) and must never run against an id-keyed document.
 if (cfg.personTokens === "id") {

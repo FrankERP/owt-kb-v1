@@ -246,6 +246,50 @@ describe("D6 — a renamed person's rules move with them, in one transaction", (
   });
 });
 
+// ADR-0095 (plan step 7): the rules may live under `solverConfig.rules` or the legacy `solverConfig`. D6 reads
+// whichever exists (the dotted one when both do) and patches that one, in the same transaction.
+describe("D6 — the rules document under either id (ADR-0095)", () => {
+  /** Move the seeded rules to the dotted id; `keepLegacy` leaves a stale copy at the legacy id. */
+  function rulesAtDotted(keepLegacy = false) {
+    const legacy = stored("solverConfig");
+    h.docs.set("solverConfig.rules", { ...structuredClone(legacy), _id: "solverConfig.rules", _rev: "rules-d1" } as never);
+    if (!keepLegacy) h.docs.delete("solverConfig");
+  }
+
+  it("only the legacy document: the rename lands on `solverConfig`", async () => {
+    const out = await patchMember("vale", { alias: "Valeria" }, "frank");
+    expect(out.status).toBe(200);
+    expect((stored("solverConfig").restrictions as Array<Record<string, unknown>>)[0].person).toBe("Valeria");
+    expect(h.docs.has("solverConfig.rules")).toBe(false);
+  });
+
+  it("only `solverConfig.rules`: the rename lands there, and no legacy document appears", async () => {
+    rulesAtDotted();
+    const out = await patchMember("vale", { alias: "Valeria" }, "frank");
+    expect(out.status).toBe(200);
+    expect((stored("solverConfig.rules").restrictions as Array<Record<string, unknown>>)[0].person).toBe("Valeria");
+    expect(stored("solverConfig.rules").updatedBy).toBe("frank");
+    expect(h.docs.has("solverConfig")).toBe(false);
+  });
+
+  it("both: the dotted one wins; the legacy copy is not touched", async () => {
+    rulesAtDotted(true);
+    const legacyBefore = structuredClone(stored("solverConfig"));
+    const out = await patchOwnProfile("vale", { alias: "Valeria", email: "vale@example.com" });
+    expect(out.status).toBe(200);
+    expect((stored("solverConfig.rules").restrictions as Array<Record<string, unknown>>)[0].person).toBe("Valeria");
+    expect(stored("solverConfig")).toEqual(legacyBefore);
+  });
+
+  it("a 409 on `solverConfig.rules` writes neither document, and says the rules moved", async () => {
+    rulesAtDotted();
+    h.hooks.beforeCommit = () => { stored("solverConfig.rules")._rev = "rules-d2"; };
+    const out = await patchMember("vale", { alias: "Valeria" }, "frank");
+    expect(out).toMatchObject({ status: 409, body: { error: MEMBER_ERROR.rulesChanged } });
+    expect(stored("vale").alias).toBe("Vale");
+  });
+});
+
 describe("D13 — a present field is not a changed field", () => {
   it("a form save that re-sends unchanged name, alias, email and role writes the person and nothing else", async () => {
     put({ _id: "twin", member_name: "Twin", alias: "Pau", email: "pau@example.com", role: "member" }); // a legacy collision

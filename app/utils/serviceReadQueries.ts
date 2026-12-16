@@ -9,7 +9,7 @@ import { ROLE_TYPES, SETLIST_TYPES } from "@/app/utils/serviceReadModel";
 import { WORSHIP_AUDIENCE_GROQ_FILTER, WORSHIP_MEMBER_GROQ_FILTER } from "@/app/ministries";
 import { memberFields, priv, MEMBER_PHOTO_VALUE } from "@/app/utils/memberPrivateGroq";
 import { COUNTS_FOR_FAIRNESS_GROQ } from "@/app/utils/countsForFairness";
-import { SOLVER_CONFIG_DOC_ID } from "@/app/utils/solverConfigWriteRequest";
+import { solverConfigPickGroq } from "@/app/utils/solverConfigWriteRequest";
 import { THREAD_MESSAGES } from "@/app/utils/proposalMessageRead";
 import { PASTOR_MESSAGE } from "@/app/utils/serviceThread";
 import { assignedSeatsByRoleQuery } from "@/app/utils/notifyTargets";
@@ -581,14 +581,15 @@ export function worshipRosterQuery(): BoundQuery {
 }
 
 /**
- * IF2-28 — the rule set singleton, `$id` bound from `SOLVER_CONFIG_DOC_ID` (never a
- * second literal). Answers the stored document or `null`; the caller parses it with
+ * IF2-28 — the rule set singleton, through `solverConfigPickGroq()` (never a second
+ * literal): `solverConfig.rules`, else the legacy `solverConfig` (ADR-0095). Answers the
+ * stored document (with its `_id`) or `null`; the caller parses it with
  * `solverConfigFromDocument` and treats `null` as ABSENT, never as the defaults.
  */
 export function solverConfigQuery(): BoundQuery {
   return {
-    query: `*[_id == $id][0]`,
-    params: { id: SOLVER_CONFIG_DOC_ID },
+    query: solverConfigPickGroq(),
+    params: {},
   };
 }
 

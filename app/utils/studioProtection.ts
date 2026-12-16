@@ -53,6 +53,8 @@ export const PROTECTED_STUDIO_TYPES = [
   "roleCreationReceipt",
   "notificationOutbox",
   "specialIdentityCoordinator",
+  // By `_type`, so it covers the rule set under BOTH ids it may live at: the legacy `solverConfig` and
+  // `solverConfig.rules` (ADR-0095); the inspection pane lists `_type == "solverConfig"`, whichever id.
   "solverConfig",
   // The monthly eligibility record of the fairness ledger (solver v3 C2 REC-8): machine
   // state written only by the write executor in `fairnessMonthWriteRequest.ts`, under a

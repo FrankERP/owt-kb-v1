@@ -56,7 +56,7 @@ import {
   MEMBER_HAS_REFERENCES_MESSAGE,
   MEMBER_POOL_CLEANUP_FAILED_MESSAGE,
 } from "@/app/utils/memberDelete";
-import { SOLVER_CONFIG_DOC_ID } from "@/app/utils/solverConfigWriteRequest";
+import { SOLVER_CONFIG_DOC_ID, SOLVER_CONFIG_RULES_ID } from "@/app/utils/solverConfigWriteRequest";
 import { LAKE_MODES } from "@/app/utils/__tests__/__fixtures__/fakeLake";
 
 const lake = () => h.lake as FakeLake;
@@ -167,6 +167,24 @@ describe(`DELETE /api/admin/members/[id] (P2) — members stored ${mode}`, () =>
     expect(pools()?.sundayLeads).toEqual(["other"]);
     expect(pools()?._rev).not.toBe("cfg-1");
     expect(h.revalidateServiceViews).toHaveBeenCalled();
+  });
+
+  // ADR-0095 (plan step 7): the rules may live under `solverConfig.rules`; the cleanup patches the id it read.
+  it("cleans the pools of `solverConfig.rules` when it is the only rules document", async () => {
+    lake().putDoc({ _id: SOLVER_CONFIG_RULES_ID, _type: "solverConfig", _rev: "cfg-d1", sundayLeads: ["m1", "other"], saturdayLeads: [], support: [] });
+    const res = await DELETE(req(), ctx("m1"));
+    expect(res.status).toBe(200);
+    expect(lake().docs.get(SOLVER_CONFIG_RULES_ID)?.sundayLeads).toEqual(["other"]);
+    expect(pools()).toBeUndefined();
+  });
+
+  it("with both rules documents, cleans the dotted one and leaves the legacy copy", async () => {
+    seedPools("cfg-1", ["m1"]);
+    lake().putDoc({ _id: SOLVER_CONFIG_RULES_ID, _type: "solverConfig", _rev: "cfg-d1", sundayLeads: ["m1", "other"], saturdayLeads: [], support: [] });
+    const res = await DELETE(req(), ctx("m1"));
+    expect(res.status).toBe(200);
+    expect(lake().docs.get(SOLVER_CONFIG_RULES_ID)?.sundayLeads).toEqual(["other"]);
+    expect(pools()).toMatchObject({ _rev: "cfg-1", sundayLeads: ["m1"] });
   });
 
   it("returns member_deleted_pool_cleanup_failed without revalidate when cleanup fails (R9b)", async () => {

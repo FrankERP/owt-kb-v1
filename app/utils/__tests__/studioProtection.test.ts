@@ -33,6 +33,13 @@ import {
   studioCapability,
   templateItemType,
 } from "../studioProtection";
+import {
+  SOLVER_CONFIG_IDS,
+  SOLVER_CONFIG_RULES_ID,
+  SOLVER_CONFIG_TYPE,
+  buildSolverConfigDocument,
+  solverConfigFromDocument,
+} from "../solverConfigWriteRequest";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -418,6 +425,19 @@ describe("document.actions resolver", () => {
     // There is no "arrived by URL" escape hatch: the resolver's only input that
     // matters is the schema type, so a hand-typed intent URL is covered too.
     expect(protectedDocumentActions(ALL_ACTIONS, { schemaType: "roleTargetLock" })).toEqual([]);
+  });
+
+  it("protects the rule set under both of its ids, because it protects by `_type` (ADR-0095)", () => {
+    // `solverConfig` and `solverConfig.rules` are one type; the seed creates only the dotted id, with that type.
+    const created = buildSolverConfigDocument({ config: solverConfigFromDocument({}), now: "2026-12-16T00:00:00Z" });
+    expect(created._id).toBe(SOLVER_CONFIG_RULES_ID);
+    expect(created._type).toBe(SOLVER_CONFIG_TYPE);
+    expect(SOLVER_CONFIG_IDS).toEqual(["solverConfig.rules", "solverConfig"]);
+    expect(isProtectedStudioType(SOLVER_CONFIG_TYPE)).toBe(true);
+    expect(isInternalStudioType(SOLVER_CONFIG_TYPE)).toBe(true);
+    expect(protectedDocumentActions(ALL_ACTIONS, { schemaType: SOLVER_CONFIG_TYPE })).toEqual([]);
+    // The inspection pane lists by type, never by one id.
+    expect(read("sanity/structure.ts")).toContain(".filter('_type == $type')");
   });
 });
 
