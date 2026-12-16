@@ -113,20 +113,54 @@ types, so a Studio user can look and cannot edit or delete.
 - **I2 (readers pick by existence, never per field).** A reader takes every private field from the
   private doc when it exists, otherwise from `teamMembers`. Never `coalesce(private.f, public.f)`:
   clearing a value in the private doc would bring the stale public value back.
-- **I3 (every private write is guarded against a move).** A write of a private field reads, with the
-  tokened write client, the member's `_rev` and whether the private doc exists, in one query. Moved: it
-  patches the private doc under `ifRevisionId(<private _rev>)`. Not moved: it patches `teamMembers`
-  under `ifRevisionId(<member _rev>)`. The copy step changes the member's `_rev` (it sets
-  `privateSince`), so a writer that decided «not moved» before a copy gets a revision conflict and
-  re-decides. On a conflict each writer keeps its current behaviour (retry, 409 to the client, or drop
-  for best-effort writes such as `lastSeen`).
+- **I3 (the private revision).** Several writers commit under a revision the caller read earlier,
+  sometimes from a page loaded hours before: `/me` availability (`app/api/me/availability/route.ts`
+  hands `_rev` to the browser, `memberAvailabilityCommit.ts` commits under `ifRevisionId(input.rev)`),
+  the Kids manager (`kidsCommit.ts:355-421`, whose comment records the lost-absence incident this
+  guard prevents), `appKidsDoor.ts`, `myAvailabilityDoor.ts`, `app/mcp/tools/kids.ts`, the admin editor
+  in `memberCommit.ts`, and publish readiness (`publishReadyTransaction.ts`, `publishReadyBundle.ts`,
+  asserting the member `_rev` from `CANONICAL_MEMBER_PROJECTION` in `serviceReadQueries.ts`). Once
+  private fields live in the private doc, editing them no longer changes the member's `_rev`, so these
+  guards would stop seeing each other's edits. Therefore:
+  - the *private revision* of a member is `${priv("_rev")}`: the private doc's `_rev` when moved,
+    otherwise the member's. Every reader whose revision later guards a private write projects it as
+    `"_privateRev": ${priv("_rev")}`; where today's wire field `_rev` exists only to guard an
+    availability or private write (the availability payloads of `/api/me/availability`, the app doors,
+    the Kids manager and the MCP Kids tool), that field carries the private revision instead. Clients
+    only echo it back, so iPhone and Android builds need no change. The implementer confirms with
+    `grep -rn "_rev"` in each listed file and its client that no client reads that value for anything
+    else; a client that does keeps `_rev` and gets a new `_privateRev` field;
+  - the helper (I4) takes the caller's expected private revision and pins the patch to it on the doc
+    it picks: moved, it patches the private doc under `ifRevisionId(expected)`; not moved, it patches
+    `teamMembers` under `ifRevisionId(expected)`. A revision taken before a move is a member `_rev`;
+    against the private doc it fails, and the caller takes its existing conflict path (re-read, 409 to
+    the client). The copy step sets `privateSince`, which changes the member's `_rev`, so a revision
+    taken before the copy fails on `teamMembers` too;
+  - publish readiness asserts availability with `_privateRev` on the doc that holds it;
+  - an edit that touches team-visible and private fields at once (the admin editor) commits one
+    transaction: `teamMembers` under the member `_rev` for team-visible fields, and the private doc
+    under `_privateRev` for private fields (or one `teamMembers` patch when not moved);
+  - writers with no guard today (`setMemberPasswordAsAdmin` at `memberPasswordCommit.ts:216`,
+    `notifPrefsCommit.ts`, `themePrefCommit.ts`, the ping route) get their expected revision from the
+    helper's own location read, re-decide once on a conflict, and then: the ping drops the write, the
+    others return their existing error response;
+  - a test commits with a stale revision taken before a move and gets a conflict, for each listed
+    writer.
 - **I4 (one helper).** All private writes go through `app/utils/memberPrivateWrite.ts`, which owns the
   location read and both guarded branches and can add its ops to a caller's existing transaction. The
   helper is the only runtime module that mutates a `memberPrivate.` id (the migration route excepted).
-- **I5 (tokened reads only).** No file that names `memberPrivate` imports the untokened
-  `sanity/lib/client`. An untokened read of a dotted id answers «no record» with no error (ADR-0050), so
-  a reader on the wrong client would silently see an empty member, and a writer would wrongly choose
-  «not moved». The location read in I3 uses `writeClient`, the same client as the write.
+- **I5 (private reads fail closed).** An untokened read of a dotted id answers «no record» with no
+  error (ADR-0050; CLAUDE.md requires every dotted-id reader to carry `SANITY_API_READ_TOKEN` or fail
+  closed). `serverClient` and `operationalClient` treat the token as optional, so without it `priv()`
+  would quietly fall back: after the seal every member would look like it has no email and no absences,
+  and the rules would read as absent, which means «solve with the defaults» (`solverConfigRead.ts:6-7`).
+  So `memberPrivateGroq.ts` exports `assertPrivateReadToken()`, which throws a named error when
+  `SANITY_API_READ_TOKEN` is empty, and every function that runs a query built with `priv()` or reads
+  `memberPrivate`/`solverConfig.rules` calls it before the query (the `fairnessLedgerRead.ts:121`
+  pattern). A static test fails when a runtime file imports from `memberPrivateGroq` or the helper and
+  does not call it, or imports `sanity/lib/client`. The helper's location read uses `writeClient`, the
+  same client as the write, and also checks `SANITY_WRITE_TOKEN`. `docs/SECRETS.md` records the read
+  token's wider blast radius (sign-in, availability, rules).
 - **I6 (create and delete).** From R1, creating a member writes `teamMembers` (with `privateSince`) and
   `memberPrivate` in one transaction. `deleteMember` deletes `memberPrivate.<id>` and
   `memberPrivateBackup.<id>` in the same transaction as the member.
@@ -164,16 +198,26 @@ prod check (CLAUDE.md release order).
    `scripts/set-password.ts`, `scripts/dev-verify-seed.mjs`, `scripts/service-readiness-verification-seed.mjs`
    and `scripts/lib/sr-verification.mjs` use the same helper or write the private doc directly.
 3. Create and delete as I6.
-4. `solverConfig`: `solverConfigRead.ts`, `serviceReadQueries.ts`, `memberCommit.ts` and
-   `solverConfigCommit.ts`/`solverConfigWrite.ts` read `*[_id in ["solverConfig.rules",
-   "solverConfig"]] | order(_id == "solverConfig.rules" desc)[0]` and write to whichever id that read
-   returned, under its `_rev` (they already use `ifRevisionId`). The move deletes the old id in the same
-   transaction that creates the new one, so a writer holding the old `_rev` fails and re-reads.
-5. Legacy proposals: readers already select by `_type`; nothing changes in code.
+4. `solverConfig`: every user of `SOLVER_CONFIG_DOC_ID` or the literal `"solverConfig"` id, found by
+   `grep -rn 'SOLVER_CONFIG_DOC_ID\|"solverConfig"' app scripts` (today: `solverConfigRead.ts`,
+   `serviceReadQueries.ts`, `memberCommit.ts`, `solverConfigCommit.ts`, `solverConfigWrite.ts`,
+   `solverConfigWriteRequest.ts` with `buildSolverConfigDocument`, `studioProtection.ts`,
+   `scripts/lib/rekeySolverRulePeople.ts` (ADR-0092's required pre-rollback step),
+   `scripts/lib/reconstructRun.ts`, `scripts/fix-vane-sandoval-rule.mjs`, `scripts/seed-solver-config.ts`),
+   reads `*[_id in ["solverConfig.rules", "solverConfig"]] | order(_id == "solverConfig.rules" desc)[0]`
+   and writes to whichever id that read returned, under its `_rev`. The seed refuses when either id
+   exists and creates only `solverConfig.rules`. The move deletes the old id in the same transaction that
+   creates the new one, so a writer holding the old `_rev` fails and re-reads. R2 drops the old id from
+   every one of these.
+5. Legacy proposals: readers already select by `_type`; nothing changes in code. Nothing points at
+   the four by reference or by a string id (tokened check 2026-12-16: `references($ids)` 0,
+   `notificationOutbox.proposalId in $ids` 0).
 6. Studio: private fields on `teamMembers` become `hidden: true, readOnly: true`; `memberPrivate` and
    `memberPrivateBackup` registered as protected read-only types.
 7. The migration route and its workflow (§7), present but unused until the prod check.
-8. Tests (vitest, run by `gates`): the helper's two branches and the conflict path; `priv()` output;
+8. The admin editor's response (`memberCommit.commitPlan`) is built from a projected re-read with
+   `priv()`, not from the mutation result, which carries no private fields once moved.
+9. Tests (vitest, run by `gates`): the helper's two branches and the conflict path; `priv()` output;
    create and delete transactions; route modes with a fake client (§7), including every abort; guards:
    no file outside the helper and the route names a `memberPrivate.` id in a mutation; no file naming
    `memberPrivate` imports `sanity/lib/client`; the single-writer coverage tests, `protectedReadAudit`
@@ -189,7 +233,10 @@ existing members only), and R1 goes to `main` the same day.
 
 **R1 dev check.** `/me`, `/me/disponibilidad`, `/admin` member editor, the planner month and Kids pages
 load on `dev-owt-backstage.vercel.app` with no new errors in Vercel runtime logs; with no member moved,
-every answer must equal production's.
+every answer must equal production's. The Vercel request durations of the planner month and readiness
+reads are compared with production's; if `priv()` (one correlated lookup per field) makes them clearly
+slower, the reader switches to one `"_p": *[_id == "memberPrivate." + ^._id][0]{…}` subquery per member
+and picks fields in code, before R1 goes to `main`.
 
 ### Data steps (between R1 and R2) — §7
 
@@ -203,14 +250,19 @@ hours apart:
 - The seven private fields and `deviceTokens` are removed from the `teamMembers` schema. A test fails if
   any of them is declared on `teamMembers` again.
 - The migration route's write modes are removed (retired-writer pattern, `scripts/lib/sr-retired-writer.mjs`
-  precedent); `verify` stays read-only.
+  precedent); `plan`, `verify` and `selfcheck` stay, read-only, and `selfcheck` runs on production
+  right after R2 lands.
+- The Studio stops offering create and duplicate for `teamMembers` (members are created in the app,
+  which writes the private doc); `plan` must show 0 members without a private doc before R2.
 - The exposure workflow becomes strict (§8) and scheduled.
 - Docs: `docs/DATA_MODEL.md`, `docs/AUTH_AND_SECURITY.md`, `docs/ARCHITECTURE.md`, a new ADR («member
   private data lives in dotted documents»), CLAUDE.md gotcha line.
 
-R2's dev check: same pages as R1 plus sign-in of an existing member on dev through the Vercel MCP fetch is
-not possible (no credentials here), so sign-in is covered by the route's `selfcheck` on production
-(§7) and the unit tests.
+R2's dev check: same pages as R1. Sign-in cannot be tried on dev from here (no credentials), so it is
+covered by the unit tests and by `selfcheck` on production right after R2.
+
+**Rollback rule.** Once any real member has moved, production code never goes back below R1 unless
+`restore` for all has run first; R1 itself is the safe rollback target for R2.
 
 ## 6. Backup and restore
 
@@ -239,7 +291,11 @@ deletes a member's backup immediately (I6).
 counts and booleans only**, never an id, name, email or value, because the logs are public; per-member
 problems are counted by reason.
 
-- **plan** (read-only): members total; moved; not moved; members whose `teamMembers` has a private
+Every member query in the route uses `perspective: "published"` and `!(_id in path("drafts.**"))`, so
+no draft is copied, counted or sealed.
+
+- **plan** (read-only): members total; moved; not moved; `teamMembers` drafts; moved members' drafts
+  that still hold a private field; members whose `teamMembers` has a private
   field but who are moved (leftovers); private docs whose member is gone (orphans); members with
   `deviceTokens`; whether `solverConfig` and `solverConfig.rules` exist; root-id proposals.
 - **copy**: for each not-moved member (or `only`), read the member with `_rev`; one transaction:
@@ -287,7 +343,11 @@ counts; `restore` is used only on his yes unless a member cannot sign in.
 manual. R2 makes it run daily and on push to `main`, and fail when any of these untokened counts is
 not 0: `teamMembers` with any of the seven fields or `deviceTokens`; `_id == "solverConfig"`; root-id
 `setlistProposal`; `memberPrivate`; `memberPrivateBackup`; any root-id document whose `_type` is not in
-the public list of §2.
+the public list of §2. It also calls, untokened, the document endpoint for `memberPrivate.<id>` and the
+history endpoint for `<id>`, where `<id>` is the first member id an untokened query returns (member ids
+are already public, so nothing private is written in the workflow), and fails unless each answers with no document; it prints the HTTP status
+only. Sanity documents that history requests must be authenticated
+(sanity.io/docs/http-reference/history); the probe checks it rather than trusting it.
 
 ## 9. Concurrency summary
 
