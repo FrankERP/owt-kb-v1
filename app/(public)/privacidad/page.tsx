@@ -59,23 +59,30 @@ export default function PrivacyPage() {
         <p>
           Las demás personas del equipo ven tu nombre, tu foto y los servicios en los que participas. Los
           administradores y los líderes de tu ministerio ven además tu disponibilidad, para planear, y los
-          administradores ven tu actividad. Nadie fuera de Oasis tiene acceso a tu cuenta.
+          administradores ven tu actividad. Para resolver problemas, los superadministradores pueden ver Backstage
+          como lo ve una persona del equipo, y en ese momento ven lo mismo que esa persona. Nadie fuera de Oasis
+          tiene acceso a tu cuenta.
         </p>
         <p>
           Para funcionar, Backstage usa servicios de otras empresas que guardan o procesan datos por nosotros: Sanity
-          (base de datos), Vercel (servidores), Google (entrar con Google y Firebase para los avisos en el teléfono),
-          un servicio de correo para mandar avisos, y Anthropic, cuyo asistente de inteligencia artificial pueden
-          usar los administradores dentro de Backstage para planear y que lee los datos del equipo necesarios para
+          (base de datos), Vercel (servidores), Google (entrar con Google, Gmail para mandar los correos y Firebase
+          para los avisos en el teléfono), Apple (los avisos en el iPhone pasan por su servicio), Resend (manda
+          correos si Gmail falla) y Anthropic, cuyo asistente de inteligencia artificial pueden usar los
+          administradores dentro de Backstage para planear y que lee los datos del equipo necesarios para
           responder. Además, los administradores pueden conectar su propio asistente, como Claude (de Anthropic) o
           ChatGPT (de OpenAI), que también puede leer los datos del equipo que necesite.
+        </p>
+        <p>
+          Estas empresas guardan los datos en servidores fuera de México, por ejemplo en Estados Unidos. Al usar
+          Backstage, tus datos se envían a esos servidores solo para los fines de este aviso.
         </p>
       </section>
 
       <section className="space-y-2">
         <h2 className="font-display text-xl">Cuánto tiempo los guardamos</h2>
         <p>
-          Mientras tengas cuenta, o hasta que nos pidas borrarla. Los avisos se borran solos después de 400 días. Los
-          servicios en los que ya participaste forman parte del historial del equipo.
+          Mientras exista tu cuenta (abajo dice qué pasa si pides borrarla). Los avisos se borran solos después de
+          400 días. Los servicios en los que participaste forman parte del historial del equipo.
         </p>
       </section>
 
@@ -86,9 +93,18 @@ export default function PrivacyPage() {
           <a className="underline" href={`mailto:${PUBLIC_CONTACT_EMAIL}`}>
             {PUBLIC_CONTACT_EMAIL}
           </a>
-          . Desactivamos tu acceso enseguida y te respondemos con lo que borramos. Si ya participaste en servicios,
-          esos servicios se quedan en el historial del equipo. También puedes escribir para pedir acceso a tus
-          datos, corregirlos, cancelarlos u oponerte a su uso.
+          . Desactivamos tu acceso enseguida.
+        </p>
+        <p>
+          Hoy solo podemos borrar tu cuenta por completo si nunca entraste a Backstage ni te asignaron a un
+          servicio. Si ya entraste o ya serviste, por ahora tu perfil se queda guardado, desactivado y sin poder
+          entrar: siguen tu nombre, tu correo, tu foto, tu disponibilidad y tu registro de entradas y actividad,
+          porque los servicios y los registros del equipo apuntan a él. Estamos preparando una forma de borrar tu
+          cuenta desde la app que quitará esos datos; cuando esté lista, este aviso lo dirá.
+        </p>
+        <p>
+          También puedes escribir para pedir acceso a tus datos, corregirlos, cancelarlos u oponerte a su uso. Una
+          petición para cancelarlos se atiende como dice el párrafo anterior.
         </p>
       </section>
 
