@@ -354,7 +354,8 @@ prod check (CLAUDE.md release order).
    context**, whatever expression it holds (a bare name, `FIELDS.join(", ")`, a call), unless it is a
    call to `priv` or `memberFields`, `MEMBER_PHOTO`, or a constant on an allow-list
    whose entry says why it holds no member field or is itself built from those helpers; a bare `->` with no projection on a member field
-   (`Lead[]->`), unless followed by `._id`; a `{...}` spread whose result's code uses a member field;
+   (`Lead[]->`), unless followed by `._id`; any `{...}` spread in a member context, unless it is on the
+   allow-list with a reason (a source scan cannot tell which fields a spread's result is used for);
    `profilePhoto` anywhere outside the helper and the route; a member `_rev` projected outside
    `${priv("_rev")}`. An allow-list, each entry with a reason, holds reads that are not member reads
    (`loginEvent.email`, outbox fields named `email`, `notifPrefs.email` as a toggle key, role documents'
@@ -454,12 +455,17 @@ prod check (CLAUDE.md release order).
      loads fresh data.
    - **The signed-in member's own avatar** (navbar, `NavMenu.tsx:81-108`, which has no error fallback)
      must not carry an expiring URL, because `auth.ts:69` puts `image` into the session once at sign-in
-     and sessions roll for 7 days. So `authorize` and the Google sign-in set `image` to the stable path
+     and sessions roll for 7 days. So `authorize` and, for Google, the `jwt` callback on `token.picture`
+     (not `user.image`, which `events.signIn` parses with `new URL(...)` to sync `googlePhotoUrl`,
+     `auth.ts:111-117`, and a relative path would throw and stop that sync) set the picture to the stable path
      `/api/me/avatar` when the member has an uploaded photo (a session-gated route that answers the
      signed-in member's own `memberPhoto` bytes; for a member not moved yet, whose photo is still the
      public asset until step 4, it answers a 302 to that asset's CDN URL, so the 9 uploaded-photo members
-     keep their navbar face between R1 and step 4; otherwise 404; R2 removes the 302 branch), and to
-     `googlePhotoUrl` otherwise. Sessions
+     keep their navbar face between R1 and step 4; otherwise 404; R2 removes the 302 branch; every answer
+     carries `Cache-Control: private, no-store`, so a new upload shows in the navbar on the next page
+     load), and to `googlePhotoUrl` otherwise. This changes one behaviour: today a Google sign-in shows
+     the Google photo even when the member uploaded one; from R1 the uploaded photo wins, as it already
+     does everywhere else in the app. Sessions
      made before R1 hold a `cdn.sanity.io` asset URL that `purge` will remove, so the `jwt` callback
      rewrites a `token.picture` on `cdn.sanity.io` to `/api/me/avatar`, and `NavMenu` gains an `onError`
      fallback to initials.
@@ -552,7 +558,8 @@ least two hours apart:
 R2's dev check: the same pages as R1. Sign-in cannot be tried on dev from here (no credentials), so it is
 covered by the unit tests and by `selfcheck` on production right after R2.
 
-**Rollback rule.** Once any real member has moved, no deployment that reads the production dataset,
+**Rollback rule.** Once any `memberPrivate` document exists (a moved member, or a member created
+through /admin or the MCP since R1, which is created private), `plan` reports that count and no deployment that reads the production dataset,
 production or preview (a revert merged to `preview`, or promoting or redeploying an older deployment),
 runs code below R1 unless
 `restore` with `confirm: "all"` has run first (members, rules, legacy proposals; photos as §6), and then
@@ -706,8 +713,11 @@ Member reads that copy or seal use `perspective: "published"`. Draft counts use 
   decide). After deleting, it fetches each deleted asset's CDN URL server-side and counts 404 and other
   answers (the CDN may keep a cached copy for a while; the count is rerun until all are 404 or the
   report says how many are still served).
-- **restore**: §6. Requires `pick`, or `confirm: "all"`; it pages by `limit`/`offset` like `selfcheck`
-  (one transaction per member, so each call fits `maxDuration`, and the workflow loops), and «all» also moves `solverConfig.rules` back to
+- **restore**: §6. Requires `pick`, or `confirm: "all"`; each call takes the first `limit` members of
+  the group that are still moved, always from the start like `copy` (the moved set shrinks as it works,
+  so an offset would skip members), one transaction per member so each call fits `maxDuration`; the
+  workflow loops until the call reports 0 still moved, and stops if a call restores 0 while some remain.
+  «All» also moves `solverConfig.rules` back to
   `solverConfig` and each `setlistProposal.legacy.<id>` back to `<id>`, each in one transaction under its
   `_rev`, because code below R1 reads only the old ids. Until R2 removes them, anyone holding
   `CRON_SECRET` (GitHub, Vercel, Google Cloud Scheduler) can trigger `restore` and `purge`;
@@ -736,7 +746,8 @@ Member reads that copy or seal use `perspective: "published"`. Draft counts use 
    moved 0, leftovers 0, orphans 0, `solverConfig` root gone, root proposals 0).
 5. The exposure workflow untokened: `teamMembers` with any field besides `privateSince` 0;
    `solverConfig` 0; root `setlistProposal` 0; `memberPrivate`, `memberPhoto`, `memberPrivateBackup` 0;
-   the probes of §8 pass.
+   the after-step-4 probes of §8 pass (the before-step-2, during-step-2 and after-step-2 probes are
+   conditions of step 2 itself).
 6. Vercel runtime logs for production show no new errors for one hour.
 7. `purge` dry run right after step 6, then a message to Frank: `purge` deletes the 9 original photos
    for good (only the 512 px copies stay), so it waits for his yes, and the message asks him first to
@@ -750,14 +761,21 @@ counts; `restore` is used only on his yes unless members cannot sign in.
 ## 8. Exposure workflow
 
 `.github/workflows/public-exposure.yml` (already on this branch, counts only, no secret). R1 keeps it
-manual, adds counts for every profile field and `privateSince`-only stubs, and adds probes that run
-before the data steps: the document endpoint for `memberPrivate.<id>` and `memberPhoto.<id>`, the
-history endpoint for `<id>`, the export endpoint, and an untokened listen on `*[_id in
-["memberPrivate.<id>", "memberPhoto.<id>"]]` held open while the synthetic member's `writecheck` writes
-(it must receive no event), where `<id>` is the first member id an untokened
-query returns (member ids are public, so nothing private is written in the workflow). Each probe prints
-the HTTP status and a document count only. The document and export probes must find no profile, photo
-or backup. The history probes (`/history/…/documents/<id>` for the stub itself, whose older revisions
+manual, adds counts for every profile field and `privateSince`-only stubs, and adds untokened probes,
+each printing an HTTP status and a document count only. `<id>` is `member-dev-verify`, the synthetic
+member (public and nameless), because it is the only member that has a profile and a photo document
+early enough for a probe to mean something:
+- **before step 2 (a precondition: any failure stops the migration before anyone is sealed):** the
+  history probes, the GraphQL probe and the export endpoint (below);
+- **during step 2:** an untokened listen on `*[_id in ["memberPrivate.<id>", "memberPhoto.<id>"]]`, held
+  open while the synthetic member's `copy` and `writecheck` write with `apply`; it must receive no event
+  (a listen that receives an event fails the step and stops the migration);
+- **after step 2:** the document endpoint for `memberPrivate.<id>`, `memberPhoto.<id>` and
+  `memberPrivateBackup.<id>`, which now exist, must answer no document;
+- **after step 4:** the same document probes for every member id an untokened query returns (member ids
+  are public), printing only how many documents were found in total, which must be 0, and the export
+  endpoint again.
+The document and export probes must find no profile, photo or backup. The history probes (`/history/…/documents/<id>` for the stub itself, whose older revisions
 still hold every field, and `/history/…/transactions/<ids>`) and the GraphQL endpoint, if one is
 deployed, must answer 401 or 403 untokened; any other answer fails the workflow. Sanity documents
 that history requests must be authenticated (sanity.io/docs/http-reference/history); the probes check it
