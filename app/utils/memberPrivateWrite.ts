@@ -6,7 +6,7 @@ import "server-only";
 // or on `memberPrivate.<id>` (moved). A writer that picks the wrong document either writes to a
 // copy nobody reads (moved member, public stub) or puts private data back on the public stub.
 // This module owns the location read and both guarded branches, so the choice is made once.
-// The writer guard (`__tests__/memberPrivateWriterGuard.test.ts`) fails on any other module that
+// The writer guard (`__tests__/memberPrivateGuards.test.ts`) fails on any other module that
 // mutates member fields.
 //
 // WHY revisions are DATA revisions: after the move an edit no longer changes the stub's `_rev`, so
@@ -21,6 +21,7 @@ import { serverClient, writeClient } from "@/sanity/lib/serverClient";
 import { sanityConflictKind } from "./roleWriteRequest";
 import {
   MEMBER_FIELDS,
+  MEMBER_PHOTO_TYPE,
   MEMBER_PRIVATE_BACKUP_TYPE,
   MEMBER_PRIVATE_TYPE,
   STUB_FIELD,
@@ -259,4 +260,55 @@ export function addMemberDataDelete(tx: Transaction, docIds: readonly string[]):
   let out = tx;
   for (const id of docIds) out = out.delete(id);
   return out;
+}
+
+// ── The photo (I8) ───────────────────────────────────────────────────────────
+
+/** A processed photo: the JPEG's bytes in base64, its sha256 and its fresh random URL key. */
+export interface PreparedMemberPhoto {
+  key: string;
+  sha256: string;
+  data: string;
+  contentType: "image/jpeg";
+}
+
+export type MemberPhotoCommit =
+  | { ok: true; key: string; sha256: string }
+  | { ok: false; reason: "not_found" | "paused" | "conflict" };
+
+/**
+ * Store a member's photo: the bytes on `memberPhoto.<id>` and `photo: { key, sha256, updatedAt }` on the
+ * profile, in ONE transaction, the profile pinned to its data revision (re-located and retried on a
+ * conflict, up to three times). A member not moved yet is refused (`paused`, I8): their photo is still a
+ * public asset until the copy, and copying one member on demand would move people before §7 step 2.
+ */
+export async function commitMemberPhoto(
+  memberId: string,
+  photo: PreparedMemberPhoto,
+  opts: { now?: string; reader?: Reader; writer?: Pick<SanityClient, "transaction"> } = {},
+): Promise<MemberPhotoCommit> {
+  const updatedAt = opts.now ?? new Date().toISOString();
+  const writer = opts.writer ?? writeClient;
+  for (let attempt = 0; attempt < UNGUARDED_ATTEMPTS; attempt++) {
+    const loc = await locateMember(memberId, opts.reader);
+    if (!loc) return { ok: false, reason: "not_found" };
+    if (!loc.moved) return { ok: false, reason: "paused" };
+    const tx = writer.transaction().createOrReplace({
+      _id: memberPhotoId(memberId),
+      _type: MEMBER_PHOTO_TYPE,
+      memberId,
+      key: photo.key,
+      contentType: photo.contentType,
+      data: photo.data,
+      sha256: photo.sha256,
+      updatedAt,
+    });
+    try {
+      await addMemberPatch(tx, loc, loc.dataRev, { set: { photo: { key: photo.key, sha256: photo.sha256, updatedAt } } }, { photo: true }).commit();
+      return { ok: true, key: photo.key, sha256: photo.sha256 };
+    } catch (err) {
+      if (!sanityConflictKind(err)) throw err;
+    }
+  }
+  return { ok: false, reason: "conflict" };
 }

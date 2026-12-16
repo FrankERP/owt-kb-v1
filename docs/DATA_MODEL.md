@@ -88,7 +88,7 @@ referenced by every seat, proposal, and login event. **A member's identity in au
 | `email` | string | `Rule.email()`. **Must match the SSO email exactly** (case-insensitive lookup). |
 | `role` | string (radio) | **Authorization role:** `super-admin` / `admin` / `content-editor` / `member`. Default `member`. |
 | `disabled` | boolean | **Kill switch.** `true` revokes access within ~30s (reversible). Default `false`. |
-| `deviceTokens` | array (hidden) | `{ token, platform, updatedAt }` — FCM push tokens. |
+| `deviceTokens` | array (hidden) | `{ token, platform, updatedAt }`: legacy Capacitor FCM tokens. Nothing reads or writes it since R1 (2026-12-16); native devices live in `appPushDevice`. |
 | `themePref` | string (hidden) | `"dark"` \| `"light"` \| `"system"`, member-set via `PATCH /api/me/theme`. **Deliberately has NO `initialValue`** — an *unset* field means "has never chosen", which since Child F resolves the same way as `"system"` — both follow the device. The distinction is kept because an explicit choice is worth recording as one. Guarded by `themePrefSchema.test.ts`. Hidden and never in `MemberForm` (D11): a theme is a client preference, not something an admin sets on someone's behalf. |
 | `notifPrefs` | object | `assignments` (bool, def true), `email` (bool, def true — assignment emails), `setlist` (string: `all`/`assigned`/`off`, def `all`), `proposals` (bool, def true), `reminders` (bool, def true). |
 | `memberType` | array of string | Multi-select: `voz`, `instrumento`, `foh`, `sunday_lead`, `saturday_lead`, `support`. Governs sections + solver pools. |
