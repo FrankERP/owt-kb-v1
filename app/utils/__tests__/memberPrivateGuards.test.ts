@@ -72,15 +72,62 @@ const ALLOWED_HOLES: Record<string, string> = {
 const READER_ALLOW: Record<string, string> = {};
 
 /** Fragment constants that name a member field but are not member reads. Key: `file :: start of text`. */
-const FRAGMENT_ALLOW: Record<string, string> = {};
+const FRAGMENT_ALLOW: Record<string, string> = {
+  'app/ministries.ts :: select(defined(*[_id == "memberPrivate."':
+    "MEMBER_MINISTRIES_GROQ is priv(\"ministries\") spelled out (the module may not import); memberPrivateGroq.test.ts checks them equal",
+};
 
 /** Writer findings that do not write member data. Key: `file :: finding`. */
 const WRITER_ALLOW: Record<string, string> = {};
 
 function allowedHole(hole: string): boolean {
-  const h = hole.trim();
-  return SANCTIONED_CALLS.test(h) || SANCTIONED_NAMES.has(h) || h in ALLOWED_HOLES;
+  const h = hole.trim().replace(/\.slice\([^)]*\)$/, "");
+  return SANCTIONED_CALLS.test(h) || SANCTIONED_NAMES.has(h) || h in ALLOWED_HOLES || CLEAN_CONSTS.has(h);
 }
+
+/**
+ * Constants built only from the helpers: their text names no member field outside an
+ * interpolation, and every interpolation is itself allowed. Splicing one into a member read is
+ * as safe as splicing the helper call. Computed over every scanned file to a fixed point; a name
+ * counts only if EVERY constant of that name is clean (two files may reuse a name).
+ */
+const CLEAN_CONSTS: Set<string> = (() => {
+  const clean = new Set<string>();
+  const defs = new Map<string, { file: string; text: string; holes: string[] }[]>();
+  for (const full of FILES) {
+    for (const lit of literalsOf(full)) {
+      if (!lit.constName || !/^[A-Z][A-Z0-9_]*$/.test(lit.constName)) continue;
+      const list = defs.get(lit.constName) ?? [];
+      list.push({ file: lit.file, text: lit.text, holes: lit.holes });
+      defs.set(lit.constName, list);
+    }
+  }
+  const textClean = (file: string, text: string) => {
+    if (`${file} :: ${text.trim().slice(0, 40)}` in FRAGMENT_ALLOW) return true;
+    const body = text
+      .replace(/\u0001\d+\u0002/g, " ")
+      .replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, " ");
+    return ![...body.matchAll(/(?<![\w.$])([A-Za-z_]\w*)\b/g)].some((m) => MEMBER_FIELD_SET.has(m[1]));
+  };
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [name, list] of defs) {
+      if (clean.has(name)) continue;
+      const ok = list.every((d) =>
+        (`${d.file} :: ${d.text.trim().slice(0, 40)}` in FRAGMENT_ALLOW) ||
+        (textClean(d.file, d.text) && d.holes.every((h) => {
+          const hh = h.trim().replace(/\.slice\([^)]*\)$/, "");
+          return SANCTIONED_CALLS.test(hh) || SANCTIONED_NAMES.has(hh) || hh in ALLOWED_HOLES || clean.has(hh);
+        })),
+      );
+      if (ok) {
+        clean.add(name);
+        changed = true;
+      }
+    }
+  }
+  return clean;
+})();
 
 /** The helper and the migration route are the two places allowed to read raw member fields. */
 const RAW_READERS = new Set(["app/utils/memberPrivateGroq.ts", "app/utils/memberPrivateMigration.ts", "app/api/cron/member-private/route.ts"]);

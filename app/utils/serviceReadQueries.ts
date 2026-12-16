@@ -7,6 +7,7 @@
 
 import { ROLE_TYPES, SETLIST_TYPES } from "@/app/utils/serviceReadModel";
 import { WORSHIP_AUDIENCE_GROQ_FILTER, WORSHIP_MEMBER_GROQ_FILTER } from "@/app/ministries";
+import { memberFields } from "@/app/utils/memberPrivateGroq";
 import { COUNTS_FOR_FAIRNESS_GROQ } from "@/app/utils/countsForFairness";
 import { SOLVER_CONFIG_DOC_ID } from "@/app/utils/solverConfigWriteRequest";
 import { THREAD_MESSAGES } from "@/app/utils/proposalMessageRead";
@@ -61,7 +62,8 @@ export const PROPOSAL_PROJECTION = `{
   approval_receipt, last_transition
 }`;
 
-export const CANONICAL_MEMBER_PROJECTION = `{ _id, _rev, member_name, alias, unavailableDates, unavailabilityNotes, singsAndPlays }`;
+// Through priv() (ADR-0095). `_rev` is the member's DATA revision (the profile's when moved).
+export const CANONICAL_MEMBER_PROJECTION = `{ _id, ${memberFields(["_rev", "member_name", "alias", "unavailableDates", "unavailabilityNotes", "singsAndPlays"])} }`;
 
 const DRAFTS_ONLY = `_id in path("drafts.**")`;
 
