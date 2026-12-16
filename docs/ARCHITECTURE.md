@@ -99,7 +99,7 @@ flowchart TB
 ## 4. Request lifecycle
 
 Every request (except the small public allow-list — auth, cron, the A3 identity route,
-the theme gallery, and the ungated MCP/OAuth routes, [MCP.md](MCP.md) lists what enforces each) passes
+the theme gallery, the two `(public)` pages `/privacidad` and `/soporte`, and the ungated MCP/OAuth routes, [MCP.md](MCP.md) lists what enforces each) passes
 through **`proxy.ts`**
 (NextAuth `withAuth` middleware) before hitting a page or API route:
 
