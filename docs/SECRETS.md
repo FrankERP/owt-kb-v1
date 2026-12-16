@@ -757,9 +757,9 @@ untouched.
 `.github/workflows/mac-testflight.yml`. **Not needed in:** Vercel, GCF, the app, a cloud session,
 `.env.local`, repository secrets, `ios-testflight.yml`.
 
-**Status: NOT SET** (2026-12-13). Frank makes the certificate on his Mac and enters both secrets himself;
-the `.p12` never passes through a chat or a session. Until then «Mac TestFlight» stops at «Check every
-secret is set».
+**Status: SET** (2026-12-16; certificate valid until 2027-12-16). Frank made the certificate on his Mac and
+entered both secrets himself; the `.p12` never passes through a chat or a session. «Mac TestFlight» run 3
+used them (build 3.1).
 
 **Purpose.** A Mac upload is a signed installer package (`.pkg`); the app inside is signed with the Apple
 Distribution certificate already in `IOS_DIST_P12`, the package with this one. The workflow imports it into
@@ -769,8 +769,13 @@ the same throwaway keychain and names it to the export by its SHA-1, whatever Ap
 **Where the values come from.** developer.apple.com → Certificates → + → **Mac Installer Distribution** →
 a CSR from Keychain Access (login keychain) → Download → double-click into the **login** keychain → My
 Certificates → the installer certificate → Export as `.p12` with a NEW password.
-`MAC_INSTALLER_P12` = `base64 -i installer.p12 | pbcopy`, `MAC_INSTALLER_P12_PASSWORD` = that password.
-Delete the `.p12` afterwards.
+`MAC_INSTALLER_P12` = `base64 -i <file>.p12 | pbcopy`, `MAC_INSTALLER_P12_PASSWORD` = that password.
+Delete the `.p12` afterwards. Two traps hit on 2026-12-16 (runs 1 and 2 failed with
+`SecKeychainItemImport: Unable to decode the provided data`): Keychain Access names the export
+`Certificados.p12` (Spanish) unless renamed, and exporting the certificate from «Certificados» instead of
+«My Certificates» gives a bare certificate with no private key. A bare `.cer` also base64-encodes to `MII…`,
+so check the file with `openssl pkcs12 -in <file>.p12 -info -noout` (asks the password; must list a
+«Shrouded Keybag») before copying it.
 
 **How to rotate.** Lasts a year. Make a new one the same way, replace BOTH secrets, then revoke the old one.
 The Mac profile (below) does not name this certificate, so it does not need regenerating.
@@ -787,7 +792,7 @@ installers as this team: revoke it at once.
 `.github/workflows/mac-testflight.yml`. **Not needed in:** Vercel, GCF, the app, a cloud session,
 `.env.local`, repository secrets, `ios-testflight.yml` (which keeps `IOS_APPSTORE_PROFILE`).
 
-**Status: NOT SET** (2026-12-13). Frank enters it himself.
+**Status: SET** (2026-12-16; profile expires 2027-11-25). Frank entered it himself.
 
 **Purpose.** The Mac half of manual signing (IP2): the archive and export of the Mac Catalyst build sign
 with the Apple Distribution certificate of `IOS_DIST_P12` and this profile. The workflow checks it is for

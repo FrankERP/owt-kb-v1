@@ -54,12 +54,12 @@ First successful upload: run 4, 2026-11-25 (build 0.1.0 (4.1)). Runs 1–3 faile
 because App Store Connect refused Xcode's cloud signing; run 2 stopped at the identity check; run 3's `.p12` held an Apple
 Development identity (the Distribution `.cer` sat in the System keychain, apart from its key).
 
-**Mac:** Actions → «Mac TestFlight» on `main` (`.github/workflows/mac-testflight.yml`). Before its first
-run: the macOS platform added to the same App Store Connect app record, a Mac Installer Distribution
-certificate (`MAC_INSTALLER_P12`) and a Mac Catalyst App Store profile for `com.owtBackstage.app`
-(`MAC_APPSTORE_PROFILE`) in the `testflight` environment ([`docs/SECRETS.md`](../../docs/SECRETS.md)). It
-reuses the Apple Distribution certificate and the App Store Connect key. Until then the run stops at
-«Check every secret is set», naming what is missing.
+**Mac:** Actions → «Mac TestFlight» on `main` (`.github/workflows/mac-testflight.yml`). It needs the macOS
+platform on the same App Store Connect app record, a Mac Installer Distribution certificate
+(`MAC_INSTALLER_P12`) and a Mac Catalyst App Store profile for `com.owtBackstage.app` (`MAC_APPSTORE_PROFILE`)
+in the `testflight` environment ([`docs/SECRETS.md`](../../docs/SECRETS.md)), all in place since 2026-12-16
+(first upload: build 3.1). It reuses the Apple Distribution certificate and the App Store Connect key. A
+missing secret stops the run at «Check every secret is set», naming it.
 
 Signing is manual since 2026-11-26: the archive and the export both sign with the Apple Distribution
 certificate and the App Store profile kept as secrets, and a run creates nothing in the Apple
