@@ -1,6 +1,6 @@
 import "server-only";
 
-// The one writer of member data (plan 2026-12-16-member-private-data §4 I3, I4, I6).
+// The one writer of member data (ADR-0095; plan 2026-12-16-member-private-data §4 I3, I4, I6).
 //
 // WHY one module: during R1 a member's data lives either on `teamMembers.<id>` (not moved yet)
 // or on `memberPrivate.<id>` (moved). A writer that picks the wrong document either writes to a

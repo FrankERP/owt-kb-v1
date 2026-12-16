@@ -1,5 +1,5 @@
 // Where a member's data lives, and how every GROQ read finds it
-// (docs/superpowers/plans/2026-12-16-member-private-data.md §3, §4 I1-I2, §5 R1 step 1).
+// (ADR-0095; docs/superpowers/plans/2026-12-16-member-private-data.md §3, §4 I1-I2, §5 R1 step 1).
 //
 // WHY: `teamMembers` documents have root ids, so the public dataset serves them to anyone
 // without a token (aclMode public, Free plan). Every field a member has (name, email, role,
