@@ -1,4 +1,4 @@
-// A member photo's URL (plan 2026-12-16-member-private-data §5 R1 step 6).
+// A member photo's URL (ADR-0095; plan 2026-12-16-member-private-data §5 R1 step 6).
 //
 // WHY a signed URL and not a Sanity asset: an asset URL on cdn.sanity.io is public forever and
 // the asset document names the file. A moved member's photo lives in `memberPhoto.<id>`
