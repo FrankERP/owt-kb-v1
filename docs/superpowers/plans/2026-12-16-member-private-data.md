@@ -43,8 +43,9 @@ lands, §10); any new feature.
   `saturdarSongs`) and its cover images; `homeSettings`;
 - `team_notes` on schedules, setlists and proposals (`specialRole.ts`, `setList.ts`, `satSongs.ts`,
   `setlistProposal.ts`; `sunRole.ts` has none): free text that leaders type and that may name people.
-  Before the data steps the implementer counts, with a tokened read, how many notes contain any member's
-  name or alias (a count, no text), and the report gives Frank that number with the choice to keep notes
+  Before the data steps the implementer counts, with a tokened read, how many notes, and how many
+  `service_name` values (free text too, for example a wedding or a funeral), contain any member's name or
+  alias (counts, no text), and the report gives Frank those numbers with the choice to keep notes
   public (disclosed in `/privacidad`) or to move them in a follow-up. This plan does not move them;
 - the 9 current original photo files, listed publicly until Frank approves `purge` (§7). They keep the
   file name the uploader's device gave them (`memberPhotoCommit.ts:62, 106`), which can contain a name,
@@ -169,8 +170,10 @@ nothing references them, checked) move to `_id = "setlistProposal.legacy." + <ol
 **Studio.** `memberPrivate` joins `PROTECTED_STUDIO_TYPES` as a read-only inspection type with
 `passwordHash` hidden. `memberPhoto` and `memberPrivateBackup` join both `INTERNAL_STUDIO_TYPES` and
 `PROTECTED_STUDIO_TYPES`, because `studioProtection.test.ts:145-149` requires every internal type to be
-protected; in their read-only panes `data` and `snapshot` are hidden, so the backup's copy of the
-password hash is not shown even to project members.
+protected; in their read-only panes `data` and `snapshot` are hidden. That covers the panes only: the
+Vision tool (`sanity.config.ts:45`) lets any Studio project member query these documents, including the
+backup's copy of the password hash, as it can query `teamMembers` today; Studio members are Frank and
+his token holders, so this is no change.
 
 ## 4. Invariants
 
@@ -245,7 +248,8 @@ password hash is not shown even to project members.
   profile in one transaction with an id the app mints (`randomUUID()`), replacing
   `writeClient.create(doc)` at `memberCommit.ts:626`, whose id the server assigned; the 201 body comes
   from a projected re-read. The MCP batch create (`memberCommit.ts:646`, `createIfNotExists`) does the
-  same. `deleteMember` deletes the profile, the photo and the backup in the same transaction as the
+  same. `deleteMember` deletes the profile, the photo, the backup and any archived backups
+  (`memberPrivateBackup.<id>.restored.*`) in the same transaction as the
   member.
 - **I7 (nothing new is public).** Every new document id has a dot. The exposure workflow (§8) checks it.
 - **I8 (photos never become assets again).** From R1 no code uploads a member photo as a Sanity asset;
@@ -351,7 +355,9 @@ prod check (CLAUDE.md release order).
    `memberCommit.ts:714-716`, which returns the raw patch result) returns a projected re-read of the
    member through `memberFields` (no dotted `_id`, no `memberId`, no `passwordHash`), not the mutation
    result. A test runs every member write path with a fixture member and fails if any response body
-   contains `memberPrivate.`, `memberPhoto.`, a `memberId` key or a `passwordHash` key.
+   contains `memberPrivate.` or `memberPhoto.`, a `passwordHash` key anywhere, or a `memberId` key on
+   an object that is a member document (other paths, such as Kids and ministry events, return
+   `memberId` legitimately).
    **The writer guard** (same style): no file except the helper and the migration route sets, unsets,
    inserts into, `create`s, `createOrReplace`s or `createIfNotExists`es a `teamMembers` document with
    any field other than `_id`, `_type`, `privateSince`, or mutates a `memberPrivate.`, `memberPhoto.` or
@@ -390,8 +396,10 @@ prod check (CLAUDE.md release order).
    - The URL is **absolute**, on the canonical origin (`canonicalOrigin()`, as
      `app/api/app/v1/me/calendar.ics/route.ts:39` does), because the iPhone app builds it with
      `URL(string:)` and no base (`RemoteImage.swift:57`) and Android hands it to Coil as is
-     (`Components.kt:180`). Expiry = the next UTC midnight plus 7 days, stable within a day so browsers
-     and apps cache it; the longest ISR period in the app is 3600 s, so no cached page outlives it.
+     (`Components.kt:180`). Expiry = the end of the next fixed 7-day bucket counted from the Unix epoch,
+     so a URL stays the same for a week (browsers and apps fetch each face about once a week) and always
+     has at least 7 days left; the longest ISR period in the app is 3600 s, so no cached page outlives
+     it. The §10 quota check counts photo route calls too.
    - `GET /api/member-photo/[key]` is added to the `proxy.ts` matcher exclusions and to
      `MIDDLEWARE_MATCHER` (byte-identical, `routeMatcher.test.ts`), like the calendar feed (ADR-0057). It
      checks the signature and expiry first (constant-time compare), then reads
@@ -512,9 +520,11 @@ export into the private `FrankERP/owt-agent-logs` repository is more machinery t
 needs. Frank can take one on his Mac with `npx sanity dataset export production`; the report
 offers it, the plan does not wait on it.
 
-`restore` (§7) puts a member's values back on `teamMembers` and deletes the profile, for one member or
-all, in one transaction under both revisions. In the same transaction it archives the backup: it creates
-`memberPrivateBackup.<id>.restored.<takenAt>` with the same content and deletes `memberPrivateBackup.<id>`
+`restore` (§7) puts a member's values back on `teamMembers` and deletes the profile, for a `pick` group
+or all, in one transaction under both revisions. In the same transaction it archives the backup: it creates
+`memberPrivateBackup.<id>.restored.<stamp>`, where `<stamp>` is the restore time in digits only
+(`YYYYMMDDHHmmssSSS`, because Sanity ids allow only letters, digits, `.`, `_` and `-`, so an ISO time with
+`:` would be rejected), with the same content plus `restoredAt`, and deletes `memberPrivateBackup.<id>`
 under its `_rev`, so a later `copy` can write a fresh backup and the old snapshot is still kept. It keeps
 `memberPhoto.<id>` (after `purge` it may be the only copy of the photo); a later `copy` replaces it under
 its revision or keeps it (§7). The values come from the
@@ -527,13 +537,19 @@ deployed; R2 removes it. Backups are deleted after R2 has run in production for 
 yes at that time; `deleteMember` deletes a member's backup, archived backups
 (`memberPrivateBackup.<id>.*`) and photo immediately (I6). A fixture test runs the round trip copy, seal,
 restore, copy, verify, seal for a member with a photo and one without, before and after a simulated
-`purge`, and expects «not moved 0» and «leftover differs 0» at the end.
+`purge`, and expects «not moved 0» and «leftover differs 0» at the end. A unit test asserts that every
+id the route and the helper mint (`memberPrivate.`, `memberPhoto.`, `memberPrivateBackup.`, the archived
+form, `setlistProposal.legacy.`, `solverConfig.rules`) matches `^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`,
+since the fake client would not reject a bad id. A member created private has no backup: `restore` still
+writes its profile values onto `teamMembers` and deletes the profile, with nothing to archive.
+`restore` acts on a `pick` group (`synthetic`, `batch3`, `everyone`), never on a member id typed into the
+public workflow.
 
 ## 7. The migration route
 
 `POST /api/cron/member-private-migration`, `Authorization: Bearer $CRON_SECRET` (production only),
 `maxDuration = 60`. Body: `{ "mode": "plan" | "copy" | "verify" | "writecheck" | "seal" | "selfcheck" |
-"purge" | "restore", "pick"?: "synthetic" | "batch3" | "everyone", "limit"?: number, "offset"?: number,
+"purge" | "restore" | "sharpcheck", "pick"?: "synthetic" | "batch3" | "everyone", "limit"?: number, "offset"?: number,
 "apply"?: boolean, "allowMissingPhoto"?: boolean, "confirm"?: "all" }`. Called by `.github/workflows/member-private-migration.yml`
 (`workflow_dispatch`, same inputs), which prints the route's JSON. **No member id is ever an input**,
 because Actions history is public: `pick` names a group that the route resolves with a tokened read
@@ -553,6 +569,10 @@ value, because the logs are public; per-member problems are counted by reason.
 Member reads that copy or seal use `perspective: "published"`. Draft counts use `rawIntegrityClient`
 (raw perspective), because a published-perspective count of drafts is always 0.
 
+- **sharpcheck** (read-only): resizes a small test image bundled with the route through the same
+  `sharp` call the photo writer uses, and returns the output size and type. Run on production right
+  after R1 is promoted and before step 2, so a `sharp` that fails to load in a Vercel function shows up
+  before any real photo moves.
 - **plan** (read-only): members total; moved; not moved; created private; `teamMembers` drafts (raw);
   leftovers (moved members whose `teamMembers` holds any field other than `privateSince`); profiles
   whose member is gone (orphans); members with `deviceTokens`; members with an uploaded photo, moved
@@ -571,7 +591,9 @@ Member reads that copy or seal use `perspective: "published"`. Draft counts use 
   member is left for the next run; nothing partial is written. When a run reports «photo not fetchable»
   members, a later run with `allowMissingPhoto: true` copies them without the photo (the snapshot keeps
   the asset reference, so `restore` can still return it) and counts them, so «not moved 0» can always be
-  reached with no stored attempt counter; the report names the count.
+  reached with no stored attempt counter; the report names the count. The workflow loops `copy` until a
+  call moves 0 members, then stops and prints the counts by reason; failures that stay at the head of the
+  `_id` order are what a run with `allowMissingPhoto`, or a look, resolves.
   Only with `pick = everyone`, it also copies `solverConfig` to
   `solverConfig.rules` and deletes the old id in one transaction under its `_rev`, and does the same for
   each legacy proposal. A member created private in R1 has no backup; `copy` skips it and `verify`,
@@ -634,7 +656,7 @@ Member reads that copy or seal use `perspective: "published"`. Draft counts use 
   hands, both modes still need `apply`, and both are gone after R2.
 
 **Order in production** (after R1 is on `main`, the R1 prod check passed, and A1 is checked):
-1. `plan`; record the counts. Before step 2 the report asks Frank to close or reload any open Studio
+1. `sharpcheck`, then `plan`; record the counts. Before step 2 the report asks Frank to close or reload any open Studio
    tab, since a tab opened before R1 keeps the old schema and could write member fields onto a sealed
    stub (`verify` and the R2 workflow would catch it later; a reload closes the gap now).
 2. **Synthetic member first.** `copy`, `verify`, `writecheck`, `seal`, `selfcheck` with `pick =
@@ -690,7 +712,7 @@ root-id document whose `_type` is not in §2's root list plus `homeSettings`.
 | Photo upload vs. copy | I8: a not-moved member's upload is refused in R1; a moved member's upload commits under the profile's data revision |
 | Two copies at once | `create` of the profile fails for the second |
 | Old `main` code | R1 on `main` before any real member moves; A1 checked |
-| Studio | `teamMembers` fields hidden and read-only, no create, duplicate or delete; new types read-only, with bytes and snapshots hidden |
+| Studio | `teamMembers` protected (no mutating action, history restore included), fields hidden; new types read-only, with bytes and snapshots hidden |
 | `solverConfig` writer vs. move | move deletes the old id under its `_rev`; a writer holding it fails and re-reads |
 
 ## 10. Effect on other work
@@ -712,9 +734,11 @@ root-id document whose `_type` is not in §2's root list plus `homeSettings`.
 - Studio no longer shows member names in its `teamMembers` list (the stubs are empty), and the previews
   that select a person's name go blank (`sunRole.ts:80,108`, `satRole.ts:75,103`, `specialRole.ts:132,153`,
   `setlistProposal.ts:63,307`, and the `calendarFeed`, `passwordAttempts` and `adminChatUsage` previews):
-  R1 changes them to show the date or type without a name. R1 also removes Studio's delete action for
-  `teamMembers` (with create and duplicate), because deleting a stub there would orphan its profile,
-  photo and backup; members are managed and deleted in `/admin`, as today.
+  R1 changes them to show the date or type without a name. R1 adds `teamMembers` to
+  `PROTECTED_STUDIO_TYPES`, whose empty `document.actions` (`sanity.config.ts:31-35`) removes every
+  mutating action at once: create, duplicate, delete, unpublish, discard and history restore. Restoring
+  an old revision would otherwise republish every field on the public stub, and deleting a stub would
+  orphan its profile, photo and backup; members are managed and deleted in `/admin`, as today.
 - `e2e/` fixtures that write member fields create profiles from R1 on (step 2 scope), or the
   service-readiness harness cannot sign in after R2.
 - The service-readiness verification deployment runs with `VERCEL_ENV=preview`, so `canonicalOrigin()`
