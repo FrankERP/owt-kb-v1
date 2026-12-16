@@ -1,7 +1,7 @@
 // The public pages (`/privacidad`, `/soporte`) are left out of the auth middleware, so they must stay
 // fixed text: no session, cookie, header, network, env or Sanity anywhere in their import closure, and
 // prerendered (force-static). Same guard shape as the `(appauth)` pages (appAuthStatic.test.ts).
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -17,10 +17,25 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "../../..");
 
 const FORBIDDEN_EXTERNAL = [/^next-auth/, /^next\/headers$/, /^@sanity\//, /^next-sanity/, /^sanity$/, /^jose$/, /^node:/, /^next\/server$/];
+// Every non-test file under app/(public): a new page, not-found, error or loading file is checked too.
+function publicFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) return e.name === "__tests__" ? [] : publicFiles(full);
+    return /\.(t|j)sx?$/.test(e.name) ? [path.relative(REPO, full)] : [];
+  });
+}
+const PUBLIC_FILES = publicFiles(path.join(REPO, "app/(public)"));
+const PUBLIC_PAGES = PUBLIC_FILES.filter((f) => f.endsWith("/page.tsx"));
+
 const FORBIDDEN_INTERNAL = [/\/sanity\/lib\//, /\/app\/utils\//, /\/auth\.ts$/, /\/app\/context\//, /\/app\/appAuth\//];
 
 describe("the (public) pages load nothing", () => {
-  for (const entry of ["app/(public)/layout.tsx", "app/(public)/privacidad/page.tsx", "app/(public)/soporte/page.tsx"]) {
+  it("finds the files it guards", () => {
+    expect(PUBLIC_FILES).toEqual(expect.arrayContaining(["app/(public)/layout.tsx", "app/(public)/privacidad/page.tsx", "app/(public)/soporte/page.tsx"]));
+  });
+
+  for (const entry of PUBLIC_FILES) {
     it(entry, () => {
       const closure = walkImportClosure(path.join(REPO, entry), REPO);
       for (const ext of closure.externalSpecifiers) {
@@ -36,9 +51,9 @@ describe("the (public) pages load nothing", () => {
     });
   }
 
-  it("both pages are force-static", () => {
-    for (const p of ["privacidad", "soporte"]) {
-      expect(readFileSync(path.join(REPO, `app/(public)/${p}/page.tsx`), "utf8")).toMatch(/export const dynamic = "force-static"/);
+  it("every page is force-static", () => {
+    for (const p of PUBLIC_PAGES) {
+      expect(readFileSync(path.join(REPO, p), "utf8"), p).toMatch(/export const dynamic = "force-static"/);
     }
   });
 
@@ -61,7 +76,7 @@ describe("the (public) pages load nothing", () => {
     // Nothing promises an anonymisation the code does not do yet (docs/MOBILE.md, in-app account deletion).
     expect(html).not.toContain("Exmiembro");
     // Until it ships, the page says that a person who signed in or served keeps a disabled profile.
-    expect(html).toContain("Hoy solo podemos borrar tu cuenta por completo");
+    expect(html).toContain("Hoy no tenemos cómo borrar todos tus datos");
     expect(html).not.toContain("te respondemos con lo que borramos");
   });
 });
