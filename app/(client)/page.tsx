@@ -16,6 +16,7 @@ import { seatPhotos } from "../utils/teamSections";
 import { heroPhotoPosition, heroPhotoSrc, SHEET_TITLE, type HomeHero } from "../utils/homeHero";
 import { pastorMessageBodyOf } from "../utils/serviceThread";
 import { SONG_COVER_GROQ } from "../utils/songCover";
+import { HOME_PENDING_PROPOSALS_GROQ, pendingProposalFor } from "../utils/homePendingProposal";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -78,6 +79,7 @@ const WEEKEND_QUERY = `{
     ${ROLE_FIELDS}
   },
   "viewer": *[_type == "teamMembers" && _id == $me][0]{ memberType },
+  "pendingProposals": select($isAdmin => ${HOME_PENDING_PROPOSALS_GROQ}, []),
   "home": *[_id == "homeSettings"][0]{ "photo": heroPhoto.asset->url, "hotspot": heroPhoto.hotspot{ x, y }, "crop": heroPhoto.crop{ top, bottom, left, right }, heroAlt }
 }`;
 
@@ -87,6 +89,10 @@ export const revalidate = 60;
 
 export default async function Home() {
   const session = await requireWorshipPage("/");
+  // Admins (super-admin or admin) read the whole team and, since 2026-12-16, whether the next
+  // service has a setlist proposal waiting on them. Decided once, before the read, so a member's
+  // query never asks for the proposals at all.
+  const viewerIsAdmin = ["super-admin", "admin"].includes(session.user.role);
   const { sat, sun } = getThisWeekend();
   const today = localToday();
 
@@ -108,8 +114,9 @@ export default async function Home() {
     satRole: WeekendRole[];
     specials: SpecialRole[];
     viewer: { memberType?: string[] } | null;
+    pendingProposals: unknown;
     home: HomeHero | null;
-  }>(WEEKEND_QUERY, { sun, sat, today, me: session.user.sanityId });
+  }>(WEEKEND_QUERY, { sun, sat, today, me: session.user.sanityId, isAdmin: viewerIsAdmin });
 
   // Fail closed on an ambiguous weekend target: a duplicate canonical document
   // yields null (nothing rendered) rather than an arbitrary `[0]`.
@@ -251,8 +258,11 @@ export default async function Home() {
     photos: seatPhotos([satRole, sunRole, ...specials]),
     viewerTypes: weekend.viewer?.memberType ?? null,
     viewerName: myName,
-    viewerIsAdmin: ["super-admin", "admin"].includes(session.user.role),
+    viewerIsAdmin,
   };
+  // «Propuesta de setlist por revisar» on the next service's card, for an admin only (the read
+  // above is empty for anyone else). Matched by the service document's id (`homePendingProposal`).
+  const heroPendingProposal = hero && viewerIsAdmin ? pendingProposalFor(weekend.pendingProposals, hero.props.serviceId) : null;
   const greeting = homeGreeting(services.map((s) => s.props), session.user, myName);
   // When the member's own next service IS the card drawn right under the greeting, the
   // card says the seat, the hour and the countdown as chips — the line would repeat them
@@ -345,7 +355,7 @@ export default async function Home() {
                 <span aria-hidden="true" className="h-px flex-1 bg-ink/[0.10]" />
               </h3>
               <div {...revealProps(1)}>
-                <DayCard {...hero.props} {...viewer} layout="wide" hero lit />
+                <DayCard {...hero.props} {...viewer} pendingProposal={heroPendingProposal} layout="wide" hero lit />
               </div>
             </section>
             {/* «Después»: the week's other services as folded cards, each an object with
