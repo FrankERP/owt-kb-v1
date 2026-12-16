@@ -145,3 +145,24 @@ describe("privObject()", () => {
     ]);
   });
 });
+
+describe("WORSHIP_AUDIENCE_GROQ_FILTER (app/ministries.ts may not import priv)", () => {
+  it("spells out exactly priv(\"ministries\")", async () => {
+    const { MEMBER_MINISTRIES_GROQ } = await import("@/app/ministries");
+    expect(MEMBER_MINISTRIES_GROQ).toBe(priv("ministries"));
+  });
+
+  it("keeps a moved Kids-only member out, whose stub has no ministries", async () => {
+    const { WORSHIP_AUDIENCE_GROQ_FILTER } = await import("@/app/ministries");
+    const dataset = [
+      { _id: "k", _type: "teamMembers", privateSince: "2026-12-20T00:00:00Z" },
+      { _id: memberPrivateId("k"), _type: "memberPrivate", ministries: ["kids"] },
+      { _id: "w", _type: "teamMembers", privateSince: "2026-12-20T00:00:00Z" },
+      { _id: memberPrivateId("w"), _type: "memberPrivate" },
+      { _id: "o", _type: "teamMembers", ministries: ["kids", "worship"] },
+    ];
+    const q = `*[_type == "teamMembers" && ${WORSHIP_AUDIENCE_GROQ_FILTER}] | order(_id asc)._id`;
+    const value = await evaluate(parse(q), { dataset });
+    expect(await value.get()).toEqual(["o", "w"]);
+  });
+});
