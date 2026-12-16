@@ -79,6 +79,16 @@ function checkPath(path: string): string {
 }
 
 /**
+ * The id of the document that holds the member's data: the profile's dotted id when moved, the
+ * member's own id otherwise. A transaction that pins a member write to the data revision
+ * (`${priv("_rev")}`) must patch THIS document, read in the same projection, so the id and the
+ * revision always come from one snapshot. Publish readiness re-sets the observed availability this
+ * way (publishReadyTransaction.ts); patching the stub under the profile's revision would always
+ * conflict, and patching the stub at all would put the value back in public.
+ */
+export const MEMBER_DATA_DOC_ID = `select(${MOVED} => ${LOOKUP}._id, _id)`;
+
+/**
  * A member field (or a dotted path under one, such as `slug.current`), read from the
  * profile when the member is moved and from the member document otherwise. `_rev` gives
  * the member's DATA revision (I3): the profile's `_rev` when moved.
