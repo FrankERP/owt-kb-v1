@@ -618,6 +618,13 @@ final class AppModel {
         }
     }
 
+    /// The next service's proposal that waits on this admin, for Inicio's card (2026-12-16). Nil for
+    /// anyone else: the list is read for an admin only.
+    func pendingProposal(forService id: String) -> AdminProposal? {
+        guard case .loaded(let list) = adminProposals else { return nil }
+        return AdminProposal.pendingReview(forService: id, in: list)
+    }
+
     /// The «Pendientes» count on the tab.
     var pendingProposalCount: Int {
         guard case .loaded(let list) = adminProposals else { return 0 }
