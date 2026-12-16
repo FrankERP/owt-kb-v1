@@ -52,7 +52,7 @@ describe("the (public) pages load nothing", () => {
     const html = renderToStaticMarkup(createElement(PrivacyPage));
     expect(html).toContain("Borrar tu cuenta y tus datos");
     expect(html).toContain("Desactivamos tu acceso");
-    // Nothing promises an automatic anonymisation the code does not do yet (AD1 ships it later).
+    // Nothing promises an anonymisation the code does not do yet (docs/MOBILE.md, in-app account deletion).
     expect(html).not.toContain("Exmiembro");
   });
 });

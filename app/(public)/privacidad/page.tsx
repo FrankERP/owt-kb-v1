@@ -58,15 +58,16 @@ export default function PrivacyPage() {
         <h2 className="font-display text-xl">Quién los ve</h2>
         <p>
           Las demás personas del equipo ven tu nombre, tu foto y los servicios en los que participas. Los
-          administradores y líderes ven además tu disponibilidad y tu actividad, para planear. Nadie fuera de Oasis
-          tiene acceso a tu cuenta.
+          administradores y los líderes de tu ministerio ven además tu disponibilidad, para planear, y los
+          administradores ven tu actividad. Nadie fuera de Oasis tiene acceso a tu cuenta.
         </p>
         <p>
           Para funcionar, Backstage usa servicios de otras empresas que guardan o procesan datos por nosotros: Sanity
           (base de datos), Vercel (servidores), Google (entrar con Google y Firebase para los avisos en el teléfono),
-          y un servicio de correo para mandar avisos. Además, los administradores pueden conectar un asistente de
-          inteligencia artificial, como Claude (de Anthropic) o ChatGPT (de OpenAI), para ayudarles a planear; ese
-          asistente puede leer los datos del equipo que necesite para responder.
+          un servicio de correo para mandar avisos, y Anthropic, cuyo asistente de inteligencia artificial pueden
+          usar los administradores dentro de Backstage para planear y que lee los datos del equipo necesarios para
+          responder. Además, los administradores pueden conectar su propio asistente, como Claude (de Anthropic) o
+          ChatGPT (de OpenAI), que también puede leer los datos del equipo que necesite.
         </p>
       </section>
 
@@ -85,10 +86,9 @@ export default function PrivacyPage() {
           <a className="underline" href={`mailto:${PUBLIC_CONTACT_EMAIL}`}>
             {PUBLIC_CONTACT_EMAIL}
           </a>
-          . Desactivamos tu acceso y quitamos a mano tus datos personales: correo, foto, contraseña, fechas en que no
-          puedes, notas, preferencias, actividad y los teléfonos registrados para avisos. Te avisamos por correo
-          cuando esté hecho. Si ya participaste en servicios, esos servicios se quedan en el historial del equipo.
-          También puedes escribir para pedir acceso a tus datos, corregirlos, cancelarlos u oponerte a su uso.
+          . Desactivamos tu acceso enseguida y te respondemos con lo que borramos. Si ya participaste en servicios,
+          esos servicios se quedan en el historial del equipo. También puedes escribir para pedir acceso a tus
+          datos, corregirlos, cancelarlos u oponerte a su uso.
         </p>
       </section>
 
