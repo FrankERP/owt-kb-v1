@@ -110,6 +110,33 @@ export function memberPhotoUrl(row: RawMemberPhoto | null | undefined, env: Phot
   return row.googlePhotoUrl || null;
 }
 
+/** The stable path of the signed-in member's own avatar (session-gated, never expires). */
+export const ME_AVATAR_PATH = "/api/me/avatar";
+
+/**
+ * The picture a session carries (plan §5 R1 step 6). A session lives 7 days and NextAuth copies
+ * the picture into it once, so it must not be a signed URL that expires: a member with an uploaded
+ * photo (moved or not) gets the stable `/api/me/avatar`, anyone else the Google photo or nothing.
+ */
+export function sessionPicture(row: RawMemberPhoto | null | undefined): string | null {
+  if (!row) return null;
+  if ((row._photoSha && row._photoKey) || row._photoAssetUrl) return ME_AVATAR_PATH;
+  return row.googlePhotoUrl || null;
+}
+
+/**
+ * A picture that a session made before R1 may hold: the public asset URL, which `purge` removes.
+ * The `jwt` callback swaps it for `/api/me/avatar`.
+ */
+export function isLegacyAssetPicture(picture: unknown): boolean {
+  if (typeof picture !== "string") return false;
+  try {
+    return new URL(picture).hostname === "cdn.sanity.io";
+  } catch {
+    return false;
+  }
+}
+
 /** Strip the raw photo keys from a row and add `photoUrl`, keeping every other field. */
 export function withPhotoUrl<T extends RawMemberPhoto>(
   row: T,
