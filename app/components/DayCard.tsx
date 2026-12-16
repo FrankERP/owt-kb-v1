@@ -684,8 +684,6 @@ function TeamNote({
   );
 }
 
-/** The one light pass around the card's border, or nothing: the wrapper clips and opens the
- *  1 px gap the light shows through (`brand.css`), so only a card told to be `lit` wears it. */
 /**
  * «Propuesta de setlist por revisar» under the hero's head (Frank, 2026-12-16): one row that
  * names who sent it and how many songs it has, and opens «Propuestas», which lists the pending
@@ -710,6 +708,8 @@ function PendingProposalLink({ proposal }: { proposal: HomePendingProposal }) {
   );
 }
 
+/** The one light pass around the card's border, or nothing: the wrapper clips and opens the
+ *  1 px gap the light shows through (`brand.css`), so only a card told to be `lit` wears it. */
 function Lit({ on, children }: { on: boolean; children: React.ReactNode }) {
   return on ? (
     <div className="brand-lit-card" data-lit="">
