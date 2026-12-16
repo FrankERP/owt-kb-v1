@@ -97,13 +97,12 @@ export default function PrivacyPage() {
           . Desactivamos tu acceso enseguida.
         </p>
         <p>
-          Hoy no tenemos cómo borrar todos tus datos. Si nunca entraste a Backstage ni te asignaron a un servicio,
-          borramos tu perfil, pero tu nombre y las fechas en que no podías servir pueden quedarse en los registros
-          de cómo se repartieron los servicios de cada mes. Si ya entraste o ya serviste, por ahora tu perfil se
-          queda guardado, desactivado y sin poder entrar: siguen tu nombre, tu correo, tu foto, tu disponibilidad y
-          tu registro de entradas y actividad, porque los servicios y los registros del equipo apuntan a él.
-          Estamos preparando una forma de borrar tu cuenta desde la app que quitará esos datos; cuando esté lista,
-          este aviso lo dirá.
+          Hoy no tenemos cómo borrar todos tus datos. Por ahora tu perfil se queda guardado, desactivado y sin
+          poder entrar: siguen tu nombre, tu correo, tu foto, tu disponibilidad y tu registro de entradas y
+          actividad, porque los servicios y los registros del equipo apuntan a él. Solo podemos borrar un perfil que
+          no esté ligado a nada, y aun así tu nombre puede quedarse en registros del equipo, como el reparto de
+          servicios de cada mes o las reglas del planeador. Estamos preparando una forma de borrar tu cuenta desde
+          la app que quitará esos datos; cuando esté lista, este aviso lo dirá.
         </p>
         <p>
           También puedes escribir para pedir acceso a tus datos, corregirlos, cancelarlos u oponerte a su uso. Una
