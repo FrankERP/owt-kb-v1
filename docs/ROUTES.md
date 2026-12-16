@@ -1,6 +1,6 @@
 # Routes & Rendering — App Router pages
 
-The app uses **four route groups**, each with its own root `<html>`/`<body>` layout:
+The app uses **five route groups**, each with its own root `<html>`/`<body>` layout:
 - **`app/(client)/`** — the member-facing app.
 - **`app/(admin)/`** — only the embedded Sanity Studio.
 - **`app/(gallery)/`** — the theme gallery, a **public** (ADR-0017) review surface for the light-mode
@@ -14,11 +14,16 @@ The app uses **four route groups**, each with its own root `<html>`/`<body>` lay
   network or env (`appAuthStatic.test.ts`), carries none of the `(client)` chrome, and is dark only.
   Beside it, `/.well-known/apple-app-site-association` is a `beforeFiles` rewrite to the static
   route `/api/app/association/apple` (which app may receive the iOS callback; `wellKnownRewrites.test.ts`).
+- **`app/(public)/`** — the signed-out pages the App Store listing links to: `/privacidad` (the privacy
+  notice) and `/soporte` (support and contact). Both `force-static`; the root layout imports the brand
+  fonts and CSS only, no session, cookie, network or env (`publicPagesStatic.test.ts`). The contact
+  address lives in `app/(public)/publicContact.ts`. The matcher opens these two exact paths only.
 
 Route groups in parentheses **do not** contribute to the URL. There is no top-level
 `app/layout.tsx` or `app/page.tsx`; each group supplies its own root layout. Access control is
 enforced at **two layers**: the `proxy.ts` middleware (must be logged in, except the public
-allow-list — auth pages, cron, the A3 identity route and the theme gallery; Studio needs admin+)
+allow-list — auth pages, cron, the A3 identity route, the theme gallery and the two `(public)` pages;
+Studio needs admin+)
 and per-page guards (`requireActiveSession` / `requireActiveManager`).
 
 ---
