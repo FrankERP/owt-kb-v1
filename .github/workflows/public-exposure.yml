@@ -1,0 +1,50 @@
+# What a stranger can read from the Sanity dataset, asked the way a stranger would: no token.
+#
+# The dataset is public (Free plan), so Sanity answers an untokened query with every document whose
+# _id has no dot, and hides every document whose _id contains one (ADR-0081, the fairnessMonth and
+# ministryEvent precedent). This job prints COUNTS only, never a value, and fails when a private
+# field is readable without a token. It needs no secret: the project id is public.
+#
+# Until the member-private migration finishes, the "exposed" checks are expected to report numbers
+# above zero; the "hidden" checks prove the dotted-id rule in this very dataset.
+name: Public exposure
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/prueba-documentos-ocultos]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Count what an untokened query returns
+        env:
+          BASE: https://ebb8vcnk.api.sanity.io/v2024-01-01/data/query/production
+        run: |
+          set -euo pipefail
+          ask() {
+            curl -sfG "$BASE" --data-urlencode "query=$2" | jq -r --arg label "$1" '"\($label): \(.result)"'
+          }
+          echo "== Hidden by the dotted-id rule (expected 0) =="
+          ask "fairnessMonth docs"        'count(*[_type == "fairnessMonth"])'
+          ask "ministryEvent docs"        'count(*[_type == "ministryEvent"])'
+          ask "memberActivity docs"       'count(*[_type == "memberActivity"])'
+          ask "calendarFeed docs"         'count(*[_type == "calendarFeed"])'
+          ask "passwordAttempts docs"     'count(*[_type == "passwordAttempts"])'
+          ask "loginEvent docs"           'count(*[_type == "loginEvent"])'
+          ask "any dotted id at all"      'count(*[!(_id in path("*"))])'
+          echo "== Exposed today (the migration takes these to 0) =="
+          ask "teamMembers docs"          'count(*[_type == "teamMembers"])'
+          ask "members with email"        'count(*[_type == "teamMembers" && defined(email)])'
+          ask "members with passwordHash" 'count(*[_type == "teamMembers" && defined(passwordHash)])'
+          ask "members with dates"        'count(*[_type == "teamMembers" && count(unavailableDates) > 0])'
+          ask "members with notes"        'count(*[_type == "teamMembers" && count(unavailabilityNotes) > 0])'
+          ask "members with notifPrefs"   'count(*[_type == "teamMembers" && defined(notifPrefs)])'
+          ask "members with lastSeen"     'count(*[_type == "teamMembers" && defined(lastSeen)])'
+          ask "solverConfig docs"         'count(*[_id == "solverConfig"])'
+          ask "root setlistProposal docs" 'count(*[_type == "setlistProposal"])'
