@@ -106,7 +106,7 @@ describe.each(TIERS)("every month tool's member read: %s", (_label, principal) =
 });
 
 describe("source guard (§3.4b, note 8)", () => {
-  it("no code under app/** passes a literal `true` to adminMembersQuery, and only the availability sweep pins allMembers: true", () => {
+  it("no code under app/** passes a literal `true` to adminMembersQuery, and only the availability sweep and the migration selfcheck pin allMembers: true", () => {
     const root = join(__dirname, "../../../..");
     const hits: string[] = [];
     const pinned: string[] = [];
@@ -125,6 +125,9 @@ describe("source guard (§3.4b, note 8)", () => {
     };
     walk(join(root, "app"));
     expect(hits).toEqual([]);
-    expect(pinned).toEqual(["app/utils/availabilityFixCommit.ts"]);
+    // The migration's selfcheck (memberPrivateChecks.ts) is the second pin: it runs from the cron secret,
+    // for no admin, compares the admin roster's view of EVERY member with the stored data, and answers
+    // counts only, so no ministry's scope is ever widened for a person.
+    expect(pinned).toEqual(["app/utils/availabilityFixCommit.ts", "app/utils/memberPrivateChecks.ts"]);
   });
 });

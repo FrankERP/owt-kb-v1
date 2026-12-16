@@ -796,13 +796,15 @@ empty "clean" result**. `memberVisibleCount` appears on roles only — setlist d
   `app/utils/memberPrivateMigration.ts`). Strict JSON body `{mode, pick?, limit?, offset?, apply?,
   allowMissingPhoto?, confirm?, baseline?}`: an option the mode does not use is a `400` with a code
   (`pick_required`, `apply_not_used`, …). Modes: `sharpcheck`, `plan`, `verify` (read-only); `copy`,
-  `seal`, `purge`, `restore` (**dry runs unless `apply: true`**); `writecheck` and `selfcheck` answer
-  `501 not_implemented` for now. `pick` is a group (`synthetic`, `batch3`, `everyone`), never a member
+  `seal`, `purge`, `restore`, `writecheck` (**dry runs unless `apply: true`**); `selfcheck` (read-only,
+  paged by `limit`/`offset`, answers `pageMembers`, `moreAfter`, `last`). `writecheck` and `selfcheck`
+  (`app/utils/memberPrivateChecks.ts`) run the app's real read paths and writer helper and count, per
+  check, the members that pass, fail or do not apply. `pick` is a group (`synthetic`, `batch3`, `everyone`), never a member
   id; `restore` takes `pick` or `confirm: "all"`. The answer holds **counts and booleans only**
   (per-member problems counted by reason), because the workflow's logs are public; a refusal
   (`group_not_moved`, `member_drafts`, `not_sealed`) is a `409`. `maxDuration=60`. Driven manually by
   the *Member private data migration* workflow (`.github/workflows/member-private-migration.yml`),
-  which loops `copy` and `restore` with `apply`.
+  which loops `copy` and `restore` with `apply` and pages `selfcheck` with `everyone`.
 
 ---
 

@@ -7,6 +7,14 @@ import { C, td, tr, shell } from "./emailShell";
 import { serviceLabel, type ServiceIdentity } from "./emailServiceLabel";
 import { compareServiceTime } from "./serviceTime";
 
+/**
+ * Who an assignment email goes to: the seated members' names, email and switches, through priv()
+ * (ADR-0095). One constant for both senders below, exported for the migration's `selfcheck` (plan
+ * 2026-12-16-member-private-data §7), which checks this notification read still resolves a moved
+ * member's email.
+ */
+export const ASSIGNMENT_MEMBERS_QUERY = `*[_type == "teamMembers" && _id in $ids]{ _id, ${memberFields(["member_name", "alias", "email", "notifPrefs"])} }`;
+
 export type ServiceType = "sunday_role" | "saturday_role" | "special_role";
 export interface ServiceBody {
   leads?: string[]; bgvs?: string[]; chorus?: string[];
@@ -172,7 +180,7 @@ export async function sendAssignmentEmailsBatch(
     if (!ids.length) return;
     const allow = getAllowlist();
     const members = await serverClient.fetch<{ _id: string; member_name?: string; alias?: string; email?: string; notifPrefs?: unknown }[]>(
-      `*[_type == "teamMembers" && _id in $ids]{ _id, ${memberFields(["member_name", "alias", "email", "notifPrefs"])} }`,
+      ASSIGNMENT_MEMBERS_QUERY,
       { ids },
     );
     const redirectTo = process.env.EMAIL_REDIRECT_TO?.trim();
@@ -211,7 +219,7 @@ export async function sendAssignmentEmails(
     if (!ids.length) return;
     const allow = getAllowlist();
     const members = await serverClient.fetch<{ _id: string; member_name?: string; alias?: string; email?: string; notifPrefs?: unknown }[]>(
-      `*[_type == "teamMembers" && _id in $ids]{ _id, ${memberFields(["member_name", "alias", "email", "notifPrefs"])} }`,
+      ASSIGNMENT_MEMBERS_QUERY,
       { ids },
     );
     // Optional test override: when set, deliver every email to this address

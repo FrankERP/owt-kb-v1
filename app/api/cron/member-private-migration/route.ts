@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 import { prepareMemberPhoto } from "@/app/utils/memberPhotoCommit";
+import { memberChecks } from "@/app/utils/memberPrivateChecks";
 import {
   parseMigrationBody,
   runMigration,
@@ -78,6 +79,9 @@ function realDeps(): MigrationDeps {
     random: Math.random,
     projectId,
     dataset,
+    // `writecheck` and `selfcheck` call the app's own read paths and writer helper, which use the
+    // Sanity clients directly (`app/utils/memberPrivateChecks.ts`).
+    checks: memberChecks,
   };
 }
 
@@ -107,7 +111,8 @@ export async function handleMigration(req: Request, deps: () => MigrationDeps = 
   }
 }
 
-// WHY THE RUN CONTEXT: the route imports `memberPhotoCommit` (for `prepareMemberPhoto` only), which
-// puts it in the SR-verification scan (`deliveryCapableImports.ts`). It delivers nothing; the
-// wrapper is transparent and keeps the scan's rule simple.
+// WHY THE RUN CONTEXT: the route imports `memberPhotoCommit` (for `prepareMemberPhoto` only), and the
+// checks module reads the notification audiences, which puts it in the SR-verification scan
+// (`deliveryCapableImports.ts`). It delivers nothing; the wrapper is transparent and keeps the scan's
+// rule simple.
 export const POST = withVerificationRunContext((req: NextRequest) => handleMigration(req));
