@@ -110,3 +110,26 @@ describe("resolveMemberPhotos", () => {
     expect(out.keep).toEqual({ _photoValue: false, n: 1 });
   });
 });
+
+describe("sessionPicture and isLegacyAssetPicture", () => {
+  it("gives the stable avatar path for any uploaded photo, moved or not", async () => {
+    const { sessionPicture, ME_AVATAR_PATH } = await import("../memberPhotoUrl");
+    expect(sessionPicture({ _photoKey: KEY, _photoSha: SHA })).toBe(ME_AVATAR_PATH);
+    expect(sessionPicture({ _photoAssetUrl: "https://cdn.sanity.io/images/x/y/a.jpg", googlePhotoUrl: "https://lh3.googleusercontent.com/a" })).toBe(ME_AVATAR_PATH);
+  });
+
+  it("falls back to the Google photo, then null, and never returns a signed URL", async () => {
+    const { sessionPicture } = await import("../memberPhotoUrl");
+    expect(sessionPicture({ googlePhotoUrl: "https://lh3.googleusercontent.com/a" })).toBe("https://lh3.googleusercontent.com/a");
+    expect(sessionPicture({})).toBeNull();
+    expect(sessionPicture(null)).toBeNull();
+  });
+
+  it("recognises only a cdn.sanity.io picture as legacy", async () => {
+    const { isLegacyAssetPicture } = await import("../memberPhotoUrl");
+    expect(isLegacyAssetPicture("https://cdn.sanity.io/images/x/y/a.jpg")).toBe(true);
+    expect(isLegacyAssetPicture("https://lh3.googleusercontent.com/a")).toBe(false);
+    expect(isLegacyAssetPicture("/api/me/avatar")).toBe(false);
+    expect(isLegacyAssetPicture(undefined)).toBe(false);
+  });
+});
