@@ -597,8 +597,10 @@ async function runWritecheck(body: MigrationBody, deps: MigrationDeps): Promise<
         //    forced with the stored name, since the editor itself skips an unchanged field.
         await tally.run("nameWrite", id, async () => {
           const before = await loadMemberDocs(deps.read, id);
+          // The name and the revision come from ONE read: a name from an earlier read written under a
+          // later revision would put back a rename an admin made in between (these are real members).
           const stored = await readStored(id);
-          const name = before.profile?.member_name;
+          const name = stored?.member_name;
           if (!stored || typeof name !== "string") return false;
           const res = await commitMemberGuarded(id, stored._rev, { set: { member_name: name } });
           if (res.ok) writes++;
@@ -651,6 +653,10 @@ async function runWritecheck(body: MigrationBody, deps: MigrationDeps): Promise<
         });
         await tally.run("staleRevRetry", id, async () => {
           if (retryRev === null || retryName === null) return false;
+          // Write back only the name stored under the revision the conflict answered: if the member changed
+          // since that answer, this probe has nothing safe to write and does not apply.
+          const fresh = await readStored(id);
+          if (!fresh || fresh._rev !== retryRev || fresh.member_name !== retryName) return null;
           const res = await commitMemberGuarded(id, retryRev, { set: { member_name: retryName } });
           if (res.ok) writes++;
           return res.ok && untouched(conflictBefore, await loadMemberDocs(deps.read, id));

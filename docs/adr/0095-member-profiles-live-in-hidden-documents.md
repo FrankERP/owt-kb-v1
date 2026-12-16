@@ -1,6 +1,6 @@
 # ADR-0095: Member profiles live in hidden documents; schedules name members by opaque id
 
-**Date:** 2026-12-16 · **Status:** Accepted (R1 landed; the data steps and R2 follow the plan)
+**Date:** 2026-12-16 · **Status:** Accepted (R1 in PR #340, not released yet; the data steps and R2 follow the plan)
 
 ## Context
 
