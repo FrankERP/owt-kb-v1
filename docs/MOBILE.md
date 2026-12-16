@@ -192,7 +192,10 @@ search or charts, still a full App Review and Apple's approval of the unlisted r
   (`publicPagesStatic.test.ts`), left out of the auth middleware (`proxy.ts`, `MIDDLEWARE_MATCHER`,
   `routeMatcher.test.ts`). Contact address in one place: `app/(public)/publicContact.ts` (contacto@oasis.mx, Frank
   2026-12-15). When the app starts collecting something new, or in-app deletion ships, `/privacidad` changes in the
-  same delivery.
+  same delivery. What the page promises today for an emailed deletion request: an admin disables the account at
+  once (Personas → «Deshabilitar acceso») and replies with what was removed; the erasure itself waits for the
+  in-app deletion writer (spec `docs/superpowers/specs/2026-12-15-account-deletion-design.md`), never a
+  hand edit of production.
 - **Still open before a submission:** in-app account deletion (5.1.1(v); members cannot create accounts, but a member can only
   be retired, not deleted, once they have served); a reviewer account; screenshots (iPhone 6.9" and iPad 13",
   the app is universal); `MARKETING_VERSION` to 1.0.0 at submission; App Review notes (accounts made by the
