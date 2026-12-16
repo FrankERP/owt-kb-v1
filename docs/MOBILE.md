@@ -193,10 +193,10 @@ search or charts, still a full App Review and Apple's approval of the unlisted r
   `routeMatcher.test.ts`). Contact address in one place: `app/(public)/publicContact.ts` (contacto@oasis.mx, Frank
   2026-12-15). When the app starts collecting something new, or in-app deletion ships, `/privacidad` changes in the
   same delivery. What the page promises today for an emailed deletion request: an admin disables the account at
-  once (Personas → «Deshabilitar acceso»). Only a member who never signed in and never served can be deleted
-  (`deleteMember`: a `loginEvent` or a seat references them otherwise), and even then their name and blocked
-  dates stay in any `fairnessMonth` snapshot that lists them; anyone else keeps a disabled profile, and the page
-  lists what stays. Erasing that waits for the in-app deletion writer (not built yet), never
+  once (Personas → «Deshabilitar acceso»). Only a member nothing references can be deleted (`deleteMember`: a `loginEvent`, a
+  seat, a Kids pair, a proposal or a message references them otherwise), and even then their name stays in any
+  `fairnessMonth` snapshot and any `solverConfig` rule that names them; anyone else keeps a disabled profile, and
+  the page lists what stays. Erasing that waits for the in-app deletion writer (not built yet), never
   a hand edit of production.
 - **Still open before a submission:** in-app account deletion (5.1.1(v); members cannot create accounts, but a member can only
   be retired, not deleted, once they have served); a reviewer account; screenshots (iPhone 6.9" and iPad 13",
