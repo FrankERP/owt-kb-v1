@@ -13,6 +13,7 @@ import { requireRecentSignIn } from "@/app/appAuth/recentSignIn";
 import { patchOwnProfile } from "@/app/utils/memberCommit";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 import { serverClient } from "@/sanity/lib/serverClient";
+import { priv } from "@/app/utils/memberPrivateGroq";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +38,9 @@ async function postHandler(request: Request): Promise<Response> {
   if (wanted) {
     let stored: string | null;
     try {
-      stored = await serverClient.fetch<string | null>(`*[_type == "teamMembers" && _id == $id][0].email`, {
+      // The profile holds a moved member's email (ADR-0095); the stub has none after the seal.
+      stored = await serverClient.fetch<string | null>(
+        `*[_type == "teamMembers" && _id == $id][0]{ "email": ${priv("email")} }.email`, {
         id: session.sanityId,
       });
     } catch {

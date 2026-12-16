@@ -863,7 +863,10 @@ const PROTECTED_FIELD_RE = new RegExp(`(^|[^\\w.])(${PROTECTED_FIELDS.join("|")}
 export function classifyQuery(groq: string): ProtectedSiteKind | null {
   if (PROTECTED_LITERAL_RE.test(groq)) return "protected-literal-read";
   if (!GENERIC_ID_RE.test(groq)) return null;
-  if (PROTECTED_FIELD_RE.test(groq)) return "generic-id-protected-read";
+  // A member field read through the ADR-0095 helpers (`${priv("instruments")}`) names the member's own
+  // field, not a role seat of the same name, so the helper call's argument is not evidence.
+  const groqText = groq.replace(/\$\{\s*(?:priv|memberFields|privObject)\([^}]*\)\s*\}/g, " ");
+  if (PROTECTED_FIELD_RE.test(groqText)) return "generic-id-protected-read";
   if (TYPE_ONLY_PROJECTION_RE.test(groq)) return "type-rejection-guard";
   return null;
 }

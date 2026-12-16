@@ -278,7 +278,10 @@ export function judgeLiteral(
       const hole = lit.holes[Number(m[1])];
       if (!allowedHole(hole)) push(`interpolation \${${hole}} in ${sc.why}`);
     }
-    const body = blankStrings(raw.replace(HOLE_RE, (m) => " ".repeat(m.length)));
+    let body = blankStrings(raw.replace(HOLE_RE, (m) => " ".repeat(m.length)));
+    // A trailing field after a member read (`*[...][0].email`, `Lead[0]->.alias`) starts with the
+    // dot that the token rule below skips as a sub-field; here it IS the member's own field.
+    if (sc.why.endsWith("(field)")) body = body.replace(/^\s*\./, " ");
     // Member field tokens not reached through `.` (a sub-field) — `->field` counts.
     for (const m of body.matchAll(/(->\s*|\.\.\.|(?<![\w.$]))([A-Za-z_]\w*)\b/g)) {
       const name = m[2];
