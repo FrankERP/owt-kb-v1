@@ -185,7 +185,8 @@ describe("/me/disponibilidad renders the calendar with the revision it read", ()
   );
 
   it("projects `_rev` on the member read", () => {
-    expect(queries).toMatch(/_id, _rev, member_name/);
+    // The member's DATA revision, through priv() (ADR-0095).
+    expect(queries).toMatch(/_id, "_rev": \$\{priv\("_rev"\)\}/);
   });
 
   it("passes it to MyAvailabilityPanel", () => {

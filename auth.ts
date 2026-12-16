@@ -6,6 +6,8 @@ import { serverClient, writeClient } from "./sanity/lib/serverClient";
 import { isMemberActive, getMemberAccess } from "@/app/utils/memberAccess";
 import { normalizeMinistries, isMinistryId } from "@/app/ministries";
 import { createLoginEvent, resolveVerificationOwnership } from "@/app/utils/srVerificationLoginEvent";
+import { MEMBER_PHOTO_VALUE, memberFields, priv } from "@/app/utils/memberPrivateGroq";
+import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 
 type OWTRole = "super-admin" | "admin" | "content-editor" | "member";
 
@@ -19,13 +21,14 @@ type SanityMember = {
 };
 
 async function getMemberByEmail(email: string): Promise<SanityMember | null> {
-  return serverClient.fetch(
-    `*[_type == "teamMembers" && lower(email) == lower($email)][0] {
-      _id, member_name, alias, role, passwordHash,
-      "image": coalesce(profilePhoto.asset->url, googlePhotoUrl)
+  // Through priv() (ADR-0095): a moved member's email, role and hash live in its profile.
+  return resolveMemberPhotos(await serverClient.fetch<SanityMember | null>(
+    `*[_type == "teamMembers" && lower(${priv("email")}) == lower($email)][0] {
+      _id, ${memberFields(["member_name", "alias", "role", "passwordHash"])},
+      "image": ${MEMBER_PHOTO_VALUE}
     }`,
     { email }
-  );
+  ));
 }
 
 export const authOptions: NextAuthOptions = {
@@ -88,8 +91,8 @@ export const authOptions: NextAuthOptions = {
       try {
         if (!user.email) return;
         const member = await serverClient.fetch<SanityMember | null>(
-          `*[_type == "teamMembers" && lower(email) == lower($email)][0] {
-            _id, member_name, role, passwordHash
+          `*[_type == "teamMembers" && lower(${priv("email")}) == lower($email)][0] {
+            _id, ${memberFields(["member_name", "role", "passwordHash"])}
           }`,
           { email: user.email }
         );
@@ -153,7 +156,7 @@ export const authOptions: NextAuthOptions = {
             ministries?: string[] | null;
             managesMinistries?: string[] | null;
           } | null>(
-            `*[_type == "teamMembers" && _id == $id][0] { _id, member_name, alias, role, ministries, managesMinistries }`,
+            `*[_type == "teamMembers" && _id == $id][0] { _id, ${memberFields(["member_name", "alias", "role", "ministries", "managesMinistries"])} }`,
             { id: updatePayload.impersonating }
           );
           if (target) {
@@ -221,7 +224,7 @@ export const authOptions: NextAuthOptions = {
       if (token.alias === undefined && token.sanityId) {
         try {
           const m = await serverClient.fetch<{ alias?: string | null } | null>(
-            `*[_type == "teamMembers" && _id == $id][0] { alias }`,
+            `*[_type == "teamMembers" && _id == $id][0] { ${memberFields(["alias"])} }`,
             { id: token.sanityId }
           );
           token.alias = m?.alias ?? null;

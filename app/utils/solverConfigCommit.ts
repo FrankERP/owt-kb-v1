@@ -56,6 +56,7 @@ import {
   type RuleRosterMember,
 } from "@/app/utils/ruleEdits";
 import type { SolverConfig } from "@/app/components/admin/plannerModel";
+import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 
 // ── The route's write (R1, verbatim) ─────────────────────────────────────────
 
@@ -190,7 +191,7 @@ export function defaultRuleEditsDeps(): RuleEditsDeps {
     roster: async () => {
       // `false`: `true` adds only `ministryRoles`, which no rule reads (and no caller passes a literal `true`).
       const q = adminMembersQuery(false);
-      const rows: unknown = await operationalClient.fetch(q.query, q.params);
+      const rows: unknown = resolveMemberPhotos(await operationalClient.fetch<unknown>(q.query, q.params));
       if (!Array.isArray(rows)) throw new Error("members");
       return rows as RuleRosterMember[];
     },

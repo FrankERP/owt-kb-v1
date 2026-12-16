@@ -21,6 +21,8 @@ import { SONG_COVER_GROQ, songCoverUrl } from "./songCover";
 import { serviceStartTime } from "./calendarFeed";
 import { isWorshipNight } from "./serviceFormat";
 import { SPECIAL_SERVICE_FALLBACK } from "./emailServiceLabel";
+import { memberFields, priv, MEMBER_PHOTO_VALUE } from "./memberPrivateGroq";
+import { resolveMemberPhotos } from "./memberPhotoUrl";
 
 export const APP_SERVICES_DAYS_AHEAD = 95;
 
@@ -31,9 +33,10 @@ export function appServicesWindow(today: string): { from: string; to: string } {
   return { from: today, to };
 }
 
-const PHOTO = `coalesce(profilePhoto.asset->url, googlePhotoUrl)`;
-const PERSON = `"id": person._ref, "name": coalesce(person->alias, person->member_name), "photo": coalesce(person->profilePhoto.asset->url, person->googlePhotoUrl)`;
-const MEMBER = `{ _id, member_name, alias, "photo": ${PHOTO} }`;
+// Member fields through priv() (ADR-0095). Every `photo` is a photo marker that
+// `buildAppServices` turns into its URL (`resolveMemberPhotos`, memberPhotoUrl.ts).
+const PERSON = `"id": person._ref, "name": person->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v, "photo": person->{ "v": ${MEMBER_PHOTO_VALUE} }.v`;
+const MEMBER = `{ _id, ${memberFields(["member_name", "alias"])}, "photo": ${MEMBER_PHOTO_VALUE} }`;
 const SONG = `play_key, medley_tag,
     "id": song->_id, "slug": song->slug.current, "title": song->title, "author": song->author,
     "songKey": song->key, "bpm": song->bpm, "timeSig": song->timeSig, "cover": ${SONG_COVER_GROQ}`;
@@ -49,7 +52,7 @@ export const APP_SERVICES_QUERY = `{
   "sundays":     *[_type == "sunday_role"   && week >= $from && week <= $to && published != false] { ${ROLE} },
   "saturdays":   *[_type == "saturday_role" && week >= $from && week <= $to && published != false] { ${ROLE} },
   "specials":    *[_type == "special_role"  && date >= $from && date <= $to && published != false] { ${ROLE},
-    songs[]{ ${SONG}, "leads": leads[]->{ member_name, alias } } },
+    songs[]{ ${SONG}, "leads": leads[]->{ ${memberFields(["member_name", "alias"])} } } },
   "sunSetlists": *[_type == "featuredSongs" && week >= $from && week <= $to] { ${SETLIST} },
   "satSetlists": *[_type == "saturdarSongs" && week >= $from && week <= $to] { ${SETLIST} }
 }`;
@@ -248,7 +251,8 @@ export function appServiceTitle(kind: "sunday" | "saturday" | "special", service
  * The services in the window, earliest first (date, then start time, then title). `me` is the
  * caller's member id. Records with no usable date are dropped, as the Calendario drops them.
  */
-export function buildAppServices(rows: AppServicesRows, me: string): AppService[] {
+export function buildAppServices(fetched: AppServicesRows, me: string): AppService[] {
+  const rows = resolveMemberPhotos(fetched);
   const list = <T,>(v: T[] | null | undefined): T[] => (Array.isArray(v) ? v : []);
   const sunSets = indexUniqueByKey(list(rows.sunSetlists), (s) => serviceDayKey(s.week));
   const satSets = indexUniqueByKey(list(rows.satSetlists), (s) => serviceDayKey(s.week));

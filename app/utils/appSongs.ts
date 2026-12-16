@@ -25,6 +25,7 @@ import { groupMixes, mixLabel, SEAT_TO_FAMILY, waveformBars } from "./rehearsalM
 import { POST_COVER_GROQ, songCoverUrl } from "./songCover";
 import { splitSongTitle } from "./songTitle";
 import { isChordPro } from "./transpose";
+import { priv } from "./memberPrivateGroq";
 
 const LIST_FIELDS = `_id, _createdAt, title, author, "slug": slug.current, key, bpm, timeSig,
     "cover": ${POST_COVER_GROQ},
@@ -47,7 +48,7 @@ export const APP_SONG_QUERY = `*[_type == "post" && slug.current == $slug] | ord
     lyricsVideoUrl,
     tutorials2[]{ title, url },
     rehearsalMixes[]{ _key, kind, track, family, tone, peaks, "hasAudio": defined(audioFile.asset) },
-    "instruments": *[_type == "teamMembers" && _id == $me][0].instruments
+    "instruments": *[_type == "teamMembers" && _id == $me][0]{ "v": ${priv("instruments")} }.v
   }`;
 
 /**

@@ -80,16 +80,49 @@ const ALLOWED_HOLES: Record<string, string> = {
 };
 
 /** Reader findings that are not member reads. Key: `file :: finding`. */
-const READER_ALLOW: Record<string, string> = {};
+const READER_ALLOW: Record<string, string> = {
+  "app/utils/serviceReadQueries.ts :: interpolation ${ROLE_PROJECTION} in member read by id (field)": "role documents read by _id (canonicalRoleByIdQuery and siblings)",
+  "app/utils/serviceReadQueries.ts :: member _rev in member read by id": "a role document's _rev, read by _id",
+  "app/utils/serviceThreadCommit.ts :: member _rev in member read by id": "`*[_id == $id && _rev == $rev]` reads the setlist or role",
+  "app/utils/serviceViewsRead.ts :: member field `instruments` in member read by id": "the role document's instrument seats, read by _id",
+  "app/utils/serviceViewsRead.ts :: member field `role` in member read by id": "the role document's FOH seat `role`, read by _id",
+  "app/utils/songSaveCommit.ts :: member field `slug` in member read by id": "a tag document's slug, read by _id",
+};
 
 /** Fragment constants that name a member field but are not member reads. Key: `file :: start of text`. */
 const FRAGMENT_ALLOW: Record<string, string> = {
   'app/ministries.ts :: select(defined(*[_id == "memberPrivate."':
     "MEMBER_MINISTRIES_GROQ is priv(\"ministries\") spelled out (the module may not import); memberPrivateGroq.test.ts checks them equal",
+  "app/(client)/me/page.tsx :: (\n    $id in Lead[]._ref ||\n    $id in B": "filter on role documents: seat references, not member fields",
+  "app/utils/calendarFeed.ts :: (\n    $id in Lead[]._ref ||\n    $id in B": "filter on role documents: seat references, not member fields",
+  'app/ministries.ts :: ministryRoles[_key=="\u00010\u0002"]': "a patch path (droppedMinistryRolePaths), written through memberPrivateWrite",
+  'app/mcp/reads/songDetail.ts :: {\n  _id, title, author, "slug": slug.cur': "a song (post) projection",
+  "app/mcp/tools/members.ts :: {field: name | alias | email | role, val": "Spanish text in a tool description",
+  "app/mcp/tools/members.ts :: {value} («Canta y toca a la vez»), add/r": "Spanish text in a tool description",
+  'app/utils/appSongs.ts :: _id, _createdAt, title, author, "slug": ': "a song (post) projection",
+  "app/utils/memberEdits.ts :: (sin alias)": "Spanish text in an edit summary",
+  "app/utils/outboxSweep.ts :: *[_type == $roleType && _id == $roleId][": "ROLE_QUERY: seat references on a role document",
+  "app/utils/protectedReadAudit.ts :: the service conversation's guarded write": "prose in the audit inventory",
+  "app/utils/serviceReadQueries.ts :: {\n  _id, _rev, _type, published, week, d": "ROLE_PROJECTION: role seats and the FOH `role`",
+  'app/utils/serviceReadQueries.ts :: { _id, title, author, key, "slug": slug.': "a song (post) projection",
+  'app/utils/serviceViewsRead.ts :: *[_type == "\u00010\u0002" && count(views[role in ': "activity records: `role` is the viewed role's id",
+  "e2e/service-readiness/lib/dataset.ts :: {\n  _id, _rev, _type, week, date, servic": "ROLE_PROJECTION over the three role types",
+  "scripts/backfill-legacy-seat-arrays.mjs :: *[_id in $ids]{ _id, _rev, Lead, BGVs, C": "role documents by id",
+  "scripts/backfill-legacy-seat-arrays.mjs :: *[_id in $ids]{ _id, _rev, _type, week, ": "role documents by id",
+  "scripts/bootstrap-weekend-locks.mjs :: *[_type in $types]{ _id, _rev, _type, we": "a role projection",
+  "scripts/normalize-instrument-names.mjs :: \u00010\u0002  instruments[\u00011\u0002]  \u00012\u0002 -> \u00013\u0002": "a log line about role instrument seats",
+  "scripts/requeue-role-notices.mjs :: *[_id == $id][0]{\n  _id, _type, publishe": "a role read by id",
+  "scripts/requeue-setlist-notice.mjs :: *[_id == $id][0]{\n  _id, _type, publishe": "a role read by id",
+  "scripts/retag-songs.mjs :: slug \u00010\u0002: \u00011\u0002 -> \u00012\u0002": "a log line about tag slugs",
 };
 
 /** Writer findings that do not write member data. Key: `file :: finding`. */
-const WRITER_ALLOW: Record<string, string> = {};
+const WRITER_ALLOW: Record<string, string> = {
+  "app/utils/copyInstrumentsCommit.ts :: set of member field(s) instruments": "sets a role document's instrument seats",
+  "scripts/ingest-rehearsal-mixes.mjs :: image asset upload outside the song cover modules (I8)": "uploads MP3 file assets for a song",
+  "scripts/lib/sr-feasibility-checks.mjs :: set of member field(s) instruments": "copies instrument seats between role documents",
+  "scripts/retag-songs.mjs :: set of member field(s) slug": "a tag document's slug",
+};
 
 function allowedHole(hole: string): boolean {
   const h = hole.trim().replace(/\.slice\([^)]*\)$/, "");
@@ -141,7 +174,7 @@ const CLEAN_CONSTS: Set<string> = (() => {
 })();
 
 /** The helper and the migration route are the two places allowed to read raw member fields. */
-const RAW_READERS = new Set(["app/utils/memberPrivateGroq.ts", "app/utils/memberPrivateMigration.ts", "app/api/cron/member-private/route.ts"]);
+const RAW_READERS = new Set(["app/utils/memberPrivateGroq.ts", "app/utils/memberPrivateWrite.ts", "app/utils/memberPrivateMigration.ts", "app/api/cron/member-private/route.ts"]);
 
 // ── Reader guard ─────────────────────────────────────────────────────────────
 
@@ -256,10 +289,33 @@ describe("photo rule: no GROQ makes a member photo URL (§5 R1 step 2, I8)", () 
     }
     expect(missing.filter((f) => !(f in PHOTO_QUERY_BUILDERS))).toEqual([]);
   });
+
+  it("every module that imports a photo-bearing query from a builder resolves it", () => {
+    const missing: string[] = [];
+    for (const full of FILES) {
+      const file = rel(full);
+      const src = read(full);
+      for (const name of Object.values(PHOTO_BUILDER_EXPORTS).flat()) {
+        const imports = new RegExp(`import\\s*\\{[^}]*\\b${name}\\b[^}]*\\}\\s*from`).test(src);
+        if (imports && !/\bresolveMemberPhotos\s*\(/.test(src)) missing.push(`${file} imports ${name}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
 });
 
+/** The photo-bearing exports of each builder: every importer must call resolveMemberPhotos. */
+const PHOTO_BUILDER_EXPORTS: Record<string, string[]> = {
+  "app/(client)/me/queries.ts": ["MEMBER_PROFILE_QUERY"],
+  "app/utils/serviceReadQueries.ts": ["adminMembersQuery"],
+};
+
 /** Modules that only BUILD a photo-bearing query; the module that runs it resolves (named in the reason). */
-const PHOTO_QUERY_BUILDERS: Record<string, string> = {};
+const PHOTO_QUERY_BUILDERS: Record<string, string> = {
+  "app/(client)/me/queries.ts": "MEMBER_PROFILE_QUERY is fetched and resolved in me/ajustes/page.tsx",
+  "app/utils/serviceReadQueries.ts":
+    "adminMembersQuery is fetched and resolved in api/admin/members, appPeopleDoor, appAvailabilityDoor, solverConfigCommit, v3MonthPlanReads and getSolverRules",
+};
 
 // ── Writer guard ─────────────────────────────────────────────────────────────
 

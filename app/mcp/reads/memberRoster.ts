@@ -8,13 +8,15 @@ import "server-only";
 
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { STORED_MEMBER_PROJECTION, memberView, type MemberView, type StoredMember } from "@/app/utils/memberEdits";
+import { priv } from "@/app/utils/memberPrivateGroq";
 
 export interface RosterMember {
   id: string;
   view: MemberView;
 }
 
-const ROSTER_QUERY = `*[_type == "teamMembers"] | order(lower(coalesce(alias, member_name)) asc)${STORED_MEMBER_PROJECTION}`;
+// Ordered through priv() (ADR-0095), like the projection.
+const ROSTER_QUERY = `*[_type == "teamMembers"] | order(lower(coalesce(${priv("alias")}, ${priv("member_name")})) asc)${STORED_MEMBER_PROJECTION}`;
 
 export async function loadPeople(): Promise<RosterMember[]> {
   const rows: unknown = await operationalClient.fetch(ROSTER_QUERY, {});

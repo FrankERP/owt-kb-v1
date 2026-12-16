@@ -9,6 +9,8 @@ import { indexUniqueByKey, serviceDayKey } from "@/app/utils/serviceReadSelect";
 import { requireWorshipPage } from "@/app/utils/worshipPageGate";
 import { seatPhotos } from "@/app/utils/teamSections";
 import { SONG_COVER_GROQ } from "@/app/utils/songCover";
+import { memberFields, priv, MEMBER_PHOTO_VALUE } from "@/app/utils/memberPrivateGroq";
+import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 import { myNameFromSession } from "@/app/utils/agenda";
 import { pastorMessageBodyOf } from "@/app/utils/serviceThread";
 import { getMemberAccess } from "@/app/utils/memberAccess";
@@ -56,14 +58,18 @@ const SETLIST_FRAGMENT = `songs[]{
 
 // `photo` per seat: the faces in the day sheet's team sections, the same
 // projection home and /me use (uploaded photo, else the Google picture).
-const PHOTO = `coalesce(profilePhoto.asset->url, googlePhotoUrl)`;
-const PERSON_PHOTO = `coalesce(person->profilePhoto.asset->url, person->googlePhotoUrl)`;
+// Member fields through priv() (ADR-0095); `photo` is a photo marker, resolved to its URL
+// right after the fetch (`resolveMemberPhotos`).
+const PHOTO = MEMBER_PHOTO_VALUE;
+const PERSON_PHOTO = `person->{ "v": ${MEMBER_PHOTO_VALUE} }.v`;
+const PERSON_NAME = `person->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v`;
+const SEAT_MEMBER = `${memberFields(["member_name", "alias"])}, "photo": ${PHOTO}`;
 const ROLE_FIELDS = `_id, week,
-  Lead[]->{ member_name, alias, "photo": ${PHOTO} },
-  instruments[]{ instrument, "person": coalesce(person->alias, person->member_name), "photo": ${PERSON_PHOTO} },
-  foh_team[]{ role, "person": coalesce(person->alias, person->member_name), "photo": ${PERSON_PHOTO} },
-  BGVs[]->{ member_name, alias, "photo": ${PHOTO} },
-  Chorus[]->{ member_name, alias, "photo": ${PHOTO} },
+  Lead[]->{ ${SEAT_MEMBER} },
+  instruments[]{ instrument, "person": ${PERSON_NAME}, "photo": ${PERSON_PHOTO} },
+  foh_team[]{ role, "person": ${PERSON_NAME}, "photo": ${PERSON_PHOTO} },
+  BGVs[]->{ ${SEAT_MEMBER} },
+  Chorus[]->{ ${SEAT_MEMBER} },
   "pastor_message": ${pastorMessageBodyOf("^._id")}`;
 
 // Oasis Kids Sundays, for a member of Kids too (`$withKids` false reads nothing, so a
@@ -83,10 +89,10 @@ const SCHEDULE_QUERY = `{
   "satSetlists": *[_type == "saturdarSongs" && week >= $today && week <= $limit] | order(week asc)  { ${SETLIST_FRAGMENT} },
   "specials":    *[_type == "special_role"  && date >= $weekStart && date <= $limit && published != false] | order(date asc, time asc) {
     _id, date, time, service_name, team_notes,
-    songs[]{ play_key, medley_tag, "title": song->title, "slug": song->slug, "_id": song->_id, "author": song->author, "bpm": song->bpm, "key": song->key, "cover": ${SONG_COVER_GROQ}, "leads": leads[]->{ member_name, alias } },
+    songs[]{ play_key, medley_tag, "title": song->title, "slug": song->slug, "_id": song->_id, "author": song->author, "bpm": song->bpm, "key": song->key, "cover": ${SONG_COVER_GROQ}, "leads": leads[]->{ ${memberFields(["member_name", "alias"])} } },
     ${ROLE_FIELDS}
   },
-  "viewer": *[_type == "teamMembers" && _id == $me][0]{ memberType },
+  "viewer": *[_type == "teamMembers" && _id == $me][0]{ ${memberFields(["memberType"])} },
   ${KIDS_FRAGMENT}
 }`;
 
@@ -124,7 +130,7 @@ async function getScheduleData({ fetchFrom, limit, weekStart }: ScheduleWindow, 
   // Canonical (published-perspective) client: a `drafts.*` overlay is never a
   // live calendar entry. Application draft gating (`published != false`) stays in
   // the role filters above — it is a separate, member-visibility concern.
-  return operationalClient.fetch<{
+  const data = await operationalClient.fetch<{
     sundays: SundayRole[];
     saturdays: SaturdayRole[];
     sunSetlists: Setlist[];
@@ -133,6 +139,7 @@ async function getScheduleData({ fetchFrom, limit, weekStart }: ScheduleWindow, 
     viewer: { memberType?: string[] } | null;
     kids: KidsCalendarRow[];
   }>(SCHEDULE_QUERY, { today: fetchFrom, limit, weekStart, me, withKids });
+  return resolveMemberPhotos(data);
 }
 
 // ─── Page ─────────────────────────────────────────────────────────────────────

@@ -7,7 +7,7 @@
 
 import { ROLE_TYPES, SETLIST_TYPES } from "@/app/utils/serviceReadModel";
 import { WORSHIP_AUDIENCE_GROQ_FILTER, WORSHIP_MEMBER_GROQ_FILTER } from "@/app/ministries";
-import { memberFields } from "@/app/utils/memberPrivateGroq";
+import { memberFields, priv, MEMBER_PHOTO_VALUE } from "@/app/utils/memberPrivateGroq";
 import { COUNTS_FOR_FAIRNESS_GROQ } from "@/app/utils/countsForFairness";
 import { SOLVER_CONFIG_DOC_ID } from "@/app/utils/solverConfigWriteRequest";
 import { THREAD_MESSAGES } from "@/app/utils/proposalMessageRead";
@@ -142,7 +142,7 @@ export function editorWeekendSetlistQuery(setlistType: string, week: string): Bo
  */
 export function editorSpecialRoleQuery(roleId: string): BoundQuery {
   return {
-    query: `*[_type == "special_role" && _id == $id] { _id, _rev, _type, date, format, "leadRoster": Lead[]->{ _id, member_name, alias }, ${EDITOR_SETLIST_SONGS_PROJECTION} }`,
+    query: `*[_type == "special_role" && _id == $id] { _id, _rev, _type, date, format, "leadRoster": Lead[]->{ _id, ${memberFields(["member_name", "alias"])} }, ${EDITOR_SETLIST_SONGS_PROJECTION} }`,
     params: { id: roleId },
   };
 }
@@ -443,7 +443,7 @@ export function canonicalWeekendRolesInRangeQuery(fromDay: string, toDayExclusiv
  */
 export function canonicalMemberNamesQuery(): BoundQuery {
   return {
-    query: `*[_type == "teamMembers"]{ _id, member_name }`,
+    query: `*[_type == "teamMembers"]{ _id, ${memberFields(["member_name"])} }`,
     params: {},
   };
 }
@@ -561,7 +561,7 @@ export function voiceRolesInRangeQuery(fromDay: string, toDayExclusive: string):
  */
 export function fairnessMembersByIdsQuery(ids: string[]): BoundQuery {
   return {
-    query: `*[_type == "teamMembers" && ${CANONICAL} && _id in $ids]{ _id, member_name, alias, ministries, memberType, unavailableDates }`,
+    query: `*[_type == "teamMembers" && ${CANONICAL} && _id in $ids]{ _id, ${memberFields(["member_name", "alias", "ministries", "memberType", "unavailableDates"])} }`,
     params: { ids: [...ids] },
   };
 }
@@ -575,7 +575,7 @@ export function fairnessMembersByIdsQuery(ids: string[]): BoundQuery {
  */
 export function worshipRosterQuery(): BoundQuery {
   return {
-    query: `*[_type == "teamMembers" && ${CANONICAL} && ${WORSHIP_AUDIENCE_GROQ_FILTER}]{ _id, member_name, alias, memberType, ministries, unavailableDates }`,
+    query: `*[_type == "teamMembers" && ${CANONICAL} && ${WORSHIP_AUDIENCE_GROQ_FILTER}]{ _id, ${memberFields(["member_name", "alias", "memberType", "ministries", "unavailableDates"])} }`,
     params: {},
   };
 }
@@ -601,7 +601,7 @@ export function solverConfigQuery(): BoundQuery {
  */
 export function rulePeopleRosterQuery(): BoundQuery {
   return {
-    query: `*[_type == "teamMembers" && ${CANONICAL}]{ _id, member_name, alias, ministries }`,
+    query: `*[_type == "teamMembers" && ${CANONICAL}]{ _id, ${memberFields(["member_name", "alias", "ministries"])} }`,
     params: {},
   };
 }
@@ -614,6 +614,8 @@ export function rulePeopleRosterQuery(): BoundQuery {
 
 const ADMIN_SONG_PROJECTION = `{ _id, title, author, key, "slug": slug.current }`;
 const ADMIN_SETLIST_SONGS = `songs[]{ play_key, medley_tag, "song": song->${ADMIN_SONG_PROJECTION} }`;
+// A seated member as the admin panel renders it. Through priv() (ADR-0095).
+const ADMIN_PERSON = `_id, ${memberFields(["member_name", "alias"])}`;
 
 /**
  * Every role, drafts included, in the shape the admin panel renders. Every seat
@@ -631,11 +633,11 @@ export function adminRolesQuery(): BoundQuery {
       "published": coalesce(published, true),
       "countsForFairness": ${COUNTS_FOR_FAIRNESS_GROQ},
       "date": coalesce(week, date),
-      "leads": Lead[defined(@->)]{ _key, ...@->{_id, member_name, alias} },
-      "bgvs": BGVs[defined(@->)]{ _key, ...@->{_id, member_name, alias} },
-      "chorus": Chorus[defined(@->)]{ _key, ...@->{_id, member_name, alias} },
-      "instruments": instruments[]{_key, instrument, "person": person->{_id, member_name, alias}},
-      "foh": foh_team[]{_key, role, "person": person->{_id, member_name, alias}},
+      "leads": Lead[defined(@->)]{ _key, ...@->{${ADMIN_PERSON}} },
+      "bgvs": BGVs[defined(@->)]{ _key, ...@->{${ADMIN_PERSON}} },
+      "chorus": Chorus[defined(@->)]{ _key, ...@->{${ADMIN_PERSON}} },
+      "instruments": instruments[]{_key, instrument, "person": person->{${ADMIN_PERSON}}},
+      "foh": foh_team[]{_key, role, "person": person->{${ADMIN_PERSON}}},
       "songs": coalesce(select(
         _type == "sunday_role"   => *[_type == "featuredSongs"  && week == ^.week][0].${ADMIN_SETLIST_SONGS},
         _type == "saturday_role" => *[_type == "saturdarSongs"  && week == ^.week][0].${ADMIN_SETLIST_SONGS},
@@ -661,7 +663,7 @@ export function upcomingDraftRolesQuery(from: string, to: string): BoundQuery {
     | order(coalesce(week, date) asc, time asc) {
       _id, _type, service_name, time,
       "date": coalesce(week, date),
-      "leads": Lead[defined(@->)]{ "name": coalesce(@->alias, @->member_name) }
+      "leads": Lead[defined(@->)]{ "name": @->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v }
     }
   `,
     params: { from, to },
@@ -686,7 +688,7 @@ export function serviceConversationQuery(roleId: string, threadId: string): Boun
         "service_date": coalesce(week, date),
         "published": coalesce(published, true),
         "hasSongs": defined(songs),
-        "leads": Lead[defined(@->)]{ "id": @->_id, "name": coalesce(@->alias, @->member_name) }
+        "leads": Lead[defined(@->)]{ "id": @->_id, "name": @->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v }
       },
       "messages": *[_type == "serviceThread" && _id == $threadId][0].${THREAD_MESSAGES},
       "pastor_message": *[_type == "serviceThread" && _id == $threadId][0].${PASTOR_MESSAGE},
@@ -784,13 +786,15 @@ export function appAvailabilityRoleQuery(roleId: string): BoundQuery {
  */
 export function adminMembersQuery(all: boolean): BoundQuery {
   return {
-    query: `*[_type == "teamMembers" && ${WORSHIP_MEMBER_GROQ_FILTER}] | order(member_name asc) {
-      _id, member_name, alias, email, role, memberType, instruments, singsAndPlays, notifPrefs, ministries, managesMinistries,
-      disabled,
-      $all => { ministryRoles },
-      unavailableDates, unavailabilityNotes,
-      "hasPassword": defined(passwordHash) && passwordHash != "",
-      "photoUrl": coalesce(profilePhoto.asset->url, googlePhotoUrl)
+    // Through priv() (ADR-0095). `photoUrl` is a photo marker: every site that fetches this
+    // query must pass the result through `resolveMemberPhotos` (memberPhotoUrl.ts).
+    query: `*[_type == "teamMembers" && ${WORSHIP_MEMBER_GROQ_FILTER}] | order(${priv("member_name")} asc) {
+      _id, ${memberFields(["member_name", "alias", "email", "role", "memberType", "instruments", "singsAndPlays", "notifPrefs", "ministries", "managesMinistries"])},
+      ${memberFields(["disabled"])},
+      $all => { ${memberFields(["ministryRoles"])} },
+      ${memberFields(["unavailableDates", "unavailabilityNotes"])},
+      "hasPassword": defined(${priv("passwordHash")}) && ${priv("passwordHash")} != "",
+      "photoUrl": ${MEMBER_PHOTO_VALUE}
     }`,
     params: { all },
   };

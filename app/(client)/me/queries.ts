@@ -8,6 +8,11 @@
 // The split that created this file put the availability calendar on its own page,
 // which means two pages now need the same member projection and the same
 // twelve-month horizon. One copy, so a projection edit cannot drift between them.
+//
+// Member fields go through priv() (ADR-0095). memberPrivateGroq is pure and import-free,
+// so this module stays neutral.
+
+import { MEMBER_PHOTO_VALUE, memberFields, priv } from "@/app/utils/memberPrivateGroq";
 
 /**
  * The member's own availability document.
@@ -18,8 +23,8 @@
  * and every save 400s with only "Server returned 400" on screen.
  */
 export const MEMBER_AVAILABILITY_QUERY = `*[_type == "teamMembers" && _id == $id][0] {
-      _id, _rev, member_name, alias,
-      unavailableDates, unavailabilityNotes
+      _id, "_rev": ${priv("_rev")},
+      ${memberFields(["member_name", "alias", "unavailableDates", "unavailabilityNotes"])}
     }`;
 
 /**
@@ -64,9 +69,10 @@ export function horizon(): { today: string; limit: string } {
  * The member's own profile, as `ProfilePanel`'s `MemberProfile` needs it — the
  * read behind `/me/ajustes`.
  *
- * `photoUrl` coalesces the uploaded avatar over the Google one: a member who
- * uploaded their own picture keeps it after a Google sign-in refreshes the
- * mirrored URL. `hasPassword` is a BOOLEAN, never the hash — the panel only needs
+ * `photoUrl` is the photo marker object (`MEMBER_PHOTO_VALUE`): the page that
+ * fetches this (`ajustes/page.tsx`) turns it into the URL with
+ * `resolveMemberPhotos`, which still prefers the uploaded avatar over the
+ * Google one. `hasPassword` is a BOOLEAN, never the hash — the panel only needs
  * to know whether it says «Cambiar contraseña» or «Crear contraseña», and the
  * hash has no business leaving the server.
  *
@@ -74,7 +80,7 @@ export function horizon(): { today: string; limit: string } {
  * above, and Tipo is read by `/me` for the header chips.
  */
 export const MEMBER_PROFILE_QUERY = `*[_type == "teamMembers" && _id == $id][0] {
-      _id, member_name, alias, email, role, notifPrefs,
-      "photoUrl": coalesce(profilePhoto.asset->url, googlePhotoUrl),
-      "hasPassword": defined(passwordHash) && passwordHash != ""
+      _id, ${memberFields(["member_name", "alias", "email", "role", "notifPrefs"])},
+      "photoUrl": ${MEMBER_PHOTO_VALUE},
+      "hasPassword": defined(${priv("passwordHash")}) && ${priv("passwordHash")} != ""
     }`;
