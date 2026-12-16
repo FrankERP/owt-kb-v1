@@ -9,6 +9,7 @@ import { teamMembers } from "@/sanity/schemas/worshipTeam";
 import {
   MEMBER_FIELDS,
   MEMBER_PHOTO,
+  MEMBER_PHOTO_VALUE,
   memberFields,
   memberPrivateId,
   priv,
@@ -111,6 +112,27 @@ describe("MEMBER_PHOTO", () => {
         googlePhotoUrl: "https://lh3.googleusercontent.com/beto",
       },
     ]);
+  });
+});
+
+describe("MEMBER_PHOTO_VALUE", () => {
+  it("is an object in the member's scope, also after a dereference", async () => {
+    const row = await groq(`*[_id == "role-1"][0] { "leads": Lead[]->{ _id, "photoUrl": ${MEMBER_PHOTO_VALUE} } }`);
+    expect(row).toEqual({
+      leads: [
+        { _id: "m-moved", photoUrl: { _photoValue: true, _photoKey: "k".repeat(22), _photoSha: "a".repeat(64), _photoAssetUrl: null, _photoGoogle: null } },
+        {
+          _id: "m-old",
+          photoUrl: {
+            _photoValue: true,
+            _photoKey: null,
+            _photoSha: null,
+            _photoAssetUrl: "https://cdn.sanity.io/images/x/y/abc.jpg",
+            _photoGoogle: "https://lh3.googleusercontent.com/beto",
+          },
+        },
+      ],
+    });
   });
 });
 

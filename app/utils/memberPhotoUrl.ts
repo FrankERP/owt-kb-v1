@@ -122,6 +122,31 @@ export function withPhotoUrl<T extends RawMemberPhoto>(
   return { ...rest, photoUrl: memberPhotoUrl(row, env) };
 }
 
+/** True for the object `MEMBER_PHOTO_VALUE` projects. */
+function isPhotoValue(v: unknown): v is RawMemberPhoto & { _photoValue: true; _photoGoogle?: string | null } {
+  return !!v && typeof v === "object" && (v as { _photoValue?: unknown })._photoValue === true;
+}
+
+/**
+ * Replace every `MEMBER_PHOTO_VALUE` object in a fetched result (at any depth) with its URL, or null.
+ * Typed as the identity: callers type the fetch with the final shape and resolve at once.
+ */
+export function resolveMemberPhotos<T>(data: T, env: PhotoEnv = process.env): T {
+  const walk = (v: unknown): unknown => {
+    if (isPhotoValue(v)) {
+      return memberPhotoUrl({ _photoKey: v._photoKey, _photoSha: v._photoSha, _photoAssetUrl: v._photoAssetUrl, googlePhotoUrl: v._photoGoogle }, env);
+    }
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === "object") {
+      const out: Record<string, unknown> = {};
+      for (const [k, x] of Object.entries(v)) out[k] = walk(x);
+      return out;
+    }
+    return v;
+  };
+  return walk(data) as T;
+}
+
 /** sha256 hex of bytes (the photo writer and the route agree on this). */
 export function sha256Hex(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");

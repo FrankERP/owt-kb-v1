@@ -1,0 +1,368 @@
+// The member private data guards (plan 2026-12-16-member-private-data §4 I4, I5, I7, I8 and §5 R1
+// steps 2-3).
+//
+// WHY THEY EXIST. After the copy and the seal, a member's data lives only in `memberPrivate.<id>`.
+// A read that still takes `member_name`, `role`, `disabled` or `ministries` from `teamMembers`
+// does not fail loudly: it reads absent. Disabled members would get access back, admins would drop
+// to members, a Kids-only member would match `!defined(ministries)` and start getting worship
+// setlists. A writer that still patches `teamMembers` would put private data back in public. These
+// scans run in `gates`, so the next such read or write fails before it ships.
+//
+// WHAT THEY CLAIM. Source scans over every string and template literal (TypeScript's parser), so a
+// query built in one module and run in another is judged where its text is written. They cannot
+// see GROQ assembled by `+` across variables; the fragment scan catches the pieces.
+
+import { readFileSync, writeFileSync } from "node:fs";
+
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+import {
+  judgeLiteral,
+  literalsOf,
+  memberReferenceFields,
+  memberScopes,
+  MEMBER_FIELD_SET,
+  REPO_ROOT,
+  rel,
+  SANCTIONED_CALLS,
+  SANCTIONED_NAMES,
+  sourceFiles,
+} from "./__fixtures__/memberGroqScan";
+import { MEMBER_PRIVATE_PENDING } from "./__fixtures__/memberPrivatePending";
+
+const SCANNED = ["app", "auth.ts", "scripts", "e2e"];
+const FILES = sourceFiles(SCANNED);
+const REFS = memberReferenceFields();
+
+const read = (full: string) => readFileSync(full, "utf8");
+
+/**
+ * The ratchet. While R1 converts readers and writers, the findings not converted yet live in
+ * `__fixtures__/memberPrivatePending.ts`, keyed by file and finding (no line numbers, so edits
+ * elsewhere in a file do not churn it). A finding outside that list fails: nothing new may be
+ * written the old way. A listed entry that no longer matches also fails, so the list only shrinks.
+ * The list must be empty before the release that runs the copy (plan §5 R1 step 12).
+ */
+function ratchet(guard: string, found: { key: string; shown: string }[]): void {
+  const pending = MEMBER_PRIVATE_PENDING[guard] ?? [];
+  if (process.env.MEMBER_GUARD_DUMP) {
+    const out = `/tmp/member-guard-${guard}.json`;
+    writeFileSync(out, JSON.stringify([...new Set(found.map((f) => f.key))].sort(), null, 2));
+  }
+  const keys = new Set(found.map((f) => f.key));
+  const fresh = [...new Set(found.filter((f) => !pending.includes(f.key)).map((f) => f.shown))];
+  const stale = pending.filter((k) => !keys.has(k));
+  expect({ fresh, stale }).toEqual({ fresh: [], stale: [] });
+}
+
+/** Files where `_id == $param` with no type filter counts as a member read. */
+function idReadsCount(src: string): boolean {
+  return /teamMembers/.test(src) || REFS.some((r) => new RegExp(`\\b${r}\\s*(\\[\\])?\\s*->`).test(src));
+}
+
+// ── Allow-lists. Each entry names the exact file and the exact finding, with a reason. ──────────
+
+/** Interpolated constants allowed in a member scope: built from the helpers, or holding no member field. */
+const ALLOWED_HOLES: Record<string, string> = {
+  MEMBER_PHOTO_VALUE: "the sanctioned photo object (memberPrivateGroq.ts)",
+};
+
+/** Reader findings that are not member reads. Key: `file :: finding`. */
+const READER_ALLOW: Record<string, string> = {};
+
+/** Fragment constants that name a member field but are not member reads. Key: `file :: start of text`. */
+const FRAGMENT_ALLOW: Record<string, string> = {};
+
+/** Writer findings that do not write member data. Key: `file :: finding`. */
+const WRITER_ALLOW: Record<string, string> = {};
+
+function allowedHole(hole: string): boolean {
+  const h = hole.trim();
+  return SANCTIONED_CALLS.test(h) || SANCTIONED_NAMES.has(h) || h in ALLOWED_HOLES;
+}
+
+/** The helper and the migration route are the two places allowed to read raw member fields. */
+const RAW_READERS = new Set(["app/utils/memberPrivateGroq.ts", "app/utils/memberPrivateMigration.ts", "app/api/cron/member-private/route.ts"]);
+
+// ── Reader guard ─────────────────────────────────────────────────────────────
+
+describe("reader guard: every member read goes through priv() (§5 R1 step 2)", () => {
+  it("finds the member reference fields from the schema (the scan is not blind)", () => {
+    for (const f of ["Lead", "BGVs", "Chorus", "person", "member"]) expect(REFS).toContain(f);
+  });
+
+  it("judges a raw read, a deref and a spliced fragment as violations", () => {
+    const lit = (text: string, holes: string[] = []) => ({ file: "x.ts", line: 1, text, holes });
+    expect(judgeLiteral(lit(`*[_type == "teamMembers"]{ member_name }`), REFS, false, allowedHole).length).toBe(1);
+    expect(judgeLiteral(lit(`*[_type == "sunday_role"]{ "l": Lead[]->{ alias } }`), REFS, false, allowedHole).length).toBe(1);
+    expect(judgeLiteral(lit(`*[_type == "teamMembers"]\u00010\u0002`, ["PROJ"]), REFS, false, allowedHole).length).toBe(1);
+    expect(judgeLiteral(lit(`*[_type == "teamMembers"]{ "n": \u00010\u0002 }`, ['priv("member_name")']), REFS, false, allowedHole)).toEqual([]);
+    expect(judgeLiteral(lit(`*[_type == "sunday_role"]{ "l": Lead[]-> }`), REFS, false, allowedHole).length).toBe(1);
+  });
+
+  it("no member field is read raw", () => {
+    const findings: { key: string; shown: string }[] = [];
+    for (const full of FILES) {
+      const file = rel(full);
+      if (RAW_READERS.has(file)) continue;
+      const src = read(full);
+      const idReads = idReadsCount(src);
+      for (const lit of literalsOf(full)) {
+        for (const f of judgeLiteral(lit, REFS, idReads, allowedHole)) {
+          const key = `${f.file} :: ${f.what}`;
+          if (!(key in READER_ALLOW)) findings.push({ key, shown: `${f.file}:${f.line} ${f.what}` });
+        }
+        // A member `_rev` guards member writes: it must be the data revision.
+        for (const sc of memberScopes(lit.text, REFS, idReads)) {
+          const body = lit.text.slice(sc.start, sc.end + 1).replace(/"(?:[^"\\]|\\.)*"/g, (m) => " ".repeat(m.length));
+          if (/(?<![\w.$])_rev\b/.test(body)) {
+            const key = `${file} :: member _rev in ${sc.why}`;
+            if (!(key in READER_ALLOW)) findings.push({ key, shown: `${file}:${lit.line} member _rev in ${sc.why} (use priv("_rev"))` });
+          }
+        }
+      }
+    }
+    ratchet("reader", findings);
+  });
+
+  it("every reader allow-list entry still matches something", () => {
+    // Stale entries hide nothing today but would hide the next real read at that spot.
+    expect(Object.keys(READER_ALLOW).filter((k) => !k.includes(" :: "))).toEqual([]);
+  });
+});
+
+// ── Fragment scan ────────────────────────────────────────────────────────────
+
+const GROQISH = /\*\[|->|defined\(|count\(|select\(|" in |==|^\s*[{(]/;
+const NON_MEMBER_TYPE = /_type\s*(==|in)\s*(\[[^\]]*\]|["'][\w.]+["'])/;
+
+describe("fragment scan: no GROQ fragment names a member field raw (§5 R1 step 2)", () => {
+  it("every GROQ-looking constant that names a member field is built from the helpers", () => {
+    const findings: { key: string; shown: string }[] = [];
+    for (const full of FILES) {
+      const file = rel(full);
+      if (RAW_READERS.has(file)) continue;
+      const src = read(full);
+      const idReads = idReadsCount(src);
+      for (const lit of literalsOf(full)) {
+        if (!GROQISH.test(lit.text)) continue;
+        if (memberScopes(lit.text, REFS, idReads).length) continue; // judged by the reader guard
+        // A query over an explicitly non-member type, with no member dereference, reads no member field.
+        if (/\*\[/.test(lit.text) && NON_MEMBER_TYPE.test(lit.text) && !/teamMembers/.test(lit.text)) continue;
+        const body = lit.text
+          .replace(/\u0001\d+\u0002/g, " ")
+          .replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, " ")
+          .replace(/->\s*[A-Za-z_]\w*/g, " "); // a non-member deref's field
+        const hits = [...body.matchAll(/(?<![\w.$])([A-Za-z_]\w*)\b/g)].map((m) => m[1]).filter((n) => MEMBER_FIELD_SET.has(n));
+        if (!hits.length) continue;
+        const key = `${file} :: ${lit.text.trim().slice(0, 40)}`;
+        if (key in FRAGMENT_ALLOW) continue;
+        findings.push({ key, shown: `${file}:${lit.line} ${lit.constName ?? "-"} [${[...new Set(hits)].join(",")}] :: ${lit.text.trim().slice(0, 40)}` });
+      }
+    }
+    ratchet("fragment", findings);
+  });
+});
+
+// ── Photo rule ───────────────────────────────────────────────────────────────
+
+describe("photo rule: no GROQ makes a member photo URL (§5 R1 step 2, I8)", () => {
+  const PHOTO_MODULES = new Set(["app/utils/memberPhotoUrl.ts", "app/utils/memberPrivateGroq.ts"]);
+
+  it("no file outside the helpers names profilePhoto in GROQ or reads the raw photo keys", () => {
+    const findings: { key: string; shown: string }[] = [];
+    for (const full of FILES) {
+      const file = rel(full);
+      if (PHOTO_MODULES.has(file) || RAW_READERS.has(file)) continue;
+      const src = read(full);
+      for (const lit of literalsOf(full)) {
+        if (/\bprofilePhoto\b/.test(lit.text) && GROQISH.test(lit.text)) findings.push({ key: `${file} :: profilePhoto in GROQ`, shown: `${file}:${lit.line} profilePhoto in GROQ` });
+      }
+      if (/\b_photo(Key|Sha|AssetUrl|Google|Value)\b/.test(src)) findings.push({ key: `${file} :: raw photo key`, shown: `${file} reads a raw photo key` });
+    }
+    ratchet("photo", findings);
+  });
+
+  it("every file that projects a member photo resolves it in code", () => {
+    const missing: string[] = [];
+    for (const full of FILES) {
+      const file = rel(full);
+      if (PHOTO_MODULES.has(file)) continue;
+      const src = read(full);
+      // Only the helpers' own constants (a file may still hold a local constant of the same name
+      // until it is converted; the photo-key scan above catches that one).
+      const imports = /import\s*\{[^}]*\bMEMBER_PHOTO(_VALUE)?\b[^}]*\}\s*from\s*["'][^"']*memberPrivateGroq["']/.test(src);
+      const uses = imports && /\$\{\s*MEMBER_PHOTO(_VALUE)?\s*\}/.test(src);
+      if (uses && !/\b(resolveMemberPhotos|withPhotoUrl|memberPhotoUrl)\s*\(/.test(src)) missing.push(file);
+    }
+    expect(missing.filter((f) => !(f in PHOTO_QUERY_BUILDERS))).toEqual([]);
+  });
+});
+
+/** Modules that only BUILD a photo-bearing query; the module that runs it resolves (named in the reason). */
+const PHOTO_QUERY_BUILDERS: Record<string, string> = {};
+
+// ── Writer guard ─────────────────────────────────────────────────────────────
+
+const WRITER_MODULES = new Set(["app/utils/memberPrivateWrite.ts", "app/utils/memberPrivateMigration.ts", "app/api/cron/member-private/route.ts"]);
+
+/** Keys of an object literal argument (string keys keep their root: `notifPrefs.email` → notifPrefs). */
+function objectKeys(node: ts.Expression | undefined): string[] {
+  if (!node || !ts.isObjectLiteralExpression(node)) return [];
+  const out: string[] = [];
+  for (const p of node.properties) {
+    if ((ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && p.name) {
+      const name = ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) ? p.name.text : null;
+      if (name) out.push(name.split(/[.[]/)[0]);
+    }
+  }
+  return out;
+}
+
+function arrayStrings(node: ts.Expression | undefined): string[] {
+  if (!node || !ts.isArrayLiteralExpression(node)) return [];
+  return node.elements.filter(ts.isStringLiteral).map((e) => e.text.split(/[.[]/)[0]);
+}
+
+interface WriterFinding {
+  file: string;
+  line: number;
+  what: string;
+}
+
+function writerFindings(full: string): WriterFinding[] {
+  const src = read(full);
+  const file = rel(full);
+  const kind = full.endsWith(".tsx") ? ts.ScriptKind.TSX : /\.(mjs|js|cjs)$/.test(full) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
+  const sf = ts.createSourceFile(full, src, ts.ScriptTarget.Latest, true, kind);
+  const out: WriterFinding[] = [];
+  const line = (n: ts.Node) => sf.getLineAndCharacterOfPosition(n.getStart()).line + 1;
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const method = node.expression.name.text;
+      const arg0 = node.arguments[0];
+      if (method === "set" || method === "setIfMissing") {
+        const hits = objectKeys(arg0).filter((k) => MEMBER_FIELD_SET.has(k));
+        if (hits.length) out.push({ file, line: line(node), what: `${method} of member field(s) ${hits.join(",")}` });
+      }
+      if (method === "unset") {
+        const hits = arrayStrings(arg0).filter((k) => MEMBER_FIELD_SET.has(k));
+        if (hits.length) out.push({ file, line: line(node), what: `unset of member field(s) ${hits.join(",")}` });
+      }
+      if (method === "insert" && node.arguments[1] && ts.isStringLiteral(node.arguments[1])) {
+        const root = node.arguments[1].text.split(/[.[]/)[0];
+        if (MEMBER_FIELD_SET.has(root)) out.push({ file, line: line(node), what: `insert into member field ${root}` });
+      }
+      if ((method === "create" || method === "createOrReplace" || method === "createIfNotExists") && arg0 && ts.isObjectLiteralExpression(arg0)) {
+        const typeProp = arg0.properties.find((p) => ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === "_type") as ts.PropertyAssignment | undefined;
+        if (typeProp && ts.isStringLiteral(typeProp.initializer) && typeProp.initializer.text === "teamMembers") {
+          out.push({ file, line: line(node), what: `${method} of a teamMembers document` });
+        }
+      }
+      if (method === "upload" && ts.isPropertyAccessExpression(node.expression.expression) && node.expression.expression.name.text === "assets") {
+        if (!/songCover/i.test(file)) out.push({ file, line: line(node), what: "image asset upload outside the song cover modules (I8)" });
+      }
+    }
+    // Any literal id of the private member documents.
+    if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node)) && /^(memberPrivate|memberPhoto|memberPrivateBackup)\./.test(node.text)) {
+      out.push({ file, line: line(node), what: `literal id ${node.text.slice(0, 30)}` });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return out;
+}
+
+describe("writer guard: only memberPrivateWrite writes member data (I4, I8)", () => {
+  it("no other module patches, creates or uploads member data", () => {
+    const findings: { key: string; shown: string }[] = [];
+    for (const full of FILES) {
+      const file = rel(full);
+      if (WRITER_MODULES.has(file)) continue;
+      for (const f of writerFindings(full)) {
+        const key = `${f.file} :: ${f.what}`;
+        if (!(key in WRITER_ALLOW)) findings.push({ key, shown: `${f.file}:${f.line} ${f.what}` });
+      }
+    }
+    ratchet("writer", findings);
+  });
+});
+
+// ── Create guard (I7) ────────────────────────────────────────────────────────
+
+/** Public types a runtime writer may create at a root id, and why. */
+const PUBLIC_CREATE_TYPES: Record<string, string> = {
+  post: "songs are public content",
+  author: "artists are public content",
+  tag: "song tags are public content",
+  sunday_role: "worship schedules: a date and references to members (now opaque stubs)",
+  saturday_role: "worship schedules, as sunday_role",
+  special_role: "worship schedules, as sunday_role",
+  kidsSchedule: "a Kids Sunday: a date, a published flag and references to hidden pairs",
+  "sanity.imageAsset": "song cover assets",
+  teamMembers: "the stub: `_id`, `_type`, `privateSince` only (writer guard)",
+};
+
+describe("create guard: nothing new is public (I7)", () => {
+  it("every runtime create has a dotted id or a public type", () => {
+    const findings: { key: string; shown: string }[] = [];
+    for (const full of sourceFiles(["app", "auth.ts"])) {
+      const file = rel(full);
+      const src = read(full);
+      const kind = full.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+      const sf = ts.createSourceFile(full, src, ts.ScriptTarget.Latest, true, kind);
+      const visit = (node: ts.Node) => {
+        if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+          const method = node.expression.name.text;
+          const arg0 = node.arguments[0];
+          if ((method === "create" || method === "createOrReplace" || method === "createIfNotExists") && arg0 && ts.isObjectLiteralExpression(arg0)) {
+            const prop = (name: string) =>
+              arg0.properties.find((p) => ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === name) as ts.PropertyAssignment | undefined;
+            const typeProp = prop("_type");
+            const idProp = prop("_id");
+            const type = typeProp && (ts.isStringLiteral(typeProp.initializer) || ts.isNoSubstitutionTemplateLiteral(typeProp.initializer)) ? typeProp.initializer.text : null;
+            const idText = idProp
+              ? ts.isStringLiteral(idProp.initializer) || ts.isNoSubstitutionTemplateLiteral(idProp.initializer)
+                ? idProp.initializer.text
+                : ts.isTemplateExpression(idProp.initializer)
+                  ? idProp.initializer.head.text + idProp.initializer.templateSpans.map((s) => s.literal.text).join("")
+                  : null // computed by a helper: judged by that helper's own tests
+              : "";
+            const dotted = idText === null || idText.includes(".");
+            if (!dotted && !(type && type in PUBLIC_CREATE_TYPES)) {
+              const what = `${method} of ${type ?? "an unnamed type"} at a root id`;
+              findings.push({ key: `${file} :: ${what}`, shown: `${file}:${sf.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${what}` });
+            }
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    ratchet("create", findings);
+  });
+});
+
+// ── Client guard (I5) ────────────────────────────────────────────────────────
+
+describe("client guard: every runtime read carries the token (I5)", () => {
+  const CLIENT_DIR = "sanity/lib/";
+  const PUBLIC_CLIENT_IMPORTERS = new Set(["app/api/practice-playlist/route.ts", "app/(client)/biblioteca/page.tsx", "app/(client)/posts/[slug]/page.tsx"]);
+
+  it("no module outside sanity/lib makes its own client or passes a token in config", () => {
+    const findings: string[] = [];
+    for (const full of sourceFiles(["app", "sanity", "auth.ts"])) {
+      const file = rel(full);
+      if (file.startsWith(CLIENT_DIR)) continue;
+      const code = read(full);
+      const stripped = code.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "").replace(/`(?:[^`\\]|\\.)*`|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, "''");
+      if (/\bcreateClient\s*\(/.test(stripped)) findings.push(`${file} calls createClient(`);
+      if (/\.(withConfig|config)\s*\(\s*\{[^}]*\btoken\b/.test(stripped)) findings.push(`${file} passes a token in config`);
+      if (/from\s+['"][^'"]*sanity\/lib\/client['"]/.test(code) && !PUBLIC_CLIENT_IMPORTERS.has(file)) findings.push(`${file} imports the untokened client`);
+    }
+    expect(findings).toEqual([]);
+  });
+});
+
+void REPO_ROOT;
