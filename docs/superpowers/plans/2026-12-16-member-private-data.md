@@ -41,9 +41,17 @@ lands, §10); any new feature.
   instruments, and the opaque member ids in each seat;
 - the song catalog (`post`, `author` = song artists, `tag`, `featuredSongs`, `saturdaySongs`,
   `saturdarSongs`) and its cover images; `homeSettings`;
-- `team_notes` on schedules and setlists (`sunRole.ts`, `specialRole.ts`, `setList.ts`): free text that
-  leaders type and that may name people. This plan does not move it; the report tells Frank, and
-  `/privacidad` says that notes written on a schedule are visible with the schedule.
+- `team_notes` on schedules, setlists and proposals (`specialRole.ts`, `setList.ts`, `satSongs.ts`,
+  `setlistProposal.ts`; `sunRole.ts` has none): free text that leaders type and that may name people.
+  Before the data steps the implementer counts, with a tokened read, how many notes contain any member's
+  name or alias (a count, no text), and the report gives Frank that number with the choice to keep notes
+  public (disclosed in `/privacidad`) or to move them in a follow-up. This plan does not move them;
+- the 9 current original photo files, listed publicly with their file names but no longer tied to any
+  name, until Frank approves `purge` (§7);
+- older, replaced member photos: today a new photo never deletes the old asset
+  (`memberPhotoCommit.ts:61-69, 103-118`), so earlier photos stay listed publicly. `purge` finds them
+  only when a backup snapshot names them; the rest are counted and reported for Frank to decide.
+  `/privacidad` says both until they are gone.
 
 A reader can still see that the same opaque id plays drums most Sundays. Tying an id to a person needs
 something outside the dataset (for example knowing one person's schedule). Frank accepted that by
@@ -96,9 +104,12 @@ All checks below printed counts or shapes, never a member's value, except where 
     (`count(*[_type=="teamMembers" && count(*[_id == ^._id]) == 1])` = 45 of 45);
   - `select(defined(*[_id == "x." + ^._id][0]._id) => …, field)` inside a filter returned the same 21
     members as the plain `count(unavailableDates) > 0`;
-  - `order(select(defined(*[_id=="x." + ^._id][0]._id) => …, member_name) asc)` gives the same order as
-    `order(member_name asc)`, and ordering a dereferenced array by such a projected field works
-    (`Lead[]->{ "n": select(…) } | order(n asc)`).
+  - inside `order()`, `^` binds to the member being sorted: with a lookup that resolves,
+    `order(*[_id == ^._id][0].member_name asc)` and `order(select(defined(*[_id == "memberPrivate." +
+    ^._id][0]._id) => …, member_name) asc)` return the same 45 ids in the same order as
+    `order(member_name asc)` (tokened, 2026-12-16; compared as id lists outside GROQ, because GROQ's
+    `==` on arrays is not a deep comparison and returns false even for equal lists). Ordering a
+    dereferenced array by such a projected field works too (`Lead[]->{ "n": select(…) } | order(n asc)`).
 - **Clients.** Only five Sanity clients exist (`grep -rn "createClient(" app sanity auth.ts`):
   `client` (untokened, `sanity/lib/client.ts`), `serverClient` and `writeClient`
   (`sanity/lib/serverClient.ts`), `operationalClient` and `rawIntegrityClient`
@@ -112,8 +123,10 @@ All checks below printed counts or shapes, never a member's value, except where 
 - **`sharp` is already a dependency** (`package.json`), so photos can be resized on the server.
 - **Photo writers.** `app/utils/memberPhotoCommit.ts` (`setOwnPhoto`, `setMemberPhoto`), called by
   `POST /api/me/photo`, `POST /api/app/v1/me/photo`, `app/api/admin/members/[id]/photo/route.ts` and
-  `app/api/app/v1/admin/people/[token]/photo/route.ts`; `app/utils/appEditorPhotos.ts`; and
-  `auth.ts:117` (sets `googlePhotoUrl` at each Google sign-in). Photo readers today project
+  `app/api/app/v1/admin/people/[token]/photo/route.ts`; and `auth.ts:117` (sets `googlePhotoUrl` at
+  each Google sign-in). `app/utils/appEditorPhotos.ts` only reads: its `photoLookup` takes `photoUrl`
+  from rows of `adminMembersQuery`, which is built in `serviceReadQueries.ts` and also run by
+  `/api/admin/members`. Photo readers today project
   `coalesce(profilePhoto.asset->url, googlePhotoUrl)`, and `appAvatarUrl` (`app/utils/appServices.ts:153`)
   passes any URL that is not a Sanity CDN URL through unchanged, so the apps take whatever URL the
   server sends.
@@ -125,13 +138,14 @@ All checks below printed counts or shapes, never a member's value, except where 
 non-system field the member document holds**, copied generically (every key except `_id`, `_type`,
 `_rev`, `_createdAt`, `_updatedAt`, `privateSince`), so a stored field missing from the schema moves
 too. Same names and value shapes as on `teamMembers`, with one exception: `profilePhoto` (an asset
-reference) becomes `photo: { sha256, updatedAt }`, pointing at `memberPhoto.<id>`.
+reference) becomes `photo: { key, sha256, updatedAt }`, pointing at `memberPhoto.<id>`; `key` is the
+photo's random URL key (§5 step 6), stored here so readers can build the URL without the member id.
 `deviceTokens` is not carried: no member has any (count 0), `appPushDevice` replaced it, and R1 removes
 its last writer and reader (`app/api/me/push-token/route.ts`, the `deviceTokens` branch of
 `app/utils/push.ts`). The copy aborts a member that has any.
 
 **`memberPhoto`** — one per member with an uploaded photo, `_id = "memberPhoto." + <member _id>`.
-`memberId`, `key` (the photo's opaque URL key, §5 step 6), `contentType: "image/jpeg"`, `data` (base64 of a JPEG at most 512 px on its long side,
+`memberId`, `key` (the same random URL key as `profile.photo.key`, §5 step 6), `contentType: "image/jpeg"`, `data` (base64 of a JPEG at most 512 px on its long side,
 quality 80, EXIF orientation applied, metadata stripped by `sharp`), `sha256` (of the JPEG bytes),
 `updatedAt`. Kept apart from the profile so no member read ever carries image bytes. Only the photo
 route and the photo writer read it.
@@ -150,7 +164,10 @@ fields; its rules name members). **The four root-id `setlistProposal` documents*
 nothing references them, checked) move to `_id = "setlistProposal.legacy." + <old _id>`.
 
 **Studio.** `memberPrivate` joins `PROTECTED_STUDIO_TYPES` as a read-only inspection type with
-`passwordHash` hidden; `memberPhoto` and `memberPrivateBackup` join `INTERNAL_STUDIO_TYPES` (not shown).
+`passwordHash` hidden. `memberPhoto` and `memberPrivateBackup` join both `INTERNAL_STUDIO_TYPES` and
+`PROTECTED_STUDIO_TYPES`, because `studioProtection.test.ts:145-149` requires every internal type to be
+protected; in their read-only panes `data` and `snapshot` are hidden, so the backup's copy of the
+password hash is not shown even to project members.
 
 ## 4. Invariants
 
@@ -184,8 +201,11 @@ nothing references them, checked) move to `_id = "setlistProposal.legacy." + <ol
     fails, and the caller takes its existing conflict path (re-read, 409 to the client). The copy sets
     `privateSince`, which changes the member's `_rev`, so a revision taken before the copy fails on
     `teamMembers` too;
-  - since every field moves, an edit never spans two documents (the photo writer is the one exception:
-    profile and `memberPhoto` in one transaction, the profile under its revision);
+  - since every field moves, an edit of one member never spans two documents (the photo writer is the
+    one exception: profile and `memberPhoto` in one transaction, the profile under its revision). Some
+    commits touch several members in one transaction: `commitDisable` (`memberCommit.ts:669-679`)
+    asserts every other enabled super-admin under its revision. The helper therefore adds any number of
+    member ops to one transaction, each pinned to that member's own data revision on the doc it picks;
   - writers with no guard today (`setMemberPasswordAsAdmin` at `memberPasswordCommit.ts:216`,
     `notifPrefsCommit.ts`, `themePrefCommit.ts`, the ping route, the photo writers, `auth.ts:117`) get
     their expected revision from the helper's own location read, re-decide once on a conflict, and
@@ -220,14 +240,16 @@ nothing references them, checked) move to `_id = "setlistProposal.legacy." + <ol
   load.
 - **I6 (create and delete).** From R1, creating a member writes the stub (`privateSince` set) and its
   profile in one transaction with an id the app mints (`randomUUID()`), replacing
-  `writeClient.create(doc)` at `memberCommit.ts:627`, whose id the server assigned; the 201 body comes
+  `writeClient.create(doc)` at `memberCommit.ts:626`, whose id the server assigned; the 201 body comes
   from a projected re-read. The MCP batch create (`memberCommit.ts:646`, `createIfNotExists`) does the
   same. `deleteMember` deletes the profile, the photo and the backup in the same transaction as the
   member.
 - **I7 (nothing new is public).** Every new document id has a dot. The exposure workflow (§8) checks it.
 - **I8 (photos never become assets again).** From R1 no code uploads a member photo as a Sanity asset;
-  a moved member's photo goes to `memberPhoto`; a not-moved member's upload during R1 also goes to
-  `memberPhoto` and copies the member first (the writer runs the one-member copy of §7 before writing).
+  a moved member's photo goes to `memberPhoto`. A not-moved member's upload during R1 is refused with a
+  short Spanish message («El cambio de foto vuelve en unas horas»), web and apps, because copying a
+  member on demand would move real members before A1 and step 2 of §7. Every member is moved by step 4,
+  and members created in R1 are created moved, so the refusal lasts only the hours of the data steps.
 
 ## 5. Releases
 
@@ -246,14 +268,17 @@ prod check (CLAUDE.md release order).
      result shape is unchanged;
    - a filter or `order()` term written with `${priv("f")}` (for example
      `${priv("ministries")}`, `${priv("slug")}.current == $slug`, `order(${priv("member_name")} asc)`);
-   - the photo fragment `MEMBER_PHOTO`, which projects `"_photoSha": select(moved => profile.photo.sha256,
-     null)`, `"_photoAssetUrl": select(moved => null, profilePhoto.asset->url)` and
-     `"googlePhotoUrl": ${priv("googlePhotoUrl")}`; code turns these into `photoUrl` with
-     `memberPhotoUrl(row)` (below). This replaces every `coalesce(profilePhoto.asset->url,
+   - the photo fragment `MEMBER_PHOTO`, which projects `"_photoKey": select(moved => profile.photo.key,
+     null)`, `"_photoSha": select(moved => profile.photo.sha256, null)`, `"_photoAssetUrl": select(moved
+     => null, profilePhoto.asset->url)` and `"googlePhotoUrl": ${priv("googlePhotoUrl")}`; code turns
+     these into `photoUrl` with `memberPhotoUrl(row)` (below), which needs no member id, so rows bound
+     for the native wire carry none. This replaces every `coalesce(profilePhoto.asset->url,
      googlePhotoUrl)` (today in `auth.ts`, the `me` routes, `serviceReadQueries.ts`, `appServices.ts`,
      `appPeopleDoor.ts`, `appAvailabilityDoor.ts`, `ministryEventReads.ts`, `memberActivityRead.ts`,
      `yearInReviewRead.ts`, `app/api/song/[id]/route.ts`, the client pages that list photos, and
      whatever the guard below finds).
+   **Sorting** by a member field stays an `order(${priv("f")} asc)` term (binding checked, §2); a reader
+   that sorts many rows may instead project `"_s": ${priv("f")}` and pipe `| order(_s asc)`.
    A member read with no projection (`*[_id == $id][0]`) or with `{...}` whose code then uses a member
    field gets `{..., ${memberFields([...])}}` for the fields it uses.
    **Shared fragments are converted by name**, because they carry member fields into queries built
@@ -292,19 +317,36 @@ prod check (CLAUDE.md release order).
    allow-list with a reason. This catches fragments like `ACCESS_PROJECTION` wherever they are later
    interpolated. The member reference field list and `MEMBER_FIELDS` come from the built schema objects
    (imported, not text-scanned), because `ministryEvent.ts` declares its references through a spread
-   constant. Every file that projects `MEMBER_PHOTO` must call `memberPhotoUrl` on the result, or the
-   test fails.
+   constant. **Photo rule.** No GROQ text may project a key named `photoUrl` (it can only be made in
+   code), and no file outside `memberPhotoUrl.ts` may read `_photoKey`, `_photoSha` or `_photoAssetUrl`.
+   Because a query built in one module can be run in another, the rule follows the rows, not the file:
+   `MEMBER_PHOTO` rows have the type `RawMemberPhoto` (no `photoUrl`), and every consumer that sends a
+   photo out converts them, named here so none is missed: the services read, `/api/admin/members`,
+   `appEditorPhotos.ts` `photoLookup`, the `me` routes, the app doors, `app/api/song/[id]`, the activity
+   and year-in-review reads and the client pages. A route test per consumer seeds a fixture member with
+   an uploaded photo and asserts a non-null `photoUrl`, so a consumer that skipped the conversion fails
+   instead of quietly showing initials.
+   **Scope.** The guards also scan `e2e/**`, whose fixtures write member fields directly
+   (`e2e/service-readiness/lib/dataset.ts:199-205` injects `passwordHash`); flagged fixtures create
+   profiles, as the scripts do (step 4).
+   **A faster form, decided now.** If the R1 dev check shows `priv()` too slow, the helper module adds
+   `privObject(fields)`, which projects one `"_p": select(defined(<lookup>._id) => <lookup>{fields},
+   {fields})` per member; the guard accepts `${privObject(` as a sanctioned builder like `memberFields`;
+   filters and `order()` terms keep `priv()`.
 3. **Writers.** `memberPrivateWrite.ts` (I3, I4). Converted: `memberCommit.ts` (create, edit, access,
    ministries, groups, `notifPrefs`, email, MCP batch), `notifPrefsCommit.ts`,
    `memberPasswordCommit.ts` (both lines), `memberAvailabilityCommit.ts`, `kidsCommit.ts`,
    `appKidsDoor.ts`, `myAvailabilityDoor.ts`, `themePrefCommit.ts`, `app/api/activity/ping/route.ts`,
-   `memberPhotoCommit.ts` and `appEditorPhotos.ts` (resize with `sharp`, write `memberPhoto` and
+   `memberPhotoCommit.ts` (resize with `sharp`, mint a new random `key`, write `memberPhoto` and
    `profile.photo`), `auth.ts:117`, `publishReadyTransaction.ts` and `publishReadyBundle.ts` (their member
    op re-sets the observed `unavailableDates` under the data revision), `app/mcp/tools/members.ts`,
    `app/mcp/tools/kids.ts`, and every other file the writer guard flags. `availabilityFixCommit.ts:268`
    only reads. Write responses keep today's shapes: every commit that returns «the stored document»
-   (`memberCommit.ts:363-364, 405-410, 446`) returns a projected re-read of the member through
-   `memberFields` (no dotted `_id`, no `memberId`, no `passwordHash`), not the mutation result.
+   (`memberCommit.ts:363-364, 405-410, 446`, and the re-enable path of `setMemberDisabled` at
+   `memberCommit.ts:714-716`, which returns the raw patch result) returns a projected re-read of the
+   member through `memberFields` (no dotted `_id`, no `memberId`, no `passwordHash`), not the mutation
+   result. A test runs every member write path with a fixture member and fails if any response body
+   contains `memberPrivate.`, `memberPhoto.`, a `memberId` key or a `passwordHash` key.
    **The writer guard** (same style): no file except the helper and the migration route sets, unsets,
    inserts into, `create`s, `createOrReplace`s or `createIfNotExists`es a `teamMembers` document with
    any field other than `_id`, `_type`, `privateSince`, or mutates a `memberPrivate.`, `memberPhoto.` or
@@ -327,14 +369,22 @@ prod check (CLAUDE.md release order).
 6. **Photos.** `app/utils/memberPhotoUrl.ts`: `memberPhotoUrl(row)` returns, in order, the signed URL of
    `memberPhoto` when `_photoSha` is set, `_photoAssetUrl` (R1 only, not-moved members), then
    `googlePhotoUrl`, then null.
-   - **No member id in the URL** (ADR-0091 keeps member ids off the native wire, 0091:148). The photo's
-     `key` is `base64url(HMAC-SHA256(K, "member-photo-key|" + memberId))` cut to 22 characters, stored on
-     `memberPhoto` when it is written; K is derived as `HMAC-SHA256(NEXTAUTH_SECRET, "member-photo-v1")`
-     (no new secret). The URL is
-     `<canonicalOrigin()>/api/member-photo/<key>?v=<first 12 hex of sha256>&e=<expiry>&s=<HMAC(K,
-     key|v|e)>`. It is **absolute**, on the canonical origin (`canonicalOrigin()`, as
+   - **No member id in the URL** (ADR-0091 keeps member ids off the native wire, 0091:148). Each time a
+     photo is written, the writer mints `key` = 22 characters of base64url from `randomBytes(16)` and
+     stores it on both `memberPhoto` and `profile.photo`; a new photo gets a new key, so an old URL stops
+     working when the photo changes. The key comes from no secret, so a photo uploaded on dev works on
+     production and the reverse, though both deployments share the dataset with different secrets.
+   - **Signing.** The URL is `<canonicalOrigin()>/api/member-photo/<key>?v=<first 12 hex of
+     sha256>&e=<expiry>&s=<HMAC-SHA256(MEMBER_PHOTO_URL_SECRET, key|v|e)>`. `MEMBER_PHOTO_URL_SECRET` is a
+     new secret with its own value, never `NEXTAUTH_SECRET` (the rule of `docs/SECRETS.md:572, 610`:
+     rotating one must not break the other), different per environment, at least 32 bytes, set in Vercel
+     for production and preview before R1 reaches `preview`, with a `docs/SECRETS.md` entry. Each
+     deployment signs and verifies only its own URLs. If it is missing, `memberPhotoUrl` skips the
+     uploaded photo (falling back to `googlePhotoUrl`, then initials) and the route answers 503. Rotating
+     it voids photo URLs only until pages render again (at most 3600 s of ISR) and the apps reload.
+   - The URL is **absolute**, on the canonical origin (`canonicalOrigin()`, as
      `app/api/app/v1/me/calendar.ics/route.ts:39` does), because the iPhone app builds it with
-     `URL(string:)` and no base (`RemoteImage.swift:31-35`) and Android hands it to Coil as is
+     `URL(string:)` and no base (`RemoteImage.swift:57`) and Android hands it to Coil as is
      (`Components.kt:180`). Expiry = the next UTC midnight plus 7 days, stable within a day so browsers
      and apps cache it; the longest ISR period in the app is 3600 s, so no cached page outlives it.
    - `GET /api/member-photo/[key]` is added to the `proxy.ts` matcher exclusions and to
@@ -349,7 +399,10 @@ prod check (CLAUDE.md release order).
      must not carry an expiring URL, because `auth.ts:69` puts `image` into the session once at sign-in
      and sessions roll for 7 days. So `authorize` and the Google sign-in set `image` to the stable path
      `/api/me/avatar` when the member has an uploaded photo (a session-gated route that answers the
-     signed-in member's own `memberPhoto` bytes, or 404), and to `googlePhotoUrl` otherwise.
+     signed-in member's own `memberPhoto` bytes, or 404), and to `googlePhotoUrl` otherwise. Sessions
+     made before R1 hold a `cdn.sanity.io` asset URL that `purge` will remove, so the `jwt` callback
+     rewrites a `token.picture` on `cdn.sanity.io` to `/api/me/avatar`, and `NavMenu` gains an `onError`
+     fallback to initials.
    - Tests: every photo URL in `/api/app/v1` payloads is absolute https and contains no member id (the
      test searches each payload for every fixture member id as a substring, so an id inside a URL
      fails); the web renders the absolute URL with `<Image unoptimized>` as today (the implementer
@@ -376,17 +429,19 @@ prod check (CLAUDE.md release order).
     orientation, no metadata); create and delete transactions; every route mode with a fake client,
     including every abort; the three guards; I5's client tests; the updated single-writer, solver,
     `protectedReadAudit`, `studioProtection` and `routeMatcher` tests; `devVerifySeedDoc.test.ts` keeps
-    the member id undotted and allows the profile's dotted id.
+    the member id undotted and allows the profile's dotted id. **The same answers after the seal:** the
+    route suites that already evaluate GROQ with `groq-js` run a second time with every fixture member
+    moved and sealed (a profile plus a bare stub), and must give the same answers; and a `groq-js` parse
+    test covers every exported query constant and builder output, so rarely used paths (crons, native
+    admin doors, MCP) are checked before production, not only by `selfcheck`.
 
 **Why R1 must reach `main` before any real member moves.** Old `main` code reads only `teamMembers`. If a
 member moved and was sealed while old `main` served production, nobody could see that member's name and
 they could not sign in; and old writers would put new values back on the public document. So the data
 steps wait for R1 on `main`. While R1 is only on `preview`, the one gap is a member created on dev: it
 would be created private and old `main` would not see it. No member is created on dev during that window
-(the dev check uses existing members only), and R1 goes to `main` the same day. The second way is a
-photo upload on dev by a not-moved member, which copies that member (I8) and leaves old `main` writing
-its leftovers; `verify` counts that as «leftover differs» and it blocks `seal` until resolved. The dev
-check uploads no photo.
+(the dev check uses existing members only), and R1 goes to `main` the same day. A photo upload by a
+not-moved member is refused in R1 (I8), so it cannot move anyone early.
 
 **Assumption A1 (old instances).** The plan assumes no old deployment keeps serving after a new one is
 promoted (no Skew Protection). The implementer checks the project's Skew Protection setting with Vercel
@@ -398,7 +453,9 @@ production's: `/me`, `/me/disponibilidad`, `/admin` members, the planner month, 
 schedule pages load with no new errors in Vercel runtime logs. The Vercel request durations of the
 planner month and readiness reads are compared with production's; if `priv()` (one correlated lookup per
 field) makes them clearly slower, those readers switch to one `"_p": *[_id == "memberPrivate." +
-^._id][0]{…}` subquery per member and pick fields in code, before R1 goes to `main`.
+^._id][0]{…}` subquery per member (`privObject`, step 2), before R1 goes to `main`. Because nothing is
+moved yet, `select` never evaluates its second lookup during this check; the same durations are measured
+again on production after step 4 of §7, and `privObject` is adopted then if they doubled.
 
 ### Data steps (between R1 and R2) — §7
 
@@ -408,7 +465,10 @@ After §7 ends with zero members not moved, zero leftovers, and the exposure wor
 least two hours apart:
 - `priv(field)` becomes `*[_id == "memberPrivate." + ^._id][0].<field>`; `MEMBER_PHOTO` drops the asset
   branch; the helper drops the «not moved» branch and refuses a member with no profile; the solver
-  readers read only `solverConfig.rules`.
+  readers read only `solverConfig.rules`. A stub with no profile reads as inactive everywhere:
+  `accessFromDoc` (`memberAccess.ts:49-57`) returns disabled with no role and no ministries when the
+  profile is absent (today an empty document reads as an active worship member), with a test; this also
+  covers AD1's empty stub.
 - The `teamMembers` schema keeps only `privateSince`. A test fails if any other field is declared on it.
 - The migration route's write modes are removed (retired-writer pattern,
   `scripts/lib/sr-retired-writer.mjs`); `plan`, `verify` and `selfcheck` stay, read-only, and `selfcheck`
@@ -417,14 +477,17 @@ least two hours apart:
 - Docs: `docs/DATA_MODEL.md`, `docs/AUTH_AND_SECURITY.md`, `docs/ARCHITECTURE.md`, `docs/SECRETS.md`, a
   new ADR («member profiles live in dotted documents; schedules name members by opaque id»), amendments
   to ADR-0081 (line 61: group membership is no longer public), ADR-0090 and ADR-0057 and
-  `docs/project-rules.md:1164-1165` (each called its behaviour «not a confidentiality boundary until
+  `docs/agents/project-rules.md:1164-1165`, `docs/adr/README.md` and the comment in
+  `app/utils/jovenesAway.ts` (each called its behaviour «not a confidentiality boundary until
   DEF-A-16»; this plan is DEF-A-16, and ADR-0090's away-day audience now is one, since availability is
   private).
 
 R2's dev check: the same pages as R1. Sign-in cannot be tried on dev from here (no credentials), so it is
 covered by the unit tests and by `selfcheck` on production right after R2.
 
-**Rollback rule.** Once any real member has moved, production code never goes back below R1 unless
+**Rollback rule.** Once any real member has moved, no deployment that reads the production dataset,
+production or preview (a revert merged to `preview`, or promoting or redeploying an older deployment),
+runs code below R1 unless
 `restore` with `confirm: "all"` has run first (members, rules, legacy proposals; photos as §6), and then
 ADR-0092's own rollback order (`--to-names` before any revert) still applies. R1 is the safe rollback
 target for R2.
@@ -436,13 +499,15 @@ transaction as the copy, readable only with a token, inside the same dataset. It
 migration touches, so a mapping bug cannot lose data. The photo's original asset stays in the dataset
 until `purge` (§7), which runs only after every member is sealed and only with Frank's yes. Sanity's document history keeps earlier
 revisions as a second net, but the plan does not rely on its retention. A full dataset export is not
-taken by this plan: it needs a token, and the places this environment can write to from a server are
-public (§2). Frank can take one on his Mac with `npx sanity dataset export production`; the report
+taken by this plan: it needs a token, the workflow logs and artifacts are public (§2), and wiring an
+export into the private `FrankERP/owt-agent-logs` repository is more machinery than the in-dataset backup
+needs. Frank can take one on his Mac with `npx sanity dataset export production`; the report
 offers it, the plan does not wait on it.
 
 `restore` (§7) puts a member's values back on `teamMembers` and deletes the profile (not the backup, not
 the photo), for one member or all, in one transaction under both revisions. The values come from the
-profile, which holds any edit made after the copy; the snapshot is used only for a member whose profile is
+profile, which holds any edit made after the copy; a field that is absent from the profile and still
+present as a leftover on `teamMembers` is unset, so a value cleared after the copy does not come back; the snapshot is used only for a member whose profile is
 missing. The photo goes back as the snapshot's `profilePhoto` asset reference while that asset still
 exists; after `purge` it cannot come back as an asset, and the member falls back to the Google photo or
 initials. `restore` re-exposes that member and is for an emergency only. It exists only while R1 is
@@ -453,9 +518,13 @@ yes at that time; `deleteMember` deletes a member's backup immediately (I6).
 
 `POST /api/cron/member-private-migration`, `Authorization: Bearer $CRON_SECRET` (production only),
 `maxDuration = 60`. Body: `{ "mode": "plan" | "copy" | "verify" | "writecheck" | "seal" | "selfcheck" |
-"purge" | "restore", "only"?: <member _id>, "limit"?: number, "apply"?: boolean, "confirm"?: "all" }`.
-Called by `.github/workflows/member-private-migration.yml` (`workflow_dispatch`, same inputs), which
-prints the route's JSON. **The JSON holds counts and booleans only**, never an id, name, email, URL or
+"purge" | "restore", "pick"?: "synthetic" | "batch3" | "everyone", "limit"?: number, "offset"?: number,
+"apply"?: boolean, "confirm"?: "all" }`. Called by `.github/workflows/member-private-migration.yml`
+(`workflow_dispatch`, same inputs), which prints the route's JSON. **No member id is ever an input**,
+because Actions history is public: `pick` names a group that the route resolves with a tokened read
+(`synthetic` is `member-dev-verify`; `batch3` is step 3's batch, below). **Every writing mode (`copy`,
+`writecheck`, `seal`, `purge`, `restore`) is a dry run unless `apply: true`**: without it, it reports the
+counts it would write and writes nothing (CLAUDE.md: dry run first, then apply). **The JSON holds counts and booleans only**, never an id, name, email, URL or
 value, because the logs are public; per-member problems are counted by reason.
 
 Member reads that copy or seal use `perspective: "published"`. Draft counts use `rawIntegrityClient`
@@ -466,13 +535,16 @@ Member reads that copy or seal use `perspective: "published"`. Draft counts use 
   whose member is gone (orphans); members with `deviceTokens`; members with an uploaded photo, moved
   and not; image assets referenced by no document (and how many of those a backup snapshot names as a
   member photo); whether `solverConfig` and `solverConfig.rules` exist; root-id proposals.
-- **copy**: for each not-moved member (or `only`): read the member with `_rev`; if it has
+- **copy**: for each not-moved member of the `pick` group: read the member with `_rev`; if it has
   `profilePhoto`, fetch the asset's bytes, resize with `sharp` (§3); one transaction:
   `create(memberPrivate.<id>)` with every non-system field (absent stays absent, `profilePhoto` replaced
   by `photo`), `create(memberPhoto.<id>)` when there is a photo, `create(memberPrivateBackup.<id>)`,
   `patch(<id>).ifRevisionId(_rev).set({ privateSince })`. `create` fails if the doc exists, so a rerun
   never overwrites. A conflict or a failed photo fetch is counted and the member is left for the next
-  run; nothing partial is written. Only when `only` is absent, it also copies `solverConfig` to
+  run; nothing partial is written. A member whose photo asset still cannot be fetched on a third run is
+  copied without the photo (the snapshot keeps the asset reference, so `restore` can still return it) and
+  counted as «photo not fetchable», so «not moved 0» can always be reached; the report names the count.
+  Only with `pick = everyone`, it also copies `solverConfig` to
   `solverConfig.rules` and deletes the old id in one transaction under its `_rev`, and does the same for
   each legacy proposal. A member created private in R1 has no backup; `copy` skips it and `verify`,
   `seal` count it as «created private».
@@ -482,21 +554,24 @@ Member reads that copy or seal use `perspective: "published"`. Draft counts use 
   the snapshot. Counts: equal; profile differs (expected only after an edit since the copy, reported by
   the profile's `_updatedAt` after `takenAt`); leftover differs (a write landed on the public doc after
   the copy, an I3 violation; must be 0 before `seal`).
-- **writecheck** (`only` required, the member must be moved; writes the values it already holds, so it
+- **writecheck** (`pick` required, each member must be moved; writes the values it already holds, so it
   changes no data, only revisions): `getMemberAccess` returns role, disabled, ministries, managed
   ministries and groups equal to the profile; for each guarded reader — the `/me` availability read, the Kids
   availability read, readiness's member projection, the admin editor read, the MCP member read — the
   projected data revision equals the profile's `_rev`; then, through the real helper: re-set the
-  observed `unavailableDates` under that revision (as readiness does), write `lastSeen` (as the ping
-  does), re-set `member_name` through the admin editor's commit path; each lands on the profile and the
-  stub's `_rev` is unchanged; a write with the stub's `_rev` as the expected revision gets a conflict,
+  observed `unavailableDates` under that revision (as readiness does), re-set the observed `lastSeen`
+  (the ping's write, with the value already stored), and force a write of the observed `member_name`
+  through the helper call that the admin editor uses (the editor itself skips unchanged fields, so it
+  would write nothing; a unit test checks the editor reaches that same helper call); each write must
+  change the profile's `_rev` and leave the stub's `_rev` unchanged; a write with the stub's `_rev` as the expected revision gets a conflict,
   and the revision in that conflict answer lets the retry land; if the member has a photo, the signed
   URL from `memberPhotoUrl` answers 200 `image/jpeg` with the same sha256 and a tampered signature
   answers 404 (the route calls the photo route's handler in-process with a built `Request`, so no base URL is needed). Booleans only.
 - **seal**: refuses while `plan` counts any `teamMembers` draft (raw). For each moved member with
   leftovers that all equal the snapshot: `patch(<id>).ifRevisionId(<current _rev>).unset([<every
   leftover field>])`. A member whose leftover differs, or who has `deviceTokens`, is skipped and counted.
-- **selfcheck** (read-only, `only` required, or `all: true` for counts): runs the real read paths for
+- **selfcheck** (read-only, `pick` required; with `everyone` it pages by `limit`/`offset` so each call
+  fits `maxDuration`, and the workflow loops over pages): runs the real read paths for
   the member and returns booleans comparing each answer with the profile: the sign-in lookup by stored
   email returns the member and a hash is present where the snapshot had one; email uniqueness sees the
   email; the `me` profile payload (name, alias, email, `notifPrefs`, photo URL); availability through
@@ -508,7 +583,7 @@ Member reads that copy or seal use `perspective: "published"`. Draft counts use 
   worship-audience read, the setlist-listener read (`outboxSweep.ts:279`) and the Jóvenes and Kids
   rosters exactly when the rule applied in code to the profile says so (worship rule of
   `app/ministries.ts:129-143`, not disabled), so a member who must be excluded is checked to be
-  absent. With `all: true` it returns, per check, how many moved members pass and how many fail.
+  absent. It returns, per check, how many members of the group pass and how many fail.
 - **purge** (after step 6 of the order below, and only with Frank's yes; dry run unless `apply: true`): deletes every `sanity.imageAsset`
   that no document references and that a backup snapshot names as a member's `profilePhoto` (old
   replaced photos of members are found the same way only if a snapshot names them, so the dry run also
@@ -516,23 +591,30 @@ Member reads that copy or seal use `perspective: "published"`. Draft counts use 
   decide). After deleting, it fetches each deleted asset's CDN URL server-side and counts 404 and other
   answers (the CDN may keep a cached copy for a while; the count is rerun until all are 404 or the
   report says how many are still served).
-- **restore**: §6. Requires `only`, or `confirm: "all"`; «all» also moves `solverConfig.rules` back to
+- **restore**: §6. Requires `pick`, or `confirm: "all"`; «all» also moves `solverConfig.rules` back to
   `solverConfig` and each `setlistProposal.legacy.<id>` back to `<id>`, each in one transaction under its
-  `_rev`, because code below R1 reads only the old ids. Until R2 removes it, anyone holding
-  `CRON_SECRET` can trigger it; `docs/SECRETS.md` records that.
+  `_rev`, because code below R1 reads only the old ids. Until R2 removes them, anyone holding
+  `CRON_SECRET` (GitHub, Vercel, Google Cloud Scheduler) can trigger `restore` and `purge`;
+  `docs/SECRETS.md` records both next to the secret, and records `MEMBER_PHOTO_URL_SECRET` (step 6). A
+  separate secret for these modes was weighed and not taken: setting a new GitHub secret needs Frank's
+  hands, both modes still need `apply`, and both are gone after R2.
 
 **Order in production** (after R1 is on `main`, the R1 prod check passed, and A1 is checked):
 1. `plan`; record the counts.
-2. **Synthetic member first.** `copy`, `verify`, `writecheck`, `seal`, `selfcheck` with `only =
-   member-dev-verify` (the «Verificador (bot)»; no person). All must pass.
-3. **One real member of each kind.** The same five steps, one member at a time, for: a worship member
-   with an email, availability and a photo; a member who is in Kids or Jóvenes and not in worship; the
-   disabled member; an admin who is not Frank (skipped and reported if none exists). The implementer
-   picks them with a tokened read; no value is printed. All checks must pass for each, so access,
-   exclusion from worship audiences and staying disabled are proven against real sealed members before
-   anyone else is sealed. Then the untokened exposure workflow shows their fields gone (members with
+2. **Synthetic member first.** `copy`, `verify`, `writecheck`, `seal`, `selfcheck` with `pick =
+   synthetic` (the «Verificador (bot)»; no person), each writing mode first without `apply`, then with
+   it. All must pass.
+3. **One real member of each kind, hidden in a batch.** The same five steps with `pick = batch3`: a
+   batch of eight that the route picks with a tokened read, holding one of each kind (a worship member
+   with an email, availability and a photo; a member in Kids or Jóvenes and not in worship; the disabled
+   member; an admin who is not Frank, left out and reported if none exists) plus four other members
+   picked at random. The batch is copied in random order with one `privateSince` value, so the public
+   stubs' timestamps do not single out the disabled member or the admin, and no id or kind appears in
+   the logs. All checks must pass for every member of the batch, so access, exclusion from worship
+   audiences and staying disabled are proven against real sealed members before anyone else is sealed. Then the untokened exposure workflow shows their fields gone (members with
    `email` and with `member_name` each drop by the number sealed).
-4. **Everyone.** `copy`, `verify` (leftover differs 0), `seal`, `verify`, `selfcheck all`, `plan` (not
+4. **Everyone.** `copy`, `verify` (leftover differs 0), `seal`, `verify`, `selfcheck` with `everyone`,
+   `plan` (not
    moved 0, leftovers 0, orphans 0, `solverConfig` root gone, root proposals 0).
 5. The exposure workflow untokened: `teamMembers` with any field besides `privateSince` 0;
    `solverConfig` 0; root `setlistProposal` 0; `memberPrivate`, `memberPhoto`, `memberPrivateBackup` 0;
@@ -567,10 +649,10 @@ root-id document whose `_type` is not in §2's root list plus `homeSettings`.
 |---|---|
 | R1 writer vs. copy | I3: copy bumps `teamMembers._rev`; the writer's guarded patch fails and re-decides |
 | R1 writer vs. seal | seal unsets only values equal to the snapshot, under the current `_rev` |
-| Photo upload vs. copy | I8: an R1 upload copies the member first; `create` of the profile fails for the second |
+| Photo upload vs. copy | I8: a not-moved member's upload is refused in R1; a moved member's upload commits under the profile's data revision |
 | Two copies at once | `create` of the profile fails for the second |
 | Old `main` code | R1 on `main` before any real member moves; A1 checked |
-| Studio | `teamMembers` fields hidden and read-only, no create or duplicate; new types read-only or internal |
+| Studio | `teamMembers` fields hidden and read-only, no create, duplicate or delete; new types read-only, with bytes and snapshots hidden |
 | `solverConfig` writer vs. move | move deletes the old id under its `_rev`; a writer holding it fails and re-reads |
 
 ## 10. Effect on other work
@@ -589,5 +671,14 @@ root-id document whose `_type` is not in §2's root list plus `homeSettings`.
 - The service-readiness verification dataset (isolated, SECRETS.md:1017-1022) uses the same code, so its
   seed and reset scripts (`service-readiness-verification-seed.mjs`, `-reset.mjs`, `sr-verification*`)
   create profiles from R1 on; otherwise R2's profile-only reads would see empty members there.
-- Studio no longer shows member names in its `teamMembers` list (the stubs are empty); members are
-  managed in `/admin`, as today.
+- Studio no longer shows member names in its `teamMembers` list (the stubs are empty), and the previews
+  that select a person's name go blank (`sunRole.ts:80,108`, `satRole.ts:75,103`, `specialRole.ts:132,153`,
+  `setlistProposal.ts:63,307`, and the `calendarFeed`, `passwordAttempts` and `adminChatUsage` previews):
+  R1 changes them to show the date or type without a name. R1 also removes Studio's delete action for
+  `teamMembers` (with create and duplicate), because deleting a stub there would orphan its profile,
+  photo and backup; members are managed and deleted in `/admin`, as today.
+- `e2e/` fixtures that write member fields create profiles from R1 on (step 2 scope), or the
+  service-readiness harness cannot sign in after R2.
+- The service-readiness verification deployment signs photo URLs with its own
+  `MEMBER_PHOTO_URL_SECRET` on its own host and reads its own isolated dataset, so its photos work there
+  and nowhere else, as intended.
