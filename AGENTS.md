@@ -505,7 +505,7 @@ cadence.
   on save (ADR-0018). A filled chart hides `body` in both readers (expected).
 - ~15 songs have no lyrics source in the catalog PDF (expected).
 - Native Android app (`native/android`, Kotlin + Compose): phase 1 member screens built in
-  `.github/workflows/android.yml`; signed APK by hand in `android-release.yml` once Frank runs `native/android/scripts/make-release-key.sh` (key and password stay with him); `assetlinks.json` served, empty until the certificate SHA-256 is added; APK distribution pending. Apple Developer: Team ID `2NM4872N5S`, paid 2026-11-24, activation pending (App Store
+  `.github/workflows/android.yml`; signed APK by hand in `android-release.yml` with the key Frank made on 2026-12-16 via `native/android/scripts/make-release-key.sh` (key and password stay with him); `assetlinks.json` names the release certificate; APK distribution pending. Apple Developer: Team ID `2NM4872N5S`, paid 2026-11-24, activation pending (App Store
   Connect keys wait on it). The native iPhone app (`native/ios`) took over `com.owtBackstage.app` from the never-published Capacitor wrap (removed 2026-12-13).
 - **Email templates are LIGHT on purpose**, not `brand.css` — five dark palettes lost to
   Outlook for Mac. Don't "restore the brand colours".
