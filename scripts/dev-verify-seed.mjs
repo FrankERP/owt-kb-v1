@@ -13,8 +13,12 @@
 // is CREATED only when absent. Re-running with a new hash rotates the password.
 //
 // Spec: docs/superpowers/specs/2026-09-01-dev-verify-runner-design.md §3.1
+//
+// The two reads go through priv() (ADR-0095). The create/patch below still write the
+// old shape onto the teamMembers document; they move with the member writers.
 
 import { buildVerifierDoc, VERIFIER_ID } from "./lib/dev-verify/seedDoc.ts";
+import { memberFields, priv } from "../app/utils/memberPrivateGroq.ts";
 
 const APPLY = process.argv.includes("--apply");
 const email = process.env.DEV_VERIFY_EMAIL;
@@ -50,14 +54,14 @@ if (!process.env.SANITY_WRITE_TOKEN) {
   process.exit(2);
 }
 const twin = await client.fetch(
-  `*[_type == "teamMembers" && lower(email) == lower($email) && _id != $id && _id != $draftId][0]._id`,
+  `*[_type == "teamMembers" && lower(${priv("email")}) == lower($email) && _id != $id && _id != $draftId][0]._id`,
   { email, id: VERIFIER_ID, draftId: `drafts.${VERIFIER_ID}` },
 );
 if (twin) {
   console.error(`Another member already uses ${email} (${twin}). Refusing to create a twin.`);
   process.exit(2);
 }
-const current = await client.fetch(`*[_id == $id][0]{ _id, _rev, disabled }`, { id: VERIFIER_ID });
+const current = await client.fetch(`*[_id == $id][0]{ _id, ${memberFields(["_rev", "disabled"])} }`, { id: VERIFIER_ID });
 if (current) {
   const { _id, _type, ...fields } = doc; // never touches `disabled`
   void _id; void _type;

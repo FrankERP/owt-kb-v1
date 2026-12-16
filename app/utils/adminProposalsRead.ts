@@ -9,6 +9,7 @@ import "server-only";
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { THREAD_MESSAGES } from "@/app/utils/proposalMessageRead";
 import { serviceThreadMessagesOf } from "@/app/utils/serviceThread";
+import { priv } from "@/app/utils/memberPrivateGroq";
 
 // `_rev` plus the approval-input fingerprint fields (target, ordered songs,
 // team notes) and the recorded approval/transition receipts are part of the
@@ -32,11 +33,11 @@ const FIELDS = `
       approval_receipt,
       last_transition,
       "service_ref": service_ref._ref,
-      "lead_name": coalesce(lead->alias, lead->member_name),
+      "lead_name": lead->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v,
       ${THREAD_MESSAGES},
       "earlier_messages": ${serviceThreadMessagesOf("^.service_ref._ref")},
       "lead_id": lead->_id,
-      "contributors": contributors[]{ "id": person->_id, "name": coalesce(person->alias, person->member_name) },
+      "contributors": contributors[]{ "id": person->_id, "name": person->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v },
       songs[] {
         _key,
         play_key,

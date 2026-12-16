@@ -27,6 +27,7 @@ vi.mock("@/app/utils/revalidate", () => ({ revalidateServiceViews: vi.fn() }));
 vi.mock("@/app/utils/push", () => ({ sendPush: vi.fn() }));
 
 import { GET } from "@/app/api/admin/setlists/route";
+import { memberFields } from "@/app/utils/memberPrivateGroq";
 
 const ADMIN = { user: { role: "admin" } };
 
@@ -361,7 +362,7 @@ describe("GET /api/admin/setlists special contract", () => {
     expect(body.songs[0].leadIds).toEqual(["mem-1"]);
     // The store returns what the projection asks for, so pin the projection too.
     const [query] = operationalFetch.mock.calls[0];
-    expect(query).toContain('"leadRoster": Lead[]->{ _id, member_name, alias }');
+    expect(query).toContain(`"leadRoster": Lead[]->{ _id, ${memberFields(["member_name", "alias"])} }`);
     expect(query).toContain('"leadIds": leads[]._ref');
     expect(query).toMatch(/date, format,/);
   });
