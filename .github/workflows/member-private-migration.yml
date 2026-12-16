@@ -87,7 +87,8 @@ on:
         type: boolean
         default: false
 
-# The job curls one URL. It touches no repository contents and needs no GITHUB_TOKEN.
+# The job curls the route (and, around a synthetic copy or writecheck, Sanity's public listen
+# endpoint). It touches no repository contents and needs no GITHUB_TOKEN.
 permissions: {}
 
 # Two dispatches never run at once (§7): a second copy or restore racing the first would see the
@@ -160,6 +161,62 @@ jobs:
             fi
           }
 
+          # §8 during step 2: two UNTOKENED listeners watch the synthetic member while `copy` or `writecheck`
+          # writes it, as a stranger would. One listens on its hidden documents and must receive no event at
+          # all; the other listens on its public stub, which the same transactions touch, and must never
+          # receive an event that names a dotted id or carries a field the stub did not already show in
+          # public (so a listener that leaked the rest of a mixed transaction is caught on the bot, before any
+          # real member moves). The writes start only after both listeners got Sanity's `welcome` event.
+          LISTEN=""
+          if [ "$IN_APPLY" = "true" ] && [ "$IN_PICK" = "synthetic" ] && { [ "$IN_MODE" = "copy" ] || [ "$IN_MODE" = "writecheck" ]; }; then
+            LISTEN=1
+            SYN=member-dev-verify
+            SANITY=https://ebb8vcnk.api.sanity.io/v2024-01-01/data
+            # What the stub already shows in public: its keys, plus the stamp copy adds.
+            PUBLIC_KEYS=$(curl -sfG "$SANITY/query/production" --data-urlencode "query=*[_id == \"$SYN\"][0]" \
+              | jq -c '(.result // {}) | keys + ["privateSince"]')
+            HIDDEN_EV=$(mktemp); STUB_EV=$(mktemp)
+            curl -sN -G "$SANITY/listen/production" --data-urlencode "query=*[_id in [\"memberPrivate.$SYN\", \"memberPhoto.$SYN\", \"memberPrivateBackup.$SYN\"]]" \
+              --data-urlencode "includeResult=true" >"$HIDDEN_EV" 2>/dev/null &
+            HIDDEN_PID=$!
+            curl -sN -G "$SANITY/listen/production" --data-urlencode "query=*[_id == \"$SYN\"]" \
+              --data-urlencode "includeResult=true" >"$STUB_EV" 2>/dev/null &
+            STUB_PID=$!
+            trap 'kill $HIDDEN_PID $STUB_PID 2>/dev/null || true' EXIT
+            for _ in $(seq 1 30); do
+              if grep -q '^event: welcome' "$HIDDEN_EV" && grep -q '^event: welcome' "$STUB_EV"; then break; fi
+              sleep 1
+            done
+            if ! grep -q '^event: welcome' "$HIDDEN_EV" || ! grep -q '^event: welcome' "$STUB_EV"; then
+              echo "::error::The untokened listeners did not connect in 30 s; nothing was written."
+              exit 1
+            fi
+            echo "Both untokened listeners are connected."
+          fi
+          check_listeners() {
+            [ -n "$LISTEN" ] || return 0
+            # Mutation events arrive a moment after the commit; give them time, then stop listening.
+            sleep 5
+            kill "$HIDDEN_PID" "$STUB_PID" 2>/dev/null || true
+            HIDDEN_N=$(grep -c '^event: mutation' "$HIDDEN_EV" || true)
+            STUB_N=$(grep -c '^event: mutation' "$STUB_EV" || true)
+            # A stub event leaks when its text names a hidden document, or when it carries a key the stub
+            # did not show in public: in its result, or set by one of its mutations.
+            STUB_LEAKS=$(sed -n 's/^data: //p' "$STUB_EV" | jq -s --argjson ok "$PUBLIC_KEYS" '
+              map(select(.type == "mutation"))
+              | map(select(
+                  (tostring | test("memberPrivate\\.|memberPhoto\\.|memberPrivateBackup\\."))
+                  or (((.result // {}) | keys) - $ok | length > 0)
+                  or ([.mutations[]? | (.create // .createOrReplace // .createIfNotExists // {}), (.patch.set // {}), (.patch.setIfMissing // {})
+                       | keys[]] - $ok - ["_id", "_type"] | length > 0)))
+              | length')
+            echo "Untokened listeners: $HIDDEN_N event(s) on the hidden documents, $STUB_N on the stub, $STUB_LEAKS leaking"
+            if [ "$HIDDEN_N" != "0" ] || [ "$STUB_LEAKS" != "0" ]; then
+              echo "::error::An untokened listener saw hidden data. Stop the migration here (plan §8)."
+              exit 1
+            fi
+          }
+
           # 200 calls of at most 50 members is far beyond the ~70 members today; the cap only stops a
           # loop that a bug keeps alive.
           MAX_CALLS=200
@@ -210,6 +267,7 @@ jobs:
           else
             call
           fi
+          check_listeners
 
           # The checks answer 200 with their counts; a failed check is a red run.
           if [ "$IN_MODE" = "writecheck" ] || [ "$IN_MODE" = "selfcheck" ]; then
