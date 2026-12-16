@@ -114,6 +114,19 @@ export const MEMBER_PHOTO =
   `"_photoAssetUrl": select(${MOVED} => null, profilePhoto.asset->url), ` +
   `"googlePhotoUrl": ${priv("googlePhotoUrl")}`;
 
+/**
+ * The same raw photo as a GROQ object, for a projection key that used to hold the photo URL:
+ * `"photoUrl": ${MEMBER_PHOTO_VALUE}`. `resolveMemberPhotos()` (memberPhotoUrl.ts) replaces every
+ * such object in a fetched result with the URL itself, so a consumer keeps its shape and adds one
+ * call at the fetch site. The reader guard checks that every file using it calls the resolver.
+ */
+export const MEMBER_PHOTO_VALUE =
+  `{"_photoValue": true, ` +
+  `"_photoKey": select(${MOVED} => ${LOOKUP}.photo.key, null), ` +
+  `"_photoSha": select(${MOVED} => ${LOOKUP}.photo.sha256, null), ` +
+  `"_photoAssetUrl": select(${MOVED} => null, profilePhoto.asset->url), ` +
+  `"_photoGoogle": ${priv("googlePhotoUrl")}}`;
+
 /** The row shape `MEMBER_PHOTO` projects. */
 export interface RawMemberPhoto {
   _photoKey?: string | null;
