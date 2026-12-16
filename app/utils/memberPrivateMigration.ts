@@ -42,7 +42,7 @@ import { SOLVER_CONFIG_DOC_ID, SOLVER_CONFIG_RULES_ID } from "./solverConfigWrit
 
 // ── The body ─────────────────────────────────────────────────────────────────
 
-/** Every mode of §7, in its order. `writecheck` and `selfcheck` answer 501 until a later round adds them. */
+/** Every mode of §7, in its order. `writecheck` and `selfcheck` live in `memberPrivateChecks.ts` (see `MemberChecks`). */
 export const MIGRATION_MODES = ["plan", "copy", "verify", "writecheck", "seal", "selfcheck", "purge", "restore", "sharpcheck"] as const;
 export type MigrationMode = (typeof MIGRATION_MODES)[number];
 
@@ -50,7 +50,6 @@ export type MigrationMode = (typeof MIGRATION_MODES)[number];
 export const MIGRATION_PICKS = ["synthetic", "batch3", "everyone"] as const;
 export type MigrationPick = (typeof MIGRATION_PICKS)[number];
 
-export const NOT_IMPLEMENTED_MODES: ReadonlySet<MigrationMode> = new Set(["writecheck", "selfcheck"]);
 const WRITING_MODES: ReadonlySet<MigrationMode> = new Set(["copy", "writecheck", "seal", "purge", "restore"]);
 const PICK_REQUIRED: ReadonlySet<MigrationMode> = new Set(["copy", "verify", "writecheck", "seal", "selfcheck"]);
 const PICK_ALLOWED: ReadonlySet<MigrationMode> = new Set([...PICK_REQUIRED, "restore"]);
@@ -160,6 +159,17 @@ export interface MigrationDeps {
   random(): number;
   projectId: string;
   dataset: string;
+  /**
+   * `writecheck` and `selfcheck` (§7): they run the app's REAL read paths and the real writer helper, which
+   * import the Sanity clients themselves, so they live in `memberPrivateChecks.ts` and the route passes
+   * them in. Kept out of this module so it stays client-free and its tests stay light. Absent: 501.
+   */
+  checks?: MemberChecks;
+}
+
+export interface MemberChecks {
+  writecheck(body: MigrationBody, deps: MigrationDeps): Promise<MigrationAnswer>;
+  selfcheck(body: MigrationBody, deps: MigrationDeps): Promise<MigrationAnswer>;
 }
 
 // ── Answers ──────────────────────────────────────────────────────────────────
@@ -172,7 +182,7 @@ export interface MigrationAnswer {
 }
 
 /** Per-member problems counted by reason (§7). */
-class Problems {
+export class Problems {
   private readonly counts: Record<string, number> = {};
   add(reason: string): void {
     this.counts[reason] = (this.counts[reason] ?? 0) + 1;
@@ -185,7 +195,7 @@ class Problems {
   }
 }
 
-const refuse = (mode: MigrationMode, refused: string, extra: Record<string, AnswerValue> = {}): MigrationAnswer => ({
+export const refuse = (mode: MigrationMode, refused: string, extra: Record<string, AnswerValue> = {}): MigrationAnswer => ({
   status: 409,
   body: { ok: false, mode, refused, ...extra },
 });
@@ -232,9 +242,9 @@ export function mintedMemberIds(memberId: string, at: Date): string[] {
 
 // ── The stored state ─────────────────────────────────────────────────────────
 
-type Doc = Record<string, unknown> & { _id: string; _rev: string; _type?: string };
+export type Doc = Record<string, unknown> & { _id: string; _rev: string; _type?: string };
 
-interface PhotoMeta {
+export interface PhotoMeta {
   _id: string;
   _rev: string;
   key?: string;
@@ -242,14 +252,14 @@ interface PhotoMeta {
   updatedAt?: string;
 }
 
-interface BackupDoc extends Doc {
+export interface BackupDoc extends Doc {
   memberId?: string;
   takenAt?: string;
   sourceRev?: string;
   snapshot?: string;
 }
 
-interface MigrationState {
+export interface MigrationState {
   /** Root-id `teamMembers` documents (the published member or stub), by id. */
   members: Map<string, Doc>;
   /** `memberPrivate.<id>` by member id. */
@@ -277,7 +287,7 @@ const idAfter = (prefix: string, id: string): string | null => {
   return rest && !rest.includes(".") ? rest : null;
 };
 
-async function loadState(read: MigrationReader): Promise<MigrationState> {
+export async function loadState(read: MigrationReader): Promise<MigrationState> {
   const [members, profiles, photos, backups] = (await Promise.all([
     read.fetch(MEMBERS_QUERY),
     read.fetch(PROFILES_QUERY),
@@ -311,7 +321,32 @@ async function loadState(read: MigrationReader): Promise<MigrationState> {
   return state;
 }
 
-const isMoved = (s: MigrationState, id: string) => s.profiles.has(id);
+/**
+ * One member's three documents as stored, re-read after each probe write of `writecheck` (§7): the
+ * root-id member (or stub), the profile and the photo's metadata (never its bytes).
+ */
+export interface MemberDocs {
+  stub: Doc | null;
+  profile: Doc | null;
+  photo: PhotoMeta | null;
+}
+
+export async function loadMemberDocs(read: MigrationReader, memberId: string): Promise<MemberDocs> {
+  const [docs, photo] = (await Promise.all([
+    read.fetch(`*[_id in $ids]`, { ids: [memberId, memberPrivateId(memberId)] }),
+    read.fetch(`*[_id == $id][0]{_id, _rev, key, sha256, updatedAt}`, { id: memberPhotoId(memberId) }),
+  ])) as [Doc[], PhotoMeta | null];
+  const byDocId = new Map((docs ?? []).map((d) => [d._id, d]));
+  const stub = byDocId.get(memberId);
+  const profile = byDocId.get(memberPrivateId(memberId));
+  return {
+    stub: stub && stub._type === "teamMembers" ? stub : null,
+    profile: profile && profile._type === MEMBER_PRIVATE_TYPE ? profile : null,
+    photo: photo && typeof photo._id === "string" ? photo : null,
+  };
+}
+
+export const isMoved = (s: MigrationState, id: string) => s.profiles.has(id);
 /** A member created private in R1 (I6): moved, with no backup to compare or restore from. */
 const isCreatedPrivate = (s: MigrationState, id: string) => isMoved(s, id) && !s.backups.has(id);
 
@@ -341,7 +376,7 @@ export function sameValue(a: unknown, b: unknown): boolean {
   return JSON.stringify(canon(a)) === JSON.stringify(canon(b));
 }
 
-function parseSnapshot(b: BackupDoc | undefined): Record<string, unknown> | null {
+export function parseSnapshot(b: BackupDoc | undefined): Record<string, unknown> | null {
   if (!b || typeof b.snapshot !== "string") return null;
   try {
     const v = JSON.parse(b.snapshot) as unknown;
@@ -417,9 +452,9 @@ export function drawBatch3(s: MigrationState, key: Buffer): { ids: string[]; kin
   return { ids: taken, kindsMissing };
 }
 
-type Group = { ok: true; ids: string[]; kindsMissing: number } | { ok: false; refused: string };
+export type Group = { ok: true; ids: string[]; kindsMissing: number } | { ok: false; refused: string };
 
-function resolveGroup(pick: MigrationPick, s: MigrationState, env: MigrationDeps["env"]): Group {
+export function resolveGroup(pick: MigrationPick, s: MigrationState, env: MigrationDeps["env"]): Group {
   if (pick === "synthetic") {
     return s.members.has(SYNTHETIC_MEMBER_ID) ? { ok: true, ids: [SYNTHETIC_MEMBER_ID], kindsMissing: 0 } : { ok: false, refused: "group_empty" };
   }
@@ -442,7 +477,7 @@ export async function loadPickGroup(pick: MigrationPick, deps: Pick<MigrationDep
 }
 
 /** Code-point order, as GROQ's `order(_id asc)`. */
-const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+export const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 function shuffle<T>(items: T[], random: () => number): T[] {
   const out = [...items];
@@ -458,7 +493,7 @@ function shuffle<T>(items: T[], random: () => number): T[] {
 /** Stop starting new members past this, inside the route's `maxDuration = 60`. */
 export const TIME_BUDGET_MS = 45_000;
 
-function budget(deps: MigrationDeps): () => boolean {
+export function budget(deps: MigrationDeps): () => boolean {
   const start = deps.now().getTime();
   return () => deps.now().getTime() - start > TIME_BUDGET_MS;
 }
@@ -1138,11 +1173,10 @@ async function runPurge(body: MigrationBody, deps: MigrationDeps): Promise<Migra
   };
 }
 
+const notWired = (mode: MigrationMode): MigrationAnswer => ({ status: 501, body: { ok: false, mode, error: "checks_not_wired" } });
+
 /** Run one call of the migration route. The caller has checked the bearer and the environment. */
 export async function runMigration(body: MigrationBody, deps: MigrationDeps): Promise<MigrationAnswer> {
-  if (NOT_IMPLEMENTED_MODES.has(body.mode)) {
-    return { status: 501, body: { ok: false, mode: body.mode, error: "not_implemented" } };
-  }
   switch (body.mode) {
     case "sharpcheck":
       return runSharpcheck(deps);
@@ -1158,6 +1192,10 @@ export async function runMigration(body: MigrationBody, deps: MigrationDeps): Pr
       return runRestore(body, deps);
     case "purge":
       return runPurge(body, deps);
+    case "writecheck":
+      return deps.checks ? deps.checks.writecheck(body, deps) : notWired(body.mode);
+    case "selfcheck":
+      return deps.checks ? deps.checks.selfcheck(body, deps) : notWired(body.mode);
     default:
       return { status: 501, body: { ok: false, mode: body.mode, error: "not_implemented" } };
   }

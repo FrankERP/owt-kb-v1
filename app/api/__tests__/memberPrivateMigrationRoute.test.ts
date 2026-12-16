@@ -99,10 +99,17 @@ describe("member private migration route", () => {
     expect((await route.POST(req({ mode: "copy", pick: "everyone", memberId: "x" }))).status).toBe(400);
   });
 
-  it.each(["writecheck", "selfcheck"])("answers 501 to %s", async (mode) => {
-    const res = await route.POST(req({ mode, pick: "synthetic" }));
-    expect(res.status).toBe(501);
-    expect(await res.json()).toEqual({ ok: false, mode, error: "not_implemented" });
+  it("wires the checks: selfcheck and a writecheck dry run answer 200 on the moved bot, writing nothing", async () => {
+    // The checks module itself is covered in `app/utils/__tests__/memberPrivateChecks.test.ts`.
+    const refused = await route.POST(req({ mode: "selfcheck", pick: "synthetic" }));
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ ok: false, mode: "selfcheck", refused: "group_not_moved" });
+    const baseline = await route.POST(req({ mode: "selfcheck", pick: "synthetic", baseline: true }));
+    expect(baseline.status).toBe(200);
+    expect(await baseline.json()).toMatchObject({ mode: "selfcheck", baseline: true, pageMembers: 1, last: true });
+    const dry = await route.POST(req({ mode: "writecheck", pick: "synthetic" }));
+    expect(dry.status).toBe(409);
+    expect(lake.ref!.writes).toEqual([]);
   });
 
   it("runs plan and a copy dry run against the wired clients, writing nothing", async () => {

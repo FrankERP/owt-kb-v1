@@ -20,7 +20,12 @@ type SanityMember = {
   passwordHash: string | null;
 } & RawMemberPhoto;
 
-async function getMemberByEmail(email: string): Promise<SanityMember | null> {
+/**
+ * The sign-in lookup by stored email (credentials and SSO). Exported for the member private data
+ * migration's `selfcheck` (plan 2026-12-16-member-private-data §7), which runs this very read to prove a
+ * moved member can still sign in; it answers booleans only.
+ */
+export async function getMemberByEmail(email: string): Promise<SanityMember | null> {
   // Through priv() (ADR-0095): a moved member's email, role and hash live in its profile.
   // The raw photo, not a URL: the session's picture is sessionPicture(), never a signed URL.
   return serverClient.fetch<SanityMember | null>(

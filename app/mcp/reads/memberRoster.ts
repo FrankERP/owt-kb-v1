@@ -13,6 +13,11 @@ import { priv } from "@/app/utils/memberPrivateGroq";
 export interface RosterMember {
   id: string;
   view: MemberView;
+  /**
+   * The DATA revision the read saw (`loadPerson` only). No tool sends it out; the migration's
+   * `writecheck` (plan 2026-12-16-member-private-data §7) checks it equals the profile's `_rev`.
+   */
+  rev?: string;
 }
 
 // Ordered through priv() (ADR-0095), like the projection.
@@ -26,7 +31,7 @@ export async function loadPeople(): Promise<RosterMember[]> {
 
 export async function loadPerson(id: string): Promise<RosterMember | null> {
   const row = await operationalClient.fetch<StoredMember | null>(`*[_type == "teamMembers" && _id == $id][0]${STORED_MEMBER_PROJECTION}`, { id });
-  return row && typeof row._id === "string" ? { id: row._id, view: memberView(row) } : null;
+  return row && typeof row._id === "string" ? { id: row._id, view: memberView(row), rev: typeof row._rev === "string" ? row._rev : undefined } : null;
 }
 
 /** How many of these ids exist as published people (D7's retry check). */

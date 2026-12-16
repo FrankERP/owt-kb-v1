@@ -312,3 +312,40 @@ export async function commitMemberPhoto(
   }
   return { ok: false, reason: "conflict" };
 }
+
+export type MemberPhotoRemoval =
+  | { ok: true; removed: boolean }
+  | { ok: false; reason: "not_found" | "paused" | "conflict" };
+
+/**
+ * Take a moved member's uploaded photo away: delete `memberPhoto.<id>` and unset `photo` on the profile,
+ * in ONE transaction, the profile pinned to its data revision (re-located and retried on a conflict, up
+ * to three times). A member with no `photo` on the profile writes nothing (`removed: false`).
+ *
+ * Its one caller today is the migration's `writecheck` (plan 2026-12-16-member-private-data §7 step 2),
+ * which gives the photo-less «Verificador (bot)» a generated test photo to prove the pipeline and takes it
+ * away at the end of the same call. Kept here, beside `commitMemberPhoto`, because this module is the one
+ * runtime writer of `memberPhoto.` ids (I4).
+ */
+export async function removeMemberPhoto(
+  memberId: string,
+  opts: { reader?: Reader; writer?: Pick<SanityClient, "transaction"> } = {},
+): Promise<MemberPhotoRemoval> {
+  const writer = opts.writer ?? writeClient;
+  const reader = opts.reader ?? serverClient;
+  for (let attempt = 0; attempt < UNGUARDED_ATTEMPTS; attempt++) {
+    const loc = await locateMember(memberId, reader);
+    if (!loc) return { ok: false, reason: "not_found" };
+    if (!loc.moved) return { ok: false, reason: "paused" };
+    const hasPhoto = await reader.fetch<boolean>(`defined(*[_id == $id][0].photo)`, { id: loc.docId });
+    if (!hasPhoto) return { ok: true, removed: false };
+    const tx = writer.transaction().delete(memberPhotoId(memberId));
+    try {
+      await addMemberPatch(tx, loc, loc.dataRev, { unset: ["photo"] }, { photo: true }).commit();
+      return { ok: true, removed: true };
+    } catch (err) {
+      if (!sanityConflictKind(err)) throw err;
+    }
+  }
+  return { ok: false, reason: "conflict" };
+}
