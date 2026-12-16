@@ -11,7 +11,7 @@ Android (`native/android`) — over a server API (`/api/app/v1/*`). This doc is 
 > signed APK outside the Play Store (Firebase App Distribution), the Play Store optional later.
 > Signed builds: `.github/workflows/android-release.yml`, with the key Frank makes once on his Mac
 > (`native/android/scripts/make-release-key.sh`). `/.well-known/assetlinks.json` is served from
-> `app/appAuth/androidAssetLinks.ts`, an empty list until that key's SHA-256 is added.
+> `app/appAuth/androidAssetLinks.ts`, which names that key's SHA-256 (made 2026-12-16).
 >
 > **The Capacitor wrap was removed (2026-12-13).** The first plan wrapped the web app with Capacitor
 > (`ios/`, `android/`, `capacitor.config.ts`, `mobile/fallback`). It was never released to the team

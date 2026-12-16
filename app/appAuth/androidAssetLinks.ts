@@ -7,15 +7,16 @@
 // autoVerify filter covers that one path only).
 //
 // The package name and the certificate fingerprint are public (anyone holding the
-// APK can read both), so they are code, not configuration. The list starts empty:
-// the release key is made on Frank's Mac (native/android/scripts/make-release-key.sh),
-// which prints the fingerprint to add here. Until then the file says "no app", which
-// is the truth: no signed release exists, and debug builds use the local callback.
+// APK can read both), so they are code, not configuration. The release key was made
+// on Frank's Mac on 2026-12-16 (native/android/scripts/make-release-key.sh), which
+// printed this fingerprint. Debug builds are not listed: they use the local callback.
 
 export const ANDROID_PACKAGE = "com.owtBackstage.app";
 
 /** SHA-256 of the release signing certificate, as `AA:BB:…` (uppercase hex, colons). */
-export const ANDROID_RELEASE_CERT_SHA256: readonly string[] = [];
+export const ANDROID_RELEASE_CERT_SHA256: readonly string[] = [
+  "9B:BA:04:76:9E:92:0B:CA:32:CA:3D:3E:4C:13:8D:F8:03:23:DD:D8:F4:67:FC:A7:6B:2D:37:E0:8D:5F:22:E2",
+];
 
 /** The Android sign-in callback path the statement exists for. */
 export const ANDROID_CALLBACK_PATH = "/app/callback/android";
