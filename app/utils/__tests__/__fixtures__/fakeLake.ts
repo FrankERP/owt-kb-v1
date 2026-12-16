@@ -36,12 +36,18 @@ function setPath(doc: Record<string, unknown>, path: string, value: unknown, uns
     const s = segs[i];
     if (typeof s === "string") {
       const o = cur as Record<string, unknown>;
-      if (o[s] === undefined) o[s] = {};
+      if (o[s] === undefined) {
+        if (unset) return; // Sanity: unsetting under a missing path is a no-op
+        o[s] = {};
+      }
       cur = o[s];
     } else {
       const arr = cur as Array<Record<string, unknown>>;
-      cur = arr.find((x) => x._key === s.key);
-      if (!cur) throw new Error(`no item ${s.key}`);
+      cur = Array.isArray(arr) ? arr.find((x) => x._key === s.key) : undefined;
+      if (!cur) {
+        if (unset) return;
+        throw new Error(`no item ${s.key}`);
+      }
     }
   }
   const last = segs[segs.length - 1];
@@ -50,6 +56,7 @@ function setPath(doc: Record<string, unknown>, path: string, value: unknown, uns
     else (cur as Record<string, unknown>)[last] = structuredClone(value);
   } else {
     const arr = cur as Array<Record<string, unknown>>;
+    if (!Array.isArray(arr)) return; // a keyed unset of a missing array is a no-op, as in Sanity
     const i = arr.findIndex((x) => x._key === last.key);
     if (unset && i >= 0) arr.splice(i, 1);
   }

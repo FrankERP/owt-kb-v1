@@ -3,6 +3,9 @@
 // write. Before the pin, the song DELETE deleted ANY document for a worship admin and the member
 // photo / set-password routes patched any id — writers outside `ministryEventCommit.ts` for a
 // private Jóvenes event. (The member PATCH/DELETE rows live with their own route tests.)
+// ADR-0095: set-password now writes through memberPrivateWrite, whose location read is the member pin
+// (`*[_id in $ids]{_id, _type, _rev}`, the member id and its hidden profile id), so a member's hash
+// lands on whichever document holds its data, pinned to that document's revision.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextRequest } from "next/server";
 
@@ -13,12 +16,13 @@ const EVENT_ID = "ministryEvent.0f8e6a52-1c1b-4d7e-9a43-6a2b1c0d9e11";
 const h = vi.hoisted(() => ({
   requireActiveManager: vi.fn(),
   storedFetch: vi.fn(),
+  // The writer's location read: the rows `*[_id in $ids]{_id, _type, _rev}` answers.
+  locate: vi.fn(),
   txOps: [] as Array<[string, string, string | undefined]>,
   guardOps: [] as Array<[string, unknown]>,
   txCommit: vi.fn(),
   patchedIds: [] as string[],
   patchCommit: vi.fn(),
-  upload: vi.fn(),
   revalidateSongViews: vi.fn(),
 }));
 
@@ -45,11 +49,12 @@ vi.mock("@/sanity/lib/serverClient", () => {
   tx.delete = (id: string) => { h.txOps.push(["delete", id, undefined]); return tx; };
   tx.commit = () => h.txCommit();
   return {
-    serverClient: { fetch: (...a: unknown[]) => h.storedFetch(...a) },
+    serverClient: {
+      fetch: (q: string, p?: { ids?: unknown }) => (Array.isArray(p?.ids) ? h.locate(q, p) : h.storedFetch(q, p)),
+    },
     writeClient: {
       transaction: () => tx,
       patch: (id: string) => { h.patchedIds.push(id); return patchChain; },
-      assets: { upload: (...a: unknown[]) => h.upload(...a) },
     },
   };
 });
@@ -73,7 +78,7 @@ beforeEach(() => {
   h.storedFetch.mockReset().mockResolvedValue("rev-1");
   h.txCommit.mockReset().mockResolvedValue({});
   h.patchCommit.mockReset().mockResolvedValue({});
-  h.upload.mockReset().mockResolvedValue({ _id: "image-1", url: "https://x/y.png" });
+  h.locate.mockReset().mockResolvedValue([{ _id: "member-1", _type: "teamMembers", _rev: "rev-1" }]);
   h.revalidateSongViews.mockReset();
 });
 
@@ -174,21 +179,39 @@ describe("the member photo and set-password routes write members only", () => {
     expect(res.status).toBe(404);
     expect(h.storedFetch.mock.calls[0][1]).toEqual({ id: EVENT_ID, type: "teamMembers" });
     expect(formData).not.toHaveBeenCalled();
-    expect(h.upload).not.toHaveBeenCalled();
+    expect(h.locate).not.toHaveBeenCalled();
+    expect(h.txOps).toEqual([]);
     expect(h.patchedIds).toEqual([]);
   });
 
   it("set-password: an id that is not a member answers 404 and patches nothing", async () => {
-    h.storedFetch.mockResolvedValue(null);
+    h.locate.mockResolvedValue([{ _id: EVENT_ID, _type: "ministryEvent", _rev: "ev-1" }]);
     const res = await SET_PASSWORD({ json: async () => ({ sanityMemberId: EVENT_ID, password: "longenough" }) } as unknown as NextRequest);
     expect(res.status).toBe(404);
-    expect(h.storedFetch.mock.calls[0][1]).toEqual({ id: EVENT_ID, type: "teamMembers" });
+    expect(h.locate.mock.calls[0][1]).toEqual({ ids: [EVENT_ID, `memberPrivate.${EVENT_ID}`] });
+    expect(h.txOps).toEqual([]);
+    expect(h.txCommit).not.toHaveBeenCalled();
     expect(h.patchedIds).toEqual([]);
   });
 
-  it("set-password: a member still gets the hash", async () => {
+  it("set-password: a member still gets the hash, on its own document before the move", async () => {
     const res = await SET_PASSWORD({ json: async () => ({ sanityMemberId: "member-1", password: "longenough" }) } as unknown as NextRequest);
     expect(res.status).toBe(200);
-    expect(h.patchedIds).toEqual(["member-1"]);
+    expect(h.txOps).toEqual([["patch", "member-1", "rev-1"]]);
+    expect(h.guardOps).toEqual([["set", { passwordHash: expect.stringMatching(/^\$2[aby]\$12\$/) }]]);
+    expect(h.txCommit).toHaveBeenCalledTimes(1);
+    expect(h.patchedIds).toEqual([]);
+  });
+
+  it("set-password: a moved member gets the hash on the hidden profile, pinned to its revision", async () => {
+    h.locate.mockResolvedValue([
+      { _id: "member-1", _type: "teamMembers", _rev: "stub-1" },
+      { _id: "memberPrivate.member-1", _type: "memberPrivate", _rev: "data-7" },
+    ]);
+    const res = await SET_PASSWORD({ json: async () => ({ sanityMemberId: "member-1", password: "longenough" }) } as unknown as NextRequest);
+    expect(res.status).toBe(200);
+    expect(h.txOps).toEqual([["patch", "memberPrivate.member-1", "data-7"]]);
+    expect(h.guardOps).toEqual([["set", { passwordHash: expect.stringMatching(/^\$2[aby]\$12\$/) }]]);
+    expect(h.patchedIds).toEqual([]);
   });
 });
