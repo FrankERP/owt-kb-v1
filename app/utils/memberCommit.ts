@@ -71,7 +71,7 @@ import { MEMBER_TYPES } from "@/app/utils/memberTypes";
 import { NOTIFY_PREF_FIELD, wantsNotification, type NotifyKind } from "@/app/utils/notifyPrefs";
 import { revalidateServiceViews } from "@/app/utils/revalidate";
 import { sanityConflictKind } from "@/app/utils/roleWriteRequest";
-import { SOLVER_CONFIG_DOC_ID } from "@/app/utils/solverConfigWriteRequest";
+import { solverConfigDocId, solverConfigPickGroq } from "@/app/utils/solverConfigWriteRequest";
 import { displayMemberName } from "@/app/utils/memberRuleNames";
 import {
   MEMBER_EMAIL_RE,
@@ -146,9 +146,12 @@ async function readRoster(): Promise<RosterRow[]> {
   return rows as RosterRow[];
 }
 
-/** The raw rules document (D6 patches its paths), or null when it does not exist. */
+/**
+ * The raw rules document (D6 patches its paths), or null when it does not exist. Whichever rule id exists,
+ * the dotted one first (ADR-0095); its `_id` is where D6's patch goes.
+ */
 async function readRulesDoc(): Promise<(Record<string, unknown> & { _rev: string }) | null> {
-  const doc: unknown = await serverClient.fetch(`*[_id == $id][0]`, { id: SOLVER_CONFIG_DOC_ID });
+  const doc: unknown = await serverClient.fetch(solverConfigPickGroq(), {});
   if (doc === null || doc === undefined) return null;
   if (typeof doc !== "object" || typeof (doc as { _rev?: unknown })._rev !== "string") throw new Error("rules read failed");
   return doc as Record<string, unknown> & { _rev: string };
@@ -249,8 +252,9 @@ interface PatchPlan {
   valid: ValidPatch;
   before: MemberView | null;
   after: MemberView | null;
-  /** D6's targeted rules patch, and the rules revision it asserts. */
+  /** D6's targeted rules patch, the rules document it targets (the `_id` the read returned) and the revision it asserts. */
   ruleSets: Record<string, unknown>;
+  rulesId: string | null;
   rulesRev: string | null;
   ruleLines: string[];
   /** D12's orphaned-rule warnings and D6's ambiguous-text note. */
@@ -272,7 +276,7 @@ async function planPatch(id: string, body: Record<string, unknown>, surface: Sur
   // is judged against, and pinned to, the read (`touchesRoleOrMinistries`).
   const needsRead = surface !== "admin" || v.value.touchesRoleOrMinistries || touchesIdentity;
 
-  const plan: PatchPlan = { id, stored: null, valid: v.value, before: null, after: null, ruleSets: {}, rulesRev: null, ruleLines: [], notes: [], lines: [] };
+  const plan: PatchPlan = { id, stored: null, valid: v.value, before: null, after: null, ruleSets: {}, rulesId: null, rulesRev: null, ruleLines: [], notes: [], lines: [] };
 
   // /admin's «Nothing to update» answers before any read, as the route always did.
   if (surface === "admin" && Object.keys(v.value.patch).length === 0 && Object.keys(v.value.notifPatch).length === 0) {
@@ -337,6 +341,7 @@ async function planPatch(id: string, body: Record<string, unknown>, surface: Sur
     }
     plan.ruleSets = rename.sets;
     plan.rulesRev = rulesDoc && Object.keys(rename.sets).length ? rulesDoc._rev : null;
+    plan.rulesId = plan.rulesRev ? solverConfigDocId(rulesDoc) : null;
     plan.ruleLines = rename.lines;
     const ambiguous = ambiguousRuleNote(rename.ambiguous);
     plan.notes = [...orphans, ...(ambiguous ? [ambiguous] : [])];
@@ -366,23 +371,26 @@ async function commitPlan(plan: PatchPlan, actorId: string): Promise<{ ok: true;
     set: { ...patch, ...notifPatch },
     ...(unsetPaths.length > 0 ? { unset: unsetPaths } : {}),
   };
-  if (plan.rulesRev && stored) {
+  if (plan.rulesRev && plan.rulesId && stored) {
+    const rulesId = plan.rulesId;
     const loc = await locateMember(plan.id);
     if (!loc) return refuse(409, MEMBER_ERROR.changed);
     try {
-      const tx = addMemberPatch(writeClient.transaction(), loc, stored._rev, ops).patch(SOLVER_CONFIG_DOC_ID, (p) =>
+      const tx = addMemberPatch(writeClient.transaction(), loc, stored._rev, ops).patch(rulesId, (p) =>
         p.ifRevisionId(plan.rulesRev as string).set({ ...plan.ruleSets, updatedAt: new Date().toISOString(), updatedBy: actorId }),
       );
       const res = (await tx.commit({ returnDocuments: true })) as unknown as Record<string, unknown>[];
       return { ok: true, doc: memberDocView(plan.id, res.find((d) => d?._id === loc.docId)) };
     } catch (err) {
       if (!sanityConflictKind(err)) throw err;
-      // Which document moved? Re-read both revisions (D6); the person's is the DATA revision.
-      const [memberRev, rulesRev] = await Promise.all([
+      // Which document moved? Re-read both revisions (D6); the person's is the DATA revision. The rules
+      // count as moved when their revision changed OR they now live under another id (ADR-0095's move).
+      const [memberRev, rules] = await Promise.all([
         serverClient.fetch<string | null>(`*[_type == "teamMembers" && _id == $id][0]{ "r": ${priv("_rev")} }.r`, { id: plan.id }),
-        serverClient.fetch<string | null>(`*[_id == $id][0]._rev`, { id: SOLVER_CONFIG_DOC_ID }),
+        serverClient.fetch<{ _id?: string; _rev?: string } | null>(solverConfigPickGroq("{ _id, _rev }"), {}),
       ]);
-      if (memberRev === stored._rev && rulesRev !== plan.rulesRev) return refuse(409, MEMBER_ERROR.rulesChanged);
+      const rulesMoved = rules?._id !== rulesId || rules?._rev !== plan.rulesRev;
+      if (memberRev === stored._rev && rulesMoved) return refuse(409, MEMBER_ERROR.rulesChanged);
       return refuse(409, MEMBER_ERROR.changed);
     }
   }
@@ -796,9 +804,10 @@ export async function setMemberDisabled(
 
 // ── Delete: DELETE /api/admin/members/[id] and the app's Personas door (N-PE1 D12) ────────────────
 
-type StoredPools = { _rev?: string; sundayLeads?: unknown; saturdayLeads?: unknown; support?: unknown };
+type StoredPools = { _id?: string; _rev?: string; sundayLeads?: unknown; saturdayLeads?: unknown; support?: unknown };
 
-const POOLS_QUERY = `*[_id == $docId][0]{ _rev, sundayLeads, saturdayLeads, support }`;
+// Whichever rule id exists, the dotted one first (ADR-0095); `_id` so the cleanup patches that document.
+const POOLS_QUERY = solverConfigPickGroq("{ _id, _rev, sundayLeads, saturdayLeads, support }");
 
 /**
  * Delete a person — the body of `DELETE /api/admin/members/[id]` after authorization, moved verbatim
@@ -841,7 +850,7 @@ export async function deleteMember(id: string): Promise<{ status: number; body: 
   // record names no one: nothing reads a member it cannot find); a retry reaches it again.
   await deleteMemberActivity(id);
 
-  const stored = await operationalClient.fetch<StoredPools | null>(POOLS_QUERY, { docId: SOLVER_CONFIG_DOC_ID });
+  const stored = await operationalClient.fetch<StoredPools | null>(POOLS_QUERY, {});
 
   if (!stored || typeof stored._rev !== "string") {
     revalidatePeople();
@@ -856,7 +865,7 @@ export async function deleteMember(id: string): Promise<{ status: number; body: 
 
   try {
     await writeClient
-      .patch(SOLVER_CONFIG_DOC_ID)
+      .patch(solverConfigDocId(stored))
       .ifRevisionId(stored._rev)
       .set(patch)
       .commit();
@@ -882,7 +891,7 @@ export async function deleteMember(id: string): Promise<{ status: number; body: 
  * Throws on a failed read (the door answers 503, nothing written).
  */
 export async function deletedMemberPoolIds(): Promise<string[]> {
-  const stored = await operationalClient.fetch<StoredPools | null>(POOLS_QUERY, { docId: SOLVER_CONFIG_DOC_ID });
+  const stored = await operationalClient.fetch<StoredPools | null>(POOLS_QUERY, {});
   const ids = new Set<string>();
   for (const field of ["sundayLeads", "saturdayLeads", "support"] as const) {
     const arr = stored?.[field];
