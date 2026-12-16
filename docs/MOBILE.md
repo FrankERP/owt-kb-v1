@@ -193,13 +193,17 @@ search or charts, still a full App Review and Apple's approval of the unlisted r
   `routeMatcher.test.ts`). Contact address in one place: `app/(public)/publicContact.ts` (contacto@example.org, Frank
   2026-12-15). When the app starts collecting something new, or in-app deletion ships, `/privacidad` changes in the
   same delivery. What the page promises today for an emailed deletion request: an admin disables the account at
-  once (Personas → «Deshabilitar acceso») and replies with what was removed; the erasure itself waits for the
-  in-app deletion writer (spec `docs/superpowers/specs/2026-12-15-account-deletion-design.md`), never a
-  hand edit of production.
+  once (Personas → «Deshabilitar acceso»). Only a member who never signed in and never served can be deleted
+  outright (`deleteMember`: a `loginEvent` or a seat references them otherwise); anyone else keeps a disabled
+  profile, and the page lists what stays. Erasing that waits for the in-app deletion writer (not built yet), never
+  a hand edit of production.
 - **Still open before a submission:** in-app account deletion (5.1.1(v); members cannot create accounts, but a member can only
   be retired, not deleted, once they have served); a reviewer account; screenshots (iPhone 6.9" and iPad 13",
   the app is universal); `MARKETING_VERSION` to 1.0.0 at submission; App Review notes (accounts made by the
   team's admins, Google only signs in an existing account, how to hear a rehearsal mix with the screen locked).
+  Also: a link to `/privacidad` inside the app (Guideline 5.1.1(i) wants the policy reachable in the app, not only on
+  the store page), and the two App Store Connect fields, Privacy Policy URL and Support URL, set to the production
+  `/privacidad` and `/soporte`.
 
 ## Safe area and the tab bar
 
