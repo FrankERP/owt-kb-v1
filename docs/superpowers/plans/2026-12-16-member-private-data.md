@@ -738,7 +738,7 @@ root-id document whose `_type` is not in §2's root list plus `homeSettings`.
   `PROTECTED_STUDIO_TYPES`, whose empty `document.actions` (`sanity.config.ts:31-35`) removes every
   mutating action at once: create, duplicate, delete, unpublish, discard and history restore. Restoring
   an old revision would otherwise republish every field on the public stub, and deleting a stub would
-  orphan its profile, photo and backup; members are managed and deleted in `/admin`, as today.
+  orphan its profile, photo and backup; members are managed and deleted in `/admin`, as today. Joining the protected list also needs a `PROTECTED_STUDIO_TITLES` entry, puts the stubs in the read-only group of `sanity/structure.ts`, and takes `teamMembers` out of the editable list there.
 - `e2e/` fixtures that write member fields create profiles from R1 on (step 2 scope), or the
   service-readiness harness cannot sign in after R2.
 - The service-readiness verification deployment runs with `VERCEL_ENV=preview`, so `canonicalOrigin()`
