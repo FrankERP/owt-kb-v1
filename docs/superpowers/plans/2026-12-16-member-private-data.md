@@ -168,7 +168,7 @@ fields; its rules name members). **The four root-id `setlistProposal` documents*
 nothing references them, checked) move to `_id = "setlistProposal.legacy." + <old _id>`. The move
 creates each with its original `_createdAt` set explicitly, because readers pick a role's first proposal
 with `order(_createdAt asc)[0]` (`proposalEditorRead.ts:87`, `serviceReadQueries.ts:695`,
-`appServices.ts:319`); `verify` checks the four kept it.
+`appServices.ts:319`); `verify` checks the four kept it. If Sanity does not keep a `_createdAt` given on create, `verify` reports it, and the implementer confirms with a tokened read that none of those four roles has a second proposal, in which case the order does not matter.
 
 **Studio.** `memberPrivate` joins `PROTECTED_STUDIO_TYPES` as a read-only inspection type with
 `passwordHash` hidden. `memberPhoto` and `memberPrivateBackup` join both `INTERNAL_STUDIO_TYPES` and
