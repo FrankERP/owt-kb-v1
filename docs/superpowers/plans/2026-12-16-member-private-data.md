@@ -240,7 +240,8 @@ his token holders, so this is no change.
   - a static test fails when any file in `app/**`, `sanity/**` or `auth.ts` outside `sanity/lib/` calls
     `createClient(` (scripts make their own clients with explicit tokens and are out of this rule), when any file calls
     `.withConfig(` or `.config(` with a `token` key, or when a file other than the three listed in §2
-    imports `sanity/lib/client`;
+    imports `sanity/lib/client` (test files under `__tests__/`, such as
+    `app/mcp/__tests__/mcpSanityClients.test.ts`, are excluded);
   - a test builds each guarded client with an empty token under `VERCEL_ENV=production` and asserts the
     throw, including through a query built in one module and run in another.
   `docs/SECRETS.md` records the read token's new blast radius: without it nobody can sign in and every
@@ -253,7 +254,8 @@ his token holders, so this is no change.
   profile in one transaction with an id the app mints (`randomUUID()`), replacing
   `writeClient.create(doc)` at `memberCommit.ts:626`, whose id the server assigned; the 201 body comes
   from a projected re-read. The MCP batch create (`memberCommit.ts:646`, `createIfNotExists`) does the
-  same. `deleteMember` deletes the profile, the photo, the backup and any archived backups (found with
+  same and stays idempotent: both the stub and the profile use `createIfNotExists` at ids derived from the
+  batch's token ids, so a retried chat call writes nothing new. `deleteMember` deletes the profile, the photo, the backup and any archived backups (found with
   `string::startsWith(_id, "memberPrivateBackup." + $id + ".restored.")`, not `path()`, whose `groq-js`
   behaviour differs from the Content Lake, ADR-0081:55-57) in the same transaction as the
   member.
@@ -271,8 +273,14 @@ his token holders, so this is no change.
   R1 changes it to `/^(?:kidsPair\.)?[A-Za-z0-9_-]{1,200}$/`: the new prefix passes and `drafts.` /
   `versions.` ids are still refused (the existing refusal tests at `kidsDoors.test.ts:261,333` stay).
   New tests: a `kidsPair.<uuid>` id passes the pair edit, the Sunday save and the `seen` echo, and
-  `drafts.kidsPair.<uuid>` is refused by all three. The R1 dev check creates a pair from the native door,
-  seats it on a Sunday, saves that Sunday again from the door and edits the pair. The web route
+  `drafts.kidsPair.<uuid>` is refused by all three, run through the real door functions (`editPair`,
+  `saveSunday`) and the native contract built from them (`native/contract/kids-bodies.json`), plus a
+  `groq-js` test that the seat check's published read keeps a `kidsPair.<uuid>` document and drops its
+  `drafts.` copy. These checks write nothing: the R1 dev check does **not** create a pair or a Sunday,
+  because preview writes to the production dataset, production has no Kids data yet, and the app has no
+  way to delete a pair or a Sunday, so a test pair would stay in the real Kids planner. The first real
+  pair, made by the Kids team, is the live proof, and the R2 strict exposure check (§8) then confirms it
+  is hidden. The web route
   (`/api/kids/pairs/[id]`) and the MCP tool take any string and check `_type` (`kidsCommit.ts:266-270`),
   so they need no change; the iPhone builds the path with `APIClient.segment` (`APIClient.swift:673`),
   which keeps a dot as is.
@@ -342,8 +350,9 @@ prod check (CLAUDE.md release order).
      (every `reference` whose `to` includes `teamMembers`, 31 declarations today), so a new reference
      field is covered without editing the test.
    In a member context, the test fails on: a member field name (from `MEMBER_FIELDS`) that is not inside
-   `${priv(`, `${memberFields(` or `${MEMBER_PHOTO}`; **any `${IDENT}` interpolated into a member
-   context** unless `IDENT` is `priv`, `memberFields`, `MEMBER_PHOTO`, or a constant on an allow-list
+   `${priv(`, `${memberFields(` or `${MEMBER_PHOTO}`; **any `${...}` interpolated into a member
+   context**, whatever expression it holds (a bare name, `FIELDS.join(", ")`, a call), unless it is a
+   call to `priv` or `memberFields`, `MEMBER_PHOTO`, or a constant on an allow-list
    whose entry says why it holds no member field or is itself built from those helpers; a bare `->` with no projection on a member field
    (`Lead[]->`), unless followed by `._id`; a `{...}` spread whose result's code uses a member field;
    `profilePhoto` anywhere outside the helper and the route; a member `_rev` projected outside
@@ -421,7 +430,7 @@ prod check (CLAUDE.md release order).
      working when the photo changes. The key comes from no secret, so a photo uploaded on dev works on
      production and the reverse, though both deployments share the dataset with different secrets.
    - **Signing.** The URL is `<canonicalOrigin()>/api/member-photo/<key>?v=<first 12 hex of
-     sha256>&e=<expiry>&s=<HMAC-SHA256(MEMBER_PHOTO_URL_SECRET, key|v|e)>`. `MEMBER_PHOTO_URL_SECRET` is a
+     sha256>&e=<expiry>&s=<HMAC-SHA256(Kphoto, key|v|e)>`, with `Kphoto = HMAC-SHA256(MEMBER_PHOTO_URL_SECRET, "photo-url-key")`. `MEMBER_PHOTO_URL_SECRET` is a
      new secret with its own value, never `NEXTAUTH_SECRET` (the rule of `docs/SECRETS.md:572, 610`:
      rotating one must not break the other), different per environment, at least 32 bytes, set in Vercel
      for production and preview before R1 reaches `preview`, with a `docs/SECRETS.md` entry. Each
@@ -447,7 +456,10 @@ prod check (CLAUDE.md release order).
      must not carry an expiring URL, because `auth.ts:69` puts `image` into the session once at sign-in
      and sessions roll for 7 days. So `authorize` and the Google sign-in set `image` to the stable path
      `/api/me/avatar` when the member has an uploaded photo (a session-gated route that answers the
-     signed-in member's own `memberPhoto` bytes, or 404), and to `googlePhotoUrl` otherwise. Sessions
+     signed-in member's own `memberPhoto` bytes; for a member not moved yet, whose photo is still the
+     public asset until step 4, it answers a 302 to that asset's CDN URL, so the 9 uploaded-photo members
+     keep their navbar face between R1 and step 4; otherwise 404; R2 removes the 302 branch), and to
+     `googlePhotoUrl` otherwise. Sessions
      made before R1 hold a `cdn.sanity.io` asset URL that `purge` will remove, so the `jwt` callback
      rewrites a `token.picture` on `cdn.sanity.io` to `/api/me/avatar`, and `NavMenu` gains an `onError`
      fallback to initials.
@@ -599,7 +611,9 @@ because Actions history is public: `pick` names a group that the route resolves 
 **`batch3` names the same members on every call**, so the dry run, the apply and every later check act on
 one set. It is drawn over all members except `member-dev-verify`, `service-account-claude` and members
 created private, whatever their moved state (kinds are read from the profile or the member, by I2),
-ordered by `HMAC-SHA256(MEMBER_PHOTO_URL_SECRET, "batch3|" + _id)`: for each kind of step 3 the first
+ordered by `HMAC-SHA256(K, _id)`, where `K = HMAC-SHA256(MEMBER_PHOTO_URL_SECRET, "batch3-draw-key")`
+is a key derived only for this draw (one stored secret, two separate purposes; photo URLs sign with their
+own derived key, `HMAC-SHA256(MEMBER_PHOTO_URL_SECRET, "photo-url-key")`): for each kind of step 3 the first
 member of that kind in this order, then the first four others. The order cannot be recomputed from public
 data (the key is secret), so nobody can tell the four kinds from the four others. If a member is removed
 between calls the draw can change; every mode after `copy` then refuses, because a member of the group is
@@ -752,7 +766,9 @@ these untokened counts is not 0: `teamMembers` with any field besides `privateSi
 an object's keys, so the workflow fetches the stubs untokened and counts keys with `jq` against the
 allowed set: `_id`, `_type`, `_rev`, `_createdAt`, `_updatedAt`, `privateSince`); `kidsPair`; `_id ==
 "solverConfig"`; root-id `setlistProposal`; `memberPrivate`; `memberPhoto`; `memberPrivateBackup`; any
-root-id document whose `_type` is not in §2's root list plus `homeSettings`.
+root-id document whose `_type` is not in §2's root list plus `homeSettings` and I7's public create
+allow-list (so `kidsSchedule-<date>` Sundays, which stay public by design, do not turn it red; the stub
+`teamMembers` is covered by its own key count above).
 
 ## 9. Concurrency summary
 
