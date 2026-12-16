@@ -51,6 +51,8 @@ describe("the (public) pages load nothing", () => {
   it("the privacy page names how to ask for deletion", () => {
     const html = renderToStaticMarkup(createElement(PrivacyPage));
     expect(html).toContain("Borrar tu cuenta y tus datos");
-    expect(html).toContain("Exmiembro");
+    expect(html).toContain("Desactivamos tu acceso");
+    // Nothing promises an automatic anonymisation the code does not do yet (AD1 ships it later).
+    expect(html).not.toContain("Exmiembro");
   });
 });

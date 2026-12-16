@@ -64,16 +64,17 @@ export default function PrivacyPage() {
         <p>
           Para funcionar, Backstage usa servicios de otras empresas que guardan o procesan datos por nosotros: Sanity
           (base de datos), Vercel (servidores), Google (entrar con Google y Firebase para los avisos en el teléfono),
-          un servicio de correo para mandar avisos, y Anthropic, cuyo asistente de inteligencia artificial pueden usar
-          los administradores para planear y que puede leer los datos del equipo necesarios para responder.
+          y un servicio de correo para mandar avisos. Además, los administradores pueden conectar un asistente de
+          inteligencia artificial, como Claude (de Anthropic) o ChatGPT (de OpenAI), para ayudarles a planear; ese
+          asistente puede leer los datos del equipo que necesite para responder.
         </p>
       </section>
 
       <section className="space-y-2">
         <h2 className="font-display text-xl">Cuánto tiempo los guardamos</h2>
         <p>
-          Mientras tengas cuenta. Los avisos se borran solos después de 400 días. Los servicios en los que ya
-          participaste forman parte del historial del equipo.
+          Mientras tengas cuenta, o hasta que nos pidas borrarla. Los avisos se borran solos después de 400 días. Los
+          servicios en los que ya participaste forman parte del historial del equipo.
         </p>
       </section>
 
@@ -84,9 +85,10 @@ export default function PrivacyPage() {
           <a className="underline" href={`mailto:${PUBLIC_CONTACT_EMAIL}`}>
             {PUBLIC_CONTACT_EMAIL}
           </a>
-          . Se borran tu nombre, correo, foto, contraseña, disponibilidad, notas, preferencias y actividad. Los
-          servicios en los que ya participaste se quedan en el historial del equipo como «Exmiembro». También puedes
-          escribir para preguntar qué datos tenemos de ti o para corregirlos.
+          . Desactivamos tu acceso y quitamos a mano tus datos personales: correo, foto, contraseña, fechas en que no
+          puedes, notas, preferencias, actividad y los teléfonos registrados para avisos. Te avisamos por correo
+          cuando esté hecho. Si ya participaste en servicios, esos servicios se quedan en el historial del equipo.
+          También puedes escribir para pedir acceso a tus datos, corregirlos, cancelarlos u oponerte a su uso.
         </p>
       </section>
 
