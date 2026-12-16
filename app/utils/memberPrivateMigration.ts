@@ -1,6 +1,6 @@
 import "server-only";
 
-// The member private data migration (plan 2026-12-16-member-private-data §6, §7): the library behind
+// The member private data migration (ADR-0095; plan 2026-12-16-member-private-data §6, §7): the library behind
 // `POST /api/cron/member-private-migration`, run on production by
 // `.github/workflows/member-private-migration.yml`.
 //

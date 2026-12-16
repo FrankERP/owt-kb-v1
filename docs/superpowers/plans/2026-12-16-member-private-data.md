@@ -1,6 +1,6 @@
 # Members' profiles move to hidden documents (plan)
 
-**Status:** under adversarial review (critical tier). Approval of this plan is not authorization to
+**Status:** approved (two consecutive APPROVED reviews); R1 implemented, ADR-0095. Approval of this plan is not authorization to
 implement; each release below still needs gates, one fresh code review, a dev check and a prod check.
 
 **Requirement (Frank, verbatim).**

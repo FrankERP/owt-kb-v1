@@ -80,6 +80,19 @@ File: [`sanity/schemas/worshipTeam.ts`](../sanity/schemas/worshipTeam.ts). The p
 referenced by every seat, proposal, and login event. **A member's identity in auth is their
 `_id` (the `sanityId`).**
 
+> **Where a member's data lives (ADR-0095).** The dataset is public, so every field below moves, member
+> by member, to **`memberPrivate.<_id>`** (same field names, plus `memberId`; `profilePhoto` becomes
+> `photo: {key, sha256, updatedAt}`), and `teamMembers` becomes a stub (`_id`, `_type`, system fields,
+> `privateSince`) that the seats keep referencing. A member is *moved* if and only if its profile
+> exists; readers pick the whole document by existence with `priv()` / `memberFields()`
+> (`app/utils/memberPrivateGroq.ts`), never a per-field `coalesce`, and every write goes through
+> `app/utils/memberPrivateWrite.ts`, pinned to the data revision (`priv("_rev")`). Uploaded photos live
+> in **`memberPhoto.<_id>`** (`{memberId, key, contentType, data (base64 JPEG ≤ 512 px), sha256,
+> updatedAt}`), served by signed URL; **`memberPrivateBackup.<_id>`** holds the member document as the
+> copy read it (`{memberId, takenAt, sourceRev, snapshot}`), archived as `.restored.<stamp>` by
+> `restore`. All three ids are dotted, so only a tokened read sees them. The table below lists the
+> fields; on a moved member they are on the profile.
+
 | Field | Type | Notes |
 |-------|------|-------|
 | `member_name` | string | Display name. |
@@ -926,6 +939,11 @@ The kids pair is protected but **not** internal: unlike the coordination types i
 human-meaningful document, so it stays visible (read-only) rather than `hidden: true`. What
 protection buys there is the create affordance — a Studio-created `kidsSchedule` gets a RANDOM
 `_id` instead of `kidsSchedule-<YYYY-MM-DD>`, forking a Sunday that already exists.
+
+Since R1 of ADR-0095 a new pair is created as `kidsPair.<randomUUID()>` (`createKidsPair`), because a pair
+holds a free-text name and two member ids and a root id would be world-readable. The native Kids door
+accepts `^(?:kidsPair\.)?[A-Za-z0-9_-]{1,200}$` and still refuses `drafts.`/`versions.` ids. Kids Sunday
+documents keep their `kidsSchedule-<date>` ids and stay public like the worship schedules.
 
 The rules are pure and unit-tested in
 [`app/utils/studioProtection.ts`](../app/utils/studioProtection.ts) (`PROTECTED_STUDIO_TYPES`,
