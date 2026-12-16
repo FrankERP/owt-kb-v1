@@ -64,7 +64,9 @@ final class AdminProposalTests: XCTestCase {
              "messages":[],"earlierMessages":[],"threadOpen":true\(extra)}
             """
         }
-        let json = "{\"proposals\":[\(row(",\"serviceId\":\"sun-6\"")),\(row(""))]}"
+        let withId = row(#","serviceId":"sun-6""#)
+        let withoutId = row("")
+        let json = "{\"proposals\":[\(withId),\(withoutId)]}"
         let rows = try JSONDecoder().decode(AdminProposalsResponse.self, from: Data(json.utf8)).proposals
         XCTAssertEqual(rows.map(\.serviceId), ["sun-6", nil], "an older server's answer has no serviceId and still decodes")
     }
