@@ -87,6 +87,8 @@ const READER_ALLOW: Record<string, string> = {
   "app/utils/serviceViewsRead.ts :: member field `instruments` in member read by id": "the role document's instrument seats, read by _id",
   "app/utils/serviceViewsRead.ts :: member field `role` in member read by id": "the role document's FOH seat `role`, read by _id",
   "app/utils/songSaveCommit.ts :: member field `slug` in member read by id": "a tag document's slug, read by _id",
+  "app/utils/memberPasswordCommit.ts :: member _rev in member read by id": "the private attempt counter's _rev (`passwordAttempts.<id>`), read by _id",
+  "app/utils/memberCommit.ts :: member _rev in member read by id": "the solver rules document's _rev, read by _id (readRulesDoc and the D6 conflict re-read)",
 };
 
 /** Fragment constants that name a member field but are not member reads. Key: `file :: start of text`. */
@@ -174,7 +176,7 @@ const CLEAN_CONSTS: Set<string> = (() => {
 })();
 
 /** The helper and the migration route are the two places allowed to read raw member fields. */
-const RAW_READERS = new Set(["app/utils/memberPrivateGroq.ts", "app/utils/memberPrivateWrite.ts", "app/utils/memberPrivateMigration.ts", "app/api/cron/member-private/route.ts"]);
+const RAW_READERS = new Set(["scripts/lib/memberPrivateScript.mjs", "app/utils/memberPrivateGroq.ts", "app/utils/memberPrivateWrite.ts", "app/utils/memberPrivateMigration.ts", "app/api/cron/member-private/route.ts"]);
 
 // ── Reader guard ─────────────────────────────────────────────────────────────
 
@@ -319,7 +321,7 @@ const PHOTO_QUERY_BUILDERS: Record<string, string> = {
 
 // ── Writer guard ─────────────────────────────────────────────────────────────
 
-const WRITER_MODULES = new Set(["app/utils/memberPrivateWrite.ts", "app/utils/memberPrivateMigration.ts", "app/api/cron/member-private/route.ts"]);
+const WRITER_MODULES = new Set(["app/utils/memberPrivateWrite.ts", "scripts/lib/memberPrivateScript.mjs", "app/utils/memberPrivateMigration.ts", "app/api/cron/member-private/route.ts"]);
 
 /** Keys of an object literal argument (string keys keep their root: `notifPrefs.email` → notifPrefs). */
 function objectKeys(node: ts.Expression | undefined): string[] {
@@ -435,8 +437,11 @@ describe("create guard: nothing new is public (I7)", () => {
               arg0.properties.find((p) => ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === name) as ts.PropertyAssignment | undefined;
             const typeProp = prop("_type");
             const idProp = prop("_id");
+            const idShorthand = arg0.properties.some((p) => ts.isShorthandPropertyAssignment(p) && p.name.text === "_id");
             const type = typeProp && (ts.isStringLiteral(typeProp.initializer) || ts.isNoSubstitutionTemplateLiteral(typeProp.initializer)) ? typeProp.initializer.text : null;
-            const idText = idProp
+            const idText = idShorthand
+              ? null // `{ _id }`: computed by a helper, judged by that helper's own tests
+              : idProp
               ? ts.isStringLiteral(idProp.initializer) || ts.isNoSubstitutionTemplateLiteral(idProp.initializer)
                 ? idProp.initializer.text
                 : ts.isTemplateExpression(idProp.initializer)
@@ -444,7 +449,9 @@ describe("create guard: nothing new is public (I7)", () => {
                   : null // computed by a helper: judged by that helper's own tests
               : "";
             const dotted = idText === null || idText.includes(".");
-            if (!dotted && !(type && type in PUBLIC_CREATE_TYPES)) {
+            // No `_type` at all: not a document (a dependency's own `create`, like appKidsDoor's deps.create).
+            const isDocument = Boolean(typeProp) || arg0.properties.some((p) => ts.isShorthandPropertyAssignment(p) && p.name.text === "_type");
+            if (isDocument && !dotted && !(type && type in PUBLIC_CREATE_TYPES)) {
               const what = `${method} of ${type ?? "an unnamed type"} at a root id`;
               findings.push({ key: `${file} :: ${what}`, shown: `${file}:${sf.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${what}` });
             }

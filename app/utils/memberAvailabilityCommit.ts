@@ -14,14 +14,18 @@
 
 import "server-only";
 
-import { serverClient, writeClient } from "@/sanity/lib/serverClient";
-import { sanityConflictKind } from "@/app/utils/roleWriteRequest";
+import { serverClient } from "@/sanity/lib/serverClient";
+import { priv } from "@/app/utils/memberPrivateGroq";
+import { commitMemberGuarded } from "@/app/utils/memberPrivateWrite";
 
-/** The member's stored arrays, coalesced to `[]`, with the revision they were read at. */
+/**
+ * The member's stored arrays, coalesced to `[]`, with the DATA revision they were read at: through
+ * priv() (ADR-0095), so the revision is the hidden profile's once the person moved.
+ */
 export const OWN_AVAILABILITY_QUERY = `*[_type == "teamMembers" && _id == $id][0] {
-    _rev,
-    "unavailableDates": coalesce(unavailableDates, []),
-    "unavailabilityNotes": coalesce(unavailabilityNotes, [])
+    "_rev": ${priv("_rev")},
+    "unavailableDates": coalesce(${priv("unavailableDates")}, []),
+    "unavailabilityNotes": coalesce(${priv("unavailabilityNotes")}, [])
   }`;
 
 export interface OwnAvailability {
@@ -90,17 +94,13 @@ export async function commitOwnAvailability(input: {
   dates: string[];
   notes: AvailabilityNote[];
 }): Promise<OwnAvailabilityCommit> {
-  try {
-    const state = await writeClient
-      .patch(input.memberId)
-      .ifRevisionId(input.rev)
-      .set({ unavailableDates: input.dates, unavailabilityNotes: input.notes })
-      .commit<CommittedAvailability>();
-    return { ok: true, state };
-  } catch (err) {
-    if (!sanityConflictKind(err)) throw err;
-    return { ok: false, conflict: await readOwnAvailability(input.memberId) };
-  }
+  // On whichever document holds the data, pinned to the data revision (ADR-0095). Only a genuine 409
+  // (or the member gone) comes back as not ok; anything else throws from the helper as itself.
+  const res = await commitMemberGuarded(input.memberId, input.rev, {
+    set: { unavailableDates: input.dates, unavailabilityNotes: input.notes },
+  });
+  if (res.ok) return { ok: true, state: res.doc as CommittedAvailability };
+  return { ok: false, conflict: await readOwnAvailability(input.memberId) };
 }
 
 /**

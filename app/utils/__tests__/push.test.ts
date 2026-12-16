@@ -10,12 +10,8 @@ vi.mock("../firebaseAdmin", () => ({
   getMessaging: () => getMessagingMock(),
 }));
 const fetchMock = vi.fn();
-const patchCommit = vi.fn();
-const patchUnset = vi.fn(() => ({ commit: patchCommit }));
-const patchFn = vi.fn((_id: unknown) => ({ unset: patchUnset }));
 vi.mock("@/sanity/lib/serverClient", () => ({
   serverClient: { fetch: (...a: unknown[]) => fetchMock(...a) },
-  writeClient: { patch: (id: unknown) => patchFn(id) },
 }));
 const readPushDevices = vi.fn();
 const prunePushDevices = vi.fn();
@@ -36,6 +32,7 @@ vi.mock("../memberNoticeCommit", () => ({
 }));
 
 import { sendPush, sendTestPush, judgeNativeDevices, FCM_TIMEOUT_MS, NOTICE_RECORD_TIMEOUT_MS } from "../push";
+import { memberFields } from "../memberPrivateGroq";
 import type { AppGrant } from "@/app/appAuth/grantDocument";
 import type { PushDevice } from "../appPushDeviceCommit";
 
@@ -71,17 +68,24 @@ function grant(over: Partial<AppGrant> = {}): AppGrant {
   } as AppGrant;
 }
 
+/** Live native devices of one member (one live grant each): the only way a push reaches a phone. */
+function liveDevices(tokens: string[], member = "m1"): void {
+  const devices = tokens.map((token, i) =>
+    device({ _id: `appPushDevice.${member}.${i}`, member, token, grantId: `appAuthGrant.${member}.${i}` }),
+  );
+  readPushDevices.mockResolvedValueOnce({ ok: true, devices });
+  readAppGrantsForPush.mockResolvedValueOnce({
+    ok: true,
+    grants: new Map(devices.map((d) => [d.grantId, grant({ _id: d.grantId, sub: member })])),
+  });
+}
+
 const savedEnv = { ...process.env };
 beforeEach(() => {
   vi.useRealTimers();
   sendEachForMulticast.mockReset();
   getMessagingMock.mockClear();
   fetchMock.mockReset();
-  patchFn.mockReset();
-  patchUnset.mockReset();
-  patchCommit.mockReset();
-  patchUnset.mockReturnValue({ commit: patchCommit });
-  patchFn.mockReturnValue({ unset: patchUnset });
   readPushDevices.mockReset();
   readPushDevices.mockResolvedValue({ ok: true, devices: [] });
   prunePushDevices.mockReset();
@@ -99,20 +103,26 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("sendPush — legacy tokens (unchanged behaviour)", () => {
+describe("sendPush — the member read, preferences and failures", () => {
+  it("reads only the preferences and the disabled flag, through the hidden profile", async () => {
+    fetchMock.mockResolvedValueOnce([]);
+    await sendPush(["m1"], "assignments", { title: "x", body: "y", path: "/" });
+    const query = String(fetchMock.mock.calls[0][0]);
+    expect(query).toBe(`*[_type == "teamMembers" && _id in $ids]{ _id, ${memberFields(["notifPrefs", "disabled"])} }`);
+    expect(query).not.toContain("deviceTokens");
+  });
+
   it("skips members who opted out of the category", async () => {
-    fetchMock.mockResolvedValueOnce([
-      { _id: "m1", deviceTokens: [{ token: "t1" }], notifPrefs: { assignments: false } },
-    ]);
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", notifPrefs: { assignments: false } }]);
     const r = await sendPush(["m1"], "assignments", { title: "x", body: "y", path: "/" });
+    expect(readPushDevices).not.toHaveBeenCalled();
     expect(sendEachForMulticast).not.toHaveBeenCalled();
     expect(r.sent).toBe(0);
   });
 
-  it("sends to opted-in tokens with the apns sound", async () => {
-    fetchMock.mockResolvedValueOnce([
-      { _id: "m1", deviceTokens: [{ token: "t1" }, { token: "t2" }], notifPrefs: { assignments: true } },
-    ]);
+  it("sends to opted-in members' devices with the apns sound", async () => {
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", notifPrefs: { assignments: true } }]);
+    liveDevices(["t1", "t2"]);
     sendEachForMulticast.mockResolvedValueOnce({ responses: [{ success: true }, { success: true }] });
     const r = await sendPush(["m1"], "assignments", { title: "x", body: "y", path: "/" });
     expect(sendEachForMulticast).toHaveBeenCalledTimes(1);
@@ -125,24 +135,9 @@ describe("sendPush — legacy tokens (unchanged behaviour)", () => {
     expect(r.sent).toBe(2);
   });
 
-  it("prunes legacy tokens FCM reports as unregistered", async () => {
-    fetchMock.mockResolvedValueOnce([
-      { _id: "m1", deviceTokens: [{ token: "good" }, { token: "dead" }], notifPrefs: {} },
-    ]);
-    sendEachForMulticast.mockResolvedValueOnce({
-      responses: [
-        { success: true },
-        { success: false, error: { code: "messaging/registration-token-not-registered" } },
-      ],
-    });
-    const r = await sendPush(["m1"], "assignments", { title: "x", body: "y", path: "/" });
-    expect(r.pruned).toBe(1);
-    expect(patchFn).toHaveBeenCalledWith("m1");
-    expect(patchUnset).toHaveBeenCalledWith([`deviceTokens[token == "dead"]`]);
-  });
-
   it("never throws on send failure", async () => {
-    fetchMock.mockResolvedValueOnce([{ _id: "m1", deviceTokens: [{ token: "t1" }], notifPrefs: {} }]);
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", notifPrefs: {} }]);
+    liveDevices(["t1"]);
     sendEachForMulticast.mockRejectedValueOnce(new Error("boom"));
     await expect(sendPush(["m1"], "assignments", { title: "x", body: "y", path: "/" })).resolves.toEqual(
       expect.objectContaining({ sent: 0 })
@@ -156,11 +151,13 @@ describe("sendPush — legacy tokens (unchanged behaviour)", () => {
 
   it("respects the setlist tri-state (off = skip, non-off = send)", async () => {
     fetchMock.mockResolvedValueOnce([
-      { _id: "m1", deviceTokens: [{ token: "t1" }], notifPrefs: { setlist: "off" } },
-      { _id: "m2", deviceTokens: [{ token: "t2" }], notifPrefs: { setlist: "assigned" } },
+      { _id: "m1", notifPrefs: { setlist: "off" } },
+      { _id: "m2", notifPrefs: { setlist: "assigned" } },
     ]);
+    liveDevices(["t2"], "m2");
     sendEachForMulticast.mockResolvedValueOnce({ responses: [{ success: true }] });
     const r = await sendPush(["m1", "m2"], "setlist", { title: "x", body: "y", path: "/" });
+    expect(readPushDevices).toHaveBeenCalledWith(["m2"]);
     expect(sendEachForMulticast).toHaveBeenCalledWith(expect.objectContaining({ tokens: ["t2"] }));
     expect(r.sent).toBe(1);
   });
@@ -178,25 +175,34 @@ describe("sendPush — native devices (N-P1 D5)", () => {
     expect(r).toEqual({ sent: 1, pruned: 0 });
   });
 
-  it("a disabled member gets nothing on either path", async () => {
-    fetchMock.mockResolvedValueOnce([{ _id: "m1", disabled: true, deviceTokens: [{ token: "t1" }], notifPrefs: {} }]);
+  it("a disabled member gets nothing", async () => {
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", disabled: true, notifPrefs: {} }]);
     const r = await sendPush(["m1"], "assignments", { title: "x", body: "y", path: "/" });
     expect(readPushDevices).not.toHaveBeenCalled();
     expect(sendEachForMulticast).not.toHaveBeenCalled();
     expect(r.sent).toBe(0);
   });
 
-  it("a token in both lists is sent once", async () => {
-    fetchMock.mockResolvedValueOnce([{ _id: "m1", deviceTokens: [{ token: "n1" }], notifPrefs: {} }]);
-    readPushDevices.mockResolvedValueOnce({ ok: true, devices: [device()] });
-    readAppGrantsForPush.mockResolvedValueOnce({ ok: true, grants: new Map([["appAuthGrant.g1", grant()]]) });
+  it("a token on two live devices is sent once", async () => {
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", notifPrefs: {} }]);
+    readPushDevices.mockResolvedValueOnce({
+      ok: true,
+      devices: [device(), device({ _id: "appPushDevice.d2", grantId: "appAuthGrant.g2" })],
+    });
+    readAppGrantsForPush.mockResolvedValueOnce({
+      ok: true,
+      grants: new Map([
+        ["appAuthGrant.g1", grant()],
+        ["appAuthGrant.g2", grant({ _id: "appAuthGrant.g2" })],
+      ]),
+    });
     sendEachForMulticast.mockResolvedValueOnce({ responses: [{ success: true }] });
     await sendPush(["m1"], "assignments", { title: "x", body: "y", path: "/" });
     expect(sendEachForMulticast.mock.calls[0][0].tokens).toEqual(["n1"]);
   });
 
-  it("a legacy twin of a SKIPPED native token is not sent", async () => {
-    fetchMock.mockResolvedValueOnce([{ _id: "m1", deviceTokens: [{ token: "n1" }], notifPrefs: {} }]);
+  it("a device whose grant is revoked is not sent and is pruned", async () => {
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", notifPrefs: {} }]);
     readPushDevices.mockResolvedValueOnce({ ok: true, devices: [device()] });
     readAppGrantsForPush.mockResolvedValueOnce({ ok: true, grants: new Map([["appAuthGrant.g1", grant({ revoked: true })]]) });
     const r = await sendPush(["m1"], "assignments", { title: "x", body: "y", path: "/" });
@@ -205,22 +211,22 @@ describe("sendPush — native devices (N-P1 D5)", () => {
     expect(r.pruned).toBe(1);
   });
 
-  it("a FAILED grant read skips every native device and prunes none; legacy still goes", async () => {
-    fetchMock.mockResolvedValueOnce([{ _id: "m1", deviceTokens: [{ token: "t1" }], notifPrefs: {} }]);
+  it("a FAILED grant read skips every native device and prunes none", async () => {
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", notifPrefs: {} }]);
     readPushDevices.mockResolvedValueOnce({ ok: true, devices: [device()] });
     readAppGrantsForPush.mockResolvedValueOnce({ ok: false });
-    sendEachForMulticast.mockResolvedValueOnce({ responses: [{ success: true }] });
-    await sendPush(["m1"], "assignments", { title: "x", body: "y", path: "/" });
-    expect(sendEachForMulticast.mock.calls[0][0].tokens).toEqual(["t1"]);
+    const r = await sendPush(["m1"], "assignments", { title: "x", body: "y", path: "/" });
+    expect(sendEachForMulticast).not.toHaveBeenCalled();
     expect(prunePushDevices).not.toHaveBeenCalled();
+    expect(r).toEqual({ sent: 0, pruned: 0 });
   });
 
-  it("a failed device read still sends the legacy tokens", async () => {
-    fetchMock.mockResolvedValueOnce([{ _id: "m1", deviceTokens: [{ token: "t1" }], notifPrefs: {} }]);
+  it("a failed device read sends nothing and reads no grant", async () => {
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", notifPrefs: {} }]);
     readPushDevices.mockResolvedValueOnce({ ok: false });
-    sendEachForMulticast.mockResolvedValueOnce({ responses: [{ success: true }] });
     const r = await sendPush(["m1"], "assignments", { title: "x", body: "y", path: "/" });
-    expect(r.sent).toBe(1);
+    expect(r.sent).toBe(0);
+    expect(sendEachForMulticast).not.toHaveBeenCalled();
     expect(readAppGrantsForPush).not.toHaveBeenCalled();
   });
 
@@ -268,8 +274,8 @@ describe("sendPush — native devices (N-P1 D5)", () => {
   });
 
   it("chunks at 500", async () => {
-    const tokens = Array.from({ length: 501 }, (_, i) => ({ token: `t${i}` }));
-    fetchMock.mockResolvedValueOnce([{ _id: "m1", deviceTokens: tokens, notifPrefs: {} }]);
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", notifPrefs: {} }]);
+    liveDevices(Array.from({ length: 501 }, (_, i) => `t${i}`));
     sendEachForMulticast.mockImplementation(async ({ tokens: t }: { tokens: string[] }) => ({
       responses: t.map(() => ({ success: true })),
     }));
@@ -282,7 +288,8 @@ describe("sendPush — native devices (N-P1 D5)", () => {
 
   it("logs one line counting every failure code", async () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
-    fetchMock.mockResolvedValueOnce([{ _id: "m1", deviceTokens: [{ token: "a" }, { token: "b" }, { token: "c" }], notifPrefs: {} }]);
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", notifPrefs: {} }]);
+    liveDevices(["a", "b", "c"]);
     sendEachForMulticast.mockResolvedValueOnce({
       responses: [
         { success: true },
@@ -299,7 +306,8 @@ describe("sendPush — native devices (N-P1 D5)", () => {
   it("a missing credential logs `not configured` and sends nothing", async () => {
     delete process.env.FIREBASE_SERVICE_ACCOUNT;
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    fetchMock.mockResolvedValueOnce([{ _id: "m1", deviceTokens: [{ token: "t1" }], notifPrefs: {} }]);
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", notifPrefs: {} }]);
+    liveDevices(["t1"]);
     await sendPush(["m1"], "assignments", { title: "x", body: "y", path: "/" });
     expect(warn).toHaveBeenCalledWith("[push] not configured; 1 tokens not sent");
     expect(getMessagingMock).not.toHaveBeenCalled();
@@ -309,12 +317,13 @@ describe("sendPush — native devices (N-P1 D5)", () => {
   it("an FCM call past 10 s returns zero and prunes nothing", async () => {
     vi.useFakeTimers();
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
-    fetchMock.mockResolvedValueOnce([{ _id: "m1", deviceTokens: [{ token: "t1" }], notifPrefs: {} }]);
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", notifPrefs: {} }]);
+    liveDevices(["t1"]);
     sendEachForMulticast.mockReturnValueOnce(new Promise(() => {}));
     const p = sendPush(["m1"], "assignments", { title: "x", body: "y", path: "/" });
     await vi.advanceTimersByTimeAsync(FCM_TIMEOUT_MS + 10);
     expect(await p).toEqual({ sent: 0, pruned: 0 });
-    expect(patchFn).not.toHaveBeenCalled();
+    expect(prunePushDevices).not.toHaveBeenCalled();
     expect(info.mock.calls.some((c) => String(c[0]).includes("timedOut=true"))).toBe(true);
     info.mockRestore();
   });
@@ -324,7 +333,7 @@ describe("sendPush — the aviso (N-N1 D1/D2)", () => {
   const payload = { title: "Setlist de la semana", body: "Ya están las canciones.", path: "/?service=r1" };
 
   it("records one aviso for exactly the ids passed, before the preference filter", async () => {
-    fetchMock.mockResolvedValueOnce([{ _id: "m1", deviceTokens: [{ token: "t1" }], notifPrefs: { setlist: "off" } }]);
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", notifPrefs: { setlist: "off" } }]);
     const r = await sendPush(["m1", "m2", "m1"], "setlist", payload);
     expect(sendEachForMulticast).not.toHaveBeenCalled(); // m1's setlist push is off
     expect(r).toEqual({ sent: 0, pruned: 0 });
@@ -385,7 +394,8 @@ describe("sendPush — the aviso (N-N1 D1/D2)", () => {
 
   it("a record that rejects never makes sendPush throw or lose the delivery", async () => {
     recordNotice.mockRejectedValueOnce(new Error("boom"));
-    fetchMock.mockResolvedValueOnce([{ _id: "m1", deviceTokens: [{ token: "t1" }], notifPrefs: {} }]);
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", notifPrefs: {} }]);
+    liveDevices(["t1"]);
     sendEachForMulticast.mockResolvedValueOnce({ responses: [{ success: true }] });
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
     await expect(sendPush(["m1"], "assignments", payload)).resolves.toEqual({ sent: 1, pruned: 0 });
@@ -401,7 +411,7 @@ describe("sendPush — the aviso (N-N1 D1/D2)", () => {
 
 describe("sendTestPush (D4/D5.7)", () => {
   it("sends only to the caller's own native devices and ignores preferences", async () => {
-    fetchMock.mockResolvedValueOnce([{ _id: "m1", deviceTokens: [{ token: "legacy" }], notifPrefs: { assignments: false, setlist: "off" } }]);
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", notifPrefs: { assignments: false, setlist: "off" } }]);
     readPushDevices.mockResolvedValueOnce({ ok: true, devices: [device()] });
     readAppGrantsForPush.mockResolvedValueOnce({ ok: true, grants: new Map([["appAuthGrant.g1", grant()]]) });
     sendEachForMulticast.mockResolvedValueOnce({ responses: [{ success: true }] });
@@ -414,7 +424,7 @@ describe("sendTestPush (D4/D5.7)", () => {
   });
 
   it("answers no_device when the caller has no live native device", async () => {
-    fetchMock.mockResolvedValueOnce([{ _id: "m1", deviceTokens: [{ token: "legacy" }], notifPrefs: {} }]);
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", notifPrefs: {} }]);
     expect(await sendTestPush("m1")).toEqual({ ok: false, problem: "no_device" });
     expect(sendEachForMulticast).not.toHaveBeenCalled();
   });

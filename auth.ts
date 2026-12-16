@@ -8,6 +8,7 @@ import { normalizeMinistries, isMinistryId } from "@/app/ministries";
 import { createLoginEvent, resolveVerificationOwnership } from "@/app/utils/srVerificationLoginEvent";
 import { MEMBER_PHOTO_VALUE, memberFields, priv } from "@/app/utils/memberPrivateGroq";
 import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
+import { commitMemberUnguarded } from "@/app/utils/memberPrivateWrite";
 
 type OWTRole = "super-admin" | "admin" | "content-editor" | "member";
 
@@ -117,7 +118,9 @@ export const authOptions: NextAuthOptions = {
             if (hostname !== "lh3.googleusercontent.com") {
               throw new Error(`Unexpected image host: ${hostname}`);
             }
-            await writeClient.patch(member._id).set({ googlePhotoUrl: user.image }).commit();
+            const googlePhotoUrl = user.image;
+            // On whichever document holds the person's data (ADR-0095).
+            await commitMemberUnguarded(member._id, () => ({ set: { googlePhotoUrl } }));
           } catch (err) {
             console.error("[auth] Failed to sync Google photo URL:", err);
           }

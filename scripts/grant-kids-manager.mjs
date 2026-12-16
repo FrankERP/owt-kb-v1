@@ -27,6 +27,7 @@
  */
 import { createClient } from "@sanity/client";
 import { memberFields, priv } from "../app/utils/memberPrivateGroq.ts";
+import { setMemberFieldsForScript } from "./lib/memberPrivateScript.mjs";
 
 const argv = process.argv.slice(2);
 const arg = (flag) => {
@@ -95,7 +96,8 @@ async function main() {
 
   const patch = { managesMinistries: ["kids"] };
   if (EMAIL) patch.email = EMAIL;
-  await client.patch(ID).set(patch).commit();
+  // Where the member's data lives (ADR-0095).
+  await setMemberFieldsForScript(client, ID, patch);
   console.log(`\n✅ Applied.\n`);
 }
 
