@@ -86,6 +86,9 @@ enum Route: Hashable {
     case proposal(AppService)
     /// «Mi disponibilidad» (M-D1), pushed on the Calendario (on Inicio for someone without one).
     case myAvailability
+    /// An admin's review of one setlist proposal, by its id, opened from Inicio's next service
+    /// (2026-12-16): the same screen the Admin tab pushes.
+    case adminProposal(String)
 }
 
 private struct OpenSongKey: EnvironmentKey {
@@ -308,6 +311,9 @@ struct RouteDestination: View {
                 .readableColumn()
         case .myAvailability:
             MyAvailabilityScreen()
+                .readableColumn()
+        case .adminProposal(let id):
+            AdminProposalDetail(proposalId: id)
                 .readableColumn()
         case .song(let seed):
             // The page grows from the very row or tile that was tapped and returns to it;
