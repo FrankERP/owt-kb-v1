@@ -4,9 +4,14 @@
 // consume. These tests exercise the SEMANTICS of that pipeline against fake
 // clients — who is emailed, what the claim and the consume actually assert, and
 // which notices survive — rather than the order in which mocks were touched.
+//
+// The one member read that runs as real GROQ here, the setlist listeners query, also runs on the
+// sealed twin of its members (ADR-0095: each a bare stub plus a hidden profile), with the same
+// recipients. The by-id member reads are hand-routed literals, so the seal cannot reach them here.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { evaluate, parse } from "groq-js";
+import { SEAL_MODES, inMode, type SealMode } from "./__fixtures__/sealMembers";
 
 // operationalClient/outboxSweep are `import "server-only"` guarded; neutralize
 // the marker so the modules load under vitest's node environment.
@@ -280,9 +285,12 @@ const proposalDoc = (over: Doc = {}): Doc => ({
   ...over,
 });
 
-/** Executes a real query against an in-memory dataset, as Sanity would. */
-async function runGroq(query: string, dataset: unknown[], params: Doc): Promise<unknown> {
-  const value = await evaluate(parse(query), { dataset, params });
+/** Which storage shape `runGroq` evaluates (set by the listeners suite; public everywhere else). */
+const seal: { mode: SealMode } = { mode: "public" };
+
+/** Executes a real query against an in-memory dataset, as Sanity would, in the current shape. */
+async function runGroq(query: string, dataset: Doc[], params: Doc): Promise<unknown> {
+  const value = await evaluate(parse(query), { dataset: inMode(seal.mode, dataset), params });
   return value.get();
 }
 
@@ -335,6 +343,7 @@ beforeEach(() => {
   transactions.length = 0;
   world = emptyWorld();
   reads = [];
+  seal.mode = "public";
   isDeliveryBlockedMock.mockReturnValue(false);
   // Every claim hands back the patched document, carrying the revision the
   // consume asserts. `outbox.<id>` keeps the returned revision distinguishable
@@ -554,7 +563,11 @@ describe("sweepOutbox — grouping and fan-out", () => {
   });
 });
 
-describe("sweepOutbox — setlist listeners beyond the participants (ADR-0054)", () => {
+describe.each(SEAL_MODES)("sweepOutbox — setlist listeners beyond the participants (ADR-0054) (%s members)", (mode) => {
+  beforeEach(() => {
+    seal.mode = mode;
+  });
+
   /** A whole `teamMembers` document, as the listeners query reads it. */
   const teamDoc = (id: string, over: Doc = {}): Doc => ({ _id: id, _type: "teamMembers", ...over });
 
