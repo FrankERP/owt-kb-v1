@@ -258,7 +258,7 @@ export const MEMBER_FIELD_DEFS = [
         list: INSTRUMENT_SEAT_OPTIONS.map((value) => ({ title: value, value })),
         layout: "grid",
       },
-      hidden: ({ document }) =>
+      hidden: ({ document }: { document?: Record<string, unknown> }) =>
         !((document?.memberType as string[] | undefined) ?? []).includes("instrumento"),
       description:
         "Qué instrumentos toca. Solo se lee para plazas de instrumento; vacío = no se asigna en automático.",
@@ -268,7 +268,7 @@ export const MEMBER_FIELD_DEFS = [
       name: "singsAndPlays",
       title: "Canta y toca a la vez",
       type: "boolean",
-      hidden: ({ document }) => {
+      hidden: ({ document }: { document?: Record<string, unknown> }) => {
         const types = (document?.memberType as string[] | undefined) ?? [];
         return !(types.includes("voz") && types.includes("instrumento"));
       },
