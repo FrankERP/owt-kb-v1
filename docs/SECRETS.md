@@ -1273,7 +1273,7 @@ read or set environment secrets, and must never see the password. Losing the key
 installed copy has to be uninstalled before a new one installs. Its SHA-256 (public) goes into
 `app/appAuth/androidAssetLinks.ts` for `/.well-known/assetlinks.json`.
 
-**Status: NOT SET.** The script exists; the key does not yet.
+**Status: SET** (2026-12-16). Frank ran the script; certificate SHA-256 `9B:BA:04:76:9E:92:0B:CA:32:CA:3D:3E:4C:13:8D:F8:03:23:DD:D8:F4:67:FC:A7:6B:2D:37:E0:8D:5F:22:E2`.
 
 ---
 
