@@ -44,6 +44,18 @@ final class SnapshotTests: XCTestCase {
                     scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
                 )
             }
+            // An admin's next service with a lead's proposal waiting on a review (Frank, 2026-12-16):
+            // the card, the «Propuesta de setlist por revisar» row, then the folded options.
+            let waiting = try JSONDecoder().decode(AdminProposalsResponse.self, from: Data(Fixture.adminProposalsJSON.utf8)).proposals[0]
+            try render(
+                VStack(spacing: 14) {
+                    ServiceFullCard(service: services[0], today: "2026-11-25")
+                    PendingProposalRow(proposal: waiting) {}
+                    ServiceOptionsToggle(open: .constant(false))
+                }
+                .padding(16),
+                scheme: scheme, to: "\(dir)/2d-proximo-propuesta-por-revisar-\(suffix).png"
+            )
             try render(
                 VStack(spacing: 0) {
                     TopBar(me: me) {}

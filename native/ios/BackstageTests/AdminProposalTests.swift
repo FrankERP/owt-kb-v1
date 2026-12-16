@@ -25,6 +25,52 @@ final class AdminProposalTests: XCTestCase {
         ThreadMessage(key: key, authorName: "A", authorRole: "admin", kind: nil, body: key, at: at, editedAt: nil, mine: false)
     }
 
+    // MARK: Inicio's «Propuesta de setlist por revisar» (2026-12-16)
+
+    func testInicioFindsTheProposalWaitingOnTheNextService() {
+        var waiting = Self.proposal(id: "p.sun", status: "pending")
+        waiting.serviceId = "sun-6"
+        var other = Self.proposal(id: "p.sat", status: "pending")
+        other.serviceId = "sat-5"
+        XCTAssertEqual(AdminProposal.pendingReview(forService: "sun-6", in: [other, waiting])?.id, "p.sun")
+        XCTAssertNil(AdminProposal.pendingReview(forService: "sp-12", in: [other, waiting]))
+    }
+
+    func testOnlyAProposalWaitingOnTheAdminCounts() {
+        var proposals: [AdminProposal] = []
+        for status in ["draft", "changes_requested", "approved"] {
+            var p = Self.proposal(id: "p.\(status)", status: status)
+            p.serviceId = "sun-6"
+            proposals.append(p)
+        }
+        var legacy = Self.proposal(id: "p.legacy", status: "pending")
+        legacy.serviceId = nil
+        proposals.append(legacy)
+        XCTAssertNil(AdminProposal.pendingReview(forService: "sun-6", in: proposals),
+                     "a draft, a return to the lead, an approval or a row with no service never shows")
+    }
+
+    func testTheRowSaysWhoSentItAndHowManySongs() {
+        XCTAssertEqual(Self.proposal(songs: [Self.song("a", key: "D"), Self.song("b", key: "E")]).pendingReviewDetail, "De Luis · 2 canciones")
+        XCTAssertEqual(Self.proposal(songs: [Self.song("a", key: "D")]).pendingReviewDetail, "De Luis · 1 canción")
+        XCTAssertEqual(Self.proposal(songs: []).pendingReviewDetail, "De Luis")
+    }
+
+    func testAServiceIdDecodesAndAnOlderAnswerWithoutOneStillDoes() throws {
+        func row(_ extra: String) -> String {
+            """
+            {"id":"p","rev":"r1","status":"pending","service":{"kind":"sunday","date":"2099-01-04","title":"Domingo"},
+             "leadName":"Luis","coLeads":[],"songs":[],"pastorMessage":null,"teamNotes":null,
+             "messages":[],"earlierMessages":[],"threadOpen":true\(extra)}
+            """
+        }
+        let withId = row(#","serviceId":"sun-6""#)
+        let withoutId = row("")
+        let json = "{\"proposals\":[\(withId),\(withoutId)]}"
+        let rows = try JSONDecoder().decode(AdminProposalsResponse.self, from: Data(json.utf8)).proposals
+        XCTAssertEqual(rows.map(\.serviceId), ["sun-6", nil], "an older server's answer has no serviceId and still decodes")
+    }
+
     // MARK: Which revision a decision carries
 
     func testADecisionCarriesTheRevisionOnScreen() {

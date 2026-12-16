@@ -65,6 +65,7 @@ export interface AdminProposalRow {
   service_type?: unknown;
   service_date?: unknown;
   status?: unknown;
+  service_ref?: unknown;
   team_notes?: unknown;
   pastor_message?: unknown;
   service_name?: unknown;

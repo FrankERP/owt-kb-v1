@@ -26,6 +26,12 @@ export type AppAdminProposal = {
   rev: string;
   status: AppAdminProposalStatus;
   service: { kind: "sunday" | "saturday" | "special"; date: string; title: string };
+  /**
+   * The service's role document id (`service_ref`), or null on a legacy row without one. Inicio
+   * matches it to the next service's card to show a pending proposal there (Frank, 2026-12-16). A
+   * role id names a service, never a person, so it keeps the no-member-id rule.
+   */
+  serviceId: string | null;
   leadName: string | null;
   /** Contributors other than the lead, names only (the web panel's filter). */
   coLeads: string[];
@@ -93,6 +99,7 @@ function proposalOf(row: AdminProposalRow, me: string, today: string): AppAdminP
     rev,
     status,
     service: { kind, date, title: titleOf(kind, row.service_name) },
+    serviceId: text(row.service_ref),
     leadName: text(row.lead_name),
     coLeads,
     songs,

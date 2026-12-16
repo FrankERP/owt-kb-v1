@@ -45,6 +45,9 @@ struct AdminProposal: Decodable, Equatable, Identifiable, Sendable {
     let earlierMessages: [ThreadMessage]
     /// The writers' `isThreadOpen`: the service is today or later in Mexico City.
     let threadOpen: Bool
+    /// The service's id (its role document), the same as `AppService.id`: Inicio matches it to the
+    /// next service's card (2026-12-16). Absent from an older server's answer, so optional.
+    var serviceId: String? = nil
 
     var proposalStatus: ProposalStatus? { ProposalStatus(rawValue: status) }
 
@@ -93,6 +96,23 @@ struct AdminProposal: Decodable, Equatable, Identifiable, Sendable {
         var out = messages
         for (slot, entry) in zip(slots, sorted) { out[slot] = entry.message }
         return out
+    }
+}
+
+extension AdminProposal {
+    /// The proposal of one service that waits on an admin (a lead sent it: `pending`), for Inicio's
+    /// «Propuesta de setlist por revisar» (Frank, 2026-12-16). Matched by the service's id, never by
+    /// its date: two specials can share a day, and a moved proposal keeps its service. Pure.
+    static func pendingReview(forService id: String, in list: [AdminProposal]) -> AdminProposal? {
+        list.first { $0.serviceId == id && $0.proposalStatus == .pending }
+    }
+
+    /// The row's second line: «De Ana · 5 canciones», each part only when it is known.
+    var pendingReviewDetail: String {
+        var parts: [String] = []
+        if let leadName, !leadName.isEmpty { parts.append("De \(leadName)") }
+        if !songs.isEmpty { parts.append(songs.count == 1 ? "1 canción" : "\(songs.count) canciones") }
+        return parts.joined(separator: " · ")
     }
 }
 
