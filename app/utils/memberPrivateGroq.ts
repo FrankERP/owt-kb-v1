@@ -12,7 +12,7 @@
 // existence of the profile, never per field (I2): `coalesce(profile.f, member.f)` would bring
 // back a stale public value the moment someone clears it in the profile. Writing that select
 // by hand in ~65 files is how one gets missed; the reader guard
-// (`__tests__/memberPrivateReaderGuard.test.ts`) fails on any member field read that does not
+// (`__tests__/memberPrivateGuards.test.ts`) fails on any member field read that does not
 // go through `priv`, `memberFields` or `MEMBER_PHOTO`.
 //
 // Pure and import-free on purpose: the Sanity schemas import the names below, and so do the

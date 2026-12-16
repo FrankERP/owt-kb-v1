@@ -823,7 +823,7 @@ cloud session, `.env.local` (a local run without it answers `not_configured`).
 
 **Purpose.** The Firebase Admin service-account JSON `sendPush` (`app/utils/push.ts`,
 `app/utils/firebaseAdmin.ts`) uses to send FCM messages to the native iPhone app's devices
-(`appPushDevice`) and the legacy `teamMembers.deviceTokens`.
+(`appPushDevice`). The legacy `teamMembers.deviceTokens` are no longer sent (R1, 2026-12-16).
 
 **Where the value comes from.** Firebase console → project `owt-knowledge-base` → Project settings →
 Service accounts → «Generate new private key» → the downloaded JSON, pasted whole as the value (`vercel env

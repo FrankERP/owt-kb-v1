@@ -162,7 +162,8 @@ async function roster(deps: KidsDoorDeps): Promise<{ idOf: (t: string) => string
 
 // ── D4a: one Sunday ──────────────────────────────────────────────────────────
 
-const PAIR_ID = /^[A-Za-z0-9_-]{1,200}$/;
+// A pair made before ADR-0095 has a bare random id; a new one `kidsPair.<uuid>` (I7).
+const PAIR_ID = /^(?:kidsPair\.)?[A-Za-z0-9_-]{1,200}$/;
 type Seats = Partial<Record<KidsSeat, string>>;
 
 /** `{seat: pairId|null}` with known seats only; the empty values dropped. Null when malformed. */

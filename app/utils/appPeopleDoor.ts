@@ -262,11 +262,14 @@ export const PEOPLE_WORDS = {
  * The photo refusals in `setOwnPhoto`'s Spanish sentences, duplicated on purpose (A4): `setOwnPhoto` stays
  * untouched, and the admin writer answers codes the web maps to its English.
  */
-export const PHOTO_WORDS: Record<"no_file" | "too_large" | "bad_type" | "bad_content", { status: number; error: string }> = {
+export const PHOTO_WORDS: Record<"no_file" | "too_large" | "bad_type" | "bad_content" | "paused" | "gone" | "changed", { status: number; error: string }> = {
   no_file: { status: 400, error: "No llegó ninguna imagen." },
   too_large: { status: 413, error: "La imagen no puede superar 5 MB." },
   bad_type: { status: 415, error: "Solo se permiten JPEG, PNG, WebP y GIF." },
   bad_content: { status: 415, error: "El archivo no es una imagen válida." },
+  paused: { status: 409, error: "El cambio de foto está en pausa por mantenimiento." },
+  gone: { status: 404, error: PEOPLE_WORDS.gone },
+  changed: { status: 409, error: "Alguien más cambió a esta persona. Intenta de nuevo." },
 };
 
 /** The moved writers' leftover English, in Spanish (A11); their Spanish refusals pass through. */

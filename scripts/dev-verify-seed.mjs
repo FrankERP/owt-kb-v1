@@ -14,11 +14,12 @@
 //
 // Spec: docs/superpowers/specs/2026-09-01-dev-verify-runner-design.md §3.1
 //
-// The two reads go through priv() (ADR-0095). The create/patch below still write the
-// old shape onto the teamMembers document; they move with the member writers.
+// The reads go through priv() and the writes through scripts/lib/memberPrivateScript.mjs (ADR-0095):
+// an existing verifier is patched where its data lives; a new one is created as a stub plus a profile.
 
 import { buildVerifierDoc, VERIFIER_ID } from "./lib/dev-verify/seedDoc.ts";
 import { memberFields, priv } from "../app/utils/memberPrivateGroq.ts";
+import { createMemberForScript, setMemberFieldsForScript } from "./lib/memberPrivateScript.mjs";
 
 const APPLY = process.argv.includes("--apply");
 const email = process.env.DEV_VERIFY_EMAIL;
@@ -65,9 +66,11 @@ const current = await client.fetch(`*[_id == $id][0]{ _id, ${memberFields(["_rev
 if (current) {
   const { _id, _type, ...fields } = doc; // never touches `disabled`
   void _id; void _type;
-  const patched = await client.patch(VERIFIER_ID).set(fields).commit();
-  console.log(`Patched ${patched._id} (rev ${current._rev} → ${patched._rev}); disabled stays ${current.disabled === true}.`);
+  const loc = await setMemberFieldsForScript(client, VERIFIER_ID, fields);
+  console.log(`Patched ${loc.docId} (rev ${current._rev}); disabled stays ${current.disabled === true}.`);
 } else {
-  const created = await client.create(doc);
-  console.log(`Created ${created._id} (rev ${created._rev}).`);
+  const { _id, _type, ...fields } = doc;
+  void _id; void _type;
+  await createMemberForScript(client, VERIFIER_ID, fields);
+  console.log(`Created ${VERIFIER_ID} with a hidden profile.`);
 }

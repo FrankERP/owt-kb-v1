@@ -1,7 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { requireActiveSession } from "@/app/utils/authGuards";
 import { recordWebActivityIfWorship } from "@/app/utils/memberActivityGate";
-import { writeClient } from "@/sanity/lib/serverClient";
+import { commitMemberUnguarded } from "@/app/utils/memberPrivateWrite";
 
 export async function POST() {
   const session = await requireActiveSession();
@@ -10,10 +10,8 @@ export async function POST() {
   }
 
   try {
-    await writeClient
-      .patch(session.user.sanityId)
-      .set({ lastSeen: new Date().toISOString() })
-      .commit();
+    // On whichever document holds the person's data (ADR-0095).
+    await commitMemberUnguarded(session.user.sanityId, () => ({ set: { lastSeen: new Date().toISOString() } }));
   } catch {
     // Non-fatal — don't break the user's session if tracking fails
   }
