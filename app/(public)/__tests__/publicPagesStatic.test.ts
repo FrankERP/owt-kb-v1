@@ -16,7 +16,7 @@ import { PUBLIC_CONTACT_EMAIL } from "../publicContact";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "../../..");
 
-const FORBIDDEN_EXTERNAL = [/^next-auth/, /^next\/headers$/, /^@sanity\//, /^next-sanity/, /^sanity$/, /^jose$/, /^node:/];
+const FORBIDDEN_EXTERNAL = [/^next-auth/, /^next\/headers$/, /^@sanity\//, /^next-sanity/, /^sanity$/, /^jose$/, /^node:/, /^next\/server$/];
 const FORBIDDEN_INTERNAL = [/\/sanity\/lib\//, /\/app\/utils\//, /\/auth\.ts$/, /\/app\/context\//, /\/app\/appAuth\//];
 
 describe("the (public) pages load nothing", () => {
@@ -30,6 +30,8 @@ describe("the (public) pages load nothing", () => {
         const rel = "/" + path.relative(REPO, f);
         for (const re of FORBIDDEN_INTERNAL) expect(re.test(rel), `${entry} reaches ${rel}`).toBe(false);
         if (/\.(t|j)sx?$/.test(f)) expect(readFileSync(f, "utf8"), `${rel} reads env`).not.toMatch(/process\.env|cookies\(|headers\(\)|fetch\(/);
+        // The walker follows static imports only, so a lazy load would slip past it.
+        if (/\.(t|j)sx?$/.test(f)) expect(readFileSync(f, "utf8"), `${rel} loads lazily`).not.toMatch(/\bimport\(|\brequire\(/);
       }
     });
   }
@@ -38,6 +40,10 @@ describe("the (public) pages load nothing", () => {
     for (const p of ["privacidad", "soporte"]) {
       expect(readFileSync(path.join(REPO, `app/(public)/${p}/page.tsx`), "utf8")).toMatch(/export const dynamic = "force-static"/);
     }
+  });
+
+  it("the layout does not override the pages' static rendering", () => {
+    expect(readFileSync(path.join(REPO, "app/(public)/layout.tsx"), "utf8")).not.toMatch(/export const (dynamic|revalidate|fetchCache)\b/);
   });
 
   it("both pages show the contact address", () => {
@@ -54,5 +60,8 @@ describe("the (public) pages load nothing", () => {
     expect(html).toContain("Desactivamos tu acceso");
     // Nothing promises an anonymisation the code does not do yet (docs/MOBILE.md, in-app account deletion).
     expect(html).not.toContain("Exmiembro");
+    // Until it ships, the page says that a person who signed in or served keeps a disabled profile.
+    expect(html).toContain("Hoy solo podemos borrar tu cuenta por completo");
+    expect(html).not.toContain("te respondemos con lo que borramos");
   });
 });
