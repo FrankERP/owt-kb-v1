@@ -198,6 +198,9 @@ describe("reader guard: every member read goes through priv() (§5 R1 step 2)", 
     expect(judgeLiteral(lit(`*[_type == "teamMembers"]\u00010\u0002`, ["PROJ"]), REFS, false, allowedHole).length).toBe(1);
     expect(judgeLiteral(lit(`*[_type == "teamMembers"]{ "n": \u00010\u0002 }`, ['priv("member_name")']), REFS, false, allowedHole)).toEqual([]);
     expect(judgeLiteral(lit(`*[_type == "sunday_role"]{ "l": Lead[]-> }`), REFS, false, allowedHole).length).toBe(1);
+    // A trailing field after the read is the member's own field, not a sub-field.
+    expect(judgeLiteral(lit(`*[_type == "teamMembers" && _id == $id][0].email`), REFS, true, allowedHole).length).toBe(1);
+    expect(judgeLiteral(lit(`*[_type == "teamMembers" && _id == $id][0]{ "e": \u00010\u0002 }.e`, ['priv("email")']), REFS, true, allowedHole)).toEqual([]);
   });
 
   it("no member field is read raw", () => {
