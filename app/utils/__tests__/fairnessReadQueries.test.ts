@@ -2,6 +2,8 @@
 // groq-js over an in-memory dataset (the `leadNoteProjection.test.ts` precedent): the
 // failures that matter here — a draft counted, a kids-only member in the roster, a
 // special counted by the wrong default — are invisible to a string match.
+// The member reads also run on the sealed twin of the fixture (ADR-0095: every member a bare
+// stub plus a hidden profile), with the same expected answers.
 import { evaluate, parse } from "groq-js";
 import { describe, expect, it } from "vitest";
 
@@ -16,6 +18,7 @@ import {
   worshipRosterQuery,
   type BoundQuery,
 } from "../serviceReadQueries";
+import { SEAL_MODES, inMode } from "./__fixtures__/sealMembers";
 
 async function run(bound: BoundQuery, dataset: unknown[]): Promise<unknown> {
   const tree = parse(bound.query, { params: bound.params });
@@ -88,9 +91,9 @@ const MEMBERS = [
   { _id: "drafts.m-absent", _type: "teamMembers", member_name: "Alma (draft)" },
 ];
 
-describe("worshipRosterQuery (IF2-27, RD-6 a)", () => {
+describe.each(SEAL_MODES)("worshipRosterQuery (IF2-27, RD-6 a) (%s)", (mode) => {
   it("answers absent, empty and worship ministries — never kids-only, never a draft — with exactly six fields", async () => {
-    const rows = (await run(worshipRosterQuery(), MEMBERS)) as Array<Record<string, unknown>>;
+    const rows = (await run(worshipRosterQuery(), inMode(mode, MEMBERS))) as Array<Record<string, unknown>>;
     expect(rows.map((r) => r._id).sort()).toEqual(["m-absent", "m-empty", "m-worship"]);
     // groq-js projects a field the document lacks as `null`; the six names are what matter.
     for (const row of rows) {
@@ -100,9 +103,9 @@ describe("worshipRosterQuery (IF2-27, RD-6 a)", () => {
   });
 });
 
-describe("fairnessMembersByIdsQuery", () => {
+describe.each(SEAL_MODES)("fairnessMembersByIdsQuery (%s)", (mode) => {
   it("answers the asked members whatever their ministry, with the writer's and ledger's fields", async () => {
-    const rows = (await run(fairnessMembersByIdsQuery(["m-kids", "m-worship", "m-none"]), MEMBERS)) as Array<Record<string, unknown>>;
+    const rows = (await run(fairnessMembersByIdsQuery(["m-kids", "m-worship", "m-none"]), inMode(mode, MEMBERS))) as Array<Record<string, unknown>>;
     expect(rows.map((r) => r._id).sort()).toEqual(["m-kids", "m-worship"]);
     expect(Object.keys(rows[0]).sort()).toEqual(["_id", "alias", "memberType", "member_name", "ministries", "unavailableDates"]);
   });
