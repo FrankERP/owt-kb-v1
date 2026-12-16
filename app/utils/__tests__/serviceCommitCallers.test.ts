@@ -210,6 +210,9 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/admin/members/[id]/photo/route.ts",
     "app/api/app/v1/admin/people/[token]/photo/route.ts",
     "app/api/app/v1/me/photo/route.ts",
+    // Plan 2026-12-16-member-private-data §7: the migration's copy and sharpcheck resize through
+    // `prepareMemberPhoto` only; the photo's write is the migration's own per-member transaction.
+    "app/api/cron/member-private-migration/route.ts",
     "app/api/me/photo/route.ts",
     // Its image checks (type, magic bytes, 5 MB), shared with a song's album cover.
     "app/utils/songCoverCommit.ts",

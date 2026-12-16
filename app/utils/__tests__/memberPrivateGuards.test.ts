@@ -175,8 +175,14 @@ const CLEAN_CONSTS: Set<string> = (() => {
   return clean;
 })();
 
-/** The helper and the migration route are the two places allowed to read raw member fields. */
-const RAW_READERS = new Set(["scripts/lib/memberPrivateScript.mjs", "app/utils/memberPrivateGroq.ts", "app/utils/memberPrivateWrite.ts", "app/utils/memberPrivateMigration.ts", "app/api/cron/member-private/route.ts"]);
+/**
+ * The helper and the migration are the places allowed to read raw member fields. The migration
+ * library (`memberPrivateMigration.ts`, plan §7) is the one code that MOVES them: it must read every
+ * field of a not-moved member as stored, compare the profile with the raw backup snapshot, and put
+ * values back on `teamMembers` in `restore`. Its route only checks the caller and wires the clients,
+ * so it reads nothing raw itself and is not listed.
+ */
+const RAW_READERS = new Set(["scripts/lib/memberPrivateScript.mjs", "app/utils/memberPrivateGroq.ts", "app/utils/memberPrivateWrite.ts", "app/utils/memberPrivateMigration.ts"]);
 
 // ── Reader guard ─────────────────────────────────────────────────────────────
 
@@ -261,7 +267,9 @@ describe("fragment scan: no GROQ fragment names a member field raw (§5 R1 step 
 // ── Photo rule ───────────────────────────────────────────────────────────────
 
 describe("photo rule: no GROQ makes a member photo URL (§5 R1 step 2, I8)", () => {
-  const PHOTO_MODULES = new Set(["app/utils/memberPhotoUrl.ts", "app/utils/memberPrivateGroq.ts"]);
+  // The avatar route is the one consumer that branches on the raw keys itself: it serves the
+  // signed-in member's own bytes or redirects to the not-moved asset, and never emits a URL.
+  const PHOTO_MODULES = new Set(["app/utils/memberPhotoUrl.ts", "app/utils/memberPrivateGroq.ts", "app/api/me/avatar/route.ts"]);
 
   it("no file outside the helpers names profilePhoto in GROQ or reads the raw photo keys", () => {
     const findings: { key: string; shown: string }[] = [];
@@ -287,7 +295,8 @@ describe("photo rule: no GROQ makes a member photo URL (§5 R1 step 2, I8)", () 
       // until it is converted; the photo-key scan above catches that one).
       const imports = /import\s*\{[^}]*\bMEMBER_PHOTO(_VALUE)?\b[^}]*\}\s*from\s*["'][^"']*memberPrivateGroq["']/.test(src);
       const uses = imports && /\$\{\s*MEMBER_PHOTO(_VALUE)?\s*\}/.test(src);
-      if (uses && !/\b(resolveMemberPhotos|withPhotoUrl|memberPhotoUrl)\s*\(/.test(src)) missing.push(file);
+      // sessionPicture() resolves too: it turns the raw photo into the stable avatar path (auth.ts).
+      if (uses && !/\b(resolveMemberPhotos|withPhotoUrl|memberPhotoUrl|sessionPicture)\s*\(/.test(src)) missing.push(file);
     }
     expect(missing.filter((f) => !(f in PHOTO_QUERY_BUILDERS))).toEqual([]);
   });
@@ -321,7 +330,12 @@ const PHOTO_QUERY_BUILDERS: Record<string, string> = {
 
 // ── Writer guard ─────────────────────────────────────────────────────────────
 
-const WRITER_MODULES = new Set(["app/utils/memberPrivateWrite.ts", "scripts/lib/memberPrivateScript.mjs", "app/utils/memberPrivateMigration.ts", "app/api/cron/member-private/route.ts"]);
+/**
+ * The writers of member data: the helper (I4), the scripts' twin, and the migration library (plan §7),
+ * which creates the profile, photo and backup, stamps and seals the stub, and in `restore` writes the
+ * values back onto `teamMembers`; I4 names it as the helper's one exception.
+ */
+const WRITER_MODULES = new Set(["app/utils/memberPrivateWrite.ts", "scripts/lib/memberPrivateScript.mjs", "app/utils/memberPrivateMigration.ts"]);
 
 /** Keys of an object literal argument (string keys keep their root: `notifPrefs.email` → notifPrefs). */
 function objectKeys(node: ts.Expression | undefined): string[] {

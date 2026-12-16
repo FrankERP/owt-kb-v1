@@ -67,14 +67,15 @@ then the generate-and-write block for that secret, then redeploy. A rotation lea
 | Platform | Role |
 |---|---|
 | Vercel (Production only) | The routes read `process.env.CRON_SECRET` and compare the presented bearer token against it |
-| GitHub Actions | `.github/workflows/flush-notifications.yml` sends it as `Authorization: Bearer …` |
+| GitHub Actions | `.github/workflows/flush-notifications.yml` sends it as `Authorization: Bearer …`; so do the manual `smtp-probe.yml` and `member-private-migration.yml` |
 | Google Cloud Scheduler | Job `flush-notification-outbox` (project `eloquent-figure-421401`, `us-central1`) sends the same header every five minutes — layer 1's primary caller ([ADR-0032](adr/0032-layer-1-runs-on-cloud-scheduler.md)), live since 2026-09-10 |
 | `.env.local` | Not needed. Only required to exercise the cron routes locally |
 
-**Purpose.** Authorizes the two cron routes. Without it:
+**Purpose.** Authorizes the `/api/cron/*` routes. Without it:
 
 - `app/api/cron/service-reminders/route.ts:29` — the daily Vercel cron (service reminders **and** the notification-outbox liveness alarm) returns 403.
 - `app/api/cron/flush-notifications/route.ts:120` — the notification sweep **fails closed**: when `CRON_SECRET` is unset the route 401s every caller, including one presenting nothing. Layer 1 of the notification outbox stops entirely, and members' emails fall back to the daily cron — up to 24 hours late.
+- `app/api/cron/member-private-migration/route.ts` — the member private data migration fails closed (401 to every caller). **Holding `CRON_SECRET` is enough to run its `restore` and `purge` on production** (both dry runs unless `apply: true`), so until R2 removes the route every store above is also a way to run them (plan `2026-12-16-member-private-data` §7).
 
 **Where the value came from.** A random bearer token with no external issuer — any high-entropy string works. Generate one with `openssl rand -hex 32`.
 
@@ -121,7 +122,7 @@ then the generate-and-write block for that secret, then redeploy. A rotation lea
 
 **Needed in: GitHub Actions only.** Not in Vercel, not in `.env.local`. Setting it in Vercel would have no effect — no application code reads it; the only references in the repo are in the workflow YAML.
 
-**Purpose.** Tells the flush workflow which deployment to curl. The workflow appends `/api/cron/flush-notifications` directly, so the value carries **no trailing slash**.
+**Purpose.** Tells the flush workflow (and the manual `smtp-probe.yml` and `member-private-migration.yml`) which deployment to curl. Each appends its `/api/cron/...` path directly, so the value carries **no trailing slash**.
 
 **Where the value came from.** The project's canonical production domain, from the Vercel project's Domains list: `https://owt-backstage.vercel.app`.
 

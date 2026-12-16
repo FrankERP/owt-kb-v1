@@ -657,7 +657,9 @@ empty "clean" result**. `memberVisibleCount` appears on roles only — setlist d
   (422) with `transport` ∈ `timeout`, `unreachable`, `http_status`, `not_json`, `not_configured`,
   `contract_echo` — never a 500, and the log line carries only engine, outcome, status and timing.
   The v2 path above is unchanged.
-- **`GET /api/admin/solver-config`** — the shared planner rule set (`_id: solverConfig`).
+- **`GET /api/admin/solver-config`** — the shared planner rule set (`_id: solverConfig.rules`,
+  or the legacy `solverConfig` until the ADR-0095 migration moves it; the dotted one wins when both exist,
+  and a POST writes to whichever id it read).
   Returns `{ present, rev, config, configVersion }` — `configVersion` is the document shape this
   deployment speaks (`SOLVER_CONFIG_VERSION`); a client that speaks another disables its save.
   **`present: false` with `config: null` means the document
@@ -786,6 +788,21 @@ empty "clean" result**. `memberVisibleCount` appears on roles only — setlist d
   diverting mail. **Sends no mail** unless `?data=1`, which submits one message and is refused for
   any recipient but our own sending mailbox. Query: `to`, `repeat` (1–5), `data`, `bytes`. Driven
   manually by the *Probe the SMTP path* workflow.
+
+- **`POST /api/cron/member-private-migration`** — `Authorization: Bearer <CRON_SECRET>` header only
+  (no `?secret=`; 401 otherwise), **production only** (`VERCEL_ENV !== "production"` → 403
+  `production_only`, before the body is read). The member private data migration (plan
+  `docs/superpowers/plans/2026-12-16-member-private-data.md` §7; logic in
+  `app/utils/memberPrivateMigration.ts`). Strict JSON body `{mode, pick?, limit?, offset?, apply?,
+  allowMissingPhoto?, confirm?, baseline?}`: an option the mode does not use is a `400` with a code
+  (`pick_required`, `apply_not_used`, …). Modes: `sharpcheck`, `plan`, `verify` (read-only); `copy`,
+  `seal`, `purge`, `restore` (**dry runs unless `apply: true`**); `writecheck` and `selfcheck` answer
+  `501 not_implemented` for now. `pick` is a group (`synthetic`, `batch3`, `everyone`), never a member
+  id; `restore` takes `pick` or `confirm: "all"`. The answer holds **counts and booleans only**
+  (per-member problems counted by reason), because the workflow's logs are public; a refusal
+  (`group_not_moved`, `member_drafts`, `not_sealed`) is a `409`. `maxDuration=60`. Driven manually by
+  the *Member private data migration* workflow (`.github/workflows/member-private-migration.yml`),
+  which loops `copy` and `restore` with `apply`.
 
 ---
 

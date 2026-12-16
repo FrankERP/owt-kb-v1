@@ -9,7 +9,7 @@
   ],
   "summary": {
     "literalRows": 330,
-    "filesScanned": 880,
+    "filesScanned": 884,
     "filesWithColour": 72,
     "byCategory": {
       "2": 2,
@@ -3452,7 +3452,7 @@
       "alpha": null,
       "utility": "ring",
       "carrier": null,
-      "line": 89,
+      "line": 95,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3464,7 +3464,7 @@
       "alpha": null,
       "utility": "ring",
       "carrier": null,
-      "line": 92,
+      "line": 98,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3476,7 +3476,7 @@
       "alpha": null,
       "utility": "text",
       "carrier": null,
-      "line": 98,
+      "line": 104,
       "disposition": "C",
       "reason": null
     },
