@@ -145,7 +145,8 @@ types, so a Studio user can look and cannot edit or delete.
     helper's own location read, re-decide once on a conflict, and then: the ping drops the write, the
     others return their existing error response;
   - a test commits with a stale revision taken before a move and gets a conflict, for each listed
-    writer.
+    writer, and a second test shows that the revision returned in that conflict answer lets the retry
+    land.
 - **I4 (one helper).** All private writes go through `app/utils/memberPrivateWrite.ts`, which owns the
   location read and both guarded branches and can add its ops to a caller's existing transaction. The
   helper is the only runtime module that mutates a `memberPrivate.` id (the migration route excepted).
@@ -164,6 +165,9 @@ types, so a Studio user can look and cannot edit or delete.
 - **I6 (create and delete).** From R1, creating a member writes `teamMembers` (with `privateSince`) and
   `memberPrivate` in one transaction. `deleteMember` deletes `memberPrivate.<id>` and
   `memberPrivateBackup.<id>` in the same transaction as the member.
+- **I5b (a missing token stops the app).** The root layout reads `themePref`, so a missing read token
+  makes every signed-in page fail. That is chosen on purpose: a page that loads with every member's
+  data empty does more harm than a page that does not load.
 - **I7 (nothing new is public).** Every new document id has a dot. The exposure workflow (§8) checks it.
 
 ## 5. Releases
@@ -191,12 +195,33 @@ prod check (CLAUDE.md release order).
 2. `app/utils/memberPrivateWrite.ts` (I3, I4). Converted writers: `memberCommit.ts` (create, edit,
    email, `notifPrefs`), `notifPrefsCommit.ts`, `memberPasswordCommit.ts` (both lines, including the
    unguarded set at line 216), `memberAvailabilityCommit.ts`, `kidsCommit.ts`, `appKidsDoor.ts` via its
-   setter, `availabilityFixCommit.ts` where it writes members, `themePrefCommit.ts`,
+   setter, `themePrefCommit.ts`,
    `app/api/activity/ping/route.ts`, `publishReadyTransaction.ts` and `publishReadyBundle.ts` (their
    member op re-sets the observed `unavailableDates` under the member's revision as a guard; it moves to
-   the private doc's revision when moved), `app/mcp/tools/members.ts`, `app/mcp/writes/reports.ts`.
-   `scripts/set-password.ts`, `scripts/dev-verify-seed.mjs`, `scripts/service-readiness-verification-seed.mjs`
-   and `scripts/lib/sr-verification.mjs` use the same helper or write the private doc directly.
+   the private doc's revision when moved), `app/mcp/tools/members.ts`, and any other file the writer
+   guard below flags. `availabilityFixCommit.ts` only reads member availability (line 268) and is a
+   reader, not a writer.
+   **Scripts.** The same seven-field grep runs over `scripts/` (today it lists `set-password.ts`,
+   `grant-kids-manager.mjs` (reads and writes `email` on the member), `seed-kids-roster.mjs`,
+   `merge-kids-duplicates.mjs`, `remove-seeded-kids-roster.mjs`, `dev-verify-seed.mjs`,
+   `dev-verify-rotate.mjs`, `service-readiness-verification-seed.mjs` and `-reset.mjs`,
+   `scripts/lib/sr-verification.mjs`, `sr-verification-runtime.mjs`, `requeue-role-notices.mjs`,
+   `mcp-dev-smoke.mjs`, the `measure-*` scripts and `scripts/lib/dev-verify/*`). Each hit is converted
+   to read with `priv()` and write through the helper's rules (a script may write the private doc
+   directly under the same revision rules), or made to refuse to run, or left alone when it targets the
+   isolated verification dataset only (stated in its header). A script that creates members creates the
+   private doc in the same transaction.
+   **Coverage guards** (source-scan tests in the style of `solverConfigReadCoverage.test.ts`), over
+   `app/**`, `auth.ts` and `scripts/**`, excluding tests:
+   - *reader guard*: every GROQ string or template (query constants, projection fragments, `fetch(`
+     arguments) that names one of the seven fields as a field of a member fails unless the name comes
+     from `${priv(...)}`. A member read with no projection or with `{...}` in a file whose code uses a
+     private field fails too. An explicit allow-list, each entry with a reason, holds the non-member
+     uses (the `notifPrefs.email` toggle key, `loginEvent` and outbox fields named `email`, the
+     private doc's own reads inside the helper and the route);
+   - *writer guard*: no file except the helper and the migration route sets, unsets, inserts into or
+     creates with any of the seven fields or `deviceTokens` on a member id (a non-dotted id or a
+     `teamMembers` document). This is the counterpart of the guard on `memberPrivate.` ids in step 9.
 3. Create and delete as I6.
 4. `solverConfig`: every user of `SOLVER_CONFIG_DOC_ID` or the literal `"solverConfig"` id, found by
    `grep -rn 'SOLVER_CONFIG_DOC_ID\|"solverConfig"' app scripts` (today: `solverConfigRead.ts`,
@@ -262,7 +287,9 @@ R2's dev check: same pages as R1. Sign-in cannot be tried on dev from here (no c
 covered by the unit tests and by `selfcheck` on production right after R2.
 
 **Rollback rule.** Once any real member has moved, production code never goes back below R1 unless
-`restore` for all has run first; R1 itself is the safe rollback target for R2.
+`restore` with `confirm: "all"` has run first (members, rules and legacy proposals), and then
+ADR-0092's own rollback order (`--to-names` before any revert) still applies. R1 itself is the safe
+rollback target for R2.
 
 ## 6. Backup and restore
 
@@ -301,25 +328,36 @@ no draft is copied, counted or sealed.
 - **copy**: for each not-moved member (or `only`), read the member with `_rev`; one transaction:
   `create(memberPrivate.<id>)` with the seven fields as stored (absent stays absent), `create(memberPrivateBackup.<id>)`,
   `patch(<id>).ifRevisionId(_rev).set({ privateSince })`. `create` fails if the doc exists, so a rerun
-  never overwrites. A conflict is counted and left for the next run. Also, once: copy `solverConfig` to
-  `solverConfig.rules` and delete the old id in one transaction under its `_rev`; same for each legacy
-  proposal. Nothing public is removed for members yet.
+  never overwrites. A conflict is counted and left for the next run. Only when `only` is absent, it also
+  copies `solverConfig` to `solverConfig.rules` and deletes the old id in one transaction under its
+  `_rev`, and does the same for each legacy proposal. Nothing public is removed for members yet. A
+  member created private in R1 has a private doc and no backup; `copy` skips it, `verify` and `seal`
+  count it as «created private» and touch nothing (it has no leftovers).
 - **verify** (read-only): for each moved member, compare each private field of the private doc with the
   backup snapshot (deep equality on the JSON value), then compare any private field still on
   `teamMembers` with the snapshot. Counts: equal; private doc differs from snapshot (expected only if the
   member edited after the copy — reported separately using the private doc's `_updatedAt` after
   `takenAt`); public leftover differs from snapshot (a write landed on the public doc after the copy:
   an I3 violation, must be 0 before seal).
-- **seal**: for each moved member with leftovers whose public private fields still equal the snapshot,
+- **seal**: refuses to run while `plan` counts any `teamMembers` draft (a draft taken before the seal
+  and published after it would put the fields back). Then, for each moved member with leftovers whose
+  public private fields still equal the snapshot,
   `patch(<id>).ifRevisionId(<current _rev>).unset([<the seven fields>, "deviceTokens"])`. A member
   whose leftover differs from the snapshot, or who has `deviceTokens`, is skipped and counted, never
   unset.
 - **selfcheck** (read-only, `only` required): runs the real read paths for that member and returns
   booleans: the sign-in lookup by its stored email returns the member and a hash is present; the email
   uniqueness query sees the email; the `me` profile payload has email and `notifPrefs` equal to the
-  private doc; the availability reader returns the private doc's dates; the outbox recipient resolver
-  resolves its email.
-- **restore**: §6.
+  private doc; the availability readers return the private doc's dates through each path the
+  schedule depends on: the `/me` availability reader, the planner and solver month read, the Kids
+  roster read, the fairness roster read and the MCP availability presenter; the notification audience
+  read returns its email and `notifPrefs` equal to the private doc; the outbox recipient resolver
+  resolves its email. Each check is a boolean comparing the path's answer with the private doc.
+- **restore**: §6. It requires `only`, or `confirm: "all"` for every member; «all» also moves
+  `solverConfig.rules` back to `solverConfig` and each `setlistProposal.legacy.<id>` back to `<id>`, each
+  in one transaction under its `_rev`, because code below R1 reads only the old ids and would solve with
+  default rules. Until R2 removes it, anyone holding `CRON_SECRET` can trigger it; `docs/SECRETS.md`
+  records that.
 
 **Order in production** (after R1 is on `main` and the R1 prod check passed):
 1. `plan` — record the counts.
@@ -340,7 +378,8 @@ counts; `restore` is used only on his yes unless a member cannot sign in.
 ## 8. Exposure workflow
 
 `.github/workflows/public-exposure.yml` (already on this branch, counts only, no secret). R1 keeps it
-manual. R2 makes it run daily and on push to `main`, and fail when any of these untokened counts is
+manual, adds `themePref` to its counts, and adds the document and history probes below, which run
+before the data steps. R2 makes it run daily and on push to `main`, and fail when any of these untokened counts is
 not 0: `teamMembers` with any of the seven fields or `deviceTokens`; `_id == "solverConfig"`; root-id
 `setlistProposal`; `memberPrivate`; `memberPrivateBackup`; any root-id document whose `_type` is not in
 the public list of §2. It also calls, untokened, the document endpoint for `memberPrivate.<id>` and the
@@ -369,3 +408,7 @@ only. Sanity documents that history requests must be authenticated
   then it is released.
 - The member whose password hash was publicly readable should change their password; Frank decides how
   to tell them.
+- Old email links that point at the four July and August proposals stop opening once their ids move.
+- The helper's location read adds one Sanity read per private write, including each `lastSeen` ping;
+  the ping already makes one write per page load, and the R1 prod check compares the Sanity request
+  count with the week before against the plan's quota.
