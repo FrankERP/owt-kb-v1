@@ -32,7 +32,18 @@ import {
 import { MEMBER_PRIVATE_PENDING } from "./__fixtures__/memberPrivatePending";
 
 const SCANNED = ["app", "auth.ts", "scripts", "e2e"];
-const FILES = sourceFiles(SCANNED);
+/**
+ * A one-off script that already ran and would write the old way is retired rather than converted
+ * (plan §5 R1 step 4): its header carries `MEMBER_PRIVATE_RETIRED` and it throws before doing
+ * anything. Such a file leaves every guard; the "retired scripts refuse to run" test checks it.
+ */
+const isRetired = (full: string) => {
+  const head = readFileSync(full, "utf8").split("\n").slice(0, 60).join("\n");
+  return /MEMBER_PRIVATE_RETIRED/.test(head);
+};
+const ALL_FILES = sourceFiles(SCANNED);
+const RETIRED = ALL_FILES.filter(isRetired);
+const FILES = ALL_FILES.filter((f) => !RETIRED.includes(f));
 const REFS = memberReferenceFields();
 
 const read = (full: string) => readFileSync(full, "utf8");
@@ -409,6 +420,20 @@ describe("client guard: every runtime read carries the token (I5)", () => {
       if (/from\s+['"][^'"]*sanity\/lib\/client['"]/.test(code) && !PUBLIC_CLIENT_IMPORTERS.has(file)) findings.push(`${file} imports the untokened client`);
     }
     expect(findings).toEqual([]);
+  });
+});
+
+describe("retired scripts refuse to run (plan §5 R1 step 4)", () => {
+  it("every MEMBER_PRIVATE_RETIRED file throws or exits before its first statement that does work", () => {
+    const bad: string[] = [];
+    for (const full of RETIRED) {
+      const head = readFileSync(full, "utf8").split("\n").slice(0, 60).join("\n");
+      // The refusal must come before the first top-level await (imports only load modules).
+      const refusal = head.search(/throw new Error\(|process\.exit\(1\)/);
+      const work = head.search(/\bawait\b|\.commit\(|\.fetch\(/);
+      if (refusal < 0 || (work >= 0 && work < refusal)) bad.push(rel(full));
+    }
+    expect(bad).toEqual([]);
   });
 });
 
