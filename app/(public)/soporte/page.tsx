@@ -36,7 +36,7 @@ export default function SupportPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li>Entra con el mismo correo que tu líder registró, con Google o con tu contraseña.</li>
           <li>Si olvidaste tu contraseña, pide a un administrador que te asigne una nueva.</li>
-          <li>Si la app dice que tu cuenta está desactivada, habla con tu líder.</li>
+          <li>Si la app dice «Tu acceso está desactivado», habla con tu líder.</li>
         </ul>
       </section>
 
