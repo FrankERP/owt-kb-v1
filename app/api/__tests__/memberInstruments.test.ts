@@ -57,6 +57,7 @@ vi.mock("next/cache", () => ({
 
 import { GET, POST } from "@/app/api/admin/members/route";
 import { PATCH } from "@/app/api/admin/members/[id]/route";
+import { memberFields } from "@/app/utils/memberPrivateGroq";
 
 function req(body: unknown): NextRequest {
   return { json: async () => body } as unknown as NextRequest;
@@ -178,6 +179,6 @@ describe("singsAndPlays on the member routes", () => {
   it("GET projects it, so the planner and the chat judge with it", async () => {
     await GET();
     const query = h.operationalFetch.mock.calls[0][0] as string;
-    expect(query).toMatch(/instruments, singsAndPlays/);
+    expect(query).toContain(`${memberFields(["instruments", "singsAndPlays"])}`); // through priv()
   });
 });

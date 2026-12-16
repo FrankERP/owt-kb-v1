@@ -20,6 +20,7 @@
 // execution in `__tests__/leadNoteProjection.test.ts`.
 
 import { LEAD_NOTE_MESSAGES } from "./proposalMessageWrite";
+import { memberFields, priv } from "./memberPrivateGroq";
 
 /**
  * The admin audience, written down ONCE for the notification layer.
@@ -31,7 +32,7 @@ import { LEAD_NOTE_MESSAGES } from "./proposalMessageWrite";
  * It carries no ministry or active-member filter. Inherited from both original
  * copies, not introduced here, and tracked as FrankERP/owt-kb-v1#8.
  */
-export const ADMIN_RECIPIENTS_QUERY = `*[_type == "teamMembers" && role in ["super-admin","admin"]]._id`;
+export const ADMIN_RECIPIENTS_QUERY = `*[_type == "teamMembers" && ${priv("role")} in ["super-admin","admin"]]._id`;
 
 /**
  * The proposal the sweep classifies a `leadNotes` notice against.
@@ -91,7 +92,7 @@ export const PROPOSAL_QUERY = `*[_type == "setlistProposal" && _id == $proposalI
  */
 export const SUBMITTED_NOTIFY_QUERY = `{
   "admins": ${ADMIN_RECIPIENTS_QUERY},
-  "lead": *[_type == "teamMembers" && _id == $leadId][0]{ alias, member_name },
+  "lead": *[_type == "teamMembers" && _id == $leadId][0]{ ${memberFields(["alias", "member_name"])} },
   "proposal": *[_type == "setlistProposal" && _id == $proposalId][0]{
     songs,
     "leadMessages": ${LEAD_NOTE_MESSAGES}

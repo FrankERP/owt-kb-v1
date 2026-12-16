@@ -13,6 +13,7 @@ import type { AppSession } from "@/app/appAuth/requireAppSession";
 import { memberTokenKey, memberTokens, type MemberTokens } from "@/app/mcp/monthProposals/memberTokens";
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { serverClient } from "@/sanity/lib/serverClient";
+import { memberFields, priv } from "@/app/utils/memberPrivateGroq";
 import { HISTORY_MONTHS } from "@/app/components/kids/kidsPlannerLabels";
 import { KIDS_MEMBER_SUNDAYS_QUERY, KIDS_MEMBER_WINDOW_QUERY } from "./kidsMemberSundays";
 import { proposeKidsMonth, readKidsSeed, sundaysOfMonth, type KidsMonthProposal } from "./kidsMonthPlan";
@@ -95,13 +96,13 @@ export const KIDS_PLANNER_QUERY = `{
     "medianos": medianos._ref,
     "grandes": grandes._ref
   },
-  "people": *[_type == "teamMembers" && "kids" in ministries] | order(member_name asc) {
-    _id, member_name, alias,
-    "unavailableDates": coalesce(unavailableDates, [])
+  "people": *[_type == "teamMembers" && "kids" in ${priv("ministries")}] | order(${priv("member_name")} asc) {
+    _id, ${memberFields(["member_name", "alias"])},
+    "unavailableDates": coalesce(${priv("unavailableDates")}, [])
   }
 }`;
 
-const KIDS_MEMBER_IDS_QUERY = `*[_type == "teamMembers" && "kids" in ministries]._id`;
+const KIDS_MEMBER_IDS_QUERY = `*[_type == "teamMembers" && "kids" in ${priv("ministries")}]._id`;
 
 export async function readKidsMemberIds(): Promise<string[]> {
   const ids = await serverClient.fetch<unknown>(KIDS_MEMBER_IDS_QUERY, {}, PUBLISHED_PERSPECTIVE);

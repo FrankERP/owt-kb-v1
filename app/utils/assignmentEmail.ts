@@ -2,6 +2,7 @@
 import { serverClient } from "@/sanity/lib/serverClient";
 import { sendEmail } from "./email";
 import { wantsNotification } from "./notifyPrefs";
+import { memberFields } from "./memberPrivateGroq";
 import { C, td, tr, shell } from "./emailShell";
 import { serviceLabel, type ServiceIdentity } from "./emailServiceLabel";
 import { compareServiceTime } from "./serviceTime";
@@ -171,7 +172,7 @@ export async function sendAssignmentEmailsBatch(
     if (!ids.length) return;
     const allow = getAllowlist();
     const members = await serverClient.fetch<{ _id: string; member_name?: string; alias?: string; email?: string; notifPrefs?: unknown }[]>(
-      `*[_type == "teamMembers" && _id in $ids]{ _id, member_name, alias, email, notifPrefs }`,
+      `*[_type == "teamMembers" && _id in $ids]{ _id, ${memberFields(["member_name", "alias", "email", "notifPrefs"])} }`,
       { ids },
     );
     const redirectTo = process.env.EMAIL_REDIRECT_TO?.trim();
@@ -210,7 +211,7 @@ export async function sendAssignmentEmails(
     if (!ids.length) return;
     const allow = getAllowlist();
     const members = await serverClient.fetch<{ _id: string; member_name?: string; alias?: string; email?: string; notifPrefs?: unknown }[]>(
-      `*[_type == "teamMembers" && _id in $ids]{ _id, member_name, alias, email, notifPrefs }`,
+      `*[_type == "teamMembers" && _id in $ids]{ _id, ${memberFields(["member_name", "alias", "email", "notifPrefs"])} }`,
       { ids },
     );
     // Optional test override: when set, deliver every email to this address

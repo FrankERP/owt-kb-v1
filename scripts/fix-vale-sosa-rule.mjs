@@ -32,6 +32,7 @@
 // resolving afterwards. Re-running is harmless — it exits saying there is
 // nothing to do — but there is no reason to.
 import { createClient } from "@sanity/client";
+import { memberFields } from "../app/utils/memberPrivateGroq.ts";
 
 const APPLY = process.argv.includes("--apply");
 const KEY = "5cbxwcm";
@@ -79,7 +80,8 @@ if (rule.person !== FROM) {
 
 // Prove the new value resolves BEFORE writing it. This is the check whose absence
 // let the broken value sit there unnoticed.
-const members = await client.fetch(`*[_type == "teamMembers"]{ member_name, alias }`);
+// Through priv() (ADR-0095).
+const members = await client.fetch(`*[_type == "teamMembers"]{ ${memberFields(["member_name", "alias"])} }`);
 const norm = (v) => (v ?? "").trim().toLowerCase();
 const match = members.filter((m) => norm(m.member_name) === norm(TO) || norm(m.alias) === norm(TO));
 if (match.length !== 1) {

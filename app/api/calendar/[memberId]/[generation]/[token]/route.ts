@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { serverClient } from "@/sanity/lib/serverClient";
 import { normalizeMinistries } from "@/app/ministries";
+import { memberFields } from "@/app/utils/memberPrivateGroq";
 import { buildICS } from "@/app/utils/ics";
 import { canonicalOrigin } from "@/app/mcp/oauth/origin";
 import {
@@ -84,7 +85,7 @@ export async function GET(
   try {
     gate = await serverClient.fetch<Gate>(
       `{
-        "member": *[_type == "teamMembers" && _id == $id][0]{ disabled, ministries },
+        "member": *[_type == "teamMembers" && _id == $id][0]{ ${memberFields(["disabled", "ministries"])} }, // through priv() (ADR-0095)
         "generation": *[_id == $feedId][0].generation
       }`,
       { id: memberId, feedId: calendarFeedDocId(memberId) },
