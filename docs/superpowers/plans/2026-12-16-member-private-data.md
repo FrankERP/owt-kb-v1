@@ -40,7 +40,8 @@ lands, §10); any new feature.
 - the schedules (`sunday_role`, `saturday_role`, `special_role`): date, time, service name, songs,
   instruments, and the opaque member ids in each seat;
 - the song catalog (`post`, `author` = song artists, `tag`, `featuredSongs`, `saturdaySongs`,
-  `saturdarSongs`) and its cover images; `homeSettings`;
+  `saturdarSongs`) and its cover images; `homeSettings`, including `heroPhoto` (a team photo, ADR-0070,
+  which may show members' faces with no names; `/privacidad` says so, and Frank can replace it);
 - `team_notes` on schedules, setlists and proposals (`specialRole.ts`, `setList.ts`, `satSongs.ts`,
   `setlistProposal.ts`; `sunRole.ts` has none): free text that leaders type and that may name people.
   Before the data steps the implementer counts, with a tokened read, how many string values in any
@@ -326,7 +327,11 @@ prod check (CLAUDE.md release order).
      `yearInReviewRead.ts`, `app/api/song/[id]/route.ts`, the client pages that list photos, and
      whatever the guard below finds).
    **Sorting** by a member field stays an `order(${priv("f")} asc)` term (binding checked, §2); a reader
-   that sorts many rows may instead project `"_s": ${priv("f")}` and pipe `| order(_s asc)`.
+   that sorts many rows may instead project `"_s": ${priv("f")}` and pipe `| order(_s asc)`. The guard
+   allows `order(${priv("f")} …)` only where the rows are still whole member documents (before any
+   projection that could drop `_id`); after a projection only `| order(_s …)` on a projected `_s` is
+   allowed, because in R2 `priv()` has no fallback and would sort every row as null. One R2 test asserts
+   the order of a sorted member list against sealed fixtures.
    A member read with no projection (`*[_id == $id][0]`) or with `{...}` whose code then uses a member
    field gets `{..., ${memberFields([...])}}` for the fields it uses.
    **Shared fragments are converted by name**, because they carry member fields into queries built
@@ -357,7 +362,9 @@ prod check (CLAUDE.md release order).
    (`Lead[]->`), unless followed by `._id`; any `{...}` spread in a member context, unless it is on the
    allow-list with a reason (a source scan cannot tell which fields a spread's result is used for);
    `profilePhoto` anywhere outside the helper and the route; a member `_rev` projected outside
-   `${priv("_rev")}`. An allow-list, each entry with a reason, holds reads that are not member reads
+   `${priv("_rev")}`. An allow-list, each entry naming the exact file and the exact string (never a bare
+   field name, since `role`, `slug`, `instruments` and `email` also appear in role, song, outbox and
+   login-event GROQ) with a reason, holds reads that are not member reads
    (`loginEvent.email`, outbox fields named `email`, `notifPrefs.email` as a toggle key, role documents'
    own `instruments`, the helper's and the route's own reads).
    **The fragment scan.** Separately from member contexts, every string or template constant in
@@ -519,7 +526,12 @@ wait its maximum age after R1 is promoted.
 **R1 dev check.** Before R1 ships, the implementer times the planner month and readiness queries on
 production with a tokened read written so the second lookup resolves (the prefix `""` + `^._id`, which
 finds the member itself, as §2 did for `order()`), against today's form; if the resolving form is more
-than twice as slow, those readers use `privObject` from the start. Nothing is moved, so every answer on `dev-owt-backstage.vercel.app` must equal
+than twice as slow, those readers use `privObject` from the start. The signed-in part of this check
+needs the dev-verify credentials, which live only in the Mac's `.env.local` (`docs/DEV_VERIFY.md:77-99`),
+so it runs from the Mac (Frank, or a session on his Mac); from the cloud the implementer covers the
+signed-out pages, the unit and `groq-js` suites, and, right after R1 is promoted, a read-only
+`selfcheck` with `pick = synthetic` in its `baseline` form, which is allowed before the move and compares
+each read path's answer through the R1 code with the member document itself. Nothing is moved, so every answer on `dev-owt-backstage.vercel.app` must equal
 production's: `/me`, `/me/disponibilidad`, `/admin` members, the planner month, Kids, Jóvenes and the
 schedule pages load with no new errors in Vercel runtime logs. The Vercel request durations of the
 planner month and readiness reads are compared with production's; if `priv()` (one correlated lookup per
@@ -564,7 +576,9 @@ production or preview (a revert merged to `preview`, or promoting or redeploying
 runs code below R1 unless
 `restore` with `confirm: "all"` has run first (members, rules, legacy proposals; photos as §6), and then
 ADR-0092's own rollback order (`--to-names` before any revert) still applies. R1 is the safe rollback
-target for R2.
+target for R2. Kids pairs created since R1 keep their `kidsPair.<uuid>` ids, which code below R1's door
+refuses (`appKidsDoor.ts:165`), so after such a rollback those pairs cannot be edited from the phones
+(the web still can); `restore … all` reports how many there are.
 
 ## 6. Backup and restore
 
@@ -611,8 +625,9 @@ public workflow.
 `POST /api/cron/member-private-migration`, `Authorization: Bearer $CRON_SECRET` (production only),
 `maxDuration = 60`. Body: `{ "mode": "plan" | "copy" | "verify" | "writecheck" | "seal" | "selfcheck" |
 "purge" | "restore" | "sharpcheck", "pick"?: "synthetic" | "batch3" | "everyone", "limit"?: number, "offset"?: number,
-"apply"?: boolean, "allowMissingPhoto"?: boolean, "confirm"?: "all" }`. Called by `.github/workflows/member-private-migration.yml`
-(`workflow_dispatch`, same inputs), which prints the route's JSON. **No member id is ever an input**,
+"apply"?: boolean, "allowMissingPhoto"?: boolean, "confirm"?: "all", "baseline"?: boolean }`. Called by `.github/workflows/member-private-migration.yml`
+(`workflow_dispatch`, same inputs, with a `concurrency:` group like `flush-notifications.yml`, so two
+dispatches never run at once), which prints the route's JSON. **No member id is ever an input**,
 because Actions history is public: `pick` names a group that the route resolves with a tokened read
 (`synthetic` is `member-dev-verify`; `everyone` is every member; `batch3` is step 3's batch).
 **`batch3` names the same members on every call**, so the dry run, the apply and every later check act on
@@ -691,7 +706,9 @@ Member reads that copy or seal use `perspective: "published"`. Draft counts use 
   leftover field>])`. A member whose leftover differs, or who has `deviceTokens`, is skipped and counted.
 - **selfcheck** (read-only, `pick` required; with `everyone` it pages by `limit`/`offset` over moved
   members in `_id` order, a set that does not change while it runs, so each call fits `maxDuration`, and
-  the workflow loops over pages; it refuses when any member of the group is not moved): runs the real read paths for
+  the workflow loops over pages; it refuses when any member of the group is not moved, except with
+  `baseline: true`, allowed only with `pick = synthetic`, which runs the same comparisons on the
+  not-moved bot right after R1 is promoted and writes nothing): runs the real read paths for
   the member and returns booleans comparing each answer with the profile: the sign-in lookup by stored
   email returns the member and a hash is present where the snapshot had one; email uniqueness sees the
   email; the `me` profile payload (name, alias, email, `notifPrefs`, photo URL); availability through
@@ -729,13 +746,18 @@ Member reads that copy or seal use `perspective: "published"`. Draft counts use 
 1. `sharpcheck`, then `plan`; record the counts. Before step 2 the report asks Frank to close or reload any open Studio
    tab, since a tab opened before R1 keeps the old schema and could write member fields onto a sealed
    stub (`verify` and the R2 workflow would catch it later; a reload closes the gap now).
-2. **Synthetic member first.** `copy`, `verify`, `writecheck`, `seal`, `selfcheck` with `pick =
+2. **Synthetic member first.** The bot has no uploaded photo (`scripts/lib/dev-verify/seedDoc.ts`), so
+   `writecheck` with `apply` on `synthetic` also sets a small generated test JPEG through the moved-member
+   photo writer before the probes run (so `memberPhoto.member-dev-verify` exists, the signed URL is
+   checked and the photo pipeline runs on a bot first) and removes it at the end of step 2.
+   `copy`, `verify`, `writecheck`, `seal`, `selfcheck` with `pick =
    synthetic` (the «Verificador (bot)»; no person), each writing mode first without `apply`, then with
    it. All must pass.
 3. **One real member of each kind, hidden in a batch.** The same five steps with `pick = batch3`: a
    batch of eight that the route picks with a tokened read, holding one of each kind (a worship member
    with an email, availability and a photo; a member in Kids or Jóvenes and not in worship; the disabled
-   member; an admin who is not Frank, left out and reported if none exists) plus four other members
+   member; an admin who is not a super-admin, resolved as `role == "admin"` by the tokened read, so no
+   member id is written in the public repository; left out and reported if none exists) plus four other members
    picked at random. The batch is copied in random order with one `privateSince` value, so the public
    stubs' timestamps do not single out the disabled member or the admin, and no id or kind appears in
    the logs. All checks must pass for every member of the batch, so access, exclusion from worship
@@ -756,7 +778,8 @@ Member reads that copy or seal use `perspective: "published"`. Draft counts use 
    longer tied to any name; the report says so. Then `purge` with `apply`, then the exposure workflow.
 
 If any step shows a count that is not as expected, stop, do not seal, and report to Frank with the
-counts; `restore` is used only on his yes unless members cannot sign in.
+counts; `restore` is used only on his yes, except when members cannot sign in: then only the smallest
+`pick` group that holds the affected members is restored, and Frank is told at once.
 
 ## 8. Exposure workflow
 
@@ -766,10 +789,15 @@ each printing an HTTP status and a document count only. `<id>` is `member-dev-ve
 member (public and nameless), because it is the only member that has a profile and a photo document
 early enough for a probe to mean something:
 - **before step 2 (a precondition: any failure stops the migration before anyone is sealed):** the
-  history probes, the GraphQL probe and the export endpoint (below);
-- **during step 2:** an untokened listen on `*[_id in ["memberPrivate.<id>", "memberPhoto.<id>"]]`, held
-  open while the synthetic member's `copy` and `writecheck` write with `apply`; it must receive no event
-  (a listen that receives an event fails the step and stops the migration);
+  history probes, the GraphQL probe, and the untokened export, which must contain zero ids with a dot
+  (703 dotted documents exist today, so a leak there fails this check before anyone is moved);
+- **during step 2:** two untokened listens, run by `member-private-migration.yml` in the same job that
+  calls the route, which dispatches `copy` and `writecheck` with `apply` only after both listeners have
+  received Sanity's `welcome` event: one on `*[_id in ["memberPrivate.<id>", "memberPhoto.<id>"]]`, which
+  must receive no event, and one on the public stub `*[_id == "<id>"]`, touched by the same transactions,
+  which fails if any event names a dotted id or carries a member field (so a listener that leaked the rest
+  of a mixed transaction is caught on the bot before any real member moves); either failure fails the step
+  and stops the migration;
 - **after step 2:** the document endpoint for `memberPrivate.<id>`, `memberPhoto.<id>` and
   `memberPrivateBackup.<id>`, which now exist, must answer no document;
 - **after step 4:** the same document probes for every member id an untokened query returns (member ids
@@ -816,7 +844,9 @@ allow-list (so `kidsSchedule-<date>` Sundays, which stay public by design, do no
   sooner than 7 days after its last load. Initials show instead.
 - The helper's location read adds one Sanity read per member write, including each `lastSeen` ping, and
   `priv()` adds lookups to member reads; the R1 prod check compares the Sanity request count with the
-  week before against the plan's quota.
+  week before against the plan's quota. Faces now come from a function as 512 px JPEGs instead of CDN
+  crops, so the check after step 4 also counts photo route bytes; a smaller stored variant can follow if
+  they matter.
 - The service-readiness verification dataset (isolated, SECRETS.md:1017-1022) uses the same code, so its
   seed and reset scripts (`service-readiness-verification-seed.mjs`, `-reset.mjs`, `sr-verification*`)
   create profiles from R1 on; otherwise R2's profile-only reads would see empty members there.
