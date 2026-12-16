@@ -127,8 +127,13 @@ const lowerTrim = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase(
 
 // ── Reads ────────────────────────────────────────────────────────────────────
 
-/** The person, by exact id (the raw perspective: a draft id is its own document). */
-async function readStored(id: string): Promise<StoredMember | null> {
+/**
+ * The person, by exact id (the raw perspective: a draft id is its own document). The read behind the
+ * admin editor and the chat's member edits, whose `_rev` (the DATA revision) guards the save. Exported
+ * for the migration's `writecheck` (plan 2026-12-16-member-private-data §7), which checks that revision
+ * against the profile's and writes through the same `commitMemberGuarded` call the editor makes.
+ */
+export async function readStored(id: string): Promise<StoredMember | null> {
   const stored = await serverClient.fetch<StoredMember | null>(
     `*[_type == "teamMembers" && _id == $id][0]${STORED_MEMBER_PROJECTION}`,
     { id },
@@ -159,9 +164,10 @@ async function readRulesDoc(): Promise<(Record<string, unknown> & { _rev: string
 
 /**
  * D5: who else has this email, case-insensitively, under the raw perspective sign-in reads (drafts and
- * disabled people included). Only the person's own Studio draft is excluded.
+ * disabled people included). Only the person's own Studio draft is excluded. Exported for the migration's
+ * `selfcheck` (plan 2026-12-16-member-private-data §7): uniqueness must still see a moved member's email.
  */
-async function emailOwners(emails: readonly string[], selfId: string | null): Promise<Array<RosterRow & { email?: unknown }>> {
+export async function emailOwners(emails: readonly string[], selfId: string | null): Promise<Array<RosterRow & { email?: unknown }>> {
   const rows: unknown = await serverClient.fetch(
     `*[_type == "teamMembers" && lower(${priv("email")}) in $emails && !(_id in $self)]{ _id, ${memberFields(["member_name", "alias", "email"])} }`,
     { emails: [...emails], self: selfId ? [selfId, `drafts.${selfId}`] : [] },

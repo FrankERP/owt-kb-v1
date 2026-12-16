@@ -621,11 +621,13 @@ describe("purge", () => {
 
 // ── writecheck, selfcheck ────────────────────────────────────────────────────
 
-describe("modes a later round adds", () => {
-  it.each(["writecheck", "selfcheck"] as const)("%s answers 501 and touches nothing", async (mode) => {
+// The checks themselves are in `memberPrivateChecks.ts` (tests: `memberPrivateChecks.test.ts`); the
+// library only dispatches to them, and refuses when the caller wired none.
+describe("the checks' dispatch", () => {
+  it.each(["writecheck", "selfcheck"] as const)("%s answers 501 checks_not_wired without checks, touching nothing", async (mode) => {
     const before = snapshotDocs();
     const a = await run(lake, { mode, pick: "synthetic", apply: mode === "writecheck" });
-    expect(a).toEqual({ status: 501, body: { ok: false, mode, error: "not_implemented" } });
+    expect(a).toEqual({ status: 501, body: { ok: false, mode, error: "checks_not_wired" } });
     expect(snapshotDocs()).toBe(before);
   });
 });
