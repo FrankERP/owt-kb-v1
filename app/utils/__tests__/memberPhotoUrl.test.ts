@@ -6,6 +6,7 @@ import {
   PHOTO_BUCKET_SECONDS,
   memberPhotoUrl,
   photoExpiry,
+  resolveMemberPhotos,
   signedPhotoUrl,
   verifyPhotoRequest,
   withPhotoUrl,
@@ -91,5 +92,21 @@ describe("memberPhotoUrl", () => {
   it("withPhotoUrl drops the raw keys", () => {
     const out = withPhotoUrl({ _id: "x", name: "A", _photoKey: KEY, _photoSha: SHA, _photoAssetUrl: null, googlePhotoUrl: null }, ENV);
     expect(Object.keys(out).sort()).toEqual(["_id", "googlePhotoUrl", "name", "photoUrl"]);
+  });
+});
+
+describe("resolveMemberPhotos", () => {
+  it("replaces every photo object at any depth with its URL", () => {
+    const data = {
+      a: [{ name: "x", photo: { _photoValue: true, _photoKey: KEY, _photoSha: SHA, _photoAssetUrl: null, _photoGoogle: null } }],
+      b: { photo: { _photoValue: true, _photoKey: null, _photoSha: null, _photoAssetUrl: null, _photoGoogle: "https://g/y" } },
+      c: { photo: { _photoValue: true } },
+      keep: { _photoValue: false, n: 1 },
+    };
+    const out = resolveMemberPhotos(data, ENV);
+    expect(out.a[0].photo).toMatch(/^https:\/\/owt-backstage\.vercel\.app\/api\/member-photo\//);
+    expect(out.b.photo).toBe("https://g/y");
+    expect(out.c.photo).toBeNull();
+    expect(out.keep).toEqual({ _photoValue: false, n: 1 });
   });
 });
