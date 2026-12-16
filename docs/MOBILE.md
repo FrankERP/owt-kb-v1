@@ -11,7 +11,7 @@ Android (`native/android`) — over a server API (`/api/app/v1/*`). This doc is 
 > signed APK outside the Play Store (Firebase App Distribution), the Play Store optional later.
 > Signed builds: `.github/workflows/android-release.yml`, with the key Frank makes once on his Mac
 > (`native/android/scripts/make-release-key.sh`). `/.well-known/assetlinks.json` is served from
-> `app/appAuth/androidAssetLinks.ts`, an empty list until that key's SHA-256 is added.
+> `app/appAuth/androidAssetLinks.ts`, which names that key's SHA-256 (made 2026-12-16).
 >
 > **The Capacitor wrap was removed (2026-12-13).** The first plan wrapped the web app with Capacitor
 > (`ios/`, `android/`, `capacitor.config.ts`, `mobile/fallback`). It was never released to the team
@@ -174,9 +174,10 @@ running on the Mac.
   shows only where `isSourceTypeAvailable(.camera)` finds a camera, as on the iPhone.
 - **CI:** `ios.yml` builds the Release target for Mac Catalyst, unsigned, on every app change. The upload is
   `mac-testflight.yml`, by hand from `main`.
-- **Not checked yet:** a signed Mac build has not run (it waits on the Mac certificate and profile in the
-  Apple account), so sign-in, push, the keychain, the camera, «Agregar al calendario» and the
-  app icon on a real Mac are untested.
+- **TestFlight:** the first signed Mac build, 3.1 (v0.1.0), went up on 2026-12-16 («Mac TestFlight» run 3).
+  Mac build numbers are their own series in App Store Connect, apart from the iPhone's.
+- **Not checked yet:** sign-in, push, the keychain, the camera, «Agregar al calendario» and the app icon on
+  a real Mac (waiting on Frank's first look at build 3.1).
 
 ## Native apps — App Store (2026-12-15)
 
