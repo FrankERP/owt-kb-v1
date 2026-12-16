@@ -217,8 +217,10 @@ his token holders, so this is no change.
     member ops to one transaction, each pinned to that member's own data revision on the doc it picks;
   - writers with no guard today (`setMemberPasswordAsAdmin` at `memberPasswordCommit.ts:216`,
     `notifPrefsCommit.ts`, `themePrefCommit.ts`, the ping route, the photo writers, `auth.ts:117`) get
-    their expected revision from the helper's own location read, re-decide once on a conflict, and
-    then: the ping and the Google photo sync drop the write, the others return their existing error;
+    their expected revision from the helper's own location read and re-decide on a conflict up to three
+    times (a `lastSeen` ping landing between the read and the write is the usual cause, and these writes
+    always land today), then: the ping and the Google photo sync drop the write, the others return their
+    existing error;
   - tests: a stale revision taken before a move gets a conflict, for each listed writer; the revision
     returned in that conflict answer lets the retry land. The production `writecheck` (§7) proves the
     same against real Sanity before more than one member is sealed.
@@ -259,14 +261,27 @@ his token holders, so this is no change.
   This covers live writers that create documents carrying member data, not only this plan's types.
   `createKidsPair` (`kidsCommit.ts:241-247`, reached from `/api/kids/pairs`, `appKidsDoor.ts:276` and the
   MCP `save_kids_pair` tool) today lets Sanity assign a root id, so the first Kids pair would publicly
-  show a free-text name and two member ids in Kids. From R1 it creates `kidsPair.<randomUUID()>`; every
-  pair read already goes by `_type` through `serverClient` with the published perspective (tokened, I5),
-  so nothing else changes (no pair exists yet, tokened 2026-12-16: `kidsPair` 0, `kidsSchedule` 0).
+  show a free-text name and two member ids in Kids. From R1 it creates `kidsPair.<randomUUID()>`. Pair
+  reads go by `_type` with `serverClient` (the seat check passes `PUBLISHED_PERSPECTIVE` explicitly,
+  `kidsCommit.ts:112-117`, which drops only `drafts.` and `versions.` ids), and no pair exists yet
+  (tokened 2026-12-16: `kidsPair` 0, `kidsSchedule` 0). One check does change: the native Kids door
+  validates pair ids with `PAIR_ID = /^[A-Za-z0-9_-]{1,200}$/` (`appKidsDoor.ts:165`), used by the pair
+  edit (`:295`) and by `parseSeats` for a Sunday's `seats` and its `seen` echo (`:175`, `:193`, `:201`),
+  so a dotted id would make a new pair uneditable from the phone and any Sunday that seats it unsavable.
+  R1 changes it to `/^(?:kidsPair\.)?[A-Za-z0-9_-]{1,200}$/`: the new prefix passes and `drafts.` /
+  `versions.` ids are still refused (the existing refusal tests at `kidsDoors.test.ts:261,333` stay).
+  New tests: a `kidsPair.<uuid>` id passes the pair edit, the Sunday save and the `seen` echo, and
+  `drafts.kidsPair.<uuid>` is refused by all three. The R1 dev check creates a pair from the native door,
+  seats it on a Sunday, saves that Sunday again from the door and edits the pair. The web route
+  (`/api/kids/pairs/[id]`) and the MCP tool take any string and check `_type` (`kidsCommit.ts:266-270`),
+  so they need no change; the iPhone builds the path with `APIClient.segment` (`APIClient.swift:673`),
+  which keeps a dot as is.
   Kids Sunday documents (`kidsSchedule-<date>`) stay public like the worship schedules: a date, a
   published flag and references to pairs that are now hidden. A source-scan test fails on any
   `create(`, `createIfNotExists(` or `createOrReplace(` in `app/**` or `auth.ts` whose document has no
   `_id` or an `_id` without a dot, unless its `_type` is on an allow-list of public types with a reason
-  (songs, artists, tags, the three worship schedules, `kidsSchedule`, song cover assets), so the next
+  (songs, artists, tags, the three worship schedules, `kidsSchedule`, song cover assets, and the
+  `teamMembers` stub, whose root UUID id carries only the fields the writer guard allows, I6), so the next
   writer of this kind fails in `gates`.
 - **I8 (photos never become assets again).** From R1 no code uploads a member photo as a Sanity asset;
   a moved member's photo goes to `memberPhoto`. A not-moved member's upload during R1 is refused with a
@@ -544,8 +559,9 @@ export into the private `FrankERP/owt-agent-logs` repository is more machinery t
 needs. Frank can take one on his Mac with `npx sanity dataset export production`; the report
 offers it, the plan does not wait on it.
 
-`restore` (§7) puts a member's values back on `teamMembers` and deletes the profile, for a `pick` group
-or all, in one transaction under both revisions. In the same transaction it archives the backup: it creates
+`restore` (§7) puts a member's values back on `teamMembers` and deletes the profile, for each member of
+a `pick` group or of all (paged, §7), one transaction per member under both revisions; "has run" in the
+rollback rule means the loop reported 0 members still moved. In the same transaction it archives the backup: it creates
 `memberPrivateBackup.<id>.restored.<stamp>`, where `<stamp>` is the restore time in digits only
 (`YYYYMMDDHHmmssSSS`, because Sanity ids allow only letters, digits, `.`, `_` and `-`, so an ISO time with
 `:` would be rejected), with the same content plus `restoredAt`, and deletes `memberPrivateBackup.<id>`
@@ -676,7 +692,8 @@ Member reads that copy or seal use `perspective: "published"`. Draft counts use 
   decide). After deleting, it fetches each deleted asset's CDN URL server-side and counts 404 and other
   answers (the CDN may keep a cached copy for a while; the count is rerun until all are 404 or the
   report says how many are still served).
-- **restore**: §6. Requires `pick`, or `confirm: "all"`; «all» also moves `solverConfig.rules` back to
+- **restore**: §6. Requires `pick`, or `confirm: "all"`; it pages by `limit`/`offset` like `selfcheck`
+  (one transaction per member, so each call fits `maxDuration`, and the workflow loops), and «all» also moves `solverConfig.rules` back to
   `solverConfig` and each `setlistProposal.legacy.<id>` back to `<id>`, each in one transaction under its
   `_rev`, because code below R1 reads only the old ids. Until R2 removes them, anyone holding
   `CRON_SECRET` (GitHub, Vercel, Google Cloud Scheduler) can trigger `restore` and `purge`;
@@ -758,7 +775,11 @@ root-id document whose `_type` is not in §2's root list plus `homeSettings`.
   then released.
 - The member whose password hash was publicly readable should change their password; Frank decides how
   to tell them.
-- Old email links that point at the four July and August proposals stop opening once their ids move.
+- Old email links that point at the four July and August proposals stop opening once their ids move, and
+  old in-app notices about them may open nothing.
+- The iPhone reads faces from its cache first only for `cdn.sanity.io` (`RemoteImage.swift:34`); faces on
+  the photo route follow `max-age`, and the URL changes each week, so an offline phone can lose a face
+  sooner than 7 days after its last load. Initials show instead.
 - The helper's location read adds one Sanity read per member write, including each `lastSeen` ping, and
   `priv()` adds lookups to member reads; the R1 prod check compares the Sanity request count with the
   week before against the plan's quota.
