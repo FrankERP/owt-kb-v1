@@ -21,14 +21,17 @@ import { stripComments } from "../../../scripts/lib/strip-comments.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
-const READ_SYMBOLS = /\b(SOLVER_CONFIG_DOC_ID|solverConfigQuery|loadStoredSolverConfig|loadSolverConfigWithRoster|solverConfigFromDocument)\b/;
+// ADR-0095: the rules may live under `solverConfig.rules` or the legacy `solverConfig`; the pick, the new id
+// and the write-target helper name the document as surely as the legacy id does.
+const READ_SYMBOLS =
+  /\b(SOLVER_CONFIG_DOC_ID|SOLVER_CONFIG_RULES_ID|SOLVER_CONFIG_IDS|solverConfigPickGroq|solverConfigDocId|solverConfigQuery|loadStoredSolverConfig|loadSolverConfigWithRoster|solverConfigFromDocument)\b/;
 
 /** Every reader of the rules document, and why it may. */
 const READERS: Record<string, string> = {
   "app/utils/solverConfigWriteRequest.ts": "defines the id and the reader; `rulePeopleToNames` wraps `solverConfigFromDocument`",
   "app/utils/solverConfigRead.ts": "the raw read; `solverConfigGetBody` returns names through `rulePeopleToNames`",
   "app/utils/serviceReadQueries.ts": "defines `solverConfigQuery`",
-  "app/utils/solverConfigWrite.ts": "the one write core: patches the document by id",
+  "app/utils/solverConfigWrite.ts": "the one write core: patches the document at the `_id` the read returned (`solverConfigDocId`)",
   "app/utils/solverConfigCommit.ts": "the rules POST and the chat: judge `rulePeopleToNames`, write through the core",
   "app/api/admin/solver-config/route.ts": "the GET: `solverConfigGetBody(doc, roster)`",
   "app/utils/v3MonthPlanReads.ts": "`readRules`: `solverConfigGetBody(doc, roster)`",
@@ -37,8 +40,23 @@ const READERS: Record<string, string> = {
   "app/utils/memberCommit.ts":
     "reads the raw document for `memberRuleRename` and patches its paths in names mode only; `deleteMember`'s pool cleanup and `deletedMemberPoolIds` (N-PE1 D12, A9): pools were always ids",
   "scripts/lib/reconstructRun.ts": "reads through `rulePeopleToNames` with its own roster read",
-  "scripts/seed-solver-config.ts": "creates the document only when absent, as names, with no marker",
+  "scripts/seed-solver-config.ts": "creates `solverConfig.rules` only when neither id exists, as names, with no marker",
   "scripts/lib/rekeySolverRulePeople.ts": "the consented migration: reads raw, writes through the core",
+  "app/utils/memberPrivateMigration.ts":
+    "the member private data migration (ADR-0095, plan §7): moves the stored document between its two ids, never reads a rule; its two writers are RAW_MOVERS below",
+};
+
+/**
+ * The only writers of the rules document outside the write core (ADR-0095, plan §5 R1 step 3): the
+ * migration route's MOVE (`copy` with `everyone`: `solverConfig` → `solverConfig.rules`) and its
+ * RESTORE (`restore` with `confirm: "all"`: back, because code below R1 reads only the old id). Each
+ * creates the stored document byte for byte under the other id and deletes the old one under its
+ * `_rev` in one transaction, so no rule value is read, judged or translated, and a rules writer
+ * holding the old revision fails and re-reads. R2 removes both with the route's write modes.
+ */
+const RAW_MOVERS: Record<string, { writers: readonly string[]; reader: string }> = {
+  // `loadRootDocs` reads both ids for the movers and for `plan`/`verify`, which report only whether each exists.
+  "app/utils/memberPrivateMigration.ts": { writers: ["moveRootDocsForward", "moveRootDocsBack"], reader: "loadRootDocs" },
 };
 
 /** Only these may import the write core. */
@@ -74,5 +92,47 @@ describe("every reader of the rules document is a known site (ADR-0092)", () => 
     const importers = sources.filter((s) => /from\s+["'][^"']*solverConfigWrite["']/.test(s.code)).map((s) => s.rel);
     expect(importers.filter((rel) => !WRITERS.has(rel))).toEqual([]);
     expect(importers.sort()).toEqual([...WRITERS].sort());
+  });
+});
+
+describe("the migration's move and restore are the rules document's only raw writers (ADR-0095)", () => {
+  /** The source span of a top-level function: from its declaration to the next top-level declaration. */
+  function span(code: string, name: string): [number, number] | null {
+    const start = code.search(new RegExp(`\\n(?:export\\s+)?(?:async\\s+)?function\\s+${name}\\s*\\(`));
+    if (start < 0) return null;
+    const rest = code.slice(start + 1);
+    const next = rest.search(/\n(?:export\s+)?(?:async\s+)?(?:function|const|let|class|interface|type)\s/);
+    return [start, next < 0 ? code.length : start + 1 + next];
+  }
+
+  it("each mover file names the rules ids only inside its two named writers", () => {
+    for (const [rel, { writers, reader }] of Object.entries(RAW_MOVERS)) {
+      const names = [...writers, reader];
+      const src = sources.find((s) => s.rel === rel);
+      expect(src, rel).toBeDefined();
+      const code = src!.code;
+      const spans = names.map((n) => span(code, n));
+      for (const [i, sp] of spans.entries()) expect(sp, `${rel}: ${names[i]}`).not.toBeNull();
+      const stray: number[] = [];
+      for (const m of code.matchAll(/\bSOLVER_CONFIG_(?:DOC|RULES)_ID\b/g)) {
+        const at = m.index ?? 0;
+        const inImport = /import\s*\{[^}]*$/.test(code.slice(Math.max(0, at - 300), at));
+        if (inImport) continue;
+        if (!spans.some((sp) => sp && at >= sp[0] && at < sp[1])) stray.push(at);
+      }
+      expect(stray, `${rel} names a rules id outside ${names.join(", ")}`).toEqual([]);
+      // The writers write only through what the reader returned: the ids appear in the writers as targets.
+      for (const w of writers) {
+        const sp = span(code, w)!;
+        expect(/\.create\(/.test(code.slice(sp[0], sp[1])), `${rel}: ${w} creates the moved copy`).toBe(true);
+      }
+    }
+  });
+
+  it("no mover imports the write core (they move the document, they never set a rule)", () => {
+    for (const rel of Object.keys(RAW_MOVERS)) {
+      const src = sources.find((s) => s.rel === rel)!;
+      expect(/from\s+["'][^"']*solverConfigWrite["']/.test(src.code), rel).toBe(false);
+    }
   });
 });

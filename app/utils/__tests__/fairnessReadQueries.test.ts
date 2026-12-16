@@ -5,7 +5,7 @@
 import { evaluate, parse } from "groq-js";
 import { describe, expect, it } from "vitest";
 
-import { SOLVER_CONFIG_DOC_ID } from "@/app/utils/solverConfigWriteRequest";
+import { SOLVER_CONFIG_DOC_ID, SOLVER_CONFIG_RULES_ID, solverConfigPickGroq } from "@/app/utils/solverConfigWriteRequest";
 import {
   fairnessMembersByIdsQuery,
   fairnessMonthsByIdsQuery,
@@ -108,12 +108,27 @@ describe("fairnessMembersByIdsQuery", () => {
   });
 });
 
-describe("solverConfigQuery (IF2-28, RD-6 b)", () => {
-  it("binds SOLVER_CONFIG_DOC_ID and answers the document", async () => {
+describe("solverConfigQuery (IF2-28, RD-6 b; ADR-0095)", () => {
+  const legacy = { _id: SOLVER_CONFIG_DOC_ID, _type: "solverConfig", sundayLeads: ["m-alma"] };
+  const rules = { _id: SOLVER_CONFIG_RULES_ID, _type: "solverConfig", sundayLeads: ["m-beto"] };
+
+  it("is the one pick, with no parameters", () => {
     const bound = solverConfigQuery();
-    expect(bound.params).toEqual({ id: SOLVER_CONFIG_DOC_ID });
-    const doc = { _id: SOLVER_CONFIG_DOC_ID, _type: "solverConfig", sundayLeads: ["m-alma"] };
-    expect(await run(bound, [doc, ...MEMBERS])).toEqual(doc);
+    expect(bound.query).toBe(solverConfigPickGroq());
+    expect(bound.params).toEqual({});
+  });
+
+  it("answers the legacy document when it is the only one", async () => {
+    expect(await run(solverConfigQuery(), [legacy, ...MEMBERS])).toEqual(legacy);
+  });
+
+  it("answers `solverConfig.rules` when it is the only one", async () => {
+    expect(await run(solverConfigQuery(), [rules, ...MEMBERS])).toEqual(rules);
+  });
+
+  it("answers `solverConfig.rules` when both exist, in either order", async () => {
+    expect(await run(solverConfigQuery(), [legacy, rules, ...MEMBERS])).toEqual(rules);
+    expect(await run(solverConfigQuery(), [rules, legacy, ...MEMBERS])).toEqual(rules);
   });
 
   it("answers null for an absent document", async () => {
