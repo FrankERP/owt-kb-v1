@@ -7,7 +7,7 @@
 
 import { ROLE_TYPES, SETLIST_TYPES } from "@/app/utils/serviceReadModel";
 import { WORSHIP_AUDIENCE_GROQ_FILTER, WORSHIP_MEMBER_GROQ_FILTER } from "@/app/ministries";
-import { memberFields, priv, MEMBER_PHOTO_VALUE } from "@/app/utils/memberPrivateGroq";
+import { memberFields, priv, MEMBER_DATA_DOC_ID, MEMBER_PHOTO_VALUE } from "@/app/utils/memberPrivateGroq";
 import { COUNTS_FOR_FAIRNESS_GROQ } from "@/app/utils/countsForFairness";
 import { solverConfigPickGroq } from "@/app/utils/solverConfigWriteRequest";
 import { THREAD_MESSAGES } from "@/app/utils/proposalMessageRead";
@@ -62,8 +62,9 @@ export const PROPOSAL_PROJECTION = `{
   approval_receipt, last_transition
 }`;
 
-// Through priv() (ADR-0095). `_rev` is the member's DATA revision (the profile's when moved).
-export const CANONICAL_MEMBER_PROJECTION = `{ _id, ${memberFields(["_rev", "member_name", "alias", "unavailableDates", "unavailabilityNotes", "singsAndPlays"])} }`;
+// Through priv() (ADR-0095). `_rev` is the member's DATA revision (the profile's when moved), and
+// `_dataId` the document that holds it, so readiness patches the document the revision belongs to.
+export const CANONICAL_MEMBER_PROJECTION = `{ _id, "_dataId": ${MEMBER_DATA_DOC_ID}, ${memberFields(["_rev", "member_name", "alias", "unavailableDates", "unavailabilityNotes", "singsAndPlays"])} }`;
 
 const DRAFTS_ONLY = `_id in path("drafts.**")`;
 
