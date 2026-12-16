@@ -42,6 +42,8 @@ const h = vi.hoisted(() => ({
     set: Record<string, unknown>;
     unset: string[];
     unsetCalls: number;
+    /** The `ifRevisionId` precondition, when the writer pinned one. */
+    rev: string | null;
   }[],
   revalidateKidsViews: vi.fn(),
   operationalFetch: vi.fn(),
@@ -58,7 +60,7 @@ async function groq(query: string, params: Record<string, unknown> = {}) {
 }
 
 function patchChain(id: string) {
-  const record = { id, set: {} as Record<string, unknown>, unset: [] as string[], unsetCalls: 0 };
+  const record = { id, set: {} as Record<string, unknown>, unset: [] as string[], unsetCalls: 0, rev: null as string | null };
   h.patches.push(record);
   const chain = {
     set(v: Record<string, unknown>) {
@@ -73,12 +75,31 @@ function patchChain(id: string) {
     // The availability override commits under a revision precondition. The
     // ENFORCING fake — stale `_rev` throws a 409 and writes nothing — lives in
     // `kidsAvailabilityConflict.test.ts`; here it only has to not be a crash.
-    ifRevisionId(_rev: string) {
+    ifRevisionId(rev: string) {
+      record.rev = rev;
       return chain;
     },
     commit: async () => ({ _id: id, _rev: "rev-2", ...record.set }),
   };
-  return chain;
+  return Object.assign(chain, { record });
+}
+
+/** Member writes go through `memberPrivateWrite`: one patch per member in a transaction (ADR-0095). */
+function transaction() {
+  const chains: ReturnType<typeof patchChain>[] = [];
+  const tx = {
+    patch(id: string, build: (p: ReturnType<typeof patchChain>) => unknown) {
+      const chain = patchChain(id);
+      build(chain);
+      chains.push(chain);
+      return tx;
+    },
+    commit: async (opts: { returnDocuments?: boolean } = {}) => {
+      const docs = chains.map((c) => ({ _id: c.record.id, _rev: "rev-2", ...c.record.set }));
+      return opts.returnDocuments ? docs : { results: [] };
+    },
+  };
+  return tx;
 }
 
 vi.mock("@/sanity/lib/serverClient", () => ({
@@ -93,6 +114,7 @@ vi.mock("@/sanity/lib/serverClient", () => ({
       return doc;
     },
     patch: (id: string) => patchChain(id),
+    transaction,
   },
 }));
 
@@ -700,8 +722,11 @@ describe("PATCH /api/kids/members/[id]/availability", () => {
       params("k1"),
     );
     expect(res.status).toBe(200);
+    expect(h.patches).toHaveLength(1);
     expect(h.patches[0]).toMatchObject({
       id: "k1",
+      // Pinned to the revision the manager read.
+      rev: "rev-1",
       set: {
         unavailableDates: ["2026-09-06", "2026-09-20"],
         unavailabilityNotes: [{ _key: "2026-09-06", date: "2026-09-06", note: "Viaje" }],
