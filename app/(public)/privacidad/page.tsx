@@ -65,15 +65,16 @@ export default function PrivacyPage() {
         </p>
         <p>
           Para funcionar, Backstage usa servicios de otras empresas que guardan o procesan datos por nosotros: Sanity
-          (base de datos), Vercel (servidores), Google (entrar con Google, Gmail para mandar los correos y Firebase
-          para los avisos en el teléfono), Apple (los avisos en el iPhone pasan por su servicio), Resend (manda
-          correos si Gmail falla) y Anthropic, cuyo asistente de inteligencia artificial pueden usar los
+          (base de datos), Vercel (servidores), Google (entrar con Google, Gmail para mandar los correos, Firebase
+          para los avisos en el teléfono y Google Cloud para el planeador automático de servicios), Apple (los
+          avisos en el iPhone pasan por su servicio) y Anthropic, cuyo asistente de inteligencia artificial pueden usar los
           administradores dentro de Backstage para planear y que lee los datos del equipo necesarios para
           responder. Además, los administradores pueden conectar su propio asistente, como Claude (de Anthropic) o
-          ChatGPT (de OpenAI), que también puede leer los datos del equipo que necesite.
+          ChatGPT (de OpenAI), que también puede leer los datos del equipo que necesite. Cuando abres un video de
+          tutorial de YouTube dentro de Backstage, tu teléfono o navegador se conecta a YouTube (de Google).
         </p>
         <p>
-          Estas empresas guardan los datos en servidores fuera de México, por ejemplo en Estados Unidos. Al usar
+          Estas empresas guardan los datos en servidores fuera de México, en Estados Unidos y en Europa. Al usar
           Backstage, tus datos se envían a esos servidores solo para los fines de este aviso.
         </p>
       </section>
@@ -96,11 +97,13 @@ export default function PrivacyPage() {
           . Desactivamos tu acceso enseguida.
         </p>
         <p>
-          Hoy solo podemos borrar tu cuenta por completo si nunca entraste a Backstage ni te asignaron a un
-          servicio. Si ya entraste o ya serviste, por ahora tu perfil se queda guardado, desactivado y sin poder
-          entrar: siguen tu nombre, tu correo, tu foto, tu disponibilidad y tu registro de entradas y actividad,
-          porque los servicios y los registros del equipo apuntan a él. Estamos preparando una forma de borrar tu
-          cuenta desde la app que quitará esos datos; cuando esté lista, este aviso lo dirá.
+          Hoy no tenemos cómo borrar todos tus datos. Si nunca entraste a Backstage ni te asignaron a un servicio,
+          borramos tu perfil, pero tu nombre y las fechas en que no podías servir pueden quedarse en los registros
+          de cómo se repartieron los servicios de cada mes. Si ya entraste o ya serviste, por ahora tu perfil se
+          queda guardado, desactivado y sin poder entrar: siguen tu nombre, tu correo, tu foto, tu disponibilidad y
+          tu registro de entradas y actividad, porque los servicios y los registros del equipo apuntan a él.
+          Estamos preparando una forma de borrar tu cuenta desde la app que quitará esos datos; cuando esté lista,
+          este aviso lo dirá.
         </p>
         <p>
           También puedes escribir para pedir acceso a tus datos, corregirlos, cancelarlos u oponerte a su uso. Una
