@@ -112,4 +112,16 @@ describe("the (public) pages load nothing", () => {
     expect(html).toContain("Perfil → Seguridad → Eliminar mi cuenta");
     expect(html).toContain('href="/privacidad"');
   });
+
+  it("the Apple app opens these two pages from Perfil (Guideline 5.1.1(i))", () => {
+    // Renaming a page here would leave the app's «Privacidad y ayuda» rows on a 404.
+    const config = readFileSync(path.join(REPO, "native/ios/Backstage/App/AppConfig.swift"), "utf8");
+    expect(config).toContain('static let privacyPath = "/privacidad"');
+    expect(config).toContain('static let supportPath = "/soporte"');
+    expect(existsSync(path.join(REPO, "app/(public)/privacidad/page.tsx"))).toBe(true);
+    expect(existsSync(path.join(REPO, "app/(public)/soporte/page.tsx"))).toBe(true);
+    expect(readFileSync(path.join(REPO, "native/ios/Backstage/Views/ProfileViews.swift"), "utf8")).toContain(
+      "ProfileSection(title: LegalCopy.section) { LegalBlock() }",
+    );
+  });
 });

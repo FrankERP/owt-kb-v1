@@ -5,7 +5,7 @@ import UIKit
 
 // «Tu perfil» (N-PF1 D9): the sheet from the avatar, now everything the web's /me and /me/ajustes hold —
 // header (face with «Cambiar foto», name, role) · Perfil · Mi disponibilidad · Notificaciones · Calendario ·
-// Apariencia · Seguridad · Cerrar sesión. The server judges every write; the sheet only shows.
+// Apariencia · Seguridad · Privacidad y ayuda · Cerrar sesión. The server judges every write; the sheet only shows.
 
 struct ProfileSheet: View {
     @Environment(AppModel.self) private var model
@@ -43,6 +43,7 @@ struct ProfileSheet: View {
                     }
                     ProfileSection(title: "Apariencia") { AppearanceBlock() }
                     ProfileSection(title: "Seguridad") { security }
+                    ProfileSection(title: LegalCopy.section) { LegalBlock() }
                     signOutButton
                 }
                 .padding(20)
@@ -158,6 +159,37 @@ struct ProfileSheet: View {
                 .overlay(Capsule().strokeBorder(BS.warning.opacity(0.4), lineWidth: 1))
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: Privacidad y ayuda (App Store, Guideline 5.1.1(i))
+
+enum LegalCopy {
+    static let section = "Privacidad y ayuda"
+    static let privacy = "Aviso de privacidad"
+    static let privacyDetail = "Qué datos guardamos, quién los ve y cómo borrarlos."
+    static let support = "Ayuda y soporte"
+    static let supportDetail = "Preguntas frecuentes y cómo escribirnos."
+}
+
+/// Two rows that open the public pages in the browser. Not signed in, nothing sent: the pages are fixed
+/// text, the same ones App Store Connect lists. The browser (not an in-app web view) because it is how the
+/// app already opens every outside address, and the pages need nothing from the session.
+private struct LegalBlock: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ProfileRow(title: LegalCopy.privacy, value: LegalCopy.privacyDetail, icon: "hand.raised") {
+                openURL(model.config.privacyURL)
+            }
+            ProfileDivider()
+            ProfileRow(title: LegalCopy.support, value: LegalCopy.supportDetail, icon: "questionmark.circle") {
+                openURL(model.config.supportURL)
+            }
+        }
+        .profileCard()
     }
 }
 
