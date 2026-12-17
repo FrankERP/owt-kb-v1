@@ -308,6 +308,7 @@ class ScreenshotTest {
 
     private val clock = NoticesClock(now = { java.time.Instant.ofEpochMilli(SampleData.NOW) }, zone = { java.time.ZoneId.of("America/Mexico_City") })
 
+    @Composable
     private fun sheet(state: com.owtbackstage.core.NoticesState) {
         Column(Modifier.fillMaxWidth().background(BS.base).padding(top = 16.dp)) {
             NoticesSheet(state, open = {}, retry = {}, markAll = {}, close = {}, clock = clock)
