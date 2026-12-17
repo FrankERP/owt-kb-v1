@@ -37,7 +37,9 @@ import { songCoverUrl } from "@/app/utils/songCover";
 import DateTile from "./jovenes/DateTile";
 import SongCover from "./service/SongCover";
 import SeatIcon from "./service/SeatIcon";
-import { ClockIcon, MegaphoneIcon, MessageIcon, MetronomeIcon, MusicNoteIcon } from "./ui/icons";
+import Link from "next/link";
+import { pendingProposalDetail, type HomePendingProposal } from "@/app/utils/homePendingProposal";
+import { ChevronRightIcon, ClockIcon, MegaphoneIcon, MessageIcon, MetronomeIcon, MusicNoteIcon } from "./ui/icons";
 
 export interface DayCardProps {
   day: string;
@@ -111,6 +113,13 @@ export interface DayCardProps {
    *  it — same first-paint reason as `viewerName`. Admins see every team section
    *  open (Frank, 2026-10-21): they read the whole team, not their own seat. */
   viewerIsAdmin?: boolean;
+  /**
+   * The service's setlist proposal that waits on an admin (Frank, 2026-12-16), as the home page
+   * read it for an admin only (`homePendingProposal`). Drawn under the head of Inicio's framed
+   * hero, as a link to «Propuestas»; hidden while the client session is not an admin's (an
+   * admin viewing as a member).
+   */
+  pendingProposal?: HomePendingProposal | null;
 }
 
 /* The day's identity is ONE device: the 3 px rail down the card's left edge, in the
@@ -125,7 +134,7 @@ export interface DayCardProps {
 /** The neutral the card's quiet chrome (the medley spine) is drawn in. */
 const NEUTRAL = "--ink-dim-rgb";
 
-export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLeadSongs, instruments, fohTeam, bgvs, chorus, roleId, serviceId, isNext, layout = "card", hero = false, sheet: sheetProp = false, identity = true, lit = false, photos, viewerTypes, viewerName, viewerIsAdmin }: DayCardProps) {
+export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLeadSongs, instruments, fohTeam, bgvs, chorus, roleId, serviceId, isNext, layout = "card", hero = false, sheet: sheetProp = false, identity = true, lit = false, photos, viewerTypes, viewerName, viewerIsAdmin, pendingProposal }: DayCardProps) {
   const { openSheet } = usePlayer();
   const { data: session } = useSession();
   const { toast } = useToast();
@@ -184,6 +193,9 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
   // The client session wins once it exists (an impersonating admin reads as the
   // member they view); until then, the server's reading.
   const openAllSections = session?.user ? canEdit : !!viewerIsAdmin;
+  // Same reading for the pending proposal: the server sends it to an admin only, and an admin
+  // who switches to viewing as a member stops seeing it once the client session says so.
+  const showPendingProposal = framed && !!pendingProposal && openAllSections;
   // «Mensajes» (ADR-0065): admins write to this service's leads — what the pastor
   // shared, say — from the card itself. Needs the service document's id (absent
   // on the planner's preview cards) and a service that has not happened yet.
@@ -460,6 +472,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
                     )}
                   </div>
                 </div>
+                {showPendingProposal && pendingProposal && <PendingProposalLink proposal={pendingProposal} />}
                 {heroActions}
               </header>
               <div className="relative border-t border-ink/[0.08] py-5 pl-5 pr-4 md:py-6 md:pl-6 md:pr-5">{sheetBody}</div>
@@ -668,6 +681,30 @@ function TeamNote({
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * «Propuesta de setlist por revisar» under the hero's head (Frank, 2026-12-16): one row that
+ * names who sent it and how many songs it has, and opens «Propuestas», which lists the pending
+ * ones first. Cyan because it is pressed (ADR-0059), the same box as «Setlist pendiente».
+ */
+function PendingProposalLink({ proposal }: { proposal: HomePendingProposal }) {
+  const detail = pendingProposalDetail(proposal);
+  return (
+    <Link
+      href="/admin?tab=proposals"
+      className="flex items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 px-3.5 py-2.5 font-body text-[15px] leading-snug text-ink transition-colors hover:bg-accent/[0.16] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent md:max-w-md"
+    >
+      <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent">
+        <MusicNoteIcon size={16} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">Propuesta de setlist por revisar</span>
+        {detail && <span className="block text-[13px] text-ink-muted">{detail}</span>}
+      </span>
+      <ChevronRightIcon size={16} className="shrink-0 text-accent" />
+    </Link>
   );
 }
 
