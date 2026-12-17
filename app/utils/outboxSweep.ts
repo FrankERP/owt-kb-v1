@@ -37,6 +37,7 @@ import "server-only";
 
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { WORSHIP_AUDIENCE_GROQ_FILTER } from "@/app/ministries";
+import { memberFields, priv } from "@/app/utils/memberPrivateGroq";
 import { ADMIN_RECIPIENTS_QUERY, PROPOSAL_QUERY } from "./proposalNotifyQueries";
 import { writeClient } from "@/sanity/lib/serverClient";
 
@@ -276,7 +277,9 @@ const SYSTEM_MEMBER_IDS_GROQ = `(string::startsWith(_id, "service-account-") || 
  * The role's `published != false` gates this list exactly as it gates the
  * participants, so a draft service has no listeners at the query.
  */
-const SETLIST_LISTENERS_QUERY = `*[_type == "teamMembers" && ${WORSHIP_AUDIENCE_GROQ_FILTER} && !${SYSTEM_MEMBER_IDS_GROQ} && disabled != true && ($everyone || "foh" in memberType) && count(*[_type == $roleType && _id == $roleId && published != false]) > 0]{ _id, "console": coalesce("foh" in memberType, false) }`;
+// Exported for the migration's `selfcheck` (plan 2026-12-16-member-private-data §7): the audience is
+// checked both ways against the profile, so a moved Kids-only or disabled member is proven absent.
+export const SETLIST_LISTENERS_QUERY = `*[_type == "teamMembers" && ${WORSHIP_AUDIENCE_GROQ_FILTER} && !${SYSTEM_MEMBER_IDS_GROQ} && ${priv("disabled")} != true && ($everyone || "foh" in ${priv("memberType")}) && count(*[_type == $roleType && _id == $roleId && published != false]) > 0]{ _id, "console": coalesce("foh" in ${priv("memberType")}, false) }`;
 
 /** One projection for both role-shaped notices: seats for `role`, songs for a
  * special-service `setlist`, the publication/date state both classify on, and a
@@ -289,10 +292,12 @@ const WEEKEND_SONGS_QUERY = `*[_type == $setlistType && week == $week][0].songs`
 
 const SONG_TITLES_QUERY = `*[_type == "post" && _id in $ids]{ _id, title }`;
 
-const MEMBERS_QUERY = `*[_type == "teamMembers" && _id in $ids]{ _id, email, alias, member_name, notifPrefs }`;
+// Through priv() (ADR-0095). The outbox recipient resolver; exported for the migration's `selfcheck`
+// (plan 2026-12-16-member-private-data §7), which checks it still resolves a moved member's email.
+export const MEMBERS_QUERY = `*[_type == "teamMembers" && _id in $ids]{ _id, ${memberFields(["email", "alias", "member_name", "notifPrefs"])} }`;
 
 /** A worship night's song leaders, named in the setlist email (spec §8). */
-const LEADER_NAMES_QUERY = `*[_type == "teamMembers" && _id in $ids && defined(member_name)]{ _id, alias, member_name }`;
+const LEADER_NAMES_QUERY = `*[_type == "teamMembers" && _id in $ids && defined(${priv("member_name")})]{ _id, ${memberFields(["alias", "member_name"])} }`;
 
 const WEEKEND_SETLIST_TYPE: Record<string, string> = {
   sunday_role: "featuredSongs",

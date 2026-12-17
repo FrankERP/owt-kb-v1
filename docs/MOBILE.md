@@ -18,9 +18,9 @@ Android (`native/android`) — over a server API (`/api/app/v1/*`). This doc is 
 > (two sign-ins from it in all, the last on 2026-09-17; no device registered for its push) and the
 > native apps replaced it, so its projects, plugins (`@capacitor/*`, `@capgo/capacitor-social-login`),
 > its `google-native` sign-in and the web's `isNativeApp()` branches (haptics, text zoom) are gone.
-> The native apps keep the id it reserved, `com.owtBackstage.app`. What is still left of it on the
-> server: the legacy `teamMembers.deviceTokens` leg of `sendPush` and `/api/me/push-token`
-> (no token stored), kept for a separate change because `push.ts` is the one production sender.
+> The native apps keep the id it reserved, `com.owtBackstage.app`. Its last server piece, the
+> `teamMembers.deviceTokens` leg of `sendPush` and `/api/me/push-token`, was removed in R1 of the
+> member private data plan (2026-12-16; no token was stored).
 ---
 
 ## Native apps — sign-in (Fase 0, slice A1; ADR-0091)

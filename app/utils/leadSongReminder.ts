@@ -17,6 +17,7 @@ import { serviceIdentity, serviceLabel } from "./emailServiceLabel";
 import { pastorMessageBodyOf } from "./serviceThread";
 import { SWEEP_DEADLINE_MS, type SweepOptions } from "./outboxSweep";
 import { wantsNotification } from "./notifyPrefs";
+import { memberFields, priv } from "./memberPrivateGroq";
 
 export const TIMEZONE = "America/Mexico_City";
 
@@ -175,7 +176,7 @@ export const LEAD_REMINDER_QUERY = `*[_type in $types && published != false
   | order(coalesce(date, week) asc) {
   _id, _type, service_name, time,
   "date": coalesce(date, week),
-  "leads": Lead[]->{ _id, "name": coalesce(alias, member_name), email, disabled, notifPrefs },
+  "leads": Lead[]->{ _id, "name": coalesce(${priv("alias")}, ${priv("member_name")}), ${memberFields(["email", "disabled", "notifPrefs"])} },
   "setlistSongs": select(
     _type == "sunday_role" => count(*[_type == "featuredSongs" && week == ^.week && count(songs) > 0]),
     _type == "saturday_role" => count(*[_type == "saturdarSongs" && week == ^.week && count(songs) > 0]),

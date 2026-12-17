@@ -130,6 +130,15 @@ function guarded(tx: SanityTransaction): GuardedTx {
   };
 }
 
+/**
+ * Commit a list of revision-guarded assertion ops as ONE transaction, the way a publish does
+ * (a publish appends nothing else: `published: true` rides on each role's own op). Exported so
+ * the member migration's writecheck commits a member's op through this exact path.
+ */
+export async function commitPublishReadyOps(ops: readonly AssertionOp[]): Promise<void> {
+  await applyPublishReadyAssertions(guarded(writeClient.transaction()), ops).tx.commit();
+}
+
 interface ServiceRejection {
   id: string;
   reasons: string[];
@@ -287,7 +296,7 @@ export async function publishReady(body: unknown): Promise<CommitOutcome<Publish
   // after readiness was computed.
   let committedAt: number;
   try {
-    await applyPublishReadyAssertions(guarded(writeClient.transaction()), flagged.ops).tx.commit();
+    await commitPublishReadyOps(flagged.ops);
     committedAt = Date.now();
   } catch (err) {
     if (!sanityConflictKind(err)) throw err;

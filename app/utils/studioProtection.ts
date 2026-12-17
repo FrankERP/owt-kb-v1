@@ -53,6 +53,8 @@ export const PROTECTED_STUDIO_TYPES = [
   "roleCreationReceipt",
   "notificationOutbox",
   "specialIdentityCoordinator",
+  // By `_type`, so it covers the rule set under BOTH ids it may live at: the legacy `solverConfig` and
+  // `solverConfig.rules` (ADR-0095); the inspection pane lists `_type == "solverConfig"`, whichever id.
   "solverConfig",
   // The monthly eligibility record of the fairness ledger (solver v3 C2 REC-8): machine
   // state written only by the write executor in `fairnessMonthWriteRequest.ts`, under a
@@ -108,6 +110,16 @@ export const PROTECTED_STUDIO_TYPES = [
   // A member's activity (MA1): dotted ids, written only by `memberActivityCommit.ts`. Internal machine
   // state; a Studio delete or duplicate would be a second, unguarded write path.
   "memberActivity",
+  // Member private data (plan 2026-12-16-member-private-data, ADR-0095). `teamMembers` is a public
+  // stub whose only writer is the app (create writes the stub and its profile together); a Studio
+  // create would make a member with no profile, and a Studio edit would put data back in public.
+  // `memberPrivate` is the profile, human-meaningful, so protected but NOT internal: it keeps a
+  // read-only pane with `passwordHash` hidden. `memberPhoto` and `memberPrivateBackup` are machine
+  // state: internal, with their bytes and snapshot hidden in the pane.
+  "teamMembers",
+  "memberPrivate",
+  "memberPhoto",
+  "memberPrivateBackup",
 ] as const;
 
 export type ProtectedStudioType = (typeof PROTECTED_STUDIO_TYPES)[number];
@@ -212,6 +224,8 @@ export const INTERNAL_STUDIO_TYPES = [
   "availabilityConflict",
   "ministryEvent",
   "memberActivity",
+  "memberPhoto",
+  "memberPrivateBackup",
 ] as const;
 
 /**
@@ -366,6 +380,9 @@ export const INTERNAL_STUDIO_FIELDS: Readonly<Record<string, readonly string[]>>
     "waived",
     "trigger",
   ],
+  // Written only by `app/utils/memberPrivateWrite.ts` and the migration route (ADR-0095).
+  memberPhoto: ["memberId", "key", "contentType", "data", "sha256", "updatedAt"],
+  memberPrivateBackup: ["memberId", "takenAt", "sourceRev", "snapshot"],
   // Written only by `app/utils/ministryEventCommit.ts` (ADR-0081).
   ministryEvent: [
     "ministry",
@@ -650,4 +667,8 @@ export const PROTECTED_STUDIO_TITLES: Readonly<Record<ProtectedStudioType, strin
   availabilityConflict: "Conflictos de disponibilidad (solo lectura)",
   ministryEvent: "Reuniones de Jóvenes (solo lectura)",
   memberActivity: "Actividad de miembros (solo lectura)",
+  teamMembers: "Miembros: id público (solo lectura)",
+  memberPrivate: "Miembros: perfiles (solo lectura)",
+  memberPhoto: "Miembros: fotos (solo lectura)",
+  memberPrivateBackup: "Miembros: respaldos (solo lectura)",
 });

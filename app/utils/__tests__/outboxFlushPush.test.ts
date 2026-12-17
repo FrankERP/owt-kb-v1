@@ -17,6 +17,7 @@ import {
   type FlushPushDeps,
 } from "@/app/utils/outboxFlushPush";
 import type { Line, LineKind } from "@/app/utils/outboxClassify";
+import { priv } from "@/app/utils/memberPrivateGroq";
 
 const line = (kind: LineKind, serviceDate: string, over: Partial<Line> = {}): Line => ({
   kind,
@@ -240,8 +241,8 @@ describe("runFlushPushStage", () => {
   });
 
   it("reads only active worship admins, no system accounts", () => {
-    expect(FLUSH_ADMIN_PUSH_QUERY).toContain('role in ["super-admin", "admin"]');
-    expect(FLUSH_ADMIN_PUSH_QUERY).toContain("disabled != true");
+    expect(FLUSH_ADMIN_PUSH_QUERY).toContain(`${priv("role")} in ["super-admin", "admin"]`);
+    expect(FLUSH_ADMIN_PUSH_QUERY).toContain(`${priv("disabled")} != true`);
     expect(FLUSH_ADMIN_PUSH_QUERY).toContain("service-account-");
   });
 });

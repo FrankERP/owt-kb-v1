@@ -13,6 +13,9 @@
  * a filter written against the wrong default — is invisible to a string match.
  * A bare `"worship" in ministries` would pass any `toContain` assertion while
  * silencing all 35 members who predate the Kids feature.
+ *
+ * Every evaluated case runs twice: on the dataset as is and after the seal (ADR-0095), where
+ * each member is a bare stub and `ministries` lives in its hidden profile. Same answers both ways.
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -20,6 +23,7 @@ import { join } from "node:path";
 import { evaluate, parse } from "groq-js";
 import { WORSHIP_AUDIENCE_GROQ_FILTER, WORSHIP_MEMBER_GROQ_FILTER } from "@/app/ministries";
 import { setlistRecipientIds } from "@/app/utils/notifyTargets";
+import { SEAL_MODES, inMode, type SealMode } from "./__fixtures__/sealMembers";
 
 const DATASET = [
   // Every member who predates Oasis Kids: no `ministries` field at all.
@@ -32,33 +36,33 @@ const DATASET = [
   { _id: "empty", _type: "teamMembers", member_name: "Emptied", ministries: [], notifPrefs: {} },
 ];
 
-async function idsMatching(filter: string, params: Record<string, unknown> = {}) {
+async function idsMatching(mode: SealMode, filter: string, params: Record<string, unknown> = {}) {
   const tree = parse(`*[_type == "teamMembers" && ${filter}]._id`);
-  const value = await evaluate(tree, { dataset: DATASET, params });
+  const value = await evaluate(tree, { dataset: inMode(mode, DATASET), params });
   return ((await value.get()) as string[]).sort();
 }
 
-describe("worship notification audience", () => {
+describe.each(SEAL_MODES)("worship notification audience (%s)", (mode) => {
   it("excludes a kids-only member", async () => {
-    const ids = await idsMatching(WORSHIP_AUDIENCE_GROQ_FILTER);
+    const ids = await idsMatching(mode, WORSHIP_AUDIENCE_GROQ_FILTER);
     expect(ids).not.toContain("kids");
   });
 
   it("KEEPS every legacy member, whose ministries field does not exist", async () => {
     // The assertion that catches a filter written against the wrong default.
     // Getting this wrong silences the entire existing worship team.
-    const ids = await idsMatching(WORSHIP_AUDIENCE_GROQ_FILTER);
+    const ids = await idsMatching(mode, WORSHIP_AUDIENCE_GROQ_FILTER);
     expect(ids).toContain("legacy");
     expect(ids).toContain("empty");
   });
 
   it("keeps a dual-ministry member — they serve worship too", async () => {
-    const ids = await idsMatching(WORSHIP_AUDIENCE_GROQ_FILTER);
+    const ids = await idsMatching(mode, WORSHIP_AUDIENCE_GROQ_FILTER);
     expect(ids).toContain("dual");
   });
 
   it("matches exactly the worship side of the roster", async () => {
-    expect(await idsMatching(WORSHIP_AUDIENCE_GROQ_FILTER)).toEqual(
+    expect(await idsMatching(mode, WORSHIP_AUDIENCE_GROQ_FILTER)).toEqual(
       ["dual", "empty", "legacy", "worship"],
     );
   });
@@ -66,12 +70,12 @@ describe("worship notification audience", () => {
   it("has NO super-admin bypass — seeing someone is not a reason to notify them", async () => {
     // WORSHIP_MEMBER_GROQ_FILTER's `$all` arm exists for admin LISTS. If an
     // audience ever bound it true, the whole Kids roster gets worship pushes.
-    const audience = await idsMatching(WORSHIP_AUDIENCE_GROQ_FILTER);
-    const adminList = await idsMatching(WORSHIP_MEMBER_GROQ_FILTER, { all: true });
+    const audience = await idsMatching(mode, WORSHIP_AUDIENCE_GROQ_FILTER);
+    const adminList = await idsMatching(mode, WORSHIP_MEMBER_GROQ_FILTER, { all: true });
     expect(adminList).toContain("kids");
     expect(audience).not.toContain("kids");
     // Bound false, the two agree — one rule, two call shapes.
-    expect(await idsMatching(WORSHIP_MEMBER_GROQ_FILTER, { all: false })).toEqual(audience);
+    expect(await idsMatching(mode, WORSHIP_MEMBER_GROQ_FILTER, { all: false })).toEqual(audience);
   });
 
   it("the setlist audience query actually APPLIES the filter", () => {
@@ -92,7 +96,7 @@ describe("worship notification audience", () => {
   it("end to end: the kids member is not a setlist recipient", async () => {
     // The audience query feeds setlistRecipientIds, whose unset-means-all
     // default is what made this reachable.
-    const ids = await idsMatching(WORSHIP_AUDIENCE_GROQ_FILTER);
+    const ids = await idsMatching(mode, WORSHIP_AUDIENCE_GROQ_FILTER);
     const members = DATASET.filter((m) => ids.includes(m._id)).map((m) => ({
       _id: m._id,
       setlist: undefined,

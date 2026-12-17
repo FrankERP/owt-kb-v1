@@ -42,6 +42,9 @@ export default function NavMenu() {
   const { data: session, status } = useSession();
   const user = session?.user ?? null;
   const notifCount = useNotifCount(!!user);
+  // The avatar can fail to load (a session made before the photo moved, a photo removed since):
+  // remember which src failed and show initials for it, so a broken image never sits in the navbar.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
   // While the session resolves on the client, reserve the avatar's space to
   // avoid layout shift and a flash of the sign-in link for logged-in users.
@@ -61,6 +64,8 @@ export default function NavMenu() {
   }
 
   const initials = user.name?.slice(0, 2).toUpperCase() ?? "??";
+  const avatar = user.image && user.image !== failedSrc ? user.image : null;
+  const onAvatarError = () => setFailedSrc(user.image ?? null);
   const firstName = user.name?.split(" ")[0];
 
   return (
@@ -77,9 +82,10 @@ export default function NavMenu() {
               : "Menú de usuario"
           }
         >
-          {user.image ? (
+          {avatar ? (
             <Image
-              src={user.image}
+              src={avatar}
+              onError={onAvatarError}
               alt={user.name ?? ""}
               width={36}
               height={36}
@@ -103,9 +109,9 @@ export default function NavMenu() {
     >
       {/* A real menu now: Menu supplies arrow-key navigation, so role=menu is honest. */}
       <MenuHeader>
-        {user.image ? (
+        {avatar ? (
           <div className="flex items-center gap-2.5 mb-0">
-            <Image src={user.image} alt={user.name ?? ""} width={28} height={28} unoptimized className="rounded-full shrink-0" />
+            <Image src={avatar} onError={onAvatarError} alt={user.name ?? ""} width={28} height={28} unoptimized className="rounded-full shrink-0" />
             <span className="font-label text-xs uppercase tracking-widest text-mono-400 min-w-0 truncate">{firstName}</span>
           </div>
         ) : (

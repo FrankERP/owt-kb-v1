@@ -104,7 +104,8 @@ beforeEach(() => {
   getMemberAccess.mockReset().mockResolvedValue(access("super-admin"));
   fetchMemberAccessFresh.mockReset().mockResolvedValue(access("super-admin"));
   opFetch.mockReset().mockImplementation(async (q: string, params?: { id?: string }) => {
-    if (q.includes("._id")) return ROWS.map((r) => r._id);
+    // The id list (`*[...]._id`); priv() reads carry `^._id` inside, so match the END of the query.
+    if (/\]\._id\s*$/.test(q)) return ROWS.map((r) => r._id);
     if (q.includes("_id == $id")) return ROWS.find((r) => r._id === params?.id) ?? null;
     return ROWS;
   });

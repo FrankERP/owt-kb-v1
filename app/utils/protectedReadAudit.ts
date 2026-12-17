@@ -863,7 +863,13 @@ const PROTECTED_FIELD_RE = new RegExp(`(^|[^\\w.])(${PROTECTED_FIELDS.join("|")}
 export function classifyQuery(groq: string): ProtectedSiteKind | null {
   if (PROTECTED_LITERAL_RE.test(groq)) return "protected-literal-read";
   if (!GENERIC_ID_RE.test(groq)) return null;
-  if (PROTECTED_FIELD_RE.test(groq)) return "generic-id-protected-read";
+  // A member field read through the ADR-0095 helpers (`${priv("instruments")}`) names the member's own
+  // field, not a role seat of the same name, so the helper call's argument is not evidence.
+  // Only on a member read: priv() falls back to the raw field when no profile exists, so on a role
+  // document `${priv("Lead")}` would read the seat raw and must still count.
+  const memberRead = /_type\s*==\s*["']teamMembers["']/.test(groq);
+  const groqText = memberRead ? groq.replace(/\$\{\s*(?:priv|memberFields|privObject)\([^}]*\)\s*\}/g, " ") : groq;
+  if (PROTECTED_FIELD_RE.test(groqText)) return "generic-id-protected-read";
   if (TYPE_ONLY_PROJECTION_RE.test(groq)) return "type-rejection-guard";
   return null;
 }

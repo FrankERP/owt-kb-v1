@@ -74,6 +74,7 @@ import {
   translateStoredRole,
 } from "@/app/components/admin/storedRoleReadModel";
 import { serializeStoredColumn } from "@/app/components/admin/plannerSaveModel";
+import { memberFields, priv } from "@/app/utils/memberPrivateGroq";
 
 // ── Transaction recorder ────────────────────────────────────────────────────
 
@@ -464,9 +465,10 @@ describe("GET /api/admin/members — canonical candidates", () => {
     expect(operationalFetch).toHaveBeenCalledOnce();
     const query = operationalFetch.mock.calls[0][0] as string;
     expect(query).toContain('*[_type == "teamMembers"');
-    expect(query).toContain("| order(member_name asc)");
-    expect(query).toContain("_id, member_name, alias, email, role, memberType, instruments, singsAndPlays, notifPrefs");
-    expect(query).toContain('"hasPassword": defined(passwordHash) && passwordHash != ""');
+    // Member fields through priv() (ADR-0095).
+    expect(query).toContain(`| order(${priv("member_name")} asc)`);
+    expect(query).toContain(`_id, ${memberFields(["member_name", "alias", "email", "role", "memberType", "instruments", "singsAndPlays", "notifPrefs"])}`);
+    expect(query).toContain(`"hasPassword": defined(${priv("passwordHash")}) && ${priv("passwordHash")} != ""`);
     // Ministry-scoped since P1: worship admins see worship members only.
     // Behaviour is covered in `adminMemberVisibility.test.ts`.
     expect(query).toContain(WORSHIP_MEMBER_GROQ_FILTER);
@@ -1673,11 +1675,12 @@ describe("PATCH /api/admin/roles/[id] — edit", () => {
     const rolesQuery = operationalFetch.mock.calls.find(([query]) =>
       typeof query === "string" && query.includes('*[_type in ["sunday_role", "saturday_role", "special_role"]]'),
     )?.[0] as string;
-    expect(rolesQuery).toContain('"leads": Lead[defined(@->)]{ _key, ...@->{_id, member_name, alias} }');
-    expect(rolesQuery).toContain('"bgvs": BGVs[defined(@->)]{ _key, ...@->{_id, member_name, alias} }');
-    expect(rolesQuery).toContain('"chorus": Chorus[defined(@->)]{ _key, ...@->{_id, member_name, alias} }');
-    expect(rolesQuery).toContain('"instruments": instruments[]{_key, instrument, "person": person->{_id, member_name, alias}}');
-    expect(rolesQuery).toContain('"foh": foh_team[]{_key, role, "person": person->{_id, member_name, alias}}');
+    const person = `_id, ${memberFields(["member_name", "alias"])}`; // through priv() (ADR-0095)
+    expect(rolesQuery).toContain(`"leads": Lead[defined(@->)]{ _key, ...@->{${person}} }`);
+    expect(rolesQuery).toContain(`"bgvs": BGVs[defined(@->)]{ _key, ...@->{${person}} }`);
+    expect(rolesQuery).toContain(`"chorus": Chorus[defined(@->)]{ _key, ...@->{${person}} }`);
+    expect(rolesQuery).toContain(`"instruments": instruments[]{_key, instrument, "person": person->{${person}}}`);
+    expect(rolesQuery).toContain(`"foh": foh_team[]{_key, role, "person": person->{${person}}}`);
 
     const joined = joinStoredRoleInventory(rolesRows, integrity);
     expect(joined).toMatchObject({ coherent: true });

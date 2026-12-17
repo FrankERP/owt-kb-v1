@@ -21,6 +21,7 @@ import "server-only";
 
 import { WORSHIP_AUDIENCE_GROQ_FILTER } from "@/app/ministries";
 import type { BoundQuery } from "@/app/utils/serviceReadQueries";
+import { memberFields } from "@/app/utils/memberPrivateGroq";
 import { operationalClient } from "@/sanity/lib/operationalClient";
 
 export interface WorshipMemberRow {
@@ -36,7 +37,8 @@ export interface WorshipMemberRow {
 /** Exported so the test fixture keys its responder on this exact text, never a hand-copied string. */
 export function worshipMemberDirectoryQuery(): BoundQuery {
   return {
-    query: `*[_type == "teamMembers" && ${WORSHIP_AUDIENCE_GROQ_FILTER}]{ _id, member_name, alias, memberType, disabled, unavailableDates, unavailabilityNotes }`,
+    // Through priv() (ADR-0095).
+    query: `*[_type == "teamMembers" && ${WORSHIP_AUDIENCE_GROQ_FILTER}]{ _id, ${memberFields(["member_name", "alias", "memberType", "disabled", "unavailableDates", "unavailabilityNotes"])} }`,
     params: {},
   };
 }

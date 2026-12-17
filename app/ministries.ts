@@ -137,8 +137,14 @@ export function normalizeMinistries(v: unknown): MinistryId[] {
  * worship, because that is every member who predates the Kids feature. A bare
  * `"worship" in ministries` here would silence the entire existing team.
  */
+// Read through the member's hidden profile (ADR-0095): on a moved member the public stub has no
+// `ministries`, and a raw `!defined(ministries)` would put every Kids-only member in the worship
+// audience. This module may not import (see the top), so the expression is spelled out here and
+// `memberPrivateGroq.test.ts` checks it equal to `priv("ministries")`.
+export const MEMBER_MINISTRIES_GROQ =
+  'select(defined(*[_id == "memberPrivate." + ^._id][0]._id) => *[_id == "memberPrivate." + ^._id][0].ministries, ministries)';
 export const WORSHIP_AUDIENCE_GROQ_FILTER =
-  '(!defined(ministries) || count(ministries) == 0 || "worship" in ministries)';
+  `(!defined(${MEMBER_MINISTRIES_GROQ}) || count(${MEMBER_MINISTRIES_GROQ}) == 0 || "worship" in ${MEMBER_MINISTRIES_GROQ})`;
 
 export const WORSHIP_MEMBER_GROQ_FILTER = `($all || ${WORSHIP_AUDIENCE_GROQ_FILTER.slice(1, -1)})`;
 

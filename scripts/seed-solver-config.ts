@@ -88,10 +88,11 @@ import path from "node:path";
 import { createClient } from "@sanity/client";
 
 import {
-  SOLVER_CONFIG_DOC_ID,
+  SOLVER_CONFIG_RULES_ID,
   buildSolverConfigDocument,
   parseSolverConfigWrite,
   solverConfigFromDocument,
+  solverConfigPickGroq,
 } from "../app/utils/solverConfigWriteRequest";
 import { solverConfigSummaryLines } from "./lib/solverConfigSummary";
 
@@ -177,13 +178,13 @@ async function main(): Promise<number> {
     `Target: project ${projectId} · dataset ${dataset} · ${apply ? "APPLY (writes)" : "dry run (writes nothing)"}`,
   );
 
-  const existing = await client.fetch<Record<string, unknown> | null>(`*[_id == $id][0]`, {
-    id: SOLVER_CONFIG_DOC_ID,
-  });
+  // EITHER id refuses (ADR-0095): until the migration moves it, the rules may still live under the
+  // legacy `solverConfig`, and a create under `solverConfig.rules` beside it would shadow them.
+  const existing = await client.fetch<Record<string, unknown> | null>(solverConfigPickGroq(), {});
 
   if (existing) {
     console.error(
-      `\nREFUSING: ${SOLVER_CONFIG_DOC_ID} already exists (_rev ${String(existing._rev)}).`,
+      `\nREFUSING: ${String(existing._id)} already exists (_rev ${String(existing._rev)}).`,
     );
     console.error(
       "This script is the only writer allowed to create it, so something else did —\n" +
@@ -198,7 +199,7 @@ async function main(): Promise<number> {
   const doc = buildSolverConfigDocument({ config, now: new Date().toISOString() });
   summarize("Would create:", config);
   console.log(
-    `\n_id=${SOLVER_CONFIG_DOC_ID} · ${config.restrictions.length} restrictions · ` +
+    `\n_id=${SOLVER_CONFIG_RULES_ID} · ${config.restrictions.length} restrictions · ` +
       `${config.conflicts.length} conflicts · ${config.presence.length} presence`,
   );
 
@@ -211,7 +212,7 @@ async function main(): Promise<number> {
   // the guard, so a document that appeared between the check above and this line
   // fails the write instead of silently winning or losing.
   await client.create(doc as { _id: string; _type: string } & Record<string, unknown>);
-  console.log(`\nCreated ${SOLVER_CONFIG_DOC_ID}.`);
+  console.log(`\nCreated ${SOLVER_CONFIG_RULES_ID}.`);
   return 0;
 }
 

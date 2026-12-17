@@ -52,6 +52,8 @@ import {
 } from "@/app/utils/appAvailability";
 import { adminMembersQuery, appAvailabilityRoleQuery, appAvailabilityRolesQuery } from "@/app/utils/serviceReadQueries";
 import { fairnessRecordEnvironment } from "@/app/utils/solverDeployment";
+import { MEMBER_PHOTO_VALUE, memberFields } from "@/app/utils/memberPrivateGroq";
+import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 
 /** D6: the refusal the phone shows when it cannot save, and nothing more specific is known. */
 export const NOT_SAVED = "No se pudo guardar. Intenta de nuevo.";
@@ -78,14 +80,16 @@ export interface AppAvailabilityDoorDeps {
   log: (line: string) => void;
 }
 
-const MEMBER_FIELDS = `_id, member_name, alias, unavailableDates, unavailabilityNotes, "photoUrl": coalesce(profilePhoto.asset->url, googlePhotoUrl)`;
+// Through priv() (ADR-0095). Both member reads below resolve the photo marker (this one and
+// `adminMembersQuery`'s) to the URL.
+const MEMBER_FIELDS = `_id, ${memberFields(["member_name", "alias", "unavailableDates", "unavailabilityNotes"])}, "photoUrl": ${MEMBER_PHOTO_VALUE}`;
 
 export function defaultAppAvailabilityDoorDeps(): AppAvailabilityDoorDeps {
   return {
     panel: () => readConflictPanel(),
     roster: async (all) => {
       const q = adminMembersQuery(all);
-      const rows: unknown = await operationalClient.fetch(q.query, q.params);
+      const rows: unknown = resolveMemberPhotos(await operationalClient.fetch<unknown>(q.query, q.params));
       if (!Array.isArray(rows)) throw new Error("roster shape");
       return rows as AvailabilityMemberRow[];
     },
@@ -97,7 +101,7 @@ export function defaultAppAvailabilityDoorDeps(): AppAvailabilityDoorDeps {
     },
     membersById: async (ids) => {
       if (!ids.length) return [];
-      const rows: unknown = await operationalClient.fetch(`*[_type == "teamMembers" && _id in $ids]{ ${MEMBER_FIELDS} }`, { ids });
+      const rows: unknown = resolveMemberPhotos(await operationalClient.fetch<unknown>(`*[_type == "teamMembers" && _id in $ids]{ ${MEMBER_FIELDS} }`, { ids }));
       if (!Array.isArray(rows)) throw new Error("members shape");
       return rows as AvailabilityMemberRow[];
     },

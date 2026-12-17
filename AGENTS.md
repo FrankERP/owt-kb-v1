@@ -365,6 +365,15 @@ looks wrong** — several exist to stop a plausible-looking change.
   worship admin, never impersonating; its tools call the MCP read handlers in process, never a write
   tool or the connector; spend is capped per admin per CDMX month in `adminChatUsage.*` (fail
   closed); page context is ids and labels on each user turn, never screen text or the system prompt. ADR-0060.
+- **Member data lives in `memberPrivate.<id>`** (ADR-0095): read it with `priv()`/`memberFields()`
+  (`memberPrivateGroq.ts`, by existence, never a per-field `coalesce`), write it only through
+  `memberPrivateWrite.ts` under the data revision (`priv("_rev")`); `teamMembers` is a stub the seats
+  reference. Photos are `memberPhoto.<id>` behind signed URLs, never Sanity assets again. Every new
+  document carrying member data gets a dotted id. Guards: `memberPrivateGuards.test.ts`,
+  `sanityTokenGuard.test.ts`. **Rollback rule:** once any `memberPrivate` document exists (`plan`
+  reports the count), no deployment that reads the production dataset (production or preview, a revert,
+  a promote or redeploy of an older build) runs code below R1 until the migration route's `restore`
+  with `confirm: "all"` has run; then ADR-0092's own rollback order applies.
 
 ## Reusable utils (don't reinvent)
 Before writing a helper, hook or UI primitive, check this list, the long form's section (what

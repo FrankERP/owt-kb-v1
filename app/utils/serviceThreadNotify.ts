@@ -17,6 +17,7 @@ import { sendPush } from "./push";
 import { sendEmail } from "./email";
 import { getAllowlist, isEmailAllowed, appBaseUrl, escapeHtml } from "./assignmentEmail";
 import { wantsNotification } from "./notifyPrefs";
+import { memberFields } from "./memberPrivateGroq";
 import { C, td, tr, shell } from "./emailShell";
 import { serviceLabel, type ServiceIdentity } from "./emailServiceLabel";
 import { normalizeStoredSeats, seatAssignees } from "./roleWriteRequest";
@@ -115,7 +116,7 @@ async function emailLeads(
   path: string,
 ): Promise<void> {
   const members = await operationalClient.fetch<{ _id: string; email?: string; notifPrefs?: unknown }[]>(
-    `*[_type == "teamMembers" && _id in $ids]{ _id, email, notifPrefs }`,
+    `*[_type == "teamMembers" && _id in $ids]{ _id, ${memberFields(["email", "notifPrefs"])} }`,
     { ids: leadIds },
   );
   const allow = getAllowlist();

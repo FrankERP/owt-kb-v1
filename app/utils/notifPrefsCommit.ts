@@ -1,6 +1,6 @@
 import "server-only";
 
-import { writeClient } from "@/sanity/lib/serverClient";
+import { commitMemberUnguarded } from "@/app/utils/memberPrivateWrite";
 import { NOTIFY_PREF_FIELD, resolvedEmailPrefs, type NotifyKind } from "@/app/utils/notifyPrefs";
 import { resolvedPushPrefs } from "@/app/utils/pushPrefs";
 
@@ -49,11 +49,11 @@ export async function setOwnNotifPrefs(memberId: string, raw: unknown): Promise<
     return { status: 400, body: { error: "no valid preference fields" } };
   }
 
-  const doc = await writeClient
-    .patch(memberId)
-    .setIfMissing({ notifPrefs: {} })
-    .set(patch)
-    .commit();
+  // On whichever document holds the person's data (ADR-0095); last write wins, as it always did.
+  const res = await commitMemberUnguarded(memberId, () => ({ setIfMissing: { notifPrefs: {} }, set: patch }));
+  if (!res.ok && res.reason === "not_found") return { status: 404, body: { error: "Not found" } };
+  if (!res.ok) return { status: 409, body: { error: "conflict" } };
+  const doc = res.doc ?? {};
 
   const p = (doc as { notifPrefs?: Record<string, unknown> }).notifPrefs ?? {};
   // The email values are RESOLVED through the shared resolver, never echoed raw:

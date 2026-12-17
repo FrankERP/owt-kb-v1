@@ -21,6 +21,7 @@ import { operationalClient } from "@/sanity/lib/operationalClient";
 import { assignedSeatsByRoleQuery } from "@/app/utils/notifyTargets";
 import { ROLE_TYPES } from "@/app/utils/serviceReadModel";
 import { MEMBER_ACTIVITY_TYPE, ROLE_ID_RE } from "@/app/utils/memberActivityModel";
+import { priv } from "@/app/utils/memberPrivateGroq";
 
 export class ServiceViewsUnavailable extends Error {
   constructor(reason: string) {
@@ -35,14 +36,15 @@ export const SERVICE_VIEWS_IDS_CAP = 40;
 export const SERVICE_VIEW_RECORDS_QUERY = `*[_type == "${MEMBER_ACTIVITY_TYPE}" && count(views[role in $ids]) > 0]{ member, "v": views[role in $ids]{ role, lastAt } }`;
 export const SERVICE_VIEW_SEATS_QUERY = assignedSeatsByRoleQuery("_id in $ids && _type in $types");
 
-const nameOf = `coalesce(alias, member_name)`;
+// Spliced after `->`: the dereferenced member's name through priv() (ADR-0095).
+const MEMBER_NAME = `{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v`;
 export const SERVICE_VIEW_ROLE_QUERY = `*[_id == $role && _type in $types][0]{
   _id,
-  "Lead": Lead[]{ "id": _ref, "name": @->${nameOf} },
-  "BGVs": BGVs[]{ "id": _ref, "name": @->${nameOf} },
-  "Chorus": Chorus[]{ "id": _ref, "name": @->${nameOf} },
-  "instruments": instruments[]{ instrument, "id": person._ref, "name": person->${nameOf} },
-  "foh_team": foh_team[]{ role, "id": person._ref, "name": person->${nameOf} }
+  "Lead": Lead[]{ "id": _ref, "name": @->${MEMBER_NAME} },
+  "BGVs": BGVs[]{ "id": _ref, "name": @->${MEMBER_NAME} },
+  "Chorus": Chorus[]{ "id": _ref, "name": @->${MEMBER_NAME} },
+  "instruments": instruments[]{ instrument, "id": person._ref, "name": person->${MEMBER_NAME} },
+  "foh_team": foh_team[]{ role, "id": person._ref, "name": person->${MEMBER_NAME} }
 }`;
 
 interface Fetcher {

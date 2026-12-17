@@ -1,4 +1,5 @@
 import { serverClient } from "@/sanity/lib/serverClient";
+import { memberFields } from "@/app/utils/memberPrivateGroq";
 import {
   normalizeMinistries,
   normalizeMinistryRoles,
@@ -29,7 +30,9 @@ export type MemberAccessDoc = {
   managesMinistries?: unknown;
   ministryRoles?: unknown;
 };
-const ACCESS_PROJECTION = "{ _id, disabled, role, ministries, managesMinistries, ministryRoles }";
+// Through priv() (ADR-0095): a moved member's access lives in its hidden profile, and a raw read
+// of the stub would find no `disabled` and no `ministries` — an active worship member.
+const ACCESS_PROJECTION = `{ _id, ${memberFields(["disabled", "role", "ministries", "managesMinistries", "ministryRoles"])} }`;
 
 /**
  * THE normalization from a stored member to its access snapshot — pure, so the
