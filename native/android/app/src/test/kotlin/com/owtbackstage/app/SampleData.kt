@@ -17,6 +17,8 @@ import com.owtbackstage.core.ServiceKind
 import com.owtbackstage.core.LibrarySong
 import com.owtbackstage.core.SongChart
 import com.owtbackstage.core.SongDetail
+import com.owtbackstage.core.SongMix
+import com.owtbackstage.core.MixPlayer
 import com.owtbackstage.core.SongLink
 import com.owtbackstage.core.SongTag
 
@@ -180,5 +182,47 @@ object SampleData {
         lyrics = "# Verso\nAbre mis ojos, quiero **verte**\nquiero tocarte, quiero *oír* tu voz\n\n# Coro\nSanto, santo, santo",
         charts = emptyList(),
         links = listOf(SongLink("audio", "Escuchar en Spotify", "https://open.spotify.com/track/sample")),
+    )
+
+    /** A made-up waveform: a song that builds to its chorus and settles. */
+    private fun bars(seed: Int): List<Int> = (0 until 64).map { i ->
+        val swell = 30 + (40 * kotlin.math.sin(i / 64.0 * Math.PI)).toInt()
+        (swell + ((i * 37 + seed * 11) % 23) - 8).coerceIn(6, 100)
+    }
+
+    private fun mix(key: String, label: String, family: String, familyLabel: String, tone: String, seed: Int) =
+        SongMix(key = key, label = label, family = family, familyLabel = familyLabel, tone = tone, bars = bars(seed))
+
+    /** «Gracia sin fin» with rehearsal mixes in A and G; the person plays bass. */
+    val mixed = chart.copy(
+        mixes = listOf(
+            mix("full-a", "Banda completa", "full", "Banda completa", "A", 1),
+            mix("bass-a", "Bajo", "bass", "Bajo", "A", 2),
+            mix("keys-a", "Teclado", "keys", "Teclados", "A", 3),
+            mix("pad-a", "Pad", "keys", "Teclados", "A", 4),
+            mix("eg-a", "Guitarra eléctrica", "guitar", "Guitarras", "A", 5),
+            mix("ag-a", "Guitarra acústica", "guitar", "Guitarras", "A", 6),
+            mix("drums-a", "Batería", "drums", "Batería", "A", 7),
+            mix("click-a", "Click y guía", "other", "Otros", "A", 8),
+            mix("full-g", "Banda completa", "full", "Banda completa", "G", 9),
+            mix("bass-g", "Bajo", "bass", "Bajo", "G", 10),
+        ),
+        preferredFamily = "bass",
+    )
+
+    /** The bass mix of [mixed], 42 seconds into its 4:10. */
+    fun mixState(status: MixPlayer.Status = MixPlayer.Status.Playing) = MixPlayer.State(
+        track = MixPlayer.Track(
+            slug = mixed.song.slug,
+            mixKey = "bass-a",
+            title = mixed.song.title,
+            label = "Bajo",
+            artist = mixed.song.artist,
+            cover = null,
+            bars = mixed.mixes[1].bars,
+        ),
+        status = status,
+        elapsed = 42.0,
+        duration = 250.0,
     )
 }

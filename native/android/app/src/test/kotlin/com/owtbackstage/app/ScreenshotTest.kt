@@ -35,6 +35,14 @@ import com.owtbackstage.core.LibraryStore
 import com.owtbackstage.core.LibraryFilters
 import com.owtbackstage.core.SongLoad
 import com.owtbackstage.core.SongSeed
+import com.owtbackstage.core.MixPlayer
+import com.owtbackstage.app.ui.LocalMixPlayer
+import com.owtbackstage.app.ui.MiniPlayerBar
+import com.owtbackstage.app.ui.MixPlayerSheet
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.MainScope
 import com.owtbackstage.app.ui.LibraryFiltersSheet
 import com.owtbackstage.app.ui.SongPage
 import androidx.compose.foundation.rememberScrollState
@@ -55,7 +63,7 @@ import org.robolectric.annotation.GraphicsMode
  * Actions that do nothing, over a Calendario and a «Mi disponibilidad» fed from [SampleData]. Each test
  * makes its own, so one shot's marks never leak into another.
  */
-private class FakeActions : AppActions {
+private class FakeActions(override val mixes: MixPlayer? = null) : AppActions {
     override fun signIn() = Unit
     override fun retryServices() = Unit
     override fun reconnect() = Unit
@@ -242,5 +250,53 @@ class ScreenshotTest {
         Column(Modifier.fillMaxWidth().background(BS.base).verticalScroll(rememberScrollState())) {
             SongPage(SongSeed.of(SampleData.chart.song), null, retry = {})
         }
+    }
+
+    // Part 2b: the rehearsal mixes.
+
+    private fun player(status: MixPlayer.Status = MixPlayer.Status.Playing) =
+        MixPlayer.fixture(MainScope(), SampleData.mixState(status))
+
+    @Config(qualifiers = "+h1500dp")
+    @Test fun songMixes() = shot("26-cancion-mezclas") {
+        Column(Modifier.fillMaxWidth().background(BS.base)) {
+            SongPage(SongSeed.of(SampleData.mixed.song), SongLoad.Loaded(SampleData.mixed), retry = {})
+        }
+    }
+
+    @Config(qualifiers = "+h1500dp")
+    @Test fun songMixPlaying() = shot("27-cancion-mezcla-sonando") {
+        CompositionLocalProvider(LocalMixPlayer provides remember { player() }) {
+            Column(Modifier.fillMaxWidth().background(BS.base)) {
+                SongPage(SongSeed.of(SampleData.mixed.song), SongLoad.Loaded(SampleData.mixed), retry = {})
+            }
+        }
+    }
+
+    @Test fun miniPlayer() = shot("28-barra-reproductor") {
+        val actions = remember { FakeActions(player(MixPlayer.Status.Paused)) }
+        BackstageApp(everywhere, SampleData.NOW, actions, initialTab = MainTab.Library)
+    }
+
+    @Test fun playerSheet() = shot("29-reproductor") {
+        val mixes = remember { player() }
+        val state by mixes.state.collectAsState()
+        Column(Modifier.fillMaxWidth().background(BS.base).padding(top = 24.dp)) { MixPlayerSheet(state, mixes) }
+    }
+
+    @Config(qualifiers = "+h1500dp")
+    @Test fun songMixFailedLight() = shot("30-cancion-mezcla-error-claro", dark = false) {
+        val failed = MixPlayer.Status.Failed(MixPlayer.CHECK_CONNECTION)
+        CompositionLocalProvider(LocalMixPlayer provides remember { player(failed) }) {
+            Column(Modifier.fillMaxWidth().background(BS.base)) {
+                SongPage(SongSeed.of(SampleData.mixed.song), SongLoad.Loaded(SampleData.mixed), retry = {})
+            }
+        }
+    }
+
+    @Test fun miniPlayerAlone() = shot("31-barra-sola") {
+        val mixes = remember { player() }
+        val state by mixes.state.collectAsState()
+        Column(Modifier.fillMaxWidth().background(BS.base).padding(12.dp)) { MiniPlayerBar(state, mixes) {} }
     }
 }

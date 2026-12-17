@@ -104,6 +104,8 @@ fun SongPage(seed: SongSeed, load: SongLoad?, retry: () -> Unit) {
                 }
                 is SongLoad.Loaded -> {
                     val song = load.detail
+                    // The mixes first, as on the web and the iPhone: a musician presses play, then reads.
+                    if (song.mixes.isNotEmpty()) MixSection(song)
                     // A filled chart replaces the lyric, as on the web (ADR-0018 keeps both stored).
                     if (song.charts.isNotEmpty()) {
                         ChartSection(song.charts, song.song.key)
@@ -112,7 +114,7 @@ fun SongPage(seed: SongSeed, load: SongLoad?, retry: () -> Unit) {
                             SongSectionTitle("Letra", LineIcons.lyrics)
                             LyricsView(song.lyrics.orEmpty())
                         }
-                    } else {
+                    } else if (song.mixes.isEmpty()) {
                         PageQuiet("Esta canción todavía no tiene letra ni acordes.")
                     }
                     if (song.links.isNotEmpty()) {
@@ -188,7 +190,7 @@ private fun FactPill(text: String, icon: androidx.compose.ui.graphics.vector.Ima
 
 /** A section's title on the song page: an accent icon tile, the small caps, a hairline. */
 @Composable
-private fun SongSectionTitle(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
+internal fun SongSectionTitle(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
             Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(BS.accent.copy(alpha = 0.12f)),
@@ -199,7 +201,7 @@ private fun SongSectionTitle(text: String, icon: androidx.compose.ui.graphics.ve
 }
 
 @Composable
-private fun PageQuiet(text: String) {
+internal fun PageQuiet(text: String) {
     Text(text, style = bsBody(15), color = BS.inkMuted, modifier = Modifier.fillMaxWidth())
 }
 
