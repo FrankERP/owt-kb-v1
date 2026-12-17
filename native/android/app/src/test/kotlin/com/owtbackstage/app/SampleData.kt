@@ -14,6 +14,11 @@ import com.owtbackstage.core.MyAvailabilityDay
 import com.owtbackstage.core.MyAvailabilityRead
 import com.owtbackstage.core.MyAvailabilityServiceDay
 import com.owtbackstage.core.ServiceKind
+import com.owtbackstage.core.LibrarySong
+import com.owtbackstage.core.SongChart
+import com.owtbackstage.core.SongDetail
+import com.owtbackstage.core.SongLink
+import com.owtbackstage.core.SongTag
 
 /** Made-up people and songs for the screenshots: nothing here is read from Backstage. */
 object SampleData {
@@ -45,9 +50,9 @@ object SampleData {
     private val cabina = AppSection("cabina", "Cabina", listOf(AppPerson("Rafa", "FOH: Console"), AppPerson("Elena", "FOH: Video")))
 
     private val songs = listOf(
-        AppSong(title = "Gracia sin fin", author = "Equipo Oasis", key = "G", songKey = "A", bpm = 72),
-        AppSong(title = "Ven a reinar", author = "Coro Abierto", key = "D", songKey = "D", bpm = 128, medley = "A"),
-        AppSong(title = "Fuego nuevo", author = "Coro Abierto", key = "D", songKey = "E", bpm = 128, medley = "A"),
+        AppSong(slug = "gracia-sin-fin", title = "Gracia sin fin", author = "Equipo Oasis", key = "G", songKey = "A", bpm = 72),
+        AppSong(slug = "ven-a-reinar", title = "Ven a reinar", author = "Coro Abierto", key = "D", songKey = "D", bpm = 128, medley = "A"),
+        AppSong(slug = "fuego-nuevo", title = "Fuego nuevo", author = "Coro Abierto", key = "D", songKey = "E", bpm = 128, medley = "A"),
         AppSong(title = "Mi refugio", author = "Casa de Luz", key = "Bb", songKey = "Bb", bpm = 68),
     )
 
@@ -129,5 +134,51 @@ object SampleData {
         ),
         rehearsal = true,
         upcoming = 4,
+    )
+
+    // The Biblioteca: made-up songs, two of them added this month for the shelf.
+    private fun song(title: String, artist: String, key: String?, bpm: Int?, tags: List<String> = emptyList(), added: String? = null, original: String? = null) =
+        LibrarySong(
+            id = title, slug = title.lowercase().replace(' ', '-'), title = title, original = original, artist = artist,
+            key = key, bpm = bpm, tags = tags.map { SongTag(it, it.replaceFirstChar(Char::uppercase)) }, addedAt = added, artists = listOf(artist),
+        )
+
+    val library = listOf(
+        song("Gracia sin fin", "Equipo Oasis", "A", 72, listOf("down-beat", "gracia"), "2026-12-08T10:00:00Z"),
+        song("Ven a reinar", "Coro Abierto", "D", 128, listOf("up-beat", "gozo"), "2026-12-01T10:00:00Z"),
+        song("Fuego nuevo", "Coro Abierto", "E", 128, listOf("up-beat", "espíritu")),
+        song("Aleluya al Rey", "Voces de Sion", "G", 96, listOf("up-beat", "gozo"), "2026-11-20T10:00:00Z"),
+        song("Abre mis ojos", "Equipo Oasis", "C", 68, listOf("down-beat", "fe")),
+        song("Bendito eres", "Río Claro", "Bb", 80, listOf("down-beat", "gracia"), original = "Blessed Be"),
+        song("Cielo abierto", "Río Claro", "F", 74, listOf("transition", "fe")),
+        song("Cordero santo", "Voces de Sion", "Eb", 70, listOf("down-beat", "gracia")),
+        song("Eres fiel", "Equipo Oasis", "G", 132, listOf("up-beat", "fe")),
+        song("Hosanna en lo alto", "Coro Abierto", "A", 140, listOf("up-beat", "gozo")),
+        song("Santo es el Señor", "Voces de Sion", "D", 64, listOf("down-beat", "gracia")),
+        song("10,000 razones", "Río Claro", "G", 73, listOf("down-beat", "gratitud"), original = "10,000 Reasons"),
+    )
+
+    val chart = SongDetail(
+        song = library[0],
+        lyrics = null,
+        charts = listOf(
+            SongChart(
+                key = "A",
+                content = "# Verso 1\n[A]Tu gracia me en[E/G#]contró\ncuando [F#m]nadie más me [D]vio\n\n# Coro\n[A]Gracia sin [E]fin, [F#m]gracia sin [D]fin\nque me le[A]vanta y me hace [E]vivir",
+                chordPro = true,
+            ),
+            SongChart(key = "G", content = "[G]Tu gracia", chordPro = true),
+        ),
+        links = listOf(
+            SongLink("video", "Video original", "https://www.youtube.com/watch?v=sample"),
+            SongLink("tutorial", "Tutorial de guitarra", "https://youtu.be/sample"),
+        ),
+    )
+
+    val lyrics = SongDetail(
+        song = library[4],
+        lyrics = "# Verso\nAbre mis ojos, quiero **verte**\nquiero tocarte, quiero *oír* tu voz\n\n# Coro\nSanto, santo, santo",
+        charts = emptyList(),
+        links = listOf(SongLink("audio", "Escuchar en Spotify", "https://open.spotify.com/track/sample")),
     )
 }
