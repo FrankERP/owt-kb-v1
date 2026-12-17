@@ -48,6 +48,24 @@ object LineIcons {
     val warning = icon("warning", "m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3z", "M12 9v4", "M12 17h.01")
     val logOut = icon("log-out", "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4", "m16 17 5-5-5-5", "M21 12H9")
 
+    // The tabs and «Mi disponibilidad» (lucide paths, as on the web).
+    val home = icon("home", "m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "M9 22V12h6v10")
+    val calendar = icon("calendar", rect(3f, 4f, 18f, 18f, 2f), "M16 2v4", "M8 2v4", "M3 10h18")
+    val calendarMinus = icon("calendar-minus", rect(3f, 4f, 18f, 18f, 2f), "M16 2v4", "M8 2v4", "M3 10h18", "M10 16h4")
+    val calendarPlus = icon("calendar-plus", rect(3f, 4f, 18f, 18f, 2f), "M16 2v4", "M8 2v4", "M3 10h18", "M12 14v4", "M10 16h4")
+    val calendarRange = icon("calendar-range", rect(3f, 4f, 18f, 18f, 2f), "M16 2v4", "M8 2v4", "M3 10h18", "M7 15h10")
+    val chevronLeft = icon("chevron-left", "m15 18-6-6 6-6")
+    val chevronUp = icon("chevron-up", "m18 15-6-6-6 6")
+    val more = icon("more", circle(5f, 12f, 1f), circle(12f, 12f, 1f), circle(19f, 12f, 1f))
+    val repeat = icon("repeat", "m17 2 4 4-4 4", "M3 11v-1a4 4 0 0 1 4-4h14", "m7 22-4-4 4-4", "M21 13v1a4 4 0 0 1-4 4H3")
+    val refresh = icon("refresh", "M21 12a9 9 0 1 1-3-6.7L21 8", "M21 3v5h-5")
+    val help = icon("help", circle(12f, 12f, 10f), "M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3", "M12 17h.01")
+    val undo = icon("undo", "M3 7v6h6", "M21 17a9 9 0 0 0-15-6.7L3 13")
+    val history = icon("history", "M3 12a9 9 0 1 0 3-6.7L3 8", "M3 3v5h5", "M12 7v5l3 2")
+    val trash = icon("trash", "M3 6h18", "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6", "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2")
+    val mapPin = icon("map-pin", "M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z", circle(12f, 10f, 3f))
+    val noteLines = icon("note-lines", "M4 6h16", "M4 12h16", "M4 18h10")
+
     // The seats (the iPhone's SeatDrum… assets).
     val drum = icon("seat-drum", ellipse(12f, 10.5f, 8f, 3.2f), "M4 10.5v6c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2v-6", "m7 3 4 4.5M17 3l-4 4.5")
     val guitar = icon(
