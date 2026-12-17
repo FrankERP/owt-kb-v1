@@ -12,22 +12,23 @@
 // real one does — a stale precondition throws a 409-shaped mutation error and
 // the stored document is left untouched — and then asserts the thing that
 // actually matters: the member's own absence is still there afterwards.
+//
+// Every case runs twice (ADR-0095): the member's data on their own document
+// (before the copy) and on the hidden `memberPrivate.<id>` profile behind a bare
+// stub (after it). The revisions are the DATA revisions in both shapes.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { evaluate, parse } from "groq-js";
 import type { NextRequest } from "next/server";
+
+import { LAKE_MODES } from "@/app/utils/__tests__/__fixtures__/fakeLake";
 
 // The handlers are wrapped in `withVerificationRunContext` (its module is `server-only`).
 vi.mock("server-only", () => ({}));
 
 const h = vi.hoisted(() => ({
   requireMinistryManager: vi.fn(),
-  /** Every `.set()` payload that actually reached storage. */
-  commits: [] as { id: string; set: Record<string, unknown> }[],
-  /** Fires inside `commit()` BEFORE the revision check — the race window. */
-  beforeCommit: null as null | (() => void),
-  /** Thrown by `commit()` instead of a conflict, for the "not a race" arm. */
-  commitError: null as null | unknown,
+  /** The shared fake Content Lake: real GROQ, real revision checks, `writes` = what reached storage. */
+  lake: null as null | import("@/app/utils/__tests__/__fixtures__/fakeLake").FakeLake,
   revalidateKidsViews: vi.fn(),
 }));
 
@@ -39,66 +40,26 @@ vi.mock("@/app/utils/revalidate", () => ({
   revalidateKidsViews: () => h.revalidateKidsViews(),
 }));
 
-/** Runs the route's real GROQ against the CURRENT dataset. */
-async function groq(query: string, params: Record<string, unknown> = {}) {
-  const value = await evaluate(parse(query), { dataset, params });
-  return (await value.get()) as unknown;
-}
+vi.mock("@/sanity/lib/serverClient", async () => {
+  const { createFakeLake } = await import("@/app/utils/__tests__/__fixtures__/fakeLake");
+  h.lake = createFakeLake();
+  return { serverClient: h.lake.readClient, writeClient: h.lake.writeClient };
+});
 
-/** A Content Lake 409 for a failed `ifRevisionId`, in the shape the client throws. */
-function revisionMismatch() {
-  return Object.assign(new Error("Mutation failed"), {
-    statusCode: 409,
-    details: {
-      type: "mutationError",
-      items: [{ error: { type: "documentRevisionIDDoesNotMatchError" } }],
-    },
-  });
-}
+const lake = () => h.lake!;
+/** The document that holds the member's data: their own (public) or the hidden profile (moved). */
+const docById = (id: string) => lake().dataDoc(id)!;
+/** Member writes that actually reached storage. */
+const commits = () => lake().writes;
 
 let revCounter = 0;
-let dataset: Record<string, unknown>[] = [];
 
-const docById = (id: string) => dataset.find((d) => d._id === id);
-
-/** The other writer: the member's own `/me` calendar, which bumps the revision. */
+/** The other writer: the member's own `/me` calendar, which bumps the data revision. */
 function memberWritesFromMe(id: string, unavailableDates: string[]) {
-  const doc = docById(id)!;
+  const doc = docById(id);
   doc.unavailableDates = unavailableDates;
-  doc._rev = `rev-${++revCounter}`;
+  doc._rev = `other-${++revCounter}`;
 }
-
-vi.mock("@/sanity/lib/serverClient", () => ({
-  serverClient: { fetch: (q: string, p?: Record<string, unknown>) => groq(q, p) },
-  writeClient: {
-    patch: (id: string) => {
-      let expectedRev: string | null = null;
-      const payload: Record<string, unknown> = {};
-      const chain = {
-        ifRevisionId(rev: string) {
-          expectedRev = rev;
-          return chain;
-        },
-        set(v: Record<string, unknown>) {
-          Object.assign(payload, v);
-          return chain;
-        },
-        async commit() {
-          h.beforeCommit?.();
-          if (h.commitError) throw h.commitError;
-          const doc = docById(id)!;
-          // The whole point: a stale precondition writes NOTHING.
-          if (expectedRev !== null && doc._rev !== expectedRev) throw revisionMismatch();
-          Object.assign(doc, payload);
-          doc._rev = `rev-${++revCounter}`;
-          h.commits.push({ id, set: { ...payload } });
-          return { ...doc };
-        },
-      };
-      return chain;
-    },
-  },
-}));
 
 import { GET as membersGET } from "@/app/api/kids/members/route";
 import { PATCH as availabilityPATCH } from "@/app/api/kids/members/[id]/availability/route";
@@ -122,29 +83,29 @@ async function managerSnapshot(id: string): Promise<Snapshot> {
   return body.find((m) => m._id === id)!;
 }
 
+const STUB = { _id: "dual", _type: "teamMembers", _rev: "seed-dual", privateSince: "2026-12-16T00:00:00Z" };
+
+for (const mode of LAKE_MODES) {
+describe(`members stored ${mode}`, () => {
 beforeEach(() => {
   vi.clearAllMocks();
-  h.commits.length = 0;
-  h.beforeCommit = null;
-  h.commitError = null;
   h.requireMinistryManager.mockResolvedValue({ user: { sanityId: "kids-boss", role: "member" } });
-  revCounter = 1;
-  dataset = [
-    {
-      _id: "dual",
-      _rev: "rev-1",
-      _type: "teamMembers",
-      member_name: "Ambos Ministerios",
-      ministries: ["worship", "kids"],
-      unavailableDates: [],
-      unavailabilityNotes: [],
-    },
-  ];
+  revCounter = 0;
+  lake().reset(mode);
+  lake().put({
+    _id: "dual",
+    _rev: "seed-rev",
+    _type: "teamMembers",
+    member_name: "Ambos Ministerios",
+    ministries: ["worship", "kids"],
+    unavailableDates: [],
+    unavailabilityNotes: [],
+  });
 });
 
 describe("GET /api/kids/members", () => {
   it("projects `_rev` — without it the panel cannot save at all", async () => {
-    expect((await managerSnapshot("dual"))._rev).toBe("rev-1");
+    expect((await managerSnapshot("dual"))._rev).toBe("seed-rev");
   });
 });
 
@@ -165,16 +126,16 @@ describe("PATCH /api/kids/members/[id]/availability — the lost update", () => 
     );
 
     expect(res.status).toBe(409);
-    expect(h.commits).toHaveLength(0);
+    expect(commits()).toEqual([]);
     expect(h.revalidateKidsViews).not.toHaveBeenCalled();
     // The assertion that matters: the member is still unavailable on the 20th.
-    expect(docById("dual")!.unavailableDates).toEqual(["2026-09-20"]);
+    expect(docById("dual").unavailableDates).toEqual(["2026-09-20"]);
 
     // And the reply carries the state the manager must redo their edit against.
     const body = (await res.json()) as Snapshot & { error: string };
     expect(body.error).toBe("stale_revision");
     expect(body.unavailableDates).toEqual(["2026-09-20"]);
-    expect(body._rev).toBe(docById("dual")!._rev);
+    expect(body._rev).toBe(docById("dual")._rev);
   });
 
   it("lets the manager redo the edit against the refreshed state, keeping both dates", async () => {
@@ -193,7 +154,7 @@ describe("PATCH /api/kids/members/[id]/availability — the lost update", () => 
     );
 
     expect(redo.status).toBe(200);
-    expect(docById("dual")!.unavailableDates).toEqual(["2026-09-20", "2026-10-04"]);
+    expect(docById("dual").unavailableDates).toEqual(["2026-09-20", "2026-10-04"]);
     expect(h.revalidateKidsViews).toHaveBeenCalled();
   });
 
@@ -202,7 +163,7 @@ describe("PATCH /api/kids/members/[id]/availability — the lost update", () => 
     // reads it — and the member writes in the window before the commit. Only
     // `ifRevisionId` can catch this one.
     const snapshot = await managerSnapshot("dual");
-    h.beforeCommit = () => memberWritesFromMe("dual", ["2026-09-20"]);
+    lake().hooks.beforeCommit = () => memberWritesFromMe("dual", ["2026-09-20"]);
 
     const res = await availabilityPATCH(
       req({ _rev: snapshot._rev, unavailableDates: ["2026-10-04"] }),
@@ -210,8 +171,8 @@ describe("PATCH /api/kids/members/[id]/availability — the lost update", () => 
     );
 
     expect(res.status).toBe(409);
-    expect(h.commits).toHaveLength(0);
-    expect(docById("dual")!.unavailableDates).toEqual(["2026-09-20"]);
+    expect(commits()).toEqual([]);
+    expect(docById("dual").unavailableDates).toEqual(["2026-09-20"]);
     // The re-read after the failed commit reports the state that actually won.
     expect(((await res.json()) as Snapshot).unavailableDates).toEqual(["2026-09-20"]);
   });
@@ -231,7 +192,12 @@ describe("PATCH /api/kids/members/[id]/availability — the lost update", () => 
       params("dual"),
     );
     expect(second.status).toBe(200);
-    expect(docById("dual")!.unavailableDates).toEqual(["2026-10-04", "2026-10-11"]);
+    expect(docById("dual").unavailableDates).toEqual(["2026-10-04", "2026-10-11"]);
+    expect(commits()).toEqual(["dual", "dual"]);
+    if (mode === "moved") {
+      // Both saves landed on the hidden profile; the public stub never got the dates back.
+      expect(lake().docs.get("dual")).toEqual(STUB);
+    }
   });
 
   it("rejects a body with NO `_rev` instead of falling back to an unconditional write", async () => {
@@ -246,36 +212,40 @@ describe("PATCH /api/kids/members/[id]/availability — the lost update", () => 
       const res = await availabilityPATCH(req(body), params("dual"));
       expect(res.status).toBe(400);
     }
-    expect(h.commits).toHaveLength(0);
-    expect(docById("dual")!.unavailableDates).toEqual(["2026-09-20"]);
+    expect(commits()).toEqual([]);
+    expect(docById("dual").unavailableDates).toEqual(["2026-09-20"]);
   });
 
   it("does NOT report a token or network failure as a lost race", async () => {
     // Answering "someone else changed it" would send the manager to reload, get
     // the same revision back, retry, and fail identically — forever.
     const snapshot = await managerSnapshot("dual");
-    h.commitError = Object.assign(new Error("Unauthorized"), { statusCode: 401 });
+    lake().hooks.failCommit = Object.assign(new Error("Unauthorized"), { statusCode: 401 });
     await expect(
       availabilityPATCH(
         req({ _rev: snapshot._rev, unavailableDates: ["2026-10-04"] }),
         params("dual"),
       ),
     ).rejects.toThrow("Unauthorized");
+    expect(commits()).toEqual([]);
+    expect(docById("dual").unavailableDates).toEqual([]);
   });
 
   it("still 404s a worship member before any revision talk", async () => {
-    dataset.push({
+    lake().put({
       _id: "w1",
-      _rev: "rev-1",
+      _rev: "seed-rev",
       _type: "teamMembers",
       member_name: "Solo Alabanza",
       ministries: ["worship"],
     });
     const res = await availabilityPATCH(
-      req({ _rev: "rev-1", unavailableDates: ["2026-10-04"] }),
+      req({ _rev: "seed-rev", unavailableDates: ["2026-10-04"] }),
       params("w1"),
     );
     expect(res.status).toBe(404);
-    expect(h.commits).toHaveLength(0);
+    expect(commits()).toEqual([]);
   });
 });
+});
+}

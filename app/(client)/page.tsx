@@ -16,6 +16,8 @@ import { seatPhotos } from "../utils/teamSections";
 import { heroPhotoPosition, heroPhotoSrc, SHEET_TITLE, type HomeHero } from "../utils/homeHero";
 import { pastorMessageBodyOf } from "../utils/serviceThread";
 import { SONG_COVER_GROQ } from "../utils/songCover";
+import { memberFields, priv, MEMBER_PHOTO_VALUE } from "../utils/memberPrivateGroq";
+import { resolveMemberPhotos } from "../utils/memberPhotoUrl";
 import { HOME_PENDING_PROPOSALS_GROQ, pendingProposalFor } from "../utils/homePendingProposal";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -51,16 +53,19 @@ const SETLIST_FIELDS = `songs[]{
 
 // `photo` per seat feeds the team's faces: an uploaded photo first, else the
 // Google account's picture (24 of 27 members with a Tipo had one on 2026-10-21,
-// almost all of it Google's). Members are public on this dataset, so the URLs
-// need no token.
-const PHOTO = `coalesce(profilePhoto.asset->url, googlePhotoUrl)`;
-const PERSON_PHOTO = `coalesce(person->profilePhoto.asset->url, person->googlePhotoUrl)`;
+// almost all of it Google's).
+// Member fields through priv() (ADR-0095); `photo` is a photo marker, resolved to its URL
+// right after the fetch (`resolveMemberPhotos`).
+const PHOTO = MEMBER_PHOTO_VALUE;
+const PERSON_PHOTO = `person->{ "v": ${MEMBER_PHOTO_VALUE} }.v`;
+const PERSON_NAME = `person->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v`;
+const SEAT_MEMBER = `${memberFields(["member_name", "alias"])}, "photo": ${PHOTO}`;
 const ROLE_FIELDS = `_id, week,
-  Lead[]->{ member_name, alias, "photo": ${PHOTO} },
-  instruments[]{ instrument, "person": coalesce(person->alias, person->member_name), "photo": ${PERSON_PHOTO} },
-  foh_team[]{ role, "person": coalesce(person->alias, person->member_name), "photo": ${PERSON_PHOTO} },
-  BGVs[]->{ member_name, alias, "photo": ${PHOTO} },
-  Chorus[]->{ member_name, alias, "photo": ${PHOTO} },
+  Lead[]->{ ${SEAT_MEMBER} },
+  instruments[]{ instrument, "person": ${PERSON_NAME}, "photo": ${PERSON_PHOTO} },
+  foh_team[]{ role, "person": ${PERSON_NAME}, "photo": ${PERSON_PHOTO} },
+  BGVs[]->{ ${SEAT_MEMBER} },
+  Chorus[]->{ ${SEAT_MEMBER} },
   "pastor_message": ${pastorMessageBodyOf("^._id")}`;
 
 // One combined GROQ fetch for all weekend data — GROQ params prevent query cache
@@ -75,10 +80,10 @@ const WEEKEND_QUERY = `{
   "satRole":  *[_type == "saturday_role"  && week == $sat && published != false] { ${ROLE_FIELDS} },
   "specials": *[_type == "special_role"   && date >= $today && date <= $sun && published != false] | order(date asc, time asc) {
     _id, date, time, service_name, team_notes,
-    songs[]{ play_key, medley_tag, "title": song->title, "slug": song->slug, "_id": song->_id, "author": song->author, "bpm": song->bpm, "key": song->key, "cover": ${SONG_COVER_GROQ}, "leads": leads[]->{ member_name, alias } },
+    songs[]{ play_key, medley_tag, "title": song->title, "slug": song->slug, "_id": song->_id, "author": song->author, "bpm": song->bpm, "key": song->key, "cover": ${SONG_COVER_GROQ}, "leads": leads[]->{ ${memberFields(["member_name", "alias"])} } },
     ${ROLE_FIELDS}
   },
-  "viewer": *[_type == "teamMembers" && _id == $me][0]{ memberType },
+  "viewer": *[_type == "teamMembers" && _id == $me][0]{ ${memberFields(["memberType"])} },
   "pendingProposals": select($isAdmin => ${HOME_PENDING_PROPOSALS_GROQ}, []),
   "home": *[_id == "homeSettings"][0]{ "photo": heroPhoto.asset->url, "hotspot": heroPhoto.hotspot{ x, y }, "crop": heroPhoto.crop{ top, bottom, left, right }, heroAlt }
 }`;
@@ -107,7 +112,7 @@ export default async function Home() {
     pastor_message?: string | null;
   };
 
-  const weekend = await operationalClient.fetch<{
+  const weekend = resolveMemberPhotos(await operationalClient.fetch<{
     sunSongs: Setlist[];
     satSongs: Setlist[];
     sunRole: WeekendRole[];
@@ -116,7 +121,7 @@ export default async function Home() {
     viewer: { memberType?: string[] } | null;
     pendingProposals: unknown;
     home: HomeHero | null;
-  }>(WEEKEND_QUERY, { sun, sat, today, me: session.user.sanityId, isAdmin: viewerIsAdmin });
+  }>(WEEKEND_QUERY, { sun, sat, today, me: session.user.sanityId, isAdmin: viewerIsAdmin }));
 
   // Fail closed on an ambiguous weekend target: a duplicate canonical document
   // yields null (nothing rendered) rather than an arbitrary `[0]`.

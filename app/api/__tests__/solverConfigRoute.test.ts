@@ -481,3 +481,49 @@ describe("rule people as member ids (ADR-0092)", () => {
     expect(h.sets).toEqual([]);
   });
 });
+
+// ADR-0095 (plan step 7): the rules may live under `solverConfig.rules` or the legacy `solverConfig`. The
+// read runs here as real GROQ (groq-js) over the stored documents, so the pick itself is exercised.
+describe("POST — the rules document under either id (ADR-0095)", () => {
+  async function useLake(docs: Array<Record<string, unknown>>) {
+    const { parse, evaluate } = await import("groq-js");
+    h.fetch.mockImplementation(async (q: string, p: Record<string, unknown> = {}) =>
+      (await evaluate(parse(q, { params: p }), { dataset: structuredClone(docs), params: p })).get(),
+    );
+  }
+  const legacy = { ...STORED, _id: "solverConfig", _rev: "rev-legacy" };
+  const dotted = { ...STORED, _id: "solverConfig.rules", _rev: "rev-dotted" };
+
+  it("only the legacy document: reads it and writes to `solverConfig` under its revision", async () => {
+    await useLake([legacy]);
+    const res = await POST(req({ configVersion: SOLVER_CONFIG_VERSION, rev: "rev-legacy", config: config() }));
+    expect(res.status).toBe(200);
+    expect(h.patchedIds).toEqual(["solverConfig"]);
+    expect(h.revisions).toEqual(["rev-legacy"]);
+  });
+
+  it("only `solverConfig.rules`: reads it and writes there under its revision", async () => {
+    await useLake([dotted]);
+    const res = await POST(req({ configVersion: SOLVER_CONFIG_VERSION, rev: "rev-dotted", config: config() }));
+    expect(res.status).toBe(200);
+    expect(h.patchedIds).toEqual(["solverConfig.rules"]);
+    expect(h.revisions).toEqual(["rev-dotted"]);
+  });
+
+  it("both: the dotted one wins; the legacy revision is stale", async () => {
+    await useLake([legacy, dotted]);
+    const stale = await POST(req({ configVersion: SOLVER_CONFIG_VERSION, rev: "rev-legacy", config: config() }));
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).details).toMatchObject({ id: "solverConfig.rules", observed: "rev-legacy", current: "rev-dotted" });
+    expect(h.patchedIds).toEqual([]);
+    const res = await POST(req({ configVersion: SOLVER_CONFIG_VERSION, rev: "rev-dotted", config: config() }));
+    expect(res.status).toBe(200);
+    expect(h.patchedIds).toEqual(["solverConfig.rules"]);
+  });
+
+  it("the GET reads the dotted one too", async () => {
+    await useLake([legacy, dotted]);
+    const res = await GET();
+    expect((await res.json()).rev).toBe("rev-dotted");
+  });
+});

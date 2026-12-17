@@ -129,12 +129,22 @@ describe("saveRuleEdits", () => {
     expect(rev).toBe("rev-7");
     expect(lines.join("\n")).toContain("Gaby");
     expect(write).toHaveBeenCalledTimes(1);
-    const [wRev, fields, actor] = write.mock.calls[0]!;
+    const [wRev, fields, actor, wId] = write.mock.calls[0]!;
     expect(wRev).toBe("rev-7");
     expect(actor).toBe("m-admin");
+    expect(wId).toBe("solverConfig");
     // What reaches Sanity is the panel's serializer output, so the panel reads it back unchanged.
     expect(losslessRules({ _rev: "rev-8", ...fields }, ROSTER)).not.toBeNull();
     expect(JSON.stringify(fields.restrictions)).toContain("Sun.Lead");
+  });
+
+  // ADR-0095: the write goes to the `_id` the fresh read returned (the loader picks the dotted id when both exist).
+  it("writes to `solverConfig.rules` when that is the document read", async () => {
+    const { d, write } = deps({ ...storedDoc(CONFIG, "rev-9"), _id: "solverConfig.rules" });
+    const out = await saveRuleEdits(NEVER_SUN_LEAD, newIdFor, { actorId: "m-admin", verify: () => null }, d);
+    expect(out).toMatchObject({ ok: true, unchanged: false });
+    const [wRev, , , wId] = write.mock.calls[0]!;
+    expect([wRev, wId]).toEqual(["rev-9", "solverConfig.rules"]);
   });
 
   it("never writes when verify refuses", async () => {

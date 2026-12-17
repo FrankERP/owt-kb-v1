@@ -34,6 +34,12 @@
  */
 import { createClient } from "@sanity/client";
 
+// MEMBER_PRIVATE_RETIRED (ADR-0095): members now keep their data in hidden
+// memberPrivate.<id> profiles. This one-off already ran: it merged the Kids duplicates
+// once (2026-08-20), patching `ministries` and deleting teamMembers documents, and would
+// write the old shape.
+throw new Error("Retired (ADR-0095): merge-kids-duplicates writes members the old way; see docs/adr/0095.");
+
 const APPLY = process.argv.includes("--apply");
 
 const client = createClient({

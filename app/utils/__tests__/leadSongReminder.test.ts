@@ -1,5 +1,9 @@
+// The lead song reminder: who is reminded to choose songs, and the real query behind it
+// (evaluated with groq-js). The query case runs on the fixture as is and on its sealed twin
+// (ADR-0095: each member a bare stub plus a hidden profile), with the same answers.
 import { describe, expect, it, vi } from "vitest";
 import { evaluate, parse } from "groq-js";
+import { SEAL_MODES, inMode } from "./__fixtures__/sealMembers";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/sanity/lib/operationalClient", () => ({
@@ -217,8 +221,8 @@ describe("pushTargetsOf", () => {
 
 // The query against groq-js — the engine Sanity runs — so the select(), the
 // paired-setlist join and the `^` references are executed, not hand-mirrored.
-describe("LEAD_REMINDER_QUERY", () => {
-  const DATASET = [
+describe.each(SEAL_MODES)("LEAD_REMINDER_QUERY (%s)", (mode) => {
+  const DATASET = inMode(mode, [
     { _id: "m1", _type: "teamMembers", member_name: "Paulina Pérez", alias: "Pau", email: "pau@mail.com" },
     { _id: "m2", _type: "teamMembers", member_name: "Marco", email: "mkz@mail.com", disabled: true },
     // Next Sunday — no songs, with a pastor message.
@@ -235,7 +239,7 @@ describe("LEAD_REMINDER_QUERY", () => {
     { _id: "sun15b", _type: "special_role", date: "2026-11-15", published: false, Lead: [{ _ref: "m1" }] },
     { _id: "sat14b", _type: "special_role", date: "2026-11-14", Lead: [] },
     { _id: "sun22", _type: "sunday_role", week: "2026-11-22", Lead: [{ _ref: "m1" }] },
-  ];
+  ]);
 
   async function run(params: Record<string, unknown>): Promise<LeadReminderRow[]> {
     const value = await evaluate(parse(LEAD_REMINDER_QUERY), { dataset: DATASET, params });

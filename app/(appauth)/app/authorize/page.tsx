@@ -25,6 +25,8 @@ import { appAuthorizeFormFields, validateAppAuthorizeRequest } from "@/app/appAu
 import { AUTHORIZE_REFUSAL_TEXT, checkAuthorizePerson } from "@/app/appAuth/authorizePerson";
 import { searchParamsFromRecord } from "@/app/mcp/oauth/authorizeRequest";
 import { serverClient } from "@/sanity/lib/serverClient";
+import { MEMBER_PHOTO_VALUE, priv } from "@/app/utils/memberPrivateGroq";
+import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 import AppAuthScreen, { AppAuthMessage } from "../../AppAuthScreen";
 
 export const dynamic = "force-dynamic";
@@ -36,10 +38,11 @@ const ERROR_PAGE_TEXT = {
 
 async function displayName(sanityId: string): Promise<{ name: string; photoUrl: string | null }> {
   try {
-    const row = await serverClient.fetch<{ name?: string | null; photoUrl?: string | null } | null>(
-      `*[_type == "teamMembers" && _id == $id][0]{ "name": coalesce(alias, member_name), "photoUrl": coalesce(profilePhoto.asset->url, googlePhotoUrl) }`,
+    // Through priv() (ADR-0095).
+    const row = resolveMemberPhotos(await serverClient.fetch<{ name?: string | null; photoUrl?: string | null } | null>(
+      `*[_type == "teamMembers" && _id == $id][0]{ "name": coalesce(${priv("alias")}, ${priv("member_name")}), "photoUrl": ${MEMBER_PHOTO_VALUE} }`,
       { id: sanityId },
-    );
+    ));
     return { name: row?.name || "tu cuenta", photoUrl: row?.photoUrl ?? null };
   } catch {
     return { name: "tu cuenta", photoUrl: null };
