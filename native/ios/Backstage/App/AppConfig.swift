@@ -49,4 +49,12 @@ struct AppConfig: Sendable, Equatable {
     var authorizePath: String { "/app/authorize" }
     var tokenURL: URL { url("/api/app/v1/auth/token") }
     var revokeURL: URL { url("/api/app/v1/auth/revoke") }
+
+    /// The public pages App Store Connect points to (`app/(public)/privacidad`, `app/(public)/soporte`).
+    /// Guideline 5.1.1(i) wants the privacy policy reachable inside the app too, so Perfil opens the same
+    /// address the store page lists, on the origin this build talks to.
+    static let privacyPath = "/privacidad"
+    static let supportPath = "/soporte"
+    var privacyURL: URL { url(Self.privacyPath) }
+    var supportURL: URL { url(Self.supportPath) }
 }
