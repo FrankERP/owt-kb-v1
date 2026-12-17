@@ -319,6 +319,17 @@ class AppController(
         enterSignedOut(null)
     }
 
+    /**
+     * A call made by another screen (Calendario, «Mi disponibilidad») ended the session: shown as on every
+     * other call. True when it did; anything else is that screen's own state.
+     */
+    fun endIfSessionGone(error: Throwable): Boolean {
+        val cause = sessionError(error)
+        if (cause != SessionError.SignedOut && cause != SessionError.AccountDisabled) return false
+        show(error as? Exception ?: Exception(error))
+        return true
+    }
+
     // Helpers
 
     private fun enterSignedOut(notice: String?) {
