@@ -12,6 +12,11 @@ sealed class ApiException(message: String, cause: Throwable? = null) : Exception
     /** `404`: nothing at that address. */
     class NotFound : ApiException("not found")
     class Decoding(cause: Throwable? = null) : ApiException("decoding", cause)
+    /**
+     * A write was handed to the network and no answer came back: it may have landed. Only [ApiClient.send]
+     * with `lostMayHaveLanded` throws it; a token call that failed first sent nothing (a [Session] error).
+     */
+    class AnswerLost : ApiException("answer lost")
 }
 
 /** Calls `/api/app/v1/...` with the bearer token: one refresh on `401 invalid_token`, then sign-in. */
@@ -76,6 +81,92 @@ class ApiClient(
         throw ApiException.Session(SessionError.SignedOut)
     }
 
+    // Calendario (N-C1) and «Mi disponibilidad» (M-D1): doors whose every status means something, so they
+    // answer the raw response and the caller reads the status.
+
+    /** One window of three months from [month] (`YYYY-MM`): the services door's `?month=`. */
+    suspend fun servicesForMonth(month: String): ServicesResponse = get("/api/app/v1/services?month=${segment(month)}")
+
+    /** The Kids Sundays a member sees, from [month]: 403/404 = not in Kids. */
+    suspend fun kidsForMonth(month: String): CalendarRead<KidsMemberBody> {
+        val response = send("/api/app/v1/kids?month=${segment(month)}", timeoutMillis = 60_000)
+        return CalendarRead.from(response.status, response.body, KidsMemberBody.serializer())
+    }
+
+    /** The Jóvenes meetings from [month]: 403/404 = not in Jóvenes, or the door is not open (its rollout). */
+    suspend fun jovenesForMonth(month: String): CalendarRead<JovenesBody> {
+        val response = send("/api/app/v1/jovenes?month=${segment(month)}", timeoutMillis = 60_000)
+        return CalendarRead.from(response.status, response.body, JovenesBody.serializer())
+    }
+
+    suspend fun myAvailabilityRead(): MyAvailabilityReadOutcome {
+        val response = send("/api/app/v1/me/availability", timeoutMillis = 30_000)
+        return MyAvailabilityReadOutcome.from(response.status, response.body)
+    }
+
+    /**
+     * A save of changes. 75 s covers the door's `maxDuration` of 60 s. Only a request that may have reached
+     * the server is `Unknown`: a token call that failed sent nothing (`NotSent`). A session that ended throws,
+     * so the app signs out as on every call.
+     */
+    suspend fun myAvailabilitySave(body: MyAvailabilityBody): MyAvailabilitySaveOutcome {
+        val response = try {
+            send(
+                "/api/app/v1/me/availability",
+                method = "POST",
+                body = body.encoded(),
+                timeoutMillis = 75_000,
+                lostMayHaveLanded = true,
+            )
+        } catch (e: ApiException.AnswerLost) {
+            return MyAvailabilitySaveOutcome.Unknown
+        } catch (e: ApiException.Session) {
+            if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+            return MyAvailabilitySaveOutcome.NotSent
+        }
+        return MyAvailabilitySaveOutcome.from(response.status, response.body)
+    }
+
+    /**
+     * One authorized request whose status the caller reads: every status but `401` comes back as is. A `401`
+     * refreshes once (the guard answers it before any write, so the repeat is safe) and then signs out.
+     * Without an answer: [ApiException.AnswerLost] when [lostMayHaveLanded], else a network error.
+     */
+    suspend fun send(
+        path: String,
+        method: String = "GET",
+        body: ByteArray? = null,
+        timeoutMillis: Long? = null,
+        lostMayHaveLanded: Boolean = false,
+    ): HttpResponse {
+        var token = sessionCall { authority.accessToken() }
+        repeat(2) { attempt ->
+            val headers = buildMap {
+                put("Authorization", "Bearer $token")
+                put("Accept", "application/json")
+                if (body != null) put("Content-Type", "application/json")
+            }
+            val response = try {
+                transport.send(HttpRequest(url = config.url(path), method = method, headers = headers, body = body, timeoutMillis = timeoutMillis))
+            } catch (e: IOException) {
+                if (lostMayHaveLanded) throw ApiException.AnswerLost()
+                throw ApiException.Session(SessionError.Network)
+            }
+            if (response.status != 401) return response
+            if (ApiUnauthorized.classify(response.body) == ApiUnauthorized.AccountDisabled) {
+                authority.end()
+                throw ApiException.Session(SessionError.AccountDisabled)
+            }
+            if (attempt != 0) {
+                authority.end()
+                throw ApiException.Session(SessionError.SignedOut)
+            }
+            val rejected = token
+            token = sessionCall { authority.accessTokenReplacing(rejected) }
+        }
+        throw ApiException.Session(SessionError.SignedOut)
+    }
+
     private suspend fun sessionCall(body: suspend () -> String): String = try {
         body()
     } catch (e: SessionException) {
@@ -83,6 +174,9 @@ class ApiClient(
     }
 
     companion object {
+        /** A month (or any one path segment) as it goes in a query: escaped, never spliced. */
+        fun segment(value: String): String = java.net.URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
+
         /** Thirty seconds, not the system's sixty: plain GETs, and with poor signal the saved copy is already on screen. */
         const val LAUNCH_TIMEOUT_MILLIS = 30_000L
     }
