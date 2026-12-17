@@ -81,6 +81,16 @@ class ApiClient(
         throw ApiException.Session(SessionError.SignedOut)
     }
 
+    /** The Biblioteca: the whole catalogue (403 = not in Alabanza). */
+    suspend fun songs(): SongsResponse = get("/api/app/v1/songs")
+
+    /** One song's page; the slug is one path segment, escaped, never spliced (404 = gone). */
+    suspend fun song(slug: String): SongDetail = get<SongResponseWire>("/api/app/v1/songs/${segment(slug)}").song.detail()
+
+    /** Where one rehearsal mix's audio lives, asked for every time it plays. */
+    suspend fun mixAudio(slug: String, key: String): MixAudioResponse =
+        get("/api/app/v1/songs/${segment(slug)}/mixes/${segment(key)}")
+
     // Calendario (N-C1) and «Mi disponibilidad» (M-D1): doors whose every status means something, so they
     // answer the raw response and the caller reads the status.
 
