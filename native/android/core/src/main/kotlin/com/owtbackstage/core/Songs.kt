@@ -1,0 +1,556 @@
+package com.owtbackstage.core
+
+import kotlinx.serialization.Serializable
+import java.text.Normalizer
+import java.util.Locale
+
+// The Biblioteca and a song's page (iOS API/Songs.swift, the web's app/utils/appSongs.ts,
+// libraryIndex.ts, transpose.ts and ChordChart.tsx): the same rules, so the three apps file,
+// search and transpose a song the same way.
+
+/** `GET /api/app/v1/songs`: the whole catalogue, by title. */
+@Serializable
+data class SongsResponse(val songs: List<LibrarySong>)
+
+@Serializable
+data class SongTag(val slug: String, val name: String)
+
+/** A song as the Biblioteca lists it. */
+@Serializable
+data class LibrarySong(
+    val id: String,
+    val slug: String,
+    /** The Spanish title; the original («Lion and The Lamb») travels apart. */
+    val title: String,
+    val original: String? = null,
+    val artist: String? = null,
+    val key: String? = null,
+    val bpm: Int? = null,
+    val timeSig: String? = null,
+    val cover: String? = null,
+    val coverLarge: String? = null,
+    val tags: List<SongTag> = emptyList(),
+    /** ISO instant the song joined the catalogue. */
+    val addedAt: String? = null,
+    /** Each artist apart, for the «Artista» filter. Absent on an older server: [artistNames] falls back. */
+    val artists: List<String>? = null,
+) {
+    /** «Lion and The Lamb · Leeland»: what sits under the title. */
+    val byline: String?
+        get() = listOfNotNull(original, artist).takeIf { it.isNotEmpty() }?.joinToString(" · ")
+
+    /** Each artist apart: the server's list, else the joined line as one. */
+    val artistNames: List<String>
+        get() = artists?.takeIf { it.isNotEmpty() } ?: listOfNotNull(artist)
+}
+
+@Serializable
+data class SongChart(
+    val key: String? = null,
+    val content: String,
+    /** Bracketed chords that can be transposed; false = plain text, shown as written. */
+    val chordPro: Boolean = false,
+)
+
+@Serializable
+data class SongLink(val kind: String, val label: String, val url: String)
+
+/** A rehearsal mix as the server lists it, already grouped and sorted. `key` names it to the audio door. */
+@Serializable
+data class SongMix(
+    val key: String,
+    /** «Banda completa», or the track's name. */
+    val label: String,
+    /** `full`, an instrument family, or `other`. */
+    val family: String,
+    val familyLabel: String,
+    /** The key it sounds in. */
+    val tone: String? = null,
+    /** The waveform: bar heights, 0–100. */
+    val bars: List<Int> = emptyList(),
+)
+
+/** `GET /api/app/v1/songs/[slug]/mixes/[key]`: where one mix's audio lives, asked for at play time. */
+@Serializable
+data class MixAudioResponse(val url: String)
+
+/** The song door's JSON, which is flat: the catalogue row's fields beside the page's. */
+@Serializable
+internal data class SongDetailWire(
+    val id: String,
+    val slug: String,
+    val title: String,
+    val original: String? = null,
+    val artist: String? = null,
+    val key: String? = null,
+    val bpm: Int? = null,
+    val timeSig: String? = null,
+    val cover: String? = null,
+    val coverLarge: String? = null,
+    val tags: List<SongTag> = emptyList(),
+    val addedAt: String? = null,
+    val artists: List<String>? = null,
+    val lyrics: String? = null,
+    val charts: List<SongChart> = emptyList(),
+    val links: List<SongLink> = emptyList(),
+    /** Absent on a server from before the mixes: a song with none, never a failed page. */
+    val mixes: List<SongMix> = emptyList(),
+    val preferredFamily: String? = null,
+) {
+    fun detail() = SongDetail(
+        song = LibrarySong(id, slug, title, original, artist, key, bpm, timeSig, cover, coverLarge, tags, addedAt, artists),
+        lyrics = lyrics,
+        charts = charts,
+        links = links,
+        mixes = mixes,
+        preferredFamily = preferredFamily,
+    )
+}
+
+/** `GET /api/app/v1/songs/[slug]`. */
+@Serializable
+internal data class SongResponseWire(val song: SongDetailWire)
+
+/** One song: its catalogue row plus the lyric, the charts, the links and the mixes. */
+data class SongDetail(
+    val song: LibrarySong,
+    /** The editor's plain format: `# Coro` a heading, a blank line a stanza. */
+    val lyrics: String?,
+    val charts: List<SongChart>,
+    val links: List<SongLink>,
+    val mixes: List<SongMix> = emptyList(),
+    /** The family of the person's first instrument: the mix offered first. */
+    val preferredFamily: String? = null,
+)
+
+/**
+ * What a song's page can draw before its own read lands: whatever the row that was tapped already showed.
+ */
+@Serializable
+data class SongSeed(
+    val slug: String,
+    val title: String,
+    val byline: String? = null,
+    val cover: String? = null,
+    val coverLarge: String? = null,
+    val key: String? = null,
+    val bpm: Int? = null,
+    val timeSig: String? = null,
+) {
+    companion object {
+        fun of(song: LibrarySong) = SongSeed(song.slug, song.title, song.byline, song.cover, song.coverLarge, song.key, song.bpm, song.timeSig)
+
+        /** A setlist's song, when it still points at a song of the catalogue. Its own key, not the service's. */
+        fun of(song: AppSong): SongSeed? {
+            val slug = song.slug?.takeIf { it.isNotEmpty() } ?: return null
+            return SongSeed(slug, song.title, song.author, song.cover, song.coverLarge, song.songKey ?: song.key, song.bpm, song.timeSig)
+        }
+    }
+}
+
+// MARK: The Biblioteca's order and search (app/utils/libraryIndex.ts)
+
+object Library {
+    private val SPANISH: Locale = Locale.forLanguageTag("es-MX")
+    private val MARKS = Regex("\\p{Mn}+")
+
+    /** The web's `normalizeText`: case and accents folded, so «Él» files under E. */
+    fun fold(text: String): String = MARKS.replace(Normalizer.normalize(text, Normalizer.Form.NFD), "").lowercase(SPANISH)
+
+    val byTitle: Comparator<LibrarySong> = Comparator { a, b ->
+        val x = fold(a.title)
+        val y = fold(b.title)
+        if (x == y) a.id.compareTo(b.id) else x.compareTo(y)
+    }
+
+    data class LetterGroup(val letter: String, val songs: List<LibrarySong>)
+
+    /** Filed by the folded first letter, «#» last for a title that starts with anything else. */
+    fun byLetter(songs: List<LibrarySong>): List<LetterGroup> {
+        val groups = LinkedHashMap<String, MutableList<LibrarySong>>()
+        for (song in songs) {
+            val first = fold(song.title).trim().firstOrNull()?.toString()?.uppercase() ?: ""
+            val letter = if (first.length == 1 && first[0] in 'A'..'Z') first else "#"
+            groups.getOrPut(letter) { mutableListOf() }.add(song)
+        }
+        val letters = groups.keys.filter { it != "#" }.sorted().toMutableList()
+        if ("#" in groups) letters.add("#")
+        return letters.map { LetterGroup(it, groups.getValue(it).sortedWith(byTitle)) }
+    }
+
+    /** «Recién agregadas»: the last songs to join, newest first; one with no date is never new. */
+    fun recent(songs: List<LibrarySong>, count: Int = 8): List<LibrarySong> = songs
+        .filter { !it.addedAt.isNullOrEmpty() }
+        .sortedWith { a, b ->
+            val x = a.addedAt ?: ""
+            val y = b.addedAt ?: ""
+            if (x == y) byTitle.compare(a, b) else y.compareTo(x)
+        }
+        .take(count)
+
+    /**
+     * A title or its original containing the query, an artist's word starting with it, or the key itself;
+     * titles that START with it first, then A–Z. When nothing matches, the near misses: every word typed is a
+     * letter or two away from a word of the title, its original or its artist («grasia» finds «Gracia»).
+     */
+    fun search(songs: List<LibrarySong>, query: String): List<LibrarySong> {
+        val q = fold(query.trim())
+        if (q.isEmpty()) return songs.sortedWith(byTitle)
+        // A near miss needs enough letters to mean something: «gran» is one letter from «grac».
+        val typed = words(q).filter { it.length >= 5 }.map(::sound)
+        fun rank(song: LibrarySong): Int? {
+            val title = fold(song.title)
+            if (title.startsWith(q)) return 0
+            if (q in title) return 1
+            if (song.original != null && q in fold(song.original)) return 2
+            if (song.artist != null && fold(song.artist).split(Regex("[^\\p{L}\\p{N}]+")).any { it.isNotEmpty() && it.startsWith(q) }) return 3
+            if (song.key != null && fold(song.key) == q) return 4
+            return null
+        }
+        val exact = songs
+            .mapNotNull { song -> rank(song)?.let { song to it } }
+            .sortedWith { a, b -> if (a.second == b.second) byTitle.compare(a.first, b.first) else a.second.compareTo(b.second) }
+            .map { it.first }
+        // Only when nothing matched as typed: a word spelled right should not drag its neighbours in.
+        if (exact.isNotEmpty() || typed.isEmpty()) return exact
+        return songs
+            .filter { song ->
+                val all = words(listOf(song.title, song.original ?: "", song.artist ?: "").joinToString(" ")).map(::sound)
+                typed.all { token -> all.any { near(token, it) } }
+            }
+            .sortedWith(byTitle)
+    }
+
+    /** Folded text cut into its words. */
+    fun words(text: String): List<String> = fold(text).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+
+    /**
+     * A folded word as it sounds in Spanish: a silent first «h», «v» for «b», «z» and a soft «c» for «s»,
+     * «ll» for «y», and a doubled letter once.
+     */
+    fun sound(word: String): String {
+        val letters = word.toMutableList()
+        if (letters.firstOrNull() == 'h' && letters.size > 1) letters.removeAt(0)
+        val out = StringBuilder()
+        var i = 0
+        while (i < letters.size) {
+            val ch = letters[i]
+            val next = letters.getOrNull(i + 1)
+            when {
+                ch == 'v' -> out.append('b')
+                ch == 'z' -> out.append('s')
+                ch == 'c' && (next == 'e' || next == 'i') -> out.append('s')
+                ch == 'l' && next == 'l' -> {
+                    out.append('y')
+                    i += 1
+                }
+                else -> out.append(ch)
+            }
+            i += 1
+        }
+        val once = StringBuilder()
+        for (ch in out) if (once.lastOrNull() != ch) once.append(ch)
+        return once.toString()
+    }
+
+    /** The typed word against the start of a real one: one wrong letter forgiven, two from eight letters up. */
+    fun near(typed: String, word: String): Boolean {
+        if (typed.firstOrNull() != word.firstOrNull()) return false
+        val allowed = if (typed.length >= 8) 2 else 1
+        return setOf(typed.length - 1, typed.length, typed.length + 1).map { minOf(it, word.length) }.any { length ->
+            distance(typed, word.take(length), allowed) <= allowed
+        }
+    }
+
+    /** Edit distance, abandoned once every path is over `limit`. */
+    fun distance(a: String, b: String, limit: Int): Int {
+        if (kotlin.math.abs(a.length - b.length) > limit) return limit + 1
+        if (a.isEmpty() || b.isEmpty()) return maxOf(a.length, b.length)
+        var row = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val next = IntArray(b.length + 1)
+            next[0] = i
+            for (j in 1..b.length) {
+                next[j] = minOf(row[j] + 1, next[j - 1] + 1, row[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            }
+            if ((next.minOrNull() ?: 0) > limit) return limit + 1
+            row = next
+        }
+        return row[b.length]
+    }
+}
+
+// MARK: The Biblioteca's filters (D11)
+
+@Serializable
+data class LibraryFilters(
+    val tipo: String? = null,
+    val themes: Set<String> = emptySet(),
+    val artist: String? = null,
+    val key: String? = null,
+) {
+    data class Tipo(val slug: String, val label: String)
+
+    val count: Int
+        get() = (if (tipo == null) 0 else 1) + themes.size + (if (artist == null) 0 else 1) + (if (key == null) 0 else 1)
+
+    val isEmpty: Boolean get() = count == 0
+
+    /** Every axis must hold; inside the themes, any one chosen is enough (the web's rule). */
+    fun apply(songs: List<LibrarySong>): List<LibrarySong> = songs.filter { song ->
+        val slugs = song.tags.map { it.slug }.toSet()
+        if (tipo != null && tipo !in slugs) return@filter false
+        if (themes.isNotEmpty() && slugs.intersect(themes).isEmpty()) return@filter false
+        if (artist != null && song.artistNames.none { Library.fold(it) == Library.fold(artist) }) return@filter false
+        if (key != null && (song.key ?: "").trim() != key) return@filter false
+        true
+    }
+
+    data class ThemeCount(val tag: SongTag, val count: Int)
+    data class ArtistCount(val name: String, val count: Int)
+
+    companion object {
+        /** The web's `TIPO_SLUGS`. */
+        val tipos = listOf(Tipo("up-beat", "Up beat"), Tipo("down-beat", "Down beat"), Tipo("transition", "Transición"))
+
+        fun isTipo(slug: String) = tipos.any { it.slug == slug }
+
+        /** The themes on offer: every tag that is not a Tipo and has a song, with its count, by name. */
+        fun themes(songs: List<LibrarySong>): List<ThemeCount> {
+            val counts = LinkedHashMap<String, ThemeCount>()
+            for (song in songs) for (tag in song.tags) {
+                if (isTipo(tag.slug)) continue
+                counts[tag.slug] = ThemeCount(tag, (counts[tag.slug]?.count ?: 0) + 1)
+            }
+            return counts.values.sortedBy { Library.fold(it.tag.name) }
+        }
+
+        /** The artists on offer with their counts, busiest first. */
+        fun artists(songs: List<LibrarySong>): List<ArtistCount> {
+            val counts = LinkedHashMap<String, ArtistCount>()
+            for (song in songs) {
+                for (name in song.artistNames.map { it.trim() }.toSet()) {
+                    if (name.isEmpty()) continue
+                    val k = Library.fold(name)
+                    counts[k] = ArtistCount(counts[k]?.name ?: name, (counts[k]?.count ?: 0) + 1)
+                }
+            }
+            return counts.values.sortedWith { a, b ->
+                if (a.count == b.count) Library.fold(a.name).compareTo(Library.fold(b.name)) else b.count.compareTo(a.count)
+            }
+        }
+
+        /** The keys present, in pitch order (an unreadable key last, as written). */
+        fun keys(songs: List<LibrarySong>): List<String> = songs
+            .mapNotNull { it.key?.trim()?.takeIf(String::isNotEmpty) }
+            .toSet()
+            .sortedWith { a, b ->
+                val x = Transpose.rootIndex(a) ?: 99
+                val y = Transpose.rootIndex(b) ?: 99
+                if (x == y) a.compareTo(b) else x.compareTo(y)
+            }
+    }
+}
+
+// MARK: Transposing (app/utils/transpose.ts)
+
+object Transpose {
+    /** One spelling per pitch, the web's `DISPLAY_NOTES`. */
+    val notes = listOf("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
+
+    private val index = mapOf(
+        "C" to 0, "B#" to 0, "C#" to 1, "Db" to 1, "D" to 2, "D#" to 3, "Eb" to 3, "E" to 4, "Fb" to 4, "F" to 5, "E#" to 5,
+        "F#" to 6, "Gb" to 6, "G" to 7, "G#" to 8, "Ab" to 8, "A" to 9, "A#" to 10, "Bb" to 10, "B" to 11, "Cb" to 11,
+    )
+
+    /** `^([A-G][b#]?)(.*)`: the root and whatever follows it. */
+    private fun split(token: String): Pair<String, String>? {
+        val first = token.firstOrNull() ?: return null
+        if (first !in 'A'..'G') return null
+        if (token.length > 1 && (token[1] == 'b' || token[1] == '#')) return token.substring(0, 2) to token.substring(2)
+        return first.toString() to token.substring(1)
+    }
+
+    fun rootIndex(key: String): Int? = split(key)?.let { index[it.first] }
+
+    fun note(at: Int): String = notes[((at % 12) + 12) % 12]
+
+    private fun token(token: String, by: Int): String {
+        val parts = split(token) ?: return token
+        val i = index[parts.first] ?: return token
+        return note(i + by) + parts.second
+    }
+
+    /** At rest a key keeps the spelling it was written in (`Db` stays `Db`). */
+    fun key(key: String, by: Int): String = if (by % 12 == 0) key else token(key, by)
+
+    /** The smallest capo that lets a guitar play the sounding key with open shapes (C, A, G, E, D). */
+    fun capo(sounding: Int): Pair<Int, String>? {
+        val open = listOf(0, 9, 7, 4, 2)
+        for (fret in 0..11) {
+            val shape = ((sounding - fret) % 12 + 12) % 12
+            if (shape in open) return fret to notes[shape]
+        }
+        return null
+    }
+
+    /** Each side of a slash chord moves on its own: `G/B` up two is `A/C#`. */
+    fun chord(chord: String, by: Int): String =
+        if (by % 12 == 0) chord else chord.split("/").joinToString("/") { token(it, by) }
+}
+
+// MARK: A chart's lines (ChordChart.tsx's `parseLine`)
+
+data class ChordSegment(val chord: String?, val lyric: String)
+
+sealed interface ChartLine {
+    /** `# Coro`. */
+    data class Heading(val text: String) : ChartLine
+    data object Blank : ChartLine
+    /** Words with no chord over them. */
+    data class Text(val text: String) : ChartLine
+    /** `[G]Santo [D]santo`: each chord over the words that follow it. */
+    data class Chords(val segments: List<ChordSegment>) : ChartLine
+}
+
+object ChordPro {
+    fun lines(content: String): List<ChartLine> = content.replace("\r\n", "\n").split("\n").map { line ->
+        when {
+            line.startsWith("# ") -> ChartLine.Heading(line.drop(2).trim())
+            line.isBlank() -> ChartLine.Blank
+            else -> {
+                val parsed = segments(line)
+                if (parsed.any { it.chord != null }) ChartLine.Chords(parsed) else ChartLine.Text(line)
+            }
+        }
+    }
+
+    /** A chord line as its words alone; a line that was only chords leaves no gap behind. */
+    fun wordsOnly(line: ChartLine): ChartLine? {
+        if (line !is ChartLine.Chords) return line
+        val words = line.segments.joinToString("") { it.lyric }
+        return if (words.isBlank()) null else ChartLine.Text(words)
+    }
+
+    /** The chart's lines as they are drawn: whole, or without their chords. */
+    fun lines(content: String, chords: Boolean): List<ChartLine> =
+        if (chords) lines(content) else lines(content).mapNotNull(::wordsOnly)
+
+    fun segments(line: String): List<ChordSegment> {
+        val firstBracket = line.indexOf('[')
+        if (firstBracket < 0) return listOf(ChordSegment(null, line))
+        val out = mutableListOf<ChordSegment>()
+        if (firstBracket > 0) out.add(ChordSegment(null, line.substring(0, firstBracket)))
+        var i = firstBracket
+        while (i < line.length) {
+            val open = i + 1
+            val close = if (open < line.length) line.indexOf(']', open) else -1
+            // A bracket that never closes, or closes on nothing, is not a chord: skip to the next.
+            if (open >= line.length || close < 0 || close <= open) {
+                val next = if (open < line.length) line.indexOf('[', open) else -1
+                if (next < 0) break
+                i = next
+                continue
+            }
+            val lyricStart = close + 1
+            val lyricEnd = line.indexOf('[', lyricStart).let { if (it < 0) line.length else it }
+            out.add(ChordSegment(line.substring(open, close), line.substring(lyricStart, lyricEnd)))
+            i = lyricEnd
+        }
+        return out
+    }
+
+    /** One word of a chord line and the chord over it, so a line can wrap between words. */
+    data class Unit(val chord: String?, val words: String)
+
+    /** A segment's words one by one, each keeping the spaces after it; the chord stays with the first. */
+    fun units(segments: List<ChordSegment>): List<Unit> {
+        val out = mutableListOf<Unit>()
+        for (segment in segments) {
+            val pieces = mutableListOf<String>()
+            val current = StringBuilder()
+            var inSpaces = false
+            for (ch in segment.lyric) {
+                if (ch == ' ') {
+                    inSpaces = true
+                    current.append(ch)
+                } else {
+                    if (inSpaces && current.isNotBlank()) {
+                        pieces.add(current.toString())
+                        current.clear()
+                    }
+                    inSpaces = false
+                    current.append(ch)
+                }
+            }
+            if (current.isNotEmpty() || pieces.isEmpty()) pieces.add(current.toString())
+            pieces.forEachIndexed { i, piece -> out.add(Unit(if (i == 0) segment.chord else null, piece)) }
+        }
+        return out
+    }
+}
+
+// MARK: Which mixes a page shows (app/utils/rehearsalMixes.ts)
+
+object Mixes {
+    data class Group(val family: String, val label: String, val mixes: List<SongMix>)
+
+    /** `tone`: the key whose mixes are shown (null = nothing to choose); `exact` false = the nearest key stands in. */
+    data class Selection(val tone: String?, val exact: Boolean, val mixes: List<SongMix>)
+
+    /** The keys a song has mixes in: one spelling per pitch (the first seen), in pitch order. */
+    fun tones(mixes: List<SongMix>): List<String> {
+        val byRoot = LinkedHashMap<Int, String>()
+        for (mix in mixes) {
+            val tone = mix.tone ?: continue
+            val root = Transpose.rootIndex(tone) ?: continue
+            if (root !in byRoot) byRoot[root] = tone
+        }
+        return byRoot.keys.sorted().map { byRoot.getValue(it) }
+    }
+
+    /** The web's `mixesForKey`: the mixes in `key` by pitch, else the nearest key's (a tie goes to the lower). */
+    fun forKey(mixes: List<SongMix>, key: String?): Selection {
+        val all = tones(mixes)
+        val want = key?.let(Transpose::rootIndex)
+        if (want == null || all.isEmpty()) return Selection(null, true, mixes)
+        var best: Triple<String, Int, Int>? = null
+        for (tone in all) {
+            val root = Transpose.rootIndex(tone) ?: continue
+            val signed = (((root - want) % 12) + 18) % 12 - 6
+            val distance = kotlin.math.abs(signed)
+            val b = best
+            if (b == null || distance < b.third || (distance == b.third && signed < 0)) best = Triple(tone, root, distance)
+        }
+        val chosen = best ?: return Selection(null, true, mixes)
+        val shown = mixes.filter { m -> m.tone?.let(Transpose::rootIndex) == chosen.second }
+        return Selection(chosen.first, chosen.third == 0, shown)
+    }
+
+    /** The server's order, cut into its families: nothing is sorted again here. */
+    fun groups(mixes: List<SongMix>): List<Group> {
+        val out = mutableListOf<Group>()
+        for (mix in mixes) {
+            val last = out.lastOrNull()
+            if (last != null && last.family == mix.family) {
+                out[out.size - 1] = last.copy(mixes = last.mixes + mix)
+            } else {
+                out.add(Group(mix.family, mix.familyLabel, listOf(mix)))
+            }
+        }
+        return out
+    }
+
+    /** The web's `preselectMix`: the first track of the person's family, else the whole band, else the first. */
+    fun preselected(mixes: List<SongMix>, family: String?): SongMix? {
+        if (family != null) mixes.firstOrNull { it.family == family }?.let { return it }
+        return mixes.firstOrNull { it.family == "full" } ?: mixes.firstOrNull()
+    }
+
+    /** «1:05». */
+    fun clock(seconds: Double): String {
+        if (!seconds.isFinite() || seconds <= 0) return "0:00"
+        val whole = seconds.toInt()
+        return "${whole / 60}:" + "%02d".format(whole % 60)
+    }
+}
