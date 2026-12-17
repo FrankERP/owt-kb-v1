@@ -10,6 +10,7 @@ import com.owtbackstage.core.MyAvailabilityStore
 import com.owtbackstage.core.FileLaunchStorage
 import com.owtbackstage.core.LaunchCache
 import com.owtbackstage.core.LibraryStore
+import com.owtbackstage.core.MixPlayer
 import com.owtbackstage.core.OkHttpTransport
 import com.owtbackstage.core.SessionAuthority
 import coil3.SingletonImageLoader
@@ -22,6 +23,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.SupervisorJob
 import java.io.File
 
@@ -36,7 +39,8 @@ class BackstageApplication : Application() {
      * Keystore and the kept-copy file are never read or written on the main thread.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val worker = Dispatchers.IO.limitedParallelism(1)
+    val scope = CoroutineScope(SupervisorJob() + worker)
 
     /** The launch ran once for this process (the activity is recreated on rotation). */
     var started = false
@@ -76,6 +80,21 @@ class BackstageApplication : Application() {
     /** The Biblioteca: the catalogue and the songs opened in this run, kept while the app lives. */
     val library: LibraryStore by lazy { LibraryStore(LibraryStore.Calls.live(api, controller)) }
 
+    /**
+     * The rehearsal mixes' player: one for the app, so a mix keeps sounding from page to page and the bar
+     * shows it everywhere. It lives on the main thread, where the phone's audio player wants its calls;
+     * only the question «where is this mix's audio» goes to the worker, like every other read.
+     */
+    private val mixLazy = lazy {
+        MixPlayer(MainScope()) { slug, key -> withContext(worker) { MixPlayer.live(api, controller)(slug, key) } }
+            .also { it.engine = mixAudio }
+    }
+    val mixPlayer: MixPlayer by mixLazy
+
+    /** The sound itself (ExoPlayer), told what to play by [mixPlayer]. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    val mixAudio: MixAudio by lazy { MixAudio(this) { mixPlayer.events } }
+
     override fun onCreate() {
         super.onCreate()
         // Signed out, by tap or because the session ended: the last person's team photos go too
@@ -86,6 +105,8 @@ class BackstageApplication : Application() {
                 calendar.reset()
                 availability.reset()
                 library.reset()
+                // The last person's mix stops: the audio door answers only Alabanza, and only them.
+                if (mixLazy.isInitialized()) withContext(Dispatchers.Main) { mixPlayer.stop() }
                 val images = SingletonImageLoader.get(this@BackstageApplication)
                 images.memoryCache?.clear()
                 images.diskCache?.clear()

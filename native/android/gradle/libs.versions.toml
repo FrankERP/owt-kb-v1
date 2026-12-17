@@ -10,6 +10,8 @@ browser = "1.10.0"
 core = "1.19.1"
 lifecycle = "2.11.1"
 coil = "3.5.0"
+# Rehearsal mixes: the player and the lock-screen session (from google()).
+media3 = "1.9.0"
 junit = "4.13.2"
 robolectric = "4.18.1"
 # Google's mirror of Maven Central (used on CI) lags new releases; check it has a version before bumping.
@@ -40,6 +42,8 @@ androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
+androidx-media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
+androidx-media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
