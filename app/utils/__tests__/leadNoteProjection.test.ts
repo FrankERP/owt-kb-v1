@@ -20,6 +20,11 @@
  *    a queue side that counts the whole array makes `slice(T)` empty whenever
  *    the thread carries even one admin message — i.e. on precisely the
  *    proposals that have been through a review cycle.
+ *
+ * The two audience reads (`ADMIN_RECIPIENTS_QUERY`, `SUBMITTED_NOTIFY_QUERY`) also run on the
+ * sealed twin of their dataset (ADR-0095: members as bare stubs plus hidden profiles), with the
+ * same expected answers: a sealed admin must still get the email, and the lead's name must
+ * still come from the profile.
  */
 import { describe, it, expect } from "vitest";
 import { evaluate, parse } from "groq-js";
@@ -34,6 +39,7 @@ import {
   PROPOSAL_QUERY,
   SUBMITTED_NOTIFY_QUERY,
 } from "@/app/utils/proposalNotifyQueries";
+import { SEAL_MODES, inMode } from "./__fixtures__/sealMembers";
 
 interface StoredMessage {
   _key: string;
@@ -216,7 +222,7 @@ describe("PROPOSAL_QUERY", () => {
   });
 });
 
-describe("ADMIN_RECIPIENTS_QUERY", () => {
+describe.each(SEAL_MODES)("ADMIN_RECIPIENTS_QUERY (%s)", (mode) => {
   const MEMBERS = [
     { _id: "sa", _type: "teamMembers", role: "super-admin" },
     { _id: "ad", _type: "teamMembers", role: "admin" },
@@ -226,18 +232,18 @@ describe("ADMIN_RECIPIENTS_QUERY", () => {
   ];
 
   it("selects super-admins and admins, and nobody else", async () => {
-    const ids = (await run(ADMIN_RECIPIENTS_QUERY, MEMBERS)) as string[];
+    const ids = (await run(ADMIN_RECIPIENTS_QUERY, inMode(mode, MEMBERS))) as string[];
     expect([...ids].sort()).toEqual(["ad", "sa"]);
   });
 });
 
-describe("SUBMITTED_NOTIFY_QUERY", () => {
+describe.each(SEAL_MODES)("SUBMITTED_NOTIFY_QUERY (%s)", (mode) => {
   it("resolves the audience, the lead name and the proposal in one read", async () => {
-    const dataset = [
+    const dataset = inMode(mode, [
       PROPOSAL,
       { _id: "lead-1", _type: "teamMembers", role: "member", alias: "Fran", member_name: "Francisco" },
       { _id: "ad", _type: "teamMembers", role: "admin" },
-    ];
+    ]);
     const row = (await run(SUBMITTED_NOTIFY_QUERY, dataset, {
       leadId: "lead-1",
       proposalId: "prop-1",
@@ -274,12 +280,12 @@ describe("SUBMITTED_NOTIFY_QUERY", () => {
     // The real check: the two queries select the same PEOPLE. A textual
     // containment assertion cannot do that, which is why it is not the primary
     // one here (there is a narrower use for it at the end of this test).
-    const dataset = [
+    const dataset = inMode(mode, [
       PROPOSAL,
       { _id: "sa", _type: "teamMembers", role: "super-admin" },
       { _id: "ad", _type: "teamMembers", role: "admin" },
       { _id: "ed", _type: "teamMembers", role: "content-editor" },
-    ];
+    ]);
     const row = (await run(SUBMITTED_NOTIFY_QUERY, dataset, {
       leadId: "lead-1",
       proposalId: "prop-1",

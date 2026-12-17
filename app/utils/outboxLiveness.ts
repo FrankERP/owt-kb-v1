@@ -43,6 +43,7 @@
 import "server-only";
 
 import { operationalClient } from "@/sanity/lib/operationalClient";
+import { memberFields, priv } from "@/app/utils/memberPrivateGroq";
 
 import { appBaseUrl, escapeHtml, getAllowlist, isEmailAllowed } from "./assignmentEmail";
 import { sendEmail } from "./email";
@@ -76,7 +77,7 @@ export const STALE_OUTBOX_QUERY = `{
  * they can still tell someone the mail has stopped, which is the entire ask.
  * Nothing here is sensitive: a count and an age.
  */
-const SUPER_ADMIN_QUERY = `*[_type == "teamMembers" && role == "super-admin"]{ _id, email }`;
+const SUPER_ADMIN_QUERY = `*[_type == "teamMembers" && ${priv("role")} == "super-admin"]{ _id, ${memberFields(["email"])} }`;
 
 export interface OutboxLiveness {
   /** Notices in `pending` or `sending`, measured BEFORE this run's sweep. */

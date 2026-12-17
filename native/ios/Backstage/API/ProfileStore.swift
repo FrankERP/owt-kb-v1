@@ -106,6 +106,8 @@ struct ProfileCalls {
     let revokeDevice: @MainActor (String) async -> ProfileWrite<Done>
     /// A new alias or photo landed: the signed-in `Me` follows (the face and name everywhere).
     let landed: @MainActor (_ alias: String??, _ photoUrl: String?) -> Void
+    /// «Eliminar mi cuenta»'s one POST (AD1 D5), the mark set first. On `.deleted` the app has already signed out.
+    var deleteAccount: @MainActor () async -> AccountDeletion = { .failed }
 
     /// Before `AppModel` hands the store its live calls: does nothing.
     static let inert = ProfileCalls(
@@ -162,6 +164,8 @@ final class ProfileStore {
     private(set) var feedLine: String?
     private(set) var closingDevice: String?
     private(set) var deviceLine: String?
+    /// «Eliminar mi cuenta» (AD1 D5).
+    private(set) var deletion = AccountDeletionState()
     /// Bumped by every read, so only the newest answer lands.
     private var readTicket = 0
     /// Bumped by every theme choice, so a slow answer never undoes a later choice.
@@ -403,6 +407,60 @@ final class ProfileStore {
         return false
     }
 
+    // MARK: Eliminar mi cuenta (AD1 D5)
+
+    /// The screen's «Eliminar mi cuenta» or «Reintentar»: the alert, nothing sent.
+    func askToDelete() {
+        guard !deletion.sending, !deletion.needsReauth else { return }
+        deletion.confirming = true
+    }
+
+    /// The alert's «Cancelar», or the alert closing: nothing sent.
+    func cancelDelete() {
+        deletion.confirming = false
+    }
+
+    /// The alert's «Eliminar»: the one POST. Never repeated by itself.
+    func confirmDelete() async {
+        deletion.confirming = false
+        guard !deletion.sending else { return }
+        deletion.sending = true
+        deletion.line = nil
+        deletion.offersRetry = false
+        let started = session
+        let outcome = await calls.deleteAccount()
+        // `.deleted`: the app signed out, and `reset()` already started this screen over.
+        guard started == session else { return }
+        deletion.sending = false
+        switch outcome {
+        case .deleted:
+            break
+        case .reauthRequired:
+            deletion.needsReauth = true
+        case .refused(let line):
+            deletion.line = line
+        case .unavailable(let line):
+            deletion.line = line
+            deletion.offersRetry = true
+        case .failed:
+            deletion.line = AccountDeletionCopy.noAnswer
+            deletion.offersRetry = true
+        }
+    }
+
+    /// «Volver a entrar» worked: the alert comes back, and only its «Eliminar» sends (D5 step 3).
+    func deleteReauthRenewed() {
+        deletion.needsReauth = false
+        deletion.line = nil
+        askToDelete()
+    }
+
+    /// The screen closed: it opens fresh next time. A POST on its way keeps its state until it lands.
+    func deletionClosed() {
+        guard !deletion.sending else { return }
+        deletion = AccountDeletionState()
+    }
+
     // MARK: Sign-out
 
     /// «Cerrar sesión» (A10): nothing of this person stays, and the next one starts from Dispositivo /
@@ -422,6 +480,7 @@ final class ProfileStore {
         feedLine = nil
         deviceLine = nil
         closingDevice = nil
+        deletion = AccountDeletionState()
         theme = .system
         textSize = .auto
         defaults.removeObject(forKey: Self.themeKey)

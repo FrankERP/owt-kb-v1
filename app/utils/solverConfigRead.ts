@@ -11,9 +11,8 @@
 // to load the route unchanged.
 
 import { operationalClient } from "@/sanity/lib/operationalClient";
-import { rulePeopleRosterQuery } from "@/app/utils/serviceReadQueries";
+import { rulePeopleRosterQuery, solverConfigQuery } from "@/app/utils/serviceReadQueries";
 import {
-  SOLVER_CONFIG_DOC_ID,
   SOLVER_CONFIG_VERSION,
   rulePeopleToNames,
   type RulePeopleRosterMember,
@@ -25,10 +24,10 @@ export interface StoredSolverConfigDoc {
 }
 
 export async function loadStoredSolverConfig(): Promise<(StoredSolverConfigDoc & Record<string, unknown>) | null> {
-  const doc = await operationalClient.fetch<Record<string, unknown> | null>(
-    `*[_id == $id][0]`,
-    { id: SOLVER_CONFIG_DOC_ID },
-  );
+  // Whichever rule id exists, the dotted one first (ADR-0095); the whole document, `_id`
+  // included, so a writer writes to the id this read.
+  const q = solverConfigQuery();
+  const doc = await operationalClient.fetch<Record<string, unknown> | null>(q.query, q.params);
   return doc ?? null;
 }
 

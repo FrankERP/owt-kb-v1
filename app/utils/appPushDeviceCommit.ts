@@ -20,6 +20,8 @@ import "server-only";
 //                time (A3): a re-registration in between keeps its device.
 //   read       — `readPushDevices`, with the write-token client, FAIL CLOSED: an
 //                untokened read of a dotted id answers «nothing» with no error.
+//   forget     — `forgetMemberDevices`, every device of a member, by explicit id, when
+//                the member deletes their own account (AD1; caller: memberSelfDeleteCommit.ts).
 //
 // Nothing here logs a token, a member id or a device id.
 
@@ -233,4 +235,66 @@ export async function readPushDevices(memberIds: string[], c: DeviceClient = cli
   } catch {
     return { ok: false };
   }
+}
+
+// ── Account self-deletion (AD1 D3 C.1, C.3) ─────────────────────────────────
+
+/** The slice of a Sanity client {@link forgetMemberDevices} uses. `writeClient` satisfies it. */
+export interface DeviceDeleteTransaction {
+  delete(id: string): DeviceDeleteTransaction;
+  commit(): Promise<unknown>;
+}
+export interface DeviceDeleteClient {
+  fetch(query: string, params: Record<string, unknown>): Promise<unknown>;
+  transaction(): DeviceDeleteTransaction;
+}
+
+export interface DeviceDeleteDeps {
+  client?: DeviceDeleteClient;
+  /** True when the client carries its token. Default: `SANITY_WRITE_TOKEN` is set. */
+  hasWriteToken?: () => boolean;
+}
+
+/** A fixed message: a Sanity error's own text may carry an id. */
+function deviceDeleteFailure(step: "read" | "delete", err: unknown): Error {
+  const status = err && typeof err === "object" ? (err as { statusCode?: unknown }).statusCode : undefined;
+  return new Error(`[pushDevice] member ${step} failed${typeof status === "number" ? ` status=${status}` : ""}`);
+}
+
+/**
+ * AD1 D3 C.1 (re-run in C.3, after the access cache's TTL, because a phone may re-register): delete
+ * every device of this member, on every origin (`member` is a plain string id here). Reads the ids
+ * fresh and deletes them by explicit id in ONE transaction, not pinned to a revision: if another person
+ * claims one of those tokens in the moment between the read and the commit, their device goes too, and
+ * the app registers it again on its next launch; a pin would instead fail the whole erasure. A re-run finds nothing, commits nothing and answers 0. Throws on a bad id, an
+ * untokened client (refused BEFORE the read: an untokened read answers «nothing» with no error), a read
+ * that is not a list, or a failed read or commit. Returns how many devices it deleted. Called only by
+ * `app/utils/memberSelfDeleteCommit.ts`.
+ */
+export async function forgetMemberDevices(memberId: string, deps: DeviceDeleteDeps = {}): Promise<number> {
+  if (typeof memberId !== "string" || memberId === "") throw new Error("[pushDevice] member delete needs a member id");
+  const hasToken = deps.hasWriteToken ?? hasWriteToken;
+  if (!hasToken()) throw new Error("[pushDevice] member delete refused: SANITY_WRITE_TOKEN is not set");
+  const c = deps.client ?? (writeClient as unknown as DeviceDeleteClient);
+
+  let raw: unknown;
+  try {
+    raw = await c.fetch(`*[_type == $type && member == $member]._id`, { type: APP_PUSH_DEVICE_TYPE, member: memberId });
+  } catch (err) {
+    throw deviceDeleteFailure("read", err);
+  }
+  if (!Array.isArray(raw)) throw new Error("[pushDevice] member read answered no list");
+  const ids = [
+    ...new Set(raw.filter((id): id is string => typeof id === "string" && id.startsWith(APP_PUSH_DEVICE_ID_PREFIX))),
+  ];
+  if (ids.length === 0) return 0;
+
+  let tx = c.transaction();
+  for (const id of ids) tx = tx.delete(id);
+  try {
+    await tx.commit();
+  } catch (err) {
+    throw deviceDeleteFailure("delete", err);
+  }
+  return ids.length;
 }

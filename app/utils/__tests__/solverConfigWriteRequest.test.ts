@@ -11,11 +11,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   SOLVER_CONFIG_DOC_ID,
+  SOLVER_CONFIG_IDS,
+  SOLVER_CONFIG_RULES_ID,
   buildSolverConfigDocument,
   exactCapOverlaps,
   parseSolverConfigWrite,
   solverConfigFields,
+  solverConfigDocId,
   solverConfigFromDocument,
+  solverConfigPickGroq,
 } from "../solverConfigWriteRequest";
 import { DEFAULT_SOLVER_CONFIG } from "@/app/components/admin/solverConfigDefaults";
 import type { PersonRestriction, RestrictionCap, SolverConfig } from "@/app/components/admin/plannerModel";
@@ -264,7 +268,8 @@ describe("buildSolverConfigDocument", () => {
   it("pins the singleton id and type, and carries the minted keys", () => {
     const config = fullConfig();
     const doc = buildSolverConfigDocument({ config, now: "2026-08-01T00:00:00.000Z" });
-    expect(doc._id).toBe("solverConfig");
+    // ADR-0095: a new rule set is created only under the dotted id.
+    expect(doc._id).toBe("solverConfig.rules");
     expect(doc._type).toBe("solverConfig");
     expect(doc.updatedAt).toBe("2026-08-01T00:00:00.000Z");
     expect((doc.restrictions as Record<string, unknown>[])[0]._key).toBe(config.restrictions[0].id);
@@ -536,5 +541,26 @@ describe("exactCapOverlaps + the parser — one exact count per role (C3 T14)", 
 
   it("DEFAULT_SOLVER_CONFIG is unchanged by C3: no restriction carries the cadence (§6.9)", () => {
     expect(DEFAULT_SOLVER_CONFIG.restrictions.filter((r) => r.sundayCadence !== undefined)).toEqual([]);
+  });
+});
+
+describe("the rules document's two ids (ADR-0095)", () => {
+  it("keeps the legacy id, adds the dotted one, dotted first", () => {
+    expect(SOLVER_CONFIG_DOC_ID).toBe("solverConfig");
+    expect(SOLVER_CONFIG_RULES_ID).toBe("solverConfig.rules");
+    expect(SOLVER_CONFIG_IDS).toEqual([SOLVER_CONFIG_RULES_ID, SOLVER_CONFIG_DOC_ID]);
+  });
+
+  it("writes the plan's pick, with a projection appended to it", () => {
+    expect(solverConfigPickGroq()).toBe(
+      `*[_id in ["solverConfig.rules","solverConfig"]] | order(_id == "solverConfig.rules" desc)[0]`,
+    );
+    expect(solverConfigPickGroq("{ _id, _rev }")).toBe(`${solverConfigPickGroq()}{ _id, _rev }`);
+  });
+
+  it("targets the id the read returned, and refuses any other", () => {
+    expect(solverConfigDocId({ _id: "solverConfig" })).toBe("solverConfig");
+    expect(solverConfigDocId({ _id: "solverConfig.rules" })).toBe("solverConfig.rules");
+    for (const bad of [null, {}, { _id: "drafts.solverConfig" }, { _id: 7 }]) expect(() => solverConfigDocId(bad)).toThrow();
   });
 });

@@ -5,6 +5,8 @@
 import { requireAppSession } from "@/app/appAuth/requireAppSession";
 import { appUnavailableResponse, jsonNoStore } from "@/app/appAuth/responses";
 import { serverClient } from "@/sanity/lib/serverClient";
+import { MEMBER_PHOTO_VALUE, memberFields } from "@/app/utils/memberPrivateGroq";
+import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -23,13 +25,14 @@ export async function GET(request: Request): Promise<Response> {
 
   let row: MeRow | null;
   try {
-    row = await serverClient.fetch<MeRow | null>(
+    // Through priv() (ADR-0095); the photo marker resolves to a signed URL with no member id.
+    row = resolveMemberPhotos(await serverClient.fetch<MeRow | null>(
       `*[_type == "teamMembers" && _id == $id][0]{
-        _id, member_name, alias,
-        "photoUrl": coalesce(profilePhoto.asset->url, googlePhotoUrl)
+        _id, ${memberFields(["member_name", "alias"])},
+        "photoUrl": ${MEMBER_PHOTO_VALUE}
       }`,
       { id: sanityId },
-    );
+    ));
   } catch {
     return appUnavailableResponse();
   }

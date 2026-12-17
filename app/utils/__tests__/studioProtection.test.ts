@@ -33,6 +33,13 @@ import {
   studioCapability,
   templateItemType,
 } from "../studioProtection";
+import {
+  SOLVER_CONFIG_IDS,
+  SOLVER_CONFIG_RULES_ID,
+  SOLVER_CONFIG_TYPE,
+  buildSolverConfigDocument,
+  solverConfigFromDocument,
+} from "../solverConfigWriteRequest";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -58,7 +65,7 @@ function gitTracked(): string[] {
 // ── The policy ──────────────────────────────────────────────────────────────
 
 describe("studio protection policy", () => {
-  it("covers exactly the twenty-four protected types, keeping the saturdarSongs typo", () => {
+  it("covers exactly the protected types, keeping the saturdarSongs typo", () => {
     expect([...PROTECTED_STUDIO_TYPES]).toEqual([
       "sunday_role",
       "saturday_role",
@@ -102,6 +109,10 @@ describe("studio protection policy", () => {
       "ministryEvent",
       // A member's activity (MA1): written only by memberActivityCommit.ts.
       "memberActivity",
+      "teamMembers",
+      "memberPrivate",
+      "memberPhoto",
+      "memberPrivateBackup",
     ]);
     expect(PROTECTED_STUDIO_TYPES).toContain("saturdarSongs");
     expect(PROTECTED_STUDIO_TYPES as readonly string[]).not.toContain("saturdaySongs");
@@ -132,6 +143,10 @@ describe("studio protection policy", () => {
       "availabilityConflict",
       "ministryEvent",
       "memberActivity",
+      "teamMembers",
+      "memberPrivate",
+      "memberPhoto",
+      "memberPrivateBackup",
     ]);
   });
 
@@ -191,7 +206,7 @@ describe("studio protection policy", () => {
   });
 
   it("leaves ungoverned types alone", () => {
-    for (const type of ["post", "teamMembers", "tag", "author"]) {
+    for (const type of ["post", "tag", "author", "homeSettings"]) {
       for (const capability of [...STUDIO_MUTATING_CAPABILITIES, ...STUDIO_READ_ONLY_CAPABILITIES]) {
         expect(studioCapability(type, capability).allowed, `${type}/${capability}`).toBe(true);
       }
@@ -220,6 +235,8 @@ describe("studio protection policy", () => {
       "availabilityConflict",
       "ministryEvent",
       "memberActivity",
+      "memberPhoto",
+      "memberPrivateBackup",
     ]);
     for (const type of INTERNAL_STUDIO_TYPES) {
       expect(isInternalStudioType(type)).toBe(true);
@@ -409,6 +426,19 @@ describe("document.actions resolver", () => {
     // matters is the schema type, so a hand-typed intent URL is covered too.
     expect(protectedDocumentActions(ALL_ACTIONS, { schemaType: "roleTargetLock" })).toEqual([]);
   });
+
+  it("protects the rule set under both of its ids, because it protects by `_type` (ADR-0095)", () => {
+    // `solverConfig` and `solverConfig.rules` are one type; the seed creates only the dotted id, with that type.
+    const created = buildSolverConfigDocument({ config: solverConfigFromDocument({}), now: "2026-12-16T00:00:00Z" });
+    expect(created._id).toBe(SOLVER_CONFIG_RULES_ID);
+    expect(created._type).toBe(SOLVER_CONFIG_TYPE);
+    expect(SOLVER_CONFIG_IDS).toEqual(["solverConfig.rules", "solverConfig"]);
+    expect(isProtectedStudioType(SOLVER_CONFIG_TYPE)).toBe(true);
+    expect(isInternalStudioType(SOLVER_CONFIG_TYPE)).toBe(true);
+    expect(protectedDocumentActions(ALL_ACTIONS, { schemaType: SOLVER_CONFIG_TYPE })).toEqual([]);
+    // The inspection pane lists by type, never by one id.
+    expect(read("sanity/structure.ts")).toContain(".filter('_type == $type')");
+  });
 });
 
 describe("document.newDocumentOptions resolver", () => {
@@ -416,9 +446,9 @@ describe("document.newDocumentOptions resolver", () => {
     const prev = [
       ...PROTECTED_STUDIO_TYPES.map((t) => ({ templateId: t })),
       { templateId: "post" },
-      { templateId: "teamMembers" },
+      { templateId: "tag" },
     ];
-    expect(protectedNewDocumentOptions(prev).map((t) => t.templateId)).toEqual(["post", "teamMembers"]);
+    expect(protectedNewDocumentOptions(prev).map((t) => t.templateId)).toEqual(["post", "tag"]);
   });
 
   it("drops a template that names its type only through parameters", () => {
@@ -442,11 +472,11 @@ describe("structure partitioning", () => {
     const { editable, inspectOnly } = partitionStudioTypes([
       "post",
       "sunday_role",
-      "teamMembers",
+      "tag",
       "saturdarSongs",
       "roleCreationReceipt",
     ]);
-    expect(editable).toEqual(["post", "teamMembers"]);
+    expect(editable).toEqual(["post", "tag"]);
     expect(inspectOnly).toEqual(["sunday_role", "saturdarSongs", "roleCreationReceipt"]);
   });
 
@@ -543,6 +573,10 @@ describe("studio config installs the policy", () => {
       availabilityConflict: "sanity/schemas/availabilityConflict.ts",
       ministryEvent: "sanity/schemas/ministryEvent.ts",
       memberActivity: "sanity/schemas/memberActivity.ts",
+      teamMembers: "sanity/schemas/worshipTeam.ts",
+      memberPrivate: "sanity/schemas/worshipTeam.ts",
+      memberPhoto: "sanity/schemas/worshipTeam.ts",
+      memberPrivateBackup: "sanity/schemas/worshipTeam.ts",
     };
     expect(Object.keys(files).sort()).toEqual([...PROTECTED_STUDIO_TYPES].sort());
     // The two MCP OAuth types declare `name:` as an IMPORTED constant
@@ -599,6 +633,7 @@ describe("studio config installs the policy", () => {
       "sanity/schemas/availabilityConflict.ts",
       "sanity/schemas/ministryEvent.ts",
       "sanity/schemas/memberActivity.ts",
+      "sanity/schemas/worshipTeam.ts",
     ]) {
       const src = read(file);
       expect(src, `${file} must be a hidden type`).toMatch(/^\s*hidden:\s*true,\s*$/m);
@@ -627,6 +662,8 @@ describe("studio config installs the policy", () => {
         "availabilityConflict",
         "ministryEvent",
         "memberActivity",
+        "memberPhoto",
+        "memberPrivateBackup",
       ].sort(),
     );
   });

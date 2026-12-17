@@ -18,6 +18,7 @@ import "server-only";
 // answered, and a retry would be a second email to the people the first try did reach.
 
 import { operationalClient } from "@/sanity/lib/operationalClient";
+import { memberFields, priv } from "@/app/utils/memberPrivateGroq";
 import { appBaseUrl, getAllowlist, isEmailAllowed } from "./assignmentEmail";
 import { SEND_CONCURRENCY, sendEmail } from "./email";
 import { accessFromDoc, type MemberAccessDoc } from "./memberAccess";
@@ -31,16 +32,21 @@ export type { ClassNoticeEffects, EventNoticeEffects };
 
 export type PersonRow = MemberAccessDoc & { email?: unknown; notifPrefs?: unknown; name?: unknown };
 
+/** One person's row, every field through priv() (ADR-0095). Spliced by the reminder's read too. */
+export const NOTICE_PERSON_PROJECTION =
+  `{ _id, ${memberFields(["disabled", "role", "ministries", "managesMinistries", "ministryRoles", "email", "notifPrefs"])}, ` +
+  `"name": coalesce(${priv("alias")}, ${priv("member_name")}) }`;
+
 /** The people a notice names, by id: recipients and the partners their email mentions. */
 export const NOTICE_PEOPLE_QUERY =
   `*[_type == "teamMembers" && !(_id in path("drafts.**")) && _id in $ids]` +
-  `{ _id, disabled, role, ministries, managesMinistries, ministryRoles, email, notifPrefs, "name": coalesce(alias, member_name) }`;
+  NOTICE_PERSON_PROJECTION;
 
 /** Whoever arranges the worship team: the super-admins who are people (as the outbox excludes them). */
 export const MUSIC_AUDIENCE_QUERY =
-  `*[_type == "teamMembers" && !(_id in path("drafts.**")) && role == "super-admin" && disabled != true` +
+  `*[_type == "teamMembers" && !(_id in path("drafts.**")) && ${priv("role")} == "super-admin" && ${priv("disabled")} != true` +
   ` && !(string::startsWith(_id, "service-account-") || _id == "member-dev-verify")]` +
-  `{ _id, disabled, role, ministries, managesMinistries, ministryRoles, email, notifPrefs, "name": coalesce(alias, member_name) }`;
+  NOTICE_PERSON_PROJECTION;
 
 export type PlannedEmail = { memberId: string; email: string; subject: string; html: string };
 

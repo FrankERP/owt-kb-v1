@@ -21,25 +21,19 @@ import type { NextRequest } from "next/server";
 
 const h = vi.hoisted(() => ({
   requireActiveSession: vi.fn(),
-  sets: [] as Record<string, unknown>[],
-  patchedIds: [] as string[],
-  commit: vi.fn(),
 }));
+const lake = vi.hoisted(() => ({ ref: null as null | import("@/app/utils/__tests__/__fixtures__/fakeLake").FakeLake }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/app/utils/authGuards", () => ({
   requireActiveSession: () => h.requireActiveSession(),
 }));
 
-vi.mock("@/sanity/lib/serverClient", () => {
-  const chain: Record<string, unknown> = {};
-  chain.set = (v: Record<string, unknown>) => { h.sets.push(v); return chain; };
-  chain.commit = () => h.commit();
-  return {
-    writeClient: {
-      patch: (id: string) => { h.patchedIds.push(id); return chain; },
-    },
-  };
+// The shared fake Content Lake (ADR-0095): the write lands on whichever document holds the member's data.
+vi.mock("@/sanity/lib/serverClient", async () => {
+  const { createFakeLake } = await import("@/app/utils/__tests__/__fixtures__/fakeLake");
+  lake.ref = createFakeLake();
+  return { serverClient: lake.ref.readClient, writeClient: lake.ref.writeClient };
 });
 
 const { PATCH } = await import("@/app/api/me/theme/route");
@@ -49,11 +43,16 @@ function req(body: unknown): NextRequest {
 }
 
 const MEMBER = { user: { sanityId: "member-self", isImpersonating: false } };
+const L = () => lake.ref!;
+const themeOf = (id: string) => L().dataDoc(id)?.themePref;
 
+for (const mode of ["public", "moved"] as const) {
+describe(`member stored ${mode}`, () => {
 beforeEach(() => {
-  h.sets.length = 0;
-  h.patchedIds.length = 0;
-  h.commit.mockReset().mockResolvedValue({});
+  L().reset(mode);
+  for (const _id of ["member-self", "someone-else", "the-impersonated-member"]) {
+    L().put({ _id, _type: "teamMembers", member_name: _id, themePref: "dark" });
+  }
   h.requireActiveSession.mockReset().mockResolvedValue(MEMBER);
 });
 
@@ -62,20 +61,23 @@ describe("PATCH /api/me/theme", () => {
     h.requireActiveSession.mockResolvedValue(null);
     const res = await PATCH(req({ theme: "light" }));
     expect(res.status).toBe(401);
-    expect(h.patchedIds).toEqual([]);
+    expect(L().writes).toEqual([]);
   });
 
   it("writes the member's OWN id, taken from the session and never the body", async () => {
     const res = await PATCH(req({ theme: "light", _id: "someone-else" }));
     expect(res.status).toBe(200);
-    expect(h.patchedIds).toEqual(["member-self"]);
-    expect(h.sets).toEqual([{ themePref: "light" }]);
+    expect(L().writes).toEqual(["member-self"]);
+    expect(themeOf("member-self")).toBe("light");
+    expect(themeOf("someone-else")).toBe("dark");
+    if (mode === "moved") expect(L().docs.get("member-self")).not.toHaveProperty("themePref");
   });
 
   it("accepts dark", async () => {
+    await PATCH(req({ theme: "light" }));
     const res = await PATCH(req({ theme: "dark" }));
     expect(res.status).toBe(200);
-    expect(h.sets).toEqual([{ themePref: "dark" }]);
+    expect(themeOf("member-self")).toBe("dark");
   });
 
   // The claim a Critical-tier reviewer should not have to take on trust.
@@ -85,13 +87,21 @@ describe("PATCH /api/me/theme", () => {
     });
     const res = await PATCH(req({ theme: "light" }));
     expect(res.status).toBe(403);
-    expect(h.patchedIds, "no cross-member write may reach Sanity").toEqual([]);
+    expect(L().writes, "no cross-member write may reach Sanity").toEqual([]);
+    expect(themeOf("the-impersonated-member")).toBe("dark");
+  });
+
+  it("404s for a member whose document is gone, writing nothing", async () => {
+    h.requireActiveSession.mockResolvedValue({ user: { sanityId: "ghost", isImpersonating: false } });
+    const res = await PATCH(req({ theme: "light" }));
+    expect(res.status).toBe(404);
+    expect(L().writes).toEqual([]);
   });
 
   it('accepts "system" as of Child F, which flipped enableSystem with it', async () => {
     const res = await PATCH(req({ theme: "system" }));
     expect(res.status).toBe(200);
-    expect(h.sets).toEqual([{ themePref: "system" }]);
+    expect(themeOf("member-self")).toBe("system");
   });
 
   it.each([
@@ -103,7 +113,7 @@ describe("PATCH /api/me/theme", () => {
   ])("400s on %s", async (_label, body) => {
     const res = await PATCH(req(body));
     expect(res.status).toBe(400);
-    expect(h.patchedIds).toEqual([]);
+    expect(L().writes).toEqual([]);
   });
 
   it("400s rather than throwing when the body is not JSON at all", async () => {
@@ -128,3 +138,5 @@ describe("PATCH /api/me/theme", () => {
     expect(code).not.toMatch(/revalidate(Path|Tag|ServiceViews|SongViews)\s*\(/);
   });
 });
+});
+}

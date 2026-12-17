@@ -110,6 +110,7 @@ const PUBLIC_ROUTES = [
   "/api/app/v1/me/availability", // native-app API — requireAppSession (any active member, own days) first; the POST re-reads access fresh and writes through the web PATCH's writer (M-D1)
   "/api/app/v1/me/calendar-feed", // native-app API — requireAppSession (any active member) first; rotates the caller's OWN feed through calendarFeedCommit.ts (N-PF1)
   "/api/app/v1/me/calendar.ics", // native-app API — requireAppSession (any active member) first; the caller's OWN services as .ics, worship only (N-PF1)
+  "/api/app/v1/me/delete-account", // native-app API — requireAppSession (any active member) + a sign-in in the last 10 min first; deletes the caller's OWN account through memberSelfDeleteCommit.ts (AD1)
   "/api/app/v1/me/email-prefs", // native-app API — requireAppSession (any active member) first; the caller's OWN five email switches through notifPrefsCommit.ts (N-PF1)
   "/api/app/v1/me/notices", // native-app API — requireAppSession (any active member) first; the caller's OWN avisos on this deployment through memberNoticeCommit.ts, recipients never leave (N-N1)
   "/api/app/v1/me/notices/count", // native-app API — requireAppSession (any active member) first; the caller's OWN unread avisos per ministry through memberNoticeCommit.ts (N-N1)
@@ -133,9 +134,11 @@ const PUBLIC_ROUTES = [
   "/api/auth/sample", // NextAuth's own catch-all — it IS the login flow
   "/api/calendar/sample/sample/sample", // member calendar feed — HMAC over member id + generation verified with zero I/O before any read; 404 otherwise (ADR-0057)
   "/api/cron/flush-notifications", // Bearer CRON_SECRET, checked in-handler
+  "/api/cron/member-private-migration", // Bearer CRON_SECRET (header only, constant time), checked in-handler, then production only; counts and booleans only (plan 2026-12-16-member-private-data §7)
   "/api/cron/service-reminders", // Bearer CRON_SECRET, checked in-handler
   "/api/cron/smtp-probe", // Bearer CRON_SECRET, checked in-handler; sends no mail
   "/api/mcp", // MCP endpoint — every method checks its own OAuth bearer token (grant + live super-admin) before any tool runs (P0 step 9)
+  "/api/member-photo/sample", // member photo — HMAC over key + version + expiry verified with zero I/O before any read; 404 otherwise (plan 2026-12-16-member-private-data §5 step 6)
   "/api/oauth/register", // stateless DCR — validates the body itself, no session (P0 step 6)
   "/api/oauth/token", // OAuth token endpoint — a signed code + PKCE or a signed refresh token, no session (P0 step 8)
   "/api/service-readiness-verification/identity", // A3 §4; fails closed with 404
@@ -270,6 +273,9 @@ describe("auth middleware route matcher", () => {
     const changed = appRoutes().filter((p) => before.test(p) !== middlewareRuns(p));
     expect(changed.sort()).toEqual([
       "/api/cron/flush-notifications",
+      // The member private data migration (plan 2026-12-16-member-private-data §7): the same
+      // in-handler CRON_SECRET check, and it refuses any deployment but production.
+      "/api/cron/member-private-migration",
       "/api/cron/service-reminders",
       // Diagnostic only: connect, greet, AUTH, QUIT. It sends no mail and reads
       // no content, and like its siblings it authenticates with CRON_SECRET
@@ -307,6 +313,15 @@ describe("auth middleware route matcher", () => {
     expect(middlewareRuns("/api/oauth/token")).toBe(false);
     // Near-misses stay gated.
     for (const p of ["/api/mcpx", "/api/oauth/registerx", "/api/oauth/register/x", "/api/oauth/tokens"]) {
+      expect(middlewareRuns(p)).toBe(true);
+    }
+  });
+
+  it("excludes only the one-segment member photo path, anchored (plan 2026-12-16 §5 step 6)", () => {
+    for (const p of ["/api/member-photo/abcdefghijklmnopqrstuv"]) {
+      expect(middlewareRuns(p)).toBe(false);
+    }
+    for (const p of ["/api/member-photo", "/api/member-photo/", "/api/member-photo/a/b", "/api/member-photos/a", "/api/me/avatar"]) {
       expect(middlewareRuns(p)).toBe(true);
     }
   });

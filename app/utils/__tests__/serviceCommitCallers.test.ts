@@ -47,6 +47,8 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/admin/roles/publish-ready/route.ts",
     "app/api/app/v1/admin/publication/[roleId]/publish/route.ts",
     "app/mcp/tools/publishService.ts",
+    // The migration's writecheck commits one member's readiness op through `commitPublishReadyOps`.
+    "app/utils/memberPrivateChecks.ts",
   ],
   publishVerdict: ["app/mcp/reads/publishRefusal.ts", "app/utils/publishReadyCommit.ts"],
   // MCP P4: the create writer — the roles POST and `apply_schedule` (D4); `create_service` (S3).
@@ -76,10 +78,18 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   // M-D1: the member's OWN days (`unavailableDates` + `unavailabilityNotes`) — the web PATCH and the native
   // app's «Mi disponibilidad» door (spec 2026-12-08-native-my-availability D1). The app route schedules the
   // trigger itself, so it joins the `availabilityFixCommit` list above.
-  memberAvailabilityCommit: ["app/api/me/availability/route.ts", "app/utils/myAvailabilityDoor.ts"],
+  memberAvailabilityCommit: [
+    "app/api/me/availability/route.ts",
+    // Member private data §7: the migration's `writecheck`/`selfcheck` call `readOwnAvailability` (the
+    // read whose `_rev` guards the member's own availability save) to prove it projects the data
+    // revision and the moved days. Read only; it never calls this module's writers.
+    "app/utils/memberPrivateChecks.ts",
+    "app/utils/myAvailabilityDoor.ts",
+  ],
   // N-P1: the native app's push devices — the device doors' module, and the send path's own
   // read and prune (spec 2026-12-09 D3/D5).
-  appPushDeviceCommit: ["app/utils/appPushDeviceDoor.ts", "app/utils/push.ts"],
+  // AD1 (account self-deletion): `forgetMemberDevices`, from the orchestrator.
+  appPushDeviceCommit: ["app/utils/appPushDeviceDoor.ts", "app/utils/memberSelfDeleteCommit.ts", "app/utils/push.ts"],
   // N-N1 D5: the avisos — the send path records (`push.ts`), the three notices doors read and mark,
   // the daily cron prunes, «Actividad» reads each member's avisos (MA2 D3, `readNoticeDigests`). Nothing else
   // (the rollback script is a raw client, not an importer).
@@ -89,6 +99,8 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/app/v1/me/notices/route.ts",
     "app/api/cron/service-reminders/route.ts",
     "app/utils/memberActivityRead.ts",
+    // AD1 (account self-deletion): `deleteMemberNoticeState`, from the orchestrator.
+    "app/utils/memberSelfDeleteCommit.ts",
     "app/utils/push.ts",
   ],
   // N-SV1: the native app's «Copiar la banda» door module (spec 2026-12-10-native-services-extras D3).
@@ -158,6 +170,9 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/mcp/tools/kids.ts",
     // K2 (ADR-0091): the native app's Kids write door (its routes are pinned under `appKidsDoor`).
     "app/utils/appKidsDoor.ts",
+    // Member private data §7: `writecheck` runs `KIDS_MEMBER_AVAILABILITY_QUERY` (the read whose `_rev`
+    // guards a Kids availability save) to prove it projects the data revision. The query constant only.
+    "app/utils/memberPrivateChecks.ts",
   ],
   // Admin parity phase 3 (S1): the proposals PATCH route and the MCP proposal-decision tools.
   proposalReviewCommit: [
@@ -189,6 +204,12 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/app/v1/me/profile/route.ts",
     "app/api/me/route.ts",
     "app/mcp/tools/members.ts",
+    // Member private data §7: `writecheck` calls `readStored` (the admin editor's and the chat's read,
+    // whose `_rev` guards their save) and `selfcheck` calls `emailOwners` (the uniqueness check). Reads
+    // only; the probe writes go through `memberPrivateWrite.ts`, as the editor's `commitPlan` does.
+    "app/utils/memberPrivateChecks.ts",
+    // AD1 D3 C.4: the self-deletion's hard delete, only when nothing still references the person.
+    "app/utils/memberSelfDeleteCommit.ts",
   ],
   // MA1 D2: the private activity record's one writer; its member-side doors, the gate the existing routes
   // call after their own work, and the member delete (best-effort cleanup).
@@ -196,6 +217,14 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/utils/memberActivityDoor.ts",
     "app/utils/memberActivityGate.ts",
     "app/utils/memberCommit.ts",
+    // AD1 D3 C.1/C.3: the self-deletion's erasure (it turns `false` into a logged failure).
+    "app/utils/memberSelfDeleteCommit.ts",
+  ],
+  // AD1: the account self-deletion's orchestrator; `deleteOwnAccount`/`finishAccountDeletion` from the app
+  // door, `sweepDeletedAccounts` from the daily cron.
+  memberSelfDeleteCommit: [
+    "app/api/app/v1/me/delete-account/route.ts",
+    "app/api/cron/service-reminders/route.ts",
   ],
   // N-PF1 D1: the member's own settings writers, moved out of their /me routes; each has the web route
   // and the native app's door.
@@ -205,11 +234,16 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/app/v1/admin/people/[token]/password/route.ts",
     "app/api/app/v1/me/password/route.ts",
     "app/api/me/password/route.ts",
+    // AD1 (account self-deletion): `deletePasswordAttempts`, from the orchestrator.
+    "app/utils/memberSelfDeleteCommit.ts",
   ],
   memberPhotoCommit: [
     "app/api/admin/members/[id]/photo/route.ts",
     "app/api/app/v1/admin/people/[token]/photo/route.ts",
     "app/api/app/v1/me/photo/route.ts",
+    // Plan 2026-12-16-member-private-data §7: the migration's copy and sharpcheck resize through
+    // `prepareMemberPhoto` only; the photo's write is the migration's own per-member transaction.
+    "app/api/cron/member-private-migration/route.ts",
     "app/api/me/photo/route.ts",
     // Its image checks (type, magic bytes, 5 MB), shared with a song's album cover.
     "app/utils/songCoverCommit.ts",
@@ -224,7 +258,14 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/me/notif-prefs/route.ts",
   ],
   themePrefCommit: ["app/api/app/v1/me/theme/route.ts", "app/api/me/theme/route.ts"],
-  calendarFeedCommit: ["app/api/app/v1/me/calendar-feed/route.ts", "app/api/me/calendar-feed/route.ts"],
+  // AD1 (account self-deletion): `deleteOwnFeed`, from the orchestrator.
+  calendarFeedCommit: [
+    "app/api/app/v1/me/calendar-feed/route.ts",
+    "app/api/me/calendar-feed/route.ts",
+    "app/utils/memberSelfDeleteCommit.ts",
+  ],
+  // AD1 (account self-deletion): the one runtime deleter of `loginEvent`; its one caller is the orchestrator.
+  loginEventCommit: ["app/utils/memberSelfDeleteCommit.ts"],
   // Admin parity phase 4 (slice R): the rules POST and the MCP rule tools (ADR-0084); A-M4: the native
   // app's rules doors' module (the chat's by-parts pair and the view read).
   solverConfigCommit: ["app/api/admin/solver-config/route.ts", "app/mcp/tools/rules.ts", "app/utils/appRulesDoor.ts"],
@@ -234,6 +275,8 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   fairnessMonthWriteRequest: [
     "app/utils/fairnessLedgerRead.ts",
     "app/utils/fairnessMonthCommit.ts",
+    // AD1 (account self-deletion): `scrubFairnessName` and `countFairnessMonthsListing`, from the orchestrator.
+    "app/utils/memberSelfDeleteCommit.ts",
     // Solver v3 C4 R20 b: the reconstruction core's ONE gateway to the module (IF2-18 …
     // IF2-21), which never calls the executor — and the CLI file, its one caller outside app/.
     "scripts/lib/reconstructDecide.ts",

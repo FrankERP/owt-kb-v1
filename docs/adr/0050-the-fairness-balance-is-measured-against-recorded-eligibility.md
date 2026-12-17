@@ -133,3 +133,11 @@ v3 C7 Step 12.
 browser's own confirm (`runV3ConfirmAttempt`) with actor `route` and `recordedBy` the grant's
 member id (REC-2's effective identity). `solve_month` reads the ledger with the arguments the GET
 passes. There is still no MCP tool that reads or edits a record directly.
+
+## Addendum (2026-12-17, ADR-0096)
+
+`scrubFairnessName` (`fairnessMonthWriteRequest.ts`) is a second protected executor on the records:
+it removes a deleted member's NAME from every month record that holds it (names mode), leaving the
+days in `blocks` and every other member untouched, idempotent and under each record's `_rev`. It is
+called only by the account self-deletion. Records that list the person by id stay as they are; their
+count decides whether the placeholder can later be hard-deleted.

@@ -14,7 +14,9 @@
 import "server-only";
 
 import { operationalClient } from "@/sanity/lib/operationalClient";
+import { memberFields, priv } from "@/app/utils/memberPrivateGroq";
 import type { KidsRoom } from "@/app/utils/kidsTypes";
+import { withoutDeletedAccounts } from "@/app/utils/accountDeleted";
 
 export interface KidsPairRow {
   readonly id: string;
@@ -40,10 +42,10 @@ export const KIDS_PAIRS_QUERY = `*[_type == "kidsPair"] | order(name asc) {
     "memberIds": coalesce(members[]._ref, [])
   }`;
 
-export const KIDS_VOLUNTEERS_QUERY = `*[_type == "teamMembers" && "kids" in ministries] | order(member_name asc) {
-    _id, _rev, member_name, alias,
-    "unavailableDates": coalesce(unavailableDates, []),
-    "unavailabilityNotes": coalesce(unavailabilityNotes, [])
+export const KIDS_VOLUNTEERS_QUERY = `*[_type == "teamMembers" && "kids" in ${priv("ministries")}] | order(${priv("member_name")} asc) {
+    _id, "_rev": ${priv("_rev")}, ${memberFields(["member_name", "alias", "accountDeletedAt"])},
+    "unavailableDates": coalesce(${priv("unavailableDates")}, []),
+    "unavailabilityNotes": coalesce(${priv("unavailabilityNotes")}, [])
   }`;
 
 export interface KidsRoster {
@@ -63,8 +65,8 @@ export async function loadKidsRoster(): Promise<KidsRoster> {
   ]);
   return {
     pairs: (Array.isArray(pairs) ? pairs : []).filter(isObj).filter((p) => typeof p.id === "string") as unknown as KidsPairRow[],
-    volunteers: (Array.isArray(volunteers) ? volunteers : [])
-      .filter(isObj)
+    // AD1 D4: a deleted account's «Exmiembro» placeholder keeps its ministries; no tool offers it.
+    volunteers: withoutDeletedAccounts((Array.isArray(volunteers) ? volunteers : []).filter(isObj))
       .filter((m) => typeof m._id === "string") as unknown as KidsVolunteerRow[],
   };
 }

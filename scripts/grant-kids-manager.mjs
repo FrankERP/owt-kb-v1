@@ -26,6 +26,8 @@
  * member's real SSO account — whoever controls that mailbox gets this access.
  */
 import { createClient } from "@sanity/client";
+import { memberFields, priv } from "../app/utils/memberPrivateGroq.ts";
+import { setMemberFieldsForScript } from "./lib/memberPrivateScript.mjs";
 
 const argv = process.argv.slice(2);
 const arg = (flag) => {
@@ -53,7 +55,8 @@ async function main() {
   console.log(`\nDataset: ${process.env.NEXT_PUBLIC_SANITY_DATASET}   Mode: ${APPLY ? "APPLY (writes)" : "DRY RUN"}\n`);
 
   const m = await client.fetch(
-    `*[_type == "teamMembers" && _id == $id][0]{ _id, member_name, email, role, ministries, managesMinistries, disabled }`,
+    // Reads go through priv() (ADR-0095); the patch below still writes the teamMembers document.
+    `*[_type == "teamMembers" && _id == $id][0]{ _id, ${memberFields(["member_name", "email", "role", "ministries", "managesMinistries", "disabled"])} }`,
     { id: ID }
   );
   if (!m) {
@@ -65,7 +68,7 @@ async function main() {
   // duplicate makes which member you become ambiguous.
   if (EMAIL) {
     const clash = await client.fetch(
-      `*[_type == "teamMembers" && lower(email) == lower($e) && _id != $id][0]{ _id, member_name }`,
+      `*[_type == "teamMembers" && lower(${priv("email")}) == lower($e) && _id != $id][0]{ _id, ${memberFields(["member_name"])} }`,
       { e: EMAIL, id: ID }
     );
     if (clash) {
@@ -93,7 +96,8 @@ async function main() {
 
   const patch = { managesMinistries: ["kids"] };
   if (EMAIL) patch.email = EMAIL;
-  await client.patch(ID).set(patch).commit();
+  // Where the member's data lives (ADR-0095).
+  await setMemberFieldsForScript(client, ID, patch);
   console.log(`\n✅ Applied.\n`);
 }
 

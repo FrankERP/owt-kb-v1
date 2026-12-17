@@ -20,6 +20,7 @@
 
 import { isCanonicalDocumentId } from "./roleWriteRequest";
 import { THREAD_MESSAGES } from "./proposalMessageRead";
+import { priv } from "./memberPrivateGroq";
 
 export const SERVICE_THREAD_TYPE = "serviceThread";
 
@@ -51,7 +52,7 @@ export function serviceThreadMessagesOf(roleExpr: string): string {
 export const PASTOR_MESSAGE = `pastor_message{
     body, at, edited_at,
     "author": author._ref,
-    "author_name": coalesce(author->alias, author->member_name)
+    "author_name": author->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v
   }`;
 
 /** The shape `PASTOR_MESSAGE` projects. */

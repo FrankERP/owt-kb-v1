@@ -28,6 +28,7 @@ import "server-only";
 
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { WORSHIP_AUDIENCE_GROQ_FILTER } from "@/app/ministries";
+import { priv } from "@/app/utils/memberPrivateGroq";
 import { formatServiceDate } from "./emailServiceLabel";
 import type { Line, LineKind } from "./outboxClassify";
 import { sendPush, type NotifCategory, type PushPayload } from "./push";
@@ -43,7 +44,7 @@ export const FLUSH_PUSH_TAIL_MS = 2_000;
  * The worship admins (the availability sweep's audience shape): admins and
  * super-admins in Alabanza, active, no system accounts.
  */
-export const FLUSH_ADMIN_PUSH_QUERY = `*[_type == "teamMembers" && role in ["super-admin", "admin"] && disabled != true && ${WORSHIP_AUDIENCE_GROQ_FILTER} && !(string::startsWith(_id, "service-account-") || _id == "member-dev-verify")]._id`;
+export const FLUSH_ADMIN_PUSH_QUERY = `*[_type == "teamMembers" && ${priv("role")} in ["super-admin", "admin"] && ${priv("disabled")} != true && ${WORSHIP_AUDIENCE_GROQ_FILTER} && !(string::startsWith(_id, "service-account-") || _id == "member-dev-verify")]._id`;
 
 /** What stage 9 needs of a consumed notice. */
 export interface FlushNotice {

@@ -16,6 +16,8 @@ import { resolvedPushPrefs } from "@/app/utils/pushPrefs";
 import { isThemePref } from "@/app/utils/themePref";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 import { serverClient } from "@/sanity/lib/serverClient";
+import { MEMBER_PHOTO_VALUE, memberFields, priv } from "@/app/utils/memberPrivateGroq";
+import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -39,15 +41,16 @@ async function getHandler(request: Request): Promise<Response> {
 
   let row: SettingsRow | null;
   try {
-    row = await serverClient.fetch<SettingsRow | null>(
+    // Through priv() (ADR-0095).
+    row = resolveMemberPhotos(await serverClient.fetch<SettingsRow | null>(
       `*[_type == "teamMembers" && _id == $id][0]{
-        member_name, alias, email,
-        "photoUrl": coalesce(profilePhoto.asset->url, googlePhotoUrl),
-        "hasPassword": defined(passwordHash) && passwordHash != "",
-        themePref, notifPrefs
+        ${memberFields(["member_name", "alias", "email"])},
+        "photoUrl": ${MEMBER_PHOTO_VALUE},
+        "hasPassword": defined(${priv("passwordHash")}) && ${priv("passwordHash")} != "",
+        ${memberFields(["themePref", "notifPrefs"])}
       }`,
       { id: session.sanityId },
-    );
+    ));
   } catch {
     return appUnavailableResponse();
   }

@@ -13,6 +13,7 @@ import type { AppSession } from "@/app/appAuth/requireAppSession";
 import { memberTokenKey, memberTokens, type MemberTokens } from "@/app/mcp/monthProposals/memberTokens";
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { serverClient } from "@/sanity/lib/serverClient";
+import { memberFields, priv } from "@/app/utils/memberPrivateGroq";
 import { HISTORY_MONTHS } from "@/app/components/kids/kidsPlannerLabels";
 import { KIDS_MEMBER_SUNDAYS_QUERY, KIDS_MEMBER_WINDOW_QUERY } from "./kidsMemberSundays";
 import { proposeKidsMonth, readKidsSeed, sundaysOfMonth, type KidsMonthProposal } from "./kidsMonthPlan";
@@ -20,6 +21,7 @@ import { KIDS_MONTH_RE, PUBLISHED_PERSPECTIVE, readKidsMonthSchedules, type Kids
 import { KIDS_SEATS, KIDS_SEAT_LABELS, type KidsRoom, type KidsSeat } from "./kidsTypes";
 import { isMinistryManager } from "./ministryAccess";
 import { serviceDayKey } from "./serviceReadSelect";
+import { withoutDeletedAccounts } from "./accountDeleted";
 
 const TZ = "America/Mexico_City";
 export const KIDS_TOKEN_ROOT = "app-kids";
@@ -49,6 +51,7 @@ export interface KidsPersonRow {
   _id: string;
   member_name?: string | null;
   alias?: string | null;
+  accountDeletedAt?: string | null;
   unavailableDates?: unknown;
 }
 export interface HistoryRow {
@@ -95,13 +98,13 @@ export const KIDS_PLANNER_QUERY = `{
     "medianos": medianos._ref,
     "grandes": grandes._ref
   },
-  "people": *[_type == "teamMembers" && "kids" in ministries] | order(member_name asc) {
-    _id, member_name, alias,
-    "unavailableDates": coalesce(unavailableDates, [])
+  "people": *[_type == "teamMembers" && "kids" in ${priv("ministries")}] | order(${priv("member_name")} asc) {
+    _id, ${memberFields(["member_name", "alias", "accountDeletedAt"])},
+    "unavailableDates": coalesce(${priv("unavailableDates")}, [])
   }
 }`;
 
-const KIDS_MEMBER_IDS_QUERY = `*[_type == "teamMembers" && "kids" in ministries]._id`;
+const KIDS_MEMBER_IDS_QUERY = `*[_type == "teamMembers" && "kids" in ${priv("ministries")}]._id`;
 
 export async function readKidsMemberIds(): Promise<string[]> {
   const ids = await serverClient.fetch<unknown>(KIDS_MEMBER_IDS_QUERY, {}, PUBLISHED_PERSPECTIVE);
@@ -267,7 +270,9 @@ export function plannerBody(input: {
       typeof id === "string" && roster.has(id) ? tokens.tokenOf(id) : null,
     ),
   }));
-  const people: WirePerson[] = (Array.isArray(rows.people) ? rows.people : [])
+  // AD1 D4: a deleted account's «Exmiembro» placeholder keeps its ministries; the people the phone picks
+  // from leave it out (the token roster keeps it, so a pair still holding it shows its slot).
+  const people: WirePerson[] = withoutDeletedAccounts(Array.isArray(rows.people) ? rows.people : [])
     .filter((p) => typeof p?._id === "string" && roster.has(p._id))
     .map((p) => ({ token: tokens.tokenOf(p._id), name: personName(p), away: days(p.unavailableDates) }));
   const from = `${month}-01`;
