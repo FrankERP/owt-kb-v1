@@ -37,8 +37,13 @@ services keep their seats). Member data already lives in hidden documents (ADR-0
 - **The placeholder stays dead.** Every member write refuses it (`MemberDeletedError` in the writer; the
   admin doors answer 409), the rules write refuses a rule naming it, and the lists people browse leave it
   out while shared rosters keep it, so a seat it holds shows «Exmiembro» and never a raw id.
-- **A daily sweep** in the service-reminders cron redoes step C for the last 7 days, re-applies the
-  placeholder patch when a field came back, and deletes any leftover photo or backup of an older deletion.
+- **A daily sweep** in the service-reminders cron deletes any leftover photo or backup of an older
+  deletion first, then redoes step C for the last 7 days, re-applies the placeholder patch when a field
+  came back, and, a day after the deletion, tries the hard delete that step C could not reach (its 60 s
+  can run out, and one failed erasure skips it).
+- **Never during a migration window.** While the public stub still holds fields (ADR-0095: copied, not
+  yet sealed), the door answers 503 with nothing written and the backup delete refuses: the backup is
+  what `seal` compares the stub against, so deleting it would leave the stub's fields public for good.
 
 ## Rejected
 
@@ -60,6 +65,10 @@ services keep their seats). Member data already lives in hidden documents (ADR-0
   pair's name may carry the person's name (none exists in production, 2026-12-17).
 - A month already registered keeps the person in its record, so an Auto run again for that month may seat
   «Exmiembro»; the admin reassigns the seat as for anyone who left.
+- A step-B commit whose answer is lost answers 503; a retry within the access cache's 30 s answers 200,
+  after that the person gets `account_deleted`, and the cleanup is the sweep's (up to a day).
+- The phone keeps its «delete sent» mark through any success for 35 s after a lost answer, because
+  other server instances may still answer from the 30 s access cache.
 - Older iPhone builds and Android do not know `account_deleted` and sign out through the
   `invalid_token`/`invalid_grant` path without the line.
 - Undoing this (removing the door) breaks App Review. Removing `accountDeletedAt` from the access read or

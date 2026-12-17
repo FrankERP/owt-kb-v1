@@ -41,6 +41,7 @@ import {
   locateMembers,
   memberDataDocIds,
   memberDocView,
+  MemberDeletedError,
   type MemberOps,
 } from "@/app/utils/memberPrivateWrite";
 import { deleteMemberActivity } from "@/app/utils/memberActivityCommit";
@@ -373,6 +374,17 @@ export interface MemberPatchEffects {
  * pinned to the DATA revision the read projected (`STORED_MEMBER_PROJECTION`'s `_rev`).
  */
 async function commitPlan(plan: PatchPlan, actorId: string): Promise<{ ok: true; doc: Record<string, unknown> } | Refusal> {
+  try {
+    return await commitPlanUnchecked(plan, actorId);
+  } catch (err) {
+    // AD1 D4: the person deleted their account between the read and this write (the writer refuses the
+    // placeholder). The same 409 as a read that already saw it, never a 500.
+    if (err instanceof MemberDeletedError) return { ok: false, status: 409, body: accountDeletedBody() };
+    throw err;
+  }
+}
+
+async function commitPlanUnchecked(plan: PatchPlan, actorId: string): Promise<{ ok: true; doc: Record<string, unknown> } | Refusal> {
   const { patch, unsetPaths, notifPatch } = plan.valid;
   const stored = plan.stored;
   const hasNotif = Object.keys(notifPatch).length > 0;
@@ -766,7 +778,14 @@ export async function setMemberDisabled(
     if (isAccountDeleted(target)) return { ok: false, status: 409, body: accountDeletedBody() };
     const denied = chatRefusal(target);
     if (denied) return denied;
-    const res = await commitMemberGuarded(id, target._rev, { set: { disabled: false } });
+    let res: Awaited<ReturnType<typeof commitMemberGuarded>>;
+    try {
+      res = await commitMemberGuarded(id, target._rev, { set: { disabled: false } });
+    } catch (err) {
+      // Deleted between the read and the write: the same 409 as above.
+      if (err instanceof MemberDeletedError) return { ok: false, status: 409, body: accountDeletedBody() };
+      throw err;
+    }
     if (!res.ok) {
       if (res.reason === "not_found") return refuse(404, "Not found");
       throw Object.assign(new Error("enable conflict"), { statusCode: 409 });

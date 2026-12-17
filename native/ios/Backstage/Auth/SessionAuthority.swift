@@ -53,6 +53,12 @@ actor SessionAuthority {
     /// The delete's POST is on its way: an answer to another call, which may have left before the delete
     /// committed, does not clear the mark until the delete's own answer is back.
     private var deleteInFlight = false
+    /// After a delete whose outcome is not known: until then a success says nothing about it. The server forgets
+    /// the deleted account's cached access only on the instance that ran the delete; the others trust it for up to
+    /// 30 s, so a background call can still get a 2xx from an account that is already gone.
+    private var markQuietUntil: Date?
+    /// How long after a delete's unknown answer a success does not clear the mark (the server's 30 s cache, plus slack).
+    static let markQuietSeconds: TimeInterval = 35
 
     private var tokens: TokenSet?
     private var loaded = false
@@ -229,19 +235,27 @@ actor SessionAuthority {
     func markDeleteSent() {
         deleteMark.set()
         deleteInFlight = true
+        markQuietUntil = nil
     }
 
     /// The delete's POST came back, or was lost. A definite refusal (400, 403, 409, 503) clears the mark: nothing
     /// was deleted. A lost answer keeps it: the delete may have landed.
     func deleteAnswered(refused: Bool) {
         deleteInFlight = false
-        if refused { deleteMark.clear() }
+        if refused {
+            deleteMark.clear()
+            markQuietUntil = nil
+        } else {
+            markQuietUntil = now().addingTimeInterval(Self.markQuietSeconds)
+        }
     }
 
     /// A successful authenticated answer: the account is alive, so a mark left by a delete that did not commit goes
     /// (an admin's later disable is then never misread as a deletion).
     func sessionAnswered() {
         guard !deleteInFlight, deleteMark.isSet() else { return }
+        if let until = markQuietUntil, now() < until { return }
+        markQuietUntil = nil
         deleteMark.clear()
     }
 

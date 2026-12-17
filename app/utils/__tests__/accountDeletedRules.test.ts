@@ -15,7 +15,7 @@ import { rulesView } from "@/app/utils/appRules";
 import { memberRuleCleanupPatch } from "@/app/utils/memberDelete";
 import { addableRulePerson, poolNameVerdict, rulePickerRoster, type RuleRosterMember } from "@/app/utils/ruleEdits";
 import { deriveSolverHistory, type SolverHistoryMember } from "@/app/utils/solverHistory";
-import { prepareSolverConfigWrite, writeSolverConfig } from "@/app/utils/solverConfigWrite";
+import { losslessRules, prepareSolverConfigWrite, writeSolverConfig } from "@/app/utils/solverConfigWrite";
 import {
   rulePeopleToIds,
   rulePeopleToNames,
@@ -155,6 +155,25 @@ describe("the rules write refuses a rule naming a deleted account", () => {
     const cleaned = { ...stored, ...memberRuleCleanupPatch(stored, { memberId: GONE, member_name: "Valeria Sandoval", alias: null }) };
     const view = rulePeopleToNames(cleaned, roster).config;
     expect(prepareSolverConfigWrite({ config: view, stored: cleaned, roster })).toMatchObject({ ok: true });
+  });
+
+  it("a stored rule naming the placeholder is not a lossy read: the chat and the app can still remove it", () => {
+    const stored = idDoc(
+      rules({
+        support: [GABY, GONE],
+        restrictions: [card("r1", GONE), card("r2", GABY)],
+      }),
+    );
+    // The gate passes (the chat answered `lossy` and the phone went read-only before), and shows her label.
+    const view = losslessRules(stored, roster);
+    expect(view).not.toBeNull();
+    expect(view!.restrictions.map((r) => r.person)).toEqual(["Exmiembro", "Gaby"]);
+    // An edit that removes her rule and her pool entry saves.
+    const removed = { ...view!, support: ["Gaby"], restrictions: view!.restrictions.slice(1) };
+    expect(prepareSolverConfigWrite({ config: removed, stored, roster })).toMatchObject({ ok: true });
+    // An edit that keeps her rule is still refused by the real write.
+    const kept = { ...view!, support: ["Gaby"] };
+    expect(prepareSolverConfigWrite({ config: kept, stored, roster })).toMatchObject({ ok: false, refusal: { reason: "person_gone" } });
   });
 
   it("the panel names the refusal in its own words", () => {
