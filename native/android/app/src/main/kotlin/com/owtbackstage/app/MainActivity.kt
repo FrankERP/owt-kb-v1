@@ -18,6 +18,7 @@ import com.owtbackstage.app.ui.BackstageApp
 import com.owtbackstage.app.ui.BackstageTheme
 import com.owtbackstage.core.AppConfig
 import com.owtbackstage.core.AppController
+import com.owtbackstage.core.Phase
 import com.owtbackstage.core.SignInRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -62,11 +63,16 @@ class MainActivity : ComponentActivity() {
         override fun reconnect() { app.scope.launch { controller.reconnect() } }
         override fun signOut() { app.scope.launch { controller.signOut() } }
         // On the app's scope, only awaited here: leaving the screen mid-refresh must not cancel the read.
-        override suspend fun refresh() = app.scope.launch { controller.reload() }.join()
+        override suspend fun refresh() = app.scope.launch {
+            controller.reload()
+            // Pull to refresh on Inicio asks the bell again too, as on the iPhone.
+            if (controller.state.value.phase is Phase.SignedIn) app.notices.refreshCount()
+        }.join()
         override val calendar get() = app.calendar
         override val availability get() = app.availability
         override val library get() = app.library
         override val mixes get() = app.mixPlayer
+        override val notices get() = app.notices
 
         // The controllers live on the app's one worker; only the answer comes back to the screen.
         override fun <T> perform(work: suspend () -> T, then: (T) -> Unit) {
@@ -122,6 +128,8 @@ class MainActivity : ComponentActivity() {
                 controller.refreshIfStale()
                 app.calendar.refreshIfStale()
                 app.availability.refreshIfStale()
+                // A push may have arrived while the app was away (N-N1 D6).
+                if (controller.state.value.phase is Phase.SignedIn) app.notices.refreshCount()
             }
         }
         app.foregrounded = true

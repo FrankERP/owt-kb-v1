@@ -87,6 +87,9 @@ import com.owtbackstage.core.CalendarController
 import com.owtbackstage.core.MyAvailabilityStore
 import com.owtbackstage.core.LibraryStore
 import com.owtbackstage.core.MixPlayer
+import com.owtbackstage.core.NoticeRoute
+import com.owtbackstage.core.NoticesState
+import com.owtbackstage.core.NoticesStore
 import com.owtbackstage.core.SongSeed
 import com.owtbackstage.core.Connection
 import com.owtbackstage.core.HomeGreeting
@@ -115,12 +118,18 @@ interface AppActions {
     /** The rehearsal mixes' player; none in a drawing test, where the mixes draw at rest. */
     val mixes: MixPlayer? get() = null
 
+    /** «Avisos»: the bell's count and the sheet's list; none in a drawing test that does not show the bell. */
+    val notices: NoticesStore? get() = null
+
     /** Runs [work] where the controllers live (the app's worker), then [then] on the main thread with its answer. */
     fun <T> perform(work: suspend () -> T, then: (T) -> Unit = {})
 }
 
 /** What the player reads when there is no player (a drawing test). */
 private val NoMix = kotlinx.coroutines.flow.MutableStateFlow(MixPlayer.State())
+
+/** What the bell reads when there is no store (a drawing test). */
+private val NoNotices = kotlinx.coroutines.flow.MutableStateFlow(NoticesState())
 
 /** [AppActions.perform] with nothing to hand back. */
 fun AppActions.act(work: suspend () -> Unit) = perform(work)
@@ -240,6 +249,9 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var showingPlayer by rememberSaveable { mutableStateOf(false) }
     // The bar's stop, or a mix that ended the session, closes the full player too.
     LaunchedEffect(mix.track == null) { if (mix.track == null) showingPlayer = false }
+    val noticesStore = actions.notices
+    val notices by (noticesStore?.state ?: NoNotices).collectAsState()
+    var showingNotices by rememberSaveable { mutableStateOf(false) }
 
     val reads = CalendarController.Reads.of(me)
     LaunchedEffect(me.id, worship, reads) {
@@ -357,7 +369,12 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 if (!showingAvailability) {
-                    TopBar(me, back = if (openService != null || pageSong != null) ({ back() }) else null, profile = { showingProfile = true })
+                    TopBar(
+                        me,
+                        back = if (openService != null || pageSong != null) ({ back() }) else null,
+                        profile = { showingProfile = true },
+                        bell = if (noticesStore != null) ({ NoticesBell(notices.totalUnread) { showingNotices = true } }) else null,
+                    )
                     (state.connection as? Connection.Offline)?.let { OfflineStrip(it.shownSince, now, actions::reconnect) }
                 }
                 val insets = if (bar && !wide) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier
@@ -477,6 +494,29 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         }
     }
 
+    if (showingNotices && noticesStore != null) {
+        // Read again each time it opens, as on the iPhone: what changed while it was closed shows at once.
+        LaunchedEffect(Unit) { actions.act { noticesStore.load() } }
+        ModalBottomSheet(onDismissRequest = { showingNotices = false }, containerColor = BS.base) {
+            NoticesSheet(
+                notices,
+                open = { notice ->
+                    // Read at once (the dot goes, back if the door does not answer), then open what it is about,
+                    // as a tapped push does: its service on Inicio when it is listed, else Inicio itself.
+                    actions.act { noticesStore.markRead(notice.id) }
+                    showingNotices = false
+                    availabilityOn = false
+                    homeSong = null
+                    homeOpenId = NoticeRoute.from(notice.path).serviceId(loaded?.services.orEmpty())
+                    tabName = MainTab.Home.name
+                },
+                retry = { actions.act { noticesStore.load() } },
+                markAll = { actions.act { noticesStore.markAllRead() } },
+                close = { showingNotices = false },
+            )
+        }
+    }
+
     if (showingProfile) {
         ModalBottomSheet(onDismissRequest = { showingProfile = false }, containerColor = BS.base) {
             ProfileSheet(
@@ -545,9 +585,9 @@ private fun Refreshable(start: (done: () -> Unit) -> Unit, scroll: ScrollState =
     }
 }
 
-/** The mark, «BACKSTAGE» (or a back arrow on a service's page) and the avatar that opens the profile. */
+/** The mark, «BACKSTAGE» (or a back arrow on a service's page), the bell of «Avisos» and the avatar that opens the profile. */
 @Composable
-fun TopBar(me: Me, back: (() -> Unit)?, profile: () -> Unit) {
+fun TopBar(me: Me, back: (() -> Unit)?, profile: () -> Unit, bell: (@Composable () -> Unit)? = null) {
     Column(Modifier.background(BS.base).statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -570,6 +610,10 @@ fun TopBar(me: Me, back: (() -> Unit)?, profile: () -> Unit) {
                     )
                 }
                 Spacer(Modifier.weight(1f))
+                bell?.let {
+                    it()
+                    Spacer(Modifier.width(4.dp))
+                }
                 Box(Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = profile).semantics { contentDescription = "Tu perfil" }) {
                     Face(me.displayName, me.photoUrl, 36.dp)
                 }

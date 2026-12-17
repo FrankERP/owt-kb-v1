@@ -7,8 +7,10 @@ never-published Capacitor wrap (removed 2026-12-13) and keeps its application id
 Phase 1 is the member screens, ported from the iPhone app (`native/ios`) so both look like one
 product: sign in, Inicio (next service, the months after it, «Todos / Los míos»), the service page
 (notes, setlist with medleys, team), the profile sheet, and opening without signal on the copy kept
-from the last launch. Calendario, Biblioteca, Mi disponibilidad, Avisos, push, the ministry switch,
-Kids/Jóvenes and admin come in later slices.
+from the last launch. Then, toward the iPhone's whole app: Calendario, Mi disponibilidad and the tablet's
+side rail; the Biblioteca (song pages, chords, transpose) and the rehearsal mixes (Media3, lock-screen
+controls); and «Avisos» (the bell with its count and the list, `Notices.kt` / `NoticesStore.kt`). Push,
+the service's messages, the ministry switch, Kids/Jóvenes and admin come in later slices.
 
 ## Layout
 
