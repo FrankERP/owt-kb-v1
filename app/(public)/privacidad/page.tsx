@@ -1,10 +1,11 @@
 // Aviso de privacidad de Backstage — the privacy policy URL of the App Store listing.
 // Fixed text, no reads (see `../layout.tsx`). Keep it true to what the app does: when a feature starts
-// collecting something new, or the account deletion in the app ships, this page changes in the same
-// delivery (docs/MOBILE.md «Native apps — App Store»).
+// collecting something new, or the account deletion (ADR-0096) changes what it erases or keeps, this page
+// changes in the same delivery (docs/MOBILE.md «Native apps — App Store»). The responsible party and its
+// address live in `../publicContact.ts`.
 
 import type { Metadata } from "next";
-import { PUBLIC_CONTACT_EMAIL } from "../publicContact";
+import { PUBLIC_CONTACT_EMAIL, RESPONSIBLE_ADDRESS, RESPONSIBLE_NAME } from "../publicContact";
 
 export const dynamic = "force-static";
 
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
   description: "Qué datos guarda Backstage, para qué y cómo pedir que se borren.",
 };
 
-const UPDATED = "15 de diciembre de 2026";
+const UPDATED = "17 de diciembre de 2026";
 
 export default function PrivacyPage() {
   return (
@@ -30,6 +31,18 @@ export default function PrivacyPage() {
         las apps de iPhone, iPad y Android. Solo pueden entrar personas a las que un administrador del equipo les
         creó una cuenta.
       </p>
+
+      <section className="space-y-2">
+        <h2 className="font-display text-xl">Quién es responsable de tus datos</h2>
+        <p>
+          {RESPONSIBLE_NAME}, con domicilio en {RESPONSIBLE_ADDRESS}, es responsable de tus datos personales en
+          Backstage. Para cualquier tema de privacidad puedes escribir a{" "}
+          <a className="underline" href={`mailto:${PUBLIC_CONTACT_EMAIL}`}>
+            {PUBLIC_CONTACT_EMAIL}
+          </a>
+          .
+        </p>
+      </section>
 
       <section className="space-y-2">
         <h2 className="font-display text-xl">Qué datos guardamos</h2>
@@ -82,7 +95,7 @@ export default function PrivacyPage() {
       <section className="space-y-2">
         <h2 className="font-display text-xl">Cuánto tiempo los guardamos</h2>
         <p>
-          Mientras exista tu cuenta (abajo dice qué pasa si pides borrarla). Los avisos se borran solos después de
+          Mientras exista tu cuenta (abajo dice qué pasa cuando la borras). Los avisos se borran solos después de
           400 días. Los servicios en los que participaste forman parte del historial del equipo.
         </p>
       </section>
@@ -90,23 +103,35 @@ export default function PrivacyPage() {
       <section className="space-y-2">
         <h2 className="font-display text-xl">Borrar tu cuenta y tus datos</h2>
         <p>
-          Puedes pedir que borremos tu cuenta escribiendo a{" "}
+          Puedes borrar tu cuenta tú mismo desde la app de iPhone, iPad o Mac, en Perfil → Seguridad → Eliminar mi
+          cuenta. Te pedimos volver a entrar si hace rato que no lo haces, para confirmar que eres tú.
+        </p>
+        <p>
+          Al borrarla se eliminan tu nombre, tu alias, tu correo, tu contraseña, tu foto y su respaldo, tu
+          disponibilidad y sus notas, tus preferencias, tu registro de entradas y de actividad, los avisos que
+          leíste y los teléfonos registrados para avisos, y quedas fuera de las reglas del planeador. Tu sesión se
+          cierra y ya no puedes volver a entrar con esa cuenta.
+        </p>
+        <p>
+          Algunas cosas se quedan porque forman parte del historial del equipo, ya sin tu nombre: en los servicios
+          pasados tu lugar aparece como «Exmiembro», los mensajes que escribiste en los servicios y en las
+          propuestas siguen ahí, y los días que marcaste como no disponible siguen contando en el reparto de
+          servicios de cada mes. Los textos de los avisos que te mandamos se borran solos después de 400 días, y
+          la base de datos guarda un historial de cambios que se borra solo después de un tiempo.
+        </p>
+        <p>
+          Si eres superadministrador, primero otro superadministrador tiene que quitarte ese papel; así el equipo
+          nunca se queda sin quien lo administre.
+        </p>
+        <p>
+          Si no usas la app de Apple, escribe a{" "}
           <a className="underline" href={`mailto:${PUBLIC_CONTACT_EMAIL}`}>
             {PUBLIC_CONTACT_EMAIL}
           </a>
-          . Desactivamos tu acceso enseguida.
+          . Desactivamos tu acceso enseguida y te ayudamos a terminar de borrar la cuenta.
         </p>
         <p>
-          Hoy no tenemos cómo borrar todos tus datos. Por ahora tu perfil se queda guardado, desactivado y sin
-          poder entrar: siguen tu nombre, tu correo, tu foto, tu disponibilidad y tu registro de entradas y
-          actividad, porque los servicios y los registros del equipo apuntan a él. Solo podemos borrar un perfil que
-          no esté ligado a nada, y aun así tu nombre puede quedarse en registros del equipo, como el reparto de
-          servicios de cada mes o las reglas del planeador. Estamos preparando una forma de borrar tu cuenta desde
-          la app que quitará esos datos; cuando esté lista, este aviso lo dirá.
-        </p>
-        <p>
-          También puedes escribir para pedir acceso a tus datos, corregirlos, cancelarlos u oponerte a su uso. Una
-          petición para cancelarlos se atiende como dice el párrafo anterior.
+          También puedes escribir para pedir acceso a tus datos, corregirlos, cancelarlos u oponerte a su uso.
         </p>
       </section>
 
