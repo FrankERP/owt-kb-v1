@@ -26,6 +26,14 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.unit.Dp
+import com.owtbackstage.core.BackstageJson
+import com.owtbackstage.core.Catalogue
+import com.owtbackstage.core.LibraryFilters
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Column
@@ -77,6 +85,8 @@ import com.owtbackstage.core.AppService
 import com.owtbackstage.core.AppState
 import com.owtbackstage.core.CalendarController
 import com.owtbackstage.core.MyAvailabilityStore
+import com.owtbackstage.core.LibraryStore
+import com.owtbackstage.core.SongSeed
 import com.owtbackstage.core.Connection
 import com.owtbackstage.core.HomeGreeting
 import com.owtbackstage.core.Me
@@ -98,6 +108,9 @@ interface AppActions {
     /** «Mi disponibilidad». */
     val availability: MyAvailabilityStore
 
+    /** The Biblioteca and the songs' pages. */
+    val library: LibraryStore
+
     /** Runs [work] where the controllers live (the app's worker), then [then] on the main thread with its answer. */
     fun <T> perform(work: suspend () -> T, then: (T) -> Unit = {})
 }
@@ -107,14 +120,14 @@ fun AppActions.act(work: suspend () -> Unit) = perform(work)
 
 /** The whole app for one state: the sign-in screen, the offline screen, or Inicio and a service's page. */
 @Composable
-fun BackstageApp(state: AppState, now: Long, actions: AppActions, initialTab: MainTab = MainTab.Home) {
+fun BackstageApp(state: AppState, now: Long, actions: AppActions, initialTab: MainTab = MainTab.Home, initialSong: SongSeed? = null) {
     Box(Modifier.fillMaxSize().background(BS.base)) {
         when (val phase = state.phase) {
             Phase.Starting -> Unit
             is Phase.SignedOut -> SignInScreen(phase.notice, busy = false, onSignIn = actions::signIn)
             Phase.SigningIn -> SignInScreen(null, busy = true, onSignIn = {})
             Phase.Offline -> OfflineScreen(state.banner, actions::reconnect)
-            is Phase.SignedIn -> SignedIn(phase.me, state, now, actions, initialTab)
+            is Phase.SignedIn -> SignedIn(phase.me, state, now, actions, initialTab, initialSong)
         }
     }
 }
@@ -169,17 +182,28 @@ fun OfflineScreen(banner: String?, reconnect: () -> Unit) {
     }
 }
 
-/** The tabs, as on the iPhone: Inicio, and Calendario for the worship team. */
-enum class MainTab(val label: String) { Home("Inicio"), Calendar("Calendario") }
+/** The tabs, as on the iPhone: Inicio, and Calendario and Biblioteca for the worship team. */
+enum class MainTab(val label: String) { Home("Inicio"), Calendar("Calendario"), Library("Biblioteca") }
+
+/** A song's page kept across a rotation: the row's seed, as JSON. */
+private val SeedSaver = Saver<MutableState<SongSeed?>, String>(
+    save = { state -> state.value?.let { BackstageJson.encodeToString(SongSeed.serializer(), it) } ?: "" },
+    restore = { saved -> mutableStateOf(saved.takeIf { it.isNotEmpty() }?.let { runCatching { BackstageJson.decodeFromString(SongSeed.serializer(), it) }.getOrNull() }) },
+)
+
+private val FiltersSaver = Saver<MutableState<LibraryFilters>, String>(
+    save = { BackstageJson.encodeToString(LibraryFilters.serializer(), it.value) },
+    restore = { saved -> mutableStateOf(runCatching { BackstageJson.decodeFromString(LibraryFilters.serializer(), saved) }.getOrDefault(LibraryFilters())) },
+)
 
 /** The iPhone's `MainDestinations`: Alabanza (or a super-admin) gets the Calendario tab. */
 fun Me.inWorship(): Boolean = role == "super-admin" || "worship" in ministries
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, initialTab: MainTab = MainTab.Home) {
+private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, initialTab: MainTab = MainTab.Home, initialSong: SongSeed? = null) {
     val worship = me.inWorship()
-    val tabs = if (worship) listOf(MainTab.Home, MainTab.Calendar) else listOf(MainTab.Home)
+    val tabs = if (worship) listOf(MainTab.Home, MainTab.Calendar, MainTab.Library) else listOf(MainTab.Home)
     // «Mi disponibilidad» lives on the Calendario when there is one, else on Inicio.
     val availabilityTab = if (worship) MainTab.Calendar else MainTab.Home
     var tabName by rememberSaveable { mutableStateOf(initialTab.name) }
@@ -187,6 +211,17 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var homeOpenId by rememberSaveable { mutableStateOf<String?>(null) }
     var calendarOpenId by rememberSaveable { mutableStateOf<String?>(null) }
     var availabilityOn by rememberSaveable { mutableStateOf(false) }
+    // A song's page on top of each tab (from a setlist, or the Biblioteca's list).
+    var homeSong by rememberSaveable(saver = SeedSaver) { mutableStateOf<SongSeed?>(null) }
+    var calendarSong by rememberSaveable(saver = SeedSaver) { mutableStateOf<SongSeed?>(null) }
+    var librarySong by rememberSaveable(saver = SeedSaver) { mutableStateOf(if (initialTab == MainTab.Library) initialSong else null) }
+    var libraryQuery by rememberSaveable { mutableStateOf("") }
+    var libraryFilters by rememberSaveable(saver = FiltersSaver) { mutableStateOf(LibraryFilters()) }
+    var editingFilters by rememberSaveable { mutableStateOf(false) }
+    // Kept outside the page, so coming back from a song finds the list where it was.
+    val libraryScroll = rememberScrollState()
+    val catalogue by actions.library.catalogue.collectAsState()
+    val libraryBanner by actions.library.banner.collectAsState()
     var showingProfile by rememberSaveable { mutableStateOf(false) }
     var onlyMine by rememberSaveable { mutableStateOf(false) }
     var appToast by remember { mutableStateOf<String?>(null) }
@@ -205,6 +240,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     }
     // The entry rows say how many days are marked, so the read starts with the session, not with the screen.
     LaunchedEffect(me.id) { actions.act { actions.availability.loadIfNeeded() } }
+    // The Biblioteca reads its list when it is opened, and again after ten minutes away.
+    LaunchedEffect(tab) { if (tab == MainTab.Library) actions.act { actions.library.loadCatalogue() } }
     // A «Guardado» that lands after the screen closed («Guardar y salir») still shows, here.
     LaunchedEffect(availabilityState.toast, availabilityOn) {
         val line = availabilityState.toast
@@ -232,28 +269,59 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     val openService = when {
         showingAvailability -> null
         tab == MainTab.Home -> homeService
-        else -> calendarService
+        tab == MainTab.Calendar -> calendarService
+        else -> null
+    }
+    val openSong = when {
+        showingAvailability -> null
+        tab == MainTab.Home -> homeSong
+        tab == MainTab.Calendar -> calendarSong
+        else -> librarySong
+    }
+    fun closeSong() {
+        when (tab) {
+            MainTab.Home -> homeSong = null
+            MainTab.Calendar -> calendarSong = null
+            MainTab.Library -> librarySong = null
+        }
     }
     fun closeService() {
         if (tab == MainTab.Home) homeOpenId = null else calendarOpenId = null
     }
+    fun back() = if (openSong != null) closeSong() else closeService()
+    val songOpener: (SongSeed) -> Unit = { seed ->
+        when (tab) {
+            MainTab.Home -> homeSong = seed
+            MainTab.Calendar -> calendarSong = seed
+            MainTab.Library -> librarySong = seed
+        }
+    }
     fun select(t: MainTab) {
         if (t == tab) {
             // The tab already on screen: back to its root, as on the iPhone.
-            if (t == MainTab.Home) homeOpenId = null else calendarOpenId = null
+            when (t) {
+                MainTab.Home -> { homeOpenId = null; homeSong = null }
+                MainTab.Calendar -> { calendarOpenId = null; calendarSong = null }
+                MainTab.Library -> librarySong = null
+            }
         } else {
             tabName = t.name
         }
     }
-    BackHandler(enabled = openService != null) { closeService() }
+    BackHandler(enabled = openService != null && openSong == null) { closeService() }
+    BackHandler(enabled = openSong != null) { closeSong() }
     BackHandler(enabled = showingAvailability) { availabilityOn = false }
-    BackHandler(enabled = !showingAvailability && openService == null && tab != MainTab.Home) { tabName = MainTab.Home.name }
+    BackHandler(enabled = !showingAvailability && openService == null && openSong == null && tab != MainTab.Home) { tabName = MainTab.Home.name }
 
     val entry: @Composable () -> Unit = { MyAvailabilityEntry(availabilityState.summary, { openAvailability() }) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 600.dp
+        val screenWidth = maxWidth
+        val wide = screenWidth >= 600.dp
         val bar = tabs.size > 1 && !showingAvailability
+        // A tablet's Biblioteca keeps the list on the left and the chosen song on the right (the iPad's split).
+        val librarySplit = wide && tab == MainTab.Library
+        val pageSong = if (librarySplit) null else openSong
         Row(Modifier.fillMaxSize()) {
             if (bar && wide) {
                 NavigationRail(containerColor = BS.base) {
@@ -276,13 +344,13 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 if (!showingAvailability) {
-                    TopBar(me, back = if (openService != null) ({ closeService() }) else null, profile = { showingProfile = true })
+                    TopBar(me, back = if (openService != null || pageSong != null) ({ back() }) else null, profile = { showingProfile = true })
                     (state.connection as? Connection.Offline)?.let { OfflineStrip(it.shownSince, now, actions::reconnect) }
                 }
                 val insets = if (bar && !wide) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier
                 Box(Modifier.weight(1f).fillMaxWidth().then(insets)) {
                     AnimatedContent(
-                        targetState = Page(tab, showingAvailability, openService),
+                        targetState = Page(tab, showingAvailability, openService, pageSong),
                         transitionSpec = {
                             if (targetState.tab != initialState.tab) {
                                 fadeIn() togetherWith fadeOut()
@@ -299,23 +367,50 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                             page.availability -> Box(Modifier.statusBarsPadding()) {
                                 MyAvailabilityScreen(availabilityState, actions, back = { availabilityOn = false })
                             }
-                            page.service != null -> ServicePage(
-                                page.service,
-                                if (page.tab == MainTab.Calendar) calendarState.window?.today ?: loaded?.today.orEmpty() else loaded?.today.orEmpty(),
-                            )
+                            page.song != null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+                                ReadingColumn { SongScreen(page.song, actions) }
+                            }
+                            page.service != null -> CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
+                                ServicePage(
+                                    page.service,
+                                    if (page.tab == MainTab.Calendar) calendarState.window?.today ?: loaded?.today.orEmpty() else loaded?.today.orEmpty(),
+                                )
+                            }
                             page.tab == MainTab.Calendar -> Refreshable({ done -> actions.perform({ actions.calendar.reload() }) { done() } }) {
                                 ReadingColumn(max = 1100.dp) {
                                     CalendarScreen(calendarState, actions, open = { calendarOpenId = it.id }, availabilityEntry = entry)
                                 }
                             }
+                            page.tab == MainTab.Library -> {
+                                val list: @Composable () -> Unit = {
+                                    Refreshable({ done -> actions.perform({ actions.library.loadCatalogue(force = true) }) { done() } }, libraryScroll) {
+                                        ReadingColumn {
+                                            LibraryScreen(
+                                                catalogue, libraryQuery, { libraryQuery = it }, libraryFilters,
+                                                editFilters = { editingFilters = true },
+                                                open = songOpener,
+                                                retry = { actions.act { actions.library.loadCatalogue(force = true) } },
+                                                banner = libraryBanner,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (librarySplit) {
+                                    LibrarySplit(screenWidth, list, librarySong, actions)
+                                } else {
+                                    list()
+                                }
+                            }
                             else -> Refreshable({ done -> actions.perform({ actions.refresh() }) { done() } }) {
                                 ReadingColumn(max = 1000.dp) {
+                                    CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
                                     HomeScreen(
                                         me, state.banner, state.services, onlyMine, { onlyMine = it },
                                         open = { homeOpenId = it.id },
                                         retry = actions::retryServices,
                                         availabilityEntry = if (availabilityTab == MainTab.Home) entry else null,
                                     )
+                                    }
                                 }
                             }
                         }
@@ -345,6 +440,13 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         }
     }
 
+    val filtering = catalogue as? Catalogue.Loaded
+    if (editingFilters && filtering != null) {
+        ModalBottomSheet(onDismissRequest = { editingFilters = false }, containerColor = BS.base) {
+            LibraryFiltersSheet(filtering.songs, libraryFilters, { libraryFilters = it }, close = { editingFilters = false })
+        }
+    }
+
     if (showingProfile) {
         ModalBottomSheet(onDismissRequest = { showingProfile = false }, containerColor = BS.base) {
             ProfileSheet(
@@ -363,21 +465,43 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     }
 }
 
-/** What the signed-in area shows: a tab's root, a service on it, or «Mi disponibilidad». */
-private data class Page(val tab: MainTab, val availability: Boolean, val service: AppService?) {
-    val depth: Int get() = if (availability || service != null) 1 else 0
-    val key: String get() = "${tab.name}|$availability|${service?.id}"
+/** What the signed-in area shows: a tab's root, a service on it, a song on either, or «Mi disponibilidad». */
+private data class Page(val tab: MainTab, val availability: Boolean, val service: AppService?, val song: SongSeed? = null) {
+    val depth: Int get() = (if (availability || service != null) 1 else 0) + (if (song != null) 1 else 0)
+    val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}"
 }
 
 private fun MainTab.icon() = when (this) {
     MainTab.Home -> LineIcons.home
     MainTab.Calendar -> LineIcons.calendar
+    MainTab.Library -> LineIcons.library
+}
+
+/** The tablet's Biblioteca: the list on the left (320 to 460 wide), the chosen song on the right. */
+@Composable
+private fun LibrarySplit(width: Dp, list: @Composable () -> Unit, chosen: SongSeed?, actions: AppActions) {
+    val listWidth = (width * 0.4f).coerceIn(320.dp, 460.dp)
+    Row(Modifier.fillMaxSize()) {
+        Box(Modifier.width(listWidth).fillMaxHeight()) { list() }
+        Box(Modifier.fillMaxHeight().width(1.dp).background(BS.ink.copy(alpha = 0.08f)))
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            AnimatedContent(chosen, transitionSpec = { fadeIn() togetherWith fadeOut() }, contentKey = { it?.slug }, label = "song") { seed ->
+                if (seed == null) {
+                    LibraryEmptyDetail(Modifier.fillMaxSize())
+                } else {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+                        ReadingColumn { SongScreen(seed, actions) }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Pull to refresh: [start] begins the reload and calls its `done` when it has landed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Refreshable(start: (done: () -> Unit) -> Unit, content: @Composable () -> Unit) {
+private fun Refreshable(start: (done: () -> Unit) -> Unit, scroll: ScrollState = rememberScrollState(), content: @Composable () -> Unit) {
     var refreshing by remember { mutableStateOf(false) }
     PullToRefreshBox(
         isRefreshing = refreshing,
@@ -387,7 +511,7 @@ private fun Refreshable(start: (done: () -> Unit) -> Unit, content: @Composable 
         },
         modifier = Modifier.fillMaxSize(),
     ) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) { content() }
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).navigationBarsPadding()) { content() }
     }
 }
 
