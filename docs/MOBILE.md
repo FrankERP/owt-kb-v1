@@ -201,7 +201,9 @@ search or charts, still a full App Review and Apple's approval of the unlisted r
   Fuentes de Tepepan, Tlalpan (Frank 2026-12-17; the Apple Developer account is enrolled as an Individual, so it
   holds no legal name). When the app starts collecting something new, `/privacidad` changes in the same delivery.
   It describes the in-app deletion (ADR-0096: iPhone, iPad and Mac only; the web and Android have no button, so an
-  emailed request is a disable plus help to delete from an Apple device) and repeats what stays.
+  emailed request is a disable plus help to delete from an Apple device; no admin door runs the deletion for someone
+  else yet, a gap for a person with no Apple device) and repeats what stays. It also discloses what ADR-0095 leaves
+  readable without a token (song catalog, schedules with opaque ids, `team_notes`).
 - **Still open before a submission:** a reviewer account; screenshots (iPhone 6.9" and iPad 13",
   the app is universal); `MARKETING_VERSION` to 1.0.0 at submission; App Review notes (accounts made by the
   team's admins, Google only signs in an existing account, how to hear a rehearsal mix with the screen locked).

@@ -28,7 +28,7 @@ export default function PrivacyPage() {
       <p>
         Backstage es la herramienta interna de los equipos de servicio de Oasis (Alabanza, Kids y Jóvenes): con
         ella se organizan los servicios, los ensayos y la disponibilidad de cada persona. Funciona en la web y en
-        las apps de iPhone, iPad y Android. Solo pueden entrar personas a las que un administrador del equipo les
+        las apps de iPhone, iPad, Mac y Android. Solo pueden entrar personas a las que un administrador del equipo les
         creó una cuenta.
       </p>
 
@@ -90,6 +90,13 @@ export default function PrivacyPage() {
           Estas empresas guardan los datos en servidores fuera de México, en Estados Unidos y en Europa. Al usar
           Backstage, tus datos se envían a esos servidores solo para los fines de este aviso.
         </p>
+        <p>
+          Tus datos personales (nombre, correo, foto, disponibilidad y demás) se guardan en documentos privados
+          que solo Backstage puede leer. Otra parte de la base de datos se puede leer sin entrar a Backstage: el
+          catálogo de canciones, los servicios con las personas como códigos internos que no dicen quién es nadie,
+          y las notas para el equipo que se escriben en los servicios y en las propuestas de canciones. Por eso
+          esas notas no deben llevar datos personales.
+        </p>
       </section>
 
       <section className="space-y-2">
@@ -107,16 +114,16 @@ export default function PrivacyPage() {
           cuenta. Te pedimos volver a entrar si hace rato que no lo haces, para confirmar que eres tú.
         </p>
         <p>
-          Al borrarla se eliminan tu nombre, tu alias, tu correo, tu contraseña, tu foto y su respaldo, tu
+          Al borrarla se eliminan tu nombre, tu alias, tu correo, tu contraseña, tu foto, la copia de respaldo de tu perfil, tu
           disponibilidad y sus notas, tus preferencias, tu registro de entradas y de actividad, los avisos que
           leíste y los teléfonos registrados para avisos, y quedas fuera de las reglas del planeador. Tu sesión se
           cierra y ya no puedes volver a entrar con esa cuenta.
         </p>
         <p>
           Algunas cosas se quedan porque forman parte del historial del equipo, ya sin tu nombre: en los servicios
-          pasados tu lugar aparece como «Exmiembro», los mensajes que escribiste en los servicios y en las
-          propuestas siguen ahí, y los días que marcaste como no disponible siguen contando en el reparto de
-          servicios de cada mes. Los textos de los avisos que te mandamos se borran solos después de 400 días, y
+          pasados y en los que ya tenías asignados tu lugar aparece como «Exmiembro», los mensajes y las
+          propuestas de canciones que escribiste siguen ahí, se guarda a qué ministerio pertenecías, y los días
+          que marcaste como no disponible siguen en los registros del reparto de servicios de cada mes. Los textos de los avisos que te mandamos se borran solos después de 400 días, y
           la base de datos guarda un historial de cambios que se borra solo después de un tiempo.
         </p>
         <p>
@@ -124,11 +131,13 @@ export default function PrivacyPage() {
           nunca se queda sin quien lo administre.
         </p>
         <p>
-          Si no usas la app de Apple, escribe a{" "}
+          Si no tienes iPhone, iPad o Mac, escribe a{" "}
           <a className="underline" href={`mailto:${PUBLIC_CONTACT_EMAIL}`}>
             {PUBLIC_CONTACT_EMAIL}
           </a>
-          . Desactivamos tu acceso enseguida y te ayudamos a terminar de borrar la cuenta.
+          . Desactivamos tu acceso enseguida. Por ahora el borrado completo solo se hace desde la app de Apple:
+          puedes entrar una vez con tu cuenta en cualquier iPhone, iPad o Mac y borrarla ahí, y te ayudamos a
+          hacerlo. Mientras no se borre, tu cuenta queda desactivada y sus datos guardados.
         </p>
         <p>
           También puedes escribir para pedir acceso a tus datos, corregirlos, cancelarlos u oponerte a su uso.

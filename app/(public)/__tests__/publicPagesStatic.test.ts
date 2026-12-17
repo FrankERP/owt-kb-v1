@@ -83,6 +83,13 @@ describe("the (public) pages load nothing", () => {
     expect(html).toContain("Perfil → Seguridad → Eliminar mi cuenta");
     // The page promises a deletion in the app, so the door it relies on must exist.
     expect(existsSync(path.join(REPO, "app/api/app/v1/me/delete-account/route.ts"))).toBe(true);
+    // ...and the words it names are the iOS app's own: a rename there fails here.
+    expect(readFileSync(path.join(REPO, "native/ios/Backstage/API/AccountDeletion.swift"), "utf8")).toContain(
+      'static let row = "Eliminar mi cuenta"',
+    );
+    expect(readFileSync(path.join(REPO, "native/ios/Backstage/Views/ProfileViews.swift"), "utf8")).toContain(
+      'ProfileSection(title: "Seguridad")',
+    );
     // What stays is said, not hidden: the seat placeholder and the notice texts' 400 days.
     expect(html).toContain("«Exmiembro»");
     expect(html).toContain("400 días");
@@ -91,6 +98,13 @@ describe("the (public) pages load nothing", () => {
     // The pre-ADR-0096 wording is gone.
     expect(html).not.toContain("Hoy no tenemos cómo borrar todos tus datos");
     expect(html).not.toContain("Estamos preparando");
+  });
+
+  it("the privacy page discloses what stays readable without signing in (ADR-0095)", () => {
+    const html = renderToStaticMarkup(createElement(PrivacyPage));
+    expect(html).toContain("se puede leer sin entrar a Backstage");
+    expect(html).toContain("catálogo de canciones");
+    expect(html).toContain("notas para el equipo");
   });
 
   it("the support page points to the in-app deletion", () => {
