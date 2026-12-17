@@ -52,7 +52,7 @@ jobs:
           # Every member field (MEMBER_FIELDS in app/utils/memberPrivateGroq.ts; a test keeps this list equal).
           for f in member_name slug alias email role disabled ministries ministryRoles managesMinistries \
                    themePref deviceTokens notifPrefs memberType instruments singsAndPlays profilePhoto \
-                   googlePhotoUrl lastSeen passwordHash unavailableDates unavailabilityNotes; do
+                   googlePhotoUrl lastSeen passwordHash unavailableDates unavailabilityNotes accountDeletedAt; do
             ask "members with $f" "count(*[_type == \"teamMembers\" && defined($f)])"
           done
           ask "solverConfig docs"         'count(*[_id == "solverConfig"])'

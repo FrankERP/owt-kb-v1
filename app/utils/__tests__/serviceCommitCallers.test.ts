@@ -88,7 +88,8 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   ],
   // N-P1: the native app's push devices — the device doors' module, and the send path's own
   // read and prune (spec 2026-12-09 D3/D5).
-  appPushDeviceCommit: ["app/utils/appPushDeviceDoor.ts", "app/utils/push.ts"],
+  // AD1 (account self-deletion): `forgetMemberDevices`, from the orchestrator.
+  appPushDeviceCommit: ["app/utils/appPushDeviceDoor.ts", "app/utils/memberSelfDeleteCommit.ts", "app/utils/push.ts"],
   // N-N1 D5: the avisos — the send path records (`push.ts`), the three notices doors read and mark,
   // the daily cron prunes, «Actividad» reads each member's avisos (MA2 D3, `readNoticeDigests`). Nothing else
   // (the rollback script is a raw client, not an importer).
@@ -98,6 +99,8 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/app/v1/me/notices/route.ts",
     "app/api/cron/service-reminders/route.ts",
     "app/utils/memberActivityRead.ts",
+    // AD1 (account self-deletion): `deleteMemberNoticeState`, from the orchestrator.
+    "app/utils/memberSelfDeleteCommit.ts",
     "app/utils/push.ts",
   ],
   // N-SV1: the native app's «Copiar la banda» door module (spec 2026-12-10-native-services-extras D3).
@@ -205,6 +208,8 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     // whose `_rev` guards their save) and `selfcheck` calls `emailOwners` (the uniqueness check). Reads
     // only; the probe writes go through `memberPrivateWrite.ts`, as the editor's `commitPlan` does.
     "app/utils/memberPrivateChecks.ts",
+    // AD1 D3 C.4: the self-deletion's hard delete, only when nothing still references the person.
+    "app/utils/memberSelfDeleteCommit.ts",
   ],
   // MA1 D2: the private activity record's one writer; its member-side doors, the gate the existing routes
   // call after their own work, and the member delete (best-effort cleanup).
@@ -212,6 +217,14 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/utils/memberActivityDoor.ts",
     "app/utils/memberActivityGate.ts",
     "app/utils/memberCommit.ts",
+    // AD1 D3 C.1/C.3: the self-deletion's erasure (it turns `false` into a logged failure).
+    "app/utils/memberSelfDeleteCommit.ts",
+  ],
+  // AD1: the account self-deletion's orchestrator; `deleteOwnAccount`/`finishAccountDeletion` from the app
+  // door, `sweepDeletedAccounts` from the daily cron.
+  memberSelfDeleteCommit: [
+    "app/api/app/v1/me/delete-account/route.ts",
+    "app/api/cron/service-reminders/route.ts",
   ],
   // N-PF1 D1: the member's own settings writers, moved out of their /me routes; each has the web route
   // and the native app's door.
@@ -221,6 +234,8 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/app/v1/admin/people/[token]/password/route.ts",
     "app/api/app/v1/me/password/route.ts",
     "app/api/me/password/route.ts",
+    // AD1 (account self-deletion): `deletePasswordAttempts`, from the orchestrator.
+    "app/utils/memberSelfDeleteCommit.ts",
   ],
   memberPhotoCommit: [
     "app/api/admin/members/[id]/photo/route.ts",
@@ -243,7 +258,14 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/me/notif-prefs/route.ts",
   ],
   themePrefCommit: ["app/api/app/v1/me/theme/route.ts", "app/api/me/theme/route.ts"],
-  calendarFeedCommit: ["app/api/app/v1/me/calendar-feed/route.ts", "app/api/me/calendar-feed/route.ts"],
+  // AD1 (account self-deletion): `deleteOwnFeed`, from the orchestrator.
+  calendarFeedCommit: [
+    "app/api/app/v1/me/calendar-feed/route.ts",
+    "app/api/me/calendar-feed/route.ts",
+    "app/utils/memberSelfDeleteCommit.ts",
+  ],
+  // AD1 (account self-deletion): the one runtime deleter of `loginEvent`; its one caller is the orchestrator.
+  loginEventCommit: ["app/utils/memberSelfDeleteCommit.ts"],
   // Admin parity phase 4 (slice R): the rules POST and the MCP rule tools (ADR-0084); A-M4: the native
   // app's rules doors' module (the chat's by-parts pair and the view read).
   solverConfigCommit: ["app/api/admin/solver-config/route.ts", "app/mcp/tools/rules.ts", "app/utils/appRulesDoor.ts"],
@@ -253,6 +275,8 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   fairnessMonthWriteRequest: [
     "app/utils/fairnessLedgerRead.ts",
     "app/utils/fairnessMonthCommit.ts",
+    // AD1 (account self-deletion): `scrubFairnessName` and `countFairnessMonthsListing`, from the orchestrator.
+    "app/utils/memberSelfDeleteCommit.ts",
     // Solver v3 C4 R20 b: the reconstruction core's ONE gateway to the module (IF2-18 …
     // IF2-21), which never calls the executor — and the CLI file, its one caller outside app/.
     "scripts/lib/reconstructDecide.ts",

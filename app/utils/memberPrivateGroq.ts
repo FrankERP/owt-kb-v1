@@ -60,6 +60,7 @@ export const MEMBER_FIELDS = [
   "passwordHash",
   "unavailableDates",
   "unavailabilityNotes",
+  "accountDeletedAt",
 ] as const;
 
 export type MemberField = (typeof MEMBER_FIELDS)[number];

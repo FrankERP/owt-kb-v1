@@ -323,6 +323,15 @@ export const MEMBER_FIELD_DEFS = [
       hidden: true,
       description: "Optional reasons per unavailable date. Set by the member from /me.",
     },
+    {
+      // AD1: set once when the person deletes their own account from the app. The profile then is an
+      // anonymous «Exmiembro» placeholder; every writer refuses to bring it back (D4).
+      name: "accountDeletedAt",
+      title: "Cuenta eliminada por la persona",
+      type: "datetime",
+      readOnly: true,
+      hidden: true,
+    },
 ];
 
 /** A field definition, frozen: the Studio shows it read-only, or not at all. */

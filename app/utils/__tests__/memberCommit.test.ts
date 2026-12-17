@@ -609,5 +609,37 @@ describe("leaderOf — the request names the groups a leader leads; the writer s
     expect((stored("milo").ministryRoles as unknown[])[0]).toEqual(jovenesItem({ level: "member", groups: [EM] }));
   });
 });
+
+// AD1 D4: a deleted account's placeholder is never brought back, from any writer that reaches planPatch
+// or the access switch. Checked before writing: nothing is stored.
+describe("a deleted account is refused 409, before any write", () => {
+  const SENTENCE = "Esta cuenta se borró a petición de la persona; crea una nueva si vuelve.";
+  beforeEach(() => {
+    put({ _id: "gone", member_name: "Exmiembro", email: "gone@example.com", role: "member", disabled: true, memberType: [], accountDeletedAt: "2026-12-15T10:00:00Z" });
+    h.writes.length = 0;
+  });
+
+  it("the admin form, the chat and /me", async () => {
+    const want = { ok: false, status: 409, body: { error: SENTENCE, code: "member_deleted" } };
+    expect(await patchMember("gone", { alias: "Vuelve" }, "frank")).toMatchObject(want);
+    expect(await saveMemberEdits("gone", [{ op: "set", field: "alias", value: "Vuelve" }], { actorId: "frank", verify: () => null })).toMatchObject(want);
+    expect(await patchOwnProfile("gone", { alias: "Vuelve", email: "gone@example.com" })).toMatchObject(want);
+    expect(h.writes).toEqual([]);
+    expect(stored("gone").alias).toBeUndefined();
+  });
+
+  it("enabling it again", async () => {
+    const out = await setMemberDisabled("gone", false, { operatorIds: new Set(["frank"]) });
+    expect(out).toMatchObject({ ok: false, status: 409, body: { error: SENTENCE, code: "member_deleted" } });
+    expect(h.writes).toEqual([]);
+    expect(stored("gone").disabled).toBe(true);
+  });
+
+  it("a living member is still edited and enabled as before", async () => {
+    stored("pau").disabled = true;
+    expect(await setMemberDisabled("pau", false, { operatorIds: new Set(["frank"]) })).toMatchObject({ ok: true });
+    expect((await patchMember("vale", { alias: "Valeria" }, "frank")).status).toBe(200);
+  });
+});
 });
 }

@@ -23,7 +23,7 @@ import "server-only";
 import { z } from "zod";
 
 import type { AppSession } from "@/app/appAuth/requireAppSession";
-import { appUnauthorizedResponse, appUnavailableResponse, jsonNoStore } from "@/app/appAuth/responses";
+import { appUnavailableResponse, jsonNoStore, inactiveAppResponse } from "@/app/appAuth/responses";
 import { fetchMemberAccessFresh, type MemberAccess } from "@/app/utils/memberAccess";
 import { isMinistryMember, levelIn } from "@/app/utils/ministryAccess";
 import { rolloutAllows } from "@/app/utils/rollout";
@@ -269,7 +269,7 @@ export async function saveMyAvailability(
   } catch {
     return done(appUnavailableResponse());
   }
-  if (!fresh.active) return done(appUnauthorizedResponse("account_disabled"));
+  if (!fresh.active) return done(inactiveAppResponse(fresh));
 
   const read = await readJsonBody(request);
   if ("response" in read) return done(invalid());

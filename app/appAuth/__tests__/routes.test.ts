@@ -152,6 +152,14 @@ describe("POST /api/app/v1/auth/token — authorization_code", () => {
     expect(store.redeemAppCode).not.toHaveBeenCalled();
   });
 
+  it("AD1: refuses a self-deleted member with account_deleted and redeems nothing", async () => {
+    getMemberAccess.mockResolvedValueOnce({ ...ACTIVE, active: false, deleted: true });
+    const res = await exchange();
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid_grant", error_description: "account_deleted" });
+    expect(store.redeemAppCode).not.toHaveBeenCalled();
+  });
+
   it("answers 503 temporarily_unavailable on a Sanity failure, at any stage", async () => {
     getMemberAccess.mockRejectedValueOnce(new Error("down"));
     expect((await exchange()).status).toBe(503);
@@ -231,6 +239,15 @@ describe("POST /api/app/v1/auth/token — refresh_token", () => {
     expect(store.rotateAppRefresh).not.toHaveBeenCalled();
   });
 
+  it("AD1: refuses a self-deleted member with account_deleted and rotates nothing", async () => {
+    getMemberAccess.mockResolvedValueOnce({ ...ACTIVE, active: false, deleted: true });
+    expect(await (await refresh()).json()).toEqual({ error: "invalid_grant", error_description: "account_deleted" });
+    // Plain disabled keeps its own code (the app's «Tu acceso está desactivado»).
+    getMemberAccess.mockResolvedValueOnce({ ...ACTIVE, active: false, deleted: false });
+    expect(await (await refresh()).json()).toEqual({ error: "invalid_grant", error_description: "account_disabled" });
+    expect(store.rotateAppRefresh).not.toHaveBeenCalled();
+  });
+
   it("answers 503 when the grant read fails — never a sign-out", async () => {
     store.loadAppGrant.mockResolvedValueOnce({ ok: false, reason: "server_error", cause: new Error("x") });
     expect((await refresh()).status).toBe(503);
@@ -304,6 +321,15 @@ describe("GET /api/app/v1/me (the guard)", () => {
     const res = await me(await bearer());
     expect(res.status).toBe(401);
     expect((await res.json()).error).toBe("account_disabled");
+  });
+
+  it("AD1: 401s a self-deleted member as account_deleted, with the invalid_token challenge", async () => {
+    getMemberAccess.mockResolvedValueOnce({ ...ACTIVE, active: false, deleted: true });
+    const res = await me(await bearer());
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "account_deleted" });
+    expect(res.headers.get("www-authenticate")).toBe('Bearer error="invalid_token"');
+    expect(res.headers.get("cache-control")).toContain("no-store");
   });
 
   it("503s on a grant or member read failure", async () => {

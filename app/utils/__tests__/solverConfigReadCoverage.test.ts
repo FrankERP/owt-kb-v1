@@ -39,6 +39,8 @@ const READERS: Record<string, string> = {
   "app/utils/memberRuleRename.ts": "RAW by design: plans text rewrites on a names document; returns nothing in id mode",
   "app/utils/memberCommit.ts":
     "reads the raw document for `memberRuleRename` and patches its paths in names mode only; `deleteMember`'s pool cleanup and `deletedMemberPoolIds` (N-PE1 D12, A9): pools were always ids",
+  "app/utils/memberSelfDeleteCommit.ts":
+    "RAW by design (AD1 B.1/C.0): `memberRuleCleanupPatch` removes only the deleted person's items and patches the stored arrays under the `_rev` at `solverConfigDocId`, a targeted writer like `deleteMember`'s pool cleanup",
   "scripts/lib/reconstructRun.ts": "reads through `rulePeopleToNames` with its own roster read",
   "scripts/seed-solver-config.ts": "creates `solverConfig.rules` only when neither id exists, as names, with no marker",
   "scripts/lib/rekeySolverRulePeople.ts": "the consented migration: reads raw, writes through the core",
