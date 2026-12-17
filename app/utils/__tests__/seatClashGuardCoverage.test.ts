@@ -37,6 +37,8 @@ const NON_SEAT_WRITERS = [
   "notifPrefsCommit.ts", // N-PF1: the member's own notifPrefs, never a role document
   "themePrefCommit.ts", // N-PF1: the member's own themePref, never a role document
   "calendarFeedCommit.ts", // N-PF1: the member's calendarFeed counter, never a role document
+  "loginEventCommit.ts", // AD1: deletes a deleted member's loginEvent audit, never a role document
+  "memberSelfDeleteCommit.ts", // AD1: a member's own account deletion; never a role document
   "ministryEventCommit.ts", // Jóvenes events: its own seats, never a worship role (ADR-0081)
   "proposalReviewCommit.ts",
   "publishReadyCommit.ts",

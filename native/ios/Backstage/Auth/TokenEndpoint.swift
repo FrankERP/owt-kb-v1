@@ -17,6 +17,8 @@ enum TokenEndpointOutcome: Equatable {
     case tokens(TokenSet)
     /// The member is no longer active: sign out AND say «Tu acceso está desactivado».
     case accountDisabled
+    /// The person deleted their own account (AD1 D5): sign out AND say «Tu cuenta se eliminó.».
+    case accountDeleted
     /// The grant is gone (revoked, reused, expired, or a code that failed): sign in again.
     case invalidGrant
     /// A concurrent refresh of the SAME token won the rotation. Never resend this token (that is
@@ -57,6 +59,8 @@ enum TokenEndpoint {
         switch (status, failure?.error, failure?.error_description) {
         case (400, "invalid_grant", "account_disabled"?):
             return .accountDisabled
+        case (400, "invalid_grant", "account_deleted"?):
+            return .accountDeleted
         case (400, "invalid_grant", _):
             return .invalidGrant
         case (503, "temporarily_unavailable", "refresh_in_progress"?):
@@ -75,10 +79,15 @@ enum APIUnauthorized: Equatable {
     case invalidToken
     /// The member is no longer active: sign out and say so.
     case accountDisabled
+    /// The person deleted their own account (AD1 D5): sign out and say «Tu cuenta se eliminó.».
+    case accountDeleted
 
     static func classify(body: Data) -> APIUnauthorized {
         struct Body: Decodable { let error: String }
-        let error = (try? JSONDecoder().decode(Body.self, from: body))?.error
-        return error == "account_disabled" ? .accountDisabled : .invalidToken
+        switch (try? JSONDecoder().decode(Body.self, from: body))?.error {
+        case "account_disabled"?: return .accountDisabled
+        case "account_deleted"?: return .accountDeleted
+        default: return .invalidToken
+        }
     }
 }

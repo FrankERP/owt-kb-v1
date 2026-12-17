@@ -441,10 +441,11 @@ export function canonicalWeekendRolesInRangeQuery(fromDay: string, toDayExclusiv
 /**
  * Every team member's `_id` and current `member_name`, with no ministry
  * filter (R7; spec v2 I5: the solver's pool is not a member-listing read).
+ * `accountDeletedAt` (AD1 P9): the derivation skips a deleted account's seats.
  */
 export function canonicalMemberNamesQuery(): BoundQuery {
   return {
-    query: `*[_type == "teamMembers"]{ _id, ${memberFields(["member_name"])} }`,
+    query: `*[_type == "teamMembers"]{ _id, ${memberFields(["member_name", "accountDeletedAt"])} }`,
     params: {},
   };
 }
@@ -599,11 +600,12 @@ export function solverConfigQuery(): BoundQuery {
  * `rulePeopleToIds`): every published member, ANY ministry, disabled included, with
  * `ministries` (an absent field reads as worship, so a roster without it would make every
  * member look like worship). No caller passes a roster from another query: a narrower one
- * would read a deleted-looking id for a member it filtered out.
+ * would read a deleted-looking id for a member it filtered out. `accountDeletedAt` (AD1 D4): the
+ * write refuses a rule naming a deleted account's placeholder; the read still labels it by name.
  */
 export function rulePeopleRosterQuery(): BoundQuery {
   return {
-    query: `*[_type == "teamMembers" && ${CANONICAL}]{ _id, ${memberFields(["member_name", "alias", "ministries"])} }`,
+    query: `*[_type == "teamMembers" && ${CANONICAL}]{ _id, ${memberFields(["member_name", "alias", "ministries", "accountDeletedAt"])} }`,
     params: {},
   };
 }
@@ -792,7 +794,7 @@ export function adminMembersQuery(all: boolean): BoundQuery {
     // query must pass the result through `resolveMemberPhotos` (memberPhotoUrl.ts).
     query: `*[_type == "teamMembers" && ${WORSHIP_MEMBER_GROQ_FILTER}] | order(${priv("member_name")} asc) {
       _id, ${memberFields(["member_name", "alias", "email", "role", "memberType", "instruments", "singsAndPlays", "notifPrefs", "ministries", "managesMinistries"])},
-      ${memberFields(["disabled"])},
+      ${memberFields(["disabled", "accountDeletedAt"])},
       $all => { ${memberFields(["ministryRoles"])} },
       ${memberFields(["unavailableDates", "unavailabilityNotes"])},
       "hasPassword": defined(${priv("passwordHash")}) && ${priv("passwordHash")} != "",

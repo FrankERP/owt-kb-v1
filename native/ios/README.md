@@ -79,6 +79,12 @@ certificates» and the extras had to be revoked by hand.
 - `401 account_disabled` / `invalid_grant account_disabled` → signed out with «Tu acceso está
   desactivado». A `503` or no connection keeps the session and shows «intenta de nuevo»; a
   Keychain that cannot answer yet (before the first unlock) is «try again», never «signed out».
+- «Eliminar mi cuenta» (Perfil → Seguridad, AD1 spec D5): the screen's button only opens the alert, and only
+  the alert's «Eliminar» sends `POST /api/app/v1/me/delete-account`. Just before it the app sets a «delete
+  sent» mark in the Keychain beside the tokens; while it is set, any end of the session (`account_deleted`,
+  `account_disabled`, `invalid_token`, `invalid_grant`, on any call or a relaunch) is signed out with «Tu
+  cuenta se eliminó.». A refusal (400, 403, 409, 503) or any later 2xx clears it. `401 account_deleted` /
+  `invalid_grant account_deleted` say «Tu cuenta se eliminó.» with no mark too.
 - If the Keychain refuses a new pair, the old one is cleared so it cannot become a reuse.
 
 ## Bundle id

@@ -108,11 +108,14 @@ export function rulePersonRefusalMessage(reason: RulePersonRefusalReason, person
       return `Dos reglas de ${who} fijarían el mismo rol con «exactamente»; deja una sola. No se guardó nada.`;
     case "person_changed":
       return RULE_PERSON_CHANGED_MESSAGE;
+    case "person_gone":
+      // AD1 D4: a deleted account's «Exmiembro» placeholder; reloading never helps, removing the rule does.
+      return `${who} ya no está en el equipo (borró su cuenta); quita sus reglas y vuelve a guardar. No se guardó nada.`;
   }
 }
 
 /** A refused rule person's issue suffix, as `rulePersonIssue` writes it (ADR-0092). */
-const RULE_PERSON_ISSUE = /:(ambiguous_person|not_worship|name_unmatched)$/;
+const RULE_PERSON_ISSUE = /:(ambiguous_person|not_worship|name_unmatched|person_gone)$/;
 
 /** The server echoed another version: saving is off until the page is reloaded (C3 §6.2). */
 export const PLANNER_UPDATED_MESSAGE =

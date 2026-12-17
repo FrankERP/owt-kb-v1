@@ -73,6 +73,7 @@ import { revalidateServiceViews } from "@/app/utils/revalidate";
 import { sanityConflictKind } from "@/app/utils/roleWriteRequest";
 import { solverConfigDocId, solverConfigPickGroq } from "@/app/utils/solverConfigWriteRequest";
 import { displayMemberName } from "@/app/utils/memberRuleNames";
+import { accountDeletedBody, isAccountDeleted } from "@/app/utils/accountDeleted";
 import {
   MEMBER_EMAIL_RE,
   STORED_MEMBER_PROJECTION,
@@ -294,6 +295,9 @@ async function planPatch(id: string, body: Record<string, unknown>, surface: Sur
   // judged against the stored person (`needsRead`) pins the write to this read's revision.
   const stored = given ?? (await readStored(id));
   if (!stored) return refuse(404, MEMBER_ERROR.notFound);
+  // AD1 D4: a deleted account stays dead. Judged on this read, before any write, for every surface (the
+  // admin form, the app door, the chat): a name, an email or a Tipo typed back in would revive it.
+  if (isAccountDeleted(stored)) return { ok: false, status: 409, body: accountDeletedBody() };
   if (!needsRead) return { ok: true, plan };
   plan.stored = stored;
 
@@ -757,6 +761,9 @@ export async function setMemberDisabled(
   if (!disabled) {
     const target = await serverClient.fetch<TargetRow | null>(TARGET_QUERY, { id });
     if (!target?._rev) return refuse(404, "Not found");
+    // AD1 D4: re-enabling a deleted account's placeholder would let nobody in (no email, no password),
+    // but it would read as a living member again. Refused before any write.
+    if (isAccountDeleted(target)) return { ok: false, status: 409, body: accountDeletedBody() };
     const denied = chatRefusal(target);
     if (denied) return denied;
     const res = await commitMemberGuarded(id, target._rev, { set: { disabled: false } });

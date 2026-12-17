@@ -83,3 +83,87 @@ final class MemoryTokenStore: TokenStoring, @unchecked Sendable {
     }
     func clear() { lock.withLock { tokens = nil } }
 }
+
+/// The «delete sent» mark (AD1 D5 step 4): set just before «Eliminar mi cuenta»'s POST, kept beside the tokens, so
+/// whatever ends the session next (on a background call or a relaunch) reads as the deletion. A server that already
+/// erased the account may only say `invalid_token` or `invalid_grant`, which on their own mean «sign in again».
+protocol DeleteMarkStoring: Sendable {
+    func isSet() -> Bool
+    func set()
+    func clear()
+}
+
+/// The mark in the Keychain, next to the tokens' item, this device only. Read once, then known in memory.
+final class KeychainDeleteMark: DeleteMarkStoring, @unchecked Sendable {
+    private let service: String
+    private let account: String
+    private let lock = NSLock()
+    /// What the Keychain last said; nil until read. A Keychain that cannot answer yet is asked again next time.
+    private var known: Bool?
+
+    init(service: String = "com.owtBackstage.app.session", account: String = "delete-sent") {
+        self.service = service
+        self.account = account
+    }
+
+    private var query: [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+    }
+
+    func isSet() -> Bool {
+        lock.withLock {
+            if let cached = known { return cached }
+            var q = query
+            q[kSecMatchLimit as String] = kSecMatchLimitOne
+            switch SecItemCopyMatching(q as CFDictionary, nil) {
+            case errSecSuccess:
+                known = true
+                return true
+            case errSecItemNotFound:
+                known = false
+                return false
+            default:
+                // errSecInteractionNotAllowed and the like: not known yet.
+                return false
+            }
+        }
+    }
+
+    func set() {
+        lock.withLock {
+            let attributes: [String: Any] = [
+                kSecValueData as String: Data("1".utf8),
+                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            ]
+            if SecItemUpdate(query as CFDictionary, attributes as CFDictionary) == errSecItemNotFound {
+                let add = query.merging(attributes) { _, new in new }
+                SecItemAdd(add as CFDictionary, nil)
+            }
+            // Even if the Keychain refused it, this launch still reads the deletion as one.
+            known = true
+        }
+    }
+
+    func clear() {
+        lock.withLock {
+            SecItemDelete(query as CFDictionary)
+            known = false
+        }
+    }
+}
+
+/// In-memory mark for tests and SwiftUI previews.
+final class MemoryDeleteMark: DeleteMarkStoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var marked: Bool
+
+    init(_ marked: Bool = false) { self.marked = marked }
+
+    func isSet() -> Bool { lock.withLock { marked } }
+    func set() { lock.withLock { marked = true } }
+    func clear() { lock.withLock { marked = false } }
+}

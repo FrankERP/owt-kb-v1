@@ -17,7 +17,7 @@
 import { after } from "next/server";
 
 import { requireAppSession } from "@/app/appAuth/requireAppSession";
-import { appUnauthorizedResponse, appUnavailableResponse, jsonNoStore } from "@/app/appAuth/responses";
+import { appUnavailableResponse, jsonNoStore, inactiveAppResponse } from "@/app/appAuth/responses";
 import { jovenesRolloutClosed } from "@/app/utils/appJovenesDoor";
 import { EVENT_ERROR, updateMinistryEventPart } from "@/app/utils/ministryEventCommit";
 import { sendMinistryEventNotices } from "@/app/utils/ministryEventNotify";
@@ -93,7 +93,7 @@ async function patchHandler(
     case 409:
       return jsonNoStore({ error: "stale" }, 409);
     case 403:
-      if (error === EVENT_ERROR.inactive) return appUnauthorizedResponse("account_disabled");
+      if (error === EVENT_ERROR.inactive || error === EVENT_ERROR.deleted) return inactiveAppResponse({ deleted: error === EVENT_ERROR.deleted });
       return jsonNoStore({ error: "part_forbidden", message: error === EVENT_ERROR.partForbidden ? error : NOT_SAVED }, 403);
     case 400:
       return jsonNoStore({ error: error ?? "invalid", message: (error && Object.hasOwn(INVALID_WORDS, error) ? INVALID_WORDS[error] : null) ?? NOT_SAVED }, 400);

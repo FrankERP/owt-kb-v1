@@ -70,3 +70,64 @@ export async function rotateOwnFeed(memberId: string): Promise<FeedRotateOutcome
   }
   return { status: 200, body: { urls: feedUrls(origin, memberId, generation, secret) } };
 }
+
+// ── Account self-deletion (AD1 D3 C.1, C.3) ─────────────────────────────────
+
+/** The slice of a Sanity client {@link deleteOwnFeed} uses. `writeClient` satisfies it. */
+export interface FeedDeleteTransaction {
+  delete(id: string): FeedDeleteTransaction;
+  commit(): Promise<unknown>;
+}
+export interface FeedDeleteClient {
+  fetch(query: string, params: Record<string, unknown>): Promise<unknown>;
+  transaction(): FeedDeleteTransaction;
+}
+
+export interface FeedDeleteDeps {
+  client?: FeedDeleteClient;
+  /** True when the client carries its token. Default: `SANITY_WRITE_TOKEN` is set. */
+  hasWriteToken?: () => boolean;
+}
+
+// By id, and by the weak `member` reference in case a copy ever sat elsewhere. The raw default
+// perspective (apiVersion 2024-07-23) lists a draft too.
+const OWN_FEED_QUERY = `*[_type == "calendarFeed" && (_id == $docId || member._ref == $member)]._id`;
+
+/** A fixed message: a Sanity error's own text may carry an id. */
+function feedDeleteFailure(step: "read" | "delete", err: unknown): Error {
+  const status = err && typeof err === "object" ? (err as { statusCode?: unknown }).statusCode : undefined;
+  return new Error(`[calendarFeed] member ${step} failed${typeof status === "number" ? ` status=${status}` : ""}`);
+}
+
+/**
+ * AD1 D3 C.1 (re-run in C.3, P3): delete the member's feed counter, `calendarFeed.<memberId>`. Reads
+ * the ids fresh and deletes them by explicit id in ONE transaction: a re-run finds nothing, commits
+ * nothing and answers 0. Throws on a bad id, an untokened client (refused BEFORE the read: an untokened
+ * read of the dotted id answers «nothing» with no error), a read that is not a list, or a failed read or
+ * commit. Returns how many documents it deleted. Called only by `app/utils/memberSelfDeleteCommit.ts`.
+ */
+export async function deleteOwnFeed(memberId: string, deps: FeedDeleteDeps = {}): Promise<number> {
+  if (typeof memberId !== "string" || memberId === "") throw new Error("[calendarFeed] member delete needs a member id");
+  const hasToken = deps.hasWriteToken ?? (() => (process.env.SANITY_WRITE_TOKEN ?? "") !== "");
+  if (!hasToken()) throw new Error("[calendarFeed] member delete refused: SANITY_WRITE_TOKEN is not set");
+  const c = deps.client ?? (writeClient as unknown as FeedDeleteClient);
+
+  let raw: unknown;
+  try {
+    raw = await c.fetch(OWN_FEED_QUERY, { docId: calendarFeedDocId(memberId), member: memberId });
+  } catch (err) {
+    throw feedDeleteFailure("read", err);
+  }
+  if (!Array.isArray(raw)) throw new Error("[calendarFeed] member read answered no list");
+  const ids = [...new Set(raw.filter((id): id is string => typeof id === "string" && id !== ""))];
+  if (ids.length === 0) return 0;
+
+  let tx = c.transaction();
+  for (const id of ids) tx = tx.delete(id);
+  try {
+    await tx.commit();
+  } catch (err) {
+    throw feedDeleteFailure("delete", err);
+  }
+  return ids.length;
+}
