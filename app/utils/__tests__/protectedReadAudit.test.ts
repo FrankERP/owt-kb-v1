@@ -285,8 +285,9 @@ describe("member fields read through the ADR-0095 helpers", () => {
 });
 
 describe("the protected write executor rule (C2 GU-5)", () => {
-  it("registers exactly the fairness write executor", () => {
-    expect([...PROTECTED_WRITE_EXECUTORS]).toEqual(["executeFairnessMonthWrites"]);
+  it("registers exactly the fairness write executor and the account deletion's name scrub", () => {
+    // `scrubFairnessName`: AD1 D3 C.1, called only by `app/utils/memberSelfDeleteCommit.ts`.
+    expect([...PROTECTED_WRITE_EXECUTORS]).toEqual(["executeFairnessMonthWrites", "scrubFairnessName"]);
   });
 
   it("(a) flags a module that calls the executor with NO Sanity client import", () => {
@@ -482,7 +483,7 @@ describe("A2 handoff allowlist", () => {
     expect(A2_HANDOFF_ALLOWLIST).toEqual([]);
   });
 
-  it("licenses the twenty permanent runtime writers for WRITES ONLY, never reads", () => {
+  it("licenses the twenty-one permanent runtime writers for WRITES ONLY, never reads", () => {
     expect(PROTECTED_RUNTIME_WRITERS.map((e) => `${e.file}#${e.operation}`).sort()).toEqual(
       [
         "app/utils/outboxSweep.ts#module",
@@ -504,6 +505,7 @@ describe("A2 handoff allowlist", () => {
         "app/utils/proposalMessageCommit.ts#module",
         "app/utils/serviceThreadCommit.ts#module",
         "app/utils/availabilityFixCommit.ts#module",
+        "app/utils/memberSelfDeleteCommit.ts#module",
       ].sort(),
     );
     // Nothing removes a writer: item 12 must never be "satisfied" by moving reads here.
@@ -662,6 +664,7 @@ describe("git-tracked protected read inventory", () => {
     expect(sites.sort()).toEqual([
       "app/utils/fairnessMonthCommit.ts#module",
       "app/utils/fairnessMonthWriteRequest.ts#module",
+      "app/utils/memberSelfDeleteCommit.ts#module",
       "scripts/reconstruct-fairness-months.mjs#module",
     ]);
   });

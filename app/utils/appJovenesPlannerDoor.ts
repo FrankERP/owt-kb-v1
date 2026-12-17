@@ -9,7 +9,7 @@
 // The answer never carries an id. The notices the writer returns go back to the ROUTE, which sends them in
 // `after()` as the web's routes do (ADR-0089).
 
-import { appUnauthorizedResponse, appUnavailableResponse, jsonNoStore } from "@/app/appAuth/responses";
+import { appUnavailableResponse, jsonNoStore, inactiveAppResponse } from "@/app/appAuth/responses";
 import type { AppSession } from "@/app/appAuth/requireAppSession";
 import { writeMessage } from "@/app/components/jovenes/eventWrite";
 import { memberTokens } from "@/app/mcp/monthProposals/memberTokens";
@@ -98,7 +98,7 @@ export function translate(outcome: CommitOutcome<EventEffects>): DoorAnswer {
     case 409:
       return error === EVENT_ERROR.alreadyCreated ? refusal(409, "already_created") : stale();
     case 403:
-      if (error === EVENT_ERROR.inactive) return answer(appUnauthorizedResponse("account_disabled"));
+      if (error === EVENT_ERROR.inactive || error === EVENT_ERROR.deleted) return answer(inactiveAppResponse({ deleted: error === EVENT_ERROR.deleted }));
       return refusal(403, "not_allowed", writeMessage(403, outcome.body));
     case 400:
       return refusal(400, error && !error.includes(" ") ? error : "invalid", writeMessage(400, outcome.body));
