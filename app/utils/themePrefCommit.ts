@@ -1,6 +1,6 @@
 import "server-only";
 
-import { writeClient } from "@/sanity/lib/serverClient";
+import { commitMemberUnguarded } from "@/app/utils/memberPrivateWrite";
 import { isThemePref, VALID_THEMES, type ThemePref } from "@/app/utils/themePref";
 
 /**
@@ -21,9 +21,9 @@ export async function setOwnTheme(memberId: string, theme: unknown): Promise<The
   if (!isThemePref(theme)) {
     return { status: 400, body: { error: `theme must be one of: ${VALID_THEMES.join(", ")}` } };
   }
-  await writeClient
-    .patch(memberId)
-    .set({ themePref: theme satisfies ThemePref })
-    .commit();
+  // On whichever document holds the person's data (ADR-0095); last write wins, as it always did.
+  const res = await commitMemberUnguarded(memberId, () => ({ set: { themePref: theme satisfies ThemePref } }));
+  if (!res.ok && res.reason === "not_found") return { status: 404, body: { error: "Not found" } };
+  if (!res.ok) return { status: 409, body: { error: "conflict" } };
   return { status: 200, body: { themePref: theme } };
 }

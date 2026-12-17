@@ -14,8 +14,11 @@ import { defineType } from "sanity";
  *
  * ─── One document, at a FIXED id ─────────────────────────────────────────────
  *
- * `_id` is always `solverConfig` (`SOLVER_CONFIG_DOC_ID` in
- * `app/utils/solverConfigWriteRequest.ts`). A deterministic singleton id is what
+ * `_id` is `solverConfig.rules` (`SOLVER_CONFIG_RULES_ID` in
+ * `app/utils/solverConfigWriteRequest.ts`), or the legacy `solverConfig`
+ * (`SOLVER_CONFIG_DOC_ID`) until ADR-0095's migration moves it: readers pick with
+ * `solverConfigPickGroq()` (the dotted id wins) and writers write to the id read.
+ * A deterministic singleton id is what
  * makes two separate guarantees expressible at all:
  *
  *   · `app/api/admin/solver-config/route.ts` may only ever UPDATE it, never

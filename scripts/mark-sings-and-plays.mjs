@@ -15,6 +15,12 @@ import { createClient } from "next-sanity";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+// MEMBER_PRIVATE_RETIRED (ADR-0095): members now keep their data in hidden
+// memberPrivate.<id> profiles. This one-off already ran: it set `singsAndPlays` on two
+// teamMembers documents once (2026-10-30) and would write that field onto a moved
+// member's bare stub.
+throw new Error("Retired (ADR-0095): mark-sings-and-plays writes members the old way; see docs/adr/0095.");
+
 const TARGETS = [
   { id: "7e910c94-9134-4bbf-9227-d2f3a8e87ea7", alias: "Frank" },
   { id: "70a3ebfc-4996-414d-98df-73f32f8e7063", alias: "Mkz" },

@@ -2,6 +2,8 @@
 // (Frank, 2026-12-16): matched to the hero by the service document's id, only `pending` rows read,
 // nothing on a malformed answer, and the card's second line.
 import { describe, expect, it } from "vitest";
+import { evaluate, parse } from "groq-js";
+import { SEAL_MODES, sealMembers } from "@/app/utils/__tests__/__fixtures__/sealMembers";
 import {
   HOME_PENDING_PROPOSALS_GROQ,
   pendingProposalDetail,
@@ -46,5 +48,26 @@ describe("pendingProposalDetail", () => {
     expect(pendingProposalDetail({ lead: null, songs: 3 })).toBe("3 canciones");
     expect(pendingProposalDetail({ lead: "Luis", songs: 0 })).toBe("De Luis");
     expect(pendingProposalDetail({ lead: null, songs: 0 })).toBe("");
+  });
+});
+
+// The Lead's name is read where the member's data lives (ADR-0095): on the member today, on its hidden
+// profile after the seal, with the same answer.
+describe.each(SEAL_MODES)("HOME_PENDING_PROPOSALS_GROQ on %s members", (mode) => {
+  const base = [
+    { _id: "m1", _type: "teamMembers", _rev: "r1", member_name: "Ana López", alias: "Ana" },
+    { _id: "m2", _type: "teamMembers", _rev: "r2", member_name: "Beto Ruiz" },
+    { _id: "p1", _type: "setlistProposal", status: "pending", service_ref: { _ref: "sunday_role.a" }, lead: { _ref: "m1" }, songs: [{}, {}] },
+    { _id: "p2", _type: "setlistProposal", status: "pending", service_ref: { _ref: "sunday_role.b" }, lead: { _ref: "m2" }, songs: [] },
+    { _id: "p3", _type: "setlistProposal", status: "draft", service_ref: { _ref: "sunday_role.c" }, lead: { _ref: "m1" } },
+  ];
+  const dataset = mode === "sealed" ? sealMembers(base) : base;
+
+  it("names the Lead by alias, else by name", async () => {
+    const rows = await (await evaluate(parse(HOME_PENDING_PROPOSALS_GROQ), { dataset })).get();
+    expect(rows).toEqual([
+      { service: "sunday_role.a", lead: "Ana", songs: 2 },
+      { service: "sunday_role.b", lead: "Beto Ruiz", songs: 0 },
+    ]);
   });
 });

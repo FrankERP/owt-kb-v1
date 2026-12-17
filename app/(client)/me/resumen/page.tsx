@@ -12,6 +12,8 @@ import { revealProps } from "@/app/utils/reveal";
 import { PAGE_TITLE } from "@/app/utils/homeHero";
 import { memberYear, type MemberYear } from "@/app/utils/yearInReview";
 import { cdmxToday, readYearInput } from "@/app/utils/yearInReviewRead";
+import { MEMBER_PHOTO_VALUE, memberFields } from "@/app/utils/memberPrivateGroq";
+import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 
 // «Tu año en Alabanza»: the member's own year-end summary (spec
 // `docs/superpowers/specs/2026-12-14-year-in-review-design.md`). Worship members only, and only once
@@ -36,9 +38,10 @@ export default async function MemberYearPage() {
     const [input, me] = await Promise.all([
       readYearInput(year, today),
       operationalClient.fetch<{ _id: string; member_name?: string; alias?: string; photoUrl?: string | null } | null>(
-        `*[_type == "teamMembers" && _id == $id][0]{ _id, member_name, alias, "photoUrl": coalesce(profilePhoto.asset->url, googlePhotoUrl) }`,
+        // Through priv() (ADR-0095).
+        `*[_type == "teamMembers" && _id == $id][0]{ _id, ${memberFields(["member_name", "alias"])}, "photoUrl": ${MEMBER_PHOTO_VALUE} }`,
         { id: sanityId },
-      ),
+      ).then((r) => resolveMemberPhotos(r)),
     ]);
     if (me) {
       data = memberYear(input, {

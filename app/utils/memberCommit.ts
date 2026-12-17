@@ -28,7 +28,21 @@
 //
 // Nobody is notified by a people write; service views and /me are revalidated.
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { memberFields, memberPrivateId, priv } from "@/app/utils/memberPrivateGroq";
+import {
+  addMemberCreate,
+  addMemberDataDelete,
+  addMemberPatch,
+  commitMemberGuarded,
+  commitMemberUnguarded,
+  locateMember,
+  locateMembers,
+  memberDataDocIds,
+  memberDocView,
+  type MemberOps,
+} from "@/app/utils/memberPrivateWrite";
 import { deleteMemberActivity } from "@/app/utils/memberActivityCommit";
 
 import { serverClient, writeClient } from "@/sanity/lib/serverClient";
@@ -57,7 +71,7 @@ import { MEMBER_TYPES } from "@/app/utils/memberTypes";
 import { NOTIFY_PREF_FIELD, wantsNotification, type NotifyKind } from "@/app/utils/notifyPrefs";
 import { revalidateServiceViews } from "@/app/utils/revalidate";
 import { sanityConflictKind } from "@/app/utils/roleWriteRequest";
-import { SOLVER_CONFIG_DOC_ID } from "@/app/utils/solverConfigWriteRequest";
+import { solverConfigDocId, solverConfigPickGroq } from "@/app/utils/solverConfigWriteRequest";
 import { displayMemberName } from "@/app/utils/memberRuleNames";
 import {
   MEMBER_EMAIL_RE,
@@ -113,8 +127,13 @@ const lowerTrim = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase(
 
 // ── Reads ────────────────────────────────────────────────────────────────────
 
-/** The person, by exact id (the raw perspective: a draft id is its own document). */
-async function readStored(id: string): Promise<StoredMember | null> {
+/**
+ * The person, by exact id (the raw perspective: a draft id is its own document). The read behind the
+ * admin editor and the chat's member edits, whose `_rev` (the DATA revision) guards the save. Exported
+ * for the migration's `writecheck` (plan 2026-12-16-member-private-data §7), which checks that revision
+ * against the profile's and writes through the same `commitMemberGuarded` call the editor makes.
+ */
+export async function readStored(id: string): Promise<StoredMember | null> {
   const stored = await serverClient.fetch<StoredMember | null>(
     `*[_type == "teamMembers" && _id == $id][0]${STORED_MEMBER_PROJECTION}`,
     { id },
@@ -125,16 +144,19 @@ async function readStored(id: string): Promise<StoredMember | null> {
 /** Every published person's names (D6, D12). Disabled people are people: a rule may name them. */
 async function readRoster(): Promise<RosterRow[]> {
   const rows: unknown = await serverClient.fetch(
-    `*[_type == "teamMembers" && !(_id in path("drafts.**"))]{ _id, member_name, alias }`,
+    `*[_type == "teamMembers" && !(_id in path("drafts.**"))]{ _id, ${memberFields(["member_name", "alias"])} }`,
     {},
   );
   if (!Array.isArray(rows)) throw new Error("member roster read failed");
   return rows as RosterRow[];
 }
 
-/** The raw rules document (D6 patches its paths), or null when it does not exist. */
+/**
+ * The raw rules document (D6 patches its paths), or null when it does not exist. Whichever rule id exists,
+ * the dotted one first (ADR-0095); its `_id` is where D6's patch goes.
+ */
 async function readRulesDoc(): Promise<(Record<string, unknown> & { _rev: string }) | null> {
-  const doc: unknown = await serverClient.fetch(`*[_id == $id][0]`, { id: SOLVER_CONFIG_DOC_ID });
+  const doc: unknown = await serverClient.fetch(solverConfigPickGroq(), {});
   if (doc === null || doc === undefined) return null;
   if (typeof doc !== "object" || typeof (doc as { _rev?: unknown })._rev !== "string") throw new Error("rules read failed");
   return doc as Record<string, unknown> & { _rev: string };
@@ -142,11 +164,12 @@ async function readRulesDoc(): Promise<(Record<string, unknown> & { _rev: string
 
 /**
  * D5: who else has this email, case-insensitively, under the raw perspective sign-in reads (drafts and
- * disabled people included). Only the person's own Studio draft is excluded.
+ * disabled people included). Only the person's own Studio draft is excluded. Exported for the migration's
+ * `selfcheck` (plan 2026-12-16-member-private-data §7): uniqueness must still see a moved member's email.
  */
-async function emailOwners(emails: readonly string[], selfId: string | null): Promise<Array<RosterRow & { email?: unknown }>> {
+export async function emailOwners(emails: readonly string[], selfId: string | null): Promise<Array<RosterRow & { email?: unknown }>> {
   const rows: unknown = await serverClient.fetch(
-    `*[_type == "teamMembers" && lower(email) in $emails && !(_id in $self)]{ _id, member_name, alias, email }`,
+    `*[_type == "teamMembers" && lower(${priv("email")}) in $emails && !(_id in $self)]{ _id, ${memberFields(["member_name", "alias", "email"])} }`,
     { emails: [...emails], self: selfId ? [selfId, `drafts.${selfId}`] : [] },
   );
   if (!Array.isArray(rows)) throw new Error("email owner read failed");
@@ -235,8 +258,9 @@ interface PatchPlan {
   valid: ValidPatch;
   before: MemberView | null;
   after: MemberView | null;
-  /** D6's targeted rules patch, and the rules revision it asserts. */
+  /** D6's targeted rules patch, the rules document it targets (the `_id` the read returned) and the revision it asserts. */
   ruleSets: Record<string, unknown>;
+  rulesId: string | null;
   rulesRev: string | null;
   ruleLines: string[];
   /** D12's orphaned-rule warnings and D6's ambiguous-text note. */
@@ -258,7 +282,7 @@ async function planPatch(id: string, body: Record<string, unknown>, surface: Sur
   // is judged against, and pinned to, the read (`touchesRoleOrMinistries`).
   const needsRead = surface !== "admin" || v.value.touchesRoleOrMinistries || touchesIdentity;
 
-  const plan: PatchPlan = { id, stored: null, valid: v.value, before: null, after: null, ruleSets: {}, rulesRev: null, ruleLines: [], notes: [], lines: [] };
+  const plan: PatchPlan = { id, stored: null, valid: v.value, before: null, after: null, ruleSets: {}, rulesId: null, rulesRev: null, ruleLines: [], notes: [], lines: [] };
 
   // /admin's «Nothing to update» answers before any read, as the route always did.
   if (surface === "admin" && Object.keys(v.value.patch).length === 0 && Object.keys(v.value.notifPatch).length === 0) {
@@ -323,6 +347,7 @@ async function planPatch(id: string, body: Record<string, unknown>, surface: Sur
     }
     plan.ruleSets = rename.sets;
     plan.rulesRev = rulesDoc && Object.keys(rename.sets).length ? rulesDoc._rev : null;
+    plan.rulesId = plan.rulesRev ? solverConfigDocId(rulesDoc) : null;
     plan.ruleLines = rename.lines;
     const ambiguous = ambiguousRuleNote(rename.ambiguous);
     plan.notes = [...orphans, ...(ambiguous ? [ambiguous] : [])];
@@ -338,44 +363,53 @@ export interface MemberPatchEffects {
   notes: string[];
 }
 
-/** Writes a plan: one transaction when rules move (D6), else the person's own patch, pinned to the read. */
+/**
+ * Writes a plan: one transaction when rules move (D6), else the person's own patch, pinned to the read.
+ * Through memberPrivateWrite (ADR-0095): the patch lands on whichever document holds the person's data,
+ * pinned to the DATA revision the read projected (`STORED_MEMBER_PROJECTION`'s `_rev`).
+ */
 async function commitPlan(plan: PatchPlan, actorId: string): Promise<{ ok: true; doc: Record<string, unknown> } | Refusal> {
   const { patch, unsetPaths, notifPatch } = plan.valid;
   const stored = plan.stored;
-  const apply = <T extends { set(v: Record<string, unknown>): T; unset(p: string[]): T; setIfMissing(v: Record<string, unknown>): T }>(p: T): T => {
-    let chain = p.set(patch);
-    if (unsetPaths.length > 0) chain = chain.unset(unsetPaths);
-    if (Object.keys(notifPatch).length > 0) chain = chain.setIfMissing({ notifPrefs: {} }).set(notifPatch);
-    return chain;
+  const hasNotif = Object.keys(notifPatch).length > 0;
+  const ops: MemberOps = {
+    ...(hasNotif ? { setIfMissing: { notifPrefs: {} } } : {}),
+    set: { ...patch, ...notifPatch },
+    ...(unsetPaths.length > 0 ? { unset: unsetPaths } : {}),
   };
-  try {
-    if (plan.rulesRev && stored) {
-      await writeClient
-        .transaction()
-        .patch(plan.id, (p) => apply(p.ifRevisionId(stored._rev)))
-        .patch(SOLVER_CONFIG_DOC_ID, (p) =>
-          p.ifRevisionId(plan.rulesRev as string).set({ ...plan.ruleSets, updatedAt: new Date().toISOString(), updatedBy: actorId }),
-        )
-        .commit();
-      const doc = await serverClient.fetch<Record<string, unknown> | null>(`*[_type == "teamMembers" && _id == $id][0]`, { id: plan.id });
-      return { ok: true, doc: doc ?? { _id: plan.id } };
-    }
-    let mutation = writeClient.patch(plan.id);
-    if (stored) mutation = mutation.ifRevisionId(stored._rev);
-    const doc = await apply(mutation).commit();
-    return { ok: true, doc: doc as unknown as Record<string, unknown> };
-  } catch (err) {
-    if (!stored || !sanityConflictKind(err)) throw err;
-    if (plan.rulesRev) {
-      // Which document moved? Re-read both revisions (D6).
-      const [memberRev, rulesRev] = await Promise.all([
-        serverClient.fetch<string | null>(`*[_id == $id][0]._rev`, { id: plan.id }),
-        serverClient.fetch<string | null>(`*[_id == $id][0]._rev`, { id: SOLVER_CONFIG_DOC_ID }),
+  if (plan.rulesRev && plan.rulesId && stored) {
+    const rulesId = plan.rulesId;
+    const loc = await locateMember(plan.id);
+    if (!loc) return refuse(409, MEMBER_ERROR.changed);
+    try {
+      const tx = addMemberPatch(writeClient.transaction(), loc, stored._rev, ops).patch(rulesId, (p) =>
+        p.ifRevisionId(plan.rulesRev as string).set({ ...plan.ruleSets, updatedAt: new Date().toISOString(), updatedBy: actorId }),
+      );
+      const res = (await tx.commit({ returnDocuments: true })) as unknown as Record<string, unknown>[];
+      return { ok: true, doc: memberDocView(plan.id, res.find((d) => d?._id === loc.docId)) };
+    } catch (err) {
+      if (!sanityConflictKind(err)) throw err;
+      // Which document moved? Re-read both revisions (D6); the person's is the DATA revision. The rules
+      // count as moved when their revision changed OR they now live under another id (ADR-0095's move).
+      const [memberRev, rules] = await Promise.all([
+        serverClient.fetch<string | null>(`*[_type == "teamMembers" && _id == $id][0]{ "r": ${priv("_rev")} }.r`, { id: plan.id }),
+        serverClient.fetch<{ _id?: string; _rev?: string } | null>(solverConfigPickGroq("{ _id, _rev }"), {}),
       ]);
-      if (memberRev === stored._rev && rulesRev !== plan.rulesRev) return refuse(409, MEMBER_ERROR.rulesChanged);
+      const rulesMoved = rules?._id !== rulesId || rules?._rev !== plan.rulesRev;
+      if (memberRev === stored._rev && rulesMoved) return refuse(409, MEMBER_ERROR.rulesChanged);
+      return refuse(409, MEMBER_ERROR.changed);
     }
-    return refuse(409, MEMBER_ERROR.changed);
   }
+  if (!stored) {
+    // An admin edit of a field no guard reads (no identity, role or ministry change): last write wins,
+    // as it always did, on whichever document holds the data now.
+    const res = await commitMemberUnguarded(plan.id, () => ops);
+    if (!res.ok) return refuse(res.reason === "not_found" ? 404 : 409, res.reason === "not_found" ? "Not found" : MEMBER_ERROR.changed);
+    return { ok: true, doc: res.doc ?? memberDocView(plan.id, null) };
+  }
+  const res = await commitMemberGuarded(plan.id, stored._rev, ops);
+  if (!res.ok) return refuse(409, MEMBER_ERROR.changed);
+  return { ok: true, doc: res.doc };
 }
 
 function revalidatePeople() {
@@ -623,8 +657,13 @@ export async function planNewMembers(batch: readonly unknown[], surface: "admin"
 export async function createMember(raw: unknown): Promise<CommitOutcome<{ id: string }, 201>> {
   const planned = await planNewMembers([raw], "admin");
   if (!planned.ok) return planned;
-  const doc = await writeClient.create(planned.plan.docs[0] as { _type: string });
-  return { ok: true, status: 201, body: doc as unknown as Record<string, unknown>, effects: { id: (doc as { _id: string })._id } };
+  // A random id, as always (Sanity's own create used one); the stub and the hidden profile land in one
+  // transaction (ADR-0095 I6), so a member never exists with its data in public.
+  const id = randomUUID();
+  const { _type: _t, ...fieldsOnly } = planned.plan.docs[0];
+  const res = (await addMemberCreate(writeClient.transaction(), id, fieldsOnly, "create").commit({ returnDocuments: true })) as unknown as Record<string, unknown>[];
+  const profile = res.find((d) => d?._id === memberPrivateId(id));
+  return { ok: true, status: 201, body: memberDocView(id, profile ?? fieldsOnly), effects: { id } };
 }
 
 /**
@@ -642,8 +681,10 @@ export async function createMembers(
   const notChecked = opts.verify(planned.plan.lines);
   if (notChecked) return refuse(409, notChecked, { code: "not_the_checked" });
   let tx = writeClient.transaction();
+  const now = new Date().toISOString();
   planned.plan.docs.forEach((doc, i) => {
-    tx = tx.createIfNotExists({ ...doc, _id: opts.ids[i] } as { _id: string; _type: string });
+    const { _type: _t, ...fieldsOnly } = doc;
+    tx = addMemberCreate(tx, opts.ids[i], fieldsOnly, "createIfNotExists", now);
   });
   await tx.commit();
   revalidatePeople();
@@ -666,17 +707,24 @@ function writeBackDisabled(observed: boolean | null | undefined): { set: Record<
   return { set: {}, unset: ["disabled"] };
 }
 
-async function commitDisable(targetId: string, targetRev: string, others: SuperAdminRow[]): Promise<unknown> {
-  let tx = writeClient.transaction().patch(targetId, (p) => p.ifRevisionId(targetRev).set({ disabled: true }));
+/**
+ * One transaction: the target disabled, every other enabled super-admin written back as observed, each
+ * pinned to its DATA revision on whichever document holds its data (ADR-0095). Throws a 409 like any
+ * other commit when anyone moved; the caller's retry re-reads and re-judges.
+ */
+async function commitDisable(targetId: string, targetRev: string, others: SuperAdminRow[]): Promise<Record<string, unknown>> {
+  const locs = await locateMembers([targetId, ...others.map((o) => o._id)]);
+  const target = locs.get(targetId);
+  if (!target) throw Object.assign(new Error("member gone"), { statusCode: 409 });
+  let tx = addMemberPatch(writeClient.transaction(), target, targetRev, { set: { disabled: true } });
   for (const other of others) {
+    const loc = locs.get(other._id);
+    if (!loc) throw Object.assign(new Error("super-admin gone"), { statusCode: 409 });
     const { set, unset } = writeBackDisabled(other.disabled);
-    tx = tx.patch(other._id, (p) => {
-      let chain = p.ifRevisionId(other._rev).set(set) as typeof p;
-      if (unset.length) chain = chain.unset(unset) as typeof p;
-      return chain;
-    });
+    tx = addMemberPatch(tx, loc, other._rev, { set, ...(unset.length ? { unset } : {}) });
   }
-  return tx.commit();
+  const res = (await tx.commit({ returnDocuments: true })) as unknown as Record<string, unknown>[];
+  return memberDocView(targetId, res.find((d) => d?._id === target.docId));
 }
 
 const TARGET_QUERY = `*[_type == "teamMembers" && _id == $id][0]${STORED_MEMBER_PROJECTION}`;
@@ -711,15 +759,19 @@ export async function setMemberDisabled(
     if (!target?._rev) return refuse(404, "Not found");
     const denied = chatRefusal(target);
     if (denied) return denied;
-    const doc = await writeClient.patch(id).ifRevisionId(target._rev).set({ disabled: false }).commit();
+    const res = await commitMemberGuarded(id, target._rev, { set: { disabled: false } });
+    if (!res.ok) {
+      if (res.reason === "not_found") return refuse(404, "Not found");
+      throw Object.assign(new Error("enable conflict"), { statusCode: 409 });
+    }
     revalidatePeople();
-    return { ok: true, status: 200, body: doc as unknown as Record<string, unknown>, effects: { changed: target.disabled === true } };
+    return { ok: true, status: 200, body: res.doc, effects: { changed: target.disabled === true } };
   }
 
   if (opts.operatorIds.has(id)) return refuse(409, SELF_DISABLE);
 
   const enabledSuperAdmins = await serverClient.fetch<SuperAdminRow[]>(
-    `*[_type == "teamMembers" && role == "super-admin" && disabled != true]{ _id, _rev, disabled }`,
+    `*[_type == "teamMembers" && ${priv("role")} == "super-admin" && ${priv("disabled")} != true]{ _id, ${memberFields(["_rev", "disabled"])} }`,
   );
   const othersEnabled = (enabledSuperAdmins ?? []).filter((m) => m._id !== id);
   if (othersEnabled.length === 0) return refuse(409, LAST_SUPER_ADMIN);
@@ -733,7 +785,7 @@ export async function setMemberDisabled(
   try {
     const doc = await commitDisable(id, target._rev, othersEnabled);
     revalidatePeople();
-    return { ok: true, status: 200, body: doc as Record<string, unknown>, effects: { changed: true } };
+    return { ok: true, status: 200, body: doc, effects: { changed: true } };
   } catch {
     // Conservative retry after a concurrent write (e.g. a `lastSeen` ping → 409), re-judged.
     const freshTarget = await serverClient.fetch<TargetRow | null>(TARGET_QUERY, { id });
@@ -742,14 +794,14 @@ export async function setMemberDisabled(
     if (deniedAgain) return deniedAgain;
     if (freshTarget.disabled === true) return { ok: true, status: 200, body: disabledBody(freshTarget), effects: { changed: false } };
     const freshOthers = await serverClient.fetch<SuperAdminRow[]>(
-      `*[_type == "teamMembers" && role == "super-admin" && disabled != true && _id != $id]{ _id, _rev, disabled }`,
+      `*[_type == "teamMembers" && ${priv("role")} == "super-admin" && ${priv("disabled")} != true && _id != $id]{ _id, ${memberFields(["_rev", "disabled"])} }`,
       { id },
     );
     if ((freshOthers ?? []).length === 0) return refuse(409, LAST_SUPER_ADMIN);
     try {
       const doc = await commitDisable(id, freshTarget._rev, freshOthers ?? []);
       revalidatePeople();
-      return { ok: true, status: 200, body: doc as Record<string, unknown>, effects: { changed: true } };
+      return { ok: true, status: 200, body: doc, effects: { changed: true } };
     } catch {
       return refuse(409, "Conflicto al deshabilitar — reintenta en un momento.");
     }
@@ -758,9 +810,10 @@ export async function setMemberDisabled(
 
 // ── Delete: DELETE /api/admin/members/[id] and the app's Personas door (N-PE1 D12) ────────────────
 
-type StoredPools = { _rev?: string; sundayLeads?: unknown; saturdayLeads?: unknown; support?: unknown };
+type StoredPools = { _id?: string; _rev?: string; sundayLeads?: unknown; saturdayLeads?: unknown; support?: unknown };
 
-const POOLS_QUERY = `*[_id == $docId][0]{ _rev, sundayLeads, saturdayLeads, support }`;
+// Whichever rule id exists, the dotted one first (ADR-0095); `_id` so the cleanup patches that document.
+const POOLS_QUERY = solverConfigPickGroq("{ _id, _rev, sundayLeads, saturdayLeads, support }");
 
 /**
  * Delete a person — the body of `DELETE /api/admin/members/[id]` after authorization, moved verbatim
@@ -778,7 +831,13 @@ export async function deleteMember(id: string): Promise<{ status: number; body: 
   }
 
   try {
-    if (storedType !== null) await writeClient.delete(id);
+    // The stub and every document holding the person's data (profile, photo, backups) go in ONE
+    // transaction (ADR-0095 I6): a refused delete (still referenced) leaves the data where it was.
+    // The data documents are deleted even when the stub is already gone, so a retry cleans them up.
+    const dataIds = await memberDataDocIds(id);
+    let tx = addMemberDataDelete(writeClient.transaction(), dataIds);
+    if (storedType !== null) tx = tx.delete(id);
+    await tx.commit();
   } catch (err) {
     if (isSanityReferentialIntegrityError(err)) {
       return {
@@ -797,7 +856,7 @@ export async function deleteMember(id: string): Promise<{ status: number; body: 
   // record names no one: nothing reads a member it cannot find); a retry reaches it again.
   await deleteMemberActivity(id);
 
-  const stored = await operationalClient.fetch<StoredPools | null>(POOLS_QUERY, { docId: SOLVER_CONFIG_DOC_ID });
+  const stored = await operationalClient.fetch<StoredPools | null>(POOLS_QUERY, {});
 
   if (!stored || typeof stored._rev !== "string") {
     revalidatePeople();
@@ -812,7 +871,7 @@ export async function deleteMember(id: string): Promise<{ status: number; body: 
 
   try {
     await writeClient
-      .patch(SOLVER_CONFIG_DOC_ID)
+      .patch(solverConfigDocId(stored))
       .ifRevisionId(stored._rev)
       .set(patch)
       .commit();
@@ -838,7 +897,7 @@ export async function deleteMember(id: string): Promise<{ status: number; body: 
  * Throws on a failed read (the door answers 503, nothing written).
  */
 export async function deletedMemberPoolIds(): Promise<string[]> {
-  const stored = await operationalClient.fetch<StoredPools | null>(POOLS_QUERY, { docId: SOLVER_CONFIG_DOC_ID });
+  const stored = await operationalClient.fetch<StoredPools | null>(POOLS_QUERY, {});
   const ids = new Set<string>();
   for (const field of ["sundayLeads", "saturdayLeads", "support"] as const) {
     const arr = stored?.[field];

@@ -503,6 +503,7 @@ export function assembleService(
 
   const members: ObservedMemberAvailability[] = record.members.map((m) => ({
     id: m._id,
+    docId: m._dataId,
     rev: m._rev,
     unavailableDates: Array.isArray(m.unavailableDates) ? [...m.unavailableDates] : null,
   }));

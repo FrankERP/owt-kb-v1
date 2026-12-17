@@ -28,6 +28,8 @@ import { myNameFromSession } from "@/app/utils/agenda";
 import { compareServiceTime } from "@/app/utils/serviceTime";
 import { pastorMessageBodyOf } from "@/app/utils/serviceThread";
 import { revealProps } from "@/app/utils/reveal";
+import { MEMBER_PHOTO_VALUE, memberFields, priv } from "@/app/utils/memberPrivateGroq";
+import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 import { horizon } from "./queries";
 import { KIDS_SEATS, KIDS_SEAT_LABELS, type KidsSeat } from "@/app/utils/kidsTypes";
 
@@ -74,6 +76,13 @@ const KIDS_ME_QUERY = `*[_type == "kidsSchedule" && published == true && date >=
     "medianos":  coalesce($id in medianos->members[]._ref, false),
     "grandes":   coalesce($id in grandes->members[]._ref, false)
   }`;
+
+// Member reads through priv() (ADR-0095): a moved member's fields live in its profile.
+// A crew member as a card shows them (Lead/BGVs/Chorus after `->`).
+const CREW_PERSON = `{ ${memberFields(["member_name", "alias"])}, "photo": ${MEMBER_PHOTO_VALUE} }`;
+// A seat's person (instruments/foh) as its display name and photo.
+const SEAT_PERSON_NAME = `person->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v`;
+const SEAT_PERSON_PHOTO = `person->{ "v": ${MEMBER_PHOTO_VALUE} }.v`;
 
 type KidsMeRow = { date?: string } & Partial<Record<KidsSeat, boolean>>;
 
@@ -122,12 +131,11 @@ export default async function MePage() {
     photoUrl?: string;
   } | null>(
     `*[_type == "teamMembers" && _id == $id][0] {
-      _id, member_name, alias, memberType,
-      unavailableDates,
-      "photoUrl": coalesce(profilePhoto.asset->url, googlePhotoUrl)
+      _id, ${memberFields(["member_name", "alias", "memberType", "unavailableDates"])},
+      "photoUrl": ${MEMBER_PHOTO_VALUE}
     }`,
     { id: sanityId }
-  );
+  ).then((r) => resolveMemberPhotos(r));
 
   const { today, limit } = horizon();
 
@@ -165,11 +173,11 @@ export default async function MePage() {
           "isChorus": $id in Chorus[]._ref,
           "myInstrument": instruments[person._ref == $id][0].instrument,
           "myFohRole": foh_team[person._ref == $id][0].role,
-          Lead[]-> { member_name, alias, "photo": coalesce(profilePhoto.asset->url, googlePhotoUrl) },
-          instruments[] { instrument, "person": coalesce(person->alias, person->member_name), "photo": coalesce(person->profilePhoto.asset->url, person->googlePhotoUrl) },
-          foh_team[] { role, "person": coalesce(person->alias, person->member_name), "photo": coalesce(person->profilePhoto.asset->url, person->googlePhotoUrl) },
-          BGVs[]-> { member_name, alias, "photo": coalesce(profilePhoto.asset->url, googlePhotoUrl) },
-          Chorus[]-> { member_name, alias, "photo": coalesce(profilePhoto.asset->url, googlePhotoUrl) },
+          Lead[]-> ${CREW_PERSON},
+          instruments[] { instrument, "person": ${SEAT_PERSON_NAME}, "photo": ${SEAT_PERSON_PHOTO} },
+          foh_team[] { role, "person": ${SEAT_PERSON_NAME}, "photo": ${SEAT_PERSON_PHOTO} },
+          BGVs[]-> ${CREW_PERSON},
+          Chorus[]-> ${CREW_PERSON},
           "pastor_message": ${pastorMessageBodyOf("^._id")},
           "setlistCandidates": *[_type == "featuredSongs" && week == ^.week] {
             songs[] {
@@ -190,11 +198,11 @@ export default async function MePage() {
           "isChorus": $id in Chorus[]._ref,
           "myInstrument": instruments[person._ref == $id][0].instrument,
           "myFohRole": foh_team[person._ref == $id][0].role,
-          Lead[]-> { member_name, alias, "photo": coalesce(profilePhoto.asset->url, googlePhotoUrl) },
-          instruments[] { instrument, "person": coalesce(person->alias, person->member_name), "photo": coalesce(person->profilePhoto.asset->url, person->googlePhotoUrl) },
-          foh_team[] { role, "person": coalesce(person->alias, person->member_name), "photo": coalesce(person->profilePhoto.asset->url, person->googlePhotoUrl) },
-          BGVs[]-> { member_name, alias, "photo": coalesce(profilePhoto.asset->url, googlePhotoUrl) },
-          Chorus[]-> { member_name, alias, "photo": coalesce(profilePhoto.asset->url, googlePhotoUrl) },
+          Lead[]-> ${CREW_PERSON},
+          instruments[] { instrument, "person": ${SEAT_PERSON_NAME}, "photo": ${SEAT_PERSON_PHOTO} },
+          foh_team[] { role, "person": ${SEAT_PERSON_NAME}, "photo": ${SEAT_PERSON_PHOTO} },
+          BGVs[]-> ${CREW_PERSON},
+          Chorus[]-> ${CREW_PERSON},
           "pastor_message": ${pastorMessageBodyOf("^._id")},
           "setlistCandidates": *[_type == "saturdarSongs" && week == ^.week] {
             songs[] {
@@ -215,11 +223,11 @@ export default async function MePage() {
           "isChorus": $id in Chorus[]._ref,
           "myInstrument": instruments[person._ref == $id][0].instrument,
           "myFohRole": foh_team[person._ref == $id][0].role,
-          Lead[]-> { member_name, alias, "photo": coalesce(profilePhoto.asset->url, googlePhotoUrl) },
-          instruments[] { instrument, "person": coalesce(person->alias, person->member_name), "photo": coalesce(person->profilePhoto.asset->url, person->googlePhotoUrl) },
-          foh_team[] { role, "person": coalesce(person->alias, person->member_name), "photo": coalesce(person->profilePhoto.asset->url, person->googlePhotoUrl) },
-          BGVs[]-> { member_name, alias, "photo": coalesce(profilePhoto.asset->url, googlePhotoUrl) },
-          Chorus[]-> { member_name, alias, "photo": coalesce(profilePhoto.asset->url, googlePhotoUrl) },
+          Lead[]-> ${CREW_PERSON},
+          instruments[] { instrument, "person": ${SEAT_PERSON_NAME}, "photo": ${SEAT_PERSON_PHOTO} },
+          foh_team[] { role, "person": ${SEAT_PERSON_NAME}, "photo": ${SEAT_PERSON_PHOTO} },
+          BGVs[]-> ${CREW_PERSON},
+          Chorus[]-> ${CREW_PERSON},
           "pastor_message": ${pastorMessageBodyOf("^._id")},
           songs[] {
             play_key,
@@ -227,13 +235,13 @@ export default async function MePage() {
             "title": song->title, "slug": song->slug, "_id": song->_id,
             "author": song->author, "bpm": song->bpm, "key": song->key,
             "cover": ${SONG_COVER_GROQ},
-            "leads": leads[]->{ member_name, alias },
+            "leads": leads[]->{ ${memberFields(["member_name", "alias"])} },
           },
           "myLeadSongs": songs[$id in leads[]._ref]{ "title": song->title }
         }
       }`,
       { today, limit, id: sanityId }
-    ) : null,
+    ).then((r) => resolveMemberPhotos(r)) : null,
     inWorship ? operationalClient.fetch(
       // One shared proposal per service I lead. Contributors drive the "compartida
       // · con Ana" hint so a lead sees, where they already look, that a co-lead is
@@ -244,7 +252,7 @@ export default async function MePage() {
          $id in service_ref->Lead[]._ref] {
         _id, _createdAt, status,
         "service_ref": service_ref._ref,
-        "contributors": contributors[]{ "id": person->_id, "name": coalesce(person->alias, person->member_name) }
+        "contributors": contributors[]{ "id": person->_id, "name": ${SEAT_PERSON_NAME} }
       }`,
       { id: sanityId, today }
     ) : [],

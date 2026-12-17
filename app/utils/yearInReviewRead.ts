@@ -9,8 +9,11 @@ import "server-only";
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { SONG_COVER_GROQ } from "./songCover";
 import type { YearInput, YearPerson, YearSeat, YearService, YearSong } from "./yearInReview";
+import { MEMBER_PHOTO_VALUE, memberFields } from "./memberPrivateGroq";
+import { resolveMemberPhotos } from "./memberPhotoUrl";
 
-const PERSON = `{ _id, member_name, alias, "photoUrl": coalesce(profilePhoto.asset->url, googlePhotoUrl) }`;
+// Through priv() (ADR-0095); `readYearInput` resolves the photo marker.
+const PERSON = `{ _id, ${memberFields(["member_name", "alias"])}, "photoUrl": ${MEMBER_PHOTO_VALUE} }`;
 const SONGS = `songs[defined(song->_id)]{ "id": song->_id, "title": song->title, "cover": ${SONG_COVER_GROQ} }`;
 
 export const YEAR_IN_REVIEW_QUERY = `{
@@ -138,5 +141,5 @@ export async function readYearInput(year: number, today: string): Promise<YearIn
     YEAR_IN_REVIEW_QUERY,
     { from: `${year}-01-01`, to: `${year}-12-31` },
   );
-  return yearInputFrom(raw ?? {}, year, today);
+  return yearInputFrom(resolveMemberPhotos(raw ?? {}), year, today);
 }

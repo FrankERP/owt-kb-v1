@@ -18,10 +18,10 @@ import type { SanityClient } from "@sanity/client";
 import type { SolverConfig } from "@/app/components/admin/plannerModel";
 import {
   PERSON_TOKENS_ID,
-  SOLVER_CONFIG_DOC_ID,
   parseSolverConfigWrite,
   rulePeopleToIds,
   rulePeopleToNames,
+  solverConfigDocId,
   solverConfigFields,
   type RulePeopleRosterMember,
   type RulePersonRefusal,
@@ -76,17 +76,20 @@ export interface SolverConfigStamp {
 }
 
 /**
- * The one patch: the prepared fields and the stamp under `ifRevisionId(rev)`; `personTokens` unset when
- * `clearMarker`. Throws on any failure (a 409 included): the caller classifies.
+ * The one patch: the prepared fields and the stamp under `ifRevisionId(rev)`, on `id` — the `_id` the
+ * fresh read returned (`solverConfigDocId`: `solverConfig.rules`, or the legacy `solverConfig` until the
+ * migration moved it, ADR-0095); `personTokens` unset when `clearMarker`. Throws on any failure (a 409
+ * included): the caller classifies.
  */
 export async function commitSolverConfigFields(
   client: Pick<SanityClient, "patch">,
+  id: string,
   rev: string,
   fields: Record<string, unknown>,
   stamp: SolverConfigStamp,
   clearMarker = false,
 ): Promise<void> {
-  let patch = client.patch(SOLVER_CONFIG_DOC_ID).ifRevisionId(rev).set({ ...fields, ...stamp });
+  let patch = client.patch(id).ifRevisionId(rev).set({ ...fields, ...stamp });
   if (clearMarker) patch = patch.unset(["personTokens"]);
   await patch.commit();
 }
@@ -98,7 +101,7 @@ export async function writeSolverConfig(
 ): Promise<PreparedSolverConfigWrite> {
   const prepared = prepareSolverConfigWrite(input);
   if (!prepared.ok) return prepared;
-  await commitSolverConfigFields(client, input.rev, prepared.fields, input.stamp, input.setMarker === null);
+  await commitSolverConfigFields(client, solverConfigDocId(input.stored), input.rev, prepared.fields, input.stamp, input.setMarker === null);
   return prepared;
 }
 

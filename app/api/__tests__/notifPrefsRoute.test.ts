@@ -9,6 +9,10 @@
 // unset; an unset boolean renders as its `true` default, so a route that echoed
 // the raw field would tell the panel to draw five switches ON for someone
 // receiving nothing.
+//
+// The store is the shared fake Content Lake, and every case runs with the member
+// in both storage shapes (ADR-0095): all on `teamMembers.<id>`, or moved to the
+// hidden `memberPrivate.<id>` profile.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextRequest } from "next/server";
@@ -18,36 +22,24 @@ vi.mock("server-only", () => ({}));
 const h = vi.hoisted(() => ({
   requireActiveSession: vi.fn(),
   requireActiveManager: vi.fn(),
-  // Every `.set()` payload, in order, across both routes.
-  sets: [] as Record<string, unknown>[],
-  setIfMissing: vi.fn(),
-  commit: vi.fn(),
-  patchedIds: [] as string[],
   revalidateServiceViews: vi.fn(),
   revalidatePath: vi.fn(),
 }));
+const lake = vi.hoisted(() => ({ ref: null as null | import("@/app/utils/__tests__/__fixtures__/fakeLake").FakeLake }));
 
 vi.mock("@/app/utils/authGuards", () => ({
   requireActiveSession: () => h.requireActiveSession(),
   requireActiveManager: () => h.requireActiveManager(),
 }));
 
-vi.mock("@/sanity/lib/operationalClient", () => ({
-  operationalClient: { fetch: vi.fn() },
-}));
-
-vi.mock("@/sanity/lib/serverClient", () => {
-  const chain: Record<string, unknown> = {};
-  chain.setIfMissing = (v: unknown) => { h.setIfMissing(v); return chain; };
-  chain.set = (v: Record<string, unknown>) => { h.sets.push(v); return chain; };
-  chain.commit = () => h.commit();
-  return {
-    serverClient: { fetch: vi.fn(async () => ({ _rev: "rev-1", role: "member" })) },
-    writeClient: {
-      patch: (id: string) => { h.patchedIds.push(id); return chain; },
-    },
-  };
+vi.mock("@/sanity/lib/serverClient", async () => {
+  const { createFakeLake } = await import("@/app/utils/__tests__/__fixtures__/fakeLake");
+  lake.ref = createFakeLake();
+  return { serverClient: lake.ref.readClient, writeClient: lake.ref.writeClient };
 });
+vi.mock("@/sanity/lib/operationalClient", () => ({
+  operationalClient: { fetch: (q: string, p?: Record<string, unknown>) => lake.ref!.fetch(q, p) },
+}));
 
 vi.mock("@/app/utils/revalidate", () => ({
   revalidateServiceViews: (...a: unknown[]) => h.revalidateServiceViews(...a),
@@ -63,56 +55,71 @@ function req(body: unknown): NextRequest {
   return { json: async () => body } as unknown as NextRequest;
 }
 
-/** The merged `.set()` payload committed by the route under test. */
-function patchSet(): Record<string, unknown> {
-  return Object.assign({}, ...h.sets);
-}
-
+const L = () => lake.ref!;
+/** The member's stored prefs, wherever their data lives. */
+const storedPrefs = () => (L().dataDoc("member-1")?.notifPrefs ?? {}) as Record<string, unknown>;
 const params = Promise.resolve({ id: "member-1" });
 
+function seed(notifPrefs?: Record<string, unknown>) {
+  L().put({
+    _id: "member-1",
+    _type: "teamMembers",
+    member_name: "Ana Uno",
+    email: "ana@x.test",
+    role: "member",
+    ...(notifPrefs ? { notifPrefs } : {}),
+  });
+}
+
+for (const mode of ["public", "moved"] as const) {
+describe(`member stored ${mode}`, () => {
 beforeEach(() => {
   vi.clearAllMocks();
-  h.sets.length = 0;
-  h.patchedIds.length = 0;
+  L().reset(mode);
   h.requireActiveSession.mockResolvedValue({ user: { sanityId: "member-1" } });
   h.requireActiveManager.mockResolvedValue({ user: { sanityId: "boss", role: "super-admin" } });
-  h.commit.mockResolvedValue({ _id: "member-1", notifPrefs: {} });
 });
 
 describe("PATCH /api/me/notif-prefs", () => {
   it("accepts the five per-type fields", async () => {
-    await PATCH(req({ emailSetlist: false, emailRemoved: true }));
-    expect(patchSet()).toMatchObject({
-      "notifPrefs.emailSetlist": false,
-      "notifPrefs.emailRemoved": true,
-    });
+    seed();
+    const res = await PATCH(req({ emailSetlist: false, emailRemoved: true }));
+    expect(res.status).toBe(200);
+    expect(storedPrefs()).toMatchObject({ emailSetlist: false, emailRemoved: true });
+    if (mode === "moved") expect(L().docs.get("member-1")).not.toHaveProperty("notifPrefs");
   });
 
   it("writes all five, and keeps them distinct from the push prefs of the same name", async () => {
+    seed();
     await PATCH(req({
       emailAssigned: false, emailRemoved: false, emailRoleChanged: false,
       emailSetlist: false, emailProposals: false,
       proposals: true, setlist: true,
     }));
-    const set = patchSet();
-    expect(set).toMatchObject({
-      "notifPrefs.emailAssigned": false,
-      "notifPrefs.emailRemoved": false,
-      "notifPrefs.emailRoleChanged": false,
-      "notifPrefs.emailSetlist": false,
-      "notifPrefs.emailProposals": false,
+    expect(storedPrefs()).toEqual({
+      emailAssigned: false,
+      emailRemoved: false,
+      emailRoleChanged: false,
+      emailSetlist: false,
+      emailProposals: false,
       // Push prefs, untouched by the email toggles.
-      "notifPrefs.proposals": true,
-      "notifPrefs.setlist": "all",
+      proposals: true,
+      setlist: "all",
     });
+  });
+
+  it("keeps the other stored prefs when writing one", async () => {
+    seed({ email: false, reminders: false });
+    await PATCH(req({ emailSetlist: true }));
+    expect(storedPrefs()).toEqual({ email: false, reminders: false, emailSetlist: true });
   });
 
   it("returns RESOLVED values, not raw fields", async () => {
     // A member with legacy email:false and the five unset resolves to "no mail".
     // Rendering unset booleans as their true default would show five switches ON
     // to someone receiving nothing.
-    h.commit.mockResolvedValue({ notifPrefs: { email: false } });
-    const body = await (await PATCH(req({ emailSetlist: false }))).json();
+    seed({ email: false });
+    const body = await (await PATCH(req({ reminders: true }))).json();
     expect(body.emailAssigned).toBe(false);
     expect(body.emailRemoved).toBe(false);
     expect(body.emailRoleChanged).toBe(false);
@@ -121,35 +128,43 @@ describe("PATCH /api/me/notif-prefs", () => {
   });
 
   it("lets an explicit per-type field win over the legacy fallback", async () => {
-    h.commit.mockResolvedValue({ notifPrefs: { email: false, emailSetlist: true } });
+    seed({ email: false });
     const body = await (await PATCH(req({ emailSetlist: true }))).json();
     expect(body.emailSetlist).toBe(true);
     expect(body.emailAssigned).toBe(false);
   });
 
   it("resolves an unset bag to all five on", async () => {
-    h.commit.mockResolvedValue({ notifPrefs: {} });
+    seed();
     const body = await (await PATCH(req({ emailAssigned: true }))).json();
     expect(body.emailAssigned).toBe(true);
     expect(body.emailProposals).toBe(true);
   });
 
   it("still rejects a body with no recognised field", async () => {
+    seed();
     const res = await PATCH(req({ nope: true }));
     expect(res.status).toBe(400);
-    expect(h.commit).not.toHaveBeenCalled();
+    expect(L().writes).toEqual([]);
+  });
+
+  it("answers 404 for a member that is gone, writing nothing", async () => {
+    const res = await PATCH(req({ emailAssigned: false }));
+    expect(res.status).toBe(404);
+    expect(L().writes).toEqual([]);
   });
 });
 
 describe("PATCH /api/admin/members/[id]", () => {
   it("accepts the five per-type fields on their own", async () => {
+    seed();
     const res = await ADMIN_PATCH(req({ emailRoleChanged: false }), { params });
     expect(res.status).toBe(200);
-    expect(patchSet()).toMatchObject({ "notifPrefs.emailRoleChanged": false });
+    expect(storedPrefs()).toMatchObject({ emailRoleChanged: false });
   });
 
   it("returns RESOLVED values for the member being edited", async () => {
-    h.commit.mockResolvedValue({ _id: "member-1", notifPrefs: { email: false } });
+    seed({ email: false });
     const body = await (await ADMIN_PATCH(req({ emailRoleChanged: false }), { params })).json();
     expect(body.emailPrefs).toEqual({
       emailAssigned: false,
@@ -161,15 +176,19 @@ describe("PATCH /api/admin/members/[id]", () => {
   });
 
   it("rejects a body with nothing to update", async () => {
+    seed();
     const res = await ADMIN_PATCH(req({}), { params });
     expect(res.status).toBe(400);
-    expect(h.commit).not.toHaveBeenCalled();
+    expect(L().writes).toEqual([]);
   });
 
   it("stays super-admin only", async () => {
+    seed();
     h.requireActiveManager.mockResolvedValue({ user: { sanityId: "a", role: "admin" } });
     const res = await ADMIN_PATCH(req({ emailAssigned: false }), { params });
     expect(res.status).toBe(403);
-    expect(h.commit).not.toHaveBeenCalled();
+    expect(L().writes).toEqual([]);
   });
 });
+});
+}

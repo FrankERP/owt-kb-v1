@@ -34,6 +34,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { writeClient } from "@/sanity/lib/serverClient";
 import { operationalClient } from "@/sanity/lib/operationalClient";
+import { memberFields } from "@/app/utils/memberPrivateGroq";
 import { LEVELED_MINISTRY_IDS, isGroupId, type MinistryId } from "@/app/ministries";
 import { accessFromDoc, fetchMemberAccessFresh, type MemberAccess, type MemberAccessDoc } from "./memberAccess";
 import { groupsIn, isMinistryManager, ledGroupsIn } from "./ministryAccess";
@@ -630,7 +631,8 @@ function reconcile<T extends { key: string | null; member: string | null; member
 async function peopleFit(ids: string[], ministry: MinistryId, audience: EventAudience): Promise<boolean> {
   if (ids.length === 0) return true;
   const docs = await operationalClient.fetch<MemberAccessDoc[] | null>(
-    `*[_type == "teamMembers" && _id in $ids]{ _id, disabled, role, ministries, managesMinistries, ministryRoles }`,
+    // Through priv() (ADR-0095).
+    `*[_type == "teamMembers" && _id in $ids]{ _id, ${memberFields(["disabled", "role", "ministries", "managesMinistries", "ministryRoles"])} }`,
     { ids },
   );
   const byId = new Map((Array.isArray(docs) ? docs : []).map((d) => [d._id, d]));

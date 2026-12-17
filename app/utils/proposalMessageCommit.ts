@@ -137,7 +137,8 @@ async function pushAdminsAboutLeadMessage(o: {
  * 2. **`setIfMissing` before `append` is mandatory**, not defensive. Sanity
  *    rejects an append to an absent array, so without it the first message fails
  *    on every proposal the migration did not touch and every proposal created
- *    afterwards. Precedent: `app/api/me/push-token/route.ts:19-23`.
+ *    afterwards (the Sanity client README's own pattern: `setIfMissing({arr: []})`
+ *    then `append`).
  * 3. **`isThreadOpen` is enforced HERE, not only in the UI.** A hidden composer
  *    is not a guard.
  */

@@ -73,7 +73,7 @@ const h = vi.hoisted(() => {
         }
         doc._rev = nextRev();
         docs.set(id, doc);
-        writes.push(id);
+        writes.push(id.startsWith("memberPrivate.") ? id.slice("memberPrivate.".length) : id);
         return doc;
       },
       async commit() {
@@ -86,15 +86,21 @@ const h = vi.hoisted(() => {
     return b;
   }
 
-  const writeClient = {
-    patch: (id: string) => patchBuilder(id),
-    async create(doc: Record<string, unknown>) {
-      const id = `rand-${++rev}`;
-      const stored = { ...structuredClone(doc), _id: id, _rev: nextRev() } as Doc;
-      docs.set(id, stored);
-      writes.push(id);
+  const memberOf = (id: string) => (id.startsWith("memberPrivate.") ? id.slice("memberPrivate.".length) : id);
+  const createStep = (doc: Doc, ifMissing: boolean) => ({
+    check() {
+      if (!ifMissing && docs.has(doc._id)) throw Object.assign(new Error("exists"), { statusCode: 409 });
+    },
+    apply() {
+      if (docs.has(doc._id)) return docs.get(doc._id);
+      const stored = { ...structuredClone(doc), _rev: nextRev() } as Doc;
+      docs.set(doc._id, stored);
+      writes.push(memberOf(doc._id));
       return stored;
     },
+  });
+  const writeClient = {
+    patch: (id: string) => patchBuilder(id),
     transaction() {
       const steps: Array<{ check(): void; apply(): unknown }> = [];
       const tx = {
@@ -102,45 +108,54 @@ const h = vi.hoisted(() => {
           steps.push(fn(patchBuilder(id)));
           return tx;
         },
-        createIfNotExists(doc: Doc) {
-          steps.push({
-            check() {},
-            apply() {
-              if (!docs.has(doc._id)) { docs.set(doc._id, { ...structuredClone(doc), _rev: nextRev() }); writes.push(doc._id); }
-            },
-          });
+        create(doc: Doc) {
+          steps.push(createStep(doc, false));
           return tx;
         },
-        async commit() {
+        createIfNotExists(doc: Doc) {
+          steps.push(createStep(doc, true));
+          return tx;
+        },
+        delete(id: string) {
+          steps.push({ check() {}, apply() { if (docs.delete(id)) writes.push(`delete:${id}`); return null; } });
+          return tx;
+        },
+        async commit(opts: { returnDocuments?: boolean } = {}) {
           hooks.beforeCommit?.();
           hooks.beforeCommit = null;
           for (const s of steps) s.check();
-          for (const s of steps) s.apply();
-          return { results: [] };
+          const applied = steps.map((s) => s.apply()).filter(Boolean);
+          return opts.returnDocuments ? structuredClone(applied) : { results: [] };
         },
       };
       return tx;
     },
   };
 
-  const members = () => [...docs.values()].filter((d) => d._type === "teamMembers");
+  /** The writer's queries run as real GROQ over the stored documents (priv() and its lookup included). */
   async function fetch(q: string, p: Record<string, unknown> = {}): Promise<unknown> {
-    if (q.startsWith("count(")) return docs.has(p.draft as string) ? 1 : 0;
-    if (q.includes("lower(email) in $emails")) {
-      const self = (p.self as string[]) ?? [];
-      return members().filter((d) => (p.emails as string[]).includes(String(d.email ?? "").toLowerCase()) && !self.includes(d._id));
-    }
-    if (q.includes('!(_id in path("drafts.**"))')) return members().filter((d) => !d._id.startsWith("drafts.")).map((d) => ({ _id: d._id, member_name: d.member_name, alias: d.alias }));
-    if (q.includes('role == "super-admin"')) return members().filter((d) => d.role === "super-admin" && d.disabled !== true && d._id !== p.id).map((d) => ({ _id: d._id, _rev: d._rev, disabled: d.disabled }));
-    if (q.includes("._rev")) return docs.get(p.id as string)?._rev ?? null;
-    const doc = docs.get(p.id as string);
-    if (q.includes('_type == "teamMembers"') && doc?._type !== "teamMembers") return null;
-    return doc ? structuredClone(doc) : null;
+    const { parse, evaluate } = await import("groq-js");
+    const value = await evaluate(parse(q, { params: p }), { dataset: structuredClone([...docs.values()]), params: p });
+    return value.get();
   }
+  const state: { mode: "public" | "moved" } = { mode: "public" };
+  /** Seed a member as it is stored in `state.mode`: all on the member document, or a stub plus a hidden profile. */
+  function put(doc: Record<string, unknown> & { _id: string }) {
+    const { _id, ...fields } = doc;
+    if (state.mode === "public" || _id.startsWith("drafts.")) {
+      docs.set(_id, { _type: "teamMembers", _rev: `seed-${_id}`, ...structuredClone(doc) } as Doc);
+      return;
+    }
+    docs.set(_id, { _id, _type: "teamMembers", _rev: `seed-${_id}`, privateSince: "2026-12-16T00:00:00Z" });
+    docs.set(`memberPrivate.${_id}`, { _id: `memberPrivate.${_id}`, _type: "memberPrivate", _rev: `seed-p-${_id}`, memberId: _id, ...structuredClone(fields) } as Doc);
+  }
+  /** The document holding a member's data (the profile once moved); any other document by its id. */
+  const dataDoc = (id: string) => docs.get(`memberPrivate.${id}`) ?? docs.get(id);
 
-  return { docs, writes, hooks, writeClient, fetch, reset() { docs.clear(); writes.length = 0; rev = 0; hooks.beforeCommit = null; } };
+  return { docs, writes, hooks, writeClient, fetch, put, dataDoc, state, reset() { docs.clear(); writes.length = 0; rev = 0; hooks.beforeCommit = null; } };
 });
 
+vi.mock("server-only", () => ({}));
 vi.mock("@/sanity/lib/serverClient", () => ({ serverClient: { fetch: h.fetch }, writeClient: h.writeClient }));
 vi.mock("@/sanity/lib/operationalClient", () => ({ operationalClient: { fetch: h.fetch } }));
 vi.mock("@/app/utils/revalidate", () => ({ revalidateServiceViews: vi.fn() }));
@@ -150,9 +165,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 import { MEMBER_ERROR, checkMemberEdits, createMember, createMembers, patchMember, patchOwnProfile, planNewMembers, saveMemberEdits, setMemberDisabled } from "../memberCommit";
 import { CHAT_ACCESS } from "../memberEdits";
 
-function put(doc: Record<string, unknown> & { _id: string }) {
-  h.docs.set(doc._id, { _type: "teamMembers", _rev: `seed-${doc._id}`, ...doc } as never);
-}
+const put = (doc: Record<string, unknown> & { _id: string }) => h.put(doc);
 
 function seedRules() {
   h.docs.set("solverConfig", {
@@ -171,10 +184,15 @@ function seedRules() {
   } as never);
 }
 
-const stored = (id: string) => h.docs.get(id) as Record<string, unknown>;
+const stored = (id: string) => h.dataDoc(id) as Record<string, unknown>;
 
+// Every test runs twice: members stored on their own documents (before the copy) and as a stub plus a
+// hidden profile (after it, ADR-0095). Same answers, same stored data, either way.
+for (const mode of ["public", "moved"] as const) {
+describe(`members stored ${mode}`, () => {
 beforeEach(() => {
   h.reset();
+  h.state.mode = mode;
   put({ _id: "vale", member_name: "Valentina Sosa", alias: "Vale", email: "vale@example.com", role: "member" });
   put({ _id: "pau", member_name: "Paula Ríos", alias: "Pau", email: "pau@example.com", role: "member" });
   put({ _id: "tony", member_name: "Antonio", alias: "Tony", email: "tony@example.com", role: "admin" });
@@ -225,6 +243,50 @@ describe("D6 — a renamed person's rules move with them, in one transaction", (
     const out = await patchMember("vale", { alias: "Valeria" }, "frank");
     expect(out.status).toBe(200);
     expect(stored("vale").alias).toBe("Valeria");
+  });
+});
+
+// ADR-0095 (plan step 7): the rules may live under `solverConfig.rules` or the legacy `solverConfig`. D6 reads
+// whichever exists (the dotted one when both do) and patches that one, in the same transaction.
+describe("D6 — the rules document under either id (ADR-0095)", () => {
+  /** Move the seeded rules to the dotted id; `keepLegacy` leaves a stale copy at the legacy id. */
+  function rulesAtDotted(keepLegacy = false) {
+    const legacy = stored("solverConfig");
+    h.docs.set("solverConfig.rules", { ...structuredClone(legacy), _id: "solverConfig.rules", _rev: "rules-d1" } as never);
+    if (!keepLegacy) h.docs.delete("solverConfig");
+  }
+
+  it("only the legacy document: the rename lands on `solverConfig`", async () => {
+    const out = await patchMember("vale", { alias: "Valeria" }, "frank");
+    expect(out.status).toBe(200);
+    expect((stored("solverConfig").restrictions as Array<Record<string, unknown>>)[0].person).toBe("Valeria");
+    expect(h.docs.has("solverConfig.rules")).toBe(false);
+  });
+
+  it("only `solverConfig.rules`: the rename lands there, and no legacy document appears", async () => {
+    rulesAtDotted();
+    const out = await patchMember("vale", { alias: "Valeria" }, "frank");
+    expect(out.status).toBe(200);
+    expect((stored("solverConfig.rules").restrictions as Array<Record<string, unknown>>)[0].person).toBe("Valeria");
+    expect(stored("solverConfig.rules").updatedBy).toBe("frank");
+    expect(h.docs.has("solverConfig")).toBe(false);
+  });
+
+  it("both: the dotted one wins; the legacy copy is not touched", async () => {
+    rulesAtDotted(true);
+    const legacyBefore = structuredClone(stored("solverConfig"));
+    const out = await patchOwnProfile("vale", { alias: "Valeria", email: "vale@example.com" });
+    expect(out.status).toBe(200);
+    expect((stored("solverConfig.rules").restrictions as Array<Record<string, unknown>>)[0].person).toBe("Valeria");
+    expect(stored("solverConfig")).toEqual(legacyBefore);
+  });
+
+  it("a 409 on `solverConfig.rules` writes neither document, and says the rules moved", async () => {
+    rulesAtDotted();
+    h.hooks.beforeCommit = () => { stored("solverConfig.rules")._rev = "rules-d2"; };
+    const out = await patchMember("vale", { alias: "Valeria" }, "frank");
+    expect(out).toMatchObject({ status: 409, body: { error: MEMBER_ERROR.rulesChanged } });
+    expect(stored("vale").alias).toBe("Vale");
   });
 });
 
@@ -547,3 +609,5 @@ describe("leaderOf — the request names the groups a leader leads; the writer s
     expect((stored("milo").ministryRoles as unknown[])[0]).toEqual(jovenesItem({ level: "member", groups: [EM] }));
   });
 });
+});
+}

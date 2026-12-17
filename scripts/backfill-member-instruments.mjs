@@ -14,6 +14,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { proposeInstruments } from "./lib/memberInstruments.mjs";
 
+// MEMBER_PRIVATE_RETIRED (ADR-0095): members now keep their data in hidden
+// memberPrivate.<id> profiles. This one-off already ran: it set `instruments` on
+// teamMembers documents once (spec 2026-09-09) and would write that field onto a moved
+// member's bare stub.
+throw new Error("Retired (ADR-0095): backfill-member-instruments writes members the old way; see docs/adr/0095.");
+
 const KNOWN_FLAGS = new Set(["--apply"]);
 const argv = process.argv.slice(2);
 for (const a of argv) {

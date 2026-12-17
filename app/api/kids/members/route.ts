@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireMinistryManager } from "@/app/utils/authGuards";
 import { serverClient } from "@/sanity/lib/serverClient";
+import { memberFields, priv } from "@/app/utils/memberPrivateGroq";
 import { PUBLISHED_PERSPECTIVE } from "@/app/utils/kidsScheduleReads";
 
 /**
@@ -16,10 +17,10 @@ import { PUBLISHED_PERSPECTIVE } from "@/app/utils/kidsScheduleReads";
  * calendar writes the same field, so the panel must send back the revision it
  * read or the PATCH refuses it (400/409). Dropping `_rev` here breaks saving.
  */
-const KIDS_MEMBERS_QUERY = `*[_type == "teamMembers" && "kids" in ministries] | order(member_name asc) {
-    _id, _rev, member_name, alias,
-    "unavailableDates": coalesce(unavailableDates, []),
-    "unavailabilityNotes": coalesce(unavailabilityNotes, [])
+const KIDS_MEMBERS_QUERY = `*[_type == "teamMembers" && "kids" in ${priv("ministries")}] | order(${priv("member_name")} asc) {
+    _id, "_rev": ${priv("_rev")}, ${memberFields(["member_name", "alias"])},
+    "unavailableDates": coalesce(${priv("unavailableDates")}, []),
+    "unavailabilityNotes": coalesce(${priv("unavailabilityNotes")}, [])
   }`;
 
 export async function GET() {

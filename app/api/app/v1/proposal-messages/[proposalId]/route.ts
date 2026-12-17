@@ -28,13 +28,14 @@ import { postProposalMessage, type ProposalMessageResult } from "@/app/utils/pro
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 import { appMessageAnswer } from "@/app/utils/appProposalEditor";
 import { serverClient } from "@/sanity/lib/serverClient";
+import { priv } from "@/app/utils/memberPrivateGroq";
 
 // The writer's post-commit `after()` fan-out queues the debounced lead-notes notice; give it room.
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
 /** The same projection the app door's sign-in page reads (`app/(appauth)/app/authorize/page.tsx`). */
-const AUTHOR_NAME_QUERY = `*[_type == "teamMembers" && _id == $id][0]{ "name": coalesce(alias, member_name) }`;
+const AUTHOR_NAME_QUERY = `*[_type == "teamMembers" && _id == $id][0]{ "name": coalesce(${priv("alias")}, ${priv("member_name")}) }`;
 
 async function authorNameOf(memberId: string): Promise<string> {
   try {

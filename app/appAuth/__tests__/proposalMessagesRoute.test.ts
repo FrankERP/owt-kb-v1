@@ -32,6 +32,7 @@ vi.mock("@/sanity/lib/serverClient", () => ({ serverClient: { fetch: (...a: unkn
 
 import { POST } from "@/app/api/app/v1/proposal-messages/[proposalId]/route";
 import { signAppAccessToken } from "../tokens";
+import { priv } from "@/app/utils/memberPrivateGroq";
 
 const SECRET = "s".repeat(40);
 const KEY = new TextEncoder().encode(SECRET);
@@ -138,7 +139,7 @@ describe("POST /api/app/v1/proposal-messages/[proposalId]", () => {
   it("hands the writer the token's subject, the path id, the raw body and the live name", async () => {
     postProposalMessage.mockResolvedValueOnce({ status: 200, body: { ok: true, messages: [], rev: "r2", observedRev: "r1" } });
     await post();
-    expect(serverFetch).toHaveBeenCalledWith(expect.stringContaining("coalesce(alias, member_name)"), { id: "m1" });
+    expect(serverFetch).toHaveBeenCalledWith(expect.stringContaining(`coalesce(${priv("alias")}, ${priv("member_name")})`), { id: "m1" });
     expect(postProposalMessage).toHaveBeenCalledWith({
       leadId: "m1",
       authorName: "Frank",

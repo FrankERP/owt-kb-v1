@@ -57,10 +57,46 @@ import {
 } from "@/app/components/admin/plannerModel";
 
 /**
- * The singleton document id. Deterministic on purpose: "the route may only
+ * The singleton document's LEGACY id. Deterministic on purpose: "the route may only
  * UPDATE" and "the seed refuses if it exists" are both undefined without one.
+ *
+ * ADR-0095 (member private data, plan step 7): the rules name members, so the document
+ * moves to the dotted `SOLVER_CONFIG_RULES_ID`, readable only with a token. Until the
+ * migration route has moved it, either id may hold the rules: every reader picks with
+ * `solverConfigPickGroq()` (the dotted one wins when both exist) and every writer writes
+ * to the `_id` that read returned (`solverConfigDocId`), under that document's `_rev`.
  */
 export const SOLVER_CONFIG_DOC_ID = "solverConfig";
+
+/** The rules document's id from R1 on (a dotted id: never served without a token). */
+export const SOLVER_CONFIG_RULES_ID = "solverConfig.rules";
+
+/** Both ids the rules may live under, the dotted one first (the one that wins). */
+export const SOLVER_CONFIG_IDS = [SOLVER_CONFIG_RULES_ID, SOLVER_CONFIG_DOC_ID] as const;
+
+export type SolverConfigDocId = (typeof SOLVER_CONFIG_IDS)[number];
+
+/**
+ * THE read of the rules document, as GROQ: whichever of the two ids exists, the dotted one
+ * when both do, or `null`. `projection` (e.g. `"{ _id, _rev }"`) is appended to the pick;
+ * a projection must keep `_id`, because the writer writes to the id this answered. No
+ * parameters: the ids are literals, so the text alone is the query.
+ */
+export function solverConfigPickGroq(projection = ""): string {
+  return `*[_id in ${JSON.stringify(SOLVER_CONFIG_IDS)}] | order(_id == ${JSON.stringify(SOLVER_CONFIG_RULES_ID)} desc)[0]${projection}`;
+}
+
+/**
+ * The id a write targets: the `_id` of the document the pick read. Throws when it is not one
+ * of the two rule ids, so a writer never guesses (a write to the wrong id would create a second
+ * rule set, or patch nothing).
+ */
+export function solverConfigDocId(doc: unknown): SolverConfigDocId {
+  const id = doc && typeof doc === "object" ? (doc as { _id?: unknown })._id : undefined;
+  const known = SOLVER_CONFIG_IDS.find((k) => k === id);
+  if (!known) throw new Error(`solverConfig: unexpected document id ${JSON.stringify(id ?? null)}`);
+  return known;
+}
 
 /** The stored `_type`. Same string as the id; they are independent choices. */
 export const SOLVER_CONFIG_TYPE = "solverConfig";
@@ -437,7 +473,8 @@ export function solverConfigFields(config: SolverConfig): SolverConfigWriteField
 }
 
 /**
- * The complete document a CREATE commits, at the fixed singleton id.
+ * The complete document a CREATE commits, at the singleton's id (`SOLVER_CONFIG_RULES_ID`:
+ * a new rule set is always created under the dotted id, never the legacy one).
  *
  * Exported for the seed script alone — the admin route never calls it, because
  * "only the seed may create" is the property that stops a browser holding no
@@ -449,7 +486,7 @@ export function buildSolverConfigDocument(input: {
   updatedBy?: string | null;
 }): Record<string, unknown> {
   return {
-    _id: SOLVER_CONFIG_DOC_ID,
+    _id: SOLVER_CONFIG_RULES_ID,
     _type: SOLVER_CONFIG_TYPE,
     ...solverConfigFields(input.config),
     updatedAt: input.now,

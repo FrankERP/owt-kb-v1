@@ -16,17 +16,25 @@
  * ONLY while the session copy and the sanityId describe the same person.
  *
  * These tests exercise the jwt callback directly, because that is where the
- * defect lived and where a future edit would reintroduce it.
+ * defect lived and where a future edit would reintroduce it. The target is read
+ * through priv() (ADR-0095) from the shared fake Content Lake, with every case run
+ * once per storage shape: all on `teamMembers.<id>`, or moved to `memberPrivate.<id>`.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const fetchMock = vi.fn();
+const fetchMock = vi.hoisted(() => vi.fn());
 const getMemberAccessMock = vi.fn();
+const lake = vi.hoisted(() => ({ ref: null as null | import("./__fixtures__/fakeLake").FakeLake }));
 
-vi.mock("@/sanity/lib/serverClient", () => ({
-  serverClient: { fetch: (...a: unknown[]) => fetchMock(...a) },
-  writeClient: { patch: vi.fn(), create: vi.fn() },
-}));
+// auth.ts imports memberPrivateWrite, which is server-only.
+vi.mock("server-only", () => ({}));
+vi.mock("@/sanity/lib/serverClient", async () => {
+  const { createFakeLake } = await import("./__fixtures__/fakeLake");
+  lake.ref = createFakeLake();
+  const l = lake.ref;
+  fetchMock.mockImplementation((q: string, p?: Record<string, unknown>) => l.fetch(q, p));
+  return { serverClient: { fetch: fetchMock }, writeClient: l.writeClient };
+});
 vi.mock("@/app/utils/memberAccess", () => ({
   isMemberActive: vi.fn(async () => true),
   getMemberAccess: (...a: unknown[]) => getMemberAccessMock(...a),
@@ -57,8 +65,18 @@ const adminToken = () => ({
   managesMinistries: [] as string[],
 });
 
-beforeEach(() => {
-  fetchMock.mockReset();
+/** Seed a member the way the lake stores it in the current mode. */
+const seed = (doc: Record<string, unknown> & { _id: string }) => {
+  const clean = Object.fromEntries(Object.entries(doc).filter(([, v]) => v !== null)) as typeof doc;
+  lake.ref!.put({ _type: "teamMembers", ...clean });
+};
+
+for (const mode of ["public", "moved"] as const) {
+describe(`members stored ${mode}`, () => {
+beforeEach(async () => {
+  await import("@/sanity/lib/serverClient"); // the lake exists once the mocked module loads
+  lake.ref!.reset(mode);
+  fetchMock.mockClear();
   getMemberAccessMock.mockReset();
   getMemberAccessMock.mockResolvedValue({
     active: true, role: "super-admin", ministries: ["worship"], managesMinistries: [],
@@ -68,7 +86,7 @@ beforeEach(() => {
 describe("impersonation carries the target's ministries", () => {
   it("adopts the target's managesMinistries, so the Kids link renders", async () => {
     const jwt = await jwtCallback();
-    fetchMock.mockResolvedValueOnce({
+    seed({
       _id: NIZA,
       member_name: "Nitzaya Castillejos",
       alias: "Niza",
@@ -91,7 +109,7 @@ describe("impersonation carries the target's ministries", () => {
 
   it("normalizes an absent ministries field on the target to worship", async () => {
     const jwt = await jwtCallback();
-    fetchMock.mockResolvedValueOnce({
+    seed({
       _id: "legacy-1", member_name: "Legacy", alias: null, role: "member",
       ministries: null, managesMinistries: null,
     });
@@ -115,14 +133,14 @@ describe("impersonation carries the target's ministries", () => {
     const jwt = await jwtCallback();
     const admin = { ...adminToken(), ministries: ["worship", "kids"], managesMinistries: ["kids"] };
 
-    fetchMock.mockResolvedValueOnce({
+    seed({
       _id: "t1", member_name: "Target One", alias: null, role: "member",
       ministries: ["kids"], managesMinistries: ["kids"],
     });
     const first = await jwt({ token: admin, trigger: "update", session: { impersonating: "t1" } });
     expect(first.managesMinistries).toEqual(["kids"]);
 
-    fetchMock.mockResolvedValueOnce({
+    seed({
       _id: "t2", member_name: "Target Two", alias: null, role: "member",
       ministries: ["worship"], managesMinistries: null,
     });
@@ -145,7 +163,7 @@ describe("impersonation carries the target's ministries", () => {
 
   it("restores the admin's OWN ministries when impersonation stops", async () => {
     const jwt = await jwtCallback();
-    fetchMock.mockResolvedValueOnce({
+    seed({
       _id: NIZA, member_name: "Nitzaya Castillejos", alias: "Niza", role: "member",
       ministries: ["worship", "kids"], managesMinistries: ["kids"],
     });
@@ -179,3 +197,5 @@ describe("impersonation carries the target's ministries", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+});
+}

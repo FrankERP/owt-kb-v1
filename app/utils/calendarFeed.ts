@@ -10,6 +10,7 @@ import { pickUnique, serviceDayKey } from "./serviceReadSelect";
 import { seatLabel } from "./myWeek";
 import { SPECIAL_SERVICE_FALLBACK } from "./emailServiceLabel";
 import type { ICSEvent } from "./ics";
+import { memberFields, priv } from "./memberPrivateGroq";
 
 /** The two feed variants: every published service, or only the member's own. */
 export type FeedScope = "all" | "mine";
@@ -47,6 +48,10 @@ const SEATED = `(
     $id in foh_team[].person._ref
   )`;
 
+// Member names through priv() (ADR-0095): a moved member's names live in its profile.
+const PERSON_NAMES = `${memberFields(["member_name", "alias"])}`;
+const SEAT_NAMES = `"member_name": person->{ "v": ${priv("member_name")} }.v, "alias": person->{ "v": ${priv("alias")} }.v`;
+
 const TEAM = `
       "seated": ${SEATED},
       "isLead": $id in Lead[]._ref,
@@ -54,11 +59,11 @@ const TEAM = `
       "isChorus": $id in Chorus[]._ref,
       "myInstrument": instruments[person._ref == $id][0].instrument,
       "myFohRole": foh_team[person._ref == $id][0].role,
-      "Lead": Lead[]->{ member_name, alias },
-      "BGVs": BGVs[]->{ member_name, alias },
-      "Chorus": Chorus[]->{ member_name, alias },
-      "instruments": instruments[]{ instrument, "member_name": person->member_name, "alias": person->alias },
-      "foh_team": foh_team[]{ role, "member_name": person->member_name, "alias": person->alias }`;
+      "Lead": Lead[]->{ ${PERSON_NAMES} },
+      "BGVs": BGVs[]->{ ${PERSON_NAMES} },
+      "Chorus": Chorus[]->{ ${PERSON_NAMES} },
+      "instruments": instruments[]{ instrument, ${SEAT_NAMES} },
+      "foh_team": foh_team[]{ role, ${SEAT_NAMES} }`;
 
 const SONG = `play_key, medley_tag, "title": song->title, "key": song->key`;
 
@@ -81,7 +86,7 @@ export function calendarFeedQuery(scope: FeedScope): string {
     },
     "specials": *[_type == "special_role" && date >= $from && date <= $to && published != false${mine}] | order(date asc, time asc) {
       _id, date, time, service_name,${TEAM},
-      songs[] { ${SONG}, "leads": leads[]->{ member_name, alias } }
+      songs[] { ${SONG}, "leads": leads[]->{ ${PERSON_NAMES} } }
     }
   }`;
 }

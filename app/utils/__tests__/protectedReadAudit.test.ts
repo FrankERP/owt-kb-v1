@@ -23,6 +23,7 @@ import {
   PROTECTED_WRITE_EXECUTORS,
   RETIRED_ONE_SHOT_WRITERS,
   auditViolations,
+  classifyQuery,
   describeSite,
   isAuditedQuerySiteFile,
   resolveQueryExpression,
@@ -272,6 +273,16 @@ export default function Sheet() { return LABELS.featuredSongs; }`,
 });
 
 // ── The executor rule (solver v3 C2 GU-5) ───────────────────────────────────
+
+describe("member fields read through the ADR-0095 helpers", () => {
+  it("does not take priv(\"instruments\") for the role seat of the same name", () => {
+    expect(classifyQuery('*[_type == "teamMembers" && _id == $me][0]{ "mine": ${priv("instruments")} }.mine')).toBeNull();
+    // The seat itself, read raw by id, is still caught.
+    expect(classifyQuery("*[_id == $id][0]{ instruments }")).toBe("generic-id-protected-read");
+    // On a role document priv() falls back to the raw seat, so it still counts there.
+    expect(classifyQuery('*[_id == $roleId][0]{ "x": ${priv("Lead")} }')).toBe("generic-id-protected-read");
+  });
+});
 
 describe("the protected write executor rule (C2 GU-5)", () => {
   it("registers exactly the fairness write executor", () => {

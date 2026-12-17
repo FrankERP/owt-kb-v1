@@ -29,6 +29,7 @@ type FakeDeps = { [K in keyof RuleToolDeps]: Mock<RuleToolDeps[K]> };
 
 const planOk = (over: Partial<Extract<RuleEditsPlan, { ok: true }>> = {}): RuleEditsPlan => ({
   ok: true,
+  id: "solverConfig.rules",
   rev: REV,
   lines: LINES,
   noops: [],

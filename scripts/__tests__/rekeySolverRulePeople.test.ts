@@ -95,22 +95,24 @@ describe("planRekey — ids → names (--to-names)", () => {
   });
 });
 
-function fakeDeps(stored: Record<string, unknown>, roster = ROSTER) {
+function fakeDeps(stored: Record<string, unknown> | ((q: string) => Promise<unknown>), roster = ROSTER) {
   const out: string[] = [];
   const err: string[] = [];
   const sets: Array<Record<string, unknown>> = [];
   const unsets: unknown[] = [];
   const backups: string[] = [];
+  const patched: string[] = [];
+  const revs: string[] = [];
   const chain = {
-    ifRevisionId: () => chain,
+    ifRevisionId: (r: string) => (revs.push(r), chain),
     set: (v: Record<string, unknown>) => (sets.push(v), chain),
     unset: (v: unknown) => (unsets.push(v), chain),
     commit: vi.fn(async () => ({})),
   };
   const deps: RekeyDeps = {
     client: {
-      fetch: vi.fn(async (q: string) => (q.includes("teamMembers") ? roster : stored)),
-      patch: () => chain,
+      fetch: vi.fn(async (q: string) => (q.includes("teamMembers") ? roster : typeof stored === "function" ? stored(q) : stored)),
+      patch: (id: string) => (patched.push(id), chain),
     } as never,
     target: "proj · test",
     now: () => new Date("2026-11-24T18:00:00.000Z"),
@@ -118,7 +120,7 @@ function fakeDeps(stored: Record<string, unknown>, roster = ROSTER) {
     out: (l) => out.push(l),
     err: (l) => err.push(l),
   };
-  return { deps, out, err, sets, unsets, backups };
+  return { deps, out, err, sets, unsets, backups, patched, revs };
 }
 
 describe("runRekey", () => {
@@ -142,6 +144,27 @@ describe("runRekey", () => {
     const again = fakeDeps(written);
     expect(await runRekey([], again.deps)).toBe(0);
     expect(again.out).toContain("Las reglas ya guardan a las personas por id: 0 por convertir.");
+  });
+
+  // ADR-0095: the rules may live under `solverConfig.rules` or the legacy id; the pick runs as real GROQ here.
+  it("reads the dotted document when both exist, and writes to the id it read, under its revision", async () => {
+    const { parse, evaluate } = await import("groq-js");
+    const lakeOf = (docs: Array<Record<string, unknown>>) => async (q: string) =>
+      (await evaluate(parse(q), { dataset: structuredClone(docs) })).get();
+    const cases: Array<[Array<Record<string, unknown>>, string, string]> = [
+      [[{ ...NAMES, _id: "solverConfig", _rev: "rev-l" }], "solverConfig", "rev-l"],
+      [[{ ...NAMES, _id: "solverConfig.rules", _rev: "rev-d" }], "solverConfig.rules", "rev-d"],
+      [[{ ...NAMES, _id: "solverConfig", _rev: "rev-l" }, { ...NAMES, _id: "solverConfig.rules", _rev: "rev-d" }], "solverConfig.rules", "rev-d"],
+    ];
+    for (const [docs, id, rev] of cases) {
+      const dry = fakeDeps(lakeOf(docs));
+      expect(await runRekey([], dry.deps)).toBe(0);
+      const fp = dry.out.find((l) => l.startsWith("fingerprint: "))!.slice(13);
+      const run = fakeDeps(lakeOf(docs));
+      expect(await runRekey(["--apply", "--fingerprint", fp], run.deps)).toBe(0);
+      expect(run.patched).toEqual([id]);
+      expect(run.revs).toEqual([rev]);
+    }
   });
 
   it("refuses an apply whose fingerprint does not match, writing nothing", async () => {

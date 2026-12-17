@@ -11,6 +11,8 @@
 // The match is by the role document id, never by date: a proposal moved to another day by a
 // `reconcile_target` keeps its `service_ref`, and two specials can share a date.
 
+import { priv } from "./memberPrivateGroq";
+
 /** What the card says about the proposal: who sent it and how many songs it carries. */
 export interface HomePendingProposal {
   lead: string | null;
@@ -20,7 +22,7 @@ export interface HomePendingProposal {
 /** The projection the page reads, one row per pending proposal (a short queue). */
 export const HOME_PENDING_PROPOSALS_GROQ = `*[_type == "setlistProposal" && status == "pending"]{
     "service": service_ref._ref,
-    "lead": coalesce(lead->alias, lead->member_name),
+    "lead": lead->{ "n": coalesce(${priv("alias")}, ${priv("member_name")}) }.n,
     "songs": count(songs)
   }`;
 

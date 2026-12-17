@@ -14,10 +14,12 @@
 //
 // Nobody is notified by any of these writes (the Kids planner sends nothing).
 
+import { randomUUID } from "node:crypto";
 import { serverClient, writeClient } from "@/sanity/lib/serverClient";
 import { revalidateKidsViews } from "@/app/utils/revalidate";
-import { sanityConflictKind } from "@/app/utils/roleWriteRequest";
 import { normalizeMinistries } from "@/app/ministries";
+import { memberFields, priv } from "@/app/utils/memberPrivateGroq";
+import { commitMemberGuarded } from "@/app/utils/memberPrivateWrite";
 import { KIDS_ROOMS, KIDS_SEATS, type KidsRoom, type KidsSeat } from "@/app/utils/kidsTypes";
 import type { CommitOutcome } from "@/app/utils/commitOutcome";
 import { PUBLISHED_PERSPECTIVE } from "@/app/utils/kidsScheduleReads";
@@ -187,7 +189,7 @@ export async function saveKidsSunday(raw: unknown): Promise<CommitOutcome<KidsSu
  */
 async function validatePairMembers(memberIds: string[]): Promise<string | null> {
   const rows = await serverClient.fetch<{ _id: string; ministries?: unknown }[]>(
-    `*[_type == "teamMembers" && _id in $ids]{ _id, ministries }`,
+    `*[_type == "teamMembers" && _id in $ids]{ _id, ${memberFields(["ministries"])} }`,
     { ids: memberIds },
   );
   const seatable = new Set(
@@ -238,7 +240,10 @@ export async function createKidsPair(raw: unknown): Promise<CommitOutcome<KidsPa
   const memberError = await pairMembersRefusal(body.memberIds);
   if (memberError) return refuse(400, memberError);
 
+  // A dotted id (ADR-0095 I7): a pair's name holds people's names, so the document is readable only
+  // with a token, like every member's data.
   const doc = await writeClient.create({
+    _id: `kidsPair.${randomUUID()}`,
     _type: "kidsPair",
     name,
     room: body.room,
@@ -305,11 +310,14 @@ export async function patchKidsPair(id: string, raw: unknown): Promise<CommitOut
 
 // ── A volunteer's absences ───────────────────────────────────────────────────
 
-/** The member's availability as stored, with the revision a write must assert. */
+/**
+ * The member's availability as stored, with the revision a write must assert: the DATA revision,
+ * through priv() (ADR-0095), so the manager's `_rev` pins whichever document holds the days.
+ */
 export const KIDS_MEMBER_AVAILABILITY_QUERY = `*[_type == "teamMembers" && _id == $id][0]{
-    _id, _rev, ministries,
-    "unavailableDates": coalesce(unavailableDates, []),
-    "unavailabilityNotes": coalesce(unavailabilityNotes, [])
+    _id, ${memberFields(["_rev", "ministries"])},
+    "unavailableDates": coalesce(${priv("unavailableDates")}, []),
+    "unavailabilityNotes": coalesce(${priv("unavailabilityNotes")}, [])
   }`;
 
 export interface KidsMemberAvailability {
@@ -415,19 +423,12 @@ export async function setKidsAvailability(
     .filter((n) => (seenDates.has(n.date) ? false : (seenDates.add(n.date), true)))
     .map((n) => ({ _key: n.date, date: n.date, note: n.note.trim() }));
 
-  let doc: PatchedMember;
-  try {
-    doc = await writeClient
-      .patch(id)
-      .ifRevisionId(rev)
-      .set({ unavailableDates: valid, unavailabilityNotes: validNotes })
-      .commit();
-  } catch (err) {
-    // ONLY a genuine Content Lake 409 is a lost race. A missing write token, a
-    // network fault or a schema complaint must surface as itself — reporting
-    // those as "someone else changed it" sends the manager to reload, get the
-    // SAME revision back, and fail identically forever.
-    if (!sanityConflictKind(err)) throw err;
+  // ONLY a genuine Content Lake 409 is a lost race (the helper rethrows anything else as itself): a
+  // missing write token, a network fault or a schema complaint reported as "someone else changed it"
+  // sends the manager to reload, get the SAME revision back, and fail identically forever.
+  const res = await commitMemberGuarded(id, rev, { set: { unavailableDates: valid, unavailabilityNotes: validNotes } });
+  const doc = (res.ok ? res.doc : null) as PatchedMember | null;
+  if (!doc) {
     const fresh = await serverClient.fetch<KidsMemberAvailability | null>(KIDS_MEMBER_AVAILABILITY_QUERY, { id });
     return staleRevision(fresh);
   }

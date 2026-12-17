@@ -1,5 +1,9 @@
+// The service-eve reminder: what tomorrow's servers are told, and the real queries behind it
+// (evaluated with groq-js). The query cases run on the fixture as is and on its sealed twin
+// (ADR-0095: each member a bare stub plus a hidden profile), with the same answers.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { evaluate, parse } from "groq-js";
+import { SEAL_MODES, inMode } from "./__fixtures__/sealMembers";
 
 vi.mock("server-only", () => ({}));
 const opFetch = vi.fn();
@@ -188,8 +192,8 @@ describe("buildServiceEveEmail", () => {
   });
 });
 
-describe("SERVICE_EVE_QUERY", () => {
-  const DATASET = [
+describe.each(SEAL_MODES)("SERVICE_EVE_QUERY (%s)", (mode) => {
+  const DATASET = inMode(mode, [
     { _id: "sun22", _type: "sunday_role", week: "2026-11-22", Lead: [ref("ana")], BGVs: [], Chorus: [], instruments: [slot("instrument", "Bajo", "caro")], foh_team: [] },
     { _id: "sat21", _type: "saturday_role", week: "2026-11-21", Lead: [ref("beto")] },
     { _id: "hidden", _type: "sunday_role", week: "2026-11-22", published: false, Lead: [ref("dani")] },
@@ -200,7 +204,7 @@ describe("SERVICE_EVE_QUERY", () => {
     { _id: "p2", _type: "post", title: "Santo" },
     { _id: "ana", _type: "teamMembers", member_name: "Ana María", alias: "Ana", email: "ana@oasis.mx", notifPrefs: { emailAssigned: true } },
     { _id: "caro", _type: "teamMembers", member_name: "Caro", alias: "", email: "caro@oasis.mx", disabled: true },
-  ];
+  ]);
 
   it("reads tomorrow's published services with their seats and songs", async () => {
     const rows = (await (await evaluate(parse(SERVICE_EVE_QUERY), { dataset: DATASET, params: { day: "2026-11-22" } })).get()) as EveServiceRow[];

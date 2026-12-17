@@ -12,6 +12,9 @@ const REFUSAL: Record<MemberPhotoRefusal, { status: number; error: string }> = {
   too_large: { status: 413, error: "File exceeds 5 MB limit" },
   bad_type: { status: 415, error: "Only JPEG, PNG, WebP, and GIF are allowed" },
   bad_content: { status: 415, error: "File content does not match an image format" },
+  paused: { status: 409, error: "El cambio de foto está en pausa por mantenimiento." },
+  gone: { status: 404, error: "Miembro no encontrado." },
+  changed: { status: 409, error: "Alguien más cambió a esta persona. Intenta de nuevo." },
 };
 
 export const POST = withVerificationRunContext(postHandler);

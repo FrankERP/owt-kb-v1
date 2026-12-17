@@ -46,6 +46,8 @@ import { POST as PUSH_PREFS } from "@/app/api/app/v1/me/push-prefs/route";
 import { POST as REVOKE } from "@/app/api/app/v1/me/app-sessions/[grantId]/revoke/route";
 import { RECENT_SIGN_IN_MS, signedInRecently } from "../recentSignIn";
 import { signAppAccessToken } from "../tokens";
+import { parse, evaluate } from "groq-js";
+import { SEAL_MODES, sealMembers } from "@/app/utils/__tests__/__fixtures__/sealMembers";
 
 const SECRET = "s".repeat(40);
 const KEY = new TextEncoder().encode(SECRET);
@@ -143,6 +145,31 @@ describe("POST /me/profile — D3 for the email only", () => {
     const res = await post(PROFILE, "/api/app/v1/me/profile", { email: "new@example.com" });
     expect(res.status).toBe(200);
     expect(patchOwnProfile).toHaveBeenCalledWith("m1", { email: "new@example.com" });
+  });
+});
+
+// The stored email is read with the app's real GROQ, on a member as it is today and as it will be
+// after the seal (ADR-0095: the stub has no email; the profile holds it). Reading the stub directly
+// made every unchanged email look new after the seal and asked for a fresh sign-in.
+describe.each(SEAL_MODES)("POST /me/profile reads the stored email where it lives (%s)", (mode) => {
+  const docs = [{ _id: "m1", _type: "teamMembers", _rev: "r1", email: "ana@example.com", alias: "Ana" }];
+  const lake = mode === "sealed" ? sealMembers(docs) : docs;
+  beforeEach(() => {
+    sanityFetch.mockImplementation(async (q: string, params: Record<string, unknown>) =>
+      (await evaluate(parse(q, { params }), { dataset: lake, params })).get(),
+    );
+  });
+
+  it("strips an unchanged email with no sign-in", async () => {
+    const res = await post(PROFILE, "/api/app/v1/me/profile", { alias: "Anita", email: "ANA@example.com" });
+    expect(res.status).toBe(200);
+    expect(patchOwnProfile).toHaveBeenCalledWith("m1", { alias: "Anita" });
+  });
+
+  it("still asks for a sign-in for a new email", async () => {
+    const res = await post(PROFILE, "/api/app/v1/me/profile", { email: "new@example.com" });
+    expect(res.status).toBe(403);
+    expect(patchOwnProfile).not.toHaveBeenCalled();
   });
 });
 

@@ -24,6 +24,7 @@
 
 import fs from "fs";
 import path from "path";
+import { memberFields } from "../app/utils/memberPrivateGroq";
 
 // ── Service Readiness A2 §8: RETIRED WRITER ────────────────────────────────
 // This one-shot writer already ran against production and cannot adopt the
@@ -149,7 +150,7 @@ async function main() {
   console.log(`Assignments: ${latest.assignments.length} rows`);
 
   // ── Fetch team members ──────────────────────────────────────────────────
-  const groq = "*[_type == 'teamMembers'] { _id, member_name, alias }";
+  const groq = `*[_type == 'teamMembers'] { _id, ${memberFields(["member_name", "alias"])} }`; // Through priv() (ADR-0095)
   const queryUrl = `https://${projectId}.api.sanity.io/v${apiVer}/data/query/${dataset}?query=${encodeURIComponent(groq)}`;
   const membersResp = await fetch(queryUrl, {
     headers: { Authorization: `Bearer ${token}` },

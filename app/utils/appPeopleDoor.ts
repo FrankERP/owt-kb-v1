@@ -35,6 +35,8 @@ import { ROLE_LABEL, type OWTRole } from "@/app/utils/roleLabel";
 import { appAvatarUrl } from "@/app/utils/appServices";
 import { adminMembersQuery } from "@/app/utils/serviceReadQueries";
 import { operationalClient } from "@/sanity/lib/operationalClient";
+import { MEMBER_PHOTO_VALUE, memberFields, priv } from "@/app/utils/memberPrivateGroq";
+import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 
 export const PEOPLE_TOKEN_ROOT = "app-people";
 
@@ -115,9 +117,10 @@ export interface AppPerson {
 }
 
 /** The fields the person re-read projects (the list's own projection, minus unavailability). */
-const PERSON_FIELDS = `_id, member_name, alias, email, role, memberType, instruments, singsAndPlays, notifPrefs, ministries,
-  managesMinistries, disabled, ministryRoles, "hasPassword": defined(passwordHash) && passwordHash != "",
-  "photoUrl": coalesce(profilePhoto.asset->url, googlePhotoUrl)`;
+// Through priv() (ADR-0095); `photoUrl` is a photo marker that `rereadPerson` resolves.
+const PERSON_FIELDS = `_id, ${memberFields(["member_name", "alias", "email", "role", "memberType", "instruments", "singsAndPlays", "notifPrefs", "ministries",
+  "managesMinistries", "disabled", "ministryRoles"])}, "hasPassword": defined(${priv("passwordHash")}) && ${priv("passwordHash")} != "",
+  "photoUrl": ${MEMBER_PHOTO_VALUE}`;
 
 const ROLES: readonly OWTRole[] = ["super-admin", "admin", "content-editor", "member"];
 const text = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -157,7 +160,8 @@ export function projectPerson(row: Record<string, unknown>, tokenOf: (id: string
 /** The list for the caller's fresh scope (`all` from the fresh role, never a literal). Throws on a failed read. */
 export async function readPeopleRows(all: boolean): Promise<Record<string, unknown>[]> {
   const q = adminMembersQuery(all);
-  const rows: unknown = await operationalClient.fetch(q.query, q.params);
+  // `adminMembersQuery` projects a photo marker (ADR-0095): resolve it to the URL here.
+  const rows: unknown = resolveMemberPhotos(await operationalClient.fetch<unknown>(q.query, q.params));
   if (!Array.isArray(rows)) throw new Error("people shape");
   return rows as Record<string, unknown>[];
 }
@@ -167,7 +171,7 @@ export async function rereadPerson(id: string, selfId: string): Promise<AppPerso
   const key = peopleTokenKey();
   if (!key) return null;
   try {
-    const row: unknown = await operationalClient.fetch(`*[_type == "teamMembers" && _id == $id][0]{ ${PERSON_FIELDS} }`, { id });
+    const row: unknown = resolveMemberPhotos(await operationalClient.fetch<unknown>(`*[_type == "teamMembers" && _id == $id][0]{ ${PERSON_FIELDS} }`, { id }));
     if (!row || typeof row !== "object") return null;
     return projectPerson(row as Record<string, unknown>, (m) => memberToken(key, PEOPLE_TOKEN_ROOT, m), selfId);
   } catch {
@@ -258,11 +262,14 @@ export const PEOPLE_WORDS = {
  * The photo refusals in `setOwnPhoto`'s Spanish sentences, duplicated on purpose (A4): `setOwnPhoto` stays
  * untouched, and the admin writer answers codes the web maps to its English.
  */
-export const PHOTO_WORDS: Record<"no_file" | "too_large" | "bad_type" | "bad_content", { status: number; error: string }> = {
+export const PHOTO_WORDS: Record<"no_file" | "too_large" | "bad_type" | "bad_content" | "paused" | "gone" | "changed", { status: number; error: string }> = {
   no_file: { status: 400, error: "No llegó ninguna imagen." },
   too_large: { status: 413, error: "La imagen no puede superar 5 MB." },
   bad_type: { status: 415, error: "Solo se permiten JPEG, PNG, WebP y GIF." },
   bad_content: { status: 415, error: "El archivo no es una imagen válida." },
+  paused: { status: 409, error: "El cambio de foto está en pausa por mantenimiento." },
+  gone: { status: 404, error: PEOPLE_WORDS.gone },
+  changed: { status: 409, error: "Alguien más cambió a esta persona. Intenta de nuevo." },
 };
 
 /** The moved writers' leftover English, in Spanish (A11); their Spanish refusals pass through. */

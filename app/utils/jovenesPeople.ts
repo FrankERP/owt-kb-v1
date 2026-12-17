@@ -1,4 +1,5 @@
 import { serverClient } from "@/sanity/lib/serverClient";
+import { memberFields, priv } from "@/app/utils/memberPrivateGroq";
 import { accessFromDoc, type MemberAccessDoc } from "./memberAccess";
 import { groupsIn } from "./ministryAccess";
 import { awayVisibleTo, type AwayReader } from "./jovenesAway";
@@ -20,9 +21,10 @@ export type JovenesPerson = { id: string; name: string; groups: string[]; away?:
 //
 // This query never projects availability: `/jovenes`, `/jovenes/calendario` and
 // `/jovenes/reunion/[token]` call `readJovenesPeople()` bare and cannot receive a day by mistake.
-const QUERY = `*[_type == "teamMembers" && !(_id in path("drafts.**")) && "jovenes" in ministries && disabled != true]{
-  _id, disabled, role, ministries, managesMinistries, ministryRoles,
-  "name": coalesce(alias, member_name)
+// Through priv() (ADR-0095).
+const QUERY = `*[_type == "teamMembers" && !(_id in path("drafts.**")) && "jovenes" in ${priv("ministries")} && ${priv("disabled")} != true]{
+  _id, ${memberFields(["disabled", "role", "ministries", "managesMinistries", "ministryRoles"])},
+  "name": coalesce(${priv("alias")}, ${priv("member_name")})
 } | order(lower(name) asc)`;
 
 // The days, for the ids the reader may see and no others (ADR-0090 R3): the group rule runs in
@@ -30,7 +32,7 @@ const QUERY = `*[_type == "teamMembers" && !(_id in path("drafts.**")) && "joven
 // this asked, so the server never loads the days of a person the reader may not see. Dates only:
 // the note is never projected. A year ahead, the window the member's own calendar offers.
 const AWAY_QUERY = `*[_type == "teamMembers" && !(_id in path("drafts.**")) && _id in $ids]{
-  _id, "away": unavailableDates[@ >= $today && @ <= $limit]
+  _id, "away": (${priv("unavailableDates")})[@ >= $today && @ <= $limit]
 }`;
 const AWAY_DAYS = 365;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;

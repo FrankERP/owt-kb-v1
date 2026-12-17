@@ -9,6 +9,7 @@ vi.mock("@/sanity/lib/operationalClient", () => ({ operationalClient: { fetch: (
 
 import { THREAD_MESSAGES } from "@/app/utils/proposalMessageRead";
 import { serviceThreadMessagesOf } from "@/app/utils/serviceThread";
+import { priv } from "@/app/utils/memberPrivateGroq";
 import {
   monthAfter,
   readAdminProposals,
@@ -16,7 +17,7 @@ import {
   readApprovedHistoryForApp,
 } from "@/app/utils/adminProposalsRead";
 
-// The literal the route sent before the move, copied from it.
+// The literal the route sent before the move, copied from it (names now through priv(), ADR-0095).
 const BEFORE = `
     *[_type == "setlistProposal"] | order(service_date asc) {
       _id,
@@ -33,11 +34,11 @@ const BEFORE = `
       approval_receipt,
       last_transition,
       "service_ref": service_ref._ref,
-      "lead_name": coalesce(lead->alias, lead->member_name),
+      "lead_name": lead->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v,
       ${THREAD_MESSAGES},
       "earlier_messages": ${serviceThreadMessagesOf("^.service_ref._ref")},
       "lead_id": lead->_id,
-      "contributors": contributors[]{ "id": person->_id, "name": coalesce(person->alias, person->member_name) },
+      "contributors": contributors[]{ "id": person->_id, "name": person->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v },
       songs[] {
         _key,
         play_key,

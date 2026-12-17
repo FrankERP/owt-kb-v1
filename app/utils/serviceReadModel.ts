@@ -180,6 +180,9 @@ export function setlistContentState(
 /** The canonical member projection shared by assignment/availability resolution. */
 export interface CanonicalMember {
   _id: string;
+  /** The document that holds the member's data (`MEMBER_DATA_DOC_ID`): the profile once moved. */
+  _dataId?: string;
+  /** The DATA revision: the `_dataId` document's `_rev`. */
   _rev: string;
   member_name?: string;
   alias?: string;

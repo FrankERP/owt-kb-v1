@@ -39,6 +39,20 @@ function fakeClient() {
 }
 
 describe("writeSolverConfig", () => {
+  // ADR-0095: the patch goes to the `_id` the read returned, whichever of the two it is; never a guess.
+  it("patches the id the stored document carries: legacy, dotted, or refuses another", async () => {
+    for (const id of ["solverConfig", "solverConfig.rules"]) {
+      const { client, calls } = fakeClient();
+      await writeSolverConfig(client, { config: NAMES, stored: { ...doc(NAMES, false), _id: id }, roster: ROSTER, rev: "rev-1", stamp: { updatedAt: "t" } });
+      expect(calls.filter((c) => c.op === "patch").map((c) => c.arg)).toEqual([id]);
+    }
+    const { client, calls } = fakeClient();
+    await expect(
+      writeSolverConfig(client, { config: NAMES, stored: { ...doc(NAMES, false), _id: "drafts.solverConfig" }, roster: ROSTER, rev: "rev-1", stamp: { updatedAt: "t" } }),
+    ).rejects.toThrow();
+    expect(calls).toEqual([]);
+  });
+
   it("an ordinary save sets the six fields only, never the marker, in either mode", async () => {
     for (const ids of [false, true]) {
       const { client, calls } = fakeClient();

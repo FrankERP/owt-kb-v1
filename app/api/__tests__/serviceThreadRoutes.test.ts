@@ -5,6 +5,10 @@
 // `append` on a mocked chain succeeds whether or not the document was created
 // and `setIfMissing` ran first, and those two are what make the FIRST message
 // on a service land at all.
+//
+// The evaluated conversation query also runs on the sealed twin of its dataset (ADR-0095: each
+// member a bare stub plus a hidden profile): a lead's name must come from the profile, with the
+// same answer as before the seal.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextRequest } from "next/server";
@@ -115,6 +119,7 @@ import { PROPOSAL_MESSAGES_MAX } from "@/app/utils/proposalMessageWrite";
 import { serviceTodayIso } from "@/app/components/admin/serviceReadiness";
 import { evaluate, parse } from "groq-js";
 import { documentsReferencingRoleQuery, serviceConversationQuery } from "@/app/utils/serviceReadQueries";
+import { SEAL_MODES, inMode } from "@/app/utils/__tests__/__fixtures__/sealMembers";
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -369,8 +374,8 @@ describe("POST /api/admin/service-threads/[roleId]/messages", () => {
 
 // ── GET ─────────────────────────────────────────────────────────────────────
 
-describe("serviceConversationQuery, evaluated", () => {
-  const dataset = [
+describe.each(SEAL_MODES)("serviceConversationQuery, evaluated (%s)", (mode) => {
+  const dataset = inMode(mode, [
     { _id: "open", _type: "saturday_role", week: "2099-03-07", published: false, Lead: [{ _ref: "lead-1" }, { _ref: "gone" }] },
     { _id: "lead-1", _type: "teamMembers", alias: "Ana" },
     { _id: "proposed", _type: "sunday_role", week: "2099-03-08" },
@@ -383,7 +388,7 @@ describe("serviceConversationQuery, evaluated", () => {
     },
     { _id: "serviceThread.open", _type: "serviceThread", role_id: "open", messages: [{ _key: "m1", body: "Tema: gracia", author_role: "admin", kind: "pastor_note" }] },
     { _id: "special", _type: "special_role", date: "2099-03-10", service_name: "Noche" },
-  ];
+  ]);
   async function run(roleId: string) {
     const q = serviceConversationQuery(roleId, `serviceThread.${roleId}`);
     return (await (await evaluate(parse(q.query), { dataset, params: q.params })).get()) as Record<string, unknown>;

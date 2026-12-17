@@ -67,14 +67,15 @@ then the generate-and-write block for that secret, then redeploy. A rotation lea
 | Platform | Role |
 |---|---|
 | Vercel (Production only) | The routes read `process.env.CRON_SECRET` and compare the presented bearer token against it |
-| GitHub Actions | `.github/workflows/flush-notifications.yml` sends it as `Authorization: Bearer …` |
+| GitHub Actions | `.github/workflows/flush-notifications.yml` sends it as `Authorization: Bearer …`; so do the manual `smtp-probe.yml` and `member-private-migration.yml` |
 | Google Cloud Scheduler | Job `flush-notification-outbox` (project `eloquent-figure-421401`, `us-central1`) sends the same header every five minutes — layer 1's primary caller ([ADR-0032](adr/0032-layer-1-runs-on-cloud-scheduler.md)), live since 2026-09-10 |
 | `.env.local` | Not needed. Only required to exercise the cron routes locally |
 
-**Purpose.** Authorizes the two cron routes. Without it:
+**Purpose.** Authorizes the `/api/cron/*` routes. Without it:
 
 - `app/api/cron/service-reminders/route.ts:29` — the daily Vercel cron (service reminders **and** the notification-outbox liveness alarm) returns 403.
 - `app/api/cron/flush-notifications/route.ts:120` — the notification sweep **fails closed**: when `CRON_SECRET` is unset the route 401s every caller, including one presenting nothing. Layer 1 of the notification outbox stops entirely, and members' emails fall back to the daily cron — up to 24 hours late.
+- `app/api/cron/member-private-migration/route.ts` — the member private data migration fails closed (401 to every caller). **Holding `CRON_SECRET` is enough to run its `restore` and `purge` on production** (both dry runs unless `apply: true`), so until R2 removes the route every store above is also a way to run them (plan `2026-12-16-member-private-data` §7).
 
 **Where the value came from.** A random bearer token with no external issuer — any high-entropy string works. Generate one with `openssl rand -hex 32`.
 
@@ -121,7 +122,7 @@ then the generate-and-write block for that secret, then redeploy. A rotation lea
 
 **Needed in: GitHub Actions only.** Not in Vercel, not in `.env.local`. Setting it in Vercel would have no effect — no application code reads it; the only references in the repo are in the workflow YAML.
 
-**Purpose.** Tells the flush workflow which deployment to curl. The workflow appends `/api/cron/flush-notifications` directly, so the value carries **no trailing slash**.
+**Purpose.** Tells the flush workflow (and the manual `smtp-probe.yml` and `member-private-migration.yml`) which deployment to curl. Each appends its `/api/cron/...` path directly, so the value carries **no trailing slash**.
 
 **Where the value came from.** The project's canonical production domain, from the Vercel project's Domains list: `https://owt-backstage.vercel.app`.
 
@@ -284,6 +285,9 @@ cannot be recovered — see [Retrievability](#retrievability-assume-nothing-is-r
   without it too. MA1: it is also the only writer's and the notice's client for the private
   `memberActivity` records, so without it activity recording and the notice dismissal stop (the ping and
   the availability saves still answer as before, the notice GET answers `{show: false}` and its POST 503).
+- **Required on Vercel since ADR-0095:** `writeClient` (`sanity/lib/tokenGuard.ts`) throws
+  `MissingSanityTokenError` at call time when this token is empty and `VERCEL_ENV` is `production` or
+  `preview`, so a missing write token is a named error, never a write that quietly lands nowhere.
 - **Role needed:** Editor.
 - **Platforms:** Vercel **twice** — once for `Preview, Production`, and once
   branch-scoped to `Preview (verify/service-readiness)`. Also local `.env.local`.
@@ -309,6 +313,14 @@ cannot be recovered — see [Retrievability](#retrievability-assume-nothing-is-r
   `GET /api/app/v1/admin/service-views/[roleId]` 503), never «nobody has seen it». The MCP month tools (P4, in production since 2026-10-20) read the
   ledger and the records through the same reader, so without it `solve_month` refuses before
   solving and `apply_schedule`'s PUT fails closed; their `mcpProposal` records are dotted too.
+- **Required on Vercel since ADR-0095 (member data in hidden documents).** Every member's
+  profile lives at a dotted id (`memberPrivate.<id>`), which an untokened read answers as «no
+  record», not as an error. So `serverClient`, `operationalClient` and `rawIntegrityClient`
+  (`sanity/lib/tokenGuard.ts`) throw `MissingSanityTokenError` at the moment a query runs when this
+  token is empty and `VERCEL_ENV` is `production` or `preview`. **Blast radius: without it nobody can
+  sign in and every page or endpoint that shows a person fails with that named error.** That is on
+  purpose (I5b): a page that loads with every member blank does more harm than one that does not
+  load. Locally and in CI (no `VERCEL_ENV`) the clients behave as before.
 - **Role needed:** Viewer.
 - **Platforms:** same two Vercel scopes as above, plus local `.env.local`. **Not**
   in GitHub Actions. The fairness ledger reads it on the `Preview, Production` pair and in
@@ -590,6 +602,41 @@ nuevo» (it bumps their `calendarFeed.<memberId>` generation).
 
 ---
 
+## `MEMBER_PHOTO_URL_SECRET`
+
+**Needed in: Vercel preview AND production, each generated SEPARATELY (`openssl rand -hex 32`, at
+least 32 bytes). Optional in local `.env.local`. Not needed in: GitHub Actions, the iOS or Android
+builds, GCF.**
+
+**Status: NOT SET yet.** Added with member photos in hidden documents (ADR-0095). It must be set in
+both environments, and a deployment made, before any member is moved: a moved member's uploaded
+photo is shown only through a signed URL.
+
+**Purpose.** The HMAC-SHA256 key behind every member photo URL
+(`app/utils/memberPhotoUrl.ts`): `/api/member-photo/<key>?v=<version>&e=<expiry>&s=<signature>`.
+The server derives its signing key as `HMAC(secret, "photo-url-key")` and signs the photo's random
+key, its version (the first 12 hex characters of its sha256) and an expiry rounded to a week, so one
+URL serves the same bytes for a week and browsers can cache it. Nothing is stored about a URL: the
+route recomputes the signature (constant time) before it reads anything. A missing or under-length
+value fails closed: the route answers 503, and every place that would show an uploaded photo shows
+the Google photo or the initials instead.
+
+**Its own value, never `NEXTAUTH_SECRET` or `CALENDAR_FEED_SECRET`:** rotating it after a leak must
+not sign the team out or kill subscribed calendars. **Separate per environment** so a URL made by
+preview never verifies on production.
+
+**Where the value came from.** `openssl rand -hex 32`, entered directly into Vercel (preferably
+`printf '%s' "$SECRET" | npx vercel env add MEMBER_PHOTO_URL_SECRET <env> --sensitive`).
+
+**How to rotate.** `npx vercel env rm MEMBER_PHOTO_URL_SECRET <env>`, add the new value, **redeploy
+that environment** (env vars bind at build time).
+
+**Blast radius / what breaks mid-rotation.** Every photo URL already handed out stops working (404),
+so photos fall back to initials until the page or the app reloads and gets new URLs. Nothing is lost:
+the photos themselves are untouched. Nothing else reads this variable.
+
+---
+
 ## `APP_AUTH_SECRET`
 
 **Needed in: Vercel preview AND production — a DIFFERENT value each (`openssl rand -base64 48`),
@@ -828,7 +875,7 @@ cloud session, `.env.local` (a local run without it answers `not_configured`).
 
 **Purpose.** The Firebase Admin service-account JSON `sendPush` (`app/utils/push.ts`,
 `app/utils/firebaseAdmin.ts`) uses to send FCM messages to the native iPhone app's devices
-(`appPushDevice`) and the legacy `teamMembers.deviceTokens`.
+(`appPushDevice`). The legacy `teamMembers.deviceTokens` are no longer sent (R1, 2026-12-16).
 
 **Where the value comes from.** Firebase console → project `owt-knowledge-base` → Project settings →
 Service accounts → «Generate new private key» → the downloaded JSON, pasted whole as the value (`vercel env

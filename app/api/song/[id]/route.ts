@@ -4,6 +4,8 @@ import { serverClient } from "@/sanity/lib/serverClient";
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { canonicalizePlayHistory, playHistoryTargetKey } from "@/app/utils/serviceReadSelect";
 import { POST_COVER_GROQ } from "@/app/utils/songCover";
+import { priv, MEMBER_PHOTO_VALUE } from "@/app/utils/memberPrivateGroq";
+import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   // Worship membership, not just an active session: the song catalog is a
@@ -44,8 +46,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
           && week == ^.week
           && published != false
         ][0].Lead[]-> {
-          "name": coalesce(alias, member_name),
-          "photo": coalesce(profilePhoto.asset->url, googlePhotoUrl)
+          "name": coalesce(${priv("alias")}, ${priv("member_name")}),
+          "photo": ${MEMBER_PHOTO_VALUE}
         },
         "setlist": songs[defined(song)]{
           "id": song->_id,
@@ -56,13 +58,15 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       }`,
       { id, today }
     ),
-    serverClient.fetch<string[] | null>(
-      `*[_type == "teamMembers" && _id == $me][0].instruments`,
+    // The reader's own instruments, through priv() (ADR-0095). On the canonical client: the
+    // protected-read audit reads the member field `instruments` as a role's instrument seats.
+    operationalClient.fetch<string[] | null>(
+      `*[_type == "teamMembers" && _id == $me][0]{ "v": ${priv("instruments")} }.v`,
       { me: worship.user.sanityId },
     ),
   ]);
 
   if (!song) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const history = canonicalizePlayHistory(historyRaw, playHistoryTargetKey).slice(0, 5);
+  const history = canonicalizePlayHistory(resolveMemberPhotos(historyRaw), playHistoryTargetKey).slice(0, 5);
   return NextResponse.json({ ...song, history, myInstruments: myInstruments ?? [] });
 }

@@ -6,7 +6,7 @@ import { featuredSongs } from './schemas/setList';
 import { saturdaySongs } from './schemas/satSongs';
 import { saturdayRole } from './schemas/satRole';
 import { sundayRole } from './schemas/sunRole';
-import { teamMembers } from './schemas/worshipTeam';
+import { memberPhoto, memberPrivate, memberPrivateBackup, teamMembers } from './schemas/worshipTeam';
 import { specialRole } from './schemas/specialRole';
 import { loginEvent } from './schemas/loginEvent';
 import { setlistProposal } from './schemas/setlistProposal';
@@ -68,5 +68,5 @@ import { memberNotice } from './schemas/memberNotice';
 import { memberNoticeState } from './schemas/memberNoticeState';
 
 export const schema: { types: SchemaTypeDefinition[] } = {
-  types: [post, tag, author, featuredSongs, saturdaySongs, saturdayRole, sundayRole, teamMembers, specialRole, loginEvent, setlistProposal, roleTargetLock, roleCreationReceipt, notificationOutbox, specialIdentityCoordinator, solverConfig, fairnessMonth, kidsPair, kidsSchedule, mcpOauthGrant, mcpOauthCodeRedemption, appAuthGrant, appAuthCodeRedemption, appPushDevice, passwordAttempts, memberNotice, memberNoticeState, calendarFeed, adminChatUsage, mcpProposal, serviceThread, availabilityConflict, ministryEvent, memberActivity, homeSettings],
+  types: [post, tag, author, featuredSongs, saturdaySongs, saturdayRole, sundayRole, teamMembers, specialRole, loginEvent, setlistProposal, roleTargetLock, roleCreationReceipt, notificationOutbox, specialIdentityCoordinator, solverConfig, fairnessMonth, kidsPair, kidsSchedule, mcpOauthGrant, mcpOauthCodeRedemption, appAuthGrant, appAuthCodeRedemption, appPushDevice, passwordAttempts, memberNotice, memberNoticeState, calendarFeed, adminChatUsage, mcpProposal, serviceThread, availabilityConflict, ministryEvent, memberActivity, homeSettings, memberPrivate, memberPhoto, memberPrivateBackup],
 }

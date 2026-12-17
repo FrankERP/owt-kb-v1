@@ -7,17 +7,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/sanity/env", () => ({ apiVersion: "2024-07-23", dataset: "test", projectId: "test" }));
 
-type Doc = Record<string, unknown> & { _id: string; _rev: string };
-const store = vi.hoisted(() => ({ docs: new Map<string, Doc>(), revs: 0, fail: { read: false, write: false } }));
-const compares = vi.hoisted(() => ({ n: 0 }));
+const store = vi.hoisted(() => ({ failRead: false }));
+const compares = vi.hoisted(() => ({ n: 0, onCompare: null as null | (() => void) }));
+const lake = vi.hoisted(() => ({ ref: null as null | import("./__fixtures__/fakeLake").FakeLake }));
 
-function conflict(): Error {
-  return Object.assign(new Error("conflict"), { statusCode: 409 });
-}
-function nextRev(): string {
-  store.revs += 1;
-  return `rev${store.revs}`;
-}
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 vi.mock("bcryptjs", () => ({
@@ -25,6 +18,9 @@ vi.mock("bcryptjs", () => ({
     // A compare takes several ticks, as a cost-12 bcrypt does: the races happen around it.
     compare: async (plain: string, hash: string) => {
       compares.n += 1;
+      const hook = compares.onCompare;
+      compares.onCompare = null;
+      hook?.();
       for (let i = 0; i < 5; i++) await tick();
       return hash === `h(${plain})`;
     },
@@ -35,49 +31,35 @@ vi.mock("bcryptjs", () => ({
   },
 }));
 
-vi.mock("@/sanity/lib/serverClient", () => {
-  const fetch = async (query: string, params: { id: string }) => {
+// The shared fake Content Lake (real GROQ, real revision checks; `create` on an existing id is a 409),
+// with a tick before every read and commit so parallel requests interleave as they would in production.
+vi.mock("@/sanity/lib/serverClient", async () => {
+  const { createFakeLake } = await import("./__fixtures__/fakeLake");
+  const l = createFakeLake();
+  lake.ref = l;
+  const fetch = async (query: string, params?: Record<string, unknown>) => {
     await tick();
-    if (store.fail.read && query.includes("count")) throw new Error("read failed");
-    const doc = store.docs.get(params.id);
-    if (!doc) return null;
-    if (query.includes("passwordHash")) return { _rev: doc._rev, passwordHash: (doc.passwordHash as string) ?? null };
-    return { _rev: doc._rev, count: doc.count, windowStart: doc.windowStart };
+    if (store.failRead && query.includes("count")) throw new Error("read failed");
+    return l.fetch(query, params);
   };
-  const patch = (id: string) => {
-    let pinned: string | null = null;
-    let fields: Record<string, unknown> = {};
-    const builder = {
-      ifRevisionId(rev: string) {
-        pinned = rev;
-        return builder;
-      },
-      set(f: Record<string, unknown>) {
-        fields = f;
-        return builder;
-      },
-      async commit() {
-        await tick();
-        if (store.fail.write) throw new Error("write failed");
-        const doc = store.docs.get(id);
-        if (!doc) throw Object.assign(new Error("missing"), { statusCode: 404 });
-        if (pinned !== null && doc._rev !== pinned) throw conflict();
-        const next = { ...doc, ...fields, _rev: nextRev() };
-        store.docs.set(id, next);
-        return next;
-      },
-    };
-    return builder;
+  const slow = <T extends { commit: (...a: never[]) => Promise<unknown> }>(b: T): T => {
+    const commit = b.commit.bind(b);
+    b.commit = (async (...a: never[]) => {
+      await tick();
+      return commit(...a);
+    }) as T["commit"];
+    return b;
   };
-  const create = async (doc: Record<string, unknown> & { _id: string }) => {
-    await tick();
-    if (store.fail.write) throw new Error("write failed");
-    if (store.docs.has(doc._id)) throw conflict();
-    const next = { ...doc, _rev: nextRev() } as Doc;
-    store.docs.set(doc._id, next);
-    return next;
+  const writeClient = {
+    fetch,
+    patch: (id: string) => slow(l.writeClient.patch(id)),
+    create: async (doc: Parameters<typeof l.writeClient.create>[0]) => {
+      await tick();
+      return l.writeClient.create(doc);
+    },
+    transaction: () => slow(l.writeClient.transaction()),
   };
-  return { serverClient: { fetch }, writeClient: { patch, create } };
+  return { serverClient: { fetch }, writeClient };
 });
 
 import { MAX_ATTEMPTS, PASSWORD_ERROR, nextReservation, passwordAttemptsDocId, setOwnPassword } from "../memberPasswordCommit";
@@ -87,16 +69,21 @@ const COUNTER = passwordAttemptsDocId(M);
 const NOW = new Date("2026-12-10T12:00:00Z");
 const now = () => NOW;
 
+const L = () => lake.ref!;
+const doc = (id: string) => L().docs.get(id);
+const hashOf = () => L().dataDoc(M)?.passwordHash;
+
 function seedMember(hash: string | null) {
-  store.docs.set(M, { _id: M, _rev: nextRev(), _type: "teamMembers", ...(hash ? { passwordHash: hash } : {}) });
+  L().put({ _id: M, _type: "teamMembers", member_name: "Ana", ...(hash ? { passwordHash: hash } : {}) });
 }
 
+for (const mode of ["public", "moved"] as const) {
+describe(`member stored ${mode}`, () => {
 beforeEach(() => {
-  store.docs.clear();
-  store.revs = 0;
-  store.fail.read = false;
-  store.fail.write = false;
+  L().reset(mode);
+  store.failRead = false;
   compares.n = 0;
+  compares.onCompare = null;
   process.env.SANITY_API_READ_TOKEN = "t";
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -106,31 +93,34 @@ describe("setOwnPassword — the web's answers", () => {
     seedMember("h(old)");
     const r = await setOwnPassword(M, { currentPassword: "old", newPassword: "short" }, { now });
     expect(r).toEqual({ status: 400, body: { error: PASSWORD_ERROR.tooShort } });
-    expect(store.docs.has(COUNTER)).toBe(false);
+    expect(doc(COUNTER)).toBeUndefined();
+    expect(L().writes).toEqual([]);
   });
 
   it("sets a FIRST password with no current and touches no counter", async () => {
     seedMember(null);
     const r = await setOwnPassword(M, { newPassword: "brand-new-1" }, { now });
     expect(r.status).toBe(200);
-    expect(store.docs.get(M)?.passwordHash).toBe("h(brand-new-1)");
-    expect(store.docs.has(COUNTER)).toBe(false);
+    expect(hashOf()).toBe("h(brand-new-1)");
+    expect(doc(COUNTER)).toBeUndefined();
     expect(compares.n).toBe(0);
+    if (mode === "moved") expect(doc(M)).not.toHaveProperty("passwordHash");
   });
 
   it("asks for the current password BEFORE reserving (A7)", async () => {
     seedMember("h(old)");
     const r = await setOwnPassword(M, { newPassword: "brand-new-1" }, { now });
     expect(r).toEqual({ status: 400, body: { error: PASSWORD_ERROR.currentRequired } });
-    expect(store.docs.has(COUNTER)).toBe(false);
+    expect(doc(COUNTER)).toBeUndefined();
+    expect(L().writes).toEqual([]);
   });
 
   it("refuses a wrong current password and counts it", async () => {
     seedMember("h(old)");
     const r = await setOwnPassword(M, { currentPassword: "nope", newPassword: "brand-new-1" }, { now });
     expect(r).toEqual({ status: 400, body: { error: PASSWORD_ERROR.currentWrong } });
-    expect(store.docs.get(COUNTER)?.count).toBe(1);
-    expect(store.docs.get(M)?.passwordHash).toBe("h(old)");
+    expect(doc(COUNTER)?.count).toBe(1);
+    expect(hashOf()).toBe("h(old)");
   });
 
   it("changes the password with the right current one and resets the count to 0, never deleting it", async () => {
@@ -138,8 +128,14 @@ describe("setOwnPassword — the web's answers", () => {
     await setOwnPassword(M, { currentPassword: "nope", newPassword: "brand-new-1" }, { now });
     const r = await setOwnPassword(M, { currentPassword: "old", newPassword: "brand-new-1" }, { now });
     expect(r).toEqual({ status: 200, body: { ok: true } });
-    expect(store.docs.get(M)?.passwordHash).toBe("h(brand-new-1)");
-    expect(store.docs.get(COUNTER)?.count).toBe(0);
+    expect(hashOf()).toBe("h(brand-new-1)");
+    expect(doc(COUNTER)?.count).toBe(0);
+  });
+
+  it("answers 404 for a member that does not exist, writing nothing", async () => {
+    const r = await setOwnPassword(M, { newPassword: "brand-new-1" }, { now });
+    expect(r).toEqual({ status: 404, body: { error: PASSWORD_ERROR.notFound } });
+    expect(L().writes).toEqual([]);
   });
 });
 
@@ -152,6 +148,7 @@ describe("setOwnPassword — the limiter (D4)", () => {
     const r = await setOwnPassword(M, { currentPassword: "old", newPassword: "brand-new-1" }, { now });
     expect(r).toEqual({ status: 429, body: { error: PASSWORD_ERROR.tooMany } });
     expect(compares.n).toBe(MAX_ATTEMPTS);
+    expect(hashOf()).toBe("h(old)");
   });
 
   it("opens a new window once 15 minutes have passed", async () => {
@@ -169,12 +166,12 @@ describe("setOwnPassword — the limiter (D4)", () => {
     );
     expect(compares.n).toBeLessThanOrEqual(MAX_ATTEMPTS);
     expect(results.every((r) => [400, 429, 503].includes(r.status))).toBe(true);
-    expect(store.docs.get(COUNTER)?.count).toBeLessThanOrEqual(MAX_ATTEMPTS);
+    expect(doc(COUNTER)?.count).toBeLessThanOrEqual(MAX_ATTEMPTS);
   });
 
   it("N parallel wrong guesses with a counter document yield at most the window's remainder", async () => {
     seedMember("h(old)");
-    store.docs.set(COUNTER, { _id: COUNTER, _rev: nextRev(), count: 3, windowStart: NOW.toISOString() });
+    L().putDoc({ _id: COUNTER, _type: "passwordAttempts", count: 3, windowStart: NOW.toISOString() });
     await Promise.all(
       Array.from({ length: 10 }, (_, i) => setOwnPassword(M, { currentPassword: `g${i}`, newPassword: "brand-new-1" }, { now })),
     );
@@ -187,32 +184,52 @@ describe("setOwnPassword — the limiter (D4)", () => {
     const r = await setOwnPassword(M, { currentPassword: "old", newPassword: "brand-new-1" }, { now });
     expect(r.status).toBe(503);
     expect(compares.n).toBe(0);
+    expect(hashOf()).toBe("h(old)");
   });
 
   it("fails closed when the counter read fails: 503 and no compare", async () => {
     seedMember("h(old)");
-    store.fail.read = true;
+    store.failRead = true;
     const r = await setOwnPassword(M, { currentPassword: "old", newPassword: "brand-new-1" }, { now });
     expect(r.status).toBe(503);
     expect(compares.n).toBe(0);
+    expect(hashOf()).toBe("h(old)");
   });
 });
 
 describe("setOwnPassword — the pinned hash write", () => {
   it("re-reads and RE-COMPARES against the stored hash after a conflict, without a second reservation", async () => {
     seedMember("h(old)");
-    // Someone else changes the password while our compare runs.
-    const ours = setOwnPassword(M, { currentPassword: "old", newPassword: "mine-new-1" }, { now });
-    await tick();
-    await tick();
-    const doc = store.docs.get(M)!;
-    store.docs.set(M, { ...doc, passwordHash: "h(theirs)", _rev: nextRev() });
-    const r = await ours;
+    // Someone else changes the password while our compare runs (a new data revision).
+    compares.onCompare = () => {
+      const held = L().dataDoc(M)!;
+      L().docs.set(held._id, { ...held, passwordHash: "h(theirs)", _rev: "theirs-rev" });
+    };
+    const r = await setOwnPassword(M, { currentPassword: "old", newPassword: "mine-new-1" }, { now });
     expect(r).toEqual({ status: 400, body: { error: PASSWORD_ERROR.currentWrong } });
-    expect(store.docs.get(M)?.passwordHash).toBe("h(theirs)");
-    expect(store.docs.get(COUNTER)?.count).toBe(1);
+    expect(compares.n).toBe(2);
+    expect(hashOf()).toBe("h(theirs)");
+    expect(doc(COUNTER)?.count).toBe(1);
+  });
+
+  it("answers 409 when the member changes again after the re-compare", async () => {
+    seedMember("h(old)");
+    // Each compare is followed by an unrelated edit (a new data revision, same hash).
+    const bump = (rev: string) => () => {
+      const held = L().dataDoc(M)!;
+      L().docs.set(held._id, { ...held, lastSeen: rev, _rev: rev });
+    };
+    compares.onCompare = () => {
+      bump("r1")();
+      compares.onCompare = bump("r2");
+    };
+    const r = await setOwnPassword(M, { currentPassword: "old", newPassword: "mine-new-1" }, { now });
+    expect(r).toEqual({ status: 409, body: { error: PASSWORD_ERROR.changed } });
+    expect(hashOf()).toBe("h(old)");
   });
 });
+});
+}
 
 describe("nextReservation", () => {
   it("starts a window from nothing, counts inside one, refuses at the cap, and restarts after it", () => {

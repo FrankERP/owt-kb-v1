@@ -569,8 +569,8 @@ report, worded «encolada», never «enviada». **Unpublish queues nothing and r
 ## Native push on the iPhone (N-P1, 2026-12-09)
 
 Spec: `docs/superpowers/specs/2026-12-09-native-push-design.md` (D1–D12, A1–A16). ADR-0091 and ADR-0054
-addenda. The native app registers an FCM token per install; `sendPush` sends to those devices beside the
-legacy `teamMembers.deviceTokens` (Capacitor, unchanged).
+addenda. The native app registers an FCM token per install; `sendPush` sends to those devices only (the
+legacy `teamMembers.deviceTokens` leg and `/api/me/push-token` were removed in R1, 2026-12-16).
 
 **Devices.** One private document per install, `appPushDevice.<sha256(token)>` (member, grant, origin,
 platform, token, dates), written ONLY by `appPushDeviceCommit.ts` (register claims a token from another
@@ -580,7 +580,7 @@ member's device; `prunePushDevices` deletes pinned to the `_rev` read at send ti
 acceptance tool: one push to the caller's own native devices, no preference filter).
 
 **Who receives a native push** (`push.ts`, per member already opted in by `notifPrefs.<category>`):
-- the member is ACTIVE (`disabled != true`; applies to legacy tokens too);
+- the member is ACTIVE (`disabled != true`);
 - the device's grant is LIVE (`appGrantLive`: not revoked, this deployment's origin, refreshed within the
   refresh lifetime). A member who does not open the app for **90 days** (the refresh lifetime) stops
   receiving pushes, and the device is pruned at the next send;
@@ -685,8 +685,8 @@ caller passed, `origin` = this deployment's canonical origin), written ONLY by `
   stage 9 also records those avisos under the PREVIEW origin: production phones miss the aviso as they miss the
   push. No iOS build reads the preview origin today (Debug talks to localhost, Release to production), so those
   avisos have no reader; they only matter for a build pointed at dev. Closing A2 closes this too.
-- A10: the legacy route (`/api/me/push-token`, Capacitor) has no session tie: a caller can aim their own
-  notices at a token string they hold, and a token survives sign-out. It retires with Android.
+- A10: closed. The legacy route (`/api/me/push-token`, Capacitor) had no session tie; it was removed in R1
+  (2026-12-16).
 - A14/A16: a song revert inside one debounce window (A,B → A,C → A,B) leaves «cambiaron las canciones»
   uncorrected, and a third change buzzes again; a failed read of the pending notice sends CHANGED (a
   duplicate buzz beats a silent song change).

@@ -6,6 +6,9 @@ import { serverClient, writeClient } from "./sanity/lib/serverClient";
 import { isMemberActive, getMemberAccess } from "@/app/utils/memberAccess";
 import { normalizeMinistries, isMinistryId } from "@/app/ministries";
 import { createLoginEvent, resolveVerificationOwnership } from "@/app/utils/srVerificationLoginEvent";
+import { MEMBER_PHOTO, memberFields, priv, type RawMemberPhoto } from "@/app/utils/memberPrivateGroq";
+import { isLegacyAssetPicture, ME_AVATAR_PATH, sessionPicture } from "@/app/utils/memberPhotoUrl";
+import { commitMemberUnguarded } from "@/app/utils/memberPrivateWrite";
 
 type OWTRole = "super-admin" | "admin" | "content-editor" | "member";
 
@@ -15,14 +18,20 @@ type SanityMember = {
   alias?: string | null;
   role: OWTRole | null;
   passwordHash: string | null;
-  image?: string | null;
-};
+} & RawMemberPhoto;
 
-async function getMemberByEmail(email: string): Promise<SanityMember | null> {
-  return serverClient.fetch(
-    `*[_type == "teamMembers" && lower(email) == lower($email)][0] {
-      _id, member_name, alias, role, passwordHash,
-      "image": coalesce(profilePhoto.asset->url, googlePhotoUrl)
+/**
+ * The sign-in lookup by stored email (credentials and SSO). Exported for the member private data
+ * migration's `selfcheck` (plan 2026-12-16-member-private-data §7), which runs this very read to prove a
+ * moved member can still sign in; it answers booleans only.
+ */
+export async function getMemberByEmail(email: string): Promise<SanityMember | null> {
+  // Through priv() (ADR-0095): a moved member's email, role and hash live in its profile.
+  // The raw photo, not a URL: the session's picture is sessionPicture(), never a signed URL.
+  return serverClient.fetch<SanityMember | null>(
+    `*[_type == "teamMembers" && lower(${priv("email")}) == lower($email)][0] {
+      _id, ${memberFields(["member_name", "alias", "role", "passwordHash"])},
+      ${MEMBER_PHOTO}
     }`,
     { email }
   );
@@ -64,9 +73,9 @@ export const authOptions: NextAuthOptions = {
           name:     member.member_name,
           email:    credentials.email,
           // Attach the member's photo so the navbar avatar shows on credentials
-          // login too (Google login already supplies one). NextAuth maps
-          // user.image → token.picture → session.user.image.
-          image:    member.image ?? undefined,
+          // login too. NextAuth maps user.image → token.picture → session.user.image.
+          // A stable path, not a signed URL: the session outlives a URL's expiry.
+          image:    sessionPicture(member) ?? undefined,
           role:     member.role ?? "member",
           sanityId: member._id,
           alias:    member.alias ?? null,
@@ -88,8 +97,8 @@ export const authOptions: NextAuthOptions = {
       try {
         if (!user.email) return;
         const member = await serverClient.fetch<SanityMember | null>(
-          `*[_type == "teamMembers" && lower(email) == lower($email)][0] {
-            _id, member_name, role, passwordHash
+          `*[_type == "teamMembers" && lower(${priv("email")}) == lower($email)][0] {
+            _id, ${memberFields(["member_name", "role", "passwordHash"])}
           }`,
           { email: user.email }
         );
@@ -114,7 +123,9 @@ export const authOptions: NextAuthOptions = {
             if (hostname !== "lh3.googleusercontent.com") {
               throw new Error(`Unexpected image host: ${hostname}`);
             }
-            await writeClient.patch(member._id).set({ googlePhotoUrl: user.image }).commit();
+            const googlePhotoUrl = user.image;
+            // On whichever document holds the person's data (ADR-0095).
+            await commitMemberUnguarded(member._id, () => ({ set: { googlePhotoUrl } }));
           } catch (err) {
             console.error("[auth] Failed to sync Google photo URL:", err);
           }
@@ -153,7 +164,7 @@ export const authOptions: NextAuthOptions = {
             ministries?: string[] | null;
             managesMinistries?: string[] | null;
           } | null>(
-            `*[_type == "teamMembers" && _id == $id][0] { _id, member_name, alias, role, ministries, managesMinistries }`,
+            `*[_type == "teamMembers" && _id == $id][0] { _id, ${memberFields(["member_name", "alias", "role", "ministries", "managesMinistries"])} }`,
             { id: updatePayload.impersonating }
           );
           if (target) {
@@ -212,16 +223,23 @@ export const authOptions: NextAuthOptions = {
             token.role     = member.role ?? "member";
             token.sanityId = member._id;
             token.alias    = member.alias ?? null;
+            // An uploaded photo wins over the Google one, as everywhere else in the app.
+            // Set on token.picture, never user.image: events.signIn parses user.image with
+            // new URL() to sync googlePhotoUrl, and a relative path would throw there.
+            if (sessionPicture(member) === ME_AVATAR_PATH) token.picture = ME_AVATAR_PATH;
           }
           // If member not found, sanityId stays undefined → middleware redirects
         }
       }
 
+      // A session made before R1 may carry the public asset URL, which `purge` removes.
+      if (isLegacyAssetPicture(token.picture)) token.picture = ME_AVATAR_PATH;
+
       // Backfill alias for sessions that predate this field (runs once, then cached in JWT)
       if (token.alias === undefined && token.sanityId) {
         try {
           const m = await serverClient.fetch<{ alias?: string | null } | null>(
-            `*[_type == "teamMembers" && _id == $id][0] { alias }`,
+            `*[_type == "teamMembers" && _id == $id][0] { ${memberFields(["alias"])} }`,
             { id: token.sanityId }
           );
           token.alias = m?.alias ?? null;

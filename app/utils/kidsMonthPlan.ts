@@ -9,6 +9,7 @@
 
 import { serverClient } from "@/sanity/lib/serverClient";
 import { operationalClient } from "@/sanity/lib/operationalClient";
+import { priv } from "@/app/utils/memberPrivateGroq";
 import { assignedMemberRefsQuery } from "@/app/utils/notifyTargets";
 import { PUBLISHED_PERSPECTIVE } from "@/app/utils/kidsScheduleReads";
 import { planKidsMonth, proposalFingerprint } from "@/app/utils/kidsRotation";
@@ -130,8 +131,8 @@ export async function proposeKidsMonth(
       PUBLISHED_PERSPECTIVE,
     ),
     serverClient.fetch<{ _id: string; unavailableDates: string[] }[]>(
-      `*[_type == "teamMembers" && "kids" in ministries] {
-        _id, "unavailableDates": coalesce(unavailableDates, [])
+      `*[_type == "teamMembers" && "kids" in ${priv("ministries")}] {
+        _id, "unavailableDates": coalesce(${priv("unavailableDates")}, [])
       }`,
       {},
       PUBLISHED_PERSPECTIVE,

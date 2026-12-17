@@ -3,6 +3,7 @@ import { Post } from "@/app/utils/interface";
 import { groupBySections } from "@/app/utils/lyrics";
 import { client } from "@/sanity/lib/client";
 import { serverClient } from "@/sanity/lib/serverClient";
+import { priv } from "@/app/utils/memberPrivateGroq";
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import {
   canonicalizePlayHistory,
@@ -226,7 +227,7 @@ const Page = async ({ params }: Params) => {
   // rehearsal row is highlighted. Plain data — this stays a Server Component.
   const myInstruments = post.rehearsalMixes?.length
     ? (await serverClient.fetch<string[] | null>(
-        `*[_type == "teamMembers" && _id == $me][0].instruments`,
+        `*[_type == "teamMembers" && _id == $me][0]{ "mine": ${priv("instruments")} }.mine`,
         { me: session.user.sanityId },
       )) ?? []
     : [];
