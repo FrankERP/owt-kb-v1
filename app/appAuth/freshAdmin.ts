@@ -6,7 +6,7 @@
 
 import { fetchMemberAccessFresh, type MemberAccess } from "@/app/utils/memberAccess";
 import { meetsNeeds } from "./levels";
-import { appForbiddenResponse, appUnauthorizedResponse, appUnavailableResponse } from "./responses";
+import { appForbiddenResponse, appUnavailableResponse, inactiveAppResponse } from "./responses";
 
 /**
  * The same decision, keeping the fresh access for a door that binds something to the LIVE role
@@ -21,7 +21,7 @@ export async function freshAdminAccess(
   } catch {
     return { ok: false, response: appUnavailableResponse() };
   }
-  if (!fresh.active) return { ok: false, response: appUnauthorizedResponse("account_disabled") };
+  if (!fresh.active) return { ok: false, response: inactiveAppResponse(fresh) };
   if (!meetsNeeds(fresh, "manager") || fresh.role === "content-editor") return { ok: false, response: appForbiddenResponse() };
   return { ok: true, access: fresh };
 }
@@ -46,7 +46,7 @@ export async function freshManagerAccess(
   } catch {
     return { ok: false, response: appUnavailableResponse() };
   }
-  if (!fresh.active) return { ok: false, response: appUnauthorizedResponse("account_disabled") };
+  if (!fresh.active) return { ok: false, response: inactiveAppResponse(fresh) };
   if (!meetsNeeds(fresh, "manager")) return { ok: false, response: appForbiddenResponse() };
   return { ok: true, access: fresh };
 }

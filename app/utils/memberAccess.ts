@@ -13,6 +13,12 @@ const TTL_MS = 30_000;
 /** What every permission decision reads about a member. */
 export type MemberAccess = {
   active: boolean;
+  /**
+   * AD1: the person deleted their own account (`accountDeletedAt` on the profile). Always inactive
+   * too; the app answers `account_deleted` instead of `account_disabled` (`inactiveAppResponse`).
+   * Optional so hand-built snapshots in tests keep compiling; `accessFromDoc` always sets it.
+   */
+  deleted?: boolean;
   role: string | null;
   ministries: MinistryId[];
   managesMinistries: MinistryId[];
@@ -25,6 +31,7 @@ const cache = new Map<string, Entry>();
 export type MemberAccessDoc = {
   _id: string;
   disabled?: boolean;
+  accountDeletedAt?: string | null;
   role?: string | null;
   ministries?: unknown;
   managesMinistries?: unknown;
@@ -32,7 +39,7 @@ export type MemberAccessDoc = {
 };
 // Through priv() (ADR-0095): a moved member's access lives in its hidden profile, and a raw read
 // of the stub would find no `disabled` and no `ministries` — an active worship member.
-const ACCESS_PROJECTION = `{ _id, ${memberFields(["disabled", "role", "ministries", "managesMinistries", "ministryRoles"])} }`;
+const ACCESS_PROJECTION = `{ _id, ${memberFields(["disabled", "accountDeletedAt", "role", "ministries", "managesMinistries", "ministryRoles"])} }`;
 
 /**
  * THE normalization from a stored member to its access snapshot — pure, so the
@@ -48,18 +55,28 @@ const ACCESS_PROJECTION = `{ _id, ${memberFields(["disabled", "role", "ministrie
  * ministry the person is not in grants nothing (ADR-0075).
  */
 export function accessFromDoc(doc: MemberAccessDoc | null): MemberAccess {
-  const active = !!doc && doc.disabled !== true;
+  // AD1 P4: a deleted account is inactive on its own, not only because `disabled` stays true.
+  const deleted = !!doc && typeof doc.accountDeletedAt === "string" && doc.accountDeletedAt !== "";
+  const active = !!doc && doc.disabled !== true && !deleted;
   const role = doc?.role ?? null;
   const ministries = doc ? normalizeMinistries(doc.ministries) : [];
   const managesMinistries = doc && Array.isArray(doc.managesMinistries)
     ? doc.managesMinistries.filter(isMinistryId)
     : [];
   const ministryRoles = doc ? normalizeMinistryRoles(doc.ministryRoles, ministries) : [];
-  return { active, role, ministries, managesMinistries, ministryRoles };
+  return { active, deleted, role, ministries, managesMinistries, ministryRoles };
 }
 
 /** For tests only. */
 export function __clearMemberAccessCache() { cache.clear(); }
+
+/**
+ * Drop one member's cached snapshot on THIS instance (AD1 D3 step B): the delete route's own
+ * `requireAppSession` has just cached the person as active. Other instances wait out the TTL.
+ */
+export function forgetMemberAccess(sanityId: string): void {
+  cache.delete(sanityId);
+}
 
 /**
  * Live member-access snapshot, backed by a 30s TTL cache: whether the member is

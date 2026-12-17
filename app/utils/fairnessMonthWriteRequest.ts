@@ -5,6 +5,8 @@
 // and every `_key` (only this module constructs them, REC-1), the body validator (WR-3,
 // WR-4, WR-17), the content hash (REC-6), the stored-record parser (RD-2), the write
 // decision for both actors (WR-8, WR-14) and the ONE write executor (WR-16).
+// Account self-deletion (AD1) adds one narrower mutator at the end, `scrubFairnessName`: it
+// sets only a deleted member's `people[].name`, which the hash excludes.
 //
 // NEUTRAL BUT NOT CLIENT-IMPORTABLE: no "use client", no `server-only`, no module-level
 // Sanity client — C4's `tsx` script imports it with its own injected clients — but it
@@ -1228,4 +1230,139 @@ export async function executeFairnessMonthWrites(input: {
     }
   }
   return results;
+}
+
+// ─── Account self-deletion (AD1 D3 C.1, C.4) ─────────────────────────────────
+//
+// A second mutator beside the executor, and the narrowest one: it renames a deleted member's
+// items to the placeholder and touches nothing else. The month's `blocks`, roles and counts stay
+// as its fairness history (AD1 D5), and `name` is outside the content hash (REC-6, above), so the
+// record stays intact; `contentHash`, `recordedAt`, `recordedBy` and every other stamp are never
+// written. Like the executor it holds no client: the caller injects the canonical pair (the read
+// client must pass `assertReadClient`). Caller: `app/utils/memberSelfDeleteCommit.ts`.
+
+/** The name a deleted member's items carry (AD1 D3 step B gives the profile the same one). */
+const DELETED_MEMBER_NAME = "Exmiembro";
+
+/** A `_key` safe to splice into a patch path. Anything else is addressed by its index. */
+const PATCH_KEY_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+export interface FairnessScrubDeps {
+  clients: { read: SanityClient; write: SanityClient };
+}
+
+export interface FairnessCountDeps {
+  clients: { read: SanityClient };
+}
+
+function assertMemberId(memberId: unknown, what: string): asserts memberId is string {
+  if (typeof memberId !== "string" || !MEMBER_ID_RE.test(memberId)) throw new Error(`${what}: no valid member id`);
+}
+
+function assertWriteClient(write: SanityClient): void {
+  const token = write.config().token;
+  if (typeof token !== "string" || token.length === 0) {
+    throw new Error("fairness scrub: the write client must carry the write token");
+  }
+}
+
+/** A fixed message: a Sanity error's own text may carry an id. */
+function scrubFailure(step: "read" | "write", err: unknown): Error {
+  const status = isPlainObject(err) ? err.statusCode : undefined;
+  return new Error(`fairness scrub: the ${step} failed${typeof status === "number" ? ` status=${status}` : ""}`);
+}
+
+const SCRUB_PROJECTION = `{ _id, _rev, "people": people[]{ _key, "ref": member._ref, name } }`;
+const SCRUB_LIST_QUERY = `*[_type == "${FAIRNESS_MONTH_TYPE}" && $member in people[].member._ref]${SCRUB_PROJECTION}`;
+const SCRUB_ONE_QUERY = `*[_type == "${FAIRNESS_MONTH_TYPE}" && _id == $id][0]${SCRUB_PROJECTION}`;
+const LISTING_COUNT_QUERY = `count(*[_type == "${FAIRNESS_MONTH_TYPE}" && $member in people[].member._ref])`;
+
+interface ScrubRow {
+  _id: string;
+  _rev: string;
+  sets: Record<string, string>;
+}
+
+/** The `name` paths of this member's items that do not read the placeholder yet. */
+function scrubRow(raw: unknown, memberId: string): ScrubRow | null {
+  if (!isPlainObject(raw) || typeof raw._id !== "string" || typeof raw._rev !== "string") return null;
+  const sets: Record<string, string> = {};
+  const people = Array.isArray(raw.people) ? raw.people : [];
+  people.forEach((item, i) => {
+    if (!isPlainObject(item) || item.ref !== memberId || item.name === DELETED_MEMBER_NAME) return;
+    // By `_key` when it is safe to splice; by index otherwise, which the revision pin keeps exact.
+    const path = typeof item._key === "string" && PATCH_KEY_RE.test(item._key) ? `people[_key=="${item._key}"].name` : `people[${i}].name`;
+    sets[path] = DELETED_MEMBER_NAME;
+  });
+  return Object.keys(sets).length > 0 ? { _id: raw._id, _rev: raw._rev, sets } : null;
+}
+
+/**
+ * AD1 D3 C.1: for every `fairnessMonth` whose `people[]` lists the member, set those items' `name` to
+ * «Exmiembro», each month in its own transaction pinned (`ifRevisionId`) to the `_rev` just read. A
+ * revision conflict re-reads that month once and retries; a second conflict throws. Idempotent: an item
+ * already named «Exmiembro» is not written, so a re-run commits nothing and answers 0. Throws, before
+ * any read, on a bad member id, a read client without the token / `published` / `useCdn: false`, or a
+ * write client without a token; and on any failed read or write. Returns how many months it changed.
+ */
+export async function scrubFairnessName(memberId: string, deps: FairnessScrubDeps): Promise<number> {
+  assertMemberId(memberId, "fairness scrub");
+  const { read, write } = deps.clients;
+  assertReadClient(read);
+  assertWriteClient(write);
+
+  let listed: unknown;
+  try {
+    listed = await read.fetch(SCRUB_LIST_QUERY, { member: memberId });
+  } catch (err) {
+    throw scrubFailure("read", err);
+  }
+  if (!Array.isArray(listed)) throw new Error("fairness scrub: the read answered no list");
+
+  let changed = 0;
+  for (const first of listed) {
+    let row = scrubRow(first, memberId);
+    for (let attempt = 0; row !== null; attempt++) {
+      const target = row;
+      try {
+        await write
+          .transaction()
+          .patch(target._id, (p) => p.ifRevisionId(target._rev).set(target.sets))
+          .commit();
+        changed++;
+        break;
+      } catch (err) {
+        if (attempt > 0 || sanityConflictKind(err) === null) throw scrubFailure("write", err);
+      }
+      // One conflict: the month moved (a re-registration). Re-read it and retry once.
+      let again: unknown;
+      try {
+        again = await read.fetch(SCRUB_ONE_QUERY, { id: target._id });
+      } catch (err) {
+        throw scrubFailure("read", err);
+      }
+      row = scrubRow(again, memberId);
+    }
+  }
+  return changed;
+}
+
+/**
+ * AD1 D3 C.4: how many `fairnessMonth` records list the member (`people[].member` is a WEAK
+ * reference, so Sanity would let the member be deleted under them; the caller keeps the placeholder
+ * when this is not 0). Throws on a bad member id or an untokened read client (before the read: an
+ * untokened read of the dotted ids answers 0 with no error), and on a failed read or a non-count.
+ */
+export async function countFairnessMonthsListing(memberId: string, deps: FairnessCountDeps): Promise<number> {
+  assertMemberId(memberId, "fairness count");
+  assertReadClient(deps.clients.read);
+  let raw: unknown;
+  try {
+    raw = await deps.clients.read.fetch(LISTING_COUNT_QUERY, { member: memberId });
+  } catch (err) {
+    const status = isPlainObject(err) ? err.statusCode : undefined;
+    throw new Error(`fairness count: the read failed${typeof status === "number" ? ` status=${status}` : ""}`);
+  }
+  if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 0) throw new Error("fairness count: the read answered no count");
+  return raw;
 }

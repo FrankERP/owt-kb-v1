@@ -53,6 +53,8 @@ export interface StoredMember {
   managesMinistries?: unknown;
   ministryRoles?: unknown;
   disabled?: unknown;
+  /** AD1: set on a deleted account's placeholder; every writer refuses it (`accountDeleted.ts`). */
+  accountDeletedAt?: unknown;
 }
 
 /**
@@ -72,6 +74,7 @@ export const STORED_MEMBER_PROJECTION = `{ _id, ${memberFields([
   "managesMinistries",
   "ministryRoles",
   "disabled",
+  "accountDeletedAt",
 ])} }`;
 
 /** One person as every guard reads them. */
