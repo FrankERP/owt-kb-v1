@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
         override val calendar get() = app.calendar
         override val availability get() = app.availability
         override val library get() = app.library
+        override val mixes get() = app.mixPlayer
 
         // The controllers live on the app's one worker; only the answer comes back to the screen.
         override fun <T> perform(work: suspend () -> T, then: (T) -> Unit) {
