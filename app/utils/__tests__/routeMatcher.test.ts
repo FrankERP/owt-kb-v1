@@ -146,6 +146,8 @@ const PUBLIC_ROUTES = [
   "/app/callback/ios", // inert landing page of the verified iOS redirect — renders nothing from the query (ADR-0091)
   "/auth/not-a-member",
   "/auth/signin",
+  "/privacidad", // App Store privacy policy URL — fixed text, no reads (app/(public), publicPagesStatic.test.ts)
+  "/soporte", // App Store support URL — fixed text, no reads (app/(public), publicPagesStatic.test.ts)
   // The theme gallery: statically prerendered, reads nothing (no Sanity client,
   // no session, no env, no fetch in its runtime import closure), noindex, and
   // carrying only placeholder fixture data. Opened deliberately so an agent that
@@ -183,6 +185,13 @@ describe("auth middleware route matcher", () => {
       "/api/app/v2/me",
       "/api/app/v1x",
     ]) {
+      expect(middlewareRuns(p), p).toBe(true);
+    }
+  });
+
+  it("opens exactly /privacidad and /soporte, and nothing near them", () => {
+    for (const p of ["/privacidad", "/soporte"]) expect(middlewareRuns(p), p).toBe(false);
+    for (const p of ["/privacidad/x", "/soporte/x", "/privacidadx", "/soportes", "/api/privacidad", "/me/privacidad"]) {
       expect(middlewareRuns(p), p).toBe(true);
     }
   });
