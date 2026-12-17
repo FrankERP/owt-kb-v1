@@ -1,0 +1,271 @@
+package com.owtbackstage.core
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+// 2026-12-17 18:00 UTC: noon in Mexico City.
+private const val NOON = 1_797_530_400_000L
+private const val DOOR = "/api/app/v1/me/availability"
+
+private fun read(days: List<MyAvailabilityDay>, readAt: String = "2026-12-17T18:00:00.000Z") = MyAvailabilityRead(
+    readAt = readAt,
+    today = "2026-12-17",
+    until = "2027-12-17",
+    days = days,
+    upcoming = days.size,
+)
+
+private fun saved(days: List<MyAvailabilityDay>, droppedPast: List<String> = emptyList()) =
+    MyAvailabilitySaved(ok = true, days = days, upcoming = days.size, droppedPast = droppedPast)
+
+class MyAvailabilityRulesTest {
+    @Test fun trimIsJavaScripts() {
+        assertEquals("viaje", JSTrim.trim("\u00A0\u2003viaje\uFEFF\n"))
+        assertEquals("\u0085x", JSTrim.trim("\u0085x"))
+        assertEquals(2, JSTrim.length(" 😀 "))
+    }
+
+    @Test fun labels() {
+        assertEquals("Sábado 19 de diciembre", DayMath.dayLabel("2026-12-19"))
+        assertEquals("Del 12 al 15 de diciembre", DayMath.rangeLabel("2026-12-12", "2026-12-15"))
+        assertEquals("Del 30 de diciembre de 2026 al 2 de enero de 2027", DayMath.rangeLabel("2026-12-30", "2027-01-02"))
+        assertEquals("14 y 21 de diciembre, 3 de enero", DayMath.listLabel(listOf("2026-12-21", "2027-01-03", "2026-12-14")))
+        assertEquals("1, 2, 3, 4 y 5 de enero y 2 más", DayMath.listLabel((1..7).map { "2027-01-0$it" }))
+        assertEquals("13 dic", DayMath.chipLabel("2026-12-13"))
+    }
+
+    @Test fun dayArithmetic() {
+        assertFalse(DayMath.isRealDay("2026-02-30"))
+        assertEquals("2027-01-01", DayMath.add("2026-12-31", 1))
+        assertEquals(6, DayMath.weekday("2026-12-20")) // a Sunday
+        assertEquals(listOf("2026-12-20", "2026-12-27"), DayMath.firstDates(6, 2, "2026-12-17"))
+        assertEquals(listOf("2026-12-20", "2027-01-03"), DayMath.series("2026-12-20", 2, "2027-01-10"))
+        assertEquals(3, DayMath.run("2026-12-30", "2027-01-01").size)
+        assertEquals("2027-11", DayMath.months("2026-12-17").last())
+    }
+
+    @Test fun bodyIsTheIphonesBytes() {
+        val body = MyAvailabilityBody.of(
+            mapOf(
+                "2026-12-24" to DayEnd.Marked(NoteValue.Set("  Navidad ")),
+                "2026-12-20" to DayEnd.Cleared,
+                "2026-12-21" to DayEnd.Marked(NoteValue.Keep),
+            ),
+        )
+        assertEquals(
+            """{"changes":[{"date":"2026-12-20","marked":false},{"date":"2026-12-21","marked":true},{"date":"2026-12-24","marked":true,"note":"Navidad"}]}""",
+            body.encoded().decodeToString(),
+        )
+    }
+
+    @Test fun onlyTheDoorsOwnJsonIsKnown() {
+        assertEquals(MyAvailabilitySaveOutcome.Busy, MyAvailabilitySaveOutcome.from(409, """{"ok":false,"code":"busy"}""".toByteArray()))
+        assertEquals(MyAvailabilitySaveOutcome.Unknown, MyAvailabilitySaveOutcome.from(409, "<html>".toByteArray()))
+        assertEquals(MyAvailabilitySaveOutcome.Unknown, MyAvailabilitySaveOutcome.from(502, "{}".toByteArray()))
+        assertEquals(MyAvailabilitySaveOutcome.Refused, MyAvailabilitySaveOutcome.from(404, """{"error":"not_found"}""".toByteArray()))
+        assertEquals(MyAvailabilitySaveOutcome.Invalid, MyAvailabilitySaveOutcome.from(400, """{"error":"invalid_request"}""".toByteArray()))
+        assertEquals(MyAvailabilitySaveOutcome.Unknown, MyAvailabilitySaveOutcome.from(200, """{"ok":false}""".toByteArray()))
+    }
+
+    @Test fun mergedWords() {
+        assertEquals("Guardado. Además cambió 1 día desde otro lugar: 20 de diciembre.", MyAvailabilityCopy.merged(listOf("2026-12-20"), true))
+        assertEquals("Cambiaron 2 días desde otro lugar: 20 y 21 de diciembre.", MyAvailabilityCopy.merged(listOf("2026-12-20", "2026-12-21"), false))
+    }
+}
+
+class MyAvailabilityStoreTest {
+    private class Rig(var clock: Long = NOON) {
+        val reads = ArrayDeque<MyAvailabilityReadOutcome>()
+        val saves = ArrayDeque<MyAvailabilitySaveOutcome>()
+        val sent = mutableListOf<MyAvailabilityBody>()
+        val later = mutableListOf<Pair<Long, suspend () -> Unit>>()
+        var member: String? = "m1"
+        val store = MyAvailabilityStore(
+            MyAvailabilityCalls(
+                read = { reads.removeFirstOrNull() ?: MyAvailabilityReadOutcome.Failed },
+                save = { body -> sent.add(body); saves.removeFirstOrNull() ?: MyAvailabilitySaveOutcome.NotSent },
+                memberId = { member },
+                now = { clock },
+                after = { delay, work -> later.add(delay to work) },
+            ),
+        )
+        val s get() = store.state.value
+    }
+
+    private suspend fun ready(r: Rig, days: List<MyAvailabilityDay> = emptyList()) {
+        r.reads.add(MyAvailabilityReadOutcome.Loaded(read(days)))
+        r.store.loadIfNeeded()
+    }
+
+    @Test fun aFailedFirstReadIsNotAnEmptyCalendar() = runBlocking {
+        val r = Rig()
+        r.store.loadIfNeeded()
+        assertEquals(AvailabilityPhase.Failed, r.s.phase)
+        assertEquals(AvailabilitySummary.Unknown, r.s.summary)
+    }
+
+    @Test fun markAndUnmarkAgainCountsZero() = runBlocking {
+        val r = Rig()
+        ready(r)
+        r.store.mark(listOf("2026-12-20"))
+        assertEquals(AvailabilitySummary.Unsaved(1), r.s.summary)
+        assertTrue(r.s.isUnsaved("2026-12-20"))
+        r.store.unmark(listOf("2026-12-20"))
+        assertEquals(0, r.s.pendingCount)
+        assertFalse(r.s.canSave)
+        // A past day and a day past `until` cannot be edited.
+        assertEquals(0, r.store.mark(listOf("2026-12-16", "2027-12-18")).count)
+    }
+
+    @Test fun undoPutsBackWhatWasThere() = runBlocking {
+        val r = Rig()
+        ready(r, listOf(MyAvailabilityDay("2026-12-24", "Navidad")))
+        val undo = r.store.unmark(listOf("2026-12-24"))
+        assertFalse(r.s.isMarked("2026-12-24"))
+        r.store.restore(undo)
+        assertEquals("Navidad", r.s.shown("2026-12-24"))
+        assertTrue(r.s.pending.isEmpty())
+    }
+
+    @Test fun aSaveLandsAndSaysGuardado() = runBlocking {
+        val r = Rig()
+        ready(r)
+        r.store.mark(listOf("2026-12-20"))
+        r.store.setReason(listOf("2026-12-20"), "Viaje")
+        r.saves.add(MyAvailabilitySaveOutcome.Saved(saved(listOf(MyAvailabilityDay("2026-12-20", "Viaje")))))
+        r.store.save()
+        assertEquals(1, r.sent.size)
+        assertEquals("""{"changes":[{"date":"2026-12-20","marked":true,"note":"Viaje"}]}""", r.sent[0].encoded().decodeToString())
+        assertTrue(r.s.pending.isEmpty())
+        assertEquals(MyAvailabilityCopy.SAVED, r.s.toast)
+        assertEquals(AvailabilitySummary.Days(1), r.s.summary)
+        assertNull(r.s.saveLine)
+    }
+
+    @Test fun aChangeFromElsewhereIsNamedAfterTheSave() = runBlocking {
+        val r = Rig()
+        ready(r)
+        r.store.mark(listOf("2026-12-20"))
+        r.saves.add(
+            MyAvailabilitySaveOutcome.Saved(saved(listOf(MyAvailabilityDay("2026-12-20", null), MyAvailabilityDay("2026-12-31", null)))),
+        )
+        r.store.save()
+        assertEquals("Guardado. Además cambió 1 día desde otro lugar: 31 de diciembre.", r.s.mergeNotice)
+        assertEquals(setOf("2026-12-31"), r.s.mergePulse)
+    }
+
+    @Test fun aRefusedSaveKeepsTheEdits() = runBlocking {
+        val r = Rig()
+        ready(r)
+        r.store.mark(listOf("2026-12-20"))
+        r.saves.add(MyAvailabilitySaveOutcome.Busy)
+        r.store.save()
+        assertEquals(SaveLine.NotSaved, r.s.saveLine)
+        assertEquals(1, r.s.pendingCount)
+        assertFalse(r.s.locked)
+        // Editing again clears the line.
+        r.store.mark(listOf("2026-12-21"))
+        assertNull(r.s.saveLine)
+    }
+
+    @Test fun twoLostAnswersLockUntilAReadAfterTheExpiry() = runBlocking {
+        val r = Rig()
+        ready(r)
+        r.store.mark(listOf("2026-12-20"))
+        r.saves.add(MyAvailabilitySaveOutcome.Unknown)
+        r.saves.add(MyAvailabilitySaveOutcome.Unknown)
+        r.store.save()
+        assertEquals(2, r.sent.size)
+        assertTrue(r.s.locked)
+        assertEquals(SaveLine.Unconfirmed, r.s.saveLine)
+        // A different body is refused while locked; the same one may go again.
+        r.store.mark(listOf("2026-12-21"))
+        assertFalse(r.s.canSave)
+        r.store.unmark(listOf("2026-12-21"))
+        // While locked the reference is base ⊕ sent: 21 dashed until the store settles, the pending 20 kept.
+        assertTrue(r.s.pending.containsKey("2026-12-20"))
+        // The confirming read, started after the expiry, settles it whatever the request did.
+        r.clock = NOON + MyAvailabilityStore.LOCK_MILLIS
+        r.reads.add(MyAvailabilityReadOutcome.Loaded(read(listOf(MyAvailabilityDay("2026-12-20", null)))))
+        val confirm = r.later.last { it.first == MyAvailabilityStore.LOCK_MILLIS }.second
+        confirm()
+        assertFalse(r.s.locked)
+        assertNull(r.s.saveLine)
+        assertTrue(r.s.isMarked("2026-12-20"))
+        assertEquals(0, r.s.pendingCount)
+        assertNull("its own day is not «changed elsewhere»", r.s.mergeNotice)
+    }
+
+    @Test fun aReadNamesWhatChangedElsewhere() = runBlocking {
+        val r = Rig()
+        ready(r, listOf(MyAvailabilityDay("2026-12-20", null)))
+        r.reads.add(MyAvailabilityReadOutcome.Loaded(read(listOf(MyAvailabilityDay("2026-12-20", null), MyAvailabilityDay("2026-12-27", null)))))
+        r.store.read()
+        assertEquals("Cambió 1 día desde otro lugar: 27 de diciembre.", r.s.mergeNotice)
+    }
+
+    @Test fun pastChangesAreDroppedBeforeSending() = runBlocking {
+        val r = Rig()
+        ready(r)
+        r.store.mark(listOf("2026-12-17", "2026-12-20"))
+        r.clock = NOON + 24 * 3_600_000L // the next day
+        r.saves.add(MyAvailabilitySaveOutcome.Busy)
+        r.store.save()
+        assertEquals(listOf("2026-12-20"), r.sent[0].changes.map { it.date })
+        assertEquals(listOf(MyAvailabilityCopy.pastDropped(1)), r.s.notes)
+    }
+
+    @Test fun anotherMemberStartsClean() = runBlocking {
+        val r = Rig()
+        ready(r, listOf(MyAvailabilityDay("2026-12-20", null)))
+        r.member = "m2"
+        r.reads.add(MyAvailabilityReadOutcome.Loaded(read(emptyList())))
+        r.store.loadIfNeeded()
+        assertFalse(r.s.isMarked("2026-12-20"))
+        assertNull(r.s.mergeNotice)
+    }
+
+    // The door
+
+    private fun api(transport: ScriptedTransport, tokens: TokenSet? = TokenSet("a0", "r0", NOON + 3_600_000)): ApiClient {
+        val config = AppConfig(AppConfig.PRODUCTION_ORIGIN)
+        val authority = SessionAuthority(config, MemoryTokenStore(tokens), transport, now = { NOON })
+        return ApiClient(config, authority, transport)
+    }
+
+    @Test fun aLostAnswerMayHaveLanded() = runBlocking {
+        val transport = ScriptedTransport()
+        val outcome = api(transport).myAvailabilitySave(MyAvailabilityBody(emptyList()))
+        assertEquals(MyAvailabilitySaveOutcome.Unknown, outcome)
+        val request = transport.requests(DOOR).single()
+        assertEquals("POST", request.method)
+        assertEquals("application/json", request.headers["Content-Type"])
+        assertEquals(75_000L, request.timeoutMillis)
+    }
+
+    @Test fun aSaveThatNeverLeftIsNotSent() = runBlocking {
+        // An expired token whose refresh finds no network: nothing reached the door.
+        val transport = ScriptedTransport()
+        val outcome = api(transport, TokenSet("a0", "r0", NOON - 1)).myAvailabilitySave(MyAvailabilityBody(emptyList()))
+        assertEquals(MyAvailabilitySaveOutcome.NotSent, outcome)
+        assertTrue(transport.requests(DOOR).isEmpty())
+    }
+
+    @Test fun theReadDecodes() = runBlocking {
+        val transport = ScriptedTransport()
+        transport.enqueue(
+            DOOR,
+            ScriptedTransport.Reply(
+                200,
+                """{"readAt":"2026-12-17T18:00:00.000Z","today":"2026-12-17","until":"2027-12-17","days":[{"date":"2026-12-20","note":null}],"services":[{"date":"2026-12-20","tones":["sun"]}],"rehearsal":true,"jovenesNotice":false,"upcoming":1}""",
+            ),
+        )
+        val loaded = api(transport).myAvailabilityRead() as MyAvailabilityReadOutcome.Loaded
+        assertEquals(listOf("sun"), loaded.read.services[0].tones)
+        assertTrue(loaded.read.rehearsal)
+    }
+}

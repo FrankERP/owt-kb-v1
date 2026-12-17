@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -14,11 +17,24 @@ import com.owtbackstage.app.ui.BackstageApp
 import com.owtbackstage.app.ui.BackstageTheme
 import com.owtbackstage.app.ui.HomeScreen
 import com.owtbackstage.app.ui.ServicePage
+import com.owtbackstage.app.ui.AvailabilityLens
+import com.owtbackstage.app.ui.CalendarLens
+import com.owtbackstage.app.ui.CalendarScreen
+import com.owtbackstage.app.ui.MainTab
+import com.owtbackstage.app.ui.MyAvailabilityEntry
+import com.owtbackstage.app.ui.MyAvailabilityScreen
 import com.owtbackstage.core.AppController
+import com.owtbackstage.core.CalendarController
+import com.owtbackstage.core.CalendarRead
+import com.owtbackstage.core.MyAvailabilityCalls
+import com.owtbackstage.core.MyAvailabilityReadOutcome
+import com.owtbackstage.core.MyAvailabilitySaveOutcome
+import com.owtbackstage.core.MyAvailabilityStore
 import com.owtbackstage.core.AppState
 import com.owtbackstage.core.Connection
 import com.owtbackstage.core.Phase
 import com.owtbackstage.core.ServicesState
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,13 +42,41 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private object NoActions : AppActions {
+/**
+ * Actions that do nothing, over a Calendario and a «Mi disponibilidad» fed from [SampleData]. Each test
+ * makes its own, so one shot's marks never leak into another.
+ */
+private class FakeActions : AppActions {
     override fun signIn() = Unit
     override fun retryServices() = Unit
     override fun reconnect() = Unit
     override fun signOut() = Unit
     override suspend fun refresh() = Unit
+
+    override val calendar = CalendarController(
+        CalendarController.Calls(
+            services = { CalendarRead.Failed },
+            kids = { CalendarRead.Failed },
+            jovenes = { CalendarRead.Failed },
+            refreshMe = {},
+        ),
+        now = { SampleData.NOW },
+    ).apply { present(SampleData.window, CalendarController.Reads.of(SampleData.everywhere)) }
+
+    override val availability = MyAvailabilityStore(
+        MyAvailabilityCalls(
+            read = { MyAvailabilityReadOutcome.Loaded(SampleData.availability) },
+            save = { MyAvailabilitySaveOutcome.Unknown },
+            memberId = { SampleData.me.id },
+            now = { SampleData.NOW },
+            after = { _, _ -> },
+        ),
+    ).apply { runBlocking { read() } }
+
+    // Robolectric runs everything on one thread, so the work just runs here.
+    override fun <T> perform(work: suspend () -> T, then: (T) -> Unit) = then(runBlocking { work() })
 }
+
 
 /**
  * Draws the screens to PNG (Roborazzi on Robolectric), so the app can be looked at from CI without
@@ -43,6 +87,9 @@ private object NoActions : AppActions {
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
 class ScreenshotTest {
     @get:Rule val compose = createComposeRule()
+
+    /** A fresh set per test (JUnit makes a new instance for each). */
+    private val NoActions: AppActions = FakeActions()
 
     private fun shot(name: String, dark: Boolean = true, content: @Composable () -> Unit) {
         compose.setContent { BackstageTheme(dark = dark) { content() } }
@@ -92,5 +139,53 @@ class ScreenshotTest {
 
     @Test fun offlineScreen() = shot("10-sin-conexion-sin-copia") {
         BackstageApp(AppState(phase = Phase.Offline, banner = AppController.NO_CONNECTION), SampleData.NOW, NoActions)
+    }
+
+    private val everywhere = AppState(
+        phase = Phase.SignedIn(SampleData.everywhere),
+        services = ServicesState.Loaded(SampleData.TODAY, SampleData.services),
+    )
+
+    @Test fun calendar() = shot("11-calendario") {
+        BackstageApp(everywhere, SampleData.NOW, NoActions, initialTab = MainTab.Calendar)
+    }
+
+    @Test fun calendarMonth() = shot("12-calendario-mes") {
+        val actions = remember { FakeActions() }
+        val state by actions.calendar.state.collectAsState()
+        Column(Modifier.fillMaxWidth().background(BS.base)) {
+            CalendarScreen(state, actions, open = {}, availabilityEntry = null, initialLens = CalendarLens.Month)
+        }
+    }
+
+    @Test fun availability() = shot("13-mi-disponibilidad") { Availability(AvailabilityLens.Calendar) }
+
+    @Test fun availabilityList() = shot("14-mi-disponibilidad-lista") { Availability(AvailabilityLens.List) }
+
+    @Test fun availabilityLight() = shot("15-mi-disponibilidad-claro", dark = false) { Availability(AvailabilityLens.Calendar) }
+
+    @Config(qualifiers = "w800dp-h1280dp-mdpi")
+    @Test fun tabletHome() = shot("16-tablet-inicio") { BackstageApp(everywhere, SampleData.NOW, NoActions) }
+
+    @Config(qualifiers = "w800dp-h1280dp-mdpi")
+    @Test fun tabletCalendar() = shot("17-tablet-calendario") {
+        BackstageApp(everywhere, SampleData.NOW, NoActions, initialTab = MainTab.Calendar)
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun tabletAvailability() = shot("18-tablet-disponibilidad-horizontal") { Availability(AvailabilityLens.Calendar) }
+
+    @Test fun availabilityEntry() = shot("19-entrada-disponibilidad") {
+        val actions = remember { FakeActions() }
+        val state by actions.availability.state.collectAsState()
+        Column(Modifier.fillMaxWidth().background(BS.base)) { MyAvailabilityEntry(state.summary, onClick = {}) }
+    }
+
+    /** «Mi disponibilidad» with one day marked and not saved yet, so the dashed ring and the save bar show. */
+    @Composable
+    private fun Availability(lens: AvailabilityLens) {
+        val actions = remember { FakeActions().also { it.availability.mark(listOf("2026-12-31")) } }
+        val state by actions.availability.state.collectAsState()
+        MyAvailabilityScreen(state, actions, back = {}, initialLens = lens)
     }
 }
