@@ -183,6 +183,7 @@ describe("parseMigrationBody (§7 body)", () => {
     expect(parseMigrationBody({ mode: "restore", pick: "batch3" }).ok).toBe(true);
     expect(parseMigrationBody({ mode: "selfcheck", pick: "synthetic", baseline: true }).ok).toBe(true);
     expect(parseMigrationBody({ mode: "selfcheck", pick: "everyone", offset: 20, limit: 5 }).ok).toBe(true);
+    expect(parseMigrationBody({ mode: "writecheck", pick: "batch3", offset: 4, limit: 4, apply: true }).ok).toBe(true);
     expect(parseMigrationBody({ mode: "writecheck", pick: "synthetic", apply: true }).ok).toBe(true);
     for (const mode of ["plan", "sharpcheck", "purge"]) expect(parseMigrationBody({ mode }).ok, mode).toBe(true);
   });

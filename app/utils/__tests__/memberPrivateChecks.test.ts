@@ -282,6 +282,57 @@ describe("selfcheck", () => {
 // ── writecheck ───────────────────────────────────────────────────────────────
 
 describe("writecheck", () => {
+  it("pages over the group by offset, each member once, in _id order, until the last page", async () => {
+    const seenIds: string[] = [];
+    const pages: Array<Record<string, unknown>> = [];
+    let offset = 0;
+    for (let guard = 0; guard < 10; guard++) {
+      lake.seen.length = 0;
+      const a = await run({ mode: "writecheck", pick: "everyone", limit: 4, offset });
+      expect(a.status).toBe(200);
+      const t = tally(a);
+      expect(failing(a)).toEqual([]);
+      pages.push(t);
+      seenIds.push(...new Set(lake.seen.filter((x) => typeof x.p.id === "string" && MEMBERS.some((m) => m._id === x.p.id)).map((x) => x.p.id as string)));
+      if (t.last) break;
+      offset = t.nextOffset as number;
+    }
+    expect(pages.map((p) => p.checked)).toEqual([4, 4, 1]);
+    expect(pages.map((p) => p.nextOffset)).toEqual([4, 8, 9]);
+    expect(pages.map((p) => p.moreAfter)).toEqual([5, 1, 0]);
+    expect(pages.map((p) => p.last)).toEqual([false, false, true]);
+    expect(seenIds).toEqual(MEMBERS.map((m) => m._id).sort());
+  });
+
+  it("refuses an offset at or past the end of the group, so a check that runs nobody is never green", async () => {
+    const a = await run({ mode: "writecheck", pick: "synthetic", apply: true, offset: 1 });
+    expect(a.status).toBe(409);
+    expect(a.body).toMatchObject({ ok: false, refused: "offset_past_end", groupSize: 1, offset: 1 });
+    const b = await run({ mode: "writecheck", pick: "everyone", offset: MEMBERS.length });
+    expect(b.status).toBe(409);
+    expect(b.body).toMatchObject({ refused: "offset_past_end" });
+  });
+
+  it("a page cut short by the time budget answers nextOffset after the last member it checked", async () => {
+    const ids = MEMBERS.map((m) => m._id).sort();
+    // The clock jumps past the budget while the second member is checked: the third is never started.
+    let late = false;
+    lake.faults.push((_q, p, r) => {
+      if (p.id === ids[1]) late = true;
+      return r;
+    });
+    const deps = makeDeps(L);
+    const base = Date.parse("2026-12-17T10:00:00.000Z");
+    let t = base;
+    deps.now = () => new Date(late ? base + 46_000 : (t += 1));
+    const a = await runMigration(body({ mode: "writecheck", pick: "everyone", limit: 10 }), deps);
+    ANSWERS.push(a);
+    expect(tally(a)).toMatchObject({ ok: false, timeBudgetHit: true, checked: 2, nextOffset: 2, moreAfter: MEMBERS.length - 2, last: false, failTotal: 0 });
+    lake.faults.length = 0;
+    const rest = await run({ mode: "writecheck", pick: "everyone", limit: 10, offset: 2 });
+    expect(tally(rest)).toMatchObject({ ok: true, timeBudgetHit: false, checked: MEMBERS.length - 2, nextOffset: MEMBERS.length, last: true });
+  });
+
   it("refuses a group with a member not moved", async () => {
     seed(L, "public");
     const a = await run({ mode: "writecheck", pick: "synthetic", apply: true });
