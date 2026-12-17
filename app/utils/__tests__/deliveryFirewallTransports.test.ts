@@ -15,8 +15,8 @@
 //
 // The environment is deliberately the WORST case: every transport credential is
 // present, `EMAIL_ALLOWLIST="*"` (the whole team), a member has an email address
-// and a live device token, and FCM reports one token dead so the prune path is
-// reached. Only `SERVICE_READINESS_DELIVERY_MODE` differs between the two halves
+// and two live native devices (`appPushDevice`), and FCM reports one token dead so
+// the prune path is reached. Only `SERVICE_READINESS_DELIVERY_MODE` differs between the two halves
 // of this file.
 //
 // The second half is the PRODUCTION-COMPATIBILITY proof: with the mode absent, the
@@ -51,9 +51,12 @@ const spies = vi.hoisted(() => {
     sendEachForMulticast,
     sdkGetMessaging: vi.fn((..._a: unknown[]) => ({ sendEachForMulticast })),
     serverFetch: vi.fn(),
-    patchCommit: vi.fn(),
-    patchUnset: vi.fn((..._a: unknown[]) => ({ commit: vi.fn() })),
-    writePatch: vi.fn((..._a: unknown[]) => ({ unset: vi.fn() })),
+    writePatch: vi.fn(),
+    // The native device and grant reads (`appPushDeviceCommit`, `grantStore`) and the device
+    // prune (a pinned delete in one transaction) go through `writeClient`.
+    writeFetch: vi.fn(),
+    writeTransaction: vi.fn(),
+    txCommit: vi.fn(),
     opFetch: vi.fn(),
     rawFetch: vi.fn(),
     afterCallbacks: [] as (() => unknown)[],
@@ -71,9 +74,10 @@ const {
   sendEachForMulticast,
   sdkGetMessaging,
   serverFetch,
-  patchCommit,
-  patchUnset,
   writePatch,
+  writeFetch,
+  writeTransaction,
+  txCommit,
   opFetch,
   rawFetch,
   afterCallbacks,
@@ -92,7 +96,11 @@ vi.mock("firebase-admin/messaging", () => ({ getMessaging: spies.sdkGetMessaging
 
 vi.mock("@/sanity/lib/serverClient", () => ({
   serverClient: { fetch: (...a: unknown[]) => spies.serverFetch(...a) },
-  writeClient: { patch: (...a: unknown[]) => spies.writePatch(...a) },
+  writeClient: {
+    patch: (...a: unknown[]) => spies.writePatch(...a),
+    fetch: (...a: unknown[]) => spies.writeFetch(...a),
+    transaction: () => spies.writeTransaction(),
+  },
 }));
 
 vi.mock("@/sanity/lib/operationalClient", () => ({
@@ -122,6 +130,8 @@ import { DELIVERY_MODE_DISABLED, DELIVERY_MODE_ENV } from "@/app/utils/deliveryF
 import { SEND_CONCURRENCY, SEND_TIMEOUT_MS, sendEmail } from "@/app/utils/email";
 import { getMessaging } from "@/app/utils/firebaseAdmin";
 import { sendPush } from "@/app/utils/push";
+import { pushDeviceId } from "@/app/utils/appPushDeviceCommit";
+import { canonicalOrigin } from "@/app/mcp/oauth/origin";
 import { sendAssignmentEmails, sendAssignmentEmailsBatch } from "@/app/utils/assignmentEmail";
 import { notifyProposalSubmitted } from "@/app/utils/proposalNotify";
 import { sendMinistryEventNotices, type EventNoticeEffects } from "@/app/utils/ministryEventNotify";
@@ -186,9 +196,55 @@ const MEMBER_EMAIL_ROW = {
 };
 const MEMBER_PUSH_ROW = {
   _id: "m1",
-  deviceTokens: [{ token: "live-token" }, { token: "dead-token" }],
   notifPrefs: {},
 };
+/** m1's two native devices, both signed in on THIS deployment (a live grant each). */
+const PUSH_TOKENS = ["live-token", "dead-token"];
+const grantIdOf = (i: number) => `appAuthGrant.00000000-0000-4000-8000-00000000000${i + 1}`;
+function pushDeviceRows() {
+  return PUSH_TOKENS.map((token, i) => ({
+    _id: pushDeviceId(token),
+    _rev: `dr${i}`,
+    member: "m1",
+    grantId: grantIdOf(i),
+    origin: canonicalOrigin(),
+    token,
+    updatedAt: new Date().toISOString(),
+  }));
+}
+function pushGrantRows() {
+  return PUSH_TOKENS.map((_, i) => ({
+    _id: grantIdOf(i),
+    _rev: `gr${i}`,
+    sub: "m1",
+    clientId: "backstage-ios",
+    platform: "ios",
+    origin: canonicalOrigin(),
+    createdAt: new Date().toISOString(),
+    lastRefreshAt: new Date().toISOString(),
+    currentRefreshJti: `j${i}`,
+    revoked: false,
+  }));
+}
+/** The `writeClient` reads: devices and grants by type; anything else fails as an unmocked read. */
+async function serveWriteClientReads(_query: string, params?: { type?: string }) {
+  if (params?.type === "appPushDevice") return pushDeviceRows();
+  if (params?.type === "appAuthGrant") return pushGrantRows();
+  throw new Error("unmocked writeClient read");
+}
+/** The ids a device prune deleted (each pinned delete is one transaction). */
+const prunedIds: string[] = [];
+function fakeTransaction() {
+  const tx = {
+    patch: () => tx,
+    delete: (id: string) => {
+      prunedIds.push(id);
+      return tx;
+    },
+    commit: () => txCommit(),
+  };
+  return tx;
+}
 
 /** `validateRole` needs all five seat arrays present. Two Leads → a real co-lead. */
 function validRole() {
@@ -245,7 +301,8 @@ function providerCalls() {
     initializeApp: initializeApp.mock.calls.length,
     sendEachForMulticast: sendEachForMulticast.mock.calls.length,
     prunePatch: writePatch.mock.calls.length,
-    pruneCommit: patchCommit.mock.calls.length,
+    pruneTransaction: writeTransaction.mock.calls.length,
+    pruneCommit: txCommit.mock.calls.length,
   };
 }
 
@@ -257,6 +314,7 @@ const NO_PROVIDER_CALLS = {
   initializeApp: 0,
   sendEachForMulticast: 0,
   prunePatch: 0,
+  pruneTransaction: 0,
   pruneCommit: 0,
 };
 
@@ -409,21 +467,24 @@ beforeEach(() => {
     sdkGetMessaging,
     serverFetch,
     writePatch,
-    patchUnset,
-    patchCommit,
+    writeFetch,
+    writeTransaction,
+    txCommit,
     opFetch,
     rawFetch,
   ]) {
     spy.mockClear();
   }
   createTransport.mockReturnValue({ sendMail });
-  writePatch.mockReturnValue({ unset: patchUnset });
-  patchUnset.mockReturnValue({ commit: patchCommit });
+  writeFetch.mockReset();
+  writeFetch.mockImplementation(serveWriteClientReads);
+  writeTransaction.mockImplementation(fakeTransaction);
+  prunedIds.length = 0;
   sdkGetMessaging.mockReturnValue({ sendEachForMulticast });
   getApps.mockReturnValue([]);
   sendMail.mockResolvedValue({ messageId: "1" });
   resendSend.mockResolvedValue({ data: { id: "1" }, error: null });
-  patchCommit.mockResolvedValue({});
+  txCommit.mockResolvedValue({});
   afterCallbacks.length = 0;
 
   logLines = [];
@@ -473,8 +534,8 @@ describe("delivery mode `disabled` refuses at the transport boundary", () => {
   it("never prunes a device token", async () => {
     await invokeEveryTrigger();
     expect(writePatch).not.toHaveBeenCalled();
-    expect(patchUnset).not.toHaveBeenCalled();
-    expect(patchCommit).not.toHaveBeenCalled();
+    expect(writeTransaction).not.toHaveBeenCalled();
+    expect(txCommit).not.toHaveBeenCalled();
   });
 
   it("emits run-scoped delivery_blocked evidence and zero delivery_attempt", async () => {
@@ -598,8 +659,8 @@ describe("the prune gate holds on its own axis", () => {
 
     const r = await sendPush(["m1"], "assignments", { title: "t", body: "b", path: "/me" });
     expect(r).toEqual({ sent: 1, pruned: 0 });
-    expect(writePatch).not.toHaveBeenCalled();
-    expect(patchCommit).not.toHaveBeenCalled();
+    expect(writeTransaction).not.toHaveBeenCalled();
+    expect(txCommit).not.toHaveBeenCalled();
 
     const events = parseDeliveryEvents("runtime.log", logLines.join("\n"));
     expect(
@@ -708,7 +769,7 @@ describe("an absent delivery mode delivers unchanged", () => {
     });
   });
 
-  it("still prunes a token FCM reports dead, with the same unset path", async () => {
+  it("still prunes the native device whose token FCM reports dead", async () => {
     serverFetch.mockResolvedValue([MEMBER_PUSH_ROW]);
     sendEachForMulticast.mockResolvedValue({
       responses: [
@@ -718,9 +779,8 @@ describe("an absent delivery mode delivers unchanged", () => {
     });
     const r = await sendPush(["m1"], "assignments", { title: "t", body: "b", path: "/me" });
     expect(r).toEqual({ sent: 1, pruned: 1 });
-    expect(writePatch).toHaveBeenCalledWith("m1");
-    expect(patchUnset).toHaveBeenCalledWith(['deviceTokens[token == "dead-token"]']);
-    expect(patchCommit).toHaveBeenCalledTimes(1);
+    expect(prunedIds).toEqual([pushDeviceId("dead-token")]);
+    expect(txCommit).toHaveBeenCalledTimes(1);
   });
 
   it("emails exactly the allowlisted, opted-in assignees of a role", async () => {

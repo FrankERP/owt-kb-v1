@@ -14,6 +14,7 @@
 import "server-only";
 
 import { operationalClient } from "@/sanity/lib/operationalClient";
+import { memberFields, priv } from "@/app/utils/memberPrivateGroq";
 import type { KidsRoom } from "@/app/utils/kidsTypes";
 
 export interface KidsPairRow {
@@ -40,10 +41,10 @@ export const KIDS_PAIRS_QUERY = `*[_type == "kidsPair"] | order(name asc) {
     "memberIds": coalesce(members[]._ref, [])
   }`;
 
-export const KIDS_VOLUNTEERS_QUERY = `*[_type == "teamMembers" && "kids" in ministries] | order(member_name asc) {
-    _id, _rev, member_name, alias,
-    "unavailableDates": coalesce(unavailableDates, []),
-    "unavailabilityNotes": coalesce(unavailabilityNotes, [])
+export const KIDS_VOLUNTEERS_QUERY = `*[_type == "teamMembers" && "kids" in ${priv("ministries")}] | order(${priv("member_name")} asc) {
+    _id, "_rev": ${priv("_rev")}, ${memberFields(["member_name", "alias"])},
+    "unavailableDates": coalesce(${priv("unavailableDates")}, []),
+    "unavailabilityNotes": coalesce(${priv("unavailabilityNotes")}, [])
   }`;
 
 export interface KidsRoster {

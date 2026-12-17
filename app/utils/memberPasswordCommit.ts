@@ -3,7 +3,8 @@ import "server-only";
 import bcrypt from "bcryptjs";
 import { serverClient, writeClient } from "@/sanity/lib/serverClient";
 import { hasReadToken } from "@/app/utils/calendarFeedToken";
-import { storedRevisionOfType } from "@/app/utils/typePin";
+import { priv } from "@/app/utils/memberPrivateGroq";
+import { commitMemberGuarded, commitMemberUnguarded } from "@/app/utils/memberPrivateWrite";
 
 /**
  * A member's OWN password (N-PF1 D1 + D4) — moved out of `POST /api/me/password`; called by that route
@@ -72,7 +73,8 @@ function isConflict(err: unknown): boolean {
 
 async function readMember(memberId: string): Promise<StoredMember | null> {
   return serverClient.fetch<StoredMember | null>(
-    `*[_type == "teamMembers" && _id == $id][0] { _rev, passwordHash }`,
+    // The DATA revision and the hash, wherever they live (ADR-0095).
+    `*[_type == "teamMembers" && _id == $id][0] { "_rev": ${priv("_rev")}, "passwordHash": ${priv("passwordHash")} }`,
     { id: memberId },
   );
 }
@@ -182,16 +184,13 @@ export async function setOwnPassword(
     }
 
     const hash = await bcrypt.hash(newPassword, 12);
-    try {
-      await writeClient.patch(memberId).ifRevisionId(member._rev).set({ passwordHash: hash }).commit();
-    } catch (err) {
+    const res = await commitMemberGuarded(memberId, member._rev, { set: { passwordHash: hash } });
+    if (!res.ok) {
+      if (res.reason === "not_found") return refuse(404, PASSWORD_ERROR.notFound);
       // The member moved since the read (an activity ping, a concurrent change): re-read and
       // re-compare against what is stored NOW, once.
-      if (isConflict(err)) {
-        if (attempt === 0) continue;
-        return refuse(409, PASSWORD_ERROR.changed);
-      }
-      throw err;
+      if (attempt === 0) continue;
+      return refuse(409, PASSWORD_ERROR.changed);
     }
 
     if (reservation) await resetAttempts(memberId, reservation.rev);
@@ -211,8 +210,10 @@ export async function setMemberPasswordAsAdmin(
   memberId: string,
   password: string,
 ): Promise<{ ok: true } | { ok: false; code: "not_found" }> {
-  if (!(await storedRevisionOfType(memberId, "teamMembers"))) return { ok: false, code: "not_found" };
   const hash = await bcrypt.hash(password, 12);
-  await writeClient.patch(memberId).set({ passwordHash: hash }).commit();
+  // A member only (W9): the helper answers not_found for any id that is not a `teamMembers`.
+  const res = await commitMemberUnguarded(memberId, () => ({ set: { passwordHash: hash } }));
+  if (!res.ok && res.reason === "not_found") return { ok: false, code: "not_found" };
+  if (!res.ok) throw new Error("password write kept conflicting");
   return { ok: true };
 }

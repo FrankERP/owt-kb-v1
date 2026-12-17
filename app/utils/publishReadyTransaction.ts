@@ -41,6 +41,13 @@ export interface RevisionedDocument {
 /** A member's availability exactly as the readiness computation observed it. */
 export interface ObservedMemberAvailability {
   id: string;
+  /**
+   * The document the op patches: the member's profile once moved (`_dataId` from the same read as
+   * `rev`). Absent means the member's own document, which is right for a member not moved and can
+   * only ever conflict for a moved one (the stub's revision is never the profile's), so a caller that
+   * forgets it gets a refused publish, never a write on the public stub.
+   */
+  docId?: string;
   rev: string;
   /** The observed `unavailableDates`; `null`/absent means the field is not stored. */
   unavailableDates?: readonly string[] | null;
@@ -181,21 +188,30 @@ export function planPublishReadyAssertions(input: PublishReadyAssertion): Publis
     }
     if (seen.has(member.id)) continue;
     seen.add(member.id);
-    const dates = member.unavailableDates;
-    ops.push({
-      kind: "assert",
-      id: member.id,
-      rev: member.rev,
-      // Availability data is never changed: either the exact observed array is
-      // written back, or an already-absent field is unset.
-      set: Array.isArray(dates) ? { unavailableDates: [...dates] } : {},
-      unset: Array.isArray(dates) ? [] : ["unavailableDates"],
-      subject: "member",
-    });
+    ops.push(memberAssertionOp(member));
   }
 
   if (issues.length) return { ok: false, issues };
   return { ok: true, ops };
+}
+
+/**
+ * The op that asserts one member's availability: the exact observed `unavailableDates` written back
+ * (or an already-absent field unset) on the document that holds the data, under the data revision.
+ * Exported so the migration's writecheck proves this very op against a moved member.
+ */
+export function memberAssertionOp(member: ObservedMemberAvailability): AssertionOp {
+  const dates = member.unavailableDates;
+  return {
+    kind: "assert",
+    id: nonEmptyString(member.docId) ? member.docId : member.id,
+    rev: member.rev,
+    // Availability data is never changed: either the exact observed array is
+    // written back, or an already-absent field is unset.
+    set: Array.isArray(dates) ? { unavailableDates: [...dates] } : {},
+    unset: Array.isArray(dates) ? [] : ["unavailableDates"],
+    subject: "member",
+  };
 }
 
 /** The minimal transaction surface this helper needs (mockable in tests). */

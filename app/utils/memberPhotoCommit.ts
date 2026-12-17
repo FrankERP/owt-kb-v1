@@ -1,8 +1,11 @@
 import "server-only";
 
+import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { writeClient } from "@/sanity/lib/serverClient";
+import sharp from "sharp";
 import { revalidateServiceViews } from "@/app/utils/revalidate";
+import { sha256Hex, signedPhotoUrl } from "@/app/utils/memberPhotoUrl";
+import { commitMemberPhoto, type PreparedMemberPhoto } from "@/app/utils/memberPrivateWrite";
 
 /**
  * A member's own profile photo — moved verbatim out of `POST /api/me/photo` (N-PF1 D1); called by
@@ -34,6 +37,27 @@ export function hasImageMagicBytes(buf: Buffer): boolean {
   return isJpeg || isPng || isGif || isWebp;
 }
 
+/** The longest side of a stored photo, in px: an avatar never draws larger. */
+export const PHOTO_MAX_SIDE = 512;
+
+/** The refusal of a not-moved member's upload during R1 (ADR-0095 I8). Promises no time. */
+export const PHOTO_PAUSED_MESSAGE = "El cambio de foto está en pausa por mantenimiento.";
+
+/**
+ * The stored form of an uploaded photo (ADR-0095 §3): a JPEG of at most 512 px on its long side,
+ * quality 80, turned upright by its EXIF orientation, with no metadata (sharp drops it unless asked
+ * to keep it, so no location or camera data is stored). A fresh random URL key every time, so an old
+ * photo URL stops working when the photo changes.
+ */
+export async function prepareMemberPhoto(input: Buffer): Promise<PreparedMemberPhoto> {
+  const jpeg = await sharp(input, { failOn: "error" })
+    .rotate()
+    .resize(PHOTO_MAX_SIDE, PHOTO_MAX_SIDE, { fit: "inside", withoutEnlargement: true })
+    .jpeg({ quality: 80 })
+    .toBuffer();
+  return { key: randomBytes(16).toString("base64url"), sha256: sha256Hex(jpeg), data: jpeg.toString("base64"), contentType: "image/jpeg" };
+}
+
 export interface PhotoOutcome {
   status: number;
   body: Record<string, unknown>;
@@ -58,24 +82,27 @@ export async function setOwnPhoto(memberId: string, file: File | null): Promise<
     return { status: 415, body: { error: "El archivo no es una imagen válida." } };
   }
 
-  const asset = await writeClient.assets.upload("image", buffer, {
-    filename: file.name,
-    contentType: file.type,
-  });
-
-  await writeClient
-    .patch(memberId)
-    .set({ profilePhoto: { _type: "image", asset: { _type: "reference", _ref: asset._id } } })
-    .commit();
+  let prepared: PreparedMemberPhoto;
+  try {
+    prepared = await prepareMemberPhoto(buffer);
+  } catch {
+    return { status: 415, body: { error: "El archivo no es una imagen válida." } };
+  }
+  const res = await commitMemberPhoto(memberId, prepared);
+  if (!res.ok) {
+    if (res.reason === "not_found") return { status: 404, body: { error: "Not found" } };
+    if (res.reason === "paused") return { status: 409, body: { error: PHOTO_PAUSED_MESSAGE, code: "photo_paused" } };
+    return { status: 409, body: { error: "Tu cuenta cambió mientras guardabas. Intenta de nuevo." } };
+  }
 
   // Avatar surfaces on ISR schedule/home/me views.
   revalidateServiceViews();
   revalidatePath("/me");
 
-  return { status: 200, body: { photoUrl: asset.url } };
+  return { status: 200, body: { photoUrl: signedPhotoUrl(res.key, res.sha256) } };
 }
 
-export type MemberPhotoRefusal = "no_file" | "too_large" | "bad_type" | "bad_content";
+export type MemberPhotoRefusal = "no_file" | "too_large" | "bad_type" | "bad_content" | "paused" | "gone" | "changed";
 
 /**
  * A super-admin sets ANOTHER member's photo (N-PE1 D9) — the body of `POST /api/admin/members/[id]/photo`
@@ -89,7 +116,7 @@ export type MemberPhotoRefusal = "no_file" | "too_large" | "bad_type" | "bad_con
 export async function setMemberPhoto(
   memberId: string,
   file: File | null,
-): Promise<{ ok: true; photoUrl: string } | { ok: false; code: MemberPhotoRefusal }> {
+): Promise<{ ok: true; photoUrl: string | null } | { ok: false; code: MemberPhotoRefusal }> {
   if (!file) return { ok: false, code: "no_file" };
   // Size check before reading into memory.
   if (file.size > PHOTO_MAX_BYTES) return { ok: false, code: "too_large" };
@@ -102,22 +129,16 @@ export async function setMemberPhoto(
   // Magic-byte validation — reject files that lie about their type.
   if (!hasImageMagicBytes(buffer)) return { ok: false, code: "bad_content" };
 
-  const asset = await writeClient.assets.upload("image", buffer, {
-    filename: file.name,
-    contentType: file.type,
-  });
-
-  await writeClient
-    .patch(memberId)
-    .set({
-      profilePhoto: {
-        _type: "image",
-        asset: { _type: "reference", _ref: asset._id },
-      },
-    })
-    .commit();
+  let prepared: PreparedMemberPhoto;
+  try {
+    prepared = await prepareMemberPhoto(buffer);
+  } catch {
+    return { ok: false, code: "bad_content" };
+  }
+  const res = await commitMemberPhoto(memberId, prepared);
+  if (!res.ok) return { ok: false, code: res.reason === "not_found" ? "gone" : res.reason === "paused" ? "paused" : "changed" };
 
   revalidateServiceViews();
   revalidatePath("/me");
-  return { ok: true, photoUrl: asset.url };
+  return { ok: true, photoUrl: signedPhotoUrl(res.key, res.sha256) };
 }

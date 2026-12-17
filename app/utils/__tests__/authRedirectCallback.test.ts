@@ -24,6 +24,9 @@
  */
 import { describe, it, expect, vi } from "vitest";
 
+// auth.ts imports memberPrivateWrite, which is server-only.
+vi.mock("server-only", () => ({}));
+
 vi.mock("@/sanity/lib/serverClient", () => ({
   serverClient: { fetch: vi.fn() },
   writeClient: { patch: vi.fn(), create: vi.fn() },

@@ -31,12 +31,13 @@ import "server-only";
 // to someone who is not in Jóvenes.
 
 import { operationalClient } from "@/sanity/lib/operationalClient";
+import { priv } from "@/app/utils/memberPrivateGroq";
 import { appBaseUrl, getAllowlist } from "./assignmentEmail";
 import { SEND_CONCURRENCY, SEND_TIMEOUT_MS, sendEmail } from "./email";
 import { partGaps, type PartGap } from "./jovenesPartView";
 import { accessFromDoc } from "./memberAccess";
 import { buildClassReminderEmail, buildPartReminderEmail, meetingPath } from "./ministryEventEmail";
-import { NOTICE_PEOPLE_QUERY, assignedAddress, nameOf, type PersonRow, type PlannedEmail } from "./ministryEventNotify";
+import { NOTICE_PEOPLE_QUERY, NOTICE_PERSON_PROJECTION, assignedAddress, nameOf, type PersonRow, type PlannedEmail } from "./ministryEventNotify";
 import { readAnnouncedMeetings, readMinistryEvents, type MinistryEventView } from "./ministryEventReads";
 import { TRACK_LABEL, singleGroup } from "./ministryLesson";
 import type { ClassLine } from "./ministryLessonNotices";
@@ -91,8 +92,8 @@ export function classReminderDates(todayCdmx: string): Array<{ date: string; day
  * their own classes falls on a reminded day.
  */
 export const JOVENES_PEOPLE_QUERY =
-  `*[_type == "teamMembers" && !(_id in path("drafts.**")) && disabled != true && "jovenes" in ministries]` +
-  `{ _id, disabled, role, ministries, managesMinistries, ministryRoles, email, notifPrefs, "name": coalesce(alias, member_name) }`;
+  `*[_type == "teamMembers" && !(_id in path("drafts.**")) && ${priv("disabled")} != true && "jovenes" in ${priv("ministries")}]` +
+  NOTICE_PERSON_PROJECTION;
 
 /** How many people's classes are read at once: the read is small and the step shares the route's clock. */
 const CLASS_READ_CONCURRENCY = 6;
