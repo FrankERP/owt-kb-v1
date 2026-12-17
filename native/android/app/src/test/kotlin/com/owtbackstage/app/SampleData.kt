@@ -21,6 +21,10 @@ import com.owtbackstage.core.SongMix
 import com.owtbackstage.core.MixPlayer
 import com.owtbackstage.core.SongLink
 import com.owtbackstage.core.SongTag
+import com.owtbackstage.core.AppMinistry
+import com.owtbackstage.core.MemberNotice
+import com.owtbackstage.core.NoticeUnread
+import com.owtbackstage.core.NoticesState
 
 /** Made-up people and songs for the screenshots: nothing here is read from Backstage. */
 object SampleData {
@@ -224,5 +228,21 @@ object SampleData {
         status = status,
         elapsed = 42.0,
         duration = 250.0,
+    )
+
+    // Part 3: «Avisos». Times are counted back from NOW (12:00 in Mexico City).
+    val notices = listOf(
+        MemberNotice("n1", AppMinistry.Worship, "setlist", "Setlist de la semana", "Ya están las canciones de este servicio.", "/?service=s1", "2026-12-12T17:48:00.000Z", unread = true),
+        MemberNotice("n2", AppMinistry.Worship, "assignments", "Nueva asignación", "Te asignaron a Coro el domingo 13 de diciembre.", "/?service=s1", "2026-12-12T15:30:00.000Z", unread = true),
+        MemberNotice("n3", AppMinistry.Jovenes, "reminders", "Reunión de Jóvenes", "El viernes a las 19:00 en el salón principal. Trae a un amigo y algo para compartir en la cena de fin de año.", null, "2026-12-11T01:00:00.000Z", unread = true),
+        MemberNotice("n4", AppMinistry.Worship, "reminders", "Mañana sirves", "Coro, domingo 7 de diciembre.", "/?service=s0", "2026-12-06T01:00:00.000Z", unread = false),
+        MemberNotice("n5", AppMinistry.Kids, "assignments", "Domingo de Kids", "Te toca con los de 6 a 8 años.", null, "2026-11-20T16:00:00.000Z", unread = false),
+    )
+
+    fun noticesState(loaded: Boolean = true, items: List<MemberNotice> = notices, line: String? = null) = NoticesState(
+        items = items,
+        loaded = loaded,
+        line = line,
+        unread = NoticeUnread(mapOf(AppMinistry.Worship to 2, AppMinistry.Jovenes to 1)),
     )
 }
