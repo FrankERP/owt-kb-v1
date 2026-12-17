@@ -526,6 +526,11 @@ async function runWritecheck(body: MigrationBody, deps: MigrationDeps): Promise<
   // and its order stay the same while the workflow loops. The next page starts after the members this
   // call actually checked (`nextOffset`), so a call cut short by the budget skips nobody.
   const ordered = [...group.ids].sort(byId);
+  // An offset at or past the end would check nobody and still answer ok with `last: true`, which reads
+  // as a green check that never ran (a typo, or an offset on the one-member synthetic group).
+  if (body.offset > 0 && body.offset >= ordered.length) {
+    return refuse("writecheck", "offset_past_end", { groupSize: ordered.length, offset: body.offset });
+  }
   const page = ordered.slice(body.offset, body.offset + body.limit);
 
   for (const id of page) {
