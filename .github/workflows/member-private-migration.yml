@@ -20,6 +20,9 @@
 # `offset` input (blank is 0) and advances by `limit` (blank is the route's default, 10) until a call
 # answers `last: true`; each call prints its `pageMembers` and `moreAfter`, and the job goes red if
 # any page counted a failed check.
+# `writecheck` PAGES the same way, apply or not, with any pick: a call that runs out of its time budget
+# answers `nextOffset` (the member after the last one it checked) and the next call starts there, so
+# eight members with their probes fit even though one call cannot hold them all.
 # Every other mode, and every dry run, is one call; a `writecheck` or `selfcheck` call that counts a
 # failed check goes red too.
 #
@@ -60,7 +63,7 @@ on:
         required: false
         default: ""
       offset:
-        description: "selfcheck with everyone only: the first page's start (the job then pages to the end). Blank for 0, and for every other mode."
+        description: "selfcheck with everyone, or writecheck: the first page's start (the job then pages to the end). Blank for 0, and for every other mode."
         required: false
         default: ""
       apply:
@@ -262,6 +265,34 @@ jobs:
             done
             if [ "$FAILED" != "0" ]; then
               echo "::error::selfcheck counted $FAILED failed check(s) across the pages; see .fail above."
+              exit 1
+            fi
+          elif [ "$IN_MODE" = "writecheck" ]; then
+            # Pages in `_id` order over the group (writecheck moves nobody, so the group stays the same).
+            # A call can stop early on its time budget; the next page starts at the route's `nextOffset`,
+            # after the members it really checked, so nobody is skipped. A call that checks nobody is a
+            # stuck page, and looping on it would never end.
+            n=0
+            OFFSET=${IN_OFFSET:-0}
+            FAILED=0
+            while :; do
+              n=$((n + 1))
+              [ "$n" -le "$MAX_CALLS" ] || { echo "::error::writecheck did not reach the last page in $MAX_CALLS calls"; exit 1; }
+              REQ=$(jq -c --argjson offset "$OFFSET" '. + {offset: $offset}' <<<"$REQ")
+              echo "Request: $REQ"
+              call
+              NEXT=$(jq -r '.nextOffset' "$OUT")
+              echo "Page at offset $OFFSET: checked up to $NEXT, $(jq -r '.moreAfter' "$OUT") after it"
+              FAILED=$((FAILED + $(jq -r '.failTotal // 0' "$OUT")))
+              [ "$(jq -r '.last' "$OUT")" != "true" ] || break
+              if [ "$NEXT" = "$OFFSET" ]; then
+                echo "::error::writecheck checked nobody at offset $OFFSET; see the call above."
+                exit 1
+              fi
+              OFFSET=$NEXT
+            done
+            if [ "$FAILED" != "0" ]; then
+              echo "::error::writecheck counted $FAILED failed check(s) across the pages; see .fail above."
               exit 1
             fi
           else
