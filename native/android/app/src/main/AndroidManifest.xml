@@ -3,6 +3,14 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!--
+      Rehearsal mixes keep playing with the screen off: a media-playback foreground service (its
+      notification is the lock-screen player, which needs no notification permission) and a wake
+      lock so the stream does not stall while the phone sleeps.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Chrome must be visible to the app for the Auth Tab check (package visibility, API 30+). -->
     <queries>
@@ -50,5 +58,19 @@
                 <data android:path="/app/callback/android" />
             </intent-filter>
         </activity>
+
+        <!--
+          The rehearsal mix's MediaSession: lock screen, notification, headphones and the car reach the
+          player through it. Exported because those controllers live in other processes; Media3 checks
+          each one that connects.
+        -->
+        <service
+            android:name=".MixService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
