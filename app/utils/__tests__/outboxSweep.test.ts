@@ -4,9 +4,14 @@
 // consume. These tests exercise the SEMANTICS of that pipeline against fake
 // clients — who is emailed, what the claim and the consume actually assert, and
 // which notices survive — rather than the order in which mocks were touched.
+//
+// The one member read that runs as real GROQ here, the setlist listeners query, also runs on the
+// sealed twin of its members (ADR-0095: each a bare stub plus a hidden profile), with the same
+// recipients. The by-id member reads are hand-routed literals, so the seal cannot reach them here.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { evaluate, parse } from "groq-js";
+import { SEAL_MODES, inMode, type SealMode } from "./__fixtures__/sealMembers";
 
 // operationalClient/outboxSweep are `import "server-only"` guarded; neutralize
 // the marker so the modules load under vitest's node environment.
@@ -122,6 +127,10 @@ vi.mock("@/app/utils/outboxFlushPush", () => ({
 
 import { EMAIL_LIMIT, SEND_BUDGET_MS, STAGE_8_RESERVE_MS, sweepOutbox } from "@/app/utils/outboxSweep";
 import { SEND_CONCURRENCY, SEND_TIMEOUT_MS } from "@/app/utils/email";
+import { priv } from "@/app/utils/memberPrivateGroq";
+
+/** The leader-names read's distinguishing filter (through priv(), ADR-0095). */
+const LEADER_NAMES_FRAGMENT = `defined(${priv("member_name")})`;
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -276,9 +285,12 @@ const proposalDoc = (over: Doc = {}): Doc => ({
   ...over,
 });
 
-/** Executes a real query against an in-memory dataset, as Sanity would. */
-async function runGroq(query: string, dataset: unknown[], params: Doc): Promise<unknown> {
-  const value = await evaluate(parse(query), { dataset, params });
+/** Which storage shape `runGroq` evaluates (set by the listeners suite; public everywhere else). */
+const seal: { mode: SealMode } = { mode: "public" };
+
+/** Executes a real query against an in-memory dataset, as Sanity would, in the current shape. */
+async function runGroq(query: string, dataset: Doc[], params: Doc): Promise<unknown> {
+  const value = await evaluate(parse(query), { dataset: inMode(seal.mode, dataset), params });
   return value.get();
 }
 
@@ -291,7 +303,8 @@ function routeRead(query: string, params: Doc): unknown {
   const p = params as { roleId?: string; roleType?: string; setlistType?: string; week?: string; proposalId?: string; ids?: string[] };
   if (query.includes("notificationOutbox")) return world.notices;
   if (query.includes("array::unique")) return world.recipients[p.roleId ?? ""] ?? [];
-  if (query.includes("role in [")) return world.admins;
+  // The admin recipients read: its role filter goes through priv() (ADR-0095).
+  if (query.includes('in ["super-admin","admin"]')) return world.admins;
   // EXECUTED, not hand-written. `world.proposals` holds whole documents and the
   // real `PROPOSAL_QUERY` runs over them with `groq-js`, so the projection and
   // the fixture cannot drift apart. Answering with a literal is what let this
@@ -330,6 +343,7 @@ beforeEach(() => {
   transactions.length = 0;
   world = emptyWorld();
   reads = [];
+  seal.mode = "public";
   isDeliveryBlockedMock.mockReturnValue(false);
   // Every claim hands back the patched document, carrying the revision the
   // consume asserts. `outbox.<id>` keeps the returned revision distinguishable
@@ -549,7 +563,11 @@ describe("sweepOutbox — grouping and fan-out", () => {
   });
 });
 
-describe("sweepOutbox — setlist listeners beyond the participants (ADR-0054)", () => {
+describe.each(SEAL_MODES)("sweepOutbox — setlist listeners beyond the participants (ADR-0054) (%s members)", (mode) => {
+  beforeEach(() => {
+    seal.mode = mode;
+  });
+
   /** A whole `teamMembers` document, as the listeners query reads it. */
   const teamDoc = (id: string, over: Doc = {}): Doc => ({ _id: id, _type: "teamMembers", ...over });
 
@@ -740,7 +758,7 @@ describe("sweepOutbox — a worship night's song leaders", () => {
     expect(sent.subject).toContain("El setlist cambió");
     expect(sent.html).toContain("— dirige Beto");
     // One names read, for the leaders only, in the read stage.
-    const nameReads = readsMatching("defined(member_name)");
+    const nameReads = readsMatching(LEADER_NAMES_FRAGMENT);
     expect(nameReads).toHaveLength(1);
     expect((nameReads[0].params as { ids: string[] }).ids).toEqual(["m2"]);
   });
@@ -754,7 +772,7 @@ describe("sweepOutbox — a worship night's song leaders", () => {
     expect(report.emailed).toBe(team.length);
     expect((sendEmailMock.mock.calls[0][0] as { html: string }).html).not.toContain("dirige");
     // No live leader to name, so no names read at all.
-    expect(readsMatching("defined(member_name)")).toHaveLength(0);
+    expect(readsMatching(LEADER_NAMES_FRAGMENT)).toHaveLength(0);
   });
 
   it("still sends, without names, when the leader-names read fails", async () => {
@@ -763,7 +781,7 @@ describe("sweepOutbox — a worship night's song leaders", () => {
     // Only the leader-names read fails; the recipients' MEMBERS_QUERY still works.
     operationalFetch.mockImplementation(async (query: string, params: Doc = {}) => {
       reads.push({ query, params });
-      if (query.includes("defined(member_name)")) throw new Error("names read down");
+      if (query.includes(LEADER_NAMES_FRAGMENT)) throw new Error("names read down");
       return routeRead(query, params);
     });
 
@@ -791,7 +809,7 @@ describe("sweepOutbox — a worship night's song leaders", () => {
     worshipNight([{ ...storedSong("song1"), leads: [leadRef("m2")] }]);
     operationalFetch.mockImplementation(async (query: string, params: Doc = {}) => {
       reads.push({ query, params });
-      if (query.includes("defined(member_name)")) vi.setSystemTime(new Date(Date.now() + 25_000));
+      if (query.includes(LEADER_NAMES_FRAGMENT)) vi.setSystemTime(new Date(Date.now() + 25_000));
       return routeRead(query, params);
     });
 

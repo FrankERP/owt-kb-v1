@@ -31,6 +31,7 @@ import { parseMemberInstruments } from "@/app/components/admin/seatModel";
 import { groupsIn, ledGroupsIn, levelIn } from "./ministryAccess";
 import { MEMBER_TYPES, MEMBER_TYPE_LABEL } from "./memberTypes";
 import { ROLE_LABEL, type OWTRole } from "./roleLabel";
+import { memberFields } from "@/app/utils/memberPrivateGroq";
 
 export const MEMBER_ROLES: readonly OWTRole[] = ["super-admin", "admin", "content-editor", "member"];
 
@@ -54,8 +55,24 @@ export interface StoredMember {
   disabled?: unknown;
 }
 
-export const STORED_MEMBER_PROJECTION =
-  "{ _id, _rev, member_name, alias, email, role, memberType, instruments, singsAndPlays, ministries, managesMinistries, ministryRoles, disabled }";
+/**
+ * Through priv() (ADR-0095): the data lives in the member's hidden profile once it is moved.
+ * `_rev` is the DATA revision (the profile's when moved), the one `commitMemberGuarded` checks.
+ */
+export const STORED_MEMBER_PROJECTION = `{ _id, ${memberFields([
+  "_rev",
+  "member_name",
+  "alias",
+  "email",
+  "role",
+  "memberType",
+  "instruments",
+  "singsAndPlays",
+  "ministries",
+  "managesMinistries",
+  "ministryRoles",
+  "disabled",
+])} }`;
 
 /** One person as every guard reads them. */
 export interface MemberView {

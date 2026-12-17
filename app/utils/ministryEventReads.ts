@@ -16,6 +16,8 @@ import "server-only";
 // on `groq-js` over one matrix and holds `mayRead` equal to it on every pair.
 
 import { operationalClient } from "@/sanity/lib/operationalClient";
+import { MEMBER_PHOTO_VALUE, priv } from "@/app/utils/memberPrivateGroq";
+import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 import { LEVELED_MINISTRY_IDS, isGroupId, type MinistryId } from "@/app/ministries";
 import type { MemberAccess } from "./memberAccess";
 import { groupsIn, isMinistryManager, isMinistryMember, ledGroupsIn } from "./ministryAccess";
@@ -76,22 +78,25 @@ const LEADER_DRAFT_ARM =
 // there is one, and the photo `/me` shows (the upload over the Google one). Both are read through
 // the seat's own reference, so the read gains a field of somebody it already names, never a person
 // or a meeting (ADR-0081). A typed name has no member, so it has no photo.
-const MEMBER_PHOTO = `"photo": member->{ "p": coalesce(profilePhoto.asset->url, googlePhotoUrl) }.p`;
-const PERSON = `"memberId": member._ref, "name": member->{ "n": coalesce(alias, member_name) }.n, ${MEMBER_PHOTO}, "mine": member._ref == $me`;
+// Through priv() and MEMBER_PHOTO_VALUE (ADR-0095): the photo is a marker object the read resolves.
+const NAME = `{ "n": coalesce(${priv("alias")}, ${priv("member_name")}) }.n`;
+const PHOTO = `{ "p": ${MEMBER_PHOTO_VALUE} }.p`;
+const MEMBER_PHOTO = `"photo": member->${PHOTO}`;
+const PERSON = `"memberId": member._ref, "name": member->${NAME}, ${MEMBER_PHOTO}, "mine": member._ref == $me`;
 // A part line may hold a SECOND person (ADR-0089: a dinámica has two responsables), read exactly
 // as the first: through the line's own reference, so the read gains nobody it did not already name.
 const SECOND_PERSON =
-  `"member2Id": member2._ref, "name2": member2->{ "n": coalesce(alias, member_name) }.n, ` +
-  `"photo2": member2->{ "p": coalesce(profilePhoto.asset->url, googlePhotoUrl) }.p, "mine2": member2._ref == $me`;
+  `"member2Id": member2._ref, "name2": member2->${NAME}, ` +
+  `"photo2": member2->${PHOTO}, "mine2": member2._ref == $me`;
 // A FREE line's people after the first (2026-12-10), each read exactly as the first: through the
 // line's own references, so the read gains nobody it did not already name.
 const OTHER_PEOPLE =
-  `"others": others[]{ _key, "memberId": _ref, "name": @->{ "n": coalesce(alias, member_name) }.n, ` +
-  `"photo": @->{ "p": coalesce(profilePhoto.asset->url, googlePhotoUrl) }.p, "mine": _ref == $me }`;
+  `"others": others[]{ _key, "memberId": _ref, "name": @->${NAME}, ` +
+  `"photo": @->${PHOTO}, "mine": _ref == $me }`;
 // A seat holds a member OR a typed name (plan 2026-11-10 P2): the member's live name wins, else
 // the seat's own text. Program lines keep members only, so they keep PERSON.
 const SEAT_PERSON =
-  `"memberId": member._ref, "name": coalesce(member->{ "n": coalesce(alias, member_name) }.n, name), ${MEMBER_PHOTO}, "mine": member._ref == $me`;
+  `"memberId": member._ref, "name": coalesce(member->${NAME}, name), ${MEMBER_PHOTO}, "mine": member._ref == $me`;
 const PROJECTION = `{
   _id,
   _rev,
@@ -109,7 +114,7 @@ const PROJECTION = `{
   "seats": seats[]{ _key, role, ${SEAT_PERSON} },
   "program": program[]{ _key, label, note, part, music, helpers, ${PERSON}, ${SECOND_PERSON}, ${OTHER_PEOPLE} },
   "createdById": createdBy._ref,
-  "createdByName": createdBy->{ "n": coalesce(alias, member_name) }.n
+  "createdByName": createdBy->${NAME}
 }`;
 
 export type MinistryEventQuery = { query: string; params: Record<string, unknown> };
@@ -314,7 +319,7 @@ export async function readMinistryEvents(
   const built = buildMinistryEventQuery(access, opts);
   if (!built) return [];
   if (!process.env.SANITY_API_READ_TOKEN) throw new MinistryEventReadUnavailable();
-  const rows = await operationalClient.fetch<unknown>(built.query, built.params);
+  const rows = resolveMemberPhotos(await operationalClient.fetch<unknown>(built.query, built.params));
   return (Array.isArray(rows) ? rows : [])
     .filter(plainObject)
     .map(viewOf)
@@ -352,7 +357,7 @@ export async function readAnnouncedMeetings(ministry: MinistryId, dates: readonl
   const built = buildAnnouncedMeetingsQuery(ministry, dates);
   if (!built) return [];
   if (!process.env.SANITY_API_READ_TOKEN) throw new MinistryEventReadUnavailable();
-  const rows = await operationalClient.fetch<unknown>(built.query, built.params);
+  const rows = resolveMemberPhotos(await operationalClient.fetch<unknown>(built.query, built.params));
   return (Array.isArray(rows) ? rows : [])
     .filter(plainObject)
     .map(viewOf)

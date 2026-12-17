@@ -19,6 +19,7 @@ import { sendPush } from "./push";
 import { sendEmail } from "./email";
 import { getAllowlist, isEmailAllowed, appBaseUrl, escapeHtml } from "./assignmentEmail";
 import { wantsNotification } from "./notifyPrefs";
+import { memberFields } from "./memberPrivateGroq";
 import { SUBMITTED_NOTIFY_QUERY, type SubmittedNotifyRow } from "./proposalNotifyQueries";
 import { C, td, tr, shell } from "./emailShell";
 import { songRowsFrom, type OutboxSongRow } from "./outboxNotice";
@@ -103,7 +104,7 @@ async function emailAdmins(
   if (!adminIds.length) return;
   const allow = getAllowlist();
   const admins = await operationalClient.fetch<{ _id: string; email?: string; notifPrefs?: unknown }[]>(
-    `*[_type == "teamMembers" && _id in $ids]{ _id, email, notifPrefs }`,
+    `*[_type == "teamMembers" && _id in $ids]{ _id, ${memberFields(["email", "notifPrefs"])} }`,
     { ids: adminIds },
   );
   const redirectTo = process.env.EMAIL_REDIRECT_TO?.trim();

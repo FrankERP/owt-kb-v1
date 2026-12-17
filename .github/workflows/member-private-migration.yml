@@ -1,0 +1,284 @@
+# The member private data migration (plan docs/superpowers/plans/2026-12-16-member-private-data.md §7).
+#
+# MANUAL ONLY: no `schedule:`. Each run is one operator step of the plan's order (§7, steps 1 to 7),
+# and every step is read first: every writing mode (`copy`, `seal`, `purge`, `restore`, `writecheck`)
+# is a DRY RUN unless `apply` is ticked (CLAUDE.md: production Sanity writes are dry-run
+# first, then apply).
+#
+# NO MEMBER ID IS EVER AN INPUT, because Actions history is public: `pick` names a group the route
+# resolves with a tokened read (`synthetic` is the dev-verify bot, `batch3` is step 3's hidden batch,
+# `everyone` is every member). For the same reason the route's JSON holds counts and booleans only,
+# and this job prints it whole.
+#
+# `copy` and `restore` with `apply` LOOP here, because each call fits the route's 60 s budget by taking
+# at most `limit` members:
+#   · copy loops until a call moves 0 members (§7): the members left at the head of the order are
+#     failures to look at, or to copy with `allowMissingPhoto`.
+#   · restore loops until a call reports 0 still moved, and goes red if a call restores 0 while some
+#     remain (§6: that is a stuck member, and looping on it would never end).
+# `selfcheck` with `everyone` PAGES here, apply or not (it never writes): the offset starts at the
+# `offset` input (blank is 0) and advances by `limit` (blank is the route's default, 10) until a call
+# answers `last: true`; each call prints its `pageMembers` and `moreAfter`, and the job goes red if
+# any page counted a failed check.
+# Every other mode, and every dry run, is one call; a `writecheck` or `selfcheck` call that counts a
+# failed check goes red too.
+#
+# Repository secrets required: CRON_SECRET and APP_BASE_URL, the same two the flush workflow uses
+# (docs/SECRETS.md). Anyone who can dispatch this workflow can run `restore` and `purge` on production;
+# both stay dry runs without `apply`.
+name: Member private data migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "The step to run (plan §7)."
+        required: true
+        type: choice
+        options:
+          - plan
+          - sharpcheck
+          - copy
+          - verify
+          - writecheck
+          - seal
+          - selfcheck
+          - purge
+          - restore
+      pick:
+        description: "The group (never a member id). Blank for plan, sharpcheck, purge, and restore with confirm all."
+        required: false
+        type: choice
+        default: ""
+        options:
+          - ""
+          - synthetic
+          - batch3
+          - everyone
+      limit:
+        description: "Members per call, 1-50. Blank uses the route's default (10)."
+        required: false
+        default: ""
+      offset:
+        description: "selfcheck with everyone only: the first page's start (the job then pages to the end). Blank for 0, and for every other mode."
+        required: false
+        default: ""
+      apply:
+        description: "Write for real. Unticked, a writing mode only reports what it would write."
+        required: false
+        type: boolean
+        default: false
+      allowMissingPhoto:
+        description: "copy only: copy members whose photo cannot be fetched, without the photo."
+        required: false
+        type: boolean
+        default: false
+      confirm:
+        description: "restore only, instead of pick: all restores every member and moves the rules and proposals back."
+        required: false
+        type: choice
+        default: ""
+        options:
+          - ""
+          - all
+      baseline:
+        description: "selfcheck with synthetic only: compare the bot before it is moved."
+        required: false
+        type: boolean
+        default: false
+
+# The job curls the route (and, around a synthetic copy or writecheck, Sanity's public listen
+# endpoint). It touches no repository contents and needs no GITHUB_TOKEN.
+permissions: {}
+
+# Two dispatches never run at once (§7): a second copy or restore racing the first would see the
+# same members and fail their transactions on revision, which is safe but reads as a failure.
+concurrency:
+  group: member-private-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Call the migration route
+        # Secrets and inputs via `env:`, never interpolated into the script: `${{ }}` in a `run:`
+        # block composes the value into the command line itself.
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+          IN_MODE: ${{ inputs.mode }}
+          IN_PICK: ${{ inputs.pick }}
+          IN_LIMIT: ${{ inputs.limit }}
+          IN_OFFSET: ${{ inputs.offset }}
+          IN_APPLY: ${{ inputs.apply }}
+          IN_ALLOW_MISSING_PHOTO: ${{ inputs.allowMissingPhoto }}
+          IN_CONFIRM: ${{ inputs.confirm }}
+          IN_BASELINE: ${{ inputs.baseline }}
+        run: |
+          set -euo pipefail
+
+          # The body holds only the fields that are set. The route's parser is strict (an option a mode
+          # does not use is refused), so a false box is left out rather than sent as false.
+          for v in "$IN_LIMIT" "$IN_OFFSET"; do
+            if [ -n "$v" ] && ! [[ "$v" =~ ^[0-9]+$ ]]; then
+              echo "::error::limit and offset must be blank or a whole number"
+              exit 1
+            fi
+          done
+          REQ=$(jq -cn \
+            --arg mode "$IN_MODE" --arg pick "$IN_PICK" --arg limit "$IN_LIMIT" --arg offset "$IN_OFFSET" \
+            --arg apply "$IN_APPLY" --arg amp "$IN_ALLOW_MISSING_PHOTO" --arg confirm "$IN_CONFIRM" \
+            --arg baseline "$IN_BASELINE" '
+            {mode: $mode}
+            + (if $pick != "" then {pick: $pick} else {} end)
+            + (if $limit != "" then {limit: ($limit | tonumber)} else {} end)
+            + (if $offset != "" then {offset: ($offset | tonumber)} else {} end)
+            + (if $apply == "true" then {apply: true} else {} end)
+            + (if $amp == "true" then {allowMissingPhoto: true} else {} end)
+            + (if $confirm != "" then {confirm: $confirm} else {} end)
+            + (if $baseline == "true" then {baseline: true} else {} end)')
+          echo "Request: $REQ"
+
+          # The route parses the limit it is sent; the paging loop needs the same number.
+          PAGE_LIMIT=${IN_LIMIT:-10}
+
+          OUT=$(mktemp)
+          # One call. Asserts 200 explicitly: `curl --fail` lets a 3xx through, and the session
+          # middleware once answered `/api/cron/*` with a redirect to sign-in (flush-notifications.yml).
+          # 90 s, not 60: the route may spend its whole `maxDuration` plus TLS setup.
+          call() {
+            CODE=$(curl --silent --show-error --max-time 90 -o "$OUT" -w '%{http_code}' \
+              -X POST -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" \
+              --data "$REQ" "$APP_BASE_URL/api/cron/member-private-migration")
+            echo "HTTP $CODE"
+            cat "$OUT"
+            echo
+            if [ "$CODE" != "200" ]; then
+              echo "::error::Expected HTTP 200 from the migration route, got $CODE"
+              exit 1
+            fi
+          }
+
+          # §8 during step 2: two UNTOKENED listeners watch the synthetic member while `copy` or `writecheck`
+          # writes it, as a stranger would. One listens on its hidden documents and must receive no event at
+          # all; the other listens on its public stub, which the same transactions touch, and must never
+          # receive an event that names a dotted id or carries a field the stub did not already show in
+          # public (so a listener that leaked the rest of a mixed transaction is caught on the bot, before any
+          # real member moves). The writes start only after both listeners got Sanity's `welcome` event.
+          LISTEN=""
+          if [ "$IN_APPLY" = "true" ] && [ "$IN_PICK" = "synthetic" ] && { [ "$IN_MODE" = "copy" ] || [ "$IN_MODE" = "writecheck" ]; }; then
+            LISTEN=1
+            SYN=member-dev-verify
+            SANITY=https://ebb8vcnk.api.sanity.io/v2024-01-01/data
+            # What the stub already shows in public: its keys, plus the stamp copy adds.
+            PUBLIC_KEYS=$(curl -sfG "$SANITY/query/production" --data-urlencode "query=*[_id == \"$SYN\"][0]" \
+              | jq -c '(.result // {}) | keys + ["privateSince"]')
+            HIDDEN_EV=$(mktemp); STUB_EV=$(mktemp)
+            curl -sN -G "$SANITY/listen/production" --data-urlencode "query=*[_id in [\"memberPrivate.$SYN\", \"memberPhoto.$SYN\", \"memberPrivateBackup.$SYN\"]]" \
+              --data-urlencode "includeResult=true" >"$HIDDEN_EV" 2>/dev/null &
+            HIDDEN_PID=$!
+            curl -sN -G "$SANITY/listen/production" --data-urlencode "query=*[_id == \"$SYN\"]" \
+              --data-urlencode "includeResult=true" >"$STUB_EV" 2>/dev/null &
+            STUB_PID=$!
+            trap 'kill $HIDDEN_PID $STUB_PID 2>/dev/null || true' EXIT
+            for _ in $(seq 1 30); do
+              if grep -q '^event: welcome' "$HIDDEN_EV" && grep -q '^event: welcome' "$STUB_EV"; then break; fi
+              sleep 1
+            done
+            if ! grep -q '^event: welcome' "$HIDDEN_EV" || ! grep -q '^event: welcome' "$STUB_EV"; then
+              echo "::error::The untokened listeners did not connect in 30 s; nothing was written."
+              exit 1
+            fi
+            echo "Both untokened listeners are connected."
+          fi
+          check_listeners() {
+            [ -n "$LISTEN" ] || return 0
+            # Mutation events arrive a moment after the commit; give them time, then stop listening.
+            sleep 5
+            kill "$HIDDEN_PID" "$STUB_PID" 2>/dev/null || true
+            HIDDEN_N=$(grep -c '^event: mutation' "$HIDDEN_EV" || true)
+            STUB_N=$(grep -c '^event: mutation' "$STUB_EV" || true)
+            # A stub event leaks when its text names a hidden document, or when it carries a key the stub
+            # did not show in public: in its result, or set by one of its mutations.
+            STUB_LEAKS=$(sed -n 's/^data: //p' "$STUB_EV" | jq -s --argjson ok "$PUBLIC_KEYS" '
+              map(select(.type == "mutation"))
+              | map(select(
+                  (tostring | test("memberPrivate\\.|memberPhoto\\.|memberPrivateBackup\\."))
+                  or (((.result // {}) | keys) - $ok | length > 0)
+                  or ([.mutations[]? | (.create // .createOrReplace // .createIfNotExists // {}), (.patch.set // {}), (.patch.setIfMissing // {})
+                       | keys[]] - $ok - ["_id", "_type"] | length > 0)))
+              | length')
+            echo "Untokened listeners: $HIDDEN_N event(s) on the hidden documents, $STUB_N on the stub, $STUB_LEAKS leaking"
+            if [ "$HIDDEN_N" != "0" ] || [ "$STUB_LEAKS" != "0" ]; then
+              echo "::error::An untokened listener saw hidden data. Stop the migration here (plan §8)."
+              exit 1
+            fi
+          }
+
+          # 200 calls of at most 50 members is far beyond the ~70 members today; the cap only stops a
+          # loop that a bug keeps alive.
+          MAX_CALLS=200
+          if [ "$IN_APPLY" = "true" ] && [ "$IN_MODE" = "copy" ]; then
+            n=0
+            while :; do
+              n=$((n + 1))
+              [ "$n" -le "$MAX_CALLS" ] || { echo "::error::copy did not settle in $MAX_CALLS calls"; exit 1; }
+              call
+              MOVED=$(jq -r '.moved' "$OUT")
+              [ "$MOVED" != "0" ] || break
+            done
+          elif [ "$IN_APPLY" = "true" ] && [ "$IN_MODE" = "restore" ]; then
+            n=0
+            while :; do
+              n=$((n + 1))
+              [ "$n" -le "$MAX_CALLS" ] || { echo "::error::restore did not settle in $MAX_CALLS calls"; exit 1; }
+              call
+              STILL=$(jq -r '.stillMoved' "$OUT")
+              RESTORED=$(jq -r '.restored' "$OUT")
+              [ "$STILL" != "0" ] || break
+              if [ "$RESTORED" = "0" ]; then
+                echo "::error::restore restored 0 members while $STILL are still moved. Look at the problems above."
+                exit 1
+              fi
+            done
+          elif [ "$IN_MODE" = "selfcheck" ] && [ "$IN_PICK" = "everyone" ]; then
+            # Pages in `_id` order over the moved members (every member, since a member not moved is
+            # refused), until the route says the page was the last.
+            n=0
+            OFFSET=${IN_OFFSET:-0}
+            FAILED=0
+            while :; do
+              n=$((n + 1))
+              [ "$n" -le "$MAX_CALLS" ] || { echo "::error::selfcheck did not reach the last page in $MAX_CALLS calls"; exit 1; }
+              REQ=$(jq -c --argjson offset "$OFFSET" '. + {offset: $offset}' <<<"$REQ")
+              echo "Request: $REQ"
+              call
+              echo "Page at offset $OFFSET: $(jq -r '.pageMembers' "$OUT") member(s), $(jq -r '.moreAfter' "$OUT") after it"
+              FAILED=$((FAILED + $(jq -r '.failTotal // 0' "$OUT")))
+              [ "$(jq -r '.last' "$OUT")" != "true" ] || break
+              OFFSET=$((OFFSET + PAGE_LIMIT))
+            done
+            if [ "$FAILED" != "0" ]; then
+              echo "::error::selfcheck counted $FAILED failed check(s) across the pages; see .fail above."
+              exit 1
+            fi
+          else
+            call
+          fi
+          check_listeners
+
+          # The checks answer 200 with their counts; a failed check is a red run.
+          if [ "$IN_MODE" = "writecheck" ] || [ "$IN_MODE" = "selfcheck" ]; then
+            if [ "$(jq -r '.ok' "$OUT")" != "true" ]; then
+              echo "::error::$IN_MODE counted $(jq -r '.failTotal // 0' "$OUT") failed check(s); see .fail above."
+              exit 1
+            fi
+          fi
+
+          # A 200 with problems is a run to look at, not a green one to forget.
+          PROBLEMS=$(jq -r '.problemsTotal // 0' "$OUT")
+          if [ "$PROBLEMS" != "0" ]; then
+            echo "::warning::The last call counted $PROBLEMS problem(s); see .problems above."
+          fi

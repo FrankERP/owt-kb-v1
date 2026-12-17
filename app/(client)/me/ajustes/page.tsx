@@ -9,6 +9,7 @@ import SettingsCard from "@/app/components/SettingsCard";
 import { revealProps } from "@/app/utils/reveal";
 import { PAGE_TITLE } from "@/app/utils/homeHero";
 import { MEMBER_PROFILE_QUERY } from "../queries";
+import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 import { loadCalendarFeedState } from "@/app/utils/calendarFeedState";
 import ConnectedAppsPanel from "@/app/components/ConnectedAppsPanel";
 import { loadConnectedApps } from "@/app/appAuth/connectedApps";
@@ -53,7 +54,7 @@ export default async function AjustesPage() {
     notifPrefs?: Record<string, unknown>;
     photoUrl?: string;
     hasPassword: boolean;
-  } | null>(MEMBER_PROFILE_QUERY, { id: sanityId });
+  } | null>(MEMBER_PROFILE_QUERY, { id: sanityId }).then((r) => resolveMemberPhotos(r)); // photo marker -> URL (ADR-0095)
 
   // The «Calendario» block: URLs signed on the server with the member's current generation
   // (ADR-0057). Per-member and secret, which is safe on this page only because it is rendered per

@@ -53,6 +53,8 @@ import {
 import { originKey } from "@/app/utils/noticeOriginKey";
 import { accessFromDoc } from "@/app/utils/memberAccess";
 import { isMinistryMember } from "@/app/utils/ministryAccess";
+import { MEMBER_PHOTO_VALUE, memberFields, priv } from "@/app/utils/memberPrivateGroq";
+import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 
 export class ActivityUnavailable extends Error {
   constructor(reason: string) {
@@ -196,8 +198,8 @@ export interface ActivityRecordsParams {
 export const MEMBER_ACTIVITY_MEMBERS_QUERY =
   // The photo as the member list reads it; `disabled != true`: someone whose access was removed cannot come
   // in, so they are not an answer to «who has not come in». Published documents only: a Studio draft is not a
-  // second person.
-  `*[_type == "teamMembers" && !(_id in path("drafts.**")) && disabled != true && ${WORSHIP_MEMBER_GROQ_FILTER}] | order(member_name asc) { _id, member_name, alias, lastSeen, role, ministries, "photoUrl": coalesce(profilePhoto.asset->url, googlePhotoUrl) }`;
+  // second person. Fields through priv() (ADR-0095); `defaultMemberActivityDeps.members` resolves the photo.
+  `*[_type == "teamMembers" && !(_id in path("drafts.**")) && ${priv("disabled")} != true && ${WORSHIP_MEMBER_GROQ_FILTER}] | order(${priv("member_name")} asc) { _id, ${memberFields(["member_name", "alias", "lastSeen", "role", "ministries"])}, "photoUrl": ${MEMBER_PHOTO_VALUE} }`;
 
 export const MEMBER_ACTIVITY_EVENTS_QUERY = `*[_type == "loginEvent"] | order(timestamp desc) {
   _id,
@@ -243,7 +245,7 @@ export const MEMBER_ACTIVITY_ROLES_QUERY = `*[_id in $ids && _type in $types]{ _
 export const defaultMemberActivityDeps: MemberActivityDeps = {
   readToken: () => process.env.SANITY_API_READ_TOKEN,
   origin: () => canonicalOrigin(),
-  members: (all) => serverClient.fetch<unknown>(MEMBER_ACTIVITY_MEMBERS_QUERY, { all }),
+  members: (all) => serverClient.fetch<unknown>(MEMBER_ACTIVITY_MEMBERS_QUERY, { all }).then((r) => resolveMemberPhotos(r)),
   events: () => serverClient.fetch<unknown>(MEMBER_ACTIVITY_EVENTS_QUERY),
   grants: (origin) => readAppGrantsForActivity(origin),
   records: (params) => serverClient.fetch<unknown>(MEMBER_ACTIVITY_RECORDS_QUERY, { ...params }),

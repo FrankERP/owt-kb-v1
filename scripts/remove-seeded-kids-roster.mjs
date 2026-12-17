@@ -38,6 +38,12 @@
  */
 import { createClient } from "@sanity/client";
 
+// MEMBER_PRIVATE_RETIRED (ADR-0095): members now keep their data in hidden
+// memberPrivate.<id> profiles. This one-off already ran: it removed the seeded Kids
+// roster once (2026-10-29) by deleting teamMembers documents directly, which would leave
+// a moved member's profile behind.
+throw new Error("Retired (ADR-0095): remove-seeded-kids-roster writes members the old way; see docs/adr/0095.");
+
 const APPLY = process.argv.includes("--apply");
 
 const client = createClient({
