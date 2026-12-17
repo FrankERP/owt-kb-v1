@@ -148,13 +148,14 @@ final class AppModel {
         transport: HTTPTransport,
         launchCache: LaunchCaching = MemoryLaunchCache(),
         connectivity: ConnectivityWatching = SilentConnectivity(),
-        deleteMark: DeleteMarkStoring = MemoryDeleteMark()
+        deleteMark: DeleteMarkStoring = MemoryDeleteMark(),
+        now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.config = config
         self.launchCache = launchCache
         self.connectivity = connectivity
         self.deleteMark = deleteMark
-        authority = SessionAuthority(config: config, store: store, transport: transport, deleteMark: deleteMark)
+        authority = SessionAuthority(config: config, store: store, transport: transport, now: now, deleteMark: deleteMark)
         api = APIClient(config: config, authority: authority, transport: transport)
         myAvailability = MyAvailabilityStore()
         player = MixPlayer()

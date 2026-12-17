@@ -94,7 +94,8 @@ export function assertMemberOps(ops: MemberOps, opts: { photo?: boolean } = {}):
 
 type Reader = Pick<SanityClient, "fetch">;
 
-const LOCATE_QUERY = `*[_id in $ids]{_id, _type, _rev, "deleted": defined(accountDeletedAt)}`;
+// Same test as `isAccountDeleted`: a non-empty string (an empty one is not a deletion anywhere).
+const LOCATE_QUERY = `*[_id in $ids]{_id, _type, _rev, "deleted": accountDeletedAt != null && accountDeletedAt != ""}`;
 
 /** Where each member's data lives. A member whose `teamMembers` document is gone is absent from the map. */
 export async function locateMembers(
@@ -457,6 +458,19 @@ export interface ProfileForDeletion {
   dirty: boolean;
   /** Whether `memberPhoto.<id>` exists. */
   photoExists: boolean;
+  /**
+   * Whether the public stub holds nothing but system keys and `privateSince` (sealed, ADR-0095 step 6).
+   * During a migration window (after `copy`, before `seal`) it still holds the real fields, and the
+   * deletion must not run: the placeholder would hide a stub that still shows them, and step C would
+   * delete the backup that `seal` needs.
+   */
+  stubSealed: boolean;
+}
+
+/** True when `stub` holds only system keys and `privateSince` (ADR-0095 I1). */
+export function isStubSealed(stub: Record<string, unknown> | null | undefined): boolean {
+  if (!stub) return false;
+  return Object.keys(stub).every((k) => k.startsWith("_") || k === STUB_FIELD);
 }
 
 function sameValue(a: unknown, b: unknown): boolean {
@@ -472,9 +486,13 @@ export async function readProfileForDeletion(
   client: Reader = serverClient,
 ): Promise<ProfileForDeletion | null> {
   if (!loc.moved) return null;
-  const row = await client.fetch<{ doc: Record<string, unknown> | null; photo: boolean } | null>(
-    `{ "doc": *[_id == $docId][0], "photo": defined(*[_id == $photoId][0]._id) }`,
-    { docId: loc.docId, photoId: memberPhotoId(loc.memberId) },
+  const row = await client.fetch<{
+    doc: Record<string, unknown> | null;
+    stub: Record<string, unknown> | null;
+    photo: boolean;
+  } | null>(
+    `{ "doc": *[_id == $docId][0], "stub": *[_id == $memberId][0], "photo": defined(*[_id == $photoId][0]._id) }`,
+    { docId: loc.docId, memberId: loc.memberId, photoId: memberPhotoId(loc.memberId) },
   );
   const doc = row?.doc ?? null;
   if (!doc || doc._type !== MEMBER_PRIVATE_TYPE) return null;
@@ -498,6 +516,7 @@ export async function readProfileForDeletion(
     accountDeletedAt: deletedAt,
     dirty,
     photoExists: !!row?.photo,
+    stubSealed: isStubSealed(row?.stub),
   };
 }
 
@@ -543,7 +562,12 @@ export async function deleteMemberBackups(
 ): Promise<number> {
   if (typeof memberId !== "string" || memberId === "") throw new Error("memberPrivateWrite: no member id");
   requireTokens(opts.hasTokens);
-  const ids = (await memberDataDocIds(memberId, opts.reader ?? serverClient)).filter(
+  const reader = opts.reader ?? serverClient;
+  // A backup is what `seal` compares the stub against: while the stub still holds fields, deleting it
+  // would leave them public for good. Refuse; the sweep tries again once the migration sealed it.
+  const stub = await reader.fetch<Record<string, unknown> | null>(`*[_id == $id][0]`, { id: memberId });
+  if (stub && !isStubSealed(stub)) throw new Error("memberPrivateWrite: stub not sealed, backups kept");
+  const ids = (await memberDataDocIds(memberId, reader)).filter(
     (id) => id !== memberPrivateId(memberId) && id !== memberPhotoId(memberId),
   );
   await addMemberDataDelete((opts.writer ?? writeClient).transaction(), ids).commit();
