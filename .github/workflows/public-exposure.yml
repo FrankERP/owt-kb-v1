@@ -1,0 +1,127 @@
+# What a stranger can read from the Sanity dataset, asked the way a stranger would: no token.
+#
+# The dataset is public (Free plan), so Sanity answers an untokened query with every document whose
+# _id has no dot, and hides every document whose _id contains one (ADR-0081, the fairnessMonth and
+# ministryEvent precedent). This job prints COUNTS and HTTP statuses only, never a value. It needs no
+# secret: the project id is public.
+#
+# Two kinds of check (plan docs/superpowers/plans/2026-12-16-member-private-data.md §8):
+#   · "Exposed" counts: member fields still on the public `teamMembers` documents. They print only,
+#     because they stay above 0 until the migration's seal (R2 makes them fail).
+#   · "Hidden" probes: the ways a stranger could reach a hidden document without a query (history,
+#     GraphQL, the export, the document endpoint) and the dotted-id rule itself. ANY failure here
+#     turns the run red, and a red run stops the migration (run it before step 2, after step 2 and
+#     after step 4). The document probes cover the synthetic member (`member-dev-verify`, the first
+#     to have a profile and a photo) and every member id an untokened query returns.
+#
+# MANUAL until R2 (daily and on push to main then).
+name: Public exposure
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Count what an untokened query returns
+        env:
+          BASE: https://ebb8vcnk.api.sanity.io/v2024-01-01/data/query/production
+        run: |
+          set -euo pipefail
+          ask() {
+            curl -sfG "$BASE" --data-urlencode "query=$2" | jq -r --arg label "$1" '"\($label): \(.result)"'
+          }
+          echo "== Hidden by the dotted-id rule (expected 0) =="
+          ask "fairnessMonth docs"        'count(*[_type == "fairnessMonth"])'
+          ask "ministryEvent docs"        'count(*[_type == "ministryEvent"])'
+          ask "memberActivity docs"       'count(*[_type == "memberActivity"])'
+          ask "calendarFeed docs"         'count(*[_type == "calendarFeed"])'
+          ask "passwordAttempts docs"     'count(*[_type == "passwordAttempts"])'
+          ask "loginEvent docs"           'count(*[_type == "loginEvent"])'
+          ask "memberPrivate docs"        'count(*[_type == "memberPrivate"])'
+          ask "memberPhoto docs"          'count(*[_type == "memberPhoto"])'
+          ask "memberPrivateBackup docs"  'count(*[_type == "memberPrivateBackup"])'
+          ask "any dotted id at all"      'count(*[!(_id in path("*"))])'
+
+          echo "== Exposed until the seal (the migration takes these to 0) =="
+          ask "teamMembers docs"          'count(*[_type == "teamMembers"])'
+          # Every member field (MEMBER_FIELDS in app/utils/memberPrivateGroq.ts; a test keeps this list equal).
+          for f in member_name slug alias email role disabled ministries ministryRoles managesMinistries \
+                   themePref deviceTokens notifPrefs memberType instruments singsAndPlays profilePhoto \
+                   googlePhotoUrl lastSeen passwordHash unavailableDates unavailabilityNotes; do
+            ask "members with $f" "count(*[_type == \"teamMembers\" && defined($f)])"
+          done
+          ask "solverConfig docs"         'count(*[_id == "solverConfig"])'
+          ask "root setlistProposal docs" 'count(*[_type == "setlistProposal"])'
+          ask "kidsPair docs"             'count(*[_type == "kidsPair"])'
+
+          # GROQ cannot list an object's keys, so the stubs are fetched and their keys counted here.
+          STUBS=$(curl -sfG "$BASE" --data-urlencode 'query=*[_type == "teamMembers" && !(_id in path("drafts.**"))]')
+          echo "$STUBS" | jq -r '
+            ["_id", "_type", "_rev", "_createdAt", "_updatedAt", "privateSince"] as $ok
+            | .result
+            | "stubs with only privateSince: \(map(select(has("privateSince") and ((keys - $ok) | length == 0))) | length)",
+              "members with any other field: \(map(select((keys - $ok) | length > 0)) | length)"'
+
+      - name: Probe the hidden documents (red on any finding)
+        env:
+          API: https://ebb8vcnk.api.sanity.io
+          SYN: member-dev-verify
+        run: |
+          set -euo pipefail
+          FAIL=0
+          bad() { echo "::error::$1"; FAIL=1; }
+
+          # History keeps every older revision of a stub, with every field it ever had. Sanity documents that
+          # history needs a token; this checks it rather than trusting it.
+          for path in \
+            "/v2024-01-01/data/history/production/documents/$SYN?time=2026-01-01T00:00:00Z" \
+            "/v2024-01-01/data/history/production/transactions/$SYN?excludeContent=true" \
+            "/v2024-01-01/data/history/production/documents/memberPrivate.$SYN?time=2026-01-01T00:00:00Z"; do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' "$API$path")
+            echo "history ${path%%\?*}: HTTP $CODE"
+            case "$CODE" in 401|403) ;; *) bad "history answered $CODE without a token (expected 401 or 403)";; esac
+          done
+
+          # GraphQL, if a GraphQL API is ever deployed: 404 means none is.
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+            --data '{"query":"{ __typename }"}' "$API/v2023-08-01/graphql/production/default")
+          echo "graphql: HTTP $CODE"
+          case "$CODE" in 401|403) ;; 404) echo "  (no GraphQL API deployed)";; *) bad "GraphQL answered $CODE without a token";; esac
+
+          # The export streams every document a stranger may read: it must hold no dotted id.
+          EXPORT=$(mktemp)
+          CODE=$(curl -s -o "$EXPORT" -w '%{http_code}' "$API/v2024-01-01/data/export/production")
+          if [ "$CODE" = "200" ]; then
+            TOTAL=$(grep -c . "$EXPORT" || true)
+            DOTTED=$(jq -r '._id // empty' "$EXPORT" | grep -c '\.' || true)
+            echo "export: HTTP 200, $TOTAL document(s), $DOTTED with a dotted id"
+            [ "$DOTTED" = "0" ] || bad "the untokened export holds $DOTTED dotted document(s)"
+          else
+            echo "export: HTTP $CODE"
+            case "$CODE" in 401|403) ;; *) bad "export answered $CODE without a token";; esac
+          fi
+
+          # The document endpoint, for the hidden documents of the synthetic member and of every member
+          # (member ids are public). Only the total found is printed; it must be 0. Batches of 30 ids.
+          IDS=$(curl -sfG "$API/v2024-01-01/data/query/production" \
+            --data-urlencode 'query=*[_type == "teamMembers" && !(_id in path("drafts.**"))]._id' | jq -r '.result[]')
+          IDS=$(printf '%s\n%s\n' "$SYN" "$IDS" | grep . | sort -u)
+          MEMBERS=$(printf '%s\n' "$IDS" | grep -c . || true)
+          DOCS=$(mktemp)
+          printf '%s\n' "$IDS" | while read -r id; do
+            printf 'memberPrivate.%s\nmemberPhoto.%s\nmemberPrivateBackup.%s\n' "$id" "$id" "$id"
+          done >"$DOCS"
+          FOUND=0
+          while read -r batch; do
+            N=$(curl -sf "$API/v2024-01-01/data/doc/production/$batch" | jq '.documents | length')
+            FOUND=$((FOUND + N))
+          done < <(paste -d, $(printf -- '- %.0s' $(seq 1 30)) <"$DOCS" | sed 's/,*$//')
+          echo "document endpoint: $FOUND hidden document(s) found for $MEMBERS member(s)"
+          [ "$FOUND" = "0" ] || bad "the document endpoint returned $FOUND hidden document(s) without a token"
+
+          exit "$FAIL"

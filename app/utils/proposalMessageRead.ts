@@ -14,6 +14,8 @@
 // a test, so it gets guarded by a hand-written fixture that nothing compares
 // against it.
 
+import { priv } from "./memberPrivateGroq";
+
 /**
  * One message, with the author's display name joined at read time.
  *
@@ -29,7 +31,7 @@
 export const THREAD_MESSAGES = `messages[]{
     _key, _type, author_role, kind, body, at, edited_at,
     "author": author._ref,
-    "author_name": coalesce(author->alias, author->member_name)
+    "author_name": author->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v
   }`;
 
 /** The shape `THREAD_MESSAGES` projects. Every field optional: this is read from

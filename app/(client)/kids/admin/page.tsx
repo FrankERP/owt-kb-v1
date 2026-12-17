@@ -6,6 +6,7 @@ import KidsAvailabilityPanel from "@/app/components/kids/KidsAvailabilityPanel";
 import { HISTORY_MONTHS } from "@/app/components/kids/kidsPlannerLabels";
 import { requireMinistryManager } from "@/app/utils/authGuards";
 import { serverClient } from "@/sanity/lib/serverClient";
+import { memberFields, priv } from "@/app/utils/memberPrivateGroq";
 import { revealProps } from "@/app/utils/reveal";
 import { KIDS_SEATS, type KidsRoom, type KidsSeat } from "@/app/utils/kidsTypes";
 
@@ -57,10 +58,10 @@ const PAGE_QUERY = `{
     "medianos": medianos._ref,
     "grandes": grandes._ref
   },
-  "members": *[_type == "teamMembers" && "kids" in ministries] | order(member_name asc) {
-    _id, _rev, member_name, alias,
-    "unavailableDates": coalesce(unavailableDates, []),
-    "unavailabilityNotes": coalesce(unavailabilityNotes, [])
+  "members": *[_type == "teamMembers" && "kids" in ${priv("ministries")}] | order(${priv("member_name")} asc) {
+    _id, "_rev": ${priv("_rev")}, ${memberFields(["member_name", "alias"])},
+    "unavailableDates": coalesce(${priv("unavailableDates")}, []),
+    "unavailabilityNotes": coalesce(${priv("unavailabilityNotes")}, [])
   }
 }`;
 

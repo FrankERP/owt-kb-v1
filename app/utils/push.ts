@@ -1,4 +1,5 @@
-import { serverClient, writeClient } from "@/sanity/lib/serverClient";
+import { serverClient } from "@/sanity/lib/serverClient";
+import { memberFields } from "@/app/utils/memberPrivateGroq";
 import { canonicalOrigin } from "@/app/mcp/oauth/origin";
 import { appGrantLive, type AppGrant } from "@/app/appAuth/grantDocument";
 import { APP_GRANT_LIFETIME_MS, readAppGrantsForPush } from "@/app/appAuth/grantStore";
@@ -12,17 +13,17 @@ import { optedIn, type NotifCategory } from "./pushPrefs";
 //
 //   1. the `fcm` firewall gate (member count), then Production only (`VERCEL_ENV`
 //      set and not "production" → nothing, before any read or Firebase init);
-//   2. one `teamMembers` read: ACTIVE members (`disabled != true`) opted in to the
-//      category; their legacy Capacitor `deviceTokens`;
+//   2. one `teamMembers` read (through the hidden profile, `memberFields`): ACTIVE
+//      members (`disabled != true`) opted in to the category;
 //   3. their native devices (`appPushDevice`, private, read fail-closed) and ONE
 //      read of those devices' grants: a device is sent only while its sign-in is
 //      LIVE on THIS deployment and belongs to the device's member. A dead session
 //      of this origin is pruned; another origin's is never touched; a failed read
 //      skips every native device and prunes none;
-//   4. one multicast for both lists, deduplicated (a legacy twin of a SKIPPED
-//      native token is dropped too), chunked at 500, raced against 10 s;
+//   4. one multicast of the native devices only, deduplicated, chunked at 500,
+//      raced against 10 s (the legacy Capacitor `deviceTokens` are no longer sent);
 //   5. prune (own firewall gate): a native device only on
-//      `registration-token-not-registered`, pinned to its `_rev`; legacy as before;
+//      `registration-token-not-registered`, pinned to its `_rev`;
 //   6. ONE log line per send that reaches FCM, every failure code counted; no
 //      token, member id or device id is ever logged.
 //
@@ -41,19 +42,13 @@ export type PushPayload = { title: string; body: string; path: string };
 
 type MemberRow = {
   _id: string;
-  deviceTokens?: { token: string }[];
   notifPrefs?: Record<string, unknown>;
   disabled?: boolean;
 };
 
-// NOTE: `invalid-argument` can also indicate a malformed *payload* (not just a bad
-// token). The LEGACY path keeps pruning on it (its rule since the wrap); a NATIVE
-// device is pruned only on `registration-token-not-registered` (D5.6): this slice
-// changed the payload (the `apns` block), and an over-prune would silence a phone.
-const LEGACY_PRUNE_CODES = new Set([
-  "messaging/registration-token-not-registered",
-  "messaging/invalid-argument",
-]);
+// A native device is pruned only on `registration-token-not-registered` (D5.6), never on
+// `invalid-argument`, which can also mean a malformed *payload*: an over-prune would
+// silence a phone.
 const NATIVE_PRUNE_CODE = "messaging/registration-token-not-registered";
 
 /** The FCM leg's bound (D5.4). */
@@ -99,16 +94,13 @@ function empty(problem: PushProblem | null = null): DeliveryResult {
   return { sent: 0, failed: 0, pruned: 0, codes: {}, timedOut: false, problem };
 }
 
-type Target =
-  | { kind: "native"; token: string; device: PushDevice }
-  | { kind: "legacy"; token: string; member: string };
+type Target = { token: string; device: PushDevice };
 
 interface DeliverInput {
   memberIds: string[];
   label: string;
   category: NotifCategory | null; // null = no preference filter (the test push)
   payload: PushPayload;
-  legacy: boolean;
   now?: Date;
 }
 
@@ -183,7 +175,7 @@ async function deliver(input: DeliverInput): Promise<DeliveryResult> {
   const ids = [...new Set(input.memberIds)];
   if (ids.length === 0) return empty(input.category === null ? "no_device" : null);
   // A3 §3 outbound-delivery firewall. Gated on the MEMBER count, before the
-  // token read, so evidence is emitted even when the fixtures happen to carry no
+  // device read, so evidence is emitted even when the fixtures happen to carry no
   // device tokens — "no tokens in the dataset" is exactly the fixture-absence
   // non-proof the plan rejects. The count is non-PII; no id is ever emitted.
   if (blockDelivery({ channel: "fcm", recipientCount: ids.length })) return empty("blocked");
@@ -191,7 +183,7 @@ async function deliver(input: DeliverInput): Promise<DeliveryResult> {
   if (nonProductionDeployment()) return empty("not_production");
 
   const members = await serverClient.fetch<MemberRow[]>(
-    `*[_type == "teamMembers" && _id in $ids]{ _id, deviceTokens, notifPrefs, disabled }`,
+    `*[_type == "teamMembers" && _id in $ids]{ _id, ${memberFields(["notifPrefs", "disabled"])} }`,
     { ids },
   );
   const audience = (members ?? []).filter(
@@ -203,7 +195,6 @@ async function deliver(input: DeliverInput): Promise<DeliveryResult> {
   // Native devices (D5.1–D5.3).
   const now = input.now ?? new Date();
   let nativeSend: PushDevice[] = [];
-  let nativeSkip: PushDevice[] = [];
   let livenessPrune: PushDevice[] = [];
   const devices = await readPushDevices(audienceIds);
   if (!devices.ok) {
@@ -213,7 +204,6 @@ async function deliver(input: DeliverInput): Promise<DeliveryResult> {
     const grants = await readAppGrantsForPush(devices.devices.map((d) => d.grantId));
     if (!grants.ok) {
       console.warn("[push] grant read failed; native devices skipped");
-      nativeSkip = devices.devices;
     } else {
       const judged = judgeNativeDevices({
         devices: devices.devices,
@@ -222,29 +212,17 @@ async function deliver(input: DeliverInput): Promise<DeliveryResult> {
         now,
       });
       nativeSend = judged.send;
-      nativeSkip = judged.skip;
       livenessPrune = judged.prune;
     }
   }
 
-  // One list, deduplicated (D5.4): native first; a legacy token equal to a native one
-  // (sent or skipped) is dropped, so the legacy path never bypasses the liveness check.
+  // One list, deduplicated (D5.4).
   const targets: Target[] = [];
   const seen = new Set<string>();
   for (const d of nativeSend) {
     if (seen.has(d.token)) continue;
     seen.add(d.token);
-    targets.push({ kind: "native", token: d.token, device: d });
-  }
-  for (const d of nativeSkip) seen.add(d.token);
-  if (input.legacy) {
-    for (const m of audience) {
-      for (const dt of m.deviceTokens ?? []) {
-        if (!dt?.token || seen.has(dt.token)) continue;
-        seen.add(dt.token);
-        targets.push({ kind: "legacy", token: dt.token, member: m._id });
-      }
-    }
+    targets.push({ token: d.token, device: d });
   }
 
   const result = empty();
@@ -288,7 +266,6 @@ async function deliver(input: DeliverInput): Promise<DeliveryResult> {
   }
 
   const deadNative: PushDevice[] = [];
-  const deadLegacy: { token: string; member: string }[] = [];
   outcome.value.forEach((res, c) => {
     res.responses.forEach((r, i) => {
       const t = chunks[c][i];
@@ -300,11 +277,7 @@ async function deliver(input: DeliverInput): Promise<DeliveryResult> {
       const code = (r.error as { code?: string } | undefined)?.code ?? "unknown";
       result.codes[code] = (result.codes[code] ?? 0) + 1;
       if (!t) return;
-      if (t.kind === "native") {
-        if (code === NATIVE_PRUNE_CODE) deadNative.push(t.device);
-      } else if (LEGACY_PRUNE_CODES.has(code)) {
-        deadLegacy.push({ token: t.token, member: t.member });
-      }
+      if (code === NATIVE_PRUNE_CODE) deadNative.push(t.device);
     });
   });
 
@@ -312,22 +285,8 @@ async function deliver(input: DeliverInput): Promise<DeliveryResult> {
   // Unreachable while the firewall is closed — the `fcm` gate above already
   // returned — but gated on its own axis so a future caller that reaches the
   // prune without passing that gate still cannot write.
-  const deadCount = deadNative.length + deadLegacy.length;
-  if (deadCount && !blockDelivery({ channel: "prune", recipientCount: deadCount })) {
-    if (deadNative.length) result.pruned += await prunePushDevices(deadNative);
-    for (const d of deadLegacy) {
-      try {
-        // FCM tokens are opaque URL-safe strings (no quotes), so interpolating into the
-        // GROQ filter here is safe; they originate only from our own token API.
-        await writeClient
-          .patch(d.member)
-          .unset([`deviceTokens[token == "${d.token}"]`])
-          .commit();
-        result.pruned++;
-      } catch {
-        // Best-effort prune; ignore individual commit failures
-      }
-    }
+  if (deadNative.length && !blockDelivery({ channel: "prune", recipientCount: deadNative.length })) {
+    result.pruned += await prunePushDevices(deadNative);
   }
   logLine(input.label, result);
   return result;
@@ -363,7 +322,7 @@ async function recordWithin(memberIds: string[], category: NotifCategory, payloa
 
 async function deliverSafely(memberIds: string[], category: NotifCategory, payload: PushPayload): Promise<{ sent: number; pruned: number }> {
   try {
-    const r = await deliver({ memberIds, label: category, category, payload, legacy: true });
+    const r = await deliver({ memberIds, label: category, category, payload });
     return { sent: r.sent, pruned: r.pruned };
   } catch (err) {
     console.error("[push] sendPush failed:", err instanceof Error ? err.message : "error");
@@ -405,7 +364,7 @@ export const TEST_PUSH: PushPayload = {
  */
 export async function sendTestPush(memberId: string): Promise<TestPushAnswer> {
   try {
-    const r = await deliver({ memberIds: [memberId], label: "test", category: null, payload: TEST_PUSH, legacy: false });
+    const r = await deliver({ memberIds: [memberId], label: "test", category: null, payload: TEST_PUSH });
     if (r.problem) return { ok: false, problem: r.problem };
     const failures = { ...r.codes };
     if (r.timedOut) failures.timeout = (failures.timeout ?? 0) + 1;

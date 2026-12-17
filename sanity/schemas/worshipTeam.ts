@@ -15,11 +15,13 @@ const LEVELED_GROUP_OPTIONS = LEVELED_MINISTRY_IDS.flatMap((id) =>
   MINISTRIES[id].groups.map((g) => ({ title: g.name, value: g.id })),
 );
 
-export const teamMembers = defineType({
-  name: "teamMembers",
-  title: "Team Members",
-  type: "document",
-  fields: [
+/**
+ * Every member field, as the Studio has always described them. Since the member private data move
+ * (plan 2026-12-16-member-private-data, ADR-0095) these definitions describe `memberPrivate`, where
+ * the data lives; `teamMembers` is a public stub that keeps them only hidden and read-only so the
+ * Studio does not offer a second, unguarded write path into private data.
+ */
+export const MEMBER_FIELD_DEFS = [
     {
       name: "member_name",
       title: "Member Name",
@@ -256,7 +258,7 @@ export const teamMembers = defineType({
         list: INSTRUMENT_SEAT_OPTIONS.map((value) => ({ title: value, value })),
         layout: "grid",
       },
-      hidden: ({ document }) =>
+      hidden: ({ document }: { document?: Record<string, unknown> }) =>
         !((document?.memberType as string[] | undefined) ?? []).includes("instrumento"),
       description:
         "Qué instrumentos toca. Solo se lee para plazas de instrumento; vacío = no se asigna en automático.",
@@ -266,7 +268,7 @@ export const teamMembers = defineType({
       name: "singsAndPlays",
       title: "Canta y toca a la vez",
       type: "boolean",
-      hidden: ({ document }) => {
+      hidden: ({ document }: { document?: Record<string, unknown> }) => {
         const types = (document?.memberType as string[] | undefined) ?? [];
         return !(types.includes("voz") && types.includes("instrumento"));
       },
@@ -321,5 +323,97 @@ export const teamMembers = defineType({
       hidden: true,
       description: "Optional reasons per unavailable date. Set by the member from /me.",
     },
+];
+
+/** A field definition, frozen: the Studio shows it read-only, or not at all. */
+function frozen<T extends object>(def: T, hidden: boolean): T {
+  return { ...def, readOnly: true, ...(hidden ? { hidden: true } : {}) };
+}
+
+/**
+ * The public stub (R1). Every member field stays declared but hidden and read-only, because a
+ * not-yet-moved member still holds them until the copy; after the seal R2 keeps only
+ * `privateSince`. Studio create, duplicate and every other action are removed through
+ * `PROTECTED_STUDIO_TYPES`: a member is created by the app, which writes the stub and its
+ * profile in one transaction.
+ */
+export const teamMembers = defineType({
+  name: "teamMembers",
+  title: "Team Members (público, solo id)",
+  type: "document",
+  readOnly: true,
+  fields: [
+    {
+      name: "privateSince",
+      title: "Datos movidos a privado",
+      type: "datetime",
+      readOnly: true,
+      description: "Cuándo se movieron los datos de esta persona a su perfil privado. Los datos se editan en la app.",
+    },
+    ...MEMBER_FIELD_DEFS.map((def) => frozen(def, true)),
+  ],
+});
+
+/**
+ * The member's profile (`memberPrivate.<member _id>`, dotted: tokened reads only). Read-only in
+ * the Studio: its one writer is `app/utils/memberPrivateWrite.ts`. `passwordHash` stays hidden.
+ * `profilePhoto` (a public asset) is replaced by `photo`, which points at `memberPhoto.<id>`.
+ */
+export const memberPrivate = defineType({
+  name: "memberPrivate",
+  title: "Perfiles de miembros (privado)",
+  type: "document",
+  readOnly: true,
+  fields: [
+    { name: "memberId", title: "Id del miembro", type: "string", readOnly: true },
+    ...MEMBER_FIELD_DEFS.filter((def) => def.name !== "profilePhoto").map((def) =>
+      frozen(def, def.name === "passwordHash"),
+    ),
+    {
+      name: "photo",
+      title: "Foto",
+      type: "object",
+      readOnly: true,
+      fields: [
+        { name: "key", title: "Clave de la URL", type: "string" },
+        { name: "sha256", title: "sha256", type: "string" },
+        { name: "updatedAt", title: "Actualizada", type: "datetime" },
+      ],
+    },
+  ],
+  preview: {
+    select: { title: "member_name", subtitle: "memberId" },
+  },
+});
+
+/** A member's uploaded photo bytes (`memberPhoto.<id>`): read only by the photo route. */
+export const memberPhoto = defineType({
+  name: "memberPhoto",
+  title: "Fotos de miembros (interno)",
+  type: "document",
+  hidden: true,
+  readOnly: true,
+  fields: [
+    { name: "memberId", title: "Id del miembro", type: "string" },
+    { name: "key", title: "Clave de la URL", type: "string" },
+    { name: "contentType", title: "Tipo", type: "string" },
+    { name: "data", title: "Bytes (base64)", type: "text", hidden: true },
+    { name: "sha256", title: "sha256", type: "string" },
+    { name: "updatedAt", title: "Actualizada", type: "datetime" },
+  ],
+});
+
+/** The copy's backup of a member document as it was read (`memberPrivateBackup.<id>`). Written once. */
+export const memberPrivateBackup = defineType({
+  name: "memberPrivateBackup",
+  title: "Respaldos de miembros (interno)",
+  type: "document",
+  hidden: true,
+  readOnly: true,
+  fields: [
+    { name: "memberId", title: "Id del miembro", type: "string" },
+    { name: "takenAt", title: "Tomado", type: "datetime" },
+    { name: "sourceRev", title: "Revisión leída", type: "string" },
+    { name: "snapshot", title: "Copia", type: "text", hidden: true },
   ],
 });

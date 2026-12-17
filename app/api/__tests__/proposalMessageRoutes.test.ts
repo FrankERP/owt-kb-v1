@@ -215,7 +215,7 @@ function proposal(over: Record<string, unknown> = {}): Record<string, unknown> {
 function canonicalRead(query: string, params: Record<string, unknown>): unknown {
   // ADMIN_RECIPIENTS_QUERY — the un-scoped admin audience the lead→admin push
   // fans out to. Matched on the role list, which is what makes it that query.
-  if (query.includes('role in ["super-admin","admin"]')) return store.admins;
+  if (query.includes('role, role) in ["super-admin","admin"]')) return store.admins; // role through priv()
   if (query.includes("setlistProposal")) {
     // The routes' own response read, projecting the thread back with names.
     // `_id == $id` too: `THREAD_MESSAGES` is also interpolated into the GET

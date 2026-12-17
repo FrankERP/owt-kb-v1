@@ -27,10 +27,10 @@ import { rulePersonNamesMember } from "../../app/utils/memberRuleNames";
 import { normalizeMinistries } from "../../app/ministries";
 import {
   PERSON_TOKENS_ID,
-  SOLVER_CONFIG_DOC_ID,
   rulePeopleOf,
   rulePeopleToNames,
   solverConfigFromDocument,
+  solverConfigPickGroq,
   storesPersonIds,
   type RulePeopleRosterMember,
 } from "../../app/utils/solverConfigWriteRequest";
@@ -263,7 +263,8 @@ export async function runRekey(argv: readonly string[], deps: RekeyDeps): Promis
 
   const q = rulePeopleRosterQuery();
   const [stored, roster] = await Promise.all([
-    deps.client.fetch<Record<string, unknown> | null>(`*[_id == $id][0]`, { id: SOLVER_CONFIG_DOC_ID }),
+    // Whichever rule id exists, the dotted one first (ADR-0095); the write goes to the `_id` this returned.
+    deps.client.fetch<Record<string, unknown> | null>(solverConfigPickGroq(), {}),
     deps.client.fetch<RulePeopleRosterMember[]>(q.query, q.params),
   ]);
   if (!stored || typeof stored._rev !== "string") {

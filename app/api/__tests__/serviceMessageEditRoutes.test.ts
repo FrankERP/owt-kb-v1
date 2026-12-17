@@ -9,10 +9,15 @@
 // Every write is RECORDED (which document, which precondition, which fields), so
 // a test fails when a precondition silently goes missing — a mocked chain
 // succeeds either way.
+//
+// The evaluated read parts also run on the sealed twin of their dataset (ADR-0095: each member a
+// bare stub plus a hidden profile): the pastor's message author name must come from the profile,
+// with the same answer as before the seal.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextRequest } from "next/server";
 import { evaluate, parse } from "groq-js";
+import { SEAL_MODES, inMode } from "@/app/utils/__tests__/__fixtures__/sealMembers";
 
 vi.mock("server-only", () => ({}));
 
@@ -628,8 +633,8 @@ describe("GET …/messages — where the team note lives", () => {
 
 // ── The GROQ parts, evaluated ───────────────────────────────────────────────
 
-describe("the new read parts, evaluated", () => {
-  const dataset = [
+describe.each(SEAL_MODES)("the new read parts, evaluated (%s)", (mode) => {
+  const dataset = inMode(mode, [
     { _id: "sun", _type: "sunday_role", _rev: "r1", week: "2099-03-08" },
     { _id: "featuredSongs.2099-03-08", _type: "featuredSongs", _rev: "s1", week: "2099-03-08", team_notes: "Nota" },
     { _id: "saturdarSongs.2099-03-07", _type: "saturdarSongs", _rev: "s2", week: "2099-03-07" },
@@ -642,7 +647,7 @@ describe("the new read parts, evaluated", () => {
       pastor_message: { _type: "pastor_message", body: "Efesios 2", at: "2099-03-01T00:00:00Z", author: { _ref: "admin-1" } },
     },
     { _id: "special", _type: "special_role", _rev: "r3", date: "2099-03-10", songs: [] },
-  ];
+  ]);
 
   it("serviceConversationQuery carries the pastor's message, `edited_at` and the week's setlists", async () => {
     const q = serviceConversationQuery("sun", "serviceThread.sun");
