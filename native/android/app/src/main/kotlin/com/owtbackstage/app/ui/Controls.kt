@@ -71,7 +71,7 @@ fun <T> Segments(segments: List<Segment<T>>, selected: T, onSelect: (T) -> Unit,
                     .border(1.dp, if (on) Color.Transparent else BS.ink.copy(alpha = 0.10f), shape)
                     .clickable(role = Role.Tab, onClick = { onSelect(segment.value) })
                     .semantics {
-                        selected = on
+                        this.selected = on
                         val count = segment.count
                         contentDescription = if (count != null && count > 0) "${segment.label}, $count" else segment.label
                     }

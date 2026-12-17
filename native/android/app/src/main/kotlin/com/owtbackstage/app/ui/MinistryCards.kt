@@ -129,7 +129,7 @@ fun JovenesMeetingCard(meeting: JovenesMeeting, today: String, countdown: Boolea
                 }
                 if (meeting.notes != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        LineIcon(LineIcons.note, 13.dp, BS.inkDim)
+                        LineIcon(LineIcons.noteLines, 13.dp, BS.inkDim)
                         Text("Nota", style = bsBody(14), color = BS.inkDim)
                     }
                 }

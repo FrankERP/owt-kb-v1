@@ -64,7 +64,7 @@ object LineIcons {
     val history = icon("history", "M3 12a9 9 0 1 0 3-6.7L3 8", "M3 3v5h5", "M12 7v5l3 2")
     val trash = icon("trash", "M3 6h18", "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6", "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2")
     val mapPin = icon("map-pin", "M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z", circle(12f, 10f, 3f))
-    val note = icon("note", "M4 6h16", "M4 12h16", "M4 18h10")
+    val noteLines = icon("note-lines", "M4 6h16", "M4 12h16", "M4 18h10")
 
     // The seats (the iPhone's SeatDrum… assets).
     val drum = icon("seat-drum", ellipse(12f, 10.5f, 8f, 3.2f), "M4 10.5v6c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2v-6", "m7 3 4 4.5M17 3l-4 4.5")
