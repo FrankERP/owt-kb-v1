@@ -14,6 +14,7 @@ import { THREAD_MESSAGES, type ThreadMessageRow } from "./proposalMessageRead";
 import { pickUnique, serviceDayKey } from "./serviceReadSelect";
 import { SERVICE_THREAD_BY_ID_QUERY, serviceThreadId, type PastorMessageRow } from "./serviceThread";
 import type { ProposalStatus } from "./interface";
+import { priv } from "./memberPrivateGroq";
 
 export type ProposalServiceType = "sunday" | "saturday" | "special";
 
@@ -90,7 +91,7 @@ async function getSharedProposal(roleId: string): Promise<SharedProposalRow | nu
       pastor_message,
       ${THREAD_MESSAGES},
       "createdById": lead->_id,
-      "contributors": contributors[]{ "id": person->_id, "name": coalesce(person->alias, person->member_name) },
+      "contributors": contributors[]{ "id": person->_id, "name": person->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v },
       songs[] {
         _key, play_key, medley_tag,
         "song_id": song._ref,

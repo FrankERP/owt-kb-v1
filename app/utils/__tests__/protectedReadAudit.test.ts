@@ -23,6 +23,7 @@ import {
   PROTECTED_WRITE_EXECUTORS,
   RETIRED_ONE_SHOT_WRITERS,
   auditViolations,
+  classifyQuery,
   describeSite,
   isAuditedQuerySiteFile,
   resolveQueryExpression,
@@ -273,9 +274,20 @@ export default function Sheet() { return LABELS.featuredSongs; }`,
 
 // ── The executor rule (solver v3 C2 GU-5) ───────────────────────────────────
 
+describe("member fields read through the ADR-0095 helpers", () => {
+  it("does not take priv(\"instruments\") for the role seat of the same name", () => {
+    expect(classifyQuery('*[_type == "teamMembers" && _id == $me][0]{ "mine": ${priv("instruments")} }.mine')).toBeNull();
+    // The seat itself, read raw by id, is still caught.
+    expect(classifyQuery("*[_id == $id][0]{ instruments }")).toBe("generic-id-protected-read");
+    // On a role document priv() falls back to the raw seat, so it still counts there.
+    expect(classifyQuery('*[_id == $roleId][0]{ "x": ${priv("Lead")} }')).toBe("generic-id-protected-read");
+  });
+});
+
 describe("the protected write executor rule (C2 GU-5)", () => {
-  it("registers exactly the fairness write executor", () => {
-    expect([...PROTECTED_WRITE_EXECUTORS]).toEqual(["executeFairnessMonthWrites"]);
+  it("registers exactly the fairness write executor and the account deletion's name scrub", () => {
+    // `scrubFairnessName`: AD1 D3 C.1, called only by `app/utils/memberSelfDeleteCommit.ts`.
+    expect([...PROTECTED_WRITE_EXECUTORS]).toEqual(["executeFairnessMonthWrites", "scrubFairnessName"]);
   });
 
   it("(a) flags a module that calls the executor with NO Sanity client import", () => {
@@ -471,7 +483,7 @@ describe("A2 handoff allowlist", () => {
     expect(A2_HANDOFF_ALLOWLIST).toEqual([]);
   });
 
-  it("licenses the twenty permanent runtime writers for WRITES ONLY, never reads", () => {
+  it("licenses the twenty-one permanent runtime writers for WRITES ONLY, never reads", () => {
     expect(PROTECTED_RUNTIME_WRITERS.map((e) => `${e.file}#${e.operation}`).sort()).toEqual(
       [
         "app/utils/outboxSweep.ts#module",
@@ -493,6 +505,7 @@ describe("A2 handoff allowlist", () => {
         "app/utils/proposalMessageCommit.ts#module",
         "app/utils/serviceThreadCommit.ts#module",
         "app/utils/availabilityFixCommit.ts#module",
+        "app/utils/memberSelfDeleteCommit.ts#module",
       ].sort(),
     );
     // Nothing removes a writer: item 12 must never be "satisfied" by moving reads here.
@@ -651,6 +664,7 @@ describe("git-tracked protected read inventory", () => {
     expect(sites.sort()).toEqual([
       "app/utils/fairnessMonthCommit.ts#module",
       "app/utils/fairnessMonthWriteRequest.ts#module",
+      "app/utils/memberSelfDeleteCommit.ts#module",
       "scripts/reconstruct-fairness-months.mjs#module",
     ]);
   });

@@ -78,6 +78,7 @@ struct ProfileSheet: View {
             case .alias: AliasSheet { notice = $0 }
             case .email: EmailSheet { notice = $0 }
             case .password: PasswordSheet { notice = $0 }
+            case .deleteAccount: DeleteAccountSheet()
             }
         }
     }
@@ -130,6 +131,11 @@ struct ProfileSheet: View {
                 ) {
                     editing = .password
                 }
+                // AD1 D5: what it deletes is on the next screen; nothing is sent from here.
+                ProfileDivider()
+                ProfileDestructiveRow(title: AccountDeletionCopy.row) {
+                    editing = .deleteAccount
+                }
             }
             .profileCard()
             DevicesBlock { notice = $0 }
@@ -156,7 +162,7 @@ struct ProfileSheet: View {
 }
 
 enum ProfileEdit: String, Identifiable {
-    case alias, email, password
+    case alias, email, password, deleteAccount
     var id: String { rawValue }
 }
 
@@ -994,6 +1000,95 @@ private struct PasswordSheet: View {
     }
 }
 
+// MARK: Eliminar mi cuenta (AD1 D5)
+
+/// What goes and what stays, then the alert. The screen's button only opens the alert; only the alert's
+/// «Eliminar» sends. After a «Volver a entrar» that worked the alert comes back, and nothing is sent until its
+/// «Eliminar» is tapped again.
+private struct DeleteAccountSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var reauthLine: ProfileLineText?
+
+    private var profile: ProfileStore { model.profile }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                AccountDeletionContent(state: profile.deletion, ask: { profile.askToDelete() }) {
+                    ReauthCard(reason: AccountDeletionCopy.reauth, renewed: renewed, line: $reauthLine)
+                    if let reauthLine { ProfileLine(text: reauthLine.text, tone: reauthLine.good ? BS.positive : BS.warning) }
+                }
+                .padding(20)
+            }
+            .background(BS.base.ignoresSafeArea())
+            .navigationTitle(AccountDeletionCopy.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(BS.base, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AccountDeletionCopy.alertCancel) { dismiss() }
+                        .disabled(profile.deletion.sending)
+                }
+            }
+        }
+        .interactiveDismissDisabled(profile.deletion.sending)
+        .presentationDetents([.large])
+        .alert(
+            AccountDeletionCopy.alertTitle,
+            isPresented: Binding(get: { profile.deletion.confirming }, set: { if !$0 { profile.cancelDelete() } })
+        ) {
+            Button(AccountDeletionCopy.alertConfirm, role: .destructive) {
+                Task { await profile.confirmDelete() }
+            }
+            Button(AccountDeletionCopy.alertCancel, role: .cancel) { profile.cancelDelete() }
+        } message: {
+            Text(AccountDeletionCopy.alertMessage)
+        }
+        .onDisappear { profile.deletionClosed() }
+    }
+
+    /// D5 step 3: the alert again. Nothing is sent on its own.
+    private func renewed() {
+        reauthLine = nil
+        profile.deleteReauthRenewed()
+    }
+}
+
+/// The explanation and its one button, drawn from plain state, so the snapshot draws it without a model.
+struct AccountDeletionContent<Reauth: View>: View {
+    let state: AccountDeletionState
+    let ask: () -> Void
+    @ViewBuilder let reauth: Reauth
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text(AccountDeletionCopy.explanation)
+                .font(.bsBody(16))
+                .foregroundStyle(BS.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            if state.needsReauth { reauth }
+            if let line = state.line { ProfileLine(text: line, tone: BS.warning) }
+            Button(role: .destructive, action: ask) {
+                Group {
+                    if state.sending {
+                        ProgressView()
+                    } else {
+                        Text(state.offersRetry ? AccountDeletionCopy.retry : AccountDeletionCopy.button)
+                    }
+                }
+                .font(.bsBody(17, .semibold))
+                .foregroundStyle(BS.negative)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .overlay(Capsule().strokeBorder(BS.negative.opacity(0.4), lineWidth: 1))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(state.sending || state.needsReauth)
+        }
+    }
+}
+
 /// One edit sheet: a title, «Cancelar», «Guardar», the fields.
 struct ProfileEditScaffold<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
@@ -1138,6 +1233,31 @@ private struct ProfileRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A row that takes something away for good («Eliminar mi cuenta»): red, and it only opens the next screen.
+private struct ProfileDestructiveRow: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(role: .destructive, action: action) {
+            HStack(spacing: 12) {
+                Text(title)
+                    .font(.bsBody(17, .semibold))
+                    .foregroundStyle(BS.negative)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(BS.inkDim)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(CardPressStyle())
     }
 }
 

@@ -38,11 +38,12 @@ import { serviceError } from "@/app/utils/serviceMutation";
 import { adminMembersQuery } from "@/app/utils/serviceReadQueries";
 import { loadRulePeopleRoster, loadSolverConfigWithRoster, loadStoredSolverConfig } from "@/app/utils/solverConfigRead";
 import {
-  SOLVER_CONFIG_DOC_ID,
+  SOLVER_CONFIG_RULES_ID,
   SOLVER_CONFIG_VERSION,
   parseSolverConfigWrite,
   rulePeopleToNames,
   rulePersonIssue,
+  solverConfigDocId,
   type RulePeopleRosterMember,
   type RulePersonRefusal,
 } from "@/app/utils/solverConfigWriteRequest";
@@ -56,6 +57,7 @@ import {
   type RuleRosterMember,
 } from "@/app/utils/ruleEdits";
 import type { SolverConfig } from "@/app/components/admin/plannerModel";
+import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 
 // ── The route's write (R1, verbatim) ─────────────────────────────────────────
 
@@ -96,12 +98,14 @@ export async function saveSolverConfig(body: Record<string, unknown>, actorId: s
     return serviceError("not_found", {
       message:
         "Las reglas compartidas aún no existen. Solo el script de siembra puede crearlas; esta ruta únicamente actualiza.",
-      details: { id: SOLVER_CONFIG_DOC_ID, detail: "create_not_allowed_here" },
+      details: { id: SOLVER_CONFIG_RULES_ID, detail: "create_not_allowed_here" },
     });
   }
+  // The id the read returned (ADR-0095): `solverConfig.rules`, or the legacy `solverConfig` until moved.
+  const docId = solverConfigDocId(stored);
   if (stored._rev !== rev) {
     return serviceError("stale_revision", {
-      details: { id: SOLVER_CONFIG_DOC_ID, observed: rev, current: stored._rev ?? null },
+      details: { id: docId, observed: rev, current: stored._rev ?? null },
     });
   }
 
@@ -110,11 +114,11 @@ export async function saveSolverConfig(body: Record<string, unknown>, actorId: s
   const prepared = prepareSolverConfigWrite({ config: parsed.value.config, stored, roster });
   if (!prepared.ok) {
     if (prepared.kind === "invalid") return serviceError("invalid_request", { details: { issues: prepared.issues } });
-    return rulePersonRouteRefusal(prepared.refusal, rev);
+    return rulePersonRouteRefusal(prepared.refusal, rev, docId);
   }
 
   try {
-    await commitSolverConfigFields(writeClient, rev, prepared.fields, {
+    await commitSolverConfigFields(writeClient, docId, rev, prepared.fields, {
       updatedAt: new Date().toISOString(),
       updatedBy: actorId,
     });
@@ -131,7 +135,7 @@ export async function saveSolverConfig(body: Record<string, unknown>, actorId: s
     // classifier, same reason, as `app/api/admin/roles/[id]/route.ts:283`.
     if (!sanityConflictKind(err)) throw err;
     return serviceError("stale_revision", {
-      details: { id: SOLVER_CONFIG_DOC_ID, observed: rev, detail: "commit_conflict" },
+      details: { id: docId, observed: rev, detail: "commit_conflict" },
     });
   }
 
@@ -150,11 +154,11 @@ export async function saveSolverConfig(body: Record<string, unknown>, actorId: s
 }
 
 /** A rule person the write could not store, as the route answers it (ADR-0092). */
-function rulePersonRouteRefusal(refusal: RulePersonRefusal, rev: string): RouteOutcome {
+function rulePersonRouteRefusal(refusal: RulePersonRefusal, rev: string, docId: string): RouteOutcome {
   const message = rulePersonRefusalMessage(refusal.reason, refusal.person);
   if (refusal.reason === "person_changed") {
     // A 409 the panel answers with «Recargar reglas»; `detail` picks its own words (`saveFailure`).
-    return serviceError("stale_revision", { message, details: { id: SOLVER_CONFIG_DOC_ID, observed: rev, detail: "person_changed" } });
+    return serviceError("stale_revision", { message, details: { id: docId, observed: rev, detail: "person_changed" } });
   }
   return serviceError("invalid_request", { message, details: { issues: [rulePersonIssue(refusal)], person: refusal.person } });
 }
@@ -178,8 +182,11 @@ export interface RuleEditsDeps {
   roster: () => Promise<RuleRosterMember[]>;
   /** The rule-person roster (`rulePeopleRosterQuery`, ADR-0092): every member, any ministry. */
   peopleRoster: () => Promise<RulePeopleRosterMember[]>;
-  /** The one write: the six fields + stamp under `ifRevisionId(rev)`. Throws on failure. */
-  write: (rev: string, fields: Record<string, unknown>, actorId: string) => Promise<void>;
+  /**
+   * The one write: the six fields + stamp under `ifRevisionId(rev)`, on `id` (the `_id` `loadRaw` returned:
+   * `solverConfig.rules` or the legacy `solverConfig`, ADR-0095). Throws on failure.
+   */
+  write: (rev: string, fields: Record<string, unknown>, actorId: string, id: string) => Promise<void>;
   /** `YYYY-MM` — the month R11 judges; the next CDMX month. */
   month: () => string;
 }
@@ -190,13 +197,13 @@ export function defaultRuleEditsDeps(): RuleEditsDeps {
     roster: async () => {
       // `false`: `true` adds only `ministryRoles`, which no rule reads (and no caller passes a literal `true`).
       const q = adminMembersQuery(false);
-      const rows: unknown = await operationalClient.fetch(q.query, q.params);
+      const rows: unknown = resolveMemberPhotos(await operationalClient.fetch<unknown>(q.query, q.params));
       if (!Array.isArray(rows)) throw new Error("members");
       return rows as RuleRosterMember[];
     },
     peopleRoster: loadRulePeopleRoster,
-    write: async (rev, fields, actorId) => {
-      await commitSolverConfigFields(writeClient, rev, fields, { updatedAt: new Date().toISOString(), updatedBy: actorId });
+    write: async (rev, fields, actorId, id) => {
+      await commitSolverConfigFields(writeClient, id, rev, fields, { updatedAt: new Date().toISOString(), updatedBy: actorId });
     },
     month: () => addMonths(cdmxCurrentMonth(new Date()), 1),
   };
@@ -212,6 +219,8 @@ export type RuleEditsRefusal = {
 export type RuleEditsPlan =
   | {
       ok: true;
+      /** The stored document's `_id` (the write's target, ADR-0095). */
+      id: string;
       rev: string;
       /** What Frank reads; empty = nothing would change. */
       lines: string[];
@@ -250,6 +259,7 @@ async function plan(edits: readonly RuleEdit[], newIdFor: (rev: string) => NewRu
   if (!prepared.ok) return { ok: false, status: 422, code: "edit", message: "Con estos cambios las reglas no serían válidas." };
   return {
     ok: true,
+    id: solverConfigDocId(raw),
     rev,
     lines: applied.lines,
     noops: applied.noops,
@@ -295,7 +305,7 @@ export async function saveRuleEdits(
       : { ok: false, status: 409, code: refusal.code, message: refusal.message };
   }
   try {
-    await deps.write(p.rev, p.fields, opts.actorId);
+    await deps.write(p.rev, p.fields, opts.actorId, p.id);
   } catch (err) {
     if (!sanityConflictKind(err)) throw err;
     return { ok: false, status: 409, code: "changed", message: RULES_MESSAGE.changed };

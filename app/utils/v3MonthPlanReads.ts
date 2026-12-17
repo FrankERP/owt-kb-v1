@@ -38,6 +38,7 @@ import { editableConfig, sourceFromGet } from "@/app/components/admin/solverConf
 import { serviceTodayIso } from "@/app/components/admin/serviceReadiness";
 import type { MemberOption, ServiceRole } from "@/app/components/admin/serviceCardModel";
 import type { SolverConfig } from "@/app/components/admin/plannerModel";
+import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 
 export type V3PlanReadSource = "roles" | "members" | "rules" | "snapshot";
 
@@ -88,7 +89,7 @@ export interface V3PlanReadScope {
 /** The members read the editor uses (`adminMembersQuery`), strict: a non-array answer throws (A-M3 D11). */
 export async function readMembers(scope: V3PlanReadScope): Promise<MemberOption[]> {
   const members = adminMembersQuery(scope.allMembers);
-  const rows: unknown = await operationalClient.fetch(members.query, members.params);
+  const rows: unknown = resolveMemberPhotos(await operationalClient.fetch<unknown>(members.query, members.params));
   if (!Array.isArray(rows)) throw new Error("members");
   return viaJson<MemberOption[]>(rows);
 }
@@ -111,7 +112,7 @@ export async function loadV3PlanSources(scope: V3PlanReadScope): Promise<V3PlanS
       return viaJson<ServiceRole[]>(rows);
     }),
     settle(async () => {
-      const rows: unknown = await operationalClient.fetch(members.query, members.params);
+      const rows: unknown = resolveMemberPhotos(await operationalClient.fetch<unknown>(members.query, members.params));
       if (!Array.isArray(rows)) throw new Error("members");
       return viaJson<MemberOption[]>(rows);
     }),

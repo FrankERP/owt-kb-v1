@@ -3,54 +3,35 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({
-  fetch: vi.fn(),
-  commit: vi.fn(),
-  calls: [] as Array<{ id: string; rev: string | null; set: Record<string, unknown> }>,
-}));
+import { LAKE_MODES } from "./__fixtures__/fakeLake";
+
+const L = vi.hoisted(() => ({ ref: null as null | import("./__fixtures__/fakeLake").FakeLake, fetch: null as null | ReturnType<typeof vi.fn> }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/sanity/lib/serverClient", () => ({
-  serverClient: { fetch: (...a: unknown[]) => h.fetch(...a) },
-  writeClient: {
-    patch: (id: string) => {
-      const call = { id, rev: null as string | null, set: {} as Record<string, unknown> };
-      const chain = {
-        ifRevisionId(rev: string) {
-          call.rev = rev;
-          return chain;
-        },
-        set(v: Record<string, unknown>) {
-          call.set = v;
-          return chain;
-        },
-        commit: async () => {
-          h.calls.push(call);
-          return h.commit();
-        },
-      };
-      return chain;
-    },
-  },
-}));
+vi.mock("@/sanity/lib/serverClient", async () => {
+  const { vi: v } = await import("vitest");
+  const { createFakeLake } = await import("./__fixtures__/fakeLake");
+  L.ref = createFakeLake();
+  const lake = L.ref;
+  // A spy over the real GROQ reader, so a test can tell whether the conflict re-read ran.
+  L.fetch = v.fn((q: string, p?: Record<string, unknown>) => lake.fetch(q, p));
+  return { serverClient: { fetch: L.fetch }, writeClient: lake.writeClient };
+});
 
 import {
   availabilityDelta,
   commitOwnAvailability,
   normalizeOwnAvailability,
+  OWN_AVAILABILITY_QUERY,
   readOwnAvailability,
 } from "@/app/utils/memberAvailabilityCommit";
 
-function conflict() {
-  return Object.assign(new Error("Mutation failed"), {
-    statusCode: 409,
-    details: { type: "mutationError", items: [{ error: { type: "documentRevisionIDDoesNotMatchError" } }] },
-  });
-}
+const lake = () => L.ref!;
+const ownReads = () => L.fetch!.mock.calls.filter(([q]) => q === OWN_AVAILABILITY_QUERY);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.calls.length = 0;
+  lake().reset();
 });
 
 describe("normalizeOwnAvailability", () => {
@@ -89,34 +70,68 @@ describe("availabilityDelta", () => {
   });
 });
 
-describe("commitOwnAvailability", () => {
-  const input = { memberId: "m1", rev: "r1", dates: ["2026-10-04"], notes: [] };
+// The writer runs twice: the member's data on their own document (before the copy) and on the hidden
+// profile behind a bare stub (after it, ADR-0095). Same answers and the same stored arrays either way.
+for (const mode of LAKE_MODES) {
+  describe(`commitOwnAvailability (members stored ${mode})`, () => {
+    const input = { memberId: "m1", rev: "r1", dates: ["2026-10-04"], notes: [] };
 
-  it("commits both arrays under the given revision", async () => {
-    h.commit.mockResolvedValue({ _rev: "r2", unavailableDates: ["2026-10-04"], unavailabilityNotes: [] });
-    const out = await commitOwnAvailability(input);
-    expect(out).toEqual({ ok: true, state: { _rev: "r2", unavailableDates: ["2026-10-04"], unavailabilityNotes: [] } });
-    expect(h.calls).toEqual([{ id: "m1", rev: "r1", set: { unavailableDates: ["2026-10-04"], unavailabilityNotes: [] } }]);
-  });
-
-  it("a Content Lake 409 re-reads and hands back that state", async () => {
-    h.commit.mockRejectedValue(conflict());
-    h.fetch.mockResolvedValue({ _rev: "r9", unavailableDates: ["2026-12-01"], unavailabilityNotes: [] });
-    expect(await commitOwnAvailability(input)).toEqual({
-      ok: false,
-      conflict: { _rev: "r9", unavailableDates: ["2026-12-01"], unavailabilityNotes: [] },
+    beforeEach(() => {
+      lake().reset(mode);
+      lake().put({ _id: "m1", _rev: "r1", member_name: "Uno", unavailableDates: ["2026-09-20"], unavailabilityNotes: [] });
     });
-    expect(h.fetch).toHaveBeenCalledWith(expect.stringContaining("teamMembers"), { id: "m1" });
-  });
 
-  it("any other failure propagates as itself", async () => {
-    h.commit.mockRejectedValue(new Error("no token"));
-    await expect(commitOwnAvailability(input)).rejects.toThrow("no token");
-    expect(h.fetch).not.toHaveBeenCalled();
-  });
+    it("commits both arrays under the given revision, on the document that holds the data", async () => {
+      const out = await commitOwnAvailability(input);
+      const stored = lake().dataDoc("m1")!;
+      expect(stored._rev).not.toBe("r1");
+      expect(out).toEqual({
+        ok: true,
+        state: expect.objectContaining({ _id: "m1", _rev: stored._rev, unavailableDates: ["2026-10-04"], unavailabilityNotes: [] }),
+      });
+      expect(stored.unavailableDates).toEqual(["2026-10-04"]);
+      expect(stored.unavailabilityNotes).toEqual([]);
+      expect(lake().writes).toEqual(["m1"]);
+      if (mode === "moved") {
+        // Never back on the public stub.
+        expect(lake().docs.get("m1")).toEqual({ _id: "m1", _type: "teamMembers", _rev: "seed-m1", privateSince: "2026-12-16T00:00:00Z" });
+      }
+    });
 
-  it("reads the member's own document", async () => {
-    h.fetch.mockResolvedValue(null);
-    expect(await readOwnAvailability("m1")).toBeNull();
+    it("a Content Lake 409 re-reads and hands back that state, writing nothing", async () => {
+      lake().hooks.beforeCommit = () => {
+        const doc = lake().dataDoc("m1")!;
+        doc.unavailableDates = ["2026-12-01"];
+        doc._rev = "r9";
+      };
+      expect(await commitOwnAvailability(input)).toEqual({
+        ok: false,
+        conflict: { _rev: "r9", unavailableDates: ["2026-12-01"], unavailabilityNotes: [] },
+      });
+      expect(lake().writes).toEqual([]);
+      expect(ownReads()).toEqual([[OWN_AVAILABILITY_QUERY, { id: "m1" }]]);
+    });
+
+    it("a stale revision is a 409 too, and the stored arrays stay", async () => {
+      const out = await commitOwnAvailability({ ...input, rev: "r0" });
+      expect(out).toEqual({ ok: false, conflict: { _rev: "r1", unavailableDates: ["2026-09-20"], unavailabilityNotes: [] } });
+      expect(lake().dataDoc("m1")!.unavailableDates).toEqual(["2026-09-20"]);
+      expect(lake().writes).toEqual([]);
+    });
+
+    it("any other failure propagates as itself", async () => {
+      lake().hooks.failCommit = new Error("no token");
+      await expect(commitOwnAvailability(input)).rejects.toThrow("no token");
+      expect(ownReads()).toHaveLength(0);
+      expect(lake().writes).toEqual([]);
+    });
+
+    it("reads the member's data with its data revision", async () => {
+      expect(await readOwnAvailability("m1")).toEqual({ _rev: "r1", unavailableDates: ["2026-09-20"], unavailabilityNotes: [] });
+    });
+
+    it("reads a missing member as null", async () => {
+      expect(await readOwnAvailability("nobody")).toBeNull();
+    });
   });
-});
+}

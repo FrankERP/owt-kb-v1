@@ -29,6 +29,12 @@
  */
 import { createClient } from "@sanity/client";
 
+// MEMBER_PRIVATE_RETIRED (ADR-0095): members now keep their data in hidden
+// memberPrivate.<id> profiles. This one-off already ran: it seeded the Kids roster once
+// as full teamMembers documents, and any new member must now be created with a
+// memberPrivate profile.
+throw new Error("Retired (ADR-0095): seed-kids-roster writes members the old way; see docs/adr/0095.");
+
 const APPLY = process.argv.includes("--apply");
 
 const client = createClient({

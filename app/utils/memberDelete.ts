@@ -4,6 +4,8 @@
  */
 
 import { sanityConflictKind } from "./roleWriteRequest";
+import { RECORD_LIMITS } from "./fairnessVocabulary";
+import { rulePersonNamesMember } from "./memberRuleNames";
 
 export const MEMBER_DELETE_ERROR = {
   HAS_REFERENCES: "member_has_references",
@@ -86,6 +88,91 @@ export function solverPoolCleanupPatch(
     saturdayLeads: without(doc.saturdayLeads),
     support: without(doc.support),
   };
+}
+
+/** The stored rules as the account deletion reads them (raw arrays, items with their `_key`). */
+export interface StoredRulesForCleanup extends StoredSolverPools {
+  restrictions?: unknown;
+  conflicts?: unknown;
+  presence?: unknown;
+  /** `"id"` (ADR-0092): rules name people by `_id`; otherwise by name or alias. */
+  personTokens?: unknown;
+}
+
+/** How a rule names the person being removed: by id (id mode) or by name/alias (names mode). */
+export interface RulePersonMatch {
+  memberId: string;
+  member_name: string | null;
+  alias: string | null;
+}
+
+export interface RuleCleanupFields {
+  sundayLeads?: string[];
+  saturdayLeads?: string[];
+  support?: string[];
+  restrictions?: unknown[];
+  conflicts?: unknown[];
+  presence?: unknown[];
+}
+
+/**
+ * AD1 B.1: the rule fields with one person taken out, or `null` when no rule names them. Pure.
+ *
+ * Pools lose the id (`solverPoolCleanupPatch`); a restriction whose `person` is the person goes; a
+ * conflict naming them on either side goes; a presence loses them from `persons`, and a presence then
+ * under `RECORD_LIMITS.presenceMembersMin` goes whole (Auto refuses it, `presence_members`). Every
+ * other item keeps its bytes and its `_key`. Only the changed fields are returned.
+ *
+ * WHY a targeted change and not the rules writer's full chain: the chain re-parses every rule, so any
+ * OTHER broken rule would refuse the write and block a deletion Apple requires to work.
+ */
+export function memberRuleCleanupPatch(stored: StoredRulesForCleanup, match: RulePersonMatch): RuleCleanupFields | null {
+  const idMode = stored.personTokens === "id";
+  const names = (p: unknown): boolean => {
+    if (typeof p !== "string") return false;
+    if (idMode) return p === match.memberId;
+    if (!match.member_name) return false;
+    return rulePersonNamesMember(p, { member_name: match.member_name, ...(match.alias ? { alias: match.alias } : {}) });
+  };
+  const out: RuleCleanupFields = {};
+
+  // Pools always hold ids (E12), whatever the rules' person tokens are.
+  const pools = solverPoolCleanupPatch(stored, match.memberId);
+  if (pools) {
+    for (const f of ["sundayLeads", "saturdayLeads", "support"] as const) {
+      const before = Array.isArray(stored[f]) ? (stored[f] as unknown[]) : [];
+      if (before.length !== pools[f].length) out[f] = pools[f];
+    }
+  }
+
+  const items = (raw: unknown): unknown[] => (Array.isArray(raw) ? raw : []);
+  const field = (o: unknown, k: string): unknown => (isObj(o) ? o[k] : undefined);
+
+  const restrictions = items(stored.restrictions);
+  const keptRestrictions = restrictions.filter((r) => !names(field(r, "person")));
+  if (keptRestrictions.length !== restrictions.length) out.restrictions = keptRestrictions;
+
+  const conflicts = items(stored.conflicts);
+  const keptConflicts = conflicts.filter((c) => !names(field(c, "personA")) && !names(field(c, "personB")));
+  if (keptConflicts.length !== conflicts.length) out.conflicts = keptConflicts;
+
+  const presence = items(stored.presence);
+  let presenceChanged = false;
+  const keptPresence: unknown[] = [];
+  for (const p of presence) {
+    const persons = field(p, "persons");
+    if (!Array.isArray(persons) || !persons.some(names)) {
+      keptPresence.push(p);
+      continue;
+    }
+    presenceChanged = true;
+    const left = persons.filter((x) => !names(x));
+    if (left.length < RECORD_LIMITS.presenceMembersMin) continue;
+    keptPresence.push({ ...(p as Record<string, unknown>), persons: left });
+  }
+  if (presenceChanged) out.presence = keptPresence;
+
+  return Object.keys(out).length ? out : null;
 }
 
 export type MemberDeleteClientOutcome =

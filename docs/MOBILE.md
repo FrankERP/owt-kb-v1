@@ -11,16 +11,16 @@ Android (`native/android`) — over a server API (`/api/app/v1/*`). This doc is 
 > signed APK outside the Play Store (Firebase App Distribution), the Play Store optional later.
 > Signed builds: `.github/workflows/android-release.yml`, with the key Frank makes once on his Mac
 > (`native/android/scripts/make-release-key.sh`). `/.well-known/assetlinks.json` is served from
-> `app/appAuth/androidAssetLinks.ts`, an empty list until that key's SHA-256 is added.
+> `app/appAuth/androidAssetLinks.ts`, which names that key's SHA-256 (made 2026-12-16).
 >
 > **The Capacitor wrap was removed (2026-12-13).** The first plan wrapped the web app with Capacitor
 > (`ios/`, `android/`, `capacitor.config.ts`, `mobile/fallback`). It was never released to the team
 > (two sign-ins from it in all, the last on 2026-09-17; no device registered for its push) and the
 > native apps replaced it, so its projects, plugins (`@capacitor/*`, `@capgo/capacitor-social-login`),
 > its `google-native` sign-in and the web's `isNativeApp()` branches (haptics, text zoom) are gone.
-> The native apps keep the id it reserved, `com.owtBackstage.app`. What is still left of it on the
-> server: the legacy `teamMembers.deviceTokens` leg of `sendPush` and `/api/me/push-token`
-> (no token stored), kept for a separate change because `push.ts` is the one production sender.
+> The native apps keep the id it reserved, `com.owtBackstage.app`. Its last server piece, the
+> `teamMembers.deviceTokens` leg of `sendPush` and `/api/me/push-token`, was removed in R1 of the
+> member private data plan (2026-12-16; no token was stored).
 ---
 
 ## Native apps — sign-in (Fase 0, slice A1; ADR-0091)
@@ -62,6 +62,7 @@ clients, `backstage-ios` (iPhone, iPad, Mac) and `backstage-android`:
 | Personas (N-PE1) | `GET`/`POST /api/app/v1/admin/people`, `PATCH`/`DELETE …/people/{token}`, `PATCH …/{token}/access`, `POST …/{token}/password`, `POST …/{token}/photo`, `POST …/{token}/app-sessions/revoke` | Bearer; super-admin only (`needs: "super-admin"` then `freshSuperAdmin`). The last row of the Admin tab's «Opciones de servicios», shown only to a super-admin: the web's `/super-admin` «Personas». Alabanza / Todos / Oasis Kids / Jóvenes, a search that ignores accents (name, alias, email), «Filtros» (Tipo, Rol, Orden), letter sections, one row per person (photo, the alias or name with the full name beside it, the Tipos and instruments, the role word or «Sin acceso» in red, a green dot with a password and a grey one for Google/Microsoft only, with a legend). A row opens the person: «Editar» (the web form: name, alias, email, role, Tipo, instruments, «Canta y toca a la vez», ministries, management and the Jóvenes level and groups, email switches), «Contraseña», «Cambiar foto» (the profile's picker), «Cerrar sesiones de la app» (asks first), «Deshabilitar acceso» (asks first, in the web's words) / «Habilitar acceso», «Eliminar» (with the web's «tiene servicios» answer). «Agregar» opens the same form. The phone sends only what changed. Anything that grants, removes or moves access (create, email, role, ministries, management, password, access, delete) needs a sign-in in the last 10 minutes («Volver a entrar», what was typed kept). «Ver como este miembro» stays on the web. The list stays in memory only (it carries emails). Spec `docs/superpowers/specs/2026-12-10-native-people-design.md`. |
 | The Admin tab's layout (2026-12-10) | (none of its own) | Under «PROPUESTAS»: «Servicios sin publicar» always in view, then ONE row «Opciones de servicios», closed whenever the tab is made, which opens to «Generar mes», «Editar mes», «Reglas del planeador», «Disponibilidad», «Datos de servicios», «Actividad», (admin and super-admin) «Resumen del año» and (super-admin) «Personas»; then the proposals queue with its «Borradores» filter. Frank asked for it: eight open rows pushed the drafts and the queue off the screen. Closed, the row's subtitle turns into a warning when a row inside needs a look («Creación sin terminar», «Datos de servicios con avisos»; `AdminOptionsCopy.attention`), so folding hides nothing urgent. A notice that opens a screen on Admin opens it whether the fold is open or not. |
 | Inicio's «Próximo servicio» options (2026-12-11) | (none of its own) | For an admin, the rows that sit under the next service on Inicio («Editar equipo», «Editar setlist», «Copiar la banda», «Mensajes del servicio», «Ocultar servicio») fold behind one «⋯ Opciones del servicio» button, closed until tapped and closed again when the next service changes (`NextServiceAdminFold`, keyed on the service id). Frank asked for it: always open, they filled the screen. A service's own page keeps its rows open. |
+| Inicio's «Propuesta de setlist por revisar» (2026-12-16) | (none of its own: `serviceId` on `GET /api/app/v1/admin/proposals`) | For an admin, when a lead has sent the next service's setlist proposal and it waits on a review (`status == "pending"`, not a draft, not «Cambios pedidos», not approved), a row «Propuesta de setlist por revisar · De {lead} · n canciones» sits between the card and «Opciones del servicio»; a tap pushes `AdminProposalDetail` on Inicio's own stack (`Route.adminProposal`). It reads the list the Admin tab already loads on launch and pull-to-refresh (no new request) and matches by the service's id (`serviceId` = `service_ref`, new on the list's rows), never by date: two specials can share a day and a moved proposal keeps its service. The web's Inicio hero shows the same line for an admin (`HOME_PENDING_PROPOSALS_GROQ` inside the weekend query, behind `$isAdmin`), linking to `/admin?tab=proposals`. Android has no admin views yet, so nothing there. Frank asked for it. |
 | Jóvenes (J1) | `GET /api/app/v1/jovenes`, `PATCH /api/app/v1/jovenes/meetings/{token}/parts/{part}` | Bearer; a Jóvenes member or super-admin (`needs: {ministry: "jovenes", as: "member"}`), then the `jovenesEvents` rollout. A «Jóvenes» tab for whoever the web lets in (a person in Jóvenes and not in Alabanza gets it instead of Inicio; since K, Kids-only gets the Kids tab): the web's `/jovenes` (the title, the lede, «Disponibilidad», «Planear» for planners (native since J2a), «Próxima reunión» open with its team, program and notes, «Te toca», «Lo que sigue», «Ver el calendario», «Reunión anterior»), the Calendario (Lista / Mes, the filters, coloured dots per group), a meeting's page («Tu parte», «La reunión», «Llenar por alguien más», «Editar el programa», native since J2a where `programEditable`) and «Mi parte» as a sheet (music, note with N/300, helpers, «Guardar mi parte»). A 409 keeps the text and asks to look and save again; a lost answer reloads and compares before saying «Guardado». The answer stays in memory only. Group colours are identity only. Spec `docs/superpowers/specs/2026-12-10-native-jovenes-design.md`. `?month=YYYY-MM` (N-C1) reads the Calendario's three-month window instead, through the same member-mode reader. |
 | Planear Jóvenes (J2a) | `GET /api/app/v1/jovenes/planner?month=`, `GET …/jovenes/meetings/{token}?date=`, `GET|PATCH …/jovenes/meetings/{token}/program`, `POST …/jovenes/meetings`, `PATCH|DELETE …/jovenes/meetings/{token}` | Bearer; the planner and the meeting writes need `{ministry: "jovenes", as: "planner"}` (an admin, or a leader of at least one group), the two by-token reads and the program save `as: "member"` (the writer decides); then the `jovenesEvents` rollout. The web's `/jovenes/admin` from «Planear»: the month as the title with ‹ › arrows and the lede, «Sábados · Clases · Grupos» (admins open on Sábados, leaders on Clases since J2b), the month map (a dot per meeting in its audience's colour, a ring for a draft), Saturday cards (leaf, Encargado/Apoyo/Comparte with faces, «Borrador», the admin-only «no disponible» line, notes, «Editar» and «Programa» for admins), «Sin reunión» outlines with «Crear», «Nueva reunión» and «Copiar para WhatsApp»; group cards (chips with monograms, «Creada por …» on a shared one, «Editar» where the web allows it); «Clases» native since J2b (row below). Sheets: the Saturday meeting (date, optional Hora/Llegada, Qué, Lugar, four people pickers with «Escribir un nombre…», Notas, Publicada, two-step «Borrar reunión»), the group meeting (five group toggles, the shared-meeting note, the «ya no podrás editarla» warning), and the program editor (the parts' people, «Ya llenó», free lines with ↑ ↓ ✕, «Agregar línea» to 20, «Llenar una parte por alguien más» opening the meeting natively, drafts too). The person picker searches, says «· no disponible» on the meeting's day (admins only) and keeps a person who left as «(ya no está en Jóvenes)». An unknown create repeats with the same token; an unknown edit reloads and never repeats. Spec `docs/superpowers/specs/2026-12-10-native-jovenes-planner-design.md`. |
 | Clases del grupo (J2b) | `GET|POST /api/app/v1/jovenes/classes`, `PATCH …/classes/{token}`, `POST …/classes/{token}/done`, `POST …/classes/book`, `GET|POST …/classes/{token}/shift`, `POST …/classes/{token}/swap`; delete through J2a's `DELETE …/meetings/{token}` | Bearer; `{ministry: "jovenes", as: "planner"}`, then the `jovenesEvents` rollout, then the group must be one the reader plans. The «Clases» segment of «Planear»: group chips (an admin's five, a leader's led groups), the roster («Rol» menu when there is more than one) with «N de M clases hechas», «Anteriores (N)» folded, the months, and class cards (leaf and rail in the group's colour, Libro/Corazón chip, «Borrador», the responsable's face, the «no disponible» line for whoever may see it, clock, place, notes) with «Hecho» (a round check; the card greys while it saves, no optimistic flip) and «Opciones» (Editar · No hubo clase: recorrer · Cambiar con…). Sheets: the class (Rol with the group's rosters as suggestions, Fecha, Hora, Título, Tipo with the Corazón help, Responsable with «Escribir un nombre…», Lugar, Notas, Publicada, two-step «Borrar clase»), «Nuevo libro» (Libro, capítulo, cuántas, primera clase, cada cuántos días, Hora, Lugar, the rotation with ↑ and quitar, Publicadas, and the list of rows to create, each ticked as its chunk lands; tokens minted once, ten rows a request, «Intentar de nuevo» resumes with the same tokens; the form opens again only when nothing can have been written), «Recorrer» (the server's preview, the collisions in the warning colour, «No se puede deshacer de un toque…») and «Cambiar con…» (the roster's other open classes, pick one, «Cambiar»). A lost shift, swap or «Hecho» reloads and never repeats. Spec `docs/superpowers/specs/2026-12-10-native-jovenes-classes-design.md`. |
@@ -82,6 +83,10 @@ route) → sign out and show «Tu acceso está desactivado»; `403` → the pers
 (`temporarily_unavailable`, with `Retry-After`) → keep the tokens and retry later, never sign out
 (a refresh 503 follows the single-flight rule below).
 A refresh `invalid_grant` means the grant is gone (revoked, reused, 90 days): sign in again.
+`401 account_deleted` (or `invalid_grant` with `error_description: account_deleted`) → the person
+deleted their account: sign out, clear everything kept on the phone, and show «Tu cuenta se eliminó.».
+Older builds and Android do not know this code and land on the `invalid_token`/`invalid_grant` path,
+which signs them out without that line (ADR-0096, P10).
 
 **Requirements recorded for the native slices** (spec §10 A10, D3, A15):
 
@@ -173,9 +178,10 @@ running on the Mac.
   shows only where `isSourceTypeAvailable(.camera)` finds a camera, as on the iPhone.
 - **CI:** `ios.yml` builds the Release target for Mac Catalyst, unsigned, on every app change. The upload is
   `mac-testflight.yml`, by hand from `main`.
-- **Not checked yet:** a signed Mac build has not run (it waits on the Mac certificate and profile in the
-  Apple account), so sign-in, push, the keychain, the camera, «Agregar al calendario» and the
-  app icon on a real Mac are untested.
+- **TestFlight:** the first signed Mac build, 3.1 (v0.1.0), went up on 2026-12-16 («Mac TestFlight» run 3).
+  Mac build numbers are their own series in App Store Connect, apart from the iPhone's.
+- **Not checked yet:** sign-in, push, the keychain, the camera, «Agregar al calendario» and the app icon on
+  a real Mac (waiting on Frank's first look at build 3.1).
 
 ## Native apps — App Store (2026-12-15)
 
@@ -191,20 +197,27 @@ search or charts, still a full App Review and Apple's approval of the unlisted r
   layout, fixed text, force-static, no session/network/Sanity in their import closure
   (`publicPagesStatic.test.ts`), left out of the auth middleware (`proxy.ts`, `MIDDLEWARE_MATCHER`,
   `routeMatcher.test.ts`). Contact address in one place: `app/(public)/publicContact.ts` (contacto@oasis.mx, Frank
-  2026-12-15). When the app starts collecting something new, or in-app deletion ships, `/privacidad` changes in the
-  same delivery. What the page promises today for an emailed deletion request: an admin disables the account at
-  once (Personas → «Deshabilitar acceso»). Only a member nothing references can be deleted (`deleteMember`: a `loginEvent`, a
-  seat, a Kids pair, a proposal or a message references them otherwise), and even then their name stays in any
-  `fairnessMonth` snapshot and any `solverConfig` rule that names them; anyone else keeps a disabled profile, and
-  the page lists what stays. Erasing that waits for the in-app deletion writer (not built yet), never
-  a hand edit of production.
-- **Still open before a submission:** in-app account deletion (5.1.1(v); members cannot create accounts, but a member can only
-  be retired, not deleted, once they have served); a reviewer account; screenshots (iPhone 6.9" and iPad 13",
+  2026-12-15), with the responsible party for the LFPDPPP notice: Oasis Refugio de Gracia A.R., Abasolo 302,
+  Fuentes de Tepepan, Tlalpan (Frank 2026-12-17; the Apple Developer account is enrolled as an Individual, so it
+  holds no legal name). When the app starts collecting something new, `/privacidad` changes in the same delivery.
+  It describes the in-app deletion (ADR-0096: iPhone, iPad and Mac only; the web and Android have no button, so an
+  emailed request is a disable plus help to delete from an Apple device) and repeats what stays.
+- **Still open before a submission:** a reviewer account; screenshots (iPhone 6.9" and iPad 13",
   the app is universal); `MARKETING_VERSION` to 1.0.0 at submission; App Review notes (accounts made by the
   team's admins, Google only signs in an existing account, how to hear a rehearsal mix with the screen locked).
   Also: a link to `/privacidad` inside the app (Guideline 5.1.1(i) wants the policy reachable in the app, not only on
   the store page), and the two App Store Connect fields, Privacy Policy URL and Support URL, set to the production
   `/privacidad` and `/soporte`.
+
+- **Account deletion (5.1.1(v), 2026-12-17, ADR-0096):** Perfil → Seguridad → «Eliminar mi cuenta». The phone asks
+  for a fresh sign-in when the last one is older than 10 minutes, then `POST /api/app/v1/me/delete-account` with
+  `{ "confirm": "delete-account" }`: 200 signs out and shows «Tu cuenta se eliminó.»; 403 `super_admin` explains
+  that another super-admin removes the role first; 403 `reauth_required` offers «Volver a entrar»; any other 4xx
+  (400, 409 `changed`) shows the server's own line and nothing was written; 503 or no answer keeps the session and
+  the button reads «Reintentar» (a «delete sent» mark keeps «Tu cuenta se eliminó.» if it did land).
+  The profile becomes «Exmiembro» (past services keep their seats), private records are erased after the response,
+  and a daily sweep in the reminders cron finishes anything left. Kept: message texts, unavailable days in fairness
+  records, aviso texts up to 400 days, Sanity's own history. The privacy policy repeats these limits.
 
 ## Safe area and the tab bar
 

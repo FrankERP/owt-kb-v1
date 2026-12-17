@@ -34,6 +34,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { writeClient } from "@/sanity/lib/serverClient";
 import { operationalClient } from "@/sanity/lib/operationalClient";
+import { memberFields } from "@/app/utils/memberPrivateGroq";
 import { LEVELED_MINISTRY_IDS, isGroupId, type MinistryId } from "@/app/ministries";
 import { accessFromDoc, fetchMemberAccessFresh, type MemberAccess, type MemberAccessDoc } from "./memberAccess";
 import { groupsIn, isMinistryManager, ledGroupsIn } from "./ministryAccess";
@@ -74,6 +75,8 @@ export const EVENT_ERROR = {
   invalidMember: "invalid_member",
   alreadyCreated: "already_created",
   inactive: "Tu acceso no está activo.",
+  // AD1: the actor deleted their own account; the app doors answer `account_deleted` for it.
+  deleted: "Tu cuenta se eliminó.",
   notFound: "Ese evento no existe.",
   createForbidden: "No puedes crear este evento.",
   forbidden: "No puedes editar este evento.",
@@ -630,7 +633,8 @@ function reconcile<T extends { key: string | null; member: string | null; member
 async function peopleFit(ids: string[], ministry: MinistryId, audience: EventAudience): Promise<boolean> {
   if (ids.length === 0) return true;
   const docs = await operationalClient.fetch<MemberAccessDoc[] | null>(
-    `*[_type == "teamMembers" && _id in $ids]{ _id, disabled, role, ministries, managesMinistries, ministryRoles }`,
+    // Through priv() (ADR-0095).
+    `*[_type == "teamMembers" && _id in $ids]{ _id, ${memberFields(["disabled", "role", "ministries", "managesMinistries", "ministryRoles"])} }`,
     { ids },
   );
   const byId = new Map((Array.isArray(docs) ? docs : []).map((d) => [d._id, d]));
@@ -672,7 +676,8 @@ const audienceDoc = (a: EventAudience) => (a.kind === "ministry" ? { kind: "mini
 
 async function actorFor(actorId: string): Promise<Actor | Refusal> {
   const access = await fetchMemberAccessFresh(actorId);
-  return access.active ? { id: actorId, access } : refuse(403, EVENT_ERROR.inactive);
+  if (access.active) return { id: actorId, access };
+  return refuse(403, access.deleted ? EVENT_ERROR.deleted : EVENT_ERROR.inactive);
 }
 
 function revisionConflict(err: unknown): boolean {

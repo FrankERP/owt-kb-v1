@@ -21,6 +21,7 @@ import { requireMinistryManager, requireMinistryMember } from "../authGuards";
 import { requireWorshipPage } from "../worshipPageGate";
 import { __clearMemberAccessCache } from "../memberAccess";
 import { WORSHIP_AUDIENCE_GROQ_FILTER } from "@/app/ministries";
+import { SEAL_MODES, inMode } from "./__fixtures__/sealMembers";
 
 const JOVENES_ADMIN = {
   _id: "m-jov", disabled: false, role: "member", ministries: ["jovenes"],
@@ -48,12 +49,14 @@ describe("a Jóvenes-only member (even a Jóvenes admin)", () => {
     await expect(requireWorshipPage("/")).rejects.toMatchObject({ target: "/jovenes" });
   });
 
-  it("is outside the worship notification audience", async () => {
-    const dataset = [
+  // Run on the fixture as is and after the seal (ADR-0095): a sealed member's `ministries`
+  // lives in its hidden profile, and the audience must still leave them out.
+  it.each(SEAL_MODES)("is outside the worship notification audience (%s)", async (mode) => {
+    const dataset = inMode(mode, [
       { _id: "m-legacy", _type: "teamMembers" },
       { _id: "m-jov", _type: "teamMembers", ministries: ["jovenes"] },
       { _id: "m-both", _type: "teamMembers", ministries: ["worship", "jovenes"] },
-    ];
+    ]);
     const q = `*[_type == "teamMembers" && ${WORSHIP_AUDIENCE_GROQ_FILTER}]._id`;
     const ids = await (await evaluate(parse(q), { dataset })).get();
     expect(ids).toEqual(["m-legacy", "m-both"]);

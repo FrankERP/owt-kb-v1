@@ -10,6 +10,7 @@ vi.mock("@/sanity/lib/serverClient", () => ({
 }));
 
 import { readJovenesPeople } from "../jovenesPeople";
+import { priv } from "../memberPrivateGroq";
 
 const member = (id: string, name: string, groups: string[]) => ({
   _id: id,
@@ -63,7 +64,7 @@ describe("readJovenesPeople({ awayFor })", () => {
     await readJovenesPeople({ awayFor: LEADER, today: TODAY });
     expect(fetch).toHaveBeenCalledTimes(2);
     const [query, params] = fetch.mock.calls[1] as [string, Record<string, unknown>];
-    expect(query).toContain("unavailableDates[@ >= $today && @ <= $limit]");
+    expect(query).toContain(`(${priv("unavailableDates")})[@ >= $today && @ <= $limit]`);
     expect(query).not.toContain("unavailabilityNotes");
     expect(query).not.toMatch(/note/i);
     // The leader leads Otro Nivel: Ana and Caro are in it, Beto (Invencibles, a group the leader

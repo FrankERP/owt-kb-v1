@@ -3,7 +3,8 @@ import "server-only";
 import bcrypt from "bcryptjs";
 import { serverClient, writeClient } from "@/sanity/lib/serverClient";
 import { hasReadToken } from "@/app/utils/calendarFeedToken";
-import { storedRevisionOfType } from "@/app/utils/typePin";
+import { priv } from "@/app/utils/memberPrivateGroq";
+import { commitMemberGuarded, commitMemberUnguarded } from "@/app/utils/memberPrivateWrite";
 
 /**
  * A member's OWN password (N-PF1 D1 + D4) — moved out of `POST /api/me/password`; called by that route
@@ -19,8 +20,9 @@ import { storedRevisionOfType } from "@/app/utils/typePin";
  *   BEFORE the compare — a plain `create` for the first (never `createIfNotExists`, which never
  *   conflicts), `ifRevisionId` after — so a burst of parallel guesses yields at most five compares.
  *   Fails closed: no read token, a failed read or three lost reservation races answer 503 and compare
- *   nothing. A success resets the count to 0 under the reservation's revision; the document is never
- *   deleted. A request with a stored hash but no `current` answers 400 before reserving (A7).
+ *   nothing. A success resets the count to 0 under the reservation's revision; the limiter never deletes
+ *   the document (only {@link deletePasswordAttempts} does, once the account is deleted, AD1).
+ *   A request with a stored hash but no `current` answers 400 before reserving (A7).
  * - The hash write is pinned to the member revision the compare used; on a conflict the member is
  *   re-read and `current` RE-COMPARED against the re-read hash (no second reservation); a second
  *   conflict answers 409.
@@ -72,7 +74,8 @@ function isConflict(err: unknown): boolean {
 
 async function readMember(memberId: string): Promise<StoredMember | null> {
   return serverClient.fetch<StoredMember | null>(
-    `*[_type == "teamMembers" && _id == $id][0] { _rev, passwordHash }`,
+    // The DATA revision and the hash, wherever they live (ADR-0095).
+    `*[_type == "teamMembers" && _id == $id][0] { "_rev": ${priv("_rev")}, "passwordHash": ${priv("passwordHash")} }`,
     { id: memberId },
   );
 }
@@ -182,16 +185,13 @@ export async function setOwnPassword(
     }
 
     const hash = await bcrypt.hash(newPassword, 12);
-    try {
-      await writeClient.patch(memberId).ifRevisionId(member._rev).set({ passwordHash: hash }).commit();
-    } catch (err) {
+    const res = await commitMemberGuarded(memberId, member._rev, { set: { passwordHash: hash } });
+    if (!res.ok) {
+      if (res.reason === "not_found") return refuse(404, PASSWORD_ERROR.notFound);
       // The member moved since the read (an activity ping, a concurrent change): re-read and
       // re-compare against what is stored NOW, once.
-      if (isConflict(err)) {
-        if (attempt === 0) continue;
-        return refuse(409, PASSWORD_ERROR.changed);
-      }
-      throw err;
+      if (attempt === 0) continue;
+      return refuse(409, PASSWORD_ERROR.changed);
     }
 
     if (reservation) await resetAttempts(memberId, reservation.rev);
@@ -211,8 +211,75 @@ export async function setMemberPasswordAsAdmin(
   memberId: string,
   password: string,
 ): Promise<{ ok: true } | { ok: false; code: "not_found" }> {
-  if (!(await storedRevisionOfType(memberId, "teamMembers"))) return { ok: false, code: "not_found" };
   const hash = await bcrypt.hash(password, 12);
-  await writeClient.patch(memberId).set({ passwordHash: hash }).commit();
+  // A member only (W9): the helper answers not_found for any id that is not a `teamMembers`.
+  const res = await commitMemberUnguarded(memberId, () => ({ set: { passwordHash: hash } }));
+  if (!res.ok && res.reason === "not_found") return { ok: false, code: "not_found" };
+  if (!res.ok) throw new Error("password write kept conflicting");
   return { ok: true };
+}
+
+// ── Account self-deletion (AD1 D3 C.1, C.3) ─────────────────────────────────
+
+/** The slice of a Sanity client {@link deletePasswordAttempts} uses. `writeClient` satisfies it. */
+export interface AttemptsDeleteTransaction {
+  delete(id: string): AttemptsDeleteTransaction;
+  commit(): Promise<unknown>;
+}
+export interface AttemptsDeleteClient {
+  fetch(query: string, params: Record<string, unknown>): Promise<unknown>;
+  transaction(): AttemptsDeleteTransaction;
+}
+
+export interface AttemptsDeleteDeps {
+  client?: AttemptsDeleteClient;
+  /** True when the client carries its token. Default: `SANITY_WRITE_TOKEN` is set. */
+  hasWriteToken?: () => boolean;
+}
+
+// By id, and by the weak `member` reference. The raw default perspective lists a draft too.
+const ATTEMPTS_QUERY = `*[_type == $type && (_id == $docId || member._ref == $member)]._id`;
+
+/** A fixed message: a Sanity error's own text may carry an id. */
+function attemptsDeleteFailure(step: "read" | "delete", err: unknown): Error {
+  const status = err && typeof err === "object" ? (err as { statusCode?: unknown }).statusCode : undefined;
+  return new Error(`[password] attempt counter ${step} failed${typeof status === "number" ? ` status=${status}` : ""}`);
+}
+
+/**
+ * AD1 D3 C.1 (re-run in C.3, P3): delete the member's attempt counter, `passwordAttempts.<memberId>`,
+ * the one delete of the type (the limiter itself never deletes it). Only after the account is dead:
+ * deleting it earlier would reset the limiter. Reads the ids fresh and deletes them by explicit id in
+ * ONE transaction: a re-run finds nothing, commits nothing and answers 0. Throws on a bad id, an
+ * untokened client (refused BEFORE the read), a read that is not a list, or a failed read or commit.
+ * Returns how many documents it deleted. Called only by `app/utils/memberSelfDeleteCommit.ts`.
+ */
+export async function deletePasswordAttempts(memberId: string, deps: AttemptsDeleteDeps = {}): Promise<number> {
+  if (typeof memberId !== "string" || memberId === "") throw new Error("[password] attempt counter delete needs a member id");
+  const hasToken = deps.hasWriteToken ?? (() => (process.env.SANITY_WRITE_TOKEN ?? "") !== "");
+  if (!hasToken()) throw new Error("[password] attempt counter delete refused: SANITY_WRITE_TOKEN is not set");
+  const c = deps.client ?? (writeClient as unknown as AttemptsDeleteClient);
+
+  let raw: unknown;
+  try {
+    raw = await c.fetch(ATTEMPTS_QUERY, {
+      type: PASSWORD_ATTEMPTS_TYPE,
+      docId: passwordAttemptsDocId(memberId),
+      member: memberId,
+    });
+  } catch (err) {
+    throw attemptsDeleteFailure("read", err);
+  }
+  if (!Array.isArray(raw)) throw new Error("[password] attempt counter read answered no list");
+  const ids = [...new Set(raw.filter((id): id is string => typeof id === "string" && id !== ""))];
+  if (ids.length === 0) return 0;
+
+  let tx = c.transaction();
+  for (const id of ids) tx = tx.delete(id);
+  try {
+    await tx.commit();
+  } catch (err) {
+    throw attemptsDeleteFailure("delete", err);
+  }
+  return ids.length;
 }

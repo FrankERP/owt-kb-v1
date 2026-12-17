@@ -18,14 +18,15 @@ import type { SanityClient } from "@sanity/client";
 import type { SolverConfig } from "@/app/components/admin/plannerModel";
 import {
   PERSON_TOKENS_ID,
-  SOLVER_CONFIG_DOC_ID,
   parseSolverConfigWrite,
   rulePeopleToIds,
   rulePeopleToNames,
+  solverConfigDocId,
   solverConfigFields,
   type RulePeopleRosterMember,
   type RulePersonRefusal,
 } from "./solverConfigWriteRequest";
+import { isAccountDeleted } from "./accountDeleted";
 
 export type SolverConfigMarker = typeof PERSON_TOKENS_ID | null;
 
@@ -76,17 +77,20 @@ export interface SolverConfigStamp {
 }
 
 /**
- * The one patch: the prepared fields and the stamp under `ifRevisionId(rev)`; `personTokens` unset when
- * `clearMarker`. Throws on any failure (a 409 included): the caller classifies.
+ * The one patch: the prepared fields and the stamp under `ifRevisionId(rev)`, on `id` — the `_id` the
+ * fresh read returned (`solverConfigDocId`: `solverConfig.rules`, or the legacy `solverConfig` until the
+ * migration moved it, ADR-0095); `personTokens` unset when `clearMarker`. Throws on any failure (a 409
+ * included): the caller classifies.
  */
 export async function commitSolverConfigFields(
   client: Pick<SanityClient, "patch">,
+  id: string,
   rev: string,
   fields: Record<string, unknown>,
   stamp: SolverConfigStamp,
   clearMarker = false,
 ): Promise<void> {
-  let patch = client.patch(SOLVER_CONFIG_DOC_ID).ifRevisionId(rev).set({ ...fields, ...stamp });
+  let patch = client.patch(id).ifRevisionId(rev).set({ ...fields, ...stamp });
   if (clearMarker) patch = patch.unset(["personTokens"]);
   await patch.commit();
 }
@@ -98,7 +102,7 @@ export async function writeSolverConfig(
 ): Promise<PreparedSolverConfigWrite> {
   const prepared = prepareSolverConfigWrite(input);
   if (!prepared.ok) return prepared;
-  await commitSolverConfigFields(client, input.rev, prepared.fields, input.stamp, input.setMarker === null);
+  await commitSolverConfigFields(client, solverConfigDocId(input.stored), input.rev, prepared.fields, input.stamp, input.setMarker === null);
   return prepared;
 }
 
@@ -127,7 +131,11 @@ export function sortedJson(value: unknown): string {
  */
 export function losslessRules(raw: Record<string, unknown>, roster: readonly RulePeopleRosterMember[]): SolverConfig | null {
   const view = rulePeopleToNames(raw, roster).config;
-  const prepared = prepareSolverConfigWrite({ config: view, stored: raw, roster });
+  // AD1 D4: a stored rule that still names a deleted account's placeholder is not a lossy read. The
+  // comparison treats the placeholder as a living member, so the chat and the app can still edit (and
+  // remove that rule); the save of the EDITED config goes through the real `person_gone` refusal.
+  const asLiving = roster.map((m) => (isAccountDeleted(m) ? { ...m, accountDeletedAt: null } : m));
+  const prepared = prepareSolverConfigWrite({ config: view, stored: raw, roster: asLiving });
   if (!prepared.ok) return null;
   for (const field of RULE_FIELDS) {
     if (sortedJson(raw[field]) !== sortedJson(prepared.fields[field])) return null;

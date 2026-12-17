@@ -32,6 +32,7 @@ import { createHash } from "node:crypto";
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { writeClient } from "@/sanity/lib/serverClient";
 import { WORSHIP_AUDIENCE_GROQ_FILTER } from "@/app/ministries";
+import { memberFields, priv } from "@/app/utils/memberPrivateGroq";
 import { serviceTodayIso } from "@/app/components/admin/serviceReadiness";
 import type { ServiceRole } from "@/app/components/admin/serviceCardModel";
 import { storedMonthBoard, storedColumn, type ServiceTarget, type StoredMonthBoard } from "@/app/mcp/monthProposals/storedMonthBoard";
@@ -218,7 +219,7 @@ export interface AvailabilityDeps {
 }
 
 /** The worship admins the email may reach (§6.2), system accounts left out. */
-const AUDIENCE_QUERY = `*[_type == "teamMembers" && role in ["super-admin", "admin"] && disabled != true && ${WORSHIP_AUDIENCE_GROQ_FILTER} && !(string::startsWith(_id, "service-account-") || _id == "member-dev-verify")]{ _id, email, notifPrefs }`;
+const AUDIENCE_QUERY = `*[_type == "teamMembers" && ${priv("role")} in ["super-admin", "admin"] && ${priv("disabled")} != true && ${WORSHIP_AUDIENCE_GROQ_FILTER} && !(string::startsWith(_id, "service-account-") || _id == "member-dev-verify")]{ _id, ${memberFields(["email", "notifPrefs"])} }`;
 
 const RECORDS_QUERY = `*[_type == "${CONFLICT_TYPE}" && date >= $from]`;
 
@@ -265,7 +266,7 @@ export function defaultAvailabilityDeps(): AvailabilityDeps {
       return rows as Array<{ _id: string; date: string; members: string[] }>;
     },
     readUnavailable: async () => {
-      const rows: unknown = await operationalClient.fetch(`*[_type == "teamMembers" && count(unavailableDates) > 0]{ _id, unavailableDates }`);
+      const rows: unknown = await operationalClient.fetch(`*[_type == "teamMembers" && count(${priv("unavailableDates")}) > 0]{ _id, ${memberFields(["unavailableDates"])} }`);
       if (!Array.isArray(rows)) throw new Error("unavailable");
       return rows as Array<{ _id: string; unavailableDates?: string[] }>;
     },

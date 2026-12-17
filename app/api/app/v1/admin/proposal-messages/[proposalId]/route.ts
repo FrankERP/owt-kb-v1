@@ -19,7 +19,7 @@
 // writer sends a push; `appAuthStatic.test.ts` accepts exactly this wrapped form.
 
 import { requireAppSession } from "@/app/appAuth/requireAppSession";
-import { appForbiddenResponse, appUnauthorizedResponse, appUnavailableResponse, jsonNoStore } from "@/app/appAuth/responses";
+import { appForbiddenResponse, appUnavailableResponse, jsonNoStore, inactiveAppResponse } from "@/app/appAuth/responses";
 import { meetsNeeds } from "@/app/appAuth/levels";
 import { fetchMemberAccessFresh, type MemberAccess } from "@/app/utils/memberAccess";
 import { serviceError } from "@/app/utils/serviceMutation";
@@ -50,7 +50,7 @@ async function postHandler(request: Request, { params }: { params: Promise<{ pro
   } catch {
     return appUnavailableResponse();
   }
-  if (!fresh.active) return appUnauthorizedResponse("account_disabled");
+  if (!fresh.active) return inactiveAppResponse(fresh);
   if (!meetsNeeds(fresh, "manager") || fresh.role === "content-editor") return appForbiddenResponse();
 
   let raw: unknown;

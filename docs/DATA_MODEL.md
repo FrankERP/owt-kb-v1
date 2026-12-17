@@ -80,6 +80,19 @@ File: [`sanity/schemas/worshipTeam.ts`](../sanity/schemas/worshipTeam.ts). The p
 referenced by every seat, proposal, and login event. **A member's identity in auth is their
 `_id` (the `sanityId`).**
 
+> **Where a member's data lives (ADR-0095).** The dataset is public, so every field below moves, member
+> by member, to **`memberPrivate.<_id>`** (same field names, plus `memberId`; `profilePhoto` becomes
+> `photo: {key, sha256, updatedAt}`), and `teamMembers` becomes a stub (`_id`, `_type`, system fields,
+> `privateSince`) that the seats keep referencing. A member is *moved* if and only if its profile
+> exists; readers pick the whole document by existence with `priv()` / `memberFields()`
+> (`app/utils/memberPrivateGroq.ts`), never a per-field `coalesce`, and every write goes through
+> `app/utils/memberPrivateWrite.ts`, pinned to the data revision (`priv("_rev")`). Uploaded photos live
+> in **`memberPhoto.<_id>`** (`{memberId, key, contentType, data (base64 JPEG ≤ 512 px), sha256,
+> updatedAt}`), served by signed URL; **`memberPrivateBackup.<_id>`** holds the member document as the
+> copy read it (`{memberId, takenAt, sourceRev, snapshot}`), archived as `.restored.<stamp>` by
+> `restore`. All three ids are dotted, so only a tokened read sees them. The table below lists the
+> fields; on a moved member they are on the profile.
+
 | Field | Type | Notes |
 |-------|------|-------|
 | `member_name` | string | Display name. |
@@ -88,7 +101,7 @@ referenced by every seat, proposal, and login event. **A member's identity in au
 | `email` | string | `Rule.email()`. **Must match the SSO email exactly** (case-insensitive lookup). |
 | `role` | string (radio) | **Authorization role:** `super-admin` / `admin` / `content-editor` / `member`. Default `member`. |
 | `disabled` | boolean | **Kill switch.** `true` revokes access within ~30s (reversible). Default `false`. |
-| `deviceTokens` | array (hidden) | `{ token, platform, updatedAt }` — FCM push tokens. |
+| `deviceTokens` | array (hidden) | `{ token, platform, updatedAt }`: legacy Capacitor FCM tokens. Nothing reads or writes it since R1 (2026-12-16); native devices live in `appPushDevice`. |
 | `themePref` | string (hidden) | `"dark"` \| `"light"` \| `"system"`, member-set via `PATCH /api/me/theme`. **Deliberately has NO `initialValue`** — an *unset* field means "has never chosen", which since Child F resolves the same way as `"system"` — both follow the device. The distinction is kept because an explicit choice is worth recording as one. Guarded by `themePrefSchema.test.ts`. Hidden and never in `MemberForm` (D11): a theme is a client preference, not something an admin sets on someone's behalf. |
 | `notifPrefs` | object | `assignments` (bool, def true), `email` (bool, def true — assignment emails), `setlist` (string: `all`/`assigned`/`off`, def `all`), `proposals` (bool, def true), `reminders` (bool, def true). |
 | `memberType` | array of string | Multi-select: `voz`, `instrumento`, `foh`, `sunday_lead`, `saturday_lead`, `support`. Governs sections + solver pools. |
@@ -491,8 +504,13 @@ else.
 
 ## `solverConfig` — the shared planner rule set (singleton)
 
-One document, always at `_id: "solverConfig"`
-([`solverConfig.ts`](../sanity/schemas/solverConfig.ts)). It holds the rules the planner
+One document, at `_id: "solverConfig.rules"` from R1 of ADR-0095 (its rules name members, so it
+lives under a dotted id, readable only with a token), or at the legacy `_id: "solverConfig"` until the
+migration route moves it ([`solverConfig.ts`](../sanity/schemas/solverConfig.ts)). Every reader picks
+`*[_id in ["solverConfig.rules", "solverConfig"]] | order(_id == "solverConfig.rules" desc)[0]`
+(`solverConfigPickGroq()` in `solverConfigWriteRequest.ts`; the dotted one wins when both exist) and
+every writer writes to the `_id` that read returned, under its `_rev`. The seed refuses when either id
+exists and creates only `solverConfig.rules`. It holds the rules the planner
 enforces — the pools (`sundayLeads`, `saturdayLeads`, `support`), `restrictions[]` (with nested
 `weekExclusions[]` and `caps[]`), `conflicts[]` and `presence[]` — plus `updatedAt` / `updatedBy`.
 Shape mirrors `SolverConfig` in `app/components/admin/plannerModel.ts`.
@@ -921,6 +939,11 @@ The kids pair is protected but **not** internal: unlike the coordination types i
 human-meaningful document, so it stays visible (read-only) rather than `hidden: true`. What
 protection buys there is the create affordance — a Studio-created `kidsSchedule` gets a RANDOM
 `_id` instead of `kidsSchedule-<YYYY-MM-DD>`, forking a Sunday that already exists.
+
+Since R1 of ADR-0095 a new pair is created as `kidsPair.<randomUUID()>` (`createKidsPair`), because a pair
+holds a free-text name and two member ids and a root id would be world-readable. The native Kids door
+accepts `^(?:kidsPair\.)?[A-Za-z0-9_-]{1,200}$` and still refuses `drafts.`/`versions.` ids. Kids Sunday
+documents keep their `kidsSchedule-<date>` ids and stay public like the worship schedules.
 
 The rules are pure and unit-tested in
 [`app/utils/studioProtection.ts`](../app/utils/studioProtection.ts) (`PROTECTED_STUDIO_TYPES`,

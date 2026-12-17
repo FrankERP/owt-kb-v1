@@ -55,9 +55,8 @@ vi.mock("@/app/utils/setlistSaveCommit", async (orig) => {
 });
 
 import { PUT as setlistPUT } from "@/app/api/admin/setlists/route";
-import { WORSHIP_AUDIENCE_GROQ_FILTER } from "@/app/ministries";
 import { SETLIST_NOTICE_BEFORE_QUERY } from "@/app/utils/serviceMutationSideEffects";
-import { SETLIST_PUSH_ASSIGNED_QUERY } from "@/app/utils/notifyTargets";
+import { SETLIST_PUSH_ASSIGNED_QUERY, SETLIST_PUSH_PREFS_QUERY, SETLIST_PUSH_WORSHIP_QUERY } from "@/app/utils/notifyTargets";
 import { buildClaimedLock, roleTargetLockId } from "@/app/utils/roleTargetLock";
 import { ROLE_TYPES, roleTargetKey } from "@/app/utils/serviceReadModel";
 import {
@@ -156,8 +155,9 @@ function editorSongs(store: TwinStore, value: unknown): unknown {
   });
 }
 
-const WORSHIP_AUDIENCE_QUERY = `*[_type == "teamMembers" && ${WORSHIP_AUDIENCE_GROQ_FILTER}]{ _id, "setlist": notifPrefs.setlist }`;
-const ASSIGNED_PREFS_QUERY = `*[_type == "teamMembers" && _id in $assigned]{ _id, "setlist": notifPrefs.setlist }`;
+// The writer's own strings (their member fields go through priv(), ADR-0095).
+const WORSHIP_AUDIENCE_QUERY = SETLIST_PUSH_WORSHIP_QUERY;
+const ASSIGNED_PREFS_QUERY = SETLIST_PUSH_PREFS_QUERY;
 
 function inWorship(doc: TwinDoc): boolean {
   const ministries = doc.ministries;
