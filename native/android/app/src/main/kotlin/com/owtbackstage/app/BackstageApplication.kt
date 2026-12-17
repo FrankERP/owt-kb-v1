@@ -4,6 +4,9 @@ import android.app.Application
 import com.owtbackstage.core.ApiClient
 import com.owtbackstage.core.AppConfig
 import com.owtbackstage.core.AppController
+import com.owtbackstage.core.CalendarController
+import com.owtbackstage.core.MyAvailabilityCalls
+import com.owtbackstage.core.MyAvailabilityStore
 import com.owtbackstage.core.FileLaunchStorage
 import com.owtbackstage.core.LaunchCache
 import com.owtbackstage.core.OkHttpTransport
@@ -15,6 +18,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,12 +43,33 @@ class BackstageApplication : Application() {
     /** The activity has been in front once: later returns check whether the list is stale. */
     var foregrounded = false
 
+    /** The one session and the one client: the controller, the Calendario and «Mi disponibilidad» share them. */
+    private val config by lazy { AppConfig(BuildConfig.BACKSTAGE_ORIGIN) }
+    private val transport by lazy { OkHttpTransport() }
+    private val authority by lazy { SessionAuthority(config, KeystoreTokenStore(noBackupFilesDir), transport) }
+    private val api by lazy { ApiClient(config, authority, transport) }
+
     val controller: AppController by lazy {
-        val config = AppConfig(BuildConfig.BACKSTAGE_ORIGIN)
-        val transport = OkHttpTransport()
-        val authority = SessionAuthority(config, KeystoreTokenStore(noBackupFilesDir), transport)
         val cache = LaunchCache(FileLaunchStorage(File(noBackupFilesDir, "launch/snapshot.json")))
-        AppController(config, authority, ApiClient(config, authority, transport), cache)
+        AppController(config, authority, api, cache)
+    }
+
+    /** The Calendario tab's windows: on the same worker as the controller, so neither needs a lock. */
+    val calendar: CalendarController by lazy { CalendarController(CalendarController.Calls.live(api, controller)) }
+
+    /**
+     * «Mi disponibilidad»: one store for the Calendario's row, the profile's row and the screen, so all three
+     * say the same. Its timers (the lock after an unknown save) run on the same worker.
+     */
+    val availability: MyAvailabilityStore by lazy {
+        MyAvailabilityStore(
+            MyAvailabilityCalls.live(api, controller) { delayMillis, work ->
+                scope.launch {
+                    delay(delayMillis)
+                    work()
+                }
+            },
+        )
     }
 
     override fun onCreate() {
@@ -53,6 +78,9 @@ class BackstageApplication : Application() {
         // (the iPhone app clears its image store the same way).
         scope.launch {
             controller.state.map { it.phase is Phase.SignedOut }.distinctUntilChanged().filter { it }.collect {
+                // Nothing of the last person's calendar or days stays for the next one.
+                calendar.reset()
+                availability.reset()
                 val images = SingletonImageLoader.get(this@BackstageApplication)
                 images.memoryCache?.clear()
                 images.diskCache?.clear()

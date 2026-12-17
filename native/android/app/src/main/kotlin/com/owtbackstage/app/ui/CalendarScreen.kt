@@ -1,0 +1,507 @@
+@file:OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+
+package com.owtbackstage.app.ui
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import com.owtbackstage.core.AppService
+import com.owtbackstage.core.CalendarController
+import com.owtbackstage.core.CalendarEntry
+import com.owtbackstage.core.CalendarMath
+import com.owtbackstage.core.CalendarMinistry
+import com.owtbackstage.core.CalendarTone
+import com.owtbackstage.core.CalendarWindow
+import com.owtbackstage.core.DayMath
+import com.owtbackstage.core.ServiceDay
+import com.owtbackstage.core.capitalizedFirst
+
+/** «Agenda» or «Mes». */
+enum class CalendarLens { Agenda, Month }
+
+/** A day's colour in the Calendario (the iPhone's `CalendarTone.color`). */
+@Composable
+fun CalendarTone.color(): Color = when (this) {
+    CalendarTone.Sunday -> BS.accent
+    CalendarTone.Saturday -> BS.warning
+    CalendarTone.Special -> BS.info
+    CalendarTone.Kids -> BS.inkDim
+    CalendarTone.Jovenes -> BS.inkMuted
+}
+
+/**
+ * The Calendario tab (N-C1), as on the iPhone: the month as the header (a tap opens the month sheet), its year and
+ * the count line, ‹ › to move a month and «Hoy» to come back; «Mi disponibilidad»; «Ministerio» for someone in
+ * Kids or Jóvenes too; «Agenda · Mes»; and the window's three months. A service opens its page; a day on «Mes»
+ * opens the day's sheet with everything on it.
+ */
+@Composable
+fun CalendarScreen(
+    state: CalendarController.State,
+    actions: AppActions,
+    open: (AppService) -> Unit,
+    availabilityEntry: (@Composable () -> Unit)?,
+    initialLens: CalendarLens = CalendarLens.Agenda,
+) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    var ministryRaw by remember { mutableStateOf(prefs.getString(MINISTRY_KEY, null)) }
+    var lens by rememberSaveable { mutableStateOf(initialLens) }
+    var showPast by rememberSaveable { mutableStateOf(false) }
+    var day by rememberSaveable { mutableStateOf<String?>(null) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+
+    val options = state.ministries
+    val stored = CalendarMinistry.entries.firstOrNull { it.name == ministryRaw } ?: CalendarMinistry.All
+    val filter = CalendarMinistry.valid(stored, options)
+    val today = state.window?.today ?: DayMath.cdmxToday(System.currentTimeMillis())
+    val anchor = state.anchor ?: today.take(7)
+
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
+        CalendarHeader(state, anchor, today, filter, pick = { picking = true }, move = { month -> actions.act { actions.calendar.show(month) } })
+        if (availabilityEntry != null) {
+            Box(Modifier.padding(top = 16.dp)) { availabilityEntry() }
+        }
+        if (options.isNotEmpty()) {
+            MinistryRow(options, filter, Modifier.padding(top = 18.dp)) { picked ->
+                ministryRaw = picked.name
+                prefs.edit().putString(MINISTRY_KEY, picked.name).apply()
+            }
+        }
+        Segments(
+            listOf(Segment(CalendarLens.Agenda, "Agenda"), Segment(CalendarLens.Month, "Mes")),
+            lens,
+            { lens = it },
+            Modifier.padding(top = 16.dp),
+        )
+        when (val phase = state.phase) {
+            CalendarController.Phase.Loading -> CalendarSkeleton()
+            CalendarController.Phase.Unavailable -> QuietLine("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.")
+            CalendarController.Phase.Failed -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                QuietLine("No pudimos cargar el calendario. Revisa tu conexión.")
+                BrandButton("Intentar de nuevo", { actions.act { actions.calendar.retry() } })
+            }
+            is CalendarController.Phase.Loaded -> {
+                val window = phase.window
+                Column(Modifier.alpha(if (state.switching != null) 0.55f else 1f)) {
+                    if (state.reloadFailed) QuietLine("No se pudo actualizar. Lo que ves puede no estar al día.")
+                    val entries = window.entries(filter)
+                    when (lens) {
+                        CalendarLens.Agenda -> Agenda(entries, window, showPast, { showPast = it }, open)
+                        CalendarLens.Month -> Months(entries, window) { day = it }
+                    }
+                    if (window.kidsFailed && (filter == CalendarMinistry.All || filter == CalendarMinistry.Kids)) {
+                        QuietLine("No pudimos leer los domingos de Kids en este momento.")
+                    }
+                    if (window.jovenesFailed && (filter == CalendarMinistry.All || filter == CalendarMinistry.Jovenes)) {
+                        QuietLine("No pudimos leer las reuniones de Jóvenes en este momento.")
+                    }
+                }
+            }
+        }
+    }
+
+    val window = state.window
+    val picked = day
+    if (picked != null && window != null) {
+        ModalBottomSheet(onDismissRequest = { day = null }, containerColor = BS.base) {
+            CalendarDaySheet(picked, window.entries(filter).filter { it.date == picked }, window.today) { service ->
+                day = null
+                open(service)
+            }
+        }
+    }
+    if (picking) {
+        ModalBottomSheet(onDismissRequest = { picking = false }, containerColor = BS.base, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            CalendarMonthSheet(anchor, today) { month ->
+                picking = false
+                actions.act { actions.calendar.show(month) }
+            }
+        }
+    }
+}
+
+private const val PREFS = "backstage.ui"
+private const val MINISTRY_KEY = "calendar.ministry"
+
+@Composable
+private fun CalendarHeader(
+    state: CalendarController.State,
+    anchor: String,
+    today: String,
+    filter: CalendarMinistry,
+    pick: () -> Unit,
+    move: (String) -> Unit,
+) {
+    Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(role = Role.Button, onClick = pick)
+                    .semantics {
+                        heading()
+                        contentDescription = "${CalendarMath.monthName(anchor)} ${anchor.take(4)}, elegir otro mes"
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    CalendarMath.monthName(anchor),
+                    style = bsDisplay(46),
+                    color = BS.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                LineIcon(LineIcons.chevronDown, 15.dp, BS.inkMuted)
+            }
+            if (state.switching != null) {
+                CircularProgressIndicator(Modifier.size(18.dp).padding(end = 4.dp), color = BS.inkMuted, strokeWidth = 2.dp)
+            }
+            MonthArrow(LineIcons.chevronLeft, "Mes anterior", CalendarMath.addMonths(anchor, -1), move)
+            MonthArrow(LineIcons.chevronRight, "Mes siguiente", CalendarMath.addMonths(anchor, 1), move)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val year = anchor.take(4)
+            val window = state.window
+            val text = if (window != null && window.month == anchor) {
+                val line = CalendarMath.countLine(window.entries(filter), anchor, window.today)
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = BS.inkMuted)) { append("$year · ${line.services}") }
+                    line.mine?.let { withStyle(SpanStyle(color = BS.positive)) { append(" · $it") } }
+                }
+            } else {
+                buildAnnotatedString { withStyle(SpanStyle(color = BS.inkMuted)) { append(year) } }
+            }
+            Text(text, style = bsBody(15), modifier = Modifier.weight(1f))
+            if (anchor != today.take(7)) QuietChip("Hoy", { move(today.take(7)) })
+        }
+    }
+}
+
+@Composable
+private fun MonthArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, target: String, move: (String) -> Unit) {
+    val enabled = CalendarMath.isValid(target)
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .clickable(enabled = enabled, role = Role.Button) { move(target) }
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(36.dp).border(1.dp, BS.ink.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
+            LineIcon(icon, 16.dp, BS.ink.copy(alpha = if (enabled) 1f else 0.3f))
+        }
+    }
+}
+
+@Composable
+private fun MinistryRow(options: List<CalendarMinistry>, active: CalendarMinistry, modifier: Modifier, pick: (CalendarMinistry) -> Unit) {
+    Row(
+        modifier.horizontalScroll(rememberScrollState()).semantics { contentDescription = "Ministerio" },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        options.forEach { option ->
+            val on = option == active
+            Text(
+                option.label,
+                style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular),
+                color = if (on) BS.ink else BS.inkMuted,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (on) BS.accent.copy(alpha = 0.14f) else BS.ink.copy(alpha = 0.04f))
+                    .border(1.dp, if (on) BS.accent.copy(alpha = 0.45f) else BS.ink.copy(alpha = 0.12f), CircleShape)
+                    .clickable(role = Role.Tab) { pick(option) }
+                    .semantics { selected = on }
+                    .defaultMinSize(minHeight = 34.dp)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CalendarSkeleton() {
+    Column(Modifier.padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        SkeletonBlock(120.dp, 12.dp)
+        repeat(3) { SkeletonBlock(null, 96.dp, 16.dp) }
+    }
+}
+
+private fun emptyLine(window: CalendarWindow): String =
+    if (window.month == window.today.take(7)) "No hay servicios próximos." else CalendarMath.emptyWindow(window.month)
+
+@Composable
+private fun Agenda(entries: List<CalendarEntry>, window: CalendarWindow, showPast: Boolean, setShowPast: (Boolean) -> Unit, open: (AppService) -> Unit) {
+    val current = window.month == window.today.take(7)
+    val agenda = CalendarMath.agenda(entries, window.today, !current || showPast)
+    if (current && agenda.past > 0) {
+        TextAction(
+            CalendarMath.pastToggle(agenda.past, showPast),
+            { setShowPast(!showPast) },
+            Modifier.padding(top = 12.dp),
+            icon = if (showPast) LineIcons.chevronUp else LineIcons.history,
+            color = BS.inkMuted,
+        )
+    }
+    if (agenda.months.isEmpty()) QuietLine(emptyLine(window))
+    agenda.months.forEach { month ->
+        SheetTitle(month.title, Modifier.padding(top = 28.dp, bottom = 12.dp), hairline = true, count = month.entries.size)
+        AdaptiveCards(month.entries) { entry ->
+            Box(Modifier.alpha(if (entry.date < window.today) 0.6f else 1f)) { EntryCard(entry, window.today, open) }
+        }
+    }
+}
+
+@Composable
+private fun EntryCard(entry: CalendarEntry, today: String, open: (AppService) -> Unit) {
+    when (entry) {
+        is CalendarEntry.Service -> ServiceFoldedCard(entry.service, today) { open(entry.service) }
+        is CalendarEntry.Kids -> KidsSundayCard(entry.sunday, today)
+        // The meeting's own page arrives with Jóvenes on Android; here it reads in full.
+        is CalendarEntry.Jovenes -> JovenesMeetingCard(entry.meeting, today)
+    }
+}
+
+@Composable
+private fun Months(entries: List<CalendarEntry>, window: CalendarWindow, pick: (String) -> Unit) {
+    if (entries.isEmpty()) {
+        QuietLine(emptyLine(window))
+        return
+    }
+    val marks = CalendarMath.dayMarks(entries)
+    Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
+        AdaptiveCards(CalendarMath.months(window.month), minWidth = 300.dp, spacing = 28.dp) { month ->
+            MonthGrid(month, marks, window.today, pick)
+        }
+        Legend(entries)
+    }
+}
+
+private val WEEK_LETTERS = listOf("L", "M", "M", "J", "V", "S", "D")
+
+@Composable
+private fun MonthGrid(month: String, marks: Map<String, CalendarMath.DayMark>, today: String, pick: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("${CalendarMath.monthName(month)} ${month.take(4)}", style = bsDisplay(24), color = BS.ink, modifier = Modifier.semantics { heading() })
+        Row {
+            WEEK_LETTERS.forEach { d ->
+                Text(d, style = bsLabel(11), color = BS.inkDim, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            }
+        }
+        CalendarMath.grid(month).forEach { week ->
+            Row {
+                week.forEach { date ->
+                    Box(Modifier.weight(1f)) {
+                        if (date != null) DayCell(date, marks[date], today, pick) else Spacer(Modifier.height(48.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayCell(date: String, mark: CalendarMath.DayMark?, today: String, pick: (String) -> Unit) {
+    val isToday = date == today
+    val past = date < today
+    val lit = mark != null
+    val spoken = buildList {
+        add(ServiceDay.longLabel(date))
+        if (isToday) add("hoy")
+        if (mark != null) {
+            addAll(mark.labels)
+            if (mark.mine) add("te toca")
+        }
+    }.joinToString(", ")
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .alpha(if (past && !isToday) 0.5f else 1f)
+            .clickable(enabled = lit, role = Role.Button) { pick(date) }
+            .semantics(mergeDescendants = true) { contentDescription = spoken },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val fill = when {
+            mark?.mine == true -> BS.positive.copy(alpha = 0.16f)
+            lit -> BS.ink.copy(alpha = 0.06f)
+            else -> Color.Transparent
+        }
+        Box(
+            Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(fill)
+                .border(if (isToday) 1.5.dp else 0.dp, if (isToday) BS.accent else Color.Transparent, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                date.takeLast(2).trimStart('0'),
+                style = bsBody(15, if (lit) BodyWeight.Semibold else BodyWeight.Regular),
+                color = if (lit) BS.ink else BS.inkDim,
+            )
+        }
+        Row(Modifier.height(5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            mark?.tones?.take(3)?.forEach { tone -> Box(Modifier.size(5.dp).clip(CircleShape).background(tone.color())) }
+            if (mark?.mine == true) Box(Modifier.size(5.dp).clip(CircleShape).background(BS.positive))
+        }
+    }
+}
+
+@Composable
+private fun Legend(entries: List<CalendarEntry>) {
+    val legend = CalendarMath.legend(entries)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        legend.tones.forEach { LegendItem(it.color(), it.label) }
+        if (legend.mine) LegendItem(BS.positive, "Te toca")
+    }
+}
+
+@Composable
+private fun LegendItem(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(color))
+        Text(label, style = bsBody(13), color = BS.inkMuted)
+    }
+}
+
+/** One day's sheet («Mes»): everything on that day. */
+@Composable
+fun CalendarDaySheet(date: String, entries: List<CalendarEntry>, today: String, open: (AppService) -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(ServiceDay.longLabel(date).capitalizedFirst(), style = bsDisplay(28), color = BS.ink, modifier = Modifier.semantics { heading() })
+            if (entries.size == 1) {
+                val parts = listOfNotNull(entries[0].time, if (date >= today) ServiceDay.countdown(today, date) else null)
+                if (parts.isNotEmpty()) Text(parts.joinToString(" · "), style = bsBody(17), color = BS.inkMuted)
+            }
+        }
+        entries.forEach { entry ->
+            when (entry) {
+                is CalendarEntry.Service -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ServiceFullCard(entry.service, today)
+                    QuietChip("Abrir el servicio", { open(entry.service) })
+                }
+                is CalendarEntry.Kids -> KidsSundayCard(entry.sunday, today)
+                is CalendarEntry.Jovenes -> JovenesMeetingCard(entry.meeting, today, countdown = true)
+            }
+        }
+    }
+}
+
+/** The web's month sheet: a year with ‹ › and its twelve months. */
+@Composable
+fun CalendarMonthSheet(current: String, today: String, pick: (String) -> Unit) {
+    var year by remember { mutableIntStateOf(current.take(4).toIntOrNull() ?: 2026) }
+    Column(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            YearArrow(LineIcons.chevronLeft, "Año anterior", year > CalendarMath.MIN_YEAR) { year -= 1 }
+            Text("$year", style = bsDisplay(30), color = BS.ink, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            YearArrow(LineIcons.chevronRight, "Año siguiente", year < CalendarMath.MAX_YEAR) { year += 1 }
+        }
+        (1..12).chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { m ->
+                    val month = "%04d-%02d".format(year, m)
+                    val on = month == current
+                    val now = month == today.take(7)
+                    val shape = RoundedCornerShape(12.dp)
+                    Text(
+                        CalendarMath.monthName(month).take(3),
+                        style = bsBody(16, if (on) BodyWeight.Semibold else BodyWeight.Regular),
+                        color = if (on) BS.ink else BS.inkMuted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(shape)
+                            .background(if (on) BS.accent.copy(alpha = 0.16f) else BS.ink.copy(alpha = 0.04f))
+                            .border(if (now) 1.5.dp else 1.dp, if (now) BS.accent else BS.ink.copy(alpha = 0.10f), shape)
+                            .clickable(role = Role.Button) { pick(month) }
+                            .semantics {
+                                selected = on
+                                contentDescription = "${CalendarMath.monthName(month)} $year"
+                            }
+                            .padding(vertical = 14.dp),
+                    )
+                }
+            }
+        }
+        QuietChip("Ir a hoy", { pick(today.take(7)) })
+    }
+}
+
+@Composable
+private fun YearArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { LineIcon(icon, 18.dp, BS.ink.copy(alpha = if (enabled) 1f else 0.3f)) }
+}
