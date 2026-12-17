@@ -1,7 +1,10 @@
 # «Eliminar mi cuenta»: a member deletes their own account from the app (AD1)
 
-Status: DRAFT for adversarial plan review, round 5 (critical tier: a new production writer of member data and of
-the private records that name a member, behind the app's auth boundary). Rebased 2026-12-17 on `main` `cfb726f`,
+Status: APPROVED by adversarial plan review (critical tier: a new production writer of member data and of
+the private records that name a member, behind the app's auth boundary): rounds 6 and 7, two fresh reviewers,
+digest `f70886901d6eab4dcaecc1c5a6c93b9fcee96648aacaafc9db20541c4283a02e` (commit `5861755`); log in
+`2026-12-15-account-deletion-design-review-log.md`. The section «Post-approval changes» at the end was added
+after that approval and is NOT covered by it. Rebased 2026-12-17 on `main` `cfb726f`,
 after ADR-0095 moved every member's data into hidden documents (E0); every citation below is checked on that tree.
 Author: the App Store thread, 2026-12-15; rebased 2026-12-17.
 
@@ -536,3 +539,48 @@ delete it, so the reviewer-account script can recreate it.
 Standard order (CLAUDE.md): gates, one fresh code review of the diff, preview merge and dev alias check,
 PR to main, prod alias check, TestFlight. No production data is written by the release itself (no
 migration: `accountDeletedAt` is new and absent everywhere). The first real use is a person's own request.
+
+## Post-approval changes (2026-12-17, NOT covered by the review approval)
+
+Adopted from the non-blocking notes of the two approving reviewers. Each is covered by the code review of the
+diff, not by the plan review.
+
+- P1. E14 corrected: `calendarFeed.member`, `passwordAttempts.member` and `adminChatUsage.member` are weak
+  references (`weak: true` in each schema), not plain strings. Weak references do not block a delete, so no
+  decision changes; the records test is written from the schemas, not from E14.
+- P2. Line drift: `__clearMemberAccessCache` is at `memberAccess.ts:62`, `presence_members` at
+  `fairnessEligibility.ts:249`, the `MEMBER_FIELDS` refusal at `memberPrivateWrite.ts:69`.
+- P3. The writer refuses to write a deleted account back to life, in one place. `locateMember` also reads
+  `accountDeletedAt` and returns `deleted`; `addMemberPatch` and `commitMemberPhoto` throw a typed
+  `MemberDeletedError` for a deleted location (only `addAccountDeletion` writes it). This covers the person's
+  own writers (photo, password, availability, preferences) that a door still trusting the 30 s access cache
+  on another instance could run just after step B. D4's refusals stay, so admins get the 409 text instead of
+  the thrown error. C.3 also re-runs `deleteOwnFeed` and `deletePasswordAttempts`.
+- P4. `accessFromDoc`: `active = !!doc && doc.disabled !== true && !doc.accountDeletedAt`, so the kill does not
+  depend only on `disabled` staying true.
+- P5. C.4 runs only when every C.1 and C.3 step succeeded. After a hard delete the sweep, which finds people
+  by their profile, could no longer reach a leftover device token, feed, limiter or notice state.
+- P6. The sweep's queries live in `memberPrivateWrite.ts` (a raw reader for the reader guard):
+  `listRecentAccountDeletions(since)`. The sweep also looks, with no date limit, for a `memberPhoto` or
+  `memberPrivateBackup` whose member's profile has `accountDeletedAt`, deletes it and logs a warning (backups
+  hold name, email and password hash; they must not stay because step C and seven sweeps failed). A sweep
+  skipped for lateness logs that it was skipped.
+- P7. The screen's «tus sesiones» becomes «se cierran tus sesiones»: app and MCP grants are kept (id and
+  times only, D2). The records test classifies `appAuthGrant`, `mcpOauthGrant`, `appAuthCodeRedemption` and
+  `mcpOauthCodeRedemption` as IDS_ONLY_KEPT, and searches `announcedRecipients` too.
+- P8. Two more limits named in the docs and the privacy page: a phone that already loaded the photo keeps it
+  until the photo route's private cache expires; a Kids pair's name may carry the person's name (no pair in
+  production, checked 2026-12-17).
+- P9. Duplicate «Exmiembro» names: the derived solver history keys people by `member_name`
+  (`solverHistory.ts`), so two placeholders in the window would show the month generator's «Nombres
+  repetidos» warning. The history derivation skips members with `accountDeletedAt` if the code allows it
+  without changing anyone else's history; otherwise the limit is written down here and in the ADR.
+- P10. Older iPhone builds and Android do not know `account_deleted`: they fall back to the
+  `invalid_token`/`invalid_grant` path and sign out without the line. docs/MOBILE.md says so.
+- P11. A test for the race of a rules save checked before the commit and landing after C.0: the sweep removes
+  it, and until then the rules write refuses whole-document saves that keep that rule (D4).
+- P12. The ADR states that 5.1.1(v) is met for a super-admin because another super-admin can remove the role
+  first (D2's 403).
+- P13. Release check done 2026-12-17, read-only: 45 `teamMembers` stubs, 0 without `privateSince`, 45
+  profiles, 0 `kidsPair` with members. ADR-0095's own status line still says R1 is not released; it is
+  corrected in this delivery.
