@@ -13,6 +13,21 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,7 +54,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,13 +75,14 @@ import androidx.compose.ui.unit.sp
 import com.owtbackstage.app.R
 import com.owtbackstage.core.AppService
 import com.owtbackstage.core.AppState
+import com.owtbackstage.core.CalendarController
+import com.owtbackstage.core.MyAvailabilityStore
 import com.owtbackstage.core.Connection
 import com.owtbackstage.core.HomeGreeting
 import com.owtbackstage.core.Me
 import com.owtbackstage.core.Phase
 import com.owtbackstage.core.ServiceMonth
 import com.owtbackstage.core.ServicesState
-import kotlinx.coroutines.launch
 
 /** What the screens can ask for. The activity wires it to the controller; a test passes no-ops. */
 interface AppActions {
@@ -76,18 +91,30 @@ interface AppActions {
     fun reconnect()
     fun signOut()
     suspend fun refresh()
+
+    /** The Calendario tab's windows. */
+    val calendar: CalendarController
+
+    /** «Mi disponibilidad». */
+    val availability: MyAvailabilityStore
+
+    /** Runs [work] where the controllers live (the app's worker), then [then] on the main thread with its answer. */
+    fun <T> perform(work: suspend () -> T, then: (T) -> Unit = {})
 }
+
+/** [AppActions.perform] with nothing to hand back. */
+fun AppActions.act(work: suspend () -> Unit) = perform(work)
 
 /** The whole app for one state: the sign-in screen, the offline screen, or Inicio and a service's page. */
 @Composable
-fun BackstageApp(state: AppState, now: Long, actions: AppActions) {
+fun BackstageApp(state: AppState, now: Long, actions: AppActions, initialTab: MainTab = MainTab.Home) {
     Box(Modifier.fillMaxSize().background(BS.base)) {
         when (val phase = state.phase) {
             Phase.Starting -> Unit
             is Phase.SignedOut -> SignInScreen(phase.notice, busy = false, onSignIn = actions::signIn)
             Phase.SigningIn -> SignInScreen(null, busy = true, onSignIn = {})
             Phase.Offline -> OfflineScreen(state.banner, actions::reconnect)
-            is Phase.SignedIn -> SignedIn(phase.me, state, now, actions)
+            is Phase.SignedIn -> SignedIn(phase.me, state, now, actions, initialTab)
         }
     }
 }
@@ -142,36 +169,177 @@ fun OfflineScreen(banner: String?, reconnect: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The tabs, as on the iPhone: Inicio, and Calendario for the worship team. */
+enum class MainTab(val label: String) { Home("Inicio"), Calendar("Calendario") }
+
+/** The iPhone's `MainDestinations`: Alabanza (or a super-admin) gets the Calendario tab. */
+fun Me.inWorship(): Boolean = role == "super-admin" || "worship" in ministries
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions) {
-    var openId by rememberSaveable { mutableStateOf<String?>(null) }
+private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, initialTab: MainTab = MainTab.Home) {
+    val worship = me.inWorship()
+    val tabs = if (worship) listOf(MainTab.Home, MainTab.Calendar) else listOf(MainTab.Home)
+    // «Mi disponibilidad» lives on the Calendario when there is one, else on Inicio.
+    val availabilityTab = if (worship) MainTab.Calendar else MainTab.Home
+    var tabName by rememberSaveable { mutableStateOf(initialTab.name) }
+    val tab = MainTab.entries.firstOrNull { it.name == tabName }?.takeIf { it in tabs } ?: MainTab.Home
+    var homeOpenId by rememberSaveable { mutableStateOf<String?>(null) }
+    var calendarOpenId by rememberSaveable { mutableStateOf<String?>(null) }
+    var availabilityOn by rememberSaveable { mutableStateOf(false) }
     var showingProfile by rememberSaveable { mutableStateOf(false) }
     var onlyMine by rememberSaveable { mutableStateOf(false) }
+    var appToast by remember { mutableStateOf<String?>(null) }
+    val calendarState by actions.calendar.state.collectAsState()
+    val availabilityState by actions.availability.state.collectAsState()
     val loaded = state.services as? ServicesState.Loaded
-    val open = openId?.let { id -> loaded?.services?.firstOrNull { it.id == id } }
-    BackHandler(enabled = open != null) { openId = null }
 
-    Column(Modifier.fillMaxSize()) {
-        TopBar(me, back = if (open != null) ({ openId = null }) else null, profile = { showingProfile = true })
-        (state.connection as? Connection.Offline)?.let { OfflineStrip(it.shownSince, now, actions::reconnect) }
-        AnimatedContent(
-            targetState = open,
-            transitionSpec = {
-                if (targetState != null) {
-                    (slideInHorizontally { it / 3 } + fadeIn()) togetherWith fadeOut()
-                } else {
-                    fadeIn() togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
+    val reads = CalendarController.Reads.of(me)
+    LaunchedEffect(me.id, worship, reads) {
+        if (worship) {
+            actions.act {
+                if (actions.calendar.attach(reads)) actions.calendar.reload()
+                actions.calendar.loadIfNeeded()
+            }
+        }
+    }
+    // The entry rows say how many days are marked, so the read starts with the session, not with the screen.
+    LaunchedEffect(me.id) { actions.act { actions.availability.loadIfNeeded() } }
+    // A «Guardado» that lands after the screen closed («Guardar y salir») still shows, here.
+    LaunchedEffect(availabilityState.toast, availabilityOn) {
+        val line = availabilityState.toast
+        if (!availabilityOn && line != null) {
+            appToast = line
+            actions.act { actions.availability.consumeToast() }
+        }
+    }
+    LaunchedEffect(appToast) {
+        if (appToast != null) {
+            delay(2_500)
+            appToast = null
+        }
+    }
+
+    val showingAvailability = availabilityOn && tab == availabilityTab
+    fun openAvailability() {
+        tabName = availabilityTab.name
+        availabilityOn = true
+    }
+    val homeService = homeOpenId?.let { id -> loaded?.services?.firstOrNull { it.id == id } }
+    val calendarService = calendarOpenId?.let { id ->
+        calendarState.window?.services?.firstOrNull { it.id == id } ?: loaded?.services?.firstOrNull { it.id == id }
+    }
+    val openService = when {
+        showingAvailability -> null
+        tab == MainTab.Home -> homeService
+        else -> calendarService
+    }
+    fun closeService() {
+        if (tab == MainTab.Home) homeOpenId = null else calendarOpenId = null
+    }
+    fun select(t: MainTab) {
+        if (t == tab) {
+            // The tab already on screen: back to its root, as on the iPhone.
+            if (t == MainTab.Home) homeOpenId = null else calendarOpenId = null
+        } else {
+            tabName = t.name
+        }
+    }
+    BackHandler(enabled = openService != null) { closeService() }
+    BackHandler(enabled = showingAvailability) { availabilityOn = false }
+    BackHandler(enabled = !showingAvailability && openService == null && tab != MainTab.Home) { tabName = MainTab.Home.name }
+
+    val entry: @Composable () -> Unit = { MyAvailabilityEntry(availabilityState.summary, { openAvailability() }) }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 600.dp
+        val bar = tabs.size > 1 && !showingAvailability
+        Row(Modifier.fillMaxSize()) {
+            if (bar && wide) {
+                NavigationRail(containerColor = BS.base) {
+                    Spacer(Modifier.height(12.dp))
+                    tabs.forEach { t ->
+                        NavigationRailItem(
+                            selected = t == tab,
+                            onClick = { select(t) },
+                            icon = { LineIcon(t.icon(), 22.dp, if (t == tab) BS.accent else BS.inkDim) },
+                            label = { Text(t.label, style = bsBody(13, BodyWeight.Semibold)) },
+                            colors = NavigationRailItemDefaults.colors(
+                                selectedTextColor = BS.accent,
+                                unselectedTextColor = BS.inkDim,
+                                indicatorColor = BS.accent.copy(alpha = 0.12f),
+                            ),
+                        )
+                    }
                 }
-            },
-            contentKey = { it?.id },
-            label = "page",
-        ) { service ->
-            if (service != null && loaded != null) {
-                ServicePage(service, loaded.today)
-            } else {
-                Refreshable(actions) {
-                    HomeScreen(me, state.banner, state.services, onlyMine, { onlyMine = it }, open = { openId = it.id }, retry = actions::retryServices)
+                Box(Modifier.fillMaxHeight().width(1.dp).background(BS.ink.copy(alpha = 0.08f)))
+            }
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                if (!showingAvailability) {
+                    TopBar(me, back = if (openService != null) ({ closeService() }) else null, profile = { showingProfile = true })
+                    (state.connection as? Connection.Offline)?.let { OfflineStrip(it.shownSince, now, actions::reconnect) }
+                }
+                val insets = if (bar && !wide) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier
+                Box(Modifier.weight(1f).fillMaxWidth().then(insets)) {
+                    AnimatedContent(
+                        targetState = Page(tab, showingAvailability, openService),
+                        transitionSpec = {
+                            if (targetState.tab != initialState.tab) {
+                                fadeIn() togetherWith fadeOut()
+                            } else if (targetState.depth > initialState.depth) {
+                                (slideInHorizontally { it / 3 } + fadeIn()) togetherWith fadeOut()
+                            } else {
+                                fadeIn() togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
+                            }
+                        },
+                        contentKey = { it.key },
+                        label = "page",
+                    ) { page ->
+                        when {
+                            page.availability -> Box(Modifier.statusBarsPadding()) {
+                                MyAvailabilityScreen(availabilityState, actions, back = { availabilityOn = false })
+                            }
+                            page.service != null -> ServicePage(
+                                page.service,
+                                if (page.tab == MainTab.Calendar) calendarState.window?.today ?: loaded?.today.orEmpty() else loaded?.today.orEmpty(),
+                            )
+                            page.tab == MainTab.Calendar -> Refreshable({ done -> actions.perform({ actions.calendar.reload() }) { done() } }) {
+                                ReadingColumn(max = 1100.dp) {
+                                    CalendarScreen(calendarState, actions, open = { calendarOpenId = it.id }, availabilityEntry = entry)
+                                }
+                            }
+                            else -> Refreshable({ done -> actions.perform({ actions.refresh() }) { done() } }) {
+                                ReadingColumn(max = 1000.dp) {
+                                    HomeScreen(
+                                        me, state.banner, state.services, onlyMine, { onlyMine = it },
+                                        open = { homeOpenId = it.id },
+                                        retry = actions::retryServices,
+                                        availabilityEntry = if (availabilityTab == MainTab.Home) entry else null,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    appToast?.let { line ->
+                        ToastPill(line, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
+                    }
+                }
+                if (bar && !wide) {
+                    NavigationBar(containerColor = BS.base, tonalElevation = 0.dp) {
+                        tabs.forEach { t ->
+                            NavigationBarItem(
+                                selected = t == tab,
+                                onClick = { select(t) },
+                                icon = { LineIcon(t.icon(), 22.dp, if (t == tab) BS.accent else BS.inkDim) },
+                                label = { Text(t.label, style = bsBody(12, BodyWeight.Semibold)) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedTextColor = BS.accent,
+                                    unselectedTextColor = BS.inkDim,
+                                    indicatorColor = BS.accent.copy(alpha = 0.12f),
+                                ),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -179,7 +347,15 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions) {
 
     if (showingProfile) {
         ModalBottomSheet(onDismissRequest = { showingProfile = false }, containerColor = BS.base) {
-            ProfileSheet(me) {
+            ProfileSheet(
+                me,
+                availabilityEntry = {
+                    MyAvailabilityEntry(availabilityState.summary, {
+                        showingProfile = false
+                        openAvailability()
+                    })
+                },
+            ) {
                 showingProfile = false
                 actions.signOut()
             }
@@ -187,18 +363,27 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions) {
     }
 }
 
+/** What the signed-in area shows: a tab's root, a service on it, or «Mi disponibilidad». */
+private data class Page(val tab: MainTab, val availability: Boolean, val service: AppService?) {
+    val depth: Int get() = if (availability || service != null) 1 else 0
+    val key: String get() = "${tab.name}|$availability|${service?.id}"
+}
+
+private fun MainTab.icon() = when (this) {
+    MainTab.Home -> LineIcons.home
+    MainTab.Calendar -> LineIcons.calendar
+}
+
+/** Pull to refresh: [start] begins the reload and calls its `done` when it has landed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Refreshable(actions: AppActions, content: @Composable () -> Unit) {
+private fun Refreshable(start: (done: () -> Unit) -> Unit, content: @Composable () -> Unit) {
     var refreshing by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = {
             refreshing = true
-            scope.launch {
-                try { actions.refresh() } finally { refreshing = false }
-            }
+            start { refreshing = false }
         },
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -251,6 +436,7 @@ fun HomeScreen(
     setOnlyMine: (Boolean) -> Unit,
     open: (AppService) -> Unit,
     retry: () -> Unit,
+    availabilityEntry: (@Composable () -> Unit)? = null,
 ) {
     val hello = me.displayName.split(Regex("\\s+")).firstOrNull()?.takeIf { it.isNotEmpty() }?.let { "Hola, $it" }
     Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
@@ -262,6 +448,7 @@ fun HomeScreen(
             }
             ServicesState.NotInWorship -> {
                 Greeting(HomeGreeting(hello, "Bienvenido", "", null, null), hideLead = false)
+                availabilityEntry?.let { Box(Modifier.padding(top = 20.dp)) { it() } }
                 Quiet("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.")
             }
             is ServicesState.Failed -> {
@@ -271,15 +458,24 @@ fun HomeScreen(
                     BrandButton("Intentar de nuevo", retry)
                 }
             }
-            is ServicesState.Loaded -> Loaded(me, services.today, services.services, onlyMine, setOnlyMine, open)
+            is ServicesState.Loaded -> Loaded(me, services.today, services.services, onlyMine, setOnlyMine, open, availabilityEntry)
         }
     }
 }
 
 @Composable
-private fun Loaded(me: Me, today: String, list: List<AppService>, onlyMine: Boolean, setOnlyMine: (Boolean) -> Unit, open: (AppService) -> Unit) {
+private fun Loaded(
+    me: Me,
+    today: String,
+    list: List<AppService>,
+    onlyMine: Boolean,
+    setOnlyMine: (Boolean) -> Unit,
+    open: (AppService) -> Unit,
+    availabilityEntry: (@Composable () -> Unit)?,
+) {
     val greeting = HomeGreeting.make(me.displayName, today, list)
     Greeting(greeting, hideLead = false, showSub = greeting.serviceId != list.firstOrNull()?.id)
+    availabilityEntry?.let { Box(Modifier.padding(top = 20.dp)) { it() } }
     val next = list.firstOrNull()
     if (next == null) {
         Quiet("Todavía no hay servicios publicados para los próximos tres meses.")
@@ -301,9 +497,7 @@ private fun Loaded(me: Me, today: String, list: List<AppService>, onlyMine: Bool
     }
     ServiceMonth.group(rest).forEach { month ->
         SheetTitle(month.title, Modifier.padding(top = 20.dp, bottom = 10.dp), count = month.services.size)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            month.services.forEach { service -> ServiceFoldedCard(service, today) { open(service) } }
-        }
+        AdaptiveCards(month.services) { service -> ServiceFoldedCard(service, today) { open(service) } }
     }
 }
 
@@ -394,13 +588,13 @@ fun ServicePage(service: AppService, today: String) {
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        ServiceFullCard(service, today)
+        ReadingColumn { ServiceFullCard(service, today) }
     }
 }
 
 /** «Tu perfil», phase 1: who is signed in and «Cerrar sesión». */
 @Composable
-fun ProfileSheet(me: Me, signOut: () -> Unit) {
+fun ProfileSheet(me: Me, availabilityEntry: (@Composable () -> Unit)? = null, signOut: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 32.dp).navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -415,6 +609,7 @@ fun ProfileSheet(me: Me, signOut: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(12.dp))
+        availabilityEntry?.invoke()
         Text(
             "Cerrar sesión",
             style = bsBody(17, BodyWeight.Semibold),
