@@ -102,7 +102,7 @@ export function parseMigrationBody(raw: unknown): ParsedBody {
   if (mode === "restore" && pick && b.confirm !== undefined) return { ok: false, error: "pick_and_confirm" };
   if (b.apply !== undefined && !WRITING_MODES.has(mode)) return { ok: false, error: "apply_not_used" };
   if (b.allowMissingPhoto !== undefined && mode !== "copy") return { ok: false, error: "allow_missing_photo_not_used" };
-  if (b.offset !== undefined && mode !== "selfcheck") return { ok: false, error: "offset_not_used" };
+  if (b.offset !== undefined && mode !== "selfcheck" && mode !== "writecheck") return { ok: false, error: "offset_not_used" };
   if (b.baseline !== undefined && (mode !== "selfcheck" || pick !== "synthetic")) return { ok: false, error: "baseline_not_used" };
 
   return {
