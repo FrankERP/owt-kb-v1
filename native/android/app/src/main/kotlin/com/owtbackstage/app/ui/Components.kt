@@ -58,9 +58,12 @@ import com.owtbackstage.core.uniqueFaces
 
 /** A card with an edge: the card colour, the day's 3dp rail on the left, a hairline and a soft shadow. */
 @Composable
-fun Modifier.cardSurface(kind: ServiceKind? = null): Modifier {
+fun Modifier.cardSurface(kind: ServiceKind? = null): Modifier = railSurface(kind?.let { toneColor(it) })
+
+/** [cardSurface] with any rail colour (null = no rail). */
+@Composable
+fun Modifier.railSurface(rail: Color?): Modifier {
     val shape = RoundedCornerShape(PanelRadius)
-    val rail = if (kind != null) toneColor(kind) else Color.Transparent
     val card = BS.card
     val border = BS.ink.copy(alpha = 0.08f)
     return this
@@ -68,7 +71,7 @@ fun Modifier.cardSurface(kind: ServiceKind? = null): Modifier {
         .shadow(elevation = 3.dp, shape = shape, ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.12f))
         .clip(shape)
         .background(card)
-        .drawBehind { if (kind != null) drawRect(rail, size = Size(3.dp.toPx(), size.height)) }
+        .drawBehind { if (rail != null) drawRect(rail, size = Size(3.dp.toPx(), size.height)) }
         .border(1.dp, border, shape)
 }
 
@@ -111,7 +114,11 @@ fun LineIcon(icon: ImageVector, size: Dp = 14.dp, tint: Color = BS.inkMuted, mod
 
 /** The date as a calendar leaf: the weekday on the day's wash, the day number, the month. */
 @Composable
-fun DateLeaf(date: String, kind: ServiceKind) {
+fun DateLeaf(date: String, kind: ServiceKind) = ToneLeaf(date, toneColor(kind), toneWash(kind))
+
+/** [DateLeaf] in any colour (an Oasis Kids Sunday, a Jóvenes meeting). */
+@Composable
+fun ToneLeaf(date: String, tone: Color, wash: Color = tone.copy(alpha = 0.14f)) {
     val (weekday, day, month) = ServiceDay.leaf(date)
     val shape = RoundedCornerShape(12.dp)
     Column(
@@ -125,9 +132,9 @@ fun DateLeaf(date: String, kind: ServiceKind) {
         Text(
             weekday.uppercase(),
             style = bsLabel(10, 0.16f),
-            color = toneColor(kind),
+            color = tone,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().background(toneWash(kind)).padding(vertical = 3.dp),
+            modifier = Modifier.fillMaxWidth().background(wash).padding(vertical = 3.dp),
         )
         Text(day, style = bsDisplay(28), color = BS.ink, modifier = Modifier.padding(top = 6.dp))
         Text(month.uppercase(), style = bsLabel(10, 0.16f), color = BS.inkDim, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))

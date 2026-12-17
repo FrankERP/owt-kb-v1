@@ -63,6 +63,16 @@ class MainActivity : ComponentActivity() {
         override fun signOut() { app.scope.launch { controller.signOut() } }
         // On the app's scope, only awaited here: leaving the screen mid-refresh must not cancel the read.
         override suspend fun refresh() = app.scope.launch { controller.reload() }.join()
+        override val calendar get() = app.calendar
+        override val availability get() = app.availability
+
+        // The controllers live on the app's one worker; only the answer comes back to the screen.
+        override fun <T> perform(work: suspend () -> T, then: (T) -> Unit) {
+            app.scope.launch {
+                val answer = work()
+                withContext(Dispatchers.Main) { then(answer) }
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -105,7 +115,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(networkCallback)
-        if (app.foregrounded) app.scope.launch { controller.refreshIfStale() }
+        if (app.foregrounded) {
+            app.scope.launch {
+                controller.refreshIfStale()
+                app.calendar.refreshIfStale()
+                app.availability.refreshIfStale()
+            }
+        }
         app.foregrounded = true
     }
 
