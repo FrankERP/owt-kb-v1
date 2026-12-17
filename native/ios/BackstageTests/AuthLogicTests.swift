@@ -36,6 +36,7 @@ final class AppConfigTests: XCTestCase {
         XCTAssertEqual(config.supportURL.absoluteString, "https://owt-backstage.vercel.app/soporte")
         XCTAssertEqual(LegalCopy.section, "Privacidad y ayuda")
         XCTAssertEqual(LegalCopy.privacy, "Aviso de privacidad")
+        XCTAssertEqual(LegalCopy.support, "Ayuda y soporte")
     }
 
     func testLocalUsesThePrivateSchemeTheServerAcceptsOnlyOnLocalhost() {
