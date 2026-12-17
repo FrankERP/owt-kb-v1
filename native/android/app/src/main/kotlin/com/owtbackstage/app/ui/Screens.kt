@@ -88,6 +88,9 @@ import com.owtbackstage.core.MyAvailabilityStore
 import com.owtbackstage.core.LibraryStore
 import com.owtbackstage.core.MixPlayer
 import com.owtbackstage.core.NoticeRoute
+import com.owtbackstage.core.PushRegistrar
+import com.owtbackstage.core.asksForNotifications
+import kotlinx.coroutines.flow.StateFlow
 import com.owtbackstage.core.NoticesState
 import com.owtbackstage.core.NoticesStore
 import com.owtbackstage.core.SongSeed
@@ -120,6 +123,21 @@ interface AppActions {
 
     /** «Avisos»: the bell's count and the sheet's list; none in a drawing test that does not show the bell. */
     val notices: NoticesStore? get() = null
+
+    /** Push: this install's registration; none in a drawing test, where no push row shows. */
+    val push: PushRegistrar? get() = null
+
+    /** A tapped push's path, waiting to open; none in a drawing test. */
+    val pushOpens: StateFlow<String?>? get() = null
+
+    /** The tapped push has opened. */
+    fun pushOpened() {}
+
+    /** «Activar»: the phone's prompt, or its settings when the prompt already ran. */
+    fun enablePush() {}
+
+    /** «Abrir ajustes»: this app's notification settings. */
+    fun openPushSettings() {}
 
     /** Runs [work] where the controllers live (the app's worker), then [then] on the main thread with its answer. */
     fun <T> perform(work: suspend () -> T, then: (T) -> Unit = {})
@@ -252,6 +270,21 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     val noticesStore = actions.notices
     val notices by (noticesStore?.state ?: NoNotices).collectAsState()
     var showingNotices by rememberSaveable { mutableStateOf(false) }
+    val pushStore = actions.push
+    val push by (pushStore?.state ?: NoPush).collectAsState()
+    val pushPath by (actions.pushOpens ?: NoPushPath).collectAsState()
+    // «Activa las notificaciones» on Inicio (only for the people the app asks), under «Mi disponibilidad».
+    val pushInvite: (@Composable () -> Unit)? = if (pushStore != null && me.asksForNotifications) {
+        {
+            PushInviteRow(
+                push, now,
+                enable = actions::enablePush,
+                notNow = { actions.act { pushStore.snoozeInvite() } },
+            )
+        }
+    } else {
+        null
+    }
 
     val reads = CalendarController.Reads.of(me)
     LaunchedEffect(me.id, worship, reads) {
@@ -336,6 +369,21 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     BackHandler(enabled = openSong != null) { closeSong() }
     BackHandler(enabled = showingAvailability) { availabilityOn = false }
     BackHandler(enabled = !showingAvailability && openService == null && openSong == null && tab != MainTab.Home) { tabName = MainTab.Home.name }
+
+    // A tapped push opens what it is about, like a tapped notice: its service on Inicio when it is listed, else
+    // Inicio. It waits while the services are still loading, so a push that launched the app still finds its service.
+    LaunchedEffect(pushPath, state.services is ServicesState.Loading) {
+        val path = pushPath ?: return@LaunchedEffect
+        if (state.services is ServicesState.Loading) return@LaunchedEffect
+        showingNotices = false
+        showingProfile = false
+        showingPlayer = false
+        availabilityOn = false
+        homeSong = null
+        homeOpenId = NoticeRoute.from(path).serviceId(loaded?.services.orEmpty())
+        tabName = MainTab.Home.name
+        actions.pushOpened()
+    }
 
     val entry: @Composable () -> Unit = { MyAvailabilityEntry(availabilityState.summary, { openAvailability() }) }
 
@@ -442,6 +490,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                         open = { homeOpenId = it.id },
                                         retry = actions::retryServices,
                                         availabilityEntry = if (availabilityTab == MainTab.Home) entry else null,
+                                        pushInvite = pushInvite,
                                     )
                                     }
                                 }
@@ -526,6 +575,18 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                         showingProfile = false
                         openAvailability()
                     })
+                },
+                notifications = if (pushStore != null && me.asksForNotifications) {
+                    {
+                        PushProfileRows(
+                            push,
+                            enable = actions::enablePush,
+                            openSettings = actions::openPushSettings,
+                            test = { actions.act { pushStore.test() } },
+                        )
+                    }
+                } else {
+                    null
                 },
             ) {
                 showingProfile = false
@@ -635,6 +696,7 @@ fun HomeScreen(
     open: (AppService) -> Unit,
     retry: () -> Unit,
     availabilityEntry: (@Composable () -> Unit)? = null,
+    pushInvite: (@Composable () -> Unit)? = null,
 ) {
     val hello = me.displayName.split(Regex("\\s+")).firstOrNull()?.takeIf { it.isNotEmpty() }?.let { "Hola, $it" }
     Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
@@ -647,6 +709,7 @@ fun HomeScreen(
             ServicesState.NotInWorship -> {
                 Greeting(HomeGreeting(hello, "Bienvenido", "", null, null), hideLead = false)
                 availabilityEntry?.let { Box(Modifier.padding(top = 20.dp)) { it() } }
+                pushInvite?.let { Box(Modifier.padding(top = if (availabilityEntry == null) 20.dp else 10.dp)) { it() } }
                 Quiet("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.")
             }
             is ServicesState.Failed -> {
@@ -656,7 +719,7 @@ fun HomeScreen(
                     BrandButton("Intentar de nuevo", retry)
                 }
             }
-            is ServicesState.Loaded -> Loaded(me, services.today, services.services, onlyMine, setOnlyMine, open, availabilityEntry)
+            is ServicesState.Loaded -> Loaded(me, services.today, services.services, onlyMine, setOnlyMine, open, availabilityEntry, pushInvite)
         }
     }
 }
@@ -670,10 +733,12 @@ private fun Loaded(
     setOnlyMine: (Boolean) -> Unit,
     open: (AppService) -> Unit,
     availabilityEntry: (@Composable () -> Unit)?,
+    pushInvite: (@Composable () -> Unit)?,
 ) {
     val greeting = HomeGreeting.make(me.displayName, today, list)
     Greeting(greeting, hideLead = false, showSub = greeting.serviceId != list.firstOrNull()?.id)
     availabilityEntry?.let { Box(Modifier.padding(top = 20.dp)) { it() } }
+    pushInvite?.let { Box(Modifier.padding(top = if (availabilityEntry == null) 20.dp else 10.dp)) { it() } }
     val next = list.firstOrNull()
     if (next == null) {
         Quiet("Todavía no hay servicios publicados para los próximos tres meses.")
@@ -792,7 +857,12 @@ fun ServicePage(service: AppService, today: String) {
 
 /** «Tu perfil», phase 1: who is signed in and «Cerrar sesión». */
 @Composable
-fun ProfileSheet(me: Me, availabilityEntry: (@Composable () -> Unit)? = null, signOut: () -> Unit) {
+fun ProfileSheet(
+    me: Me,
+    availabilityEntry: (@Composable () -> Unit)? = null,
+    notifications: (@Composable () -> Unit)? = null,
+    signOut: () -> Unit,
+) {
     Column(
         Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 32.dp).navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -808,6 +878,7 @@ fun ProfileSheet(me: Me, availabilityEntry: (@Composable () -> Unit)? = null, si
         )
         Spacer(Modifier.height(12.dp))
         availabilityEntry?.invoke()
+        notifications?.invoke()
         Text(
             "Cerrar sesión",
             style = bsBody(17, BodyWeight.Semibold),
