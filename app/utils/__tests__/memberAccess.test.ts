@@ -5,7 +5,7 @@ vi.mock("@/sanity/lib/serverClient", () => ({
   serverClient: { fetch: (...a: unknown[]) => fetchMock(...a) },
 }));
 
-import { isMemberActive, getMemberAccess, accessFromDoc, __clearMemberAccessCache } from "../memberAccess";
+import { isMemberActive, getMemberAccess, accessFromDoc, forgetMemberAccess, __clearMemberAccessCache } from "../memberAccess";
 
 beforeEach(() => { fetchMock.mockReset(); __clearMemberAccessCache(); });
 
@@ -42,7 +42,7 @@ describe("getMemberAccess", () => {
   it("returns the member's current role alongside active", async () => {
     fetchMock.mockResolvedValueOnce({ _id: "m1", disabled: false, role: "admin" });
     expect(await getMemberAccess("m1")).toEqual({
-      active: true, role: "admin", ministries: ["worship"], managesMinistries: [], ministryRoles: [],
+      active: true, deleted: false, role: "admin", ministries: ["worship"], managesMinistries: [], ministryRoles: [],
     });
   });
 
@@ -56,7 +56,7 @@ describe("getMemberAccess", () => {
   it("returns role null when the doc has no role field", async () => {
     fetchMock.mockResolvedValueOnce({ _id: "m1", disabled: false });
     expect(await getMemberAccess("m1")).toEqual({
-      active: true, role: null, ministries: ["worship"], managesMinistries: [], ministryRoles: [],
+      active: true, deleted: false, role: null, ministries: ["worship"], managesMinistries: [], ministryRoles: [],
     });
   });
 
@@ -65,7 +65,7 @@ describe("getMemberAccess", () => {
     // ["worship"] default — absence of a document is not legacy membership.
     fetchMock.mockResolvedValueOnce(null);
     expect(await getMemberAccess("gone")).toEqual({
-      active: false, role: null, ministries: [], managesMinistries: [], ministryRoles: [],
+      active: false, deleted: false, role: null, ministries: [], managesMinistries: [], ministryRoles: [],
     });
   });
 
@@ -87,7 +87,7 @@ describe("getMemberAccess", () => {
 
   it("treats a missing id as inactive without fetching", async () => {
     expect(await getMemberAccess("")).toEqual({
-      active: false, role: null, ministries: [], managesMinistries: [], ministryRoles: [],
+      active: false, deleted: false, role: null, ministries: [], managesMinistries: [], ministryRoles: [],
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -148,7 +148,53 @@ describe("accessFromDoc", () => {
   });
   it("grants nothing for a missing document", () => {
     expect(accessFromDoc(null)).toEqual({
-      active: false, role: null, ministries: [], managesMinistries: [], ministryRoles: [],
+      active: false, deleted: false, role: null, ministries: [], managesMinistries: [], ministryRoles: [],
     });
+  });
+});
+
+// AD1 (spec 2026-12-15-account-deletion-design.md D2, P4): a self-deleted account.
+describe("accessFromDoc — account deletion", () => {
+  it("is inactive and deleted with accountDeletedAt even when disabled is false (P4)", () => {
+    const a = accessFromDoc({ _id: "m7", disabled: false, accountDeletedAt: "2026-12-17T10:00:00.000Z" });
+    expect(a.active).toBe(false);
+    expect(a.deleted).toBe(true);
+  });
+  it("is deleted with accountDeletedAt and disabled true (the placeholder as step B writes it)", () => {
+    const a = accessFromDoc({ _id: "m7", disabled: true, accountDeletedAt: "2026-12-17T10:00:00.000Z" });
+    expect(a).toMatchObject({ active: false, deleted: true });
+  });
+  it("plain disabled is inactive but NOT deleted (the app keeps answering account_disabled)", () => {
+    expect(accessFromDoc({ _id: "m8", disabled: true })).toMatchObject({ active: false, deleted: false });
+  });
+  it("an empty or null accountDeletedAt deletes nothing", () => {
+    expect(accessFromDoc({ _id: "m9", accountDeletedAt: "" })).toMatchObject({ active: true, deleted: false });
+    expect(accessFromDoc({ _id: "m9", accountDeletedAt: null })).toMatchObject({ active: true, deleted: false });
+  });
+  it("the access read projects accountDeletedAt through priv() (read from the profile)", async () => {
+    fetchMock.mockResolvedValueOnce({ _id: "m1", disabled: false });
+    await getMemberAccess("m1");
+    const query = String(fetchMock.mock.calls[0][0]);
+    expect(query).toMatch(/"accountDeletedAt": select\(/);
+  });
+});
+
+describe("forgetMemberAccess", () => {
+  it("drops one member's cached snapshot so the next read is fresh", async () => {
+    let m1Deleted = false;
+    fetchMock.mockImplementation(async (_q: string, p: { id: string }) =>
+      p.id === "m1" && m1Deleted
+        ? { _id: "m1", disabled: true, accountDeletedAt: "2026-12-17T10:00:00.000Z" }
+        : { _id: p.id, disabled: false });
+    expect((await getMemberAccess("m1")).active).toBe(true);
+    await getMemberAccess("m2");
+    m1Deleted = true;
+    // Still cached as active until forgotten.
+    expect((await getMemberAccess("m1")).active).toBe(true);
+    forgetMemberAccess("m1");
+    expect(await getMemberAccess("m1")).toMatchObject({ active: false, deleted: true });
+    // Only m1 was forgotten: m2 is still served from the cache.
+    await getMemberAccess("m2");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });

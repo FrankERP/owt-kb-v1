@@ -30,6 +30,7 @@ import {
   saveKidsSunday,
   setKidsAvailability,
 } from "@/app/utils/kidsCommit";
+import { ACCOUNT_DELETED_REFUSAL } from "@/app/utils/accountDeleted";
 import type { CommitOutcome } from "@/app/utils/commitOutcome";
 import { V3_CONNECTOR_LINES as L } from "@/app/components/admin/v3Copy";
 import { refusalResult, runReadTool, successResult } from "../reads/errors";
@@ -97,8 +98,11 @@ const WRITER_COPY: Record<(typeof KIDS_ERROR)[keyof typeof KIDS_ERROR], string> 
 
 function writerRefusal(outcome: { status: number; body: unknown }): CallToolResult {
   const error = (outcome.body as { error?: unknown } | null)?.error;
-  const text = typeof error === "string" ? (WRITER_COPY as Record<string, string>)[error] : undefined;
-  const code = outcome.status === 404 ? "not_found" : outcome.status === 409 ? "stale_revision" : "invalid_request";
+  // AD1 D4: a deleted account's placeholder: the writers' own sentence passes through.
+  const text = error === ACCOUNT_DELETED_REFUSAL ? error : typeof error === "string" ? (WRITER_COPY as Record<string, string>)[error] : undefined;
+  // The deleted-account 409 is no lost race: «stale_revision» would invite a retry that refuses again.
+  const code =
+    outcome.status === 404 ? "not_found" : outcome.status === 409 && error !== ACCOUNT_DELETED_REFUSAL ? "stale_revision" : "invalid_request";
   return admissionRefusal(code, "kids_writer", text ?? "El planificador de Kids rechazó el cambio.");
 }
 

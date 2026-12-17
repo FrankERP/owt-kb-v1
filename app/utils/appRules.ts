@@ -37,6 +37,7 @@ import {
   addableRulePerson,
   cardsNamingSamePerson,
   poolNameVerdict,
+  rulePickerRoster,
   wirePatternCode,
   type RuleDay,
   type RuleLineItem,
@@ -200,7 +201,9 @@ export interface RulesViewInput {
 export function rulesView(input: RulesViewInput): AppRulesView {
   const { config, back, key } = input;
   const roster = input.roster as readonly RosterRow[];
-  const worship = roster.filter(isWorship);
+  // The pickers' people (pool candidates, rule-form voices). AD1 D4: never a deleted account's placeholder;
+  // `roster` itself keeps it, so a rule that still names it shows its name.
+  const worship = rulePickerRoster(roster).filter(isWorship);
   const byId = new Map(roster.map((m) => [m._id, m]));
   const pkeyOf = (text: string) => personKey(key, personWho(text, back, roster));
   const memberOfWho = (who: string) => (who.startsWith("id:") ? byId.get(who.slice(3)) : undefined);

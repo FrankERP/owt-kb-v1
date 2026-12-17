@@ -50,6 +50,8 @@ const D = {
   client: "unknown client_id",
   grant: "the grant is invalid, expired, revoked or was issued to another client",
   disabled: "account_disabled",
+  // AD1: the person deleted their own account; the app shows «Tu cuenta se eliminó.».
+  deleted: "account_deleted",
   retry: "try again",
   // A concurrent refresh of the SAME token won the rotation (spec D7). The app must NOT resend this
   // refresh token — it is already superseded, and presenting it again revokes the grant — but
@@ -72,9 +74,11 @@ function unavailable(stage: Stage, cause?: unknown): Response {
   return appTokenError("temporarily_unavailable", D.retry);
 }
 
-async function subjectStatus(sub: string): Promise<"live" | "disabled" | "error"> {
+async function subjectStatus(sub: string): Promise<"live" | "disabled" | "deleted" | "error"> {
   try {
-    return (await getMemberAccess(sub)).active ? "live" : "disabled";
+    const access = await getMemberAccess(sub);
+    if (access.active) return "live";
+    return access.deleted ? "deleted" : "disabled";
   } catch {
     return "error";
   }
@@ -120,6 +124,7 @@ async function exchangeCode(form: URLSearchParams, ctx: Ctx): Promise<Response> 
   const subject = await subjectStatus(claims.sub);
   if (subject === "error") return unavailable("member lookup");
   if (subject === "disabled") return appTokenError("invalid_grant", D.disabled);
+  if (subject === "deleted") return appTokenError("invalid_grant", D.deleted);
 
   const redeemed = await redeemAppCode(claims.jti);
   if (!redeemed.ok) {
@@ -151,6 +156,7 @@ async function refresh(form: URLSearchParams, ctx: Ctx): Promise<Response> {
   const subject = await subjectStatus(grant.sub);
   if (subject === "error") return unavailable("member lookup");
   if (subject === "disabled") return appTokenError("invalid_grant", D.disabled);
+  if (subject === "deleted") return appTokenError("invalid_grant", D.deleted);
 
   const rotated = await rotateAppRefresh(grant, rt.jti, ctx.origin);
   if (!rotated.ok) {

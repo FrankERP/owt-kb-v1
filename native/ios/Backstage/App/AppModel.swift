@@ -132,6 +132,9 @@ final class AppModel {
     /// The ministry of the last resolved tap, which the tabs bring forward when the person has it.
     private(set) var pushMinistry: AppMinistry? = .worship
     private let authority: SessionAuthority
+    /// «Eliminar mi cuenta»'s «delete sent» mark (AD1 D5 step 4), the same store the authority sets; read here to
+    /// pick the signed-out line.
+    private let deleteMark: DeleteMarkStoring
     /// `fileprivate`: `ProfileCalls.live`, below, calls the profile doors through it.
     fileprivate let api: APIClient
     /// A «Volver a entrar» on its way (N-PF1 D3): one at a time.
@@ -144,12 +147,15 @@ final class AppModel {
         store: TokenStoring,
         transport: HTTPTransport,
         launchCache: LaunchCaching = MemoryLaunchCache(),
-        connectivity: ConnectivityWatching = SilentConnectivity()
+        connectivity: ConnectivityWatching = SilentConnectivity(),
+        deleteMark: DeleteMarkStoring = MemoryDeleteMark(),
+        now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.config = config
         self.launchCache = launchCache
         self.connectivity = connectivity
-        authority = SessionAuthority(config: config, store: store, transport: transport)
+        self.deleteMark = deleteMark
+        authority = SessionAuthority(config: config, store: store, transport: transport, now: now, deleteMark: deleteMark)
         api = APIClient(config: config, authority: authority, transport: transport)
         myAvailability = MyAvailabilityStore()
         player = MixPlayer()
@@ -170,7 +176,8 @@ final class AppModel {
             store: KeychainTokenStore(),
             transport: URLSessionTransport(),
             launchCache: FileLaunchCache(),
-            connectivity: NetworkConnectivity()
+            connectivity: NetworkConnectivity(),
+            deleteMark: KeychainDeleteMark()
         )
     }
 
@@ -187,7 +194,8 @@ final class AppModel {
             return
         }
         guard hasSession else {
-            enterSignedOut(notice: nil)
+            // A session that ended with the «delete sent» mark set, before its line could be shown (AD1 D5).
+            enterSignedOut(notice: deleteMark.isSet() ? AccountDeletionCopy.signedOut : nil)
             return
         }
         // Open at once with what the phone kept (Frank 2026-12-13): the launch never waits on the network when
@@ -1261,12 +1269,20 @@ final class AppModel {
         await loadServices()
     }
 
-    func signOut() async {
+    /// «Cerrar sesión», and the end of «Eliminar mi cuenta» (`notice`: «Tu cuenta se eliminó.», AD1 D5). The line
+    /// asked for here is the one shown: the forget below may meet a 401 that must not replace it.
+    func signOut(notice: String? = nil) async {
         player.stop()
         // While the session still works: the server forgets this phone's token (N-P1 D7 step 1).
         // Steps 2–4 (APNs, Firebase, forget) run from `enterSignedOut`, after the revoke, so a slow
         // Firebase never holds the sign-out.
         await push.forgetOnServer()
+        // With the «delete sent» mark set, a session the server ended during that forget is the deletion (AD1 D5).
+        var endedAsDeleted = false
+        if notice == nil, deleteMark.isSet() {
+            let holdsSession = try? await authority.restore()
+            endedAsDeleted = holdsSession == false
+        }
         await authority.signOut()
         ImageStore.shared.clear()
         banner = nil
@@ -1283,7 +1299,7 @@ final class AppModel {
         // So are the days being marked: nothing pending, sent or locked reaches the next person (M-D1 D5).
         myAvailability.reset()
         myAvailabilityPending = false
-        enterSignedOut(notice: nil)
+        enterSignedOut(notice: notice ?? (endedAsDeleted ? AccountDeletionCopy.signedOut : nil))
     }
 
     // MARK: Helpers
@@ -1293,6 +1309,8 @@ final class AppModel {
     private func enterSignedOut(notice: String?) {
         sessionGeneration += 1
         phase = .signedOut(notice: notice)
+        // Whatever the «delete sent» mark was for has now been told, or no longer applies (AD1 D5).
+        deleteMark.clear()
         // Nothing of this person's is kept for the next launch, nor shown as offline.
         launchCache.clear()
         connection = .online
@@ -1342,6 +1360,15 @@ final class AppModel {
         return .server(status: 0)
     }
 
+    /// The line of a session the server ended (AD1 D5): with the «delete sent» mark set (`account_deleted` sets it
+    /// too), any end is the deletion; and a call that lands after «Tu cuenta se eliminó.» is showing keeps it.
+    private func sessionEndLine(otherwise usual: String?) -> String? {
+        if deleteMark.isSet() || phase == .signedOut(notice: AccountDeletionCopy.signedOut) {
+            return AccountDeletionCopy.signedOut
+        }
+        return usual
+    }
+
     private static func message(for error: SessionError) -> String {
         error == .network
             ? "No hay conexión. Revisa tu internet e intenta de nuevo."
@@ -1372,7 +1399,7 @@ final class AppModel {
             monthPlan = nil
             myAvailability.reset()
             myAvailabilityPending = false
-            enterSignedOut(notice: nil)
+            enterSignedOut(notice: sessionEndLine(otherwise: nil))
         case .accountDisabled:
             player.stop()
             services = .loading
@@ -1382,7 +1409,7 @@ final class AppModel {
             monthPlan = nil
             myAvailability.reset()
             myAvailabilityPending = false
-            enterSignedOut(notice: "Tu acceso está desactivado. Habla con un administrador.")
+            enterSignedOut(notice: sessionEndLine(otherwise: "Tu acceso está desactivado. Habla con un administrador."))
         case .network, .unavailable, .server:
             let message = Self.message(for: sessionError)
             switch phase {
@@ -1481,6 +1508,25 @@ extension AppModel {
             if cause == .signedOut || cause == .accountDisabled { show(cause) }
             return nil
         }
+    }
+
+    /// «Eliminar mi cuenta» (AD1 D5 step 4): the mark beside the tokens, then the one POST. A 2xx signs out with
+    /// «Tu cuenta se eliminó.»; a definite refusal clears the mark; a lost answer keeps it, so the end of the
+    /// session that follows, if the delete landed, still says so.
+    func deleteAccount() async -> AccountDeletion {
+        await authority.markDeleteSent()
+        let outcome: AccountDeletion
+        do {
+            outcome = try await api.deleteAccount()
+        } catch {
+            await authority.deleteAnswered(refused: false)
+            let cause = Self.sessionError(from: error)
+            if cause == .signedOut || cause == .accountDisabled { show(cause) }
+            return .failed
+        }
+        await authority.deleteAnswered(refused: outcome.refusedForSure)
+        if outcome == .deleted { await signOut(notice: AccountDeletionCopy.signedOut) }
+        return outcome
     }
 
     /// A new alias or photo landed: the signed-in `Me` follows, so the face and name everywhere do.
@@ -1613,7 +1659,8 @@ extension ProfileCalls {
                 guard let model else { return .failed }
                 return await model.profileCall { try await model.api.revokeDevice(id: id) }
             },
-            landed: { [weak model] alias, photoUrl in model?.profileLanded(alias: alias, photoUrl: photoUrl) }
+            landed: { [weak model] alias, photoUrl in model?.profileLanded(alias: alias, photoUrl: photoUrl) },
+            deleteAccount: { [weak model] in await model?.deleteAccount() ?? .failed }
         )
     }
 }

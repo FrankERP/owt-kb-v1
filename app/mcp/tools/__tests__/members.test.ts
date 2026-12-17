@@ -85,6 +85,16 @@ describe("list_members / get_member", () => {
     expect((kids.personas as Array<Record<string, unknown>>).map((p) => p.memberId)).toEqual(["kid"]);
   });
 
+  it("never lists a deleted account's placeholder, even with includeDisabled (AD1 D4)", async () => {
+    const gone = { id: "gone", deleted: true, view: memberView({ member_name: "Exmiembro", disabled: true, memberType: [] }) };
+    d.people.mockResolvedValue([vale, kidsOnly, gone]);
+    for (const input of [{}, { includeDisabled: true }]) {
+      const ids = (sc(await listMembersResult(input, d)).personas as Array<Record<string, unknown>>).map((p) => p.memberId);
+      expect(ids).not.toContain("gone");
+    }
+    expect((sc(await listMembersResult({ includeDisabled: true }, d)).personas as unknown[]).length).toBe(2);
+  });
+
   it("get_member carries the email; a draft id is refused", async () => {
     expect(JSON.stringify(sc(await getMemberResult({ memberId: "vale" }, d)))).toContain("vale@example.com");
     expect(textOf(await getMemberResult({ memberId: "drafts.vale" }, d))).toMatch(/borrador/);

@@ -131,7 +131,10 @@ const PROTECTED_LOADER_RE = new RegExp(`\\b(${PROTECTED_LOADER_HELPERS.join("|")
  * own runtime assertion. An ALIASED import is not chased; the executor's caller pin
  * (`serviceCommitCallers.test.ts`) pins its importers by module instead.
  */
-export const PROTECTED_WRITE_EXECUTORS = ["executeFairnessMonthWrites"] as const;
+// `scrubFairnessName` (account self-deletion, AD1 D3 C.1) is the second mutator of `fairnessMonth`:
+// it sets only a deleted member's `people[].name` through an injected client too. Its one caller is
+// `app/utils/memberSelfDeleteCommit.ts`, which becomes a `protected-write` site by this rule.
+export const PROTECTED_WRITE_EXECUTORS = ["executeFairnessMonthWrites", "scrubFairnessName"] as const;
 
 const PROTECTED_EXECUTOR_RE = new RegExp(`\\b(function\\s+)?(${PROTECTED_WRITE_EXECUTORS.join("|")})\\s*(?=[<(])`, "g");
 
@@ -343,10 +346,17 @@ export const PROTECTED_RUNTIME_WRITERS: readonly AuditExemption[] = [
     removalOwner: "permanent runtime writer (never removed — the eligibility record's write surface itself)",
   },
   {
+    file: "app/utils/memberSelfDeleteCommit.ts",
+    operation: "module",
+    reason:
+      "the account self-deletion (AD1, spec 2026-12-15-account-deletion-design.md D3 C.1): after the account is dead it calls `scrubFairnessName`, the fairness owner's second executor, which sets only `people[].name` to «Exmiembro» on the months that list the person (outside the content hash; `blocks`, the hash and the stamps untouched). It commits no fairness transaction itself; `serviceCommitCallers.test.ts` pins its callers (the app's delete-account door and the daily cron)",
+    removalOwner: "permanent runtime writer (never removed — the account deletion Apple requires)",
+  },
+  {
     file: "app/utils/fairnessMonthWriteRequest.ts",
     operation: "module",
     reason:
-      "declares the one write executor of the monthly eligibility record (`fairnessMonth`, solver v3 C2 WR-16), which mutates through an INJECTED client for both actors: the route's create-by-collision and revision-asserted whole replace, and the reconstruction actor's guarded delete (a revision-asserting no-op patch and the delete in one transaction) — the only delete of the type. It never uses createOrReplace. A site through the executor rule (`PROTECTED_WRITE_EXECUTORS`); its importers are pinned by `serviceCommitCallers.test.ts`, over app/ and scripts/",
+      "declares the one write executor of the monthly eligibility record (`fairnessMonth`, solver v3 C2 WR-16), which mutates through an INJECTED client for both actors: the route's create-by-collision and revision-asserted whole replace, and the reconstruction actor's guarded delete (a revision-asserting no-op patch and the delete in one transaction) — the only delete of the type. It never uses createOrReplace. It also declares `scrubFairnessName` (account self-deletion, AD1), which sets only a deleted member's `people[].name` (outside the content hash) under each month's `_rev`, called only by `app/utils/memberSelfDeleteCommit.ts`. A site through the executor rule (`PROTECTED_WRITE_EXECUTORS`); its importers are pinned by `serviceCommitCallers.test.ts`, over app/ and scripts/",
     removalOwner: "permanent runtime writer (never removed — the eligibility record's only mutation path)",
   },
   {

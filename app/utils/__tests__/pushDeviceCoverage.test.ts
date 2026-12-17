@@ -41,4 +41,16 @@ describe("appPushDevice has one writer", () => {
     }
     expect(importers.sort()).toEqual(["app/appAuth/documentTypes.ts", "app/utils/appPushDeviceCommit.ts"]);
   });
+
+  // AD1 D3 C.1/C.3: the writer's member-wide delete runs only for a person who deleted their own account.
+  it("only the account self-deletion calls `forgetMemberDevices`", () => {
+    const callers: string[] = [];
+    for (const f of walk(path.join(REPO, "app"))) {
+      const rel = path.relative(REPO, f);
+      if (rel === "app/utils/appPushDeviceCommit.ts") continue;
+      const src = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+      if (/\bforgetMemberDevices\s*\(/.test(src)) callers.push(rel);
+    }
+    expect(callers.filter((c) => c !== "app/utils/memberSelfDeleteCommit.ts")).toEqual([]);
+  });
 });

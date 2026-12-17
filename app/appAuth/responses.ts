@@ -16,11 +16,20 @@ export function appPreflightResponse(status: 404 | 503): Response {
 /**
  * The guard's 401. `invalid_token` (expired, malformed, revoked: the app
  * refreshes, then signs in) vs `account_disabled` (the member is no longer
- * active: the app signs out AND shows «Tu acceso está desactivado»).
+ * active: the app signs out AND shows «Tu acceso está desactivado») vs
+ * `account_deleted` (AD1: the person deleted their own account: the app signs
+ * out AND shows «Tu cuenta se eliminó.»). An inactive member's answer is built
+ * only by {@link inactiveAppResponse}; a guard test forbids the two account codes
+ * anywhere else.
  */
-export function appUnauthorizedResponse(cause: "no_token" | "invalid_token" | "account_disabled"): Response {
+export function appUnauthorizedResponse(cause: "no_token" | "invalid_token" | "account_disabled" | "account_deleted"): Response {
   const challenge = cause === "no_token" ? "Bearer" : `Bearer error="invalid_token"`;
   return jsonNoStore({ error: cause === "no_token" ? "unauthorized" : cause }, 401, { "WWW-Authenticate": challenge });
+}
+
+/** The 401 for a member who is no longer active: `account_deleted` after a self-deletion, else `account_disabled`. */
+export function inactiveAppResponse(access: { deleted?: boolean }): Response {
+  return appUnauthorizedResponse(access.deleted ? "account_deleted" : "account_disabled");
 }
 
 export function appForbiddenResponse(): Response {

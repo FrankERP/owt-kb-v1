@@ -269,3 +269,76 @@ export async function recordSpend(memberId: string, month: string, micro: number
     .patch(_id, (p) => p.inc({ spentMicroUsd: micro, questions: 1 }).set({ updatedAt: new Date().toISOString() }))
     .commit();
 }
+
+// ── Account self-deletion (AD1 D3 C.1) ──────────────────────────────────────
+
+/** The slice of a Sanity client {@link deleteMemberChatUsage} uses. `writeClient` satisfies it. */
+export interface ChatUsageDeleteTransaction {
+  delete(id: string): ChatUsageDeleteTransaction;
+  commit(): Promise<unknown>;
+}
+export interface ChatUsageDeleteClient {
+  fetch(query: string, params: Record<string, unknown>): Promise<unknown>;
+  transaction(): ChatUsageDeleteTransaction;
+}
+
+export interface ChatUsageDeleteDeps {
+  client?: ChatUsageDeleteClient;
+  /** True when the client carries its token. Default: `SANITY_WRITE_TOKEN` is set. */
+  hasWriteToken?: () => boolean;
+}
+
+// Every month of this admin: the id scheme `adminChatUsage.<memberId>.<YYYY-MM>`, and the weak
+// `member` reference. The raw default perspective (apiVersion 2024-07-23) lists a draft too.
+const MEMBER_USAGE_QUERY = `*[_type == "adminChatUsage" && (string::startsWith(_id, $prefix) || member._ref == $member)]{ _id, "mine": member._ref == $member }`;
+
+/** A fixed message: a Sanity error's own text may carry an id. */
+function chatUsageDeleteFailure(step: "read" | "delete", err: unknown): Error {
+  const status = err && typeof err === "object" ? (err as { statusCode?: unknown }).statusCode : undefined;
+  return new Error(`[adminChat] usage ${step} failed${typeof status === "number" ? ` status=${status}` : ""}`);
+}
+
+/**
+ * AD1 D3 C.1: delete every monthly spend counter of this member (`adminChatUsage.<memberId>.*`), the
+ * one delete of the type. Only after the account is dead: deleting it earlier would lift the spend cap.
+ * Reads the ids fresh and deletes them by explicit id in ONE transaction: a re-run finds nothing,
+ * commits nothing and answers 0. Throws on a bad id, an untokened client (refused BEFORE the read: an
+ * untokened read of a dotted id answers «nothing» with no error), a read that is not a list, or a
+ * failed read or commit. Returns how many documents it deleted. Called only by
+ * `app/utils/memberSelfDeleteCommit.ts`.
+ */
+export async function deleteMemberChatUsage(memberId: string, deps: ChatUsageDeleteDeps = {}): Promise<number> {
+  if (typeof memberId !== "string" || memberId === "") throw new Error("[adminChat] usage delete needs a member id");
+  const hasToken = deps.hasWriteToken ?? (() => (process.env.SANITY_WRITE_TOKEN ?? "") !== "");
+  if (!hasToken()) throw new Error("[adminChat] usage delete refused: SANITY_WRITE_TOKEN is not set");
+  const c = deps.client ?? (writeClient as unknown as ChatUsageDeleteClient);
+
+  const prefix = adminChatUsageDocId(memberId, "");
+  let raw: unknown;
+  try {
+    raw = await c.fetch(MEMBER_USAGE_QUERY, { prefix, member: memberId });
+  } catch (err) {
+    throw chatUsageDeleteFailure("read", err);
+  }
+  if (!Array.isArray(raw)) throw new Error("[adminChat] usage read answered no list");
+  // The prefix alone would also match a longer member id that starts with this one and a dot, so an
+  // id counts only when what follows the prefix is a month, or the document names this member.
+  const ids = [
+    ...new Set(
+      raw
+        .filter((row): row is { _id: string; mine?: unknown } => !!row && typeof (row as { _id?: unknown })._id === "string")
+        .filter((row) => row.mine === true || /^\d{4}-\d{2}$/.test(row._id.slice(prefix.length)))
+        .map((row) => row._id),
+    ),
+  ];
+  if (ids.length === 0) return 0;
+
+  let tx = c.transaction();
+  for (const id of ids) tx = tx.delete(id);
+  try {
+    await tx.commit();
+  } catch (err) {
+    throw chatUsageDeleteFailure("delete", err);
+  }
+  return ids.length;
+}

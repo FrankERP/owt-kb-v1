@@ -373,8 +373,11 @@ export async function listMembersResult(args: z.infer<typeof LIST_MEMBERS_INPUT>
       ministry = resolveMinistry(args.ministry);
       if (!ministry) return refusalResult(`«${args.ministry}» no es un ministerio. Los ministerios: ${Object.values(MINISTRIES).map((m) => m.name).join(", ")}.`);
     }
+    // AD1 D4: a deleted account's «Exmiembro» placeholder is never listed, even with includeDisabled; the
+    // shared read keeps it so seats still show its name.
     const people = (await deps.people()).filter(
-      (p: RosterMember) => (args.includeDisabled || !p.view.disabled) && (!ministry || normalizeMinistries(p.view.ministries).includes(ministry)),
+      (p: RosterMember) =>
+        !p.deleted && (args.includeDisabled || !p.view.disabled) && (!ministry || normalizeMinistries(p.view.ministries).includes(ministry)),
     );
     return successResult({ personas: people.map((p) => personSummary(p.id, p.view, false)), total: people.length });
   });

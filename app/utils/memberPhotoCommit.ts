@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import sharp from "sharp";
 import { revalidateServiceViews } from "@/app/utils/revalidate";
 import { sha256Hex, signedPhotoUrl } from "@/app/utils/memberPhotoUrl";
-import { commitMemberPhoto, type PreparedMemberPhoto } from "@/app/utils/memberPrivateWrite";
+import { commitMemberPhoto, locateMember, type PreparedMemberPhoto } from "@/app/utils/memberPrivateWrite";
 
 /**
  * A member's own profile photo — moved verbatim out of `POST /api/me/photo` (N-PF1 D1); called by
@@ -102,7 +102,8 @@ export async function setOwnPhoto(memberId: string, file: File | null): Promise<
   return { status: 200, body: { photoUrl: signedPhotoUrl(res.key, res.sha256) } };
 }
 
-export type MemberPhotoRefusal = "no_file" | "too_large" | "bad_type" | "bad_content" | "paused" | "gone" | "changed";
+/** `member_deleted`: AD1 D4, the person deleted their own account; the placeholder never gets a photo back. */
+export type MemberPhotoRefusal = "no_file" | "too_large" | "bad_type" | "bad_content" | "paused" | "gone" | "changed" | "member_deleted";
 
 /**
  * A super-admin sets ANOTHER member's photo (N-PE1 D9) — the body of `POST /api/admin/members/[id]/photo`
@@ -117,6 +118,9 @@ export async function setMemberPhoto(
   memberId: string,
   file: File | null,
 ): Promise<{ ok: true; photoUrl: string | null } | { ok: false; code: MemberPhotoRefusal }> {
+  // AD1 D4: refused before anything is read or uploaded. `commitMemberPhoto` also refuses a deleted
+  // location (as not found); this check is what gives the admin the words.
+  if ((await locateMember(memberId))?.deleted) return { ok: false, code: "member_deleted" };
   if (!file) return { ok: false, code: "no_file" };
   // Size check before reading into memory.
   if (file.size > PHOTO_MAX_BYTES) return { ok: false, code: "too_large" };

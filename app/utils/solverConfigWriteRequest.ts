@@ -42,6 +42,7 @@ import { normalizeLabel } from "./normalizeLabel";
 import { normalizeMinistries } from "@/app/ministries";
 import { displayMemberName, rulePersonNamesMember } from "./memberRuleNames";
 import { resolveRulePersonId, type RosterMember } from "./sundayCadence";
+import { isAccountDeleted } from "./accountDeleted";
 // A RUNTIME import since C3: `rolesOfPattern` is the ONE solver-synced pattern →
 // role map (`patternRolesSync.test.ts`). `plannerModel` is neutral — no
 // "use client", no `server-only` — and does not import this module, so the
@@ -636,6 +637,8 @@ export interface RulePeopleRosterMember {
   member_name?: unknown;
   alias?: unknown;
   ministries?: unknown;
+  /** AD1: a deleted account's placeholder. Read as its name like anyone; the write refuses to keep it (D4). */
+  accountDeletedAt?: unknown;
 }
 
 /** Does this stored document key its rule people by member id? */
@@ -760,7 +763,13 @@ export function rulePeopleToNames(
  * `stale_revision` (`details.detail: "person_changed"`): the rename race (a tab read «Vale»,
  * Studio renamed her, the tab saves) refuses instead of detaching her.
  */
-export type RulePersonRefusalReason = "ambiguous_person" | "not_worship" | "name_unmatched" | "person_changed" | "exact_overlap";
+export type RulePersonRefusalReason =
+  | "ambiguous_person"
+  | "not_worship"
+  | "name_unmatched"
+  | "person_changed"
+  | "exact_overlap"
+  | "person_gone";
 
 export interface RulePersonRefusal {
   /** The parser's issue path: `restrictions[0].person`, `presence[1].persons[2]`, `restrictions[0].caps[1]`. */
@@ -799,6 +808,12 @@ function whyNotStored(token: string, resolved: ReturnType<typeof resolveRulePers
  *
  * An unchanged names view round-trips byte-identical: a label resolves to its own id or to
  * nobody, and then `back` (a bijection) returns its token.
+ *
+ * AD1 D4: in both modes a person that IS a deleted account's «Exmiembro» placeholder refuses the
+ * save (`person_gone`), in this same resolution step, whether the save adds the rule or only keeps
+ * it (P11). Why refuse and not drop: the placeholder has no Tipo, so a rule naming it stops every
+ * Auto (`no_tipo`), and nobody can give it a Tipo (the people writer refuses it). The READ still
+ * labels it by its name (`rulePeopleToNames`), so the admin sees which rule to remove.
  */
 export function rulePeopleToIds(
   config: SolverConfig,
@@ -807,8 +822,21 @@ export function rulePeopleToIds(
   setMarker?: typeof PERSON_TOKENS_ID | null,
 ): { ok: true; config: SolverConfig } | { ok: false; refusal: RulePersonRefusal } {
   const people = asRoster(roster);
+  const deletedIds = new Set(roster.filter(isAccountDeleted).map((m) => m._id));
   const toIds = setMarker === undefined ? storesPersonIds(stored) : setMarker === PERSON_TOKENS_ID;
   if (!toIds) {
+    // Names mode: a token is the placeholder when it names it by text (or is its id).
+    if (deletedIds.size) {
+      const deleted = people.filter((m) => deletedIds.has(m._id));
+      let gone = null as RulePersonRefusal | null; // `as`: set inside the callback below
+      mapRulePeople(config, (token, path) => {
+        if (!gone && (deletedIds.has(token) || deleted.some((m) => rulePersonNamesMember(token, m)))) {
+          gone = { path, person: token, reason: "person_gone" };
+        }
+        return token;
+      });
+      if (gone) return { ok: false, refusal: gone };
+    }
     const ids = new Set(people.map((m) => m._id));
     const tokens = rulePeopleOf(config);
     const idTokens = tokens.filter((t) => ids.has(t));
@@ -822,9 +850,12 @@ export function rulePeopleToIds(
   const keyed = mapRulePeople(config, (token, path) => {
     if (refusal) return token;
     const resolved = resolveRulePersonId(token, people);
-    if (resolved.ok) return resolved.id;
-    const stored = back.get(foldKey(normalizeLabel(token) ?? token));
-    if (stored !== undefined) return stored;
+    const id = resolved.ok ? resolved.id : back.get(foldKey(normalizeLabel(token) ?? token));
+    if (id !== undefined && deletedIds.has(id)) {
+      refusal = { path, person: token, reason: "person_gone" };
+      return token;
+    }
+    if (id !== undefined) return id;
     refusal = { path, person: token, reason: whyNotStored(token, resolved, people) };
     return token;
   });

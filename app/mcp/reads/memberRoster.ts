@@ -9,6 +9,7 @@ import "server-only";
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { STORED_MEMBER_PROJECTION, memberView, type MemberView, type StoredMember } from "@/app/utils/memberEdits";
 import { priv } from "@/app/utils/memberPrivateGroq";
+import { isAccountDeleted } from "@/app/utils/accountDeleted";
 
 export interface RosterMember {
   id: string;
@@ -18,6 +19,8 @@ export interface RosterMember {
    * `writecheck` (plan 2026-12-16-member-private-data §7) checks it equals the profile's `_rev`.
    */
   rev?: string;
+  /** AD1: a deleted account's «Exmiembro» placeholder (`accountDeletedAt`). `list_members` leaves it out (D4). */
+  deleted?: boolean;
 }
 
 // Ordered through priv() (ADR-0095), like the projection.
@@ -26,7 +29,7 @@ const ROSTER_QUERY = `*[_type == "teamMembers"] | order(lower(coalesce(${priv("a
 export async function loadPeople(): Promise<RosterMember[]> {
   const rows: unknown = await operationalClient.fetch(ROSTER_QUERY, {});
   if (!Array.isArray(rows)) throw new Error("people read failed");
-  return (rows as StoredMember[]).map((r) => ({ id: r._id, view: memberView(r) }));
+  return (rows as StoredMember[]).map((r) => ({ id: r._id, view: memberView(r), ...(isAccountDeleted(r) ? { deleted: true } : {}) }));
 }
 
 export async function loadPerson(id: string): Promise<RosterMember | null> {

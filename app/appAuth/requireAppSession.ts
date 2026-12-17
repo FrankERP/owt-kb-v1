@@ -29,6 +29,7 @@ import {
   appPreflightResponse,
   appUnauthorizedResponse,
   appUnavailableResponse,
+  inactiveAppResponse,
 } from "./responses";
 
 export interface AppSession {
@@ -73,7 +74,7 @@ export async function requireAppSession(request: Request, opts: { needs: AppNeed
   } catch {
     return { ok: false, response: appUnavailableResponse() };
   }
-  if (!access.active) return { ok: false, response: appUnauthorizedResponse("account_disabled") };
+  if (!access.active) return { ok: false, response: inactiveAppResponse(access) };
   if (!meetsNeeds(access, opts.needs)) return { ok: false, response: appForbiddenResponse() };
 
   return { ok: true, session: { sanityId: sub, access, platform: grant.platform, grantId: grant._id, origin } };

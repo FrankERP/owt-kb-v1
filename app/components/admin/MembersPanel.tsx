@@ -49,6 +49,7 @@ import SearchLine from "../ui/SearchLine";
 import { DEFAULT_INSTRUMENT_SEATS } from "./seatModel";
 
 import { ROLE_LABEL, type OWTRole } from "@/app/utils/roleLabel";
+import { withoutDeletedAccounts } from "@/app/utils/accountDeleted";
 
 interface Member {
   _id: string;
@@ -899,7 +900,9 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
     try {
       const res = await fetch("/api/admin/members");
       if (!res.ok) throw new Error("Error al cargar miembros");
-      setMembers(await res.json());
+      // AD1 D4: the shared roster keeps a deleted account's «Exmiembro» placeholder (the planner's seats
+      // need its name); the people list leaves it out. Every writer refuses it anyway.
+      setMembers(withoutDeletedAccounts(await res.json()));
     } catch {
       setError("No se pudo cargar la lista de miembros.");
     } finally {

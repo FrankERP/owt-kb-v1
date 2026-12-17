@@ -173,7 +173,7 @@ looks wrong** — several exist to stop a plausible-looking change.
   (`app/utils/solverConfigWriteRequest.ts`), and a field or allowed value an older client would
   drop bumps it (`solverConfigVersion.test.ts`). No writer sets a rule value around
   `solverConfigFromDocument` → `parseSolverConfigWrite` → `solverConfigFields` under
-  `ifRevisionId` in `solverConfigWrite.ts`, called by `solverConfigCommit.ts` (the rules POST and the chat, ADR-0084; the only targeted writers: the member DELETE's pool patch (`deleteMember` in `memberCommit.ts`), the rule-name
+  `ifRevisionId` in `solverConfigWrite.ts`, called by `solverConfigCommit.ts` (the rules POST and the chat, ADR-0084; the only targeted writers: the member DELETE's pool patch (`deleteMember` in `memberCommit.ts`), the account self-deletion's patch that removes only the deleted person's items (`memberRuleCleanupPatch`, written by `memberSelfDeleteCommit.ts`, AD1), the rule-name
   repair script, a member rename's person-path `set` in `memberCommit.ts`, ADR-0082). One `==` count per person per role key (`exactCapOverlaps`; C2). ADR-0049.
   Rule people are member ids once the document carries `personTokens: "id"` (set only by the consented
   `scripts/rekey-solver-rule-people.ts`); only `rulePeopleToNames`/`rulePeopleToIds` translate, every
@@ -186,7 +186,7 @@ looks wrong** — several exist to stop a plausible-looking change.
   is hand-computed — never regenerated from output. `fairnessMonth` is mutated only through
   `executeFairnessMonthWrites` (`fairnessMonthCommit` — the PUT, the MCP's `apply_schedule` and the
   app's `POST /api/app/v1/admin/fairness/register`, A-M3, which builds the record on the server —
-  or C4's consented reconstruction script; never `createOrReplace`; the reconstruction actor's guarded delete is the only delete). Every reader carries `SANITY_API_READ_TOKEN` or fails
+  or C4's consented reconstruction script; never `createOrReplace`; the reconstruction actor's guarded delete is the only delete). The one other mutator is `scrubFairnessName` (same module), called only by the account self-deletion: it sets `people[].name` to «Exmiembro», which the content hash excludes, and never touches `blocks`, the hash or the stamps (AD1). Every reader carries `SANITY_API_READ_TOKEN` or fails
   closed — the dotted ids are private, and an untokened read answers «no record» with no error.
   Balances count from `FAIRNESS_BALANCE_START` (`2026-11`, ADR-0055), passed only by
   `assembleFairnessLedger` (the GET's and the editor's month check's one call); an
@@ -307,22 +307,25 @@ looks wrong** — several exist to stop a plausible-looking change.
   and the native app's `POST /api/app/v1/proposals` (a fresh access read first; ADR-0091 addendum);
   a member's OWN settings in `notifPrefsCommit.ts`, `themePrefCommit.ts`, `calendarFeedCommit.ts`,
   `memberPhotoCommit.ts` and `memberPasswordCommit.ts` (5 attempts per 15 min, counted BEFORE the compare),
-  each called by its `/api/me/*` route and the app's door under `/api/app/v1/me/*` (N-PF1); the admin's
+  each called by its `/api/me/*` route and the app's door under `/api/app/v1/me/*` (N-PF1), plus `deleteOwnFeed` and
+  `deletePasswordAttempts`, called only by `memberSelfDeleteCommit.ts` (AD1); the admin's
   versions of the last two (`setMemberPhoto`, `setMemberPasswordAsAdmin`) by the web's admin photo and
   set-password routes and the app's `…/admin/people/[token]/photo|password` (N-PE1);
   a member's ACTIVITY detail (days, opened services, availability changes, the notice and its version, when each
   aviso was read) in `memberActivityCommit.ts`, the ONLY writer of the private `memberActivity.<sha256(memberId)>`
   records, reached through `memberActivityGate.ts` (worship members only, never while impersonating, never throws), the
   app's `POST /api/app/v1/me/activity`, the two notice doors, the notices read door (in `after()`, only after an
-  `ok` mark; MA2), and `deleteMember` (MA1, MA2, ADR-0091 addenda);
+  `ok` mark; MA2), `deleteMember` and the account self-deletion (MA1, MA2, ADR-0091 addenda; AD1);
   a native install's push registration in `appPushDeviceCommit.ts` (the ONLY writer of the private
   `appPushDevice.*` documents), called by the app's `POST|DELETE /api/app/v1/me/push-device` and by
-  `sendPush`'s prunes (each pinned to the `_rev` read at send time); a native push goes only to an active
+  `sendPush`'s prunes (each pinned to the `_rev` read at send time), and `forgetMemberDevices`, called only by the
+  account self-deletion (AD1); a native push goes only to an active
   member's device whose grant is live on this origin, and only from Production (N-P1, ADR-0091 addendum);
   a member's «avisos» in `memberNoticeCommit.ts` (the ONLY writer of the private `memberNotice.*` and
   `memberNoticeState.*` documents): `recordNotice`, called only by `sendPush`, `markNoticesRead`, called by
   `POST /api/app/v1/me/notices/read`, `pruneNotices`, called by the daily cron (at 400 days, MA2), and the one admin
-  read, `readNoticeDigests` (Alabanza only), called only by `memberActivityRead.ts`; the one exception is the
+  read, `readNoticeDigests` (Alabanza only), called only by `memberActivityRead.ts`, and `deleteMemberNoticeState`,
+  called only by the account self-deletion (AD1); the one exception is the
   rollback script `scripts/cleanup-member-notices.mjs`, run only with Frank's yes (N-N1, ADR-0093 + MA2 addendum, ADR-0094);
   a Lead's message in a saved proposal's thread in `proposalMessageCommit.ts`, called by
   `POST /api/me/proposals/[id]/messages` and the app's `POST /api/app/v1/proposal-messages/[proposalId]` (W1b);
@@ -334,9 +337,15 @@ looks wrong** — several exist to stop a plausible-looking change.
   (edits by parts, a lossless lyrics gate, `ifRevisionId`, a token-keyed create; ADR-0077);
   people's in `memberCommit.ts`, called by the three `/api/admin/members` routes, `/me`'s PATCH,
   the MCP people tools and the native app's «Personas» doors under `/api/app/v1/admin/people` (N-PE1:
-  a FRESH super-admin, member tokens never ids, only the changed fields, no self delete, self role change or
+  a FRESH super-admin, member tokens never ids, only the changed fields, no self delete (that admin door; a
+  member deletes their OWN account only through `POST /api/app/v1/me/delete-account`, below), self role change or
   self session close) (a taken email or name refused, a rename renames its rules in the same
   transaction, the chat grants but never revokes management; ADR-0082);
+  a member's OWN account deletion in `memberSelfDeleteCommit.ts` (AD1, ADR-0096), called only by
+  `POST /api/app/v1/me/delete-account` (a recent sign-in first; super-admins refused) and its daily sweep by the
+  service-reminders cron: one transaction turns the profile into «Exmiembro» and detaches the person from the
+  rules, then each private record goes through its owner's delete function (`deleteMemberLoginEvents` in
+  `loginEventCommit.ts` is the only runtime deleter of `loginEvent`), never through its own writes;
   the solver rules' in `solverConfigCommit.ts`, called by the rules POST, the MCP rule tools and the
   native app's three doors under `/api/app/v1/admin/rules` (A-M4; the chat's by-parts pair, never the
   whole-document POST) (edits by parts on a fresh read, a lossless gate, only problems the edit ADDS
@@ -364,11 +373,13 @@ looks wrong** — several exist to stop a plausible-looking change.
 - **The admin assistant (`/api/admin/chat`, a bubble on every page) is READ-ONLY**: super-admin or
   worship admin, never impersonating; its tools call the MCP read handlers in process, never a write
   tool or the connector; spend is capped per admin per CDMX month in `adminChatUsage.*` (fail
-  closed); page context is ids and labels on each user turn, never screen text or the system prompt. ADR-0060.
+  closed; `deleteMemberChatUsage` in `adminChatServer.ts` erases a deleted account's, AD1); page context is ids and labels on each user turn, never screen text or the system prompt. ADR-0060.
 - **Member data lives in `memberPrivate.<id>`** (ADR-0095): read it with `priv()`/`memberFields()`
   (`memberPrivateGroq.ts`, by existence, never a per-field `coalesce`), write it only through
   `memberPrivateWrite.ts` under the data revision (`priv("_rev")`); `teamMembers` is a stub the seats
-  reference. Photos are `memberPhoto.<id>` behind signed URLs, never Sanity assets again. Every new
+  reference. A deleted account (AD1) is a placeholder profile with `accountDeletedAt`, written only by
+  `addAccountDeletion` (its backups erased by `deleteMemberBackups`); every other member write refuses it
+  (`MemberDeletedError`), and the access read treats it as inactive (`account_deleted`). Photos are `memberPhoto.<id>` behind signed URLs, never Sanity assets again. Every new
   document carrying member data gets a dotted id. Guards: `memberPrivateGuards.test.ts`,
   `sanityTokenGuard.test.ts`. **Rollback rule:** once any `memberPrivate` document exists (`plan`
   reports the count), no deployment that reads the production dataset (production or preview, a revert,

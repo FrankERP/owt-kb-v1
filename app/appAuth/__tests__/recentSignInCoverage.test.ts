@@ -10,7 +10,8 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = process.cwd();
 const APP_ROUTES = join(ROOT, "app/api/app/v1");
-const IDENTITY_WRITERS = ["memberCommit", "memberPasswordCommit"];
+// AD1: the account self-deletion erases the email and the password hash, so it is an identity writer too.
+const IDENTITY_WRITERS = ["memberCommit", "memberPasswordCommit", "memberSelfDeleteCommit"];
 const STEP_UP = /\brequireRecentSignIn\s*\(/;
 
 function walk(dir: string): string[] {
@@ -59,6 +60,7 @@ describe("recent sign-in coverage (N-PF1 D3)", () => {
       "app/api/app/v1/admin/people/[token]/password/route.ts",
       "app/api/app/v1/admin/people/[token]/route.ts",
       "app/api/app/v1/admin/people/route.ts",
+      "app/api/app/v1/me/delete-account/route.ts",
       "app/api/app/v1/me/password/route.ts",
       "app/api/app/v1/me/profile/route.ts",
     ]);

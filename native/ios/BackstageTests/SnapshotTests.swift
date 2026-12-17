@@ -524,6 +524,11 @@ final class SnapshotTests: XCTestCase {
                 .environment(\.noticesBell, NoticesBell(unread: 12) {}),
                 scheme: scheme, to: "\(dir)/54-avisos-vacio-\(suffix).png"
             )
+            // «Eliminar mi cuenta» (AD1 D5): what goes and what stays, and the one button, which only opens the alert.
+            try render(
+                AccountDeletionContent(state: AccountDeletionState(), ask: {}) { EmptyView() }.padding(20),
+                scheme: scheme, to: "\(dir)/55-eliminar-cuenta-\(suffix).png"
+            )
             // iPad (a regular width): Inicio in its wider screen with the later services in a grid, and the
             // Biblioteca's list beside the chosen song, as `LibraryView`'s split view lays them out.
             try render(

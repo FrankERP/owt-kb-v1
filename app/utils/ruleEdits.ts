@@ -40,6 +40,7 @@ import { displayMemberName, rulePersonNamesMember } from "./memberRuleNames";
 import { normalizeLabel } from "./normalizeLabel";
 import { cadenceOutsideSundayPool, resolveRulePersonId } from "./sundayCadence";
 import { exactCapOverlaps, parseSolverConfigWrite } from "./solverConfigWriteRequest";
+import { isAccountDeleted, withoutDeletedAccounts } from "./accountDeleted";
 
 // ── Wire ─────────────────────────────────────────────────────────────────────
 
@@ -76,8 +77,20 @@ export type RuleEdit =
 /** At most this many edits per call (§4). */
 export const MAX_RULE_EDITS = 30;
 
-/** The roster a rule edit resolves against: the planner's (`adminMembersQuery`), disabled included. */
-export type RuleRosterMember = EligibilityMember;
+/**
+ * The roster a rule edit resolves against: the planner's (`adminMembersQuery`), disabled included.
+ * `accountDeletedAt` (AD1): a deleted account's «Exmiembro» placeholder stays in it, so a rule that
+ * still names it reads by name; the pickers leave it out (`rulePickerRoster`).
+ */
+export type RuleRosterMember = EligibilityMember & { accountDeletedAt?: string | null };
+
+/**
+ * AD1 D4: the people a rule picker offers. The placeholder has no Tipo and every writer refuses it, so a
+ * rule naming it would stop every Auto (`no_tipo`) with no way to fix it but removing the rule.
+ */
+export function rulePickerRoster<T extends RuleRosterMember>(roster: readonly T[]): T[] {
+  return withoutDeletedAccounts(roster);
+}
 
 /** An id for the `j`-th item edit `i` creates (R8). */
 export type NewRuleId = (prefix: "r" | "c" | "p" | "cap" | "we", i: number, j: number) => string;
@@ -124,7 +137,7 @@ function sharedStart(a: string, b: string): number {
 function closeNames(name: string, roster: readonly RuleRosterMember[]): string[] {
   const q = fold(name);
   const out = new Set<string>();
-  for (const m of worship(roster)) {
+  for (const m of worship(rulePickerRoster(roster))) {
     for (const n of [m.member_name ?? "", m.alias ?? ""]) {
       const f = fold(n);
       if (q && f && (f.startsWith(q) || q.startsWith(f) || f.split(/\s+/).some((w) => w.startsWith(q) || sharedStart(w, q) >= 3))) {
@@ -155,6 +168,8 @@ function personToAdd(name: string, roster: readonly RuleRosterMember[]): { membe
   const found = resolveRulePersonId(name, [...roster]);
   if (!found.ok) return refuse(unresolvedMessage(name, roster, found.matches));
   const member = roster.find((m) => m._id === found.id) as RuleRosterMember;
+  // AD1 D4: the placeholder is never added to a rule (the rules write would refuse it anyway).
+  if (isAccountDeleted(member)) return refuse(unresolvedMessage(name, roster, []));
   const text = (normalizeLabel(displayMemberName(member)) ?? displayMemberName(member));
   if (!(member.memberType ?? []).includes("voz")) {
     return refuse(`${text} no canta en Alabanza (su Tipo no incluye Voz); las reglas solo aplican a quien canta. Cámbialo en Personas.`);
@@ -202,8 +217,10 @@ export function poolNameVerdict(
   roster: readonly RuleRosterMember[],
 ): { ok: true; send: string } | { ok: false; why: string } {
   const display = displayMemberName(member);
-  const candidates = [...new Set([display, member.member_name ?? ""].filter(Boolean))];
   const inPool = config[field].includes(member._id);
+  // AD1 D4: the placeholder is never offered to ADD to a pool (B.1 took it out of every pool).
+  if (isAccountDeleted(member) && !inPool) return { ok: false, why: unresolvedMessage(display, roster, []) };
+  const candidates = [...new Set([display, member.member_name ?? ""].filter(Boolean))];
   for (const name of candidates) {
     if (inPool) {
       const own = roster.filter((x) => config[field].includes(x._id) && [x.member_name, x.alias].some((n) => n && fold(n) === fold(name)));

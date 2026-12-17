@@ -110,6 +110,7 @@ const PUBLIC_ROUTES = [
   "/api/app/v1/me/availability", // native-app API — requireAppSession (any active member, own days) first; the POST re-reads access fresh and writes through the web PATCH's writer (M-D1)
   "/api/app/v1/me/calendar-feed", // native-app API — requireAppSession (any active member) first; rotates the caller's OWN feed through calendarFeedCommit.ts (N-PF1)
   "/api/app/v1/me/calendar.ics", // native-app API — requireAppSession (any active member) first; the caller's OWN services as .ics, worship only (N-PF1)
+  "/api/app/v1/me/delete-account", // native-app API — requireAppSession (any active member) + a sign-in in the last 10 min first; deletes the caller's OWN account through memberSelfDeleteCommit.ts (AD1)
   "/api/app/v1/me/email-prefs", // native-app API — requireAppSession (any active member) first; the caller's OWN five email switches through notifPrefsCommit.ts (N-PF1)
   "/api/app/v1/me/notices", // native-app API — requireAppSession (any active member) first; the caller's OWN avisos on this deployment through memberNoticeCommit.ts, recipients never leave (N-N1)
   "/api/app/v1/me/notices/count", // native-app API — requireAppSession (any active member) first; the caller's OWN unread avisos per ministry through memberNoticeCommit.ts (N-N1)

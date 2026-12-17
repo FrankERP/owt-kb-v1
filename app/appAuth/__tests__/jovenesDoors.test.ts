@@ -232,6 +232,13 @@ describe("PATCH …/meetings/[token]/parts/[part] (D3)", () => {
     updateMinistryEventPart.mockRejectedValue(new Error("network"));
     expect((await save({ _rev: "rev-sat", note: "x" })).status).toBe(503);
   });
+
+  it("AD1: a person who deleted their own account is account_deleted, not account_disabled", async () => {
+    updateMinistryEventPart.mockResolvedValue(refusal(403, EVENT_ERROR.deleted));
+    const res = await save({ _rev: "rev-sat", note: "x" });
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "account_deleted" });
+  });
 });
 
 // D10: the contract the XCTests decode, `native/contract/jovenes-bodies.json`, built from the doors' real answers

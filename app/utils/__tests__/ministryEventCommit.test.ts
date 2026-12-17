@@ -335,6 +335,15 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
       expect((await update("nobody", t, { title: "x" })).body).toEqual({ error: EVENT_ERROR.inactive });
     });
 
+    it("AD1: an actor who deleted their own account is refused with EVENT_ERROR.deleted, a disabled one with inactive", async () => {
+      const t = await eventBy("admin", { audience: MINISTRY, published: true });
+      setPerson("admin", { accountDeletedAt: "2026-12-17T10:00:00.000Z" });
+      expect(await update("admin", t, { title: "x" })).toMatchObject({ status: 403, body: { error: EVENT_ERROR.deleted } });
+      expect((await remove("admin", t)).body).toEqual({ error: EVENT_ERROR.deleted });
+      setPerson("admin", { accountDeletedAt: null, disabled: true });
+      expect((await update("admin", t, { title: "x" })).body).toEqual({ error: EVENT_ERROR.inactive });
+    });
+
     it("a foreign type, another ministry, a malformed token or a missing id is a 404 on every route", async () => {
       const t = token();
       db.docs.set(idOf(t), { _id: idOf(t), _type: "kidsSchedule", _rev: "r", ministry: "jovenes", audience: MINISTRY, published: true });
