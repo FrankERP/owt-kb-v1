@@ -67,9 +67,9 @@ Store stays optional with the same code.
   environment (only `main`) and prints the certificate SHA-256. Made on the Mac, not in a cloud
   session, so the password never passes through a chat or a shared folder.
 - **Signed APK:** Actions -> «Android release» (`.github/workflows/android-release.yml`), from `main`.
-- **App Link:** `/.well-known/assetlinks.json` comes from `app/appAuth/androidAssetLinks.ts`. Add the
-  SHA-256 the script printed to `ANDROID_RELEASE_CERT_SHA256`; until then it is an empty list and the
-  Auth Tab cannot hand the production callback back to the app.
+- **App Link:** `/.well-known/assetlinks.json` comes from `app/appAuth/androidAssetLinks.ts`, whose
+  `ANDROID_RELEASE_CERT_SHA256` holds the release key's SHA-256 (made 2026-12-16). Only APKs signed
+  with that key get the production callback; debug builds use the local one.
 
 Still to do:
 - The Android app in the Firebase project (`google-services.json`) for push and App Distribution.

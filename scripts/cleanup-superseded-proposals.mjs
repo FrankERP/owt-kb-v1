@@ -13,6 +13,7 @@ import { createClient } from "@sanity/client";
 // scripts/lib/sr-retired-writer.mjs for the replacement path. Everything below
 // is kept only as the historical record of what was applied.
 import { assertRetiredWriter } from "./lib/sr-retired-writer.mjs";
+import { priv } from "../app/utils/memberPrivateGroq.ts";
 assertRetiredWriter("cleanup-superseded-proposals", { argv: process.argv.slice(2), env: process.env });
 
 const client = createClient({
@@ -40,7 +41,7 @@ const proposals = await client.fetch(
   `*[_type == "setlistProposal"]{
     _id, status, service_type, service_date,
     "service_ref_id": service_ref._ref,
-    "lead": coalesce(lead->alias, lead->member_name)
+    "lead": lead->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v
   }`
 );
 

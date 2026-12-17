@@ -18,6 +18,7 @@ import { readRules } from "@/app/utils/v3MonthPlanReads";
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { runReadTool, successResult } from "../reads/errors";
 import { readsAllMembers } from "../monthProposals/principal";
+import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 
 export const GET_SOLVER_RULES_INPUT = z.object({}).strict();
 
@@ -37,7 +38,7 @@ const defaultDeps: GetSolverRulesDeps = {
   rules: readRules,
   members: async (allMembers) => {
     const q = adminMembersQuery(allMembers);
-    const rows: unknown = await operationalClient.fetch(q.query, q.params);
+    const rows: unknown = resolveMemberPhotos(await operationalClient.fetch<unknown>(q.query, q.params));
     if (!Array.isArray(rows)) throw new Error("members");
     return rows as MemberOption[];
   },

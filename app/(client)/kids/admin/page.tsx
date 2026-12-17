@@ -6,6 +6,8 @@ import KidsAvailabilityPanel from "@/app/components/kids/KidsAvailabilityPanel";
 import { HISTORY_MONTHS } from "@/app/components/kids/kidsPlannerLabels";
 import { requireMinistryManager } from "@/app/utils/authGuards";
 import { serverClient } from "@/sanity/lib/serverClient";
+import { memberFields, priv } from "@/app/utils/memberPrivateGroq";
+import { withoutDeletedAccounts } from "@/app/utils/accountDeleted";
 import { revealProps } from "@/app/utils/reveal";
 import { KIDS_SEATS, type KidsRoom, type KidsSeat } from "@/app/utils/kidsTypes";
 
@@ -57,10 +59,10 @@ const PAGE_QUERY = `{
     "medianos": medianos._ref,
     "grandes": grandes._ref
   },
-  "members": *[_type == "teamMembers" && "kids" in ministries] | order(member_name asc) {
-    _id, _rev, member_name, alias,
-    "unavailableDates": coalesce(unavailableDates, []),
-    "unavailabilityNotes": coalesce(unavailabilityNotes, [])
+  "members": *[_type == "teamMembers" && "kids" in ${priv("ministries")}] | order(${priv("member_name")} asc) {
+    _id, "_rev": ${priv("_rev")}, ${memberFields(["member_name", "alias", "accountDeletedAt"])},
+    "unavailableDates": coalesce(${priv("unavailableDates")}, []),
+    "unavailabilityNotes": coalesce(${priv("unavailabilityNotes")}, [])
   }
 }`;
 
@@ -84,6 +86,7 @@ interface PageData {
     _rev: string;
     member_name: string;
     alias?: string;
+    accountDeletedAt?: string | null;
     unavailableDates: string[];
     unavailabilityNotes: { date: string; note: string }[];
   }[];
@@ -121,7 +124,9 @@ export default async function KidsAdminPage() {
   });
 
   const pairs = data?.pairs ?? [];
-  const members = data?.members ?? [];
+  // AD1 D4: a deleted account's «Exmiembro» placeholder keeps its ministries, so it would still read as a
+  // Kids volunteer. Nobody picks it, schedules it or marks its absences: left out after the read.
+  const members = withoutDeletedAccounts(data?.members ?? []);
   const toSchedule = (row: ScheduleRow) => {
     const seats: Partial<Record<KidsSeat, string>> = {};
     for (const seat of KIDS_SEATS) {

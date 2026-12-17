@@ -16,6 +16,8 @@
 import fs from "fs";
 import path from "path";
 import bcrypt from "bcryptjs";
+import { createClient } from "@sanity/client";
+import { setMemberFieldsForScript } from "./lib/memberPrivateScript.mjs";
 
 // ─── Load .env.local ──────────────────────────────────────────────────────────
 
@@ -63,25 +65,13 @@ if (!projectId || !token) {
   console.log(`Hashing password for member: ${memberId}`);
   const hash = await bcrypt.hash(plaintext, 12);
 
-  const url = `https://${projectId}.api.sanity.io/v${apiVersion}/data/mutate/${dataset}`;
-  const body = JSON.stringify({
-    mutations: [{ patch: { id: memberId, set: { passwordHash: hash } } }],
-  });
-
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body,
-  });
-
-  if (!res.ok) {
-    const text = await res.text();
-    console.error("Sanity error:", text);
+  // Where the member's data lives (ADR-0095): the hidden profile once moved, the member document before.
+  const client = createClient({ projectId, dataset, token, apiVersion, useCdn: false });
+  try {
+    const loc = await setMemberFieldsForScript(client, memberId, { passwordHash: hash });
+    console.log(`Password set successfully (${loc.moved ? "hidden profile" : "member document"}).`);
+  } catch (err) {
+    console.error("Sanity error:", err instanceof Error ? err.message : err);
     process.exit(1);
   }
-
-  console.log("Password set successfully.");
 })();

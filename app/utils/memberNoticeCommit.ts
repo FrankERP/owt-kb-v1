@@ -27,12 +27,14 @@ import "server-only";
 //   digest — `readNoticeDigests` (MA2 D3, ADR-0093 addendum): the Alabanza avisos of the worship members
 //            «Actividad» lists, with their read state, for that one read (`memberActivityRead.ts`). Fails
 //            closed. Recipients never leave this module.
+//   forget — `deleteMemberNoticeState` (AD1): a member's read state on every origin, by explicit id, when the
+//            member deletes their own account. Caller: `memberSelfDeleteCommit.ts`.
 
 import { randomUUID } from "node:crypto";
 
 import { writeClient } from "@/sanity/lib/serverClient";
 import { canonicalOrigin } from "@/app/mcp/oauth/origin";
-import { originKey, type OriginKey } from "@/app/utils/noticeOriginKey";
+import { ORIGIN_KEYS, originKey, type OriginKey } from "@/app/utils/noticeOriginKey";
 import {
   MEMBER_NOTICE_ID_PREFIX,
   MEMBER_NOTICE_STATE_ID_PREFIX,
@@ -618,4 +620,63 @@ export async function pruneNotices(before: Date, c: NoticeClient = client()): Pr
     console.warn(`[notice] prune failed reason=${noticeErrorKind(err)}`);
     return { ok: false };
   }
+}
+
+// ── Account self-deletion (AD1 D3 C.1, C.3) ─────────────────────────────────
+
+/** The slice of a Sanity client {@link deleteMemberNoticeState} uses. `writeClient` satisfies it. */
+export interface NoticeStateDeleteClient {
+  fetch(query: string, params: Record<string, unknown>): Promise<unknown>;
+  transaction(): NoticeTransaction;
+}
+
+export interface NoticeStateDeleteDeps {
+  client?: NoticeStateDeleteClient;
+  /** True when the client carries its token. Default: `SANITY_WRITE_TOKEN` is set. */
+  hasWriteToken?: () => boolean;
+}
+
+// By the `member` string, and by the three ids the writer can make (one per origin key), in case a
+// state document ever lacked the field.
+const MEMBER_STATE_QUERY = `*[_type == $type && (member == $member || _id in $ids)]._id`;
+
+/**
+ * AD1 D3 C.1 (re-run in C.3, after the access cache's TTL, because a door still trusting its cache can
+ * mark again): delete the member's read state on every origin, `memberNoticeState.<key>.<memberId>`.
+ * The avisos themselves (`memberNotice.*`) are shared history and stay until the prune. Reads the ids
+ * fresh and deletes them by explicit id in ONE transaction: a re-run finds nothing, commits nothing and
+ * answers 0. Throws on a bad id, an untokened client (refused BEFORE the read: an untokened read answers
+ * «nothing» with no error), a read that is not a list, or a failed read or commit. Returns how many
+ * documents it deleted. Called only by `app/utils/memberSelfDeleteCommit.ts`.
+ */
+export async function deleteMemberNoticeState(memberId: string, deps: NoticeStateDeleteDeps = {}): Promise<number> {
+  if (typeof memberId !== "string" || memberId === "") throw new Error("[notice] state delete needs a member id");
+  const hasToken = deps.hasWriteToken ?? hasWriteToken;
+  if (!hasToken()) throw new Error("[notice] state delete refused: SANITY_WRITE_TOKEN is not set");
+  const c = deps.client ?? (writeClient as unknown as NoticeStateDeleteClient);
+
+  let raw: unknown;
+  try {
+    raw = await c.fetch(MEMBER_STATE_QUERY, {
+      type: MEMBER_NOTICE_STATE_TYPE,
+      member: memberId,
+      ids: ORIGIN_KEYS.map((key) => noticeStateId(key, memberId)),
+    });
+  } catch (err) {
+    throw new Error(`[notice] state read failed reason=${noticeErrorKind(err)}`);
+  }
+  if (!Array.isArray(raw)) throw new Error("[notice] state read answered no list");
+  const ids = [
+    ...new Set(raw.filter((id): id is string => typeof id === "string" && id.startsWith(MEMBER_NOTICE_STATE_ID_PREFIX))),
+  ];
+  if (ids.length === 0) return 0;
+
+  let tx = c.transaction();
+  for (const id of ids) tx = tx.delete(id);
+  try {
+    await tx.commit();
+  } catch (err) {
+    throw new Error(`[notice] state delete failed reason=${noticeErrorKind(err)}`);
+  }
+  return ids.length;
 }

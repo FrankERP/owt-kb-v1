@@ -23,6 +23,7 @@ import { appBaseUrl, escapeHtml, getAllowlist, isEmailAllowed, rolesForMember, t
 import { C, td, tr, shell } from "./emailShell";
 import { serviceIdentity, serviceLabel } from "./emailServiceLabel";
 import { wantsNotification } from "./notifyPrefs";
+import { memberFields, priv } from "./memberPrivateGroq";
 import { pickUnique } from "./serviceReadSelect";
 import { compareServiceTime, isServiceTime } from "./serviceTime";
 import { WEEKEND_SERVICE_TIME } from "./calendarFeed";
@@ -81,9 +82,9 @@ export const SERVICE_EVE_QUERY = `*[_type in ["sunday_role", "saturday_role", "s
   )
 }`;
 
-/** The people the services name, read for the gates. */
+/** The people the services name, read for the gates. Through priv() (ADR-0095). */
 export const EVE_PEOPLE_QUERY = `*[_type == "teamMembers" && _id in $ids]{
-  _id, "name": coalesce(select(alias != "" => alias), member_name), email, disabled, notifPrefs
+  _id, "name": coalesce(select(${priv("alias")} != "" => ${priv("alias")}), ${priv("member_name")}), ${memberFields(["email", "disabled", "notifPrefs"])}
 }`;
 
 export interface EvePersonRow {

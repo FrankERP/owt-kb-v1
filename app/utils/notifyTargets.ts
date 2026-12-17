@@ -1,4 +1,5 @@
 import { WORSHIP_AUDIENCE_GROQ_FILTER } from "@/app/ministries";
+import { priv } from "@/app/utils/memberPrivateGroq";
 
 export type SetlistPref = "all" | "assigned" | "off";
 
@@ -43,11 +44,11 @@ export function assignedSeatsByRoleQuery(roleFilter: string): string {
  * (`$assigned`, without the audience filter). Exported so test fixtures answer the
  * very strings the writer sends.
  */
-export const SETLIST_PUSH_WORSHIP_QUERY = `*[_type == "teamMembers" && ${WORSHIP_AUDIENCE_GROQ_FILTER}]{ _id, "setlist": notifPrefs.setlist }`;
+export const SETLIST_PUSH_WORSHIP_QUERY = `*[_type == "teamMembers" && ${WORSHIP_AUDIENCE_GROQ_FILTER}]{ _id, "setlist": ${priv("notifPrefs.setlist")} }`;
 export const SETLIST_PUSH_ASSIGNED_QUERY = assignedSeatsByRoleQuery(
   `_type in ["sunday_role","saturday_role","special_role"] && coalesce(week, date) in $days && published != false`,
 );
-export const SETLIST_PUSH_PREFS_QUERY = `*[_type == "teamMembers" && _id in $assigned]{ _id, "setlist": notifPrefs.setlist }`;
+export const SETLIST_PUSH_PREFS_QUERY = `*[_type == "teamMembers" && _id in $assigned]{ _id, "setlist": ${priv("notifPrefs.setlist")} }`;
 
 /** Member ids present in `next` but not `prev`. */
 export function addedAssignees(prev: string[], next: string[]): string[] {

@@ -47,6 +47,15 @@ describe("buildAppAdminProposals", () => {
     for (const id of ["m1", "m2", "m7", "m8"]) expect(text).not.toContain(`"${id}"`);
   });
 
+  it("carries the service's role id for Inicio's card, null on a legacy row without one", () => {
+    const { proposals } = buildAppAdminProposals(
+      [row({ _id: "a", service_ref: "sunday_role.2026-11-29" }), row({ _id: "b", service_date: "2026-12-06" })],
+      "m1",
+      TODAY,
+    );
+    expect(Object.fromEntries(proposals.map((p) => [p.id, p.serviceId]))).toEqual({ a: "sunday_role.2026-11-29", b: null });
+  });
+
   it("titles a weekend by its day and a special by its folded name or the fallback", () => {
     const { proposals } = buildAppAdminProposals(
       [
