@@ -11,6 +11,7 @@ import com.owtbackstage.core.FileLaunchStorage
 import com.owtbackstage.core.LaunchCache
 import com.owtbackstage.core.LibraryStore
 import com.owtbackstage.core.MixPlayer
+import com.owtbackstage.core.NoticesStore
 import com.owtbackstage.core.OkHttpTransport
 import com.owtbackstage.core.SessionAuthority
 import coil3.SingletonImageLoader
@@ -77,6 +78,21 @@ class BackstageApplication : Application() {
         )
     }
 
+    /**
+     * «Avisos»: one store for the bell and the sheet, so both say the same. Its later re-ask after a push runs on
+     * the same worker.
+     */
+    val notices: NoticesStore by lazy {
+        NoticesStore(
+            NoticesStore.Calls.live(api, controller) { delayMillis, work ->
+                scope.launch {
+                    delay(delayMillis)
+                    work()
+                }
+            },
+        )
+    }
+
     /** The Biblioteca: the catalogue and the songs opened in this run, kept while the app lives. */
     val library: LibraryStore by lazy { LibraryStore(LibraryStore.Calls.live(api, controller)) }
 
@@ -97,6 +113,12 @@ class BackstageApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // The bell's count when someone is signed in (on launch, after signing in, or as another person).
+        scope.launch {
+            controller.state.map { (it.phase as? Phase.SignedIn)?.me?.id }.distinctUntilChanged().filter { it != null }.collect {
+                notices.refreshCount()
+            }
+        }
         // Signed out, by tap or because the session ended: the last person's team photos go too
         // (the iPhone app clears its image store the same way).
         scope.launch {
@@ -105,6 +127,7 @@ class BackstageApplication : Application() {
                 calendar.reset()
                 availability.reset()
                 library.reset()
+                notices.reset()
                 // The last person's mix stops: the audio door answers only Alabanza, and only them.
                 if (mixLazy.isInitialized()) withContext(Dispatchers.Main) { mixPlayer.stop() }
                 val images = SingletonImageLoader.get(this@BackstageApplication)
