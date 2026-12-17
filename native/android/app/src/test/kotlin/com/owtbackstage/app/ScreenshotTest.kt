@@ -36,6 +36,10 @@ import com.owtbackstage.core.LibraryFilters
 import com.owtbackstage.core.SongLoad
 import com.owtbackstage.core.SongSeed
 import com.owtbackstage.core.MixPlayer
+import com.owtbackstage.core.NoticesClock
+import com.owtbackstage.core.NoticesCopy
+import com.owtbackstage.core.NoticesStore
+import com.owtbackstage.app.ui.NoticesSheet
 import com.owtbackstage.app.ui.LocalMixPlayer
 import com.owtbackstage.app.ui.MiniPlayerBar
 import com.owtbackstage.app.ui.MixPlayerSheet
@@ -63,7 +67,7 @@ import org.robolectric.annotation.GraphicsMode
  * Actions that do nothing, over a Calendario and a «Mi disponibilidad» fed from [SampleData]. Each test
  * makes its own, so one shot's marks never leak into another.
  */
-private class FakeActions(override val mixes: MixPlayer? = null) : AppActions {
+private class FakeActions(override val mixes: MixPlayer? = null, override val notices: NoticesStore? = null) : AppActions {
     override fun signIn() = Unit
     override fun retryServices() = Unit
     override fun reconnect() = Unit
@@ -298,5 +302,45 @@ class ScreenshotTest {
         val mixes = remember { player() }
         val state by mixes.state.collectAsState()
         Column(Modifier.fillMaxWidth().background(BS.base).padding(12.dp)) { MiniPlayerBar(state, mixes) {} }
+    }
+
+    // Part 3: «Avisos».
+
+    private val clock = NoticesClock(now = { java.time.Instant.ofEpochMilli(SampleData.NOW) }, zone = { java.time.ZoneId.of("America/Mexico_City") })
+
+    @Composable
+    private fun sheet(state: com.owtbackstage.core.NoticesState) {
+        Column(Modifier.fillMaxWidth().background(BS.base).padding(top = 16.dp)) {
+            NoticesSheet(state, open = {}, retry = {}, markAll = {}, close = {}, clock = clock)
+        }
+    }
+
+    @Test fun homeBell() = shot("32-inicio-campana") {
+        val actions = remember { FakeActions(notices = NoticesStore.fixture(SampleData.noticesState())) }
+        BackstageApp(signedIn, SampleData.NOW, actions)
+    }
+
+    @Config(qualifiers = "+h1100dp")
+    @Test fun notices() = shot("33-avisos") { sheet(SampleData.noticesState()) }
+
+    @Test fun noticesLoading() = shot("34-avisos-cargando") { sheet(SampleData.noticesState(loaded = false, items = emptyList())) }
+
+    @Test fun noticesEmptyLight() = shot("35-avisos-vacio-claro", dark = false) {
+        sheet(SampleData.noticesState(items = emptyList()).copy(unread = com.owtbackstage.core.NoticeUnread()))
+    }
+
+    @Test fun noticesFailed() = shot("36-avisos-error") {
+        sheet(SampleData.noticesState(loaded = false, items = emptyList(), line = NoticesCopy.LOAD_FAILED))
+    }
+
+    @Config(qualifiers = "+h1100dp")
+    @Test fun noticesLight() = shot("37-avisos-claro", dark = false) {
+        sheet(SampleData.noticesState().copy(markLine = NoticesCopy.MARK_FAILED))
+    }
+
+    @Config(qualifiers = "w800dp-h1280dp-mdpi")
+    @Test fun tabletBell() = shot("38-tablet-campana") {
+        val actions = remember { FakeActions(notices = NoticesStore.fixture(SampleData.noticesState().copy(unread = com.owtbackstage.core.NoticeUnread(mapOf(com.owtbackstage.core.AppMinistry.Worship to 12))))) }
+        BackstageApp(everywhere, SampleData.NOW, actions)
     }
 }
