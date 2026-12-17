@@ -83,6 +83,10 @@ route) → sign out and show «Tu acceso está desactivado»; `403` → the pers
 (`temporarily_unavailable`, with `Retry-After`) → keep the tokens and retry later, never sign out
 (a refresh 503 follows the single-flight rule below).
 A refresh `invalid_grant` means the grant is gone (revoked, reused, 90 days): sign in again.
+`401 account_deleted` (or `invalid_grant` with `error_description: account_deleted`) → the person
+deleted their account: sign out, clear everything kept on the phone, and show «Tu cuenta se eliminó.».
+Older builds and Android do not know this code and land on the `invalid_token`/`invalid_grant` path,
+which signs them out without that line (ADR-0096, P10).
 
 **Requirements recorded for the native slices** (spec §10 A10, D3, A15):
 
@@ -190,10 +194,19 @@ search or charts, still a full App Review and Apple's approval of the unlisted r
   collected types that the App Store Connect labels must repeat). Guard: `PrivacyManifestTests`. A new use of
   another required-reason API (file timestamps, disk space, boot time, keyboards) adds its reason there.
 - **Still open before a submission:** a public privacy policy and support page (neither exists; `proxy.ts` gates every
-  page but sign-in and a few technical paths); in-app account deletion (5.1.1(v); members cannot create accounts, but a member can only
-  be retired, not deleted, once they have served); a reviewer account; screenshots (iPhone 6.9" and iPad 13",
+  page but sign-in and a few technical paths); a reviewer account; screenshots (iPhone 6.9" and iPad 13",
   the app is universal); `MARKETING_VERSION` to 1.0.0 at submission; App Review notes (accounts made by the
   team's admins, Google only signs in an existing account, how to hear a rehearsal mix with the screen locked).
+
+- **Account deletion (5.1.1(v), 2026-12-17, ADR-0096):** Perfil → Seguridad → «Eliminar mi cuenta». The phone asks
+  for a fresh sign-in when the last one is older than 10 minutes, then `POST /api/app/v1/me/delete-account` with
+  `{ "confirm": "delete-account" }`: 200 signs out and shows «Tu cuenta se eliminó.»; 403 `super_admin` explains
+  that another super-admin removes the role first; 403 `reauth_required` offers «Volver a entrar»; any other 4xx
+  (400, 409 `changed`) shows the server's own line and nothing was written; 503 or no answer keeps the session and
+  the button reads «Reintentar» (a «delete sent» mark keeps «Tu cuenta se eliminó.» if it did land).
+  The profile becomes «Exmiembro» (past services keep their seats), private records are erased after the response,
+  and a daily sweep in the reminders cron finishes anything left. Kept: message texts, unavailable days in fairness
+  records, aviso texts up to 400 days, Sanity's own history. The privacy policy repeats these limits.
 
 ## Safe area and the tab bar
 

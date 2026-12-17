@@ -8,6 +8,7 @@ import { sendLeadSongReminders, sweepOptionsAfterReminders } from "@/app/utils/l
 import { sendMinistryEventReminders } from "@/app/utils/ministryEventReminder";
 import { sendServiceEveReminders } from "@/app/utils/serviceEveReminder";
 import { NOTICE_KEEP_MS, pruneNotices } from "@/app/utils/memberNoticeCommit";
+import { sweepDeletedAccounts } from "@/app/utils/memberSelfDeleteCommit";
 
 // The daily cron is the outbox's last-resort flush trigger (§3, Task 11); one
 // sweep can fan out dozens of emails, so give it room to finish.
@@ -136,6 +137,9 @@ async function getHandler(req: NextRequest) {
   // the JSON below goes to Vercel's scheduler, which reads none of it.
   const destroyed = await reportDestroyedMail(sweep, "El barrido diario");
 
+  // AD1 (D3, P6): the deleted accounts' cleanup, just before the prune, under the same 50 s / 55 s bounds.
+  await sweepDeletedAccountsBounded(routeStarted);
+
   // N-N1 D7: the avisos past 400 days (NOTICE_KEEP_DAYS, MA2), as the VERY LAST step, so it never takes time the sweep's
   // admission counted. Only under 50 s, bounded to the route's 55 s; never changes the answer.
   await pruneOldNotices(routeStarted);
@@ -166,5 +170,31 @@ async function pruneOldNotices(routeStarted: number): Promise<void> {
     }
   } catch {
     console.warn("[notice] prune failed reason=error");
+  }
+}
+
+/** AD1: redo the deleted accounts' step C (last 7 days) and any leftover photo or backup. Never throws. */
+async function sweepDeletedAccountsBounded(routeStarted: number): Promise<void> {
+  try {
+    if (Date.now() - routeStarted >= 50_000) {
+      console.warn("[account-deletion] sweep skipped reason=late");
+      return;
+    }
+    const deadlineAt = routeStarted + 55_000;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const bound = new Promise<"timeout">((resolve) => {
+      timer = setTimeout(() => resolve("timeout"), Math.max(0, deadlineAt - Date.now()));
+    });
+    try {
+      const work = sweepDeletedAccounts({ deadlineAt }).catch(() => {
+        console.warn("[account-deletion] sweep failed reason=error");
+        return null;
+      });
+      if ((await Promise.race([work, bound])) === "timeout") console.warn("[account-deletion] sweep failed reason=timeout");
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  } catch {
+    console.warn("[account-deletion] sweep failed reason=error");
   }
 }

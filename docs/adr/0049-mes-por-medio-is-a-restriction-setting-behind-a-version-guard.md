@@ -125,3 +125,12 @@ The one writer chain gains a step and a home: `parseSolverConfigWrite` → `rule
 to member ids once the document carries `personTokens: "id"`) → `solverConfigFields`, under
 `ifRevisionId`, in `app/utils/solverConfigWrite.ts` (no `server-only`, so the consented migration
 script writes through it too). The bodies still carry names, so the version guard is unchanged.
+
+## Addendum (2026-12-17, ADR-0096)
+
+A second targeted writer of the rules joins the restore: `memberRuleCleanupPatch` (`memberDelete.ts`),
+which the account self-deletion (`memberSelfDeleteCommit.ts`) uses to remove a deleted member's items
+from `sundayLeads`, `saturdayLeads`, `support`, `restrictions`, `conflicts` and `presence`. It sets only
+the arrays it changed (plus `updatedAt`/`updatedBy`), always under the rules' `_rev` (`ifRevisionId`),
+in the same transaction as the placeholder. It does not run the writer chain, on purpose: re-parsing
+every rule would let any other broken rule refuse a deletion Apple requires to work.

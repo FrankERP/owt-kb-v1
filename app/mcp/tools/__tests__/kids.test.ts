@@ -3,6 +3,7 @@
 // `kidsAvailabilityConflict.test.ts`), the month read and the proposal. What is proved here is the
 // tool's own part: names to ids, what it refuses before the first write, how it words the answer.
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ACCOUNT_DELETED_REFUSAL } from "@/app/utils/accountDeleted";
 
 const h = vi.hoisted(() => ({
   loadKidsRoster: vi.fn(),
@@ -355,6 +356,14 @@ describe("set_kids_absences", () => {
     expect(out.isError).toBe(true);
     expect(textOf(out)).toContain("cambiaron mientras tanto");
     expect(sc(out)).toMatchObject({ code: "stale_revision" });
+  });
+
+  it("answers a deleted account's placeholder in the writer's own words, not as a lost race (AD1 D4)", async () => {
+    h.setKidsAvailability.mockResolvedValue({ ok: false, status: 409, body: { error: ACCOUNT_DELETED_REFUSAL, code: "member_deleted" } });
+    const out = await setKidsAbsencesResult({ member: "Luis", add: [{ date: "2026-11-15" }] }, PRINCIPAL);
+    expect(out.isError).toBe(true);
+    expect(textOf(out)).toContain(ACCOUNT_DELETED_REFUSAL);
+    expect(sc(out)).toMatchObject({ code: "invalid_request" });
   });
 
   it.each([

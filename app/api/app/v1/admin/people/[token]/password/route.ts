@@ -8,6 +8,8 @@ import { requireRecentSignIn } from "@/app/appAuth/recentSignIn";
 import { jsonNoStore } from "@/app/appAuth/responses";
 import { PEOPLE_WORDS, freshSuperAdmin, personGone, resolvePersonToken, unknownOutcome } from "@/app/utils/appPeopleDoor";
 import { setMemberPasswordAsAdmin } from "@/app/utils/memberPasswordCommit";
+import { MemberDeletedError } from "@/app/utils/memberPrivateWrite";
+import { accountDeletedBody } from "@/app/utils/accountDeleted";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +35,10 @@ async function postHandler(request: Request, { params }: { params: Promise<{ tok
   try {
     const outcome = await setMemberPasswordAsAdmin(target.id, password);
     if (!outcome.ok) return personGone();
-  } catch {
+  } catch (err) {
+    // AD1 D4: a deleted account's placeholder never gets a password back (it would sign in again). The
+    // writer's own location read finds `deleted` and throws BEFORE its commit, so nothing was written.
+    if (err instanceof MemberDeletedError) return jsonNoStore(accountDeletedBody(), 409);
     console.error("[app-people] password write failed");
     return unknownOutcome();
   }
