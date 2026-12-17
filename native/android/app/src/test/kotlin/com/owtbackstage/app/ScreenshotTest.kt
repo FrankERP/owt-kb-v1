@@ -56,6 +56,13 @@ import com.owtbackstage.core.Connection
 import com.owtbackstage.core.Phase
 import com.owtbackstage.core.ServicesState
 import kotlinx.coroutines.runBlocking
+import com.owtbackstage.app.ui.ProfileSheet
+import com.owtbackstage.app.ui.PushProfileRows
+import com.owtbackstage.core.MemoryKeyValueStore
+import com.owtbackstage.core.PushAuthorization
+import com.owtbackstage.core.PushRegistrar
+import com.owtbackstage.core.PushTestOutcome
+import androidx.compose.foundation.layout.Arrangement
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,7 +74,11 @@ import org.robolectric.annotation.GraphicsMode
  * Actions that do nothing, over a Calendario and a «Mi disponibilidad» fed from [SampleData]. Each test
  * makes its own, so one shot's marks never leak into another.
  */
-private class FakeActions(override val mixes: MixPlayer? = null, override val notices: NoticesStore? = null) : AppActions {
+private class FakeActions(
+    override val mixes: MixPlayer? = null,
+    override val notices: NoticesStore? = null,
+    override val push: PushRegistrar? = null,
+) : AppActions {
     override fun signIn() = Unit
     override fun retryServices() = Unit
     override fun reconnect() = Unit
@@ -342,5 +353,71 @@ class ScreenshotTest {
     @Test fun tabletBell() = shot("38-tablet-campana") {
         val actions = remember { FakeActions(notices = NoticesStore.fixture(SampleData.noticesState().copy(unread = com.owtbackstage.core.NoticeUnread(mapOf(com.owtbackstage.core.AppMinistry.Worship to 12))))) }
         BackstageApp(everywhere, SampleData.NOW, actions)
+    }
+
+    // Push (part 3b): Inicio's invite and the profile's rows, each state the phone can be in.
+
+    /** A registration that has read [authorization] from the phone and, if given, ran «Probar notificación». */
+    private fun push(authorization: PushAuthorization, outcome: PushTestOutcome? = null): PushRegistrar {
+        val calls = PushRegistrar.Calls.inert.let { inert ->
+            PushRegistrar.Calls(
+                authorization = { authorization },
+                fcmToken = inert.fcmToken,
+                deleteFcmToken = inert.deleteFcmToken,
+                post = inert.post,
+                delete = inert.delete,
+                test = { outcome ?: PushTestOutcome.Failed },
+                now = { SampleData.NOW },
+            )
+        }
+        return PushRegistrar(calls, MemoryKeyValueStore(), available = true).apply {
+            runBlocking {
+                becameActive()
+                if (outcome != null) test()
+            }
+        }
+    }
+
+    @Test fun homePushInvite() = shot("39-inicio-activa-notificaciones") {
+        val actions = remember { FakeActions(push = push(PushAuthorization.NotDetermined)) }
+        BackstageApp(signedIn, SampleData.NOW, actions)
+    }
+
+    @Test fun homePushInviteLight() = shot("40-inicio-activa-notificaciones-claro", dark = false) {
+        val actions = remember { FakeActions(push = push(PushAuthorization.NotDetermined)) }
+        BackstageApp(signedIn, SampleData.NOW, actions)
+    }
+
+    @Config(qualifiers = "+h1400dp")
+    @Test fun pushRows() = shot("41-perfil-notificaciones-estados") {
+        val states = remember {
+            listOf(
+                push(PushAuthorization.NotDetermined),
+                push(PushAuthorization.Denied),
+                push(PushAuthorization.Authorized),
+                push(PushAuthorization.Authorized, PushTestOutcome.Sent(1)),
+                push(PushAuthorization.Authorized, PushTestOutcome.NotSent("no_device", emptyList())),
+                push(PushAuthorization.Authorized, PushTestOutcome.NotSent(null, listOf("messaging/registration-token-not-registered"))),
+            ).map { it.state.value }
+        }
+        Column(
+            Modifier.fillMaxWidth().background(BS.base).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            states.forEach { PushProfileRows(it, enable = {}, openSettings = {}, test = {}) }
+        }
+    }
+
+    @Test fun profileWithPush() = shot("42-perfil") {
+        val actions = remember { FakeActions() }
+        val availability by actions.availability.state.collectAsState()
+        val state = remember { push(PushAuthorization.Authorized, PushTestOutcome.Sent(1)).state.value }
+        Column(Modifier.fillMaxWidth().background(BS.base).padding(top = 24.dp)) {
+            ProfileSheet(
+                SampleData.me,
+                availabilityEntry = { MyAvailabilityEntry(availability.summary, onClick = {}) },
+                notifications = { PushProfileRows(state, enable = {}, openSettings = {}, test = {}) },
+            ) {}
+        }
     }
 }
