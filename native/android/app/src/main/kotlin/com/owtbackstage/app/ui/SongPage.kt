@@ -153,7 +153,7 @@ private fun Hero(seed: SongSeed, song: com.owtbackstage.core.LibrarySong?) {
             }
         }
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Box(Modifier.shadow(18.dp, RoundedCornerShape(10.dp))) { Cover(seed.coverLarge ?: seed.cover, 168.dp) }
+            Box(Modifier.shadow(18.dp, RoundedCornerShape(10.dp)).background(BS.base, RoundedCornerShape(10.dp))) { Cover(seed.coverLarge ?: seed.cover, 168.dp) }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     song?.title ?: seed.title,
