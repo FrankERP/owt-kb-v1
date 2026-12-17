@@ -1,6 +1,6 @@
 # Routes & Rendering — App Router pages
 
-The app uses **four route groups**, each with its own root `<html>`/`<body>` layout:
+The app uses **five route groups**, each with its own root `<html>`/`<body>` layout:
 - **`app/(client)/`** — the member-facing app.
 - **`app/(admin)/`** — only the embedded Sanity Studio.
 - **`app/(gallery)/`** — the theme gallery, a **public** (ADR-0017) review surface for the light-mode
@@ -14,11 +14,16 @@ The app uses **four route groups**, each with its own root `<html>`/`<body>` lay
   network or env (`appAuthStatic.test.ts`), carries none of the `(client)` chrome, and is dark only.
   Beside it, `/.well-known/apple-app-site-association` is a `beforeFiles` rewrite to the static
   route `/api/app/association/apple` (which app may receive the iOS callback; `wellKnownRewrites.test.ts`).
+- **`app/(public)/`** — the signed-out pages the App Store listing links to: `/privacidad` (the privacy
+  notice) and `/soporte` (support and contact). Both `force-static`; the root layout imports the brand
+  fonts and CSS only, no session, cookie, network or env (`publicPagesStatic.test.ts`). The contact
+  address lives in `app/(public)/publicContact.ts`. The matcher opens these two exact paths only.
 
 Route groups in parentheses **do not** contribute to the URL. There is no top-level
 `app/layout.tsx` or `app/page.tsx`; each group supplies its own root layout. Access control is
 enforced at **two layers**: the `proxy.ts` middleware (must be logged in, except the public
-allow-list — auth pages, cron, the A3 identity route and the theme gallery; Studio needs admin+)
+allow-list — auth pages, cron, the A3 identity route, the theme gallery and the two `(public)` pages;
+Studio needs admin+)
 and per-page guards (`requireActiveSession` / `requireActiveManager`).
 
 ---
@@ -66,6 +71,8 @@ Legend: **S** = server component (async unless noted; e.g. the Studio page is sy
 | `/admin/resumen` | `(client)/admin/resumen/page.tsx` | S | Admin or super-admin (never content-editor), **behind the `yearInReviewTeam` rollout** (Alabanza's admins since 2026-12-15; anyone else 404) | dynamic (session read) | «El equipo en el año» (2026-12-14): Alabanza's year-end summary (`TeamYearView`): services, distinct songs and people who served; the year's most sung songs (every setlist of the year, January included); people per seat, each opening its people; services per month; «La app» folded from «Actividad»'s own read (`readMemberActivity`, worship scope; a failed read says so); and, for the super-admin only (whom `yearInReviewMember` reaches; an admin's page carries no member years), «Ver a cada persona», any member's year exactly as `/me/resumen` will show it. Reached from Actividad's «Resumen del año». The iPhone's twin (2026-12-15) is the Admin row «Resumen del año», read through `GET /api/app/v1/admin/year-summary` (`appYearSummaryDoor.ts`). Spec `docs/superpowers/specs/2026-12-14-year-in-review-design.md`. |
 | `/admin` | `(client)/admin/page.tsx` | S | **Manager** | dynamic | Control Room; data fetched client-side from `/api/admin/*`. `?tab=` opens a specific tab, filtered by role. **No shell — the page is the workspace** (R5, [ADR-0035](adr/0035-the-admin-shell-is-gone.md)): one section nav (`AdminRail` — a vertical rail at `lg+` the member can collapse to icons (per browser; the planner's forced collapse wins), the underline strip below, the Servicios item carrying the integrity dot), one keyed body that fades in on a tab change, no panel boxes, and **no page-level horizontal scroll** — the planner grid and the availability matrix are the only horizontal scrollers, each in its own `overflow-x-auto` box. Servicios (one column of compact cards the page scrolls vertically, beside a sticky Participaciones — [ADR-0044](adr/0044-the-servicios-board-scrolls-vertically.md), amended 2026-10-22) and the integrity queue load eagerly; the other four tabs and `MonthGenerator` load on demand as their own `next/dynamic` chunks, which is why `/admin`'s first load fell from 358.6 to 150.8 kB gz (R5 Task 6, see [MOTION.md](MOTION.md)). |
 | `/auth/signin` | `(client)/auth/signin/page.tsx` | C | Public | — | Google SSO (web + native) + email/password. |
+| `/privacidad` | `(public)/privacidad/page.tsx` | S | **Public** | SSG (force-static) | Aviso de privacidad, the App Store listing's privacy policy URL (docs/MOBILE.md «Native apps — App Store»). Own root layout, fixed text, nothing that reads a session, env or Sanity (`publicPagesStatic.test.ts`). |
+| `/soporte` | `(public)/soporte/page.tsx` | S | **Public** | SSG (force-static) | Soporte, the App Store listing's support URL. Same rules as `/privacidad`. |
 | `/auth/not-a-member` | `(client)/auth/not-a-member/page.tsx` | C | Public | — | For authenticated Google users not in `teamMembers`. |
 | `/super-admin` | `(client)/super-admin/page.tsx` | S | **super-admin** (session role; closed while impersonating) | dynamic | «Personas»: every member of every ministry, their ministries and Jóvenes level (`SuperAdminPanel` → `MembersPanel` behind `next/dynamic`). Moved out of `/admin` (Alabanza's admin) on 2026-10-29, ADR-0075; `/admin?tab=members` redirects a super-admin here. |
 | `/studio`, `/studio/*` | `(admin)/studio/[[...tool]]/page.tsx` | S | **admin+** | `force-static` | Embedded Sanity Studio (`NextStudio`). |
