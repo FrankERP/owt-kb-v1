@@ -29,6 +29,16 @@ final class AppConfigTests: XCTestCase {
         XCTAssertEqual(config.tokenURL.absoluteString, "https://owt-backstage.vercel.app/api/app/v1/auth/token")
     }
 
+    /// Perfil → «Privacidad y ayuda» opens the same two addresses App Store Connect lists (Guideline 5.1.1(i)).
+    func testThePublicPagesAreTheOnesTheStoreLists() {
+        let config = AppConfig(origin: "https://owt-backstage.vercel.app/")
+        XCTAssertEqual(config.privacyURL.absoluteString, "https://owt-backstage.vercel.app/privacidad")
+        XCTAssertEqual(config.supportURL.absoluteString, "https://owt-backstage.vercel.app/soporte")
+        XCTAssertEqual(LegalCopy.section, "Privacidad y ayuda")
+        XCTAssertEqual(LegalCopy.privacy, "Aviso de privacidad")
+        XCTAssertEqual(LegalCopy.support, "Ayuda y soporte")
+    }
+
     func testLocalUsesThePrivateSchemeTheServerAcceptsOnlyOnLocalhost() {
         let config = AppConfig(origin: "http://localhost:3000")
         XCTAssertTrue(config.isLocal)
