@@ -131,6 +131,7 @@ describe("sendPush — the member read, preferences and failures", () => {
       notification: { title: "x", body: "y" },
       data: { path: "/" },
       apns: { payload: { aps: { sound: "default" } } },
+      android: { priority: "high", notification: { channelId: "avisos" } },
     });
     expect(r.sent).toBe(2);
   });
