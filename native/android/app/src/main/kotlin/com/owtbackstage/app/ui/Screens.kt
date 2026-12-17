@@ -297,7 +297,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                     ) { page ->
                         when {
                             page.availability -> Box(Modifier.statusBarsPadding()) {
-                                MyAvailabilityScreen(availabilityState, actions) { availabilityOn = false }
+                                MyAvailabilityScreen(availabilityState, actions, back = { availabilityOn = false })
                             }
                             page.service != null -> ServicePage(
                                 page.service,
