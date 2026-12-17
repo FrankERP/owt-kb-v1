@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +45,8 @@ import com.owtbackstage.core.AppPerson
 import com.owtbackstage.core.AppSection
 import com.owtbackstage.core.AppService
 import com.owtbackstage.core.AppSong
+import com.owtbackstage.core.SongSeed
+import androidx.compose.runtime.staticCompositionLocalOf
 import com.owtbackstage.core.ServiceDay
 import com.owtbackstage.core.SongRun
 import com.owtbackstage.core.joinNames
@@ -257,10 +260,19 @@ private fun Setlist(songs: List<AppSong>) {
     }
 }
 
+/**
+ * Opens a song's page from a setlist (the iPhone's `openSong` environment): set by a tab whose stack can show
+ * one; null where a row has nowhere to go, so the row is not a button.
+ */
+val LocalOpenSong = staticCompositionLocalOf<((SongSeed) -> Unit)?> { null }
+
 /** A song on the setlist: cover with its place, title, author and tempo, who leads it, and the key. */
 @Composable
 fun SongRow(number: Int, song: AppSong) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    val openSong = LocalOpenSong.current
+    val seed = remember(song) { SongSeed.of(song) }
+    val tap = if (openSong != null && seed != null) Modifier.clickable(role = Role.Button, onClickLabel = "Abrir la canción") { openSong(seed) } else Modifier
+    Row(Modifier.fillMaxWidth().then(tap).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Cover(song.cover, 52.dp, number)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(song.title, style = bsBody(17, BodyWeight.Semibold), color = BS.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)

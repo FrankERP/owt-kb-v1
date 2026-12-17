@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
         override suspend fun refresh() = app.scope.launch { controller.reload() }.join()
         override val calendar get() = app.calendar
         override val availability get() = app.availability
+        override val library get() = app.library
 
         // The controllers live on the app's one worker; only the answer comes back to the screen.
         override fun <T> perform(work: suspend () -> T, then: (T) -> Unit) {

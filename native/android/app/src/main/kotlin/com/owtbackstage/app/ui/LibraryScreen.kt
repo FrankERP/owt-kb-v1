@@ -1,0 +1,407 @@
+package com.owtbackstage.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.owtbackstage.core.Catalogue
+import com.owtbackstage.core.Library
+import com.owtbackstage.core.LibraryFilters
+import com.owtbackstage.core.LibrarySong
+import com.owtbackstage.core.SongSeed
+
+// The Biblioteca, as the iPhone draws it (LibraryViews.swift): the title and how many songs, the search and
+// «Filtros», then «Recién agregadas» on a shelf and every song by letter. Filters apply first, then the search.
+
+@Composable
+fun LibraryScreen(
+    catalogue: Catalogue,
+    query: String,
+    setQuery: (String) -> Unit,
+    filters: LibraryFilters,
+    editFilters: () -> Unit,
+    open: (SongSeed) -> Unit,
+    retry: () -> Unit,
+    banner: String? = null,
+) {
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
+        banner?.let { Banner(it, Modifier.padding(top = 16.dp)) }
+        Text("Biblioteca", style = bsDisplay(52), color = BS.ink, modifier = Modifier.padding(top = 28.dp).semantics { heading() })
+        when (catalogue) {
+            Catalogue.Idle, Catalogue.Loading -> Column(
+                Modifier.padding(top = 28.dp).clearAndSetSemantics { contentDescription = "Cargando canciones" },
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                repeat(8) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SkeletonBlock(48.dp, 48.dp, 8.dp)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SkeletonBlock(180.dp, 14.dp)
+                            SkeletonBlock(110.dp, 10.dp)
+                        }
+                    }
+                }
+            }
+            Catalogue.NotInWorship -> LibraryQuiet("La Biblioteca aparece aquí cuando formas parte del equipo de Alabanza.")
+            is Catalogue.Failed -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                LibraryQuiet(catalogue.message)
+                BrandButton("Intentar de nuevo", retry)
+            }
+            is Catalogue.Loaded -> Loaded(catalogue.songs, query, setQuery, filters, editFilters, open)
+        }
+    }
+}
+
+@Composable
+private fun Loaded(
+    all: List<LibrarySong>,
+    query: String,
+    setQuery: (String) -> Unit,
+    filters: LibraryFilters,
+    editFilters: () -> Unit,
+    open: (SongSeed) -> Unit,
+) {
+    Text(if (all.size == 1) "1 canción" else "${all.size} canciones", style = bsBody(17), color = BS.inkMuted, modifier = Modifier.padding(top = 4.dp))
+    Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        SearchLine(query, setQuery, Modifier.weight(1f))
+        FiltersPill(filters.count, editFilters)
+    }
+    val songs = filters.apply(all)
+    val typed = query.trim()
+    when {
+        !filters.isEmpty && typed.isEmpty() -> {
+            SheetTitle("Filtradas", Modifier.padding(top = 28.dp, bottom = 6.dp), hairline = true, count = songs.size)
+            if (songs.isEmpty()) LibraryQuiet("Ninguna canción tiene esos filtros.")
+            Rows(songs.sortedWith(Library.byTitle), open)
+        }
+        typed.isNotEmpty() -> {
+            val found = Library.search(songs, query)
+            SheetTitle("Resultados", Modifier.padding(top = 28.dp, bottom = 6.dp), hairline = true, count = found.size)
+            if (found.isEmpty()) LibraryQuiet("Ninguna canción coincide con «$typed».")
+            Rows(found, open)
+        }
+        else -> {
+            val recent = Library.recent(songs)
+            if (recent.isNotEmpty()) {
+                SheetTitle("Recién agregadas", Modifier.padding(top = 28.dp, bottom = 12.dp), hairline = true)
+                Row(
+                    // Out to the screen's edges, so the shelf scrolls under them.
+                    Modifier.fillMaxWidth().padding(horizontal = 0.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    recent.forEach { song -> ShelfTile(song) { open(SongSeed.of(song)) } }
+                }
+            }
+            Library.byLetter(songs).forEach { group ->
+                SheetTitle(group.letter, Modifier.padding(top = 28.dp, bottom = 6.dp), hairline = true, count = group.songs.size)
+                Rows(group.songs, open)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Rows(songs: List<LibrarySong>, open: (SongSeed) -> Unit) {
+    Column {
+        songs.forEachIndexed { index, song ->
+            if (index > 0) Box(Modifier.padding(start = 62.dp).fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.06f)))
+            LibraryRow(song) { open(SongSeed.of(song)) }
+        }
+    }
+}
+
+/** A song in the list: its cover, its title, who it is by, its tempo and its key in rose. */
+@Composable
+fun LibraryRow(song: LibrarySong, onClick: () -> Unit) {
+    val words = listOfNotNull(song.title, song.byline, song.key?.let { "tono $it" }).joinToString(", ")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = words
+                role = Role.Button
+            }
+            .padding(vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Cover(song.cover, 48.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(song.title, style = bsBody(17, BodyWeight.Semibold), color = BS.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            song.byline?.let { Text(it, style = bsBody(14), color = BS.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        song.bpm?.let { Text("$it", style = bsLabel(12), color = BS.inkDim) }
+        song.key?.let { KeyPill(it) }
+    }
+}
+
+/** The musical key, the one place rose appears (ADR-0071). */
+@Composable
+fun KeyPill(key: String, large: Boolean = false) {
+    Text(
+        key,
+        style = bsLabel(if (large) 16 else 13),
+        color = BS.key,
+        maxLines = 1,
+        modifier = Modifier
+            .defaultMinSize(minWidth = if (large) 44.dp else 34.dp)
+            .clip(CircleShape)
+            .background(BS.key.copy(alpha = 0.10f))
+            .border(1.dp, BS.key.copy(alpha = 0.35f), CircleShape)
+            .padding(horizontal = if (large) 14.dp else 9.dp, vertical = if (large) 6.dp else 3.dp),
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    )
+}
+
+/** A recent song on the shelf: the record's sleeve, then its name. */
+@Composable
+private fun ShelfTile(song: LibrarySong, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .width(132.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button, onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.shadow(8.dp, RoundedCornerShape(10.dp))) { Cover(song.coverLarge ?: song.cover, 132.dp) }
+        Text(song.title, style = bsBody(15, BodyWeight.Semibold), color = BS.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        song.artist?.let { Text(it, style = bsBody(13), color = BS.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+/** The web's hairline search: a glass, the words, a line under them. */
+@Composable
+fun SearchLine(query: String, setQuery: (String) -> Unit, modifier: Modifier = Modifier, prompt: String = "Buscar por título, artista o tono") {
+    var focused by remember { mutableStateOf(false) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            LineIcon(LineIcons.search, 16.dp, if (focused) BS.accent else BS.inkDim)
+            Box(Modifier.weight(1f)) {
+                if (query.isEmpty()) Text(prompt, style = bsBody(17), color = BS.inkDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicTextField(
+                    value = query,
+                    onValueChange = setQuery,
+                    singleLine = true,
+                    textStyle = bsBody(17).copy(color = BS.ink),
+                    cursorBrush = SolidColor(BS.accent),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = prompt },
+                )
+            }
+            if (query.isNotEmpty()) {
+                Box(
+                    Modifier.size(32.dp).clip(CircleShape).clickable(role = Role.Button) { setQuery("") }.semantics { contentDescription = "Borrar la búsqueda" },
+                    contentAlignment = Alignment.Center,
+                ) { LineIcon(LineIcons.clear, 18.dp, BS.inkDim) }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(if (focused) BS.accent else BS.ink.copy(alpha = 0.16f)))
+    }
+}
+
+/** «Filtros», with how many are on. */
+@Composable
+private fun FiltersPill(count: Int, onClick: () -> Unit) {
+    val on = count > 0
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(if (on) BS.accent.copy(alpha = 0.12f) else BS.ink.copy(alpha = 0.06f))
+            .border(1.dp, if (on) BS.accent.copy(alpha = 0.4f) else BS.ink.copy(alpha = 0.12f), CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = if (on) "Filtros, $count activos" else "Filtros" }
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        LineIcon(LineIcons.filters, 14.dp, if (on) BS.accent else BS.ink)
+        Text("Filtros", style = bsBody(15, BodyWeight.Semibold), color = if (on) BS.accent else BS.ink)
+        if (on) {
+            Text(
+                "$count",
+                style = bsBody(12, BodyWeight.Semibold),
+                color = BS.base,
+                modifier = Modifier.clip(CircleShape).background(BS.accent).padding(horizontal = 6.dp, vertical = 1.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LibraryQuiet(text: String) {
+    Text(text, style = bsBody(15), color = BS.inkMuted, modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp))
+}
+
+/** «Filtros» (the iPhone's LibraryFiltersSheet): Tipo, Temas, Artista and Tonalidad. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun LibraryFiltersSheet(songs: List<LibrarySong>, filters: LibraryFilters, set: (LibraryFilters) -> Unit, close: () -> Unit) {
+    var themeQuery by remember { mutableStateOf("") }
+    var artistQuery by remember { mutableStateOf("") }
+    val shown = filters.apply(songs)
+    Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+        Text("Filtros", style = bsDisplay(32), color = BS.ink, modifier = Modifier.padding(horizontal = 20.dp).semantics { heading() })
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(30.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SheetTitle("Tipo", hairline = true)
+                Segments(
+                    listOf(Segment<String?>(null, "Todas")) + LibraryFilters.tipos.map { Segment<String?>(it.slug, it.label) },
+                    filters.tipo,
+                    { set(filters.copy(tipo = it)) },
+                )
+            }
+            val themes = LibraryFilters.themes(songs)
+            val tq = Library.fold(themeQuery.trim())
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SheetTitle("Temas", hairline = true, count = themes.size)
+                SearchLine(themeQuery, { themeQuery = it }, prompt = "Buscar un tema")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    themes.filter { it.tag.slug in filters.themes || tq.isEmpty() || Library.fold(it.tag.name).contains(tq) }.forEach { item ->
+                        val on = item.tag.slug in filters.themes
+                        SongChip(item.tag.name, item.count, on) {
+                            set(filters.copy(themes = if (on) filters.themes - item.tag.slug else filters.themes + item.tag.slug))
+                        }
+                    }
+                }
+            }
+            val artists = LibraryFilters.artists(songs)
+            val aq = Library.fold(artistQuery.trim())
+            // The busiest twelve before typing; every match after. The chosen one stays on screen.
+            val listed = (if (aq.isEmpty()) artists.take(12) else artists.filter { Library.fold(it.name).contains(aq) }).let { list ->
+                val chosen = filters.artist?.let { name -> artists.firstOrNull { it.name == name } }
+                if (chosen != null && list.none { it.name == chosen.name }) listOf(chosen) + list else list
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SheetTitle("Artista", hairline = true, count = artists.size)
+                SearchLine(artistQuery, { artistQuery = it }, prompt = "Buscar un artista")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listed.forEach { item ->
+                        val on = filters.artist == item.name
+                        SongChip(item.name, item.count, on) { set(filters.copy(artist = if (on) null else item.name)) }
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SheetTitle("Tonalidad", hairline = true)
+                KeyMenu(LibraryFilters.keys(songs), filters.key) { set(filters.copy(key = it)) }
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().background(BS.base).padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            BrandButton(if (shown.size == 1) "Ver 1 canción" else "Ver ${shown.size} canciones", close)
+            if (!filters.isEmpty) TextAction("Limpiar filtros", { set(LibraryFilters()) })
+        }
+    }
+}
+
+@Composable
+private fun SongChip(text: String, count: Int, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(if (selected) BS.accent.copy(alpha = 0.12f) else BS.ink.copy(alpha = 0.04f))
+            .border(1.dp, if (selected) BS.accent.copy(alpha = 0.4f) else BS.ink.copy(alpha = 0.12f), CircleShape)
+            .clickable(role = Role.Checkbox, onClick = onClick)
+            .semantics { contentDescription = "$text, $count" + if (selected) ", elegido" else "" }
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(text, style = bsBody(14, if (selected) BodyWeight.Semibold else BodyWeight.Regular), color = if (selected) BS.accent else BS.ink)
+        Text("$count", style = bsLabel(11), color = if (selected) BS.accent else BS.inkDim)
+    }
+}
+
+@Composable
+private fun KeyMenu(keys: List<String>, chosen: String?, pick: (String?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(BS.card)
+                .border(1.dp, BS.ink.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                .clickable(role = Role.DropdownList) { open = true }
+                .semantics { contentDescription = "Tonalidad, ${chosen ?: "cualquiera"}" }
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(chosen ?: "Cualquiera", style = bsLabel(16), color = if (chosen == null) BS.inkMuted else BS.key)
+            Spacer(Modifier.weight(1f))
+            LineIcon(LineIcons.chevronDown, 14.dp, BS.inkDim)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = BS.raised) {
+            DropdownMenuItem(text = { Text("Cualquiera", style = bsBody(16), color = BS.ink) }, onClick = { pick(null); open = false })
+            keys.forEach { k ->
+                DropdownMenuItem(text = { Text(k, style = bsLabel(16), color = BS.key) }, onClick = { pick(k); open = false })
+            }
+        }
+    }
+}
+
+/** What the Biblioteca's right side shows on a tablet before a song is chosen. */
+@Composable
+fun LibraryEmptyDetail(modifier: Modifier = Modifier) {
+    Column(
+        modifier.padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+    ) {
+        LineIcon(LineIcons.list, 34.dp, BS.inkDim)
+        Text("Elige una canción", style = bsBody(17, BodyWeight.Semibold), color = BS.ink)
+        Text("Su letra y sus acordes aparecen aquí.", style = bsBody(15), color = BS.inkDim)
+    }
+}
