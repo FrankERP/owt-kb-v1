@@ -52,7 +52,7 @@ jobs:
           # Every member field (MEMBER_FIELDS in app/utils/memberPrivateGroq.ts; a test keeps this list equal).
           for f in member_name slug alias email role disabled ministries ministryRoles managesMinistries \
                    themePref deviceTokens notifPrefs memberType instruments singsAndPlays profilePhoto \
-                   googlePhotoUrl lastSeen passwordHash unavailableDates unavailabilityNotes; do
+                   googlePhotoUrl lastSeen passwordHash unavailableDates unavailabilityNotes accountDeletedAt; do
             ask "members with $f" "count(*[_type == \"teamMembers\" && defined($f)])"
           done
           ask "solverConfig docs"         'count(*[_id == "solverConfig"])'
@@ -60,9 +60,12 @@ jobs:
           ask "kidsPair docs"             'count(*[_type == "kidsPair"])'
 
           # GROQ cannot list an object's keys, so the stubs are fetched and their keys counted here.
+          # `_system` is Sanity's own key on a document once published from a draft (it holds only that
+          # document's id and an earlier revision id, no member data); the seal cannot remove it, and
+          # 20 of the 45 sealed stubs on production carry it.
           STUBS=$(curl -sfG "$BASE" --data-urlencode 'query=*[_type == "teamMembers" && !(_id in path("drafts.**"))]')
           echo "$STUBS" | jq -r '
-            ["_id", "_type", "_rev", "_createdAt", "_updatedAt", "privateSince"] as $ok
+            ["_id", "_type", "_rev", "_createdAt", "_updatedAt", "_system", "privateSince"] as $ok
             | .result
             | "stubs with only privateSince: \(map(select(has("privateSince") and ((keys - $ok) | length == 0))) | length)",
               "members with any other field: \(map(select((keys - $ok) | length > 0)) | length)"'

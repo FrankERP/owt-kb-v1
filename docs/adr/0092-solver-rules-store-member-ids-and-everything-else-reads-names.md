@@ -95,3 +95,12 @@ older tab reads and writes the same shape.
   closed (the existing «no se pudieron leer las reglas» path) when that read fails.
 - The rename's rule rewrite (ADR-0082) stays for a names-mode document; deleting it is a later cleanup
   once a dry run shows no text token left.
+
+## Addendum (2026-12-17, ADR-0096)
+
+A member who deleted their own account cannot be named by a rule: `rulePeopleToIds` refuses the save
+with `person_gone` (the line of `accountDeleted.ts`), and the rule pickers leave them out. The
+self-deletion removes them from the stored rules itself, by id in id mode and by their old name in
+names mode, through `memberRuleCleanupPatch` (ADR-0049 addendum). In names mode a later sweep cannot
+match the old name any more, because the placeholder is called «Exmiembro»; the commit-time patch
+and the rules re-check right after it are the ones that do the work there.

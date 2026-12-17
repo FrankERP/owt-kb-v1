@@ -20,6 +20,7 @@ import { revalidateKidsViews } from "@/app/utils/revalidate";
 import { normalizeMinistries } from "@/app/ministries";
 import { memberFields, priv } from "@/app/utils/memberPrivateGroq";
 import { commitMemberGuarded } from "@/app/utils/memberPrivateWrite";
+import { ACCOUNT_DELETED_REFUSAL, accountDeletedBody, isAccountDeleted } from "@/app/utils/accountDeleted";
 import { KIDS_ROOMS, KIDS_SEATS, type KidsRoom, type KidsSeat } from "@/app/utils/kidsTypes";
 import type { CommitOutcome } from "@/app/utils/commitOutcome";
 import { PUBLISHED_PERSPECTIVE } from "@/app/utils/kidsScheduleReads";
@@ -188,10 +189,13 @@ export async function saveKidsSunday(raw: unknown): Promise<CommitOutcome<KidsSu
  * every id may be seated. Create and edit both call it, so they cannot drift.
  */
 async function validatePairMembers(memberIds: string[]): Promise<string | null> {
-  const rows = await serverClient.fetch<{ _id: string; ministries?: unknown }[]>(
-    `*[_type == "teamMembers" && _id in $ids]{ _id, ${memberFields(["ministries"])} }`,
+  const rows = await serverClient.fetch<{ _id: string; ministries?: unknown; accountDeletedAt?: unknown }[]>(
+    `*[_type == "teamMembers" && _id in $ids]{ _id, ${memberFields(["ministries", "accountDeletedAt"])} }`,
     { ids: memberIds },
   );
+  // AD1 D4: a deleted account's «Exmiembro» placeholder keeps its ministries, so it would pass the Kids test
+  // below and the month plan would seat it. Refused first, with its own words.
+  if ((rows ?? []).some(isAccountDeleted)) return ACCOUNT_DELETED_REFUSAL;
   const seatable = new Set(
     (rows ?? [])
       .filter((r) => normalizeMinistries(r.ministries).includes("kids"))
@@ -219,6 +223,11 @@ async function pairMembersRefusal(memberIds: unknown): Promise<string | null> {
   return validatePairMembers(memberIds as string[]);
 }
 
+/** A pair refusal as answered: 400 for a malformed pair, 409 and its code for a deleted account (AD1 D4). */
+function pairRefusal(error: string): { ok: false; status: number; body: Record<string, unknown> } {
+  return error === ACCOUNT_DELETED_REFUSAL ? { ok: false, status: 409, body: accountDeletedBody() } : refuse(400, error);
+}
+
 /**
  * `_key` per array item is a repo invariant (Sanity drops/garbles keyless object
  * arrays on patch); the member ref is unique within the pair, so it makes a
@@ -238,7 +247,7 @@ export async function createKidsPair(raw: unknown): Promise<CommitOutcome<KidsPa
   if (!name) return refuse(400, KIDS_ERROR.nameRequired);
   if (!isRoom(body.room)) return refuse(400, KIDS_ERROR.invalidRoom);
   const memberError = await pairMembersRefusal(body.memberIds);
-  if (memberError) return refuse(400, memberError);
+  if (memberError) return pairRefusal(memberError);
 
   // A dotted id (ADR-0095 I7): a pair's name holds people's names, so the document is readable only
   // with a token, like every member's data.
@@ -292,7 +301,7 @@ export async function patchKidsPair(id: string, raw: unknown): Promise<CommitOut
     // Same seating rule as create (shared, so the two cannot drift): a swap may
     // only seat real kids members.
     const memberError = await pairMembersRefusal(body.memberIds);
-    if (memberError) return refuse(400, memberError);
+    if (memberError) return pairRefusal(memberError);
     patch.members = memberRefs(body.memberIds as string[]);
   }
 
@@ -315,7 +324,7 @@ export async function patchKidsPair(id: string, raw: unknown): Promise<CommitOut
  * through priv() (ADR-0095), so the manager's `_rev` pins whichever document holds the days.
  */
 export const KIDS_MEMBER_AVAILABILITY_QUERY = `*[_type == "teamMembers" && _id == $id][0]{
-    _id, ${memberFields(["_rev", "ministries"])},
+    _id, ${memberFields(["_rev", "ministries", "accountDeletedAt"])},
     "unavailableDates": coalesce(${priv("unavailableDates")}, []),
     "unavailabilityNotes": coalesce(${priv("unavailabilityNotes")}, [])
   }`;
@@ -324,6 +333,8 @@ export interface KidsMemberAvailability {
   _id: string;
   _rev?: string;
   ministries?: unknown;
+  /** AD1: set on a deleted account's placeholder; the writer refuses it (D4). */
+  accountDeletedAt?: unknown;
   unavailableDates: string[];
   unavailabilityNotes: { date: string; note: string }[];
 }
@@ -390,6 +401,8 @@ export async function setKidsAvailability(
   if (!target || !normalizeMinistries(target.ministries).includes("kids")) {
     return refuse(404, KIDS_ERROR.notKidsMember);
   }
+  // AD1 D4: a deleted account keeps its ministries; its dates and notes were erased with it and never come back.
+  if (isAccountDeleted(target)) return { ok: false, status: 409, body: accountDeletedBody() };
 
   const body = fields(raw) as {
     _rev?: unknown;

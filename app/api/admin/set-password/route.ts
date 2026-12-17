@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveManager } from "@/app/utils/authGuards";
 import { setMemberPasswordAsAdmin } from "@/app/utils/memberPasswordCommit";
+import { MemberDeletedError } from "@/app/utils/memberPrivateWrite";
+import { accountDeletedBody } from "@/app/utils/accountDeleted";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 
 // The write is `setMemberPasswordAsAdmin` (`memberPasswordCommit.ts`, N-PE1 D8), shared with the native
@@ -25,7 +27,15 @@ async function postHandler(req: NextRequest) {
   }
 
   // W9 (ADR-0081): a password goes on a member only; any other id answers 404 (inside the writer).
-  const outcome = await setMemberPasswordAsAdmin(sanityMemberId, password);
+  let outcome: Awaited<ReturnType<typeof setMemberPasswordAsAdmin>>;
+  try {
+    outcome = await setMemberPasswordAsAdmin(sanityMemberId, password);
+  } catch (err) {
+    // AD1 D4: a password typed onto a deleted account's placeholder would make it sign-in-able again. The
+    // writer's own location read finds `deleted` and throws BEFORE its commit, so nothing was written.
+    if (err instanceof MemberDeletedError) return NextResponse.json(accountDeletedBody(), { status: 409 });
+    throw err;
+  }
   if (!outcome.ok) {
     return NextResponse.json({ error: "Miembro no encontrado." }, { status: 404 });
   }

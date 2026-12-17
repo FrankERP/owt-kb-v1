@@ -13,9 +13,10 @@
 // - D4d: CHANGES by day applied to a fresh read (M-D1's D4 shape), with one re-apply on a lost race.
 // Nobody is notified by any of these writes (the Kids writers send nothing).
 
-import { appForbiddenResponse, appUnauthorizedResponse, appUnavailableResponse, jsonNoStore } from "@/app/appAuth/responses";
+import { appForbiddenResponse, appUnavailableResponse, jsonNoStore, inactiveAppResponse } from "@/app/appAuth/responses";
 import type { AppSession } from "@/app/appAuth/requireAppSession";
 import { memberTokens } from "@/app/mcp/monthProposals/memberTokens";
+import { ACCOUNT_DELETED_CODE, ACCOUNT_DELETED_REFUSAL } from "@/app/utils/accountDeleted";
 import { KIDS_TOKEN_ROOT, defaultKidsReadDeps, readKidsMemberIds } from "./appKidsRead";
 import type { CommitOutcome } from "./commitOutcome";
 import {
@@ -113,8 +114,10 @@ const gone = (message?: string) => refusal(404, "gone", message);
 
 /** A writer's refusal in the phone's terms. A 409 is the caller's to read; anything unexpected is `unknown`. */
 function refusedBy(outcome: { status: number; body: unknown }): Response {
-  const raw = (outcome.body ?? {}) as { error?: unknown };
+  const raw = (outcome.body ?? {}) as { error?: unknown; code?: unknown };
   const error = typeof raw.error === "string" ? raw.error : "";
+  // AD1 D4: a deleted account's placeholder: the writer wrote nothing and never will; its own words.
+  if (raw.code === ACCOUNT_DELETED_CODE) return refusal(409, ACCOUNT_DELETED_CODE, ACCOUNT_DELETED_REFUSAL);
   const words = (KIDS_WORDS as Record<string, string>)[error];
   if (outcome.status === 404) return gone(words);
   if (outcome.status === 400) return refusal(400, "invalid", words ?? "No se pudo guardar.");
@@ -141,7 +144,7 @@ async function gate(session: Session, deps: KidsDoorDeps): Promise<Response | nu
   } catch {
     return appUnavailableResponse();
   }
-  if (!fresh.active) return appUnauthorizedResponse("account_disabled");
+  if (!fresh.active) return inactiveAppResponse(fresh);
   if (!isMinistryManager(fresh, "kids")) return appForbiddenResponse();
   return null;
 }
@@ -415,7 +418,8 @@ export async function saveAbsences(
       return unknown();
     }
     if (outcome.ok) return jsonNoStore({ ok: true, away: sorted(storedDays(outcome.effects.unavailableDates)) });
-    if (outcome.status !== 409) return refusedBy(outcome);
+    // A deleted account's 409 is no lost race: never re-applied (AD1 D4).
+    if (outcome.status !== 409 || (outcome.body as { code?: unknown } | undefined)?.code === ACCOUNT_DELETED_CODE) return refusedBy(outcome);
     // Another writer (the volunteer's own `/me` or M-D1, or another manager) between the read and the commit:
     // nothing of ours landed. Re-apply on the state the 409 carries, once.
     const fresh = outcome.body as { _rev?: unknown; unavailableDates?: unknown; unavailabilityNotes?: unknown };

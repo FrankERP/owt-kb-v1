@@ -149,6 +149,13 @@ for (const mode of ["public", "moved"] as const) {
     it("answers gone for a missing member", async () => {
       expect(await setMemberPhoto("ghost", file(new Uint8Array(await realPng()), "image/png"))).toEqual({ ok: false, code: "gone" });
     });
+
+    // AD1 D4: a deleted account's photo is never set again; refused before the file is even read.
+    it("refuses a deleted account and writes nothing", async () => {
+      L().put({ _id: "m3", member_name: "Exmiembro", disabled: true, accountDeletedAt: "2026-12-15T10:00:00Z" });
+      expect(await setMemberPhoto("m3", file(new Uint8Array(await realPng()), "image/png"))).toEqual({ ok: false, code: "member_deleted" });
+      expect(L().writes).toEqual([]);
+    });
   });
 }
 

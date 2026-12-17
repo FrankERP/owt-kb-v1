@@ -677,13 +677,20 @@ struct APIClient: Sendable {
     }
 
     /// One authenticated request, with the same refresh-once rule as `get`; any status other than
-    /// a 401 comes back to the caller with its body. A 401 `account_disabled` or a second 401 ends
-    /// the session and throws.
+    /// a 401 comes back to the caller with its body. A 401 `account_disabled` or `account_deleted`, or a second
+    /// 401, ends the session and throws. A 2xx clears the «delete sent» mark (AD1 D5) unless `keepsDeleteMark`
+    /// (the delete's own POST, whose answer decides the mark itself).
     /// `lostAs`: what a transport failure throws (default `.session(.network)`), so a caller can tell a request
     /// that may have reached the server from one that never left (the token calls throw their own errors).
     /// `contentType`: the body's type when it is not JSON (the profile photo's multipart, N-PF1 D5).
     func send(
-        _ path: String, method: String, body: Data?, timeout: TimeInterval? = nil, lostAs: Error? = nil, contentType: String? = nil
+        _ path: String,
+        method: String,
+        body: Data?,
+        timeout: TimeInterval? = nil,
+        lostAs: Error? = nil,
+        contentType: String? = nil,
+        keepsDeleteMark: Bool = false
     ) async throws -> (Data, Int) {
         var token = try await sessionCall { try await authority.accessToken() }
         for attempt in 0..<2 {
@@ -701,10 +708,19 @@ struct APIClient: Sendable {
             } catch {
                 throw lostAs ?? APIError.session(.network)
             }
-            guard response.statusCode == 401 else { return (data, response.statusCode) }
-            if APIUnauthorized.classify(body: data) == .accountDisabled {
+            guard response.statusCode == 401 else {
+                if !keepsDeleteMark, (200..<300).contains(response.statusCode) { await authority.sessionAnswered() }
+                return (data, response.statusCode)
+            }
+            switch APIUnauthorized.classify(body: data) {
+            case .accountDisabled:
                 await authority.end()
                 throw APIError.session(.accountDisabled)
+            case .accountDeleted:
+                await authority.end(deleted: true)
+                throw APIError.session(.accountDisabled)
+            case .invalidToken:
+                break
             }
             guard attempt == 0 else {
                 await authority.end()
@@ -738,11 +754,18 @@ struct APIClient: Sendable {
             }
             switch response.statusCode {
             case 200..<300:
+                await authority.sessionAnswered()
                 do { return (try JSONDecoder().decode(T.self, from: data), data) } catch { throw APIError.decoding }
             case 401:
-                if APIUnauthorized.classify(body: data) == .accountDisabled {
+                switch APIUnauthorized.classify(body: data) {
+                case .accountDisabled:
                     await authority.end()
                     throw APIError.session(.accountDisabled)
+                case .accountDeleted:
+                    await authority.end(deleted: true)
+                    throw APIError.session(.accountDisabled)
+                case .invalidToken:
+                    break
                 }
                 guard attempt == 0 else {
                     await authority.end()
