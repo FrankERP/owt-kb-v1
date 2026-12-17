@@ -132,9 +132,10 @@ Next.js 16 renamed `middleware.ts` → **`proxy.ts`**. It wraps the app in NextA
 **Matcher** — protects everything except a small public allow-list (`/auth*`, `/api/auth*`,
 `/api/cron*`, `/api/calendar*`, `/api/service-readiness-verification/identity`, `/theme-gallery*`, `/api/mcp*`,
 `/api/oauth/register`, `/api/oauth/token`, `/.well-known/*`, `/api/app/v1*`, `/app/callback/ios`,
-`/app/callback/android`, `_next/static`, `_next/image`,
+`/app/callback/android`, `/privacidad`, `/soporte` (exact paths only), `_next/static`, `_next/image`,
 `favicon.ico`, `LogoOasis.png`, `/icons`, `manifest.webmanifest`).
-The cron routes authenticate with `Bearer CRON_SECRET` in-handler; the identity route fails
+The two `(public)` pages are `force-static` and import nothing that reads a session, cookie,
+network or env (`publicPagesStatic.test.ts`); they exist for the App Store listing. The cron routes authenticate with `Bearer CRON_SECRET` in-handler; the identity route fails
 closed with a 404; the theme gallery is prerendered and reads nothing (ADR-0017); the MCP/OAuth
 routes read no session — the discovery documents are public by design, registration only signs
 allowlisted redirect URIs into a client id, the token endpoint needs a signed code plus its PKCE
