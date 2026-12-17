@@ -1,7 +1,7 @@
 // The public pages (`/privacidad`, `/soporte`) are left out of the auth middleware, so they must stay
 // fixed text: no session, cookie, header, network, env or Sanity anywhere in their import closure, and
 // prerendered (force-static). Same guard shape as the `(appauth)` pages (appAuthStatic.test.ts).
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { walkImportClosure } from "@/app/mcp/oauth/__tests__/importClosure";
 import PrivacyPage from "../privacidad/page";
 import SupportPage from "../soporte/page";
-import { PUBLIC_CONTACT_EMAIL } from "../publicContact";
+import { PUBLIC_CONTACT_EMAIL, RESPONSIBLE_ADDRESS, RESPONSIBLE_NAME } from "../publicContact";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "../../..");
@@ -69,14 +69,33 @@ describe("the (public) pages load nothing", () => {
     }
   });
 
-  it("the privacy page names how to ask for deletion", () => {
+  it("the privacy page names the responsible party and its address", () => {
+    // LFPDPPP asks for the responsible party's identity and address (Frank, 2026-12-17).
+    const html = renderToStaticMarkup(createElement(PrivacyPage));
+    expect(RESPONSIBLE_NAME).toBe("Oasis Refugio de Gracia A.R.");
+    expect(html).toContain(RESPONSIBLE_NAME);
+    expect(html).toContain(RESPONSIBLE_ADDRESS);
+  });
+
+  it("the privacy page describes the in-app deletion that shipped (ADR-0096)", () => {
     const html = renderToStaticMarkup(createElement(PrivacyPage));
     expect(html).toContain("Borrar tu cuenta y tus datos");
+    expect(html).toContain("Perfil → Seguridad → Eliminar mi cuenta");
+    // The page promises a deletion in the app, so the door it relies on must exist.
+    expect(existsSync(path.join(REPO, "app/api/app/v1/me/delete-account/route.ts"))).toBe(true);
+    // What stays is said, not hidden: the seat placeholder and the notice texts' 400 days.
+    expect(html).toContain("«Exmiembro»");
+    expect(html).toContain("400 días");
+    // Someone without an Apple device still has a way.
     expect(html).toContain("Desactivamos tu acceso");
-    // Nothing promises an anonymisation the code does not do yet (docs/MOBILE.md, in-app account deletion).
-    expect(html).not.toContain("Exmiembro");
-    // Until it ships, the page says that a person who signed in or served keeps a disabled profile.
-    expect(html).toContain("Hoy no tenemos cómo borrar todos tus datos");
-    expect(html).not.toContain("te respondemos con lo que borramos");
+    // The pre-ADR-0096 wording is gone.
+    expect(html).not.toContain("Hoy no tenemos cómo borrar todos tus datos");
+    expect(html).not.toContain("Estamos preparando");
+  });
+
+  it("the support page points to the in-app deletion", () => {
+    const html = renderToStaticMarkup(createElement(SupportPage));
+    expect(html).toContain("Perfil → Seguridad → Eliminar mi cuenta");
+    expect(html).toContain('href="/privacidad"');
   });
 });

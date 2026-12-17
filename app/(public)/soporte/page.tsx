@@ -51,7 +51,8 @@ export default function SupportPage() {
       <section className="space-y-2">
         <h2 className="font-display text-xl">Privacidad y borrar tu cuenta</h2>
         <p>
-          Lo que guardamos y cómo pedir que se borre está en el{" "}
+          Puedes borrar tu cuenta desde la app de iPhone, iPad o Mac, en Perfil → Seguridad → Eliminar mi cuenta.
+          Lo que guardamos, lo que se borra y lo que se queda está en el{" "}
           <a className="underline" href="/privacidad">
             aviso de privacidad
           </a>
