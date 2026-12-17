@@ -109,6 +109,30 @@ class ApiClient(
         return CalendarRead.from(response.status, response.body, JovenesBody.serializer())
     }
 
+    /** «Avisos»: the last 60 days, newest first, with the unread counts. */
+    suspend fun notices(): NoticesList =
+        NoticesStore.decodeList(getKeepingBytes(kotlinx.serialization.json.JsonElement.serializer(), NOTICES).first)
+
+    /** The bell's count. */
+    suspend fun noticesCount(): NoticeUnread =
+        NoticeUnread.from((getKeepingBytes(kotlinx.serialization.json.JsonElement.serializer(), "$NOTICES/count").first as? kotlinx.serialization.json.JsonObject)?.get("unread"))
+
+    /**
+     * The new counts, or null when the mark did not land (any refusal, 503, a lost answer): the phone puts the dot
+     * back. A repeat is harmless (the door is idempotent). A session that ended throws, as on every call.
+     */
+    suspend fun markNoticesRead(body: NoticesReadBody): NoticeUnread? {
+        val response = try {
+            send("$NOTICES/read", method = "POST", body = body.encoded(), timeoutMillis = 30_000)
+        } catch (e: ApiException.Session) {
+            if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+            return null
+        }
+        if (response.status !in 200..299) return null
+        val answer = runCatching { BackstageJson.parseToJsonElement(response.body.decodeToString()) }.getOrNull()
+        return (answer as? kotlinx.serialization.json.JsonObject)?.get("unread")?.let { NoticeUnread.from(it) }
+    }
+
     suspend fun myAvailabilityRead(): MyAvailabilityReadOutcome {
         val response = send("/api/app/v1/me/availability", timeoutMillis = 30_000)
         return MyAvailabilityReadOutcome.from(response.status, response.body)
@@ -189,5 +213,7 @@ class ApiClient(
 
         /** Thirty seconds, not the system's sixty: plain GETs, and with poor signal the saved copy is already on screen. */
         const val LAUNCH_TIMEOUT_MILLIS = 30_000L
+
+        private const val NOTICES = "/api/app/v1/me/notices"
     }
 }
