@@ -552,8 +552,9 @@ describe("the rules document's two ids (ADR-0095)", () => {
   });
 
   it("writes the plan's pick, with a projection appended to it", () => {
+    // Parenthesized: the Content Lake refuses `order(_id == "…" desc)` (groq-js does not), 2026-12-17.
     expect(solverConfigPickGroq()).toBe(
-      `*[_id in ["solverConfig.rules","solverConfig"]] | order(_id == "solverConfig.rules" desc)[0]`,
+      `*[_id in ["solverConfig.rules","solverConfig"]] | order((_id == "solverConfig.rules") desc)[0]`,
     );
     expect(solverConfigPickGroq("{ _id, _rev }")).toBe(`${solverConfigPickGroq()}{ _id, _rev }`);
   });
