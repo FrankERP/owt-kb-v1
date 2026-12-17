@@ -66,6 +66,19 @@ object LineIcons {
     val mapPin = icon("map-pin", "M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z", circle(12f, 10f, 3f))
     val noteLines = icon("note-lines", "M4 6h16", "M4 12h16", "M4 18h10")
 
+    // The Biblioteca and a song's page.
+    val library = icon("library", "m16 6 4 14", "M12 6v14", "M8 8v12", "M4 4v16")
+    val search = icon("search", circle(11f, 11f, 8f), "m21 21-4.3-4.3")
+    val clear = icon("x-circle", circle(12f, 12f, 10f), "m15 9-6 6", "m9 9 6 6")
+    val plus = icon("plus", "M5 12h14", "M12 5v14")
+    val minus = icon("minus", "M5 12h14")
+    val filters = icon("filters", "M21 4h-7", "M10 4H3", "M21 12h-9", "M8 12H3", "M21 20h-5", "M12 20H3", "M14 2v4", "M8 10v4", "M16 18v4")
+    val headphones = icon("headphones", "M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3")
+    val video = icon("video", rect(2f, 5f, 20f, 14f, 3f), "m10 9 5 3-5 3z")
+    val tutorial = icon("tutorial", "M22 10 12 5 2 10l10 5 10-5Z", "M6 12v5c3 3 9 3 12 0v-5")
+    val arrowUpRight = icon("arrow-up-right", "M7 7h10v10", "M7 17 17 7")
+    val lyrics = icon("lyrics", "M15 12H3", "M17 18H3", "M21 6H3")
+
     // The seats (the iPhone's SeatDrum… assets).
     val drum = icon("seat-drum", ellipse(12f, 10.5f, 8f, 3.2f), "M4 10.5v6c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2v-6", "m7 3 4 4.5M17 3l-4 4.5")
     val guitar = icon(
