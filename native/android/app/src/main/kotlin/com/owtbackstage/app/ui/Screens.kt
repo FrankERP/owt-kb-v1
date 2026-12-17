@@ -86,6 +86,7 @@ import com.owtbackstage.core.AppState
 import com.owtbackstage.core.CalendarController
 import com.owtbackstage.core.MyAvailabilityStore
 import com.owtbackstage.core.LibraryStore
+import com.owtbackstage.core.MixPlayer
 import com.owtbackstage.core.SongSeed
 import com.owtbackstage.core.Connection
 import com.owtbackstage.core.HomeGreeting
@@ -111,9 +112,15 @@ interface AppActions {
     /** The Biblioteca and the songs' pages. */
     val library: LibraryStore
 
+    /** The rehearsal mixes' player; none in a drawing test, where the mixes draw at rest. */
+    val mixes: MixPlayer? get() = null
+
     /** Runs [work] where the controllers live (the app's worker), then [then] on the main thread with its answer. */
     fun <T> perform(work: suspend () -> T, then: (T) -> Unit = {})
 }
+
+/** What the player reads when there is no player (a drawing test). */
+private val NoMix = kotlinx.coroutines.flow.MutableStateFlow(MixPlayer.State())
 
 /** [AppActions.perform] with nothing to hand back. */
 fun AppActions.act(work: suspend () -> Unit) = perform(work)
@@ -228,6 +235,11 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     val calendarState by actions.calendar.state.collectAsState()
     val availabilityState by actions.availability.state.collectAsState()
     val loaded = state.services as? ServicesState.Loaded
+    val mixes = actions.mixes
+    val mix by (mixes?.state ?: NoMix).collectAsState()
+    var showingPlayer by rememberSaveable { mutableStateOf(false) }
+    // The bar's stop, or a mix that ended the session, closes the full player too.
+    LaunchedEffect(mix.track == null) { if (mix.track == null) showingPlayer = false }
 
     val reads = CalendarController.Reads.of(me)
     LaunchedEffect(me.id, worship, reads) {
@@ -315,6 +327,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
 
     val entry: @Composable () -> Unit = { MyAvailabilityEntry(availabilityState.summary, { openAvailability() }) }
 
+    CompositionLocalProvider(LocalMixPlayer provides mixes) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val screenWidth = maxWidth
         val wide = screenWidth >= 600.dp
@@ -348,8 +361,11 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                     (state.connection as? Connection.Offline)?.let { OfflineStrip(it.shownSince, now, actions::reconnect) }
                 }
                 val insets = if (bar && !wide) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier
+                // A loaded mix keeps its bar on every page; the page ends above it, so nothing hides behind.
+                val playerBar = mixes != null && mix.track != null && !showingAvailability
                 Box(Modifier.weight(1f).fillMaxWidth().then(insets)) {
                     AnimatedContent(
+                        modifier = Modifier.fillMaxSize().padding(bottom = if (playerBar) 76.dp else 0.dp),
                         targetState = Page(tab, showingAvailability, openService, pageSong),
                         transitionSpec = {
                             if (targetState.tab != initialState.tab) {
@@ -416,7 +432,15 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                         }
                     }
                     appToast?.let { line ->
-                        ToastPill(line, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
+                        ToastPill(line, Modifier.align(Alignment.BottomCenter).padding(bottom = if (playerBar) 92.dp else 16.dp))
+                    }
+                    if (playerBar && mixes != null) {
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .widthIn(max = 640.dp)
+                                .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                        ) { MiniPlayerBar(mix, mixes) { showingPlayer = true } }
                     }
                 }
                 if (bar && !wide) {
@@ -438,6 +462,12 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 }
             }
         }
+    }
+
+    }
+
+    if (showingPlayer && mixes != null && mix.track != null) {
+        ModalBottomSheet(onDismissRequest = { showingPlayer = false }, containerColor = BS.base) { MixPlayerSheet(mix, mixes) }
     }
 
     val filtering = catalogue as? Catalogue.Loaded
