@@ -30,6 +30,15 @@ import com.owtbackstage.core.MyAvailabilityCalls
 import com.owtbackstage.core.MyAvailabilityReadOutcome
 import com.owtbackstage.core.MyAvailabilitySaveOutcome
 import com.owtbackstage.core.MyAvailabilityStore
+import com.owtbackstage.core.LibraryRead
+import com.owtbackstage.core.LibraryStore
+import com.owtbackstage.core.LibraryFilters
+import com.owtbackstage.core.SongLoad
+import com.owtbackstage.core.SongSeed
+import com.owtbackstage.app.ui.LibraryFiltersSheet
+import com.owtbackstage.app.ui.SongPage
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.owtbackstage.core.AppState
 import com.owtbackstage.core.Connection
 import com.owtbackstage.core.Phase
@@ -72,6 +81,14 @@ private class FakeActions : AppActions {
             after = { _, _ -> },
         ),
     ).apply { runBlocking { read() } }
+
+    override val library = LibraryStore(
+        LibraryStore.Calls(
+            songs = { LibraryRead.Loaded(SampleData.library) },
+            song = { slug -> LibraryRead.Loaded(if (slug == SampleData.lyrics.song.slug) SampleData.lyrics else SampleData.chart) },
+        ),
+        now = { SampleData.NOW },
+    ).apply { runBlocking { loadCatalogue() } }
 
     // Robolectric runs everything on one thread, so the work just runs here.
     override fun <T> perform(work: suspend () -> T, then: (T) -> Unit) = then(runBlocking { work() })
@@ -187,5 +204,43 @@ class ScreenshotTest {
         val actions = remember { FakeActions().also { it.availability.mark(listOf("2026-12-31")) } }
         val state by actions.availability.state.collectAsState()
         MyAvailabilityScreen(state, actions, back = {}, initialLens = lens)
+    }
+
+    // Part 2: the Biblioteca.
+
+    @Test fun library() = shot("20-biblioteca") {
+        BackstageApp(everywhere, SampleData.NOW, NoActions, initialTab = MainTab.Library)
+    }
+
+    @Config(qualifiers = "+h1700dp")
+    @Test fun songChart() = shot("21-cancion-acordes") {
+        Column(Modifier.fillMaxWidth().background(BS.base)) {
+            SongPage(SongSeed.of(SampleData.chart.song), SongLoad.Loaded(SampleData.chart), retry = {})
+        }
+    }
+
+    @Config(qualifiers = "+h1300dp")
+    @Test fun songLyricsLight() = shot("22-cancion-letra-claro", dark = false) {
+        Column(Modifier.fillMaxWidth().background(BS.base)) {
+            SongPage(SongSeed.of(SampleData.lyrics.song), SongLoad.Loaded(SampleData.lyrics), retry = {})
+        }
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun tabletLibrary() = shot("23-tablet-biblioteca-horizontal") {
+        BackstageApp(everywhere, SampleData.NOW, NoActions, initialTab = MainTab.Library, initialSong = SongSeed.of(SampleData.chart.song))
+    }
+
+    @Config(qualifiers = "+h1400dp")
+    @Test fun filters() = shot("24-filtros") {
+        Column(Modifier.fillMaxWidth().background(BS.base)) {
+            LibraryFiltersSheet(SampleData.library, LibraryFilters(tipo = "up-beat", themes = setOf("gozo")), set = {}, close = {})
+        }
+    }
+
+    @Test fun songLoading() = shot("25-cancion-cargando") {
+        Column(Modifier.fillMaxWidth().background(BS.base).verticalScroll(rememberScrollState())) {
+            SongPage(SongSeed.of(SampleData.chart.song), null, retry = {})
+        }
     }
 }

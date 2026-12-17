@@ -9,6 +9,7 @@ import com.owtbackstage.core.MyAvailabilityCalls
 import com.owtbackstage.core.MyAvailabilityStore
 import com.owtbackstage.core.FileLaunchStorage
 import com.owtbackstage.core.LaunchCache
+import com.owtbackstage.core.LibraryStore
 import com.owtbackstage.core.OkHttpTransport
 import com.owtbackstage.core.SessionAuthority
 import coil3.SingletonImageLoader
@@ -72,6 +73,9 @@ class BackstageApplication : Application() {
         )
     }
 
+    /** The Biblioteca: the catalogue and the songs opened in this run, kept while the app lives. */
+    val library: LibraryStore by lazy { LibraryStore(LibraryStore.Calls.live(api, controller)) }
+
     override fun onCreate() {
         super.onCreate()
         // Signed out, by tap or because the session ended: the last person's team photos go too
@@ -81,6 +85,7 @@ class BackstageApplication : Application() {
                 // Nothing of the last person's calendar or days stays for the next one.
                 calendar.reset()
                 availability.reset()
+                library.reset()
                 val images = SingletonImageLoader.get(this@BackstageApplication)
                 images.memoryCache?.clear()
                 images.diskCache?.clear()
