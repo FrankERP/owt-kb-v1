@@ -316,7 +316,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     val entry: @Composable () -> Unit = { MyAvailabilityEntry(availabilityState.summary, { openAvailability() }) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 600.dp
+        val screenWidth = maxWidth
+        val wide = screenWidth >= 600.dp
         val bar = tabs.size > 1 && !showingAvailability
         // A tablet's Biblioteca keeps the list on the left and the chosen song on the right (the iPad's split).
         val librarySplit = wide && tab == MainTab.Library
@@ -395,7 +396,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                     }
                                 }
                                 if (librarySplit) {
-                                    LibrarySplit(maxWidth, list, librarySong, actions)
+                                    LibrarySplit(screenWidth, list, librarySong, actions)
                                 } else {
                                     list()
                                 }
