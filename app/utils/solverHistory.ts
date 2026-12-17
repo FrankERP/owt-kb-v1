@@ -33,6 +33,13 @@
 //        `buildSolveRequest`'s pools use — with no raw-id fallback. A dangling
 //        reference, an unnamed member and a shared name are reported, never
 //        guessed at.
+//  - AD1 P9  a seat held by a deleted account's placeholder (`accountDeletedAt`)
+//        counts for nobody and is reported nowhere. Every placeholder is named
+//        «Exmiembro», so counting them would merge strangers under one name and
+//        raise a «Nombres repetidos» warning nobody can fix. Nobody else's
+//        history moves: each person's counts are keyed by their own name, and the
+//        solver reads history only for the names in its pools, where a
+//        placeholder never is (no Tipo, out of every pool).
 
 import type { SolverHistoryEntry } from "@/app/components/admin/plannerModel";
 import { indexUniqueByKey, serviceDayKey } from "./serviceReadSelect";
@@ -54,10 +61,17 @@ export interface SolverHistoryWindowMonth {
   month: number;
 }
 
-/** A member as the derivation reads one: `{ _id, member_name }` for ALL members. */
+/** A member as the derivation reads one: `{ _id, member_name, accountDeletedAt }` for ALL members. */
 export interface SolverHistoryMember {
   _id: string;
   member_name?: string | null;
+  /** AD1 P9: a deleted account's placeholder; its seats count for nobody. */
+  accountDeletedAt?: string | null;
+}
+
+/** AD1 P9: a placeholder's seats are skipped, the same test `accessFromDoc` makes (a non-empty string). */
+function isDeletedAccount(member: SolverHistoryMember): boolean {
+  return typeof member.accountDeletedAt === "string" && member.accountDeletedAt !== "";
 }
 
 export type WeekendRoleType = "sunday_role" | "saturday_role";
@@ -224,6 +238,8 @@ export function roleSeatContributions(
         const member = membersById.get(item._ref);
         if (!member) {
           dangling.push({ path, memberId: item._ref });
+        } else if (isDeletedAccount(member)) {
+          continue; // AD1 P9: neither counted nor reported (header).
         } else if (!nonEmptyString(member.member_name)) {
           unnamed.add(item._ref);
         } else {
@@ -331,6 +347,8 @@ export function deriveSolverHistory(input: {
   const countedNames = new Set(monthCounts.flatMap((counts) => [...counts.keys()]));
   const idsByName = new Map<string, string[]>();
   for (const member of membersById.values()) {
+    // AD1 P9: a placeholder is never one of a counted name's members (it was never counted).
+    if (isDeletedAccount(member)) continue;
     if (!nonEmptyString(member.member_name) || !countedNames.has(member.member_name)) continue;
     const ids = idsByName.get(member.member_name);
     if (ids) ids.push(member._id);

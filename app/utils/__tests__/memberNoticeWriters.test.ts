@@ -70,6 +70,18 @@ describe("memberNotice and memberNoticeState have one writer", () => {
     expect(callers).toEqual(["app/utils/push.ts"]);
   });
 
+  // AD1 D3 C.1/C.3: a member's read state is deleted only for a person who deleted their own account.
+  it("only the account self-deletion calls `deleteMemberNoticeState`", () => {
+    const callers: string[] = [];
+    for (const f of SOURCES) {
+      const rel = path.relative(REPO, f).split(path.sep).join("/");
+      if (rel === WRITER) continue;
+      const src = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+      if (/\bdeleteMemberNoticeState\s*\(/.test(src)) callers.push(rel);
+    }
+    expect(callers.filter((c) => c !== "app/utils/memberSelfDeleteCommit.ts")).toEqual([]);
+  });
+
   // MA2 D3: «Actividad» reads the avisos only through the writer's own `readNoticeDigests`, called by one module.
   it("only the activity read calls `readNoticeDigests`, and no other app module queries avisos", () => {
     const callers: string[] = [];

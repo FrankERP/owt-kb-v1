@@ -75,6 +75,8 @@ export const EVENT_ERROR = {
   invalidMember: "invalid_member",
   alreadyCreated: "already_created",
   inactive: "Tu acceso no está activo.",
+  // AD1: the actor deleted their own account; the app doors answer `account_deleted` for it.
+  deleted: "Tu cuenta se eliminó.",
   notFound: "Ese evento no existe.",
   createForbidden: "No puedes crear este evento.",
   forbidden: "No puedes editar este evento.",
@@ -674,7 +676,8 @@ const audienceDoc = (a: EventAudience) => (a.kind === "ministry" ? { kind: "mini
 
 async function actorFor(actorId: string): Promise<Actor | Refusal> {
   const access = await fetchMemberAccessFresh(actorId);
-  return access.active ? { id: actorId, access } : refuse(403, EVENT_ERROR.inactive);
+  if (access.active) return { id: actorId, access };
+  return refuse(403, access.deleted ? EVENT_ERROR.deleted : EVENT_ERROR.inactive);
 }
 
 function revisionConflict(err: unknown): boolean {

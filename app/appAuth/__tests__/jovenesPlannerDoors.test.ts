@@ -393,6 +393,16 @@ describe("POST /api/app/v1/jovenes/meetings (D4, D5)", () => {
     expect(thrown.status).toBe(503);
     expect(await thrown.json()).toEqual({ ok: false, error: "unknown" });
   });
+
+  it("AD1: an actor who deleted their own account is 401 account_deleted; a plain inactive one stays account_disabled", async () => {
+    writers.create.mockResolvedValue(refusal(403, EVENT_ERROR.deleted));
+    const res = await create({ token: NEW_UUID, kind: "saturday", form: saturdayForm() });
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "account_deleted" });
+    writers.create.mockResolvedValue(refusal(403, EVENT_ERROR.inactive));
+    const disabled = await create({ token: NEW_UUID, kind: "saturday", form: saturdayForm() });
+    expect(await disabled.json()).toEqual({ error: "account_disabled" });
+  });
 });
 
 // ── D4: edit, delete ───────────────────────────────────────────────────────────────────────────────────
