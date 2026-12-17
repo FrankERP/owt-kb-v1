@@ -304,6 +304,15 @@ describe("writecheck", () => {
     expect(seenIds).toEqual(MEMBERS.map((m) => m._id).sort());
   });
 
+  it("refuses an offset at or past the end of the group, so a check that runs nobody is never green", async () => {
+    const a = await run({ mode: "writecheck", pick: "synthetic", apply: true, offset: 1 });
+    expect(a.status).toBe(409);
+    expect(a.body).toMatchObject({ ok: false, refused: "offset_past_end", groupSize: 1, offset: 1 });
+    const b = await run({ mode: "writecheck", pick: "everyone", offset: MEMBERS.length });
+    expect(b.status).toBe(409);
+    expect(b.body).toMatchObject({ refused: "offset_past_end" });
+  });
+
   it("a page cut short by the time budget answers nextOffset after the last member it checked", async () => {
     const ids = MEMBERS.map((m) => m._id).sort();
     // The clock jumps past the budget while the second member is checked: the third is never started.
