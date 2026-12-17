@@ -4,7 +4,8 @@ import Foundation
 enum SessionError: Error, Equatable {
     /// No session, or the server ended it: show the sign-in screen.
     case signedOut
-    /// The member is no longer active: sign-in screen with «Tu acceso está desactivado».
+    /// The member is no longer active: sign-in screen with «Tu acceso está desactivado». Also the server's
+    /// `account_deleted` (AD1 D5), which sets the «delete sent» mark first, so the app says «Tu cuenta se eliminó.».
     case accountDisabled
     /// The server is briefly unavailable (Sanity, a lost refresh race): keep everything, retry.
     case unavailable
@@ -47,6 +48,17 @@ actor SessionAuthority {
     private let store: TokenStoring
     private let transport: HTTPTransport
     private let now: @Sendable () -> Date
+    /// «Eliminar mi cuenta»'s mark (AD1 D5 step 4), beside the tokens.
+    private let deleteMark: DeleteMarkStoring
+    /// The delete's POST is on its way: an answer to another call, which may have left before the delete
+    /// committed, does not clear the mark until the delete's own answer is back.
+    private var deleteInFlight = false
+    /// After a delete whose outcome is not known: until then a success says nothing about it. The server forgets
+    /// the deleted account's cached access only on the instance that ran the delete; the others trust it for up to
+    /// 30 s, so a background call can still get a 2xx from an account that is already gone.
+    private var markQuietUntil: Date?
+    /// How long after a delete's unknown answer a success does not clear the mark (the server's 30 s cache, plus slack).
+    static let markQuietSeconds: TimeInterval = 35
 
     private var tokens: TokenSet?
     private var loaded = false
@@ -59,12 +71,14 @@ actor SessionAuthority {
         config: AppConfig,
         store: TokenStoring,
         transport: HTTPTransport,
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        deleteMark: DeleteMarkStoring = MemoryDeleteMark()
     ) {
         self.config = config
         self.store = store
         self.transport = transport
         self.now = now
+        self.deleteMark = deleteMark
     }
 
     /// Reads the Keychain once. Throws when the Keychain cannot answer (e.g. before the first
@@ -97,6 +111,9 @@ actor SessionAuthority {
         case .tokens(let fresh):
             adopt(fresh)
         case .accountDisabled:
+            throw SessionError.accountDisabled
+        case .accountDeleted:
+            deleteMark.set()
             throw SessionError.accountDisabled
         case .invalidGrant:
             throw SessionError.signedOut
@@ -153,7 +170,8 @@ actor SessionAuthority {
         switch outcome {
         case .tokens(let fresh):
             return Candidate(tokens: fresh, generation: started)
-        case .accountDisabled:
+        case .accountDisabled, .accountDeleted:
+            // The session in use is untouched here (D3): its own next call ends it, with its line.
             throw SessionError.accountDisabled
         case .invalidGrant:
             throw SessionError.signedOut
@@ -197,14 +215,48 @@ actor SessionAuthority {
         _ = await revoke(refreshToken: refreshToken)
     }
 
-    /// Drops the tokens without calling the server (the server already ended the session).
-    func end() {
+    /// Drops the tokens without calling the server (the server already ended the session). `deleted`: the server
+    /// said `account_deleted`, its own word that the account is gone, so the «delete sent» mark is set and the app
+    /// says «Tu cuenta se eliminó.» even when this phone never sent the delete (AD1 D5).
+    func end(deleted: Bool = false) {
+        if deleted { deleteMark.set() }
         generation += 1
         refreshFlight?.cancel()
         refreshFlight = nil
         tokens = nil
         loaded = true
         store.clear()
+    }
+
+    // MARK: «Eliminar mi cuenta» (AD1 D5 step 4)
+
+    /// Just before the delete's POST: the mark goes beside the tokens, so whatever ends this session next (a
+    /// background call, a refresh, a relaunch) reads as the deletion.
+    func markDeleteSent() {
+        deleteMark.set()
+        deleteInFlight = true
+        markQuietUntil = nil
+    }
+
+    /// The delete's POST came back, or was lost. A definite refusal (400, 403, 409, 503) clears the mark: nothing
+    /// was deleted. A lost answer keeps it: the delete may have landed.
+    func deleteAnswered(refused: Bool) {
+        deleteInFlight = false
+        if refused {
+            deleteMark.clear()
+            markQuietUntil = nil
+        } else {
+            markQuietUntil = now().addingTimeInterval(Self.markQuietSeconds)
+        }
+    }
+
+    /// A successful authenticated answer: the account is alive, so a mark left by a delete that did not commit goes
+    /// (an admin's later disable is then never misread as a deletion).
+    func sessionAnswered() {
+        guard !deleteInFlight, deleteMark.isSet() else { return }
+        if let until = markQuietUntil, now() < until { return }
+        markQuietUntil = nil
+        deleteMark.clear()
     }
 
     /// Keeps a new pair. If the Keychain refuses it, the stored pair is now superseded and would
@@ -284,6 +336,9 @@ actor SessionAuthority {
             throw SessionError.unavailable
         case .accountDisabled:
             end()
+            throw SessionError.accountDisabled
+        case .accountDeleted:
+            end(deleted: true)
             throw SessionError.accountDisabled
         case .invalidGrant:
             end()

@@ -37,6 +37,7 @@ import { adminMembersQuery } from "@/app/utils/serviceReadQueries";
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { MEMBER_PHOTO_VALUE, memberFields, priv } from "@/app/utils/memberPrivateGroq";
 import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
+import { ACCOUNT_DELETED_REFUSAL, withoutDeletedAccounts } from "@/app/utils/accountDeleted";
 
 export const PEOPLE_TOKEN_ROOT = "app-people";
 
@@ -157,13 +158,17 @@ export function projectPerson(row: Record<string, unknown>, tokenOf: (id: string
   };
 }
 
-/** The list for the caller's fresh scope (`all` from the fresh role, never a literal). Throws on a failed read. */
+/**
+ * The list for the caller's fresh scope (`all` from the fresh role, never a literal). Throws on a failed read.
+ * AD1 D4: the shared read keeps a deleted account's «Exmiembro» placeholder (seats show its name); the list a
+ * person browses leaves it out, here, after that read.
+ */
 export async function readPeopleRows(all: boolean): Promise<Record<string, unknown>[]> {
   const q = adminMembersQuery(all);
   // `adminMembersQuery` projects a photo marker (ADR-0095): resolve it to the URL here.
   const rows: unknown = resolveMemberPhotos(await operationalClient.fetch<unknown>(q.query, q.params));
   if (!Array.isArray(rows)) throw new Error("people shape");
-  return rows as Record<string, unknown>[];
+  return withoutDeletedAccounts(rows as Record<string, unknown>[]);
 }
 
 /** One person re-read after a write, projected; null when gone or unreadable. Never throws. */
@@ -262,7 +267,7 @@ export const PEOPLE_WORDS = {
  * The photo refusals in `setOwnPhoto`'s Spanish sentences, duplicated on purpose (A4): `setOwnPhoto` stays
  * untouched, and the admin writer answers codes the web maps to its English.
  */
-export const PHOTO_WORDS: Record<"no_file" | "too_large" | "bad_type" | "bad_content" | "paused" | "gone" | "changed", { status: number; error: string }> = {
+export const PHOTO_WORDS: Record<"no_file" | "too_large" | "bad_type" | "bad_content" | "paused" | "gone" | "changed" | "member_deleted", { status: number; error: string }> = {
   no_file: { status: 400, error: "No llegó ninguna imagen." },
   too_large: { status: 413, error: "La imagen no puede superar 5 MB." },
   bad_type: { status: 415, error: "Solo se permiten JPEG, PNG, WebP y GIF." },
@@ -270,6 +275,7 @@ export const PHOTO_WORDS: Record<"no_file" | "too_large" | "bad_type" | "bad_con
   paused: { status: 409, error: "El cambio de foto está en pausa por mantenimiento." },
   gone: { status: 404, error: PEOPLE_WORDS.gone },
   changed: { status: 409, error: "Alguien más cambió a esta persona. Intenta de nuevo." },
+  member_deleted: { status: 409, error: ACCOUNT_DELETED_REFUSAL },
 };
 
 /** The moved writers' leftover English, in Spanish (A11); their Spanish refusals pass through. */
