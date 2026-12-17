@@ -685,7 +685,10 @@ Member reads that copy or seal use `perspective: "published"`. Draft counts use 
   the profile's `_updatedAt` after `takenAt`); leftover differs (a write landed on the public doc after
   the copy, an I3 violation; must be 0 before `seal`).
 - **writecheck** (`pick` required, each member must be moved; writes the values it already holds, so it
-  changes no data, only revisions): `getMemberAccess` returns role, disabled, ministries, managed
+  changes no data, only revisions; pages by `limit`/`offset` over the group in `_id` order and answers
+  `nextOffset`, the member after the last one it checked, with `moreAfter` and `last`, because eight
+  members with their probes outlast one call's time budget, as the first production run of `batch3`
+  showed with 7 of 8 checked; the workflow loops from `nextOffset` until `last`): `getMemberAccess` returns role, disabled, ministries, managed
   ministries and groups equal to the profile; for each guarded reader — the `/me` availability read, the Kids
   availability read, readiness's member projection, the admin editor read, the MCP member read — the
   projected data revision equals the profile's `_rev`; then, through the real helper: re-set the

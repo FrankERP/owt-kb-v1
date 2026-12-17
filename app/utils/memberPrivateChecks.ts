@@ -521,7 +521,14 @@ async function runWritecheck(body: MigrationBody, deps: MigrationDeps): Promise<
   let photoRemoved = 0;
   let timeBudgetHit = false;
 
-  for (const id of [...group.ids].sort(byId)) {
+  // Pages over the group in `_id` order: eight members with their probes and writes outlast one call's
+  // time budget (seen on production with batch3: 7 of 8 checked). writecheck moves nobody, so the group
+  // and its order stay the same while the workflow loops. The next page starts after the members this
+  // call actually checked (`nextOffset`), so a call cut short by the budget skips nobody.
+  const ordered = [...group.ids].sort(byId);
+  const page = ordered.slice(body.offset, body.offset + body.limit);
+
+  for (const id of page) {
     if (over()) {
       timeBudgetHit = true;
       break;
@@ -712,6 +719,10 @@ async function runWritecheck(body: MigrationBody, deps: MigrationDeps): Promise<
       photoSet,
       photoRemoved,
       timeBudgetHit,
+      offset: body.offset,
+      nextOffset: body.offset + checked,
+      moreAfter: Math.max(0, ordered.length - body.offset - checked),
+      last: body.offset + checked >= ordered.length,
       ...tally.toBody(),
     },
   };
