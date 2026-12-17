@@ -436,6 +436,14 @@ describe("readProfileForDeletion", () => {
     expect(text).not.toContain("nota vieja");
   });
 
+  it("says whether the public stub is sealed (only system keys and privateSince)", async () => {
+    const lake = deletionLake();
+    const loc = (await locateMember("m3", lake.reader))!;
+    expect((await readProfileForDeletion(loc, lake.reader))!.stubSealed).toBe(true);
+    lake.store.set("m3", { ...DEL_STUB, member_name: "Carla" });
+    expect((await readProfileForDeletion(loc, lake.reader))!.stubSealed).toBe(false);
+  });
+
   it("answers null for a member that is not moved, without a read", async () => {
     const lake = fakeLake([NOT_MOVED]);
     const loc = (await locateMember("m1", lake.reader))!;
@@ -517,6 +525,14 @@ describe("deleteMemberBackups", () => {
     expect(n).toBe(1);
     expect(lake.commits[1].map((m) => m.id)).toEqual(["memberPrivateBackup.m3"]);
     expect(lake.store).toEqual(before);
+  });
+
+  it("keeps every backup while the public stub still holds fields (the backup is what seal needs)", async () => {
+    const lake = deletionLake();
+    lake.store.set("m3", { ...DEL_STUB, email: "carla@example.com" });
+    await expect(deleteMemberBackups("m3", { reader: lake.reader, writer: lake.writer, ...tokens })).rejects.toThrow(/not sealed/);
+    expect(lake.commits).toHaveLength(0);
+    expect(lake.store.has("memberPrivateBackup.m3")).toBe(true);
   });
 
   it("refuses an untokened client before any read or write", async () => {

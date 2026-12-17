@@ -11,7 +11,7 @@ const h = vi.hoisted(() => {
   const nextRev = () => `rev-${++rev}`;
   const conflict = () =>
     Object.assign(new Error("409"), { statusCode: 409, details: { type: "mutationError", items: [{ error: { type: "documentRevisionIDDoesNotMatchError" } }] } });
-  const hooks: { beforeCommit: (() => void) | null } = { beforeCommit: null };
+  const hooks: { beforeCommit: (() => void) | null; beforeFetch: ((q: string) => void) | null } = { beforeCommit: null, beforeFetch: null };
   const writes: string[] = [];
 
   /** `a[_key=="k"].b` / `a.b` paths, as the writer sends them. */
@@ -134,6 +134,7 @@ const h = vi.hoisted(() => {
 
   /** The writer's queries run as real GROQ over the stored documents (priv() and its lookup included). */
   async function fetch(q: string, p: Record<string, unknown> = {}): Promise<unknown> {
+    hooks.beforeFetch?.(q);
     const { parse, evaluate } = await import("groq-js");
     const value = await evaluate(parse(q, { params: p }), { dataset: structuredClone([...docs.values()]), params: p });
     return value.get();
@@ -152,7 +153,7 @@ const h = vi.hoisted(() => {
   /** The document holding a member's data (the profile once moved); any other document by its id. */
   const dataDoc = (id: string) => docs.get(`memberPrivate.${id}`) ?? docs.get(id);
 
-  return { docs, writes, hooks, writeClient, fetch, put, dataDoc, state, reset() { docs.clear(); writes.length = 0; rev = 0; hooks.beforeCommit = null; } };
+  return { docs, writes, hooks, writeClient, fetch, put, dataDoc, state, reset() { docs.clear(); writes.length = 0; rev = 0; hooks.beforeCommit = null; hooks.beforeFetch = null; } };
 });
 
 vi.mock("server-only", () => ({}));
@@ -633,6 +634,23 @@ describe("a deleted account is refused 409, before any write", () => {
     expect(out).toMatchObject({ ok: false, status: 409, body: { error: SENTENCE, code: "member_deleted" } });
     expect(h.writes).toEqual([]);
     expect(stored("gone").disabled).toBe(true);
+  });
+
+  it("a deletion that lands between the read and the write answers the same 409, never a 500", async () => {
+    // The writer's own location read is the last read before the write: the person deletes their account
+    // just before it.
+    const deleteBeforeLocate = (id: string) => (q: string) => {
+      if (!q.includes("_id in $ids")) return;
+      h.hooks.beforeFetch = null;
+      h.dataDoc(id)!.accountDeletedAt = "2026-12-17T10:00:00Z";
+    };
+    const want = { ok: false, status: 409, body: { error: SENTENCE, code: "member_deleted" } };
+    h.hooks.beforeFetch = deleteBeforeLocate("vale");
+    expect(await patchMember("vale", { alias: "Valeria" }, "frank")).toMatchObject(want);
+    stored("pau").disabled = true;
+    h.hooks.beforeFetch = deleteBeforeLocate("pau");
+    expect(await setMemberDisabled("pau", false, { operatorIds: new Set(["frank"]) })).toMatchObject(want);
+    expect(h.writes).toEqual([]);
   });
 
   it("a living member is still edited and enabled as before", async () => {

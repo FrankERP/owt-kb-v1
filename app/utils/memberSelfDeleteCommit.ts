@@ -62,8 +62,14 @@ export const DELETE_ACCOUNT_TEXT = {
   unavailable: "No pudimos borrar tu cuenta en este momento. Intenta de nuevo en unos minutos.",
 } as const;
 
+/** Who was deleted, for step C, and when step B committed (the access cache's wait counts from it). */
+export type DeletionMatch = RulePersonMatch & { committedAt?: number };
+
+/** A sweep tries the hard delete only for an account deleted at least this long ago (step C had its chance). */
+export const SWEEP_HARD_DELETE_AGE_MS = 24 * 60 * 60 * 1000;
+
 export type DeleteAccountOutcome =
-  | { status: 200; body: { ok: true }; match: RulePersonMatch }
+  | { status: 200; body: { ok: true }; match: DeletionMatch }
   | { status: 403; body: { error: string; code: "super_admin" } }
   | { status: 409; body: { error: string; code: "changed" } }
   | { status: 503; body: { error: string; code: "unavailable" } };
@@ -89,7 +95,7 @@ export interface SelfDeleteDeps {
   /** C.3, after the wait: what a request in flight or a door trusting its cache can re-create. */
   resweep: ReadonlyArray<readonly [string, Owner]>;
   countFairness: (memberId: string) => Promise<number>;
-  deleteMember: (memberId: string) => Promise<{ status: number }>;
+  deleteMember: (memberId: string) => Promise<{ status: number; body?: Record<string, unknown> }>;
   deleteBackups: Owner;
   listRecent: (since: string) => Promise<string[]>;
   listLeftovers: () => Promise<string[]>;
@@ -134,6 +140,8 @@ export function defaultSelfDeleteDeps(): SelfDeleteDeps {
       ["backups", owners.backups],
     ],
     resweep: [
+      // A stale cached access on another instance can still write these for up to 30 s after C.1.
+      ["chatUsage", owners.chatUsage],
       ["activity", owners.activity],
       ["devices", owners.devices],
       ["noticeState", owners.noticeState],
@@ -202,6 +210,12 @@ export async function deleteOwnAccount(
       if (profile.role === "super-admin") {
         return { status: 403, body: { error: DELETE_ACCOUNT_TEXT.superAdmin, code: "super_admin" } };
       }
+      // A migration window (stub copied, not sealed): the stub still shows the real fields and step C would
+      // delete the backup `seal` needs. Nothing is written; the person tries again once it is sealed.
+      if (!profile.stubSealed) {
+        log("unsealed", memberId);
+        return unavailable();
+      }
       rules = await deps.readRules();
     } catch {
       log("read_failed", memberId);
@@ -237,7 +251,7 @@ export async function deleteOwnAccount(
     // The route's own `requireAppSession` just cached the person as active on this instance.
     deps.forgetAccess(memberId);
     log("committed", memberId);
-    return { status: 200, body: { ok: true }, match };
+    return { status: 200, body: { ok: true }, match: { ...match, committedAt: deps.now().getTime() } };
   }
   return { status: 409, body: { error: DELETE_ACCOUNT_TEXT.changed, code: "changed" } };
 }
@@ -271,7 +285,7 @@ async function runIsolated(
  * no fairness record lists the person; C.5 revalidation. What fails is redone by the daily sweep.
  */
 export async function finishAccountDeletion(
-  match: RulePersonMatch,
+  match: DeletionMatch,
   deps: SelfDeleteDeps = defaultSelfDeleteDeps(),
 ): Promise<void> {
   const id = match.memberId;
@@ -280,31 +294,15 @@ export async function finishAccountDeletion(
       ["rules", () => recheckRules(match, deps)],
       ...deps.erasures.map(([name, owner]) => [name, () => owner(id)] as const),
     ]);
-    await deps.sleep(ACCESS_TTL_WAIT_MS);
+    // The wait counts from the commit, not from the end of C.1: the function shares the request's 60 s.
+    const waited = match.committedAt === undefined ? 0 : deps.now().getTime() - match.committedAt;
+    await deps.sleep(Math.max(0, ACCESS_TTL_WAIT_MS - waited));
     const resweeped = await runIsolated(
       id,
       deps.resweep.map(([name, owner]) => [`resweep_${name}`, () => owner(id)] as const),
     );
 
-    if (erased && resweeped) {
-      let listed: number | null = null;
-      try {
-        listed = await deps.countFairness(id);
-      } catch {
-        log("count_failed", id);
-      }
-      // A fairness record keeps the person (weak reference): deleting would seat a missing id in that
-      // month's Auto. Kept, the placeholder shows «Exmiembro».
-      if (listed === 0) {
-        try {
-          const res = await deps.deleteMember(id);
-          // 409 `member_has_references` is the expected outcome for anyone who has served: silent.
-          if (res.status === 200) log("hard_deleted", id);
-        } catch {
-          log("hard_delete_failed", id);
-        }
-      }
-    }
+    if (erased && resweeped) await tryHardDelete(id, deps);
   } catch {
     log("finish_failed", id);
   }
@@ -312,6 +310,28 @@ export async function finishAccountDeletion(
     deps.revalidate();
   } catch {
     log("revalidate_failed", id);
+  }
+}
+
+/**
+ * C.4: the hard delete, only when no fairness record lists the person (a weak reference: deleting would
+ * seat a missing id in that month's Auto; kept, the placeholder shows «Exmiembro»). Never throws.
+ */
+async function tryHardDelete(id: string, deps: SelfDeleteDeps): Promise<void> {
+  let listed: number | null = null;
+  try {
+    listed = await deps.countFairness(id);
+  } catch {
+    log("count_failed", id);
+  }
+  if (listed !== 0) return;
+  try {
+    const res = await deps.deleteMember(id);
+    // 409 `member_has_references` is the expected outcome for anyone who has served: silent. A 409 with
+    // `deleted: true` is a delete that happened with a pool cleanup that did not.
+    if (res.status === 200 || res.body?.deleted === true) log("hard_deleted", id, { status: res.status });
+  } catch {
+    log("hard_delete_failed", id);
   }
 }
 
@@ -325,8 +345,9 @@ export interface SweepResult {
 /**
  * The daily sweep (D3, P6), called by the daily cron before the notice prune. For each placeholder of
  * the last 7 days: the rules cleanup, the C.1 erasures, and the profile patch re-applied when a field
- * came back or the photo exists. Then any deleted account of any age that still has a photo or a backup.
- * Stops at `deadlineAt`. Throws only when the listing itself fails (the cron catches it).
+ * came back or the photo exists, and (a day after the deletion, once every erasure succeeded) the hard delete
+ * step C could not reach. Any deleted account of any age that still has a photo or a backup goes first.
+ * Stops at `deadlineAt`. Throws only when the recent listing fails (the cron catches it).
  */
 export async function sweepDeletedAccounts(
   opts: { deadlineAt: number },
@@ -335,24 +356,16 @@ export async function sweepDeletedAccounts(
   const result: SweepResult = { looked: 0, reapplied: 0, leftovers: 0, stopped: false };
   const since = new Date(deps.now().getTime() - SWEEP_WINDOW_MS).toISOString();
   const recent = await deps.listRecent(since);
-  const leftovers = (await deps.listLeftovers()).filter((id) => !recent.includes(id));
+  let leftovers: string[] = [];
+  try {
+    leftovers = (await deps.listLeftovers()).filter((id) => !recent.includes(id));
+  } catch {
+    // The recent deletions still get their sweep today.
+    console.warn(JSON.stringify({ event: "account_deletion_leftovers_list_failed" }));
+  }
   const late = () => Date.now() >= opts.deadlineAt;
 
-  for (const id of recent) {
-    if (late()) {
-      result.stopped = true;
-      return result;
-    }
-    result.looked++;
-    // The names are gone from the placeholder; production rules name people by id (E5), so the id is enough.
-    const match: RulePersonMatch = { memberId: id, member_name: null, alias: null };
-    await runIsolated(id, [
-      ["rules", () => recheckRules(match, deps)],
-      ...deps.erasures.map(([name, owner]) => [name, () => owner(id)] as const),
-    ]);
-    if (await reapplyIfDirty(id, deps)) result.reapplied++;
-  }
-
+  // Leftovers first: they are rare, and a long recent list must not starve them (P6).
   for (const id of leftovers) {
     if (late()) {
       result.stopped = true;
@@ -364,21 +377,50 @@ export async function sweepDeletedAccounts(
     await runIsolated(id, [["backups", () => deps.deleteBackups(id)]]);
     await reapplyIfDirty(id, deps);
   }
+
+  for (const id of recent) {
+    if (late()) {
+      result.stopped = true;
+      return result;
+    }
+    result.looked++;
+    // The names are gone from the placeholder; production rules name people by id (E5), so the id is
+    // enough. A names-mode document is cleaned only at commit time and in C.0 (ADR-0092 addendum).
+    const match: RulePersonMatch = { memberId: id, member_name: null, alias: null };
+    const erased = await runIsolated(id, [
+      ["rules", () => recheckRules(match, deps)],
+      ...deps.erasures.map(([name, owner]) => [name, () => owner(id)] as const),
+    ]);
+    const state = await reapplyIfDirty(id, deps);
+    if (state.reapplied) result.reapplied++;
+    // Step C's own hard delete can be cut short (60 s) or skipped by one failed step (P5); a day later,
+    // with every erasure done again, the sweep tries it once a day.
+    const age = state.deletedAt ? deps.now().getTime() - Date.parse(state.deletedAt) : NaN;
+    if (erased && !state.reapplied && age >= SWEEP_HARD_DELETE_AGE_MS) await tryHardDelete(id, deps);
+  }
   return result;
 }
 
-/** Re-apply the placeholder patch (and the photo delete) when the profile is not clean; a conflict waits a day. */
-async function reapplyIfDirty(memberId: string, deps: SelfDeleteDeps): Promise<boolean> {
+/**
+ * Re-apply the placeholder patch (and the photo delete) when the profile is not clean; a conflict waits a
+ * day. Also answers when the account was deleted, for the sweep's hard delete.
+ */
+async function reapplyIfDirty(
+  memberId: string,
+  deps: SelfDeleteDeps,
+): Promise<{ reapplied: boolean; deletedAt: string | null }> {
+  let deletedAt: string | null = null;
   try {
     const loc = await deps.locate(memberId);
-    if (!loc || !loc.moved) return false;
+    if (!loc || !loc.moved) return { reapplied: false, deletedAt };
     const profile = await deps.readProfile(loc);
-    if (!profile || !profile.accountDeletedAt || !profile.dirty || profile.rev === "") return false;
+    deletedAt = profile?.accountDeletedAt ?? null;
+    if (!profile || !profile.accountDeletedAt || !profile.dirty || profile.rev === "") return { reapplied: false, deletedAt };
     await addAccountDeletion(deps.transaction(), loc, profile.rev, profile.accountDeletedAt, profile.storedKeys).commit();
     log("reapplied", memberId);
-    return true;
+    return { reapplied: true, deletedAt };
   } catch {
     log("reapply_failed", memberId);
-    return false;
+    return { reapplied: false, deletedAt: null };
   }
 }

@@ -22,6 +22,7 @@ import {
   ACCOUNT_DELETION_ACTOR,
   deleteOwnAccount,
   finishAccountDeletion,
+  SWEEP_HARD_DELETE_AGE_MS,
   sweepDeletedAccounts,
   type SelfDeleteDeps,
 } from "@/app/utils/memberSelfDeleteCommit";
@@ -87,6 +88,7 @@ function profile(over: Partial<ProfileForDeletion> = {}): ProfileForDeletion {
     accountDeletedAt: null,
     dirty: false,
     photoExists: false,
+    stubSealed: true,
     ...over,
   };
 }
@@ -211,7 +213,14 @@ describe("deleteOwnAccount (steps A and B)", () => {
     expect(h.committed.flat().some((op) => op.id === ID)).toBe(false);
     // No erasure before (or in) the commit; only the access cache is forgotten after it.
     expect(h.calls).toEqual([`forgetAccess:${ID}`]);
-    expect(out.status === 200 && out.match).toEqual({ memberId: ID, member_name: "Ana", alias: "Anita" });
+    expect(out.status === 200 && out.match).toEqual({ memberId: ID, member_name: "Ana", alias: "Anita", committedAt: NOW.getTime() });
+  });
+
+  it("answers 503 with nothing written while the public stub is not sealed (a migration window)", async () => {
+    const h = harness({ readProfile: async () => profile({ stubSealed: false }) });
+    expect((await deleteOwnAccount(ID, h.deps)).status).toBe(503);
+    expect(h.committed).toEqual([]);
+    expect(h.calls).toEqual([]);
   });
 
   it("leaves the rules out of the transaction when no rule names the person", async () => {
@@ -292,6 +301,23 @@ describe("finishAccountDeletion (step C)", () => {
       "revalidate",
     ]);
     expect(h.rulesPatches[0]).toMatchObject({ id: "solverConfig.rules", rev: "rules-rev-1" });
+  });
+
+  it("waits only what is left of the access cache's TTL since the commit", async () => {
+    const h = harness();
+    await finishAccountDeletion({ ...match, committedAt: NOW.getTime() - 12_000 }, h.deps);
+    expect(h.calls).toContain(`sleep:${ACCESS_TTL_WAIT_MS - 12_000}`);
+    const late = harness();
+    await finishAccountDeletion({ ...match, committedAt: NOW.getTime() - 40_000 }, late.deps);
+    expect(late.calls).toContain("sleep:0");
+  });
+
+  it("logs a hard delete that happened even when the pool cleanup after it failed", async () => {
+    const warn = vi.mocked(console.warn);
+    warn.mockClear();
+    const h = harness({ deleteMember: async () => ({ status: 409, body: { error: "member_deleted_pool_cleanup_failed", deleted: true } }) });
+    await finishAccountDeletion(match, h.deps);
+    expect(warn.mock.calls.some(([line]) => String(line).includes("account_deletion_hard_deleted"))).toBe(true);
   });
 
   it("C.0 writes nothing when no rule names the person", async () => {
@@ -389,6 +415,42 @@ describe("sweepDeletedAccounts (the daily sweep)", () => {
     expect(out.leftovers).toBe(1);
     expect(h.calls).toEqual(["backups:m9"]);
     expect(h.committed[0]).toContainEqual({ kind: "delete", id: "memberPhoto.m9" });
+  });
+
+  it("still sweeps the recent deletions when the leftovers listing fails", async () => {
+    const h = harness({ listRecent: async () => [ID], listLeftovers: async () => Promise.reject(new Error("down")) });
+    const out = await sweepDeletedAccounts({ deadlineAt: Date.now() + 60_000 }, h.deps);
+    expect(out.looked).toBe(1);
+    expect(h.calls).toContain(`fairness:${ID}`);
+  });
+
+  it("handles the leftovers before the recent deletions, so a long recent list cannot starve them", async () => {
+    const h = harness({
+      listRecent: async () => [ID],
+      listLeftovers: async () => ["m9"],
+      locate: async (id) => ({ ...loc, memberId: id, docId: `memberPrivate.${id}` }) as MemberLocation,
+    });
+    await sweepDeletedAccounts({ deadlineAt: Date.now() + 60_000 }, h.deps);
+    expect(h.calls.indexOf("backups:m9")).toBeLessThan(h.calls.indexOf(`fairness:${ID}`));
+  });
+
+  it("tries the hard delete a day after the deletion once every erasure succeeded, never sooner", async () => {
+    const dayOld = new Date(NOW.getTime() - SWEEP_HARD_DELETE_AGE_MS).toISOString();
+    const h = harness({ listRecent: async () => [ID], readProfile: async () => profile({ accountDeletedAt: dayOld }) });
+    await sweepDeletedAccounts({ deadlineAt: Date.now() + 60_000 }, h.deps);
+    expect(h.calls).toContain(`deleteMember:${ID}`);
+
+    const fresh = harness({ listRecent: async () => [ID], readProfile: async () => profile({ accountDeletedAt: NOW.toISOString() }) });
+    await sweepDeletedAccounts({ deadlineAt: Date.now() + 60_000 }, fresh.deps);
+    expect(fresh.calls).not.toContain(`deleteMember:${ID}`);
+
+    const failing = harness({
+      listRecent: async () => [ID],
+      readProfile: async () => profile({ accountDeletedAt: dayOld }),
+      erasures: [["loginEvents", async () => Promise.reject(new Error("down"))]],
+    });
+    await sweepDeletedAccounts({ deadlineAt: Date.now() + 60_000 }, failing.deps);
+    expect(failing.calls).not.toContain(`deleteMember:${ID}`);
   });
 
   it("stops at its deadline", async () => {

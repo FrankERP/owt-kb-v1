@@ -237,16 +237,27 @@ private final class MarkWitness: HTTPTransport, @unchecked Sendable {
     }
 }
 
+/// A clock the test moves by hand (the mark's quiet window after a lost delete).
+final class TestClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current = Date()
+    func now() -> Date { lock.withLock { current } }
+    func advance(_ seconds: TimeInterval) { lock.withLock { current = current.addingTimeInterval(seconds) } }
+}
+
 /// The app model: the mark, the sign-out and its line (D5 step 4, D7 iOS).
 @MainActor
 final class AccountDeletionModelTests: XCTestCase {
+    private let clock = TestClock()
+
     private func signedIn(
         store: MemoryTokenStore = freshTokens(),
         mark: MemoryDeleteMark = MemoryDeleteMark()
     ) async throws -> (AppModel, MarkWitness, MemoryDeleteMark) {
         let transport = MarkWitness(mark: mark)
         transport.scripted.enqueue(mePath, .init(status: 200, json: meJSON))
-        let model = AppModel(config: config, store: store, transport: transport, deleteMark: mark)
+        let clock = self.clock
+        let model = AppModel(config: config, store: store, transport: transport, deleteMark: mark, now: { clock.now() })
         await model.start()
         guard case .signedIn = model.phase else {
             XCTFail("expected signed in, got \(model.phase)")
@@ -372,6 +383,11 @@ final class AccountDeletionModelTests: XCTestCase {
 
     func testALaterSuccessfulCallClearsTheMark() async throws {
         let (model, transport, mark) = try await signedInWithALostDelete()
+        // Within the server's 30 s access cache a success may come from an instance that has not heard yet.
+        transport.scripted.enqueue(mePath, .init(status: 200, json: meJSON))
+        await model.refreshMe()
+        XCTAssertTrue(mark.isSet(), "a success right after a lost delete says nothing about it")
+        clock.advance(SessionAuthority.markQuietSeconds + 1)
         transport.scripted.enqueue(mePath, .init(status: 200, json: meJSON))
         await model.refreshMe()
         XCTAssertFalse(mark.isSet(), "the account answered: the delete did not commit")
