@@ -507,8 +507,8 @@ else.
 One document, at `_id: "solverConfig.rules"` from R1 of ADR-0095 (its rules name members, so it
 lives under a dotted id, readable only with a token), or at the legacy `_id: "solverConfig"` until the
 migration route moves it ([`solverConfig.ts`](../sanity/schemas/solverConfig.ts)). Every reader picks
-`*[_id in ["solverConfig.rules", "solverConfig"]] | order(_id == "solverConfig.rules" desc)[0]`
-(`solverConfigPickGroq()` in `solverConfigWriteRequest.ts`; the dotted one wins when both exist) and
+`*[_id in ["solverConfig.rules", "solverConfig"]] | order((_id == "solverConfig.rules") desc)[0]`
+(`solverConfigPickGroq()` in `solverConfigWriteRequest.ts`; the dotted one wins when both exist; the comparison stays in parentheses, because the Content Lake refuses `order(_id == "…" desc)` although groq-js parses it) and
 every writer writes to the `_id` that read returned, under its `_rev`. The seed refuses when either id
 exists and creates only `solverConfig.rules`. It holds the rules the planner
 enforces — the pools (`sundayLeads`, `saturdayLeads`, `support`), `restrictions[]` (with nested
