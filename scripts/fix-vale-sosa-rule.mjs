@@ -58,7 +58,7 @@ if (!process.env.SANITY_WRITE_TOKEN) {
 // app/utils/solverConfigWriteRequest.ts (not importable here: it uses the `@/` alias), written out. The
 // patch below goes to the `_id` this read returned, under its `_rev`.
 const cfg = await client.fetch(
-  `*[_id in ["solverConfig.rules", "solverConfig"]] | order(_id == "solverConfig.rules" desc)[0]{ _id, _rev, restrictions, personTokens }`,
+  `*[_id in ["solverConfig.rules", "solverConfig"]] | order((_id == "solverConfig.rules") desc)[0]{ _id, _rev, restrictions, personTokens }`,
 );
 if (!cfg) { console.error("No solverConfig document."); process.exit(1); }
 if (cfg._id !== "solverConfig.rules" && cfg._id !== "solverConfig") {
