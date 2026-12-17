@@ -181,9 +181,12 @@ else read). App sessions never impersonate (MA1 spec `2026-12-13-member-activity
 **How the end of the session reads.** After step B the server answers the person's app calls with one code,
 `account_deleted`, wherever it used to say `account_disabled`: `accessFromDoc` (`memberAccess.ts`) computes
 `deleted` from `accountDeletedAt` (added to `ACCESS_PROJECTION`'s `memberFields([...])` list, `memberAccess.ts:35`, so it is read from the profile), and one helper,
-`inactiveAppResponse(access)`, replaces every direct `appUnauthorizedResponse("account_disabled")` (11 sites
+`inactiveAppResponse(access)` (it takes anything with a `deleted` flag), replaces every direct `appUnauthorizedResponse("account_disabled")` (11 sites
 today, `requireAppSession.ts:76` and `freshAdmin.ts:24,49` among them; a guard test forbids the literal
-outside the helper). The token route's inactive answers (`app/api/app/v1/auth/token/route.ts:52`, and :77 inside `subjectStatus`) gives
+outside the helper). Two of the 11 sites answer from `EVENT_ERROR.inactive` with no access snapshot in hand
+(`jovenes/meetings/[token]/parts/[part]/route.ts:96`, `appJovenesPlannerDoor.ts:101`); the refusal that
+produces it (`ministryEventCommit.ts:677`) gains `EVENT_ERROR.deleted` when `access.deleted`, and those two
+sites pass `{ deleted: error === EVENT_ERROR.deleted }` to the helper. The token route's inactive answers (`app/api/app/v1/auth/token/route.ts:52`, and :77 inside `subjectStatus`) gives
 `error_description: account_deleted` the same way. The server cannot say `account_deleted` after a hard
 delete (no document, D3 C.4), so the phone does not rely on the code alone (D5 step 4: the «delete sent»
 mark). App grants are NOT revoked: `disabled` already makes them useless (E2), and a revoked grant answers
@@ -211,10 +214,12 @@ rules and kills the account.
 
 - **Step A — pinned reads.** `locateMember(id)` (E0c; it reads the stub and the profile in one tokened
   query and drops anything whose stub is missing or not `teamMembers`): missing → 404 (cannot happen from a
-  live session; fail closed); `moved === false` → 503 (D2). Then the profile itself,
-  `*[_id == $docId][0]{ _rev, role, member_name, alias }` with `docId = loc.docId`, and the patch is pinned
-  to THIS `_rev` (the data revision); a profile that moved between the two reads conflicts in step B and
-  takes the retry. `role == "super-admin"` → 403 (D2). Then the rules document,
+  live session; fail closed); `moved === false` → 503 (D2). Then the whole profile, read by a new
+  `readProfileForDeletion(loc)` in `memberPrivateWrite.ts` (`*[_id == $docId][0]` with `docId = loc.docId`;
+  that module already reads the profile by its id, `removeMemberPhoto`, so the reader guard needs no new
+  entry). It returns the `_rev`, `role`, `member_name`, `alias` and the list of the profile's stored keys
+  (never their values outside the module), and the patch is pinned to THIS `_rev` (the data revision); a
+  profile that moved between the two reads conflicts in step B and takes the retry. `role == "super-admin"` → 403 (D2). Then the rules document,
   `solverConfigPickGroq("{ _id, _rev, ... }")`, with its `_id` and `_rev` (E0g).
 - **Step B — one transaction: two patches, each under its own `ifRevisionId`, and one delete** (the
   precedent: a rename adds its member patch with `addMemberPatch` and its rules patch at `solverConfigDocId`
@@ -244,16 +249,26 @@ rules and kills the account.
      while at least the minimum stays). CLAUDE.md's list of targeted writers, ADR-0049 and ADR-0092 gain
      this writer; `solverConfigReadCoverage.test.ts`'s entry for the module that holds it says so.
   2. **The profile patch and the photo delete**, added by ONE new function of `memberPrivateWrite.ts`,
-     `addAccountDeletion(tx, loc, expectedRev, now)`: it refuses a `loc` that is not moved (throws; step A
-     already answered 503), adds the profile patch through `addMemberPatch` with the photo option (the
-     only way `assertMemberOps` lets `photo` be unset, E0c), and adds `delete(memberPhotoId(id))` (deleting an
-     absent id is a no-op). The lists live in that module beside the patch, exported for the fields test.
+     `addAccountDeletion(tx, loc, expectedRev, now, storedKeys)`: it refuses a `loc` that is not moved
+     (throws; step A already answered 503), adds ONE patch on `loc.docId` under `ifRevisionId(expectedRev)`,
+     and adds `delete(memberPhotoId(id))` (deleting an absent id is a no-op). The SET and KEPT lists live in
+     that module beside the patch, exported for the fields test.
      - set: `member_name: "Exmiembro"`, `disabled: true`, `accountDeletedAt: <now ISO>`, `memberType: []`,
        `role: "member"`, `slug: { _type: "slug", current: "exmiembro-" + first 10 hex of sha256(id) }`.
-     - unset: `alias`, `email`, `passwordHash`, `photo`, `profilePhoto`, `googlePhotoUrl`, `unavailableDates`,
-       `unavailabilityNotes`, `deviceTokens`, `notifPrefs`, `themePref`, `instruments`, `singsAndPlays`,
-       `ministryRoles`, `managesMinistries`, `lastSeen`.
-     - kept: the profile's `memberId` (readers find the profile by id, not by it, but the migration's state
+     - unset, KEY-DRIVEN: every stored key of the profile (`storedKeys`, from step A) that does not start
+       with `_` and is not in SET or KEPT, plus the fixed list `alias`, `email`, `passwordHash`, `photo`,
+       `profilePhoto`, `googlePhotoUrl`, `unavailableDates`, `unavailabilityNotes`, `deviceTokens`,
+       `notifPrefs`, `themePref`, `instruments`, `singsAndPlays`, `ministryRoles`, `managesMinistries`,
+       `lastSeen` (unsetting an absent key is a no-op). Why key-driven: the copy moved EVERY stored key of a
+       member, schema or not (`profileFor` copies `memberDataKeys(member)`, `memberPrivateMigration.ts:713-716`;
+       plan §3), so a legacy key outside the schema may sit on a profile, and a schema-only list would leave
+       it on the kept placeholder while the screen says it was erased. A key that appears between step A's
+       read and the commit changes the `_rev`, so the commit conflicts and step A re-reads the keys.
+     - Why not `addMemberPatch`: `assertMemberOps` refuses any root outside `MEMBER_FIELDS`
+       (`memberPrivateWrite.ts:70`), so it cannot unset such a key. `addAccountDeletion` is a dedicated
+       path inside the one writer module: it still asserts that every SET key is a member field, and it
+       writes only `loc.docId`, the profile.
+     - KEPT: the profile's `memberId` (readers find the profile by id, not by it, but the migration's state
        and the sweep read it), `ministries` (E7: emptying it would move the placeholder into worship), and
        the stub as it is (`_id`, which past services reference, and `privateSince`; it holds nothing else,
        E0a). The fields test of D7 fails when a new member field or profile field is not classified.
@@ -276,6 +291,11 @@ rules and kills the account.
   sets `maxDuration = 60`), so a slow cleanup never turns a committed deletion into a timeout. Each step is
   isolated in its own `try`/`catch`, logged with a hash of the id, never a name; what fails is redone by the
   sweep.
+  0. Re-run B.1 alone, as its own `ifRevisionId` patch on a fresh read of the rules (`memberRuleCleanupPatch`;
+     nothing to do → no write). When nothing named the person at step A the rules patch was left out of the
+     transaction, so a rule naming the person saved between step A and the commit would otherwise refuse
+     every Auto with `no_tipo` until the daily sweep; after the commit the rules writer refuses to name the
+     placeholder (D4), so this one re-check closes that window.
   1. Erase, in this order: `scrubFairnessName(memberId)` (new, `fairnessMonthWriteRequest.ts`: for each
      `fairnessMonth` whose `people[]` lists the member, set `people[_key=="k"].name` to «Exmiembro», pinned to
      that document's `_rev`, one retry on a conflict; `blocks` stay as the month's fairness history, D5 says
@@ -321,14 +341,15 @@ rules and kills the account.
 - **The daily sweep.** `sweepDeletedAccounts()`, called by the existing daily cron that calls `pruneNotices`
   (`app/api/cron/service-reminders/route.ts`). It looks only at placeholders whose `accountDeletedAt` is in
   the last 7 days (a session cannot outlive that; one tokened query on the profiles,
-  `*[_type == "memberPrivate" && accountDeletedAt > $since]{memberId, _rev}`, the owners then read with
-  `in $ids`), races a
-  timeout the way `pruneOldNotices` does (`service-reminders/route.ts:141-163`) so it never eats the
-  outbox's budget, and for each: re-runs B.1 alone as its own `ifRevisionId` patch (an admin can type the
+  `*[_type == "memberPrivate" && accountDeletedAt > $since]{memberId}`, then each profile read whole by
+  `readProfileForDeletion`, and the owners read with `in $ids`), runs just before `pruneOldNotices`, is
+  skipped the same way when the route is 50 s late, and races the route's 55 s bound the way
+  `pruneOldNotices` does (`service-reminders/route.ts:146-163`), so it never eats the outbox's budget (a few
+  late days cost nothing: step C is the main path and the window is 7 days), and for each: re-runs B.1 alone as its own `ifRevisionId` patch (an admin can type the
   placeholder's name into a rule while it is the only «Exmiembro»; until then Auto names it with the
   existing `no_tipo` line); re-runs C.1 (the backups included); re-applies `addAccountDeletion` (the profile
-  patch and the photo delete) pinned to the profile's `_rev` from the same query when any UNSET field is
-  present, a SET field other than `accountDeletedAt` differs (that one is a timestamp and keeps its first
+  patch and the photo delete) pinned to the profile's `_rev` from that read when any stored key outside SET,
+  KEPT and the `_` system keys is present, a SET field other than `accountDeletedAt` differs (that one is a timestamp and keeps its first
   value; comparing it would rewrite every day) or `memberPhoto.<id>` exists; a conflict leaves that one for
   the next day. It does not retry C.4.
 
@@ -339,10 +360,17 @@ rules and kills the account.
   browses as a list of people leaves them out, after the shared read: `MembersPanel.tsx`'s list, the app
   Personas list built in `appPeopleDoor.ts`, and the MCP `list_members` output.
 - The writers refuse to bring it back: `planPatch` (so the admin form, the app door and the MCP chat edit
-  all refuse), `setMemberDisabled(…, false)`, `setMemberPasswordAsAdmin` and the admin's `setMemberPhoto`
+  all refuse), `setMemberDisabled(…, false)`, `setMemberPasswordAsAdmin`, the admin's `setMemberPhoto` and
+  `setKidsAvailability` (`kidsCommit.ts:381`, it writes `unavailableDates`/`unavailabilityNotes`)
   answer 409 «Esta cuenta se
   borró a petición de la persona; crea una nueva si vuelve.» for a member with `accountDeletedAt`. (An
   email or password typed back in would make a deleted account sign-in-able.)
+- The rules: a rule that names a member with `accountDeletedAt` is refused like one naming a missing member
+  (`RULE_PERSON_GONE`, E12), in the same resolution step of the rules write, and the rule person pickers
+  (`ruleEdits.ts` roster, «disabled included») leave placeholders out. Reason: the placeholder stays in the
+  rules roster (E8c) and has no Tipo, so a rule naming it refuses every Auto with `no_tipo`, and the admin
+  cannot fix that by giving it a Tipo because `planPatch` refuses. The sweep stops looking after 7 days; this
+  refusal is what keeps the rules clean after that.
 - Schema: `accountDeletedAt` (datetime, read-only, hidden) added to `MEMBER_FIELD_DEFS` and `MEMBER_FIELDS`
   (E0i), so the profile carries it, the readers read it with `priv()`, and a `restore` copies it with the
   rest of the profile (E0j), keeping a restored placeholder dead. The Studio already shows every member
@@ -444,10 +472,18 @@ delete it, so the reviewer-account script can recreate it.
   `resolveMonthEligibility` on the cleaned config answers ok (no `presence_members` issue), and on the
   uncleaned config refuses `no_tipo` (the regression this step prevents).
 - `memberSelfDeleteFields.test.ts`: every name in `MEMBER_FIELDS`, plus the profile's own `memberId` and
-  `photo`, is in exactly one of SET, UNSET, KEPT (the lists `memberPrivateWrite.ts` exports); the stub's
-  `privateSince` is KEPT and never written.
-- `memberPrivateWrite.test.ts` gains `addAccountDeletion` (refuses a not-moved location; patch pinned to the
-  given revision with the photo option; the photo delete in the same transaction) and
+  `photo`, is in at most one of SET and KEPT (the lists `memberPrivateWrite.ts` exports), and every name
+  in neither is erased by the key-driven rule (asserted on a profile carrying all of them plus an unknown
+  key); the stub's `privateSince` is never written.
+- Step C.0: a rule naming the person added between step A and the commit is removed by the re-check; with
+  nothing to remove it writes nothing. The rules write refuses a rule naming an `accountDeletedAt` member
+  with `RULE_PERSON_GONE`, and the rule pickers leave it out.
+- `setKidsAvailability` refuses an `accountDeletedAt` member; the two Jóvenes sites answer
+  `account_deleted` for `EVENT_ERROR.deleted`.
+- `memberPrivateWrite.test.ts` gains `addAccountDeletion` (refuses a not-moved location; one patch on the
+  profile pinned to the given revision; a stored key outside the schema, such as `legacyNote`, is unset; a
+  SET key outside `MEMBER_FIELDS` throws; the photo delete in the same transaction),
+  `readProfileForDeletion` (returns the keys, never `passwordHash`'s value) and
   `deleteMemberBackups` (deletes the backup and the archived ones by explicit id, never the profile or the
   photo; idempotent). `memberPrivateGuards.test.ts` stays green with no new allow-list entry: the new writes
   live in `memberPrivateWrite.ts`, and `memberSelfDeleteCommit.ts` holds no member field write and no
