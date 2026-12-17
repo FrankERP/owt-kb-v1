@@ -13,11 +13,14 @@ import com.owtbackstage.core.LibraryStore
 import com.owtbackstage.core.MixPlayer
 import com.owtbackstage.core.NoticesStore
 import com.owtbackstage.core.OkHttpTransport
+import com.owtbackstage.core.PushRegistrar
+import com.owtbackstage.core.asksForNotifications
 import com.owtbackstage.core.SessionAuthority
 import coil3.SingletonImageLoader
 import com.owtbackstage.core.Phase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -93,6 +96,31 @@ class BackstageApplication : Application() {
         )
     }
 
+    /** Firebase started (this build has `google-services.json`): set in [onCreate], before anything reads [push]. */
+    private var pushStarted = false
+
+    /**
+     * Push: this install's registration, one for the app so Inicio's row, the profile's rows and the messaging
+     * service share it. Without Firebase its calls touch nothing and no push row shows.
+     */
+    val push: PushRegistrar by lazy {
+        val calls = if (pushStarted) {
+            PushRegistrar.Calls.live(
+                api,
+                controller,
+                authorization = { PushPlatform.authorization(this) },
+                fcmToken = { PushPlatform.token() },
+                deleteFcmToken = { PushPlatform.deleteToken() },
+            )
+        } else {
+            PushRegistrar.Calls.inert
+        }
+        PushRegistrar(calls, PushPlatform.store(this), available = pushStarted)
+    }
+
+    /** A tapped push's path, held until the signed-in screens can open it (the iPhone's `pushTapped`). */
+    val pushOpens = MutableStateFlow<String?>(null)
+
     /** The Biblioteca: the catalogue and the songs opened in this run, kept while the app lives. */
     val library: LibraryStore by lazy { LibraryStore(LibraryStore.Calls.live(api, controller)) }
 
@@ -113,6 +141,17 @@ class BackstageApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        PushPlatform.appContext = this
+        pushStarted = PushPlatform.start(this)
+        PushPlatform.ensureChannel(this)
+        // Push follows the session: registered for the person signed in (only those the app asks, as on the
+        // iPhone), forgotten when the session ends, so a signed-out phone gets nothing.
+        scope.launch {
+            controller.state.map { (it.phase as? Phase.SignedIn)?.me?.takeIf { me -> me.asksForNotifications }?.id }
+                .distinctUntilChanged()
+                .filter { it != null }
+                .collect { push.sessionStarted(it!!) }
+        }
         // The bell's count when someone is signed in (on launch, after signing in, or as another person).
         scope.launch {
             controller.state.map { (it.phase as? Phase.SignedIn)?.me?.id }.distinctUntilChanged().filter { it != null }.collect {
@@ -128,6 +167,8 @@ class BackstageApplication : Application() {
                 availability.reset()
                 library.reset()
                 notices.reset()
+                pushOpens.value = null
+                push.signedOut()
                 // The last person's mix stops: the audio door answers only Alabanza, and only them.
                 if (mixLazy.isInitialized()) withContext(Dispatchers.Main) { mixPlayer.stop() }
                 val images = SingletonImageLoader.get(this@BackstageApplication)

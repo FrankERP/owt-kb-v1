@@ -1,10 +1,13 @@
 package com.owtbackstage.app
 
+import android.Manifest
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,11 +22,13 @@ import com.owtbackstage.app.ui.BackstageTheme
 import com.owtbackstage.core.AppConfig
 import com.owtbackstage.core.AppController
 import com.owtbackstage.core.Phase
+import com.owtbackstage.core.PushAuthorization
 import com.owtbackstage.core.SignInRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The one activity. Signing in opens Backstage's page in a Chrome Auth Tab (the Android twin of
@@ -47,6 +52,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Android 13+'s notification prompt, run only by «Activar». Whatever the answer, the prompt has now run, so a
+    // later «no» shows «Notificaciones apagadas» with the phone's settings instead of asking again.
+    private val notificationPrompt = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        PushPlatform.markAsked(this)
+        app.scope.launch { app.push.permissionAnswered() }
+    }
+
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             app.scope.launch { controller.connectivityChanged(true) }
@@ -61,7 +73,14 @@ class MainActivity : ComponentActivity() {
         override fun signIn() = openSignIn()
         override fun retryServices() { app.scope.launch { controller.retryServices() } }
         override fun reconnect() { app.scope.launch { controller.reconnect() } }
-        override fun signOut() { app.scope.launch { controller.signOut() } }
+        override fun signOut() {
+            app.scope.launch {
+                // The server forgets this phone first, while the session still works (at most 5 s), so no push
+                // for this person reaches it after «Cerrar sesión»; the rest follows the sign-out.
+                withTimeoutOrNull(5_000) { app.push.forgetOnServer() }
+                controller.signOut()
+            }
+        }
         // On the app's scope, only awaited here: leaving the screen mid-refresh must not cancel the read.
         override suspend fun refresh() = app.scope.launch {
             controller.reload()
@@ -73,6 +92,11 @@ class MainActivity : ComponentActivity() {
         override val library get() = app.library
         override val mixes get() = app.mixPlayer
         override val notices get() = app.notices
+        override val push get() = app.push
+        override val pushOpens get() = app.pushOpens
+        override fun pushOpened() { app.pushOpens.value = null }
+        override fun enablePush() = askForNotifications()
+        override fun openPushSettings() = openNotificationSettings()
 
         // The controllers live on the app's one worker; only the answer comes back to the screen.
         override fun <T> perform(work: suspend () -> T, then: (T) -> Unit) {
@@ -98,7 +122,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         // A recreated activity (rotation, Recents) still holds the intent it was started with.
-        if (savedInstanceState == null) handleCallback(intent)
+        if (savedInstanceState == null) {
+            handleCallback(intent)
+            handlePushTap(intent)
+        }
         setContent {
             val state by controller.state.collectAsStateWithLifecycle()
             // The offline strip's «hace 5 min» moves on by itself.
@@ -123,6 +150,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(networkCallback)
+        // The person may have turned notifications on or off in the phone's settings meanwhile.
+        app.scope.launch { app.push.becameActive() }
         if (app.foregrounded) {
             app.scope.launch {
                 controller.refreshIfStale()
@@ -143,6 +172,35 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleCallback(intent)
+        handlePushTap(intent)
+    }
+
+    /**
+     * A tapped push: the system's own notification (app closed) carries the server's `data.path` as an extra, and
+     * the one [PushPlatform.show] drew (app open) carries it the same way. Held until the signed-in screens open it.
+     */
+    private fun handlePushTap(intent: Intent?) {
+        val path = intent?.getStringExtra(PushPlatform.PATH_EXTRA) ?: return
+        intent.removeExtra(PushPlatform.PATH_EXTRA)
+        app.pushOpens.value = path
+        app.scope.launch {
+            if (controller.state.value.phase is Phase.SignedIn) app.notices.pushArrived()
+        }
+    }
+
+    /** «Activar»: the system prompt when the phone has one and it never ran; otherwise the phone's settings. */
+    private fun askForNotifications() {
+        if (PushPlatform.promptExists && PushPlatform.authorization(this) == PushAuthorization.NotDetermined) {
+            notificationPrompt.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            openNotificationSettings()
+        }
+    }
+
+    /** «Abrir ajustes»: this app's notification page in the phone's settings. Coming back runs [onStart]. */
+    private fun openNotificationSettings() {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        runCatching { startActivity(intent) }
     }
 
     /** A browser without the Auth Tab that opened the App Link instead: the same callback, by intent. */

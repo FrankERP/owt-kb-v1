@@ -133,6 +133,38 @@ class ApiClient(
         return (answer as? kotlinx.serialization.json.JsonObject)?.get("unread")?.let { NoticeUnread.from(it) }
     }
 
+    // Push (N-P1): this phone's FCM token under the signed-in member, and «Probar notificación».
+
+    /** Tells the server this install's token, as an Android phone. True when it answered 2xx. */
+    suspend fun registerPushDevice(token: String): Boolean = pushDevice("POST", token, PushDeviceBody.register(token), 30_000)
+
+    /** Asks the server to forget this install's token, with the session that still works (5 s, result ignored). */
+    suspend fun unregisterPushDevice(token: String) {
+        pushDevice("DELETE", token, PushDeviceBody.forget(token), 5_000)
+    }
+
+    private suspend fun pushDevice(method: String, token: String, body: ByteArray, timeoutMillis: Long): Boolean {
+        if (token.isEmpty()) return false
+        val response = try {
+            send(PUSH_DEVICE, method = method, body = body, timeoutMillis = timeoutMillis)
+        } catch (e: ApiException.Session) {
+            if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+            return false
+        }
+        return response.status in 200..299
+    }
+
+    /** «Probar notificación»: one push to the caller's own devices. */
+    suspend fun pushTest(): PushTestOutcome {
+        val response = try {
+            send("/api/app/v1/me/push-test", method = "POST", timeoutMillis = 30_000)
+        } catch (e: ApiException.Session) {
+            if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+            return PushTestOutcome.Failed
+        }
+        return PushTestOutcome.from(response.status, response.body)
+    }
+
     suspend fun myAvailabilityRead(): MyAvailabilityReadOutcome {
         val response = send("/api/app/v1/me/availability", timeoutMillis = 30_000)
         return MyAvailabilityReadOutcome.from(response.status, response.body)
@@ -215,5 +247,6 @@ class ApiClient(
         const val LAUNCH_TIMEOUT_MILLIS = 30_000L
 
         private const val NOTICES = "/api/app/v1/me/notices"
+        private const val PUSH_DEVICE = "/api/app/v1/me/push-device"
     }
 }

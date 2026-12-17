@@ -34,6 +34,10 @@ import { sanityConflictKind } from "@/app/utils/roleWriteRequest";
 /** FCM/APNs registration tokens: opaque, URL-safe (the legacy web route's rule). */
 export const PUSH_TOKEN_RE = /^[A-Za-z0-9_:.-]{1,4096}$/;
 
+/** The phones that register a token. The iPhone sends none (it predates Android), so none reads as `ios`. */
+export const PUSH_PLATFORMS = ["ios", "android"] as const;
+export type PushPlatform = (typeof PUSH_PLATFORMS)[number];
+
 /** A member keeps at most this many devices per origin (D3.3). */
 export const MAX_DEVICES_PER_MEMBER = 10;
 
@@ -100,7 +104,7 @@ export type DeviceWriteResult = { ok: true } | { ok: false; cause: unknown };
 
 /** D3.1: register (or claim) this token for this member and grant, in one transaction. */
 export async function registerPushDevice(
-  input: { memberId: string; grantId: string; origin: string; token: string; now?: Date },
+  input: { memberId: string; grantId: string; origin: string; token: string; platform?: PushPlatform; now?: Date },
   c: DeviceClient = client(),
 ): Promise<DeviceWriteResult> {
   if (!hasWriteToken()) return { ok: false, cause: new Error("SANITY_WRITE_TOKEN is not set") };
@@ -142,7 +146,7 @@ export async function registerPushDevice(
       member: input.memberId,
       grantId: input.grantId,
       origin: input.origin,
-      platform: "ios",
+      platform: input.platform ?? "ios",
       token: input.token,
       createdAt,
       updatedAt: at,

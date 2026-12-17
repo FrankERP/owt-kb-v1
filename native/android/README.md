@@ -9,8 +9,8 @@ product: sign in, Inicio (next service, the months after it, «Todos / Los míos
 (notes, setlist with medleys, team), the profile sheet, and opening without signal on the copy kept
 from the last launch. Then, toward the iPhone's whole app: Calendario, Mi disponibilidad and the tablet's
 side rail; the Biblioteca (song pages, chords, transpose) and the rehearsal mixes (Media3, lock-screen
-controls); and «Avisos» (the bell with its count and the list, `Notices.kt` / `NoticesStore.kt`). Push,
-the service's messages, the ministry switch, Kids/Jóvenes and admin come in later slices.
+controls); «Avisos» (the bell with its count and the list, `Notices.kt` / `NoticesStore.kt`); and push
+(below). The service's messages, the ministry switch, Kids/Jóvenes and admin come in later slices.
 
 ## Layout
 
@@ -58,6 +58,28 @@ through the verified App Link `https://owt-backstage.vercel.app/app/callback/and
 - Tokens are sealed with an AES-GCM key in the Android Keystore, in `noBackupFilesDir`; the launch
   copy sits there too, and `allowBackup` is off, so no session data leaves the phone in a backup.
 
+## Push
+
+Firebase Cloud Messaging, through the same Firebase project and server code as the iPhone (the server's
+`push.ts` sends one message to both; the Android block puts it on the «Avisos» channel with high priority).
+
+- **Config:** `app/google-services.json`, the file the Firebase console gives when the Android app
+  (`com.owtBackstage.app`) is added to the project. It names the project and is not a secret, like the
+  iPhone's `GoogleService-Info.plist`. `app/build.gradle.kts` reads it into `BuildConfig` instead of using
+  Google's services plugin, so a build without it still compiles: that build simply has no push and shows
+  no push row (`PushPlatform.configured`).
+- **Rules** (`core/Push.kt`, `PushRegistrar`, the iPhone's registrar without APNs): a token is asked for
+  only while someone the app asks (Alabanza or super-admin) is signed in and notifications are allowed;
+  it is posted to `POST /api/app/v1/me/push-device` with `platform: "android"` and re-posted when older
+  than a day. «Cerrar sesión» first removes it on the server with the still-valid session, then the FCM
+  token is deleted, so a signed-out phone gets nothing. Auto-init is off in the manifest.
+- **Phone side** (`PushPlatform.kt`, `PushService.kt`): the «Avisos» channel, Android 13's permission
+  (asked only by «Activar», never at launch), the foreground notification, and opening the service from a
+  tapped push (`data.path`, routed like a tapped notice).
+- **Screens** (`ui/PushViews.kt`): «Activa las notificaciones» on Inicio («Ahora no» hides it for 30 days)
+  and the profile's rows: «Activar notificaciones», «Notificaciones apagadas» with «Abrir ajustes», and
+  «Probar notificación» with the server's answer. The per-moment switches come with the full profile.
+
 ## Distribution
 
 Planned as a signed APK outside the Play Store, delivered with Firebase App Distribution; the Play
@@ -74,4 +96,4 @@ Store stays optional with the same code.
   with that key get the production callback; debug builds use the local one.
 
 Still to do:
-- The Android app in the Firebase project (`google-services.json`) for push and App Distribution.
+- `google-services.json` in `app/` (push works from the first build that has it), then App Distribution.

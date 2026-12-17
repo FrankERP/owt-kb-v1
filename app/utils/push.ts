@@ -51,6 +51,9 @@ type MemberRow = {
 // silence a phone.
 const NATIVE_PRUNE_CODE = "messaging/registration-token-not-registered";
 
+/** The Android notification channel every push lands on (must match `PushPlatform.CHANNEL_ID` in the Android app). */
+export const ANDROID_CHANNEL_ID = "avisos";
+
 /** The FCM leg's bound (D5.4). */
 export const FCM_TIMEOUT_MS = 10_000;
 /** FCM's multicast limit. */
@@ -253,6 +256,9 @@ async function deliver(input: DeliverInput): Promise<DeliveryResult> {
             notification: { title: input.payload.title, body: input.payload.body },
             data: { path: input.payload.path },
             apns: { payload: { aps: { sound: "default" } } },
+            // Android: high priority so a phone in Doze shows it now, on the app's «Avisos» channel
+            // (`PushPlatform.kt`), which carries the sound. The iPhone ignores this block.
+            android: { priority: "high", notification: { channelId: ANDROID_CHANNEL_ID } },
           }),
         ),
       );
