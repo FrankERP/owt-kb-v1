@@ -204,11 +204,20 @@ search or charts, still a full App Review and Apple's approval of the unlisted r
   emailed request is a disable plus help to delete from an Apple device; no admin door runs the deletion for someone
   else yet, a gap for a person with no Apple device) and repeats what stays. It also discloses what ADR-0095 leaves
   readable without a token (song catalog, schedules with opaque ids, `team_notes`).
-- **Still open before a submission:** a reviewer account; screenshots (iPhone 6.9" and iPad 13",
-  the app is universal); `MARKETING_VERSION` to 1.0.0 at submission; App Review notes (accounts made by the
-  team's admins, Google only signs in an existing account, how to hear a rehearsal mix with the screen locked).
-  In App Store Connect (app «Oasis Backstage», Apple ID 6838949445): the App Privacy answers (what the app collects,
-  still at «Get Started»), the age rating, the category and the content rights.
+- **Still open before a submission:** App Review notes (draft kept outside the repo, shown to Frank first) and the
+  submission itself, only on Frank's yes. After approval: disable the reviewer account and turn off its email notices.
+- **Done for the store (2026-12-18):** reviewer account «Revisor Apple» (plain Alabanza member, no admin rights;
+  its password lives only in App Store Connect's sign-in information); category Productivity + Music and age
+  rating 4+; App Privacy published; content rights answered by Frank; `MARKETING_VERSION` 1.0.0 (`project.yml`).
+- **Screenshots (2026-12-18):** `BackstageTests/StoreScreenshotTests` draws them from the app's own views over
+  invented data (people Mateo, Laura, Felipe…; songs by «Oasis Worship» with original lyrics), never real members,
+  photos or catalog songs. Three canvases: iPhone 6.9" (1320×2868), iPhone 6.3" (1206×2622) and iPad 13"
+  (2064×2752, regular size class); six screens each (Inicio, servicio, Biblioteca, canción, Mi disponibilidad,
+  Avisos). RGB PNG with no alpha, as App Store Connect asks. The test is skipped unless `STORE_SHOT_DIR` is set; the
+  status bar and the floating tab bar are drawn by the test, because the real `TabView` needs a signed-in model.
+  `.github/workflows/ios-store-screenshots.yml` runs it on the `xcode-27` runner, checks sizes and alpha, and
+  force-pushes the PNGs to the orphan branch `store-screenshots` (GitHub artifacts can't be downloaded from the
+  cloud sessions). A screen change that should show in the store reruns that workflow.
 - **Done for the store (2026-12-17):** App Store Connect lists Privacy Policy URL
   `https://owt-backstage.vercel.app/privacidad` (App Privacy page) and Support URL `…/soporte` (both the iOS 1.0
   and the macOS 1.0 version pages). The app links the same two pages (Guideline 5.1.1(i)): Perfil → «Privacidad y
