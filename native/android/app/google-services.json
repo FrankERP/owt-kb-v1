@@ -1,0 +1,46 @@
+{
+  "project_info": {
+    "project_number": "576145690934",
+    "project_id": "owt-knowledge-base",
+    "storage_bucket": "owt-knowledge-base.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:576145690934:android:b66c752170bbd6fa2be397",
+        "android_client_info": {
+          "package_name": "com.owtBackstage.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "576145690934-ea0kitjakmn4kva01s1vipgpa5t5cmcr.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBoJ6BJP44KrZo_6m3YO3H1et3j7k01z-g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "576145690934-ea0kitjakmn4kva01s1vipgpa5t5cmcr.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "576145690934-gscj15ihf901ih289ng5qqg58de6jk7i.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.owtBackstage.app"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
