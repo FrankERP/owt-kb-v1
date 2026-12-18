@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Push (Android 13+ asks for it): only when the person taps «Activar», never at launch. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Chrome must be visible to the app for the Auth Tab check (package visibility, API 30+). -->
     <queries>
@@ -58,6 +60,31 @@
                 <data android:path="/app/callback/android" />
             </intent-filter>
         </activity>
+
+        <!--
+          Push: Firebase makes a token only when the app asks (signed in, notifications allowed), never at
+          launch, so a signed-out phone has none. A push that arrives while the app is closed is drawn by
+          the system with this icon, colour and channel.
+        -->
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_accent" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="avisos" />
+
+        <service
+            android:name=".PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
         <!--
           The rehearsal mix's MediaSession: lock screen, notification, headphones and the car reach the
