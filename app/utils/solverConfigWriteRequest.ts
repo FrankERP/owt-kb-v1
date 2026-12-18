@@ -84,7 +84,10 @@ export type SolverConfigDocId = (typeof SOLVER_CONFIG_IDS)[number];
  * parameters: the ids are literals, so the text alone is the query.
  */
 export function solverConfigPickGroq(projection = ""): string {
-  return `*[_id in ${JSON.stringify(SOLVER_CONFIG_IDS)}] | order(_id == ${JSON.stringify(SOLVER_CONFIG_RULES_ID)} desc)[0]${projection}`;
+  // The comparison is in parentheses on purpose: Sanity's Content Lake refuses `order(_id == "…" desc)`
+  // with a parse error («unexpected postfix operator "desc"»), although groq-js parses it, so the
+  // unparenthesized form passed every test and failed every read in production (2026-12-17).
+  return `*[_id in ${JSON.stringify(SOLVER_CONFIG_IDS)}] | order((_id == ${JSON.stringify(SOLVER_CONFIG_RULES_ID)}) desc)[0]${projection}`;
 }
 
 /**

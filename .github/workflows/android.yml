@@ -58,9 +58,11 @@ jobs:
       - name: Draw the screens
         working-directory: native/android
         run: ./gradlew :app:recordRoborazziDebug
-      - name: Build the debug APK
+      - name: Build the debug APK and run the release lint
         working-directory: native/android
-        run: ./gradlew :app:assembleDebug
+        # lintVitalRelease is the check the release build runs; running it here catches on the pull
+        # request what would otherwise only fail when the signed APK is built from main.
+        run: ./gradlew :app:assembleDebug :app:lintVitalRelease
       - name: Upload the screens
         if: always()
         uses: actions/upload-artifact@v4
