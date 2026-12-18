@@ -766,6 +766,8 @@ describe("an absent delivery mode delivers unchanged", () => {
       data: { path: "/me" },
       // N-P1 (spec 2026-12-09 D5.4): the one deliberate payload change — the native iPhone plays a sound.
       apns: { payload: { aps: { sound: "default" } } },
+      // The Android app: high priority and its «Avisos» channel (the iPhone ignores this block).
+      android: { priority: "high", notification: { channelId: "avisos" } },
     });
   });
 

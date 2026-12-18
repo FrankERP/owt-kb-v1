@@ -10,6 +10,31 @@ plugins {
     id("io.github.takahirom.roborazzi") // on the root classpath too
 }
 
+// Push: the Firebase app this build talks to, read from `google-services.json` (the file the Firebase
+// console hands out when the Android app is added; it names the project, it is not a secret, like the
+// iPhone's GoogleService-Info.plist). Read here instead of with Google's services plugin so a build
+// without the file still compiles: the app then simply has no push. Only the client whose package is
+// the app's own counts.
+data class FirebaseClient(val appId: String, val apiKey: String, val projectId: String, val senderId: String)
+
+val firebaseClient: FirebaseClient? = file("google-services.json").takeIf { it.exists() }?.let { json ->
+    @Suppress("UNCHECKED_CAST")
+    val root = groovy.json.JsonSlurper().parse(json) as Map<String, Any?>
+    val project = root["project_info"] as? Map<String, Any?> ?: return@let null
+    val clients = root["client"] as? List<Map<String, Any?>> ?: return@let null
+    val client = clients.firstOrNull { c ->
+        val info = c["client_info"] as? Map<String, Any?>
+        val android = info?.get("android_client_info") as? Map<String, Any?>
+        android?.get("package_name") == "com.owtBackstage.app"
+    } ?: return@let null
+    val info = client["client_info"] as Map<String, Any?>
+    val key = (client["api_key"] as? List<Map<String, Any?>>)?.firstOrNull()?.get("current_key") as? String
+    val appId = info["mobilesdk_app_id"] as? String
+    val projectId = project["project_id"] as? String
+    val sender = project["project_number"] as? String
+    if (appId == null || key == null || projectId == null || sender == null) null else FirebaseClient(appId, key, projectId, sender)
+}
+
 // Release signing comes from the environment (GitHub secrets in CI). Without it a release
 // build is unsigned: nothing secret ever lives in the repository.
 val releaseKeystore: String? = System.getenv("BACKSTAGE_ANDROID_KEYSTORE_PATH")
@@ -32,6 +57,11 @@ android {
         targetSdk = 36
         versionCode = (System.getenv("BACKSTAGE_ANDROID_VERSION_CODE") ?: "1").toInt()
         versionName = "0.1.0"
+        // Empty without google-services.json: PushPlatform then leaves Firebase off.
+        buildConfigField("String", "FIREBASE_APP_ID", "\"${firebaseClient?.appId.orEmpty()}\"")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"${firebaseClient?.apiKey.orEmpty()}\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${firebaseClient?.projectId.orEmpty()}\"")
+        buildConfigField("String", "FIREBASE_SENDER_ID", "\"${firebaseClient?.senderId.orEmpty()}\"")
     }
 
     signingConfigs {
@@ -107,6 +137,8 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.session)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
