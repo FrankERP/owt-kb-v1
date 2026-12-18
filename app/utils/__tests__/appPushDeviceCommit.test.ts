@@ -96,6 +96,12 @@ describe("registerPushDevice (D3.1)", () => {
     ]);
   });
 
+  it("stores an Android phone's platform", async () => {
+    const { client, commits } = fakeClient([]);
+    await registerPushDevice({ memberId: "m1", grantId: "g1", origin: PROD, token: "tok", platform: "android", now: NOW }, client);
+    expect(commits[0][0][1]).toMatchObject({ platform: "android", token: "tok" });
+  });
+
   it("claims a token registered by another member", async () => {
     const { client, commits } = fakeClient([{ _id: pushDeviceId("tok"), member: "m2", grantId: "gX", origin: PROD, createdAt: "2026-01-01T00:00:00Z" }]);
     await registerPushDevice({ memberId: "m1", grantId: "g1", origin: PROD, token: "tok", now: NOW }, client);

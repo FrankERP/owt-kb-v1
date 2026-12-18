@@ -5,4 +5,6 @@
     <!-- Theme.swift's base (dark) and its light twin, for the window behind the first frame. -->
     <color name="base_dark">#010B17</color>
     <color name="base_light">#F5F7FA</color>
+    <!-- The push's tint in the shade: Theme.swift's light accent, readable on both shades. -->
+    <color name="notification_accent">#003572</color>
 </resources>
