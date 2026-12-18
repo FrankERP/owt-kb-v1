@@ -19,7 +19,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ios-store-screenshots-${{ github.ref }}
+  # One group for every ref: each run force-pushes the same branch, so a newer run replaces an older one.
+  group: ios-store-screenshots
   cancel-in-progress: true
 
 permissions:
@@ -86,7 +87,13 @@ jobs:
                   w, h = struct.unpack(">II", data[16:24])
                   depth, colour = data[24], data[25]
                   # Colour type 2 is RGB; 4 and 6 carry alpha, and a tRNS chunk adds transparency to any type.
-                  ok = (w, h) == size and colour == 2 and b"tRNS" not in data
+                  # Walk the chunk headers, so bytes inside the compressed image can't read as a tRNS chunk.
+                  chunks, pos = set(), 8
+                  while pos + 8 <= len(data):
+                      length = struct.unpack(">I", data[pos:pos + 4])[0]
+                      chunks.add(data[pos + 4:pos + 8])
+                      pos += 12 + length
+                  ok = (w, h) == size and colour == 2 and b"tRNS" not in chunks
                   print(f"{folder}/{f.name}: {w}x{h}, {depth}-bit, colour type {colour}: {'ok' if ok else 'WRONG'}")
                   if not ok:
                       print(f"::error::{folder}/{f.name} is {w}x{h} colour type {colour}; wanted {size[0]}x{size[1]} RGB with no alpha")
