@@ -426,12 +426,11 @@ private enum StoreFixture {
             seated: true, mySeats: ["EG"], sections: sundayTeam,
             songs: [
                 song("Cada paso que doy", key: "A", bpm: 120),
-                song("Tu voz en la tormenta", key: "Bb", bpm: 128),
                 song("Cántaro lleno", key: "D", bpm: 70, medley: "B"),
                 song("Canción del valle", key: "D", original: "E", bpm: 72, medley: "B"),
-                song("Semilla y cosecha", key: "E", bpm: 76),
             ],
-            teamNotes: "Llegamos 9:30 para prueba de sonido. Ensayo general el viernes a las 19:00.",
+            // No team notes here: the service's page then shows its team on a phone's first screen.
+            teamNotes: nil,
             pastorMessage: "Este domingo hablamos de cómo Dios nos sostiene en las temporadas difíciles."
         ),
         AppService(
@@ -496,9 +495,9 @@ private enum StoreFixture {
             SongChart(key: "A", content: """
             # Verso 1
             [A]Cuando la noche cu[D]bre el mar
-            [F#m]y no distingo a [E]dónde ir,
+            [F#m]pierdo el rumbo, no sé a [E]dónde ir,
             [A]tu luz me alcanza [D]sin tardar,
-            [Bm]me guías de re[E]greso a ti.
+            [Bm]siempre me guías de re[E]greso a ti.
 
             # Coro
             [D]Eres el [E]faro de mi [F#m]alma,
@@ -508,18 +507,18 @@ private enum StoreFixture {
 
             # Verso 2
             [A]Si las olas suben [D]más,
-            [F#m]tu promesa es mi ti[E]món,
+            [F#m]firme está tu mano en el ti[E]món,
             [A]aunque el viento grite [D]fuerte,
-            [Bm]canta firme el cora[E]zón.
+            [Bm]canta en calma el cora[E]zón.
 
             # Puente
             [D]Puerto seguro, [E]roca eterna,
-            [F#m]en ti descan[A]so, Señor.
+            [F#m]contigo descan[A]so, Señor.
             """, chordPro: true),
             SongChart(key: "G", content: """
             # Verso 1
             [G]Cuando la noche cu[C]bre el mar
-            [Em]y no distingo a [D]dónde ir,
+            [Em]pierdo el rumbo, no sé a [D]dónde ir,
             """, chordPro: true),
         ],
         links: [
@@ -537,7 +536,7 @@ private enum StoreFixture {
             [G]Se abre el cielo, [D]llega la mañana,
             [Em]todo lo que res[C]pira te alaba,
             [G]traigo mi canto, [D]traigo mi vida,
-            [Em]tu misericordia es [C]nueva cada día.
+            [Em]siempre tu misericordia es [C]nueva cada día.
 
             # Coro
             [C]Amanece en tu pre[G]sencia,
