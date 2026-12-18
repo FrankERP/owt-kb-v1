@@ -14,6 +14,9 @@ coil = "3.5.0"
 media3 = "1.9.0"
 # Push: Firebase Cloud Messaging (from google()). The BoM picks the matching messaging version.
 firebaseBom = "35.3.0"
+# Firebase pulls in an old Fragment (1.0) through Play services; registerForActivityResult needs
+# 1.3 or newer, and release lint refuses to build without it, so the app asks for a current one.
+fragment = "1.9.1"
 junit = "4.13.2"
 robolectric = "4.18.1"
 # Google's mirror of Maven Central (used on CI) lags new releases; check it has a version before bumping.
@@ -48,6 +51,7 @@ androidx-media3-exoplayer = { module = "androidx.media3:media3-exoplayer", versi
 androidx-media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
+androidx-fragment = { module = "androidx.fragment:fragment", version.ref = "fragment" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
