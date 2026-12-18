@@ -1,0 +1,141 @@
+# The App Store's screenshots of the iPhone/iPad app (native/ios): StoreScreenshotTests draws the screens from the
+# app's own SwiftUI views over invented data, at the exact sizes App Store Connect takes (iPhone 6.9" 1320×2868,
+# iPhone 6.3" 1206×2622, iPad 13" 2064×2752), as RGB PNGs with no alpha channel. This workflow checks every file's
+# size and colour type, then force-pushes the PNGs to the orphan branch `store-screenshots`, so a session that
+# cannot download artifacts can fetch them with git.
+#
+# The macOS job that builds and runs the app holds only a read token; the push is a separate small job with
+# `contents: write`. The orphan branch carries a vercel.json that turns deployments off, because the repo's own
+# vercel.json (ADR-0068) is not on that branch.
+name: iOS store screenshots
+
+on:
+  push:
+    branches:
+      - claude/app-store-1.0.0
+    paths:
+      - "native/ios/**"
+      - ".github/workflows/ios-store-screenshots.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ios-store-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  draw:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the newest Xcode 27
+        run: |
+          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1)
+          if [ -z "$xcode" ]; then
+            echo "::error::No Xcode 27 on this runner."
+            ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate the Xcode project
+        working-directory: native/ios
+        run: xcodegen generate
+      - name: Pick a Simulator
+        id: sim
+        run: |
+          # Any iPhone: the canvas size is set by StoreScreenshotTests, not by the device.
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+      - name: Draw the screenshots
+        working-directory: native/ios
+        run: |
+          set +e
+          # xcodebuild hands TEST_RUNNER_* to the tests without the prefix.
+          export TEST_RUNNER_STORE_SHOT_DIR="$RUNNER_TEMP/store-screenshots"
+          xcodebuild test -project Backstage.xcodeproj -scheme Backstage -destination "id=${{ steps.sim.outputs.udid }}" \
+            -only-testing:BackstageTests/StoreScreenshotTests CODE_SIGNING_ALLOWED=NO > xcodebuild.log 2>&1
+          status=$?
+          grep -E "error:|Test Case .*(passed|failed|skipped)|Executed|\*\* " xcodebuild.log
+          if [ "$status" -ne 0 ]; then tail -n 80 xcodebuild.log; fi
+          exit "$status"
+      - name: Check every PNG's size and that it has no alpha
+        run: |
+          dir="$RUNNER_TEMP/store-screenshots"
+          python3 - "$dir" <<'PY'
+          import pathlib, struct, sys
+          want = {"iphone-6.9": (1320, 2868), "iphone-6.3": (1206, 2622), "ipad-13": (2064, 2752)}
+          root = pathlib.Path(sys.argv[1])
+          bad = 0
+          for folder, size in want.items():
+              files = sorted((root / folder).glob("*.png"))
+              if not files:
+                  print(f"::error::No PNGs in {folder}")
+                  bad += 1
+              for f in files:
+                  data = f.read_bytes()
+                  if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+                      print(f"::error::{f.name} is not a PNG")
+                      bad += 1
+                      continue
+                  w, h = struct.unpack(">II", data[16:24])
+                  depth, colour = data[24], data[25]
+                  # Colour type 2 is RGB; 4 and 6 carry alpha, and a tRNS chunk adds transparency to any type.
+                  ok = (w, h) == size and colour == 2 and b"tRNS" not in data
+                  print(f"{folder}/{f.name}: {w}x{h}, {depth}-bit, colour type {colour}: {'ok' if ok else 'WRONG'}")
+                  if not ok:
+                      print(f"::error::{folder}/{f.name} is {w}x{h} colour type {colour}; wanted {size[0]}x{size[1]} RGB with no alpha")
+                      bad += 1
+          stray = [p for p in root.rglob("*.png") if p.parent.name not in want]
+          for p in stray:
+              print(f"::error::{p.relative_to(root)} is outside the device folders")
+              bad += 1
+          sys.exit(1 if bad else 0)
+          PY
+          # The same through macOS's own reader.
+          find "$dir" -name '*.png' -print0 | xargs -0 sips -g pixelWidth -g pixelHeight -g hasAlpha > sips.txt
+          cat sips.txt
+          if grep -q "hasAlpha: yes" sips.txt; then
+            echo "::error::sips reports an alpha channel"
+            exit 1
+          fi
+      - name: Upload the screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-screenshots
+          path: ${{ runner.temp }}/store-screenshots
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: draw
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: store-screenshots
+          path: shots
+      - name: Push the PNGs to the store-screenshots branch
+        working-directory: shots
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The branch holds only these images, so it is rebuilt from nothing each time (force-push is fine here
+          # and nowhere else). No deployment: this branch does not carry the repo's vercel.json.
+          printf '%s\n' '{ "git": { "deploymentEnabled": false } }' > vercel.json
+          git init -q -b store-screenshots
+          git config user.name Claude
+          git config user.email noreply@anthropic.com
+          git add -A
+          git commit -q -m "chore(ios): App Store screenshots for ${GITHUB_SHA::7}" \
+            -m "Drawn by StoreScreenshotTests in ios-store-screenshots.yml, run ${GITHUB_RUN_ID}, from ${GITHUB_REF_NAME} at ${GITHUB_SHA}. Invented data only; sizes and the missing alpha channel were checked before this push."
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/store-screenshots
+          git ls-files
