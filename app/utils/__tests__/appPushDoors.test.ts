@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/app/utils/appPushDeviceCommit", () => ({
   PUSH_TOKEN_RE: /^[A-Za-z0-9_:.-]{1,4096}$/,
+  PUSH_PLATFORMS: ["ios", "android"],
   registerPushDevice: vi.fn(),
   unregisterPushDevice: vi.fn(),
 }));
@@ -37,8 +38,25 @@ describe("push-device doors (D4)", () => {
     expect(d.register).toHaveBeenCalledWith({ memberId: "m1", grantId: "appAuthGrant.g", origin: "https://owt-backstage.vercel.app", token: "abc:DEF_1-2.3" });
   });
 
+  it("passes an Android phone's platform, and only the two known ones", async () => {
+    const d = deps();
+    const res = await registerDevice(session, req({ token: "t", platform: "android" }), d);
+    expect(res.status).toBe(200);
+    expect(d.register).toHaveBeenCalledWith({ memberId: "m1", grantId: "appAuthGrant.g", origin: "https://owt-backstage.vercel.app", token: "t", platform: "android" });
+    const d2 = deps();
+    await registerDevice(session, req({ token: "t", platform: "ios" }), d2);
+    expect(d2.register).toHaveBeenCalledWith(expect.objectContaining({ platform: "ios" }));
+  });
+
+  it("the delete door still takes the token alone", async () => {
+    const d = deps();
+    const res = await unregisterDevice(session, req({ token: "t", platform: "android" }), d);
+    expect(res.status).toBe(400);
+    expect(d.unregister).not.toHaveBeenCalled();
+  });
+
   it("400 on bad bodies", async () => {
-    for (const body of ["{", { token: "" }, { token: 'a"b' }, { token: "a", member: "m2" }, {}]) {
+    for (const body of ["{", { token: "" }, { token: 'a"b' }, { token: "a", member: "m2" }, {}, { token: "a", platform: "web" }, { token: "a", platform: 1 }]) {
       const d = deps();
       const res = await registerDevice(session, req(body), d);
       expect(res.status).toBe(400);
