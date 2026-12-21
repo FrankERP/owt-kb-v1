@@ -548,10 +548,72 @@ export function notifyRoleAssignments(
   return { pushes: copyMemberPushes(pushes) };
 }
 
+/**
+ * N-N2 sibling (Frank 2026-12-21, «solo push y aviso»): a published service that moves to another day, or a
+ * special whose time or name changes, used to tell nobody — the outbox classifies only seat changes, and a date
+ * move leaves every seat as it was. This is the push (and so the aviso) for the people who were seated and still
+ * are; someone the same edit adds gets «Te asignaron» instead, someone it removes gets «Cambió tu participación».
+ * Never the actor, never a draft, never a service already past. Pure.
+ */
+export function serviceMovedPush(input: {
+  roleId: string;
+  roleType: ServiceType;
+  published: unknown;
+  oldDate: string;
+  newDate: string;
+  oldName: unknown;
+  newName: string | null;
+  oldTime: unknown;
+  newTime: string | null;
+  beforeAssignees: readonly string[];
+  afterAssignees: readonly string[];
+  actorId: string | null;
+  today?: string;
+}): { recipients: string[]; payload: { title: string; body: string; path: string } } | null {
+  if (input.published === false) return null;
+  const newDate = input.newDate.slice(0, 10);
+  const oldDate = input.oldDate.slice(0, 10);
+  if (!newDate || newDate < (input.today ?? cdmxToday())) return null;
+  const special = input.roleType === "special_role";
+  const oldTime = isServiceTime(input.oldTime) ? input.oldTime : null;
+  const timeMoved = special && oldTime !== input.newTime;
+  const renamed = special && normalizeServiceName(input.oldName) !== normalizeServiceName(input.newName);
+  let body: string;
+  if (oldDate !== newDate) body = `Tu servicio del ${pushDate(oldDate)} ahora es el ${pushDate(newDate)}.`;
+  else if (timeMoved) {
+    body = input.newTime
+      ? `Tu servicio del ${pushDate(newDate)} ahora es a las ${input.newTime}.`
+      : `Tu servicio del ${pushDate(newDate)} cambió de hora.`;
+  } else if (renamed && input.newName?.trim()) body = `Tu servicio del ${pushDate(newDate)} ahora se llama «${input.newName.trim()}».`;
+  else return null;
+  const before = new Set(input.beforeAssignees);
+  const recipients = [...new Set(input.afterAssignees)].filter((id) => before.has(id) && id !== input.actorId);
+  if (!recipients.length) return null;
+  return { recipients, payload: { title: "Cambió tu servicio", body, path: `/?service=${input.roleId}` } };
+}
+
+/** Register the move's push, bounded like every assignment push, after the response. */
+export function notifyServiceMoved(
+  push: { recipients: string[]; payload: { title: string; body: string; path: string } } | null,
+  committedAt: number = Date.now(),
+): void {
+  if (!push) return;
+  const recipients = [...push.recipients];
+  const payload = { ...push.payload };
+  after(() =>
+    attempt("service moved push", () =>
+      runPushBlock("service moved push", pushBlockBound(committedAt), [() => sendPush(recipients, "assignments", payload)]),
+    ),
+  );
+}
+
 export interface PublishedServiceNotice extends EmailService {
   /** Every CURRENT assignee of the newly published service. */
   recipients: string[];
   body: ServiceBody;
+  /** The service's id and stored document, for A13's message push (absent: no message push). */
+  roleId?: string;
+  role?: unknown;
 }
 
 /**
@@ -577,6 +639,19 @@ export function notifyRolePublished(
       sendAssignmentEmailsBatch(services.map((s) => emailEntry(s, s.body))),
     );
     await attempt("publish push", () => sendAssignmentPushes("publish push", toSend, committedAt));
+    // A13: a message already on a service, written while it was a draft, is announced now (after the
+    // assignment push, under the same route bound). Loaded here so the two modules never import each other
+    // at load time.
+    const withIds = services.filter((s) => typeof s.roleId === "string");
+    if (withIds.length) {
+      await attempt("published message push", async () => {
+        const { sendPublishedServiceMessages } = await import("./serviceThreadNotify");
+        await sendPublishedServiceMessages(
+          withIds.map((s) => ({ roleId: s.roleId as string, date: s.date, role: s.role })),
+          committedAt,
+        );
+      });
+    }
   });
   return {
     pushes: copyMemberPushes(pushes),

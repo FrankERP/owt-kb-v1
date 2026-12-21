@@ -1,0 +1,52 @@
+// Oasis Kids' pushes: a Sunday published, or changed while published, tells its people.
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/server", () => ({ after: vi.fn() }));
+vi.mock("@/sanity/lib/serverClient", () => ({ serverClient: { fetch: vi.fn() }, writeClient: {} }));
+vi.mock("@/sanity/lib/operationalClient", () => ({ operationalClient: { fetch: vi.fn() } }));
+vi.mock("../push", () => ({ sendPush: vi.fn() }));
+
+import { kidsSundayPushes, kidsSundayState } from "../kidsSundayPush";
+import { categoryMinistry, resolvedPushPrefs } from "../pushPrefs";
+
+const members = new Map([
+  ["p1", ["ana", "beto"]],
+  ["p2", ["caro", "dani"]],
+  ["p3", ["eli", "fer"]],
+]);
+const base = { date: "2027-01-03", members, today: "2026-12-21" };
+
+describe("kidsSundayPushes", () => {
+  it("a Sunday published: everyone seated, grouped by seat", () => {
+    const out = kidsSundayPushes({ ...base, before: { published: false, seats: { chiquitos: "p1" } }, after: { published: true, seats: { chiquitos: "p1", ensenanza: "p2" } } });
+    expect(out.map((p) => [p.payload.title, p.memberIds, p.payload.body])).toEqual([
+      ["Te toca en Kids", ["caro", "dani"], expect.stringMatching(/^Te toca Enseñanza el domingo /)],
+      ["Te toca en Kids", ["ana", "beto"], expect.stringMatching(/^Te toca RG Chiquitos el domingo /)],
+    ]);
+    expect(out[0].payload.path).toBe("/kids");
+  });
+
+  it("a published Sunday changed: who is added and who is removed; nobody who stays", () => {
+    const out = kidsSundayPushes({ ...base, before: { published: true, seats: { chiquitos: "p1", medianos: "p2" } }, after: { published: true, seats: { chiquitos: "p1", medianos: "p3" } } });
+    expect(out.map((p) => [p.payload.title, p.memberIds])).toEqual([
+      ["Te toca en Kids", ["eli", "fer"]],
+      ["Ya no te toca en Kids", ["caro", "dani"]],
+    ]);
+  });
+
+  it("nothing for a draft, an unpublish, a past Sunday or a save that moves nobody", () => {
+    const s = { chiquitos: "p1" };
+    expect(kidsSundayPushes({ ...base, before: null, after: { published: false, seats: s } })).toEqual([]);
+    expect(kidsSundayPushes({ ...base, before: { published: true, seats: s }, after: { published: false, seats: s } })).toEqual([]);
+    expect(kidsSundayPushes({ ...base, date: "2026-12-13", before: null, after: { published: true, seats: s } })).toEqual([]);
+    expect(kidsSundayPushes({ ...base, before: { published: true, seats: s }, after: { published: true, seats: s } })).toEqual([]);
+  });
+
+  it("the stored read cleans into a state; the category is Kids'", () => {
+    expect(kidsSundayState({ published: true, seats: { chiquitos: "p1", medianos: null } })).toEqual({ published: true, seats: { chiquitos: "p1" } });
+    expect(kidsSundayState(null)).toBeNull();
+    expect(categoryMinistry("kidsAssigned")).toBe("kids");
+    expect(resolvedPushPrefs({ kidsAssigned: false }).kidsAssigned).toBe(false);
+  });
+});

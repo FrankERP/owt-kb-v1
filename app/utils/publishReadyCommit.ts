@@ -324,6 +324,8 @@ export async function publishReady(body: unknown): Promise<CommitOutcome<Publish
         date: observation.serviceDate,
         body: normalizeStoredSeats(observation.role),
         ...serviceIdentity(observation.role),
+        roleId: typeof observation.role._id === "string" ? observation.role._id : undefined,
+        role: observation.role,
       }))
       .filter((notice) => notice.recipients.length > 0),
     committedAt,

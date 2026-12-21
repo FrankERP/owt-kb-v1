@@ -61,7 +61,7 @@ private struct PushTestAnswer: Decodable {
 /// The words of the slice (spec D8).
 enum PushCopy {
     static let inviteTitle = "Activa las notificaciones"
-    static let inviteBody = "Te avisamos cuando te asignen, cuando el setlist esté listo y un día antes de servir."
+    static let inviteBody = "Te avisamos cuando te toque servir, cuando algo cambie y antes de cada servicio o reunión."
     static let enable = "Activar"
     static let notNow = "Ahora no"
     static let enableNotifications = "Activar notificaciones"
