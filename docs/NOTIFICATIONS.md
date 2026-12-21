@@ -620,6 +620,7 @@ too, is separate and read by `wantsNotification` — independent on purpose):
 | «Sirves mañana», «Te toca dirigir» (daily cron, AFTER its emails, D10) | unchanged | unchanged | `/me` | reminders |
 | «Probar notificación» | «Prueba» | the caller's own native devices | `/me` | — |
 | A published service moves day, or a special's time or name changes (`editRole`, 2026-12-21) | «Cambió tu servicio» | who was seated and still is, minus the actor; never a draft or a past service | `/?service=<roleId>` | assignments |
+| Someone deletes their own account and held upcoming seats (AD1 D4 follow-up, 2026-12-21) | «Un lugar quedó libre» (never names the person) | worship admins (`ADMIN_RECIPIENTS_QUERY`) | `/admin` | proposals |
 | A publish of a service that already carries a pastor message or team note (A13, 2026-12-21) | «Mensaje del pastor» / «Mensaje para el equipo» | as when the message appears (pastor: minus the leads) | `/?service=<roleId>` | assignments |
 
 A move sends no email (Frank 2026-12-21: «solo push y aviso»); the outbox still classifies seat changes only.

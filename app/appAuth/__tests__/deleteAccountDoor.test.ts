@@ -30,6 +30,11 @@ vi.mock("@/app/utils/memberSelfDeleteCommit", () => ({
   finishAccountDeletion: (...a: unknown[]) => finishAccountDeletion(...a),
 }));
 
+const notifyAdminsOfDeletedSeats = vi.hoisted(() => vi.fn());
+vi.mock("@/app/utils/deletedSeatsNotify", () => ({
+  notifyAdminsOfDeletedSeats: (...a: unknown[]) => notifyAdminsOfDeletedSeats(...a),
+}));
+
 const afterCallbacks = vi.hoisted(() => [] as Array<() => unknown>);
 vi.mock("next/server", async (original) => ({
   ...(await original<typeof import("next/server")>()),
@@ -128,6 +133,8 @@ describe("POST /api/app/v1/me/delete-account", () => {
     expect(afterCallbacks).toHaveLength(1);
     await afterCallbacks[0]!();
     expect(finishAccountDeletion).toHaveBeenCalledWith({ memberId: "m1", member_name: "Ana", alias: null });
+    // AD1 D4's follow-up: the admins hear which upcoming seats the account left, beside step C.
+    expect(notifyAdminsOfDeletedSeats).toHaveBeenCalledWith("m1");
   });
 
   it("passes the refusals through and schedules no step C", async () => {
