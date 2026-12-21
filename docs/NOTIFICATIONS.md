@@ -624,6 +624,7 @@ too, is separate and read by `wantsNotification` — independent on purpose):
 | Jóvenes music request or withdrawal (after its email) | the email's subject | the super-admins who are people, minus the actor | `/jovenes/reunion/<token>` | jovenesMusic |
 | A Jóvenes group's class change (after its email) | the email's subject | the holder, while in that group | the class, or `/jovenes/calendario` | jovenesClasses |
 | Jóvenes reminders, 14/7 days before a meeting and 7/2 before a class (daily cron's push step, D10) | the email's subject | whoever owes the part or gives the class | the meeting or class | jovenesReminders |
+| A Kids Sunday published, or changed while published (`kidsSundayPush.ts`, 2026-12-21; no email) | «Te toca en Kids» / «Ya no te toca en Kids» | the people of its pairs (added or removed); never a draft or a past Sunday | `/kids` | kidsAssigned |
 
 **Jóvenes (N-N2, 2026-12-21).** Until N-N2 every Jóvenes moment was an email only: it never buzzed and never
 became an aviso. Each one now ALSO goes through `sendPush` (`ministryEventPush.ts`), after its email and held to
