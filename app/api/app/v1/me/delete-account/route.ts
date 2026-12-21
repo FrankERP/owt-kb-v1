@@ -11,6 +11,7 @@ import { requireAppSession } from "@/app/appAuth/requireAppSession";
 import { jsonNoStore } from "@/app/appAuth/responses";
 import { requireRecentSignIn } from "@/app/appAuth/recentSignIn";
 import { deleteOwnAccount, finishAccountDeletion } from "@/app/utils/memberSelfDeleteCommit";
+import { notifyAdminsOfDeletedSeats } from "@/app/utils/deletedSeatsNotify";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,9 @@ async function postHandler(request: Request): Promise<Response> {
   const outcome = await deleteOwnAccount(session.sanityId);
   if (outcome.status === 200) {
     const { match } = outcome;
-    after(() => finishAccountDeletion(match));
+    // Beside the cleanup, never before it: the admins hear which upcoming seats are now «Exmiembro» (two
+    // short reads and one push, bounded by the push's own 10 s), while the cleanup's second sweep waits.
+    after(() => Promise.all([finishAccountDeletion(match), notifyAdminsOfDeletedSeats(match.memberId)]));
     return jsonNoStore(outcome.body, 200);
   }
   const headers = outcome.status === 503 ? { "Retry-After": "30" } : undefined;

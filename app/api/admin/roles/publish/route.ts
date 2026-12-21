@@ -209,6 +209,8 @@ async function postHandler(req: NextRequest) {
       date: storedRoleDate(r) ?? "",
       body: seatBody(r),
       ...serviceIdentity(r),
+      roleId: r._id,
+      role: r,
     })),
     committedAt,
   );

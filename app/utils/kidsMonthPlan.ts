@@ -108,6 +108,28 @@ export interface KidsMonthProposal extends RotationResult {
 }
 
 /**
+ * The pairs a month may seat — pure. A pair without exactly two members cannot be scheduled (and would not
+ * satisfy the `[string, string]` contract the engine relies on). A pair is also left out while either member
+ * is disabled or an account the person deleted (AD1 D4's follow-up: the plan used to keep seating such a pair,
+ * shown as «Exmiembro»). `members` is the pairs' own people, read by id; someone the read did not return is not
+ * taken as gone (a short read must never empty the month).
+ */
+export function schedulablePairs(
+  pairRows: ReadonlyArray<{ id: string; name: string; room: RotationPair["room"]; memberIds: string[] }>,
+  members: ReadonlyArray<{ _id: string; disabled?: boolean | null; accountDeletedAt?: string | null }>,
+): RotationPair[] {
+  const gone = new Set(members.filter((m) => m.disabled === true || !!m.accountDeletedAt).map((m) => m._id));
+  return pairRows
+    .filter((p) => Array.isArray(p.memberIds) && p.memberIds.length === 2 && !p.memberIds.some((id) => gone.has(id)))
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      room: p.room,
+      memberIds: [p.memberIds[0], p.memberIds[1]],
+    }));
+}
+
+/**
  * Compute a month proposal for `month` (`YYYY-MM`, already validated) from
  * `requestedSeed` (already read by `readKidsSeed`), skipping any arrangement
  * whose fingerprint is in `exclude`.
@@ -172,16 +194,17 @@ export async function proposeKidsMonth(
     ),
   ]);
 
-  // A pair without exactly two members cannot be scheduled (and would not
-  // satisfy the `[string, string]` contract the engine relies on).
-  const pairs: RotationPair[] = (pairRows ?? [])
-    .filter((p) => Array.isArray(p.memberIds) && p.memberIds.length === 2)
-    .map((p) => ({
-      id: p.id,
-      name: p.name,
-      room: p.room,
-      memberIds: [p.memberIds[0], p.memberIds[1]],
-    }));
+  // Who the pairs name, read by id (whatever their ministries say): a disabled or deleted account takes
+  // its pair out of the month.
+  const pairMemberIds = [...new Set((pairRows ?? []).flatMap((p) => (Array.isArray(p.memberIds) ? p.memberIds : [])))];
+  const pairMembers = pairMemberIds.length
+    ? await serverClient.fetch<{ _id: string; disabled?: boolean | null; accountDeletedAt?: string | null }[]>(
+        `*[_type == "teamMembers" && _id in $ids] { _id, "disabled": ${priv("disabled")}, "accountDeletedAt": ${priv("accountDeletedAt")} }`,
+        { ids: pairMemberIds },
+        PUBLISHED_PERSPECTIVE,
+      )
+    : [];
+  const pairs = schedulablePairs(pairRows ?? [], pairMembers ?? []);
 
   const unavailable: Record<string, string[]> = {};
   for (const member of memberRows ?? []) unavailable[member._id] = member.unavailableDates ?? [];
