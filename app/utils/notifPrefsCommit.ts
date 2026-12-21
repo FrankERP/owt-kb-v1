@@ -2,7 +2,7 @@ import "server-only";
 
 import { commitMemberUnguarded } from "@/app/utils/memberPrivateWrite";
 import { NOTIFY_PREF_FIELD, resolvedEmailPrefs, type NotifyKind } from "@/app/utils/notifyPrefs";
-import { resolvedPushPrefs } from "@/app/utils/pushPrefs";
+import { JOVENES_PUSH_FIELDS, resolvedPushPrefs } from "@/app/utils/pushPrefs";
 
 /**
  * A member's own notification preferences — the ONE writer of `notifPrefs` from the member's side
@@ -39,6 +39,11 @@ export async function setOwnNotifPrefs(memberId: string, raw: unknown): Promise<
   if (typeof body.proposals === "boolean")   patch["notifPrefs.proposals"]   = body.proposals;
   if (typeof body.reminders === "boolean")   patch["notifPrefs.reminders"]   = body.reminders;
   if (typeof body.setlist === "boolean")     patch["notifPrefs.setlist"]     = body.setlist ? "all" : "off";
+  // N-N2: Jóvenes' five push switches, each a plain boolean (off only when stored `false`).
+  for (const field of JOVENES_PUSH_FIELDS) {
+    const value = body[field];
+    if (typeof value === "boolean") patch[`notifPrefs.${field}`] = value;
+  }
   for (const kind of EMAIL_KINDS) {
     const field = NOTIFY_PREF_FIELD[kind];
     const value = body[field];
@@ -69,7 +74,7 @@ export async function setOwnNotifPrefs(memberId: string, raw: unknown): Promise<
       // "does this member get mail". That question is only ever answered per type,
       // by `wantsNotification`, in `emailPrefs` below.
       email:       p.email !== false,
-      // The four push switches through the one reader `sendPush` filters by (N-N1 D9).
+      // Every push switch through the one reader `sendPush` filters by (N-N1 D9).
       ...resolvedPushPrefs(p),
       ...emailPrefs,
     },
