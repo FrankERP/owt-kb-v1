@@ -214,9 +214,10 @@ export function notifyServiceTeamMessage(o: {
 // A message that APPEARS on a draft pushes nobody (the team cannot see a draft), and the publish used to say only
 // «Te asignaron…», so the message was never announced. Now each publish also pushes, per service that already
 // carries a pastor message or a team note, the same «Mensaje del pastor» / «Mensaje para el equipo» push the
-// message would have sent on a published service: the participants, minus the leads for the pastor kind (they
-// were told by the conversation itself). Push and aviso only (Frank 2026-12-21). One read, inside `after()`,
-// bounded with the other pushes; never throws.
+// message would have sent on a published service, to EVERY participant: the leads too, since the conversation
+// tells them only on a published service (`notifyLeadsAboutServiceMessage`), so on a draft nobody was told. Both
+// messages at once are ONE push. Push and aviso only (Frank 2026-12-21). One read, inside `after()`, bounded with
+// the other pushes; never throws. An unpublish then a publish announces them again (as it announces the seats).
 
 /** Each published service's team note and the body of its thread's pastor message. */
 export const PUBLISHED_MESSAGES_QUERY =
@@ -238,10 +239,11 @@ export function publishedMessagePushes(
   const out: { recipients: string[]; payload: { title: string; body: string; path: string } }[] = [];
   for (const row of rows) {
     if (!row.date || row.date.slice(0, 10) < today) continue;
-    for (const kind of storedMessageKinds(row)) {
-      const recipients = teamMessageRecipients(row.role, kind, []);
-      if (recipients.length) out.push({ recipients, payload: teamMessagePayload([kind], row._id, row.date.slice(0, 10)) });
-    }
+    const kinds = storedMessageKinds(row);
+    if (!kinds.length) continue;
+    // The «team» audience: every participant, leads included (see above).
+    const recipients = teamMessageRecipients(row.role, "team", []);
+    if (recipients.length) out.push({ recipients, payload: teamMessagePayload(kinds, row._id, row.date.slice(0, 10)) });
   }
   return out;
 }

@@ -7,6 +7,8 @@ import "server-only";
 //   · a Sunday already published whose pairs change: who the write ADDS hears «Te toca en Kids», who it
 //     REMOVES hears «Ya no te toca en Kids»;
 //   · nothing for a draft, an unpublish, a Sunday already past, or a save that changes no person.
+// One push per Sunday write: a batch that publishes a whole month (the MCP tool) can buzz a person once per
+// Sunday they hold — usually one. Accepted: the web publishes Sunday by Sunday too.
 // Category `kidsAssigned`, on unless stored false. `before` is read by the writer PRE-COMMIT (the rule every
 // notice here follows: live state after the commit is already the new state). Never throws.
 
