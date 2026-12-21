@@ -16,6 +16,10 @@ import "server-only";
 //
 // Best-effort: it never throws, and a failed send is logged, never retried — the write already
 // answered, and a retry would be a second email to the people the first try did reach.
+//
+// N-N2: after the emails, the same moments go out as pushes (`ministryEventPush.ts`), which also keeps
+// them as Jóvenes avisos. A push never runs before the email of the same moment, and the block is held to
+// `pushBound` so a hung FCM call never costs the route's `after()` its limit.
 
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { memberFields, priv } from "@/app/utils/memberPrivateGroq";
@@ -27,6 +31,8 @@ import { buildAssignedEmail, buildClassChangeEmail, buildMusicEmail, meetingPath
 import { hasNotices, type EventNoticeEffects } from "./ministryEventNotices";
 import type { ClassChange, ClassNoticeEffects } from "./ministryLessonNotices";
 import { wantsNotification } from "./notifyPrefs";
+import { planClassPushes, planEventPushes, sendJovenesPushes } from "./ministryEventPush";
+import { sendPush } from "./push";
 
 export type { ClassNoticeEffects, EventNoticeEffects };
 
@@ -180,18 +186,28 @@ async function sendPlanned(planned: readonly PlannedEmail[], failedEvent: string
 }
 
 /**
+ * How long the pushes after a write's emails may take: at most 8 s, and never past 50 s of the route's
+ * 60 s `after()` (counted from when the notices started). Under 2 s `sendJovenesPushes` skips and logs.
+ */
+export function pushBound(startedAt: number, now: number = Date.now()): number {
+  return Math.min(8_000, 50_000 - (now - startedAt));
+}
+
+/**
  * A class write's emails: read the people it names, plan, send. Awaited inside `after()` by the
  * routes that write classes; never throws. A «Recorrer» names one person per responsable, so this
  * is one wave, sometimes two.
  */
 export async function sendClassNotices(effects: ClassNoticeEffects | null | undefined): Promise<void> {
   if (!effects || effects.notices.length === 0) return;
+  const started = Date.now();
   try {
     const ids = [...new Set(effects.notices.map((n) => n.memberId))];
     const people = await operationalClient.fetch<PersonRow[] | null>(NOTICE_PEOPLE_QUERY, { ids });
     const planned = planClassEmails(effects, people ?? [], { baseUrl: appBaseUrl(), allow: getAllowlist() });
     const emailed = await sendPlanned(planned, "ministry_class_notice_failed");
     console.log(JSON.stringify({ event: "ministry_class_notices", planned: planned.length, emailed }));
+    await sendJovenesPushes(planClassPushes(effects, people ?? []), pushBound(started), sendPush, "classes");
   } catch (err) {
     console.error(JSON.stringify({ event: "ministry_class_notices_failed" }), err);
   }
@@ -203,6 +219,7 @@ export async function sendClassNotices(effects: ClassNoticeEffects | null | unde
  */
 export async function sendMinistryEventNotices(effects: EventNoticeEffects | null | undefined): Promise<void> {
   if (!effects || !hasNotices(effects)) return;
+  const started = Date.now();
   try {
     const ids = [
       ...new Set([
@@ -218,6 +235,7 @@ export async function sendMinistryEventNotices(effects: EventNoticeEffects | nul
     // A meeting names nine people at most in practice, so this is one wave, sometimes two.
     const emailed = await sendPlanned(planned, "ministry_event_notice_failed");
     console.log(JSON.stringify({ event: "ministry_event_notices", planned: planned.length, emailed }));
+    await sendJovenesPushes(planEventPushes(effects, people ?? [], musicAudience ?? []), pushBound(started), sendPush, "meeting");
   } catch (err) {
     console.error(JSON.stringify({ event: "ministry_event_notices_failed" }), err);
   }

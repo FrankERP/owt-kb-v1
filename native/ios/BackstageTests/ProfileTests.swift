@@ -118,14 +118,15 @@ final class ProfileContractTests: XCTestCase {
         XCTAssertEqual(EmailPrefRow.visible(role: "super-admin").count, 5)
     }
 
-    /// N-N1 D9: the settings read carries the four push switches resolved as `optedIn` reads them.
+    /// N-N1 D9 (N-N2): the settings read carries every push switch resolved as `optedIn` reads them.
     func testPushPrefsDecodeFromTheGolden() throws {
         let (status, body) = try answer("settings")
         XCTAssertEqual(status, 200)
         let settings = try JSONDecoder().decode(ProfileSettings.self, from: body)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
         let golden = try XCTUnwrap(object["pushPrefs"] as? [String: Bool], "the golden carries pushPrefs")
-        XCTAssertEqual(Set(golden.keys), ["assignments", "proposals", "reminders", "setlist"])
+        // Alabanza's four and Jóvenes' five (N-N2).
+        XCTAssertEqual(Set(golden.keys), ["assignments", "proposals", "reminders", "setlist", "jovenesAssigned", "jovenesDates", "jovenesClasses", "jovenesReminders", "jovenesMusic"])
         XCTAssertEqual(settings.pushPrefs, golden)
     }
 
@@ -134,7 +135,7 @@ final class ProfileContractTests: XCTestCase {
         guard case .saved(let stored) = ProfileWrite<[String: Bool]>.from(status: status, data: body, decode: {
             try? JSONDecoder().decode([String: Bool].self, from: $0)
         }) else { return XCTFail("pushPrefs") }
-        XCTAssertEqual(Set(stored.keys), ["assignments", "proposals", "reminders", "setlist"], "the four, never an email field")
+        XCTAssertEqual(Set(stored.keys), ["assignments", "proposals", "reminders", "setlist", "jovenesAssigned", "jovenesDates", "jovenesClasses", "jovenesReminders", "jovenesMusic"], "the push switches, never an email field")
     }
 
     func testMissingPushPrefsReadAsOn() throws {
