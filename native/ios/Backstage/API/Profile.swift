@@ -172,6 +172,33 @@ struct PushPrefRow: Equatable, Sendable, Identifiable {
         let admin = role == "admin" || role == "super-admin"
         return [assignments, setlist, admin ? proposalsAdmin : proposals, reminders]
     }
+
+    // N-N2: Jóvenes' five switches (unset = on, as the server reads them).
+    static let jovenesAssigned = PushPrefRow(field: "jovenesAssigned", label: "Te toca en Jóvenes", hint: "Cuando te asignan una parte o un lugar en una reunión.")
+    static let jovenesDates = PushPrefRow(field: "jovenesDates", label: "Cambios de fecha", hint: "Cuando una reunión en la que tienes algo cambia de día.")
+    static let jovenesClasses = PushPrefRow(field: "jovenesClasses", label: "Clases de tu grupo", hint: "Cuando te dan, te quitan o te mueven una clase.")
+    static let jovenesReminders = PushPrefRow(
+        field: "jovenesReminders",
+        label: "Recordatorios de Jóvenes",
+        hint: "Dos semanas y una antes de una reunión si te falta llenar algo, y antes de tu clase."
+    )
+    static let jovenesMusic = PushPrefRow(field: "jovenesMusic", label: "Piden música", hint: "Cuando una parte pide que alguien de alabanza toque.")
+
+    /// The rows a person sees, grouped by ministry: Alabanza's four for Alabanza's people and super-admins,
+    /// Jóvenes' for Jóvenes' members (the music request only reaches super-admins, so only they see it).
+    static func sections(role: String, ministries: [String]) -> [(title: String?, rows: [PushPrefRow])] {
+        let superAdmin = role == "super-admin"
+        var out: [(title: String?, rows: [PushPrefRow])] = []
+        let worship = ministries.contains("worship") || superAdmin
+        let jovenes = ministries.contains("jovenes")
+        if worship { out.append((jovenes || superAdmin ? "Alabanza" : nil, visible(role: role))) }
+        if jovenes || superAdmin {
+            var rows = jovenes ? [jovenesAssigned, jovenesDates, jovenesClasses, jovenesReminders] : []
+            if superAdmin { rows.append(jovenesMusic) }
+            if !rows.isEmpty { out.append((worship ? "Jóvenes" : nil, rows)) }
+        }
+        return out
+    }
 }
 
 // MARK: Answers
