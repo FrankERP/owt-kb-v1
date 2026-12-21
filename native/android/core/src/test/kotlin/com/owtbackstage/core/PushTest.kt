@@ -261,3 +261,16 @@ class PushDoorTest {
         assertEquals("POST", transport.requests("/api/app/v1/me/push-test").first().method)
     }
 }
+
+/** N-N2: anyone in a ministry is asked for push, as on the iPhone. */
+class PushAskTest {
+    private fun me(role: String = "member", vararg ministries: String) = Me(id = "m", role = role, ministries = ministries.toList())
+
+    @Test fun everyMinistryIsAsked() {
+        assertTrue(me("member", "worship").asksForNotifications)
+        assertTrue(me("member", "jovenes").asksForNotifications)
+        assertTrue(me("member", "kids").asksForNotifications)
+        assertTrue(me("super-admin").asksForNotifications)
+        assertFalse(me("member").asksForNotifications)
+    }
+}

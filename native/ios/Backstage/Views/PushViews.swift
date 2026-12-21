@@ -2,9 +2,24 @@ import SwiftUI
 import UIKit
 
 extension Me {
-    /// Who is ever asked for notifications (N-P1 D7 «Asking»): the people the app treats as
-    /// worship, the same predicate as the Biblioteca tab (in Alabanza, or a super-admin).
-    var asksForNotifications: Bool { ministries.contains("worship") || role == "super-admin" }
+    /// Who is ever asked for notifications (N-P1 D7 «Asking»; N-N2): anyone in a ministry, or a super-admin.
+    /// Until N-N2 only Alabanza's people were asked, so someone only in Jóvenes or Kids never got a push.
+    var asksForNotifications: Bool { !ministries.isEmpty || role == "super-admin" }
+
+    /// Whether Alabanza's Inicio (where the invite row lives) is one of this person's pages. Someone without it
+    /// gets the invite at the top of their own ministry's page instead.
+    var hasWorshipHome: Bool { ministries.contains("worship") || role == "super-admin" }
+
+    /// Whether this ministry's page carries «Activa las notificaciones» (N-N2): only for someone with no Alabanza
+    /// Inicio, on Jóvenes when they are in it, otherwise on Kids — one page, so the row never shows twice.
+    func invitesPush(on page: AppMinistry) -> Bool {
+        guard asksForNotifications, !hasWorshipHome else { return false }
+        switch page {
+        case .worship: return false
+        case .jovenes: return ministries.contains("jovenes")
+        case .kids: return !ministries.contains("jovenes")
+        }
+    }
 }
 
 /// Inicio's «Activa las notificaciones» (spec D7, D8): only while the system has never asked and
