@@ -619,9 +619,12 @@ too, is separate and read by `wantsNotification` — independent on purpose):
 | New availability conflicts (after the sweep's emails) | «Conflicto de disponibilidad» | worship admins (email key `emailProposals`, push key `notifPrefs.proposals`, A6) | `/admin?panel=disponibilidad` | proposals |
 | «Sirves mañana», «Te toca dirigir» (daily cron, AFTER its emails, D10) | unchanged | unchanged | `/me` | reminders |
 | «Probar notificación» | «Prueba» | the caller's own native devices | `/me` | — |
+| A published service moves day, or a special's time or name changes (`editRole`, 2026-12-21) | «Cambió tu servicio» | who was seated and still is, minus the actor; never a draft or a past service | `/?service=<roleId>` | assignments |
+| A publish of a service that already carries a pastor message or team note (A13, 2026-12-21) | «Mensaje del pastor» / «Mensaje para el equipo» | as when the message appears (pastor: minus the leads) | `/?service=<roleId>` | assignments |
 
-Not pushed: a date, time or name move of a service (no seat changed); a pastor message or team note
-written while the service is a draft, then or at publish (A13); an edit or clear of either message.
+A move sends no email (Frank 2026-12-21: «solo push y aviso»); the outbox still classifies seat changes only.
+The A13 push runs inside the publish's own `after()`, after the assignment push, with one read
+(`PUBLISHED_MESSAGES_QUERY`). Not pushed: an edit or clear of either message.
 
 **Every push runs after the response and after any email of the same moment.** Each runs inside `after()`,
 under `min(8 s, 50 s − (now − committedAt))` and skipped (logged) under 2 s, so a hung FCM never costs an
