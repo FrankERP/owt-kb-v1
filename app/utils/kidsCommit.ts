@@ -136,10 +136,13 @@ export async function saveKidsSunday(raw: unknown): Promise<CommitOutcome<KidsSu
   const _id = `kidsSchedule-${date}`;
   // PRE-COMMIT: who sat here and whether it was published, for the push (never read after the write).
   let before: ReturnType<typeof kidsSundayState> = null;
+  let beforeRead = true;
   try {
     before = kidsSundayState(await serverClient.fetch(KIDS_SUNDAY_BEFORE_QUERY, { id: _id }, PUBLISHED_PERSPECTIVE));
   } catch {
-    before = null; // a failed read costs only the «ya no te toca» half; never the write
+    // Without the stored Sunday nobody can tell who is new: no push at all rather than a wrong one. Never
+    // costs the write.
+    beforeRead = false;
   }
   await writeClient.createIfNotExists({
     _id,
@@ -169,11 +172,13 @@ export async function saveKidsSunday(raw: unknown): Promise<CommitOutcome<KidsSu
   revalidateKidsViews();
   // The Sunday's people hear it by push when it is (or stays) published: a write that sets nothing about
   // `published` keeps the stored value.
-  notifyKidsSunday({
-    date,
-    before,
-    after: { published: published ?? before?.published ?? false, seats: requested },
-  });
+  if (beforeRead) {
+    notifyKidsSunday({
+      date,
+      before,
+      after: { published: published ?? before?.published ?? false, seats: requested },
+    });
+  }
 
   return {
     ok: true,

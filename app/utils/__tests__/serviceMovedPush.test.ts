@@ -51,13 +51,11 @@ import { publishedMessagePushes, storedMessageKinds } from "../serviceThreadNoti
 
 describe("A13: a message written on a draft is announced at publish", () => {
   const role = { Lead: [{ _ref: "lead" }], BGVs: [{ _ref: "v1" }], Chorus: [], instruments: [], foh_team: [] };
-  it("the pastor's to the team minus the leads, the team note to everyone, nothing for a past service", () => {
+  it("one push to every participant, leads included, naming both messages; nothing for a past service", () => {
     expect(storedMessageKinds({ pastor: " ", team: "" })).toEqual([]);
     const out = publishedMessagePushes([{ _id: "r1", date: "2027-01-10", role, pastor: "Oremos", team: "Lleguen 7:30" }], "2026-12-21");
-    expect(out.map((p) => [p.payload.title, [...p.recipients].sort()])).toEqual([
-      ["Mensaje del pastor", ["v1"]],
-      ["Mensaje para el equipo", ["lead", "v1"]],
-    ]);
+    expect(out.map((p) => [p.payload.title, [...p.recipients].sort()])).toEqual([["Mensaje del pastor", ["lead", "v1"]]]);
+    expect(out[0].payload.body).toContain("y otro para el equipo");
     expect(out[0].payload.path).toBe("/?service=r1");
     expect(publishedMessagePushes([{ _id: "r1", date: "2026-12-01", role, pastor: "Oremos" }], "2026-12-21")).toEqual([]);
   });
