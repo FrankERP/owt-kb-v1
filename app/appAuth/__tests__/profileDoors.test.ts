@@ -207,17 +207,17 @@ describe("POST /me/push-prefs (N-N1 D9)", () => {
   it("accepts only the push booleans, writes through the web's writer and answers every switch resolved", async () => {
     setOwnNotifPrefs.mockResolvedValueOnce({
       status: 200,
-      body: { email: true, assignments: true, proposals: true, reminders: true, setlist: false, emailAssigned: true, jovenesAssigned: true, jovenesDates: true, jovenesClasses: true, jovenesReminders: true, jovenesMusic: true },
+      body: { email: true, assignments: true, proposals: true, reminders: true, setlist: false, emailAssigned: true, jovenesAssigned: true, jovenesDates: true, jovenesClasses: true, jovenesReminders: true, jovenesMusic: true, kidsAssigned: true },
     });
     const res = await post(PUSH_PREFS, "/api/app/v1/me/push-prefs", { setlist: false });
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toMatch(/no-store/);
-    expect(await res.json()).toEqual({ assignments: true, proposals: true, reminders: true, setlist: false, jovenesAssigned: true, jovenesDates: true, jovenesClasses: true, jovenesReminders: true, jovenesMusic: true });
+    expect(await res.json()).toEqual({ assignments: true, proposals: true, reminders: true, setlist: false, jovenesAssigned: true, jovenesDates: true, jovenesClasses: true, jovenesReminders: true, jovenesMusic: true, kidsAssigned: true });
     expect(setOwnNotifPrefs).toHaveBeenCalledWith("m1", { setlist: false });
   });
 
   it("takes each switch alone (Alabanza's four and Jóvenes' five, N-N2)", async () => {
-    for (const field of ["assignments", "proposals", "reminders", "setlist", "jovenesAssigned", "jovenesDates", "jovenesClasses", "jovenesReminders", "jovenesMusic"]) {
+    for (const field of ["assignments", "proposals", "reminders", "setlist", "jovenesAssigned", "jovenesDates", "jovenesClasses", "jovenesReminders", "jovenesMusic", "kidsAssigned"]) {
       setOwnNotifPrefs.mockClear();
       expect((await post(PUSH_PREFS, "/api/app/v1/me/push-prefs", { [field]: true })).status).toBe(200);
       expect(setOwnNotifPrefs).toHaveBeenCalledWith("m1", { [field]: true });
@@ -301,11 +301,11 @@ describe("GET /me/settings", () => {
   });
 
   it.each([
-    ["unset (all on)", undefined, { assignments: true, proposals: true, reminders: true, setlist: true , jovenesAssigned: true, jovenesDates: true, jovenesClasses: true, jovenesReminders: true, jovenesMusic: true }],
-    ["a stored false", { reminders: false, proposals: false }, { assignments: true, proposals: false, reminders: false, setlist: true , jovenesAssigned: true, jovenesDates: true, jovenesClasses: true, jovenesReminders: true, jovenesMusic: true }],
-    ["setlist \"off\"", { setlist: "off" }, { assignments: true, proposals: true, reminders: true, setlist: false , jovenesAssigned: true, jovenesDates: true, jovenesClasses: true, jovenesReminders: true, jovenesMusic: true }],
-    ["the legacy \"assigned\" reads as on", { setlist: "assigned" }, { assignments: true, proposals: true, reminders: true, setlist: true , jovenesAssigned: true, jovenesDates: true, jovenesClasses: true, jovenesReminders: true, jovenesMusic: true }],
-    ["an email opt-out leaves the push switches on", { email: false, emailSetlist: false }, { assignments: true, proposals: true, reminders: true, setlist: true , jovenesAssigned: true, jovenesDates: true, jovenesClasses: true, jovenesReminders: true, jovenesMusic: true }],
+    ["unset (all on)", undefined, { assignments: true, proposals: true, reminders: true, setlist: true , jovenesAssigned: true, jovenesDates: true, jovenesClasses: true, jovenesReminders: true, jovenesMusic: true, kidsAssigned: true }],
+    ["a stored false", { reminders: false, proposals: false }, { assignments: true, proposals: false, reminders: false, setlist: true , jovenesAssigned: true, jovenesDates: true, jovenesClasses: true, jovenesReminders: true, jovenesMusic: true, kidsAssigned: true }],
+    ["setlist \"off\"", { setlist: "off" }, { assignments: true, proposals: true, reminders: true, setlist: false , jovenesAssigned: true, jovenesDates: true, jovenesClasses: true, jovenesReminders: true, jovenesMusic: true, kidsAssigned: true }],
+    ["the legacy \"assigned\" reads as on", { setlist: "assigned" }, { assignments: true, proposals: true, reminders: true, setlist: true , jovenesAssigned: true, jovenesDates: true, jovenesClasses: true, jovenesReminders: true, jovenesMusic: true, kidsAssigned: true }],
+    ["an email opt-out leaves the push switches on", { email: false, emailSetlist: false }, { assignments: true, proposals: true, reminders: true, setlist: true , jovenesAssigned: true, jovenesDates: true, jovenesClasses: true, jovenesReminders: true, jovenesMusic: true, kidsAssigned: true }],
   ])("pushPrefs (N-N1 D9): %s", async (_label, notifPrefs, expected) => {
     sanityFetch.mockResolvedValue({
       member_name: "Ana",
