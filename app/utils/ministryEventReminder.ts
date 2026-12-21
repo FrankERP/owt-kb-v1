@@ -208,7 +208,13 @@ async function planTodaysClassReminders(
   const rows = await operationalClient.fetch<PersonRow[] | null>(JOVENES_PEOPLE_QUERY);
   // Only people who could be written to or pushed are read at all (`pushRecipient` is the wider test:
   // `assignedAddress` asks it too, plus an address and the email switch).
-  const people = (rows ?? []).filter((p) => p && typeof p._id === "string" && pushRecipient(p));
+  // Whoever an email reaches is read first: the reads stop at the deadline, and an email reminder must
+  // never lose its slot to a push-only one.
+  const people = (rows ?? [])
+    .filter((p) => p && typeof p._id === "string" && pushRecipient(p))
+    .map((p) => ({ p, mail: assignedAddress(p, "jovenes", env.allow) !== null }))
+    .sort((a, b) => Number(b.mail) - Number(a.mail))
+    .map(({ p }) => p);
   const reads: Array<{ person: PersonRow; events: MinistryEventView[] }> = [];
   for (let i = 0; i < people.length; i += CLASS_READ_CONCURRENCY) {
     if (!stillTime()) {
@@ -223,7 +229,15 @@ async function planTodaysClassReminders(
     );
     batch.forEach((person, j) => reads.push({ person, events: events[j] }));
   }
-  return { emails: planClassReminderEmails(reads, daysOf, env), pushes: planClassReminderPushes(reads, daysOf) };
+  const emails = planClassReminderEmails(reads, daysOf, env);
+  // A push is a convenience on top of the email: a fault planning it never costs the emails.
+  let pushes: PlannedPush[] = [];
+  try {
+    pushes = planClassReminderPushes(reads, daysOf);
+  } catch (err) {
+    console.error(JSON.stringify({ event: "jovenes_push_plan_failed", step: "classes" }), err);
+  }
+  return { emails, pushes };
 }
 
 /** One person's reminder about one meeting: what of theirs lacks something, and what lacks a person. */
@@ -410,7 +424,12 @@ export async function sendMinistryEventReminders(
     const env = { baseUrl: appBaseUrl(), allow: getAllowlist() };
     const meetingEmails = planReminderEmails(meetings, people ?? [], env);
     // Planned now, sent by the cron's push step after every email (never logged: they carry member ids).
-    opts.pushes?.push(...planReminderPushes(meetings, people ?? []));
+    // In a try of its own: a fault planning a push never costs the day's reminder emails.
+    try {
+      opts.pushes?.push(...planReminderPushes(meetings, people ?? []));
+    } catch (err) {
+      console.error(JSON.stringify({ event: "jovenes_push_plan_failed", step: "meetings" }), err);
+    }
     // Preview mail goes to one address (docs/SECRETS.md), like every other app email.
     const redirectTo = process.env.EMAIL_REDIRECT_TO?.trim();
     // One more send timeout must still fit before the deadline, or nothing new starts.
