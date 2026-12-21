@@ -48,17 +48,20 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         Task { @MainActor in self.model.pushArrived() }
     }
 
-    /// A tap: the notice's `path` (the web's), held by the model until it can open.
+    /// A tap: the notice's `path` (the web's) and, since N-N2, its `ministry`, held by the model until it can
+    /// open. A push without a ministry (an older server) is Alabanza's.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        let path = response.notification.request.content.userInfo["path"] as? String
+        let info = response.notification.request.content.userInfo
+        let path = info["path"] as? String
+        let ministry = (info["ministry"] as? String).flatMap(AppMinistry.init(rawValue:)) ?? .worship
         completionHandler()
         Task { @MainActor in
             self.model.pushArrived()
-            self.model.pushTapped(path: path)
+            self.model.pushTapped(path: path, ministry: ministry)
         }
     }
 }

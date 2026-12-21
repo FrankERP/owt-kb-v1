@@ -57,7 +57,8 @@
           "jovenesDates": true,
           "jovenesClasses": true,
           "jovenesReminders": true,
-          "jovenesMusic": true
+          "jovenesMusic": true,
+          "kidsAssigned": true
         },
         "calendar": {
           "kind": "ready",
@@ -126,7 +127,8 @@
         "jovenesDates": false,
         "jovenesClasses": false,
         "jovenesReminders": false,
-        "jovenesMusic": false
+        "jovenesMusic": false,
+        "kidsAssigned": false
       }
     },
     "theme": {
