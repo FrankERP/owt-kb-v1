@@ -362,8 +362,16 @@ private struct PushPrefsBlock: View {
                 .font(.bsBody(13))
                 .foregroundStyle(BS.inkDim)
             if profile.settings != nil {
+                ForEach(Array(PushPrefRow.sections(role: me.role, ministries: me.ministries).enumerated()), id: \.offset) { _, section in
+                if let title = section.title {
+                    Text(title.uppercased())
+                        .font(.bsLabel(10))
+                        .tracking(1)
+                        .foregroundStyle(BS.inkDim)
+                        .padding(.top, 4)
+                }
                 VStack(spacing: 0) {
-                    let rows = PushPrefRow.visible(role: me.role)
+                    let rows = section.rows
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         if index > 0 { ProfileDivider() }
                         Toggle(isOn: Binding(
@@ -387,6 +395,7 @@ private struct PushPrefsBlock: View {
                     }
                 }
                 .profileCard()
+                }
                 .sensoryFeedback(.selection, trigger: profile.settings?.pushPrefs)
                 ProfileLine(text: PushCopy.prefsFootnote, tone: BS.inkDim)
                 if let line = profile.pushPrefsLine {

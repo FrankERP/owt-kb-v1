@@ -68,6 +68,7 @@ import { NOTHING_WRITTEN, PUBLISH_OVERRIDE_NOTE, STALE_COPY } from "../../writes
 import { PUBLISH_SKIP_COPY } from "@/app/components/admin/serviceCardModel";
 import { WRITE_UNKNOWN_OUTCOME_MESSAGE } from "../../writes/runWriteTool";
 import { assembleService } from "@/app/utils/publishReadyBundle";
+import { PUBLISHED_MESSAGES_QUERY } from "@/app/utils/serviceThreadNotify";
 import { loadServiceSnapshot } from "../../reads/serviceSnapshot";
 import { publishRefusalFor, type PublishRefusal } from "../../reads/publishRefusal";
 import { SERVICE_FIXTURE_CASES, SERVICE_FIXTURE_ROLE_IDS } from "../../reads/__tests__/serviceFixtures";
@@ -167,6 +168,13 @@ const PUBLISH_QUERIES: TwinQuery[] = [
     bound: canonicalSetlistsForWeeksQuery([]),
     rows: (store, p) =>
       canonicalDocs(store, SETLIST_TYPES).filter((d) => strings(p.weeks).includes(d.week as string)).map(setlistRow),
+  },
+  // A13: the publish's ONE extra read for messages written while the service was a draft (none in the fixture).
+  {
+    label: "published services' messages",
+    client: "operational",
+    bound: { query: PUBLISHED_MESSAGES_QUERY, params: { ids: [] } },
+    rows: (store, p) => canonicalDocs(store, ROLE_TYPES).filter((d) => strings(p.ids).includes(d._id)).map((d) => ({ _id: d._id, team: d.team_notes ?? null, pastor: null })),
   },
   // N-P1 D9.3: the READY push audience, resolved by the writer right after the
   // commit (`planPublishSetlistPush`) — the same three reads as the setlist PUT's.

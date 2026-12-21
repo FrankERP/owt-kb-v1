@@ -40,7 +40,7 @@ export async function setOwnNotifPrefs(memberId: string, raw: unknown): Promise<
   if (typeof body.reminders === "boolean")   patch["notifPrefs.reminders"]   = body.reminders;
   if (typeof body.setlist === "boolean")     patch["notifPrefs.setlist"]     = body.setlist ? "all" : "off";
   // N-N2: Jóvenes' five push switches, each a plain boolean (off only when stored `false`).
-  for (const field of JOVENES_PUSH_FIELDS) {
+  for (const field of [...JOVENES_PUSH_FIELDS, "kidsAssigned"] as const) {
     const value = body[field];
     if (typeof value === "boolean") patch[`notifPrefs.${field}`] = value;
   }

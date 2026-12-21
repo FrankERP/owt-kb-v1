@@ -410,5 +410,6 @@ object PushDeviceBody {
     fun forget(token: String): ByteArray = JsonObject(mapOf("token" to JsonPrimitive(token))).toString().encodeToByteArray()
 }
 
-/** Who is ever asked for notifications: the people the app treats as worship (as on the iPhone). */
-val Me.asksForNotifications: Boolean get() = role == "super-admin" || "worship" in ministries
+/** Who is ever asked for notifications (as on the iPhone, N-N2): anyone in a ministry, or a super-admin. Until
+ *  N-N2 only Alabanza's people were asked, so someone only in Jóvenes or Kids never got a push. */
+val Me.asksForNotifications: Boolean get() = role == "super-admin" || ministries.isNotEmpty()
