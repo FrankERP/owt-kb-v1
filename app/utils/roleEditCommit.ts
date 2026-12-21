@@ -37,10 +37,12 @@ import { writeClient } from "@/sanity/lib/serverClient";
 import {
   isNoticeNeutralEdit,
   notifyRoleAssignments,
+  notifyServiceMoved,
   queueRoleNotices,
   queueRoleNoticesNow,
   revalidateRoleMutation,
   roleUpdateNotice,
+  serviceMovedPush,
   type RoleAssignmentPushDescriptor,
   type RoleNoticesDescriptor,
 } from "@/app/utils/serviceMutationSideEffects";
@@ -453,6 +455,24 @@ export async function editRole(
         date: newDate,
       }),
     ]);
+    // A moved day, or a special's new time or name, tells whoever stays seated (push and aviso only;
+    // Frank 2026-12-21). The email below never reports it: the outbox classifies seat changes.
+    notifyServiceMoved(
+      serviceMovedPush({
+        roleId: role._id,
+        roleType,
+        published: role.published,
+        oldDate,
+        newDate,
+        oldName: role.service_name,
+        newName: request.serviceName,
+        oldTime: role.time,
+        newTime: request.time,
+        beforeAssignees: validateRole(role).assignedRefs,
+        afterAssignees: seatAssignees(request.seats),
+        actorId: options.actorId ?? null,
+      }),
+    );
     // The debounced email (§2): one notice per member in the UNION of before- and
     // after-assignees, so a member REMOVED by this edit is finally covered. On a
     // date move the snapshot stays valid — only the label moved — and the flush
