@@ -619,6 +619,21 @@ too, is separate and read by `wantsNotification` — independent on purpose):
 | New availability conflicts (after the sweep's emails) | «Conflicto de disponibilidad» | worship admins (email key `emailProposals`, push key `notifPrefs.proposals`, A6) | `/admin?panel=disponibilidad` | proposals |
 | «Sirves mañana», «Te toca dirigir» (daily cron, AFTER its emails, D10) | unchanged | unchanged | `/me` | reminders |
 | «Probar notificación» | «Prueba» | the caller's own native devices | `/me` | — |
+| Jóvenes «Te toca» (after its email, N-N2) | the email's subject | the people the write adds, read now as active Jóvenes members (no email test) | `/jovenes/reunion/<token>` | jovenesAssigned |
+| Jóvenes «Cambió de fecha» (after its email) | the email's subject | whoever already held a role on the old date | `/jovenes/reunion/<token>` | jovenesDates |
+| Jóvenes music request or withdrawal (after its email) | the email's subject | the super-admins who are people, minus the actor | `/jovenes/reunion/<token>` | jovenesMusic |
+| A Jóvenes group's class change (after its email) | the email's subject | the holder, while in that group | the class, or `/jovenes/calendario` | jovenesClasses |
+| Jóvenes reminders, 14/7 days before a meeting and 7/2 before a class (daily cron's push step, D10) | the email's subject | whoever owes the part or gives the class | the meeting or class | jovenesReminders |
+
+**Jóvenes (N-N2, 2026-12-21).** Until N-N2 every Jóvenes moment was an email only: it never buzzed and never
+became an aviso. Each one now ALSO goes through `sendPush` (`ministryEventPush.ts`), after its email and held to
+`min(8 s, 50 s − elapsed)` in the write's `after()` (`pushBound`), or planned by the reminders' step and sent by the
+cron's ONE push step. The aviso is kept with `ministry: "jovenes"` (`categoryMinistry`), so it counts on the
+iPhone's Jóvenes dot and shows tagged JÓVENES in «Avisos». The push audience is the email's minus what only an email
+needs (`pushRecipient`: an active member of Jóvenes, read now): a person with no address, or with the email switch
+off, is still pushed. The FCM `data` now carries `ministry` beside `path`, for a build that opens that ministry's
+screens on a tap (an older build opens Alabanza). A phone only buzzes where the app was asked for push: until the
+native apps ask Jóvenes-only people too, those people get the aviso in the bell but no buzz.
 
 Not pushed: a date, time or name move of a service (no seat changed); a pastor message or team note
 written while the service is a draft, then or at publish (A13); an edit or clear of either message.

@@ -229,6 +229,12 @@ export const MEMBER_FIELD_DEFS = [
         { name: "setlist", type: "string", initialValue: "all", options: { list: ["all", "assigned", "off"] } },
         { name: "proposals", type: "boolean", initialValue: true },
         { name: "reminders", type: "boolean", initialValue: true },
+        // N-N2: Jóvenes' push switches (unset = on; off only when false).
+        { name: "jovenesAssigned", title: "Jóvenes: te toca (push)", type: "boolean", initialValue: true },
+        { name: "jovenesDates", title: "Jóvenes: cambio de fecha (push)", type: "boolean", initialValue: true },
+        { name: "jovenesClasses", title: "Jóvenes: clases (push)", type: "boolean", initialValue: true },
+        { name: "jovenesReminders", title: "Jóvenes: recordatorios (push)", type: "boolean", initialValue: true },
+        { name: "jovenesMusic", title: "Jóvenes: piden música (push)", type: "boolean", initialValue: true },
       ],
     },
     {
