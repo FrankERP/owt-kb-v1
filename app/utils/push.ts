@@ -7,7 +7,7 @@ import { getMessaging } from "./firebaseAdmin";
 import { blockDelivery, recordDeliveryAttempt } from "./deliveryFirewall";
 import { prunePushDevices, readPushDevices, type PushDevice } from "./appPushDeviceCommit";
 import { recordNotice } from "./memberNoticeCommit";
-import { optedIn, type NotifCategory } from "./pushPrefs";
+import { categoryMinistry, optedIn, type NotifCategory } from "./pushPrefs";
 
 // Push delivery (FCM), the ONE sender. N-P1 (spec 2026-12-09 D5/D6, A3/A7/A9):
 //
@@ -254,7 +254,8 @@ async function deliver(input: DeliverInput): Promise<DeliveryResult> {
           messaging.sendEachForMulticast({
             tokens: chunk.map((t) => t.token),
             notification: { title: input.payload.title, body: input.payload.body },
-            data: { path: input.payload.path },
+            // `ministry` (N-N2): which ministry's screens a tap opens. A build that does not read it opens Alabanza.
+            data: { path: input.payload.path, ministry: input.category === null ? "worship" : categoryMinistry(input.category) },
             apns: { payload: { aps: { sound: "default" } } },
             // Android: high priority so a phone in Doze shows it now, on the app's «Avisos» channel
             // (`PushPlatform.kt`), which carries the sound. The iPhone ignores this block.
@@ -309,8 +310,8 @@ async function recordWithin(memberIds: string[], category: NotifCategory, payloa
   });
   const work = recordNotice({
     recipients: memberIds,
-    // Every push category today is Worship's; N-N2 adds Jóvenes' own.
-    ministry: "worship",
+    // N-N2: a Jóvenes category is kept as Jóvenes' aviso; every other is Worship's.
+    ministry: categoryMinistry(category),
     kind: category,
     title: payload.title,
     body: payload.body,

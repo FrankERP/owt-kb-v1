@@ -52,7 +52,12 @@
           "assignments": true,
           "proposals": true,
           "reminders": false,
-          "setlist": false
+          "setlist": false,
+          "jovenesAssigned": true,
+          "jovenesDates": true,
+          "jovenesClasses": true,
+          "jovenesReminders": true,
+          "jovenesMusic": true
         },
         "calendar": {
           "kind": "ready",
@@ -116,7 +121,12 @@
         "assignments": true,
         "proposals": true,
         "reminders": false,
-        "setlist": true
+        "setlist": true,
+        "jovenesAssigned": false,
+        "jovenesDates": false,
+        "jovenesClasses": false,
+        "jovenesReminders": false,
+        "jovenesMusic": false
       }
     },
     "theme": {

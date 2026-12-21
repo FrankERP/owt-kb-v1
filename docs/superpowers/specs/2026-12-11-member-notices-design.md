@@ -17,7 +17,8 @@ switch; this slice gives the dot a real source and adds the inbox.
   recipients; three app doors (list, count, mark read); the bell and the «Avisos» sheet on the iPhone; the
   switch's dot fed by unread avisos per ministry; and one switch per Alabanza push category in the profile's
   «Notificaciones» (D9; Frank 2026-12-13: «agregalos ya»), which no screen offers today.
-- Next slice (N-N2): Jóvenes' email-only moments («Te toca», date change, class change, reminders, music
+- Next slice (N-N2; server side shipped 2026-12-21, `ministryEventPush.ts`; the native switches and the wider push ask
+  ride the next store build): Jóvenes' email-only moments («Te toca», date change, class change, reminders, music
   request) recorded with `ministry: "jovenes"` AND pushed. Frank 2026-12-11: «Quiero que los avisos puedan ser
   push para todo, pero completamente configurables. Por default que estén encendidos». So every Jóvenes moment
   pushes through `sendPush` (which records it, D1) under new push categories, each its own switch in the
