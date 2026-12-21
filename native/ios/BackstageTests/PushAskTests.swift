@@ -3,7 +3,7 @@ import XCTest
 
 /// N-N2: who is asked for push, where the invite shows, and which switches a person sees.
 final class PushAskTests: XCTestCase {
-    private func me(_ role: String = "member", _ ministries: [String]) -> Me {
+    private func me(_ ministries: [String], role: String = "member") -> Me {
         Me(id: "m", name: nil, alias: nil, photoUrl: nil, role: role, ministries: ministries)
     }
 
@@ -11,7 +11,7 @@ final class PushAskTests: XCTestCase {
         XCTAssertTrue(me(["worship"]).asksForNotifications)
         XCTAssertTrue(me(["jovenes"]).asksForNotifications, "Jóvenes-only people were never asked before N-N2")
         XCTAssertTrue(me(["kids"]).asksForNotifications)
-        XCTAssertTrue(me("super-admin", []).asksForNotifications)
+        XCTAssertTrue(me([], role: "super-admin").asksForNotifications)
         XCTAssertFalse(me([]).asksForNotifications)
     }
 
