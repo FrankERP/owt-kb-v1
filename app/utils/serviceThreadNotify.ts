@@ -30,6 +30,7 @@ import {
   runPushBlock,
 } from "./serviceMutationSideEffects";
 import { after } from "next/server";
+import { SERVICE_THREAD_TYPE } from "./serviceThread";
 
 /** The email, pure. `label` is `serviceLabel`'s plain text; everything is escaped here. */
 export function buildServiceThreadEmail(o: {
@@ -206,4 +207,58 @@ export function notifyServiceTeamMessage(o: {
     );
   });
   return [...recipients];
+}
+
+// ── A message written while the service was a draft, announced at its publish (A13, closed 2026-12-21) ──
+//
+// A message that APPEARS on a draft pushes nobody (the team cannot see a draft), and the publish used to say only
+// «Te asignaron…», so the message was never announced. Now each publish also pushes, per service that already
+// carries a pastor message or a team note, the same «Mensaje del pastor» / «Mensaje para el equipo» push the
+// message would have sent on a published service: the participants, minus the leads for the pastor kind (they
+// were told by the conversation itself). Push and aviso only (Frank 2026-12-21). One read, inside `after()`,
+// bounded with the other pushes; never throws.
+
+/** Each published service's team note and the body of its thread's pastor message. */
+export const PUBLISHED_MESSAGES_QUERY =
+  `*[_id in $ids]{ _id, "team": team_notes, "pastor": *[_type == "${SERVICE_THREAD_TYPE}" && _id == "${SERVICE_THREAD_TYPE}." + ^._id][0].pastor_message.body }`;
+
+/** Which kinds a stored service carries, from its read row. Pure. */
+export function storedMessageKinds(row: { pastor?: unknown; team?: unknown }): TeamMessageKind[] {
+  const kinds: TeamMessageKind[] = [];
+  if (typeof row.pastor === "string" && row.pastor.trim()) kinds.push("pastor");
+  if (typeof row.team === "string" && row.team.trim()) kinds.push("team");
+  return kinds;
+}
+
+/** The pushes a publish owes for messages already on its services. Pure. */
+export function publishedMessagePushes(
+  rows: ReadonlyArray<{ _id: string; date: string; role: unknown; pastor?: unknown; team?: unknown }>,
+  today: string = cdmxToday(),
+): { recipients: string[]; payload: { title: string; body: string; path: string } }[] {
+  const out: { recipients: string[]; payload: { title: string; body: string; path: string } }[] = [];
+  for (const row of rows) {
+    if (!row.date || row.date.slice(0, 10) < today) continue;
+    for (const kind of storedMessageKinds(row)) {
+      const recipients = teamMessageRecipients(row.role, kind, []);
+      if (recipients.length) out.push({ recipients, payload: teamMessagePayload([kind], row._id, row.date.slice(0, 10)) });
+    }
+  }
+  return out;
+}
+
+/** Send the publish's message pushes, held to the route's bound. Called from the publish's own `after()`. */
+export async function sendPublishedServiceMessages(
+  services: ReadonlyArray<{ roleId: string; date: string; role: unknown }>,
+  committedAt: number,
+): Promise<void> {
+  if (!services.length) return;
+  const ids = services.map((s) => s.roleId);
+  const rows = await operationalClient.fetch<{ _id: string; team?: unknown; pastor?: unknown }[] | null>(PUBLISHED_MESSAGES_QUERY, { ids });
+  const byId = new Map((rows ?? []).map((r) => [r._id, r]));
+  const pushes = publishedMessagePushes(services.map((s) => ({ _id: s.roleId, date: s.date, role: s.role, ...byId.get(s.roleId) })));
+  await runPushBlock(
+    "published message push",
+    pushBlockBound(committedAt),
+    pushes.map((p) => () => sendPush(p.recipients, "assignments", p.payload)),
+  );
 }
