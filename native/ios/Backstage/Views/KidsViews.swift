@@ -29,6 +29,11 @@ struct KidsTab: View {
                     KidsPlannerScreen(root: true, me: me, profile: profile) { Task { await model.refreshMe() } }
                 } else {
                     ScrollView {
+                        if me.invitesPush(on: .kids) {
+                            PushInviteRow()
+                                .padding(.horizontal, 20)
+                                .padding(.top, 12)
+                        }
                         KidsHomeScreen(
                             phase: controller.phase,
                             reloadFailed: controller.reloadFailed,
