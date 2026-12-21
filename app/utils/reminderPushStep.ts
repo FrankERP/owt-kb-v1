@@ -1,7 +1,8 @@
 // The daily cron's ONE push step (N-P1 spec 2026-12-09, D10).
 //
 // «Sirves mañana» to the five seats of tomorrow's published services, and the
-// Sunday «Te toca dirigir» pushes the leads' step handed back, run together AFTER
+// Sunday «Te toca dirigir» pushes the leads' step handed back, and the Jóvenes
+// reminders' pushes (N-N2: 14/7 days before a meeting, 7/2 before a class), run together AFTER
 // every reminder email and the liveness alarm: a push is a convenience on top of
 // the emails, so a hung FCM call can never take a reminder's or the alarm's time.
 // The whole step — tomorrow's read included — is held to ONE bound,
@@ -14,6 +15,7 @@ import { operationalClient } from "@/sanity/lib/operationalClient";
 import { assignedMemberRefsQuery } from "./notifyTargets";
 import { sendPush } from "./push";
 import type { LeadReminderPushTarget } from "./leadSongReminder";
+import { pushTargets, type PlannedPush } from "./jovenesPushTargets";
 
 export const REMINDER_PUSH_MAX_MS = 8_000;
 export const REMINDER_PUSH_ROUTE_MS = 58_000;
@@ -35,6 +37,8 @@ export interface ReminderPushReport {
   tomorrow: number;
   /** «Te toca dirigir» recipients offered. */
   leads: number;
+  /** Jóvenes reminder pushes offered (N-N2). */
+  jovenes?: number;
   timedOut?: boolean;
   elapsedMs: number;
 }
@@ -42,6 +46,8 @@ export interface ReminderPushReport {
 export async function runReminderPushStep(o: {
   day: string;
   leadPushTargets: readonly LeadReminderPushTarget[];
+  /** The Jóvenes reminders' planned pushes (N-N2); absent = none. */
+  jovenesPushes?: readonly PlannedPush[];
   routeStarted: number;
 }): Promise<ReminderPushReport> {
   const started = Date.now();
@@ -49,7 +55,7 @@ export async function runReminderPushStep(o: {
   const bound = reminderPushBound(started - o.routeStarted);
   if (bound === null) {
     console.error(JSON.stringify({ event: "reminder_push_skipped", spentMs: started - o.routeStarted }));
-    return { ran: false, tomorrow: 0, leads, elapsedMs: 0 };
+    return { ran: false, tomorrow: 0, leads, jovenes: o.jovenesPushes?.length ?? 0, elapsedMs: 0 };
   }
   let tomorrow = 0;
   const work = (async () => {
@@ -60,6 +66,7 @@ export async function runReminderPushStep(o: {
         path: "/me",
       }),
     );
+    for (const t of pushTargets(o.jovenesPushes ?? [])) sends.push(sendPush(t.memberIds, t.category, t.payload));
     try {
       const assigned = (await operationalClient.fetch<string[] | null>(assignedMemberRefsQuery(TOMORROW_FILTER), { day: o.day })) ?? [];
       tomorrow = assigned.length;
@@ -82,5 +89,5 @@ export async function runReminderPushStep(o: {
   if (timer) clearTimeout(timer);
   const timedOut = first === "timeout";
   if (timedOut) console.warn(`[reminderPush] passed its ${bound} ms bound`);
-  return { ran: true, tomorrow, leads, ...(timedOut ? { timedOut } : {}), elapsedMs: Date.now() - started };
+  return { ran: true, tomorrow, leads, jovenes: o.jovenesPushes?.length ?? 0, ...(timedOut ? { timedOut } : {}), elapsedMs: Date.now() - started };
 }

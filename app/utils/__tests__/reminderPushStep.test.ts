@@ -45,6 +45,24 @@ describe("runReminderPushStep", () => {
     ]);
   });
 
+  it("N-N2: the Jóvenes reminders' pushes go in the same step, one call per distinct payload", async () => {
+    const remind = { category: "jovenesReminders" as const, title: "Recordatorio: falta llenar Oración — sábado 2 de enero", body: "Abre la reunión para llenar lo que falta.", path: "/jovenes/reunion/t1" };
+    const out = await runReminderPushStep({
+      day: "2026-12-10",
+      leadPushTargets: [],
+      jovenesPushes: [
+        { memberId: "j-1", ...remind },
+        { memberId: "j-2", ...remind },
+        { memberId: "j-3", category: "jovenesReminders", title: "Falta una semana para tu clase — domingo 3 de enero", body: "11:00", path: "/jovenes/reunion/t2" },
+      ],
+      routeStarted: Date.now(),
+    });
+    expect(out).toMatchObject({ ran: true, jovenes: 3 });
+    const jovenes = sendPushMock.mock.calls.filter((c) => c[1] === "jovenesReminders");
+    expect(jovenes.map((c) => c[0])).toEqual([["j-1", "j-2"], ["j-3"]]);
+    expect(jovenes[0][2]).toEqual({ title: remind.title, body: remind.body, path: remind.path });
+  });
+
   it("a hung FCM call returns at the bound, never past it", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.useFakeTimers();
@@ -69,7 +87,7 @@ describe("runReminderPushStep", () => {
   it("skipped, and logged, when the route has under 2 s left for it", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const out = await runReminderPushStep({ day: "2026-12-10", leadPushTargets: [], routeStarted: Date.now() - 57_000 });
-    expect(out).toEqual({ ran: false, tomorrow: 0, leads: 0, elapsedMs: 0 });
+    expect(out).toEqual({ ran: false, tomorrow: 0, leads: 0, jovenes: 0, elapsedMs: 0 });
     expect(operationalFetch).not.toHaveBeenCalled();
     expect(sendPushMock).not.toHaveBeenCalled();
   });
