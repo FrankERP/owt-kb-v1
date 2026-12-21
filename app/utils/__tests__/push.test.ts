@@ -129,7 +129,7 @@ describe("sendPush — the member read, preferences and failures", () => {
     expect(sendEachForMulticast).toHaveBeenCalledWith({
       tokens: ["t1", "t2"],
       notification: { title: "x", body: "y" },
-      data: { path: "/" },
+      data: { path: "/", ministry: "worship" },
       apns: { payload: { aps: { sound: "default" } } },
       android: { priority: "high", notification: { channelId: "avisos" } },
     });
@@ -349,6 +349,18 @@ describe("sendPush — the aviso (N-N1 D1/D2)", () => {
     });
   });
 
+  it("N-N2: a Jóvenes category keeps a Jóvenes aviso, its switch filters the buzz, and the tap carries the ministry", async () => {
+    fetchMock.mockResolvedValueOnce([
+      { _id: "m1", notifPrefs: {} },
+      { _id: "m2", notifPrefs: { jovenesAssigned: false } },
+    ]);
+    liveDevices(["t1"]);
+    sendEachForMulticast.mockResolvedValueOnce({ responses: [{ success: true }] });
+    await sendPush(["m1", "m2"], "jovenesAssigned", { title: "Te toca", body: "18:00", path: "/jovenes/reunion/x" });
+    expect(recordNotice).toHaveBeenCalledWith(expect.objectContaining({ ministry: "jovenes", kind: "jovenesAssigned", recipients: ["m1", "m2"] }));
+    expect(sendEachForMulticast).toHaveBeenCalledWith(expect.objectContaining({ data: { path: "/jovenes/reunion/x", ministry: "jovenes" } }));
+  });
+
   it("records on Preview, where the push itself stops", async () => {
     process.env.VERCEL_ENV = "preview";
     await sendPush(["m1"], "assignments", payload);
@@ -419,7 +431,7 @@ describe("sendTestPush (D4/D5.7)", () => {
     const r = await sendTestPush("m1");
     expect(fetchMock.mock.calls[0][1]).toEqual({ ids: ["m1"] });
     expect(sendEachForMulticast.mock.calls[0][0]).toEqual(
-      expect.objectContaining({ tokens: ["n1"], notification: { title: "Prueba", body: "Así te llegarán los avisos de tus servicios." }, data: { path: "/me" } }),
+      expect.objectContaining({ tokens: ["n1"], notification: { title: "Prueba", body: "Así te llegarán los avisos de tus servicios." }, data: { path: "/me", ministry: "worship" } }),
     );
     expect(r).toEqual({ ok: true, sent: 1, failures: {} });
   });
