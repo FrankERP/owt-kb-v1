@@ -235,6 +235,7 @@ export const MEMBER_FIELD_DEFS = [
         { name: "jovenesClasses", title: "Jóvenes: clases (push)", type: "boolean", initialValue: true },
         { name: "jovenesReminders", title: "Jóvenes: recordatorios (push)", type: "boolean", initialValue: true },
         { name: "jovenesMusic", title: "Jóvenes: piden música (push)", type: "boolean", initialValue: true },
+        { name: "kidsAssigned", title: "Kids: te toca (push)", type: "boolean", initialValue: true },
       ],
     },
     {

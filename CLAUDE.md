@@ -166,7 +166,8 @@ looks wrong** — several exist to stop a plausible-looking change.
 - **Draft gating:** member-facing **worship** reads filter `published != false` (absent =
   visible). **Every `kidsSchedule` read under `app/**` uses `published == true`**, manager
   reads included (ADR-0022), except its two draft editors (`utils/kidsScheduleReads.ts` — also the
-  native app's planner and Sunday stale check, K — and the planner page's `"schedules"` projection).
+  native app's planner and Sunday stale check, K — and the planner page's `"schedules"` projection), and the
+  Sunday writer's own pre-commit read for its push (`KIDS_SUNDAY_BEFORE_QUERY`, `kidsSundayPush.ts`).
   Guard: `draftGatingCoverage.test.ts`.
 - **Sanity array-of-object writes need a `_key` per item.**
 - **`solverConfig`:** saves carry `SOLVER_CONFIG_VERSION`; the rules POST refuses any other

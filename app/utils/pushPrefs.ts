@@ -8,11 +8,13 @@
 //
 // N-N2 (Frank 2026-12-11: «Quiero que los avisos puedan ser push para todo, pero completamente configurables.
 // Por default que estén encendidos»): Jóvenes' five categories, each off only when stored `false`, exactly as
-// the first three. Their aviso is kept with `ministry: "jovenes"` (`categoryMinistry`).
+// the first three. Their aviso is kept with `ministry: "jovenes"` (`categoryMinistry`). Oasis Kids' one category,
+// `kidsAssigned` (a Sunday published or changed, Frank 2026-12-21: «solo push y aviso»), likewise, as Kids'.
 
 export type WorshipCategory = "assignments" | "setlist" | "proposals" | "reminders";
 export type JovenesCategory = "jovenesAssigned" | "jovenesDates" | "jovenesClasses" | "jovenesReminders" | "jovenesMusic";
-export type NotifCategory = WorshipCategory | JovenesCategory;
+export type KidsCategory = "kidsAssigned";
+export type NotifCategory = WorshipCategory | JovenesCategory | KidsCategory;
 
 /** Jóvenes' push categories (N-N2), in the order a client shows them. */
 export const JOVENES_PUSH_FIELDS = [
@@ -30,12 +32,14 @@ export const PUSH_PREF_FIELDS = [
   "reminders",
   "setlist",
   ...JOVENES_PUSH_FIELDS,
+  "kidsAssigned",
 ] as const satisfies readonly NotifCategory[];
 
 export type PushPrefs = Record<NotifCategory, boolean>;
 
 /** The ministry an aviso of this category is kept under (ADR-0093: it only tags and counts). */
-export function categoryMinistry(category: NotifCategory): "worship" | "jovenes" {
+export function categoryMinistry(category: NotifCategory): "worship" | "jovenes" | "kids" {
+  if (category === "kidsAssigned") return "kids";
   return (JOVENES_PUSH_FIELDS as readonly string[]).includes(category) ? "jovenes" : "worship";
 }
 
@@ -52,6 +56,7 @@ export function resolvedPushPrefs(prefs: unknown): PushPrefs {
     jovenesClasses: p.jovenesClasses !== false,
     jovenesReminders: p.jovenesReminders !== false,
     jovenesMusic: p.jovenesMusic !== false,
+    kidsAssigned: p.kidsAssigned !== false,
   };
 }
 

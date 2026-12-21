@@ -613,6 +613,11 @@ struct JovenesTab: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
+                if me.invitesPush(on: .jovenes) {
+                    PushInviteRow()
+                        .padding(.horizontal, 20)
+                        .padding(.top, 12)
+                }
                 JovenesHomeScreen(
                     phase: controller.phase,
                     reloadFailed: controller.reloadFailed,
