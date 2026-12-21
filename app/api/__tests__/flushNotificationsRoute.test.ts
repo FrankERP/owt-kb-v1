@@ -621,8 +621,9 @@ describe("layer 3 — the Jóvenes meeting reminders, 14 and 7 days ahead (ADR-0
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-08T01:30:00Z")); // Saturday 7 nov CDMX
-    sendPushMock.mockImplementation(async () => {
-      vi.setSystemTime(new Date(Date.now() + 5_000)); // a 5 s push
+    sendPushMock.mockImplementation(async (_ids: string[], category: string) => {
+      // The step's sends run side by side: only «Sirves mañana» stands for the step's 5 s.
+      if (category === "reminders") vi.setSystemTime(new Date(Date.now() + 5_000));
       return { sent: 0 };
     });
     operationalFetch.mockImplementation(async (query: string) => {
@@ -642,6 +643,8 @@ describe("layer 3 — the Jóvenes meeting reminders, 14 and 7 days ahead (ADR-0
     expect(firstPush).toBeLessThan(sweepOutboxMock.mock.invocationCallOrder[0]);
     // 45 s minus the push step's 5 s.
     expect(sweepOutboxMock).toHaveBeenCalledWith({ sweepDeadlineMs: 40_000, routeDeadlineAt: expect.any(Number) });
+    // N-N2: the meeting reminder that was emailed is pushed in the same step, as a Jóvenes reminder.
+    expect(sendPushMock.mock.calls.some((c) => c[1] === "jovenesReminders" && (c[0] as string[]).includes(GABY._id))).toBe(true);
   });
 
   it("N-P1 D10: the push step is skipped, never killed, when the route has too little left", async () => {

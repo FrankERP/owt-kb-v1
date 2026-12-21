@@ -26,6 +26,11 @@ import "server-only";
 // and is not widened to: each person's classes are read through `readMinistryEvents` with THAT
 // person's own access, so a reminder can only name a class its recipient already reads.
 //
+// N-N2: every reminder this step emails is ALSO planned as a push (`ministryEventPush.ts`, category
+// `jovenesReminders`) for whoever passes `pushRecipient` (an active member of Jóvenes, read now — no email
+// test: an email preference never silences a push). The pushes are only PLANNED here and handed back through
+// `opts.pushes`; the cron's ONE push step sends them after every email and the liveness alarm (D10).
+//
 // `readAnnouncedMeetings` is this module's alone: `ministryEventCoverage.test.ts` fails on any
 // other importer, because that read takes no reader and a page calling it would serve meetings
 // to someone who is not in Jóvenes.
@@ -42,6 +47,7 @@ import { readAnnouncedMeetings, readMinistryEvents, type MinistryEventView } fro
 import { TRACK_LABEL, singleGroup } from "./ministryLesson";
 import type { ClassLine } from "./ministryLessonNotices";
 import { MEETING_PARTS, PLATICA_SEAT, hasFixedProgram, type PartId } from "./ministryParts";
+import { classReminderPush, meetingReminderPush, pushRecipient, type PlannedPush } from "./ministryEventPush";
 
 export const TIMEZONE = "America/Mexico_City";
 
@@ -159,6 +165,32 @@ export function planClassReminderEmails(
   return out;
 }
 
+/** Pure half of the class reminders' pushes (N-N2): one per person per class, to whoever passes `pushRecipient`. */
+export function planClassReminderPushes(
+  reads: ReadonlyArray<{ person: PersonRow; events: readonly MinistryEventView[] }>,
+  daysOf: ReadonlyMap<string, ClassReminderDays>,
+): PlannedPush[] {
+  const out: PlannedPush[] = [];
+  for (const { person, events } of reads) {
+    if (!pushRecipient(person) || typeof person._id !== "string") continue;
+    for (const c of classesToRemind(events, person._id, daysOf)) {
+      out.push(
+        classReminderPush({
+          memberId: person._id,
+          name: "",
+          line: c.line,
+          notes: c.notes,
+          days: c.days,
+          partnerNames: c.partnerNames,
+          link: "",
+          settingsLink: "",
+        }),
+      );
+    }
+  }
+  return out;
+}
+
 /**
  * Today's class reminders: the people, each one's own read of the reminded days, the plan.
  * `stillTime` is asked before every round of reads: when it says no, the reads stop and only the
@@ -168,14 +200,21 @@ async function planTodaysClassReminders(
   todayCdmx: string,
   env: { baseUrl: string; allow: string[] },
   stillTime: () => boolean,
-): Promise<PlannedEmail[]> {
+): Promise<{ emails: PlannedEmail[]; pushes: PlannedPush[] }> {
   const dates = classReminderDates(todayCdmx);
-  if (dates.length === 0) return [];
+  if (dates.length === 0) return { emails: [], pushes: [] };
   const daysOf = new Map(dates.map((d) => [d.date, d.days]));
   const sorted = dates.map((d) => d.date).sort();
   const rows = await operationalClient.fetch<PersonRow[] | null>(JOVENES_PEOPLE_QUERY);
-  // Only people who could be written to are read at all.
-  const people = (rows ?? []).filter((p) => p && typeof p._id === "string" && assignedAddress(p, "jovenes", env.allow) !== null);
+  // Only people who could be written to or pushed are read at all (`pushRecipient` is the wider test:
+  // `assignedAddress` asks it too, plus an address and the email switch).
+  // Whoever an email reaches is read first: the reads stop at the deadline, and an email reminder must
+  // never lose its slot to a push-only one.
+  const people = (rows ?? [])
+    .filter((p) => p && typeof p._id === "string" && pushRecipient(p))
+    .map((p) => ({ p, mail: assignedAddress(p, "jovenes", env.allow) !== null }))
+    .sort((a, b) => Number(b.mail) - Number(a.mail))
+    .map(({ p }) => p);
   const reads: Array<{ person: PersonRow; events: MinistryEventView[] }> = [];
   for (let i = 0; i < people.length; i += CLASS_READ_CONCURRENCY) {
     if (!stillTime()) {
@@ -190,7 +229,15 @@ async function planTodaysClassReminders(
     );
     batch.forEach((person, j) => reads.push({ person, events: events[j] }));
   }
-  return planClassReminderEmails(reads, daysOf, env);
+  const emails = planClassReminderEmails(reads, daysOf, env);
+  // A push is a convenience on top of the email: a fault planning it never costs the emails.
+  let pushes: PlannedPush[] = [];
+  try {
+    pushes = planClassReminderPushes(reads, daysOf);
+  } catch (err) {
+    console.error(JSON.stringify({ event: "jovenes_push_plan_failed", step: "classes" }), err);
+  }
+  return { emails, pushes };
 }
 
 /** One person's reminder about one meeting: what of theirs lacks something, and what lacks a person. */
@@ -304,6 +351,41 @@ export function planReminderEmails(
   return out;
 }
 
+/** Pure half of the meeting reminders' pushes (N-N2): the same reminders, to whoever passes `pushRecipient`. */
+export function planReminderPushes(
+  meetings: ReadonlyArray<{ meeting: MinistryEventView; days: ReminderDays }>,
+  people: readonly PersonRow[],
+): PlannedPush[] {
+  const byId = new Map(people.filter((p) => p && typeof p._id === "string").map((p) => [p._id, p]));
+  const out: PlannedPush[] = [];
+  for (const { meeting, days } of meetings) {
+    for (const r of meetingReminders(meeting)) {
+      if (!pushRecipient(byId.get(r.memberId))) continue;
+      out.push(
+        meetingReminderPush({
+          memberId: r.memberId,
+          name: "",
+          meeting: {
+            id: meeting._id,
+            date: meeting.date,
+            time: meeting.time,
+            arrival: meeting.arrival,
+            place: meeting.place,
+            title: meeting.title,
+            kind: meeting.kind,
+          },
+          days,
+          fill: r.fill.map((f) => ({ part: f.part, gaps: f.gaps, partnerNames: [] })),
+          assign: r.assign,
+          link: "",
+          settingsLink: "",
+        }),
+      );
+    }
+  }
+  return out;
+}
+
 export interface MeetingReminderReport {
   ran: boolean;
   meetings?: number;
@@ -323,7 +405,10 @@ export interface MeetingReminderReport {
  * whatever happens here. `spentMs`: what the route already spent before this step, so the last
  * wave it starts ends by `REMINDER_STEP_DEADLINE_MS` of the route.
  */
-export async function sendMinistryEventReminders(now: Date = new Date(), opts: { spentMs?: number } = {}): Promise<MeetingReminderReport> {
+export async function sendMinistryEventReminders(
+  now: Date = new Date(),
+  opts: { spentMs?: number; pushes?: PlannedPush[] } = {},
+): Promise<MeetingReminderReport> {
   const started = Date.now();
   const spent = Math.max(0, opts.spentMs ?? 0);
   try {
@@ -338,6 +423,13 @@ export async function sendMinistryEventReminders(now: Date = new Date(), opts: {
     const people = ids.length ? await operationalClient.fetch<PersonRow[] | null>(NOTICE_PEOPLE_QUERY, { ids }) : [];
     const env = { baseUrl: appBaseUrl(), allow: getAllowlist() };
     const meetingEmails = planReminderEmails(meetings, people ?? [], env);
+    // Planned now, sent by the cron's push step after every email (never logged: they carry member ids).
+    // In a try of its own: a fault planning a push never costs the day's reminder emails.
+    try {
+      opts.pushes?.push(...planReminderPushes(meetings, people ?? []));
+    } catch (err) {
+      console.error(JSON.stringify({ event: "jovenes_push_plan_failed", step: "meetings" }), err);
+    }
     // Preview mail goes to one address (docs/SECRETS.md), like every other app email.
     const redirectTo = process.env.EMAIL_REDIRECT_TO?.trim();
     // One more send timeout must still fit before the deadline, or nothing new starts.
@@ -368,7 +460,9 @@ export async function sendMinistryEventReminders(now: Date = new Date(), opts: {
     let classEmails: PlannedEmail[] = [];
     if (results.length === meetingEmails.length && stillTime()) {
       try {
-        classEmails = await planTodaysClassReminders(now.toLocaleDateString("sv", { timeZone: TIMEZONE }), env, stillTime);
+        const classes = await planTodaysClassReminders(now.toLocaleDateString("sv", { timeZone: TIMEZONE }), env, stillTime);
+        classEmails = classes.emails;
+        opts.pushes?.push(...classes.pushes);
       } catch (err) {
         console.error(JSON.stringify({ event: "ministry_class_reminder_failed" }), err);
       }
