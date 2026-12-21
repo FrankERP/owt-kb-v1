@@ -625,6 +625,9 @@ too, is separate and read by `wantsNotification` — independent on purpose):
 | A Jóvenes group's class change (after its email) | the email's subject | the holder, while in that group | the class, or `/jovenes/calendario` | jovenesClasses |
 | Jóvenes reminders, 14/7 days before a meeting and 7/2 before a class (daily cron's push step, D10) | the email's subject | whoever owes the part or gives the class | the meeting or class | jovenesReminders |
 | A Kids Sunday published, or changed while published (`kidsSundayPush.ts`, 2026-12-21; no email) | «Te toca en Kids» / «Ya no te toca en Kids» | the people of its pairs (added or removed); never a draft or a past Sunday | `/kids` | kidsAssigned |
+| A published service moves day, or a special's time or name changes (`editRole`, 2026-12-21) | «Cambió tu servicio» | who was seated and still is, minus the actor; never a draft or a past service | `/?service=<roleId>` | assignments |
+| Someone deletes their own account and held upcoming seats (AD1 D4 follow-up, 2026-12-21) | «Un lugar quedó libre» (never names the person) | worship admins (`ADMIN_RECIPIENTS_QUERY`) | `/admin` | proposals |
+| A publish of a service that already carries a pastor message or team note (A13, 2026-12-21) | «Mensaje del pastor» / «Mensaje para el equipo» | as when the message appears (pastor: minus the leads) | `/?service=<roleId>` | assignments |
 
 **Jóvenes (N-N2, 2026-12-21).** Until N-N2 every Jóvenes moment was an email only: it never buzzed and never
 became an aviso. Each one now ALSO goes through `sendPush` (`ministryEventPush.ts`), after its email and held to
@@ -633,11 +636,12 @@ cron's ONE push step. The aviso is kept with `ministry: "jovenes"` (`categoryMin
 iPhone's Jóvenes dot and shows tagged JÓVENES in «Avisos». The push audience is the email's minus what only an email
 needs (`pushRecipient`: an active member of Jóvenes, read now): a person with no address, or with the email switch
 off, is still pushed. The FCM `data` now carries `ministry` beside `path`, for a build that opens that ministry's
-screens on a tap (an older build opens Alabanza). A phone only buzzes where the app was asked for push: until the
-native apps ask Jóvenes-only people too, those people get the aviso in the bell but no buzz.
+screens on a tap (an older build opens Alabanza). A phone only buzzes where the app was asked for push: the iPhone and Android ask everyone in a ministry
+from the build after 1.0 (`asksForNotifications`); on 1.0 a Jóvenes-only person gets the aviso but no buzz.
 
-Not pushed: a date, time or name move of a service (no seat changed); a pastor message or team note
-written while the service is a draft, then or at publish (A13); an edit or clear of either message.
+A move sends no email (Frank 2026-12-21: «solo push y aviso»); the outbox still classifies seat changes only.
+The A13 push runs inside the publish's own `after()`, after the assignment push, with one read
+(`PUBLISHED_MESSAGES_QUERY`). Not pushed: an edit or clear of either message.
 
 **Every push runs after the response and after any email of the same moment.** Each runs inside `after()`,
 under `min(8 s, 50 s − (now − committedAt))` and skipped (logged) under 2 s, so a hung FCM never costs an
