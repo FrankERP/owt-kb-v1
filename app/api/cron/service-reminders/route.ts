@@ -6,6 +6,7 @@ import { sweepOutbox } from "@/app/utils/outboxSweep";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 import { sendLeadSongReminders, sweepOptionsAfterReminders } from "@/app/utils/leadSongReminder";
 import { sendMinistryEventReminders } from "@/app/utils/ministryEventReminder";
+import type { PlannedPush } from "@/app/utils/ministryEventPush";
 import { sendServiceEveReminders } from "@/app/utils/serviceEveReminder";
 import { NOTICE_KEEP_MS, pruneNotices } from "@/app/utils/memberNoticeCommit";
 import { sweepDeletedAccounts } from "@/app/utils/memberSelfDeleteCommit";
@@ -63,7 +64,9 @@ async function getHandler(req: NextRequest) {
   // what the ROUTE has spent so far, so the last wave it starts ends with room left for the
   // liveness alarm's own email. BEFORE the sweep for the same reason as the leads': a reminder
   // has no second chance, the sweep is lossless.
-  const meetingReminders = await sendMinistryEventReminders(new Date(), { spentMs: Date.now() - routeStarted });
+  // N-N2: the same reminders as pushes, only PLANNED there and sent by the push step below.
+  const jovenesPushes: PlannedPush[] = [];
+  const meetingReminders = await sendMinistryEventReminders(new Date(), { spentMs: Date.now() - routeStarted, pushes: jovenesPushes });
 
   // The liveness alarm, BEFORE this request's sweep — and the order is the whole
   // point of the alarm, not a detail. The failure it exists to catch is layer 1
@@ -86,7 +89,7 @@ async function getHandler(req: NextRequest) {
   // AFTER every reminder email and the alarm, under `min(8 s, 58 s − spent)`,
   // skipped under 2 s. A push is a convenience on top of the emails: a hung FCM
   // call can no longer take an email's or the alarm's time. Never throws.
-  const push = await runReminderPushStep({ day, leadPushTargets: lead.pushTargets, routeStarted });
+  const push = await runReminderPushStep({ day, leadPushTargets: lead.pushTargets, jovenesPushes, routeStarted });
   const remindersMs =
     (leadReminders.elapsedMs ?? 0) + (eveReminders.elapsedMs ?? 0) + (meetingReminders.elapsedMs ?? 0) + push.elapsedMs;
 

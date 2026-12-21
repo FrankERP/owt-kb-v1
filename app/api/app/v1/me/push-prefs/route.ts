@@ -1,8 +1,8 @@
-// POST /api/app/v1/me/push-prefs `{ assignments?, proposals?, reminders?, setlist? }` — the person's own
-// four push switches (N-N1 D9, spec `docs/superpowers/specs/2026-12-11-member-notices-design.md`), through
+// POST /api/app/v1/me/push-prefs `{ assignments?, proposals?, reminders?, setlist?, jovenes…? }` — the person's
+// own push switches (Alabanza's four; N-N2 adds Jóvenes' five, `JOVENES_PUSH_FIELDS`) (N-N1 D9, spec `docs/superpowers/specs/2026-12-11-member-notices-design.md`), through
 // `setOwnNotifPrefs` (`notifPrefsCommit.ts`), the web's writer (`setlist: true|false` is stored
 // `"all"|"off"`). Booleans only: any other key, a non-boolean or an empty body is a 400, so the phone never
-// touches the email fields through it (`email-prefs` keeps refusing these four). Answers the four, resolved
+// touches the email fields through it (`email-prefs` keeps refusing these four). Answers every switch, resolved
 // as `sendPush` reads them (`resolvedPushPrefs`). A switch decides only whether the phone buzzes; the aviso
 // is kept either way (D2). Wrapped (`notifPrefsCommit` is a `*Commit`).
 
