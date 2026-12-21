@@ -12,7 +12,7 @@
 // them apart without retyping them. The rationale for each rule lives beside
 // it, moved here from the routes unchanged.
 //
-// Nobody is notified by any of these writes (the Kids planner sends nothing).
+// A Sunday write notifies its people by push (`kidsSundayPush.ts`, Frank 2026-12-21); nothing else here notifies.
 
 import { randomUUID } from "node:crypto";
 import { serverClient, writeClient } from "@/sanity/lib/serverClient";
@@ -24,6 +24,7 @@ import { ACCOUNT_DELETED_REFUSAL, accountDeletedBody, isAccountDeleted } from "@
 import { KIDS_ROOMS, KIDS_SEATS, type KidsRoom, type KidsSeat } from "@/app/utils/kidsTypes";
 import type { CommitOutcome } from "@/app/utils/commitOutcome";
 import { PUBLISHED_PERSPECTIVE } from "@/app/utils/kidsScheduleReads";
+import { KIDS_SUNDAY_BEFORE_QUERY, kidsSundayState, notifyKidsSunday } from "@/app/utils/kidsSundayPush";
 
 /** Every refusal these writers answer with, as the routes always worded it. */
 export const KIDS_ERROR = {
@@ -133,6 +134,13 @@ export async function saveKidsSunday(raw: unknown): Promise<CommitOutcome<KidsSu
   // DETERMINISTIC id: one document per Sunday. A regenerate updates in place and
   // two concurrent saves cannot fork the same Sunday into two documents.
   const _id = `kidsSchedule-${date}`;
+  // PRE-COMMIT: who sat here and whether it was published, for the push (never read after the write).
+  let before: ReturnType<typeof kidsSundayState> = null;
+  try {
+    before = kidsSundayState(await serverClient.fetch(KIDS_SUNDAY_BEFORE_QUERY, { id: _id }, PUBLISHED_PERSPECTIVE));
+  } catch {
+    before = null; // a failed read costs only the «ya no te toca» half; never the write
+  }
   await writeClient.createIfNotExists({
     _id,
     _type: "kidsSchedule",
@@ -159,6 +167,13 @@ export async function saveKidsSunday(raw: unknown): Promise<CommitOutcome<KidsSu
   if (seatUnset.length) patch = patch.unset(seatUnset);
   await patch.commit();
   revalidateKidsViews();
+  // The Sunday's people hear it by push when it is (or stays) published: a write that sets nothing about
+  // `published` keeps the stored value.
+  notifyKidsSunday({
+    date,
+    before,
+    after: { published: published ?? before?.published ?? false, seats: requested },
+  });
 
   return {
     ok: true,

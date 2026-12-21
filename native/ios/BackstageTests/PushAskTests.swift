@@ -31,6 +31,10 @@ final class PushAskTests: XCTestCase {
         let both = PushPrefRow.sections(role: "super-admin", ministries: ["worship", "jovenes"])
         XCTAssertEqual(both.map { $0.title }, ["Alabanza", "Jóvenes"])
         XCTAssertTrue(both[1].rows.contains(PushPrefRow.jovenesMusic), "the music request reaches super-admins")
+        let kids = PushPrefRow.sections(role: "member", ministries: ["kids"])
+        XCTAssertEqual(kids.flatMap { $0.rows }.map(\.field), ["kidsAssigned"])
+        XCTAssertNil(kids[0].title)
+        XCTAssertEqual(PushPrefRow.sections(role: "member", ministries: ["worship", "kids"]).map { $0.title }, [nil, "Oasis Kids"])
     }
 
     func testATapCarriesItsMinistry() {

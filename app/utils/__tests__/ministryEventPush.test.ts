@@ -69,7 +69,7 @@ const effects = (over: Partial<EventNoticeEffects> = {}): EventNoticeEffects => 
 
 describe("pushPrefs (N-N2)", () => {
   it("Jóvenes' five switches are on unless stored false, and tag their aviso as Jóvenes'", () => {
-    expect(PUSH_PREF_FIELDS).toEqual(["assignments", "proposals", "reminders", "setlist", ...JOVENES_PUSH_FIELDS]);
+    expect(PUSH_PREF_FIELDS).toEqual(["assignments", "proposals", "reminders", "setlist", ...JOVENES_PUSH_FIELDS, "kidsAssigned"]);
     const all = resolvedPushPrefs(undefined);
     for (const f of JOVENES_PUSH_FIELDS) expect(all[f]).toBe(true);
     expect(resolvedPushPrefs({ jovenesMusic: false, jovenesDates: "no" }).jovenesMusic).toBe(false);

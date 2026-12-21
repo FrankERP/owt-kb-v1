@@ -184,8 +184,10 @@ struct PushPrefRow: Equatable, Sendable, Identifiable {
     )
     static let jovenesMusic = PushPrefRow(field: "jovenesMusic", label: "Piden música", hint: "Cuando una parte pide que alguien de alabanza toque.")
 
+    static let kidsAssigned = PushPrefRow(field: "kidsAssigned", label: "Te toca en Kids", hint: "Cuando publican tu domingo o cambia tu lugar.")
+
     /// The rows a person sees, grouped by ministry: Alabanza's four for Alabanza's people and super-admins,
-    /// Jóvenes' for Jóvenes' members (the music request only reaches super-admins, so only they see it).
+    /// Jóvenes' for Jóvenes' members (the music request only reaches super-admins, so only they see it), Kids' for Kids'.
     static func sections(role: String, ministries: [String]) -> [(title: String?, rows: [PushPrefRow])] {
         let superAdmin = role == "super-admin"
         var out: [(title: String?, rows: [PushPrefRow])] = []
@@ -196,6 +198,9 @@ struct PushPrefRow: Equatable, Sendable, Identifiable {
             var rows = jovenes ? [jovenesAssigned, jovenesDates, jovenesClasses, jovenesReminders] : []
             if superAdmin { rows.append(jovenesMusic) }
             if !rows.isEmpty { out.append((worship ? "Jóvenes" : nil, rows)) }
+        }
+        if ministries.contains("kids") {
+            out.append((out.isEmpty ? nil : "Oasis Kids", [kidsAssigned]))
         }
         return out
     }

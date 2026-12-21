@@ -1,0 +1,111 @@
+import "server-only";
+
+// Oasis Kids' pushes (Frank 2026-12-21: «solo push y aviso»). Until now the Kids planner told nobody anything:
+// a published month reached its volunteers only if they opened the app. Now a Kids Sunday write pushes (and so
+// keeps a Kids aviso for) the people of its pairs:
+//   · a Sunday that becomes published: everyone seated on it, «Te toca en Kids»;
+//   · a Sunday already published whose pairs change: who the write ADDS hears «Te toca en Kids», who it
+//     REMOVES hears «Ya no te toca en Kids»;
+//   · nothing for a draft, an unpublish, a Sunday already past, or a save that changes no person.
+// Category `kidsAssigned`, on unless stored false. `before` is read by the writer PRE-COMMIT (the rule every
+// notice here follows: live state after the commit is already the new state). Never throws.
+
+import { after } from "next/server";
+import { serverClient } from "@/sanity/lib/serverClient";
+import { PUBLISHED_PERSPECTIVE } from "./kidsScheduleReads";
+import { KIDS_SEATS, KIDS_SEAT_LABELS, type KidsSeat } from "./kidsTypes";
+import { formatServiceDate } from "./emailServiceLabel";
+
+// The sender is loaded only when a push is due, so the Kids writer never pulls Firebase into its module graph.
+const cdmxToday = (now: Date = new Date()) => now.toLocaleDateString("sv", { timeZone: "America/Mexico_City" });
+/** «domingo 3 ene», as every push names a day (`pushDate` in `serviceMutationSideEffects.ts`). */
+function pushDate(iso: string): string {
+  const label = formatServiceDate(iso);
+  return label.charAt(0).toLowerCase() + label.slice(1);
+}
+
+export type KidsSundayState = { published: boolean; seats: Partial<Record<KidsSeat, string>> };
+export type KidsPush = { memberIds: string[]; payload: { title: string; body: string; path: string } };
+
+/** Who sits where, by person: member id → seats, from the pairs' members. Pure. */
+function seatsByPerson(seats: KidsSundayState["seats"], members: ReadonlyMap<string, readonly string[]>): Map<string, KidsSeat[]> {
+  const out = new Map<string, KidsSeat[]>();
+  for (const seat of KIDS_SEATS) {
+    const pair = seats[seat];
+    if (!pair) continue;
+    for (const id of members.get(pair) ?? []) out.set(id, [...(out.get(id) ?? []), seat]);
+  }
+  return out;
+}
+
+/** The pushes one Sunday write owes. `members`: pair id → its member ids. Pure. */
+export function kidsSundayPushes(input: {
+  date: string;
+  before: KidsSundayState | null;
+  after: KidsSundayState;
+  members: ReadonlyMap<string, readonly string[]>;
+  today?: string;
+}): KidsPush[] {
+  if (!input.after.published || input.date < (input.today ?? cdmxToday())) return [];
+  const now = seatsByPerson(input.after.seats, input.members);
+  const was = input.before?.published ? seatsByPerson(input.before.seats, input.members) : new Map<string, KidsSeat[]>();
+  const day = pushDate(input.date);
+  const added = new Map<string, string[]>();
+  for (const [id, seats] of now) {
+    if (was.has(id)) continue;
+    const label = seats.map((s) => KIDS_SEAT_LABELS[s]).join(" y ");
+    added.set(label, [...(added.get(label) ?? []), id]);
+  }
+  const out: KidsPush[] = [...added].map(([label, memberIds]) => ({
+    memberIds,
+    payload: { title: "Te toca en Kids", body: `Te toca ${label} el ${day}.`, path: "/kids" },
+  }));
+  const removed = [...was.keys()].filter((id) => !now.has(id));
+  if (removed.length) {
+    out.push({ memberIds: removed, payload: { title: "Ya no te toca en Kids", body: `Ya no tienes lugar el ${day}.`, path: "/kids" } });
+  }
+  return out;
+}
+
+/** The stored Sunday as the writer reads it before its write. */
+export const KIDS_SUNDAY_BEFORE_QUERY = `*[_id == $id][0]{ "published": published == true, "seats": {
+  "ensenanza": ensenanza._ref, "chiquitos": chiquitos._ref, "medianos": medianos._ref, "grandes": grandes._ref } }`;
+
+/** The read a Sunday's pushes need: each pair's members. */
+export const KIDS_PAIR_MEMBERS_QUERY = `*[_type == "kidsPair" && _id in $ids]{ _id, "members": coalesce(members[]._ref, []) }`;
+
+/** Clean a stored read into a state (`null` seats dropped). Pure. */
+export function kidsSundayState(row: unknown): KidsSundayState | null {
+  if (!row || typeof row !== "object") return null;
+  const r = row as { published?: unknown; seats?: Record<string, unknown> };
+  const seats: KidsSundayState["seats"] = {};
+  for (const seat of KIDS_SEATS) {
+    const v = r.seats?.[seat];
+    if (typeof v === "string" && v) seats[seat] = v;
+  }
+  return { published: r.published === true, seats };
+}
+
+/** Register the Sunday's pushes after the response. Never throws. */
+export function notifyKidsSunday(input: { date: string; before: KidsSundayState | null; after: KidsSundayState }): void {
+  if (!input.after.published) return;
+  try {
+    const snapshot = structuredClone(input);
+    after(async () => {
+      try {
+        const ids = [...new Set([...Object.values(snapshot.before?.seats ?? {}), ...Object.values(snapshot.after.seats)])].filter(Boolean);
+        if (!ids.length) return;
+        const rows = await serverClient.fetch<{ _id: string; members: string[] }[] | null>(KIDS_PAIR_MEMBERS_QUERY, { ids }, PUBLISHED_PERSPECTIVE);
+        const members = new Map((rows ?? []).map((r) => [r._id, Array.isArray(r.members) ? r.members : []]));
+        const pushes = kidsSundayPushes({ ...snapshot, members });
+        if (!pushes.length) return;
+        const { sendPush } = await import("./push");
+        await Promise.allSettled(pushes.map((p) => sendPush(p.memberIds, "kidsAssigned", p.payload)));
+      } catch (err) {
+        console.error(JSON.stringify({ event: "kids_sunday_push_failed" }), err instanceof Error ? err.message : "error");
+      }
+    });
+  } catch {
+    // Outside a request (a script): nothing to schedule.
+  }
+}
