@@ -13,6 +13,9 @@ import com.owtbackstage.core.LibraryStore
 import com.owtbackstage.core.MixPlayer
 import com.owtbackstage.core.NoticesStore
 import com.owtbackstage.core.OkHttpTransport
+import com.owtbackstage.core.MemberActivity
+import com.owtbackstage.core.MemberActivityOutcome
+import com.owtbackstage.core.ProfileStore
 import com.owtbackstage.core.PushRegistrar
 import com.owtbackstage.core.asksForNotifications
 import com.owtbackstage.core.SessionAuthority
@@ -96,6 +99,28 @@ class BackstageApplication : Application() {
         )
     }
 
+    /**
+     * «Tu perfil»: one store for the sheet and the app's theme, so both read one truth. The theme is kept on the
+     * phone so the next launch paints with it before the profile is read again.
+     */
+    val profile: ProfileStore by lazy {
+        ProfileStore(ProfileStore.Calls.live(api, controller) { alias -> controller.aliasChanged(alias) }, PrefsKeyValueStore(this, "profile"))
+    }
+
+    /** «Actividad detallada»: the day ping and «abrió el servicio», for Alabanza's people. Silent whatever happens. */
+    val activity: MemberActivity by lazy {
+        MemberActivity({ opened ->
+            try {
+                api.recordActivity(opened)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                controller.endIfSessionGone(e)
+                MemberActivityOutcome.Failed
+            }
+        })
+    }
+
     /** Firebase started (this build has `google-services.json`): set in [onCreate], before anything reads [push]. */
     private var pushStarted = false
 
@@ -152,6 +177,12 @@ class BackstageApplication : Application() {
                 .filter { it != null }
                 .collect { push.sessionStarted(it!!) }
         }
+        // «Actividad detallada»'s day ping for the person signed in (on launch, after signing in, or as another person).
+        scope.launch {
+            controller.state.map { (it.phase as? Phase.SignedIn)?.me }.distinctUntilChanged { a, b -> a?.id == b?.id }.filter { it != null }.collect {
+                activity.activeDay(it)
+            }
+        }
         // The bell's count when someone is signed in (on launch, after signing in, or as another person).
         scope.launch {
             controller.state.map { (it.phase as? Phase.SignedIn)?.me?.id }.distinctUntilChanged().filter { it != null }.collect {
@@ -167,6 +198,8 @@ class BackstageApplication : Application() {
                 availability.reset()
                 library.reset()
                 notices.reset()
+                profile.reset()
+                activity.reset()
                 pushOpens.value = null
                 push.signedOut()
                 // The last person's mix stops: the audio door answers only Alabanza, and only them.

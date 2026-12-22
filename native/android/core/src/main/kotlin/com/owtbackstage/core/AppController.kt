@@ -319,6 +319,11 @@ class AppController(
         enterSignedOut(null)
     }
 
+    /** «Tu perfil» saved a new alias: the name everywhere follows, without a new read. */
+    fun aliasChanged(alias: String?) {
+        _state.update { s -> (s.phase as? Phase.SignedIn)?.let { s.copy(phase = Phase.SignedIn(it.me.copy(alias = alias))) } ?: s }
+    }
+
     /**
      * A call made by another screen (Calendario, «Mi disponibilidad») ended the session: shown as on every
      * other call. True when it did; anything else is that screen's own state.
