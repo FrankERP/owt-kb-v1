@@ -19,6 +19,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.owtbackstage.app.ui.AppActions
 import com.owtbackstage.app.ui.BackstageApp
 import com.owtbackstage.app.ui.BackstageTheme
+import androidx.activity.SystemBarStyle
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import com.owtbackstage.core.ThemePref
+import com.owtbackstage.core.ReauthOutcome
+import androidx.activity.result.PickVisualMediaRequest
 import com.owtbackstage.core.AppConfig
 import com.owtbackstage.core.AppController
 import com.owtbackstage.core.Phase
@@ -49,6 +55,30 @@ class MainActivity : ComponentActivity() {
                     controller.signInLinkUnverified()
                 else -> controller.finishSignIn(null)
             }
+        }
+    }
+
+    /** «Volver a entrar»'s answer goes to the card that asked (lost with the activity, which reads as «no se completó»). */
+    private var reentryDone: ((ReauthOutcome) -> Unit)? = null
+
+    // A second Auth Tab for «Volver a entrar»: its answer never touches the sign-in under way, nor the screen.
+    private val reentryTab = AuthTabIntent.registerActivityResultLauncher(this) { result ->
+        val uri = if (result.resultCode == AuthTabIntent.RESULT_OK) result.resultUri?.toString() else null
+        app.scope.launch {
+            val outcome = app.reentry.finish(uri)
+            withContext(Dispatchers.Main) {
+                reentryDone?.invoke(outcome)
+                reentryDone = null
+            }
+        }
+    }
+
+    // «Cambiar foto»: the phone's photo picker (no permission needed); the chosen photo is made square and sent.
+    private val photoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        app.scope.launch {
+            val jpeg = PhotoPrep.squareJpeg(this@MainActivity, uri)
+            if (jpeg == null) app.profile.photoUnreadable() else app.profile.uploadPhoto(jpeg)
         }
     }
 
@@ -97,6 +127,15 @@ class MainActivity : ComponentActivity() {
         override fun pushOpened() { app.pushOpens.value = null }
         override fun enablePush() = askForNotifications()
         override fun openPushSettings() = openNotificationSettings()
+        override val profile get() = app.profile
+        override val origin get() = BuildConfig.BACKSTAGE_ORIGIN
+        override fun reenter(done: (ReauthOutcome) -> Unit) = openReentry(done)
+        override fun pickPhoto() {
+            runCatching { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        }
+        override fun serviceOpened(id: String) {
+            app.scope.launch { app.activity.serviceOpened((controller.state.value.phase as? Phase.SignedIn)?.me, id) }
+        }
 
         // The controllers live on the app's one worker; only the answer comes back to the screen.
         override fun <T> perform(work: suspend () -> T, then: (T) -> Unit) {
@@ -135,7 +174,20 @@ class MainActivity : ComponentActivity() {
                     value = System.currentTimeMillis()
                 }
             }
-            BackstageTheme { BackstageApp(state, now, actions) }
+            // «Apariencia»: the profile's choice (kept on the phone, so the first frame already has it), else the phone's.
+            val profile by app.profile.state.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val dark = when (profile.theme) {
+                ThemePref.System -> systemDark
+                ThemePref.Dark -> true
+                ThemePref.Light -> false
+            }
+            LaunchedEffect(dark) {
+                // The status and navigation bar icons follow the app's theme, not only the phone's.
+                val bars = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            }
+            BackstageTheme(dark) { BackstageApp(state, now, actions) }
         }
     }
 
@@ -152,6 +204,8 @@ class MainActivity : ComponentActivity() {
         getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(networkCallback)
         // The person may have turned notifications on or off in the phone's settings meanwhile.
         app.scope.launch { app.push.becameActive() }
+        // «Actividad detallada»: the CDMX day's first time in front (Alabanza's people only, silent).
+        app.scope.launch { app.activity.activeDay((controller.state.value.phase as? Phase.SignedIn)?.me) }
         if (app.foregrounded) {
             app.scope.launch {
                 controller.refreshIfStale()
@@ -225,6 +279,28 @@ class MainActivity : ComponentActivity() {
             }
             val opened = withContext(Dispatchers.Main) { runCatching { openTab(request) }.isSuccess }
             if (!opened) controller.signInUnavailable(AppController.NEEDS_CHROME)
+        }
+    }
+
+    private fun openReentry(done: (ReauthOutcome) -> Unit) {
+        if (reentryDone != null) return
+        if (!CustomTabsClient.isAuthTabSupported(this, CHROME)) {
+            done(ReauthOutcome.NotCompleted)
+            return
+        }
+        val request = app.reentry.begin() ?: return done(ReauthOutcome.NotCompleted)
+        reentryDone = done
+        val opened = runCatching {
+            val tab = AuthTabIntent.Builder().build()
+            tab.intent.setPackage(CHROME)
+            val uri = Uri.parse(request.url)
+            val scheme = request.redirectScheme
+            if (scheme != null) tab.launch(reentryTab, uri, scheme) else tab.launch(reentryTab, uri, request.callbackHost!!, request.callbackPath!!)
+        }.isSuccess
+        if (!opened) {
+            app.reentry.abandon()
+            reentryDone = null
+            done(ReauthOutcome.NotCompleted)
         }
     }
 
