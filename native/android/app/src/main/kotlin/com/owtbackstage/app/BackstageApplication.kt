@@ -16,6 +16,7 @@ import com.owtbackstage.core.OkHttpTransport
 import com.owtbackstage.core.MemberActivity
 import com.owtbackstage.core.MemberActivityOutcome
 import com.owtbackstage.core.ProfileStore
+import com.owtbackstage.core.Reentry
 import com.owtbackstage.core.PushRegistrar
 import com.owtbackstage.core.asksForNotifications
 import com.owtbackstage.core.SessionAuthority
@@ -104,8 +105,14 @@ class BackstageApplication : Application() {
      * phone so the next launch paints with it before the profile is read again.
      */
     val profile: ProfileStore by lazy {
-        ProfileStore(ProfileStore.Calls.live(api, controller) { alias -> controller.aliasChanged(alias) }, PrefsKeyValueStore(this, "profile"))
+        ProfileStore(
+            ProfileStore.Calls.live(api, controller, aliasLanded = controller::aliasChanged, photoLanded = controller::photoChanged),
+            PrefsKeyValueStore(this, "profile"),
+        )
     }
+
+    /** «Volver a entrar»: a second sign-in while signed in, for the email, the password and «Eliminar mi cuenta». */
+    val reentry: Reentry by lazy { Reentry(config, Reentry.Calls.live(authority, api, controller, push, profile)) }
 
     /** «Actividad detallada»: the day ping and «abrió el servicio», for Alabanza's people. Silent whatever happens. */
     val activity: MemberActivity by lazy {

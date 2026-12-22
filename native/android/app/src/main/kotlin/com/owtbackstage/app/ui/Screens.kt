@@ -93,6 +93,7 @@ import com.owtbackstage.core.AppConfig
 import com.owtbackstage.core.ProfileCopy
 import com.owtbackstage.core.ProfileState
 import com.owtbackstage.core.ProfileStore
+import com.owtbackstage.core.ReauthOutcome
 import com.owtbackstage.core.asksForNotifications
 import kotlinx.coroutines.flow.StateFlow
 import com.owtbackstage.core.NoticesState
@@ -148,6 +149,12 @@ interface AppActions {
 
     /** The site's address, for «Aviso de privacidad» and «Ayuda y soporte». */
     val origin: String get() = AppConfig.PRODUCTION_ORIGIN
+
+    /** «Volver a entrar»: a second sign-in while signed in; [done] gets how it ended. */
+    fun reenter(done: (ReauthOutcome) -> Unit) = done(ReauthOutcome.NotCompleted)
+
+    /** «Cambiar foto»: the phone's photo picker; the photo goes to the profile store. */
+    fun pickPhoto() {}
 
     /** A service's page (or Inicio's next service) showed: «abrió el servicio» for the admins' activity view. */
     fun serviceOpened(id: String) {}
@@ -631,6 +638,16 @@ private fun profileHandlers(actions: AppActions, store: ProfileStore?): ProfileH
         chooseTheme = { actions.act { store.chooseTheme(it) } },
         rotateFeed = { actions.act { store.rotateFeed() } },
         closeDevice = { id, done -> actions.perform({ store.closeDevice(id) }, done) },
+        saveEmail = { email, done -> actions.perform({ store.saveEmail(email) }, done) },
+        changePassword = { current, next, done -> actions.perform({ store.changePassword(current, next) }, done) },
+        signedInRecently = { store.signedInRecently(System.currentTimeMillis()) },
+        reenter = actions::reenter,
+        pickPhoto = actions::pickPhoto,
+        askToDelete = store::askToDelete,
+        cancelDelete = store::cancelDelete,
+        confirmDelete = { actions.act { store.confirmDelete() } },
+        deleteReauthRenewed = store::deleteReauthRenewed,
+        deletionClosed = store::deletionClosed,
     )
 }
 
@@ -922,6 +939,7 @@ fun ProfileSheet(
     ) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Face(me.displayName, state.settings?.photoUrl ?: me.photoUrl, 72.dp)
+            if (state.settings != null) PhotoChange(state, handlers)
             Text(me.displayName, style = bsDisplay(28), color = BS.ink, textAlign = TextAlign.Center)
             Text(me.roleLabel, style = bsBody(15), color = BS.inkMuted, textAlign = TextAlign.Center)
         }
@@ -936,7 +954,10 @@ fun ProfileSheet(
         }
         if (showsCalendar(me, state)) ProfileSection("Calendario") { CalendarBlock(state, handlers) }
         ProfileSection("Apariencia") { AppearanceBlock(state, handlers) }
-        ProfileSection("Seguridad") { DevicesBlock(state, handlers) }
+        ProfileSection("Seguridad") {
+            SecurityBlock(state, handlers)
+            DevicesBlock(state, handlers)
+        }
         ProfileSection(ProfileCopy.LEGAL_SECTION) { LegalBlock(privacyUrl, supportUrl) }
         Text(
             "Cerrar sesión",

@@ -202,6 +202,61 @@ class ApiClient(
     /** «Cerrar sesión ahí» on another device. This phone's own session answers 400 `use_sign_out`. */
     suspend fun revokeDevice(id: String): ProfileWrite<Unit> = profileWrite("/app-sessions/${segment(id)}/revoke", "{}".encodeToByteArray()) { }
 
+    /** Sets the first password (`current` null) or changes it. Always needs a recent sign-in. */
+    suspend fun changePassword(current: String?, next: String): ProfileWrite<Unit> {
+        val body = buildMap { put("next", JsonPrimitive(next)); current?.let { put("current", JsonPrimitive(it)) } }
+        return profileWrite("/password", JsonObject(body).toString().encodeToByteArray()) { }
+    }
+
+    /** A square JPEG made on the phone, as the web's multipart field `photo`. */
+    suspend fun uploadPhoto(jpeg: ByteArray): ProfileWrite<String> {
+        val boundary = "Backstage-${java.util.UUID.randomUUID()}"
+        val body = java.io.ByteArrayOutputStream().apply {
+            write("--$boundary\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"foto.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".encodeToByteArray())
+            write(jpeg)
+            write("\r\n--$boundary--\r\n".encodeToByteArray())
+        }.toByteArray()
+        return profileWrite("/photo", body, contentType = "multipart/form-data; boundary=$boundary", timeoutMillis = 60_000) { element ->
+            (element as? JsonObject)?.text("photoUrl")
+        }
+    }
+
+    /**
+     * «Eliminar mi cuenta»'s one POST. `send` repeats it only after a `401`, which the door's guard answers before the
+     * body is read, so the repeat never deletes twice. 75 s: the door may take a while.
+     */
+    suspend fun deleteAccount(): AccountDeletion {
+        val response = try {
+            send("$ME/delete-account", method = "POST", body = """{"confirm":"delete-account"}""".encodeToByteArray(), timeoutMillis = 75_000, lostMayHaveLanded = true)
+        } catch (e: ApiException.AnswerLost) {
+            return AccountDeletion.Failed
+        } catch (e: ApiException.Session) {
+            if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+            return AccountDeletion.Failed
+        }
+        return AccountDeletion.from(response.status, response.body)
+    }
+
+    /**
+     * `GET /me` with a token that is NOT the session's: a re-entry's candidate. No refresh, no sign-out: any failure
+     * is the caller's «no se completó».
+     */
+    suspend fun meWithToken(bearer: String): Me {
+        val response = transport.send(
+            HttpRequest(
+                url = config.url(ME),
+                headers = mapOf("Authorization" to "Bearer $bearer", "Accept" to "application/json"),
+                timeoutMillis = 30_000,
+            ),
+        )
+        if (response.status != 200) throw ApiException.Session(SessionError.Server(response.status))
+        return try {
+            BackstageJson.decodeFromString(Me.serializer(), response.body.decodeToString())
+        } catch (e: Exception) {
+            throw ApiException.Decoding(e)
+        }
+    }
+
     /** The day ping (`opened` null, body `{}`) or «abrió el servicio». A session that ended throws, as on every call. */
     suspend fun recordActivity(opened: String?): MemberActivityOutcome {
         val response = try {
@@ -214,9 +269,15 @@ class ApiClient(
     }
 
     /** `send` repeats only after a `401`, which the guard answers before any write, so nothing is written twice. */
-    private suspend fun <A> profileWrite(path: String, body: ByteArray, decode: (kotlinx.serialization.json.JsonElement) -> A?): ProfileWrite<A> {
+    private suspend fun <A> profileWrite(
+        path: String,
+        body: ByteArray,
+        contentType: String = "application/json",
+        timeoutMillis: Long = 30_000,
+        decode: (kotlinx.serialization.json.JsonElement) -> A?,
+    ): ProfileWrite<A> {
         val response = try {
-            send(ME + path, method = "POST", body = body, timeoutMillis = 30_000)
+            send(ME + path, method = "POST", body = body, timeoutMillis = timeoutMillis, contentType = contentType)
         } catch (e: ApiException.Session) {
             if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
             return ProfileWrite.Failed
@@ -266,13 +327,14 @@ class ApiClient(
         body: ByteArray? = null,
         timeoutMillis: Long? = null,
         lostMayHaveLanded: Boolean = false,
+        contentType: String = "application/json",
     ): HttpResponse {
         var token = sessionCall { authority.accessToken() }
         repeat(2) { attempt ->
             val headers = buildMap {
                 put("Authorization", "Bearer $token")
                 put("Accept", "application/json")
-                if (body != null) put("Content-Type", "application/json")
+                if (body != null) put("Content-Type", contentType)
             }
             val response = try {
                 transport.send(HttpRequest(url = config.url(path), method = method, headers = headers, body = body, timeoutMillis = timeoutMillis))
