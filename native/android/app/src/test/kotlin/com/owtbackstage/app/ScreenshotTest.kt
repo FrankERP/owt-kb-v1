@@ -540,7 +540,7 @@ class ScreenshotTest {
     @Config(qualifiers = "+h2200dp")
     @Test fun jovenesMeeting() = shot("49-jovenes-reunion") {
         val meeting = jovenesBody.meetings.first { it.forms.isNotEmpty() }
-        JovenesMeetingPage(meeting, jovenesBody) {}
+        Column(Modifier.fillMaxWidth().background(BS.base)) { JovenesMeetingPage(meeting, jovenesBody) {} }
     }
 
     @Config(qualifiers = "+h1300dp")
@@ -549,7 +549,9 @@ class ScreenshotTest {
         val form = meeting.myForms.first()
         val words = jovenesBody.words(form.part)!!
         val values = form.values.copy(note = "Vamos a orar por las familias del grupo", music = words.music?.last()?.value)
-        PartFormSheet(form, words, PartFormState(typed = values, base = form.values, rev = "r1", message = JovenesCopy.STALE), type = {}, save = {}, close = {})
+        Column(Modifier.fillMaxWidth().background(BS.base)) {
+            PartFormSheet(form, words, PartFormState(typed = values, base = form.values, rev = "r1", message = JovenesCopy.STALE), type = {}, save = {}, close = {})
+        }
     }
 
     @Config(qualifiers = "+h1600dp")
