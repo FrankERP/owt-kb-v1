@@ -317,6 +317,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var homeSong by rememberSaveable(saver = SeedSaver) { mutableStateOf<SongSeed?>(null) }
     var calendarSong by rememberSaveable(saver = SeedSaver) { mutableStateOf<SongSeed?>(null) }
     var librarySong by rememberSaveable(saver = SeedSaver) { mutableStateOf(if (initialTab == MainTab.Library) initialSong else null) }
+    var ministrySong by rememberSaveable(saver = SeedSaver) { mutableStateOf<SongSeed?>(null) }
     var libraryQuery by rememberSaveable { mutableStateOf("") }
     var libraryFilters by rememberSaveable(saver = FiltersSaver) { mutableStateOf(LibraryFilters()) }
     var editingFilters by rememberSaveable { mutableStateOf(false) }
@@ -419,13 +420,15 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         showingAvailability -> null
         tab == MainTab.Home -> homeSong
         tab == MainTab.Calendar -> calendarSong
-        else -> librarySong
+        tab == MainTab.Library -> librarySong
+        else -> ministrySong
     }
     fun closeSong() {
         when (tab) {
             MainTab.Home -> homeSong = null
             MainTab.Calendar -> calendarSong = null
             MainTab.Library -> librarySong = null
+            MainTab.Jovenes, MainTab.Kids -> ministrySong = null
         }
     }
     fun closeService() {
@@ -444,6 +447,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             MainTab.Home -> homeSong = seed
             MainTab.Calendar -> calendarSong = seed
             MainTab.Library -> librarySong = seed
+            MainTab.Jovenes, MainTab.Kids -> ministrySong = seed
         }
     }
     fun select(t: MainTab) {
@@ -453,8 +457,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 MainTab.Home -> { homeOpenId = null; homeSong = null }
                 MainTab.Calendar -> { calendarOpenId = null; calendarSong = null }
                 MainTab.Library -> librarySong = null
-                MainTab.Jovenes -> { meetingToken = null; meetingListOn = false }
-                MainTab.Kids -> Unit
+                MainTab.Jovenes -> { meetingToken = null; meetingListOn = false; ministrySong = null }
+                MainTab.Kids -> ministrySong = null
             }
         } else {
             tabName = t.name
