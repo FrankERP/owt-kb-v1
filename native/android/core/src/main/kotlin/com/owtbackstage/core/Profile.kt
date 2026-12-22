@@ -302,7 +302,85 @@ object ProfileCopy {
     const val SUPPORT = "Ayuda y soporte"
     const val SUPPORT_DETAIL = "Preguntas frecuentes y cómo escribirnos."
     const val LEGAL_SECTION = "Privacidad y ayuda"
+    const val REAUTH_NEEDED = "Por seguridad, vuelve a entrar para hacer este cambio."
+    const val REAUTH_EMAIL = "Por seguridad, vuelve a entrar para cambiar tu correo."
+    const val REAUTH_PASSWORD = "Por seguridad, vuelve a entrar para cambiar tu contraseña."
+    const val REAUTH_ACTION = "Volver a entrar"
+    const val REAUTH_DONE = "Listo. Ya puedes guardar."
+    const val REAUTH_OTHER_ACCOUNT = "Entraste con otra cuenta. Para cambiar de cuenta, cierra sesión primero."
+    const val REAUTH_NOT_COMPLETED = "No se completó. Tu sesión sigue igual."
+    const val EMAIL_SAVED = "Correo actualizado."
+    const val PHOTO_FAILED = "No se pudo subir la foto. Intenta de nuevo."
+    const val PHOTO_CHANGE = "Cambiar foto"
+    const val PASSWORD_CHANGED = "Contraseña actualizada."
+    const val PASSWORD_MISMATCH = "Las contraseñas no coinciden."
+    const val PASSWORD_TOO_SHORT = "Mínimo 8 caracteres."
+    const val PASSWORD_MIN = 8
 }
+
+/** What «Volver a entrar» ended in. Never a change of screen: the sheet and its form stay. */
+enum class ReauthOutcome(val line: String, val good: Boolean) {
+    /** The same person signed in again: the session now holds the new grant. */
+    Renewed(ProfileCopy.REAUTH_DONE, true),
+    /** Someone else signed in: nothing stored, the old session stays. */
+    OtherAccount(ProfileCopy.REAUTH_OTHER_ACCOUNT, false),
+    /** Cancelled, refused, offline: nothing changed. */
+    NotCompleted(ProfileCopy.REAUTH_NOT_COMPLETED, false),
+}
+
+object AccountDeletionCopy {
+    const val ROW = "Eliminar mi cuenta"
+    const val TITLE = "Eliminar mi cuenta"
+    const val EXPLANATION = "Se borran tu nombre, correo, foto, contraseña, tu lista de fechas en que no puedes y tus notas, tus preferencias y lecturas de avisos y tu actividad, y se cierran tus sesiones. Se quedan, con tu nombre cambiado a «Exmiembro»: los servicios en los que participaste o en los que estás asignado, los mensajes y propuestas que escribiste en ellos, y los registros de turnos del equipo (los meses pasados, este mes y los ya planeados), con los días que marcaste que no podías. Los avisos que ya se enviaron pueden seguir mostrando tu nombre hasta que se borren solos. Si tienes servicios próximos, avísale a tu líder. Esto no se puede deshacer."
+    const val BUTTON = "Eliminar mi cuenta"
+    const val RETRY = "Reintentar"
+    const val ALERT_TITLE = "¿Eliminar tu cuenta?"
+    const val ALERT_MESSAGE = "No se puede deshacer."
+    const val ALERT_CONFIRM = "Eliminar"
+    const val ALERT_CANCEL = "Cancelar"
+    const val REAUTH = "Por seguridad, vuelve a entrar para eliminar tu cuenta."
+    /** The sign-in screen's one line once the account is gone. */
+    const val SIGNED_OUT = "Tu cuenta se eliminó."
+    const val NOT_DELETED = "No se eliminó tu cuenta. Intenta de nuevo."
+    const val UNAVAILABLE = "Backstage no responde en este momento. Intenta de nuevo en un rato."
+    const val NO_ANSWER = "No hubo respuesta. Revisa tu conexión e intenta de nuevo."
+}
+
+/** The answer of `POST /api/app/v1/me/delete-account`. */
+sealed interface AccountDeletion {
+    /** 2xx: the account is anonymized and disabled. The app signs out with «Tu cuenta se eliminó.». */
+    data object Deleted : AccountDeletion
+    /** 403 `reauth_required`: nothing was written. «Volver a entrar», then the question again. */
+    data object ReauthRequired : AccountDeletion
+    /** Any other 4xx (400, 403 `super_admin`, 409 `changed`): the server's own line. Nothing was written. */
+    data class Refused(val line: String) : AccountDeletion
+    /** 503: the server's line, with «Reintentar». Nothing was written. */
+    data class Unavailable(val line: String) : AccountDeletion
+    /** No answer, or a server error: it may have landed. */
+    data object Failed : AccountDeletion
+
+    companion object {
+        fun from(status: Int, body: ByteArray): AccountDeletion {
+            if (status in 200..299) return Deleted
+            val obj = runCatching { BackstageJson.parseToJsonElement(body.decodeToString()) }.getOrNull() as? JsonObject
+            val line = obj?.string("error")?.trim()?.takeIf { it.isNotEmpty() }
+            if (status == 403 && obj?.string("code") == "reauth_required") return ReauthRequired
+            if (status == 503) return Unavailable(line ?: AccountDeletionCopy.UNAVAILABLE)
+            if (status in 400..499) return Refused(line ?: AccountDeletionCopy.NOT_DELETED)
+            return Failed
+        }
+    }
+}
+
+/** «Eliminar mi cuenta»'s screen: the question, the POST on its way, «Volver a entrar», the line. */
+data class DeletionState(
+    val confirming: Boolean = false,
+    val sending: Boolean = false,
+    val needsReauth: Boolean = false,
+    val line: String? = null,
+    /** 503 or no answer: the button reads «Reintentar» and asks again. */
+    val offersRetry: Boolean = false,
+)
 
 object ProfileDates {
     private val CDMX: ZoneId = ZoneId.of("America/Mexico_City")
@@ -329,6 +407,9 @@ data class ProfileState(
     val feedLine: String? = null,
     val closingDevice: String? = null,
     val deviceLine: String? = null,
+    val photoBusy: Boolean = false,
+    val photoLine: String? = null,
+    val deletion: DeletionState = DeletionState(),
 ) {
     sealed interface Phase {
         data object Idle : Phase
@@ -353,10 +434,16 @@ class ProfileStore(private val calls: Calls, private val memory: KeyValueStore) 
         val revokeDevice: suspend (String) -> ProfileWrite<Unit>,
         /** A new alias landed: the signed-in `Me` follows (the name everywhere). */
         val aliasLanded: (String?) -> Unit,
+        val changePassword: suspend (current: String?, next: String) -> ProfileWrite<Unit> = { _, _ -> ProfileWrite.Failed },
+        val uploadPhoto: suspend (ByteArray) -> ProfileWrite<String> = { ProfileWrite.Failed },
+        /** A new photo landed: the face everywhere follows. */
+        val photoLanded: (String) -> Unit = {},
+        /** The one POST. On [AccountDeletion.Deleted] the app has already signed out. */
+        val deleteAccount: suspend () -> AccountDeletion = { AccountDeletion.Failed },
     ) {
         companion object {
             /** The server's calls through [api]; a session that ended goes to sign-in as on every call. */
-            fun live(api: ApiClient, app: AppController, aliasLanded: (String?) -> Unit): Calls = Calls(
+            fun live(api: ApiClient, app: AppController, aliasLanded: (String?) -> Unit, photoLanded: (String) -> Unit = {}): Calls = Calls(
                 settings = { guarded(app, null) { api.profileSettings() } },
                 saveProfile = { alias, email -> guarded(app, ProfileWrite.Failed) { api.saveProfile(alias, email) } },
                 saveEmailPrefs = { guarded(app, ProfileWrite.Failed) { api.saveEmailPrefs(it) } },
@@ -365,6 +452,18 @@ class ProfileStore(private val calls: Calls, private val memory: KeyValueStore) 
                 rotateFeed = { guarded(app, ProfileWrite.Failed) { api.rotateCalendarFeed() } },
                 revokeDevice = { guarded(app, ProfileWrite.Failed) { api.revokeDevice(it) } },
                 aliasLanded = aliasLanded,
+                changePassword = { current, next -> guarded(app, ProfileWrite.Failed) { api.changePassword(current, next) } },
+                uploadPhoto = { guarded(app, ProfileWrite.Failed) { api.uploadPhoto(it) } },
+                photoLanded = photoLanded,
+                deleteAccount = {
+                    val outcome = guarded(app, AccountDeletion.Failed) { app.deleting { api.deleteAccount() } }
+                    when (outcome) {
+                        AccountDeletion.Deleted -> app.accountDeleted()
+                        AccountDeletion.Failed -> Unit
+                        else -> app.deletionRefused()
+                    }
+                    outcome
+                },
             )
 
             private suspend fun <T> guarded(app: AppController, failed: T, call: suspend () -> T): T = try {
@@ -435,6 +534,86 @@ class ProfileStore(private val calls: Calls, private val memory: KeyValueStore) 
             calls.aliasLanded(outcome.answer.alias)
         }
         return outcome
+    }
+
+    suspend fun saveEmail(email: String): ProfileWrite<ProfileAnswer> {
+        val started = session
+        val outcome = calls.saveProfile(null, email)
+        if (started != session) return ProfileWrite.Failed
+        if (outcome is ProfileWrite.Saved) settings { it.copy(alias = outcome.answer.alias, email = outcome.answer.email) }
+        return outcome
+    }
+
+    suspend fun changePassword(current: String?, next: String): ProfileWrite<Unit> {
+        val started = session
+        val outcome = calls.changePassword(current, next)
+        if (started != session) return ProfileWrite.Failed
+        if (outcome is ProfileWrite.Saved) settings { it.copy(hasPassword = true) }
+        return outcome
+    }
+
+    suspend fun uploadPhoto(jpeg: ByteArray) {
+        if (_state.value.photoBusy) return
+        _state.update { it.copy(photoBusy = true, photoLine = null) }
+        val started = session
+        val outcome = calls.uploadPhoto(jpeg)
+        if (started != session) return
+        _state.update { it.copy(photoBusy = false) }
+        when (outcome) {
+            is ProfileWrite.Saved -> {
+                settings { it.copy(photoUrl = outcome.answer) }
+                calls.photoLanded(outcome.answer)
+            }
+            is ProfileWrite.Refused -> _state.update { it.copy(photoLine = outcome.line) }
+            else -> _state.update { it.copy(photoLine = ProfileCopy.PHOTO_FAILED) }
+        }
+    }
+
+    /** The photo could not be read or made smaller on the phone: nothing was sent. */
+    fun photoUnreadable() {
+        _state.update { it.copy(photoLine = ProfileCopy.PHOTO_FAILED) }
+    }
+
+    // Eliminar mi cuenta: the screen sends nothing; only the question's «Eliminar» sends the one POST.
+
+    private fun deletion(change: (DeletionState) -> DeletionState) = _state.update { it.copy(deletion = change(it.deletion)) }
+
+    fun askToDelete() {
+        val d = _state.value.deletion
+        if (d.sending || d.needsReauth) return
+        deletion { it.copy(confirming = true) }
+    }
+
+    fun cancelDelete() = deletion { it.copy(confirming = false) }
+
+    suspend fun confirmDelete() {
+        deletion { it.copy(confirming = false) }
+        if (_state.value.deletion.sending) return
+        deletion { it.copy(sending = true, line = null, offersRetry = false) }
+        val started = session
+        val outcome = calls.deleteAccount()
+        // Deleted: the app signed out, and reset() already started this screen over.
+        if (started != session) return
+        deletion { it.copy(sending = false) }
+        when (outcome) {
+            AccountDeletion.Deleted -> Unit
+            AccountDeletion.ReauthRequired -> deletion { it.copy(needsReauth = true) }
+            is AccountDeletion.Refused -> deletion { it.copy(line = outcome.line) }
+            is AccountDeletion.Unavailable -> deletion { it.copy(line = outcome.line, offersRetry = true) }
+            AccountDeletion.Failed -> deletion { it.copy(line = AccountDeletionCopy.NO_ANSWER, offersRetry = true) }
+        }
+    }
+
+    /** «Volver a entrar» worked: the question comes back, and only its «Eliminar» sends. */
+    fun deleteReauthRenewed() {
+        deletion { it.copy(needsReauth = false, line = null) }
+        askToDelete()
+    }
+
+    /** The screen closed: it opens fresh next time. A POST on its way keeps its state until it lands. */
+    fun deletionClosed() {
+        if (_state.value.deletion.sending) return
+        deletion { DeletionState() }
     }
 
     // Switches

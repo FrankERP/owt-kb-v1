@@ -57,6 +57,9 @@ import com.owtbackstage.core.Phase
 import com.owtbackstage.core.ServicesState
 import kotlinx.coroutines.runBlocking
 import com.owtbackstage.app.ui.ProfileSheet
+import com.owtbackstage.app.ui.DeleteAccountContent
+import com.owtbackstage.app.ui.ProfileHandlers
+import com.owtbackstage.app.ui.ReauthCard
 import com.owtbackstage.app.ui.PushProfileRows
 import com.owtbackstage.core.MemoryKeyValueStore
 import com.owtbackstage.core.CalendarFeed
@@ -66,6 +69,8 @@ import com.owtbackstage.core.Me
 import com.owtbackstage.core.ProfileCopy
 import com.owtbackstage.core.ProfileSettings
 import com.owtbackstage.core.ProfileState
+import com.owtbackstage.core.DeletionState
+import com.owtbackstage.core.AccountDeletionCopy
 import com.owtbackstage.core.ThemePref
 import com.owtbackstage.core.PushAuthorization
 import com.owtbackstage.core.PushRegistrar
@@ -471,6 +476,34 @@ class ScreenshotTest {
     @Test fun profileLoadFailed() = shot("44-perfil-sin-cargar") {
         Column(Modifier.fillMaxWidth().background(BS.base).padding(top = 24.dp)) {
             ProfileSheet(SampleData.jovenes, ProfileState(phase = ProfileState.Phase.Failed(ProfileCopy.LOAD_FAILED))) {}
+        }
+    }
+
+    /** «Eliminar mi cuenta» after a 403 reauth_required: «Volver a entrar» first, the button off until then. */
+    @Config(qualifiers = "+h1300dp")
+    @Test fun deleteAccountNeedsReentry() = shot("45-eliminar-cuenta-volver-a-entrar") {
+        DeleteAccountContent(
+            ProfileState(settings = profileSettings, deletion = DeletionState(needsReauth = true)),
+            ProfileHandlers(),
+            close = {},
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+
+    /** No answer came back: the line, and «Reintentar». */
+    @Config(qualifiers = "+h1300dp")
+    @Test fun deleteAccountNoAnswer() = shot("46-eliminar-cuenta-sin-respuesta", dark = false) {
+        DeleteAccountContent(
+            ProfileState(settings = profileSettings, deletion = DeletionState(line = AccountDeletionCopy.NO_ANSWER, offersRetry = true)),
+            ProfileHandlers(),
+            close = {},
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+
+    @Test fun reentryCard() = shot("47-volver-a-entrar") {
+        Column(Modifier.fillMaxWidth().background(BS.base).padding(24.dp)) {
+            ReauthCard(ProfileCopy.REAUTH_EMAIL, reenter = {}, renewed = {}) { _, _ -> }
         }
     }
 }

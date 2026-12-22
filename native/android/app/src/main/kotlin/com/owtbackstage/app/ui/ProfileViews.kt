@@ -44,6 +44,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.dp
 import com.owtbackstage.core.CalendarFeed
 import com.owtbackstage.core.ConnectedDevice
@@ -54,6 +61,8 @@ import com.owtbackstage.core.PrefRow
 import com.owtbackstage.core.ProfileCopy
 import com.owtbackstage.core.ProfileState
 import com.owtbackstage.core.ProfileWrite
+import com.owtbackstage.core.ReauthOutcome
+import com.owtbackstage.core.AccountDeletionCopy
 import com.owtbackstage.core.PushPrefRows
 import com.owtbackstage.core.ThemePref
 import com.owtbackstage.core.sharesActivity
@@ -71,6 +80,17 @@ class ProfileHandlers(
     val chooseTheme: (ThemePref) -> Unit = {},
     val rotateFeed: () -> Unit = {},
     val closeDevice: (String, (Boolean) -> Unit) -> Unit = { _, _ -> },
+    val saveEmail: (String, (ProfileWrite<*>) -> Unit) -> Unit = { _, _ -> },
+    val changePassword: (String?, String, (ProfileWrite<*>) -> Unit) -> Unit = { _, _, _ -> },
+    /** Whether the last read said the sign-in is recent: the email and password forms offer «Volver a entrar» first. */
+    val signedInRecently: () -> Boolean = { false },
+    val reenter: ((ReauthOutcome) -> Unit) -> Unit = { it(ReauthOutcome.NotCompleted) },
+    val pickPhoto: () -> Unit = {},
+    val askToDelete: () -> Unit = {},
+    val cancelDelete: () -> Unit = {},
+    val confirmDelete: () -> Unit = {},
+    val deleteReauthRenewed: () -> Unit = {},
+    val deletionClosed: () -> Unit = {},
 )
 
 @Composable
@@ -102,6 +122,7 @@ private fun ProfileRow(
     detail: String? = null,
     icon: ImageVector? = null,
     valueColor: Color = BS.inkMuted,
+    titleColor: Color = BS.ink,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -117,7 +138,7 @@ private fun ProfileRow(
     ) {
         icon?.let { LineIcon(it, 18.dp, BS.accent) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = bsBody(16, BodyWeight.Semibold), color = BS.ink)
+            Text(title, style = bsBody(16, BodyWeight.Semibold), color = titleColor)
             value?.let { Text(it, style = bsBody(14), color = valueColor) }
             detail?.let { Text(it, style = bsBody(12), color = BS.inkDim) }
         }
@@ -158,6 +179,7 @@ private fun LoadFailed(line: String, retry: () -> Unit) {
 @Composable
 fun ProfileInfoBlock(me: Me, state: ProfileState, handlers: ProfileHandlers) {
     var editingAlias by remember { mutableStateOf(false) }
+    var editingEmail by remember { mutableStateOf(false) }
     val settings = state.settings
     when {
         settings == null && state.phase is ProfileState.Phase.Failed -> LoadFailed((state.phase as ProfileState.Phase.Failed).line, handlers.retry)
@@ -165,7 +187,7 @@ fun ProfileInfoBlock(me: Me, state: ProfileState, handlers: ProfileHandlers) {
         else -> ProfileCard {
             ProfileRow("Alias", settings.alias?.takeIf { it.isNotBlank() } ?: "Sin alias", onClick = { editingAlias = true })
             ProfileDivider()
-            ProfileRow("Correo", settings.email ?: "Sin correo")
+            ProfileRow("Correo", settings.email ?: "Sin correo", onClick = { editingEmail = true })
             if (me.ministryLabels.isNotEmpty()) {
                 ProfileDivider()
                 ProfileRow("Ministerios", me.ministryLabels.joinToString(" · "))
@@ -174,6 +196,7 @@ fun ProfileInfoBlock(me: Me, state: ProfileState, handlers: ProfileHandlers) {
     }
     if (me.sharesActivity) ProfileLine(MemberActivityCopy.PROFILE_LINE)
     if (editingAlias) AliasDialog(settings?.alias.orEmpty(), handlers.saveAlias) { editingAlias = false }
+    if (editingEmail) EmailDialog(settings?.email.orEmpty(), handlers) { editingEmail = false }
 }
 
 @Composable
@@ -228,6 +251,224 @@ private fun AliasDialog(current: String, save: (String, (ProfileWrite<*>) -> Uni
             TextButton(onClick = close, enabled = !saving) { Text("Cancelar", style = bsBody(16), color = BS.inkMuted) }
         },
     )
+}
+
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = BS.ink,
+    unfocusedTextColor = BS.ink,
+    focusedBorderColor = BS.accent,
+    cursorColor = BS.accent,
+    focusedLabelColor = BS.accent,
+    unfocusedLabelColor = BS.inkMuted,
+)
+
+/** «Volver a entrar»: the second sign-in, in Chrome, for a change that hands over the account. [line] shows how it ended. */
+@Composable
+fun ReauthCard(reason: String, reenter: ((ReauthOutcome) -> Unit) -> Unit, renewed: () -> Unit, line: (String, Boolean) -> Unit) {
+    var busy by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(PanelRadius)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(BS.warning.copy(alpha = 0.06f)).border(1.dp, BS.warning.copy(alpha = 0.3f), shape).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            LineIcon(LineIcons.shield, 18.dp, BS.warning)
+            Text(reason, style = bsBody(14), color = BS.ink, modifier = Modifier.weight(1f))
+        }
+        BrandButton(ProfileCopy.REAUTH_ACTION, onClick = {
+            busy = true
+            reenter { outcome ->
+                busy = false
+                line(outcome.line, outcome.good)
+                if (outcome == ReauthOutcome.Renewed) renewed()
+            }
+        }, modifier = Modifier.fillMaxWidth(), busy = busy, enabled = !busy)
+    }
+}
+
+/** A form in a dialog: its title, its fields, «Guardar» and «Cancelar». */
+@Composable
+private fun FormDialog(title: String, saving: Boolean, canSave: Boolean, save: () -> Unit, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    AlertDialog(
+        onDismissRequest = { if (!saving) close() },
+        containerColor = BS.raised,
+        title = { Text(title, style = bsBody(18, BodyWeight.Semibold), color = BS.ink) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), content = content) },
+        confirmButton = {
+            TextButton(onClick = save, enabled = canSave && !saving) {
+                if (saving) CircularProgressIndicator(Modifier.size(16.dp), color = BS.accent, strokeWidth = 2.dp)
+                else Text("Guardar", style = bsBody(16, BodyWeight.Semibold), color = if (canSave) BS.accent else BS.inkDim)
+            }
+        },
+        dismissButton = { TextButton(onClick = close, enabled = !saving) { Text("Cancelar", style = bsBody(16), color = BS.inkMuted) } },
+    )
+}
+
+@Composable
+private fun EmailDialog(current: String, handlers: ProfileHandlers, close: () -> Unit) {
+    var email by remember { mutableStateOf(current) }
+    var saving by remember { mutableStateOf(false) }
+    var needsReauth by remember { mutableStateOf(!handlers.signedInRecently()) }
+    var line by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    val trimmed = email.trim()
+    val canSave = trimmed.isNotEmpty() && !trimmed.equals(current, ignoreCase = true)
+    fun submit() {
+        if (saving || !canSave) return
+        saving = true
+        line = null
+        handlers.saveEmail(trimmed) { outcome ->
+            saving = false
+            when (outcome) {
+                is ProfileWrite.Saved<*> -> close()
+                ProfileWrite.ReauthRequired -> {
+                    needsReauth = true
+                    line = ProfileCopy.REAUTH_NEEDED to false
+                }
+                is ProfileWrite.Refused -> line = outcome.line to false
+                ProfileWrite.Failed -> line = ProfileCopy.NOT_SAVED to false
+            }
+        }
+    }
+    FormDialog("Correo", saving, canSave, ::submit, close) {
+        if (needsReauth) ReauthCard(ProfileCopy.REAUTH_EMAIL, handlers.reenter, renewed = { needsReauth = false }) { text, good -> line = text to good }
+        Text("Con este correo entras y te llegan los avisos.", style = bsBody(14), color = BS.inkMuted)
+        OutlinedTextField(
+            value = email,
+            onValueChange = { email = it },
+            singleLine = true,
+            placeholder = { Text("tu@correo.com", color = BS.inkDim) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+            colors = fieldColors(),
+        )
+        line?.let { (text, good) -> Text(text, style = bsBody(13), color = if (good) BS.positive else BS.warning) }
+    }
+}
+
+@Composable
+private fun PasswordDialog(hasPassword: Boolean, handlers: ProfileHandlers, close: () -> Unit) {
+    var current by remember { mutableStateOf("") }
+    var next by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    var needsReauth by remember { mutableStateOf(!handlers.signedInRecently()) }
+    var line by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    val canSave = next.isNotEmpty() && confirm.isNotEmpty() && (!hasPassword || current.isNotEmpty())
+    fun submit() {
+        if (saving || !canSave) return
+        if (next.length < ProfileCopy.PASSWORD_MIN) {
+            line = ProfileCopy.PASSWORD_TOO_SHORT to false
+            return
+        }
+        if (next != confirm) {
+            line = ProfileCopy.PASSWORD_MISMATCH to false
+            return
+        }
+        saving = true
+        line = null
+        handlers.changePassword(if (hasPassword) current else null, next) { outcome ->
+            saving = false
+            when (outcome) {
+                is ProfileWrite.Saved<*> -> close()
+                ProfileWrite.ReauthRequired -> {
+                    needsReauth = true
+                    line = ProfileCopy.REAUTH_NEEDED to false
+                }
+                is ProfileWrite.Refused -> line = outcome.line to false
+                ProfileWrite.Failed -> line = ProfileCopy.NOT_SAVED to false
+            }
+        }
+    }
+    @Composable
+    fun secret(value: String, label: String, onChange: (String) -> Unit, done: Boolean = false) = OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        singleLine = true,
+        label = { Text(label) },
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = if (done) ImeAction.Done else ImeAction.Next),
+        keyboardActions = KeyboardActions(onDone = { submit() }),
+        colors = fieldColors(),
+    )
+    FormDialog(if (hasPassword) "Cambiar contraseña" else "Establecer contraseña", saving, canSave, ::submit, close) {
+        if (needsReauth) ReauthCard(ProfileCopy.REAUTH_PASSWORD, handlers.reenter, renewed = { needsReauth = false }) { text, good -> line = text to good }
+        Text(
+            if (hasPassword) "Para entrar con tu correo. Tu sesión actual no se cierra."
+            else "Establece una contraseña para iniciar sesión con tu correo además de Google.",
+            style = bsBody(14),
+            color = BS.inkMuted,
+        )
+        if (hasPassword) secret(current, "Contraseña actual", { current = it })
+        secret(next, "Nueva contraseña (mín. 8 caracteres)", { next = it })
+        secret(confirm, "Repetir contraseña", { confirm = it }, done = true)
+        line?.let { (text, good) -> Text(text, style = bsBody(13), color = if (good) BS.positive else BS.warning) }
+    }
+}
+
+/** «Cambiar foto» under the face: the phone's picker, then the upload; its own line when it fails. */
+@Composable
+fun PhotoChange(state: ProfileState, handlers: ProfileHandlers) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            ProfileCopy.PHOTO_CHANGE,
+            style = bsBody(14, BodyWeight.Semibold),
+            color = if (state.photoBusy) BS.inkDim else BS.accent,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !state.photoBusy, role = Role.Button, onClick = handlers.pickPhoto).padding(6.dp),
+        )
+        if (state.photoBusy) CircularProgressIndicator(Modifier.size(14.dp), color = BS.accent, strokeWidth = 2.dp)
+    }
+    state.photoLine?.let { Text(it, style = bsBody(13), color = BS.warning) }
+}
+
+// Seguridad: la contraseña y «Eliminar mi cuenta»
+
+@Composable
+fun SecurityBlock(state: ProfileState, handlers: ProfileHandlers) {
+    val settings = state.settings ?: return
+    var editingPassword by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    ProfileCard {
+        ProfileRow(
+            "Contraseña",
+            if (settings.hasPassword) "Cambiar contraseña" else "Establecer contraseña",
+            detail = if (settings.hasPassword) null else "Para entrar con tu correo además de Google.",
+            onClick = { editingPassword = true },
+        )
+        ProfileDivider()
+        ProfileRow(AccountDeletionCopy.ROW, titleColor = BS.negative, onClick = { deleting = true })
+    }
+    if (editingPassword) PasswordDialog(settings.hasPassword, handlers) { editingPassword = false }
+    if (deleting) {
+        DeleteAccountScreen(state, handlers) {
+            deleting = false
+            handlers.deletionClosed()
+        }
+    }
+}
+
+/**
+ * «Eliminar mi cuenta»: what goes and what stays, then the question. The screen sends nothing; only the question's
+ * «Eliminar» sends the one POST.
+ */
+@Composable
+private fun DeleteAccountScreen(state: ProfileState, handlers: ProfileHandlers, close: () -> Unit) {
+    val d = state.deletion
+    Dialog(onDismissRequest = { if (!d.sending) close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        DeleteAccountContent(state, handlers, close, Modifier.fillMaxSize())
+    }
+    if (d.confirming) {
+        AlertDialog(
+            onDismissRequest = handlers.cancelDelete,
+            containerColor = BS.raised,
+            title = { Text(AccountDeletionCopy.ALERT_TITLE, style = bsBody(18, BodyWeight.Semibold), color = BS.ink) },
+            text = { Text(AccountDeletionCopy.ALERT_MESSAGE, style = bsBody(14), color = BS.inkMuted) },
+            confirmButton = {
+                TextButton(onClick = handlers.confirmDelete) { Text(AccountDeletionCopy.ALERT_CONFIRM, style = bsBody(16, BodyWeight.Semibold), color = BS.negative) }
+            },
+            dismissButton = { TextButton(onClick = handlers.cancelDelete) { Text(AccountDeletionCopy.ALERT_CANCEL, style = bsBody(16), color = BS.inkMuted) } },
+        )
+    }
 }
 
 // Notificaciones
@@ -514,6 +755,35 @@ private fun ConfirmDialog(title: String, body: String, confirm: String, onConfir
         confirmButton = { TextButton(onClick = onConfirm) { Text(confirm, style = bsBody(16, BodyWeight.Semibold), color = BS.warning) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", style = bsBody(16), color = BS.inkMuted) } },
     )
+}
+
+/** The screen's page, apart from its window so a drawing test can show it. */
+@Composable
+fun DeleteAccountContent(state: ProfileState, handlers: ProfileHandlers, close: () -> Unit, modifier: Modifier = Modifier) {
+    val d = state.deletion
+    var reauthLine by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    Column(
+        modifier.background(BS.base).verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(AccountDeletionCopy.TITLE, style = bsDisplay(28), color = BS.ink, modifier = Modifier.weight(1f))
+            TextButton(onClick = close, enabled = !d.sending) { Text(AccountDeletionCopy.ALERT_CANCEL, style = bsBody(16), color = BS.inkMuted) }
+        }
+        Text(AccountDeletionCopy.EXPLANATION, style = bsBody(15), color = BS.inkMuted)
+        if (d.needsReauth) {
+            ReauthCard(AccountDeletionCopy.REAUTH, handlers.reenter, renewed = handlers.deleteReauthRenewed) { text, good -> reauthLine = text to good }
+        }
+        reauthLine?.let { (text, good) -> Text(text, style = bsBody(13), color = if (good) BS.positive else BS.warning) }
+        d.line?.let { Text(it, style = bsBody(14), color = BS.warning) }
+        DangerButton(
+            if (d.offersRetry) AccountDeletionCopy.RETRY else AccountDeletionCopy.BUTTON,
+            onClick = handlers.askToDelete,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !d.sending && !d.needsReauth,
+        )
+        if (d.sending) CircularProgressIndicator(Modifier.size(20.dp).align(Alignment.CenterHorizontally), color = BS.warning, strokeWidth = 2.dp)
+    }
 }
 
 /** What the sheet reads in a drawing test with no store. */
