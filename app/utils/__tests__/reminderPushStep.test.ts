@@ -81,6 +81,20 @@ describe("runReminderPushStep", () => {
     expect(sendPushMock.mock.calls.some((c) => c[1] === "proposals")).toBe(false);
   });
 
+  it("a failed alarm audience read is caught and the other pushes still go", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const out = await runReminderPushStep({
+      day: "2026-12-10",
+      leadPushTargets: [{ title: "Te toca dirigir", memberIds: ["m-lead"] }],
+      alarm: { payload: { title: "t", body: "b", path: "/admin" }, readRecipients: async () => { throw new Error("down"); } },
+      routeStarted: Date.now(),
+    });
+    expect(out).toMatchObject({ ran: true, alarm: true });
+    expect(sendPushMock.mock.calls.some((c) => c[1] === "proposals")).toBe(false);
+    expect(sendPushMock.mock.calls.some((c) => c[1] === "reminders")).toBe(true);
+    expect(error.mock.calls.map((c) => String(c[0])).join(" ")).toContain("notify_alarm_push_failed");
+  });
+
   it("a late step skips the alarm push too, and says so", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const read = vi.fn(async () => ["sa-1"]);

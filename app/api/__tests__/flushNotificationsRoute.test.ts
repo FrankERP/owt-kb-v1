@@ -766,9 +766,12 @@ describe("the liveness alarm", () => {
     expect(sendEmailMock).toHaveBeenCalled();
     expect(error.mock.calls.map((c) => String(c[0])).join(" ")).toContain("notify_outbox_stale");
     expect((await res.json()).liveness).toMatchObject({ count: 7, alerted: true, crossed: true });
-    // 2026-12-22: the stale alarm's push rides the one push step, after its email and before the sweep's.
-    const push = sendPushMock.mock.calls.find((c) => (c[2] as { title: string }).title === "Los correos no están saliendo");
-    expect(push?.slice(0, 2)).toEqual([["sa-1"], "proposals"]);
+    // 2026-12-22: the stale alarm's push rides the one push step: after its email, before the sweep.
+    const pushIndex = sendPushMock.mock.calls.findIndex((c) => (c[2] as { title: string }).title === "Los correos no están saliendo");
+    expect(sendPushMock.mock.calls[pushIndex]?.slice(0, 2)).toEqual([["sa-1"], "proposals"]);
+    const pushOrder = sendPushMock.mock.invocationCallOrder[pushIndex];
+    expect(pushOrder).toBeGreaterThan(sendEmailMock.mock.invocationCallOrder[0]);
+    expect(pushOrder).toBeLessThan(sweepOutboxMock.mock.invocationCallOrder[0]);
   });
 
   it("still runs when the sweep throws — the alarm is not suppressed by it", async () => {
