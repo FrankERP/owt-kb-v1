@@ -56,6 +56,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -94,6 +96,18 @@ import com.owtbackstage.core.ProfileCopy
 import com.owtbackstage.core.ProfileState
 import com.owtbackstage.core.ProfileStore
 import com.owtbackstage.core.ReauthOutcome
+import com.owtbackstage.core.AppMinistry
+import com.owtbackstage.core.Destination
+import com.owtbackstage.core.JovenesBody
+import com.owtbackstage.core.JovenesCopy
+import com.owtbackstage.core.JovenesForm
+import com.owtbackstage.core.JovenesPartWords
+import com.owtbackstage.core.KidsMemberBody
+import com.owtbackstage.core.MainDestinations
+import com.owtbackstage.core.MinistryChoice
+import com.owtbackstage.core.MinistryState
+import com.owtbackstage.core.MinistryStore
+import com.owtbackstage.core.PartForm
 import com.owtbackstage.core.asksForNotifications
 import kotlinx.coroutines.flow.StateFlow
 import com.owtbackstage.core.NoticesState
@@ -155,6 +169,18 @@ interface AppActions {
 
     /** «Cambiar foto»: the phone's photo picker; the photo goes to the profile store. */
     fun pickPhoto() {}
+
+    /** Jóvenes' page data; none in a drawing test that does not show it. */
+    val jovenes: MinistryStore<JovenesBody>? get() = null
+
+    /** Oasis Kids' page data. */
+    val kids: MinistryStore<KidsMemberBody>? get() = null
+
+    /** The ministry showing, kept per person across launches. */
+    val ministryChoice: MinistryChoice? get() = null
+
+    /** «Mi parte»: a form for one part, over Jóvenes' store. */
+    fun partForm(token: String, form: JovenesForm, words: JovenesPartWords, rev: String?): PartForm? = null
 
     /** A service's page (or Inicio's next service) showed: «abrió el servicio» for the admins' activity view. */
     fun serviceOpened(id: String) {}
@@ -240,7 +266,15 @@ fun OfflineScreen(banner: String?, reconnect: () -> Unit) {
 }
 
 /** The tabs, as on the iPhone: Inicio, and Calendario and Biblioteca for the worship team. */
-enum class MainTab(val label: String) { Home("Inicio"), Calendar("Calendario"), Library("Biblioteca") }
+enum class MainTab(val label: String) { Home("Inicio"), Calendar("Calendario"), Library("Biblioteca"), Jovenes("Jóvenes"), Kids("Kids") }
+
+private fun Destination.tab(): MainTab = when (this) {
+    Destination.Home -> MainTab.Home
+    Destination.Calendar -> MainTab.Calendar
+    Destination.Library -> MainTab.Library
+    Destination.Jovenes -> MainTab.Jovenes
+    Destination.Kids -> MainTab.Kids
+}
 
 /** A song's page kept across a rotation: the row's seed, as JSON. */
 private val SeedSaver = Saver<MutableState<SongSeed?>, String>(
@@ -260,11 +294,22 @@ fun Me.inWorship(): Boolean = role == "super-admin" || "worship" in ministries
 @Composable
 private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, initialTab: MainTab = MainTab.Home, initialSong: SongSeed? = null) {
     val worship = me.inWorship()
-    val tabs = if (worship) listOf(MainTab.Home, MainTab.Calendar, MainTab.Library) else listOf(MainTab.Home)
-    // «Mi disponibilidad» lives on the Calendario when there is one, else on Inicio.
-    val availabilityTab = if (worship) MainTab.Calendar else MainTab.Home
+    // The ministry switch: someone in more than one ministry sees one at a time, kept per person across launches.
+    val ministries = MainDestinations.ministries(me)
+    var ministryWire by rememberSaveable(me.id) { mutableStateOf(actions.ministryChoice?.stored(me.id)) }
+    val showing = MainDestinations.showing(ministryWire, ministries)
+    val destinations = MainDestinations.of(me, showing)
+    val tabs = destinations.map { it.tab() }
+    // «Mi disponibilidad» lives on the Calendario when there is one, else on Inicio, else Jóvenes, else Kids.
+    val availabilityTab = MainDestinations.availabilityIn(destinations).tab()
     var tabName by rememberSaveable { mutableStateOf(initialTab.name) }
-    val tab = MainTab.entries.firstOrNull { it.name == tabName }?.takeIf { it in tabs } ?: MainTab.Home
+    val tab = MainTab.entries.firstOrNull { it.name == tabName }?.takeIf { it in tabs } ?: tabs.first()
+    var meetingToken by rememberSaveable { mutableStateOf<String?>(null) }
+    var meetingListOn by rememberSaveable { mutableStateOf(false) }
+    var meetingFilter by rememberSaveable { mutableStateOf("all") }
+    var filling by remember { mutableStateOf<Triple<JovenesForm, JovenesPartWords, PartForm>?>(null) }
+    val jovenesState by (actions.jovenes?.state ?: NoJovenes).collectAsState()
+    val kidsState by (actions.kids?.state ?: NoKids).collectAsState()
     var homeOpenId by rememberSaveable { mutableStateOf<String?>(null) }
     var calendarOpenId by rememberSaveable { mutableStateOf<String?>(null) }
     var availabilityOn by rememberSaveable { mutableStateOf(false) }
@@ -272,6 +317,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var homeSong by rememberSaveable(saver = SeedSaver) { mutableStateOf<SongSeed?>(null) }
     var calendarSong by rememberSaveable(saver = SeedSaver) { mutableStateOf<SongSeed?>(null) }
     var librarySong by rememberSaveable(saver = SeedSaver) { mutableStateOf(if (initialTab == MainTab.Library) initialSong else null) }
+    var ministrySong by rememberSaveable(saver = SeedSaver) { mutableStateOf<SongSeed?>(null) }
     var libraryQuery by rememberSaveable { mutableStateOf("") }
     var libraryFilters by rememberSaveable(saver = FiltersSaver) { mutableStateOf(LibraryFilters()) }
     var editingFilters by rememberSaveable { mutableStateOf(false) }
@@ -322,6 +368,22 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     }
     // The entry rows say how many days are marked, so the read starts with the session, not with the screen.
     LaunchedEffect(me.id) { actions.act { actions.availability.loadIfNeeded() } }
+    // Jóvenes and Kids read when their page first shows.
+    LaunchedEffect(tab) {
+        when (tab) {
+            MainTab.Jovenes -> actions.jovenes?.let { store -> actions.act { store.loadIfNeeded() } }
+            MainTab.Kids -> actions.kids?.let { store -> actions.act { store.loadIfNeeded() } }
+            else -> Unit
+        }
+    }
+    // A meeting that is not there after a reload: back to the list, with the same words as the iPhone.
+    val openMeeting = meetingToken?.let { jovenesState.body?.meeting(it) }
+    LaunchedEffect(meetingToken, jovenesState.body) {
+        if (meetingToken != null && jovenesState.body != null && openMeeting == null) {
+            meetingToken = null
+            appToast = JovenesCopy.GONE
+        }
+    }
     // The Biblioteca reads its list when it is opened, and again after ten minutes away.
     LaunchedEffect(tab) { if (tab == MainTab.Library) actions.act { actions.library.loadCatalogue() } }
     // A «Guardado» that lands after the screen closed («Guardar y salir») still shows, here.
@@ -358,24 +420,34 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         showingAvailability -> null
         tab == MainTab.Home -> homeSong
         tab == MainTab.Calendar -> calendarSong
-        else -> librarySong
+        tab == MainTab.Library -> librarySong
+        else -> ministrySong
     }
     fun closeSong() {
         when (tab) {
             MainTab.Home -> homeSong = null
             MainTab.Calendar -> calendarSong = null
             MainTab.Library -> librarySong = null
+            MainTab.Jovenes, MainTab.Kids -> ministrySong = null
         }
     }
     fun closeService() {
         if (tab == MainTab.Home) homeOpenId = null else calendarOpenId = null
     }
-    fun back() = if (openSong != null) closeSong() else closeService()
+    val inMeeting = tab == MainTab.Jovenes && openMeeting != null
+    val inMeetingList = tab == MainTab.Jovenes && meetingListOn && !inMeeting
+    fun back() = when {
+        openSong != null -> closeSong()
+        inMeeting -> meetingToken = null
+        inMeetingList -> meetingListOn = false
+        else -> closeService()
+    }
     val songOpener: (SongSeed) -> Unit = { seed ->
         when (tab) {
             MainTab.Home -> homeSong = seed
             MainTab.Calendar -> calendarSong = seed
             MainTab.Library -> librarySong = seed
+            MainTab.Jovenes, MainTab.Kids -> ministrySong = seed
         }
     }
     fun select(t: MainTab) {
@@ -385,28 +457,67 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 MainTab.Home -> { homeOpenId = null; homeSong = null }
                 MainTab.Calendar -> { calendarOpenId = null; calendarSong = null }
                 MainTab.Library -> librarySong = null
+                MainTab.Jovenes -> { meetingToken = null; meetingListOn = false; ministrySong = null }
+                MainTab.Kids -> ministrySong = null
             }
         } else {
             tabName = t.name
         }
     }
+    fun chooseMinistry(ministry: AppMinistry) {
+        ministryWire = ministry.wire
+        actions.ministryChoice?.keep(me.id, ministry)
+        availabilityOn = false
+    }
+    /**
+     * A tapped push or aviso opens what it is about: its ministry first (when the person has it), then its service on
+     * Inicio, its Jóvenes meeting, or that ministry's page.
+     */
+    fun openRoute(route: NoticeRoute, fallback: AppMinistry?) {
+        showingNotices = false
+        showingProfile = false
+        showingPlayer = false
+        availabilityOn = false
+        val ministry = route.ministry ?: fallback ?: AppMinistry.Worship
+        if (ministry in ministries) chooseMinistry(ministry)
+        when (route) {
+            is NoticeRoute.JovenesMeeting -> {
+                tabName = MainTab.Jovenes.name
+                meetingListOn = false
+                meetingToken = route.token
+            }
+            NoticeRoute.Jovenes -> {
+                tabName = MainTab.Jovenes.name
+                meetingToken = null
+                meetingListOn = false
+            }
+            NoticeRoute.Kids -> tabName = MainTab.Kids.name
+            else -> when (ministry) {
+                AppMinistry.Jovenes -> tabName = MainTab.Jovenes.name
+                AppMinistry.Kids -> tabName = MainTab.Kids.name
+                AppMinistry.Worship -> {
+                    homeSong = null
+                    homeOpenId = route.serviceId(loaded?.services.orEmpty())
+                    tabName = MainTab.Home.name
+                }
+            }
+        }
+    }
     BackHandler(enabled = openService != null && openSong == null) { closeService() }
     BackHandler(enabled = openSong != null) { closeSong() }
     BackHandler(enabled = showingAvailability) { availabilityOn = false }
-    BackHandler(enabled = !showingAvailability && openService == null && openSong == null && tab != MainTab.Home) { tabName = MainTab.Home.name }
+    BackHandler(enabled = inMeeting && openSong == null) { meetingToken = null }
+    BackHandler(enabled = inMeetingList && openSong == null) { meetingListOn = false }
+    BackHandler(enabled = !showingAvailability && openService == null && openSong == null && !inMeeting && !inMeetingList && tab != tabs.first()) {
+        tabName = tabs.first().name
+    }
 
     // A tapped push opens what it is about, like a tapped notice: its service on Inicio when it is listed, else
     // Inicio. It waits while the services are still loading, so a push that launched the app still finds its service.
     LaunchedEffect(pushPath, state.services is ServicesState.Loading) {
         val path = pushPath ?: return@LaunchedEffect
         if (state.services is ServicesState.Loading) return@LaunchedEffect
-        showingNotices = false
-        showingProfile = false
-        showingPlayer = false
-        availabilityOn = false
-        homeSong = null
-        homeOpenId = NoticeRoute.from(path).serviceId(loaded?.services.orEmpty())
-        tabName = MainTab.Home.name
+        openRoute(NoticeRoute.from(path), null)
         actions.pushOpened()
     }
 
@@ -444,7 +555,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 if (!showingAvailability) {
                     TopBar(
                         me,
-                        back = if (openService != null || pageSong != null) ({ back() }) else null,
+                        back = if (openService != null || pageSong != null || inMeeting || inMeetingList) ({ back() }) else null,
+                        title = if (ministries.size > 1) ({ MinistryMenu(ministries, showing, notices.unread, ::chooseMinistry) }) else null,
                         profile = { showingProfile = true },
                         bell = if (noticesStore != null) ({ NoticesBell(notices.totalUnread) { showingNotices = true } }) else null,
                     )
@@ -456,7 +568,14 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 Box(Modifier.weight(1f).fillMaxWidth().then(insets)) {
                     AnimatedContent(
                         modifier = Modifier.fillMaxSize().padding(bottom = if (playerBar) 76.dp else 0.dp),
-                        targetState = Page(tab, showingAvailability, openService, pageSong),
+                        targetState = Page(
+                            tab,
+                            showingAvailability,
+                            openService,
+                            pageSong,
+                            meeting = if (showingAvailability || !inMeeting) null else meetingToken,
+                            meetingList = !showingAvailability && inMeetingList,
+                        ),
                         transitionSpec = {
                             if (targetState.tab != initialState.tab) {
                                 fadeIn() togetherWith fadeOut()
@@ -481,6 +600,53 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                     page.service,
                                     if (page.tab == MainTab.Calendar) calendarState.window?.today ?: loaded?.today.orEmpty() else loaded?.today.orEmpty(),
                                 )
+                            }
+                            page.meeting != null -> {
+                                val body = jovenesState.body
+                                val meeting = body?.meeting(page.meeting)
+                                if (body != null && meeting != null) {
+                                    JovenesMeetingPage(meeting, body) { form -> filling = startFilling(actions, meeting.token, meeting.rev, form, body) }
+                                }
+                            }
+                            page.tab == MainTab.Jovenes -> {
+                                val store = actions.jovenes
+                                Refreshable({ done -> actions.perform({ store?.reload() }) { done() } }) {
+                                    ReadingColumn(max = 1000.dp) {
+                                        val body = jovenesState.body
+                                        if (page.meetingList && body != null) {
+                                            JovenesListScreen(body, meetingFilter, { meetingFilter = it }) { meetingToken = it }
+                                        } else {
+                                            JovenesHomeScreen(
+                                                jovenesState,
+                                                JovenesHandlers(
+                                                    open = { meetingToken = it },
+                                                    fill = { token, form ->
+                                                        val b = jovenesState.body
+                                                        val m = b?.meeting(token)
+                                                        if (b != null && m != null) filling = startFilling(actions, token, m.rev, form, b)
+                                                    },
+                                                    calendar = { meetingListOn = true },
+                                                    retry = { store?.let { s -> actions.act { s.retry() } } },
+                                                ),
+                                                availability = if (availabilityTab == MainTab.Jovenes) ({ openAvailability() }) else null,
+                                                pushInvite = if (MainDestinations.invitesPush(me, AppMinistry.Jovenes)) pushInvite else null,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            page.tab == MainTab.Kids -> {
+                                val store = actions.kids
+                                Refreshable({ done -> actions.perform({ store?.reload() }) { done() } }) {
+                                    ReadingColumn(max = 1000.dp) {
+                                        KidsScreen(
+                                            kidsState,
+                                            availability = if (availabilityTab == MainTab.Kids) ({ openAvailability() }) else null,
+                                            pushInvite = if (MainDestinations.invitesPush(me, AppMinistry.Kids)) pushInvite else null,
+                                            retry = { store?.let { s -> actions.act { s.retry() } } },
+                                        )
+                                    }
+                                }
                             }
                             page.tab == MainTab.Calendar -> Refreshable({ done -> actions.perform({ actions.calendar.reload() }) { done() } }) {
                                 ReadingColumn(max = 1100.dp) {
@@ -578,16 +744,29 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                     // Read at once (the dot goes, back if the door does not answer), then open what it is about,
                     // as a tapped push does: its service on Inicio when it is listed, else Inicio itself.
                     actions.act { noticesStore.markRead(notice.id) }
-                    showingNotices = false
-                    availabilityOn = false
-                    homeSong = null
-                    homeOpenId = NoticeRoute.from(notice.path).serviceId(loaded?.services.orEmpty())
-                    tabName = MainTab.Home.name
+                    openRoute(NoticeRoute.from(notice.path), notice.ministry)
                 },
                 retry = { actions.act { noticesStore.load() } },
                 markAll = { actions.act { noticesStore.markAllRead() } },
                 close = { showingNotices = false },
             )
+        }
+    }
+
+    filling?.let { (form, words, part) ->
+        val formState by part.state.collectAsState()
+        // A 200: the toast, and the form closes (the reload already runs).
+        LaunchedEffect(formState.closed) {
+            if (formState.closed) {
+                appToast = JovenesCopy.savedToast(form.mine, words.label)
+                filling = null
+            }
+        }
+        // A swipe never throws away what was typed: the form's own «Cerrar» asks first.
+        val dirty by androidx.compose.runtime.rememberUpdatedState(formState.changed && !formState.landed || formState.saving)
+        val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !dirty })
+        ModalBottomSheet(onDismissRequest = { if (!dirty) filling = null }, sheetState = sheet, containerColor = BS.base) {
+            PartFormSheet(form, words, formState, type = part::type, save = { actions.act { part.save() } }, close = { filling = null })
         }
     }
 
@@ -627,6 +806,17 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     }
 }
 
+/** «Mi parte»'s form for one part, or null when this build has no store (a drawing test). */
+private fun startFilling(actions: AppActions, token: String, rev: String?, form: JovenesForm, body: JovenesBody): Triple<JovenesForm, JovenesPartWords, PartForm>? {
+    val words = body.words(form.part) ?: return null
+    val part = actions.partForm(token, form, words, rev) ?: return null
+    return Triple(form, words, part)
+}
+
+/** What Jóvenes' and Kids' pages read in a drawing test with no store. */
+private val NoJovenes = kotlinx.coroutines.flow.MutableStateFlow(MinistryState<JovenesBody>())
+private val NoKids = kotlinx.coroutines.flow.MutableStateFlow(MinistryState<KidsMemberBody>())
+
 /** The profile's blocks, each running on the app's worker. Without a store (a drawing test) they do nothing. */
 private fun profileHandlers(actions: AppActions, store: ProfileStore?): ProfileHandlers {
     if (store == null) return ProfileHandlers()
@@ -652,15 +842,27 @@ private fun profileHandlers(actions: AppActions, store: ProfileStore?): ProfileH
 }
 
 /** What the signed-in area shows: a tab's root, a service on it, a song on either, or «Mi disponibilidad». */
-private data class Page(val tab: MainTab, val availability: Boolean, val service: AppService?, val song: SongSeed? = null) {
-    val depth: Int get() = (if (availability || service != null) 1 else 0) + (if (song != null) 1 else 0)
-    val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}"
+private data class Page(
+    val tab: MainTab,
+    val availability: Boolean,
+    val service: AppService?,
+    val song: SongSeed? = null,
+    /** Jóvenes: a meeting's page, or the list of what is coming. */
+    val meeting: String? = null,
+    val meetingList: Boolean = false,
+) {
+    val depth: Int
+        get() = (if (availability || service != null) 1 else 0) + (if (song != null) 1 else 0) +
+            (if (meetingList) 1 else 0) + (if (meeting != null) 1 else 0)
+    val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}|$meeting|$meetingList"
 }
 
 private fun MainTab.icon() = when (this) {
     MainTab.Home -> LineIcons.home
     MainTab.Calendar -> LineIcons.calendar
     MainTab.Library -> LineIcons.library
+    MainTab.Jovenes -> LineIcons.users
+    MainTab.Kids -> LineIcons.baby
 }
 
 /** The tablet's Biblioteca: the list on the left (320 to 460 wide), the chosen song on the right. */
@@ -703,7 +905,7 @@ private fun Refreshable(start: (done: () -> Unit) -> Unit, scroll: ScrollState =
 
 /** The mark, «BACKSTAGE» (or a back arrow on a service's page), the bell of «Avisos» and the avatar that opens the profile. */
 @Composable
-fun TopBar(me: Me, back: (() -> Unit)?, profile: () -> Unit, bell: (@Composable () -> Unit)? = null) {
+fun TopBar(me: Me, back: (() -> Unit)?, profile: () -> Unit, bell: (@Composable () -> Unit)? = null, title: (@Composable () -> Unit)? = null) {
     Column(Modifier.background(BS.base).statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -734,7 +936,9 @@ fun TopBar(me: Me, back: (() -> Unit)?, profile: () -> Unit, bell: (@Composable 
                     Face(me.displayName, me.photoUrl, 36.dp)
                 }
             }
-            Text("BACKSTAGE", style = bsLabel(15, 0.2f), color = BS.ink, modifier = Modifier.align(Alignment.Center).semantics { heading() })
+            Box(Modifier.align(Alignment.Center)) {
+                if (title != null) title() else Text("BACKSTAGE", style = bsLabel(15, 0.2f), color = BS.ink, modifier = Modifier.semantics { heading() })
+            }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.08f)))
     }
@@ -842,7 +1046,7 @@ private fun Greeting(greeting: HomeGreeting, hideLead: Boolean, showSub: Boolean
 }
 
 @Composable
-private fun Quiet(text: String) {
+internal fun Quiet(text: String) {
     Text(text, style = bsBody(15), color = BS.inkMuted, modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp))
 }
 
@@ -871,7 +1075,7 @@ private fun Pill(title: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ServicesSkeleton() {
+internal fun ServicesSkeleton() {
     Column(Modifier.padding(top = 28.dp)) {
         SkeletonBlock(140.dp, 12.dp)
         Spacer(Modifier.height(14.dp))
