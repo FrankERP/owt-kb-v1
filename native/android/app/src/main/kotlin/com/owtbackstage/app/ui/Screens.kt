@@ -89,6 +89,10 @@ import com.owtbackstage.core.LibraryStore
 import com.owtbackstage.core.MixPlayer
 import com.owtbackstage.core.NoticeRoute
 import com.owtbackstage.core.PushRegistrar
+import com.owtbackstage.core.AppConfig
+import com.owtbackstage.core.ProfileCopy
+import com.owtbackstage.core.ProfileState
+import com.owtbackstage.core.ProfileStore
 import com.owtbackstage.core.asksForNotifications
 import kotlinx.coroutines.flow.StateFlow
 import com.owtbackstage.core.NoticesState
@@ -139,9 +143,21 @@ interface AppActions {
     /** «Abrir ajustes»: this app's notification settings. */
     fun openPushSettings() {}
 
+    /** «Tu perfil»: the settings, the switches, the theme; none in a drawing test that does not open it. */
+    val profile: ProfileStore? get() = null
+
+    /** The site's address, for «Aviso de privacidad» and «Ayuda y soporte». */
+    val origin: String get() = AppConfig.PRODUCTION_ORIGIN
+
+    /** A service's page (or Inicio's next service) showed: «abrió el servicio» for the admins' activity view. */
+    fun serviceOpened(id: String) {}
+
     /** Runs [work] where the controllers live (the app's worker), then [then] on the main thread with its answer. */
     fun <T> perform(work: suspend () -> T, then: (T) -> Unit = {})
 }
+
+/** «Abrió el servicio» (the admins' activity view): what a service's page and Inicio's next service call when shown. */
+val LocalServiceOpened = androidx.compose.runtime.staticCompositionLocalOf<(String) -> Unit> { {} }
 
 /** What the player reads when there is no player (a drawing test). */
 private val NoMix = kotlinx.coroutines.flow.MutableStateFlow(MixPlayer.State())
@@ -273,6 +289,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     val pushStore = actions.push
     val push by (pushStore?.state ?: NoPush).collectAsState()
     val pushPath by (actions.pushOpens ?: NoPushPath).collectAsState()
+    val profileStore = actions.profile
+    val profileState by (profileStore?.state ?: NoProfile).collectAsState()
     // «Activa las notificaciones» on Inicio (only for the people the app asks), under «Mi disponibilidad».
     val pushInvite: (@Composable () -> Unit)? = if (pushStore != null && me.asksForNotifications) {
         {
@@ -387,7 +405,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
 
     val entry: @Composable () -> Unit = { MyAvailabilityEntry(availabilityState.summary, { openAvailability() }) }
 
-    CompositionLocalProvider(LocalMixPlayer provides mixes) {
+    CompositionLocalProvider(LocalMixPlayer provides mixes, LocalServiceOpened provides actions::serviceOpened) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val screenWidth = maxWidth
         val wide = screenWidth >= 600.dp
@@ -567,9 +585,15 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     }
 
     if (showingProfile) {
+        // Read again each time it opens, as on the iPhone: the devices, the calendar, whether the last sign-in is recent.
+        if (profileStore != null) LaunchedEffect(Unit) { actions.act { profileStore.load() } }
         ModalBottomSheet(onDismissRequest = { showingProfile = false }, containerColor = BS.base) {
             ProfileSheet(
                 me,
+                profileState,
+                profileHandlers(actions, profileStore),
+                privacyUrl = actions.origin + "/privacidad",
+                supportUrl = actions.origin + "/soporte",
                 availabilityEntry = {
                     MyAvailabilityEntry(availabilityState.summary, {
                         showingProfile = false
@@ -594,6 +618,20 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             }
         }
     }
+}
+
+/** The profile's blocks, each running on the app's worker. Without a store (a drawing test) they do nothing. */
+private fun profileHandlers(actions: AppActions, store: ProfileStore?): ProfileHandlers {
+    if (store == null) return ProfileHandlers()
+    return ProfileHandlers(
+        retry = { actions.act { store.load() } },
+        saveAlias = { alias, done -> actions.perform({ store.saveAlias(alias) }, done) },
+        setPushPref = { field, on -> actions.act { store.setPushPref(field, on) } },
+        setEmailPref = { field, on -> actions.act { store.setEmailPref(field, on) } },
+        chooseTheme = { actions.act { store.chooseTheme(it) } },
+        rotateFeed = { actions.act { store.rotateFeed() } },
+        closeDevice = { id, done -> actions.perform({ store.closeDevice(id) }, done) },
+    )
 }
 
 /** What the signed-in area shows: a tab's root, a service on it, a song on either, or «Mi disponibilidad». */
@@ -745,6 +783,8 @@ private fun Loaded(
         return
     }
     SheetTitle("Próximo servicio", Modifier.padding(top = 28.dp, bottom = 12.dp), hairline = true)
+    val opened = LocalServiceOpened.current
+    LaunchedEffect(next.id) { opened(next.id) }
     ServiceFullCard(next, today)
     val rest = list.drop(1).filter { !onlyMine || it.isMine }
     Row(Modifier.padding(top = 40.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -844,6 +884,8 @@ private fun SkeletonCard(lines: Int) {
 /** A service's own page: the full card. */
 @Composable
 fun ServicePage(service: AppService, today: String) {
+    val opened = LocalServiceOpened.current
+    LaunchedEffect(service.id) { opened(service.id) }
     Column(
         Modifier
             .fillMaxSize()
@@ -855,30 +897,47 @@ fun ServicePage(service: AppService, today: String) {
     }
 }
 
-/** «Tu perfil», phase 1: who is signed in and «Cerrar sesión». */
+/**
+ * «Tu perfil» (the iPhone's ProfileSheet): who is signed in, then Perfil, «Mi disponibilidad», Notificaciones,
+ * Calendario, Apariencia, Seguridad, Privacidad y ayuda and «Cerrar sesión». It scrolls; every block reads [state].
+ */
 @Composable
 fun ProfileSheet(
     me: Me,
+    state: ProfileState = ProfileState(),
+    handlers: ProfileHandlers = ProfileHandlers(),
+    privacyUrl: String = AppConfig.PRODUCTION_ORIGIN + "/privacidad",
+    supportUrl: String = AppConfig.PRODUCTION_ORIGIN + "/soporte",
     availabilityEntry: (@Composable () -> Unit)? = null,
     notifications: (@Composable () -> Unit)? = null,
     signOut: () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 32.dp).navigationBarsPadding(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, bottom = 32.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(26.dp),
     ) {
-        Face(me.displayName, me.photoUrl, 72.dp)
-        Text(me.displayName, style = bsDisplay(28), color = BS.ink, textAlign = TextAlign.Center)
-        Text(
-            (listOf(me.roleLabel) + me.ministryLabels).joinToString(" · "),
-            style = bsBody(15),
-            color = BS.inkMuted,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(12.dp))
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Face(me.displayName, state.settings?.photoUrl ?: me.photoUrl, 72.dp)
+            Text(me.displayName, style = bsDisplay(28), color = BS.ink, textAlign = TextAlign.Center)
+            Text(me.roleLabel, style = bsBody(15), color = BS.inkMuted, textAlign = TextAlign.Center)
+        }
+        ProfileSection("Perfil") { ProfileInfoBlock(me, state, handlers) }
         availabilityEntry?.invoke()
-        notifications?.invoke()
+        ProfileSection("Notificaciones") {
+            if (me.asksForNotifications) {
+                notifications?.invoke()
+                PushPrefsBlock(me, state, handlers)
+            }
+            EmailPrefsBlock(me, state, handlers)
+        }
+        if (showsCalendar(me, state)) ProfileSection("Calendario") { CalendarBlock(state, handlers) }
+        ProfileSection("Apariencia") { AppearanceBlock(state, handlers) }
+        ProfileSection("Seguridad") { DevicesBlock(state, handlers) }
+        ProfileSection(ProfileCopy.LEGAL_SECTION) { LegalBlock(privacyUrl, supportUrl) }
         Text(
             "Cerrar sesión",
             style = bsBody(17, BodyWeight.Semibold),
