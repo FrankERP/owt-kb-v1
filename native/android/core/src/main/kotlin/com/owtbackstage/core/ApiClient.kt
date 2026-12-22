@@ -2,6 +2,9 @@ package com.owtbackstage.core
 
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.serializer
 import java.io.IOException
 
@@ -165,6 +168,65 @@ class ApiClient(
         return PushTestOutcome.from(response.status, response.body)
     }
 
+    // «Tu perfil» (N-PF1): one read, and POST writes that answer a [ProfileWrite].
+
+    /** Everything «Tu perfil» shows, from one read (no-store on the server). */
+    suspend fun profileSettings(): ProfileSettings =
+        ProfileSettings.from(getKeepingBytes(kotlinx.serialization.json.JsonElement.serializer(), "$ME/settings").first)
+            ?: throw ApiException.Decoding()
+
+    /** Alias and/or email. An email that differs needs a recent sign-in. */
+    suspend fun saveProfile(alias: String?, email: String?): ProfileWrite<ProfileAnswer> {
+        val body = buildMap { alias?.let { put("alias", JsonPrimitive(it)) }; email?.let { put("email", JsonPrimitive(it)) } }
+        return profileWrite("/profile", JsonObject(body).toString().encodeToByteArray()) { element ->
+            (element as? JsonObject)?.let { ProfileAnswer(it.text("alias"), it.text("email")) }
+        }
+    }
+
+    /** One or more email switches; the answer is all of them as stored. */
+    suspend fun saveEmailPrefs(changes: Map<String, Boolean>): ProfileWrite<Map<String, Boolean>> =
+        profileWrite("/email-prefs", switches(changes)) { (it as? JsonObject)?.let(ProfileSettings::booleans) }
+
+    /** One push switch, only the changed key; the answer is every switch as the server reads it. */
+    suspend fun savePushPrefs(changes: Map<String, Boolean>): ProfileWrite<Map<String, Boolean>> =
+        profileWrite("/push-prefs", switches(changes)) { (it as? JsonObject)?.let(ProfileSettings::booleans) }
+
+    suspend fun saveTheme(theme: ThemePref): ProfileWrite<ThemePref> =
+        profileWrite("/theme", JsonObject(mapOf("theme" to JsonPrimitive(theme.wire))).toString().encodeToByteArray()) { element ->
+            (element as? JsonObject)?.text("themePref")?.let(ThemePref::from)
+        }
+
+    /** «Generar un enlace nuevo»: every calendar subscribed with the old link stops updating. */
+    suspend fun rotateCalendarFeed(): ProfileWrite<CalendarFeed> = profileWrite("/calendar-feed", "{}".encodeToByteArray()) { CalendarFeed.from(it) }
+
+    /** «Cerrar sesión ahí» on another device. This phone's own session answers 400 `use_sign_out`. */
+    suspend fun revokeDevice(id: String): ProfileWrite<Unit> = profileWrite("/app-sessions/${segment(id)}/revoke", "{}".encodeToByteArray()) { }
+
+    /** The day ping (`opened` null, body `{}`) or «abrió el servicio». A session that ended throws, as on every call. */
+    suspend fun recordActivity(opened: String?): MemberActivityOutcome {
+        val response = try {
+            send("$ME/activity", method = "POST", body = MemberActivityBody.encoded(opened), timeoutMillis = 20_000)
+        } catch (e: ApiException.Session) {
+            if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+            return MemberActivityOutcome.Failed
+        }
+        return MemberActivityOutcome.from(response.status)
+    }
+
+    /** `send` repeats only after a `401`, which the guard answers before any write, so nothing is written twice. */
+    private suspend fun <A> profileWrite(path: String, body: ByteArray, decode: (kotlinx.serialization.json.JsonElement) -> A?): ProfileWrite<A> {
+        val response = try {
+            send(ME + path, method = "POST", body = body, timeoutMillis = 30_000)
+        } catch (e: ApiException.Session) {
+            if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+            return ProfileWrite.Failed
+        }
+        return ProfileWrite.from(response.status, response.body, decode)
+    }
+
+    private fun switches(changes: Map<String, Boolean>): ByteArray =
+        JsonObject(changes.mapValues { JsonPrimitive(it.value) }).toString().encodeToByteArray()
+
     suspend fun myAvailabilityRead(): MyAvailabilityReadOutcome {
         val response = send("/api/app/v1/me/availability", timeoutMillis = 30_000)
         return MyAvailabilityReadOutcome.from(response.status, response.body)
@@ -246,7 +308,10 @@ class ApiClient(
         /** Thirty seconds, not the system's sixty: plain GETs, and with poor signal the saved copy is already on screen. */
         const val LAUNCH_TIMEOUT_MILLIS = 30_000L
 
+        private const val ME = "/api/app/v1/me"
         private const val NOTICES = "/api/app/v1/me/notices"
         private const val PUSH_DEVICE = "/api/app/v1/me/push-device"
     }
 }
+
+private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull

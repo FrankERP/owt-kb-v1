@@ -19,6 +19,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.owtbackstage.app.ui.AppActions
 import com.owtbackstage.app.ui.BackstageApp
 import com.owtbackstage.app.ui.BackstageTheme
+import androidx.activity.SystemBarStyle
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import com.owtbackstage.core.ThemePref
 import com.owtbackstage.core.AppConfig
 import com.owtbackstage.core.AppController
 import com.owtbackstage.core.Phase
@@ -97,6 +101,11 @@ class MainActivity : ComponentActivity() {
         override fun pushOpened() { app.pushOpens.value = null }
         override fun enablePush() = askForNotifications()
         override fun openPushSettings() = openNotificationSettings()
+        override val profile get() = app.profile
+        override val origin get() = BuildConfig.BACKSTAGE_ORIGIN
+        override fun serviceOpened(id: String) {
+            app.scope.launch { app.activity.serviceOpened((controller.state.value.phase as? Phase.SignedIn)?.me, id) }
+        }
 
         // The controllers live on the app's one worker; only the answer comes back to the screen.
         override fun <T> perform(work: suspend () -> T, then: (T) -> Unit) {
@@ -135,7 +144,20 @@ class MainActivity : ComponentActivity() {
                     value = System.currentTimeMillis()
                 }
             }
-            BackstageTheme { BackstageApp(state, now, actions) }
+            // «Apariencia»: the profile's choice (kept on the phone, so the first frame already has it), else the phone's.
+            val profile by app.profile.state.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val dark = when (profile.theme) {
+                ThemePref.System -> systemDark
+                ThemePref.Dark -> true
+                ThemePref.Light -> false
+            }
+            LaunchedEffect(dark) {
+                // The status and navigation bar icons follow the app's theme, not only the phone's.
+                val bars = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            }
+            BackstageTheme(dark) { BackstageApp(state, now, actions) }
         }
     }
 
@@ -152,6 +174,8 @@ class MainActivity : ComponentActivity() {
         getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(networkCallback)
         // The person may have turned notifications on or off in the phone's settings meanwhile.
         app.scope.launch { app.push.becameActive() }
+        // «Actividad detallada»: the CDMX day's first time in front (Alabanza's people only, silent).
+        app.scope.launch { app.activity.activeDay((controller.state.value.phase as? Phase.SignedIn)?.me) }
         if (app.foregrounded) {
             app.scope.launch {
                 controller.refreshIfStale()
