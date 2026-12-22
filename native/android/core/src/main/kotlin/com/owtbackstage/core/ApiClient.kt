@@ -112,6 +112,40 @@ class ApiClient(
         return CalendarRead.from(response.status, response.body, JovenesBody.serializer())
     }
 
+    /** Jóvenes' page: every meeting the reader may see, from 21 days back to a year ahead (403/404 = not theirs). */
+    suspend fun jovenes(): CalendarRead<JovenesBody> = try {
+        val response = send("/api/app/v1/jovenes", timeoutMillis = 60_000)
+        CalendarRead.from(response.status, response.body, JovenesBody.serializer())
+    } catch (e: ApiException.Session) {
+        if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+        CalendarRead.Failed
+    }
+
+    /** Oasis Kids' page: the next published Sundays (403/404 = not theirs). */
+    suspend fun kids(): CalendarRead<KidsMemberBody> = try {
+        val response = send("/api/app/v1/kids", timeoutMillis = 60_000)
+        CalendarRead.from(response.status, response.body, KidsMemberBody.serializer())
+    } catch (e: ApiException.Session) {
+        if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+        CalendarRead.Failed
+    }
+
+    /**
+     * «Mi parte». `send` repeats only after a `401`, which the guard answers before the writer runs. A lost answer may
+     * have landed: [JovenesPartSave.Unknown], never repeated.
+     */
+    suspend fun saveJovenesPart(token: String, part: String, body: ByteArray): JovenesPartSave {
+        val response = try {
+            send("/api/app/v1/jovenes/meetings/${segment(token)}/parts/${segment(part)}", method = "PATCH", body = body, timeoutMillis = 60_000, lostMayHaveLanded = true)
+        } catch (e: ApiException.AnswerLost) {
+            return JovenesPartSave.Unknown
+        } catch (e: ApiException.Session) {
+            if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+            return JovenesPartSave.Unknown
+        }
+        return JovenesPartSave.from(response.status, response.body)
+    }
+
     /** «Avisos»: the last 60 days, newest first, with the unread counts. */
     suspend fun notices(): NoticesList =
         NoticesStore.decodeList(getKeepingBytes(kotlinx.serialization.json.JsonElement.serializer(), NOTICES).first)

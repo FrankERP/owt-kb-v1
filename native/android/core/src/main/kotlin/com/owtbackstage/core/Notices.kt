@@ -203,12 +203,27 @@ sealed interface NoticeRoute {
     data object Admin : NoticeRoute
     data class Proposal(val roleId: String) : NoticeRoute
     data class Service(val roleId: String) : NoticeRoute
+    /** Jóvenes' page (`/jovenes`, `/jovenes/calendario`). */
+    data object Jovenes : NoticeRoute
+    /** One Jóvenes meeting (`/jovenes/reunion/{token}`): its page when the reader still sees it, else Jóvenes. */
+    data class JovenesMeeting(val token: String) : NoticeRoute
+    /** Oasis Kids' page (`/kids`). */
+    data object Kids : NoticeRoute
+
+    /** The ministry whose screens open; null: the push or aviso's own ministry decides (Alabanza by default). */
+    val ministry: AppMinistry?
+        get() = when (this) {
+            Jovenes, is JovenesMeeting -> AppMinistry.Jovenes
+            Kids -> AppMinistry.Kids
+            is Service, is Proposal, Admin -> AppMinistry.Worship
+            Home -> null
+        }
 
     /** The service's page when it is among [services]; else Inicio. A proposal opens its service for now. */
     fun serviceId(services: List<AppService>): String? = when (this) {
         is Service -> roleId.takeIf { id -> services.any { it.id == id } }
         is Proposal -> roleId.takeIf { id -> services.any { it.id == id } }
-        Admin, Home -> null
+        else -> null
     }
 
     companion object {
@@ -224,6 +239,9 @@ sealed interface NoticeRoute {
                 segments == listOf("admin") -> Admin
                 segments.size == 3 && segments[0] == "me" && segments[1] == "propose" -> Proposal(segments[2])
                 segments.isEmpty() && query["service"] != null -> Service(query.getValue("service"))
+                segments.size == 3 && segments[0] == "jovenes" && segments[1] == "reunion" -> JovenesMeeting(segments[2])
+                segments.firstOrNull() == "jovenes" -> Jovenes
+                segments.firstOrNull() == "kids" -> Kids
                 else -> Home
             }
         }
