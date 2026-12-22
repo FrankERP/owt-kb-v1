@@ -16,6 +16,7 @@ import { assignedMemberRefsQuery } from "./notifyTargets";
 import { sendPush } from "./push";
 import type { LeadReminderPushTarget } from "./leadSongReminder";
 import { pushTargets, type PlannedPush } from "./jovenesPushTargets";
+import type { PushPayload } from "./push";
 
 export const REMINDER_PUSH_MAX_MS = 8_000;
 export const REMINDER_PUSH_ROUTE_MS = 58_000;
@@ -39,6 +40,8 @@ export interface ReminderPushReport {
   leads: number;
   /** Jóvenes reminder pushes offered (N-N2). */
   jovenes?: number;
+  /** The stale-outbox alarm's push was offered to the super-admins (2026-12-22). */
+  alarm?: boolean;
   timedOut?: boolean;
   elapsedMs: number;
 }
@@ -48,6 +51,12 @@ export async function runReminderPushStep(o: {
   leadPushTargets: readonly LeadReminderPushTarget[];
   /** The Jóvenes reminders' planned pushes (N-N2); absent = none. */
   jovenesPushes?: readonly PlannedPush[];
+  /**
+   * The stale-outbox alarm's push (`staleAlarmPushPayload`) and its audience read
+   * (`readAlarmPushRecipients`), or null/absent when it did not cross (2026-12-22).
+   * Passed in, not imported: `outboxLiveness` reaches the email module.
+   */
+  alarm?: { payload: PushPayload; readRecipients: () => Promise<string[]> } | null;
   routeStarted: number;
 }): Promise<ReminderPushReport> {
   const started = Date.now();
@@ -55,7 +64,8 @@ export async function runReminderPushStep(o: {
   const bound = reminderPushBound(started - o.routeStarted);
   if (bound === null) {
     console.error(JSON.stringify({ event: "reminder_push_skipped", spentMs: started - o.routeStarted }));
-    return { ran: false, tomorrow: 0, leads, jovenes: o.jovenesPushes?.length ?? 0, elapsedMs: 0 };
+    if (o.alarm) console.error(JSON.stringify({ event: "notify_alarm_push_skipped", reason: "late" }));
+    return { ran: false, tomorrow: 0, leads, jovenes: o.jovenesPushes?.length ?? 0, ...(o.alarm ? { alarm: false } : {}), elapsedMs: 0 };
   }
   let tomorrow = 0;
   const work = (async () => {
@@ -67,6 +77,10 @@ export async function runReminderPushStep(o: {
       }),
     );
     for (const t of pushTargets(o.jovenesPushes ?? [])) sends.push(sendPush(t.memberIds, t.category, t.payload));
+    if (o.alarm) {
+      const { payload, readRecipients } = o.alarm;
+      sends.push(readRecipients().then((ids) => (ids.length ? sendPush(ids, "proposals", payload) : undefined)));
+    }
     try {
       const assigned = (await operationalClient.fetch<string[] | null>(assignedMemberRefsQuery(TOMORROW_FILTER), { day: o.day })) ?? [];
       tomorrow = assigned.length;
@@ -89,5 +103,13 @@ export async function runReminderPushStep(o: {
   if (timer) clearTimeout(timer);
   const timedOut = first === "timeout";
   if (timedOut) console.warn(`[reminderPush] passed its ${bound} ms bound`);
-  return { ran: true, tomorrow, leads, jovenes: o.jovenesPushes?.length ?? 0, ...(timedOut ? { timedOut } : {}), elapsedMs: Date.now() - started };
+  return {
+    ran: true,
+    tomorrow,
+    leads,
+    jovenes: o.jovenesPushes?.length ?? 0,
+    ...(o.alarm ? { alarm: true } : {}),
+    ...(timedOut ? { timedOut } : {}),
+    elapsedMs: Date.now() - started,
+  };
 }

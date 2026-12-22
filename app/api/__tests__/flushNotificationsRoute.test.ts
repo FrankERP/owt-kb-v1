@@ -95,6 +95,8 @@ async function bodyField(res: Response, field: string): Promise<unknown> {
 function serveReminderFetches(stale: { count: number; oldest: string | null }) {
   operationalFetch.mockImplementation(async (query: string) => {
     if (query.includes("notificationOutbox")) return stale;
+    // The alarm push's audience read (2026-12-22) answers ids; the email's answers rows.
+    if (query.includes("super-admin") && query.endsWith("]._id")) return ["sa-1"];
     if (query.includes("super-admin")) {
       return [{ _id: "sa-1", email: "boss@example.org" }];
     }
@@ -287,9 +289,14 @@ describe("layer 3 — the daily cron also sweeps", () => {
     const GET = await remindersRoute();
     const res = await GET(req({ authorization: `Bearer ${SECRET}` }));
 
-    expect(await bodyField(res, "destroyed")).toEqual({ destroyed: 2, alerted: true });
+    expect(await bodyField(res, "destroyed")).toEqual({ destroyed: 2, alerted: true, crossed: true });
     const alert = sendEmailMock.mock.calls.find((c) => /descartaron/.test(String(c[0].subject)));
     expect(alert?.[0].to).toBe("boss@example.org");
+    // 2026-12-22: and a push to the active super-admins, after that email.
+    const pushIndex = sendPushMock.mock.calls.findIndex((c) => (c[2] as { title: string }).title === "Se perdieron correos");
+    expect(sendPushMock.mock.calls[pushIndex]?.slice(0, 2)).toEqual([["sa-1"], "proposals"]);
+    const emailIndex = sendEmailMock.mock.calls.indexOf(alert!);
+    expect(sendPushMock.mock.invocationCallOrder[pushIndex]).toBeGreaterThan(sendEmailMock.mock.invocationCallOrder[emailIndex]);
   });
 
   it("stays silent when the sweep destroyed nothing", async () => {
@@ -298,7 +305,7 @@ describe("layer 3 — the daily cron also sweeps", () => {
     const GET = await remindersRoute();
     const res = await GET(req({ authorization: `Bearer ${SECRET}` }));
 
-    expect(await bodyField(res, "destroyed")).toEqual({ destroyed: 0, alerted: false });
+    expect(await bodyField(res, "destroyed")).toEqual({ destroyed: 0, alerted: false, crossed: false });
     expect(sendEmailMock.mock.calls.some((c) => /descartaron/.test(String(c[0].subject)))).toBe(false);
   });
 
@@ -312,7 +319,7 @@ describe("layer 3 — the daily cron also sweeps", () => {
     const res = await GET(req({ authorization: `Bearer ${SECRET}` }));
 
     expect(res.status).toBe(200);
-    expect(await bodyField(res, "destroyed")).toEqual({ destroyed: 0, alerted: false });
+    expect(await bodyField(res, "destroyed")).toEqual({ destroyed: 0, alerted: false, crossed: false });
   });
 });
 
@@ -372,7 +379,7 @@ describe("layer 3 — the avisos prune, the very last step (N-N1 D7)", () => {
     const GET = await remindersRoute();
     const res = await GET(req({ authorization: `Bearer ${SECRET}` }));
     expect(res.status).toBe(200);
-    expect(await bodyField(res, "destroyed")).toEqual({ destroyed: 0, alerted: false });
+    expect(await bodyField(res, "destroyed")).toEqual({ destroyed: 0, alerted: false, crossed: false });
     expect(warn).toHaveBeenCalledWith("[notice] prune failed reason=error");
   });
 });
@@ -742,6 +749,7 @@ describe("the liveness alarm", () => {
     const outbox: { count: number; oldest: string | null } = { count: 7, oldest: hoursAgo(11) };
     operationalFetch.mockImplementation(async (query: string) => {
       if (query.includes("notificationOutbox")) return { ...outbox };
+      if (query.includes("super-admin") && query.endsWith("]._id")) return ["sa-1"];
       if (query.includes("super-admin")) return [{ _id: "sa-1", email: "boss@example.org" }];
       return [];
     });
@@ -757,7 +765,10 @@ describe("the liveness alarm", () => {
     expect(sweepOutboxMock).toHaveBeenCalled();
     expect(sendEmailMock).toHaveBeenCalled();
     expect(error.mock.calls.map((c) => String(c[0])).join(" ")).toContain("notify_outbox_stale");
-    expect((await res.json()).liveness).toMatchObject({ count: 7, alerted: true });
+    expect((await res.json()).liveness).toMatchObject({ count: 7, alerted: true, crossed: true });
+    // 2026-12-22: the stale alarm's push rides the one push step, after its email and before the sweep's.
+    const push = sendPushMock.mock.calls.find((c) => (c[2] as { title: string }).title === "Los correos no están saliendo");
+    expect(push?.slice(0, 2)).toEqual([["sa-1"], "proposals"]);
   });
 
   it("still runs when the sweep throws — the alarm is not suppressed by it", async () => {
