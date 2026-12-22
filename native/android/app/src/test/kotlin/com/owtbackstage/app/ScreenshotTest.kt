@@ -57,8 +57,21 @@ import com.owtbackstage.core.Phase
 import com.owtbackstage.core.ServicesState
 import kotlinx.coroutines.runBlocking
 import com.owtbackstage.app.ui.ProfileSheet
+import com.owtbackstage.app.ui.DeleteAccountContent
+import com.owtbackstage.app.ui.ProfileHandlers
+import com.owtbackstage.app.ui.ReauthCard
 import com.owtbackstage.app.ui.PushProfileRows
 import com.owtbackstage.core.MemoryKeyValueStore
+import com.owtbackstage.core.CalendarFeed
+import com.owtbackstage.core.ConnectedDevice
+import com.owtbackstage.core.FeedUrls
+import com.owtbackstage.core.Me
+import com.owtbackstage.core.ProfileCopy
+import com.owtbackstage.core.ProfileSettings
+import com.owtbackstage.core.ProfileState
+import com.owtbackstage.core.DeletionState
+import com.owtbackstage.core.AccountDeletionCopy
+import com.owtbackstage.core.ThemePref
 import com.owtbackstage.core.PushAuthorization
 import com.owtbackstage.core.PushRegistrar
 import com.owtbackstage.core.PushTestOutcome
@@ -408,6 +421,25 @@ class ScreenshotTest {
         }
     }
 
+    private val profileSettings = ProfileSettings(
+        name = "Ana Torres",
+        alias = "Anita",
+        email = "ana@example.com",
+        hasPassword = true,
+        themePref = ThemePref.Dark,
+        emailPrefs = mapOf("emailAssigned" to true, "emailRemoved" to true, "emailRoleChanged" to false, "emailSetlist" to true),
+        pushPrefs = mapOf("assignments" to true, "setlist" to true, "proposals" to true, "reminders" to false),
+        calendar = CalendarFeed.Ready(
+            FeedUrls("https://x/a.ics", "https://x/a.ics?solo=mios", "webcal://x/a.ics", "webcal://x/m.ics", "https://calendar.google.com/a", "https://calendar.google.com/m"),
+            preview = false,
+        ),
+        devices = listOf(
+            ConnectedDevice("d1", "android", "2026-12-10T11:58:00.000Z", null, current = true),
+            ConnectedDevice("d2", "ios", "2026-11-02T18:00:00.000Z", "2026-12-09T03:00:00.000Z", current = false),
+        ),
+    )
+
+    @Config(qualifiers = "+h3000dp")
     @Test fun profileWithPush() = shot("42-perfil") {
         val actions = remember { FakeActions() }
         val availability by actions.availability.state.collectAsState()
@@ -415,9 +447,63 @@ class ScreenshotTest {
         Column(Modifier.fillMaxWidth().background(BS.base).padding(top = 24.dp)) {
             ProfileSheet(
                 SampleData.me,
+                ProfileState(phase = ProfileState.Phase.Ready, settings = profileSettings, theme = ThemePref.Dark, pushLine = ProfileCopy.NOT_SAVED),
                 availabilityEntry = { MyAvailabilityEntry(availability.summary, onClick = {}) },
                 notifications = { PushProfileRows(state, enable = {}, openSettings = {}, test = {}) },
             ) {}
+        }
+    }
+
+    /** An admin in the three ministries: the push switches grouped, «Propuestas» in the emails, the light theme. */
+    @Config(qualifiers = "+h3400dp")
+    @Test fun profileThreeMinistriesLight() = shot("43-perfil-tres-ministerios-claro", dark = false) {
+        val me = Me(id = "m3", name = "Pablo Ríos", role = "admin", ministries = listOf("worship", "jovenes", "kids"))
+        Column(Modifier.fillMaxWidth().background(BS.base).padding(top = 24.dp)) {
+            ProfileSheet(
+                me,
+                ProfileState(
+                    phase = ProfileState.Phase.Ready,
+                    settings = profileSettings.copy(alias = null, themePref = ThemePref.Light, pushPrefs = mapOf("jovenesClasses" to false)),
+                    theme = ThemePref.Light,
+                    savingPrefs = setOf("kidsAssigned"),
+                ),
+            ) {}
+        }
+    }
+
+    /** The first read failed: the retry row, and no switches. */
+    @Config(qualifiers = "+h1400dp")
+    @Test fun profileLoadFailed() = shot("44-perfil-sin-cargar") {
+        Column(Modifier.fillMaxWidth().background(BS.base).padding(top = 24.dp)) {
+            ProfileSheet(SampleData.jovenes, ProfileState(phase = ProfileState.Phase.Failed(ProfileCopy.LOAD_FAILED))) {}
+        }
+    }
+
+    /** «Eliminar mi cuenta» after a 403 reauth_required: «Volver a entrar» first, the button off until then. */
+    @Config(qualifiers = "+h1300dp")
+    @Test fun deleteAccountNeedsReentry() = shot("45-eliminar-cuenta-volver-a-entrar") {
+        DeleteAccountContent(
+            ProfileState(settings = profileSettings, deletion = DeletionState(needsReauth = true)),
+            ProfileHandlers(),
+            close = {},
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+
+    /** No answer came back: the line, and «Reintentar». */
+    @Config(qualifiers = "+h1300dp")
+    @Test fun deleteAccountNoAnswer() = shot("46-eliminar-cuenta-sin-respuesta", dark = false) {
+        DeleteAccountContent(
+            ProfileState(settings = profileSettings, deletion = DeletionState(line = AccountDeletionCopy.NO_ANSWER, offersRetry = true)),
+            ProfileHandlers(),
+            close = {},
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+
+    @Test fun reentryCard() = shot("47-volver-a-entrar") {
+        Column(Modifier.fillMaxWidth().background(BS.base).padding(24.dp)) {
+            ReauthCard(ProfileCopy.REAUTH_EMAIL, reenter = {}, renewed = {}) { _, _ -> }
         }
     }
 }

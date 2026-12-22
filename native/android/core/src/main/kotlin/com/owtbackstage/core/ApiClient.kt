@@ -2,6 +2,9 @@ package com.owtbackstage.core
 
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.serializer
 import java.io.IOException
 
@@ -165,6 +168,126 @@ class ApiClient(
         return PushTestOutcome.from(response.status, response.body)
     }
 
+    // «Tu perfil» (N-PF1): one read, and POST writes that answer a [ProfileWrite].
+
+    /** Everything «Tu perfil» shows, from one read (no-store on the server). */
+    suspend fun profileSettings(): ProfileSettings =
+        ProfileSettings.from(getKeepingBytes(kotlinx.serialization.json.JsonElement.serializer(), "$ME/settings").first)
+            ?: throw ApiException.Decoding()
+
+    /** Alias and/or email. An email that differs needs a recent sign-in. */
+    suspend fun saveProfile(alias: String?, email: String?): ProfileWrite<ProfileAnswer> {
+        val body = buildMap { alias?.let { put("alias", JsonPrimitive(it)) }; email?.let { put("email", JsonPrimitive(it)) } }
+        return profileWrite("/profile", JsonObject(body).toString().encodeToByteArray()) { element ->
+            (element as? JsonObject)?.let { ProfileAnswer(it.text("alias"), it.text("email")) }
+        }
+    }
+
+    /** One or more email switches; the answer is all of them as stored. */
+    suspend fun saveEmailPrefs(changes: Map<String, Boolean>): ProfileWrite<Map<String, Boolean>> =
+        profileWrite("/email-prefs", switches(changes)) { (it as? JsonObject)?.let(ProfileSettings::booleans) }
+
+    /** One push switch, only the changed key; the answer is every switch as the server reads it. */
+    suspend fun savePushPrefs(changes: Map<String, Boolean>): ProfileWrite<Map<String, Boolean>> =
+        profileWrite("/push-prefs", switches(changes)) { (it as? JsonObject)?.let(ProfileSettings::booleans) }
+
+    suspend fun saveTheme(theme: ThemePref): ProfileWrite<ThemePref> =
+        profileWrite("/theme", JsonObject(mapOf("theme" to JsonPrimitive(theme.wire))).toString().encodeToByteArray()) { element ->
+            (element as? JsonObject)?.text("themePref")?.let(ThemePref::from)
+        }
+
+    /** «Generar un enlace nuevo»: every calendar subscribed with the old link stops updating. */
+    suspend fun rotateCalendarFeed(): ProfileWrite<CalendarFeed> = profileWrite("/calendar-feed", "{}".encodeToByteArray()) { CalendarFeed.from(it) }
+
+    /** «Cerrar sesión ahí» on another device. This phone's own session answers 400 `use_sign_out`. */
+    suspend fun revokeDevice(id: String): ProfileWrite<Unit> = profileWrite("/app-sessions/${segment(id)}/revoke", "{}".encodeToByteArray()) { }
+
+    /** Sets the first password (`current` null) or changes it. Always needs a recent sign-in. */
+    suspend fun changePassword(current: String?, next: String): ProfileWrite<Unit> {
+        val body = buildMap { put("next", JsonPrimitive(next)); current?.let { put("current", JsonPrimitive(it)) } }
+        return profileWrite("/password", JsonObject(body).toString().encodeToByteArray()) { }
+    }
+
+    /** A square JPEG made on the phone, as the web's multipart field `photo`. */
+    suspend fun uploadPhoto(jpeg: ByteArray): ProfileWrite<String> {
+        val boundary = "Backstage-${java.util.UUID.randomUUID()}"
+        val body = java.io.ByteArrayOutputStream().apply {
+            write("--$boundary\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"foto.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".encodeToByteArray())
+            write(jpeg)
+            write("\r\n--$boundary--\r\n".encodeToByteArray())
+        }.toByteArray()
+        return profileWrite("/photo", body, contentType = "multipart/form-data; boundary=$boundary", timeoutMillis = 60_000) { element ->
+            (element as? JsonObject)?.text("photoUrl")
+        }
+    }
+
+    /**
+     * «Eliminar mi cuenta»'s one POST. `send` repeats it only after a `401`, which the door's guard answers before the
+     * body is read, so the repeat never deletes twice. 75 s: the door may take a while.
+     */
+    suspend fun deleteAccount(): AccountDeletion {
+        val response = try {
+            send("$ME/delete-account", method = "POST", body = """{"confirm":"delete-account"}""".encodeToByteArray(), timeoutMillis = 75_000, lostMayHaveLanded = true)
+        } catch (e: ApiException.AnswerLost) {
+            return AccountDeletion.Failed
+        } catch (e: ApiException.Session) {
+            if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+            return AccountDeletion.Failed
+        }
+        return AccountDeletion.from(response.status, response.body)
+    }
+
+    /**
+     * `GET /me` with a token that is NOT the session's: a re-entry's candidate. No refresh, no sign-out: any failure
+     * is the caller's «no se completó».
+     */
+    suspend fun meWithToken(bearer: String): Me {
+        val response = transport.send(
+            HttpRequest(
+                url = config.url(ME),
+                headers = mapOf("Authorization" to "Bearer $bearer", "Accept" to "application/json"),
+                timeoutMillis = 30_000,
+            ),
+        )
+        if (response.status != 200) throw ApiException.Session(SessionError.Server(response.status))
+        return try {
+            BackstageJson.decodeFromString(Me.serializer(), response.body.decodeToString())
+        } catch (e: Exception) {
+            throw ApiException.Decoding(e)
+        }
+    }
+
+    /** The day ping (`opened` null, body `{}`) or «abrió el servicio». A session that ended throws, as on every call. */
+    suspend fun recordActivity(opened: String?): MemberActivityOutcome {
+        val response = try {
+            send("$ME/activity", method = "POST", body = MemberActivityBody.encoded(opened), timeoutMillis = 20_000)
+        } catch (e: ApiException.Session) {
+            if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+            return MemberActivityOutcome.Failed
+        }
+        return MemberActivityOutcome.from(response.status)
+    }
+
+    /** `send` repeats only after a `401`, which the guard answers before any write, so nothing is written twice. */
+    private suspend fun <A> profileWrite(
+        path: String,
+        body: ByteArray,
+        contentType: String = "application/json",
+        timeoutMillis: Long = 30_000,
+        decode: (kotlinx.serialization.json.JsonElement) -> A?,
+    ): ProfileWrite<A> {
+        val response = try {
+            send(ME + path, method = "POST", body = body, timeoutMillis = timeoutMillis, contentType = contentType)
+        } catch (e: ApiException.Session) {
+            if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+            return ProfileWrite.Failed
+        }
+        return ProfileWrite.from(response.status, response.body, decode)
+    }
+
+    private fun switches(changes: Map<String, Boolean>): ByteArray =
+        JsonObject(changes.mapValues { JsonPrimitive(it.value) }).toString().encodeToByteArray()
+
     suspend fun myAvailabilityRead(): MyAvailabilityReadOutcome {
         val response = send("/api/app/v1/me/availability", timeoutMillis = 30_000)
         return MyAvailabilityReadOutcome.from(response.status, response.body)
@@ -204,13 +327,14 @@ class ApiClient(
         body: ByteArray? = null,
         timeoutMillis: Long? = null,
         lostMayHaveLanded: Boolean = false,
+        contentType: String = "application/json",
     ): HttpResponse {
         var token = sessionCall { authority.accessToken() }
         repeat(2) { attempt ->
             val headers = buildMap {
                 put("Authorization", "Bearer $token")
                 put("Accept", "application/json")
-                if (body != null) put("Content-Type", "application/json")
+                if (body != null) put("Content-Type", contentType)
             }
             val response = try {
                 transport.send(HttpRequest(url = config.url(path), method = method, headers = headers, body = body, timeoutMillis = timeoutMillis))
@@ -246,7 +370,10 @@ class ApiClient(
         /** Thirty seconds, not the system's sixty: plain GETs, and with poor signal the saved copy is already on screen. */
         const val LAUNCH_TIMEOUT_MILLIS = 30_000L
 
+        private const val ME = "/api/app/v1/me"
         private const val NOTICES = "/api/app/v1/me/notices"
         private const val PUSH_DEVICE = "/api/app/v1/me/push-device"
     }
 }
+
+private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull

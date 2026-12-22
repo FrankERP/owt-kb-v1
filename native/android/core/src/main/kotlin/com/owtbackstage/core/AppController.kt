@@ -320,6 +320,39 @@ class AppController(
     }
 
     /**
+     * «Eliminar mi cuenta» was sent: until a clear «no» comes back, whatever ends the session next reads as the
+     * deletion (a lost answer may have landed), as on the iPhone.
+     */
+    private var deleteSent = false
+
+    suspend fun <T> deleting(call: suspend () -> T): T {
+        deleteSent = true
+        return call()
+    }
+
+    /** A definite «no» to the deletion: nothing was deleted, so the mark goes. */
+    fun deletionRefused() {
+        deleteSent = false
+    }
+
+    /** The account is gone: the session ends here with «Tu cuenta se eliminó.». */
+    suspend fun accountDeleted() {
+        deleteSent = true
+        authority.end()
+        enterSignedOut(null)
+    }
+
+    /** «Tu perfil» uploaded a new photo: the face everywhere follows. */
+    fun photoChanged(url: String) {
+        _state.update { s -> (s.phase as? Phase.SignedIn)?.let { s.copy(phase = Phase.SignedIn(it.me.copy(photoUrl = url))) } ?: s }
+    }
+
+    /** «Tu perfil» saved a new alias: the name everywhere follows, without a new read. */
+    fun aliasChanged(alias: String?) {
+        _state.update { s -> (s.phase as? Phase.SignedIn)?.let { s.copy(phase = Phase.SignedIn(it.me.copy(alias = alias))) } ?: s }
+    }
+
+    /**
      * A call made by another screen (Calendario, «Mi disponibilidad») ended the session: shown as on every
      * other call. True when it did; anything else is that screen's own state.
      */
@@ -333,11 +366,13 @@ class AppController(
     // Helpers
 
     private fun enterSignedOut(notice: String?) {
+        val shown = if (deleteSent) AccountDeletionCopy.SIGNED_OUT else notice
+        deleteSent = false
         generation += 1
         cache.clear()
         servicesLoadedAt = null
         servicesShownSince = null
-        _state.value = AppState(phase = Phase.SignedOut(notice))
+        _state.value = AppState(phase = Phase.SignedOut(shown))
     }
 
     private fun show(error: Exception) {
