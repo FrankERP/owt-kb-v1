@@ -314,8 +314,10 @@ async function emailSuperAdmins(
  */
 export async function reportOutboxLiveness(now: Date = new Date()): Promise<OutboxLiveness> {
   const idle: OutboxLiveness = { count: 0, oldestHours: 0, alerted: false, crossed: false };
-  // Kept outside the try: a crossed threshold whose EMAIL threw is the case the push matters most for.
+  // Kept outside the try: a crossed threshold whose EMAIL threw is the case the push matters most for,
+  // and its push needs the real count and age.
   let crossed = false;
+  let measured = { count: 0, oldestHours: 0 };
   try {
     const row = await operationalClient.fetch<{ count?: number; oldest?: string | null } | null>(
       STALE_OUTBOX_QUERY,
@@ -331,6 +333,7 @@ export async function reportOutboxLiveness(now: Date = new Date()): Promise<Outb
     if (oldestHours < STALE_ALERT_HOURS) return { count, oldestHours, alerted: false, crossed: false };
 
     crossed = true;
+    measured = { count, oldestHours };
     // One loud structured line — and then the part that actually reaches a human.
     console.error(
       JSON.stringify({
@@ -348,7 +351,7 @@ export async function reportOutboxLiveness(now: Date = new Date()): Promise<Outb
     return { count, oldestHours, alerted: reached, crossed: true };
   } catch (err) {
     console.error(JSON.stringify({ event: "notify_outbox_liveness_failed" }), err);
-    return { ...idle, crossed };
+    return { ...idle, ...measured, crossed };
   }
 }
 
@@ -398,7 +401,9 @@ export async function reportDestroyedMail(
   source: DestroyedMailSource,
   /**
    * When the hosting route must be done with pushes (layer 2: the write's
-   * `committedAt` + 50 s; the daily cron: its start + 50 s). Absent: no push.
+   * `committedAt` + 50 s; the daily cron: its start + 55 s, the sweep's own route
+   * deadline, so a late alarm push can make that day's account sweep and prune
+   * skip, both retried the next day). Absent: no push.
    */
   options: { pushDeadlineAt?: number } = {},
 ): Promise<DestroyedMail> {
