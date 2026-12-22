@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { tomorrowDateStr } from "@/app/utils/notifyTargets";
 import { runReminderPushStep } from "@/app/utils/reminderPushStep";
-import { reportDestroyedMail, reportOutboxLiveness } from "@/app/utils/outboxLiveness";
+import {
+  readAlarmPushRecipients,
+  reportDestroyedMail,
+  reportOutboxLiveness,
+  staleAlarmPushPayload,
+} from "@/app/utils/outboxLiveness";
 import { sweepOutbox } from "@/app/utils/outboxSweep";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 import { sendLeadSongReminders, sweepOptionsAfterReminders } from "@/app/utils/leadSongReminder";
@@ -89,7 +94,15 @@ async function getHandler(req: NextRequest) {
   // AFTER every reminder email and the alarm, under `min(8 s, 58 s − spent)`,
   // skipped under 2 s. A push is a convenience on top of the emails: a hung FCM
   // call can no longer take an email's or the alarm's time. Never throws.
-  const push = await runReminderPushStep({ day, leadPushTargets: lead.pushTargets, jovenesPushes, routeStarted });
+  // Since 2026-12-22 the stale alarm's push rides this step too (after its email, never before the sweep).
+  const alarmPayload = staleAlarmPushPayload(liveness);
+  const push = await runReminderPushStep({
+    day,
+    leadPushTargets: lead.pushTargets,
+    jovenesPushes,
+    alarm: alarmPayload ? { payload: alarmPayload, readRecipients: readAlarmPushRecipients } : null,
+    routeStarted,
+  });
   const remindersMs =
     (leadReminders.elapsedMs ?? 0) + (eveReminders.elapsedMs ?? 0) + (meetingReminders.elapsedMs ?? 0) + push.elapsedMs;
 
@@ -138,7 +151,8 @@ async function getHandler(req: NextRequest) {
   // purpose: this one reports what THIS sweep just destroyed, so it has nothing
   // to measure until the sweep has run. It is the only reporter layer 3 has —
   // the JSON below goes to Vercel's scheduler, which reads none of it.
-  const destroyed = await reportDestroyedMail(sweep, "El barrido diario");
+  // Its push (2026-12-22) follows its email, held to the route's 55 s like stage 9.
+  const destroyed = await reportDestroyedMail(sweep, "El barrido diario", { pushDeadlineAt: routeStarted + 55_000 });
 
   // AD1 (D3, P6): the deleted accounts' cleanup, just before the prune, under the same 50 s / 55 s bounds.
   await sweepDeletedAccountsBounded(routeStarted);
