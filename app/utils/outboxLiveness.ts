@@ -49,6 +49,7 @@ import { appBaseUrl, escapeHtml, getAllowlist, isEmailAllowed } from "./assignme
 import { sendEmail } from "./email";
 import type { SweepReport } from "./outboxSweep";
 import { C, shell, td, tr } from "./emailShell";
+import { sendPush, type PushPayload } from "./push";
 // A generic "positive number, or the fallback" env parser whose name records its
 // first caller; reused here rather than re-implemented (it already rejects `""`,
 // non-numeric and non-positive values, and has its own tests).
@@ -90,6 +91,11 @@ export interface OutboxLiveness {
    * email IS the mitigation, so "logged it and reached nobody" is not an alert.
    */
   alerted: boolean;
+  /**
+   * Did it cross `NOTIFY_STALE_ALERT_HOURS`, whatever the mailbox did? The daily
+   * cron's push step buzzes the super-admins on this (see "The alarm's push").
+   */
+  crossed: boolean;
 }
 
 /**
@@ -117,6 +123,8 @@ export interface DestroyedMail {
    * `destroyed > 0, alerted: false`, so do not branch on them here.
    */
   alerted: boolean;
+  /** Did it cross the MAIL threshold (`failed >= 2` or `lost > 0`), whatever the mailbox did? */
+  crossed: boolean;
 }
 
 interface SuperAdmin {
@@ -305,7 +313,9 @@ async function emailSuperAdmins(
  * can never fail because its alarm could not read or send.
  */
 export async function reportOutboxLiveness(now: Date = new Date()): Promise<OutboxLiveness> {
-  const idle: OutboxLiveness = { count: 0, oldestHours: 0, alerted: false };
+  const idle: OutboxLiveness = { count: 0, oldestHours: 0, alerted: false, crossed: false };
+  // Kept outside the try: a crossed threshold whose EMAIL threw is the case the push matters most for.
+  let crossed = false;
   try {
     const row = await operationalClient.fetch<{ count?: number; oldest?: string | null } | null>(
       STALE_OUTBOX_QUERY,
@@ -316,10 +326,11 @@ export async function reportOutboxLiveness(now: Date = new Date()): Promise<Outb
     if (!count || !oldest) return idle;
 
     const ms = now.getTime() - Date.parse(oldest);
-    if (!Number.isFinite(ms)) return { count, oldestHours: 0, alerted: false };
+    if (!Number.isFinite(ms)) return { count, oldestHours: 0, alerted: false, crossed: false };
     const oldestHours = ms / 3_600_000;
-    if (oldestHours < STALE_ALERT_HOURS) return { count, oldestHours, alerted: false };
+    if (oldestHours < STALE_ALERT_HOURS) return { count, oldestHours, alerted: false, crossed: false };
 
+    crossed = true;
     // One loud structured line — and then the part that actually reaches a human.
     console.error(
       JSON.stringify({
@@ -334,10 +345,10 @@ export async function reportOutboxLiveness(now: Date = new Date()): Promise<Outb
     // as the mitigation for layer 1's single point of failure, so a run that
     // reached nobody has not alerted, however loudly it logged.
     const reached = await emailSuperAdmins(buildStaleEmail({ count, oldestHours }), "notify_outbox_stale");
-    return { count, oldestHours, alerted: reached };
+    return { count, oldestHours, alerted: reached, crossed: true };
   } catch (err) {
     console.error(JSON.stringify({ event: "notify_outbox_liveness_failed" }), err);
-    return idle;
+    return { ...idle, crossed };
   }
 }
 
@@ -385,21 +396,27 @@ export async function reportDestroyedMail(
   sweep: SweepReport | { error: string } | null | undefined,
   /** Which sweep this was — see `DestroyedMailSource`. Required, and typed. */
   source: DestroyedMailSource,
+  /**
+   * When the hosting route must be done with pushes (layer 2: the write's
+   * `committedAt` + 50 s; the daily cron: its start + 50 s). Absent: no push.
+   */
+  options: { pushDeadlineAt?: number } = {},
 ): Promise<DestroyedMail> {
   let destroyed = 0;
+  let crossed = false;
   try {
     // `in`, not a cast. The route's `sweep` is a union — a real report, or
     // `{error}` when the sweep threw — and an assertion would keep compiling
     // after a rename of `SweepReport.failed` while this alarm went permanently
     // silent. That is the exact silent-failure class this function exists to
     // remove, so it is not one to reintroduce in the function's own signature.
-    if (!sweep || !("failed" in sweep)) return { destroyed: 0, alerted: false };
+    if (!sweep || !("failed" in sweep)) return { destroyed: 0, alerted: false, crossed: false };
     const { failed, lost, skipped } = sweep;
     destroyed = failed + lost + skipped;
     // Guard the arithmetic, not just the types. A hand-built report or a JSON
     // round-trip with a missing counter would make this NaN, and `NaN <= 0` is
     // false — so the alarm would mail a super-admin the word "NaN".
-    if (!Number.isFinite(destroyed) || destroyed <= 0) return { destroyed: 0, alerted: false };
+    if (!Number.isFinite(destroyed) || destroyed <= 0) return { destroyed: 0, alerted: false, crossed: false };
 
     // ALL THREE are logged, because all three are mail nobody will receive.
     console.error(JSON.stringify({ event: "notify_sweep_destroyed", source, failed, lost, skipped }));
@@ -416,19 +433,128 @@ export async function reportDestroyedMail(
     // ordinary weeks stops being read. Issue #20 reaches the same conclusion for
     // layer 2 independently. `skipped` still rides along in the body when the
     // mail goes out for another reason, so it is reported without triggering.
-    if (failed < 2 && lost <= 0) return { destroyed, alerted: false };
+    if (failed < 2 && lost <= 0) return { destroyed, alerted: false, crossed: false };
+    crossed = true;
     // `alerted` follows the MAILBOX, not the attempt — the same rule the stale
     // alarm uses, and for the same reason: the email is the whole mitigation.
     const reached = await emailSuperAdmins(
       buildDestroyedEmail({ failed, lost, skipped, source }),
       "notify_sweep_destroyed",
     );
-    return { destroyed, alerted: reached };
+    // The push goes AFTER the email of the same moment (CLAUDE.md), bounded to the route.
+    if (options.pushDeadlineAt !== undefined) {
+      await sendAlarmPush(destroyedAlarmPushPayload({ destroyed, source }), alarmPushBound(options.pushDeadlineAt));
+    }
+    return { destroyed, alerted: reached, crossed };
   } catch (err) {
     console.error(JSON.stringify({ event: "notify_sweep_destroyed_failed" }), err);
     // `destroyed` keeps what was actually counted. Zeroing it here would report
     // "nothing was destroyed" about a run that destroyed mail and then failed to
     // say so — the one answer that is worse than the failure itself.
-    return { destroyed, alerted: false };
+    // A crossed threshold whose email threw still buzzes: the push is the second channel.
+    if (crossed && options.pushDeadlineAt !== undefined) {
+      await sendAlarmPush(destroyedAlarmPushPayload({ destroyed, source }), alarmPushBound(options.pushDeadlineAt));
+    }
+    return { destroyed, alerted: false, crossed };
+  }
+}
+
+// ── The alarm's push (2026-12-22) ────────────────────────────────────────────
+//
+// Until now both alarms were the last Alabanza moments that only sent an EMAIL
+// (Frank 2026-12-22: the ones that only mail should push too). A push is the
+// second channel for exactly the morning these alarms describe: mail is not
+// moving, so an alarm that rides only on mail can be the one nobody reads.
+//
+// - **Who:** the ACTIVE super-admins (a disabled member has no live app session,
+//   so `sendPush` would drop them anyway; the email keeps them, see above).
+// - **Category `proposals`**, the one every admin-only push already rides
+//   («Cambió el equipo», «Conflicto de disponibilidad», «Un lugar quedó libre»):
+//   no new switch, so no app build is needed, and the person can still turn it
+//   off as Frank asked of every push («completamente configurables»). It is also
+//   kept as an aviso (`sendPush` records it), so the bell shows it even with the
+//   switch off.
+// - **After the email**, under `min(8 s, deadline − now)` and skipped under 2 s,
+//   like every push (N-P1 D12). The stale alarm's push is planned into the daily
+//   cron's ONE push step instead (D10, `runReminderPushStep`), because that alarm
+//   runs BEFORE the sweep and a push there must not take the sweep's time.
+// - Production only, like every push (`sendPush`); a preview deployment records
+//   the aviso under its own origin and buzzes nothing.
+
+/** The active super-admins: the alarm push's audience. */
+export const ALARM_PUSH_QUERY = `*[_type == "teamMembers" && ${priv("role")} == "super-admin" && ${priv("disabled")} != true && !(string::startsWith(_id, "service-account-") || _id == "member-dev-verify")]._id`;
+
+export const ALARM_PUSH_MAX_MS = 8_000;
+export const ALARM_PUSH_FLOOR_MS = 2_000;
+
+/** `min(8 s, deadlineAt − now)`, or null under 2 s. */
+export function alarmPushBound(deadlineAt: number, now: number = Date.now()): number | null {
+  const ms = Math.min(ALARM_PUSH_MAX_MS, deadlineAt - now);
+  return ms < ALARM_PUSH_FLOOR_MS ? null : ms;
+}
+
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+/** The stale alarm's push, or null when it did not cross. Pure. */
+export function staleAlarmPushPayload(liveness: Pick<OutboxLiveness, "count" | "oldestHours" | "crossed">): PushPayload | null {
+  if (!liveness.crossed) return null;
+  return {
+    title: "Los correos no están saliendo",
+    body: `Hay ${plural(liveness.count, "aviso", "avisos")} sin enviar; el más antiguo lleva ${round1(liveness.oldestHours)} h esperando.`,
+    path: "/admin",
+  };
+}
+
+/** The destroyed-mail alarm's push. Pure. */
+export function destroyedAlarmPushPayload(o: { destroyed: number; source: DestroyedMailSource }): PushPayload {
+  return {
+    title: "Se perdieron correos",
+    body: `${o.source} no entregó ${plural(o.destroyed, "correo", "correos")} y no se van a reintentar. Revisa los logs de Vercel antes de una hora.`,
+    path: "/admin",
+  };
+}
+
+/** Read the active super-admins. Throws on a failed read (the callers guard it). */
+export async function readAlarmPushRecipients(): Promise<string[]> {
+  const rows = await operationalClient.fetch<string[] | null>(ALARM_PUSH_QUERY, {});
+  return (rows ?? []).filter((id): id is string => typeof id === "string" && id.length > 0);
+}
+
+export interface AlarmPushDeps {
+  readRecipients: () => Promise<string[]>;
+  push: (memberIds: string[], payload: PushPayload) => Promise<unknown>;
+}
+
+const ALARM_PUSH_DEPS: AlarmPushDeps = {
+  readRecipients: readAlarmPushRecipients,
+  push: (ids, payload) => sendPush(ids, "proposals", payload),
+};
+
+/** Read the audience and push, the whole thing held to `bound`. Never throws. */
+export async function sendAlarmPush(
+  payload: PushPayload,
+  bound: number | null,
+  deps: AlarmPushDeps = ALARM_PUSH_DEPS,
+): Promise<void> {
+  if (bound === null) {
+    console.warn(JSON.stringify({ event: "notify_alarm_push_skipped", reason: "late" }));
+    return;
+  }
+  const work = (async () => {
+    const ids = await deps.readRecipients();
+    if (ids.length) await deps.push(ids, payload);
+  })().catch((err) => {
+    console.error(JSON.stringify({ event: "notify_alarm_push_failed" }), err instanceof Error ? err.message : "error");
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), bound);
+  });
+  try {
+    if ((await Promise.race([work.then(() => "done" as const), timeout])) === "timeout") {
+      console.warn(JSON.stringify({ event: "notify_alarm_push_timeout", boundMs: bound }));
+    }
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }

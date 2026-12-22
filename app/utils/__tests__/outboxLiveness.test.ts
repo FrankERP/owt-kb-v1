@@ -20,9 +20,21 @@ vi.mock("@/sanity/lib/operationalClient", () => ({
 vi.mock("@/app/utils/email", () => ({
   sendEmail: (...a: unknown[]) => sendEmailMock(...a),
 }));
+const sendPushMock = vi.fn();
+vi.mock("@/app/utils/push", () => ({
+  sendPush: (...a: unknown[]) => sendPushMock(...a),
+}));
 
 import type { SweepReport } from "../outboxSweep";
-import { reportDestroyedMail } from "../outboxLiveness";
+import {
+  ALARM_PUSH_QUERY,
+  alarmPushBound,
+  destroyedAlarmPushPayload,
+  reportDestroyedMail,
+  reportOutboxLiveness,
+  sendAlarmPush,
+  staleAlarmPushPayload,
+} from "../outboxLiveness";
 
 const SUPER_ADMIN = [{ _id: "m1", email: "owner@example.com" }];
 
@@ -46,6 +58,8 @@ beforeEach(() => {
   vi.restoreAllMocks();
   operationalFetch.mockReset();
   sendEmailMock.mockReset();
+  sendPushMock.mockReset();
+  sendPushMock.mockResolvedValue(undefined);
   vi.spyOn(console, "error").mockImplementation(() => {});
   process.env.EMAIL_ALLOWLIST = "*";
   delete process.env.EMAIL_REDIRECT_TO;
@@ -56,13 +70,13 @@ beforeEach(() => {
 describe("reportDestroyedMail", () => {
   it("stays quiet when the sweep destroyed nothing", async () => {
     const r = await reportDestroyedMail(report({ emailed: 5, consumed: 2 }), "El barrido diario");
-    expect(r).toEqual({ destroyed: 0, alerted: false });
+    expect(r).toEqual({ destroyed: 0, alerted: false, crossed: false });
     expect(sendEmailMock).not.toHaveBeenCalled();
   });
 
   it("alerts a super-admin when a send failed", async () => {
     const r = await reportDestroyedMail(report({ failed: 2 }), "El barrido diario");
-    expect(r).toEqual({ destroyed: 2, alerted: true });
+    expect(r).toEqual({ destroyed: 2, alerted: true, crossed: true });
     expect(sendEmailMock).toHaveBeenCalledTimes(1);
     expect(sendEmailMock.mock.calls[0][0].to).toBe("owner@example.com");
   });
@@ -91,7 +105,7 @@ describe("reportDestroyedMail", () => {
   // one undeliverable address recurs on every sweep carrying a notice for them.
   it("does not email on a single failed send", async () => {
     const r = await reportDestroyedMail(report({ failed: 1 }), "El barrido diario");
-    expect(r).toEqual({ destroyed: 1, alerted: false });
+    expect(r).toEqual({ destroyed: 1, alerted: false, crossed: false });
     expect(sendEmailMock).not.toHaveBeenCalled();
   });
 
@@ -154,13 +168,13 @@ describe("reportDestroyedMail", () => {
   it("reports alerted:false when every send fails", async () => {
     sendEmailMock.mockResolvedValue({ ok: false, error: "boom" });
     const r = await reportDestroyedMail(report({ failed: 3 }), "El barrido diario");
-    expect(r).toEqual({ destroyed: 3, alerted: false });
+    expect(r).toEqual({ destroyed: 3, alerted: false, crossed: true });
   });
 
   it("reports alerted:false when there is no super-admin to reach", async () => {
     operationalFetch.mockResolvedValue([]);
     const r = await reportDestroyedMail(report({ failed: 3 }), "El barrido diario");
-    expect(r).toEqual({ destroyed: 3, alerted: false });
+    expect(r).toEqual({ destroyed: 3, alerted: false, crossed: true });
     expect(sendEmailMock).not.toHaveBeenCalled();
   });
 
@@ -172,6 +186,7 @@ describe("reportDestroyedMail", () => {
     await expect(reportDestroyedMail(report({ failed: 2 }), "El barrido diario")).resolves.toEqual({
       destroyed: 2,
       alerted: false,
+      crossed: true,
     });
   });
 
@@ -179,7 +194,136 @@ describe("reportDestroyedMail", () => {
   // and the `in` narrowing — not a cast — is what keeps it from being read as 0.
   it("treats a sweep that threw as nothing destroyed", async () => {
     const r = await reportDestroyedMail({ error: "sweep_failed" }, "El barrido diario");
-    expect(r).toEqual({ destroyed: 0, alerted: false });
+    expect(r).toEqual({ destroyed: 0, alerted: false, crossed: false });
     expect(sendEmailMock).not.toHaveBeenCalled();
+  });
+});
+
+
+// 2026-12-22: the two alarms were the last Alabanza moments that only mailed. Each
+// now also pushes to the ACTIVE super-admins, after its email, category `proposals`.
+describe("the alarm's push", () => {
+  /** The email's read answers SUPER_ADMIN (rows); the push's read answers ids. */
+  const routeReads = (pushIds: string[] = ["m1"]) =>
+    operationalFetch.mockImplementation(async (query: string) =>
+      query === ALARM_PUSH_QUERY ? pushIds : SUPER_ADMIN,
+    );
+
+  it("pushes the destroyed-mail alarm after its email, to the active super-admins", async () => {
+    routeReads(["m1", "m9"]);
+    const order: string[] = [];
+    sendEmailMock.mockImplementation(async () => (order.push("email"), { ok: true }));
+    sendPushMock.mockImplementation(async () => void order.push("push"));
+    const r = await reportDestroyedMail(report({ failed: 2 }), "Un barrido tras una edición", {
+      pushDeadlineAt: Date.now() + 50_000,
+    });
+    expect(r).toEqual({ destroyed: 2, alerted: true, crossed: true });
+    expect(order).toEqual(["email", "push"]);
+    expect(sendPushMock).toHaveBeenCalledWith(["m1", "m9"], "proposals", {
+      title: "Se perdieron correos",
+      body: "Un barrido tras una edición no entregó 2 correos y no se van a reintentar. Revisa los logs de Vercel antes de una hora.",
+      path: "/admin",
+    });
+  });
+
+  it("does not push without a deadline (a caller that never opted in)", async () => {
+    routeReads();
+    await reportDestroyedMail(report({ failed: 3 }), "El barrido diario");
+    expect(sendPushMock).not.toHaveBeenCalled();
+  });
+
+  it("does not push under the mail threshold", async () => {
+    routeReads();
+    await reportDestroyedMail(report({ failed: 1, skipped: 4 }), "El barrido diario", { pushDeadlineAt: Date.now() + 50_000 });
+    expect(sendPushMock).not.toHaveBeenCalled();
+  });
+
+  it("still pushes when the email's read threw: the push is the second channel", async () => {
+    operationalFetch.mockImplementation(async (query: string) => {
+      if (query === ALARM_PUSH_QUERY) return ["m1"];
+      throw new Error("email read down");
+    });
+    const r = await reportDestroyedMail(report({ lost: 1 }), "El barrido diario", { pushDeadlineAt: Date.now() + 50_000 });
+    expect(r).toEqual({ destroyed: 1, alerted: false, crossed: true });
+    expect(sendPushMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips the push when less than 2 s of the route is left", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    routeReads();
+    await reportDestroyedMail(report({ failed: 2 }), "El barrido diario", { pushDeadlineAt: Date.now() + 1_000 });
+    expect(sendPushMock).not.toHaveBeenCalled();
+  });
+
+  it("the audience is active super-admins, never a system account", () => {
+    expect(ALARM_PUSH_QUERY).toContain(`== "super-admin"`);
+    expect(ALARM_PUSH_QUERY).toContain(`!= true`);
+    expect(ALARM_PUSH_QUERY).toContain(`service-account-`);
+    expect(ALARM_PUSH_QUERY).toContain(`member-dev-verify`);
+  });
+
+  it("alarmPushBound: min(8 s, deadline − now), null under 2 s", () => {
+    expect(alarmPushBound(100_000, 0)).toBe(8_000);
+    expect(alarmPushBound(5_000, 0)).toBe(5_000);
+    expect(alarmPushBound(1_999, 0)).toBeNull();
+  });
+
+  it("sendAlarmPush never throws, and returns at its bound", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.useFakeTimers();
+    try {
+      const hung = sendAlarmPush(destroyedAlarmPushPayload({ destroyed: 2, source: "El barrido diario" }), 3_000, {
+        readRecipients: async () => ["m1"],
+        push: () => new Promise(() => {}),
+      });
+      await vi.advanceTimersByTimeAsync(3_000);
+      await expect(hung).resolves.toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+    await expect(
+      sendAlarmPush(destroyedAlarmPushPayload({ destroyed: 1, source: "El barrido diario" }), 3_000, {
+        readRecipients: async () => {
+          throw new Error("down");
+        },
+        push: async () => undefined,
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("the stale alarm reports crossed, and its push says how many and how old", async () => {
+    const now = new Date("2026-12-22T12:00:00Z");
+    operationalFetch.mockImplementation(async (query: string) =>
+      query.includes("notificationOutbox") ? { count: 3, oldest: "2026-12-22T04:30:00Z" } : SUPER_ADMIN,
+    );
+    const r = await reportOutboxLiveness(now);
+    expect(r).toMatchObject({ count: 3, alerted: true, crossed: true });
+    expect(staleAlarmPushPayload(r)).toEqual({
+      title: "Los correos no están saliendo",
+      body: "Hay 3 avisos sin enviar; el más antiguo lleva 7.5 h esperando.",
+      path: "/admin",
+    });
+    expect(staleAlarmPushPayload({ count: 1, oldestHours: 6, crossed: true })?.body).toBe(
+      "Hay 1 aviso sin enviar; el más antiguo lleva 6 h esperando.",
+    );
+    // The stale alarm never pushes itself: the cron's one push step does (D10).
+    expect(sendPushMock).not.toHaveBeenCalled();
+  });
+
+  it("the stale alarm: no push under the threshold, and crossed survives a failed email", async () => {
+    const now = new Date("2026-12-22T12:00:00Z");
+    operationalFetch.mockImplementation(async (query: string) =>
+      query.includes("notificationOutbox") ? { count: 2, oldest: "2026-12-22T11:00:00Z" } : SUPER_ADMIN,
+    );
+    const quiet = await reportOutboxLiveness(now);
+    expect(quiet.crossed).toBe(false);
+    expect(staleAlarmPushPayload(quiet)).toBeNull();
+
+    operationalFetch.mockImplementation(async (query: string) => {
+      if (query.includes("notificationOutbox")) return { count: 2, oldest: "2026-12-21T11:00:00Z" };
+      throw new Error("email read down");
+    });
+    const failed = await reportOutboxLiveness(now);
+    expect(failed).toMatchObject({ alerted: false, crossed: true });
   });
 });

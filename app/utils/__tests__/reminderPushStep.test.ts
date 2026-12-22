@@ -63,6 +63,37 @@ describe("runReminderPushStep", () => {
     expect(jovenes[0][2]).toEqual({ title: remind.title, body: remind.body, path: remind.path });
   });
 
+  it("2026-12-22: the stale alarm's push rides the step, to the super-admins, category proposals", async () => {
+    const payload = { title: "Los correos no están saliendo", body: "Hay 3 avisos sin enviar; el más antiguo lleva 7 h esperando.", path: "/admin" };
+    const out = await runReminderPushStep({
+      day: "2026-12-10",
+      leadPushTargets: [],
+      alarm: { payload, readRecipients: async () => ["sa-1"] },
+      routeStarted: Date.now(),
+    });
+    expect(out).toMatchObject({ ran: true, alarm: true });
+    expect(sendPushMock.mock.calls.find((c) => c[1] === "proposals")).toEqual([["sa-1"], "proposals", payload]);
+  });
+
+  it("no alarm: no alarm push and no alarm field", async () => {
+    const out = await runReminderPushStep({ day: "2026-12-10", leadPushTargets: [], alarm: null, routeStarted: Date.now() });
+    expect(out).not.toHaveProperty("alarm");
+    expect(sendPushMock.mock.calls.some((c) => c[1] === "proposals")).toBe(false);
+  });
+
+  it("a late step skips the alarm push too, and says so", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const read = vi.fn(async () => ["sa-1"]);
+    const out = await runReminderPushStep({
+      day: "2026-12-10",
+      leadPushTargets: [],
+      alarm: { payload: { title: "t", body: "b", path: "/admin" }, readRecipients: read },
+      routeStarted: Date.now() - 57_000,
+    });
+    expect(out).toMatchObject({ ran: false, alarm: false });
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("a hung FCM call returns at the bound, never past it", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.useFakeTimers();
