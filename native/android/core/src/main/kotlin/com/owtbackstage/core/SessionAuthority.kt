@@ -96,6 +96,44 @@ class SessionAuthority(
         }
     }
 
+    // «Volver a entrar» (the iPhone's D3): a second sign-in while signed in, for the changes that hand over the account.
+
+    /**
+     * Redeems a re-entry's code WITHOUT storing it: the session in use is untouched until [adoptCandidate]. Throws on
+     * any refusal or a sign-out meanwhile; the caller says «no se completó».
+     */
+    suspend fun exchangeCandidate(code: String, verifier: String): TokenSet {
+        val started = mutex.withLock { generation }
+        val outcome = postToken(
+            mapOf(
+                "grant_type" to "authorization_code",
+                "code" to code,
+                "redirect_uri" to config.redirectUri,
+                "client_id" to AppConfig.CLIENT_ID,
+                "code_verifier" to verifier,
+            ),
+            started,
+        )
+        return when (outcome) {
+            is TokenEndpointOutcome.Tokens -> outcome.tokens
+            TokenEndpointOutcome.AccountDisabled -> throw SessionException(SessionError.AccountDisabled)
+            TokenEndpointOutcome.InvalidGrant -> throw SessionException(SessionError.SignedOut)
+            is TokenEndpointOutcome.Unavailable, TokenEndpointOutcome.RefreshInProgress -> throw SessionException(SessionError.Unavailable)
+            is TokenEndpointOutcome.Failure -> throw SessionException(SessionError.Server(outcome.status))
+        }
+    }
+
+    /**
+     * The same person signed in again: their new pair replaces the one in use, in one step. Answers the refresh token
+     * it replaced, for the caller to revoke. A refresh of the old pair still in flight finds the pair changed and
+     * hands back the new one (see [performRefresh]). Throws when the session ended meanwhile.
+     */
+    suspend fun adoptCandidate(candidate: TokenSet): String = mutex.withLock {
+        val replaced = tokens?.refreshToken ?: throw SessionException(SessionError.SignedOut)
+        adopt(candidate)
+        replaced
+    }
+
     /**
      * Tells the server to end the grant behind [refreshToken] (RFC 7009). True only on its `200`;
      * the server answers `200` for a token it no longer knows too.
