@@ -628,6 +628,8 @@ too, is separate and read by `wantsNotification` — independent on purpose):
 | A published service moves day, or a special's time or name changes (`editRole`, 2026-12-21) | «Cambió tu servicio» | who was seated and still is, minus the actor; never a draft or a past service | `/?service=<roleId>` | assignments |
 | Someone deletes their own account and held upcoming seats (AD1 D4 follow-up, 2026-12-21) | «Un lugar quedó libre» (never names the person) | worship admins (`ADMIN_RECIPIENTS_QUERY`) | `/admin` | proposals |
 | A publish of a service that already carries a pastor message or team note (A13, 2026-12-21) | «Mensaje del pastor» / «Mensaje para el equipo» | as when the message appears (pastor: minus the leads) | `/?service=<roleId>` | assignments |
+| The liveness alarm crosses 6 h (daily cron's push step, AFTER its email, 2026-12-22) | «Los correos no están saliendo» | the ACTIVE super-admins (`ALARM_PUSH_QUERY`) | `/admin` | proposals |
+| The destroyed-mail alarm crosses `failed >= 2` or `lost > 0` (after its email; daily cron and layer 2, 2026-12-22) | «Se perdieron correos» | the ACTIVE super-admins | `/admin` | proposals |
 
 **Jóvenes (N-N2, 2026-12-21).** Until N-N2 every Jóvenes moment was an email only: it never buzzed and never
 became an aviso. Each one now ALSO goes through `sendPush` (`ministryEventPush.ts`), after its email and held to
@@ -944,6 +946,17 @@ secret. `STALE_ALERT_HOURS` is 6 and the measured p90 interval is 8.6 h, so the
 alarm can fire on lateness that is merely ordinary. Bounded — the alarm rides the
 daily cron, so at most one mail a day — but if issue #25's experiment makes
 delivery worse, this is the noise that grows.
+
+**Both alarms also push (2026-12-22).** They were the last Alabanza moments that only mailed (Frank 2026-12-22:
+the email-only ones should push too). A push is the second channel for exactly the morning these alarms describe:
+mail is not moving. Each pushes to the ACTIVE super-admins (`ALARM_PUSH_QUERY`; the email keeps disabled ones,
+`sendPush` could not reach them anyway), category `proposals` like every admin-only push, so no new phone switch
+and no app build, and it is kept as an aviso. The push follows the alarm's `crossed`, not `alerted`: a crossed
+threshold whose email reached nobody, or whose email read threw, still buzzes. The liveness alarm's push is planned
+into the cron's ONE push step (`runReminderPushStep`, D10), never before the sweep; the destroyed-mail alarm's runs
+right after its email, under `min(8 s, deadline − now)`, skipped under 2 s (`alarmPushBound`; the cron's deadline is
+its start + 55 s, layer 2's the write's `committedAt` + 50 s). Logs: `notify_alarm_push_skipped`,
+`notify_alarm_push_failed`, `notify_alarm_push_timeout`. Production only, like every push.
 
 **It measures before the sweep runs, deliberately.** Measuring after would read
 an outbox the sweep had just emptied and report healthy — which is exactly the

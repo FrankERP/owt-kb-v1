@@ -1102,8 +1102,9 @@ async function commitUpserts(
   // guard, so without this the module's "a post-commit throw never escapes"
   // property would depend on a contract maintained in another file. `undefined`
   // (the sweep itself threw) reports nothing destroyed rather than guessing.
+  // Its push (2026-12-22) goes after its email, inside the write's push budget.
   await attempt("destroyed-mail alarm", () =>
-    reportDestroyedMail(sweep, "Un barrido tras una edición"),
+    reportDestroyedMail(sweep, "Un barrido tras una edición", { pushDeadlineAt: committedAt + PUSH_ROUTE_BUDGET_MS }),
   );
 }
 
