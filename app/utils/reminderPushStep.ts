@@ -79,7 +79,15 @@ export async function runReminderPushStep(o: {
     for (const t of pushTargets(o.jovenesPushes ?? [])) sends.push(sendPush(t.memberIds, t.category, t.payload));
     if (o.alarm) {
       const { payload, readRecipients } = o.alarm;
-      sends.push(readRecipients().then((ids) => (ids.length ? sendPush(ids, "proposals", payload) : undefined)));
+      // Caught on its own chain: `allSettled` attaches only after tomorrow's read, so a fast rejection
+      // here would otherwise be unhandled for that long.
+      sends.push(
+        readRecipients()
+          .then((ids) => (ids.length ? sendPush(ids, "proposals", payload) : undefined))
+          .catch((err) => {
+            console.error(JSON.stringify({ event: "notify_alarm_push_failed" }), err instanceof Error ? err.message : "error");
+          }),
+      );
     }
     try {
       const assigned = (await operationalClient.fetch<string[] | null>(assignedMemberRefsQuery(TOMORROW_FILTER), { day: o.day })) ?? [];

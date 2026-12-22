@@ -324,6 +324,7 @@ describe("the alarm's push", () => {
       throw new Error("email read down");
     });
     const failed = await reportOutboxLiveness(now);
-    expect(failed).toMatchObject({ alerted: false, crossed: true });
+    expect(failed).toMatchObject({ count: 2, oldestHours: 25, alerted: false, crossed: true });
+    expect(staleAlarmPushPayload(failed)?.body).toBe("Hay 2 avisos sin enviar; el más antiguo lleva 25 h esperando.");
   });
 });
