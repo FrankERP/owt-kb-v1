@@ -636,11 +636,11 @@ struct AdminProposalDetail: View {
             state?.finishDecision(outcome)
             switch outcome {
             case .done(let answer):
+                decisions += 1
+                passOverReadsSoFar()
                 // Inicio's setlist just changed; and the line below needs to know whether anyone sees the service.
                 if open.action == .approve { await model.loadServices() }
                 note = ProposalDecisionOutcome.doneText(answer, action: open.action, published: published(state?.proposal))
-                decisions += 1
-                passOverReadsSoFar()
                 await reload()
                 return .close
             case .conflict, .blocked:
