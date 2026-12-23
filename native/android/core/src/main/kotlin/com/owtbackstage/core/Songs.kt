@@ -141,14 +141,16 @@ data class SongSeed(
     val key: String? = null,
     val bpm: Int? = null,
     val timeSig: String? = null,
+    /** The key the service plays it in, when it was opened from a setlist: the page opens in it ([ServiceTone]). */
+    val serviceKey: String? = null,
 ) {
     companion object {
         fun of(song: LibrarySong) = SongSeed(song.slug, song.title, song.byline, song.cover, song.coverLarge, song.key, song.bpm, song.timeSig)
 
-        /** A setlist's song, when it still points at a song of the catalogue. Its own key, not the service's. */
+        /** A setlist's song, when it still points at a song of the catalogue: its own key, and the service's apart. */
         fun of(song: AppSong): SongSeed? {
             val slug = song.slug?.takeIf { it.isNotEmpty() } ?: return null
-            return SongSeed(slug, song.title, song.author, song.cover, song.coverLarge, song.songKey ?: song.key, song.bpm, song.timeSig)
+            return SongSeed(slug, song.title, song.author, song.cover, song.coverLarge, song.songKey ?: song.key, song.bpm, song.timeSig, song.key?.takeIf { it.isNotBlank() })
         }
     }
 }
