@@ -106,7 +106,7 @@ class NoticesWireTest {
     @Test fun theRoutes() {
         assertEquals(NoticeRoute.Service("role-1"), NoticeRoute.from("/?service=role-1"))
         assertEquals(NoticeRoute.Proposal("r9"), NoticeRoute.from("/me/propose/r9"))
-        assertEquals(NoticeRoute.Admin, NoticeRoute.from("/admin?panel=disponibilidad"))
+        assertEquals(NoticeRoute.AdminAvailability, NoticeRoute.from("/admin?panel=disponibilidad"))
         assertEquals(NoticeRoute.Home, NoticeRoute.from(null))
         assertEquals(NoticeRoute.Home, NoticeRoute.from("/?service="))
         assertEquals(NoticeRoute.Home, NoticeRoute.from("/biblioteca"))
@@ -115,6 +115,19 @@ class NoticesWireTest {
         assertEquals("role-1", NoticeRoute.from("/me/propose/role-1").serviceId(listed))
         assertNull(NoticeRoute.from("/?service=gone").serviceId(listed))
         assertNull(NoticeRoute.Admin.serviceId(listed))
+    }
+
+    /** A-M5: the push to «Disponibilidad» (the iPhone's `PushRoute.adminAvailability`); any other panel is the Admin tab. */
+    @Test fun theAvailabilityPanelRoute() {
+        assertEquals(NoticeRoute.AdminAvailability, NoticeRoute.from("/admin?panel=disponibilidad"))
+        assertEquals(NoticeRoute.Admin, NoticeRoute.from("/admin"))
+        assertEquals(NoticeRoute.Admin, NoticeRoute.from("/admin?panel=reglas"))
+        assertEquals(NoticeRoute.Admin, NoticeRoute.from("/admin?panel="))
+        assertEquals(NoticeRoute.Home, NoticeRoute.from("/admin/x?panel=disponibilidad"))
+        assertEquals(AppMinistry.Worship, NoticeRoute.AdminAvailability.ministry)
+        val listed = listOf(AppService(id = "role-1", kind = ServiceKind.Sunday, date = "2026-12-14", title = "Domingo"))
+        assertNull(NoticeRoute.AdminAvailability.serviceId(listed))
+        assertNull(NoticeRoute.AdminAvailability.proposalService(listed))
     }
 }
 
