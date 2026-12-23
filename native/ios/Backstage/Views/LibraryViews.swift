@@ -706,7 +706,11 @@ struct SongView: View {
         // Every way to a song (the Biblioteca, a service's setlist, Inicio) opens this page, so this covers them.
         .onAppear { ScreenAwake.hold() }
         .onDisappear { ScreenAwake.release() }
-        .task { await fetch() }
+        .task {
+            // The phone's copy at once (the only one with no signal), then what the server says now.
+            if load == nil, let kept = model.keptSong(slug: currentSlug) { load = .loaded(kept) }
+            await fetch()
+        }
         .fullScreenCover(isPresented: $editing, onDismiss: { if gone { if let closePage { closePage() } else { dismiss() } } }) {
             if case .loaded(let detail) = load {
                 SongEditorSheet(songId: detail.song.id) { finish in
