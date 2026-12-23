@@ -43,7 +43,7 @@ import { partGaps, type PartGap } from "./jovenesPartView";
 import { accessFromDoc } from "./memberAccess";
 import { buildClassReminderEmail, buildPartReminderEmail, meetingPath } from "./ministryEventEmail";
 import { NOTICE_PEOPLE_QUERY, NOTICE_PERSON_PROJECTION, assignedAddress, nameOf, type PersonRow, type PlannedEmail } from "./ministryEventNotify";
-import { readAnnouncedMeetings, readMinistryEvents, type MinistryEventView } from "./ministryEventReads";
+import { CLASSES_DUE_QUERY, readAnnouncedMeetings, readMinistryEvents, type MinistryEventView } from "./ministryEventReads";
 import { TRACK_LABEL, singleGroup } from "./ministryLesson";
 import type { ClassLine } from "./ministryLessonNotices";
 import { MEETING_PARTS, PLATICA_SEAT, hasFixedProgram, type PartId } from "./ministryParts";
@@ -101,17 +101,13 @@ export const JOVENES_PEOPLE_QUERY =
   `*[_type == "teamMembers" && !(_id in path("drafts.**")) && ${priv("disabled")} != true && "jovenes" in ${priv("ministries")}]` +
   NOTICE_PERSON_PROJECTION;
 
-/** Does any published class fall on the reminded days? Asked only when the clock cut the classes' step. */
-export const CLASSES_DUE_QUERY =
-  `count(*[_type == "ministryEvent" && _id in path("ministryEvent.*") && ministry == "jovenes" && published == true && defined(lesson) && lesson.track != "sin_clase" && date in $dates])`;
-
 /**
  * A cut with no class on those days lost nobody a reminder, so it must not raise the reminders' alarm on a
  * merely slow evening. An unanswered question counts as a loss: better one alarm too many. Never throws.
  */
 async function anyClassDue(todayCdmx: string): Promise<boolean> {
   try {
-    const n = await operationalClient.fetch<number | null>(CLASSES_DUE_QUERY, { dates: classReminderDates(todayCdmx).map((d) => d.date) });
+    const n = await operationalClient.fetch<number | null>(CLASSES_DUE_QUERY, { ministry: "jovenes", dates: classReminderDates(todayCdmx).map((d) => d.date) });
     return n !== 0;
   } catch {
     return true;

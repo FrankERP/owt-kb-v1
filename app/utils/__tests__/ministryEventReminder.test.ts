@@ -23,10 +23,10 @@ vi.mock("../ministryEventReads", async (importOriginal) => ({
 }));
 
 import { partPending, partViews } from "../jovenesPartView";
+import { CLASSES_DUE_QUERY } from "../ministryEventReads";
 import type { MinistryEventLine, MinistryEventSeat, MinistryEventView } from "../ministryEventReads";
 import { NOTICE_PEOPLE_QUERY } from "../ministryEventNotify";
 import {
-  CLASSES_DUE_QUERY,
   JOVENES_PEOPLE_QUERY,
   REMINDER_STEP_DEADLINE_MS,
   classReminderDates,
