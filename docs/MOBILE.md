@@ -172,7 +172,7 @@ iPad half; Catalyst follows in its own change.
   the song being read moves across: the phone stack's first song becomes the choice and the rest stays on top of it,
   and back (`LibraryNavigation`, `LibraryNavigationTests`). iPhones are portrait-only, so they never change width.
 - **Seen in CI:** `SnapshotTests` draws `60-ipad-inicio`, `61-ipad-biblioteca`, `62-ipad-biblioteca-vacia` and
-  `63-ipad-servicio` at 1 180 pt with the regular size class.
+  `63-ipad-servicio` at 1 180 pt with the regular size class, and `65-ipad-cancion` (the chart in two columns).
 
 ## Native apps — Mac (IP2, Mac Catalyst, 2026-12-13)
 
