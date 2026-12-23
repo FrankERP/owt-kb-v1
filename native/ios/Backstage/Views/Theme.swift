@@ -122,6 +122,8 @@ struct SheetTitle: View {
                 .tracking(12 * 0.22)
                 .foregroundStyle(BS.sheetTitle)
                 .bigTitle()
+                // Shrinks only for want of width, never because a parent is short of height.
+                .fixedSize(horizontal: false, vertical: true)
                 .layoutPriority(1)
             if hairline {
                 Rectangle()

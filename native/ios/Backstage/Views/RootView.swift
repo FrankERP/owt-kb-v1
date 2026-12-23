@@ -880,10 +880,17 @@ struct HomeScreen: View {
                     .columnWide()
             }
             let rest = Array(list.dropFirst()).filter { !onlyMine || $0.isMine }
-            HStack(spacing: 12) {
-                SheetTitle(text: "Después")
-                Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1)
-                MineFilter(onlyMine: $onlyMine)
+            // One line; at the biggest text the filter goes under the name, which stays whole.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    SheetTitle(text: "Después")
+                    Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1)
+                    MineFilter(onlyMine: $onlyMine)
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    SheetTitle(text: "Después", hairline: true)
+                    MineFilter(onlyMine: $onlyMine)
+                }
             }
             .padding(.top, 40)
             .padding(.bottom, 4)
