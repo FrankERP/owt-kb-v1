@@ -5,7 +5,7 @@ import "server-only";
 // keeps a Kids aviso for) the people of its pairs:
 //   · a Sunday that becomes published: everyone seated on it, «Te toca en Kids»;
 //   · a Sunday already published whose pairs change: who the write ADDS hears «Te toca en Kids», who it
-//     REMOVES hears «Ya no te toca en Kids»;
+//     REMOVES hears «Ya no te toca en Kids», and who it MOVES to another room «Cambió tu lugar en Kids»;
 //   · nothing for a draft, an unpublish, a Sunday already past, or a save that changes no person.
 // One push per Sunday write: a batch that publishes a whole month (the MCP tool) can buzz a person once per
 // Sunday they hold — usually one. Accepted: the web publishes Sunday by Sunday too.
@@ -53,15 +53,21 @@ export function kidsSundayPushes(input: {
   const was = input.before?.published ? seatsByPerson(input.before.seats, input.members) : new Map<string, KidsSeat[]>();
   const day = pushDate(input.date);
   const added = new Map<string, string[]>();
+  const moved = new Map<string, string[]>();
   for (const [id, seats] of now) {
-    if (was.has(id)) continue;
+    // Both lists are in `KIDS_SEATS` order, so the same seats read the same.
+    if (was.get(id)?.join() === seats.join()) continue;
     const label = seats.map((s) => KIDS_SEAT_LABELS[s]).join(" y ");
-    added.set(label, [...(added.get(label) ?? []), id]);
+    const list = was.has(id) ? moved : added;
+    list.set(label, [...(list.get(label) ?? []), id]);
   }
   const out: KidsPush[] = [...added].map(([label, memberIds]) => ({
     memberIds,
     payload: { title: "Te toca en Kids", body: `Te toca ${label} el ${day}.`, path: "/kids" },
   }));
+  for (const [label, memberIds] of moved) {
+    out.push({ memberIds, payload: { title: "Cambió tu lugar en Kids", body: `Ahora te toca ${label} el ${day}.`, path: "/kids" } });
+  }
   const removed = [...was.keys()].filter((id) => !now.has(id));
   if (removed.length) {
     out.push({ memberIds: removed, payload: { title: "Ya no te toca en Kids", body: `Ya no tienes lugar el ${day}.`, path: "/kids" } });
