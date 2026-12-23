@@ -30,6 +30,10 @@ import com.owtbackstage.core.PartForm
 import com.owtbackstage.core.PublicationController
 import com.owtbackstage.core.ServiceMessagesController
 import com.owtbackstage.core.ServiceSeenStore
+import com.owtbackstage.core.TeamEditController
+import com.owtbackstage.core.SetlistEditController
+import com.owtbackstage.core.BandCopyController
+import com.owtbackstage.core.ProposalComposer
 import com.owtbackstage.app.ui.ServiceAdminTools
 import com.owtbackstage.app.ui.adminRunner
 import androidx.activity.result.PickVisualMediaRequest
@@ -148,8 +152,17 @@ class MainActivity : ComponentActivity() {
                     PublicationController(id, PublicationController.Calls.live(app.api, app.controller, app.draftServices), PublicationController.Mode.UnpublishRow)
                 },
                 seen = { id -> ServiceSeenStore(id) { roleId -> app.api.serviceViews(roleId) } },
+                teamEdit = { id, date, service ->
+                    TeamEditController(id, date, TeamEditController.Calls.live(app.api, app.controller, app.draftServices), service)
+                },
+                setlistEdit = { id -> SetlistEditController(id, SetlistEditController.Calls.live(app.api, app.controller, app.draftServices)) },
+                bandCopy = { id -> BandCopyController(id, BandCopyController.Calls.live(app.api, app.controller, app.draftServices), app.bandCopyRefused) },
+                library = app.library,
             )
         }
+        override val serviceIntegrity get() = app.serviceIntegrity
+        override val proposes get() = true
+        override fun proposalComposer(roleId: String) = ProposalComposer(roleId, ProposalComposer.Calls.live(app.api, app.controller))
         override fun draftPublication(roleId: String) =
             PublicationController(roleId, PublicationController.Calls.live(app.api, app.controller, app.draftServices), PublicationController.Mode.DraftPage)
         override val jovenes get() = app.jovenes

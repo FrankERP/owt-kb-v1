@@ -20,6 +20,7 @@ import com.owtbackstage.core.Reentry
 import com.owtbackstage.core.CalendarRead
 import com.owtbackstage.core.AdminProposalsStore
 import com.owtbackstage.core.DraftServicesStore
+import com.owtbackstage.core.ServiceIntegrityStore
 import com.owtbackstage.core.JovenesBody
 import com.owtbackstage.core.JovenesPartSave
 import com.owtbackstage.core.KidsMemberBody
@@ -130,6 +131,12 @@ class BackstageApplication : Application() {
 
     /** The admin's proposals queue, read from launch for an admin (the Admin tab's badge, Inicio's row). */
     val adminProposals: AdminProposalsStore by lazy { AdminProposalsStore(AdminProposalsStore.Calls.live(api, controller)) }
+
+    /** «Datos de servicios»: read at most every 5 minutes. */
+    val serviceIntegrity: ServiceIntegrityStore by lazy { ServiceIntegrityStore(ServiceIntegrityStore.Calls.live(api, controller)) }
+
+    /** «Copiar la banda»: pairs the server refused this session, remembered when the sheet opens again. */
+    val bandCopyRefused: MutableSet<String> = mutableSetOf()
 
     /** «Servicios sin publicar». */
     val draftServices: DraftServicesStore by lazy { DraftServicesStore(DraftServicesStore.Calls.live(api, controller)) }
@@ -247,6 +254,8 @@ class BackstageApplication : Application() {
                 kids.reset()
                 adminProposals.reset()
                 draftServices.reset()
+                serviceIntegrity.reset()
+                bandCopyRefused.clear()
                 pushOpens.value = null
                 push.signedOut()
                 // The last person's mix stops: the audio door answers only Alabanza, and only them.

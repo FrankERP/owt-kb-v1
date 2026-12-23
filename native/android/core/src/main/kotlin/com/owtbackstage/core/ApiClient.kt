@@ -376,6 +376,87 @@ class ApiClient(
         return ServiceSeenLoad.from(response.status, response.body)
     }
 
+    // «Editar equipo» (A-W4): a check writes nothing (a lost answer is `Failed`); a save is never retried by itself (a
+    // lost answer is `Unknown`, and only the SAME body again settles it). The writer may take up to 45 s: 75 s.
+
+    /** One check of the edit list against the stored month. */
+    suspend fun teamEditCheck(roleId: String, body: String): TeamCheckOutcome {
+        val response = adminWrite(teamEditPath(roleId) + "/check", "POST", body.encodeToByteArray()) ?: return TeamCheckOutcome.Failed
+        return TeamCheckOutcome.from(response.status, response.body)
+    }
+
+    /** Saves the one change the check signed. */
+    suspend fun teamEditSave(roleId: String, body: String): TeamSaveOutcome {
+        val response = adminWrite(teamEditPath(roleId) + "/save", "POST", body.encodeToByteArray(), timeoutMillis = 75_000)
+            ?: return TeamSaveOutcome.Unknown
+        return TeamSaveOutcome.from(response.status, response.body)
+    }
+
+    // «Editar setlist» (A-W5).
+
+    /** One service's live setlist as `/admin`'s editor reads it, under the web editor's own gate (403, 404 thrown). */
+    suspend fun setlistEditor(roleId: String): SetlistEditorRead = get(setlistPath(roleId))
+
+    /** Saves the whole list against the observation it was read at. A lost answer is `Unknown`: only a read settles it. */
+    suspend fun saveSetlist(roleId: String, body: SetlistSaveBody): SetlistSaveOutcome {
+        val response = adminWrite(setlistPath(roleId), "PUT", body.encoded(), timeoutMillis = 75_000) ?: return SetlistSaveOutcome.Unknown
+        return SetlistSaveOutcome.from(response.status, response.body)
+    }
+
+    // «Copiar la banda» and «Datos de servicios» (N-SV1). Each answers its outcome; a session that ended throws.
+
+    suspend fun bandCopyRead(roleId: String): BandCopyReadOutcome {
+        val response = adminRead("/api/app/v1/admin/band-copy/${segment(roleId)}", 60_000) ?: return BandCopyReadOutcome.Failed
+        return BandCopyReadOutcome.from(response.status, response.body)
+    }
+
+    /** One copy. Never retried by itself: a lost answer is `Unknown`, and only a read settles it (D7). */
+    suspend fun bandCopy(body: BandCopyBody): BandCopyOutcome {
+        val response = adminWrite("/api/app/v1/admin/band-copy", "POST", body.encoded(), timeoutMillis = 75_000) ?: return BandCopyOutcome.Unknown
+        return BandCopyOutcome.from(response.status, response.body)
+    }
+
+    suspend fun serviceIntegrity(): IntegrityLoad {
+        val response = adminRead("/api/app/v1/admin/service-integrity", 60_000) ?: return IntegrityLoad.Failed
+        return IntegrityLoad.from(response.status, response.body)
+    }
+
+    // «Proponer setlist» (W1, W1b): the lead's doors.
+
+    /** The setlist-proposal editor for a service the caller leads (404 when they do not, thrown). */
+    suspend fun proposalEditor(roleId: String): ProposalEditorResponse = get("/api/app/v1/proposals/${segment(roleId)}")
+
+    /** «Tonos anteriores» for songs about to be added: `{ songId: [keys] }`, for up to 50 songs. */
+    suspend fun previousKeys(songIds: List<String>): Map<String, List<String>> {
+        if (songIds.isEmpty()) return emptyMap()
+        return get("/api/app/v1/songs/previous-keys?ids=" + songIds.take(50).joinToString(",") { segment(it) })
+    }
+
+    /** Saves the shared proposal. Never retried by itself: a lost answer is `Failed` (a 409 if the first one had landed). */
+    suspend fun saveProposal(body: ProposalSaveBody): ProposalSaveOutcome {
+        val response = adminWrite("/api/app/v1/proposals", "POST", body.encoded()) ?: return ProposalSaveOutcome.Failed
+        return ProposalSaveOutcome.from(response.status, response.body)
+    }
+
+    /** One message into a saved proposal's thread. A lost answer is `Failed`: the message may have landed. */
+    suspend fun postProposalMessage(proposalId: String, body: String): ProposalMessageOutcome {
+        val response = adminWrite("/api/app/v1/proposal-messages/${segment(proposalId)}", "POST", ProposalMessageBody.encoded(body))
+            ?: return ProposalMessageOutcome.Failed
+        return ProposalMessageOutcome.from(response.status, response.body)
+    }
+
+    /** A read whose every status the caller reads; null when no answer came. A session that ended throws. */
+    private suspend fun adminRead(path: String, timeoutMillis: Long): HttpResponse? = try {
+        send(path, timeoutMillis = timeoutMillis)
+    } catch (e: ApiException.Session) {
+        if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+        null
+    }
+
+    private fun teamEditPath(roleId: String): String = "/api/app/v1/admin/team-edits/${segment(roleId)}"
+
+    private fun setlistPath(roleId: String): String = "/api/app/v1/admin/setlists/${segment(roleId)}"
+
     private suspend fun <A> serviceWrite(
         path: String,
         method: String,
@@ -390,8 +471,8 @@ class ApiClient(
      * One admin write, or null when no answer came back (a lost answer, or a token call that could not be made): the
      * iPhone counts both as «maybe», and so does each outcome here. A session that ended throws.
      */
-    private suspend fun adminWrite(path: String, method: String, body: ByteArray?): HttpResponse? = try {
-        send(path, method = method, body = body, timeoutMillis = 60_000, lostMayHaveLanded = true)
+    private suspend fun adminWrite(path: String, method: String, body: ByteArray?, timeoutMillis: Long = 60_000): HttpResponse? = try {
+        send(path, method = method, body = body, timeoutMillis = timeoutMillis, lostMayHaveLanded = true)
     } catch (e: ApiException.AnswerLost) {
         null
     } catch (e: ApiException.Session) {
