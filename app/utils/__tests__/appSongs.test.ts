@@ -1,7 +1,7 @@
 // app/utils/__tests__/appSongs.test.ts — the native app's Biblioteca and song shapes: the title
 // split, the artist line, covers only from Sanity, lyrics and charts as two fields, https links.
 import { describe, expect, it } from "vitest";
-import { APP_MIX_AUDIO_QUERY, APP_SONG_QUERY, APP_SONGS_QUERY, MIX_BARS, buildAppSong, buildAppSongs, mixAudioUrl } from "../appSongs";
+import { APP_MIX_AUDIO_QUERY, APP_SONG_QUERY, APP_SONGS_QUERY, HISTORY_ROWS, MIX_BARS, buildAppSong, buildAppSongs, mixAudioUrl } from "../appSongs";
 
 const COVER = "https://cdn.sanity.io/images/p/d/abc-600x600.png";
 
@@ -137,6 +137,30 @@ describe("buildAppSong — rehearsal mixes", () => {
     expect(buildAppSong({ ...base, instruments: ["toString"] })?.preferredFamily).toBeNull();
     expect(buildAppSong({ ...base, instruments: null })?.preferredFamily).toBeNull();
   });
+
+  it("carries the last plays, newest first, with who led; no stored leader is an empty list, never a guess", () => {
+    const plays = Array.from({ length: 6 }, (_, i) => ({ week: `2026-0${6 - i}-07`, _type: "featuredSongs", play_key: "A", leaders: ["Gaby"] }));
+    const song = buildAppSong({
+      ...base,
+      history: [
+        { week: "2026-12-20", _type: "featuredSongs", play_key: "G", leaders: ["Gaby", " Hugo ", "Gaby", null] },
+        { week: "2026-12-19", _type: "saturdarSongs", play_key: null, leaders: null },
+        // Two setlists for one Sunday: which one was sung is unknown, so neither counts.
+        { week: "2026-11-01", _type: "featuredSongs", play_key: "D", leaders: ["Lia"] },
+        { week: "2026-11-01", _type: "featuredSongs", play_key: "E", leaders: ["Lia"] },
+        { week: "sin fecha", _type: "featuredSongs" },
+        null,
+        ...plays,
+      ],
+    });
+    expect(song!.history).toHaveLength(HISTORY_ROWS);
+    expect(song!.history.slice(0, 3)).toEqual([
+      { date: "2026-12-20", day: "sunday", key: "G", leaders: ["Gaby", "Hugo"] },
+      { date: "2026-12-19", day: "saturday", key: null, leaders: [] },
+      { date: "2026-06-07", day: "sunday", key: "A", leaders: ["Gaby"] },
+    ]);
+    expect(buildAppSong(base)!.history).toEqual([]);
+  });
 });
 
 describe("mixAudioUrl", () => {
@@ -153,6 +177,7 @@ describe("the queries", () => {
     expect(APP_MIX_AUDIO_QUERY).toContain("slug.current == $slug");
     expect(APP_MIX_AUDIO_QUERY).toContain("_key == $key");
     expect(APP_SONG_QUERY).toContain("_id == $me");
+    expect(APP_SONG_QUERY).toContain("week < $today");
     expect(APP_SONG_QUERY).not.toContain("audioFile.asset->url");
   });
 
