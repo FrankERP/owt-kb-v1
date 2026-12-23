@@ -98,7 +98,7 @@ struct PlannerAwayNote: View {
                 Image(systemName: "calendar.badge.minus").font(.system(size: 13)).padding(.top, 2)
                 Text(line).font(.bsBody(14)).fixedSize(horizontal: false, vertical: true)
             }
-            .foregroundStyle(BS.availability)
+            .foregroundStyle(BS.availabilityInk)
         }
     }
 }
@@ -769,7 +769,7 @@ struct PersonPickRow: View {
             .accessibilityLabel("\(label): \(spoken)")
             .accessibilityHint("Elegir a alguien")
             if typedName == nil, picked?.isAway(on: date) == true {
-                Text("No disponible ese día.").font(.bsBody(13)).foregroundStyle(BS.availability)
+                Text("No disponible ese día.").font(.bsBody(13)).foregroundStyle(BS.availabilityInk)
             }
             if let typedName {
                 TextField("Nombre (por ejemplo Ana, o Emprendedores)", text: Binding(
@@ -862,7 +862,7 @@ struct PersonPickerSheet: View {
                     Button { choose(.member(p.token)) } label: {
                         HStack {
                             Text(p.name).font(.bsBody(17)).foregroundStyle(BS.ink)
-                            if away { Text("· no disponible").font(.bsBody(15)).foregroundStyle(BS.availability) }
+                            if away { Text("· no disponible").font(.bsBody(15)).foregroundStyle(BS.availabilityInk) }
                             Spacer()
                             if current == .member(p.token) { Image(systemName: "checkmark").foregroundStyle(BS.accent) }
                         }

@@ -36,7 +36,13 @@ enum BS {
     static let negative = role(dark: (248, 113, 113), light: (161, 27, 27))
     static let key = role(dark: (227, 155, 198), light: (163, 63, 117))
     /// The web's `--availability-fg`: the one meaning «no puedo» (M-D1 D8). Never Saturday's `warning`.
+    /// For fills, dots, borders and icons; WORDS in this colour take `availabilityInk`.
     static let availability = role(dark: (249, 115, 22), light: (234, 88, 12))
+    /// «No puedo» as text on the page or a card: in light the orange above reads at 3.3:1, this at 4.8:1.
+    /// Also the solid cell of a marked day whose number is the page's colour (Kids).
+    static let availabilityInk = role(dark: (249, 115, 22), light: (194, 65, 12))
+    /// The same, on its own orange wash (a marked day's number).
+    static let availabilityInkOnFill = role(dark: (249, 115, 22), light: (154, 52, 18))
 
     /// `SHEET_TITLE`'s ink: ink-muted at 50 % in dark, 70 % in light.
     static let sheetTitle = Color(uiColor: UIColor { traits in

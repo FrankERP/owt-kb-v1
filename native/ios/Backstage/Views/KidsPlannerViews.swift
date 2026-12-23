@@ -1137,7 +1137,7 @@ struct KidsAvailabilitySection: View {
                 .monospacedDigit()
                 .foregroundStyle(away ? BS.base : (past ? BS.inkDim : BS.ink))
                 .frame(maxWidth: .infinity, minHeight: 40)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(away ? BS.availability : BS.ink.opacity(0.04)))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(away ? BS.availabilityInk : BS.ink.opacity(0.04)))
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .strokeBorder(date == today ? BS.accent : .clear, lineWidth: 1.5)
