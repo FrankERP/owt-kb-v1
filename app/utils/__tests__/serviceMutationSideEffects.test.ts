@@ -684,8 +684,8 @@ describe("publishSetlistPushes (N-P1 D9.3)", () => {
     );
     const byBody = Object.fromEntries(groups.map((g) => [`${g.payload.body}|${g.payload.path}`, g.recipients.sort()]));
     expect(byBody).toEqual({
-      "Ya están las canciones de este servicio.|/?service=r1": ["a"],
-      "Ya están las canciones de este servicio.|/?service=r2": ["b"],
+      "Ya están las canciones del servicio del sábado 12 dic.|/?service=r1": ["a"],
+      "Ya están las canciones del servicio del domingo 13 dic.|/?service=r2": ["b"],
       "Ya están las canciones de 2 servicios.|/": ["both"],
     });
   });
