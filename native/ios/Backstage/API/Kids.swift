@@ -329,7 +329,7 @@ enum KidsCopy {
     static let allPlaced = "Todas colocadas este mes."
     static let manySeats = "Tiene más de un domingo: cámbiala desde su domingo."
     static let noPeople = "Todavía no hay miembros de Oasis Kids. Asígnales el ministerio desde el panel de equipo antes de armar parejas."
-    static let membersChange = "Si la pareja ya está en domingos publicados, los voluntarios verán el cambio al momento, sin aviso."
+    static let membersChange = "Si la pareja ya está en domingos publicados, se le avisa a quien entra y a quien sale."
     static let pairCreated = "Pareja creada."
     static let pairSaved = "Pareja guardada."
     static let pairRetired = "Pareja retirada."
@@ -352,7 +352,24 @@ enum KidsCopy {
         next ? "Domingo publicado: ya lo ven los voluntarios." : "Domingo vuelto a borrador."
     }
 
-    static func saved(_ count: Int) -> String { "Borradores guardados (\(count) domingo(s))." }
+    /// `published`: some of them were already published, so they are not drafts.
+    static func saved(_ count: Int, published: Bool = false) -> String {
+        "\(published ? "Cambios guardados" : "Borradores guardados") (\(count) domingo(s))."
+    }
+
+    // Since 2026-12-21 a Kids Sunday pushes (`app/utils/kidsSundayPush.ts`): publishing tells everyone on it,
+    // changing a published one tells who enters and who leaves; an unpublish and a day already past tell nobody.
+
+    static func askPublish(_ date: String, next: Bool) -> String { "¿\(next ? "Publicar" : "Despublicar") el \(ServiceDay.longLabel(date))?" }
+
+    static func publishNotice(_ date: String, next: Bool, today: String) -> String {
+        guard next else {
+            return "Los voluntarios dejan de verlo y no se avisa a nadie. Si lo vuelves a publicar, se les avisa otra vez."
+        }
+        return date < today
+            ? "Los voluntarios ya lo van a ver. Ese domingo ya pasó: no se avisa a nadie."
+            : "Los voluntarios ya lo van a ver, y a quienes les toca les llega una notificación."
+    }
 
     /// The web's words for a save that left Sundays behind.
     static func notSavedSundays(_ dates: [String]) -> String {
@@ -360,7 +377,7 @@ enum KidsCopy {
     }
 
     static func publishedWarning(_ count: Int) -> String {
-        "\(count == 1 ? "1 domingo ya está publicado" : "\(count) domingos ya están publicados"): los voluntarios verán el cambio al momento, sin aviso."
+        "\(count == 1 ? "1 domingo ya está publicado" : "\(count) domingos ya están publicados"): los voluntarios verán el cambio al momento, y a quien entra o sale le llega una notificación."
     }
 
     static func active(_ count: Int) -> String { "\(count) activa(s)" }
