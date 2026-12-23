@@ -136,7 +136,13 @@ class ApiClient(
     suspend fun songs(): SongsResponse = get("/api/app/v1/songs")
 
     /** One song's page; the slug is one path segment, escaped, never spliced (404 = gone). */
-    suspend fun song(slug: String): SongDetail = get<SongResponseWire>("/api/app/v1/songs/${segment(slug)}").song.detail()
+    suspend fun song(slug: String): SongDetail = songKeepingBytes(slug).first
+
+    /** [song], with the exact bytes, so the phone can keep them for a page with no signal ([KeptSongs]). */
+    suspend fun songKeepingBytes(slug: String): Pair<SongDetail, ByteArray> {
+        val (wire, bytes) = getKeepingBytes(SongResponseWire.serializer(), "/api/app/v1/songs/${segment(slug)}")
+        return wire.song.detail() to bytes
+    }
 
     /** Where one rehearsal mix's audio lives, asked for every time it plays. */
     suspend fun mixAudio(slug: String, key: String): MixAudioResponse =

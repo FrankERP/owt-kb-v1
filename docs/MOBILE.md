@@ -104,6 +104,9 @@ which signs them out without that line (ADR-0096, P10).
   server refuses Android 11 and older at sign-in. No Chrome Auth Tab → «Para entrar necesitas Chrome
   actualizado». Testing on a phone can use the debug or upload key's fingerprint in `assetlinks.json`;
   a Google Play organization account may itself need the D-U-N-S number.
+- Android, songs with no signal (2026-12-23): besides `me` and the services, the phone keeps the songs of
+  three upcoming services with a setlist (the person's own first) and the last ones opened, 30 in all, under
+  the launch copy's rules. `native/android/README.md`, «Songs with no signal».
 - Both: ignore any callback without a matching pending `state` and verifier; never retry the token
   POST automatically (OkHttp `retryOnConnectionFailure` off for that call; URLSession without
   automatic retry) — a silent retry of a refresh is a reuse, and a reuse revokes the session.
