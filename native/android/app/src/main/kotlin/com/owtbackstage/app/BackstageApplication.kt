@@ -8,6 +8,8 @@ import com.owtbackstage.core.CalendarController
 import com.owtbackstage.core.MyAvailabilityCalls
 import com.owtbackstage.core.MyAvailabilityStore
 import com.owtbackstage.core.FileLaunchStorage
+import com.owtbackstage.core.FileSongFiles
+import com.owtbackstage.core.KeptSongs
 import com.owtbackstage.core.LaunchCache
 import com.owtbackstage.core.LibraryStore
 import com.owtbackstage.core.MixPlayer
@@ -72,9 +74,17 @@ class BackstageApplication : Application() {
     /** «Actualiza Backstage»: the server's line once any call answered 426, else null (never a sign-out). */
     val upgradeRequired: kotlinx.coroutines.flow.StateFlow<String?> get() = api.upgradeRequired
 
+    /** The next setlists' songs, kept beside the launch copy for a rehearsal with no signal. */
+    private val keptSongs by lazy { KeptSongs(FileSongFiles(File(noBackupFilesDir, "launch/songs"))) }
+
     val controller: AppController by lazy {
         val cache = LaunchCache(FileLaunchStorage(File(noBackupFilesDir, "launch/snapshot.json")))
-        AppController(config, authority, api, cache)
+        AppController(
+            config, authority, api, cache,
+            songs = keptSongs,
+            // Its own coroutine: Inicio never waits for the songs.
+            onServices = { today, services -> scope.launch { library.keepForServices(today, services) } },
+        )
     }
 
     /** The Calendario tab's windows: on the same worker as the controller, so neither needs a lock. */
@@ -191,8 +201,8 @@ class BackstageApplication : Application() {
     /** A tapped push's path, held until the signed-in screens can open it (the iPhone's `pushTapped`). */
     val pushOpens = MutableStateFlow<String?>(null)
 
-    /** The Biblioteca: the catalogue and the songs opened in this run, kept while the app lives. */
-    val library: LibraryStore by lazy { LibraryStore(LibraryStore.Calls.live(api, controller)) }
+    /** The Biblioteca: the catalogue and the songs opened in this run, kept while the app lives, over the songs kept on the phone. */
+    val library: LibraryStore by lazy { LibraryStore(LibraryStore.Calls.live(api, controller, keptSongs)) }
 
     /**
      * The rehearsal mixes' player: one for the app, so a mix keeps sounding from page to page and the bar

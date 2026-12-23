@@ -81,6 +81,8 @@ fun SongScreen(seed: SongSeed, actions: AppActions) {
     var load by remember(seed.slug) { mutableStateOf(actions.library.openedSong(seed.slug)?.let { SongLoad.Loaded(it) } as SongLoad?) }
     var attempt by remember(seed.slug) { mutableIntStateOf(0) }
     LaunchedEffect(seed.slug, attempt) {
+        // The copy kept on the phone draws at once, and stays when there is no signal; the fresh read replaces it.
+        if (load == null) actions.perform({ actions.library.keptSong(seed.slug) }) { kept -> if (load == null && kept != null) load = SongLoad.Loaded(kept) }
         actions.perform({ actions.library.loadSong(seed.slug) }) { load = it }
     }
     KeepScreenOn()
