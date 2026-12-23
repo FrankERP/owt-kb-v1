@@ -435,11 +435,7 @@ object CalendarMath {
     }
 }
 
-/** «Domingo 14 de diciembre» and «Te toca — RG Medianos», the Kids card's words (the web's). */
-object KidsCopy {
-    fun sunday(iso: String): String = ServiceDay.longLabel(iso).capitalizedFirst()
-    fun turn(seats: List<String>): String = "Te toca — ${joinNames(seats)}"
-}
+// The Kids card's words («Domingo 14 de diciembre», «Te toca — RG Medianos») are in [KidsCopy] (KidsPlanner.kt).
 
 /** «Hoy», «Mañana», «En N días», «Hace 1 día», «Hace N días»: Jóvenes counts both ways. */
 fun jovenesCountdown(today: String, date: String): String? {
