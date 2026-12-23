@@ -370,6 +370,7 @@ struct LibraryScreen: View {
             HStack(alignment: .lastTextBaseline) {
                 Text("Biblioteca")
                     .font(.bsDisplay(52, relativeTo: .largeTitle))
+                    .bigTitle()
                     .foregroundStyle(BS.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()

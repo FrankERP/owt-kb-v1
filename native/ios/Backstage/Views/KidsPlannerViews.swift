@@ -310,6 +310,7 @@ struct KidsPlannerContent: View {
             case .loading:
                 Text("Planear Kids")
                     .font(.bsDisplay(46, relativeTo: .largeTitle))
+                    .bigTitle()
                     .foregroundStyle(BS.ink)
                     .padding(.top, 8)
                 ServicesSkeleton(title: "Domingos").accessibilityLabel("Cargando el mes")
@@ -319,6 +320,7 @@ struct KidsPlannerContent: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Planear Kids")
                         .font(.bsDisplay(46, relativeTo: .largeTitle))
+                        .bigTitle()
                         .foregroundStyle(BS.ink)
                         .padding(.top, 8)
                     quiet(KidsCopy.monthFailed)
@@ -368,9 +370,8 @@ struct KidsPlannerContent: View {
             HStack(alignment: .bottom, spacing: 12) {
                 Text(KidsCopy.monthTitle(board.month))
                     .font(.bsDisplay(46, relativeTo: .largeTitle))
+                    .bigTitle()
                     .foregroundStyle(BS.ink)
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 if moving { ProgressView().padding(.bottom, 12) }
