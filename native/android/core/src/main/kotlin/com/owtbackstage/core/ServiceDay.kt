@@ -121,7 +121,8 @@ data class HomeGreeting(
                 days in 2..6 -> "Te toca el " to ServiceDay.weekday(mine.date)
                 else -> "Te toca el " to "${ServiceDay.weekday(mine.date)} ${ServiceDay.leaf(mine.date).second}"
             }
-            val weekend = mine.kind != ServiceKind.Special
+            // An unknown kind reads like a special one (Fable review 2026-12-23): it names itself.
+            val weekend = mine.kind != ServiceKind.Special && mine.kind != ServiceKind.Unknown
             val parts = mutableListOf<String>()
             if (!weekend) parts.add(mine.headline)
             if (mine.mySeats.isNotEmpty()) parts.add(mine.mySeats.joinToString(" · "))

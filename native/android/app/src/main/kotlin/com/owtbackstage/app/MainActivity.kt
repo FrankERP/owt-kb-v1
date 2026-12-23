@@ -7,6 +7,7 @@ import android.net.Network
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.owtbackstage.app.ui.AppActions
 import com.owtbackstage.app.ui.BackstageApp
 import com.owtbackstage.app.ui.BackstageTheme
+import com.owtbackstage.app.ui.OpenPartForm
 import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
@@ -61,8 +63,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** «Volver a entrar»'s answer goes to the card that asked (lost with the activity, which reads as «no se completó»). */
+    /** «Volver a entrar»'s answer goes to the card that asked. */
     private var reentryDone: ((ReauthOutcome) -> Unit)? = null
+
+    /**
+     * A «Volver a entrar» was under way when this activity was recreated (Fable review 2026-12-23): Chrome rotated, the
+     * theme changed or Android ended the activity while the Auth Tab was open. The card's callback cannot be saved, so
+     * this flag is (the activity's own rememberSaveable), and the answer that arrives with no card waiting is still
+     * shown, as a toast, instead of vanishing. The profile store already knows a renewed sign-in either way.
+     */
+    private var reentryWasPending = false
 
     // A second Auth Tab for «Volver a entrar»: its answer never touches the sign-in under way, nor the screen.
     private val reentryTab = AuthTabIntent.registerActivityResultLauncher(this) { result ->
@@ -70,8 +80,14 @@ class MainActivity : ComponentActivity() {
         app.scope.launch {
             val outcome = app.reentry.finish(uri)
             withContext(Dispatchers.Main) {
-                reentryDone?.invoke(outcome)
+                val done = reentryDone
+                if (done != null) {
+                    done(outcome)
+                } else if (reentryWasPending) {
+                    Toast.makeText(this@MainActivity, outcome.line, Toast.LENGTH_LONG).show()
+                }
                 reentryDone = null
+                reentryWasPending = false
             }
         }
     }
@@ -127,6 +143,7 @@ class MainActivity : ComponentActivity() {
         override val notices get() = app.notices
         override val push get() = app.push
         override val pushOpens get() = app.pushOpens
+        override val upgradeRequired get() = app.upgradeRequired
         override fun pushOpened() { app.pushOpens.value = null }
         override fun enablePush() = askForNotifications()
         override fun openPushSettings() = openNotificationSettings()
@@ -138,6 +155,9 @@ class MainActivity : ComponentActivity() {
         override val ministryChoice get() = app.ministryChoice
         override fun partForm(token: String, form: JovenesForm, words: JovenesPartWords, rev: String?) =
             PartForm(token, form, words, rev, app.jovenes, app::saveJovenesPart)
+        override var heldPart: OpenPartForm?
+            get() = app.heldPart
+            set(value) { app.heldPart = value }
         override fun pickPhoto() {
             runCatching { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         }
@@ -157,6 +177,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        reentryWasPending = savedInstanceState?.getBoolean(KEPT_REENTRY) ?: false
         if (!app.started) {
             app.started = true
             val verifier = savedInstanceState?.getString(KEPT_VERIFIER)
@@ -201,6 +222,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        if (reentryDone != null || reentryWasPending) outState.putBoolean(KEPT_REENTRY, true)
         controller.pendingSignIn()?.let { (verifier, state) ->
             outState.putString(KEPT_VERIFIER, verifier)
             outState.putString(KEPT_STATE, state)
@@ -332,5 +354,6 @@ class MainActivity : ComponentActivity() {
         const val CHROME = "com.android.chrome"
         const val KEPT_VERIFIER = "backstage.signIn.verifier"
         const val KEPT_STATE = "backstage.signIn.state"
+        const val KEPT_REENTRY = "backstage.reentry.pending"
     }
 }
