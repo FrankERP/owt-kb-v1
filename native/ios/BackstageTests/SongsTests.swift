@@ -13,6 +13,17 @@ final class SongsDecodingTests: XCTestCase {
         XCTAssertEqual(songs.first?.bpm, 90)
     }
 
+    /// Fable review 2026-12-23: one song that cannot be read is dropped, never the whole Biblioteca.
+    func testABrokenSongIsDroppedNotTheCatalogue() throws {
+        let json = """
+        { "songs": [ { "id": "bad" },
+          { "id": "s1", "slug": "cordero", "title": "Cordero y León", "original": null, "artist": null, "key": "G",
+            "bpm": null, "timeSig": null, "cover": null, "coverLarge": null, "tags": [], "addedAt": null } ] }
+        """
+        let songs = try JSONDecoder().decode(SongsResponse.self, from: Data(json.utf8)).songs
+        XCTAssertEqual(songs.map(\.id), ["s1"])
+    }
+
     func testDecodesAFlatSong() throws {
         let json = """
         { "song": { "id": "s1", "slug": "santo", "title": "Santo", "original": null, "artist": null, "key": "G",

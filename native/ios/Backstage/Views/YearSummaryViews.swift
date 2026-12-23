@@ -76,7 +76,7 @@ struct YearSummaryScreen: View {
             case .loaded(let year):
                 header(year)
                 YearStats(year: year)
-                YearSongsCard(songs: year.songs)
+                YearSongsCard(songs: year.songs, year: year.year)
                 YearSeatsCard(seats: year.seats)
                 YearMonthsCard(months: year.servicesByMonth)
                 YearAppCard(app: year.app)
@@ -185,13 +185,14 @@ private struct YearStats: View {
 
 private struct YearSongsCard: View {
     let songs: [YearSong]
+    let year: Int
     @State private var all = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             YearCardTitle(text: YearSummaryCopy.songsTitle)
             if songs.isEmpty {
-                Text(YearSummaryCopy.noSongs)
+                Text(YearSummaryCopy.noSongs(year))
                     .font(.bsBody(15))
                     .foregroundStyle(BS.inkMuted)
             } else {
