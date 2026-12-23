@@ -11,11 +11,11 @@ object MainDestinations {
     private fun Me.worship() = role == "super-admin" || "worship" in ministries
     private fun Me.jovenes() = role == "super-admin" || "jovenes" in ministries
 
-    /**
-     * A Kids member (or a super-admin). A Kids manager who is not a member opens the planner on the iPhone; Android
-     * has no planner yet, so they keep the rest of the app until it comes.
-     */
-    private fun Me.kids() = role == "super-admin" || "kids" in ministries
+    /** A Kids member, or a Kids manager who is not one (K D0, A1): the web shows the section to both. */
+    private fun Me.kids() = role == "super-admin" || "kids" in ministries || "kids" in managesMinistries
+
+    /** A Kids MEMBER (or a super-admin): the Kids page's push invite is theirs. */
+    private fun Me.kidsMember() = role == "super-admin" || "kids" in ministries
 
     /**
      * Every destination this person has. Inicio is Alabanza's; someone in neither Jóvenes nor Kids keeps it too. Admin
@@ -62,6 +62,9 @@ object MainDestinations {
         return all.filter { it in mine }
     }
 
+    /** A Kids MEMBER (or super-admin) lands on the Sundays; a manager who is not a member on the planner (K D0). */
+    fun kidsOpensPlanner(me: Me): Boolean = me.role != "super-admin" && "kids" !in me.ministries
+
     /** Where «Mi disponibilidad» lives: the Calendario, else Inicio, else Jóvenes, else Kids. */
     fun availabilityIn(set: List<Destination>): Destination =
         listOf(Destination.Calendar, Destination.Home, Destination.Jovenes, Destination.Kids).firstOrNull { it in set } ?: Destination.Home
@@ -81,7 +84,7 @@ object MainDestinations {
         if (me.worship()) return false
         return when (on) {
             AppMinistry.Jovenes -> me.jovenes()
-            AppMinistry.Kids -> me.kids() && !me.jovenes()
+            AppMinistry.Kids -> me.kidsMember() && !me.jovenes()
             AppMinistry.Worship -> false
         }
     }
