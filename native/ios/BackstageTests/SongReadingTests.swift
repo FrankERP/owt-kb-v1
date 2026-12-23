@@ -43,7 +43,7 @@ final class ChartOpeningTests: XCTestCase {
             ChartChoice(chart: 0, written: "A", semitones: 0)
         )
         XCTAssertEqual(
-            ChartOpening.choice(charts: [chart("A")], songKey: "A", playKey: "Do"),
+            ChartOpening.choice(charts: [chart("A")], songKey: "A", playKey: "Modal"),
             ChartChoice(chart: 0, written: "A", semitones: 0)
         )
         XCTAssertEqual(
