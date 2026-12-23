@@ -532,7 +532,7 @@ class ScreenshotTest {
 
     @Config(qualifiers = "+h2600dp")
     @Test fun jovenesHome() = shot("48-jovenes-inicio") {
-        Column(Modifier.fillMaxWidth().background(BS.base).padding(horizontal = 20.dp)) {
+        Column(Modifier.fillMaxWidth().background(BS.base)) {
             JovenesHomeScreen(MinistryState(MinistryPhase.Loaded(jovenesBody)), JovenesHandlers(), availability = {}, pushInvite = null)
         }
     }
@@ -556,7 +556,7 @@ class ScreenshotTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun kidsPage() = shot("51-kids") {
-        Column(Modifier.fillMaxWidth().background(BS.base).padding(horizontal = 20.dp)) {
+        Column(Modifier.fillMaxWidth().background(BS.base)) {
             KidsScreen(MinistryState(MinistryPhase.Loaded(KidsMemberBody(SampleData.TODAY, sundays = SampleData.window.kids.orEmpty()))), availability = {}, pushInvite = null, retry = {})
         }
     }
@@ -570,7 +570,7 @@ class ScreenshotTest {
 
     @Config(qualifiers = "+h1400dp")
     @Test fun kidsFailed() = shot("53-kids-sin-cargar", dark = false) {
-        Column(Modifier.fillMaxWidth().background(BS.base).padding(horizontal = 20.dp)) {
+        Column(Modifier.fillMaxWidth().background(BS.base)) {
             KidsScreen(MinistryState(MinistryPhase.Failed), availability = {}, pushInvite = null, retry = {})
         }
     }
