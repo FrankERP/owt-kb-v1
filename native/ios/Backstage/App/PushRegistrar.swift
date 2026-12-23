@@ -94,6 +94,9 @@ struct PushCalls {
     var delete: @MainActor (String) async -> Void
     var test: @MainActor () async -> PushTestOutcome
     var now: @MainActor () -> Date
+    /// `removeAllDeliveredNotifications()`: the notices already in Notification Center (Fable review 2026-12-23).
+    /// Defaulted, so a test that builds every call still compiles; last, so the memberwise order stays.
+    var removeDelivered: @MainActor () -> Void = {}
 
     /// Calls that touch nothing: the default until the app model wires the real ones, and the
     /// tests' starting point.
@@ -264,6 +267,9 @@ final class PushRegistrar {
         guard !cleaned else { return }
         cleaned = true
         calls.unregisterFromAPNs()
+        // Fable review 2026-12-23: the last person's notices («Te toca el domingo», an aviso's text) must not stay
+        // on the lock screen or in Notification Center for whoever holds the phone next.
+        calls.removeDelivered()
         apnsReady = false
         // Forgotten BEFORE the await: a session started while Firebase answers keeps what it learns.
         token = nil

@@ -299,8 +299,8 @@ describe("solver commands (negative cases)", () => {
   it("refuses a third `unittest discover` over `.`", () => {
     const text = mutate(
       CI,
-      "      - name: Lint\n        run: npx eslint .\n",
-      "      - name: Lint\n        run: npx eslint .\n\n      - name: Everything\n        run: python -m unittest discover -s . -t . -v\n",
+      "      - name: Lint\n        run: npx eslint . --max-warnings 82\n",
+      "      - name: Lint\n        run: npx eslint . --max-warnings 82\n\n      - name: Everything\n        run: python -m unittest discover -s . -t . -v\n",
     );
     expectRule(checkSolverCommands(text).problems, "commands");
   });

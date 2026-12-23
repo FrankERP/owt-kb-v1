@@ -37,7 +37,7 @@ export default function MemberYearCards({
     return (
       <div className={CARD}>
         <p className={KICKER}>Tu {year} en Alabanza</p>
-        <h2 className="mt-3 font-display text-3xl font-semibold text-ink">{name ? `${name}, ` : ""}aún no hay servicios tuyos este año</h2>
+        <h2 className="mt-3 font-display text-3xl font-semibold text-ink">{name ? `${name}, ` : ""}aún no hay servicios tuyos en {year}</h2>
         <p className="mt-3 font-body text-[17px] text-ink-muted">Cuando sirvas en un servicio publicado, aquí verás tu resumen.</p>
       </div>
     );

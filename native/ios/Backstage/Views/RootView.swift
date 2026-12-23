@@ -6,6 +6,30 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        ZStack {
+            phaseContent
+                // Under «Actualiza Backstage», nothing is read aloud or touched (Fable review 2026-12-23).
+                .accessibilityHidden(model.upgradeRequired != nil)
+            if let words = model.upgradeRequired {
+                UpgradeRequiredView(message: words)
+                    .transition(.opacity)
+                    .zIndex(1)
+            }
+        }
+        .background(BS.base.ignoresSafeArea())
+        .tint(BS.accent)
+        .animation(.default, value: model.phase)
+        .animation(.default, value: model.upgradeRequired)
+        // The person's theme and text size (N-PF1 D7). One modifier each, whatever the choice, so a
+        // change never rebuilds the screen; the windows follow too, for what UIKit presents.
+        .preferredColorScheme(model.profile.theme.colorScheme)
+        .dynamicTypeSize(model.profile.textSize.range)
+        .onChange(of: model.profile.theme, initial: true) { _, theme in WindowAppearance.apply(theme) }
+    }
+
+    /// The screen for the phase. Kept built under «Actualiza Backstage», so nothing on it is thrown away.
+    @ViewBuilder
+    private var phaseContent: some View {
         Group {
             switch model.phase {
             case .starting:
@@ -23,14 +47,55 @@ struct RootView: View {
                 OfflineView()
             }
         }
+    }
+}
+
+// MARK: Update required (Fable review 2026-12-23)
+
+/// The words of «Actualiza Backstage», apart from the view so a test can read them.
+enum UpgradeRequiredCopy {
+    static let title = "Actualiza Backstage"
+    static let button = "Abrir App Store"
+}
+
+/// The server refused this build (426 `upgrade_required`): the whole screen says so, in the server's words, with the
+/// way to the App Store. The session is kept, so the updated app opens signed in.
+struct UpgradeRequiredView: View {
+    @Environment(\.openURL) private var openURL
+    let message: String
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Spacer()
+            Image("BackstageMark")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 88, height: 88)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(spacing: 12) {
+                Text(UpgradeRequiredCopy.title)
+                    .font(.bsDisplay(32))
+                    .foregroundStyle(BS.ink)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                Text(message)
+                    .font(.bsBody(16))
+                    .foregroundStyle(BS.inkMuted)
+                    .multilineTextAlignment(.center)
+            }
+            Spacer()
+            Button {
+                openURL(UpgradeRequired.appStoreURL)
+            } label: {
+                Text(UpgradeRequiredCopy.button)
+            }
+            .buttonStyle(BrandButtonStyle())
+        }
+        .padding(24)
+        .frame(maxWidth: 480)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(BS.base.ignoresSafeArea())
-        .tint(BS.accent)
-        .animation(.default, value: model.phase)
-        // The person's theme and text size (N-PF1 D7). One modifier each, whatever the choice, so a
-        // change never rebuilds the screen; the windows follow too, for what UIKit presents.
-        .preferredColorScheme(model.profile.theme.colorScheme)
-        .dynamicTypeSize(model.profile.textSize.range)
-        .onChange(of: model.profile.theme, initial: true) { _, theme in WindowAppearance.apply(theme) }
     }
 }
 
@@ -446,12 +511,15 @@ struct HomeView: View {
     /// An open «Proponer setlist» may hold an unsaved draft: it stays, and the tap only brings
     /// Inicio forward. Anything else on the stack is replaced by the notice's screen.
     private func openPushTarget() {
-        guard ministryShowing, let target = model.pushTarget, !target.isAdmin, let taken = model.consumePushTarget() else { return }
+        // A Jóvenes meeting is the Jóvenes screen's to take, even while Inicio still reads as showing (Fable review
+        // 2026-12-23).
+        guard ministryShowing, let target = model.pushTarget, !target.isAdmin, !target.isJovenes,
+              let taken = model.consumePushTarget() else { return }
         if path.contains(where: { if case .proposal = $0 { return true } else { return false } }) { return }
         switch taken {
         case .service(let service): path = [.service(service)]
         case .proposal(let service): path = [.service(service), .proposal(service)]
-        case .home, .admin, .adminAvailability: path = []
+        case .home, .admin, .adminAvailability, .jovenesMeeting: path = []
         }
     }
 

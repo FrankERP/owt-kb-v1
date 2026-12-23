@@ -10,7 +10,12 @@ import java.util.Locale
 
 /** `GET /api/app/v1/songs`: the whole catalogue, by title. */
 @Serializable
-data class SongsResponse(val songs: List<LibrarySong>)
+data class SongsResponse(
+    // Lossy (Fable review 2026-12-23): one song the phone cannot read drops that row, not the Biblioteca.
+    @Serializable(with = LossySongs::class) val songs: List<LibrarySong>,
+)
+
+object LossySongs : LossyListSerializer<LibrarySong>(LibrarySong.serializer())
 
 @Serializable
 data class SongTag(val slug: String, val name: String)

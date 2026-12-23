@@ -250,7 +250,8 @@ sealed interface CalendarEntry {
         override val tone get() = when (service.kind) {
             ServiceKind.Sunday -> CalendarTone.Sunday
             ServiceKind.Saturday -> CalendarTone.Saturday
-            ServiceKind.Special -> CalendarTone.Special
+            // A kind this build does not know is drawn like a special service (Fable review 2026-12-23).
+            ServiceKind.Special, ServiceKind.Unknown -> CalendarTone.Special
         }
         override val spoken get() = service.title
     }

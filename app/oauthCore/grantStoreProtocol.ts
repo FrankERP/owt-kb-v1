@@ -34,6 +34,12 @@ export interface ProtocolGrant {
   sub: string;
   origin: string;
   currentRefreshJti: string;
+  /**
+   * The jti the last rotation replaced, and when it happened. Read only by a family that sets
+   * `refreshGraceMs`; others leave them absent.
+   */
+  previousRefreshJti?: string | null;
+  lastRefreshAt?: string | null;
   /** True unless the stored flag is exactly `false` (fail closed). */
   revoked: boolean;
 }
@@ -56,7 +62,8 @@ export type GrantLookup<G> =
   | GrantStoreFailure;
 
 export type RotateRefreshResult =
-  | { ok: true; refreshJti: string }
+  /** `replayed`: the grace window answered a lost rotation with the successor it already made; nothing was written. */
+  | { ok: true; refreshJti: string; replayed?: boolean }
   /** revoked: grant already revoked. wrong_origin: issued by another deployment (not revoked by us).
    *  reuse_revoked: a superseded jti was presented and the whole grant is now revoked.
    *  conflict: a concurrent write won the revision race — refused, NOT revoked. */
@@ -95,11 +102,22 @@ export interface GrantStoreConfig<G extends ProtocolGrant, NewInput> {
     input: NewInput & { id: string; refreshJti: string; createdAt: string },
   ): { _id: string; _type: string; currentRefreshJti: string };
   parseGrantDocument(raw: unknown): G | null;
-  buildRefreshRotationPatch(input: { refreshJti: string; at: string }): Record<string, unknown>;
+  buildRefreshRotationPatch(input: { refreshJti: string; at: string; previousJti: string }): Record<string, unknown>;
   buildRevocationPatch(input: { reason: string; at: string }): Record<string, unknown>;
   buildCodeRedemptionDocument(input: { jti: string; redeemedAt: string }): { _id: string; _type: string };
   /** How long an unused grant stays usable (its refresh-token lifetime): the «live» window of the list reads. */
   refreshLifetimeMs: number;
+  /**
+   * Opt-in grace for a LOST rotation answer (Fable review 2026-12-23). Within this many ms of the last
+   * rotation, the jti that rotation replaced is answered with the current successor instead of being
+   * treated as reuse. Without it, a phone that sent the refresh and lost the answer (locked mid-request
+   * on weak signal) presented the old token next time and the whole grant was revoked: back to the
+   * sign-in screen. The accepted cost: within the window a stolen old token also gets the successor, and
+   * two holders who refresh within the same window can keep sharing it; once they drift more than the
+   * window apart, the next stale presentation is a reuse and revokes the grant. Absent: no grace (the
+   * MCP family).
+   */
+  refreshGraceMs?: number;
 }
 
 /** One row of a person's live grants (the `/me` list). */
@@ -134,13 +152,29 @@ export interface GrantStore<G extends ProtocolGrant, NewInput> {
     sub: string,
     origin: string,
     reason: string,
-    opts: { now: Date },
+    /** `keep`: one grant left alone, the phone that is making the change (a password change ends the OTHER sessions). */
+    opts: { now: Date; keep?: string },
   ): Promise<{ ok: true; revoked: number } | GrantStoreFailure>;
   /** For tests only. */
   clearCache(): void;
 }
 
 const REVOKED = Object.freeze({ ok: false, reason: "revoked" } as const);
+
+/** Pure: is `presentedJti` the one the last rotation replaced, presented within the grace window? */
+export function withinRefreshGrace(
+  grant: Pick<ProtocolGrant, "previousRefreshJti" | "lastRefreshAt">,
+  presentedJti: string,
+  graceMs: number | undefined,
+  nowMs: number,
+): boolean {
+  if (!graceMs || graceMs <= 0) return false;
+  if (!grant.previousRefreshJti || grant.previousRefreshJti !== presentedJti) return false;
+  const at = grant.lastRefreshAt ? Date.parse(grant.lastRefreshAt) : NaN;
+  if (!Number.isFinite(at)) return false;
+  const age = nowMs - at;
+  return age >= 0 && age <= graceMs;
+}
 
 /** The ISO instant from which a grant last used before it is dead. */
 function liveSince(now: Date, lifetimeMs: number): string {
@@ -227,6 +261,9 @@ export function createGrantStore<G extends ProtocolGrant, NewInput>(
     if (grant.revoked !== false) return REVOKED;
     if (grant.origin !== origin) return { ok: false, reason: "wrong_origin" };
     if (presentedJti !== grant.currentRefreshJti) {
+      if (withinRefreshGrace(grant, presentedJti, config.refreshGraceMs, Date.now())) {
+        return { ok: true, refreshJti: grant.currentRefreshJti, replayed: true };
+      }
       const revoked = await revokeGrant(grant._id, REVOKE_REASON_REFRESH_REUSE);
       return revoked.ok ? { ok: false, reason: "reuse_revoked" } : revoked;
     }
@@ -235,7 +272,7 @@ export function createGrantStore<G extends ProtocolGrant, NewInput>(
       await client
         .patch(grant._id)
         .ifRevisionId(grant._rev)
-        .set(config.buildRefreshRotationPatch({ refreshJti, at: new Date().toISOString() }))
+        .set(config.buildRefreshRotationPatch({ refreshJti, at: new Date().toISOString(), previousJti: presentedJti }))
         .commit();
     } catch (cause) {
       // A 409 here is a lost revision race: refuse, never revoke.
@@ -304,7 +341,7 @@ export function createGrantStore<G extends ProtocolGrant, NewInput>(
     sub: string,
     origin: string,
     reason: string,
-    opts: { now: Date },
+    opts: { now: Date; keep?: string },
   ): Promise<{ ok: true; revoked: number } | GrantStoreFailure> {
     let raw: unknown;
     try {
@@ -317,7 +354,7 @@ export function createGrantStore<G extends ProtocolGrant, NewInput>(
     } catch (cause) {
       return { ok: false, reason: "server_error", cause };
     }
-    const ids = (Array.isArray(raw) ? raw : []).filter((id): id is string => config.isGrantId(id));
+    const ids = (Array.isArray(raw) ? raw : []).filter((id): id is string => config.isGrantId(id) && id !== opts.keep);
     if (ids.length === 0) return { ok: true, revoked: 0 };
     const set = config.buildRevocationPatch({ reason, at: new Date().toISOString() });
     let tx = client.transaction();

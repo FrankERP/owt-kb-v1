@@ -94,6 +94,10 @@ const WRITER_COPY: Record<(typeof KIDS_ERROR)[keyof typeof KIDS_ERROR], string> 
   [KIDS_ERROR.datesNotArray]: "Las fechas no vinieron bien.",
   [KIDS_ERROR.staleRevision]:
     "Las ausencias de ese voluntario cambiaron mientras tanto (quizá desde su propio perfil); vuelve a intentarlo.",
+  // The chat sends no `seen`; listed for tsc.
+  [KIDS_ERROR.seenNotObject]: "Los lugares del domingo no vinieron bien.",
+  [KIDS_ERROR.sundayChanged]: "Ese domingo cambió mientras tanto. Vuelve a leer el mes con get_kids_month.",
+  [KIDS_ERROR.sundayUnreadable]: "No se pudo revisar el domingo. Intenta de nuevo.",
 };
 
 function writerRefusal(outcome: { status: number; body: unknown }): CallToolResult {
