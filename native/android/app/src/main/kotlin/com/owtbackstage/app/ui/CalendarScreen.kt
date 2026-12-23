@@ -440,7 +440,7 @@ fun CalendarDaySheet(date: String, entries: List<CalendarEntry>, today: String, 
         entries.forEach { entry ->
             when (entry) {
                 is CalendarEntry.Service -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ServiceFullCard(entry.service, today)
+                    androidx.compose.runtime.CompositionLocalProvider(LocalPropose provides null) { ServiceFullCard(entry.service, today) }
                     QuietChip("Abrir el servicio", { open(entry.service) })
                 }
                 is CalendarEntry.Kids -> KidsSundayCard(entry.sunday, today)
