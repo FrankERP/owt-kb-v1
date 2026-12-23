@@ -136,3 +136,52 @@ final class SongHistoryTests: XCTestCase {
         XCTAssertNil(SongPlay(date: "2026-11-07", key: nil, leaders: []).leadersLine, "nobody known: no filler words")
     }
 }
+
+/// «A−» and «A+»: the contract's steps, and nothing past the ends.
+final class SongTextSizeTests: XCTestCase {
+    func testTheStepsAndTheirEnds() {
+        XCTAssertEqual(SongTextSize.larger(than: 1), 1.15)
+        XCTAssertEqual(SongTextSize.smaller(than: 1), 0.9)
+        XCTAssertNil(SongTextSize.smaller(than: 0.9))
+        XCTAssertNil(SongTextSize.larger(than: 1.75))
+        XCTAssertEqual(SongTextSize.larger(than: 1.5), 1.75)
+    }
+
+    func testANumberFromElsewhereLandsOnTheNearestStep() {
+        XCTAssertEqual(SongTextSize.scale(1), 1)
+        XCTAssertEqual(SongTextSize.scale(1.2), 1.15)
+        XCTAssertEqual(SongTextSize.scale(9), 1.75)
+        XCTAssertEqual(SongTextSize.scale(0), 0.9)
+    }
+}
+
+/// Where a song is cut into two columns on a wide screen.
+final class SongColumnRuleTests: XCTestCase {
+    private let line = ChartLine.chords([ChordSegment(chord: "G", lyric: "Santo")])
+
+    private func section(_ name: String, _ count: Int) -> [ChartLine] {
+        [.heading(name)] + Array(repeating: line, count: count) + [.blank]
+    }
+
+    func testCutsAtTheHeadingThatEvensTheColumns() {
+        let song = section("Verso", 4) + section("Coro", 4) + section("Puente", 4) + section("Coro", 4)
+        XCTAssertEqual(SongColumnRule.split(song), 12, "two sections on each side")
+    }
+
+    func testAShortSongAndOneLongSectionKeepOneColumn() {
+        XCTAssertNil(SongColumnRule.split(section("Verso", 3) + section("Coro", 3)))
+        XCTAssertNil(SongColumnRule.split(section("Verso", 20)))
+        XCTAssertNil(SongColumnRule.split(section("Intro", 1) + section("Verso", 20)), "a sliver beside a long column")
+        XCTAssertNil(SongColumnRule.split([]))
+    }
+
+    func testWithNoHeadingsItCutsBetweenStanzas() {
+        let stanza = Array(repeating: ChartLine.text("Santo"), count: 6)
+        let song = stanza + [.blank, .blank] + stanza + [.blank] + stanza + [.blank] + stanza
+        XCTAssertEqual(SongColumnRule.split(song), 15)
+    }
+
+    func testALyricsBracketsAreNotChords() {
+        XCTAssertEqual(LyricsView.lines("# Coro\n[x2] Santo\n \nSanto"), [.heading("Coro"), .text("[x2] Santo"), .blank, .text("Santo")])
+    }
+}

@@ -967,12 +967,28 @@ private struct ClosablePage: ViewModifier {
     @Environment(\.closePage) private var closePage
     /// A word beside the X («Editar» on a song, for managers; N-S1 D1).
     var action: PageAction?
+    /// The Biblioteca's song on an iPad: a button to put the list away, and the same one to bring it back.
+    var songAlone: SongAlone?
 
     func body(content: Content) -> some View {
         content
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
                 HStack(spacing: 8) {
+                    if let songAlone {
+                        Button(action: songAlone.toggle) {
+                            Image(systemName: songAlone.on ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(BS.ink)
+                                .frame(width: 36, height: 36)
+                                .background(.ultraThinMaterial, in: Circle())
+                                .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(songAlone.on ? "Mostrar la lista" : "Ver la canción a pantalla completa")
+                    }
                     Spacer()
                     if let action {
                         Button(action: action.perform) {
@@ -1014,7 +1030,9 @@ struct PageAction {
 }
 
 extension View {
-    func closablePage(action: PageAction? = nil) -> some View { modifier(ClosablePage(action: action)) }
+    func closablePage(action: PageAction? = nil, songAlone: SongAlone? = nil) -> some View {
+        modifier(ClosablePage(action: action, songAlone: songAlone))
+    }
 }
 
 // MARK: Loading
