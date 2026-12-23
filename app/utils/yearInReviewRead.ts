@@ -129,10 +129,18 @@ export function yearInputFrom(raw: { roles?: RawRole[] | null; weekendSetlists?:
   return { year, today, services, setlists };
 }
 
-/** CDMX today and year (the server's clock in the team's zone). */
+/**
+ * CDMX today and the year the summary is about. Through January it is still the year that just
+ * ended: on 1 January the new year has no services yet, so «El equipo en 2027» would be a page of
+ * zeros and the year everyone wants to look back on would be unreachable. From 1 February it is
+ * the current year. Services after `today` are never counted, so passing the real today with the
+ * previous year counts all of that year.
+ */
 export function cdmxToday(now: Date = new Date()): { today: string; year: number } {
   const today = now.toLocaleDateString("sv", { timeZone: "America/Mexico_City" });
-  return { today, year: Number(today.slice(0, 4)) };
+  const current = Number(today.slice(0, 4));
+  const january = today.slice(5, 7) === "01";
+  return { today, year: january ? current - 1 : current };
 }
 
 /** Throws on a failed read: the pages show their error state rather than a year of zeros. */
