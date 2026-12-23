@@ -530,6 +530,15 @@ class DraftServicesStore(private val calls: Calls) {
         publicationChanged()
     }
 
+    /**
+     * After an admin edit of a service landed («Editar equipo», «Editar setlist», «Copiar la banda»): the toast says
+     * so and both lists read again (the iPhone's `teamSaved`, `setlistSaved`, `bandCopied`).
+     */
+    suspend fun edited(toast: String) {
+        _state.value = _state.value.copy(toast = toast)
+        publicationChanged()
+    }
+
     /** A read found a service's publication other than the lists show: both lists read again, no toast. */
     suspend fun publicationChanged() {
         _state.value = _state.value.copy(publicationChanges = _state.value.publicationChanges + 1)
