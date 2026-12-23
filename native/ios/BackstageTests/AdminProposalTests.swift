@@ -329,6 +329,14 @@ final class AdminProposalTests: XCTestCase {
         XCTAssertEqual(ProposalDecisionOutcome.from(status: 400, data: data("{}")), .invalid)
         XCTAssertEqual(ProposalDecisionOutcome.from(status: 503, data: data("{}")), .failed)
         XCTAssertEqual(ProposalDecisionOutcome.doneText(ProposalDecisionResponse(idempotent: true), action: .approve), "Ya estaba aplicado.")
+        // «Publicado» only when the team sees the service.
+        let approved = ProposalDecisionResponse(status: "approved")
+        XCTAssertEqual(ProposalDecisionOutcome.doneText(approved, action: .approve, published: true), "Setlist publicado.")
+        XCTAssertEqual(
+            ProposalDecisionOutcome.doneText(approved, action: .approve, published: false),
+            "Setlist guardado en el servicio, que sigue en borrador: todavía no lo ve nadie."
+        )
+        XCTAssertEqual(ProposalDecisionOutcome.doneText(approved, action: .approve), "Setlist aprobado.")
     }
 
     func testTheDecisionBodyIsTheWebsSpelling() throws {
