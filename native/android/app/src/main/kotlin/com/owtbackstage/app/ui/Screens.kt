@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.owtbackstage.app.R
 import com.owtbackstage.core.AppService
+import com.owtbackstage.core.AppUpgrade
 import com.owtbackstage.core.AppState
 import com.owtbackstage.core.CalendarController
 import com.owtbackstage.core.MyAvailabilityStore
@@ -113,6 +114,7 @@ import com.owtbackstage.core.Destination
 import com.owtbackstage.core.JovenesBody
 import com.owtbackstage.core.JovenesCopy
 import com.owtbackstage.core.JovenesForm
+import com.owtbackstage.core.JovenesPartValues
 import com.owtbackstage.core.JovenesPartWords
 import com.owtbackstage.core.KidsMemberBody
 import com.owtbackstage.core.MainDestinations
@@ -164,6 +166,9 @@ interface AppActions {
     /** The tapped push has opened. */
     fun pushOpened() {}
 
+    /** «Actualiza Backstage»: the server's line once a call answered 426; none in a drawing test. */
+    val upgradeRequired: StateFlow<String?>? get() = null
+
     /** «Activar»: the phone's prompt, or its settings when the prompt already ran. */
     fun enablePush() {}
 
@@ -213,6 +218,14 @@ interface AppActions {
     /** A draft service's publish flow. */
     fun draftPublication(roleId: String): PublicationController? = null
 
+    /**
+     * «Mi parte»'s open form, held by the app so a rotation or a theme change keeps what was typed (Fable review
+     * 2026-12-23). A drawing test holds nothing.
+     */
+    var heldPart: OpenPartForm?
+        get() = null
+        set(_) {}
+
     /** A service's page (or Inicio's next service) showed: «abrió el servicio» for the admins' activity view. */
     fun serviceOpened(id: String) {}
 
@@ -237,19 +250,30 @@ private val NoMix = kotlinx.coroutines.flow.MutableStateFlow(MixPlayer.State())
 /** What the bell reads when there is no store (a drawing test). */
 private val NoNotices = kotlinx.coroutines.flow.MutableStateFlow(NoticesState())
 
+/** What «Actualiza Backstage» reads when there is no client (a drawing test). */
+private val NoUpgrade = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
 /** [AppActions.perform] with nothing to hand back. */
 fun AppActions.act(work: suspend () -> Unit) = perform(work)
 
 /** The whole app for one state: the sign-in screen, the offline screen, or Inicio and a service's page. */
 @Composable
 fun BackstageApp(state: AppState, now: Long, actions: AppActions, initialTab: MainTab = MainTab.Home, initialSong: SongSeed? = null) {
+    val upgrade by (actions.upgradeRequired ?: NoUpgrade).collectAsState()
     Box(Modifier.fillMaxSize().background(BS.base)) {
-        when (val phase = state.phase) {
-            Phase.Starting -> Unit
-            is Phase.SignedOut -> SignInScreen(phase.notice, busy = false, onSignIn = actions::signIn)
-            Phase.SigningIn -> SignInScreen(null, busy = true, onSignIn = {})
-            Phase.Offline -> OfflineScreen(state.banner, actions::reconnect)
-            is Phase.SignedIn -> SignedIn(phase.me, state, now, actions, initialTab, initialSong)
+        // A build the server no longer serves (426, Fable review 2026-12-23): one screen over everything, whatever
+        // the phase, since every call would fail anyway. The session is kept, so the new build opens signed in.
+        val line = upgrade
+        if (line != null) {
+            UpgradeScreen(line)
+        } else {
+            when (val phase = state.phase) {
+                Phase.Starting -> Unit
+                is Phase.SignedOut -> SignInScreen(phase.notice, busy = false, onSignIn = actions::signIn)
+                Phase.SigningIn -> SignInScreen(null, busy = true, onSignIn = {})
+                Phase.Offline -> OfflineScreen(state.banner, actions::reconnect)
+                is Phase.SignedIn -> SignedIn(phase.me, state, now, actions, initialTab, initialSong)
+            }
         }
     }
 }
@@ -284,6 +308,28 @@ fun SignInScreen(notice: String?, busy: Boolean, onSignIn: () -> Unit) {
                 color = BS.inkDim,
                 textAlign = TextAlign.Center,
             )
+        }
+    }
+}
+
+/** «Actualiza Backstage»: the server's line, and how to get the new APK (no store link yet). */
+@Composable
+fun UpgradeScreen(message: String) {
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.widthIn(max = 480.dp).padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Image(
+                painterResource(R.drawable.backstage_mark),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)),
+            )
+            Text(AppUpgrade.TITLE, style = bsDisplay(30), color = BS.ink, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
+            Text(message, style = bsBody(17), color = BS.inkMuted, textAlign = TextAlign.Center)
+            Text(AppUpgrade.HOW, style = bsBody(15), color = BS.inkDim, textAlign = TextAlign.Center)
         }
     }
 }
@@ -361,7 +407,22 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     val integrityState by (actions.serviceIntegrity?.state ?: NoIntegrity).collectAsState()
     var meetingListOn by rememberSaveable { mutableStateOf(false) }
     var meetingFilter by rememberSaveable { mutableStateOf("all") }
-    var filling by remember { mutableStateOf<Triple<JovenesForm, JovenesPartWords, PartForm>?>(null) }
+    // «Mi parte» (Fable review 2026-12-23): the open form lives in the app ([AppActions.heldPart]), so a rotation or a
+    // theme change finds it with what was typed. Only which form is open (meeting token and part) and the typed words
+    // go in the saved state, so after a process death the form opens again, once Jóvenes' data is read, with them.
+    var fillingToken by rememberSaveable { mutableStateOf<String?>(null) }
+    var fillingPart by rememberSaveable { mutableStateOf<String?>(null) }
+    var fillingTyped by rememberSaveable(saver = PartValuesSaver) { mutableStateOf<JovenesPartValues?>(null) }
+    var filling by remember {
+        mutableStateOf(actions.heldPart?.takeIf { it.token == fillingToken && it.form.part == fillingPart })
+    }
+    fun openForm(open: OpenPartForm?) {
+        filling = open
+        actions.heldPart = open
+        fillingToken = open?.token
+        fillingPart = open?.form?.part
+        fillingTyped = null
+    }
     val jovenesState by (actions.jovenes?.state ?: NoJovenes).collectAsState()
     val kidsState by (actions.kids?.state ?: NoKids).collectAsState()
     var homeOpenId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -814,7 +875,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                 val body = jovenesState.body
                                 val meeting = body?.meeting(page.meeting)
                                 if (body != null && meeting != null) {
-                                    JovenesMeetingPage(meeting, body) { form -> filling = startFilling(actions, meeting.token, meeting.rev, form, body) }
+                                    JovenesMeetingPage(meeting, body) { form -> openForm(startFilling(actions, meeting.token, meeting.rev, form, body)) }
                                 }
                             }
                             page.tab == MainTab.Jovenes -> {
@@ -832,7 +893,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                                     fill = { token, form ->
                                                         val b = jovenesState.body
                                                         val m = b?.meeting(token)
-                                                        if (b != null && m != null) filling = startFilling(actions, token, m.rev, form, b)
+                                                        if (b != null && m != null) openForm(startFilling(actions, token, m.rev, form, b))
                                                     },
                                                     calendar = { meetingListOn = true },
                                                     retry = { store?.let { s -> actions.act { s.retry() } } },
@@ -962,20 +1023,40 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         }
     }
 
-    filling?.let { (form, words, part) ->
+    // After a process death the app's holder is empty: open the same form again from the saved token and part once
+    // Jóvenes' data is there, with the words that were typed. A form no longer in the data is let go.
+    LaunchedEffect(fillingToken, fillingPart, jovenesState.body) {
+        if (filling != null) return@LaunchedEffect
+        val token = fillingToken ?: return@LaunchedEffect
+        val partId = fillingPart ?: return@LaunchedEffect
+        val body = jovenesState.body ?: return@LaunchedEffect
+        val meeting = body.meeting(token)
+        val form = meeting?.forms?.firstOrNull { it.part == partId }
+        val typed = fillingTyped
+        val open = if (meeting != null && form != null) startFilling(actions, token, meeting.rev, form, body) else null
+        openForm(open)
+        if (open != null && typed != null) open.part.type { typed }
+    }
+
+    filling?.let { open ->
+        val form = open.form
+        val words = open.words
+        val part = open.part
         val formState by part.state.collectAsState()
+        // Kept in the saved state as it is typed, for a process death (see fillingTyped).
+        LaunchedEffect(formState.typed) { fillingTyped = formState.typed }
         // A 200: the toast, and the form closes (the reload already runs).
         LaunchedEffect(formState.closed) {
             if (formState.closed) {
                 appToast = JovenesCopy.savedToast(form.mine, words.label)
-                filling = null
+                openForm(null)
             }
         }
         // A swipe never throws away what was typed: the form's own «Cerrar» asks first.
         val dirty by androidx.compose.runtime.rememberUpdatedState(formState.changed && !formState.landed || formState.saving)
         val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !dirty })
-        ModalBottomSheet(onDismissRequest = { if (!dirty) filling = null }, sheetState = sheet, containerColor = BS.base) {
-            PartFormSheet(form, words, formState, type = part::type, save = { actions.act { part.save() } }, close = { filling = null })
+        ModalBottomSheet(onDismissRequest = { if (!dirty) openForm(null) }, sheetState = sheet, containerColor = BS.base) {
+            PartFormSheet(form, words, formState, type = part::type, save = { actions.act { part.save() } }, close = { openForm(null) })
         }
     }
 
@@ -1016,10 +1097,10 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
 }
 
 /** «Mi parte»'s form for one part, or null when this build has no store (a drawing test). */
-private fun startFilling(actions: AppActions, token: String, rev: String?, form: JovenesForm, body: JovenesBody): Triple<JovenesForm, JovenesPartWords, PartForm>? {
+private fun startFilling(actions: AppActions, token: String, rev: String?, form: JovenesForm, body: JovenesBody): OpenPartForm? {
     val words = body.words(form.part) ?: return null
     val part = actions.partForm(token, form, words, rev) ?: return null
-    return Triple(form, words, part)
+    return OpenPartForm(token, form, words, part)
 }
 
 /** A tab's icon; Admin's carries how many proposals wait on a review, as the iPhone's badge. */
@@ -1032,6 +1113,21 @@ private fun TabIcon(tab: MainTab, selected: Boolean, badge: Int) {
 private val NoAdminProposals = kotlinx.coroutines.flow.MutableStateFlow(com.owtbackstage.core.AdminProposalsState())
 private val NoDrafts = kotlinx.coroutines.flow.MutableStateFlow(com.owtbackstage.core.DraftServicesState())
 private val NoIntegrity = kotlinx.coroutines.flow.MutableStateFlow(ServiceIntegrityStore.State())
+
+/** «Mi parte»'s open form: which meeting and part, its words, and the form with what was typed. */
+class OpenPartForm(val token: String, val form: JovenesForm, val words: JovenesPartWords, val part: PartForm)
+
+/** The typed words of «Mi parte», for the saved state (Fable review 2026-12-23). Nothing typed: nothing saved. */
+private val PartValuesSaver = Saver<MutableState<JovenesPartValues?>, ArrayList<String>>(
+    save = { state ->
+        state.value?.let { v -> arrayListOf(v.note, v.music.orEmpty(), if (v.music == null) "0" else "1", v.helpers) }
+    },
+    restore = { saved ->
+        mutableStateOf(
+            saved.takeIf { it.size == 4 }?.let { JovenesPartValues(note = it[0], music = if (it[2] == "1") it[1] else null, helpers = it[3]) },
+        )
+    },
+)
 
 /** What Jóvenes' and Kids' pages read in a drawing test with no store. */
 private val NoJovenes = kotlinx.coroutines.flow.MutableStateFlow(MinistryState<JovenesBody>())

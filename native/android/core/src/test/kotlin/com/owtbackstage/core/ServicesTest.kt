@@ -65,6 +65,47 @@ class ServicesDecodingTest {
     }
 }
 
+/** Fable review 2026-12-23: a newer server's service must not fail the whole `/services` read. */
+class ServicesLossyDecodingTest {
+    @Test fun anUnknownKindDecodesAsUnknown() {
+        val json = """
+        { "today": "2026-11-28", "services": [
+          { "id": "a", "kind": "conference", "date": "2026-11-29", "title": "Conferencia" },
+          { "id": "b", "kind": "sunday", "date": "2026-11-30", "title": "Domingo" }
+        ] }
+        """
+        val answer = BackstageJson.decodeFromString(ServicesResponse.serializer(), json)
+        assertEquals(listOf(ServiceKind.Unknown, ServiceKind.Sunday), answer.services.map { it.kind })
+        // Drawn and named like a special service.
+        assertEquals(CalendarTone.Special, CalendarEntry.Service(answer.services[0]).tone)
+    }
+
+    @Test fun anUnreadableServiceDropsOnlyThatRow() {
+        val json = """
+        { "today": "2026-11-28", "services": [
+          { "id": "a", "kind": "sunday", "date": "2026-11-29", "title": "Domingo" },
+          { "id": "b", "kind": "sunday", "title": "Sin fecha" },
+          { "id": "c", "kind": "sunday", "date": "2026-12-06", "title": "Domingo", "sections": "no" },
+          42,
+          { "id": "d", "kind": "saturday", "date": "2026-12-12", "title": "Sábado" }
+        ] }
+        """
+        val answer = BackstageJson.decodeFromString(ServicesResponse.serializer(), json)
+        assertEquals(listOf("a", "d"), answer.services.map { it.id })
+    }
+
+    @Test fun servicesThatAreNotAListStillFail() {
+        val failed = runCatching { BackstageJson.decodeFromString(ServicesResponse.serializer(), """{ "today": "2026-11-28", "services": null }""") }
+        assertTrue(failed.isFailure)
+    }
+
+    @Test fun aServiceListStillEncodesForTheLaunchCopy() {
+        val answer = BackstageJson.decodeFromString(ServicesResponse.serializer(), servicesJson)
+        val again = BackstageJson.decodeFromString(ServicesResponse.serializer(), BackstageJson.encodeToString(ServicesResponse.serializer(), answer))
+        assertEquals(answer, again)
+    }
+}
+
 class ServiceDayTest {
     @Test fun countsCalendarDaysAcrossMonthsAndYears() {
         assertEquals(0, ServiceDay.daysBetween("2026-11-28", "2026-11-28"))

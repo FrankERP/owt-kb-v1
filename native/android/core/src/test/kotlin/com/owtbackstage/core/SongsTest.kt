@@ -23,6 +23,24 @@ class SongsDecodingTest {
         assertEquals(90, songs.first().bpm)
     }
 
+    // Fable review 2026-12-23: one song the phone cannot read drops that row, never the whole Biblioteca.
+    @Test fun anUnreadableSongDropsOnlyThatRow() {
+        val json = """
+        { "songs": [ { "id": "s1", "slug": "cordero", "title": "Cordero y León" },
+                     { "id": "s2", "title": "Sin slug" },
+                     { "id": "s3", "slug": "santo", "title": "Santo", "bpm": "noventa" },
+                     "not a song",
+                     { "id": "s4", "slug": "gracia", "title": "Gracia" } ] }
+        """
+        val songs = BackstageJson.decodeFromString(SongsResponse.serializer(), json).songs
+        assertEquals(listOf("cordero", "gracia"), songs.map { it.slug })
+    }
+
+    @Test fun aCatalogueThatIsNotAListStillFails() {
+        val failed = runCatching { BackstageJson.decodeFromString(SongsResponse.serializer(), """{ "songs": {} }""") }
+        assertTrue(failed.isFailure)
+    }
+
     @Test fun decodesAFlatSong() {
         val json = """
         { "song": { "id": "s1", "slug": "santo", "title": "Santo", "original": null, "artist": null, "key": "G",

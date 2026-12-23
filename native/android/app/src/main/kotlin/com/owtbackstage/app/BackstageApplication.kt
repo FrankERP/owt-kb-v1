@@ -69,7 +69,11 @@ class BackstageApplication : Application() {
     private val config by lazy { AppConfig(BuildConfig.BACKSTAGE_ORIGIN) }
     private val transport by lazy { OkHttpTransport() }
     private val authority by lazy { SessionAuthority(config, KeystoreTokenStore(noBackupFilesDir), transport) }
-    val api by lazy { ApiClient(config, authority, transport) }
+    // The versionCode goes on every call as `X-App-Build`, so the server can ask an old APK to update (Fable review 2026-12-23).
+    val api by lazy { ApiClient(config, authority, transport, appBuild = BuildConfig.VERSION_CODE.toString()) }
+
+    /** «Actualiza Backstage»: the server's line once any call answered 426, else null (never a sign-out). */
+    val upgradeRequired: kotlinx.coroutines.flow.StateFlow<String?> get() = api.upgradeRequired
 
     val controller: AppController by lazy {
         val cache = LaunchCache(FileLaunchStorage(File(noBackupFilesDir, "launch/snapshot.json")))
@@ -140,6 +144,12 @@ class BackstageApplication : Application() {
 
     /** «Servicios sin publicar». */
     val draftServices: DraftServicesStore by lazy { DraftServicesStore(DraftServicesStore.Calls.live(api, controller)) }
+
+    /**
+     * «Mi parte»'s open form, outside the activity so a rotation or a theme change keeps what was typed (Fable review
+     * 2026-12-23). Touched on the main thread only (the screens), cleared on sign-out.
+     */
+    @Volatile var heldPart: com.owtbackstage.app.ui.OpenPartForm? = null
 
     /** «Mi parte»'s door. A session that ended goes to sign-in as on every call. */
     suspend fun saveJovenesPart(token: String, part: String, body: ByteArray): JovenesPartSave =
@@ -257,6 +267,7 @@ class BackstageApplication : Application() {
                 serviceIntegrity.reset()
                 bandCopyRefused.clear()
                 pushOpens.value = null
+                heldPart = null
                 push.signedOut()
                 // The last person's mix stops: the audio door answers only Alabanza, and only them.
                 if (mixLazy.isInitialized()) withContext(Dispatchers.Main) { mixPlayer.stop() }

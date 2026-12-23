@@ -115,6 +115,18 @@ which signs them out without that line (ADR-0096, P10).
   re-read storage. Any other refresh 503 may be retried with the same token after `Retry-After`; if
   the earlier attempt had in fact committed, that retry is a reuse and the person signs in again
   (one tap), which is the worst case.
+- **Refresh grace (2026-12-23, Fable review).** The server keeps the jti a rotation replaced
+  (`previousRefreshJti` on the grant). For 60 s after a rotation (`APP_REFRESH_GRACE_MS`), presenting
+  that replaced token answers with the CURRENT successor instead of revoking the grant: a phone
+  locked mid-refresh on weak signal no longer lands on the sign-in screen. After 60 s it is a reuse,
+  as before. The accepted cost: a stolen old token presented within the same 60 s also gets the
+  successor. The MCP connector has no grace.
+- **«Actualiza la app» (2026-12-23).** Every request sends `X-App-Build` (the build number). When
+  Vercel's `APP_MIN_BUILD_IOS` / `APP_MIN_BUILD_ANDROID` is set and the build is lower, every
+  session-gated route answers 426 `upgrade_required` and the app shows «Actualiza Backstage». A
+  request without the header is never refused. The lists that would break a whole screen on one
+  unknown row (services, songs) now drop the row instead, and an unknown service kind reads as
+  special.
 
 **Developing against local.** The dev deployment is behind Vercel SSO, which an app cannot pass.
 Run `next dev` with `APP_AUTH_SECRET` in `.env.local`; the iOS Simulator reaches it as `localhost`,

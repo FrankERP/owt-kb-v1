@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // The Biblioteca and a song's page, as the web draws them (app/components/LibraryIndex.tsx,
 // app/(client)/posts/[slug]/page.tsx, ADR-0070, ADR-0088): the catalogue filed by letter with
@@ -621,6 +622,24 @@ private struct ShelfTile: View {
 
 // MARK: A song's page
 
+/// Keeps the screen on while at least one song page is showing (Fable review 2026-12-23). A count, not a flag: a
+/// song pushed over another (or the iPad's list and page) can appear before the other one disappears, and the
+/// screen must stay on until the last one goes.
+@MainActor
+enum ScreenAwake {
+    private(set) static var holders = 0
+
+    static func hold() {
+        holders += 1
+        UIApplication.shared.isIdleTimerDisabled = true
+    }
+
+    static func release() {
+        holders = max(0, holders - 1)
+        if holders == 0 { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+}
+
 struct SongView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -650,6 +669,10 @@ struct SongView: View {
         }
         .background(BS.base.ignoresSafeArea())
         .closablePage(action: editAction)
+        // Chords and lyrics are read on a music stand: the screen must not dim mid-song (Fable review 2026-12-23).
+        // Every way to a song (the Biblioteca, a service's setlist, Inicio) opens this page, so this covers them.
+        .onAppear { ScreenAwake.hold() }
+        .onDisappear { ScreenAwake.release() }
         .task { await fetch() }
         .fullScreenCover(isPresented: $editing, onDismiss: { if gone { if let closePage { closePage() } else { dismiss() } } }) {
             if case .loaded(let detail) = load {

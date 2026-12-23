@@ -12,6 +12,9 @@ enum PushRoute: Equatable, Sendable {
     case proposal(roleId: String)
     /// `/?service={roleId}`: that service's page.
     case service(roleId: String)
+    /// `/jovenes/reunion/{token}`: one Jóvenes meeting's page (app/utils/ministryEventPush.ts, `meetingPath`). Fable
+    /// review 2026-12-23: these pushes used to open Inicio.
+    case jovenesMeeting(token: String)
 
     static func from(_ path: String?) -> PushRoute {
         guard let path, !path.isEmpty, let components = URLComponents(string: path) else { return .home }
@@ -29,13 +32,33 @@ enum PushRoute: Equatable, Sendable {
         if segments.isEmpty, let roleId = value("service") {
             return .service(roleId: roleId)
         }
+        if segments.count == 3, segments[0] == "jovenes", segments[1] == "reunion", !segments[2].isEmpty {
+            return .jovenesMeeting(token: segments[2])
+        }
         return .home
+    }
+
+    /// The service id the route names, for the two routes that open one.
+    var serviceId: String? {
+        switch self {
+        case .service(let roleId), .proposal(let roleId): return roleId
+        case .home, .admin, .adminAvailability, .jovenesMeeting: return nil
+        }
+    }
+
+    /// Whether the services must be read again before the tap can open (Fable review 2026-12-23): only for a service
+    /// the list on screen does not hold (or no list yet). Inicio, Admin and Jóvenes need no services at all.
+    func needsServicesRead(loaded: [AppService]?) -> Bool {
+        guard let id = serviceId else { return false }
+        guard let loaded else { return true }
+        return !loaded.contains { $0.id == id }
     }
 
     /// What the tap opens for this person, once the upcoming services have settled: a screen the
     /// person cannot open (not an admin, a service no longer listed) falls back to the nearest
     /// one they can, ending at Inicio. Pure.
-    func target(managesAdmin: Bool, services: [AppService]) -> PushTarget {
+    /// `hasJovenes`: the person has the Jóvenes screen (`MainDestinations`); without it a meeting opens Inicio.
+    func target(managesAdmin: Bool, services: [AppService], hasJovenes: Bool = false) -> PushTarget {
         switch self {
         case .home:
             return .home
@@ -48,6 +71,8 @@ enum PushRoute: Equatable, Sendable {
         case .proposal(let roleId):
             guard let service = services.first(where: { $0.id == roleId }) else { return .home }
             return service.mayPropose ? .proposal(service) : .service(service)
+        case .jovenesMeeting(let token):
+            return hasJovenes ? .jovenesMeeting(token: token) : .home
         }
     }
 }
@@ -59,7 +84,41 @@ enum PushTarget: Equatable {
     case adminAvailability
     case service(AppService)
     case proposal(AppService)
+    /// Opened by the Jóvenes screen: the meeting when its list holds the token, else Jóvenes' first page.
+    case jovenesMeeting(token: String)
 
     /// Opened from the Admin tab (the others from Inicio).
     var isAdmin: Bool { self == .admin || self == .adminAvailability }
+
+    /// Opened from the Jóvenes screen, never from Inicio.
+    var isJovenes: Bool {
+        if case .jovenesMeeting = self { return true }
+        return false
+    }
+}
+
+/// What the Jóvenes screen does with a tapped meeting (Fable review 2026-12-23). Pure, so a test pins it.
+enum JovenesPushOpen: Equatable {
+    /// The list is still loading: decide when it lands.
+    case wait
+    /// Leave the stack as it is (the meeting already showing, or the planner open with work in it).
+    case leave
+    /// Replace the stack with this one.
+    case open([JovenesRoute])
+
+    @MainActor
+    static func decide(token: String, phase: JovenesController.Phase, current: [JovenesRoute]) -> JovenesPushOpen {
+        // The planner may hold unsaved Sundays: the tap only brings Jóvenes forward, as an open proposal keeps Inicio.
+        if current.contains(.planner) { return .leave }
+        switch phase {
+        case .loading:
+            return .wait
+        case .loaded(let body):
+            guard body.meeting(token) != nil else { return .open([]) }
+            if case .meeting(let shown)? = current.last, shown.token == token { return .leave }
+            return .open([.meeting(JovenesMeetingRoute(token: token))])
+        case .unavailable, .failed, .gone:
+            return .open([])
+        }
+    }
 }

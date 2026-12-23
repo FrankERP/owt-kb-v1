@@ -236,6 +236,8 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/me/password/route.ts",
     // AD1 (account self-deletion): `deletePasswordAttempts`, from the orchestrator.
     "app/utils/memberSelfDeleteCommit.ts",
+    // Fable review 2026-12-23: the sign-in limiter and the session stamp share its counter.
+    "app/utils/accountStepUp.ts",
   ],
   memberPhotoCommit: [
     "app/api/admin/members/[id]/photo/route.ts",

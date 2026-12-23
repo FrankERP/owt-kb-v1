@@ -110,6 +110,7 @@ import { PAGE_LEDE, PAGE_TITLE } from "@/app/utils/homeHero";
 // ─── Setlist types ────────────────────────────────────────────────────────────
 
 import { SetlistEditor } from "./SetlistEditor";
+import { confirmLeaveIfUnsaved } from "@/app/utils/useUnsavedGuard";
 import type { SolverEngine } from "./solverEngine";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -1814,7 +1815,7 @@ export default function ServicesPanel({
           ? `Setlist — ${SERVICE_LABEL[r._type]} ${new Date(week + "T12:00:00").toLocaleDateString("es-MX", { day: "numeric", month: "short" })}`
           : "Setlist";
         return (
-          <Modal open={setlistOpen && !!r} title={title} onClose={() => setSetlistOpen(false)} wide busy={setlistSaving}>
+          <Modal open={setlistOpen && !!r} title={title} onClose={() => { if (confirmLeaveIfUnsaved()) setSetlistOpen(false); }} wide busy={setlistSaving}>
             {r && (
               <SetlistEditor
                 key={`setlist-${dialogSeq}`}

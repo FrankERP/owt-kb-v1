@@ -90,7 +90,9 @@ enum YearSummaryCopy {
     static let seatsTitle = "Quién sirvió y dónde"
     static let monthsTitle = "Servicios por mes"
     static let appTitle = "La app"
-    static let noSongs = "Aún no hay setlists este año."
+    /// Names the summary's year (Fable review 2026-12-23): in January the summary shows the year that just ended, so
+    /// «este año» would point at the wrong one.
+    static func noSongs(_ year: Int) -> String { "Aún no hay setlists en \(year)." }
     static let nobody = "Nadie todavía."
     static let eyebrow = "Alabanza · Solo admins"
     static let monthNames = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]

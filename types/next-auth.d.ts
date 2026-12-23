@@ -15,6 +15,8 @@ declare module "next-auth" {
       alias?: string | null;
       isImpersonating?: boolean;
       realAdminName?: string;
+      /** When this session signed in (ms). Absent on sessions from before 2026-12-23. */
+      signedInAt?: number;
       /**
        * Ministry membership/management, refreshed with the role on every token
        * refresh (same 30s TTL). RENDER-ONLY — nav filtering. Server-side
@@ -55,6 +57,8 @@ declare module "next-auth/jwt" {
     alias?: string | null;
     isImpersonating?: boolean;
     realAdminName?: string;
+    /** When this session signed in (ms); see `accountStepUp.ts`. */
+    signedInAt?: number;
     /** Optional: tokens minted before ministries shipped carry neither key. */
     ministries?: string[];
     managesMinistries?: string[];

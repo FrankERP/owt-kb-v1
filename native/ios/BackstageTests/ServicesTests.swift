@@ -50,6 +50,27 @@ final class ServicesDecodingTests: XCTestCase {
         XCTAssertEqual(special.headline, "Servicio especial")
     }
 
+    /// Fable review 2026-12-23: a kind this build does not know reads as special, and a row that cannot be read is
+    /// dropped without taking the rest of the list with it.
+    func testAnUnknownKindIsSpecialAndABrokenRowIsDropped() throws {
+        let json = """
+        { "today": "2026-12-20", "services": [
+          { "id": "a", "kind": "vigilia", "date": "2026-12-24", "time": null, "title": "Vigilia", "worshipNight": false,
+            "seated": false, "mySeats": [], "sections": [], "songs": [], "teamNotes": null, "pastorMessage": null },
+          { "id": "b", "kind": "sunday", "date": "2026-12-27" },
+          { "id": "c", "kind": "sunday", "date": "2026-12-27", "time": "11:00", "title": "Domingo", "worshipNight": false,
+            "seated": true, "mySeats": [], "sections": [], "songs": [], "teamNotes": null, "pastorMessage": null }
+        ] }
+        """
+        let answer = try JSONDecoder().decode(ServicesResponse.self, from: Data(json.utf8))
+        XCTAssertEqual(answer.services.map(\.id), ["a", "c"])
+        XCTAssertEqual(answer.services.first?.kind, .special)
+    }
+
+    func testABodyWithoutTheListStillFails() {
+        XCTAssertThrowsError(try JSONDecoder().decode(ServicesResponse.self, from: Data(#"{"today":"2026-12-20"}"#.utf8)))
+    }
+
     func testGroupsByMonthInOrder() throws {
         let answer = try JSONDecoder().decode(ServicesResponse.self, from: Data(json.utf8))
         let months = ServiceMonth.group(answer.services)
