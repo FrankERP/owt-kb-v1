@@ -164,6 +164,9 @@ struct LibraryView: View {
     @State private var columns: NavigationSplitViewVisibility = .all
     /// The chosen song has the whole screen.
     @State private var songAlone = false
+    @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
+    /// Bumped to put the cursor in the search (⌘F).
+    @State private var searchFocus = 0
     @Namespace private var zoom
 
     private var split: Bool { sizeClass == .regular }
@@ -174,6 +177,8 @@ struct LibraryView: View {
         }
         .miniPlayer()
         .onChange(of: split) { _, wide in carry(toRegular: wide) }
+        // On first appearance too: the search may be what brought this tab forward.
+        .task(id: shortcuts?.searches) { await openSearch() }
         .task {
             await model.loadCatalogue()
             // A manager's lede counts the songs with no lyric, and «Sin letra» finds them (D1).
@@ -203,6 +208,15 @@ struct LibraryView: View {
         }
     }
 
+    /// ⌘F: the list comes back if a song covered it, with the cursor in its search.
+    private func openSearch() async {
+        guard shortcuts?.consumeSearch() == true else { return }
+        if split { setAlone(false) } else { path = [] }
+        // The field takes the cursor only once the list is on screen.
+        try? await Task.sleep(for: .milliseconds(350))
+        if !Task.isCancelled { searchFocus += 1 }
+    }
+
     /// A phone pushes the song's page; an iPad shows it on the right, in place of the one shown.
     private func show(_ seed: SongSeed) {
         if split {
@@ -225,7 +239,8 @@ struct LibraryView: View {
                 filters: filters,
                 withoutLyrics: me.managesSongs ? model.songCatalog.map { Set($0.withoutLyrics) } : nil,
                 editFilters: { editingFilters = true },
-                newSong: me.managesSongs ? { creating = true } : nil
+                newSong: me.managesSongs ? { creating = true } : nil,
+                searchFocus: searchFocus
             )
         }
         .scrollDismissesKeyboard(.immediately)
@@ -364,6 +379,8 @@ struct LibraryScreen: View {
     var editFilters: (() -> Void)?
     /// «Nueva canción», for managers (D1).
     var newSong: (() -> Void)?
+    /// Each bump puts the cursor in the search.
+    var searchFocus = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -442,7 +459,7 @@ struct LibraryScreen: View {
             .foregroundStyle(BS.inkMuted)
             .padding(.top, 4)
         HStack(alignment: .center, spacing: 12) {
-            SearchLine(query: $query)
+            SearchLine(query: $query, focusRequest: searchFocus)
             if let editFilters {
                 LibraryFiltersPill(count: filters.count, action: editFilters)
             }
@@ -524,11 +541,14 @@ struct LibraryScreen: View {
 struct SearchLine: View {
     @Binding var query: String
     let prompt: String
+    /// Each bump puts the cursor here.
+    let focusRequest: Int
     @FocusState private var focused: Bool
 
-    init(query: Binding<String>, prompt: String = "Buscar por título, artista o tono") {
+    init(query: Binding<String>, prompt: String = "Buscar por título, artista o tono", focusRequest: Int = 0) {
         _query = query
         self.prompt = prompt
+        self.focusRequest = focusRequest
     }
 
     var body: some View {
@@ -560,6 +580,7 @@ struct SearchLine: View {
                 .frame(height: 1)
         }
         .animation(.easeOut(duration: 0.15), value: focused)
+        .onChange(of: focusRequest) { _, _ in focused = true }
     }
 }
 
