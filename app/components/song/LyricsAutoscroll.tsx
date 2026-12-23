@@ -23,9 +23,16 @@
 // inset the run uses, plus the section's `scroll-margin-top` — the line the
 // sticky bar parks it at, which is where an autoscroll would actually start.
 
-import { useEffect, useState } from "react";
+//
+// While it is on, a small bar stays fixed at the bottom (Fable review 2026-12-23): the
+// pill scrolls away with the section's title, so mid-song there was no way to pause or
+// slow down without scrolling back up to find it. Slower, pause, faster, stop.
+
+import { useEffect, useRef, useState } from "react";
 import Button from "@/app/components/ui/Button";
-import { autoscrollPxPerSecond } from "@/app/utils/practice";
+import PlayPauseGlyph from "@/app/components/ui/PlayPauseGlyph";
+import { CloseIcon } from "@/app/components/ui/icons";
+import { autoscrollPxPerSecond, stepAutoscrollRate } from "@/app/utils/practice";
 
 /** Largest gap a single frame may advance, ms — a background tab must not leap. */
 const MAX_FRAME_MS = 50;
@@ -38,15 +45,20 @@ const RESEED_FRAMES = 3;
  *  still reading «Detener». Cleared the moment `scrollend` actually arrives. */
 const SCROLLEND_FALLBACK_MS = 400;
 
+/** The gap between the bar and whatever it stands on. */
+const BAR_GAP_PX = 12;
+
 /** Furniture covering the bottom of the viewport: the phone tab bar publishes its
- *  MEASURED height as `--bottom-nav-h`, and the audio transport sits on top of it.
+ *  MEASURED height as `--bottom-nav-h`, the audio transport sits on top of it, and this
+ *  control's own bar, while it shows, on top of both.
  *  Shared by the run loop and by the "is there anything to scroll?" measurement so
  *  the two can never disagree about where the page ends. */
 function bottomInsetPx(): number {
   const navH =
     parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bottom-nav-h")) || 0;
   const transportH = document.querySelector(".audio-player")?.getBoundingClientRect().height ?? 0;
-  return navH + transportH;
+  const barH = document.querySelector("[data-autoscroll-bar]")?.getBoundingClientRect().height ?? 0;
+  return navH + transportH + (barH > 0 ? barH + BAR_GAP_PX : 0);
 }
 
 export default function LyricsAutoscroll({
@@ -58,7 +70,12 @@ export default function LyricsAutoscroll({
   bpm: number | null;
   lines: number;
 }) {
-  const [running, setRunning] = useState(false);
+  const [mode, setMode] = useState<"off" | "running" | "paused">("off");
+  const running = mode === "running";
+  const [rate, setRate] = useState(1);
+  // The frame loop reads the speed here, so changing it never tears the run down.
+  const rateRef = useRef(rate);
+  useEffect(() => { rateRef.current = rate; }, [rate]);
   // Starts hidden and appears once the section has been measured, never the other
   // way round: a pill that is offered and then withdrawn is the same "broken
   // control" this fix exists to remove, and there is nothing to measure before
@@ -82,20 +99,32 @@ export default function LyricsAutoscroll({
     // Cheap enough to re-run on every resize: one layout read, and a rotation or
     // a text-size change genuinely moves the answer.
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    // «A−»/«A+» change the section's height with no resize of the window.
+    const el = document.getElementById(targetId);
+    const ro = el && typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    if (el) ro?.observe(el);
+    return () => {
+      window.removeEventListener("resize", measure);
+      ro?.disconnect();
+    };
   }, [targetId]);
 
   useEffect(() => {
     if (!running) return;
     const el = document.getElementById(targetId);
     if (!el) {
-      setRunning(false);
+      setMode("off");
       return;
     }
 
-    // Measured once, at start: the section's height does not change while it
-    // scrolls, and re-measuring per frame would be a layout read per frame.
-    const speed = autoscrollPxPerSecond(el.offsetHeight, lines, bpm);
+    // Measured at start and again only when the section's height changes (the text
+    // size), never per frame: that would be a layout read per frame.
+    let speed = autoscrollPxPerSecond(el.offsetHeight, lines, bpm);
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => { speed = autoscrollPxPerSecond(el.offsetHeight, lines, bpm); })
+        : null;
+    ro?.observe(el);
     // The last line has to clear the furniture that covers the bottom of the
     // viewport, not the viewport's own edge: the phone tab bar publishes its
     // MEASURED height as `--bottom-nav-h`, and the audio transport sits on top
@@ -135,13 +164,17 @@ export default function LyricsAutoscroll({
       // clock, so the loop never starts with an arbitrary jump.
       const dt = last === null ? 0 : Math.min(MAX_FRAME_MS, now - last);
       last = now;
-      y += (speed * dt) / 1000;
+      y += (speed * rateRef.current * dt) / 1000;
       window.scrollTo(0, y);
 
-      if (el.getBoundingClientRect().bottom <= window.innerHeight - bottomInset) {
+      // The page's own end counts too: with the lyrics last on the page there may be no
+      // room left to bring their last line above the furniture, and the run would never end.
+      const pageH = document.documentElement.scrollHeight;
+      const pageDone = pageH > window.innerHeight && window.scrollY + window.innerHeight >= pageH - 1;
+      if (pageDone || el.getBoundingClientRect().bottom <= window.innerHeight - bottomInset) {
         frame = null;
         finished = true;
-        setRunning(false);
+        setMode("off");
         return;
       }
       frame = requestAnimationFrame(step);
@@ -170,7 +203,7 @@ export default function LyricsAutoscroll({
     // reading «Detener» over a page that no longer moves.
     const stop = () => {
       pause();
-      setRunning(false);
+      setMode("off");
     };
     // Mouse input hands the page back only through `wheel`: a scrollbar drag or
     // a keyboard scroll is not intercepted at all. Phone-first by design — the
@@ -251,6 +284,7 @@ export default function LyricsAutoscroll({
       // timer that fired between the clear and the removal, a listener mid-call)
       // reads this and stops.
       finished = true;
+      ro?.disconnect();
       clearScrollEndFallback();
       window.removeEventListener("touchstart", down);
       window.removeEventListener("touchend", up);
@@ -263,30 +297,75 @@ export default function LyricsAutoscroll({
     };
   }, [running, targetId, bpm, lines]);
 
-  // Nothing to scroll ⇒ no control. `running` keeps it on screen regardless: a
+  // Nothing to scroll ⇒ no control. A run (paused too) keeps it on screen regardless: a
   // resize mid-run (the transport appearing, a rotation, a text-size change) must
   // never take «Detener» away from a page that is still scrolling itself. The
   // run-time end check above is unchanged — it still stops a run that reaches the
-  // bottom, and stopping is what clears `running`.
+  // bottom, and stopping is what turns it off.
   //
   // Mount ordering, deliberately not defended against: the tab bar publishes
   // `--bottom-nav-h` from its own measurement, so the first measure here can read
   // 0 for it and offer the pill on a section that is within a tab bar's height of
   // fitting. That errs toward OFFERING a control, which the run then ends
   // honestly on its first frame — the failure this fix removes was the opposite.
-  if (!scrollable && !running) return null;
+  const on = mode !== "off";
+  if (!scrollable && !on) return null;
+  const slower = stepAutoscrollRate(rate, -1);
+  const faster = stepAutoscrollRate(rate, 1);
 
   return (
-    <Button
-      variant="pill"
-      size="sm"
-      active={running}
-      className="min-h-[44px]"
-      onClick={() => {
-        setRunning((on) => !on);
-      }}
-    >
-      {running ? "Detener" : "Autoscroll"}
-    </Button>
+    <>
+      <Button
+        variant="pill"
+        size="sm"
+        active={on}
+        className="min-h-[44px]"
+        onClick={() => setMode(on ? "off" : "running")}
+      >
+        {on ? "Detener" : "Autoscroll"}
+      </Button>
+      {on && (
+        // Flush over the tab bar and the audio transport, like the assistant bubble, and out of
+        // that bubble's way. The wrapper lets taps through; only the bar itself takes them.
+        <div
+          className="pointer-events-none fixed inset-x-0 z-40 flex justify-center pl-4"
+          style={{
+            bottom: `calc(${BAR_GAP_PX}px + max(env(safe-area-inset-bottom), var(--bottom-nav-h, 0px)) + var(--audio-player-h, 0px))`,
+            paddingRight: "calc(1rem + var(--assistant-fab-w, 0px))",
+          }}
+        >
+          <div
+            role="group"
+            aria-label="Autoscroll"
+            data-autoscroll-bar
+            className="pointer-events-auto flex animate-fade-in items-center rounded-full border border-accent/30 bg-surface-raised-alt px-1 shadow-xl"
+          >
+            <Button variant="icon" size="lg" aria-label="Más lento" disabled={slower === null} onClick={() => slower !== null && setRate(slower)}>
+              <SpeedIcon />
+            </Button>
+            <Button variant="icon" size="lg" aria-label={running ? "Pausar" : "Seguir"} onClick={() => setMode(running ? "paused" : "running")}>
+              <PlayPauseGlyph playing={running} size={16} />
+            </Button>
+            <Button variant="icon" size="lg" aria-label="Más rápido" disabled={faster === null} onClick={() => faster !== null && setRate(faster)}>
+              <SpeedIcon plus />
+            </Button>
+            <span role="status" className="min-w-[3em] px-1 text-center font-label text-xs tabular-nums text-ink-muted">
+              <span className="sr-only">Velocidad </span>{rate}×
+            </span>
+            <Button variant="icon" size="lg" aria-label="Detener autoscroll" onClick={() => setMode("off")}>
+              <CloseIcon size={16} />
+            </Button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function SpeedIcon({ plus = false }: { plus?: boolean }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+      <path d={plus ? "M2 8h12M8 2v12" : "M2 8h12"} />
+    </svg>
   );
 }
