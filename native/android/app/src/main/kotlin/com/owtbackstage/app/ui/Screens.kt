@@ -260,7 +260,7 @@ fun SignInScreen(notice: String?, busy: Boolean, onSignIn: () -> Unit) {
             }
             Spacer(Modifier.weight(1f))
             if (notice != null) {
-                Text(notice, style = bsBody(15), color = BS.warning, textAlign = TextAlign.Center)
+                Text(notice, style = bsBody(15), color = BS.warning, textAlign = TextAlign.Center, modifier = Modifier.announced())
             }
             BrandButton("Entrar", onSignIn, busy = busy)
             Text(
@@ -735,7 +735,15 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                             }
                             page.tab == MainTab.Calendar -> Refreshable({ done -> actions.perform({ actions.calendar.reload() }) { done() } }) {
                                 ReadingColumn(max = 1100.dp) {
-                                    CalendarScreen(calendarState, actions, open = { calendarOpenId = it.id }, availabilityEntry = entry)
+                                    CalendarScreen(
+                                        calendarState, actions, open = { calendarOpenId = it.id }, availabilityEntry = entry,
+                                        // Its page lives in Jóvenes, so the way there is a tapped aviso's.
+                                        openMeeting = if (AppMinistry.Jovenes in ministries) {
+                                            { token: String -> openRoute(NoticeRoute.JovenesMeeting(token), AppMinistry.Jovenes) }
+                                        } else {
+                                            null
+                                        },
+                                    )
                                 }
                             }
                             page.tab == MainTab.Library -> {
