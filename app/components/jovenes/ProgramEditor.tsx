@@ -17,6 +17,7 @@ import { dayTitle } from "@/app/utils/agenda";
 import { audienceLabel, eventDayLabel, eventName } from "@/app/utils/jovenesEventView";
 import PersonSelect, { type JovenesPerson } from "./PersonSelect";
 import { programUrl, sendEventWrite } from "./eventWrite";
+import { confirmLeaveIfUnsaved, useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
 
 /**
  * «Editar programa» — who gives the prayer, who runs each dynamic, and the rest of a meeting's
@@ -47,6 +48,8 @@ export default function ProgramEditor({
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [lines, setLines] = useState<LineForm[]>([]);
+  // The lines as they opened, so closing asks only when something was changed.
+  const [base, setBase] = useState("");
   // The revision the lines were opened FROM, held with them: a refresh that brings a newer event
   // must never let these lines save over it (the encargado and the apoyo edit the same program).
   const [rev, setRev] = useState<string | null>(null);
@@ -62,8 +65,18 @@ export default function ProgramEditor({
   }
   const speakers = event.seats.filter((s) => s.role === PLATICA_SEAT && s.name).map((s) => s.name as string);
 
+  const dirty = open && JSON.stringify(lines) !== base;
+  useUnsavedGuard(dirty && !saving);
+  /** The backdrop, Escape, a pull on the sheet and «Cancelar»: all ask before losing the lines. */
+  function dismiss() {
+    if (saving || (dirty && !confirmLeaveIfUnsaved())) return;
+    setOpen(false);
+  }
+
   function openEditor() {
-    setLines(programForm(event.program, hasFixedProgram(event)));
+    const fresh = programForm(event.program, hasFixedProgram(event));
+    setLines(fresh);
+    setBase(JSON.stringify(fresh));
     setRev(event.rev);
     setError(null);
     setOpen(true);
@@ -154,7 +167,7 @@ export default function ProgramEditor({
         mode="sheet"
         size="lg"
         label={`Programa — ${eventDayLabel(event.date)}`}
-        onDismiss={() => !saving && setOpen(false)}
+        onDismiss={dismiss}
         title="Programa"
       >
         <div className="flex-1 space-y-5 overflow-y-auto px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 sm:px-6">
@@ -361,7 +374,7 @@ export default function ProgramEditor({
           </section>
           {error && <CueDialogStatus tone="error">{error}</CueDialogStatus>}
           <div className="flex justify-end gap-2 pt-1">
-            <Button variant="ghost" size="lg" onClick={() => setOpen(false)} disabled={saving}>
+            <Button variant="ghost" size="lg" onClick={dismiss} disabled={saving}>
               Cancelar
             </Button>
             <Button variant="primary" size="lg" onClick={save} busy={saving} busyLabel="Guardando…">

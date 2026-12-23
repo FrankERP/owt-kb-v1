@@ -83,6 +83,24 @@ describe("SongHeroPills", () => {
     expect(badge.className).toContain("font-display");
   });
 
+  it("says the song's own key beside a service's key, on the badge and on the dial, only while they differ", () => {
+    const pills = (transposable: boolean, semitones: number) =>
+      render(
+        <MotionProvider>
+          <TransposeProvider nativeKey="A" initialSemitones={semitones}>
+            <SongHeroPills keyLabel="A" originalKey="A" bpm={null} timeSig={null} transposable={transposable} />
+          </TransposeProvider>
+        </MotionProvider>,
+      );
+    const badge = pills(false, 10);
+    expect(badge.container.textContent).toBe("Gorig. A");
+    cleanup();
+    const dial = pills(true, 10);
+    expect(dial.getByRole("button", { name: "Tonalidad G (original A). Transponer" })).toBeTruthy();
+    cleanup();
+    expect(pills(true, 0).queryByText(/orig\./)).toBeNull();
+  });
+
   it("opens the drawer from the dial and transposes the shared seat", () => {
     const { getByRole, getByTestId } = render(
       <MotionProvider>

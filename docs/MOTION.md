@@ -1150,9 +1150,11 @@ a practice surface. See spec Part XIV for the full ledger; the motion-relevant p
   `ChordChart` all read it through `useTransposeOptional()`. `ChordChart` keeps its own
   `useState` ONLY as the fallback for a chart rendered without a provider (its tests, a
   future consumer) — never as a second live copy beside the hero, which is how the badge
-  and the chart would come to disagree. The provider is seated on the FIRST chart's key,
-  not on `post.key`: `ChordChart` opens on index 0 and only the chart on screen
-  transposes, so the dial, the «(original)» hint and the chart readout name one key.
+  and the chart would come to disagree. The provider is seated on the key of the chart the
+  page OPENS on, not on `post.key` (`songSeat` in `songOpening.ts`): only the chart on screen
+  transposes, so the dial, the «(original)» hint and the chart readout name one key. Opened
+  from a service (`?tono=`, 2026-12-23) the seat starts in that service's key. The seat says
+  which key SOUNDS: `ChordChart` counts its own offset from the key its version is written in.
 - **The hero drawer is the page's ONE 12-key picker.** `SongHeroPills` discloses a
   `SegmentedControl` of the twelve notes inside a `Collapse`; `ChordChart`'s old 12-button
   strip is now a ± pair with a `NumberRoll` readout and an «Original» reset. Two 12-key
@@ -1208,6 +1210,10 @@ a practice surface. See spec Part XIV for the full ledger; the motion-relevant p
     cancel still arrives as `touchcancel`, which is handled. The wheel **stops** the run
     rather than pausing it, because a mouse has no lift event and a paused run would sit
     there reading «Detener» over a page that no longer moves.
+  - **A fixed bar while it is on** (2026-12-23): slower · pause · faster · stop, above the tab bar
+    and the audio transport. The pill scrolls away with the section's title, so without it there
+    was no way to pause mid-song. The speed is read by the loop, so changing it never restarts the
+    run; the bar counts as bottom furniture, and the page's own end ends the run too.
   - **The end is the section's bottom above the furniture** — `window.innerHeight` minus
     `--bottom-nav-h` (the tab bar's published measured height) minus the measured
     `.audio-player` height, re-measured at every resume since the transport appears the

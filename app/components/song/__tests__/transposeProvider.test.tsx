@@ -42,6 +42,13 @@ describe("TransposeProvider", () => {
     expect(getByTestId("state").textContent).toBe("2|A|G");
   });
 
+  it("starts where the service's key puts it", () => {
+    const { getByTestId } = render(
+      <TransposeProvider nativeKey="A" initialSemitones={10}><Probe /></TransposeProvider>,
+    );
+    expect(getByTestId("state").textContent).toBe("10|G|A");
+  });
+
   it("leaves soundingKey null when the song has no key", () => {
     const { getByTestId, getByText } = render(
       <TransposeProvider nativeKey={null}><Probe /></TransposeProvider>,
