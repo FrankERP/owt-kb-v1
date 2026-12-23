@@ -96,6 +96,12 @@ final class AppModel {
     private var servicesShownSince: Date?
     /// The phone's copy of the last `me` and services, for a launch with no signal.
     private let launchCache: LaunchCaching
+    /// The phone's copy of the next services' songs; nil keeps none (a test that does not ask for one).
+    private let songCache: SongCaching?
+    /// The songs being read ahead, one at a time (`keepSongs`).
+    @ObservationIgnored private(set) var songKeeping: Task<Void, Never>?
+    /// Bumped by every round and every sign-out: an older round stops after the song it is on.
+    @ObservationIgnored private var songKeepingRound = 0
     private let connectivity: ConnectivityWatching
     private var watchingConnectivity = false
     /// An automatic read (a path came back, the app came forward, the strip's «Reintentar»): one at a time.
@@ -153,6 +159,7 @@ final class AppModel {
         store: TokenStoring,
         transport: HTTPTransport,
         launchCache: LaunchCaching = MemoryLaunchCache(),
+        songCache: SongCaching? = nil,
         connectivity: ConnectivityWatching = SilentConnectivity(),
         deleteMark: DeleteMarkStoring = MemoryDeleteMark(),
         backgroundGrace: BackgroundGrace = .inert,
@@ -160,6 +167,7 @@ final class AppModel {
     ) {
         self.config = config
         self.launchCache = launchCache
+        self.songCache = songCache
         self.connectivity = connectivity
         self.deleteMark = deleteMark
         authority = SessionAuthority(
@@ -191,6 +199,7 @@ final class AppModel {
             store: KeychainTokenStore(),
             transport: URLSessionTransport(),
             launchCache: FileLaunchCache(),
+            songCache: FileSongCache(),
             connectivity: NetworkConnectivity(),
             deleteMark: KeychainDeleteMark(),
             backgroundGrace: .live
@@ -324,12 +333,17 @@ final class AppModel {
             servicesLoadedAt = now
             servicesShownSince = now
             connection = .online
-            if let readFor, readFor == signedInMemberId { launchCache.saveServices(bytes, memberId: readFor, at: now) }
+            if let readFor, readFor == signedInMemberId {
+                launchCache.saveServices(bytes, memberId: readFor, at: now)
+                keepSongs(of: answer.services, memberId: readFor)
+            }
         } catch APIError.forbidden {
             guard generation == sessionGeneration else { return }
             services = .notInWorship
             connection = .online
             if let readFor, readFor == signedInMemberId { launchCache.saveNotInWorship(memberId: readFor, at: Date()) }
+            // Someone who left Alabanza keeps none of its songs.
+            songCache?.clear()
         } catch {
             guard generation == sessionGeneration else { return }
             let cause = Self.sessionError(from: error)
@@ -489,16 +503,81 @@ final class AppModel {
     /// The song already opened in this run, if any: its page draws without a wait.
     func openedSong(slug: String) -> SongDetail? { openedSongs[slug] }
 
+    /// The song from this run or from the phone's copy, for a page that opens before (or without) a read.
+    func keptSong(slug: String) -> SongDetail? {
+        if let opened = openedSongs[slug] { return opened }
+        guard let songCache, let memberId = signedInMemberId,
+              let kept = songCache.load(slug: slug, memberId: memberId) else { return nil }
+        songCache.markOpened(slug: slug, memberId: memberId, at: Date())
+        openedSongs[slug] = kept
+        return kept
+    }
+
+    /// The song left the catalogue (or the person may no longer read it): no copy of it stays.
+    private func forgetSong(slug: String) {
+        openedSongs[slug] = nil
+        if let memberId = signedInMemberId { songCache?.remove(slug: slug, memberId: memberId) }
+    }
+
+    /// Reads ahead the songs of the next services, so they open with no signal (`SongKeeping` says which). After the
+    /// services are on screen and one at a time, so it never holds anything back.
+    private func keepSongs(of list: [AppService], memberId: String) {
+        guard let songCache else { return }
+        let plan = SongKeeping.plan(list, kept: songCache.kept(memberId: memberId), now: Date())
+        for slug in plan.remove { songCache.remove(slug: slug, memberId: memberId) }
+        songKeepingRound += 1
+        let round = songKeepingRound
+        songKeeping = Task(priority: .utility) { [weak self] in
+            for slug in plan.download {
+                guard let self, round == self.songKeepingRound else { return }
+                guard await self.keepSong(slug: slug, memberId: memberId) else { return }
+            }
+        }
+    }
+
+    /// One song of the round; false ends it. A lost connection or a server that does not answer leaves every copy as
+    /// it is, and the next read of the services tries again.
+    private func keepSong(slug: String, memberId: String) async -> Bool {
+        let generation = sessionGeneration
+        do {
+            let (_, bytes) = try await api.song(slug: slug)
+            guard generation == sessionGeneration else { return false }
+            songCache?.save(bytes, slug: slug, memberId: memberId, at: Date(), opened: false)
+            return true
+        } catch {
+            guard generation == sessionGeneration else { return false }
+            switch error as? APIError {
+            case .notFound?:
+                forgetSong(slug: slug)
+                return true
+            case .decoding?:
+                return true
+            default:
+                let cause = Self.sessionError(from: error)
+                if cause == .signedOut || cause == .accountDisabled { show(cause) }
+                return false
+            }
+        }
+    }
+
     func loadSong(slug: String) async -> SongLoad {
         // An answer that lands after the session ended is neither kept nor shown (Fable review 2026-12-23).
         let generation = sessionGeneration
         do {
-            let detail = try await api.song(slug: slug).song
+            let (answer, bytes) = try await api.song(slug: slug)
             guard generation == sessionGeneration else { return .failed("") }
-            openedSongs[slug] = detail
-            return .loaded(detail)
+            openedSongs[slug] = answer.song
+            if let memberId = signedInMemberId {
+                songCache?.save(bytes, slug: slug, memberId: memberId, at: Date(), opened: true)
+            }
+            return .loaded(answer.song)
         } catch APIError.notFound {
+            if generation == sessionGeneration { forgetSong(slug: slug) }
             return .missing
+        } catch APIError.forbidden {
+            // The server judged access: a copy never stands in for that answer.
+            if generation == sessionGeneration { forgetSong(slug: slug) }
+            return .failed("Las canciones son para el equipo de Alabanza.")
         } catch {
             guard generation == sessionGeneration else { return .failed("") }
             let cause = Self.sessionError(from: error)
@@ -507,7 +586,7 @@ final class AppModel {
                 show(cause)
                 return .failed("")
             case .network, .unavailable, .server:
-                if let kept = openedSongs[slug] { return .loaded(kept) }
+                if let kept = keptSong(slug: slug) { return .loaded(kept) }
                 return .failed(Self.message(for: cause))
             }
         }
@@ -1376,6 +1455,8 @@ final class AppModel {
         deleteMark.clear()
         // Nothing of this person's is kept for the next launch, nor shown as offline.
         launchCache.clear()
+        songCache?.clear()
+        songKeepingRound += 1
         connection = .online
         servicesShownSince = nil
         // The next person starts from Dispositivo / Automático, with nothing of this one's (N-PF1 A10).
@@ -1786,7 +1867,7 @@ extension AppModel {
 
     /// After a save, a create or a delete landed: the song's page and the Biblioteca read again.
     func songChanged(oldSlug: String?, toast text: String) async {
-        if let oldSlug { openedSongs[oldSlug] = nil }
+        if let oldSlug { forgetSong(slug: oldSlug) }
         toast = text
         await loadCatalogue(force: true)
         if songCatalog != nil { await loadSongCatalog() }
