@@ -41,7 +41,7 @@ export interface ReminderPushReport {
   leads: number;
   /** Jóvenes reminder pushes offered (N-N2). */
   jovenes?: number;
-  /** The stale-outbox alarm's push was offered to the super-admins (2026-12-22). */
+  /** An alarm's push was offered to the super-admins (2026-12-22). */
   alarm?: boolean;
   timedOut?: boolean;
   elapsedMs: number;
@@ -53,11 +53,11 @@ export async function runReminderPushStep(o: {
   /** The Jóvenes reminders' planned pushes (N-N2); absent = none. */
   jovenesPushes?: readonly PlannedPush[];
   /**
-   * The stale-outbox alarm's push (`staleAlarmPushPayload`) and its audience read
-   * (`readAlarmPushRecipients`), or null/absent when it did not cross (2026-12-22).
+   * The alarms' pushes (the stale outbox's, 2026-12-22, and the failed reminders', 2026-12-23) and
+   * their one audience read (`readAlarmPushRecipients`), or null/absent when neither crossed.
    * Passed in, not imported: `outboxLiveness` reaches the email module.
    */
-  alarm?: { payload: PushPayload; readRecipients: () => Promise<string[]> } | null;
+  alarm?: { payloads: readonly PushPayload[]; readRecipients: () => Promise<string[]> } | null;
   routeStarted: number;
 }): Promise<ReminderPushReport> {
   const started = Date.now();
@@ -74,17 +74,17 @@ export async function runReminderPushStep(o: {
       sendPush([...t.memberIds], "reminders", {
         title: t.title,
         body: "Revisa las canciones de tu próximo servicio.",
-        path: "/me",
+        path: t.path,
       }),
     );
     for (const t of pushTargets(o.jovenesPushes ?? [])) sends.push(sendPush(t.memberIds, t.category, t.payload));
     if (o.alarm) {
-      const { payload, readRecipients } = o.alarm;
+      const { payloads, readRecipients } = o.alarm;
       // Caught on its own chain: `allSettled` attaches only after tomorrow's read, so a fast rejection
       // here would otherwise be unhandled for that long.
       sends.push(
         readRecipients()
-          .then((ids) => (ids.length ? sendPush(ids, "proposals", payload) : undefined))
+          .then((ids) => (ids.length ? Promise.allSettled(payloads.map((p) => sendPush(ids, "proposals", p))) : undefined))
           .catch((err) => {
             console.error(JSON.stringify({ event: "notify_alarm_push_failed" }), err instanceof Error ? err.message : "error");
           }),

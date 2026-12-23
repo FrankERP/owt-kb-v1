@@ -106,6 +106,7 @@ import {
   type SweepReport,
 } from "./outboxSweep";
 import { reportDestroyedMail } from "./outboxLiveness";
+import { lateLeadAsks } from "./leadSongReminder";
 import { SEND_TIMEOUT_MS } from "./email";
 import { notifyProposalSubmitted } from "./proposalNotify";
 import { canonicalSetlistsForWeeksQuery } from "./serviceReadQueries";
@@ -174,7 +175,7 @@ export interface RoleAssignmentPushDescriptor {
 /**
  * {@link notifyRolePublished}: one push per service, to every current assignee
  * (an empty list included — the helper pushes it too), plus `emailBatch`, which
- * is exactly the argument handed to `sendAssignmentEmailsBatch`. The batch
+ * is the argument handed to `sendAssignmentEmailsBatch` (less a late service's `leadAsk`, read later). The batch
  * carries NO recipient list: it derives its own at send time (`assigneesOf` +
  * `rolesForMember`), so a report that names those members must say it applied
  * that derivation. Each `body` is equal to the one the batch receives but is a
@@ -635,9 +636,16 @@ export function notifyRolePublished(
     // N-P1 D12: the consolidated EMAIL first (a direct send with no retry), then
     // ONE push per member for the whole publish, under one bound: a hung FCM call
     // on a month publish can no longer spend the route before the email.
-    await attempt("publish email batch", () =>
-      sendAssignmentEmailsBatch(services.map((s) => emailEntry(s, s.body))),
-    );
+    await attempt("publish email batch", async () => {
+      // A service published after its Sunday reminder: its Leads' copy of this same email asks for the songs.
+      const asks = await lateLeadAsks(services.map((s) => ({ roleId: s.roleId, date: s.date, leads: s.body.leads })));
+      await sendAssignmentEmailsBatch(
+        services.map((s) => {
+          const leadAsk = s.roleId ? asks.get(s.roleId) : undefined;
+          return leadAsk ? { ...emailEntry(s, s.body), leadAsk } : emailEntry(s, s.body);
+        }),
+      );
+    });
     await attempt("publish push", () => sendAssignmentPushes("publish push", toSend, committedAt));
     // A13: a message already on a service, written while it was a draft, is announced now (after the
     // assignment push, under the same route bound). Loaded here so the two modules never import each other

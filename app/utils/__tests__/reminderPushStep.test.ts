@@ -34,7 +34,7 @@ describe("runReminderPushStep", () => {
   it("«Sirves mañana» to tomorrow's people and the leads' pushes, together", async () => {
     const out = await runReminderPushStep({
       day: "2026-12-10",
-      leadPushTargets: [{ title: "Te toca dirigir", memberIds: ["m-lead"] }],
+      leadPushTargets: [{ title: "Te toca dirigir", path: "/me/propose/role-1", memberIds: ["m-lead"] }],
       routeStarted: Date.now(),
     });
     expect(out).toMatchObject({ ran: true, tomorrow: 2, leads: 1 });
@@ -69,7 +69,7 @@ describe("runReminderPushStep", () => {
     const out = await runReminderPushStep({
       day: "2026-12-10",
       leadPushTargets: [],
-      alarm: { payload, readRecipients: async () => ["sa-1"] },
+      alarm: { payloads: [payload], readRecipients: async () => ["sa-1"] },
       routeStarted: Date.now(),
     });
     expect(out).toMatchObject({ ran: true, alarm: true });
@@ -86,8 +86,8 @@ describe("runReminderPushStep", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const out = await runReminderPushStep({
       day: "2026-12-10",
-      leadPushTargets: [{ title: "Te toca dirigir", memberIds: ["m-lead"] }],
-      alarm: { payload: { title: "t", body: "b", path: "/admin" }, readRecipients: async () => { throw new Error("down"); } },
+      leadPushTargets: [{ title: "Te toca dirigir", path: "/me/propose/role-1", memberIds: ["m-lead"] }],
+      alarm: { payloads: [{ title: "t", body: "b", path: "/admin" }], readRecipients: async () => { throw new Error("down"); } },
       routeStarted: Date.now(),
     });
     expect(out).toMatchObject({ ran: true, alarm: true });
@@ -102,7 +102,7 @@ describe("runReminderPushStep", () => {
     const out = await runReminderPushStep({
       day: "2026-12-10",
       leadPushTargets: [],
-      alarm: { payload: { title: "t", body: "b", path: "/admin" }, readRecipients: read },
+      alarm: { payloads: [{ title: "t", body: "b", path: "/admin" }], readRecipients: read },
       routeStarted: Date.now() - 57_000,
     });
     expect(out).toMatchObject({ ran: false, alarm: false });
@@ -124,7 +124,7 @@ describe("runReminderPushStep", () => {
     sendPushMock.mockRejectedValueOnce(new Error("fcm down"));
     const out = await runReminderPushStep({
       day: "2026-12-10",
-      leadPushTargets: [{ title: "Te toca dirigir", memberIds: ["m-lead"] }],
+      leadPushTargets: [{ title: "Te toca dirigir", path: "/me/propose/role-1", memberIds: ["m-lead"] }],
       routeStarted: Date.now(),
     });
     expect(out).toMatchObject({ ran: true, tomorrow: 0, leads: 1 });
