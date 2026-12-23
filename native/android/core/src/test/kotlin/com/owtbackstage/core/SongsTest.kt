@@ -76,6 +76,34 @@ class SongsDecodingTest {
         assertEquals("https://cdn.sanity.io/files/p/d/a.mp3", audio.url)
     }
 
+    private fun withHistory(history: String?): SongDetail {
+        val tail = history?.let { """, "history": $it""" } ?: ""
+        return BackstageJson.decodeFromString(SongResponseWire.serializer(), """{ "song": { "id": "s1", "slug": "santo", "title": "Santo"$tail } }""").song.detail()
+    }
+
+    @Test fun decodesTheLastTimesPlayed() {
+        val history = withHistory(
+            """[ { "date": "2026-12-20", "day": "sunday", "key": "Bb", "leaders": ["Gaby", "Hugo"] },
+                 { "date": "2026-12-05", "day": "saturday", "key": null, "leaders": ["Gaby"] },
+                 { "date": "2026-11-29", "day": "sunday", "key": "A", "leaders": [] } ]""",
+        ).history
+        assertEquals(
+            listOf("Domingo 20 de diciembre de 2026", "Sábado 5 de diciembre de 2026", "Domingo 29 de noviembre de 2026"),
+            history.map { it.dayLabel },
+        )
+        assertEquals(listOf("Dirigieron Gaby y Hugo", "Dirigió Gaby", null), history.map { it.ledBy })
+        assertEquals(listOf("Bb", null, "A"), history.map { it.key })
+    }
+
+    @Test fun aHistoryThatCannotBeReadNeverFailsTheSong() {
+        // An older server, or a copy kept before it.
+        assertEquals(emptyList<SongPlay>(), withHistory(null).history)
+        assertEquals(emptyList<SongPlay>(), withHistory("null").history)
+        assertEquals(emptyList<SongPlay>(), withHistory("""{ "rows": [] }""").history)
+        val mixed = withHistory("""[ { "key": "A" }, "x", { "date": "ayer" }, { "date": "2026-12-20", "leaders": null, "new": 1 } ]""")
+        assertEquals(listOf(SongPlay("2026-12-20")), mixed.history)
+    }
+
     @Test fun artistsDecodeWithAFallback() {
         val old = """
         { "id": "s1", "slug": "s", "title": "S", "original": null, "artist": "Leeland", "key": null, "bpm": null,
