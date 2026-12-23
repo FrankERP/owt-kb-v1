@@ -189,9 +189,8 @@ struct CalendarScreen: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(CalendarMath.monthName(anchor))
                             .font(.bsDisplay(46, relativeTo: .largeTitle))
+                            .bigTitle()
                             .foregroundStyle(BS.ink)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
                         Image(systemName: "chevron.down")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(BS.inkMuted)

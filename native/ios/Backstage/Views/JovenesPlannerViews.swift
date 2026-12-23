@@ -550,6 +550,7 @@ struct JovenesPlannerContent: View {
             case .loading:
                 Text("Planear")
                     .font(.bsDisplay(46, relativeTo: .largeTitle))
+                    .bigTitle()
                     .foregroundStyle(BS.ink)
                     .padding(.top, 8)
                 ServicesSkeleton(title: "Rol del sábado").accessibilityLabel("Cargando el mes")
@@ -602,9 +603,8 @@ struct JovenesPlannerContent: View {
             HStack(alignment: .bottom, spacing: 12) {
                 Text(body.title.name)
                     .font(.bsDisplay(46, relativeTo: .largeTitle))
+                    .bigTitle()
                     .foregroundStyle(BS.ink)
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
                     .accessibilityLabel("\(body.title.name) \(body.title.year)")
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)

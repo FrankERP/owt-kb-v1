@@ -79,6 +79,12 @@ extension Font {
     }
 }
 
+extension View {
+    /// A screen's name in the display face at 44 pt or more: one line, shrunk to fit, so at the biggest text sizes a
+    /// single word («Biblioteca», «Septiembre») is never cut or broken in two.
+    func bigTitle() -> some View { lineLimit(1).minimumScaleFactor(0.5) }
+}
+
 /// A day's colour (`SERVICE_TONE`): the rail and the date leaf's band, never anything else.
 enum ServiceTone {
     case sunday, saturday, special
