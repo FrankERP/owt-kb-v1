@@ -248,7 +248,13 @@ fun MyAvailabilityScreen(state: MyAvailabilityState, actions: AppActions, back: 
                 }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // The save bar makes its own room for the phone's buttons; a line with no bar under it needs the same.
+        val alone = !saveBarShows(state) && (undoToast != null || plainToast != null)
+        Column(
+            if (alone) Modifier.navigationBarsPadding().padding(bottom = 12.dp) else Modifier,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             undoToast?.let { toast ->
                 ToastPill(toast.text, action = "Deshacer", onAction = {
                     val undo = toast.undo
@@ -759,10 +765,12 @@ private fun LegendDot(label: String, color: Color) {
 
 // MARK: The save bar (UX §9)
 
+private fun saveBarShows(state: MyAvailabilityState): Boolean =
+    state.saving || state.saveLine != null || state.pendingCount > 0 || state.locked || state.notes.isNotEmpty()
+
 @Composable
 private fun SaveBar(state: MyAvailabilityState, save: () -> Unit, retry: () -> Unit, dismissNotes: () -> Unit) {
-    val hasContent = state.saving || state.saveLine != null || state.pendingCount > 0 || state.locked || state.notes.isNotEmpty()
-    if (!hasContent) return
+    if (!saveBarShows(state)) return
     Column(
         Modifier
             .fillMaxWidth()

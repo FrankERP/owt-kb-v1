@@ -385,7 +385,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var libraryQuery by rememberSaveable { mutableStateOf("") }
     var libraryFilters by rememberSaveable(saver = FiltersSaver) { mutableStateOf(LibraryFilters()) }
     var editingFilters by rememberSaveable { mutableStateOf(false) }
-    // Kept outside the page, so coming back from a song finds the list where it was.
+    // Kept outside the page: the tablet's split and the phone's list are the same list, wherever it is drawn.
     val libraryScroll = rememberScrollState()
     val catalogue by actions.library.catalogue.collectAsState()
     val libraryBanner by actions.library.banner.collectAsState()
@@ -589,6 +589,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
 
     val entry: @Composable () -> Unit = { MyAvailabilityEntry(availabilityState.summary, { openAvailability() }) }
 
+    val pageStates = rememberPageStates()
+
     CompositionLocalProvider(LocalMixPlayer provides mixes, LocalServiceOpened provides actions::serviceOpened) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val screenWidth = maxWidth
@@ -597,6 +599,25 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         // A tablet's Biblioteca keeps the list on the left and the chosen song on the right (the iPad's split).
         val librarySplit = wide && tab == MainTab.Library
         val pageSong = if (librarySplit) null else openSong
+        val current = Page(
+            tab,
+            showingAvailability,
+            openService,
+            pageSong,
+            meeting = if (showingAvailability || !inMeeting) null else meetingToken,
+            meetingList = !showingAvailability && inMeetingList,
+        )
+        LaunchedEffect(current.key) {
+            // «Mi disponibilidad» and the tablet's split cover pages that are still open: nothing closed.
+            if (showingAvailability || librarySplit) return@LaunchedEffect
+            val under = setOf(
+                Page(tab, false, null).key,
+                Page(tab, false, openService).key,
+                Page(tab, false, null, meeting = if (inMeeting) meetingToken else null).key,
+                Page(tab, false, null, meetingList = tab == MainTab.Jovenes && meetingListOn).key,
+            )
+            pageStates.landed(current.key, "${tab.name}|", under)
+        }
         Row(Modifier.fillMaxSize()) {
             if (bar && wide) {
                 NavigationRail(containerColor = BS.base) {
@@ -628,20 +649,15 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                     )
                     (state.connection as? Connection.Offline)?.let { OfflineStrip(it.shownSince, now, actions::reconnect) }
                 }
+                // The tab bar already stands on the phone's buttons, so inside it nobody makes room for them twice.
                 val insets = if (bar && !wide) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier
                 // A loaded mix keeps its bar on every page; the page ends above it, so nothing hides behind.
                 val playerBar = mixes != null && mix.track != null && !showingAvailability
                 Box(Modifier.weight(1f).fillMaxWidth().then(insets)) {
                     AnimatedContent(
-                        modifier = Modifier.fillMaxSize().padding(bottom = if (playerBar) 76.dp else 0.dp),
-                        targetState = Page(
-                            tab,
-                            showingAvailability,
-                            openService,
-                            pageSong,
-                            meeting = if (showingAvailability || !inMeeting) null else meetingToken,
-                            meetingList = !showingAvailability && inMeetingList,
-                        ),
+                        // The page ends above the bar, and the bar above the phone's own buttons.
+                        modifier = Modifier.fillMaxSize().then(if (playerBar) Modifier.navigationBarsPadding().padding(bottom = 76.dp) else Modifier),
+                        targetState = current,
                         transitionSpec = {
                             if (targetState.tab != initialState.tab) {
                                 fadeIn() togetherWith fadeOut()
@@ -654,6 +670,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                         contentKey = { it.key },
                         label = "page",
                     ) { page ->
+                        pageStates.Keep(page.key) {
                         when {
                             page.availability -> Box(Modifier.statusBarsPadding()) {
                                 MyAvailabilityScreen(availabilityState, actions, back = { availabilityOn = false })
@@ -755,14 +772,17 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                 }
                             }
                         }
+                        }
                     }
                     appToast?.let { line ->
-                        ToastPill(line, Modifier.align(Alignment.BottomCenter).padding(bottom = if (playerBar) 92.dp else 16.dp))
+                        ToastPill(line, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (playerBar) 92.dp else 16.dp))
                     }
                     if (playerBar && mixes != null) {
                         Box(
                             Modifier
                                 .align(Alignment.BottomCenter)
+                                // With no tab bar under it (a tablet, a phone on its side) the phone's buttons are there.
+                                .navigationBarsPadding()
                                 .widthIn(max = 640.dp)
                                 .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
                         ) { MiniPlayerBar(mix, mixes) { showingPlayer = true } }
