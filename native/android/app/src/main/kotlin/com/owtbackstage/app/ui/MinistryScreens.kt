@@ -167,7 +167,7 @@ private fun FailedWithRetry(text: String, retry: () -> Unit) {
 /** A volunteer's Oasis Kids: the published Sundays, read only («Planear Kids» is the admins', later). */
 @Composable
 fun KidsScreen(state: MinistryState<KidsMemberBody>, availability: (() -> Unit)?, pushInvite: (@Composable () -> Unit)?, retry: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 48.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
         if (state.reloadFailed) ReloadFailedLine(KidsPageCopy.RELOAD_FAILED)
         pushInvite?.let { Box(Modifier.padding(top = 16.dp)) { it() } }
         PageTitle(KidsPageCopy.TITLE)
@@ -224,7 +224,7 @@ fun JovenesHomeScreen(
     availability: (() -> Unit)?,
     pushInvite: (@Composable () -> Unit)?,
 ) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 48.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
         if (state.reloadFailed) ReloadFailedLine(JovenesCopy.RELOAD_FAILED)
         pushInvite?.let { Box(Modifier.padding(top = 16.dp)) { it() } }
         PageTitle(JovenesCopy.TITLE)
@@ -519,7 +519,7 @@ fun JovenesListScreen(body: JovenesBody, filter: String, setFilter: (String) -> 
         "mine" -> coming.filter { it.isMine }
         else -> coming.filter { m -> m.audience.any { it.key == chosen } }.ifEmpty { coming }
     }
-    Column(Modifier.fillMaxWidth().padding(bottom = 48.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
         PageTitle("Calendario")
         if (offered.isNotEmpty()) {
             Segments(
