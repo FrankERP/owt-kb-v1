@@ -112,7 +112,13 @@ struct SongColumns<Column: View>: View {
     @ScaledMetric(relativeTo: .body) private var phoneWidth: CGFloat = 330
     let lines: [ChartLine]
     let scale: Double
-    @ViewBuilder let column: ([ChartLine]) -> Column
+    private let column: ([ChartLine]) -> Column
+
+    init(lines: [ChartLine], scale: Double, @ViewBuilder column: @escaping ([ChartLine]) -> Column) {
+        self.lines = lines
+        self.scale = scale
+        self.column = column
+    }
 
     var body: some View {
         if sizeClass == .regular, let cut = SongColumnRule.split(lines) {
