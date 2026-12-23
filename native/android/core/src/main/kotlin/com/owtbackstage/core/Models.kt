@@ -1,8 +1,16 @@
 package com.owtbackstage.core
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonDecoder
 
 /** The app's JSON: unknown fields are ignored so a newer server never breaks an older build. */
 val BackstageJson: Json = Json {
@@ -57,19 +65,60 @@ data class Me(
  * the phone is in.
  */
 @Serializable
-data class ServicesResponse(val today: String, val services: List<AppService>)
+data class ServicesResponse(
+    val today: String,
+    // Lossy (Fable review 2026-12-23): one service the phone cannot read drops that row, not the whole list.
+    @Serializable(with = LossyServices::class) val services: List<AppService>,
+)
+
+/**
+ * A list that drops the rows it cannot decode instead of failing as a whole (Fable review 2026-12-23): a newer
+ * server can add a shape this build does not know, and one bad row must not empty Inicio or the Biblioteca.
+ * The answer must still be a list: anything else is a decoding error, as before.
+ */
+open class LossyListSerializer<T : Any>(private val element: KSerializer<T>) : KSerializer<List<T>> {
+    private val strict = ListSerializer(element)
+    override val descriptor: SerialDescriptor = strict.descriptor
+
+    override fun serialize(encoder: Encoder, value: List<T>) = strict.serialize(encoder, value)
+
+    override fun deserialize(decoder: Decoder): List<T> {
+        val json = decoder as? JsonDecoder ?: return strict.deserialize(decoder)
+        val array = json.decodeJsonElement() as? JsonArray ?: throw SerializationException("expected a list")
+        return array.mapNotNull { row ->
+            // SerializationException (a missing field, a wrong type) and NumberFormatException are both
+            // IllegalArgumentExceptions; IllegalStateException covers a decoder that gives up mid-row.
+            try {
+                json.json.decodeFromJsonElement(element, row)
+            } catch (e: IllegalArgumentException) {
+                null
+            } catch (e: IllegalStateException) {
+                null
+            }
+        }
+    }
+}
+
+object LossyServices : LossyListSerializer<AppService>(AppService.serializer())
 
 @Serializable
 enum class ServiceKind {
     @SerialName("sunday") Sunday,
     @SerialName("saturday") Saturday,
     @SerialName("special") Special,
+
+    /**
+     * A kind this build does not know yet (Fable review 2026-12-23): drawn like [Special]. [AppService.kind]
+     * defaults to it, and BackstageJson's `coerceInputValues` turns an unknown wire value into that default, so
+     * one new kind never fails the `/services` read.
+     */
+    @SerialName("unknown") Unknown,
 }
 
 @Serializable
 data class AppService(
     val id: String,
-    val kind: ServiceKind,
+    val kind: ServiceKind = ServiceKind.Unknown,
     /** `YYYY-MM-DD`, a calendar day: never turned into an instant. */
     val date: String,
     /** `HH:mm`, display and order only. */

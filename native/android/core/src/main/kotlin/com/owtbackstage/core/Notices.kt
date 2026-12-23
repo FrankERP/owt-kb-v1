@@ -201,7 +201,18 @@ object NoticesCopy {
 sealed interface NoticeRoute {
     data object Home : NoticeRoute
     data object Admin : NoticeRoute
-    data class Proposal(val roleId: String) : NoticeRoute
+    data class Proposal(val roleId: String) : NoticeRoute {
+        /**
+         * «Proponer setlist» is not built on Android yet, so the service page says so and opens the web's own page
+         * (Fable review 2026-12-23). The id is one path segment, escaped, never spliced.
+         */
+        fun webUrl(origin: String): String = origin.trimEnd('/') + "/me/propose/" + ApiClient.segment(roleId)
+
+        companion object {
+            const val ON_WEB = "Para proponer el setlist, ábrelo en la web."
+            const val OPEN_WEB = "Abrir en la web"
+        }
+    }
     data class Service(val roleId: String) : NoticeRoute
     /** Jóvenes' page (`/jovenes`, `/jovenes/calendario`). */
     data object Jovenes : NoticeRoute

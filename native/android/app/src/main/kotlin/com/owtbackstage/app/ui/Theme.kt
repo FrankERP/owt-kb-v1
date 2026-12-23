@@ -123,12 +123,14 @@ fun bsLabel(size: Int, tracking: Float = 0.08f) =
 fun toneColor(kind: ServiceKind?): Color = when (kind) {
     ServiceKind.Sunday -> BS.accent
     ServiceKind.Saturday -> BS.warning
-    ServiceKind.Special -> BS.info
+    // A kind this build does not know is drawn like a special service (Fable review 2026-12-23).
+    ServiceKind.Special, ServiceKind.Unknown -> BS.info
     null -> BS.ink.copy(alpha = 0f)
 }
 
 @Composable
-fun toneWash(kind: ServiceKind): Color = toneColor(kind).copy(alpha = if (kind == ServiceKind.Special) 0.16f else 0.14f)
+fun toneWash(kind: ServiceKind): Color =
+    toneColor(kind).copy(alpha = if (kind == ServiceKind.Special || kind == ServiceKind.Unknown) 0.16f else 0.14f)
 
 @Composable
 fun BackstageTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
