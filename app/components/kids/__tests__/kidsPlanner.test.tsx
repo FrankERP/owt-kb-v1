@@ -889,7 +889,7 @@ describe("KidsPlanner — a failed save never reads as success", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Guardar borradores" }));
 
-    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/No se guardaron/));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/^No se guardó Domingo, 13 de septiembre\. El servidor falló\./));
     // ONE Sunday was touched, so exactly one PUT went out — the untouched,
     // seatless Sundays must not mint empty documents.
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -897,12 +897,64 @@ describe("KidsPlanner — a failed save never reads as success", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
       date: "2026-09-13",
       seats: { chiquitos: "c1" },
+      // What the page had read, so the server can refuse a Sunday someone else changed.
+      seen: {},
     });
     // The button came back, still enabled, still announcing unsaved work.
     expect(
       (screen.getByRole("button", { name: "Guardar borradores" }) as HTMLButtonElement).disabled,
     ).toBe(false);
     expect(screen.getByText("Cambios sin guardar")).toBeTruthy();
+  });
+});
+
+describe("KidsPlanner: a write that tells people asks first (Fable review 2026-12-23)", () => {
+  /** A month still ahead whatever day the suite runs. */
+  const setup = (published: boolean) => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) });
+    vi.stubGlobal("fetch", fetchMock);
+    withProviders(
+      <KidsPlanner
+        initialMonth="2099-09"
+        initialPairs={PAIRS}
+        initialMembers={MEMBERS}
+        initialSchedules={[{ date: "2099-09-06", published, seats: { chiquitos: "c1" } }]}
+      />,
+    );
+    return { fetchMock, card: () => within(screen.getByLabelText("Domingo, 6 de septiembre")) };
+  };
+
+  it("«Publicar» says how many people hear it, and writes only after the yes", async () => {
+    const { fetchMock, card } = setup(false);
+    fireEvent.click(card().getByRole("button", { name: "Publicar" }));
+    const dialog = screen.getByRole("dialog", { name: "Publicar domingo" });
+    expect(dialog.textContent).toContain("Se les avisa a las 2 personas asignadas que les toca");
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Publicar" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ date: "2099-09-06", published: true });
+  });
+
+  it("«Despublicar» says it tells nobody, but a later publish tells everyone again", async () => {
+    const { fetchMock, card } = setup(true);
+    fireEvent.click(card().getByRole("button", { name: "Despublicar" }));
+    const dialog = screen.getByRole("dialog", { name: "Despublicar domingo" });
+    expect(dialog.textContent).toContain("Despublicar no avisa a nadie. Si lo vuelves a publicar, se les avisa otra vez");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("a changed published Sunday turns the button into «Guardar cambios» and names who enters and leaves", async () => {
+    const { fetchMock, card } = setup(true);
+    fireEvent.click(card().getByRole("button", { name: /^RG Chiquitos:/ }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: /RG Chiquitos/ })).getByRole("button", { name: /C2/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Guardar cambios" }));
+    const dialog = screen.getByRole("dialog", { name: "Guardar cambios" });
+    expect(dialog.textContent).toContain("Domingo, 6 de septiembre: entran Sofía y Jona; salen Ana y Luis.");
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Guardar y avisar" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ date: "2099-09-06", seats: { chiquitos: "c2" }, seen: { chiquitos: "c1" } });
   });
 });
 
