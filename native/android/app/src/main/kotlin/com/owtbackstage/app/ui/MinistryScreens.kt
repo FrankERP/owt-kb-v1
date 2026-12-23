@@ -138,7 +138,7 @@ private fun ReloadFailedLine(text: String) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         LineIcon(LineIcons.wifiOff, 15.dp, BS.warning)
-        Text(text, style = bsBody(14), color = BS.warning)
+        Text(text, style = bsBody(14), color = BS.warning, modifier = Modifier.announced())
     }
 }
 
@@ -614,7 +614,7 @@ fun PartFormSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        state.message?.let { Text(it, style = bsBody(14), color = BS.warning) }
+        state.message?.let { Text(it, style = bsBody(14), color = BS.warning, modifier = Modifier.announced()) }
         if (state.landed) Text("Guardado", style = bsBody(14, BodyWeight.Semibold), color = BS.positive)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BrandButton(
