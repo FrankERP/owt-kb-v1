@@ -5,6 +5,7 @@ import Select from "@/app/components/ui/Select";
 import Button from "@/app/components/ui/Button";
 import DateField from "@/app/components/ui/DateField";
 import { useToast } from "@/app/components/ui/Toast";
+import { useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
 
 export interface AvailabilityMember {
   _id: string;
@@ -82,6 +83,7 @@ export default function KidsAvailabilityPanel({ initialMembers }: Props) {
   );
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
+  useUnsavedGuard(dirty);
   const { toast, dismiss } = useToast();
   // The 409 conflict message is `hold: true` (see `save`'s doc comment below) —
   // `Toast.tsx` only auto-replaces a toast carrying the SAME message text, so a

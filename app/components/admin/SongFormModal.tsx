@@ -10,6 +10,7 @@ import { ChordChartsFields } from "@/app/components/admin/ChordChartsFields";
 import Button from "@/app/components/ui/Button";
 import { COVER_ACCEPT, coverFileProblem } from "@/app/utils/songCoverUpload";
 import { songCoverUrl } from "@/app/utils/songCover";
+import { confirmLeaveIfUnsaved, useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -167,6 +168,12 @@ export function SongForm({
   // A preview of the picked file; revoked when another is picked or the form goes away.
   const [coverPreview, setCoverPreview]   = useState<string | null>(null);
   const coverPreviewRef                   = useRef<string | null>(null);
+  // The form as it opened, to tell a pasted lyric or a new key from an untouched song (Fable
+  // review 2026-12-23, finding 5). A picked cover counts too: a File does not stringify.
+  const [baseline]                        = useState(() => JSON.stringify(form));
+  const dirty = coverPreview !== null || JSON.stringify(form) !== baseline;
+  useUnsavedGuard(dirty && !loading);
+  const cancel = () => { if (confirmLeaveIfUnsaved()) onClose(); };
   useEffect(() => () => {
     if (coverPreviewRef.current) URL.revokeObjectURL(coverPreviewRef.current);
   }, []);
@@ -551,7 +558,7 @@ export function SongForm({
       <div className="flex gap-3 pt-1 border-t border-edge-accent-subtle">
         <button
           type="button"
-          onClick={onClose}
+          onClick={cancel}
           className="flex-1 py-2.5 rounded-lg border border-surface-accent-30 font-body font-semibold leading-tight text-sm hover:border-accent dark:hover:border-surface-accent-30 transition-colors"
         >
           Cancelar
