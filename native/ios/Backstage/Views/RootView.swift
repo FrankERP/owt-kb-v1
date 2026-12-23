@@ -120,6 +120,7 @@ struct SignInView: View {
                 Text("BACKSTAGE")
                     .font(.bsDisplay(44))
                     .tracking(2)
+                    .bigTitle()
                     .foregroundStyle(BS.ink)
                 Text("OASIS")
                     .font(.bsLabel(13))
@@ -872,6 +873,8 @@ struct HomeScreen: View {
                 (Text(greeting.lead).foregroundColor(BS.ink) + Text(greeting.day).foregroundColor(BS.positive))
                     .font(.bsDisplay(52, relativeTo: .largeTitle))
                     .lineSpacing(-6)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.6)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if showSub, let sub = greeting.sub, !sub.isEmpty {
