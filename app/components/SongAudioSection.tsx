@@ -58,9 +58,13 @@ export default function SongAudioSection({ tracks, songTitle, songSlug }: Props)
             )}
             <div className="min-w-0 flex-1">
               <p className="truncate font-body text-[17px] font-semibold leading-tight text-ink">{track.title}</p>
-              {track.tone && <p className="font-body text-sm text-ink-muted">{track.tone}</p>}
+              {(track.tone || (isCurrent && player.loading)) && (
+                <p className="font-body text-sm text-ink-muted">
+                  {[track.tone, isCurrent && player.loading ? "Cargando…" : null].filter(Boolean).join(" · ")}
+                </p>
+              )}
             </div>
-            <Equalizer playing={playing} />
+            <Equalizer playing={playing && !player.loading} />
             <a
               href={track.audioFileURL}
               download={`${songTitle} — ${track.title}.mp3`}
