@@ -614,7 +614,10 @@ final class SnapshotTests: XCTestCase {
         host.safeAreaRegions = []
         var size = host.sizeThatFits(in: CGSize(width: width, height: 20_000))
         size.width = width
-        size.height = min(max(size.height, 100), 6_000)
+        // Over 8,192 px a side `drawHierarchy` hands back black: every iPad screen and one sheet were (2026-12-23). A
+        // view that takes all the height it is offered gets a screen's worth.
+        let tallest: CGFloat = regular ? 1_600 : 4_000
+        size.height = size.height >= 20_000 ? (regular ? tallest : 1_000) : min(max(size.height, 100), tallest)
         let window = UIWindow(frame: CGRect(origin: .zero, size: size))
         window.overrideUserInterfaceStyle = style
         window.rootViewController = host
