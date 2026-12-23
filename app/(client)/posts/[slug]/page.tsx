@@ -26,6 +26,7 @@ import SongAudioSection from "@/app/components/SongAudioSection";
 import RehearsalPlayer from "@/app/components/song/RehearsalPlayer";
 import SongHeroPills from "@/app/components/song/SongHeroPills";
 import { TransposeProvider } from "@/app/components/song/TransposeProvider";
+import SongTextSize from "@/app/components/song/SongTextSize";
 import LyricsAutoscroll from "@/app/components/song/LyricsAutoscroll";
 import TutorialPoster from "@/app/components/song/TutorialPoster";
 import { dimRepeatMarkers, LYRIC_EYEBROW_BLOCK } from "@/app/utils/lyricMarkers";
@@ -498,11 +499,16 @@ const Page = async ({ params, searchParams }: PageProps) => {
             member reads mid-rehearsal with one hand busy. */}
         {hasLyrics && (
           <section id="letra" className={LYRIC}>
-            <SectionHeader icon={<LyricsIcon size={15} />} action={<LyricsAutoscroll targetId="letra" bpm={bpm} lines={lyricLines} />}>Letra</SectionHeader>
+            <SectionHeader icon={<LyricsIcon size={15} />} action={
+              <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-1.5">
+                <SongTextSize />
+                <LyricsAutoscroll targetId="letra" bpm={bpm} lines={lyricLines} />
+              </div>
+            }>Letra</SectionHeader>
             {hasInlineChords ? (
               <ChordChart charts={post.chords!} defaultKey={serviceKey ?? undefined} />
             ) : (
-              <div className="max-w-[62ch] font-body text-[17px] leading-relaxed text-ink [&>div:first-child>div:first-child]:!mt-0">
+              <div className="max-w-[62ch] font-body text-[length:calc(17px*var(--song-text,1))] leading-relaxed text-ink [&>div:first-child>div:first-child]:!mt-0">
                 {groupBySections(post.body).map((group, i) => (
                   <div key={i}>
                     <PortableText value={group} components={myPortableTextComponents} />
