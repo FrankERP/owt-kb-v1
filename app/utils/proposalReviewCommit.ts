@@ -838,8 +838,16 @@ async function commitApproval(
   return {
     ok: true,
     status: 200,
-    // `pastorMessage` rides the body too: the /admin route sends only `body`.
-    body: { ok: true, status: "approved", setlistId, pastorMessage },
+    // `pastorMessage` rides the body too: the /admin route sends only `body`. So do whether the team sees
+    // the service (an approval may land on a draft) and whether this approval's setlist push had anyone.
+    body: {
+      ok: true,
+      status: "approved",
+      setlistId,
+      pastorMessage,
+      servicePublished: subject.published !== false,
+      teamNotified: (setlistPush?.recipients.length ?? 0) + (setlistPush?.muted?.length ?? 0) > 0,
+    },
     effects: {
       action: "approve",
       status: "approved",

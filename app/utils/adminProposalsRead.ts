@@ -48,11 +48,16 @@ const FIELDS = `
         "key": song->key
       }`;
 
-/** The projection `/admin`'s «Propuestas» reads, byte for byte what the route always sent. */
-export const ADMIN_PROPOSAL_PROJECTION = `{${FIELDS}
+/**
+ * The projection `/admin`'s «Propuestas» reads. `service_published` says whether the team sees the
+ * service (absent = visible, the grandfathered rule), `null` when the service is gone: the panel needs it
+ * so an approval on a DRAFT service is never called «Setlist publicado».
+ */
+export const ADMIN_PROPOSAL_PROJECTION = `{${FIELDS},
+      "service_published": select(defined(service_ref->_id) => service_ref->published != false, null)
     }`;
 
-/** Every proposal, oldest service first: `GET /api/admin/proposals`, unchanged. */
+/** Every proposal, oldest service first: `GET /api/admin/proposals`. */
 export async function readAdminProposals(): Promise<unknown> {
   return operationalClient.fetch(`
     *[_type == "setlistProposal"] | order(service_date asc) ${ADMIN_PROPOSAL_PROJECTION}
