@@ -44,6 +44,7 @@ export const APP_REVOKE_REASON = {
   signOut: "app_sign_out",
   member: "member_revoked",
   admin: "admin_revoked",
+  password: "password_changed",
 } as const;
 
 const store = createGrantStore<AppGrant, { sub: string; clientId: AppClientId; origin: string }>(
@@ -102,8 +103,8 @@ export async function listLiveAppGrants(sub: string, origin: string, now: Date =
 }
 
 /** Revoke every live grant of a person on this origin, all or none. */
-export async function revokeAllAppGrants(sub: string, origin: string, reason: string, now: Date = new Date()) {
-  return missingToken() ?? store.revokeAllGrants(sub, origin, reason, { now });
+export async function revokeAllAppGrants(sub: string, origin: string, reason: string, now: Date = new Date(), keep?: string) {
+  return missingToken() ?? store.revokeAllGrants(sub, origin, reason, { now, keep });
 }
 
 /** The grant's refresh lifetime, for `appGrantLive` (N-P1). */

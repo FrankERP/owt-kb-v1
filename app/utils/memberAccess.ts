@@ -23,6 +23,12 @@ export type MemberAccess = {
   ministries: MinistryId[];
   managesMinistries: MinistryId[];
   ministryRoles: MinistryRole[];
+  /**
+   * The instant a password change or reset ended every earlier session of this person (Fable review
+   * 2026-12-23). A web session that signed in before it is dropped by the `jwt` callback. Absent
+   * when the password never changed since this shipped; set only then, so snapshots compare equal.
+   */
+  sessionsValidAfter?: string;
 };
 type Entry = MemberAccess & { expires: number };
 const cache = new Map<string, Entry>();
@@ -36,10 +42,13 @@ export type MemberAccessDoc = {
   ministries?: unknown;
   managesMinistries?: unknown;
   ministryRoles?: unknown;
+  sessionsValidAfter?: unknown;
 };
 // Through priv() (ADR-0095): a moved member's access lives in its hidden profile, and a raw read
 // of the stub would find no `disabled` and no `ministries` — an active worship member.
-const ACCESS_PROJECTION = `{ _id, ${memberFields(["disabled", "accountDeletedAt", "role", "ministries", "managesMinistries", "ministryRoles"])} }`;
+// `sessionsValidAfter` is not a member field: it sits on the private `passwordAttempts.<id>` document
+// the password limiter already keeps (and account deletion already removes), so no member schema change.
+const ACCESS_PROJECTION = `{ _id, ${memberFields(["disabled", "accountDeletedAt", "role", "ministries", "managesMinistries", "ministryRoles"])}, "sessionsValidAfter": *[_id == "passwordAttempts." + ^._id][0].sessionsValidAfter }`;
 
 /**
  * THE normalization from a stored member to its access snapshot — pure, so the
@@ -64,7 +73,10 @@ export function accessFromDoc(doc: MemberAccessDoc | null): MemberAccess {
     ? doc.managesMinistries.filter(isMinistryId)
     : [];
   const ministryRoles = doc ? normalizeMinistryRoles(doc.ministryRoles, ministries) : [];
-  return { active, deleted, role, ministries, managesMinistries, ministryRoles };
+  const sessionsValidAfter = typeof doc?.sessionsValidAfter === "string" && Number.isFinite(Date.parse(doc.sessionsValidAfter))
+    ? doc.sessionsValidAfter
+    : undefined;
+  return { active, deleted, role, ministries, managesMinistries, ministryRoles, ...(sessionsValidAfter ? { sessionsValidAfter } : {}) };
 }
 
 /** For tests only. */
