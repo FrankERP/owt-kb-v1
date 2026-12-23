@@ -24,7 +24,7 @@ import { ACCOUNT_DELETED_REFUSAL, accountDeletedBody, isAccountDeleted } from "@
 import { KIDS_ROOMS, KIDS_SEATS, type KidsRoom, type KidsSeat } from "@/app/utils/kidsTypes";
 import type { CommitOutcome } from "@/app/utils/commitOutcome";
 import { PUBLISHED_PERSPECTIVE } from "@/app/utils/kidsScheduleReads";
-import { KIDS_SUNDAY_BEFORE_QUERY, kidsSundayState, notifyKidsSunday } from "@/app/utils/kidsSundayPush";
+import { KIDS_SUNDAY_BEFORE_QUERY, kidsSundayState, notifyKidsPairSwap, notifyKidsSunday } from "@/app/utils/kidsSundayPush";
 
 /** Every refusal these writers answer with, as the routes always worded it. */
 export const KIDS_ERROR = {
@@ -49,7 +49,21 @@ export const KIDS_ERROR = {
   revRequired: "_rev is required",
   datesNotArray: "unavailableDates must be an array",
   staleRevision: "stale_revision",
+  seenNotObject: "seen must be an object",
+  sundayChanged: "sunday_changed",
+  sundayUnreadable: "No se pudo revisar el domingo. Intenta de nuevo.",
 } as const;
+
+/**
+ * Pure: is the stored Sunday still what the planner loaded? Only the seats count: publishing is
+ * its own button. Exported for the tests.
+ */
+export function kidsSeatsMatch(
+  stored: Partial<Record<KidsSeat, string>>,
+  seen: Partial<Record<KidsSeat, string | null>>,
+): boolean {
+  return KIDS_SEATS.every((seat) => (stored[seat] ?? null) === (seen[seat] || null));
+}
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -85,6 +99,14 @@ export async function saveKidsSunday(raw: unknown): Promise<CommitOutcome<KidsSu
     date?: unknown;
     seats?: unknown;
     published?: unknown;
+    /**
+     * The seats the web planner LOADED for this Sunday (Fable review 2026-12-23). When present,
+     * the write happens only if the Sunday is still exactly that: «Guardar borradores» used to
+     * write every Sunday of the month from the page as it was loaded, so another manager's
+     * published change was silently undone, and the volunteers were pushed about it. The native
+     * door checks the same thing itself (`appKidsDoor.ts`, D4a) and sends no `seen`.
+     */
+    seen?: unknown;
   };
 
   if (typeof body.date !== "string" || !ISO_RE.test(body.date)) return refuse(400, KIDS_ERROR.invalidDate);
@@ -93,6 +115,9 @@ export async function saveKidsSunday(raw: unknown): Promise<CommitOutcome<KidsSu
   }
   if (body.published !== undefined && typeof body.published !== "boolean") {
     return refuse(400, KIDS_ERROR.publishedNotBoolean);
+  }
+  if (body.seen !== undefined && (!body.seen || typeof body.seen !== "object" || Array.isArray(body.seen))) {
+    return refuse(400, KIDS_ERROR.seenNotObject);
   }
   const date = body.date;
   const published = body.published as boolean | undefined;
@@ -143,6 +168,14 @@ export async function saveKidsSunday(raw: unknown): Promise<CommitOutcome<KidsSu
     // Without the stored Sunday nobody can tell who is new: no push at all rather than a wrong one. Never
     // costs the write.
     beforeRead = false;
+  }
+  if (body.seen !== undefined) {
+    // Without the stored Sunday the check cannot be made: refuse rather than write blind.
+    if (!beforeRead) return refuse(503, KIDS_ERROR.sundayUnreadable);
+    const seen = body.seen as Partial<Record<KidsSeat, string | null>>;
+    if (!kidsSeatsMatch(before?.seats ?? {}, seen)) {
+      return { ok: false, status: 409, body: { error: KIDS_ERROR.sundayChanged, date, seats: before?.seats ?? {} } };
+    }
   }
   await writeClient.createIfNotExists({
     _id,
@@ -297,8 +330,9 @@ export async function patchKidsPair(id: string, raw: unknown): Promise<CommitOut
   // worship `author` or `tag` does), and a Kids manager reaches no worship data by
   // design. Same shape as the availability writer: check the target first, 404
   // when it is not ours — a 403 would confirm the document exists.
-  const target = await serverClient.fetch<{ _type: string } | null>(
-    `*[_id == $id][0]{ _type }`,
+  const target = await serverClient.fetch<{ _type: string; members?: string[] | null } | null>(
+    // The members PRE-COMMIT too: who was swapped in or out is told about the Sundays the pair holds.
+    `*[_id == $id][0]{ _type, "members": coalesce(members[]._ref, []) }`,
     { id },
   );
   if (target?._type !== "kidsPair") return refuse(404, KIDS_ERROR.notAPair);
@@ -334,6 +368,11 @@ export async function patchKidsPair(id: string, raw: unknown): Promise<CommitOut
 
   const doc = await writeClient.patch(id).set(patch).commit();
   revalidateKidsViews();
+  // A swap on a pair that already holds published Sundays used to tell nobody: the new person never
+  // heard «Te toca», the old one never heard «Ya no te toca» (Fable review 2026-12-23).
+  if (body.memberIds !== undefined) {
+    notifyKidsPairSwap({ pairId: id, before: target.members ?? [], after: body.memberIds as string[] });
+  }
   return { ok: true, status: 200, body: doc as Record<string, unknown>, effects: { id } };
 }
 
