@@ -55,9 +55,12 @@ class MainDestinationsTest {
         assertNull(choice.stored("m2"))
     }
 
-    @Test fun aKidsManagerWhoIsNotAMemberKeepsTheRestOfTheApp() {
+    @Test fun aKidsManagerWhoIsNotAMemberGetsKidsAndOpensThePlanner() {
+        // K2 (the iPhone's `MainDestinations`, K D0/A1): a Kids manager gets the Kids section too, landing on the planner.
         val manager = Me(id = "m1", role = "admin", ministries = listOf("worship"), managesMinistries = listOf("kids"))
-        assertEquals(listOf(AppMinistry.Worship), MainDestinations.ministries(manager))
+        assertEquals(listOf(AppMinistry.Worship, AppMinistry.Kids), MainDestinations.ministries(manager))
+        assertTrue(MainDestinations.kidsOpensPlanner(manager))
+        assertFalse(MainDestinations.kidsOpensPlanner(person("member", "kids")))
     }
 
     @Test fun availabilityAndThePushInviteGoWhereTheIphonePutsThem() {

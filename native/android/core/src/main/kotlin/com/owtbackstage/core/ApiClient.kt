@@ -445,6 +445,124 @@ class ApiClient(
         return ProposalMessageOutcome.from(response.status, response.body)
     }
 
+    // «Planear Kids» (K2). A read that got no answer is `Failed`; a write whose answer was lost may have landed: `Unknown`.
+    // `send` repeats only after a `401`, which the guard answers before the writer runs. A session that ended throws.
+
+    /** «Planear Kids»'s month (`YYYY-MM`): 403/404 = this account no longer plans Kids. */
+    suspend fun kidsPlanner(month: String): CalendarRead<KidsPlannerBody> {
+        val response = plannerRead("$KIDS/planner?month=${segment(month)}") ?: return CalendarRead.Failed
+        return CalendarRead.from(response.status, response.body, KidsPlannerBody.serializer())
+    }
+
+    /** «Generar mes» / «Otra opción»: read-only, so a lost answer is a failed read. */
+    suspend fun kidsGenerate(body: KidsGenerateBody): CalendarRead<KidsProposal> {
+        val response = plannerWriteResponse("$KIDS/generate", "POST", body.encoded()) ?: return CalendarRead.Failed
+        return CalendarRead.from(response.status, response.body, KidsProposal.serializer())
+    }
+
+    suspend fun kidsSaveSunday(date: String, body: KidsSundayBody): KidsWrite<KidsSavedState> {
+        val response = plannerWriteResponse("$KIDS/sundays/${segment(date)}", "PUT", body.encoded()) ?: return KidsWrite.Unknown
+        return KidsAnswers.sunday(response.status, response.body)
+    }
+
+    suspend fun kidsCreatePair(body: KidsPairCreateBody): KidsWrite<String> {
+        val response = plannerWriteResponse("$KIDS/pairs", "POST", body.encoded()) ?: return KidsWrite.Unknown
+        return KidsAnswers.created(response.status, response.body)
+    }
+
+    suspend fun kidsEditPair(id: String, body: KidsPairPatchBody): KidsWrite<Boolean> {
+        val response = plannerWriteResponse("$KIDS/pairs/${segment(id)}", "PATCH", body.encoded()) ?: return KidsWrite.Unknown
+        return KidsAnswers.edited(response.status, response.body)
+    }
+
+    suspend fun kidsSaveAway(token: String, body: KidsAbsencesBody): KidsWrite<List<String>> {
+        val response = plannerWriteResponse("$KIDS/people/${segment(token)}/availability", "POST", body.encoded()) ?: return KidsWrite.Unknown
+        return KidsAnswers.away(response.status, response.body)
+    }
+
+    // «Planear Jóvenes» (J2a) and «Clases del grupo» (J2b). The same rules: a lost read is `Failed`, a lost write `Unknown`.
+
+    /** A month, or (null) the server's current CDMX month. */
+    suspend fun jovenesPlanner(month: String?): PlannerRead<PlannerBody> =
+        plannerGet("$JOVENES/planner" + (month?.let { "?month=${segment(it)}" } ?: ""), PlannerBody.serializer())
+
+    /** One meeting by token on its date (D3b), in J1's body shape, so a draft opens from the planner or the Calendario. */
+    suspend fun jovenesMeeting(token: String, date: String): PlannerRead<JovenesBody> =
+        plannerGet("${meetingPath(token)}?date=${segment(date)}", JovenesBody.serializer())
+
+    suspend fun jovenesProgram(token: String, date: String): PlannerRead<PlannerProgram> =
+        plannerGet("${meetingPath(token)}/program?date=${segment(date)}", PlannerProgram.serializer())
+
+    /** One meeting write (create, edit, delete, program). Never repeated here: a lost answer is `Unknown`. */
+    suspend fun jovenesPlannerWrite(request: PlannerWriteRequest): PlannerWrite {
+        val (path, method, body) = when (request) {
+            is PlannerWriteRequest.Create -> Triple("$JOVENES/meetings", "POST", request.body.encoded())
+            is PlannerWriteRequest.Update -> Triple(meetingPath(request.token), "PATCH", request.body.encoded())
+            is PlannerWriteRequest.Delete -> Triple(meetingPath(request.token), "DELETE", request.body.encoded())
+            is PlannerWriteRequest.Program -> Triple("${meetingPath(request.token)}/program", "PATCH", request.body.encoded())
+        }
+        val response = plannerWriteResponse(path, method, body) ?: return PlannerWrite.Unknown
+        return PlannerWrite.from(response.status, response.body)
+    }
+
+    /** A group's rosters, or (null) the first group this person plans. */
+    suspend fun jovenesClasses(group: String?): PlannerRead<ClassesBody> =
+        plannerGet(CLASSES + (group?.let { "?group=${segment(it)}" } ?: ""), ClassesBody.serializer())
+
+    /** «Recorrer»'s preview. */
+    suspend fun jovenesShiftPreview(token: String): PlannerRead<ShiftPreview> {
+        val response = plannerRead("${classPath(token)}/shift") ?: return PlannerRead.Failed
+        return ClassesAnswer.preview(response.status, response.body)
+    }
+
+    /** One class write. Never repeated here: a lost answer is `Unknown` (a repeat could undo a «Hecho» or trade back). */
+    suspend fun jovenesClassWrite(request: ClassWriteRequest): PlannerWrite {
+        val (path, method, body) = when (request) {
+            is ClassWriteRequest.Create -> Triple(CLASSES, "POST", request.body.encoded())
+            is ClassWriteRequest.Update -> Triple(classPath(request.token), "PATCH", request.body.encoded())
+            is ClassWriteRequest.Done -> Triple("${classPath(request.token)}/done", "POST", request.body.encoded())
+            is ClassWriteRequest.Shift -> Triple("${classPath(request.token)}/shift", "POST", request.body.encoded())
+            is ClassWriteRequest.Swap -> Triple("${classPath(request.token)}/swap", "POST", request.body.encoded())
+            is ClassWriteRequest.Delete -> return jovenesPlannerWrite(PlannerWriteRequest.Delete(request.token, request.body))
+        }
+        val response = plannerWriteResponse(path, method, body) ?: return PlannerWrite.Unknown
+        return ClassesAnswer.write(response.status, response.body)
+    }
+
+    /** One «Nuevo libro» chunk. A lost answer is `Unknown`: the phone repeats THAT chunk with the same tokens. */
+    suspend fun jovenesBookChunk(body: BookChunkBody): BookAnswer {
+        val response = plannerWriteResponse("$CLASSES/book", "POST", body.encoded()) ?: return BookAnswer.Unknown
+        return BookAnswer.from(response.status, response.body)
+    }
+
+    private suspend fun <T> plannerGet(path: String, deserializer: KSerializer<T>): PlannerRead<T> {
+        val response = plannerRead(path) ?: return PlannerRead.Failed
+        return PlannerRead.from(response.status, response.body, deserializer)
+    }
+
+    /** A planner read whose every status the caller reads; null when no answer came. A session that ended throws. */
+    private suspend fun plannerRead(path: String): HttpResponse? = try {
+        send(path, timeoutMillis = 60_000)
+    } catch (e: ApiException.Session) {
+        if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+        null
+    }
+
+    /** A planner write, or null when no answer came back (it may have landed). A session that ended throws. */
+    private suspend fun plannerWriteResponse(path: String, method: String, body: ByteArray): HttpResponse? = try {
+        send(path, method = method, body = body, timeoutMillis = 60_000, lostMayHaveLanded = true)
+    } catch (e: ApiException.AnswerLost) {
+        null
+    } catch (e: ApiException.Session) {
+        if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+        null
+    }
+
+    /** The meeting's token lower-case, as the doors' schema takes it. */
+    private fun meetingPath(token: String): String = "$JOVENES/meetings/${segment(token.lowercase())}"
+
+    private fun classPath(token: String): String = "$CLASSES/${segment(token.lowercase())}"
+
     /** A read whose every status the caller reads; null when no answer came. A session that ended throws. */
     private suspend fun adminRead(path: String, timeoutMillis: Long): HttpResponse? = try {
         send(path, timeoutMillis = timeoutMillis)
@@ -590,6 +708,9 @@ class ApiClient(
         private const val NOTICES = "/api/app/v1/me/notices"
         private const val PUSH_DEVICE = "/api/app/v1/me/push-device"
         private const val ADMIN_PROPOSALS = "/api/app/v1/admin/proposals"
+        private const val KIDS = "/api/app/v1/kids"
+        private const val JOVENES = "/api/app/v1/jovenes"
+        private const val CLASSES = "/api/app/v1/jovenes/classes"
     }
 }
 
