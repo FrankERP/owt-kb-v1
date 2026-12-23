@@ -684,6 +684,9 @@ that can push a branch could add a workflow there that reads a repository secret
 limited to `main` refuses a job from any other ref. **Not needed in:** Vercel, GCF, the app itself, a
 cloud session, `.env.local`.
 
+Also used by `.github/workflows/ios-submit-review.yml` (scripts/asc-submit-review.mjs) to create an App Store version,
+attach a build and submit it to App Review; that needs the key's **Admin** (or App Manager) role.
+
 **Status: SET** (2026-11-24) by Frank in the `testflight` environment; first successful upload 2026-11-25 (run 4).
 Frank enters the three secrets himself; the `.p8` never passes through a chat or a session. A required
 reviewer on the environment is optional; if one is set, only that person approves a run (a session never
