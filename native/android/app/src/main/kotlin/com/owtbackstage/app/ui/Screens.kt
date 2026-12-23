@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
@@ -64,6 +66,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -98,6 +101,15 @@ import com.owtbackstage.core.ProfileState
 import com.owtbackstage.core.ProfileStore
 import com.owtbackstage.core.ReauthOutcome
 import com.owtbackstage.core.AppMinistry
+import com.owtbackstage.core.AdminProposal
+import com.owtbackstage.core.AdminProposalReview
+import com.owtbackstage.core.AdminProposalsStore
+import com.owtbackstage.core.DraftService
+import com.owtbackstage.core.DraftServicesStore
+import com.owtbackstage.core.PublicationController
+import com.owtbackstage.core.AdminOptionsCopy
+import com.owtbackstage.core.ProposalComposer
+import com.owtbackstage.core.ServiceIntegrityStore
 import com.owtbackstage.core.Destination
 import com.owtbackstage.core.JovenesBody
 import com.owtbackstage.core.JovenesCopy
@@ -187,6 +199,25 @@ interface AppActions {
     /** «Mi parte»: a form for one part, over Jóvenes' store. */
     fun partForm(token: String, form: JovenesForm, words: JovenesPartWords, rev: String?): PartForm? = null
 
+    /** The admin's proposals queue (an admin or super-admin); none in a drawing test. */
+    val adminProposals: AdminProposalsStore? get() = null
+
+    /** «Servicios sin publicar». */
+    val draftServices: DraftServicesStore? get() = null
+
+    /** What the admin rows on a service's page and under Inicio's next service run with. */
+    val serviceAdminTools: ServiceAdminTools? get() = null
+
+    /** «Datos de servicios» on the Admin tab. */
+    val serviceIntegrity: ServiceIntegrityStore? get() = null
+
+    /** «Proponer setlist» for one service's Lead; [proposes] says whether this build can open it. */
+    fun proposalComposer(roleId: String): ProposalComposer? = null
+    val proposes: Boolean get() = false
+
+    /** A draft service's publish flow. */
+    fun draftPublication(roleId: String): PublicationController? = null
+
     /**
      * «Mi parte»'s open form, held by the app so a rotation or a theme change keeps what was typed (Fable review
      * 2026-12-23). A drawing test holds nothing.
@@ -204,6 +235,14 @@ interface AppActions {
 
 /** «Abrió el servicio» (the admins' activity view): what a service's page and Inicio's next service call when shown. */
 val LocalServiceOpened = androidx.compose.runtime.staticCompositionLocalOf<(String) -> Unit> { {} }
+
+/**
+ * The admin's rows on a service's page and under Inicio's next service, for an admin only (null for everyone else):
+ * the tools, the proposals queue for «Propuesta de setlist por revisar», and how a proposal opens on Inicio.
+ */
+class ServiceAdminHost(val tools: ServiceAdminTools, val proposals: AdminProposalsStore?, val openProposal: (String) -> Unit)
+
+val LocalServiceAdmin = androidx.compose.runtime.compositionLocalOf<ServiceAdminHost?> { null }
 
 /** What the player reads when there is no player (a drawing test). */
 private val NoMix = kotlinx.coroutines.flow.MutableStateFlow(MixPlayer.State())
@@ -312,12 +351,13 @@ fun OfflineScreen(banner: String?, reconnect: () -> Unit) {
 }
 
 /** The tabs, as on the iPhone: Inicio, and Calendario and Biblioteca for the worship team. */
-enum class MainTab(val label: String) { Home("Inicio"), Calendar("Calendario"), Library("Biblioteca"), Jovenes("Jóvenes"), Kids("Kids") }
+enum class MainTab(val label: String) { Home("Inicio"), Calendar("Calendario"), Library("Biblioteca"), Admin("Admin"), Jovenes("Jóvenes"), Kids("Kids") }
 
 private fun Destination.tab(): MainTab = when (this) {
     Destination.Home -> MainTab.Home
     Destination.Calendar -> MainTab.Calendar
     Destination.Library -> MainTab.Library
+    Destination.Admin -> MainTab.Admin
     Destination.Jovenes -> MainTab.Jovenes
     Destination.Kids -> MainTab.Kids
 }
@@ -351,6 +391,20 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var tabName by rememberSaveable { mutableStateOf(initialTab.name) }
     val tab = MainTab.entries.firstOrNull { it.name == tabName }?.takeIf { it in tabs } ?: tabs.first()
     var meetingToken by rememberSaveable { mutableStateOf<String?>(null) }
+    // Admin: a proposal's page (on the Admin tab or pushed on Inicio), a past one, «Servicios sin publicar», a draft.
+    var adminProposalId by rememberSaveable { mutableStateOf<String?>(null) }
+    var homeProposalId by rememberSaveable { mutableStateOf<String?>(null) }
+    var adminArchived by remember { mutableStateOf<AdminProposal?>(null) }
+    var adminDraftsOn by rememberSaveable { mutableStateOf(false) }
+    var adminDraft by remember { mutableStateOf<DraftService?>(null) }
+    var adminIntegrityOn by rememberSaveable { mutableStateOf(false) }
+    // «Proponer setlist»: the service whose composer is open, on the tab it was opened from.
+    var proposingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var proposingTab by rememberSaveable { mutableStateOf<String?>(null) }
+    var proposeLeaveAsks by remember { mutableStateOf(0) }
+    val adminState by (actions.adminProposals?.state ?: NoAdminProposals).collectAsState()
+    val draftsState by (actions.draftServices?.state ?: NoDrafts).collectAsState()
+    val integrityState by (actions.serviceIntegrity?.state ?: NoIntegrity).collectAsState()
     var meetingListOn by rememberSaveable { mutableStateOf(false) }
     var meetingFilter by rememberSaveable { mutableStateOf("all") }
     // «Mi parte» (Fable review 2026-12-23): the open form lives in the app ([AppActions.heldPart]), so a rotation or a
@@ -489,11 +543,34 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             MainTab.Home -> homeSong = null
             MainTab.Calendar -> calendarSong = null
             MainTab.Library -> librarySong = null
-            MainTab.Jovenes, MainTab.Kids -> ministrySong = null
+            MainTab.Admin, MainTab.Jovenes, MainTab.Kids -> ministrySong = null
         }
     }
     fun closeService() {
         if (tab == MainTab.Home) homeOpenId = null else calendarOpenId = null
+    }
+    val adminKey: String? = when (tab) {
+        MainTab.Admin -> adminDraft?.let { "draft:${it.id}" } ?: adminProposalId?.let { "p:$it" }
+            ?: adminArchived?.let { "a:${it.id}" } ?: if (adminDraftsOn) "drafts" else if (adminIntegrityOn) "integrity" else null
+        MainTab.Home -> homeProposalId?.takeIf { homeService == null && homeSong == null }?.let { "p:$it" }
+        else -> null
+    }
+    fun closeAdmin() {
+        if (tab == MainTab.Home) { homeProposalId = null; return }
+        when {
+            adminDraft != null -> adminDraft = null
+            adminProposalId != null -> adminProposalId = null
+            adminArchived != null -> adminArchived = null
+            adminDraftsOn -> adminDraftsOn = false
+            else -> adminIntegrityOn = false
+        }
+    }
+    val proposingService = proposingId?.takeIf { proposingTab == tab.name }?.let { id ->
+        loaded?.services?.firstOrNull { it.id == id } ?: calendarState.window?.services?.firstOrNull { it.id == id }
+    }
+    val proposeOpener: ((AppService) -> Unit)? = if (!actions.proposes) null else { service ->
+        proposingTab = tab.name
+        proposingId = service.id
     }
     val inMeeting = tab == MainTab.Jovenes && openMeeting != null
     val inMeetingList = tab == MainTab.Jovenes && meetingListOn && !inMeeting
@@ -501,6 +578,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         openSong != null -> closeSong()
         inMeeting -> meetingToken = null
         inMeetingList -> meetingListOn = false
+        proposingService != null -> proposeLeaveAsks++
+        adminKey != null -> closeAdmin()
         else -> closeService()
     }
     val songOpener: (SongSeed) -> Unit = { seed ->
@@ -508,14 +587,15 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             MainTab.Home -> homeSong = seed
             MainTab.Calendar -> calendarSong = seed
             MainTab.Library -> librarySong = seed
-            MainTab.Jovenes, MainTab.Kids -> ministrySong = seed
+            MainTab.Admin, MainTab.Jovenes, MainTab.Kids -> ministrySong = seed
         }
     }
     fun select(t: MainTab) {
         if (t == tab) {
             // The tab already on screen: back to its root, as on the iPhone.
             when (t) {
-                MainTab.Home -> { homeOpenId = null; homeSong = null }
+                MainTab.Home -> { homeOpenId = null; homeSong = null; homeProposalId = null }
+                MainTab.Admin -> { adminDraft = null; adminProposalId = null; adminArchived = null; adminDraftsOn = false; adminIntegrityOn = false; ministrySong = null }
                 MainTab.Calendar -> { calendarOpenId = null; calendarSong = null }
                 MainTab.Library -> librarySong = null
                 MainTab.Jovenes -> { meetingToken = null; meetingListOn = false; ministrySong = null }
@@ -553,6 +633,27 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 meetingListOn = false
             }
             NoticeRoute.Kids -> tabName = MainTab.Kids.name
+            NoticeRoute.Admin -> if (Destination.Admin in MainDestinations.of(me)) {
+                adminDraft = null
+                adminProposalId = null
+                adminArchived = null
+                adminDraftsOn = false
+                tabName = MainTab.Admin.name
+            } else {
+                tabName = MainTab.Home.name
+            }
+            is NoticeRoute.Proposal -> {
+                val service = route.proposalService(loaded?.services.orEmpty())
+                homeSong = null
+                if (service != null) {
+                    homeOpenId = null
+                    proposingTab = MainTab.Home.name
+                    proposingId = service.id
+                } else {
+                    homeOpenId = route.serviceId(loaded?.services.orEmpty())
+                }
+                tabName = MainTab.Home.name
+            }
             else -> when (ministry) {
                 AppMinistry.Jovenes -> tabName = MainTab.Jovenes.name
                 AppMinistry.Kids -> tabName = MainTab.Kids.name
@@ -567,9 +668,10 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     BackHandler(enabled = openService != null && openSong == null) { closeService() }
     BackHandler(enabled = openSong != null) { closeSong() }
     BackHandler(enabled = showingAvailability) { availabilityOn = false }
+    BackHandler(enabled = adminKey != null && openSong == null && adminDraft == null) { closeAdmin() }
     BackHandler(enabled = inMeeting && openSong == null) { meetingToken = null }
     BackHandler(enabled = inMeetingList && openSong == null) { meetingListOn = false }
-    BackHandler(enabled = !showingAvailability && openService == null && openSong == null && !inMeeting && !inMeetingList && tab != tabs.first()) {
+    BackHandler(enabled = !showingAvailability && openService == null && openSong == null && !inMeeting && !inMeetingList && adminKey == null && tab != tabs.first()) {
         tabName = tabs.first().name
     }
 
@@ -586,7 +688,36 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
 
     val pageStates = rememberPageStates()
 
-    CompositionLocalProvider(LocalMixPlayer provides mixes, LocalServiceOpened provides actions::serviceOpened) {
+    // An admin's rows on a service's page and under Inicio's next service; a proposal opened there pushes on Inicio.
+    val adminTools = actions.serviceAdminTools
+    val adminHost = remember(me.reviewsProposals, adminTools) {
+        if (me.reviewsProposals && adminTools != null) {
+            ServiceAdminHost(adminTools, actions.adminProposals) { id ->
+                homeSong = null
+                homeOpenId = null
+                homeProposalId = id
+            }
+        } else null
+    }
+    // The Admin tab's badge and Inicio's «Propuesta de setlist por revisar» read the queue from launch.
+    LaunchedEffect(me.id, me.reviewsProposals) {
+        val store = actions.adminProposals
+        if (me.reviewsProposals && store != null) actions.act { store.loadIfIdle() }
+    }
+    // A publish or unpublish: «Publicado»/«Despublicado», and Inicio's list reads again.
+    LaunchedEffect(draftsState.toast) {
+        val toast = draftsState.toast ?: return@LaunchedEffect
+        appToast = toast
+        actions.draftServices?.clearToast()
+        actions.act { actions.refresh() }
+    }
+
+    CompositionLocalProvider(
+        LocalMixPlayer provides mixes,
+        LocalServiceOpened provides actions::serviceOpened,
+        LocalServiceAdmin provides adminHost,
+        LocalPropose provides proposeOpener,
+    ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val screenWidth = maxWidth
         val wide = screenWidth >= 600.dp
@@ -601,6 +732,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             pageSong,
             meeting = if (showingAvailability || !inMeeting) null else meetingToken,
             meetingList = !showingAvailability && inMeetingList,
+            admin = if (showingAvailability || pageSong != null) null else adminKey,
+            propose = if (showingAvailability || pageSong != null) null else proposingService?.id,
         )
         LaunchedEffect(current.key) {
             // «Mi disponibilidad» and the tablet's split cover pages that are still open: nothing closed.
@@ -610,6 +743,9 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 Page(tab, false, openService).key,
                 Page(tab, false, null, meeting = if (inMeeting) meetingToken else null).key,
                 Page(tab, false, null, meetingList = tab == MainTab.Jovenes && meetingListOn).key,
+                // Under a song, or under the draft opened from «Servicios sin publicar».
+                Page(tab, false, openService, admin = adminKey, propose = proposingService?.id).key,
+                Page(tab, false, null, admin = "drafts").key,
             )
             pageStates.landed(current.key, "${tab.name}|", under)
         }
@@ -621,7 +757,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                         NavigationRailItem(
                             selected = t == tab,
                             onClick = { select(t) },
-                            icon = { LineIcon(t.icon(), 22.dp, if (t == tab) BS.accent else BS.inkDim) },
+                            icon = { TabIcon(t, t == tab, if (t == MainTab.Admin) adminState.pendingCount else 0) },
                             label = { Text(t.label, style = bsBody(13, BodyWeight.Semibold)) },
                             colors = NavigationRailItemDefaults.colors(
                                 selectedTextColor = BS.accent,
@@ -637,7 +773,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 if (!showingAvailability) {
                     TopBar(
                         me,
-                        back = if (openService != null || pageSong != null || inMeeting || inMeetingList) ({ back() }) else null,
+                        back = if (openService != null || pageSong != null || inMeeting || inMeetingList || adminKey != null || proposingService != null) ({ back() }) else null,
                         title = if (ministries.size > 1) ({ MinistryMenu(ministries, showing, notices.unread, ::chooseMinistry) }) else null,
                         profile = { showingProfile = true },
                         bell = if (noticesStore != null) ({ NoticesBell(notices.totalUnread) { showingNotices = true } }) else null,
@@ -677,7 +813,83 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                 ServicePage(
                                     page.service,
                                     if (page.tab == MainTab.Calendar) calendarState.window?.today ?: loaded?.today.orEmpty() else loaded?.today.orEmpty(),
+                                    leave = { closeService() },
                                 )
+                            }
+                            page.propose != null -> {
+                                val service = proposingService
+                                val composer = remember(page.propose) { actions.proposalComposer(page.propose) }
+                                if (service != null && composer != null) {
+                                    val runner = remember(actions) { actions.adminRunner() }
+                                    ProposalComposerPage(
+                                        service,
+                                        composer,
+                                        actions.library,
+                                        runner,
+                                        leave = { proposingId = null; proposingTab = null; actions.act { actions.refresh() } },
+                                        showsClose = false,
+                                        leaveRequests = proposeLeaveAsks,
+                                    )
+                                }
+                            }
+                            page.admin == "integrity" -> actions.serviceIntegrity?.let { store ->
+                                val runner = remember(actions) { actions.adminRunner() }
+                                ServiceIntegrityScreen(store, runner)
+                            }
+                            page.admin != null -> {
+                                val proposals = actions.adminProposals
+                                val drafts = actions.draftServices
+                                val runner = remember(actions) { actions.adminRunner() }
+                                val covers = remember(catalogue) { (catalogue as? Catalogue.Loaded)?.let { adminCovers(it) }.orEmpty() }
+                                val id = page.admin.substringAfter(':')
+                                when {
+                                    page.admin.startsWith("p:") && proposals != null -> key(id) {
+                                        val review = remember(id) { AdminProposalReview(id, proposals) }
+                                        CompositionLocalProvider(LocalOpenSong provides songOpener) {
+                                            AdminProposalDetail(review, proposals, runner, covers)
+                                        }
+                                    }
+                                    page.admin.startsWith("a:") -> adminArchived?.let { ArchivedProposalDetail(it, covers) }
+                                    page.admin == "drafts" && drafts != null -> DraftServicesScreen(drafts, runner) { adminDraft = it }
+                                    page.admin.startsWith("draft:") -> {
+                                        val row = adminDraft
+                                        val controller = row?.let { r -> remember(r.id) { actions.draftPublication(r.id) } }
+                                        val tools = actions.serviceAdminTools
+                                        if (row != null && controller != null) {
+                                            DraftServicePage(
+                                                row,
+                                                controller,
+                                                runner,
+                                                leave = { adminDraft = null },
+                                                messages = tools?.let { t ->
+                                                    {
+                                                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                                            ServiceEditRows(row.id, row.date, null, t)
+                                                            ServiceMessagesEntry(row.id, t.messages, runner)
+                                                        }
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            page.tab == MainTab.Admin -> {
+                                val proposals = actions.adminProposals
+                                val drafts = actions.draftServices
+                                if (proposals != null && drafts != null) {
+                                    val runner = remember(actions) { actions.adminRunner() }
+                                    AdminTab(
+                                        proposals,
+                                        drafts,
+                                        runner,
+                                        open = { adminProposalId = it },
+                                        openArchived = { adminArchived = it },
+                                        openDrafts = { adminDraftsOn = true },
+                                        options = actions.serviceIntegrity?.let { store -> { ServiceIntegrityOption(store, runner) { adminIntegrityOn = true } } },
+                                        optionsAttention = AdminOptionsCopy.attention(false, integrityState.entry),
+                                    )
+                                }
                             }
                             page.meeting != null -> {
                                 val body = jovenesState.body
@@ -795,7 +1007,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                             NavigationBarItem(
                                 selected = t == tab,
                                 onClick = { select(t) },
-                                icon = { LineIcon(t.icon(), 22.dp, if (t == tab) BS.accent else BS.inkDim) },
+                                icon = { TabIcon(t, t == tab, if (t == MainTab.Admin) adminState.pendingCount else 0) },
                                 label = { Text(t.label, style = bsBody(12, BodyWeight.Semibold)) },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedTextColor = BS.accent,
@@ -922,6 +1134,17 @@ private fun startFilling(actions: AppActions, token: String, rev: String?, form:
     return OpenPartForm(token, form, words, part)
 }
 
+/** A tab's icon; Admin's carries how many proposals wait on a review, as the iPhone's badge. */
+@Composable
+private fun TabIcon(tab: MainTab, selected: Boolean, badge: Int) {
+    val icon: @Composable () -> Unit = { LineIcon(tab.icon(), 22.dp, if (selected) BS.accent else BS.inkDim) }
+    if (badge > 0) BadgedBox(badge = { Badge { Text(if (badge > 99) "99+" else "$badge") } }) { icon() } else icon()
+}
+
+private val NoAdminProposals = kotlinx.coroutines.flow.MutableStateFlow(com.owtbackstage.core.AdminProposalsState())
+private val NoDrafts = kotlinx.coroutines.flow.MutableStateFlow(com.owtbackstage.core.DraftServicesState())
+private val NoIntegrity = kotlinx.coroutines.flow.MutableStateFlow(ServiceIntegrityStore.State())
+
 /** «Mi parte»'s open form: which meeting and part, its words, and the form with what was typed. */
 class OpenPartForm(val token: String, val form: JovenesForm, val words: JovenesPartWords, val part: PartForm)
 
@@ -974,17 +1197,23 @@ private data class Page(
     /** Jóvenes: a meeting's page, or the list of what is coming. */
     val meeting: String? = null,
     val meetingList: Boolean = false,
+    /** Admin: a proposal, a past proposal, «Servicios sin publicar» or a draft service. */
+    val admin: String? = null,
+    /** «Proponer setlist»: the service whose composer is open. */
+    val propose: String? = null,
 ) {
     val depth: Int
         get() = (if (availability || service != null) 1 else 0) + (if (song != null) 1 else 0) +
-            (if (meetingList) 1 else 0) + (if (meeting != null) 1 else 0)
-    val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}|${song?.serviceKey}|$meeting|$meetingList"
+            (if (meetingList) 1 else 0) + (if (meeting != null) 1 else 0) +
+            (if (admin == null) 0 else if (admin.startsWith("draft:")) 2 else 1) + (if (propose != null) 1 else 0)
+    val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}|${song?.serviceKey}|$meeting|$meetingList|$admin|$propose"
 }
 
 private fun MainTab.icon() = when (this) {
     MainTab.Home -> LineIcons.home
     MainTab.Calendar -> LineIcons.calendar
     MainTab.Library -> LineIcons.library
+    MainTab.Admin -> LineIcons.shield
     MainTab.Jovenes -> LineIcons.users
     MainTab.Kids -> LineIcons.baby
 }
@@ -1131,6 +1360,10 @@ private fun Loaded(
     val opened = LocalServiceOpened.current
     LaunchedEffect(next.id) { opened(next.id) }
     ServiceFullCard(next, today)
+    LocalServiceAdmin.current?.let { host ->
+        host.proposals?.let { store -> NextServicePendingProposal(store, next.id, host.openProposal) }
+        Box(Modifier.padding(top = 10.dp)) { NextServiceAdminFold(next, host.tools) }
+    }
     val rest = list.drop(1).filter { !onlyMine || it.isMine }
     Row(Modifier.padding(top = 40.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         SheetTitle("Después")
@@ -1228,7 +1461,7 @@ private fun SkeletonCard(lines: Int) {
 
 /** A service's own page: the full card. */
 @Composable
-fun ServicePage(service: AppService, today: String) {
+fun ServicePage(service: AppService, today: String, leave: () -> Unit = {}) {
     val opened = LocalServiceOpened.current
     LaunchedEffect(service.id) { opened(service.id) }
     Column(
@@ -1238,7 +1471,12 @@ fun ServicePage(service: AppService, today: String) {
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        ReadingColumn { ServiceFullCard(service, today) }
+        ReadingColumn {
+            Column {
+                ServiceFullCard(service, today)
+                LocalServiceAdmin.current?.let { host -> Box(Modifier.padding(top = 18.dp)) { ServicePageAdmin(service, host.tools, leave) } }
+            }
+        }
     }
 }
 

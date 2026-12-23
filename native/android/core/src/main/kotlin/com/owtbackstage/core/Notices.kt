@@ -195,8 +195,9 @@ object NoticesCopy {
 }
 
 /**
- * Where an aviso (or, later, a tapped push) leads: the same paths the web uses, read as the iPhone's `PushRoute`.
- * Android has no Admin or «Proponer setlist» yet, so those open the nearest screen it has.
+ * Where an aviso (or, later, a tapped push) leads: the same paths the web uses, read as the iPhone's `PushRoute`. A
+ * proposal (`/me/propose/{roleId}`) opens «Proponer setlist» when the caller may still propose there
+ * ([proposalService]), else that service's page ([serviceId]), else Inicio.
  */
 sealed interface NoticeRoute {
     data object Home : NoticeRoute
@@ -219,12 +220,16 @@ sealed interface NoticeRoute {
             Home -> null
         }
 
-    /** The service's page when it is among [services]; else Inicio. A proposal opens its service for now. */
+    /** The service's page when it is among [services]; else Inicio. */
     fun serviceId(services: List<AppService>): String? = when (this) {
         is Service -> roleId.takeIf { id -> services.any { it.id == id } }
         is Proposal -> roleId.takeIf { id -> services.any { it.id == id } }
         else -> null
     }
+
+    /** A proposal's service when it is listed and the caller may propose there (the iPhone's `PushTarget.proposal`). */
+    fun proposalService(services: List<AppService>): AppService? =
+        (this as? Proposal)?.let { route -> services.firstOrNull { it.id == route.roleId }?.takeIf { it.mayPropose } }
 
     companion object {
         fun from(path: String?): NoticeRoute {
