@@ -82,6 +82,43 @@ struct SongMix: Decodable, Hashable, Identifiable, Sendable {
     var id: String { key }
 }
 
+/// One time the song was played («Últimas veces tocada»).
+struct SongPlay: Decodable, Hashable, Sendable {
+    /// `YYYY-MM-DD`, a calendar day: never turned into an instant.
+    let date: String
+    /// The key it was played in; nil when the setlist kept none.
+    let key: String?
+    /// Who led, as the cards name them; empty when nobody knows.
+    let leaders: [String]
+
+    private enum CodingKeys: String, CodingKey { case date, key, leaders }
+
+    init(date: String, key: String?, leaders: [String]) {
+        self.date = date
+        self.key = key
+        self.leaders = leaders
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        date = try c.decode(String.self, forKey: .date)
+        key = try c.decodeIfPresent(String.self, forKey: .key)
+        leaders = try c.decodeIfPresent([String].self, forKey: .leaders) ?? []
+    }
+
+    /// «Domingo 20 de diciembre de 2026»: its year too, because the last time may have been long ago.
+    var dayLine: String {
+        guard ServiceDay.parse(date) != nil else { return date }
+        return "\(ServiceDay.longLabel(date).capitalizedFirst) de \(date.prefix(4))"
+    }
+
+    /// «Dirigió Gaby», «Dirigieron Gaby y Hugo»; nil when nobody knows who led.
+    var leadersLine: String? {
+        guard !leaders.isEmpty else { return nil }
+        return "\(leaders.count == 1 ? "Dirigió" : "Dirigieron") \(joinNames(leaders))"
+    }
+}
+
 /// `GET /api/app/v1/songs/[slug]/mixes/[key]`: where one mix's audio lives, asked for at play time.
 struct MixAudioResponse: Decodable, Equatable, Sendable {
     let url: String
@@ -97,18 +134,24 @@ struct SongDetail: Decodable, Hashable, Sendable {
     let mixes: [SongMix]
     /// The family of the person's first instrument: the mix offered first.
     let preferredFamily: String?
+    /// The last times it was played, newest first (the server sends five at most).
+    let history: [SongPlay]
 
     private enum CodingKeys: String, CodingKey {
-        case lyrics, charts, links, mixes, preferredFamily
+        case lyrics, charts, links, mixes, preferredFamily, history
     }
 
-    init(song: LibrarySong, lyrics: String?, charts: [SongChart], links: [SongLink], mixes: [SongMix] = [], preferredFamily: String? = nil) {
+    init(
+        song: LibrarySong, lyrics: String?, charts: [SongChart], links: [SongLink], mixes: [SongMix] = [],
+        preferredFamily: String? = nil, history: [SongPlay] = []
+    ) {
         self.song = song
         self.lyrics = lyrics
         self.charts = charts
         self.links = links
         self.mixes = mixes
         self.preferredFamily = preferredFamily
+        self.history = history
     }
 
     init(from decoder: Decoder) throws {
@@ -120,6 +163,9 @@ struct SongDetail: Decodable, Hashable, Sendable {
         // Absent on a server from before the mixes: a song with none, never a failed page.
         mixes = try c.decodeIfPresent([SongMix].self, forKey: .mixes) ?? []
         preferredFamily = try c.decodeIfPresent(String.self, forKey: .preferredFamily)
+        // Absent on an older server and in a copy kept before it; a row this build cannot read is dropped. Never a
+        // reason to lose the song.
+        history = (try? c.decodeLossyArray(SongPlay.self, forKey: .history)) ?? []
     }
 }
 

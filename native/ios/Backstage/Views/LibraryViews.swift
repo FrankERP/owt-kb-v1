@@ -799,6 +799,9 @@ struct SongPage: View {
                             }
                         }
                     }
+                    if !detail.history.isEmpty {
+                        SongHistorySection(plays: detail.history)
+                    }
                 }
             }
             .padding(.horizontal, 20)
@@ -1251,6 +1254,49 @@ struct FlowLayout: Layout {
             rowHeight = max(rowHeight, size.height)
         }
         return (CGSize(width: widest, height: y + rowHeight), spots)
+    }
+}
+
+// MARK: The last times it was played
+
+/// «Últimas veces tocada»: the day, who led under it, and the key it was played in.
+struct SongHistorySection: View {
+    let plays: [SongPlay]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SongSectionTitle(text: "Últimas veces tocada", symbol: "clock.arrow.circlepath")
+                .padding(.bottom, 6)
+            ForEach(Array(plays.enumerated()), id: \.offset) { index, play in
+                if index > 0 {
+                    Rectangle().fill(BS.ink.opacity(0.06)).frame(height: 1)
+                }
+                row(play)
+            }
+        }
+    }
+
+    private func row(_ play: SongPlay) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(play.dayLine)
+                    .font(.bsBody(16, .semibold))
+                    .foregroundStyle(BS.ink)
+                if let leaders = play.leadersLine {
+                    Text(leaders)
+                        .font(.bsBody(14))
+                        .foregroundStyle(BS.inkMuted)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            if let key = play.key {
+                KeyPill(key: key)
+            }
+        }
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([play.dayLine, play.leadersLine, play.key.map { "tono \($0)" }].compactMap { $0 }.joined(separator: ", "))
     }
 }
 
