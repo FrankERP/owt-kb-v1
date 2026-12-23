@@ -330,9 +330,8 @@ export async function patchKidsPair(id: string, raw: unknown): Promise<CommitOut
   // worship `author` or `tag` does), and a Kids manager reaches no worship data by
   // design. Same shape as the availability writer: check the target first, 404
   // when it is not ours — a 403 would confirm the document exists.
-  const target = await serverClient.fetch<{ _type: string; members?: string[] | null } | null>(
-    // The members PRE-COMMIT too: who was swapped in or out is told about the Sundays the pair holds.
-    `*[_id == $id][0]{ _type, "members": coalesce(members[]._ref, []) }`,
+  const target = await serverClient.fetch<{ _type: string } | null>(
+    `*[_id == $id][0]{ _type }`,
     { id },
   );
   if (target?._type !== "kidsPair") return refuse(404, KIDS_ERROR.notAPair);
@@ -349,6 +348,17 @@ export async function patchKidsPair(id: string, raw: unknown): Promise<CommitOut
   if (body.room !== undefined) {
     if (!isRoom(body.room)) return refuse(400, KIDS_ERROR.invalidRoom);
     patch.room = body.room;
+  }
+
+  // The members PRE-COMMIT: who was swapped in or out is told about the Sundays the pair holds. A
+  // kidsPair-typed read of its own, so the `_type` guard above stays the narrow guard it is.
+  let membersBefore: string[] = [];
+  if (body.memberIds !== undefined) {
+    const stored = await serverClient.fetch<{ members?: string[] | null } | null>(
+      `*[_type == "kidsPair" && _id == $id][0]{ "members": coalesce(members[]._ref, []) }`,
+      { id },
+    );
+    membersBefore = Array.isArray(stored?.members) ? stored.members : [];
   }
 
   if (body.memberIds !== undefined) {
@@ -371,7 +381,7 @@ export async function patchKidsPair(id: string, raw: unknown): Promise<CommitOut
   // A swap on a pair that already holds published Sundays used to tell nobody: the new person never
   // heard «Te toca», the old one never heard «Ya no te toca» (Fable review 2026-12-23).
   if (body.memberIds !== undefined) {
-    notifyKidsPairSwap({ pairId: id, before: target.members ?? [], after: body.memberIds as string[] });
+    notifyKidsPairSwap({ pairId: id, before: membersBefore, after: body.memberIds as string[] });
   }
   return { ok: true, status: 200, body: doc as Record<string, unknown>, effects: { id } };
 }

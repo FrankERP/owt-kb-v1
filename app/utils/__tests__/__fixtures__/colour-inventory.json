@@ -8,12 +8,12 @@
     "An unrecognised disposition is an error, not a silent inclusion."
   ],
   "summary": {
-    "literalRows": 330,
-    "filesScanned": 901,
-    "filesWithColour": 72,
+    "literalRows": 332,
+    "filesScanned": 903,
+    "filesWithColour": 73,
     "byCategory": {
       "2": 2,
-      "4": 64,
+      "4": 66,
       "5": 2,
       "8": 86,
       "9": 10,
@@ -23,7 +23,7 @@
     "byDisposition": {
       "exempt": 60,
       "B": 123,
-      "keep": 242,
+      "keep": 244,
       "C": 5,
       "D": 13
     },
@@ -3296,7 +3296,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 289,
+      "line": 293,
       "disposition": "B",
       "reason": null
     },
@@ -3308,7 +3308,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 401,
+      "line": 405,
       "disposition": "B",
       "reason": null
     },
@@ -3861,6 +3861,30 @@
       "utility": null,
       "carrier": null,
       "line": 24,
+      "disposition": "keep",
+      "reason": "Already theme-agnostic"
+    },
+    {
+      "file": "app/global-error.tsx",
+      "category": 4,
+      "categoryName": "colour-keyword",
+      "value": "currentColor",
+      "alpha": null,
+      "utility": null,
+      "carrier": null,
+      "line": 40,
+      "disposition": "keep",
+      "reason": "Already theme-agnostic"
+    },
+    {
+      "file": "app/global-error.tsx",
+      "category": 4,
+      "categoryName": "colour-keyword",
+      "value": "transparent",
+      "alpha": null,
+      "utility": null,
+      "carrier": null,
+      "line": 40,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },

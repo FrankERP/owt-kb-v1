@@ -7,6 +7,7 @@ import { patchOwnProfile } from "@/app/utils/memberCommit";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 import { proveIdentityForChange, STEP_UP_ERROR } from "@/app/utils/accountStepUp";
 import { sendEmail } from "@/app/utils/email";
+import { getAllowlist, isEmailAllowed } from "@/app/utils/assignmentEmail";
 import { buildLoginEmailChangedEmail } from "@/app/utils/loginEmailChangedEmail";
 
 export async function GET() {
@@ -71,9 +72,18 @@ async function patchHandler(req: NextRequest) {
   const outcome = await patchOwnProfile(memberId, profile);
 
   if (outcome.ok && wanted && oldEmail && wanted !== oldEmail) {
-    const notice = buildLoginEmailChangedEmail(wanted);
-    const sent = await sendEmail({ to: oldEmail, ...notice });
-    if (!sent.ok) console.error("[me] login-email-changed notice failed:", sent.error);
+    // The same gates as every other sender: the allowlist, and the redirect a preview sets (previews
+    // read the production dataset, so an untested change there must never mail a real member).
+    if (isEmailAllowed(oldEmail, getAllowlist())) {
+      const notice = buildLoginEmailChangedEmail(wanted);
+      const redirectTo = process.env.EMAIL_REDIRECT_TO?.trim();
+      const sent = await sendEmail({
+        to: redirectTo || oldEmail,
+        subject: redirectTo ? `[→ ${oldEmail}] ${notice.subject}` : notice.subject,
+        html: notice.html,
+      });
+      if (!sent.ok) console.error("[me] login-email-changed notice failed:", sent.error);
+    }
   }
   return NextResponse.json(outcome.body, { status: outcome.status });
 }

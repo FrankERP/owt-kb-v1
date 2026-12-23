@@ -38,6 +38,14 @@ object AppUpgrade {
     /** The APK is handed out by hand (no store yet, README «Distribution»), so the screen says whom to ask. */
     const val HOW = "Pídele a Frank la versión nueva de la app."
 
+    /**
+     * Only the server's own `code: upgrade_required` counts (as on iOS): a 426 from a proxy or a captive portal
+     * must not tell anyone to update.
+     */
+    fun isUpgrade(body: ByteArray): Boolean =
+        runCatching { (BackstageJson.parseToJsonElement(body.decodeToString()) as? JsonObject)?.text("code") }
+            .getOrNull() == "upgrade_required"
+
     /** The server's own words (`error`), else [MESSAGE]. */
     fun message(body: ByteArray): String =
         runCatching { (BackstageJson.parseToJsonElement(body.decodeToString()) as? JsonObject)?.text("error") }
@@ -72,7 +80,9 @@ class ApiClient(
 
     /** A `426` from any door raises «Actualiza Backstage». Never a sign-out: the session stays as it is. */
     private fun noteUpgrade(response: HttpResponse) {
-        if (response.status == AppUpgrade.STATUS) upgrade.value = AppUpgrade.message(response.body)
+        if (response.status == AppUpgrade.STATUS && AppUpgrade.isUpgrade(response.body)) {
+            upgrade.value = AppUpgrade.message(response.body)
+        }
     }
 
     suspend fun me(): Me = get("/api/app/v1/me")

@@ -93,7 +93,7 @@ export default function EditSongButton({ post, inline }: { post: Post; inline?: 
   const [baseline, setBaseline] = useState<string | null>(null);
   const dirty = open && baseline !== null && JSON.stringify(form) !== baseline;
   useUnsavedGuard(dirty && !saving);
-  const dismiss = () => { if (!saving && confirmLeaveIfUnsaved()) setOpen(false); };
+  const dismiss = () => { if (!saving && confirmLeaveIfUnsaved(dirty)) setOpen(false); };
   const [formStatus, setFormStatus] = useState<{ tone: "error" | "pending"; message: string } | null>(null);
   const { toast } = useToast();
 
