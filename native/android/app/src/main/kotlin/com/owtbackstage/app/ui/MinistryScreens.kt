@@ -166,7 +166,13 @@ private fun FailedWithRetry(text: String, retry: () -> Unit) {
 
 /** A volunteer's Oasis Kids: the published Sundays, read only («Planear Kids» is the admins', later). */
 @Composable
-fun KidsScreen(state: MinistryState<KidsMemberBody>, availability: (() -> Unit)?, pushInvite: (@Composable () -> Unit)?, retry: () -> Unit) {
+fun KidsScreen(
+    state: MinistryState<KidsMemberBody>,
+    availability: (() -> Unit)?,
+    pushInvite: (@Composable () -> Unit)?,
+    retry: () -> Unit,
+    plan: (() -> Unit)? = null,
+) {
     Column(Modifier.fillMaxWidth().padding(bottom = 48.dp)) {
         if (state.reloadFailed) ReloadFailedLine(KidsPageCopy.RELOAD_FAILED)
         pushInvite?.let { Box(Modifier.padding(top = 16.dp)) { it() } }
@@ -186,7 +192,12 @@ fun KidsScreen(state: MinistryState<KidsMemberBody>, availability: (() -> Unit)?
                 )
             }
         }
-        availability?.let { Row(Modifier.padding(top = 18.dp)) { QuietChip("Mi disponibilidad", it, icon = LineIcons.calendarMinus) } }
+        if (availability != null || (plan != null && state.body?.canPlan == true)) {
+            Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                availability?.let { QuietChip("Mi disponibilidad", it, icon = LineIcons.calendarMinus) }
+                if (plan != null && state.body?.canPlan == true) KidsPlanEntry(plan)
+            }
+        }
         when (val phase = state.phase) {
             MinistryPhase.Loading -> ServicesSkeleton()
             MinistryPhase.Unavailable -> Quiet(KidsPageCopy.UNAVAILABLE)
@@ -223,6 +234,7 @@ fun JovenesHomeScreen(
     handlers: JovenesHandlers,
     availability: (() -> Unit)?,
     pushInvite: (@Composable () -> Unit)?,
+    plan: (() -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxWidth().padding(bottom = 48.dp)) {
         if (state.reloadFailed) ReloadFailedLine(JovenesCopy.RELOAD_FAILED)
@@ -241,7 +253,12 @@ fun JovenesHomeScreen(
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
-        availability?.let { Row(Modifier.padding(top = 18.dp)) { QuietChip("Disponibilidad", it, icon = LineIcons.calendarMinus) } }
+        if (availability != null || (plan != null && state.body?.plans == true)) {
+            Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (plan != null && state.body?.plans == true) JovenesPlanEntry(plan)
+                availability?.let { QuietChip("Disponibilidad", it, icon = LineIcons.calendarMinus) }
+            }
+        }
         when (val phase = state.phase) {
             MinistryPhase.Loading -> ServicesSkeleton()
             MinistryPhase.Unavailable -> Quiet(JovenesCopy.UNAVAILABLE)
@@ -453,13 +470,14 @@ private fun StepRow(index: Int, step: JovenesStep, fill: (() -> Unit)?) {
 
 /** A meeting's page: the header, «Tu parte», «La reunión», and «Llenar por alguien más» for an editor of the program. */
 @Composable
-fun JovenesMeetingPage(meeting: JovenesMeeting, body: JovenesBody, fill: (JovenesForm) -> Unit) {
+fun JovenesMeetingPage(meeting: JovenesMeeting, body: JovenesBody, editProgram: (() -> Unit)? = null, fill: (JovenesForm) -> Unit) {
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         ReadingColumn {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 MeetingHeader(meeting, body.today)
+                if (editProgram != null && meeting.programEditable) ProgramEditEntry(editProgram)
                 val mine = meeting.myForms
                 if (mine.isNotEmpty()) {
                     SheetTitle(if (mine.size == 1) "Tu parte" else "Tus partes", Modifier.padding(top = 14.dp), hairline = true)
