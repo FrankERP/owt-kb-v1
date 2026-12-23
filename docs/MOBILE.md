@@ -230,7 +230,7 @@ search or charts, still a full App Review and Apple's approval of the unlisted r
   submission itself, only on Frank's yes. After approval: disable the reviewer account and turn off its email notices.
 - **Done for the store (2026-12-18):** reviewer account «Revisor Apple» (plain Alabanza member, no admin rights;
   its password lives only in App Store Connect's sign-in information); category Productivity + Music and age
-  rating 4+; App Privacy published; content rights answered by Frank; `MARKETING_VERSION` 1.0.0 (`project.yml`); 1.0.1 since 2026-12-21 (1.0.0 is released, so its train takes no more builds): push for every ministry, Jóvenes and Kids switches.
+  rating 4+; App Privacy published; content rights answered by Frank; `MARKETING_VERSION` 1.0.0 (`project.yml`); 1.0.1 since 2026-12-21 (1.0.0 is released, so its train takes no more builds): push for every ministry, Jóvenes and Kids switches (in App Review since 2026-12-23); 1.0.2 since 2026-12-23: songs in the service's key, offline and with their last plays.
 - **Screenshots (2026-12-18):** `BackstageTests/StoreScreenshotTests` draws them from the app's own views over
   invented data (people Mateo, Laura, Felipe…; songs by «Oasis Worship» with original lyrics), never real members,
   photos or catalog songs. Three canvases: iPhone 6.9" (1320×2868), iPhone 6.3" (1206×2622) and iPad 13"
