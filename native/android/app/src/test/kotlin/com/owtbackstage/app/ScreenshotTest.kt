@@ -76,6 +76,23 @@ import com.owtbackstage.core.PushAuthorization
 import com.owtbackstage.core.PushRegistrar
 import com.owtbackstage.core.PushTestOutcome
 import androidx.compose.foundation.layout.Arrangement
+import com.owtbackstage.app.ui.JovenesHandlers
+import com.owtbackstage.app.ui.JovenesHomeScreen
+import com.owtbackstage.app.ui.JovenesMeetingPage
+import com.owtbackstage.app.ui.KidsScreen
+import com.owtbackstage.app.ui.MinistryMenu
+import com.owtbackstage.app.ui.PartFormSheet
+import com.owtbackstage.app.ui.TopBar
+import com.owtbackstage.core.AppMinistry
+import com.owtbackstage.core.BackstageJson
+import com.owtbackstage.core.JovenesBody
+import com.owtbackstage.core.JovenesCopy
+import com.owtbackstage.core.KidsMemberBody
+import com.owtbackstage.core.MinistryPhase
+import com.owtbackstage.core.MinistryState
+import com.owtbackstage.core.NoticeUnread
+import com.owtbackstage.core.PartFormState
+import kotlinx.serialization.json.jsonObject
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -504,6 +521,57 @@ class ScreenshotTest {
     @Test fun reentryCard() = shot("47-volver-a-entrar") {
         Column(Modifier.fillMaxWidth().background(BS.base).padding(24.dp)) {
             ReauthCard(ProfileCopy.REAUTH_EMAIL, reenter = {}, renewed = {}) { _, _ -> }
+        }
+    }
+
+    private val jovenesBody: JovenesBody by lazy {
+        val raw = java.io.File("../../contract/jovenes-bodies.json").readText()
+        val list = BackstageJson.parseToJsonElement(raw).jsonObject["list"]!!.jsonObject["body"]!!
+        BackstageJson.decodeFromJsonElement(JovenesBody.serializer(), list)
+    }
+
+    @Config(qualifiers = "+h2600dp")
+    @Test fun jovenesHome() = shot("48-jovenes-inicio") {
+        Column(Modifier.fillMaxWidth().background(BS.base).padding(horizontal = 20.dp)) {
+            JovenesHomeScreen(MinistryState(MinistryPhase.Loaded(jovenesBody)), JovenesHandlers(), availability = {}, pushInvite = null)
+        }
+    }
+
+    @Config(qualifiers = "+h2200dp")
+    @Test fun jovenesMeeting() = shot("49-jovenes-reunion") {
+        val meeting = jovenesBody.meetings.first { it.forms.isNotEmpty() }
+        Column(Modifier.fillMaxWidth().background(BS.base)) { JovenesMeetingPage(meeting, jovenesBody) {} }
+    }
+
+    @Config(qualifiers = "+h1300dp")
+    @Test fun jovenesPartForm() = shot("50-jovenes-mi-parte") {
+        val meeting = jovenesBody.meetings.first { it.forms.any { f -> f.mine } }
+        val form = meeting.myForms.first()
+        val words = jovenesBody.words(form.part)!!
+        val values = form.values.copy(note = "Vamos a orar por las familias del grupo", music = words.music?.last()?.value)
+        Column(Modifier.fillMaxWidth().background(BS.base)) {
+            PartFormSheet(form, words, PartFormState(typed = values, base = form.values, rev = "r1", message = JovenesCopy.STALE), type = {}, save = {}, close = {})
+        }
+    }
+
+    @Config(qualifiers = "+h1600dp")
+    @Test fun kidsPage() = shot("51-kids") {
+        Column(Modifier.fillMaxWidth().background(BS.base).padding(horizontal = 20.dp)) {
+            KidsScreen(MinistryState(MinistryPhase.Loaded(KidsMemberBody(SampleData.TODAY, sundays = SampleData.window.kids.orEmpty()))), availability = {}, pushInvite = null, retry = {})
+        }
+    }
+
+    @Test fun ministryMenu() = shot("52-menu-de-ministerio") {
+        val options = listOf(AppMinistry.Worship, AppMinistry.Kids, AppMinistry.Jovenes)
+        TopBar(SampleData.me, back = null, profile = {}, title = {
+            MinistryMenu(options, AppMinistry.Jovenes, NoticeUnread(mapOf(AppMinistry.Worship to 2)), {})
+        })
+    }
+
+    @Config(qualifiers = "+h1400dp")
+    @Test fun kidsFailed() = shot("53-kids-sin-cargar", dark = false) {
+        Column(Modifier.fillMaxWidth().background(BS.base).padding(horizontal = 20.dp)) {
+            KidsScreen(MinistryState(MinistryPhase.Failed), availability = {}, pushInvite = null, retry = {})
         }
     }
 }

@@ -17,6 +17,12 @@ import com.owtbackstage.core.MemberActivity
 import com.owtbackstage.core.MemberActivityOutcome
 import com.owtbackstage.core.ProfileStore
 import com.owtbackstage.core.Reentry
+import com.owtbackstage.core.CalendarRead
+import com.owtbackstage.core.JovenesBody
+import com.owtbackstage.core.JovenesPartSave
+import com.owtbackstage.core.KidsMemberBody
+import com.owtbackstage.core.MinistryChoice
+import com.owtbackstage.core.MinistryStore
 import com.owtbackstage.core.PushRegistrar
 import com.owtbackstage.core.asksForNotifications
 import com.owtbackstage.core.SessionAuthority
@@ -109,6 +115,28 @@ class BackstageApplication : Application() {
             ProfileStore.Calls.live(api, controller, aliasLanded = controller::aliasChanged, photoLanded = controller::photoChanged),
             PrefsKeyValueStore(this, "profile"),
         )
+    }
+
+    /** Jóvenes' page data, held in memory only (other people's names and photos): read when the page first shows. */
+    val jovenes: MinistryStore<JovenesBody> by lazy { MinistryStore({ guarded(CalendarRead.Failed) { api.jovenes() } }, { it.today }) }
+
+    /** Oasis Kids' page data. */
+    val kids: MinistryStore<KidsMemberBody> by lazy { MinistryStore({ guarded(CalendarRead.Failed) { api.kids() } }, { it.today }) }
+
+    /** The ministry showing, per person, across launches. */
+    val ministryChoice: MinistryChoice by lazy { MinistryChoice(PrefsKeyValueStore(this, "main")) }
+
+    /** «Mi parte»'s door. A session that ended goes to sign-in as on every call. */
+    suspend fun saveJovenesPart(token: String, part: String, body: ByteArray): JovenesPartSave =
+        guarded(JovenesPartSave.Unknown) { api.saveJovenesPart(token, part, body) }
+
+    private suspend fun <T> guarded(failed: T, call: suspend () -> T): T = try {
+        call()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        controller.endIfSessionGone(e)
+        failed
     }
 
     /** «Volver a entrar»: a second sign-in while signed in, for the email, the password and «Eliminar mi cuenta». */
@@ -207,6 +235,8 @@ class BackstageApplication : Application() {
                 notices.reset()
                 profile.reset()
                 activity.reset()
+                jovenes.reset()
+                kids.reset()
                 pushOpens.value = null
                 push.signedOut()
                 // The last person's mix stops: the audio door answers only Alabanza, and only them.
