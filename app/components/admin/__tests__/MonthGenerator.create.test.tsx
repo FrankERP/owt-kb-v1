@@ -172,6 +172,8 @@ function specialsOnly(container: HTMLElement, month: number, year: number) {
 
 const createButton = () => screen.getByRole("button", { name: /^Crear \d+ borrador/ });
 const publishButton = () => screen.getByRole("button", { name: "Crear y publicar" });
+/** «Crear y publicar» asks first: its dialog says who is told, and this is the button that goes on. */
+const confirmPublish = () => fireEvent.click(screen.getByRole("button", { name: /^Publicar \d+ servicios?$/ }));
 
 // ─── fetch mocks ──────────────────────────────────────────────────────────────
 
@@ -365,6 +367,10 @@ describe("MonthGenerator — create path", () => {
     goToPreview(container, 2, 2026);
 
     fireEvent.click(publishButton());
+    // Nothing goes out on the first press: the dialog says who hears it.
+    expect(screen.getByText("No se avisa a nadie.")).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+    confirmPublish();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
     expect(calls.every((c) => c.body.published === true)).toBe(true);
   });
@@ -910,6 +916,7 @@ describe("MonthGenerator — create path", () => {
     // Even with the (hypothetically buggy) solver having been asked about
     // week 1's Saturday, publish and confirm nothing is ever posted for it.
     fireEvent.click(screen.getByRole("button", { name: "Crear y publicar" }));
+    confirmPublish();
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([u]) => u === "/api/admin/roles")).toBe(true),
     );

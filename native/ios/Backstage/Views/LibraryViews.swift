@@ -16,7 +16,10 @@ struct SongSeed: Hashable {
     let byline: String?
     let cover: String?
     let coverLarge: String?
+    /// The catalogue's key.
     let key: String?
+    /// The key the team plays it in, when it was opened from a setlist; nil from the Biblioteca.
+    let playKey: String?
     let bpm: Int?
     let timeSig: String?
     /// The zoom source this page grew from and returns to. Every place that lists a song names
@@ -32,6 +35,7 @@ struct SongSeed: Hashable {
         cover = song.cover
         coverLarge = song.coverLarge
         key = song.key
+        playKey = nil
         bpm = song.bpm
         timeSig = song.timeSig
     }
@@ -48,6 +52,7 @@ struct SongSeed: Hashable {
         cover = seed.cover
         coverLarge = seed.coverLarge
         key = seed.key
+        playKey = seed.playKey
         bpm = seed.bpm
         timeSig = seed.timeSig
     }
@@ -60,6 +65,7 @@ struct SongSeed: Hashable {
         cover = nil
         coverLarge = nil
         key = nil
+        playKey = nil
         bpm = nil
         timeSig = nil
         origin = nil
@@ -74,7 +80,8 @@ struct SongSeed: Hashable {
         byline = song.author
         cover = song.cover
         coverLarge = song.coverLarge
-        key = song.songKey ?? song.key
+        key = song.songKey
+        playKey = song.key
         bpm = song.bpm
         timeSig = song.timeSig
     }
@@ -152,8 +159,14 @@ struct LibraryView: View {
     /// A regular width (iPad): the song chosen in the list, shown on the right, and what it opened on top.
     @State private var chosen: SongSeed?
     @State private var detailPath: [Route] = []
-    /// Both sides stay shown: the list is the way to the next song, and its bar has no button to bring it back.
+    /// Both sides stay shown: the list is the way to the next song, and its bar has no button to bring it back. Only
+    /// the song's own button puts the list away (`songAlone`), and it stays on the page to bring it back.
     @State private var columns: NavigationSplitViewVisibility = .all
+    /// The chosen song has the whole screen.
+    @State private var songAlone = false
+    @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
+    /// Bumped to put the cursor in the search (⌘F).
+    @State private var searchFocus = 0
     @Namespace private var zoom
 
     private var split: Bool { sizeClass == .regular }
@@ -164,6 +177,8 @@ struct LibraryView: View {
         }
         .miniPlayer()
         .onChange(of: split) { _, wide in carry(toRegular: wide) }
+        // On first appearance too: the search may be what brought this tab forward.
+        .task(id: shortcuts?.searches) { await openSearch() }
         .task {
             await model.loadCatalogue()
             // A manager's lede counts the songs with no lyric, and «Sin letra» finds them (D1).
@@ -193,6 +208,15 @@ struct LibraryView: View {
         }
     }
 
+    /// ⌘F: the list comes back if a song covered it, with the cursor in its search.
+    private func openSearch() async {
+        guard shortcuts?.consumeSearch() == true else { return }
+        if split { setAlone(false) } else { path = [] }
+        // The field takes the cursor only once the list is on screen.
+        try? await Task.sleep(for: .milliseconds(350))
+        if !Task.isCancelled { searchFocus += 1 }
+    }
+
     /// A phone pushes the song's page; an iPad shows it on the right, in place of the one shown.
     private func show(_ seed: SongSeed) {
         if split {
@@ -215,7 +239,8 @@ struct LibraryView: View {
                 filters: filters,
                 withoutLyrics: me.managesSongs ? model.songCatalog.map { Set($0.withoutLyrics) } : nil,
                 editFilters: { editingFilters = true },
-                newSong: me.managesSongs ? { creating = true } : nil
+                newSong: me.managesSongs ? { creating = true } : nil,
+                searchFocus: searchFocus
             )
         }
         .scrollDismissesKeyboard(.immediately)
@@ -261,7 +286,7 @@ struct LibraryView: View {
                         // Only the chosen song closes by clearing the choice; what it opens pops as usual.
                         SongView(seed: chosen)
                             .environment(\.closePage) { self.chosen = nil }
-                            .readableColumn()
+                            .readableColumn(AdaptiveLayout.wide)
                             .id(chosen.slug)
                     } else {
                         LibraryEmptyDetail()
@@ -273,9 +298,21 @@ struct LibraryView: View {
             }
             .environment(\.openSong) { detailPath.append(.song($0)) }
             .environment(\.songZoom, zoom)
+            .environment(\.songAlone, SongAlone(on: songAlone) { setAlone(!songAlone) })
         }
         .navigationSplitViewStyle(.balanced)
-        .onChange(of: columns) { _, now in if now != .all { columns = .all } }
+        .onChange(of: columns) { _, now in
+            let wanted: NavigationSplitViewVisibility = songAlone ? .detailOnly : .all
+            // The list swiped in from the edge while the song was alone is the person bringing it back.
+            if now != wanted { setAlone(false) }
+        }
+        // With no song on the right, the list is all there is.
+        .onChange(of: chosen == nil) { _, none in if none { setAlone(false) } }
+    }
+
+    private func setAlone(_ on: Bool) {
+        songAlone = on
+        withAnimation(.easeOut(duration: 0.25)) { columns = on ? .detailOnly : .all }
     }
 
     /// The width changed with the Biblioteca open: carry what was shown to the other navigation.
@@ -320,9 +357,9 @@ struct RouteDestination: View {
             // The page grows from the very row or tile that was tapped and returns to it;
             // opened from somewhere that names no origin, it slides in like any page.
             if let origin = seed.origin {
-                SongView(seed: seed).readableColumn().zoomDestination(id: origin, in: zoom)
+                SongView(seed: seed).readableColumn(AdaptiveLayout.wide).zoomDestination(id: origin, in: zoom)
             } else {
-                SongView(seed: seed).readableColumn()
+                SongView(seed: seed).readableColumn(AdaptiveLayout.wide)
             }
         }
     }
@@ -342,12 +379,15 @@ struct LibraryScreen: View {
     var editFilters: (() -> Void)?
     /// «Nueva canción», for managers (D1).
     var newSong: (() -> Void)?
+    /// Each bump puts the cursor in the search.
+    var searchFocus = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .lastTextBaseline) {
                 Text("Biblioteca")
                     .font(.bsDisplay(52, relativeTo: .largeTitle))
+                    .bigTitle()
                     .foregroundStyle(BS.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
@@ -419,7 +459,7 @@ struct LibraryScreen: View {
             .foregroundStyle(BS.inkMuted)
             .padding(.top, 4)
         HStack(alignment: .center, spacing: 12) {
-            SearchLine(query: $query)
+            SearchLine(query: $query, focusRequest: searchFocus)
             if let editFilters {
                 LibraryFiltersPill(count: filters.count, action: editFilters)
             }
@@ -501,11 +541,14 @@ struct LibraryScreen: View {
 struct SearchLine: View {
     @Binding var query: String
     let prompt: String
+    /// Each bump puts the cursor here.
+    let focusRequest: Int
     @FocusState private var focused: Bool
 
-    init(query: Binding<String>, prompt: String = "Buscar por título, artista o tono") {
+    init(query: Binding<String>, prompt: String = "Buscar por título, artista o tono", focusRequest: Int = 0) {
         _query = query
         self.prompt = prompt
+        self.focusRequest = focusRequest
     }
 
     var body: some View {
@@ -537,6 +580,7 @@ struct SearchLine: View {
                 .frame(height: 1)
         }
         .animation(.easeOut(duration: 0.15), value: focused)
+        .onChange(of: focusRequest) { _, _ in focused = true }
     }
 }
 
@@ -595,6 +639,32 @@ struct KeyPill: View {
     }
 }
 
+/// The key the team plays a setlist's song in, with the catalogue's beside it when it is another («G  orig. A», the
+/// setlist row's own words).
+struct ServiceKeyPill: View {
+    let playKey: String
+    let songKey: String?
+
+    private var original: String? {
+        guard let songKey, !Transpose.same(songKey, playKey) else { return nil }
+        return songKey
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            KeyPill(key: playKey, large: true)
+            if let original {
+                Text("orig. \(original)")
+                    .font(.bsLabel(13))
+                    .foregroundStyle(BS.inkDim)
+            }
+        }
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(original.map { "Tono \(playKey), original \($0)" } ?? "Tono \(playKey)")
+    }
+}
+
 /// A recent song on the shelf: the record's sleeve, then its name.
 private struct ShelfTile: View {
     let song: LibrarySong
@@ -645,6 +715,7 @@ struct SongView: View {
     @Environment(\.dismiss) private var dismiss
     /// The Biblioteca's chosen song on an iPad sits on no stack: a deleted song clears the choice instead.
     @Environment(\.closePage) private var closePage
+    @Environment(\.songAlone) private var songAlone
     let seed: SongSeed
     @State private var load: AppModel.SongLoad?
     /// The song's address after an edit renamed it (N-S1): the slug follows the title.
@@ -663,17 +734,21 @@ struct SongView: View {
 
     var body: some View {
         ScrollView {
-            SongPage(seed: seed, load: load ?? model.openedSong(slug: currentSlug).map { .loaded($0) }) {
+            SongPage(seed: seed, load: load ?? model.openedSong(slug: currentSlug).map { .loaded($0) }, keys: model.songKeys) {
                 Task { await fetch() }
             }
         }
         .background(BS.base.ignoresSafeArea())
-        .closablePage(action: editAction)
+        .closablePage(action: editAction, songAlone: songAlone)
         // Chords and lyrics are read on a music stand: the screen must not dim mid-song (Fable review 2026-12-23).
         // Every way to a song (the Biblioteca, a service's setlist, Inicio) opens this page, so this covers them.
         .onAppear { ScreenAwake.hold() }
         .onDisappear { ScreenAwake.release() }
-        .task { await fetch() }
+        .task {
+            // The phone's copy at once (the only one with no signal), then what the server says now.
+            if load == nil, let kept = model.keptSong(slug: currentSlug) { load = .loaded(kept) }
+            await fetch()
+        }
         .fullScreenCover(isPresented: $editing, onDismiss: { if gone { if let closePage { closePage() } else { dismiss() } } }) {
             if case .loaded(let detail) = load {
                 SongEditorSheet(songId: detail.song.id) { finish in
@@ -702,6 +777,8 @@ struct SongView: View {
 struct SongPage: View {
     let seed: SongSeed
     let load: AppModel.SongLoad?
+    /// Where the key picked on this song is kept while the app is open; nil in a test.
+    var keys: SongKeyMemory?
     let retry: () -> Void
 
     private var detail: SongDetail? {
@@ -735,16 +812,21 @@ struct SongPage: View {
                 case .loaded(let detail):
                     // The mixes first, as on the web: a musician presses play, then reads.
                     if !detail.mixes.isEmpty {
-                        MixSection(detail: detail)
+                        MixSection(detail: detail, playKey: seed.playKey)
+                            .columnWide()
                     }
                     // A filled chart replaces the lyric, as on the web (ADR-0018 keeps both stored).
                     if !detail.charts.isEmpty {
-                        ChartSection(charts: detail.charts, songKey: detail.song.key)
-                    } else if let lyrics = detail.lyrics {
-                        VStack(alignment: .leading, spacing: 14) {
-                            SongSectionTitle(text: "Letra", symbol: "text.alignleft")
-                            LyricsView(text: lyrics)
+                        ChartSection(
+                            charts: detail.charts,
+                            songKey: detail.song.key,
+                            playKey: seed.playKey,
+                            remembered: keys?.choice(slug: seed.slug, playKey: seed.playKey)
+                        ) { picked in
+                            keys?.remember(picked, slug: seed.slug, playKey: seed.playKey)
                         }
+                    } else if let lyrics = detail.lyrics {
+                        LyricSection(lyrics: lyrics)
                     } else if detail.mixes.isEmpty {
                         quiet("Esta canción todavía no tiene letra ni acordes.")
                     }
@@ -756,6 +838,11 @@ struct SongPage: View {
                                 SongLinkRow(link: link)
                             }
                         }
+                        .columnWide()
+                    }
+                    if !detail.history.isEmpty {
+                        SongHistorySection(plays: detail.history)
+                            .columnWide()
                     }
                 }
             }
@@ -787,9 +874,13 @@ struct SongPage: View {
                         .foregroundStyle(BS.inkMuted)
                 }
             }
-            if key != nil || bpm != nil || timeSig != nil {
+            if key != nil || seed.playKey != nil || bpm != nil || timeSig != nil {
                 HStack(spacing: 8) {
-                    if let key { KeyPill(key: key, large: true) }
+                    if let playKey = seed.playKey {
+                        ServiceKeyPill(playKey: playKey, songKey: key)
+                    } else if let key {
+                        KeyPill(key: key, large: true)
+                    }
                     if let bpm {
                         FactPill(symbol: "metronome", text: "\(bpm) bpm")
                     }
@@ -865,28 +956,58 @@ struct SongSectionTitle: View {
 
 // MARK: Lyrics
 
+/// «Letra» on a song's page, in the size the person reads.
+struct LyricSection: View {
+    let lyrics: String
+    @AppStorage(SongTextSize.storageKey) private var textScale = 1.0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                SongSectionTitle(text: "Letra", symbol: "text.alignleft")
+                SongTextSizeControl()
+            }
+            .columnWide()
+            LyricsView(text: lyrics, scale: SongTextSize.scale(textScale))
+        }
+    }
+}
+
 /// The lyric in the editor's plain format: `# Coro` an eyebrow, a blank line a breath.
 struct LyricsView: View {
     let text: String
+    /// The person's «A−»/«A+» step; the editor's preview draws at 1.
+    var scale: Double = 1
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            ForEach(Array(text.components(separatedBy: "\n").enumerated()), id: \.offset) { index, line in
-                if line.hasPrefix("# ") {
-                    LyricEyebrow(text: String(line.dropFirst(2)))
-                        .padding(.top, index == 0 ? 0 : 16)
-                } else if line.trimmingCharacters(in: .whitespaces).isEmpty {
-                    Color.clear.frame(height: 8)
-                } else {
-                    Text(Self.marked(line))
-                        .font(.bsBody(17))
-                        .foregroundStyle(BS.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+        SongColumns(lines: Self.lines(text), scale: scale) { lines in
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                    switch line {
+                    case .heading(let heading):
+                        LyricEyebrow(text: heading, scale: scale)
+                            .padding(.top, index == 0 ? 0 : 16)
+                    case .text(let words):
+                        Text(Self.marked(words))
+                            .font(.bsBody(17 * CGFloat(scale)))
+                            .foregroundStyle(BS.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    case .blank, .chords:
+                        Color.clear.frame(height: 8)
+                    }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .textSelection(.enabled)
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The lyric's lines. Never `.chords`: a bracket in a lyric is a bracket.
+    static func lines(_ text: String) -> [ChartLine] {
+        text.components(separatedBy: "\n").map { line in
+            if line.hasPrefix("# ") { return .heading(String(line.dropFirst(2))) }
+            return line.trimmingCharacters(in: .whitespaces).isEmpty ? .blank : .text(line)
+        }
     }
 
     /// `**fuerte**` and `*énfasis*`, as the editor writes them; anything else as typed.
@@ -898,10 +1019,11 @@ struct LyricsView: View {
 
 private struct LyricEyebrow: View {
     let text: String
+    var scale: Double = 1
 
     var body: some View {
         Text(text.uppercased())
-            .font(.bsLabel(12))
+            .font(.bsLabel(12 * CGFloat(scale)))
             .tracking(12 * 0.22)
             .foregroundStyle(BS.inkMuted)
             .accessibilityAddTraits(.isHeader)
@@ -911,27 +1033,65 @@ private struct LyricEyebrow: View {
 // MARK: Chords
 
 /// The chart, with the key it is shown in: − and + move every chord a semitone, and the pill in
-/// the middle returns to the key it was written in.
+/// the middle returns to the key it was written in. Opened from a setlist it starts in the service's key
+/// (`ChartOpening`).
 struct ChartSection: View {
     let charts: [SongChart]
     let songKey: String?
-    @State private var selected = 0
-    @State private var semitones = 0
-    /// Off for someone who only sings: the chart's words alone, as the web's «Acordes» switch.
-    @State private var showChords = true
+    let playKey: String?
+    let remember: (ChartChoice) -> Void
+    /// What the person picked, now or on an earlier opening; nil opens on `ChartOpening.choice`.
+    @State private var picked: ChartChoice?
+    /// Off for someone who only sings: the chart's words alone, as the web's «Acordes» switch. Remembered on the device.
+    @AppStorage(SongChordsSwitch.storageKey) private var showChords = true
+    @AppStorage(SongTextSize.storageKey) private var textScale = 1.0
+    @ScaledMetric(relativeTo: .body) private var plainSize: CGFloat = 14
+
+    init(
+        charts: [SongChart],
+        songKey: String?,
+        playKey: String? = nil,
+        remembered: ChartChoice? = nil,
+        remember: @escaping (ChartChoice) -> Void = { _ in }
+    ) {
+        self.charts = charts
+        self.songKey = songKey
+        self.playKey = playKey
+        self.remember = remember
+        _picked = State(initialValue: remembered)
+    }
+
+    /// Worked out again on every read of the song, until the person picks: a fresher chart may be written in the key.
+    private var shown: ChartChoice {
+        if let picked, ChartOpening.fits(picked, charts: charts, songKey: songKey) { return picked }
+        return ChartOpening.choice(charts: charts, songKey: songKey, playKey: playKey)
+    }
+
+    private func pick(chart: Int, semitones: Int) {
+        let choice = ChartChoice(chart: chart, written: ChartOpening.written(charts[chart], songKey: songKey), semitones: semitones)
+        picked = choice
+        remember(choice)
+    }
 
     var body: some View {
-        let chart = charts[min(selected, charts.count - 1)]
-        let written = chart.key ?? songKey
+        let shown = self.shown
+        let selected = shown.chart
+        let semitones = shown.semitones
+        let chart = charts[selected]
+        let written = shown.written
+        let scale = SongTextSize.scale(textScale)
         VStack(alignment: .leading, spacing: 16) {
-            SongSectionTitle(text: "Acordes", symbol: "guitars")
+            HStack(spacing: 12) {
+                SongSectionTitle(text: "Acordes", symbol: "guitars")
+                SongTextSizeControl()
+            }
+            .columnWide()
             if charts.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(Array(charts.enumerated()), id: \.offset) { index, option in
                             Button {
-                                selected = index
-                                semitones = 0
+                                pick(chart: index, semitones: 0)
                             } label: {
                                 Text((option.key.map { "Tono \($0)" } ?? "Versión \(index + 1)").uppercased())
                                     .font(.bsLabel(11))
@@ -958,20 +1118,21 @@ struct ChartSection: View {
                 }
                 .tint(BS.accent)
                 .sensoryFeedback(.selection, trigger: showChords)
+                .columnWide()
                 // Only a key the transposer can read gets the dial: «Do» would move the chords
                 // and leave the pill still.
                 if showChords, let written, let root = Transpose.rootIndex(written) {
-                    transposer(written: written)
+                    transposer(written: written, chart: selected, semitones: semitones)
                     if let capo = Transpose.capo(sounding: root + semitones) {
                         capoHint(capo)
                     }
                 }
-                ChordProView(content: chart.content, semitones: semitones, showChords: showChords)
+                ChordProView(content: chart.content, semitones: semitones, showChords: showChords, scale: scale)
             } else {
                 // Plain text places its chords with spaces: one fixed-width block, scrolled sideways.
                 ScrollView(.horizontal, showsIndicators: false) {
                     Text(chart.content)
-                        .font(.system(size: 14, design: .monospaced))
+                        .font(.system(size: plainSize * CGFloat(scale), design: .monospaced))
                         .foregroundStyle(BS.ink)
                         .lineSpacing(4)
                         .textSelection(.enabled)
@@ -983,15 +1144,16 @@ struct ChartSection: View {
         }
     }
 
-    private func transposer(written: String) -> some View {
-        HStack(spacing: 10) {
-            step("minus", label: "Bajar medio tono") { semitones -= 1 }
+    private func transposer(written: String, chart: Int, semitones: Int) -> some View {
+        let caption = keyCaption(written: written, semitones: semitones)
+        return HStack(spacing: 10) {
+            step("minus", label: "Bajar medio tono") { pick(chart: chart, semitones: semitones - 1) }
             Button {
-                semitones = 0
+                pick(chart: chart, semitones: 0)
             } label: {
                 VStack(spacing: 1) {
                     KeyPill(key: Transpose.key(written, by: semitones), large: true)
-                    Text(semitones % 12 == 0 ? "ORIGINAL" : "ORIG. \(written)")
+                    Text(caption)
                         .font(.bsLabel(9))
                         .tracking(1)
                         .foregroundStyle(BS.inkDim)
@@ -1001,10 +1163,18 @@ struct ChartSection: View {
             .disabled(semitones % 12 == 0)
             .accessibilityLabel("Tono \(Transpose.key(written, by: semitones))")
             .accessibilityHint(semitones % 12 == 0 ? "" : "Toca para volver al tono original, \(written)")
-            step("plus", label: "Subir medio tono") { semitones += 1 }
+            step("plus", label: "Subir medio tono") { pick(chart: chart, semitones: semitones + 1) }
             Spacer()
         }
         .sensoryFeedback(.selection, trigger: semitones)
+    }
+
+    /// «ORIGINAL» at rest, «ORIG. A» once moved. From a setlist, a chart written in the service's key is at rest
+    /// without being the song's original key: it names that one.
+    private func keyCaption(written: String, semitones: Int) -> String {
+        if semitones % 12 != 0 { return "ORIG. \(written)" }
+        if playKey != nil, let songKey, !Transpose.same(songKey, written) { return "ORIG. \(songKey)" }
+        return "ORIGINAL"
     }
 
     /// Where a guitar puts the capo to play this key with open chords.
@@ -1041,19 +1211,29 @@ struct ChordProView: View {
     let content: String
     let semitones: Int
     var showChords = true
+    /// The person's «A−»/«A+» step.
+    var scale: Double = 1
+    /// The system's monospaced face does not follow the text setting by itself, as the brand's faces do.
+    @ScaledMetric(relativeTo: .body) private var chordSize: CGFloat = 13
 
     var body: some View {
+        SongColumns(lines: ChordPro.lines(content, chords: showChords), scale: scale) { column($0) }
+    }
+
+    private var chordFont: Font { .system(size: chordSize * CGFloat(scale), weight: .semibold, design: .monospaced) }
+
+    private func column(_ lines: [ChartLine]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(ChordPro.lines(content, chords: showChords).enumerated()), id: \.offset) { index, line in
+            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                 switch line {
                 case .heading(let text):
-                    LyricEyebrow(text: text)
+                    LyricEyebrow(text: text, scale: scale)
                         .padding(.top, index == 0 ? 0 : 14)
                 case .blank:
                     Color.clear.frame(height: 6)
                 case .text(let text):
                     Text(text)
-                        .font(.bsBody(16))
+                        .font(.bsBody(16 * CGFloat(scale)))
                         .foregroundStyle(BS.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 case .chords(let segments):
@@ -1067,19 +1247,19 @@ struct ChordProView: View {
                                 // away from the next one.
                                 if let chord = unit.chord {
                                     Text(Transpose.chord(chord, by: semitones))
-                                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                        .font(chordFont)
                                         .foregroundStyle(BS.accent)
                                         .padding(.trailing, 6)
                                 } else {
                                     Text(" ")
-                                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                        .font(chordFont)
                                         .frame(width: 0)
                                 }
                                 if !wordless {
                                     // A plain space at a segment's edge would be trimmed away and
                                     // close the gap between two words.
                                     Text(unit.words.replacingOccurrences(of: " ", with: "\u{00A0}"))
-                                        .font(.bsBody(16))
+                                        .font(.bsBody(16 * CGFloat(scale)))
                                         .foregroundStyle(BS.ink)
                                 }
                             }
@@ -1165,6 +1345,49 @@ struct FlowLayout: Layout {
             rowHeight = max(rowHeight, size.height)
         }
         return (CGSize(width: widest, height: y + rowHeight), spots)
+    }
+}
+
+// MARK: The last times it was played
+
+/// «Últimas veces tocada»: the day, who led under it, and the key it was played in.
+struct SongHistorySection: View {
+    let plays: [SongPlay]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SongSectionTitle(text: "Últimas veces tocada", symbol: "clock.arrow.circlepath")
+                .padding(.bottom, 6)
+            ForEach(Array(plays.enumerated()), id: \.offset) { index, play in
+                if index > 0 {
+                    Rectangle().fill(BS.ink.opacity(0.06)).frame(height: 1)
+                }
+                row(play)
+            }
+        }
+    }
+
+    private func row(_ play: SongPlay) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(play.dayLine)
+                    .font(.bsBody(16, .semibold))
+                    .foregroundStyle(BS.ink)
+                if let leaders = play.leadersLine {
+                    Text(leaders)
+                        .font(.bsBody(14))
+                        .foregroundStyle(BS.inkMuted)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            if let key = play.key {
+                KeyPill(key: key)
+            }
+        }
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([play.dayLine, play.leadersLine, play.key.map { "tono \($0)" }].compactMap { $0 }.joined(separator: ", "))
     }
 }
 

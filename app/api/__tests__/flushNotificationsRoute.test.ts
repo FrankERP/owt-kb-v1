@@ -108,6 +108,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.resetModules();
   process.env.CRON_SECRET = SECRET;
+  // The Jóvenes reads refuse without it, and a failed reminder is an alarm of its own (2026-12-23).
+  process.env.SANITY_API_READ_TOKEN = "read-token-for-tests";
   sweepOutboxMock.mockResolvedValue({ claimed: 0, emailed: 0, consumed: 0, deferred: 0, unserved: 0, repended: 0, lost: 0, failed: 0, skipped: 0 });
   sendEmailMock.mockResolvedValue({ ok: true });
   sendPushMock.mockResolvedValue({ sent: 0 });
@@ -117,6 +119,7 @@ beforeEach(() => {
 
 afterEach(() => {
   delete process.env.CRON_SECRET;
+  delete process.env.SANITY_API_READ_TOKEN;
   delete process.env.NOTIFY_STALE_ALERT_HOURS;
   delete process.env.EMAIL_ALLOWLIST;
   vi.restoreAllMocks();
@@ -351,7 +354,7 @@ describe("layer 3 — the avisos prune, the very last step (N-N1 D7)", () => {
     expect(cutoff).toBeGreaterThanOrEqual(before - 400 * DAY);
     expect(cutoff).toBeLessThanOrEqual(Date.now() - 400 * DAY);
     expect(Object.keys(await res.json()).sort()).toEqual(
-      ["day", "destroyed", "eveReminders", "leadReminders", "liveness", "meetingReminders", "push", "sweep"],
+      ["day", "destroyed", "eveReminders", "leadReminders", "liveness", "meetingReminders", "push", "reminderAlarm", "sweep"],
     );
   });
 
@@ -724,6 +727,21 @@ describe("the liveness alarm", () => {
     const GET = await remindersRoute();
     await GET(req({ authorization: `Bearer ${SECRET}` }));
     expect(sendEmailMock).toHaveBeenCalled();
+  });
+
+  it("2026-12-23: a reminder step that fails is mailed to the super-admins, then pushed, before the sweep", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    delete process.env.SANITY_API_READ_TOKEN;                       // the Jóvenes step refuses to read
+    serveReminderFetches({ count: 0, oldest: null });
+    const order: string[] = [];
+    sendEmailMock.mockImplementation(async (m: { subject: string }) => { order.push(m.subject); return { ok: true }; });
+    sendPushMock.mockImplementation(async (_ids: string[], _category: string, p: { title: string }) => { order.push(p.title); return { sent: 0 }; });
+    sweepOutboxMock.mockImplementation(async () => { order.push("sweep"); return { failed: 0, lost: 0, skipped: 0 }; });
+    const GET = await remindersRoute();
+    const res = await GET(req({ authorization: `Bearer ${SECRET}` }));
+    expect(res.status).toBe(200);
+    expect(order).toEqual(["Alerta: fallaron recordatorios de hoy", "Fallaron recordatorios", "sweep"]);
+    expect(await bodyField(res, "reminderAlarm")).toMatchObject({ alerted: true, lines: [expect.stringContaining("Recordatorios de Jóvenes")] });
   });
 
   it("measures the age as an INSTANT, not a calendar day", async () => {

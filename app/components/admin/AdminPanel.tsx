@@ -190,6 +190,7 @@ export default function AdminPanel({
       openReviewTarget: (target: AdminReviewTarget | null) => {
         if (target) dispatchReview({ type: "open_target", target });
       },
+      openServices: () => dispatchReview({ type: "select_tab", tab: "services" }),
       clearReviewTarget: () => dispatchReview({ type: "clear" }),
     }),
     [],

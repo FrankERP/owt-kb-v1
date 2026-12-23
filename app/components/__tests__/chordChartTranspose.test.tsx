@@ -73,4 +73,36 @@ describe("ChordChart transposition", () => {
     expect(chords(container)).toEqual(["A", "E"]);
     expect(readout(container)).toBe("A");
   });
+
+  it("opens in the service's key: the version written in it, else the first one moved to it", () => {
+    const two = [...CHARTS, { key: "A", content: "[A]Santo [E]Dios" }];
+    const written = render(<MotionProvider><ChordChart charts={two} defaultKey="A" /></MotionProvider>);
+    expect(chords(written.container)).toEqual(["A", "E"]);
+    expect(written.queryByRole("button", { name: "Original" })).toBeNull();
+    cleanup();
+    const moved = render(<MotionProvider><ChordChart charts={CHARTS} defaultKey="A" /></MotionProvider>);
+    expect(chords(moved.container)).toEqual(["A", "E"]);
+    expect(moved.getByRole("button", { name: "Original" })).toBeTruthy();
+  });
+
+  it("changing version moves the page's one key with it, so the hero and the chart agree", () => {
+    const two = [...CHARTS, { key: "A", content: "[A]Santo [E]Dios" }];
+    const Sounding = () => <p data-testid="hero">{useTransposeOptional()?.soundingKey}</p>;
+    const { container, getByRole, getByTestId } = render(
+      <MotionProvider>
+        {/* What the page renders for `?tono=A`. */}
+        <TransposeProvider nativeKey="A">
+          <Sounding />
+          <ChordChart charts={two} defaultKey="A" />
+        </TransposeProvider>
+      </MotionProvider>,
+    );
+    fireEvent.click(getByRole("radio", { name: /versión 1 de 2/ }));
+    expect(getByTestId("hero").textContent).toBe("G");
+    expect(chords(container)).toEqual(["G", "D"]);
+    expect(readout(container)).toBe("G");
+    fireEvent.click(getByRole("button", { name: "Subir medio tono" }));
+    expect(getByTestId("hero").textContent).toBe("Ab");
+    expect(chords(container)).toEqual(["Ab", "Eb"]);
+  });
 });

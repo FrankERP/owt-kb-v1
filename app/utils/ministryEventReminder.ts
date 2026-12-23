@@ -43,7 +43,7 @@ import { partGaps, type PartGap } from "./jovenesPartView";
 import { accessFromDoc } from "./memberAccess";
 import { buildClassReminderEmail, buildPartReminderEmail, meetingPath } from "./ministryEventEmail";
 import { NOTICE_PEOPLE_QUERY, NOTICE_PERSON_PROJECTION, assignedAddress, nameOf, type PersonRow, type PlannedEmail } from "./ministryEventNotify";
-import { readAnnouncedMeetings, readMinistryEvents, type MinistryEventView } from "./ministryEventReads";
+import { CLASSES_DUE_QUERY, readAnnouncedMeetings, readMinistryEvents, type MinistryEventView } from "./ministryEventReads";
 import { TRACK_LABEL, singleGroup } from "./ministryLesson";
 import type { ClassLine } from "./ministryLessonNotices";
 import { MEETING_PARTS, PLATICA_SEAT, hasFixedProgram, type PartId } from "./ministryParts";
@@ -100,6 +100,19 @@ export function classReminderDates(todayCdmx: string): Array<{ date: string; day
 export const JOVENES_PEOPLE_QUERY =
   `*[_type == "teamMembers" && !(_id in path("drafts.**")) && ${priv("disabled")} != true && "jovenes" in ${priv("ministries")}]` +
   NOTICE_PERSON_PROJECTION;
+
+/**
+ * A cut with no class on those days lost nobody a reminder, so it must not raise the reminders' alarm on a
+ * merely slow evening. An unanswered question counts as a loss: better one alarm too many. Never throws.
+ */
+async function anyClassDue(todayCdmx: string): Promise<boolean> {
+  try {
+    const n = await operationalClient.fetch<number | null>(CLASSES_DUE_QUERY, { ministry: "jovenes", dates: classReminderDates(todayCdmx).map((d) => d.date) });
+    return n !== 0;
+  } catch {
+    return true;
+  }
+}
 
 /** How many people's classes are read at once: the read is small and the step shares the route's clock. */
 const CLASS_READ_CONCURRENCY = 6;
@@ -200,7 +213,7 @@ async function planTodaysClassReminders(
   todayCdmx: string,
   env: { baseUrl: string; allow: string[] },
   stillTime: () => boolean,
-): Promise<{ emails: PlannedEmail[]; pushes: PlannedPush[] }> {
+): Promise<{ emails: PlannedEmail[]; pushes: PlannedPush[]; cut?: boolean }> {
   const dates = classReminderDates(todayCdmx);
   if (dates.length === 0) return { emails: [], pushes: [] };
   const daysOf = new Map(dates.map((d) => [d.date, d.days]));
@@ -216,8 +229,10 @@ async function planTodaysClassReminders(
     .sort((a, b) => Number(b.mail) - Number(a.mail))
     .map(({ p }) => p);
   const reads: Array<{ person: PersonRow; events: MinistryEventView[] }> = [];
+  let cut = false;
   for (let i = 0; i < people.length; i += CLASS_READ_CONCURRENCY) {
     if (!stillTime()) {
+      cut = true;
       console.error(JSON.stringify({ event: "ministry_class_reminder_cut", unread: people.length - i }));
       break;
     }
@@ -237,7 +252,7 @@ async function planTodaysClassReminders(
   } catch (err) {
     console.error(JSON.stringify({ event: "jovenes_push_plan_failed", step: "classes" }), err);
   }
-  return { emails, pushes };
+  return { emails, pushes, cut };
 }
 
 /** One person's reminder about one meeting: what of theirs lacks something, and what lacks a person. */
@@ -398,6 +413,8 @@ export interface MeetingReminderReport {
   skipped?: number;
   elapsedMs?: number;
   error?: string;
+  /** The classes were not (all) read: `failed` = the read threw, `cut` = no time left. The cron's alarm reads it. */
+  classesError?: "failed" | "cut";
 }
 
 /**
@@ -458,17 +475,22 @@ export async function sendMinistryEventReminders(
     await sendAll(meetingEmails);
     // The classes in a try of their own: a failed read there never costs a meeting's reminders.
     let classEmails: PlannedEmail[] = [];
+    let classesError: MeetingReminderReport["classesError"];
+    const todayCdmx = now.toLocaleDateString("sv", { timeZone: TIMEZONE });
     if (results.length === meetingEmails.length && stillTime()) {
       try {
-        const classes = await planTodaysClassReminders(now.toLocaleDateString("sv", { timeZone: TIMEZONE }), env, stillTime);
+        const classes = await planTodaysClassReminders(todayCdmx, env, stillTime);
         classEmails = classes.emails;
         opts.pushes?.push(...classes.pushes);
+        if (classes.cut && (await anyClassDue(todayCdmx))) classesError = "cut";
       } catch (err) {
         console.error(JSON.stringify({ event: "ministry_class_reminder_failed" }), err);
+        classesError = "failed";
       }
       await sendAll(classEmails);
     } else {
       console.error(JSON.stringify({ event: "ministry_class_reminder_cut", unread: "all" }));
+      if (await anyClassDue(todayCdmx)) classesError = "cut";
     }
     let emailed = 0;
     results.forEach((r, i) => {
@@ -488,6 +510,7 @@ export async function sendMinistryEventReminders(
       emailed,
       failed: results.length - emailed,
       skipped,
+      ...(classesError ? { classesError } : {}),
       elapsedMs: Date.now() - started,
     };
     console.log(JSON.stringify({ event: "ministry_reminder_run", dates: dates.map((d) => d.date), ...report }));

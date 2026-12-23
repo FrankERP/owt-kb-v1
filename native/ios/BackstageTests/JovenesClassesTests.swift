@@ -158,6 +158,10 @@ final class JovenesClassesTests: XCTestCase {
         XCTAssertEqual(ClassesEnd.sheet(.saved(rev: "r"), created: true, deleting: false), .close(toast: "Clase creada", month: nil))
         XCTAssertEqual(ClassesEnd.sheet(.saved(rev: "r"), created: false, deleting: false), .close(toast: "Clase guardada", month: nil))
         XCTAssertEqual(ClassesEnd.sheet(.saved(rev: nil), created: false, deleting: true), .close(toast: "Clase borrada", month: nil))
+        XCTAssertEqual(
+            ClassesEnd.sheet(.saved(rev: "r"), created: true, deleting: false, published: false),
+            .close(toast: "Clase guardada como borrador: todavía no la ve nadie", month: nil)
+        )
         XCTAssertEqual(ClassesEnd.sheet(.stale, created: false, deleting: false), .close(toast: ClassesCopy.stale, month: nil))
         XCTAssertEqual(ClassesEnd.sheet(.refused("x"), created: true, deleting: false), .stay("x"))
         XCTAssertEqual(ClassesEnd.sheet(.unknown, created: true, deleting: false), .frozen(PlannerCopy.unknownCreate))
