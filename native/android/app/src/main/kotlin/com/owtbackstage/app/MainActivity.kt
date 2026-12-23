@@ -39,6 +39,11 @@ import com.owtbackstage.core.JovenesPlannerController
 import com.owtbackstage.core.JovenesClassesController
 import com.owtbackstage.core.PlannedMeeting
 import com.owtbackstage.core.ProgramEditor
+import com.owtbackstage.core.MonthEditController
+import com.owtbackstage.core.RulesController
+import com.owtbackstage.core.AvailabilityController
+import com.owtbackstage.core.TeamEditTarget
+import com.owtbackstage.core.PlannedService
 import com.owtbackstage.core.MinistryStore
 import com.owtbackstage.core.JovenesBody
 import com.owtbackstage.app.ui.ServiceAdminTools
@@ -179,6 +184,14 @@ class MainActivity : ComponentActivity() {
             ProgramEditor(ProgramEditor.Calls.meeting(app.api, app.controller, app.jovenes), token, date, toast, launch)
         override fun partFormOver(store: MinistryStore<JovenesBody>, token: String, form: JovenesForm, words: JovenesPartWords, rev: String?) =
             PartForm(token, form, words, rev, store, app::saveJovenesPart)
+        override val monthPlan get() = app.monthPlan
+        override fun monthEdit(today: String) = MonthEditController(today, MonthEditController.Calls.live(app.api, app.controller, app.draftServices))
+        override fun plannerRules() = RulesController(RulesController.Calls.live(app.api, app.controller))
+        override fun teamAvailability() = AvailabilityController(AvailabilityController.Calls.live(app.api, app.controller))
+        override fun proposalTeamEdit(target: TeamEditTarget.Proposal, planned: PlannedService, photos: Map<String, String>) =
+            TeamEditController(target, planned, photos, TeamEditController.Calls.liveProposal(app.api, app.controller, app.monthPlan))
+        override fun serviceTeamEdit(roleId: String, date: String) =
+            TeamEditController(roleId, date, TeamEditController.Calls.live(app.api, app.controller, app.draftServices))
         override fun draftPublication(roleId: String) =
             PublicationController(roleId, PublicationController.Calls.live(app.api, app.controller, app.draftServices), PublicationController.Mode.DraftPage)
         override val jovenes get() = app.jovenes
