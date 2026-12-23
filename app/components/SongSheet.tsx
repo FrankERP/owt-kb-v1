@@ -224,7 +224,7 @@ export default function SongSheet() {
                     <SongTextSize />
                   </div>
                   {hasChords ? (
-                    <ChordChart charts={sheet.chords!} defaultKey={sheetPlayKey ?? undefined} />
+                    <ChordChart charts={sheet.chords!} defaultKey={sheetPlayKey ?? undefined} songKey={sheet.key ?? undefined} />
                   ) : (
                     <div className="columns-1 sm:columns-2 gap-8">
                       {groupBySections(sheet.body!).map((group, i) => (

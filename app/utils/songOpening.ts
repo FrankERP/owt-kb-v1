@@ -6,6 +6,7 @@
 //   1. A chart WRITTEN in the service's key (same note, enharmonics equal) opens untouched: somebody
 //      wrote those shapes for that key, and transposing another chart into it would lose them.
 //   2. Otherwise the first ChordPro chart, transposed to it.
+//      A chart with no key of its own is written in the song's.
 //   3. A plain-text chart is never transposed: it opens as written.
 import { isChordPro, rootIndex, semitonesBetween } from "./transpose";
 
@@ -14,14 +15,15 @@ type ChartShape = { key?: string | null; content: string };
 export function openingChart(
   charts: readonly ChartShape[],
   serviceKey: string | null | undefined,
+  songKey?: string | null,
 ): { index: number; semitones: number } {
   const want = serviceKey ? rootIndex(serviceKey) : -1;
   if (want < 0) return { index: 0, semitones: 0 };
-  const written = charts.findIndex((c) => !!c.key && rootIndex(c.key) === want);
+  const written = charts.findIndex((c) => rootIndex(c.key || songKey || "") === want);
   if (written >= 0) return { index: written, semitones: 0 };
   const movable = charts.findIndex((c) => isChordPro(c.content));
   if (movable < 0) return { index: 0, semitones: 0 };
-  return { index: movable, semitones: semitonesBetween(charts[movable].key ?? "", serviceKey!) };
+  return { index: movable, semitones: semitonesBetween(charts[movable].key || songKey || "", serviceKey!) };
 }
 
 /**
@@ -39,10 +41,11 @@ export function songSeat({
   songKey: string | null | undefined;
   serviceKey: string | null | undefined;
 }): { nativeKey: string | null; semitones: number; transposable: boolean } {
-  const { index, semitones } = openingChart(charts, serviceKey);
+  const { index, semitones } = openingChart(charts, serviceKey, songKey);
   const chart = charts[index];
   const transposable = !!chart && isChordPro(chart.content);
-  if (transposable && chart.key) return { nativeKey: chart.key, semitones, transposable };
+  const chartKey = chart?.key || songKey;
+  if (transposable && chartKey) return { nativeKey: chartKey, semitones, transposable };
   const own = songKey || null;
   if (!serviceKey) return { nativeKey: own, semitones: 0, transposable };
   if (!own || rootIndex(own) < 0) return { nativeKey: serviceKey, semitones: 0, transposable };

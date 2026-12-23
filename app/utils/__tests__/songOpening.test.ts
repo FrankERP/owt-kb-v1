@@ -24,6 +24,15 @@ describe("openingChart", () => {
   });
 });
 
+describe("a chart saved without a key", () => {
+  it("is written in the song's key, as the native apps read it", () => {
+    const keyless = { content: "[A]Santo" };
+    expect(openingChart([keyless], "G", "A")).toEqual({ index: 0, semitones: 10 });
+    expect(openingChart([keyless], "A", "A")).toEqual({ index: 0, semitones: 0 });
+    expect(songSeat({ charts: [keyless], songKey: "A", serviceKey: "G" })).toEqual({ nativeKey: "A", semitones: 10, transposable: true });
+  });
+});
+
 describe("songSeat", () => {
   it("seats on the opening chart's key, moved to the service's", () => {
     expect(songSeat({ charts: [inA], songKey: "Ab", serviceKey: "G" })).toEqual({ nativeKey: "A", semitones: 10, transposable: true });

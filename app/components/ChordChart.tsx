@@ -55,7 +55,9 @@ function stripChords(line: string): string {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export default function ChordChart({ charts, defaultKey }: { charts: Chart[]; defaultKey?: string }) {
+export default function ChordChart({ charts: stored, defaultKey, songKey }: { charts: Chart[]; defaultKey?: string; songKey?: string }) {
+  // A chart saved without a key is written in the song's, as the apps read it.
+  const charts = stored.map((c) => (c.key ? c : { ...c, key: songKey ?? "" }));
   // `defaultKey` is the service's: it picks the chart to open on, and (with no provider) how far to
   // move it. The page's provider is seated by the same rule (`songSeat`), so the two agree.
   const [opening] = useState(() => openingChart(charts, defaultKey));
