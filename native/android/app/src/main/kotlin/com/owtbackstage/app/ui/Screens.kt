@@ -372,9 +372,6 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     val jovenesState by (actions.jovenes?.state ?: NoJovenes).collectAsState()
     val kidsState by (actions.kids?.state ?: NoKids).collectAsState()
     var homeOpenId by rememberSaveable { mutableStateOf<String?>(null) }
-    // The service a tapped «Proponer setlist» push or aviso opened: its page says to propose on the web (Fable review
-    // 2026-12-23), since Android has no propose screen yet.
-    var proposeFor by rememberSaveable { mutableStateOf<String?>(null) }
     var calendarOpenId by rememberSaveable { mutableStateOf<String?>(null) }
     var availabilityOn by rememberSaveable { mutableStateOf(false) }
     // A song's page on top of each tab (from a setlist, or the Biblioteca's list).
@@ -497,7 +494,6 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     }
     fun closeService() {
         if (tab == MainTab.Home) homeOpenId = null else calendarOpenId = null
-        proposeFor = null
     }
     val inMeeting = tab == MainTab.Jovenes && openMeeting != null
     val inMeetingList = tab == MainTab.Jovenes && meetingListOn && !inMeeting
@@ -519,7 +515,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         if (t == tab) {
             // The tab already on screen: back to its root, as on the iPhone.
             when (t) {
-                MainTab.Home -> { homeOpenId = null; homeSong = null; proposeFor = null }
+                MainTab.Home -> { homeOpenId = null; homeSong = null }
                 MainTab.Calendar -> { calendarOpenId = null; calendarSong = null }
                 MainTab.Library -> librarySong = null
                 MainTab.Jovenes -> { meetingToken = null; meetingListOn = false; ministrySong = null }
@@ -545,7 +541,6 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         availabilityOn = false
         val ministry = route.ministry ?: fallback ?: AppMinistry.Worship
         if (ministry in ministries) chooseMinistry(ministry)
-        proposeFor = (route as? NoticeRoute.Proposal)?.roleId
         when (route) {
             is NoticeRoute.JovenesMeeting -> {
                 tabName = MainTab.Jovenes.name
@@ -662,11 +657,9 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                 ReadingColumn { SongScreen(page.song, actions) }
                             }
                             page.service != null -> CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
-                                val proposeUrl = proposeFor?.takeIf { it == page.service.id }?.let { NoticeRoute.Proposal(it).webUrl(actions.origin) }
                                 ServicePage(
                                     page.service,
                                     if (page.tab == MainTab.Calendar) calendarState.window?.today ?: loaded?.today.orEmpty() else loaded?.today.orEmpty(),
-                                    header = if (proposeUrl != null) ({ ProposeOnWebCard(proposeUrl) }) else null,
                                 )
                             }
                             page.meeting != null -> {
@@ -1205,9 +1198,9 @@ private fun SkeletonCard(lines: Int) {
     }
 }
 
-/** A service's own page: the full card, with [header] above it when there is one. */
+/** A service's own page: the full card. */
 @Composable
-fun ServicePage(service: AppService, today: String, header: (@Composable () -> Unit)? = null) {
+fun ServicePage(service: AppService, today: String) {
     val opened = LocalServiceOpened.current
     LaunchedEffect(service.id) { opened(service.id) }
     Column(
@@ -1217,22 +1210,7 @@ fun ServicePage(service: AppService, today: String, header: (@Composable () -> U
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        ReadingColumn {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                header?.invoke()
-                ServiceFullCard(service, today)
-            }
-        }
-    }
-}
-
-/** «Proponer setlist» is web-only on Android for now (Fable review 2026-12-23): one line and the web's page. */
-@Composable
-fun ProposeOnWebCard(url: String) {
-    val uri = androidx.compose.ui.platform.LocalUriHandler.current
-    Column(Modifier.fillMaxWidth().cardSurface().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(NoticeRoute.Proposal.ON_WEB, style = bsBody(15), color = BS.ink)
-        BrandButton(NoticeRoute.Proposal.OPEN_WEB, onClick = { runCatching { uri.openUri(url) } })
+        ReadingColumn { ServiceFullCard(service, today) }
     }
 }
 
