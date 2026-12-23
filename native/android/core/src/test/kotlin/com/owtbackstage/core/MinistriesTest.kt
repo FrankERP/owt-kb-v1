@@ -71,6 +71,32 @@ class MainDestinationsTest {
         assertFalse("Inicio has its own", MainDestinations.invitesPush(person("member", "worship", "jovenes"), AppMinistry.Jovenes))
     }
 
+    @Test fun anAdminInAlabanzaGetsAdminAfterBiblioteca() {
+        val admin = person("admin", "worship")
+        assertTrue(admin.reviewsProposals)
+        assertEquals(listOf(Destination.Home, Destination.Calendar, Destination.Library, Destination.Admin), MainDestinations.of(admin))
+        assertEquals(listOf(Destination.Home, Destination.Calendar, Destination.Library), MainDestinations.of(person("member", "worship")))
+        assertEquals(listOf(Destination.Home, Destination.Calendar, Destination.Library), MainDestinations.of(person("content-editor", "worship")))
+        val superAdmin = person("super-admin")
+        assertEquals(
+            listOf(Destination.Home, Destination.Calendar, Destination.Library, Destination.Admin, Destination.Jovenes, Destination.Kids),
+            MainDestinations.of(superAdmin),
+        )
+        assertEquals(listOf(Destination.Home, Destination.Calendar, Destination.Library, Destination.Admin), MainDestinations.of(superAdmin, AppMinistry.Worship))
+        assertEquals("Admin is Alabanza's", listOf(Destination.Jovenes), MainDestinations.of(superAdmin, AppMinistry.Jovenes))
+        assertEquals(listOf(Destination.Kids), MainDestinations.of(superAdmin, AppMinistry.Kids))
+    }
+
+    @Test fun anAdminOutsideAlabanzaKeepsAdminInEveryMinistry() {
+        assertEquals(listOf(Destination.Jovenes, Destination.Admin), MainDestinations.of(person("admin", "jovenes")))
+        val both = person("admin", "jovenes", "kids")
+        assertEquals(listOf(Destination.Jovenes, Destination.Kids, Destination.Admin), MainDestinations.of(both))
+        assertEquals(listOf(Destination.Jovenes, Destination.Admin), MainDestinations.of(both, AppMinistry.Jovenes))
+        assertEquals(listOf(Destination.Kids, Destination.Admin), MainDestinations.of(both, AppMinistry.Kids))
+        assertEquals("no ministry at all", listOf(Destination.Home, Destination.Admin), MainDestinations.of(person("admin")))
+        assertEquals("a member outside Alabanza gets no Admin", listOf(Destination.Jovenes, Destination.Kids), MainDestinations.of(person("member", "jovenes", "kids")))
+    }
+
     @Test fun theMenuRowsCountAvisos() {
         assertEquals("Alabanza", MinistryCopy.row(AppMinistry.Worship, 0))
         assertEquals("Jóvenes · 1 aviso", MinistryCopy.row(AppMinistry.Jovenes, 1))
