@@ -62,6 +62,37 @@ export function formatDateRun(isos: string[], currentYear: number): string {
   return dateRunParts(isos, currentYear).map((p) => p.text).join("");
 }
 
+/**
+ * A person's last entry on their row: «Nunca ha entrado», «Entró hoy», «Entró hace 3 días», then the date.
+ * Calendar days, as «Actividad» counts them. `undefined` (the read did not answer for them) is `null`: a
+ * failed read must never say someone never came.
+ */
+export function lastEntryWords(lastActive: string | null | undefined, now: Date = new Date()): string | null {
+  if (lastActive === undefined) return null;
+  const then = lastActive === null ? null : new Date(lastActive);
+  if (!then || Number.isNaN(then.getTime())) return "Nunca ha entrado";
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((midnight(now) - midnight(then)) / 86_400_000);
+  if (days <= 0) return "Entró hoy";
+  if (days === 1) return "Entró ayer";
+  if (days <= 30) return `Entró hace ${days} días`;
+  return `Entró el ${then.toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" })}`;
+}
+
+/**
+ * The WhatsApp message for someone just added: where to enter and with which address. It names both ways in
+ * because the admin may give them a password later, and it never carries one.
+ */
+export function accessMessage(p: { name: string; email: string; url: string }): string {
+  return [
+    `Hola, ${p.name}. Ya tienes acceso a Backstage, la app del equipo de Oasis.`,
+    "",
+    `Entra aquí: ${p.url}`,
+    `Toca «Continuar con Google» y usa la cuenta ${p.email} (tiene que ser ese correo).`,
+    "Si no es una cuenta de Google, dime y te pongo una contraseña para entrar con ese correo.",
+  ].join("\n");
+}
+
 /** The one Spanish word of a proposal's status on its row. */
 export const PROPOSAL_STATUS_WORD: Record<"draft" | "pending" | "approved" | "changes_requested", string> = {
   draft: "Borrador",

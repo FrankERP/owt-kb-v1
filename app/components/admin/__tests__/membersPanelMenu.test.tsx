@@ -185,3 +185,48 @@ describe("Miembros — the kill switch asks first (decision O)", () => {
     expect(JSON.parse(String(init.body))).toEqual({ disabled: false });
   });
 });
+
+describe("Personas — how someone enters, in words (2026-12-23)", () => {
+  const CARO = { _id: "m3", member_name: "Caro Díaz", email: "caro@x.mx", role: "member", memberType: ["voz"], hasPassword: false };
+  const renderPanel = (fetchMock: unknown, role: Role = "super-admin") => {
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ToastProvider><CueDialogProvider><MembersPanel role={role} /></CueDialogProvider></ToastProvider>);
+  };
+  const json = (body: unknown, ok = true, status = 200) => ({ ok, status, json: async () => body });
+  const access = () => [...document.querySelectorAll("[data-member-access]")].map((el) => el.textContent);
+
+  it("says «Nunca ha entrado» or when, and how they enter, from «Actividad»'s own read", async () => {
+    renderPanel(vi.fn(async (url: string) =>
+      url === "/api/admin/login-events"
+        ? json([{ _id: "m1", lastActive: new Date(Date.now() - 3 * 86_400_000).toISOString() }, { _id: "m3", lastActive: null }])
+        : json([ANA, CARO])));
+    await waitFor(() => expect(access()).toEqual(["Entró hace 3 días · Con contraseña", "Nunca ha entrado · Solo con Google"]));
+  });
+
+  it("a failed read never says someone never came, and an admin's panel does not ask for it", async () => {
+    renderPanel(vi.fn(async (url: string) => (url === "/api/admin/login-events" ? json({ error: "activity_unavailable" }, false, 500) : json([CARO]))));
+    await waitFor(() => expect(access()).toEqual(["Solo con Google"]));
+    cleanup();
+    await mount([CARO], "admin");
+    expect(calls().some((c) => c[0] === "/api/admin/login-events")).toBe(false);
+  });
+
+  it("after adding someone, says how they enter and copies the message for WhatsApp", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    renderPanel(vi.fn(async (url: string, init?: { method?: string }) => (init?.method === "POST" ? json({ _id: "m9" }, true, 201) : json(url === "/api/admin/login-events" ? [] : [ANA]))));
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar" }));
+    fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Dani Luna" } });
+    fireEvent.change(screen.getByLabelText("Alias"), { target: { value: "Dani" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "dani@x.mx" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    const dialog = await screen.findByRole("dialog", { name: "Miembro agregado" });
+    expect(dialog.textContent).toContain("Dani ya puede entrar, pero la app no le avisa");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copiar mensaje" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0][0]).toContain("Hola, Dani.");
+    expect(writeText.mock.calls[0][0]).toContain("dani@x.mx");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ponerle contraseña" }));
+    expect(await screen.findByLabelText("Nueva contraseña")).toBeTruthy();
+  });
+});
