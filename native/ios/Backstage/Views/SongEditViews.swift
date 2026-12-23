@@ -1038,14 +1038,19 @@ struct SongLyricsEditor: View {
 struct SongChartEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var row: SongChartRow
+    /// The chart as the editor opened.
+    private let original: SongChartRow
     /// The tone the chart was stored in, offered in the menu when odd.
     let stored: String
     let done: (SongChartRow) -> Void
     let remove: () -> Void
     @State private var handle = SongTextHandle()
+    @State private var confirmLeave = false
+    @State private var confirmRemove = false
 
     init(row: SongChartRow, stored: String, done: @escaping (SongChartRow) -> Void, remove: @escaping () -> Void) {
         _row = State(initialValue: row)
+        original = row
         self.stored = stored
         self.done = done
         self.remove = remove
@@ -1070,8 +1075,7 @@ struct SongChartEditor: View {
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.card))
                     .padding(.horizontal, 12)
                 Button(role: .destructive) {
-                    remove()
-                    dismiss()
+                    confirmRemove = true
                 } label: {
                     Text("Quitar acorde")
                         .font(.bsBody(16, .semibold))
@@ -1079,13 +1083,22 @@ struct SongChartEditor: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.plain)
+                .confirmationDialog("¿Quitar este acorde?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                    Button("Quitar acorde", role: .destructive) {
+                        remove()
+                        dismiss()
+                    }
+                    Button("Cancelar", role: .cancel) {}
+                }
             }
             .padding(.top, 8)
             .background(BS.base.ignoresSafeArea())
             .navigationTitle("Acorde")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancelar") { if row != original { confirmLeave = true } else { dismiss() } }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Listo") {
                         done(row)
@@ -1095,5 +1108,7 @@ struct SongChartEditor: View {
                 }
             }
         }
+        .interactiveDismissDisabled(row != original)
+        .discardDialog(isPresented: $confirmLeave) { dismiss() }
     }
 }
