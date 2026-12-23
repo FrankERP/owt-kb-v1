@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { beatsPerBar, tempoPeriodMs, autoscrollPxPerSecond, countLyricLines } from "../practice";
+import { beatsPerBar, tempoPeriodMs, autoscrollPxPerSecond, countLyricLines, stepAutoscrollRate } from "../practice";
 
 describe("tempoPeriodMs", () => {
   it("computes the beat period from bpm", () => {
@@ -45,5 +45,14 @@ describe("autoscrollPxPerSecond", () => {
 describe("countLyricLines", () => {
   it("counts non-blank, non-heading lines", () => {
     expect(countLyricLines("# Coro\nSanto\n\n[G]Digno")).toBe(2);
+  });
+});
+
+describe("stepAutoscrollRate", () => {
+  it("walks the speeds and stops at each end", () => {
+    expect(stepAutoscrollRate(1, 1)).toBe(1.25);
+    expect(stepAutoscrollRate(1, -1)).toBe(0.75);
+    expect(stepAutoscrollRate(0.5, -1)).toBeNull();
+    expect(stepAutoscrollRate(2, 1)).toBeNull();
   });
 });

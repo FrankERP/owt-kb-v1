@@ -81,6 +81,28 @@ const renderCalendar = (events: MinistryEventView[], viewer: PlannerViewer = LEA
     </Providers>,
   );
 
+describe("GroupCalendar: unsaved work and drafts (Fable review 2026-12-23)", () => {
+  it("asks before losing a changed form", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderCalendar([ev()]);
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.change(screen.getByLabelText("Notas"), { target: { value: "Traer sillas" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Notas")).toBeTruthy();
+    confirm.mockRestore();
+  });
+
+  it("publishes a draft from its card and promises no notice, because a group's meeting sends none", async () => {
+    renderCalendar([ev({ date: "2999-11-12" })]);
+    fireEvent.click(screen.getByRole("button", { name: /^Publicar Célula/ }));
+    expect(screen.getByText("La van a ver los pastores del grupo. No se manda ningún aviso.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Publicar" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(calls[0]).toMatchObject({ method: "PATCH", body: { _rev: "rev-1", published: true } });
+  });
+});
+
 describe("GroupCalendar", () => {
   it("a leader creates a meeting for their group through POST, with a create token and no kind", async () => {
     renderCalendar([]);

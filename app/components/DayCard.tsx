@@ -29,6 +29,7 @@ import { confirmLeaveIfUnsaved } from "@/app/utils/useUnsavedGuard";
 import { recordServiceView } from "./recordServiceView";
 import TeamSections from "./TeamSections";
 import { formatKey } from "@/app/utils/formatKey";
+import { songPageHref } from "@/app/utils/songOpening";
 // The sheet's one small-caps title lives in a NEUTRAL module (ADR-0028): the home
 // page is a Server Component and reads it as a string, which an export from this
 // "use client" file would not be there.
@@ -240,7 +241,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
                 label: "Copiar enlace",
                 onSelect: async () => {
                   try {
-                    await navigator.clipboard.writeText(`${window.location.origin}/posts/${actionSlug}`);
+                    await navigator.clipboard.writeText(`${window.location.origin}${songPageHref(actionSlug, actionsFor.play_key)}`);
                     toast({ message: "Enlace copiado", tone: "ok", duration: 2000 });
                   } catch {
                     // Denied permission, an insecure origin, or no clipboard at all —
