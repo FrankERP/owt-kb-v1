@@ -13,6 +13,7 @@
 import { operationalClient } from "@/sanity/lib/operationalClient";
 
 import { assignedMemberRefsQuery } from "./notifyTargets";
+import { pushDate } from "./emailServiceLabel";
 import { sendPush } from "./push";
 import type { LeadReminderPushTarget } from "./leadSongReminder";
 import { pushTargets, type PlannedPush } from "./jovenesPushTargets";
@@ -94,7 +95,7 @@ export async function runReminderPushStep(o: {
       tomorrow = assigned.length;
       if (assigned.length) {
         sends.push(
-          sendPush(assigned, "reminders", { title: "Recordatorio de servicio", body: "Sirves mañana. ¡Prepárate!", path: "/me" }),
+          sendPush(assigned, "reminders", { title: "Recordatorio de servicio", body: `Sirves mañana, ${pushDate(o.day)}. ¡Prepárate!`, path: "/me" }),
         );
       }
     } catch (err) {

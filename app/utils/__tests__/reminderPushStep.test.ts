@@ -43,6 +43,7 @@ describe("runReminderPushStep", () => {
       [["m-lead"], "Te toca dirigir"],
       [["m-1", "m-2"], "Recordatorio de servicio"],
     ]);
+    expect(sendPushMock.mock.calls[1][2]).toMatchObject({ body: "Sirves mañana, jueves 10 dic. ¡Prepárate!" });
   });
 
   it("N-N2: the Jóvenes reminders' pushes go in the same step, one call per distinct payload", async () => {

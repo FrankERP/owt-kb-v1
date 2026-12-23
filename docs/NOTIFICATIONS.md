@@ -782,7 +782,7 @@ debounce, no claim, one direct send per lead.
 ## «Sirves mañana» — the day-before reminder (ADR-0080, addendum of 2026-11-19)
 
 **Every day at 19:00–19:59 CDMX** the daily cron (`/api/cron/service-reminders`, layer 3) pushes
-«Sirves mañana. ¡Prepárate!» (category `reminders`) and, since 2026-11-19, EMAILS it too —
+«Sirves mañana, domingo 13 dic. ¡Prepárate!» (category `reminders`) and, since 2026-11-19, EMAILS it too —
 `sendServiceEveReminders` in `app/utils/serviceEveReminder.ts`. The push alone reached nobody: 0
 members had push on. Not an outbox notice: no queue, no claim, no «sent» marker.
 

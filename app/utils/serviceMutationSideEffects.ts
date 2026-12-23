@@ -113,7 +113,7 @@ import { normalizeStoredSeats, seatAssignees, type NormalizedSeats } from "./rol
 import { sameSet } from "./outboxClassify";
 import { normalizeServiceName } from "./normalizeLabel";
 import { isServiceTime } from "./serviceTime";
-import { formatServiceDate } from "./emailServiceLabel";
+import { pushDate } from "./emailServiceLabel";
 
 /** Run one delivery attempt; log and swallow any failure. Never rejects. */
 export async function attempt(label: string, fn: () => unknown | Promise<unknown>): Promise<void> {
@@ -1434,11 +1434,8 @@ export function cdmxToday(now: Date = new Date()): string {
   return now.toLocaleDateString("sv", { timeZone: "America/Mexico_City" });
 }
 
-/** «domingo 13 dic» — a push names a service by its day (local noon, CLAUDE.md). */
-export function pushDate(iso: string): string {
-  const label = formatServiceDate(iso);
-  return label.charAt(0).toLowerCase() + label.slice(1);
-}
+/** Re-exported from the neutral module, so a light caller can name a day without this one's imports. */
+export { pushDate };
 
 /** `min(8 s, 50 s − time since the commit)`, or null under the 2 s floor. */
 export function pushBlockBound(committedAt: number, now: number = Date.now(), budgetMs = PUSH_ROUTE_BUDGET_MS): number | null {
@@ -1507,7 +1504,7 @@ export function setlistPushPayload(
   if (kind === "ready") {
     return count > 1
       ? { title: "Setlist de la semana", body: `Ya están las canciones de ${count} servicios.`, path: "/" }
-      : { title: "Setlist de la semana", body: "Ya están las canciones de este servicio.", path: `/?service=${roleId}` };
+      : { title: "Setlist de la semana", body: `Ya están las canciones del servicio del ${pushDate(serviceDate)}.`, path: `/?service=${roleId}` };
   }
   return {
     title: "El setlist cambió",
