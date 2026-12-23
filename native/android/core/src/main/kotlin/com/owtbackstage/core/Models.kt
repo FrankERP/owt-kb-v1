@@ -89,6 +89,12 @@ data class AppService(
 ) {
     val isMine: Boolean get() = seated
 
+    /** The caller leads this service and may propose its setlist (W1): the server's `canPropose`, absent = no. */
+    val mayPropose: Boolean get() = canPropose == true
+
+    /** The shared proposal's status where [mayPropose]; null = none yet, or a status this build does not know. */
+    val proposal: ProposalStatus? get() = ProposalStatus.from(proposalStatus)
+
     /** Who leads, for the folded card's «Lead Jakey y Lali». */
     val leads: List<AppPerson> get() = sections.firstOrNull { it.id == "voces" }?.people?.filter { it.seat == "Lead" }.orEmpty()
 
