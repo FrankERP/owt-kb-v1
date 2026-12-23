@@ -34,6 +34,13 @@ import com.owtbackstage.core.TeamEditController
 import com.owtbackstage.core.SetlistEditController
 import com.owtbackstage.core.BandCopyController
 import com.owtbackstage.core.ProposalComposer
+import com.owtbackstage.core.KidsPlannerController
+import com.owtbackstage.core.JovenesPlannerController
+import com.owtbackstage.core.JovenesClassesController
+import com.owtbackstage.core.PlannedMeeting
+import com.owtbackstage.core.ProgramEditor
+import com.owtbackstage.core.MinistryStore
+import com.owtbackstage.core.JovenesBody
 import com.owtbackstage.app.ui.ServiceAdminTools
 import com.owtbackstage.app.ui.adminRunner
 import androidx.activity.result.PickVisualMediaRequest
@@ -163,6 +170,15 @@ class MainActivity : ComponentActivity() {
         override val serviceIntegrity get() = app.serviceIntegrity
         override val proposes get() = true
         override fun proposalComposer(roleId: String) = ProposalComposer(roleId, ProposalComposer.Calls.live(app.api, app.controller))
+        override val planners get() = true
+        override fun kidsPlanner(toast: (String) -> Unit) = KidsPlannerController(KidsPlannerController.Calls.live(app.api, app.controller, toast))
+        override fun jovenesPlanner() = JovenesPlannerController(JovenesPlannerController.Calls.live(app.api, app.controller))
+        override fun jovenesClasses() = JovenesClassesController(JovenesClassesController.Calls.live(app.api, app.controller))
+        override fun plannedMeeting(token: String, date: String) = PlannedMeeting.live(app.api, app.controller, token, date)
+        override fun programEditor(token: String, date: String, toast: (String) -> Unit, launch: (suspend () -> Unit) -> Unit) =
+            ProgramEditor(ProgramEditor.Calls.meeting(app.api, app.controller, app.jovenes), token, date, toast, launch)
+        override fun partFormOver(store: MinistryStore<JovenesBody>, token: String, form: JovenesForm, words: JovenesPartWords, rev: String?) =
+            PartForm(token, form, words, rev, store, app::saveJovenesPart)
         override fun draftPublication(roleId: String) =
             PublicationController(roleId, PublicationController.Calls.live(app.api, app.controller, app.draftServices), PublicationController.Mode.DraftPage)
         override val jovenes get() = app.jovenes
