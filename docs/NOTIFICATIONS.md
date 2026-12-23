@@ -617,18 +617,20 @@ too, is separate and read by `wantsNotification` — independent on purpose):
 | Admin message, «Cambios solicitados», «Propuesta reabierta» | review push | the Lead + contributors | `/me/propose/<roleId>` | proposals |
 | «Propuesta aprobada» | review push | the Lead + contributors | `/me` | proposals |
 | New availability conflicts (after the sweep's emails) | «Conflicto de disponibilidad» | worship admins (email key `emailProposals`, push key `notifPrefs.proposals`, A6) | `/admin?panel=disponibilidad` | proposals |
-| «Sirves mañana», «Te toca dirigir» (daily cron, AFTER its emails, D10) | unchanged | unchanged | `/me` | reminders |
+| «Sirves mañana» (daily cron, AFTER its emails, D10) | unchanged; the body names the day | unchanged | `/me` | reminders |
+| «Te toca dirigir» (Sundays, same step) | unchanged | unchanged | `/me/propose/<roleId>` of the lead's first such service (2026-12-23; it opened `/me`) | reminders |
 | «Probar notificación» | «Prueba» | the caller's own native devices | `/me` | — |
 | Jóvenes «Te toca» (after its email, N-N2) | the email's subject | the people the write adds, read now as active Jóvenes members (no email test) | `/jovenes/reunion/<token>` | jovenesAssigned |
 | Jóvenes «Cambió de fecha» (after its email) | the email's subject | whoever already held a role on the old date | `/jovenes/reunion/<token>` | jovenesDates |
 | Jóvenes music request or withdrawal (after its email) | the email's subject | the super-admins who are people, minus the actor | `/jovenes/reunion/<token>` | jovenesMusic |
 | A Jóvenes group's class change (after its email) | the email's subject | the holder, while in that group | the class, or `/jovenes/calendario` | jovenesClasses |
 | Jóvenes reminders, 14/7 days before a meeting and 7/2 before a class (daily cron's push step, D10) | the email's subject | whoever owes the part or gives the class | the meeting or class | jovenesReminders |
-| A Kids Sunday published, or changed while published (`kidsSundayPush.ts`, 2026-12-21; no email) | «Te toca en Kids» / «Ya no te toca en Kids» | the people of its pairs (added or removed); never a draft or a past Sunday | `/kids` | kidsAssigned |
+| A Kids Sunday published, or changed while published (`kidsSundayPush.ts`, 2026-12-21; no email) | «Te toca en Kids» / «Ya no te toca en Kids» / «Cambió tu lugar en Kids» | the people of its pairs (added, removed, or moved to another room the same day); never a draft or a past Sunday | `/kids` | kidsAssigned |
 | A published service moves day, or a special's time or name changes (`editRole`, 2026-12-21) | «Cambió tu servicio» | who was seated and still is, minus the actor; never a draft or a past service | `/?service=<roleId>` | assignments |
 | Someone deletes their own account and held upcoming seats (AD1 D4 follow-up, 2026-12-21) | «Un lugar quedó libre» (never names the person) | worship admins (`ADMIN_RECIPIENTS_QUERY`) | `/admin` | proposals |
 | A publish of a service that already carries a pastor message or team note (A13, 2026-12-21) | «Mensaje del pastor» / «Mensaje para el equipo» | as when the message appears (pastor: minus the leads) | `/?service=<roleId>` | assignments |
 | The liveness alarm crosses 6 h (daily cron's push step, AFTER its email, 2026-12-22) | «Los correos no están saliendo» | the ACTIVE super-admins (`ALARM_PUSH_QUERY`) | `/admin` | proposals |
+| A 19:00 reminder step failed, or left emails unsent (daily cron's push step, AFTER its email, 2026-12-23) | «Fallaron recordatorios» | the ACTIVE super-admins | `/admin` | proposals |
 | The destroyed-mail alarm crosses `failed >= 2` or `lost > 0` (after its email; daily cron and layer 2, 2026-12-22) | «Se perdieron correos» | the ACTIVE super-admins | `/admin` | proposals |
 
 **Jóvenes (N-N2, 2026-12-21).** Until N-N2 every Jóvenes moment was an email only: it never buzzed and never
@@ -779,10 +781,16 @@ debounce, no claim, one direct send per lead.
 - **No "already sent" marker:** a duplicated cron event sends the reminder twice (ADR-0080).
   Calling the route by hand on a Sunday with `CRON_SECRET` sends it again too.
 
+**A service published too late for it** (2026-12-23): when the Sunday run that covers it has already gone
+(`leadReminderMissed`), its Leads' copy of the publish email carries the same ask and the button to
+`/me/propose/<roleId>` (`lateLeadAsks`: the reminder's own read and rule, so songs or a sent proposal ask
+nothing). Same email, no second one. Only the publish email: a service CREATED already published mails
+through the outbox, which does not carry it.
+
 ## «Sirves mañana» — the day-before reminder (ADR-0080, addendum of 2026-11-19)
 
 **Every day at 19:00–19:59 CDMX** the daily cron (`/api/cron/service-reminders`, layer 3) pushes
-«Sirves mañana. ¡Prepárate!» (category `reminders`) and, since 2026-11-19, EMAILS it too —
+«Sirves mañana, domingo 13 dic. ¡Prepárate!» (category `reminders`) and, since 2026-11-19, EMAILS it too —
 `sendServiceEveReminders` in `app/utils/serviceEveReminder.ts`. The push alone reached nobody: 0
 members had push on. Not an outbox notice: no queue, no claim, no «sent» marker.
 
@@ -962,6 +970,16 @@ its start + 55 s, layer 2's the write's `committedAt` + 50 s). Logs: `notify_ala
 an outbox the sweep had just emptied and report healthy — which is exactly the
 "layer 1 is dead" scenario it exists to catch. If you ever reorder that, the
 alarm stops working while continuing to look fine.
+
+### The daily reminders' alarm (2026-12-23)
+
+`reportReminderFailures()` is the third alarm in the same file: the 19:00 reminders («Te toca dirigir»,
+«Sirves mañana», Jóvenes) used to report a failure only in the cron's JSON. When a step answers `error`,
+`failed > 0` or `skipped > 0` (or the Jóvenes one could not read every class, `classesError`), it mails the
+super-admins which one and that nothing is retried (ADR-0080: no «sent» marker), bounded to the route's 50 s;
+its push rides the cron's one push step. A step that did not run or had nobody to write to is silent. It
+runs right after the liveness alarm. **Not covered: the cron not running at all.** Seeing that needs a stored
+record of the last run, and no document holds one.
 
 ### The destroyed-mail alarm, and why it runs the other way round
 

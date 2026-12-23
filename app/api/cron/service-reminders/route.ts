@@ -3,8 +3,10 @@ import { tomorrowDateStr } from "@/app/utils/notifyTargets";
 import { runReminderPushStep } from "@/app/utils/reminderPushStep";
 import {
   readAlarmPushRecipients,
+  reminderAlarmPushPayload,
   reportDestroyedMail,
   reportOutboxLiveness,
+  reportReminderFailures,
   staleAlarmPushPayload,
 } from "@/app/utils/outboxLiveness";
 import { sweepOutbox } from "@/app/utils/outboxSweep";
@@ -92,21 +94,33 @@ async function getHandler(req: NextRequest) {
   // here has no consumer (§3).
   const liveness = await reportOutboxLiveness();
 
+  // The reminders' own alarm (2026-12-23): a step that failed, or left emails unsent, used to say so
+  // only in this route's JSON, which nobody reads. AFTER the liveness alarm, whose failure is the wider
+  // one, and before the push step, which carries its push.
+  const reminderAlarm = await reportReminderFailures(
+    [
+      { label: "«Te toca dirigir»", report: leadReminders },
+      { label: "«Sirves mañana»", report: eveReminders },
+      { label: "Recordatorios de Jóvenes", report: meetingReminders },
+    ],
+    { routeStarted },
+  );
+
   // N-P1 D10: the ONE push step — «Sirves mañana» and the leads' «Te toca dirigir» —
   // AFTER every reminder email and the alarm, under `min(8 s, 58 s − spent)`,
   // skipped under 2 s. A push is a convenience on top of the emails: a hung FCM
   // call can no longer take an email's or the alarm's time. Never throws.
   // Since 2026-12-22 the stale alarm's push rides this step too (after its email, never before the sweep).
-  const alarmPayload = staleAlarmPushPayload(liveness);
+  const alarmPayloads = [staleAlarmPushPayload(liveness), reminderAlarmPushPayload(reminderAlarm.lines)].filter((p) => p !== null);
   const push = await runReminderPushStep({
     day,
     leadPushTargets: lead.pushTargets,
     jovenesPushes,
-    alarm: alarmPayload ? { payload: alarmPayload, readRecipients: readAlarmPushRecipients } : null,
+    alarm: alarmPayloads.length ? { payloads: alarmPayloads, readRecipients: readAlarmPushRecipients } : null,
     routeStarted,
   });
   const remindersMs =
-    (leadReminders.elapsedMs ?? 0) + (eveReminders.elapsedMs ?? 0) + (meetingReminders.elapsedMs ?? 0) + push.elapsedMs;
+    (leadReminders.elapsedMs ?? 0) + (eveReminders.elapsedMs ?? 0) + (meetingReminders.elapsedMs ?? 0) + reminderAlarm.elapsedMs + push.elapsedMs;
 
   // LAYER 3 of the three flush triggers (spec §3) — the last resort. The same
   // exported sweep layers 1 and 2 call, at the full budget: nothing can sit
@@ -163,7 +177,7 @@ async function getHandler(req: NextRequest) {
   // admission counted. Only under 50 s, bounded to the route's 55 s; never changes the answer.
   await pruneOldNotices(routeStarted);
 
-  return NextResponse.json({ day, push, leadReminders, eveReminders, meetingReminders, sweep, liveness, destroyed });
+  return NextResponse.json({ day, push, leadReminders, eveReminders, meetingReminders, reminderAlarm, sweep, liveness, destroyed });
 }
 
 /** D7: prune `memberNotice` older than the retention window, or skip when the route is late. Never throws. */

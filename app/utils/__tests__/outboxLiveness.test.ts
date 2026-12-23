@@ -30,6 +30,9 @@ import {
   ALARM_PUSH_QUERY,
   alarmPushBound,
   destroyedAlarmPushPayload,
+  reminderAlarmPushPayload,
+  reminderFailureLines,
+  reportReminderFailures,
   reportDestroyedMail,
   reportOutboxLiveness,
   sendAlarmPush,
@@ -65,6 +68,62 @@ beforeEach(() => {
   delete process.env.EMAIL_REDIRECT_TO;
   operationalFetch.mockResolvedValue(SUPER_ADMIN);
   sendEmailMock.mockResolvedValue({ ok: true });
+});
+
+describe("the daily reminders' alarm (2026-12-23)", () => {
+  const quiet = [
+    { label: "«Te toca dirigir»", report: { ran: false } },                                      // not a Sunday
+    { label: "«Sirves mañana»", report: { services: 0, planned: 0, emailed: 0, failed: 0, skipped: 0 } },   // nobody serves
+    { label: "Recordatorios de Jóvenes", report: { ran: true, planned: 2, emailed: 2, failed: 0, skipped: 0 } },
+  ];
+
+  it("an ordinary day says nothing, reads nothing and mails nobody", async () => {
+    expect(reminderFailureLines(quiet)).toEqual([]);
+    expect(await reportReminderFailures(quiet, { routeStarted: Date.now() })).toEqual({ lines: [], alerted: false, elapsedMs: 0 });
+    expect(operationalFetch).not.toHaveBeenCalled();
+    expect(reminderAlarmPushPayload([])).toBeNull();
+  });
+
+  it("names each step that lost something, and mails the super-admins; the push waits for the push step", async () => {
+    const steps = [
+      { label: "«Te toca dirigir»", report: { error: "lead_reminder_failed" } },
+      { label: "«Sirves mañana»", report: { planned: 9, failed: 1, skipped: 3 } },
+      { label: "Recordatorios de Jóvenes", report: { failed: 0, skipped: 0, classesError: "failed" as const } },
+    ];
+    const r = await reportReminderFailures(steps, { routeStarted: Date.now() });
+    expect(r.alerted).toBe(true);
+    expect(r.lines).toEqual([
+      "«Te toca dirigir»: falló antes de terminar, así que puede que nadie lo haya recibido.",
+      "«Sirves mañana»: 1 correo no salió; 3 correos se quedaron sin enviar por falta de tiempo.",
+      "Recordatorios de Jóvenes: los de las clases de los grupos no se pudieron revisar completos.",
+    ]);
+    expect(sendEmailMock).toHaveBeenCalledTimes(1);
+    expect(htmlOf()).toContain("no se vuelven a mandar solos");
+    expect(sendPushMock).not.toHaveBeenCalled();
+    expect(reminderAlarmPushPayload(r.lines)?.body).toBe("3 recordatorios de las 7 pm fallaron. No se vuelven a mandar: avísale tú al equipo.");
+    expect(reminderAlarmPushPayload([r.lines[1]])?.body).toContain("1 correo no salió");
+  });
+
+  it("late in the route the email is skipped, but the push still has its words", async () => {
+    const r = await reportReminderFailures([{ label: "«Sirves mañana»", report: { failed: 2 } }], { routeStarted: Date.now() - 48_000 });
+    expect(r).toMatchObject({ alerted: false, elapsedMs: 0 });
+    expect(r.lines).toHaveLength(1);
+    expect(sendEmailMock).not.toHaveBeenCalled();
+  });
+
+  it("a hung email is dropped at the bound; a failed read never throws", async () => {
+    vi.useFakeTimers();
+    try {
+      sendEmailMock.mockReturnValue(new Promise(() => {}));
+      const pending = reportReminderFailures([{ label: "x", report: { failed: 1 } }], { routeStarted: Date.now() - 40_000 });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await pending).toMatchObject({ alerted: false, elapsedMs: 10_000 });
+    } finally {
+      vi.useRealTimers();
+    }
+    operationalFetch.mockRejectedValue(new Error("down"));
+    expect((await reportReminderFailures([{ label: "x", report: { failed: 1 } }], { routeStarted: Date.now() })).alerted).toBe(false);
+  });
 });
 
 describe("reportDestroyedMail", () => {

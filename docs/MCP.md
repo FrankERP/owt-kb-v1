@@ -1001,7 +1001,7 @@ now authorize and call `app/utils/kidsCommit.ts` (`saveKidsSunday`, `createKidsP
 `readKidsMonthSchedules` (`app/utils/kidsScheduleReads.ts`, ADR-0022's one exempt module). The tools
 (`app/mcp/tools/kids.ts`) call the same functions. Pairs and volunteers go by NAME (no accents or
 case) or id; a name matching nothing or several is refused with the list. Writes need the bearer
-(`principalOf`) but record no author, as the routes. **Kids notifies nobody**, from either surface.
+(`principalOf`) but record no author, as the routes. A write that lands on a PUBLISHED upcoming Sunday (or swaps the people of a pair that holds one) pushes and keeps an aviso for the people it concerns, never an email (`kidsSundayPush.ts`, 2026-12-21); each description says its own case, and absences tell nobody.
 
 | Tool | Arguments | What it does |
 |---|---|---|
@@ -1078,7 +1078,7 @@ Confirmed from the code at `963cd736` (P3 plan, § «Notification audiences»):
 | `send_service_message`, published service | push AND email to the service's Leads except the writer (`after()`, as `/admin`; email gated on the proposals preference + allowlist) | — | anything while the service is unpublished |
 | `set_pastor_message` | the same push AND email to the Leads, only when the message appears on an empty field of a published service | — | an edit or a clear |
 | `edit_service_message`, `set_team_message` | — | — | everything |
-| `save_kids_sundays`, `save_kids_pair`, `set_kids_absences` | — | — | everything (Kids sends nothing, as `/kids/admin`) |
+| `save_kids_sundays`, `save_kids_pair`, `set_kids_absences` | — | — | email always; Kids pushes only for a published upcoming Sunday (`kidsSundayPush.ts`) |
 | `review_setlist_proposal` | push «Propuesta aprobada» / «Cambios solicitados» / «Propuesta reabierta» to the proposal's lead and contributors (`notifyProposalReview`, awaited after the commit, delivery fire-and-forget, as `/admin`) | on `approve` of a published service with songs, dated today or later: the `setlist` notice, audience per ADR-0054 from the stored `before` (the whole worship team when it is empty) | any email from `request_changes` / `reopen` The approval's copy of the leads' pastor's message sends nothing (ADR-0087). |
 
 All of these pass the downstream filters: device tokens and push preferences, `EMAIL_ALLOWLIST`,

@@ -394,7 +394,7 @@ describe("queueSetlistNotice → { kind: 'setlist', roleId, knownRecipients } | 
     await flushAfter();
     expect(sendPushMock).toHaveBeenCalledWith(["m1", "m9"], "setlist", {
       title: "Setlist de la semana",
-      body: "Ya están las canciones de este servicio.",
+      body: "Ya están las canciones del servicio del domingo 9 ago.",
       path: "/?service=role-1",
     });
     expect(order).toEqual(["push", "sweep"]);
@@ -426,7 +426,7 @@ describe("queueSetlistNotice → { kind: 'setlist', roleId, knownRecipients } | 
     await flushAfter();
     const payload = {
       title: "Setlist de la semana",
-      body: "Ya están las canciones de este servicio.",
+      body: "Ya están las canciones del servicio del domingo 9 ago.",
       path: "/?service=role-1",
     };
     expect(sendPushMock).toHaveBeenCalledTimes(2);
@@ -556,7 +556,7 @@ describe("queuePublishedSetlistNotices → { kind: 'publishedSetlist', subjects 
     expect(sendPushMock).toHaveBeenCalledTimes(1);
     expect(sendPushMock).toHaveBeenCalledWith(["m1", "m9"], "setlist", {
       title: "Setlist de la semana",
-      body: "Ya están las canciones de este servicio.",
+      body: "Ya están las canciones del servicio del domingo 9 ago.",
       path: "/?service=role-a",
     });
   });
@@ -569,7 +569,7 @@ describe("queuePublishedSetlistNotices → { kind: 'publishedSetlist', subjects 
     await flushAfter();
     const payload = {
       title: "Setlist de la semana",
-      body: "Ya están las canciones de este servicio.",
+      body: "Ya están las canciones del servicio del domingo 9 ago.",
       path: "/?service=role-a",
     };
     expect(sendPushMock).toHaveBeenCalledTimes(2);
