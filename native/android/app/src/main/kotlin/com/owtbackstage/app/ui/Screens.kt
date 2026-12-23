@@ -387,8 +387,6 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var plannedToken by rememberSaveable { mutableStateOf<String?>(null) }
     var plannedDate by rememberSaveable { mutableStateOf<String?>(null) }
     var editingProgram by remember { mutableStateOf<Pair<String, String>?>(null) }
-    val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
-    val postToast: (String) -> Unit = remember { { text: String -> mainHandler.post { appToast = text } } }
     val adminState by (actions.adminProposals?.state ?: NoAdminProposals).collectAsState()
     val draftsState by (actions.draftServices?.state ?: NoDrafts).collectAsState()
     val integrityState by (actions.serviceIntegrity?.state ?: NoIntegrity).collectAsState()
@@ -415,6 +413,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var showingProfile by rememberSaveable { mutableStateOf(false) }
     var onlyMine by rememberSaveable { mutableStateOf(false) }
     var appToast by remember { mutableStateOf<String?>(null) }
+    val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    val postToast: (String) -> Unit = remember { { text: String -> mainHandler.post { appToast = text } } }
     val calendarState by actions.calendar.state.collectAsState()
     val availabilityState by actions.availability.state.collectAsState()
     val loaded = state.services as? ServicesState.Loaded
