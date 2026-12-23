@@ -568,6 +568,33 @@ final class SnapshotTests: XCTestCase {
                 ServiceFullCard(service: services[1], today: "2026-11-25").padding(16).readableColumn(),
                 scheme: scheme, width: 1_180, regular: true, to: "\(dir)/63-ipad-servicio-\(suffix).png"
             )
+            // A song opened from a setlist in another key than the catalogue's (2026-12-23): «G  orig. A», its chart
+            // moved to G, «A−»/«A+», and «Últimas veces tocada».
+            let inG = try XCTUnwrap(SongSeed(Fixture.setlistSong))
+            try render(
+                SongPage(seed: inG, load: .loaded(Fixture.played), retry: {}),
+                scheme: scheme, to: "\(dir)/64-cancion-del-setlist-\(suffix).png"
+            )
+            // The same song on an iPad's whole width: the chart in two columns.
+            try render(
+                SongPage(seed: inG, load: .loaded(Fixture.played), retry: {}).readableColumn(AdaptiveLayout.wide),
+                scheme: scheme, width: 1_180, regular: true, to: "\(dir)/65-ipad-cancion-\(suffix).png"
+            )
+            // The biggest text the app draws (`TextSize.cap`): a sheet, and Inicio with its big title.
+            try render(
+                DecisionSheetView(action: .approve, proposal: reviewList[0], published: false, confirm: { _ in .close })
+                    .frame(height: 1_000)
+                    .dynamicTypeSize(TextSize.cap),
+                scheme: scheme, to: "\(dir)/66-hoja-texto-enorme-\(suffix).png"
+            )
+            try render(
+                VStack(spacing: 0) {
+                    TopBar(me: me) {}
+                    HomeScreen(me: me, banner: nil, services: .loaded(today: "2026-11-25", services: services), onlyMine: .constant(false), open: { _ in }, retry: {})
+                }
+                .dynamicTypeSize(TextSize.cap),
+                scheme: scheme, to: "\(dir)/67-inicio-texto-enorme-\(suffix).png"
+            )
         }
     }
 
@@ -758,6 +785,47 @@ private enum Fixture {
             mix("full-g", "Banda completa", "full", "Banda completa", tone: "G", seed: 7),
         ],
         preferredFamily: "electric"
+    )
+
+    /// The catalogue's «Gracia sublime es» (A) as a service plays it (G), whole enough for two columns, with its
+    /// last plays.
+    static let setlistSong = AppSong(
+        id: detail.song.id, slug: detail.song.slug, title: detail.song.title, author: detail.song.artist, key: "G", songKey: "A",
+        bpm: 72, timeSig: "4/4", cover: nil, coverLarge: nil, medley: nil, leads: []
+    )
+
+    static let played = SongDetail(
+        song: detail.song,
+        lyrics: nil,
+        charts: [
+            SongChart(key: "A", content: """
+            # Verso 1
+            [A]Quién rompe el poder del pe[D]cado
+            Su a[F#m]mor es fuerte y pode[E]roso
+            El [A]Rey de gloria, el [D]Rey de reyes
+            
+            # Verso 2
+            [A]Quién hace temblar la [D]tierra
+            Y [F#m]deja sin aliento al [E]mundo
+            El [A]Rey de gloria, el [D]Rey de reyes
+            
+            # Coro
+            [A]Gracia sublime [D]es
+            [F#m]Amor sin condi[E]ción
+            Que [A]llevaste mi [D]cruz
+            Tu [F#m]vida diste [E]tú por mí
+            
+            # Puente
+            [D]Digno es el Cor[A]dero
+            [E]Digno es el Rey que mu[F#m]rió y venció
+            """, chordPro: true),
+        ],
+        links: [],
+        history: [
+            SongPlay(date: "2026-11-22", key: "G", leaders: ["Gaby", "Hugo"]),
+            SongPlay(date: "2026-10-04", key: "A", leaders: ["Jaime"]),
+            SongPlay(date: "2026-08-15", key: nil, leaders: []),
+        ]
     )
 
     /// A waveform that looks like one: two swells, never the same for two mixes.
