@@ -16,7 +16,10 @@ struct SongSeed: Hashable {
     let byline: String?
     let cover: String?
     let coverLarge: String?
+    /// The catalogue's key.
     let key: String?
+    /// The key the team plays it in, when it was opened from a setlist; nil from the Biblioteca.
+    let playKey: String?
     let bpm: Int?
     let timeSig: String?
     /// The zoom source this page grew from and returns to. Every place that lists a song names
@@ -32,6 +35,7 @@ struct SongSeed: Hashable {
         cover = song.cover
         coverLarge = song.coverLarge
         key = song.key
+        playKey = nil
         bpm = song.bpm
         timeSig = song.timeSig
     }
@@ -48,6 +52,7 @@ struct SongSeed: Hashable {
         cover = seed.cover
         coverLarge = seed.coverLarge
         key = seed.key
+        playKey = seed.playKey
         bpm = seed.bpm
         timeSig = seed.timeSig
     }
@@ -60,6 +65,7 @@ struct SongSeed: Hashable {
         cover = nil
         coverLarge = nil
         key = nil
+        playKey = nil
         bpm = nil
         timeSig = nil
         origin = nil
@@ -74,7 +80,8 @@ struct SongSeed: Hashable {
         byline = song.author
         cover = song.cover
         coverLarge = song.coverLarge
-        key = song.songKey ?? song.key
+        key = song.songKey
+        playKey = song.key
         bpm = song.bpm
         timeSig = song.timeSig
     }
@@ -595,6 +602,32 @@ struct KeyPill: View {
     }
 }
 
+/// The key the team plays a setlist's song in, with the catalogue's beside it when it is another («G  orig. A», the
+/// setlist row's own words).
+struct ServiceKeyPill: View {
+    let playKey: String
+    let songKey: String?
+
+    private var original: String? {
+        guard let songKey, !Transpose.same(songKey, playKey) else { return nil }
+        return songKey
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            KeyPill(key: playKey, large: true)
+            if let original {
+                Text("orig. \(original)")
+                    .font(.bsLabel(13))
+                    .foregroundStyle(BS.inkDim)
+            }
+        }
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(original.map { "Tono \(playKey), original \($0)" } ?? "Tono \(playKey)")
+    }
+}
+
 /// A recent song on the shelf: the record's sleeve, then its name.
 private struct ShelfTile: View {
     let song: LibrarySong
@@ -663,7 +696,7 @@ struct SongView: View {
 
     var body: some View {
         ScrollView {
-            SongPage(seed: seed, load: load ?? model.openedSong(slug: currentSlug).map { .loaded($0) }) {
+            SongPage(seed: seed, load: load ?? model.openedSong(slug: currentSlug).map { .loaded($0) }, keys: model.songKeys) {
                 Task { await fetch() }
             }
         }
@@ -702,6 +735,8 @@ struct SongView: View {
 struct SongPage: View {
     let seed: SongSeed
     let load: AppModel.SongLoad?
+    /// Where the key picked on this song is kept while the app is open; nil in a test.
+    var keys: SongKeyMemory?
     let retry: () -> Void
 
     private var detail: SongDetail? {
@@ -735,11 +770,18 @@ struct SongPage: View {
                 case .loaded(let detail):
                     // The mixes first, as on the web: a musician presses play, then reads.
                     if !detail.mixes.isEmpty {
-                        MixSection(detail: detail)
+                        MixSection(detail: detail, playKey: seed.playKey)
                     }
                     // A filled chart replaces the lyric, as on the web (ADR-0018 keeps both stored).
                     if !detail.charts.isEmpty {
-                        ChartSection(charts: detail.charts, songKey: detail.song.key)
+                        ChartSection(
+                            charts: detail.charts,
+                            songKey: detail.song.key,
+                            playKey: seed.playKey,
+                            remembered: keys?.choice(slug: seed.slug, playKey: seed.playKey)
+                        ) { picked in
+                            keys?.remember(picked, slug: seed.slug, playKey: seed.playKey)
+                        }
                     } else if let lyrics = detail.lyrics {
                         VStack(alignment: .leading, spacing: 14) {
                             SongSectionTitle(text: "Letra", symbol: "text.alignleft")
@@ -787,9 +829,13 @@ struct SongPage: View {
                         .foregroundStyle(BS.inkMuted)
                 }
             }
-            if key != nil || bpm != nil || timeSig != nil {
+            if key != nil || seed.playKey != nil || bpm != nil || timeSig != nil {
                 HStack(spacing: 8) {
-                    if let key { KeyPill(key: key, large: true) }
+                    if let playKey = seed.playKey {
+                        ServiceKeyPill(playKey: playKey, songKey: key)
+                    } else if let key {
+                        KeyPill(key: key, large: true)
+                    }
                     if let bpm {
                         FactPill(symbol: "metronome", text: "\(bpm) bpm")
                     }
@@ -911,18 +957,50 @@ private struct LyricEyebrow: View {
 // MARK: Chords
 
 /// The chart, with the key it is shown in: − and + move every chord a semitone, and the pill in
-/// the middle returns to the key it was written in.
+/// the middle returns to the key it was written in. Opened from a setlist it starts in the service's key
+/// (`ChartOpening`).
 struct ChartSection: View {
     let charts: [SongChart]
     let songKey: String?
-    @State private var selected = 0
-    @State private var semitones = 0
+    let playKey: String?
+    let remember: (ChartChoice) -> Void
+    /// What the person picked, now or on an earlier opening; nil opens on `ChartOpening.choice`.
+    @State private var picked: ChartChoice?
     /// Off for someone who only sings: the chart's words alone, as the web's «Acordes» switch.
     @State private var showChords = true
 
+    init(
+        charts: [SongChart],
+        songKey: String?,
+        playKey: String? = nil,
+        remembered: ChartChoice? = nil,
+        remember: @escaping (ChartChoice) -> Void = { _ in }
+    ) {
+        self.charts = charts
+        self.songKey = songKey
+        self.playKey = playKey
+        self.remember = remember
+        _picked = State(initialValue: remembered)
+    }
+
+    /// Worked out again on every read of the song, until the person picks: a fresher chart may be written in the key.
+    private var shown: ChartChoice {
+        if let picked, ChartOpening.fits(picked, charts: charts, songKey: songKey) { return picked }
+        return ChartOpening.choice(charts: charts, songKey: songKey, playKey: playKey)
+    }
+
+    private func pick(chart: Int, semitones: Int) {
+        let choice = ChartChoice(chart: chart, written: ChartOpening.written(charts[chart], songKey: songKey), semitones: semitones)
+        picked = choice
+        remember(choice)
+    }
+
     var body: some View {
-        let chart = charts[min(selected, charts.count - 1)]
-        let written = chart.key ?? songKey
+        let shown = self.shown
+        let selected = shown.chart
+        let semitones = shown.semitones
+        let chart = charts[selected]
+        let written = shown.written
         VStack(alignment: .leading, spacing: 16) {
             SongSectionTitle(text: "Acordes", symbol: "guitars")
             if charts.count > 1 {
@@ -930,8 +1008,7 @@ struct ChartSection: View {
                     HStack(spacing: 6) {
                         ForEach(Array(charts.enumerated()), id: \.offset) { index, option in
                             Button {
-                                selected = index
-                                semitones = 0
+                                pick(chart: index, semitones: 0)
                             } label: {
                                 Text((option.key.map { "Tono \($0)" } ?? "Versión \(index + 1)").uppercased())
                                     .font(.bsLabel(11))
@@ -961,7 +1038,7 @@ struct ChartSection: View {
                 // Only a key the transposer can read gets the dial: «Do» would move the chords
                 // and leave the pill still.
                 if showChords, let written, let root = Transpose.rootIndex(written) {
-                    transposer(written: written)
+                    transposer(written: written, chart: selected, semitones: semitones)
                     if let capo = Transpose.capo(sounding: root + semitones) {
                         capoHint(capo)
                     }
@@ -983,15 +1060,16 @@ struct ChartSection: View {
         }
     }
 
-    private func transposer(written: String) -> some View {
-        HStack(spacing: 10) {
-            step("minus", label: "Bajar medio tono") { semitones -= 1 }
+    private func transposer(written: String, chart: Int, semitones: Int) -> some View {
+        let caption = keyCaption(written: written, semitones: semitones)
+        return HStack(spacing: 10) {
+            step("minus", label: "Bajar medio tono") { pick(chart: chart, semitones: semitones - 1) }
             Button {
-                semitones = 0
+                pick(chart: chart, semitones: 0)
             } label: {
                 VStack(spacing: 1) {
                     KeyPill(key: Transpose.key(written, by: semitones), large: true)
-                    Text(semitones % 12 == 0 ? "ORIGINAL" : "ORIG. \(written)")
+                    Text(caption)
                         .font(.bsLabel(9))
                         .tracking(1)
                         .foregroundStyle(BS.inkDim)
@@ -1001,10 +1079,18 @@ struct ChartSection: View {
             .disabled(semitones % 12 == 0)
             .accessibilityLabel("Tono \(Transpose.key(written, by: semitones))")
             .accessibilityHint(semitones % 12 == 0 ? "" : "Toca para volver al tono original, \(written)")
-            step("plus", label: "Subir medio tono") { semitones += 1 }
+            step("plus", label: "Subir medio tono") { pick(chart: chart, semitones: semitones + 1) }
             Spacer()
         }
         .sensoryFeedback(.selection, trigger: semitones)
+    }
+
+    /// «ORIGINAL» at rest, «ORIG. A» once moved. From a setlist, a chart written in the service's key is at rest
+    /// without being the song's original key: it names that one.
+    private func keyCaption(written: String, semitones: Int) -> String {
+        if semitones % 12 != 0 { return "ORIG. \(written)" }
+        if playKey != nil, let songKey, !Transpose.same(songKey, written) { return "ORIG. \(songKey)" }
+        return "ORIGINAL"
     }
 
     /// Where a guitar puts the capo to play this key with open chords.
