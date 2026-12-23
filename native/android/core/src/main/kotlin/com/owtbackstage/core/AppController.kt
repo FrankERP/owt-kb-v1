@@ -55,6 +55,10 @@ class AppController(
     private val api: ApiClient,
     private val cache: LaunchCache,
     private val now: () -> Long = System::currentTimeMillis,
+    /** The songs kept for their pages with no signal: cleared wherever [cache] is. */
+    private val songs: KeptSongs? = null,
+    /** The services were read from the server just now (never from the kept copy): the CDMX today and the list. */
+    private val onServices: (String, List<AppService>) -> Unit = { _, _ -> },
 ) {
     private val _state = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = _state.asStateFlow()
@@ -113,6 +117,7 @@ class AppController(
             val (me, bytes) = api.meForLaunch()
             if (started != generation) return
             cache.saveMe(bytes, me.id)
+            songs?.keepOnlyFor(me.id)
             _state.update { it.copy(banner = null, connection = Connection.Online, phase = Phase.SignedIn(me)) }
         } catch (e: CancellationException) {
             throw e
@@ -126,7 +131,7 @@ class AppController(
 
     suspend fun loadServices() {
         val started = generation
-        val readFor = signedInMemberId
+        val readFor = memberId
         try {
             val (answer, bytes) = api.servicesForLaunch()
             if (started != generation) return
@@ -134,11 +139,17 @@ class AppController(
             servicesLoadedAt = at
             servicesShownSince = at
             _state.update { it.copy(services = ServicesState.Loaded(answer.today, answer.services), connection = Connection.Online) }
-            if (readFor != null && readFor == signedInMemberId) cache.saveServices(bytes, readFor, at)
+            if (readFor != null && readFor == memberId) {
+                cache.saveServices(bytes, readFor, at)
+                onServices(answer.today, answer.services)
+            }
         } catch (e: ApiException.Forbidden) {
             if (started != generation) return
             _state.update { it.copy(services = ServicesState.NotInWorship, connection = Connection.Online) }
-            if (readFor != null && readFor == signedInMemberId) cache.saveNotInWorship(readFor, now())
+            if (readFor != null && readFor == memberId) {
+                cache.saveNotInWorship(readFor, now())
+                songs?.clear()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -370,6 +381,7 @@ class AppController(
         deleteSent = false
         generation += 1
         cache.clear()
+        songs?.clear()
         servicesLoadedAt = null
         servicesShownSince = null
         _state.value = AppState(phase = Phase.SignedOut(shown))
@@ -398,7 +410,8 @@ class AppController(
         }
     }
 
-    private val signedInMemberId: String? get() = (_state.value.phase as? Phase.SignedIn)?.me?.id
+    /** Who is signed in, or null. */
+    internal val memberId: String? get() = (_state.value.phase as? Phase.SignedIn)?.me?.id
 
     companion object {
         const val STALE_AFTER_MILLIS = 10 * 60 * 1000L
