@@ -8,6 +8,8 @@ import NumberRoll from "./ui/NumberRoll";
 import Presence from "./ui/Presence";
 import Button from "./ui/Button";
 import { useTransposeOptional } from "./song/TransposeProvider";
+import { SONG_CHART_TEXT, SONG_PLAIN_CHART_TEXT, saveSongChords } from "@/app/utils/songReading";
+import { useSongChords } from "@/app/utils/useSongReading";
 import { openingChart } from "@/app/utils/songOpening";
 import { rootIndex, semitonesBetween, transposeChord, transposeKey, capoSuggestion, CHORD_RE } from "@/app/utils/transpose";
 import { dimRepeatMarkers, LYRIC_EYEBROW } from "@/app/utils/lyricMarkers";
@@ -58,7 +60,7 @@ export default function ChordChart({ charts, defaultKey }: { charts: Chart[]; de
   // move it. The page's provider is seated by the same rule (`songSeat`), so the two agree.
   const [opening] = useState(() => openingChart(charts, defaultKey));
   const [activeIdx, setActiveIdx] = useState(opening.index);
-  const [showChords, setShowChords] = useState(true);
+  const showChords = useSongChords();
   // One seat per page when a provider is present (R4 ruling 2): the hero owns the
   // key picker, this component only steps it. Without a provider — the practice
   // sheet from the library, the admin preview — the chart keeps its own state.
@@ -153,7 +155,7 @@ export default function ChordChart({ charts, defaultKey }: { charts: Chart[]; de
               size="sm"
               aria-label="Mostrar acordes"
               checked={showChords}
-              onChange={setShowChords}
+              onChange={saveSongChords}
             />
             <span className="font-label text-xs uppercase tracking-widest text-mono-500 dark:text-mono-400 select-none">
               Acordes
@@ -202,7 +204,7 @@ export default function ChordChart({ charts, defaultKey }: { charts: Chart[]; de
               const text = lineHasChords ? stripChords(line) : line;
               if (!text.trim()) return null;
               return (
-                <p key={li} className="font-body text-sm sm:text-base leading-snug">
+                <p key={li} className={`font-body leading-snug ${SONG_CHART_TEXT}`}>
                   {dimRepeatMarkers(text)}
                 </p>
               );
@@ -215,13 +217,13 @@ export default function ChordChart({ charts, defaultKey }: { charts: Chart[]; de
               <div key={li} className={`flex flex-wrap leading-none ${allLyricsEmpty ? "mb-0" : "mb-1"}`}>
                 {segments.map((seg, si) => (
                   <span key={si} className="inline-block align-top">
-                    <span className="block font-mono font-semibold text-accent text-sm leading-tight whitespace-nowrap">
+                    <span data-chord className={`block font-mono font-semibold text-accent leading-tight whitespace-nowrap ${SONG_CHART_TEXT}`}>
                       {seg.chord !== undefined
                         ? transposeChord(seg.chord, semitones)
                         : " "}
                     </span>
                     {seg.lyric.trim() !== "" && (
-                      <span className="block font-body text-sm sm:text-base leading-snug whitespace-pre">
+                      <span className={`block font-body leading-snug whitespace-pre ${SONG_CHART_TEXT}`}>
                         {seg.lyric}
                       </span>
                     )}
@@ -232,7 +234,7 @@ export default function ChordChart({ charts, defaultKey }: { charts: Chart[]; de
           })}
         </div>
       ) : (
-        <pre className="font-mono text-xs sm:text-sm leading-relaxed whitespace-pre-wrap break-words rounded-xl border border-edge-accent-subtle bg-accent/5 px-5 py-5 overflow-x-auto">
+        <pre className={`font-mono leading-relaxed whitespace-pre-wrap break-words rounded-xl border border-edge-accent-subtle bg-accent/5 px-5 py-5 overflow-x-auto ${SONG_PLAIN_CHART_TEXT}`}>
           {current.content}
         </pre>
       )}
