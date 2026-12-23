@@ -80,6 +80,9 @@ struct ServiceMessagesSheet: View {
     @State private var retriedDeletes: Set<String> = []
     @State private var editing: EditedMessage?
     @State private var deleting: ThreadMessage?
+    /// The parts of the sheet holding text nobody saved or sent.
+    @State private var unsaved: Set<String> = []
+    @State private var confirmLeave = false
 
     private struct EditedMessage: Identifiable {
         let key: String
@@ -90,6 +93,8 @@ struct ServiceMessagesSheet: View {
     /// Only a sheet showing the conversation can hold a message: once it shows a refusal (the
     /// service is gone, the admin was demoted) nothing is left to wait for.
     private var locked: Bool { phase == .ready && (unsettled || state?.writing == true) }
+
+    private var dirty: Bool { phase == .ready && !unsaved.isEmpty }
 
     var body: some View {
         NavigationStack {
@@ -104,11 +109,15 @@ struct ServiceMessagesSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cerrar") { dismiss() }.disabled(locked)
+                    Button("Cerrar") { if dirty { confirmLeave = true } else { dismiss() } }.disabled(locked)
                 }
             }
         }
-        .interactiveDismissDisabled(locked)
+        .environment(\.reportUnsaved) { part, holdsText in
+            unsaved = holdsText ? unsaved.union([part]) : unsaved.subtracting([part])
+        }
+        .interactiveDismissDisabled(locked || dirty)
+        .discardDialog(isPresented: $confirmLeave) { dismiss() }
         .task { if state == nil { await reload(explicit: false) } }
         .sheet(item: $editing) { edited in
             EditServiceMessageSheet(initial: edited.body) { text in await edit(key: edited.key, body: text) }
@@ -545,6 +554,7 @@ private struct PastorMessageSection: View {
     let canWrite: Bool
     let save: (String, String?) async -> ServiceWriteResult
     let reload: () -> Void
+    @Environment(\.reportUnsaved) private var reportUnsaved
 
     /// The text being edited and the stamp of the message it STARTED from (never the stamp on
     /// screen at save time): a save another admin made meanwhile is refused, never overwritten.
@@ -609,6 +619,7 @@ private struct PastorMessageSection: View {
             }
             if let problem { ProblemLine(text: problem) }
         }
+        .onChange(of: draft.map { $0.body != message?.body ?? "" } ?? false, initial: true) { _, now in reportUnsaved?("pastor", now) }
         .confirmationDialog("¿Quitar el mensaje del pastor?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Sí, quitar", role: .destructive) { run("", observed: message?.stamp) }
             Button("No", role: .cancel) {}
@@ -703,6 +714,7 @@ private struct TeamNotesSection: View {
     let save: (String, TeamNotesTarget) async -> ServiceWriteResult
     let move: (String, TeamNotesTarget) async -> ServiceWriteResult
     let reload: () -> Void
+    @Environment(\.reportUnsaved) private var reportUnsaved
 
     /// The text being edited and the setlist revision it was started on.
     private struct Draft: Equatable {
@@ -729,6 +741,7 @@ private struct TeamNotesSection: View {
                 loaded(text: text, target: target)
             }
         }
+        .onChange(of: draft.map { $0.text != stored } ?? false, initial: true) { _, now in reportUnsaved?("equipo", now) }
         .confirmationDialog(
             published ? "¿Moverlo al mensaje del pastor? Les llega a los líderes por correo." : "¿Moverlo al mensaje del pastor?",
             isPresented: Binding(get: { confirmMove != nil }, set: { if !$0 { confirmMove = nil } }),
@@ -739,6 +752,11 @@ private struct TeamNotesSection: View {
             }
             Button("No", role: .cancel) {}
         }
+    }
+
+    private var stored: String {
+        if case .target(let text, _) = notes { return text }
+        return ""
     }
 
     @ViewBuilder
@@ -903,6 +921,7 @@ struct EditServiceMessageSheet: View {
     @State private var text: String
     @State private var saving = false
     @State private var problem: String?
+    @State private var confirmLeave = false
     @FocusState private var focused: Bool
 
     init(initial: String, save: @escaping (String) async -> ServiceWriteResult) {
@@ -957,11 +976,12 @@ struct EditServiceMessageSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancelar") { dismiss() }.disabled(saving)
+                    Button("Cancelar") { if text != initial { confirmLeave = true } else { dismiss() } }.disabled(saving)
                 }
             }
             .onAppear { focused = true }
         }
-        .interactiveDismissDisabled(saving)
+        .interactiveDismissDisabled(saving || text != initial)
+        .discardDialog(isPresented: $confirmLeave) { dismiss() }
     }
 }

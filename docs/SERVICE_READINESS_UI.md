@@ -266,6 +266,12 @@ none publishable it stays, disabled, with the toolbar's reason line. Between 202
 rendered only with a READY draft, which cut off `Publicar todos` in the month-start state it
 exists for — teams assigned, no setlist yet — and Frank reported the feature as gone.
 
+**Who hears it, before the click (2026-12-23).** The publish, override, delete and copy dialogs, the
+month editor's save bar and «Crear y publicar» (which now asks first) carry one line from
+`noticeForecast.ts`: how many people are SEATED (never how many get it: each one's switches still
+apply), whether a setlist also reaches all of Alabanza (ADR-0054), and, for a save, who enters,
+leaves or changes seat. Words only, over data the screen holds; it changes nothing about who is told.
+
 The client's selection is a **hint, never an authorization**: `publishReadyBundle.ts`
 reloads all five domains server-side and re-derives readiness with the same predicates
 before writing anything. In `override` mode each entry is compared against its **own**

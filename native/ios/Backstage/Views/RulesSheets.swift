@@ -777,7 +777,7 @@ private struct RulesCountEditor: View {
                             .foregroundStyle(BS.inkDim)
                     } else {
                         Stepper(value: $number, in: 0...31) {
-                            Text("\(number)").font(.bsDisplay(48, relativeTo: .largeTitle)).monospacedDigit().foregroundStyle(BS.ink)
+                            Text("\(number)").font(.bsDisplay(48, relativeTo: .largeTitle)).bigTitle().monospacedDigit().foregroundStyle(BS.ink)
                         }
                         .disabled(!canAdd)
                         .accessibilityLabel("\(number) veces al mes")

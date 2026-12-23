@@ -241,7 +241,7 @@ private fun AliasDialog(current: String, save: (String, (ProfileWrite<*>) -> Uni
                         cursorColor = BS.accent,
                     ),
                 )
-                line?.let { Text(it, style = bsBody(13), color = BS.warning) }
+                line?.let { Text(it, style = bsBody(13), color = BS.warning, modifier = Modifier.announced()) }
             }
         },
         confirmButton = {
@@ -421,7 +421,7 @@ fun PhotoChange(state: ProfileState, handlers: ProfileHandlers) {
         )
         if (state.photoBusy) CircularProgressIndicator(Modifier.size(14.dp), color = BS.accent, strokeWidth = 2.dp)
     }
-    state.photoLine?.let { Text(it, style = bsBody(13), color = BS.warning) }
+    state.photoLine?.let { Text(it, style = bsBody(13), color = BS.warning, modifier = Modifier.announced()) }
 }
 
 // Seguridad: la contraseña y «Eliminar mi cuenta»
@@ -778,7 +778,7 @@ fun DeleteAccountContent(state: ProfileState, handlers: ProfileHandlers, close: 
             ReauthCard(AccountDeletionCopy.REAUTH, handlers.reenter, renewed = handlers.deleteReauthRenewed) { text, good -> reauthLine = text to good }
         }
         reauthLine?.let { (text, good) -> Text(text, style = bsBody(13), color = if (good) BS.positive else BS.warning) }
-        d.line?.let { Text(it, style = bsBody(14), color = BS.warning) }
+        d.line?.let { Text(it, style = bsBody(14), color = BS.warning, modifier = Modifier.announced()) }
         DangerButton(
             if (d.offersRetry) AccountDeletionCopy.RETRY else AccountDeletionCopy.BUTTON,
             onClick = handlers.askToDelete,

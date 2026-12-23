@@ -1017,7 +1017,7 @@ describe("PATCH /api/admin/proposals/[id] — approval", () => {
     expect(patches(tx).some((o) => o.id === `roleTarget.sunday_role.${WEEK}`)).toBe(true);
 
     expect(revalidateServiceViewsMock).toHaveBeenCalledOnce();
-    expect(sendPushMock).toHaveBeenCalledWith(["mem-1"], "proposals", expect.anything());
+    expect(sendPushMock).toHaveBeenCalledWith(["mem-1"], "proposals", expect.objectContaining({ body: expect.stringMatching(/^La propuesta de setlist del \S+ \d+ \S+ fue aprobada\.$/) }));
   });
 
   it("copies the REVIEWED proposal's pastor's message after the commit and answers the outcome (ADR-0087)", async () => {
