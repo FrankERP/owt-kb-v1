@@ -54,6 +54,10 @@ final class AppModel {
     }
 
     private(set) var phase: Phase = .starting
+    /// The server's words when it refused this build as too old (426 `upgrade_required`, Fable review 2026-12-23).
+    /// While set, the root shows «Actualiza Backstage» over everything. Never cleared in this run: the fix is a new
+    /// build, which is a new process. The session and everything kept stay untouched, so the update opens signed in.
+    private(set) var upgradeRequired: String?
     private(set) var adminProposals: AdminProposals = .idle
     /// Bumped by every list read: only the newest read's answer lands, so a slow read started
     /// before a decision can never replace the list read after it.
@@ -149,14 +153,18 @@ final class AppModel {
         launchCache: LaunchCaching = MemoryLaunchCache(),
         connectivity: ConnectivityWatching = SilentConnectivity(),
         deleteMark: DeleteMarkStoring = MemoryDeleteMark(),
+        backgroundGrace: BackgroundGrace = .inert,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.config = config
         self.launchCache = launchCache
         self.connectivity = connectivity
         self.deleteMark = deleteMark
-        authority = SessionAuthority(config: config, store: store, transport: transport, now: now, deleteMark: deleteMark)
-        api = APIClient(config: config, authority: authority, transport: transport)
+        authority = SessionAuthority(
+            config: config, store: store, transport: transport, now: now, deleteMark: deleteMark, backgroundGrace: backgroundGrace
+        )
+        let upgradeGate = UpgradeGate()
+        api = APIClient(config: config, authority: authority, transport: transport, upgradeGate: upgradeGate)
         myAvailability = MyAvailabilityStore()
         player = MixPlayer()
         push = PushRegistrar()
@@ -168,6 +176,10 @@ final class AppModel {
         myAvailability.calls = .live(self)
         profile.calls = .live(self)
         notices.calls = .live(self)
+        // Any call, from any screen, that meets a 426 brings up «Actualiza Backstage» (Fable review 2026-12-23).
+        upgradeGate.onRequired { [weak self] words in
+            Task { @MainActor [weak self] in self?.requireUpgrade(words) }
+        }
     }
 
     static func live() -> AppModel {
@@ -177,8 +189,15 @@ final class AppModel {
             transport: URLSessionTransport(),
             launchCache: FileLaunchCache(),
             connectivity: NetworkConnectivity(),
-            deleteMark: KeychainDeleteMark()
+            deleteMark: KeychainDeleteMark(),
+            backgroundGrace: .live
         )
+    }
+
+    /// The server refused this build (Fable review 2026-12-23). Nothing else changes: no sign-out, no cleared copy.
+    func requireUpgrade(_ words: String) {
+        guard upgradeRequired == nil else { return }
+        upgradeRequired = words
     }
 
     // MARK: Launch
@@ -347,10 +366,24 @@ final class AppModel {
             pendingPushRoute = PushRoute.from(path)
             pendingPushMinistry = ministry
         case .signedIn:
-            pendingPushRoute = PushRoute.from(path)
+            let route = PushRoute.from(path)
+            pendingPushRoute = route
             pendingPushMinistry = ministry
-            Task { await loadServices() }
+            // Fable review 2026-12-23: a tap opened at once when the list already answers it (Inicio, Admin, a
+            // Jóvenes meeting, a service already listed); the services are read again only for a service id the
+            // list does not hold yet (one published since it loaded).
+            if route.needsServicesRead(loaded: loadedServices) {
+                Task { await loadServices() }
+            } else {
+                resolvePendingPushRoute()
+            }
         }
+    }
+
+    /// The services list on screen, if one has loaded.
+    private var loadedServices: [AppService]? {
+        if case .loaded(_, let list) = services { return list }
+        return nil
     }
 
     /// A push reached the phone (shown in the foreground, or tapped): the bell asks again (N-N1 D6).
@@ -370,8 +403,11 @@ final class AppModel {
         case .notInWorship, .failed: list = []
         }
         pendingPushRoute = nil
-        let target = route.target(managesAdmin: me.reviewsProposals, services: list)
-        pushMinistry = pendingPushMinistry
+        let target = route.target(
+            managesAdmin: me.reviewsProposals, services: list, hasJovenes: MainDestinations.of(me).contains(.jovenes)
+        )
+        // A Jóvenes meeting opens in Jóvenes whatever ministry the push named (an older payload names none).
+        pushMinistry = target.isJovenes ? .jovenes : pendingPushMinistry
         pushTarget = target
         pushOpensAdmin = target.isAdmin
         pushTargetTick += 1
@@ -420,12 +456,18 @@ final class AppModel {
         if case .loaded = catalogue, !force, fresh { return }
         let had = catalogue
         if case .loaded = had {} else { catalogue = .loading }
+        // An answer that lands after the session ended is nobody's (Fable review 2026-12-23).
+        let generation = sessionGeneration
         do {
-            catalogue = .loaded(try await api.songs().songs)
+            let songs = try await api.songs().songs
+            guard generation == sessionGeneration else { return }
+            catalogue = .loaded(songs)
             catalogueLoadedAt = Date()
         } catch APIError.forbidden {
+            guard generation == sessionGeneration else { return }
             catalogue = .notInWorship
         } catch {
+            guard generation == sessionGeneration else { return }
             let cause = Self.sessionError(from: error)
             switch cause {
             case .signedOut, .accountDisabled:
@@ -445,13 +487,17 @@ final class AppModel {
     func openedSong(slug: String) -> SongDetail? { openedSongs[slug] }
 
     func loadSong(slug: String) async -> SongLoad {
+        // An answer that lands after the session ended is neither kept nor shown (Fable review 2026-12-23).
+        let generation = sessionGeneration
         do {
             let detail = try await api.song(slug: slug).song
+            guard generation == sessionGeneration else { return .failed("") }
             openedSongs[slug] = detail
             return .loaded(detail)
         } catch APIError.notFound {
             return .missing
         } catch {
+            guard generation == sessionGeneration else { return .failed("") }
             let cause = Self.sessionError(from: error)
             switch cause {
             case .signedOut, .accountDisabled:
@@ -1284,30 +1330,43 @@ final class AppModel {
             endedAsDeleted = holdsSession == false
         }
         await authority.signOut()
+        enterSignedOut(notice: notice ?? (endedAsDeleted ? AccountDeletionCopy.signedOut : nil))
+    }
+
+    // MARK: Helpers
+
+    /// Everything of the person who was signed in, forgotten in ONE place (Fable review 2026-12-23): «Cerrar sesión»
+    /// used to clear more than a session the server ended (pictures, the admin's proposals), and the lists drifted.
+    /// Called only from `enterSignedOut`, which every way out of a session goes through.
+    private func forgetPerson() {
+        player.stop()
+        // Signing out leaves nobody's face on the phone.
         ImageStore.shared.clear()
         banner = nil
+        toast = nil
         services = .loading
         servicesLoadedAt = nil
+        catalogueLoadedAt = nil
+        lastToday = ""
         adminProposals = .idle
         // A read still in flight at sign-out must not land for the next person.
         adminProposalsRead += 1
         catalogue = .idle
         openedSongs = [:]
         songCatalog = nil
+        bandCopyRefused = []
         // The month plan is this admin's: the next person starts with none.
         monthPlan = nil
         // So are the days being marked: nothing pending, sent or locked reaches the next person (M-D1 D5).
         myAvailability.reset()
         myAvailabilityPending = false
-        enterSignedOut(notice: notice ?? (endedAsDeleted ? AccountDeletionCopy.signedOut : nil))
     }
 
-    // MARK: Helpers
-
-    /// Every way the phase becomes signed out: the push registration's session end (steps 2–4,
-    /// idempotent; N-P1 D7) and no held tap for the next person.
+    /// Every way the phase becomes signed out: the person's things forgotten (`forgetPerson`), the push
+    /// registration's session end (steps 2–4, idempotent; N-P1 D7) and no held tap for the next person.
     private func enterSignedOut(notice: String?) {
         sessionGeneration += 1
+        forgetPerson()
         phase = .signedOut(notice: notice)
         // Whatever the «delete sent» mark was for has now been told, or no longer applies (AD1 D5).
         deleteMark.clear()
@@ -1355,6 +1414,8 @@ final class AppModel {
             case .forbidden: return .server(status: 403)
             case .notFound: return .server(status: 404)
             case .decoding: return .server(status: 0)
+            // Read as a server answer everywhere a screen folds errors; the gate shows the update screen.
+            case .upgradeRequired: return .server(status: UpgradeRequired.status)
             }
         }
         return .server(status: 0)
@@ -1388,27 +1449,14 @@ final class AppModel {
     }
 
     private func show(_ error: Error) {
+        // At once, not only through the gate's hop to the main actor, so the launch's own read shows it in the same
+        // turn (Fable review 2026-12-23). What follows treats it as a server answer: nothing is cleared.
+        if case .upgradeRequired(let words)? = error as? APIError { requireUpgrade(words) }
         let sessionError = Self.sessionError(from: error)
         switch sessionError {
         case .signedOut:
-            player.stop()
-            services = .loading
-            catalogue = .idle
-            openedSongs = [:]
-            songCatalog = nil
-            monthPlan = nil
-            myAvailability.reset()
-            myAvailabilityPending = false
             enterSignedOut(notice: sessionEndLine(otherwise: nil))
         case .accountDisabled:
-            player.stop()
-            services = .loading
-            catalogue = .idle
-            openedSongs = [:]
-            songCatalog = nil
-            monthPlan = nil
-            myAvailability.reset()
-            myAvailabilityPending = false
             enterSignedOut(notice: sessionEndLine(otherwise: "Tu acceso está desactivado. Habla con un administrador."))
         case .network, .unavailable, .server:
             let message = Self.message(for: sessionError)

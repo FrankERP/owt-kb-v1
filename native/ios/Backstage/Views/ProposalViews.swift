@@ -1069,8 +1069,11 @@ struct MessageBubble: View {
     }
 
     /// «26 nov»: the day it was written, read from the ISO instant's date part.
+    /// The day the message was sent, in Mexico City (Fable review 2026-12-23): `at` is a UTC instant, so its first ten
+    /// characters named the next day for anything written after 6 p.m. A bare date still reads as itself.
     private var dayLabel: String? {
         guard let at = message.at, at.count >= 10 else { return nil }
+        if let day = ActivityClock.noticeDay(at) { return day }
         return ServiceDay.parse(String(at.prefix(10))).map { date in
             let f = DateFormatter()
             f.locale = Locale(identifier: "es_MX")
