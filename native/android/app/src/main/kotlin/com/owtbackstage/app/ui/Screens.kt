@@ -106,6 +106,11 @@ import com.owtbackstage.core.AdminProposalsStore
 import com.owtbackstage.core.DraftService
 import com.owtbackstage.core.DraftServicesStore
 import com.owtbackstage.core.PublicationController
+import com.owtbackstage.core.SongEditFinish
+import com.owtbackstage.core.YearSummaryController
+import com.owtbackstage.core.ActivityController
+import com.owtbackstage.core.PeopleController
+import com.owtbackstage.core.SongEditorController
 import com.owtbackstage.core.DayMath
 import com.owtbackstage.core.MonthPlanPhotos
 import com.owtbackstage.core.PlannedService
@@ -255,6 +260,20 @@ interface AppActions {
     fun proposalTeamEdit(target: TeamEditTarget.Proposal, planned: PlannedService, photos: Map<String, String>): TeamEditController? = null
     fun serviceTeamEdit(roleId: String, date: String): TeamEditController? = null
 
+    /** Whether the signed-in person manages songs (the server still decides on every call). */
+    val managesSongs: Boolean get() = false
+
+    /** The song editor: a new song (null) or one song by id. */
+    fun songEditor(songId: String?): SongEditorController? = null
+
+    /** «Personas», «Actividad» and «Resumen del año»: one controller per visit. */
+    fun people(): PeopleController? = null
+    fun activity(): ActivityController? = null
+    fun yearSummary(): YearSummaryController? = null
+
+    /** A photo for someone else («Personas»): the picker, made square, then [done] with the JPEG. */
+    fun pickPersonPhoto(done: (ByteArray) -> Unit) {}
+
     /** A draft service's publish flow. */
     fun draftPublication(roleId: String): PublicationController? = null
 
@@ -401,6 +420,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var adminSection by rememberSaveable { mutableStateOf<String?>(null) }
     var rulesOverPlan by rememberSaveable { mutableStateOf(false) }
     var adminLeaveAsks by remember { mutableStateOf(0) }
+    var addingSong by remember { mutableStateOf(false) }
+    val songCatalog by actions.library.songCatalog.collectAsState()
     val monthPlanState by (actions.monthPlan?.state ?: NoMonthPlan).collectAsState()
     // «Proponer setlist»: the service whose composer is open, on the tab it was opened from.
     var proposingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -562,7 +583,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             adminArchived != null -> adminArchived = null
             adminDraftsOn -> adminDraftsOn = false
             adminIntegrityOn -> adminIntegrityOn = false
-            adminSection == "availability" && !rulesOverPlan -> adminSection = null
+            adminSection in setOf("availability", "activity", "year", "people") && !rulesOverPlan -> adminSection = null
             else -> adminLeaveAsks++
         }
     }
@@ -611,7 +632,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             when (t) {
                 MainTab.Home -> { homeOpenId = null; homeSong = null; homeProposalId = null }
                 MainTab.Admin -> {
-                    if (adminSection != null && adminSection != "availability" && adminDraft == null && adminProposalId == null) {
+                    if (adminSection in setOf("plan", "month", "rules") && adminDraft == null && adminProposalId == null) {
                         adminLeaveAsks++
                     } else {
                         adminDraft = null; adminProposalId = null; adminArchived = null; adminDraftsOn = false; adminIntegrityOn = false
@@ -823,7 +844,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                 MyAvailabilityScreen(availabilityState, actions, back = { availabilityOn = false })
                             }
                             page.song != null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-                                ReadingColumn { SongScreen(page.song, actions) }
+                                ReadingColumn { SongScreen(page.song, actions, close = { closeSong() }) }
                             }
                             page.service != null -> CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
                                 ServicePage(
@@ -899,6 +920,30 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                     )
                                 }
                             }
+                            page.admin == "activity" -> {
+                                val controller = remember { actions.activity() }
+                                val runner = remember(actions) { actions.adminRunner() }
+                                if (controller != null) ActivityScreen(controller, runner)
+                            }
+                            page.admin == "year" -> {
+                                val controller = remember { actions.yearSummary() }
+                                val runner = remember(actions) { actions.adminRunner() }
+                                if (controller != null) YearSummaryScreen(controller, runner)
+                            }
+                            page.admin == "people" -> {
+                                val controller = remember { actions.people() }
+                                val runner = remember(actions) { actions.adminRunner() }
+                                if (controller != null) {
+                                    PeopleScreen(
+                                        controller,
+                                        runner,
+                                        postToast,
+                                        pickPhoto = { done -> actions.pickPersonPhoto(done) },
+                                        leave = { adminSection = null },
+                                        reenter = actions::reenter,
+                                    )
+                                }
+                            }
                             page.admin == "integrity" -> actions.serviceIntegrity?.let { store ->
                                 val runner = remember(actions) { actions.adminRunner() }
                                 ServiceIntegrityScreen(store, runner)
@@ -962,6 +1007,11 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                                     TeamAvailabilityOption { adminSection = "availability" }
                                                 }
                                                 actions.serviceIntegrity?.let { store -> ServiceIntegrityOption(store, runner) { adminIntegrityOn = true } }
+                                                if (actions.planners) {
+                                                    ActivityOption { adminSection = "activity" }
+                                                    if (me.seesYearSummary) YearSummaryOption { adminSection = "year" }
+                                                    if (me.managesPeople) PeopleOption { adminSection = "people" }
+                                                }
                                             }
                                         },
                                         optionsAttention = AdminOptionsCopy.attention(monthPlanState.pending, integrityState.entry),
@@ -1099,6 +1149,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                                 open = songOpener,
                                                 retry = { actions.act { actions.library.loadCatalogue(force = true) } },
                                                 banner = libraryBanner,
+                                                add = if (actions.managesSongs) ({ addingSong = true }) else null,
+                                                withoutLyrics = if (actions.managesSongs) songCatalog?.withoutLyrics?.toSet() else null,
                                             )
                                         }
                                     }
@@ -1166,7 +1218,13 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     val filtering = catalogue as? Catalogue.Loaded
     if (editingFilters && filtering != null) {
         ModalBottomSheet(onDismissRequest = { editingFilters = false }, containerColor = BS.base) {
-            LibraryFiltersSheet(filtering.songs, libraryFilters, { libraryFilters = it }, close = { editingFilters = false })
+            LibraryFiltersSheet(
+                filtering.songs,
+                libraryFilters,
+                { libraryFilters = it },
+                close = { editingFilters = false },
+                withoutLyrics = if (actions.managesSongs) songCatalog?.withoutLyrics?.toSet() else null,
+            )
         }
     }
 
@@ -1186,6 +1244,21 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 markAll = { actions.act { noticesStore.markAllRead() } },
                 close = { showingNotices = false },
             )
+        }
+    }
+
+    // A manager's Biblioteca: «sin letra» from the song catalogue, and «Nueva canción».
+    LaunchedEffect(tab == MainTab.Library, actions.managesSongs) {
+        if (tab == MainTab.Library && actions.managesSongs && songCatalog == null) actions.act { actions.library.loadSongCatalog() }
+    }
+    if (addingSong) {
+        val runner = remember(actions) { actions.adminRunner() }
+        val editor = remember { actions.songEditor(null) }
+        if (editor != null) {
+            SongEditorSheet(editor, runner, postToast, close = { addingSong = false }, finished = { done ->
+                addingSong = false
+                if (done is SongEditFinish.Created) songOpener(SongSeed(done.slug, done.title))
+            })
         }
     }
 
