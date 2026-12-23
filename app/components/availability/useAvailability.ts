@@ -3,6 +3,10 @@
 import { useMemo, useState } from "react";
 import { useTransientValue } from "@/app/utils/useTransientValue";
 import { useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
+import { MUTATION_TIMEOUT_MS } from "@/app/components/admin/serviceMutationErrors";
+
+const SAVE_FAILED_COPY = "Intenta de nuevo en un momento.";
+const OFFLINE_COPY = "Revisa tu conexión e intenta de nuevo.";
 
 interface Options {
   /** The revision the page was rendered at — the save's `ifRevisionId` guard. */
@@ -259,15 +263,25 @@ export function useAvailability({ initialRev, initialDates, initialNotes = [], o
       // At most two attempts: the second can only be the sibling-write rebase,
       // and its own conflict is treated as a real one.
       for (let attempt = 0; attempt < 2; attempt++) {
-        const res = await fetch("/api/me/availability", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            _rev: attemptRev,
-            unavailableDates: Array.from(dates),
-            unavailabilityNotes: notesPayload,
-          }),
-        });
+        // A dead connection used to leave «Guardando…» on screen forever; the admin writes already
+        // give up after the same budget (Fable review 2026-12-23).
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), MUTATION_TIMEOUT_MS);
+        let res: Response;
+        try {
+          res = await fetch("/api/me/availability", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              _rev: attemptRev,
+              unavailableDates: Array.from(dates),
+              unavailabilityNotes: notesPayload,
+            }),
+          });
+        } finally {
+          clearTimeout(timer);
+        }
 
         if (res.ok) {
           const server = (await res.json()) as ServerState;
@@ -280,7 +294,7 @@ export function useAvailability({ initialRev, initialDates, initialNotes = [], o
           onSaved?.();
           return;
         }
-        if (res.status !== 409) throw new Error(`Server returned ${res.status}`);
+        if (res.status !== 409) throw new Error(SAVE_FAILED_COPY);
 
         const server = (await res.json()) as ServerState;
         const serverSnap = snapshot(
@@ -296,7 +310,9 @@ export function useAvailability({ initialRev, initialDates, initialNotes = [], o
         return;
       }
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Error al guardar");
+      // Members saw «Server returned 500» or «Failed to fetch». Plain Spanish now, and the two cases
+      // that need different action (wait for signal vs. try again) told apart.
+      setSaveError(err instanceof Error && err.message === SAVE_FAILED_COPY ? SAVE_FAILED_COPY : OFFLINE_COPY);
     } finally {
       setSaving(false);
     }
