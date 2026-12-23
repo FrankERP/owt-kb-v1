@@ -10,15 +10,18 @@ import UIKit
 
 struct MixSection: View {
     let detail: SongDetail
+    /// The service's key, when the song was opened from a setlist: its mixes come first when there are any in it.
+    var playKey: String?
     /// Optional: a drawing test hosts the page with no player, and the rows draw at rest.
     @Environment(MixPlayer.self) private var player: MixPlayer?
-    /// The key the person picked; nil = the song's own.
+    /// The key the person picked; nil = the service's, or the song's own.
     @State private var pickedTone: String?
     @State private var showingAll = false
 
     var body: some View {
         let tones = Mixes.tones(detail.mixes)
-        let selection = Mixes.forKey(detail.mixes, key: pickedTone ?? detail.song.key)
+        let wantedKey = pickedTone ?? Mixes.openingKey(detail.mixes, playKey: playKey, songKey: detail.song.key)
+        let selection = Mixes.forKey(detail.mixes, key: wantedKey)
         let groups = Mixes.groups(selection.mixes)
         let highlighted = Mixes.preselected(selection.mixes, family: detail.preferredFamily)
         // What shows before «Ver todas»: the whole band and the person's own instrument.
@@ -33,7 +36,7 @@ struct MixSection: View {
         VStack(alignment: .leading, spacing: 16) {
             SongSectionTitle(text: "Ensayo", symbol: "waveform")
             if tones.count > 1, let tone = selection.tone {
-                TonePicker(tones: tones, tone: tone, missing: selection.exact ? nil : (pickedTone ?? detail.song.key)) { picked in
+                TonePicker(tones: tones, tone: tone, missing: selection.exact ? nil : wantedKey) { picked in
                     withAnimation(.easeOut(duration: 0.2)) { pickedTone = picked }
                 }
             } else if !selection.exact, let tone = selection.tone, let wanted = detail.song.key {

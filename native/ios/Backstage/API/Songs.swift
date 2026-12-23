@@ -187,6 +187,15 @@ enum Mixes {
         return out
     }
 
+    /// The key whose mixes a page opens on: the service's, when a mix sounds in it; otherwise the song's own, as from
+    /// the Biblioteca.
+    static func openingKey(_ mixes: [SongMix], playKey: String?, songKey: String?) -> String? {
+        guard let playKey, let root = Transpose.rootIndex(playKey),
+              mixes.contains(where: { $0.tone.flatMap(Transpose.rootIndex) == root })
+        else { return songKey }
+        return playKey
+    }
+
     /// The web's `preselectMix`: the first track of the person's family, else the whole band,
     /// else the first mix. A highlight only — nothing plays by itself.
     static func preselected(_ mixes: [SongMix], family: String?) -> SongMix? {
@@ -375,6 +384,13 @@ enum Transpose {
         notes[((i % 12) + 12) % 12]
     }
 
+    /// One key under two spellings: `C#` and `Db` are, `A` and `Am` are not. Words the transposer cannot read
+    /// («Do») compare as written.
+    static func same(_ a: String, _ b: String) -> Bool {
+        guard let x = split(a), let y = split(b), let i = index[x.root], let j = index[y.root] else { return a == b }
+        return i == j && x.rest == y.rest
+    }
+
     private static func token(_ token: String, by semitones: Int) -> String {
         guard let parts = split(token), let i = index[parts.root] else { return token }
         return note(at: i + semitones) + parts.rest
@@ -401,6 +417,73 @@ enum Transpose {
         if semitones % 12 == 0 { return chord }
         return chord.components(separatedBy: "/").map { token($0, by: semitones) }.joined(separator: "/")
     }
+}
+
+// MARK: The key a song opens in (ChordChart.tsx's `defaultKey`)
+
+/// The chart on screen and how far its chords are moved.
+struct ChartChoice: Equatable, Sendable {
+    /// Its place in the song's list.
+    let chart: Int
+    /// The key it was written in when it was chosen; nil when nobody wrote one.
+    let written: String?
+    let semitones: Int
+}
+
+enum ChartOpening {
+    static func written(_ chart: SongChart, songKey: String?) -> String? { chart.key ?? songKey }
+
+    /// What a song opens on. From a setlist, in the key the team plays it in: a chart written in that key as it is
+    /// (`C#` and `Db` are one), else the first ChordPro chart moved there. A plain-text chart cannot be moved and
+    /// shows as written. With no service key (the Biblioteca), the first chart as written.
+    static func choice(charts: [SongChart], songKey: String?, playKey: String?) -> ChartChoice {
+        let asWritten = ChartChoice(chart: 0, written: charts.first.flatMap { written($0, songKey: songKey) }, semitones: 0)
+        guard let playKey, let target = Transpose.rootIndex(playKey) else { return asWritten }
+        let keys = charts.map { written($0, songKey: songKey) }
+        let roots = keys.map { $0.flatMap(Transpose.rootIndex) }
+        if let same = roots.firstIndex(where: { $0 == target }) {
+            return ChartChoice(chart: same, written: keys[same], semitones: 0)
+        }
+        for (index, chart) in charts.enumerated() where chart.chordPro {
+            guard let root = roots[index] else { continue }
+            return ChartChoice(chart: index, written: keys[index], semitones: ((target - root) % 12 + 12) % 12)
+        }
+        return asWritten
+    }
+
+    /// A choice made earlier still names the same chart: the song may have been edited, or read again, since.
+    static func fits(_ choice: ChartChoice, charts: [SongChart], songKey: String?) -> Bool {
+        charts.indices.contains(choice.chart) && written(charts[choice.chart], songKey: songKey) == choice.written
+    }
+}
+
+/// The chart and key a person picked on a song, remembered while the app stays open. Filed by the song AND the key it
+/// was opened to be played in: the same song in another service, in another key, or from the Biblioteca (no service
+/// key) opens in its own, never in what was picked for this one.
+@MainActor
+final class SongKeyMemory {
+    private struct Place: Hashable {
+        let slug: String
+        /// The service's key by pitch, so `Db` and `C#` are one place; nil from the Biblioteca.
+        let playKey: String?
+
+        init(slug: String, playKey: String?) {
+            self.slug = slug
+            self.playKey = playKey.map { key in Transpose.rootIndex(key).map(Transpose.note(at:)) ?? key }
+        }
+    }
+
+    private var picked: [Place: ChartChoice] = [:]
+
+    init() {}
+
+    func choice(slug: String, playKey: String?) -> ChartChoice? { picked[Place(slug: slug, playKey: playKey)] }
+
+    func remember(_ choice: ChartChoice, slug: String, playKey: String?) {
+        picked[Place(slug: slug, playKey: playKey)] = choice
+    }
+
+    func clear() { picked = [:] }
 }
 
 // MARK: A chart's lines (ChordChart.tsx's `parseLine`)
