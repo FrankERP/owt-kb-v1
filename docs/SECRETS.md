@@ -936,6 +936,24 @@ count stops growing; the avisos already kept stay until the prune (400 days sinc
 
 ---
 
+## `APP_MIN_BUILD_IOS`, `APP_MIN_BUILD_ANDROID`
+
+**Needed in: Vercel production (and preview if testing), ONLY when an old build must update — leave
+unset otherwise. Not needed in: `.env.local`, GitHub Actions, the app builds, GCF.**
+
+**Not a secret** — plain config (Fable review 2026-12-23, `app/appAuth/minBuild.ts`). A build number
+such as `69` or `69.1`. A native request whose `X-App-Build` is lower answers 426
+`upgrade_required` and the app shows «Actualiza Backstage». Unset, empty or unparseable: no minimum.
+A request without the header (builds from before 2026-12-23) is never refused.
+
+**Where it comes from.** Set directly by Frank in Vercel → Settings → Environment Variables, from the
+build number TestFlight/App Store or the APK shows.
+
+**Rotate:** n/a — raise it when an old build must go, remove it to stop asking. **Takes effect on the
+next deployment.** **Blast radius:** every phone below that build on that platform, until it updates.
+
+---
+
 ## `APP_AUTH_DISABLED`
 
 **Needed in: Vercel production and preview, ONLY when switching the native-app sign-in off — leave

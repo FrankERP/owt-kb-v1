@@ -40,6 +40,9 @@ export type { AppGrant, GrantLookup, GrantStoreFailure, LiveGrantRow, RotateRefr
 export type FreshAppGrant = Fresh<AppGrant>;
 
 /** Revocation reasons this door writes. */
+/** See `refreshGraceMs` in `grantStoreProtocol.ts`. */
+export const APP_REFRESH_GRACE_MS = 60_000;
+
 export const APP_REVOKE_REASON = {
   signOut: "app_sign_out",
   member: "member_revoked",
@@ -60,6 +63,7 @@ const store = createGrantStore<AppGrant, { sub: string; clientId: AppClientId; o
     buildRevocationPatch: buildAppRevocationPatch,
     buildCodeRedemptionDocument: buildAppCodeRedemptionDocument,
     refreshLifetimeMs: APP_REFRESH_TOKEN_TTL_SECONDS * 1000,
+    refreshGraceMs: APP_REFRESH_GRACE_MS,
   },
 );
 
