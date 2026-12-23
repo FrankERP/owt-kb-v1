@@ -146,6 +146,11 @@ wrong.** Utils live in [`app/utils/`](../app/utils/); **most** have a matching t
   ([songOpening.ts](../app/utils/songOpening.ts)) — which chart a song opens on, and in which key,
   when it is opened from a service: the version WRITTEN in that key (enharmonics equal), else the
   first ChordPro one transposed, else as written. The reference rule the native apps port.
+- **`songReading.ts` + `useSongReading.ts`** ([songReading.ts](../app/utils/songReading.ts)) — how THIS
+  device reads a song: the size of its lyrics and chords (six steps shared with the native apps,
+  0.9 to 1.75) and whether the chords show. The size is `--song-text` on `<html>` and hidden chords
+  are `data-song-chords="off"`, both set by `SONG_READING_SCRIPT` before the first paint (client
+  layout), so nothing jumps at hydration. The control is `song/SongTextSize` («A−»/«A+»).
 - **`tempoPeriodMs(bpm)`, `beatsPerBar(timeSig)`, `autoscrollPxPerSecond(heightPx, lines, bpm)`,
   `countLyricLines(text)`** ([practice.ts](../app/utils/practice.ts)) — practice-mode maths for
   the song page's tempo pill and autoscroll: `tempoPeriodMs` is the CSS `--tempo-period` for one

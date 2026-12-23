@@ -4,6 +4,7 @@ import "../brand.css";
 import { bodyFont, displayFont, labelFont } from "../brandFonts";
 import { Provider } from "../utils/Provider";
 import { THEME_MIGRATION_SCRIPT } from "../utils/themePref";
+import { SONG_READING_SCRIPT } from "../utils/songReading";
 import ActivityPing from "../components/ActivityPing";
 import ImpersonationBanner from "../components/ImpersonationBanner";
 import AudioPlayer from "../components/AudioPlayer";
@@ -82,6 +83,8 @@ export default function RootLayout({
         */}
         <script dangerouslySetInnerHTML={{ __html: THEME_MIGRATION_SCRIPT }} />
         <Provider>
+          {/* Before any song paints: the size and the hidden chords this device reads with. */}
+          <script dangerouslySetInnerHTML={{ __html: SONG_READING_SCRIPT }} />
           <ImpersonationBanner />
           <ActivityPing />
           {/*

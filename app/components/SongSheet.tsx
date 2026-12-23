@@ -11,6 +11,7 @@ import { usePlayer, AudioTrack, SongHistoryEntry } from "@/app/context/PlayerCon
 import AudioTransport from "./AudioTransport";
 import ChordChart from "./ChordChart";
 import RehearsalPlayer from "./song/RehearsalPlayer";
+import SongTextSize from "./song/SongTextSize";
 import TempoPill from "./song/TempoPill";
 import { TransposeProvider } from "./song/TransposeProvider";
 import CueDialog from "./ui/CueDialog";
@@ -18,6 +19,7 @@ import { groupBySections } from "@/app/utils/lyrics";
 import { LYRIC_EYEBROW } from "@/app/utils/lyricMarkers";
 import { SHEET_TITLE } from "@/app/utils/homeHero";
 import { splitSongTitle } from "@/app/utils/songTitle";
+import { SONG_LYRIC_TEXT } from "@/app/utils/songReading";
 import { songPageHref, songSeat } from "@/app/utils/songOpening";
 import { songCoverUrl } from "@/app/utils/songCover";
 import SongCover from "./service/SongCover";
@@ -38,7 +40,7 @@ const ROWS = "divide-y divide-ink/[0.10] border-y border-ink/[0.10]";
 const bodyComponents: PortableTextComponents = {
   block: {
     normal: ({ children }) => (
-      <p className="font-body text-[17px] leading-relaxed text-ink">{children}</p>
+      <p className={`font-body leading-relaxed text-ink ${SONG_LYRIC_TEXT}`}>{children}</p>
     ),
     // The section labels (Verso, Coro) are the song page's own eyebrow — the one
     // other uppercase the sheet allows besides its section titles.
@@ -218,6 +220,9 @@ export default function SongSheet() {
               {/* Lyrics / Chords — primary content */}
               {hasContent && (
                 <div>
+                  <div className="mb-3 flex justify-end">
+                    <SongTextSize />
+                  </div>
                   {hasChords ? (
                     <ChordChart charts={sheet.chords!} defaultKey={sheetPlayKey ?? undefined} />
                   ) : (

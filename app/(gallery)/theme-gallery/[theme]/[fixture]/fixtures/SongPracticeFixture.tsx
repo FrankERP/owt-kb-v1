@@ -106,7 +106,7 @@ export function SongPracticeFixture() {
               (17 px body, no `prose` since ADR-0070): the eyebrow sits on a `div`
               so the `[&>div:first-child>div:first-child]` clause can find it, and
               a fixture with a different wrapper would not reproduce that cascade. */}
-          <div className="max-w-[62ch] font-body text-[17px] leading-relaxed text-ink [&>div:first-child>div:first-child]:!mt-0">
+          <div className="max-w-[62ch] font-body text-[length:calc(17px*var(--song-text,1))] leading-relaxed text-ink [&>div:first-child>div:first-child]:!mt-0">
             {/* Two GROUPS, because `groupBySections` produces one wrapper div per
                 section and that nesting is exactly what the wrapper's
                 `[&>div:first-child>div:first-child]` clause selects against: only
