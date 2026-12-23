@@ -897,6 +897,8 @@ describe("KidsPlanner — a failed save never reads as success", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
       date: "2026-09-13",
       seats: { chiquitos: "c1" },
+      // What the page read for that Sunday (nothing stored yet): the writer refuses a changed one.
+      seen: {},
     });
     // The button came back, still enabled, still announcing unsaved work.
     expect(

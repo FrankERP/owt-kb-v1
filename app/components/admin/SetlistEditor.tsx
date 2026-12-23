@@ -181,6 +181,7 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
   const [allAuthors, setAllAuthors]     = useState<SongTag[]>([]);
   const [createOpen, setCreateOpen]     = useState(false);
   const [createSaving, setCreateSaving] = useState(false);
+  const [createDirty, setCreateDirty]   = useState(false);
   const [createError, setCreateError]   = useState<string | null>(null);
   // A worship night's songs name their leaders from the block's Lead (spec §6).
   const [worshipNight, setWorshipNight] = useState(false);
@@ -508,7 +509,7 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
   useUnsavedGuard(dirty);
   // «Cancelar» inside the editor asks too; the sheet that hosts it asks on Escape, backdrop and
   // drag through the same registry.
-  const cancel = () => { if (confirmLeaveIfUnsaved()) onClose(); };
+  const cancel = () => { if (confirmLeaveIfUnsaved(dirty)) onClose(); };
 
   const rosterIds = new Set(roster.map(m => m.id));
   const staleRows = worshipNight ? entries.filter(e => e.leadIds.some(id => !rosterIds.has(id))) : [];
@@ -776,7 +777,11 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
           label="Nueva canción"
           mode="sheet"
           size="lg"
-          onDismiss={() => { setCreateError(null); setCreateOpen(false); }}
+          // A backdrop tap or drag on the nested sheet asks when the song form has typed work.
+          onDismiss={() => {
+            if (createSaving || !confirmLeaveIfUnsaved(createDirty)) return;
+            setCreateError(null); setCreateOpen(false);
+          }}
         >
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-6">
           {createError && <CueDialogStatus tone="error">{createError}</CueDialogStatus>}
@@ -786,6 +791,7 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
             allAuthors={allAuthors}
             onSubmit={handleCreateSong}
             onClose={() => { setCreateError(null); setCreateOpen(false); }}
+            onDirtyChange={setCreateDirty}
             loading={createSaving}
             canCreateTag={handleCreateTag}
             canCreateAuthor={handleCreateAuthor}

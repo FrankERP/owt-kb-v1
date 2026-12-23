@@ -61,11 +61,14 @@ describe("session proof", () => {
   it("verifies only for the same member and stamp", () => {
     vi.stubEnv("NEXTAUTH_SECRET", "s3cret");
     const proof = sessionProof("m1", "2026-12-23T00:00:00.000Z");
-    expect(verifySessionProof("m1", "2026-12-23T00:00:00.000Z", proof)).toBe(true);
-    expect(verifySessionProof("m2", "2026-12-23T00:00:00.000Z", proof)).toBe(false);
-    expect(verifySessionProof("m1", "2026-12-24T00:00:00.000Z", proof)).toBe(false);
-    expect(verifySessionProof("m1", undefined, proof)).toBe(false);
-    expect(verifySessionProof("m1", "2026-12-23T00:00:00.000Z", "nope")).toBe(false);
+    const soon = Date.parse("2026-12-23T00:01:00.000Z");
+    expect(verifySessionProof("m1", "2026-12-23T00:00:00.000Z", proof, soon)).toBe(true);
+    expect(verifySessionProof("m2", "2026-12-23T00:00:00.000Z", proof, soon)).toBe(false);
+    expect(verifySessionProof("m1", "2026-12-24T00:00:00.000Z", proof, soon)).toBe(false);
+    expect(verifySessionProof("m1", undefined, proof, soon)).toBe(false);
+    expect(verifySessionProof("m1", "2026-12-23T00:00:00.000Z", "nope", soon)).toBe(false);
+    // Ten minutes after the change the proof is spent: a cookie found later cannot renew with it.
+    expect(verifySessionProof("m1", "2026-12-23T00:00:00.000Z", proof, Date.parse("2026-12-23T00:11:00.000Z"))).toBe(false);
   });
   it("gives no proof without a secret", () => {
     vi.stubEnv("NEXTAUTH_SECRET", "");

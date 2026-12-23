@@ -32,9 +32,14 @@ export function hasUnsavedWork(): boolean {
 /**
  * Asks before throwing away unsaved work. Returns true when it is fine to go on: nothing is
  * unsaved, or the person said yes. Call it from a tab change, a sheet dismissal, a month change.
+ *
+ * `own`: when the caller closes ONE editor and knows whether that editor is dirty, it passes it, so
+ * closing a clean «Nueva canción» form never asks because the setlist behind it has unsaved songs.
+ * Without it the question is about the whole page (a tab change, a nav link).
  */
-export function confirmLeaveIfUnsaved(message: string = UNSAVED_LEAVE_COPY): boolean {
-  if (!hasUnsavedWork()) return true;
+export function confirmLeaveIfUnsaved(own?: boolean, message: string = UNSAVED_LEAVE_COPY): boolean {
+  if (own === false) return true;
+  if (own === undefined && !hasUnsavedWork()) return true;
   if (typeof window === "undefined") return true;
   return window.confirm(message);
 }

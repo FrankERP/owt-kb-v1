@@ -154,7 +154,8 @@ export const authOptions: NextAuthOptions = {
         if (updatePayload.sessionProof && token.sanityId && !token.isImpersonating) {
           const live = await fetchMemberAccessFresh(token.sanityId);
           if (verifySessionProof(token.sanityId, live.sessionsValidAfter, updatePayload.sessionProof)) {
-            token.signedInAt = Date.now();
+            // Never behind the stamp, whatever another instance's clock said when it wrote it.
+            token.signedInAt = Math.max(Date.now(), Date.parse(live.sessionsValidAfter ?? "") + 1 || 0);
           }
           return token;
         }

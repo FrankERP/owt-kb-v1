@@ -52,11 +52,23 @@ enum AppBuild {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
     }
 
+    /// The Mac app shares the iPhone's client but counts its builds separately (its own TestFlight run numbers),
+    /// so it says it is the Mac and the server compares it with the Mac's minimum, never the iPhone's.
+    static let platformHeader = "X-App-Platform"
+    static var isMac: Bool {
+        #if targetEnvironment(macCatalyst)
+        return true
+        #else
+        return false
+        #endif
+    }
+
     /// The request with the build header added, unless it already carries one or there is no build to send.
     static func stamp(_ request: URLRequest, build: String? = AppBuild.current) -> URLRequest {
         guard let build, !build.isEmpty, request.value(forHTTPHeaderField: header) == nil else { return request }
         var stamped = request
         stamped.setValue(build, forHTTPHeaderField: header)
+        if isMac { stamped.setValue("mac", forHTTPHeaderField: platformHeader) }
         return stamped
     }
 }

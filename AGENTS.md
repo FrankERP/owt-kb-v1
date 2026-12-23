@@ -15,7 +15,7 @@ rule changes, change both; if they disagree, this file wins.
   at `/me`). Studio embedded at `/studio`. Native apps in `native/` (SwiftUI, Kotlin/Compose) over `/api/app/v1`.
 - **Before claiming done, these must pass:** always `npx tsc --noEmit`, `npm test` (vitest)
   and `npx eslint .` with **0 errors** (warnings are a deliberate backlog — see
-  `eslint.config.mjs`); plus the solver suite of each tree the change touches — `gcf/**`:
+  `eslint.config.mjs` — capped by the `--max-warnings` ratchet in `ci.yml`: never add one); plus the solver suite of each tree the change touches — `gcf/**`:
   `python -m unittest discover -s gcf -t gcf`; `gcf_v3/**`:
   `python -m unittest discover -s gcf_v3 -t gcf_v3`. All five are blocking CI gates (a PR
   that touches neither `gcf/` nor CI skips `solver-v2`; `gates` vouches — ADR-0064). Add
