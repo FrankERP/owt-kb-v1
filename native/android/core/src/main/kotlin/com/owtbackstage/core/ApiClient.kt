@@ -1,5 +1,8 @@
 package com.owtbackstage.core
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
@@ -22,12 +25,56 @@ sealed class ApiException(message: String, cause: Throwable? = null) : Exception
     class AnswerLost : ApiException("answer lost")
 }
 
+/**
+ * «Actualiza Backstage» (Fable review 2026-12-23): when this build is below the server's minimum, every
+ * session-gated door answers `426 upgrade_required`. The phone keeps its session (nothing is signed out or
+ * cleared) and shows one full screen until a newer APK is installed.
+ */
+object AppUpgrade {
+    const val STATUS = 426
+    const val TITLE = "Actualiza Backstage"
+    const val MESSAGE = "Hay una versión nueva de Backstage. Actualízala para seguir usándola."
+
+    /** The APK is handed out by hand (no store yet, README «Distribution»), so the screen says whom to ask. */
+    const val HOW = "Pídele a Frank la versión nueva de la app."
+
+    /** The server's own words (`error`), else [MESSAGE]. */
+    fun message(body: ByteArray): String =
+        runCatching { (BackstageJson.parseToJsonElement(body.decodeToString()) as? JsonObject)?.text("error") }
+            .getOrNull()?.takeIf { it.isNotBlank() } ?: MESSAGE
+}
+
 /** Calls `/api/app/v1/...` with the bearer token: one refresh on `401 invalid_token`, then sign-in. */
 class ApiClient(
     private val config: AppConfig,
     private val authority: SessionAuthority,
     private val transport: HttpTransport,
+    /**
+     * This build's number (the APK's versionCode), sent as `X-App-Build` on every call so the server can tell an
+     * old build to update (Fable review 2026-12-23). Null (tests) sends no header: the server never refuses that.
+     */
+    private val appBuild: String? = null,
 ) {
+    private val upgrade = MutableStateFlow<String?>(null)
+
+    /**
+     * The server's «actualiza» line once any call answered `426`, else null. It stays for the life of the process:
+     * only a newer install clears it. Watched by the screens, so every caller's own handling of the failed call
+     * (most read it as «no se pudo») never matters.
+     */
+    val upgradeRequired: StateFlow<String?> = upgrade.asStateFlow()
+
+    /** The headers every call carries. */
+    private fun headers(bearer: String): MutableMap<String, String> = mutableMapOf(
+        "Authorization" to "Bearer $bearer",
+        "Accept" to "application/json",
+    ).also { map -> appBuild?.let { map[APP_BUILD_HEADER] = it } }
+
+    /** A `426` from any door raises «Actualiza Backstage». Never a sign-out: the session stays as it is. */
+    private fun noteUpgrade(response: HttpResponse) {
+        if (response.status == AppUpgrade.STATUS) upgrade.value = AppUpgrade.message(response.body)
+    }
+
     suspend fun me(): Me = get("/api/app/v1/me")
 
     suspend fun services(): ServicesResponse = get("/api/app/v1/services")
@@ -48,13 +95,14 @@ class ApiClient(
                 transport.send(
                     HttpRequest(
                         url = config.url(path),
-                        headers = mapOf("Authorization" to "Bearer $token", "Accept" to "application/json"),
+                        headers = headers(token),
                         timeoutMillis = timeoutMillis,
                     ),
                 )
             } catch (e: IOException) {
                 throw ApiException.Session(SessionError.Network)
             }
+            noteUpgrade(response)
             when (response.status) {
                 in 200..299 -> return try {
                     BackstageJson.decodeFromString(deserializer, response.body.decodeToString()) to response.body
@@ -279,10 +327,11 @@ class ApiClient(
         val response = transport.send(
             HttpRequest(
                 url = config.url(ME),
-                headers = mapOf("Authorization" to "Bearer $bearer", "Accept" to "application/json"),
+                headers = headers(bearer),
                 timeoutMillis = 30_000,
             ),
         )
+        noteUpgrade(response)
         if (response.status != 200) throw ApiException.Session(SessionError.Server(response.status))
         return try {
             BackstageJson.decodeFromString(Me.serializer(), response.body.decodeToString())
@@ -365,17 +414,14 @@ class ApiClient(
     ): HttpResponse {
         var token = sessionCall { authority.accessToken() }
         repeat(2) { attempt ->
-            val headers = buildMap {
-                put("Authorization", "Bearer $token")
-                put("Accept", "application/json")
-                if (body != null) put("Content-Type", contentType)
-            }
+            val sentHeaders = headers(token).also { if (body != null) it["Content-Type"] = contentType }
             val response = try {
-                transport.send(HttpRequest(url = config.url(path), method = method, headers = headers, body = body, timeoutMillis = timeoutMillis))
+                transport.send(HttpRequest(url = config.url(path), method = method, headers = sentHeaders, body = body, timeoutMillis = timeoutMillis))
             } catch (e: IOException) {
                 if (lostMayHaveLanded) throw ApiException.AnswerLost()
                 throw ApiException.Session(SessionError.Network)
             }
+            noteUpgrade(response)
             if (response.status != 401) return response
             if (ApiUnauthorized.classify(response.body) == ApiUnauthorized.AccountDisabled) {
                 authority.end()
@@ -403,6 +449,9 @@ class ApiClient(
 
         /** Thirty seconds, not the system's sixty: plain GETs, and with poor signal the saved copy is already on screen. */
         const val LAUNCH_TIMEOUT_MILLIS = 30_000L
+
+        /** The build number header the server reads (`app/appAuth/minBuild.ts`). */
+        const val APP_BUILD_HEADER = "X-App-Build"
 
         private const val ME = "/api/app/v1/me"
         private const val NOTICES = "/api/app/v1/me/notices"

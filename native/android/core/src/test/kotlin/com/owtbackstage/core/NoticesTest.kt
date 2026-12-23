@@ -116,6 +116,12 @@ class NoticesWireTest {
         assertNull(NoticeRoute.from("/?service=gone").serviceId(listed))
         assertNull(NoticeRoute.Admin.serviceId(listed))
     }
+
+    // Fable review 2026-12-23: «Proponer setlist» opens on the web until Android has it.
+    @Test fun aProposalOpensOnTheWeb() {
+        assertEquals("https://owt-backstage.vercel.app/me/propose/role-1", NoticeRoute.Proposal("role-1").webUrl("https://owt-backstage.vercel.app/"))
+        assertEquals("https://owt-backstage.vercel.app/me/propose/a%2Fb%20c", NoticeRoute.Proposal("a/b c").webUrl("https://owt-backstage.vercel.app"))
+    }
 }
 
 class NoticesStoreTest {
