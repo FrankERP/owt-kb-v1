@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTransientValue } from "@/app/utils/useTransientValue";
+import { useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
 
 interface Options {
   /** The revision the page was rendered at — the save's `ifRevisionId` guard. */
@@ -132,13 +133,9 @@ export function useAvailability({ initialRev, initialDates, initialNotes = [], o
 
   const upcomingCount = Array.from(dates).filter(d => d >= todayIso).length;
 
-  // Warn before leaving (tab close / refresh / external nav) with unsaved changes.
-  useEffect(() => {
-    if (!dirty) return;
-    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
-    window.addEventListener("beforeunload", h);
-    return () => window.removeEventListener("beforeunload", h);
-  }, [dirty]);
+  // Warn before leaving with unsaved changes: a refresh or tab close, and also a tap on the bottom
+  // nav or the navbar, which `beforeunload` alone never saw (Fable review 2026-12-23).
+  useUnsavedGuard(dirty);
 
   function mark(iso: string) {
     if (dates.has(iso)) return;

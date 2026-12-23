@@ -20,6 +20,7 @@ import {
   type ProposalReviewTarget,
 } from "./proposalHandoff";
 import { visibleAdminTabs } from "./adminTabs";
+import { confirmLeaveIfUnsaved } from "@/app/utils/useUnsavedGuard";
 import { ROLLOUT, navRolloutAllows } from "@/app/utils/rollout";
 
 // Five secondary tabs load on demand (Task 6): Servicios + IntegrityQueuePanel
@@ -83,6 +84,17 @@ export default function AdminPanel({
   const setTab = useCallback(
     (next: Tab) => dispatchReview({ type: "select_tab", tab: next }),
     [],
+  );
+  // The rail stays on screen while the month grid is open, and `key={tab}` below unmounts the
+  // outgoing panel, so a tap on another tab used to throw away a month of hand-assignments
+  // with no prompt (Fable review 2026-12-23, finding 5). Only the person's own tap is gated:
+  // a handoff that moves the panel on purpose is not leaving.
+  const selectTabFromRail = useCallback(
+    (next: Tab) => {
+      if (next !== tab && !confirmLeaveIfUnsaved()) return;
+      setTab(next);
+    },
+    [setTab, tab],
   );
 
   // A soft navigation re-renders this panel in place with a new `initialTab`
@@ -293,7 +305,7 @@ export default function AdminPanel({
       <AdminRail
         tabs={railTabs}
         active={tab}
-        onChange={setTab}
+        onChange={selectTabFromRail}
         integrityTone={integrity.tone}
         // The hook's HELD count, not `queue.count`: the live one is 0 while a
         // reload is in flight, so the dot would read «0 problemas» in red.
