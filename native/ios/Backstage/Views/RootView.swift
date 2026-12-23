@@ -1036,6 +1036,24 @@ extension View {
     }
 }
 
+// MARK: Leaving a sheet with changes
+
+extension View {
+    /// The question every editor asks before it throws away what was typed («Cancelar» with changes).
+    func discardDialog(isPresented: Binding<Bool>, discard: @escaping () -> Void) -> some View {
+        confirmationDialog("¿Descartar los cambios?", isPresented: isPresented, titleVisibility: .visible) {
+            Button("Descartar", role: .destructive, action: discard)
+            Button("Seguir editando", role: .cancel) {}
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// A part of a sheet telling it that it holds text nobody saved or sent (its name, and whether it does), so the
+    /// sheet asks before it closes. Nil where the screen keeps no such count.
+    @Entry var reportUnsaved: ((String, Bool) -> Void)? = nil
+}
+
 // MARK: Loading
 
 /// The list's shape while it loads: the next service's card and two folded ones as quiet
