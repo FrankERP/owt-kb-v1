@@ -33,6 +33,7 @@ const STATIC_PILL =
 
 export default function SongHeroPills({
   keyLabel,
+  originalKey = null,
   bpm,
   bpmText,
   timeSig,
@@ -41,6 +42,9 @@ export default function SongHeroPills({
   revealIndex,
 }: {
   keyLabel: string | null;
+  /** The song's own key, for a song opened in a service's: said beside the sounding key while the
+   * two differ, the sheet's own wording («orig. A»). */
+  originalKey?: string | null;
   bpm: number | null;
   /** A stored BPM that is not a usable number ("~120", "variable"): shown, never tapped. */
   bpmText?: string | null;
@@ -66,6 +70,8 @@ export default function SongHeroPills({
   // A key the maths cannot parse ("—", "Modal") transposes to nonsense, so it
   // stays a badge too.
   const canTranspose = Boolean((transposable || mixTones.length > 1) && shared && nativeKey && rootIndex(nativeKey) >= 0);
+  const soundingKey = shared?.soundingKey ?? keyLabel;
+  const original = originalKey && soundingKey && rootIndex(originalKey) !== rootIndex(soundingKey) ? originalKey : null;
   const mixRoots = new Set(mixTones.map(rootIndex));
   // The ROOT of the sounding key, which is what the 12 pills are: `soundingKey`
   // carries the quality too ("Gm"), and a minor song would then match no option
@@ -83,9 +89,15 @@ export default function SongHeroPills({
               onToggle={() => setOpen((v) => !v)}
               controls={drawerId}
               keyLabel={keyLabel}
+              originalKey={original}
             />
           ) : (
-            <span className="inline-flex min-h-[48px] items-center rounded-full border border-ink/[0.28] px-[18px] font-display text-2xl font-semibold text-key-fg">{formatKey(keyLabel)}</span>
+            <span className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-ink/[0.28] px-[18px] font-display text-2xl font-semibold text-key-fg">
+              {/* The sounding key, not the label: a service's key moves the seat even where nothing
+                  here can be transposed by hand. */}
+              {formatKey(soundingKey)}
+              {original && <span className="font-body text-[13px] font-normal text-ink-dim">orig. {formatKey(original)}</span>}
+            </span>
           ))}
         {bpm ? (
           <TempoPill bpm={bpm} timeSig={timeSig} />

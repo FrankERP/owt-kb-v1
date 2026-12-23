@@ -370,7 +370,88 @@ describe("SaturdayPlanner", () => {
   });
 });
 
+describe("SaturdayPlanner: unsaved work and drafts (Fable review 2026-12-23)", () => {
+  it("asks before losing a changed form, by «Cancelar» or Escape, and never over an untouched one", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderPlanner([ev()]);
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(confirm).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    const notes = screen.getByLabelText("Notas") as HTMLTextAreaElement;
+    notes.focus();
+    fireEvent.change(notes, { target: { value: "Traer sillas" } });
+    fireEvent.keyDown(notes, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect((screen.getByLabelText("Notas") as HTMLTextAreaElement).value).toBe("Traer sillas");
+    // Refusing to leave never moves the caret (ADR-0034).
+    expect(document.activeElement).toBe(notes);
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    confirm.mockRestore();
+  });
+
+  it("says a new meeting stayed a draft, and one saved published went out", async () => {
+    renderPlanner([]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Crear" })[0]);
+    expect(screen.getByText("Borrador: todavía no la ve nadie")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("Guardada como borrador: todavía no la ve nadie")).toBeTruthy();
+    fireEvent.click((await screen.findAllByRole("button", { name: "Crear" }))[0]);
+    fireEvent.click(screen.getByRole("switch", { name: /Publicada/ }));
+    expect(screen.getByText("La ven todos los pastores y se le avisa a quien tenga algo asignado")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("Reunión creada y publicada")).toBeTruthy();
+  });
+
+  it("publishes a draft from its card, saying who is told first, under the revision the card shows", async () => {
+    const far = "2999-11-02";
+    render(
+      <AdminProviders>
+        <SaturdayPlanner month="2999-11" rows={saturdayRows("2999-11", [ev({ date: far, title: "Posada" })])} people={people} canEdit defaultDate={far} />
+      </AdminProviders>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Publicar Posada/ }));
+    expect(calls).toEqual([]);
+    expect(screen.getByText("La van a ver todos los pastores de Jóvenes, y se le avisa a cada quien que tenga algo asignado.")).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Publicar" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(calls).toEqual([{ url: `/api/ministries/jovenes/events/${TOKEN}`, method: "PATCH", body: { _rev: "rev-1", published: true } }]);
+    expect(await screen.findByText("Reunión publicada")).toBeTruthy();
+  });
+
+  it("offers «Publicar» only on a draft, and never to someone who cannot edit", () => {
+    renderPlanner([ev({ published: true })]);
+    expect(screen.queryByRole("button", { name: /^Publicar/ })).toBeNull();
+    cleanup();
+    renderPlanner([ev()], false);
+    expect(screen.queryByRole("button", { name: /^Publicar/ })).toBeNull();
+  });
+});
+
 describe("ProgramEditor", () => {
+  it("asks before losing a changed program, and an unchanged one just closes", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(
+      <AdminProviders>
+        <ProgramEditor event={ev()} people={people} />
+      </AdminProviders>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Editar programa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Editar programa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Agregar línea" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Quién — línea 1")).toBeTruthy();
+    confirm.mockRestore();
+  });
+
   it("sends ONLY the program, under the revision it read, to the program route", async () => {
     render(
       <AdminProviders>
