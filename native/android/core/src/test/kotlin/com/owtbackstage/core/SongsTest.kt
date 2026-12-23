@@ -217,6 +217,12 @@ class LibraryTest {
     @Test fun aSetlistSongOpensItsPage() {
         val seed = SongSeed.of(AppSong(slug = "santo", title = "Santo", key = "G"))
         assertEquals("santo", seed?.slug)
+        assertEquals("G", seed?.serviceKey)
+        // The song's own key and the service's travel apart; the Biblioteca's rows carry no service.
+        val moved = SongSeed.of(AppSong(slug = "santo", title = "Santo", key = "G", songKey = "A"))
+        assertEquals("A" to "G", moved?.key to moved?.serviceKey)
+        assertNull(SongSeed.of(AppSong(slug = "santo", title = "Santo", key = " ", songKey = "A"))?.serviceKey)
+        assertNull(SongSeed.of(LibrarySong(id = "s1", slug = "santo", title = "Santo", key = "A")).serviceKey)
         assertNull(SongSeed.of(AppSong(slug = null, title = "Sin página")))
     }
 }

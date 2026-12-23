@@ -957,7 +957,7 @@ private data class Page(
     val depth: Int
         get() = (if (availability || service != null) 1 else 0) + (if (song != null) 1 else 0) +
             (if (meetingList) 1 else 0) + (if (meeting != null) 1 else 0)
-    val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}|$meeting|$meetingList"
+    val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}|${song?.serviceKey}|$meeting|$meetingList"
 }
 
 private fun MainTab.icon() = when (this) {

@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.owtbackstage.core.ChartLine
 import com.owtbackstage.core.ChordPro
+import com.owtbackstage.core.ServiceTone
 import com.owtbackstage.core.SongChart
 import com.owtbackstage.core.SongLink
 import com.owtbackstage.core.SongLoad
@@ -132,10 +133,10 @@ fun SongPage(seed: SongSeed, load: SongLoad?, retry: () -> Unit) {
                 is SongLoad.Loaded -> {
                     val song = load.detail
                     // The mixes first, as on the web and the iPhone: a musician presses play, then reads.
-                    if (song.mixes.isNotEmpty()) MixSection(song)
+                    if (song.mixes.isNotEmpty()) MixSection(song, seed.serviceKey)
                     // A filled chart replaces the lyric, as on the web (ADR-0018 keeps both stored).
                     if (song.charts.isNotEmpty()) {
-                        ChartSection(song.charts, song.song.key)
+                        ChartSection(song.charts, song.song.key, seed.serviceKey)
                     } else if (song.lyrics != null) {
                         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             SongSectionTitle("Letra", LineIcons.lyrics)
@@ -159,7 +160,10 @@ fun SongPage(seed: SongSeed, load: SongLoad?, retry: () -> Unit) {
 @Composable
 private fun Hero(seed: SongSeed, song: com.owtbackstage.core.LibrarySong?) {
     val byline = song?.byline ?: seed.byline
-    val key = song?.key ?: seed.key
+    val written = song?.key ?: seed.key
+    // From a setlist the pill says the key the team plays it in, with the song's own beside it, as the setlist's row.
+    val key = seed.serviceKey ?: written
+    val original = ServiceTone.original(seed.serviceKey, written)
     val bpm = song?.bpm ?: seed.bpm
     val timeSig = song?.timeSig ?: seed.timeSig
     Box(Modifier.fillMaxWidth()) {
@@ -195,6 +199,7 @@ private fun Hero(seed: SongSeed, song: com.owtbackstage.core.LibrarySong?) {
             if (key != null || bpm != null || timeSig != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     key?.let { KeyPill(it, large = true) }
+                    original?.let { Text("orig. $it", style = bsBody(14), color = BS.inkDim, maxLines = 1) }
                     bpm?.let { FactPill("$it bpm", LineIcons.metronome) }
                     timeSig?.let { FactPill(it, null) }
                 }
@@ -279,12 +284,15 @@ private fun LyricEyebrow(text: String, modifier: Modifier = Modifier) {
 
 /**
  * The chart, with the key it is shown in: − and + move every chord a semitone, and the pill in the middle
- * returns to the key it was written in.
+ * returns to the key it was written in. [serviceKey]: opened from a setlist, so it starts in that key ([ServiceTone]).
  */
 @Composable
-fun ChartSection(charts: List<SongChart>, songKey: String?) {
-    var selected by rememberSaveable { mutableIntStateOf(0) }
-    var semitones by rememberSaveable { mutableIntStateOf(0) }
+fun ChartSection(charts: List<SongChart>, songKey: String?, serviceKey: String? = null) {
+    // Started again when the charts themselves change (the fresh read after the kept copy): the same index and the
+    // same semitones over another chart would be another key.
+    val keys = charts.map { it.key }
+    var selected by rememberSaveable(keys, songKey, serviceKey) { mutableIntStateOf(ServiceTone.opening(charts, songKey, serviceKey).chart) }
+    var semitones by rememberSaveable(keys, songKey, serviceKey) { mutableIntStateOf(ServiceTone.opening(charts, songKey, serviceKey).semitones) }
     // Off for someone who only sings: the chart's words alone, as the web's «Acordes» switch.
     var showChords by rememberSaveable { mutableStateOf(true) }
     val chart = charts[selected.coerceIn(0, charts.size - 1)]
