@@ -289,7 +289,7 @@ fun Banner(text: String, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         LineIcon(LineIcons.warning, 16.dp, warning)
-        Text(text, style = bsBody(14), color = warning)
+        Text(text, style = bsBody(14), color = warning, modifier = Modifier.announced())
     }
 }
 
@@ -308,7 +308,8 @@ fun OfflineStrip(shownSince: Long?, now: Long, retry: () -> Unit) {
     ) {
         LineIcon(LineIcons.wifiOff, 16.dp, warning)
         Column(Modifier.weight(1f)) {
-            Text(OfflineCopy.TITLE, style = bsBody(14, BodyWeight.Semibold), color = warning)
+            // Only this line: the one under it counts the minutes and would be read again at each one.
+            Text(OfflineCopy.TITLE, style = bsBody(14, BodyWeight.Semibold), color = warning, modifier = Modifier.announced())
             Text(OfflineCopy.detail(shownSince, now), style = bsBody(13), color = BS.inkMuted, maxLines = 2)
         }
         Text(
