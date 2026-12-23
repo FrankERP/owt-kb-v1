@@ -1344,9 +1344,11 @@ would be invisible to exactly the members who saw the old one.
 
 **`PlayerContext.tsx`** ([PlayerContext.tsx](../app/context/PlayerContext.tsx)) — exposed via
 `PlayerProvider` + `usePlayer()` (throws outside the provider). Holds two feature areas:
-- **Audio player** — one shared `HTMLAudioElement`; `player: {track, isPlaying}` +
+- **Audio player** — one shared `HTMLAudioElement`; `player: {track, isPlaying, loading}` +
   `playTrack`/`togglePlay`/`closePlayer`/`seek`/`getAudio`. A refused `play()` (iOS outside a
   gesture, a failed load) flips `isPlaying` back to false, so the transport never shows ‖ over silence.
+  `loading` («Cargando…») runs from the tap to the first sound, and on a stall. A failed load moves a run on in
+  silence; with no next track it raises `loadFailures`, which `AudioPlayer` turns into the toast, and the next tap loads it again.
 - **Runs** (2026-10-22, «Ensayar el setlist») — `queue: {tracks, index} | null` +
   `playQueue(tracks, index?)` / `skip(±1)`. A run advances by itself on `ended` through the SAME
   element (a locked phone keeps playing), stops after its last track, and is ended by `playTrack`

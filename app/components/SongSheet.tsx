@@ -294,6 +294,7 @@ export default function SongSheet() {
                   <AudioTransport
                     track={sheetTrack}
                     isPlaying={player.isPlaying}
+                    loading={player.loading}
                     currentTime={currentTime}
                     duration={duration}
                     progress={progress}

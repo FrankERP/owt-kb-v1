@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import AudioPlayer from "@/app/components/AudioPlayer";
+import { ToastProvider } from "@/app/components/ui/Toast";
 import { PlayerProvider, usePlayer } from "../PlayerContext";
 
 function deferred<T>() {
@@ -92,6 +94,81 @@ describe("PlayerContext sheet requests", () => {
     });
 
     expect(getByTestId("state").textContent).toBe("none");
+  });
+});
+
+describe("a mix that is loading, or fails", () => {
+  const track = { url: "/api/audio/s1/k1", title: "Banda completa", songTitle: "Santo", songSlug: "santo" };
+  const other = { ...track, url: "/api/audio/s2/k2", songTitle: "Digno" };
+  let audio: (MockAudio & { error?: unknown }) | null = null;
+
+  beforeEach(() => {
+    vi.stubGlobal("Audio", class extends MockAudio {
+      constructor() {
+        super();
+        // eslint-disable-next-line @typescript-eslint/no-this-alias -- the test holds the provider's one element
+        audio = this;
+      }
+    });
+  });
+
+  function Buttons() {
+    const { playTrack, playQueue, togglePlay, closePlayer } = usePlayer();
+    return (
+      <>
+        <button onClick={() => playTrack(track)}>one</button>
+        <button onClick={() => playQueue([track, other])}>run</button>
+        <button onClick={togglePlay}>toggle</button>
+        <button onClick={() => closePlayer()}>close</button>
+      </>
+    );
+  }
+  const show = () => render(<PlayerProvider><ToastProvider><Buttons /><AudioPlayer /></ToastProvider></PlayerProvider>);
+  const fire = (name: string) => act(() => { audio!.dispatchEvent(new Event(name)); });
+  const FAILED = "No se pudo cargar la mezcla. Revisa tu señal e intenta de nuevo.";
+  const said = (root: HTMLElement) => root.ownerDocument.body.textContent!.includes(FAILED);
+
+  it("says «Cargando…» until there is sound, and again when it runs dry mid-song", () => {
+    const { getByText, container } = show();
+    fireEvent.click(getByText("one"));
+    expect(container.textContent).toContain("Cargando…");
+    fire("playing");
+    expect(container.textContent).not.toContain("Cargando…");
+    fire("waiting");
+    expect(container.textContent).toContain("Cargando…");
+    fireEvent.click(getByText("toggle"));
+    expect(container.textContent).not.toContain("Cargando…");
+  });
+
+  it("a failed track stops, says so once, and the next tap loads it again", () => {
+    const { getByText, getByRole, container } = show();
+    fireEvent.click(getByText("one"));
+    audio!.error = { code: 4 };
+    fire("error");
+    expect(said(container)).toBe(true);
+    expect(container.textContent).not.toContain("Cargando…");
+    audio!.src = "gone";
+    fireEvent.click(getByRole("button", { name: /^Reproducir Santo/ }));
+    expect(audio!.src).toBe(track.url);
+    expect(container.textContent).toContain("Cargando…");
+  });
+
+  it("in a run the failure moves on in silence, and only the last one is told", () => {
+    const { getByText, container } = show();
+    fireEvent.click(getByText("run"));
+    fire("error");
+    expect(audio!.src).toBe(other.url);
+    expect(said(container)).toBe(false);
+    fire("error");
+    expect(said(container)).toBe(true);
+  });
+
+  it("closing the player is never a failure", () => {
+    const { getByText, container } = show();
+    fireEvent.click(getByText("one"));
+    fireEvent.click(getByText("close"));
+    fire("error");
+    expect(said(container)).toBe(false);
   });
 });
 
