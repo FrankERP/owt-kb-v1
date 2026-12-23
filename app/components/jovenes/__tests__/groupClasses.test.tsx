@@ -210,8 +210,31 @@ describe("GroupClasses", () => {
     fireEvent.click(screen.getByRole("button", { name: "Crear clases" }));
     await waitFor(() => expect(screen.getByText(/Se crearon 1 de 3/)).toBeTruthy());
     expect(refresh).not.toHaveBeenCalled();
-    fireEvent.click(screen.getAllByRole("button", { name: "Cerrar" }).at(-1)!);
+    // Two classes were never created: closing asks before dropping them.
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const closeIt = () => fireEvent.click(screen.getAllByRole("button", { name: "Cerrar" }).at(-1)!);
+    closeIt();
+    expect(screen.getByText(/Se crearon 1 de 3/)).toBeTruthy();
+    expect(refresh).not.toHaveBeenCalled();
+    closeIt();
     expect(refresh).toHaveBeenCalled();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    confirm.mockRestore();
+  });
+
+  it("a half-written class asks before it is lost, and an untouched one just closes", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    show([cls("2026-11-22", "Cap 6")]);
+    fireEvent.click(screen.getByRole("button", { name: /Nueva clase/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(confirm).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Nueva clase/ }));
+    fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Cap 7" } });
+    fireEvent.keyDown(screen.getByLabelText("Título"), { key: "Escape" });
+    expect((screen.getByLabelText("Título") as HTMLInputElement).value).toBe("Cap 7");
+    expect(confirm).toHaveBeenCalledTimes(1);
+    confirm.mockRestore();
   });
 
   it("a «Recorrer» refused for a held later class stays open with its words (a reload would not fix it)", async () => {
