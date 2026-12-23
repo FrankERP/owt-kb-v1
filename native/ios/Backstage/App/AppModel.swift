@@ -786,6 +786,15 @@ final class AppModel {
         return outcome
     }
 
+    /// Whether the team already sees a service: every published one of the next three months is in the list. Nil when
+    /// the list cannot say (not loaded, another ministry's admin, a day outside it, an older server's proposal).
+    func isPublished(serviceId: String?, date: String) -> Bool? {
+        guard let serviceId, case .loaded(let today, let list) = services else { return nil }
+        if list.contains(where: { $0.id == serviceId }) { return true }
+        guard let days = ServiceDay.daysBetween(today, date), (0...90).contains(days) else { return nil }
+        return false
+    }
+
     /// One admin message into a proposal's thread.
     func postAdminProposalMessage(proposalId: String, body: String) async -> ProposalMessageOutcome {
         do {

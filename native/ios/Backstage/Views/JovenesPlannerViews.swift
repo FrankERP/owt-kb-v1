@@ -1060,12 +1060,13 @@ enum PlannerSheetEnd: Equatable {
     case lost
 
     /// D5's table for a meeting write. `created`: a create; `date`: the form's date; `month`: the month on screen.
-    static func of(_ write: PlannerWrite, created: Bool, deleting: Bool, date: String, month: String) -> PlannerSheetEnd {
+    /// `published`: the form's switch, as it was sent.
+    static func of(_ write: PlannerWrite, created: Bool, deleting: Bool, published: Bool = true, date: String, month: String) -> PlannerSheetEnd {
         switch write {
         case .saved:
             if deleting { return .close(toast: "Reunión borrada", month: nil) }
             let elsewhere = !date.hasPrefix(month)
-            return .close(toast: PlannerCopy.savedToast(created: created, date: date, month: month), month: elsewhere ? String(date.prefix(7)) : nil)
+            return .close(toast: PlannerCopy.savedToast(created: created, published: published, date: date, month: month), month: elsewhere ? String(date.prefix(7)) : nil)
         case .alreadyCreated:
             // A repeat of a create that landed: show the meeting's month, as a fresh «saved» would.
             return .close(toast: PlannerCopy.alreadyCreated, month: date.hasPrefix(month) ? nil : String(date.prefix(7)))
@@ -1096,6 +1097,7 @@ final class PlannerSheetState {
         _ request: PlannerWriteRequest,
         created: Bool,
         deleting: Bool,
+        published: Bool = true,
         date: String,
         controller: JovenesPlannerController,
         toast: (String) -> Void
@@ -1104,7 +1106,7 @@ final class PlannerSheetState {
         saving = true
         message = nil
         defer { saving = false }
-        let end = PlannerSheetEnd.of(await controller.write(request), created: created, deleting: deleting, date: date, month: month)
+        let end = PlannerSheetEnd.of(await controller.write(request), created: created, deleting: deleting, published: published, date: date, month: month)
         switch end {
         case .close(let text, let moveTo):
             toast(text)
@@ -1267,7 +1269,7 @@ struct PlannerSaturdaySheet: View {
         } else {
             request = .create(PlannerCreateBody(token: token, form: .saturday(trimmed)))
         }
-        let closes = await state.run(request, created: stored == nil, deleting: false, date: form.date, controller: controller) { model.toast = $0 }
+        let closes = await state.run(request, created: stored == nil, deleting: false, published: form.published, date: form.date, controller: controller) { model.toast = $0 }
         if closes { dismiss() }
     }
 
@@ -1442,7 +1444,7 @@ struct PlannerGroupSheet: View {
         } else {
             request = .create(PlannerCreateBody(token: token, form: .group(sent)))
         }
-        let closes = await state.run(request, created: stored == nil, deleting: false, date: form.date, controller: controller) { model.toast = $0 }
+        let closes = await state.run(request, created: stored == nil, deleting: false, published: form.published, date: form.date, controller: controller) { model.toast = $0 }
         if closes { dismiss() }
     }
 

@@ -544,7 +544,8 @@ struct AdminProposalDetail: View {
                     },
                     reload: { Task { await reload() } },
                     postMessage: postMessage,
-                    verifyThread: verifyThread
+                    verifyThread: verifyThread,
+                    published: published(binding.wrappedValue.proposal)
                 )
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)
@@ -579,10 +580,16 @@ struct AdminProposalDetail: View {
                 action: open.action,
                 proposal: state?.proposal,
                 initialText: keptNotes[open.action] ?? "",
+                published: published(state?.proposal),
                 confirm: { text in await decide(open, notes: text) }
             )
             .presentationDetents(open.action == .approve ? [.large] : [.medium, .large])
         }
+    }
+
+    private func published(_ proposal: AdminProposal?) -> Bool? {
+        guard let proposal else { return nil }
+        return model.isPublished(serviceId: proposal.serviceId, date: proposal.service.date)
     }
 
     private var covers: [String: String] {
@@ -629,7 +636,9 @@ struct AdminProposalDetail: View {
             state?.finishDecision(outcome)
             switch outcome {
             case .done(let answer):
-                note = ProposalDecisionOutcome.doneText(answer, action: open.action)
+                // Inicio's setlist just changed; and the line below needs to know whether anyone sees the service.
+                if open.action == .approve { await model.loadServices() }
+                note = ProposalDecisionOutcome.doneText(answer, action: open.action, published: published(state?.proposal))
                 decisions += 1
                 passOverReadsSoFar()
                 await reload()
@@ -704,6 +713,8 @@ struct AdminProposalContent: View {
     let postMessage: (String) async -> ProposalMessageOutcome
     /// Reads the conversation again after a message's answer was lost (`ConversationThread`).
     let verifyThread: () async -> [ThreadMessage]?
+    /// Whether the team already sees this service; nil when the app cannot tell.
+    var published: Bool? = nil
 
     private var proposal: AdminProposal { state.proposal }
 
@@ -898,9 +909,10 @@ struct AdminProposalContent: View {
             }
         case .approved:
             VStack(alignment: .leading, spacing: 10) {
-                Label("Setlist publicado", systemImage: "checkmark.seal.fill")
+                Label(ProposalDecisionOutcome.approvedText(published: published), systemImage: published == false ? "pencil.circle" : "checkmark.seal.fill")
                     .font(.bsBody(15, .semibold))
-                    .foregroundStyle(BS.positive)
+                    .foregroundStyle(published == false ? BS.warning : BS.positive)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button("Reabrir para ajustes") { decide(.reopen) }
                     .font(.bsBody(16, .semibold))
                     .foregroundStyle(BS.accent)
@@ -941,22 +953,28 @@ struct DecisionSheetView: View {
     @Environment(\.dismiss) private var dismiss
     let action: ProposalAction
     let proposal: AdminProposal?
+    /// Whether the team already sees the service; nil when the app cannot tell.
+    let published: Bool?
     let confirm: (String) async -> Next
     @State private var text: String
     @State private var sending = false
     @State private var problem: String?
     @FocusState private var focused: Bool
 
-    init(action: ProposalAction, proposal: AdminProposal?, initialText: String = "", confirm: @escaping (String) async -> Next) {
+    init(
+        action: ProposalAction, proposal: AdminProposal?, initialText: String = "", published: Bool? = nil,
+        confirm: @escaping (String) async -> Next
+    ) {
         self.action = action
         self.proposal = proposal
+        self.published = published
         self.confirm = confirm
         _text = State(initialValue: initialText)
     }
 
     private var title: String {
         switch action {
-        case .approve: "¿Aprobar y publicar este setlist?"
+        case .approve: published == false ? "¿Aprobar este setlist?" : "¿Aprobar y publicar este setlist?"
         case .requestChanges: "Pedir cambios"
         case .reopen: "Reabrir para ajustes"
         }
@@ -997,7 +1015,10 @@ struct DecisionSheetView: View {
                         }
                         .padding(14)
                         .cardSurface()
-                        Text("El setlist del servicio se reemplaza por esta propuesta y se avisa al líder y a quienes editaron la propuesta. Si el servicio está publicado, el equipo recibe el aviso del setlist.")
+                        Text("El setlist del servicio se reemplaza por esta propuesta y se avisa al líder y a quienes editaron la propuesta. "
+                            + (published == false
+                                ? "El servicio sigue en borrador: el equipo lo ve cuando lo publiques."
+                                : "Si el servicio está publicado, el equipo recibe el aviso del setlist."))
                             .font(.bsBody(14))
                             .foregroundStyle(BS.inkMuted)
                     } else {
