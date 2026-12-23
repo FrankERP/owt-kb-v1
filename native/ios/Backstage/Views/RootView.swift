@@ -166,6 +166,8 @@ enum MainTab: Hashable {
 
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
+    /// The keyboard's commands; nil in a test.
+    @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
     let me: Me
     @State private var showingProfile = false
     /// «Avisos» (N-N1 D8), from the bell on every tab's top bar.
@@ -246,6 +248,7 @@ struct MainTabs: View {
             // A notice tapped before these tabs existed still brings its ministry forward.
             if model.pushTarget != nil { routePush() }
         }
+        .modifier(TabShortcuts(tabs: destinations, answer: answerShortcut))
         .onChange(of: ministry) { _, now in
             opened.insert(now)
             // The whole screen changed: VoiceOver starts again from the new page.
@@ -293,7 +296,54 @@ struct MainTabs: View {
     }
 }
 
+/// Tells the menu which tabs show, and hands the tabs what the menu asks for.
+private struct TabShortcuts: ViewModifier {
+    @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
+    let tabs: [MainTab]
+    let answer: (AppShortcuts.Request) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: tabs, initial: true) { _, now in shortcuts?.tabs = now }
+            .onChange(of: shortcuts?.requests) { _, _ in
+                if let wanted = shortcuts?.request { answer(wanted) }
+            }
+            // Signed out: the menu goes back to «Pestaña 1».
+            .onDisappear { shortcuts?.tabs = [] }
+    }
+}
+
 extension MainTabs {
+    /// The keyboard's commands on the tabs: a tab by its place, the Biblioteca's search, and the reload that pulling
+    /// down does on the tab showing.
+    fileprivate func answerShortcut(_ request: AppShortcuts.Request) {
+        switch request {
+        case .tab(let place):
+            if destinations.indices.contains(place) { tabs[ministry] = destinations[place] }
+        case .search:
+            if destinations.contains(.library) {
+                tabs[ministry] = .library
+            } else if ministries.contains(.worship), MainDestinations.of(me, showing: .worship).contains(.library) {
+                ministryRaw = AppMinistry.worship.rawValue
+                tabs[.worship] = .library
+            } else {
+                return
+            }
+            shortcuts?.openSearch()
+        case .reload:
+            let showing = tab(ministry).wrappedValue
+            Task {
+                switch showing {
+                case .home, .admin: await model.reload()
+                case .library: await model.loadCatalogue(force: true)
+                case .calendar: await calendar.reload()
+                case .jovenes: _ = await jovenes.reload()
+                case .kids: await kids.reload()
+                }
+            }
+        }
+    }
+
     /// A tapped notice (N-P1) or aviso (N-N1 D8): its ministry comes forward first, then the tab that opens the
     /// target, which takes it (on its first appearance too).
     fileprivate func routePush() {
@@ -973,10 +1023,26 @@ private struct ClosablePage: ViewModifier {
     var action: PageAction?
     /// The Biblioteca's song on an iPad: a button to put the list away, and the same one to bring it back.
     var songAlone: SongAlone?
+    @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
+    @Environment(\.ministryShowing) private var ministryShowing
+    /// This page among the ones ⌘[ may close.
+    @State private var page = UUID()
+    @State private var onScreen = false
+
+    private func close() { if let closePage { closePage() } else { dismiss() } }
 
     func body(content: Content) -> some View {
         content
             .toolbar(.hidden, for: .navigationBar)
+            .onAppear { onScreen = true }
+            .onDisappear { onScreen = false }
+            // Another ministry's page stays built behind the one showing: it is not on screen.
+            .onChange(of: onScreen && ministryShowing, initial: true) { _, showing in
+                if showing { shortcuts?.pageShown(page) } else { shortcuts?.pageGone(page) }
+            }
+            .onChange(of: shortcuts?.closes) { _, _ in
+                if shortcuts?.topPage == page { close() }
+            }
             .safeAreaInset(edge: .top, spacing: 0) {
                 HStack(spacing: 8) {
                     if let songAlone {
@@ -1008,7 +1074,7 @@ private struct ClosablePage: ViewModifier {
                         }
                         .buttonStyle(.plain)
                     }
-                    Button { if let closePage { closePage() } else { dismiss() } } label: {
+                    Button { close() } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 14, weight: .bold))
                             .foregroundStyle(BS.ink)
