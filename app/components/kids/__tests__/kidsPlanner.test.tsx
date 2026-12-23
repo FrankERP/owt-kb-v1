@@ -889,7 +889,7 @@ describe("KidsPlanner — a failed save never reads as success", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Guardar borradores" }));
 
-    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/No se guardaron/));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/No se guardó Domingo, 13 de septiembre/));
     // ONE Sunday was touched, so exactly one PUT went out — the untouched,
     // seatless Sundays must not mint empty documents.
     expect(fetchMock).toHaveBeenCalledTimes(1);
