@@ -7,6 +7,7 @@ import { formatClock } from "@/app/utils/formatClock";
 export default function AudioTransport({
   track,
   isPlaying,
+  loading = false,
   currentTime,
   duration,
   progress,
@@ -18,6 +19,8 @@ export default function AudioTransport({
 }: {
   track: AudioTrack;
   isPlaying: boolean;
+  /** Asked to play and no sound yet: said in words, beside the song's name. */
+  loading?: boolean;
   currentTime: number;
   duration: number;
   progress: number;
@@ -65,6 +68,7 @@ export default function AudioTransport({
           {track.tone && (
             <span className="shrink-0 font-label text-[11px] text-accent/70">{track.tone}</span>
           )}
+          <span role="status" className="shrink-0 font-body text-xs text-ink-muted">{loading ? "Cargando…" : ""}</span>
           {run && (
             <span className="ml-auto shrink-0 font-label text-[11px] tabular-nums text-mono-500">
               <span aria-hidden>{run.index + 1}/{run.total}</span>
