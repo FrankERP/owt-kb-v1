@@ -682,6 +682,7 @@ struct TopBar: View {
                         Text("BACKSTAGE")
                             .font(.bsLabel(15))
                             .tracking(3)
+                            .bigTitle()
                             .foregroundStyle(BS.ink)
                             .accessibilityAddTraits(.isHeader)
                     }
