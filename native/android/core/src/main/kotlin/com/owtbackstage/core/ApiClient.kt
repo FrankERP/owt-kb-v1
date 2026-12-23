@@ -845,6 +845,115 @@ class ApiClient(
             ?: return AvailabilitySweepOutcome.Failed(AvailabilityCopy.SWEEP_FAILED)
         return AvailabilitySweepOutcome.from(response.status, response.body)
     }
+
+    // MARK: People, songs, activity and the year summary (N-PE1, N-S1, N-A1)
+    //
+    // Each door answers its outcome; a session that ended throws. `send` repeats a request only after a `401`, which
+    // the door's guard answers before any writer runs, so a repeat never writes twice. A read with no answer is
+    // `Failed`; a write whose answer was lost may have landed: `Unknown`, never repeated (the iPhone's People.swift,
+    // SongEdit.swift, Activity.swift and YearSummary.swift).
+
+    /** «Personas»: everyone, with the form's lists (403 = not the super-admin). In memory only: it carries emails. */
+    suspend fun people(): PeopleLoad {
+        val response = adminRead(peopleRoot, 60_000) ?: return PeopleLoad.Failed
+        return PeopleLoad.from(response.status, response.body)
+    }
+
+    /** «Agregar»: the whole form. */
+    suspend fun createPerson(body: PeopleBody): PeopleWrite<PersonAnswer> =
+        peopleWrite(peopleRoot, "POST", PeopleBodies.encoded(body), PeopleWrite.decoding())
+
+    /** «Editar»: only the fields the person changed (D5). */
+    suspend fun editPerson(token: String, body: PeopleBody): PeopleWrite<PersonEditAnswer> =
+        peopleWrite(personPath(token), "PATCH", PeopleBodies.encoded(body), PeopleWrite.decoding())
+
+    suspend fun deletePerson(token: String): PeopleWrite<Unit> = peopleWrite(personPath(token), "DELETE", null, { })
+
+    suspend fun setPersonAccess(token: String, disabled: Boolean): PeopleWrite<PersonAnswer> =
+        peopleWrite(personPath(token, "/access"), "PATCH", JsonObject(mapOf("disabled" to JsonPrimitive(disabled))).toString().encodeToByteArray(), PeopleWrite.decoding())
+
+    /** A password the super-admin typed for someone else. Never logged, echoed or kept (D8): it lives in this body only. */
+    suspend fun setPersonPassword(token: String, password: String): PeopleWrite<Unit> =
+        peopleWrite(personPath(token, "/password"), "POST", JsonObject(mapOf("password" to JsonPrimitive(password))).toString().encodeToByteArray(), { })
+
+    /** The square JPEG the screen made, as the multipart field `photo` (as Profile's [uploadPhoto]). */
+    suspend fun uploadPersonPhoto(token: String, jpeg: ByteArray): PeopleWrite<PersonPhotoAnswer> {
+        val boundary = "Backstage-${java.util.UUID.randomUUID()}"
+        val body = java.io.ByteArrayOutputStream().apply {
+            write("--$boundary\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"foto.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".encodeToByteArray())
+            write(jpeg)
+            write("\r\n--$boundary--\r\n".encodeToByteArray())
+        }.toByteArray()
+        return peopleWrite(personPath(token, "/photo"), "POST", body, PeopleWrite.decoding(), contentType = "multipart/form-data; boundary=$boundary")
+    }
+
+    /** «Cerrar sesiones de la app»: no body. */
+    suspend fun revokePersonSessions(token: String): PeopleWrite<RevokeAnswer> =
+        peopleWrite(personPath(token, "/app-sessions/revoke"), "POST", null, PeopleWrite.decoding())
+
+    private suspend fun <A> peopleWrite(
+        path: String,
+        method: String,
+        body: ByteArray?,
+        decode: (ByteArray) -> A?,
+        contentType: String = "application/json",
+    ): PeopleWrite<A> {
+        val response = try {
+            send(path, method = method, body = body, timeoutMillis = 60_000, lostMayHaveLanded = true, contentType = contentType)
+        } catch (e: ApiException.AnswerLost) {
+            return PeopleWrite.Unknown
+        } catch (e: ApiException.Session) {
+            if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+            return PeopleWrite.Unknown
+        }
+        return PeopleWrite.from(response.status, response.body, decode)
+    }
+
+    private fun personPath(token: String, tail: String = ""): String = "$peopleRoot/${segment(token)}$tail"
+
+    /** «Editar canción»'s read of one song (403, 404 thrown). */
+    suspend fun songEditor(songId: String): SongEditorRead = get(songPath(songId))
+
+    /** Tags, authors and the songs with no lyric. */
+    suspend fun songCatalog(): SongCatalogRead = get("$adminSongs/catalog")
+
+    /** One save under the revision the editor showed. A lost answer is `Unknown`: only a read settles it (D4). */
+    suspend fun saveSong(songId: String, body: SongPatchBody): SongWriteOutcome = songWrite(songPath(songId), "PATCH", body.encoded())
+
+    /** A create under the form's key: a retry with the same key answers the song it made (D5). */
+    suspend fun createSong(body: SongCreateBody): SongWriteOutcome = songWrite(adminSongs, "POST", body.encoded())
+
+    /** Deletes the song at the revision the editor showed (D6). */
+    suspend fun deleteSong(songId: String, rev: String): SongWriteOutcome = songWrite(songPath(songId) + "?rev=${segment(rev)}", "DELETE", null)
+
+    /** «+ Crear» in the tag picker (D8). */
+    suspend fun createSongTag(name: String): SongTagOutcome {
+        val body = JsonObject(mapOf("name" to JsonPrimitive(name))).toString().encodeToByteArray()
+        val response = adminWrite("$adminSongs/tags", "POST", body) ?: return SongTagOutcome.Unknown
+        return SongTagOutcome.from(response.status, response.body)
+    }
+
+    private suspend fun songWrite(path: String, method: String, body: ByteArray?): SongWriteOutcome {
+        val response = adminWrite(path, method, body, timeoutMillis = 60_000) ?: return SongWriteOutcome.Unknown
+        return SongWriteOutcome.from(response.status, response.body)
+    }
+
+    private fun songPath(songId: String): String = "$adminSongs/${segment(songId)}"
+
+    /** «Actividad»: who has come in, and when (403 = not an admin). */
+    suspend fun activity(): ActivityLoad {
+        val response = adminRead("/api/app/v1/admin/activity", 60_000) ?: return ActivityLoad.Failed
+        return ActivityLoad.from(response.status, response.body)
+    }
+
+    /** «Resumen del año»: 403 = not an admin of Alabanza; 404 = not open to this account yet. */
+    suspend fun yearSummary(): YearSummaryLoad {
+        val response = adminRead("/api/app/v1/admin/year-summary", 60_000) ?: return YearSummaryLoad.Failed
+        return YearSummaryLoad.from(response.status, response.body)
+    }
+
+    private val peopleRoot: String get() = "/api/app/v1/admin/people"
+    private val adminSongs: String get() = "/api/app/v1/admin/songs"
 }
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
