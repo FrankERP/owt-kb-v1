@@ -20,6 +20,9 @@ import com.owtbackstage.core.MemberActivityOutcome
 import com.owtbackstage.core.ProfileStore
 import com.owtbackstage.core.Reentry
 import com.owtbackstage.core.CalendarRead
+import com.owtbackstage.core.AdminProposalsStore
+import com.owtbackstage.core.DraftServicesStore
+import com.owtbackstage.core.ServiceIntegrityStore
 import com.owtbackstage.core.JovenesBody
 import com.owtbackstage.core.JovenesPartSave
 import com.owtbackstage.core.KidsMemberBody
@@ -69,7 +72,7 @@ class BackstageApplication : Application() {
     private val transport by lazy { OkHttpTransport() }
     private val authority by lazy { SessionAuthority(config, KeystoreTokenStore(noBackupFilesDir), transport) }
     // The versionCode goes on every call as `X-App-Build`, so the server can ask an old APK to update (Fable review 2026-12-23).
-    private val api by lazy { ApiClient(config, authority, transport, appBuild = BuildConfig.VERSION_CODE.toString()) }
+    val api by lazy { ApiClient(config, authority, transport, appBuild = BuildConfig.VERSION_CODE.toString()) }
 
     /** «Actualiza Backstage»: the server's line once any call answered 426, else null (never a sign-out). */
     val upgradeRequired: kotlinx.coroutines.flow.StateFlow<String?> get() = api.upgradeRequired
@@ -139,6 +142,18 @@ class BackstageApplication : Application() {
 
     /** The ministry showing, per person, across launches. */
     val ministryChoice: MinistryChoice by lazy { MinistryChoice(PrefsKeyValueStore(this, "main")) }
+
+    /** The admin's proposals queue, read from launch for an admin (the Admin tab's badge, Inicio's row). */
+    val adminProposals: AdminProposalsStore by lazy { AdminProposalsStore(AdminProposalsStore.Calls.live(api, controller)) }
+
+    /** «Datos de servicios»: read at most every 5 minutes. */
+    val serviceIntegrity: ServiceIntegrityStore by lazy { ServiceIntegrityStore(ServiceIntegrityStore.Calls.live(api, controller)) }
+
+    /** «Copiar la banda»: pairs the server refused this session, remembered when the sheet opens again. */
+    val bandCopyRefused: MutableSet<String> = mutableSetOf()
+
+    /** «Servicios sin publicar». */
+    val draftServices: DraftServicesStore by lazy { DraftServicesStore(DraftServicesStore.Calls.live(api, controller)) }
 
     /**
      * «Mi parte»'s open form, outside the activity so a rotation or a theme change keeps what was typed (Fable review
@@ -257,6 +272,10 @@ class BackstageApplication : Application() {
                 activity.reset()
                 jovenes.reset()
                 kids.reset()
+                adminProposals.reset()
+                draftServices.reset()
+                serviceIntegrity.reset()
+                bandCopyRefused.clear()
                 pushOpens.value = null
                 heldPart = null
                 push.signedOut()
