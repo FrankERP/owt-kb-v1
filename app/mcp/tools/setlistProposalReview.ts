@@ -537,7 +537,9 @@ export async function reviewProposalResult(
       if (args.action === "approve") {
         const n = effects.songs?.length ?? 0;
         lines.push(
-          `Setlist publicado en ${label}: ${count(n, "canción", "canciones")}. /, /schedule y las páginas de canciones se actualizan.`,
+          effects.published === false
+            ? `Setlist guardado en ${label}: ${count(n, "canción", "canciones")}. El servicio sigue en borrador: el equipo todavía no lo ve.`
+            : `Setlist publicado en ${label}: ${count(n, "canción", "canciones")}. /, /schedule y las páginas de canciones se actualizan.`,
         );
       } else if (args.action === "request_changes") {
         lines.push(`Cambios pedidos en la propuesta de ${label}; la nota quedó en su conversación.`);
