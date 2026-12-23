@@ -5,12 +5,14 @@ struct BackstageApp: App {
     /// Owns the app model, so notification taps and the scene reach the same one (N-P1 D7).
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @Environment(\.scenePhase) private var scenePhase
+    @State private var shortcuts = AppShortcuts()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(delegate.model)
                 .environment(delegate.model.player)
+                .environment(shortcuts)
                 .background(MacWindowFloor())
                 .task { await delegate.model.start() }
                 .onChange(of: scenePhase) { _, phase in
@@ -19,6 +21,7 @@ struct BackstageApp: App {
                     }
                 }
         }
+        .commands { AppCommands(shortcuts: shortcuts, player: delegate.model.player) }
     }
 }
 

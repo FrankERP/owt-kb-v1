@@ -750,6 +750,7 @@ struct JovenesHomeScreen: View {
             }
             Text("Jóvenes")
                 .font(.bsDisplay(52, relativeTo: .largeTitle))
+                .bigTitle()
                 .foregroundStyle(BS.ink)
                 .padding(.top, 28)
                 .accessibilityAddTraits(.isHeader)

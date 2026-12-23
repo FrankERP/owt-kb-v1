@@ -305,4 +305,18 @@ final class KidsTests: XCTestCase {
         XCTAssertEqual(KidsMonthGrid.shift("2026-01", -1), "2025-12")
         XCTAssertEqual(KidsMonthGrid.shift("2026-12", 1), "2027-01")
     }
+
+    /// Since 2026-12-21 a published Kids Sunday tells its people: no words may say «sin aviso».
+    func testTheWordsSayWhoHearsAboutASunday() {
+        let day = "2026-12-27"
+        XCTAssertEqual(KidsCopy.askPublish(day, next: true), "¿Publicar el domingo 27 de diciembre?")
+        XCTAssertTrue(KidsCopy.publishNotice(day, next: true, today: "2026-12-23").contains("les llega una notificación"))
+        XCTAssertTrue(KidsCopy.publishNotice(day, next: true, today: "2026-12-28").contains("no se avisa a nadie"))
+        XCTAssertTrue(KidsCopy.publishNotice(day, next: false, today: "2026-12-23").contains("no se avisa a nadie"))
+        for text in [KidsCopy.publishedWarning(1), KidsCopy.publishedWarning(3), KidsCopy.membersChange] {
+            XCTAssertFalse(text.contains("sin aviso"), text)
+        }
+        XCTAssertEqual(KidsCopy.saved(2), "Borradores guardados (2 domingo(s)).")
+        XCTAssertEqual(KidsCopy.saved(2, published: true), "Cambios guardados (2 domingo(s)).")
+    }
 }
