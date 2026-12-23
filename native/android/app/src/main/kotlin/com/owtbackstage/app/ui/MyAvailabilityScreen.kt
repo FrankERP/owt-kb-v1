@@ -799,7 +799,7 @@ private fun SaveBar(state: MyAvailabilityState, save: () -> Unit, retry: () -> U
                     },
                     style = bsBody(15, BodyWeight.Semibold),
                     color = BS.negative,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).announced(),
                 )
                 if (line != SaveLine.Invalid) BrandButton("Reintentar", retry, Modifier.width(150.dp))
             }
