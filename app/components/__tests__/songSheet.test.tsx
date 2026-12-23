@@ -29,6 +29,7 @@ type Sheet = {
   timeSig?: string;
   cover?: string | null;
   rehearsalMixes?: unknown[];
+  history?: unknown[];
 };
 
 const BASE: Sheet = {
@@ -162,6 +163,24 @@ describe("SongSheet from a service", () => {
     show();
     expect(screen.getAllByRole("button", { name: /^Reproducir/ })).toHaveLength(1);
     expect(screen.getByRole("radio", { name: "A" }).getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+describe("SongSheet history", () => {
+  it("says who led each past service, and only the date when nobody is recorded", () => {
+    sheet = {
+      ...BASE,
+      history: [
+        { week: "2026-12-20", _type: "featuredSongs", play_key: "G", leaders: [{ name: "Gaby" }, { name: "Hugo" }] },
+        { week: "2026-12-12", _type: "saturdarSongs", play_key: "A", leaders: [{ name: "Liu" }] },
+        { week: "2026-11-01", _type: "featuredSongs", play_key: "A", leaders: [] },
+      ],
+    };
+    render(<CueDialogProvider><SongSheet /></CueDialogProvider>);
+    const rows = screen.getAllByRole("button", { name: /de 2026/ }).map((b) => b.textContent);
+    expect(rows[0]).toContain("Domingo 20 de diciembre de 2026Dirigieron");
+    expect(rows[1]).toContain("Sábado 12 de diciembre de 2026Dirigió");
+    expect(rows[2]).toBe("Domingo 1 de noviembre de 2026A");
   });
 });
 
