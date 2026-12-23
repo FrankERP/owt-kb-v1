@@ -27,6 +27,11 @@ import com.owtbackstage.core.ReauthOutcome
 import com.owtbackstage.core.JovenesForm
 import com.owtbackstage.core.JovenesPartWords
 import com.owtbackstage.core.PartForm
+import com.owtbackstage.core.PublicationController
+import com.owtbackstage.core.ServiceMessagesController
+import com.owtbackstage.core.ServiceSeenStore
+import com.owtbackstage.app.ui.ServiceAdminTools
+import com.owtbackstage.app.ui.adminRunner
 import androidx.activity.result.PickVisualMediaRequest
 import com.owtbackstage.core.AppConfig
 import com.owtbackstage.core.AppController
@@ -133,6 +138,20 @@ class MainActivity : ComponentActivity() {
         override val profile get() = app.profile
         override val origin get() = BuildConfig.BACKSTAGE_ORIGIN
         override fun reenter(done: (ReauthOutcome) -> Unit) = openReentry(done)
+        override val adminProposals get() = app.adminProposals
+        override val draftServices get() = app.draftServices
+        override val serviceAdminTools: ServiceAdminTools by lazy {
+            ServiceAdminTools(
+                adminRunner(),
+                messages = { id -> ServiceMessagesController(id, ServiceMessagesController.Calls.live(app.api, app.controller)) },
+                unpublish = { id ->
+                    PublicationController(id, PublicationController.Calls.live(app.api, app.controller, app.draftServices), PublicationController.Mode.UnpublishRow)
+                },
+                seen = { id -> ServiceSeenStore(id) { roleId -> app.api.serviceViews(roleId) } },
+            )
+        }
+        override fun draftPublication(roleId: String) =
+            PublicationController(roleId, PublicationController.Calls.live(app.api, app.controller, app.draftServices), PublicationController.Mode.DraftPage)
         override val jovenes get() = app.jovenes
         override val kids get() = app.kids
         override val ministryChoice get() = app.ministryChoice
