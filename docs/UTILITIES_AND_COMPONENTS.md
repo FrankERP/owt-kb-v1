@@ -1012,7 +1012,9 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   ([jovenesClassesModel.ts](../app/utils/jovenesClassesModel.ts)) and the component
   **`GroupClasses`** [C] («Clases del grupo» in Planear Jóvenes). `BookIcon` in `icons.tsx`. **`sendEventWrite`**/**`writeMessage`**
   ([eventWrite.ts](../app/components/jovenes/eventWrite.ts)) — the one client caller of the event
-  routes (`eventsUrl`, `eventUrl`, `programUrl`, `partUrl`). Components (`app/components/jovenes/`): `SaturdayPlanner`, `GroupCalendar`, `ProgramEditor`
+  routes (`eventsUrl`, `eventUrl`, `programUrl`, `partUrl`). **`publishWords.ts`** — what a save or a publish says it did
+  and who is told, pinned against the server's notice modules; **`PublishButton`** [C] publishes a draft from its card after
+  asking. The four editors ask before losing a changed form (`useUnsavedGuard`). Components (`app/components/jovenes/`): `SaturdayPlanner`, `GroupCalendar`, `ProgramEditor`
   (`compact` = the quiet «Programa» beside a row's «Editar»), `PersonSelect` (its «Escribir un
   nombre…» typed mode is OPT-IN via `onTypedName`, passed only by the meeting's seats — never by the
   program editor, whose lines keep members only). **Since ADR-0086 (2026-11-12) these screens are
