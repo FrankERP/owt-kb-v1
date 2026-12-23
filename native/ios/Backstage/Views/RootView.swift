@@ -285,7 +285,8 @@ struct MainTabs: View {
         .animation(.easeOut(duration: 0.25), value: model.toast)
         .task(id: model.toast) {
             guard model.toast != nil else { return }
-            try? await Task.sleep(for: .seconds(2.5))
+            // Two lines need longer to read than «Publicado».
+            try? await Task.sleep(for: .seconds((model.toast?.count ?? 0) > 40 ? 4.5 : 2.5))
             if !Task.isCancelled { model.toast = nil }
         }
     }
