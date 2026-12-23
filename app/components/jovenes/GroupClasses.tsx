@@ -87,6 +87,9 @@ export default function GroupClasses({
   const roster: Roster | null = rosters.find((r) => r.series === picked) ?? rosters[0] ?? null;
   const [showPast, setShowPast] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  // «Borrar clase» asks twice, like «Borrar reunión» in the calendar and the Saturday planner: it sat in
+  // the same footer as «Cancelar» and deleted at one tap (Fable review 2026-12-23).
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ticking, setTicking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -116,6 +119,7 @@ export default function GroupClasses({
 
   function openClass(event: ClassView | null) {
     setError(null);
+    setConfirmDelete(false);
     setDialog({ kind: "class", event, form: classForm(group, today, roster?.series ?? "", event ?? undefined), token: crypto.randomUUID() });
   }
   function patchClass(patch: Partial<ClassForm>) {
@@ -527,7 +531,11 @@ export default function GroupClasses({
             {error && <CueDialogStatus tone="error">{error}</CueDialogStatus>}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               {dialog.event ? (
-                <Button variant="ghost" size="lg" onClick={removeClass} disabled={busy}>Borrar clase</Button>
+                confirmDelete ? (
+                  <Button variant="danger" size="lg" onClick={removeClass} busy={busy} busyLabel="Borrando…">Sí, borrar</Button>
+                ) : (
+                  <Button variant="ghost" size="lg" onClick={() => setConfirmDelete(true)} disabled={busy}>Borrar clase</Button>
+                )
               ) : (
                 <span />
               )}

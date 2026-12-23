@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import { buildPlannerView, type PlannerView, type SeatView } from "@/app/utils/kidsPlannerView";
 import {
   KIDS_SEAT_LABELS,
+  KIDS_SEATS,
   type KidsAssignment,
   type KidsRoom,
   type KidsSeat,
@@ -121,6 +122,11 @@ const errText = (err: unknown) => (err instanceof Error ? err.message : "error d
 
 const displayName = (member: PlannerMember) => member.alias?.trim() || member.member_name;
 
+/** Same four seats (an absent seat equals an empty one). */
+function sameSeats(a: PlannerSchedule["seats"], b: PlannerSchedule["seats"]): boolean {
+  return KIDS_SEATS.every((seat) => (a[seat] || null) === (b[seat] || null));
+}
+
 const asMap = (rows: PlannerSchedule[]): Record<string, PlannerSchedule> =>
   Object.fromEntries(rows.map((row) => [row.date, row]));
 
@@ -158,6 +164,12 @@ export default function KidsPlanner({
   const [history, setHistory] = useState<PlannerSchedule[]>(initialHistory);
   // Which Sundays already exist as documents — an untouched, seatless Sunday must
   // not be created in Sanity just because "Guardar borradores" swept the month.
+  // The seats each Sunday had when this page READ it (Fable review 2026-12-23). A save sends them
+  // as `seen`, and the server refuses a Sunday someone else changed meanwhile instead of writing
+  // this page's old copy over it. Only Sundays that differ from it are saved at all.
+  const [loadedSeats, setLoadedSeats] = useState<Record<string, PlannerSchedule["seats"]>>(() =>
+    Object.fromEntries(initialSchedules.map((row) => [row.date, row.seats])),
+  );
   const [stored, setStored] = useState<Set<string>>(
     () => new Set(initialSchedules.map((row) => row.date)),
   );
@@ -336,6 +348,7 @@ export default function KidsPlanner({
         setHistory(past);
 
         setSchedules(asMap(rows));
+        setLoadedSeats(Object.fromEntries(rows.map((row) => [row.date, row.seats])));
         setStored(new Set(rows.map((row) => row.date)));
         setWarnings([]);
         setDiagnostics([]);
@@ -518,27 +531,40 @@ export default function KidsPlanner({
   async function saveDrafts() {
     setSaving(true);
     const failed: string[] = [];
+    const changed: string[] = [];
     const saved: string[] = [];
+    const savedSeats: Record<string, PlannerSchedule["seats"]> = {};
     try {
       for (const date of sundays) {
         const seats = schedules[date]?.seats ?? {};
         // Nothing to say about this Sunday and no document to correct: skip it
         // rather than mint an empty `kidsSchedule`.
         if (Object.keys(seats).length === 0 && !stored.has(date)) continue;
+        // Untouched since it was read: writing it again could only undo someone else's change.
+        if (sameSeats(seats, loadedSeats[date] ?? {})) continue;
         try {
           const res = await fetch("/api/kids/schedules", {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ date, seats }),
+            body: JSON.stringify({ date, seats, seen: loadedSeats[date] ?? {} }),
           });
-          if (!res.ok) failed.push(date);
-          else saved.push(date);
+          if (res.status === 409) changed.push(date);
+          else if (!res.ok) failed.push(date);
+          else { saved.push(date); savedSeats[date] = seats; }
         } catch {
           failed.push(date);
         }
       }
-      if (saved.length > 0) setStored((prev) => new Set([...prev, ...saved]));
-      if (failed.length > 0) {
+      if (saved.length > 0) {
+        setStored((prev) => new Set([...prev, ...saved]));
+        setLoadedSeats((prev) => ({ ...prev, ...savedSeats }));
+      }
+      if (changed.length > 0) {
+        showToast({
+          kind: "error",
+          text: `Alguien más cambió ${changed.map(formatSunday).join(", ")} mientras editabas. No lo guardé para no borrar su cambio: vuelve a abrir el mes y revisa.`,
+        });
+      } else if (failed.length > 0) {
         showToast({
           kind: "error",
           text: `No se guardaron ${failed.length} domingo(s): ${failed.map(formatSunday).join(", ")}.`,
@@ -559,9 +585,11 @@ export default function KidsPlanner({
       const res = await fetch("/api/kids/schedules", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date, seats, published: next }),
+        body: JSON.stringify({ date, seats, published: next, seen: loadedSeats[date] ?? {} }),
       });
+      if (res.status === 409) throw new Error("alguien más cambió este domingo; vuelve a abrir el mes");
       if (!res.ok) throw new Error(`respuesta ${res.status}`);
+      setLoadedSeats((prev) => ({ ...prev, [date]: seats }));
       setSchedules((prev) => ({
         ...prev,
         [date]: { date, seats, published: next },

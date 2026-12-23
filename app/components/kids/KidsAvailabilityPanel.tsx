@@ -30,6 +30,22 @@ interface ServerState {
   unavailabilityNotes: { date: string; note: string }[];
 }
 
+/**
+ * Pure: the person's dates and notes are what the manager started from. The 409 guard is on the whole
+ * profile revision, which also moves when the volunteer merely opens the app (`lastSeen`) or changes a
+ * setting; then the manager's edits are still safe to apply, as `/me` already does
+ * (`useAvailability.ts`). Fable review 2026-12-23.
+ */
+export function sameAvailability(
+  a: { unavailableDates?: string[]; unavailabilityNotes?: { date: string; note: string }[] },
+  b: { unavailableDates?: string[]; unavailabilityNotes?: { date: string; note: string }[] },
+): boolean {
+  const dates = (x: typeof a) => JSON.stringify([...(x.unavailableDates ?? [])].sort());
+  const notes = (x: typeof a) =>
+    JSON.stringify([...(x.unavailabilityNotes ?? [])].map((n) => [n.date, n.note.trim()]).sort());
+  return dates(a) === dates(b) && notes(a) === notes(b);
+}
+
 const errText = (err: unknown) => (err instanceof Error ? err.message : "error desconocido");
 
 const displayName = (member: AvailabilityMember) => member.alias?.trim() || member.member_name;
@@ -156,15 +172,25 @@ export default function KidsAvailabilityPanel({ initialMembers }: Props) {
       const kept = Array.from(dates).sort();
       const keptSet = new Set(kept);
       const notes = (selected.unavailabilityNotes ?? []).filter((note) => keptSet.has(note.date));
-      const res = await fetch(`/api/kids/members/${selected._id}/availability`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          _rev: selected._rev,
-          unavailableDates: kept,
-          unavailabilityNotes: notes,
-        }),
-      });
+      const send = (rev: string | null) =>
+        fetch(`/api/kids/members/${selected._id}/availability`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            _rev: rev,
+            unavailableDates: kept,
+            unavailabilityNotes: notes,
+          }),
+        });
+      let res = await send(selected._rev);
+      if (res.status === 409) {
+        const current = (await res.clone().json()) as ServerState;
+        // Only the revision moved (an app open, a setting): the dates are still what the manager
+        // edited from, so apply the edits on the new revision, once.
+        if (current._rev && current._rev !== selected._rev && sameAvailability(current, selected)) {
+          res = await send(current._rev);
+        }
+      }
       if (res.status === 409) {
         const current = (await res.json()) as ServerState;
         adopt(selected._id, current);
