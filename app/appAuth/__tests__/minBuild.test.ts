@@ -20,4 +20,8 @@ describe("minBuild (Fable review 2026-12-23)", () => {
     expect(needsUpgrade("ios", "1", {})).toBe(false);
     expect(needsUpgrade("android", "8", { APP_MIN_BUILD_IOS: "68", APP_MIN_BUILD_ANDROID: "9" })).toBe(true);
   });
+  it("holds the Mac to its own minimum, never the iPhone's", () => {
+    expect(needsUpgrade("ios", "3.1", { APP_MIN_BUILD_IOS: "68" }, "mac")).toBe(false);
+    expect(needsUpgrade("ios", "3.1", { APP_MIN_BUILD_IOS: "68", APP_MIN_BUILD_MAC: "4" }, "mac")).toBe(true);
+  });
 });

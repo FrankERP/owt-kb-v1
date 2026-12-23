@@ -112,8 +112,10 @@ export interface GrantStoreConfig<G extends ProtocolGrant, NewInput> {
    * rotation, the jti that rotation replaced is answered with the current successor instead of being
    * treated as reuse. Without it, a phone that sent the refresh and lost the answer (locked mid-request
    * on weak signal) presented the old token next time and the whole grant was revoked: back to the
-   * sign-in screen. A thief holding the old token gets at most this window, and only a copy of a token
-   * whose next rotation by either side revokes the other. Absent: no grace (the MCP family).
+   * sign-in screen. The accepted cost: within the window a stolen old token also gets the successor, and
+   * two holders who refresh within the same window can keep sharing it; once they drift more than the
+   * window apart, the next stale presentation is a reuse and revokes the grant. Absent: no grace (the
+   * MCP family).
    */
   refreshGraceMs?: number;
 }

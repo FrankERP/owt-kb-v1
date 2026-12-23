@@ -50,6 +50,11 @@ export async function checkPasswordLimited(
   now: () => Date = () => new Date(),
 ): Promise<LimitedCheck> {
   const reserved = await reserveAttempt(memberId, now);
+  if (!reserved.ok && reserved.outcome.status !== 429 && process.env.NODE_ENV === "development") {
+    // A local checkout without Sanity tokens cannot keep the counter; there, sign-in compares as it
+    // always did instead of refusing every password. Production fails closed.
+    return (await bcrypt.compare(password, hash)) ? { ok: true } : { ok: false, reason: "wrong" };
+  }
   if (!reserved.ok) return { ok: false, reason: reserved.outcome.status === 429 ? "too_many" : "unavailable" };
   const valid = await bcrypt.compare(password, hash);
   if (!valid) return { ok: false, reason: "wrong" };
@@ -107,7 +112,7 @@ export async function proveIdentityForChange(
  */
 export async function endOtherSessions(
   memberId: string,
-  opts: { keepGrantId?: string; now?: Date } = {},
+  opts: { keepGrantId?: string; now?: Date; origin?: string } = {},
 ): Promise<string | null> {
   const now = opts.now ?? new Date();
   const validAfter = now.toISOString();
@@ -121,12 +126,15 @@ export async function endOtherSessions(
       count: 0,
       windowStart: validAfter,
     });
-    await writeClient.patch(_id).set({ sessionsValidAfter: validAfter }).commit();
+    // `count: 0` too: after a reset the person must be able to sign in with the new password at once,
+    // not wait out a lockout the old password earned.
+    await writeClient.patch(_id).set({ sessionsValidAfter: validAfter, count: 0 }).commit();
     stamped = validAfter;
   } catch (err) {
     console.error("[step-up] sessionsValidAfter write failed:", err instanceof Error ? err.message : err);
   }
-  const origin = canonicalOrigin();
+  // The phone's own origin when a phone made the change, so a preview revokes its own grants.
+  const origin = opts.origin ?? canonicalOrigin();
   if (origin) {
     const revoked = await revokeAllAppGrants(memberId, origin, APP_REVOKE_REASON.password, now, opts.keepGrantId);
     if (!revoked.ok) console.error("[step-up] app grant revoke after password change failed");
@@ -146,8 +154,18 @@ export function sessionProof(memberId: string, validAfter: string): string | nul
   return createHmac("sha256", secret).update(`session-proof:${memberId}:${validAfter}`).digest("base64url");
 }
 
-export function verifySessionProof(memberId: string, validAfter: string | undefined, proof: unknown): boolean {
+/** A proof is good for this long after the change: the browser renews right away or signs in again. */
+export const SESSION_PROOF_WINDOW_MS = 10 * 60 * 1000;
+
+export function verifySessionProof(
+  memberId: string,
+  validAfter: string | undefined,
+  proof: unknown,
+  nowMs: number = Date.now(),
+): boolean {
   if (!validAfter || typeof proof !== "string" || proof === "") return false;
+  const at = Date.parse(validAfter);
+  if (!Number.isFinite(at) || nowMs - at > SESSION_PROOF_WINDOW_MS) return false;
   const expected = sessionProof(memberId, validAfter);
   if (!expected) return false;
   const a = Buffer.from(expected);
