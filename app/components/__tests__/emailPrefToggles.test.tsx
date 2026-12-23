@@ -10,6 +10,8 @@
 
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// ProfilePanel renews the session after a password change (`useSession().update`); no provider here.
+vi.mock("next-auth/react", () => ({ useSession: () => ({ update: vi.fn() }), signIn: vi.fn() }));
 import EmailPrefToggles, {
   EMAIL_PREF_ROWS,
   resolveEmailPrefs,

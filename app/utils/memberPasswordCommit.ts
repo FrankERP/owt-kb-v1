@@ -100,7 +100,7 @@ export function nextReservation(
 type Reserved = { ok: true; rev: string } | { ok: false; outcome: PasswordOutcome };
 
 /** D4 step 1–3: one committed reservation, or the refusal that stops the compare. */
-async function reserveAttempt(memberId: string, now: () => Date): Promise<Reserved> {
+export async function reserveAttempt(memberId: string, now: () => Date): Promise<Reserved> {
   // An untokened read of a dotted id answers «no record» with no error: the limit would never fire.
   if (!hasReadToken()) return { ok: false, outcome: refuse(503, PASSWORD_ERROR.unavailable) };
   const _id = passwordAttemptsDocId(memberId);
@@ -141,7 +141,7 @@ async function reserveAttempt(memberId: string, now: () => Date): Promise<Reserv
 }
 
 /** After a committed change: the count back to 0, under the reservation's revision. Never fails the change. */
-async function resetAttempts(memberId: string, rev: string): Promise<void> {
+export async function resetAttempts(memberId: string, rev: string): Promise<void> {
   try {
     await writeClient.patch(passwordAttemptsDocId(memberId)).ifRevisionId(rev).set({ count: 0 }).commit();
   } catch {
