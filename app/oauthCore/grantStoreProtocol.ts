@@ -134,7 +134,8 @@ export interface GrantStore<G extends ProtocolGrant, NewInput> {
     sub: string,
     origin: string,
     reason: string,
-    opts: { now: Date },
+    /** `keep`: one grant left alone, the phone that is making the change (a password change ends the OTHER sessions). */
+    opts: { now: Date; keep?: string },
   ): Promise<{ ok: true; revoked: number } | GrantStoreFailure>;
   /** For tests only. */
   clearCache(): void;
@@ -304,7 +305,7 @@ export function createGrantStore<G extends ProtocolGrant, NewInput>(
     sub: string,
     origin: string,
     reason: string,
-    opts: { now: Date },
+    opts: { now: Date; keep?: string },
   ): Promise<{ ok: true; revoked: number } | GrantStoreFailure> {
     let raw: unknown;
     try {
@@ -317,7 +318,7 @@ export function createGrantStore<G extends ProtocolGrant, NewInput>(
     } catch (cause) {
       return { ok: false, reason: "server_error", cause };
     }
-    const ids = (Array.isArray(raw) ? raw : []).filter((id): id is string => config.isGrantId(id));
+    const ids = (Array.isArray(raw) ? raw : []).filter((id): id is string => config.isGrantId(id) && id !== opts.keep);
     if (ids.length === 0) return { ok: true, revoked: 0 };
     const set = config.buildRevocationPatch({ reason, at: new Date().toISOString() });
     let tx = client.transaction();

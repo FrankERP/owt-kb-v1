@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveManager } from "@/app/utils/authGuards";
 import { setMemberPasswordAsAdmin } from "@/app/utils/memberPasswordCommit";
+import { endOtherSessions } from "@/app/utils/accountStepUp";
 import { MemberDeletedError } from "@/app/utils/memberPrivateWrite";
 import { accountDeletedBody } from "@/app/utils/accountDeleted";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
@@ -40,5 +41,8 @@ async function postHandler(req: NextRequest) {
     return NextResponse.json({ error: "Miembro no encontrado." }, { status: 404 });
   }
 
+  // A reset is usually because the password leaked or was forgotten: every session of that person
+  // signs in again with the new one (Fable review 2026-12-23).
+  await endOtherSessions(sanityMemberId);
   return NextResponse.json({ ok: true });
 }
