@@ -106,6 +106,15 @@ import com.owtbackstage.core.AdminProposalsStore
 import com.owtbackstage.core.DraftService
 import com.owtbackstage.core.DraftServicesStore
 import com.owtbackstage.core.PublicationController
+import com.owtbackstage.core.DayMath
+import com.owtbackstage.core.MonthPlanPhotos
+import com.owtbackstage.core.PlannedService
+import com.owtbackstage.core.TeamEditController
+import com.owtbackstage.core.TeamEditTarget
+import com.owtbackstage.core.AvailabilityController
+import com.owtbackstage.core.RulesController
+import com.owtbackstage.core.MonthEditController
+import com.owtbackstage.core.MonthPlanController
 import com.owtbackstage.core.ProgramEditor
 import com.owtbackstage.core.PlannedMeeting
 import com.owtbackstage.core.JovenesClassesController
@@ -233,6 +242,18 @@ interface AppActions {
 
     /** «Mi parte» over a planned meeting's own store. */
     fun partFormOver(store: MinistryStore<JovenesBody>, token: String, form: JovenesForm, words: JovenesPartWords, rev: String?): PartForm? = null
+
+    /** «Generar mes»: one plan for the whole app, so a plan in progress survives leaving the page. */
+    val monthPlan: MonthPlanController? get() = null
+
+    /** «Editar mes», «Reglas del planeador» and «Disponibilidad»: one controller per visit. */
+    fun monthEdit(today: String): MonthEditController? = null
+    fun plannerRules(): RulesController? = null
+    fun teamAvailability(): AvailabilityController? = null
+
+    /** «Editar equipo» over a proposed service of «Generar mes», or over a saved service. */
+    fun proposalTeamEdit(target: TeamEditTarget.Proposal, planned: PlannedService, photos: Map<String, String>): TeamEditController? = null
+    fun serviceTeamEdit(roleId: String, date: String): TeamEditController? = null
 
     /** A draft service's publish flow. */
     fun draftPublication(roleId: String): PublicationController? = null
@@ -376,6 +397,11 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var adminDraftsOn by rememberSaveable { mutableStateOf(false) }
     var adminDraft by remember { mutableStateOf<DraftService?>(null) }
     var adminIntegrityOn by rememberSaveable { mutableStateOf(false) }
+    // «Opciones de servicios»: «Generar mes» (plan), «Editar mes» (month), «Reglas» (rules), «Disponibilidad» (availability).
+    var adminSection by rememberSaveable { mutableStateOf<String?>(null) }
+    var rulesOverPlan by rememberSaveable { mutableStateOf(false) }
+    var adminLeaveAsks by remember { mutableStateOf(0) }
+    val monthPlanState by (actions.monthPlan?.state ?: NoMonthPlan).collectAsState()
     // «Proponer setlist»: the service whose composer is open, on the tab it was opened from.
     var proposingId by rememberSaveable { mutableStateOf<String?>(null) }
     var proposingTab by rememberSaveable { mutableStateOf<String?>(null) }
@@ -523,7 +549,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     }
     val adminKey: String? = when (tab) {
         MainTab.Admin -> adminDraft?.let { "draft:${it.id}" } ?: adminProposalId?.let { "p:$it" }
-            ?: adminArchived?.let { "a:${it.id}" } ?: if (adminDraftsOn) "drafts" else if (adminIntegrityOn) "integrity" else null
+            ?: adminArchived?.let { "a:${it.id}" } ?: if (adminDraftsOn) "drafts" else if (adminIntegrityOn) "integrity"
+            else if (rulesOverPlan) "rules" else adminSection
         MainTab.Home -> homeProposalId?.takeIf { homeService == null && homeSong == null }?.let { "p:$it" }
         else -> null
     }
@@ -534,7 +561,9 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             adminProposalId != null -> adminProposalId = null
             adminArchived != null -> adminArchived = null
             adminDraftsOn -> adminDraftsOn = false
-            else -> adminIntegrityOn = false
+            adminIntegrityOn -> adminIntegrityOn = false
+            adminSection == "availability" && !rulesOverPlan -> adminSection = null
+            else -> adminLeaveAsks++
         }
     }
     val proposingService = proposingId?.takeIf { proposingTab == tab.name }?.let { id ->
@@ -581,7 +610,14 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             // The tab already on screen: back to its root, as on the iPhone.
             when (t) {
                 MainTab.Home -> { homeOpenId = null; homeSong = null; homeProposalId = null }
-                MainTab.Admin -> { adminDraft = null; adminProposalId = null; adminArchived = null; adminDraftsOn = false; adminIntegrityOn = false; ministrySong = null }
+                MainTab.Admin -> {
+                    if (adminSection != null && adminSection != "availability" && adminDraft == null && adminProposalId == null) {
+                        adminLeaveAsks++
+                    } else {
+                        adminDraft = null; adminProposalId = null; adminArchived = null; adminDraftsOn = false; adminIntegrityOn = false
+                        adminSection = null; rulesOverPlan = false; ministrySong = null
+                    }
+                }
                 MainTab.Calendar -> { calendarOpenId = null; calendarSong = null }
                 MainTab.Library -> librarySong = null
                 MainTab.Jovenes -> { meetingToken = null; meetingListOn = false; ministrySong = null; jovenesPlanOn = false; plannedToken = null }
@@ -619,6 +655,18 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 meetingListOn = false
             }
             NoticeRoute.Kids -> tabName = MainTab.Kids.name
+            NoticeRoute.AdminAvailability -> if (Destination.Admin in MainDestinations.of(me)) {
+                adminDraft = null
+                adminProposalId = null
+                adminArchived = null
+                adminDraftsOn = false
+                adminIntegrityOn = false
+                rulesOverPlan = false
+                adminSection = "availability"
+                tabName = MainTab.Admin.name
+            } else {
+                tabName = MainTab.Home.name
+            }
             NoticeRoute.Admin -> if (Destination.Admin in MainDestinations.of(me)) {
                 adminDraft = null
                 adminProposalId = null
@@ -800,6 +848,57 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                     )
                                 }
                             }
+                            page.admin == "plan" -> actions.monthPlan?.let { plan ->
+                                val runner = remember(actions) { actions.adminRunner() }
+                                val services = loaded?.services.orEmpty()
+                                MonthPlanScreen(
+                                    plan,
+                                    runner,
+                                    toast = { appToast = it },
+                                    storedDates = remember(services) { services.map { it.date }.toSet() },
+                                    photos = remember(services) { MonthPlanPhotos.from(services) },
+                                    seeRules = { rulesOverPlan = true },
+                                    openDrafts = { adminDraftsOn = true },
+                                    teamEditFor = { target, planned, photos -> actions.proposalTeamEdit(target, planned, photos)!! },
+                                    leave = { adminSection = null },
+                                    leaveRequests = adminLeaveAsks,
+                                )
+                            }
+                            page.admin == "month" -> {
+                                val today = loaded?.today ?: DayMath.cdmxToday(System.currentTimeMillis())
+                                val controller = remember { actions.monthEdit(today) }
+                                val runner = remember(actions) { actions.adminRunner() }
+                                val services = loaded?.services.orEmpty()
+                                if (controller != null) {
+                                    MonthEditScreen(controller, runner, remember(services) { MonthPlanPhotos.from(services) }, leave = { adminSection = null }, leaveRequests = adminLeaveAsks)
+                                }
+                            }
+                            page.admin == "rules" -> {
+                                val controller = remember(rulesOverPlan) { actions.plannerRules() }
+                                val runner = remember(actions) { actions.adminRunner() }
+                                if (controller != null) {
+                                    RulesScreen(
+                                        controller,
+                                        runner,
+                                        postToast,
+                                        leave = { if (rulesOverPlan) rulesOverPlan = false else adminSection = null },
+                                        leaveRequests = adminLeaveAsks,
+                                    )
+                                }
+                            }
+                            page.admin == "availability" -> {
+                                val controller = remember { actions.teamAvailability() }
+                                val runner = remember(actions) { actions.adminRunner() }
+                                if (controller != null) {
+                                    TeamAvailabilityScreen(
+                                        controller,
+                                        runner,
+                                        postToast,
+                                        teamEditFor = { roleId, date -> actions.serviceTeamEdit(roleId, date)!! },
+                                        leave = { adminSection = null },
+                                    )
+                                }
+                            }
                             page.admin == "integrity" -> actions.serviceIntegrity?.let { store ->
                                 val runner = remember(actions) { actions.adminRunner() }
                                 ServiceIntegrityScreen(store, runner)
@@ -854,8 +953,18 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                         open = { adminProposalId = it },
                                         openArchived = { adminArchived = it },
                                         openDrafts = { adminDraftsOn = true },
-                                        options = actions.serviceIntegrity?.let { store -> { ServiceIntegrityOption(store, runner) { adminIntegrityOn = true } } },
-                                        optionsAttention = AdminOptionsCopy.attention(false, integrityState.entry),
+                                        options = {
+                                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                actions.monthPlan?.let { plan -> MonthPlanOption(plan) { adminSection = "plan" } }
+                                                if (actions.monthPlan != null) {
+                                                    MonthEditOption { adminSection = "month" }
+                                                    RulesOption { adminSection = "rules" }
+                                                    TeamAvailabilityOption { adminSection = "availability" }
+                                                }
+                                                actions.serviceIntegrity?.let { store -> ServiceIntegrityOption(store, runner) { adminIntegrityOn = true } }
+                                            }
+                                        },
+                                        optionsAttention = AdminOptionsCopy.attention(monthPlanState.pending, integrityState.entry),
                                     )
                                 }
                             }
@@ -1155,6 +1264,7 @@ private fun TabIcon(tab: MainTab, selected: Boolean, badge: Int) {
 
 private val NoAdminProposals = kotlinx.coroutines.flow.MutableStateFlow(com.owtbackstage.core.AdminProposalsState())
 private val NoDrafts = kotlinx.coroutines.flow.MutableStateFlow(com.owtbackstage.core.DraftServicesState())
+private val NoMonthPlan = kotlinx.coroutines.flow.MutableStateFlow(com.owtbackstage.core.MonthPlanController.State())
 private val NoIntegrity = kotlinx.coroutines.flow.MutableStateFlow(ServiceIntegrityStore.State())
 
 /** What Jóvenes' and Kids' pages read in a drawing test with no store. */
