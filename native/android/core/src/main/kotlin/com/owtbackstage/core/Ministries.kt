@@ -5,7 +5,7 @@ package com.owtbackstage.core
 // still decides on live access.
 
 /** A screen of the signed-in area, in the tab bar's order. */
-enum class Destination { Home, Calendar, Library, Jovenes, Kids }
+enum class Destination { Home, Calendar, Library, Admin, Jovenes, Kids }
 
 object MainDestinations {
     private fun Me.worship() = role == "super-admin" || "worship" in ministries
@@ -17,12 +17,20 @@ object MainDestinations {
      */
     private fun Me.kids() = role == "super-admin" || "kids" in ministries
 
-    /** Every destination this person has. Inicio is Alabanza's; someone in neither Jóvenes nor Kids keeps it too. */
+    /**
+     * Every destination this person has. Inicio is Alabanza's; someone in neither Jóvenes nor Kids keeps it too. Admin
+     * (an admin or super-admin, [Me.reviewsProposals]) comes after Biblioteca, the web's phone bar; an admin outside
+     * Alabanza gets it after their ministries.
+     */
     fun of(me: Me): List<Destination> = buildList {
         if (me.worship() || (!me.jovenes() && !me.kids())) add(Destination.Home)
-        if (me.worship()) addAll(listOf(Destination.Calendar, Destination.Library))
+        if (me.worship()) {
+            addAll(listOf(Destination.Calendar, Destination.Library))
+            if (me.reviewsProposals) add(Destination.Admin)
+        }
         if (me.jovenes()) add(Destination.Jovenes)
         if (me.kids()) add(Destination.Kids)
+        if (!me.worship() && me.reviewsProposals) add(Destination.Admin)
     }
 
     /** The ministries the top bar switches between, in the web's order: Alabanza, Kids, Jóvenes. One or none: no switch. */
@@ -36,16 +44,20 @@ object MainDestinations {
     fun showing(stored: String?, options: List<AppMinistry>): AppMinistry =
         options.firstOrNull { it.wire == stored } ?: options.firstOrNull() ?: AppMinistry.Worship
 
-    /** The destinations while one ministry shows: Alabanza its three, Jóvenes and Kids their one screen. */
+    /**
+     * The destinations while one ministry shows: Alabanza its four, Jóvenes and Kids their one screen. Admin is
+     * Alabanza's; an admin outside Alabanza keeps it in every ministry, as [of] gives it to them.
+     */
     fun of(me: Me, showing: AppMinistry): List<Destination> {
         val all = of(me)
         val options = ministries(me)
         if (options.size <= 1) return all
         val shown = if (showing in options) showing else options.first()
+        val withWorship = AppMinistry.Worship in options
         val mine = when (shown) {
-            AppMinistry.Worship -> setOf(Destination.Home, Destination.Calendar, Destination.Library)
-            AppMinistry.Jovenes -> setOf(Destination.Jovenes)
-            AppMinistry.Kids -> setOf(Destination.Kids)
+            AppMinistry.Worship -> setOf(Destination.Home, Destination.Calendar, Destination.Library, Destination.Admin)
+            AppMinistry.Jovenes -> if (withWorship) setOf(Destination.Jovenes) else setOf(Destination.Jovenes, Destination.Admin)
+            AppMinistry.Kids -> if (withWorship) setOf(Destination.Kids) else setOf(Destination.Kids, Destination.Admin)
         }
         return all.filter { it in mine }
     }
