@@ -1,0 +1,117 @@
+package com.owtbackstage.core
+
+// The ministry switch (Frank 2026-12-11, the iPhone's `MainDestinations`): someone in more than one ministry sees one at
+// a time, chosen from the top bar, and each ministry shows what someone in only that ministry sees. Cosmetic: every door
+// still decides on live access.
+
+/** A screen of the signed-in area, in the tab bar's order. */
+enum class Destination { Home, Calendar, Library, Jovenes, Kids }
+
+object MainDestinations {
+    private fun Me.worship() = role == "super-admin" || "worship" in ministries
+    private fun Me.jovenes() = role == "super-admin" || "jovenes" in ministries
+
+    /**
+     * A Kids member (or a super-admin). A Kids manager who is not a member opens the planner on the iPhone; Android
+     * has no planner yet, so they keep the rest of the app until it comes.
+     */
+    private fun Me.kids() = role == "super-admin" || "kids" in ministries
+
+    /** Every destination this person has. Inicio is Alabanza's; someone in neither Jóvenes nor Kids keeps it too. */
+    fun of(me: Me): List<Destination> = buildList {
+        if (me.worship() || (!me.jovenes() && !me.kids())) add(Destination.Home)
+        if (me.worship()) addAll(listOf(Destination.Calendar, Destination.Library))
+        if (me.jovenes()) add(Destination.Jovenes)
+        if (me.kids()) add(Destination.Kids)
+    }
+
+    /** The ministries the top bar switches between, in the web's order: Alabanza, Kids, Jóvenes. One or none: no switch. */
+    fun ministries(me: Me): List<AppMinistry> = buildList {
+        if (me.worship()) add(AppMinistry.Worship)
+        if (me.kids()) add(AppMinistry.Kids)
+        if (me.jovenes()) add(AppMinistry.Jovenes)
+    }
+
+    /** The ministry a stored choice names, if the person still has it; else their first. */
+    fun showing(stored: String?, options: List<AppMinistry>): AppMinistry =
+        options.firstOrNull { it.wire == stored } ?: options.firstOrNull() ?: AppMinistry.Worship
+
+    /** The destinations while one ministry shows: Alabanza its three, Jóvenes and Kids their one screen. */
+    fun of(me: Me, showing: AppMinistry): List<Destination> {
+        val all = of(me)
+        val options = ministries(me)
+        if (options.size <= 1) return all
+        val shown = if (showing in options) showing else options.first()
+        val mine = when (shown) {
+            AppMinistry.Worship -> setOf(Destination.Home, Destination.Calendar, Destination.Library)
+            AppMinistry.Jovenes -> setOf(Destination.Jovenes)
+            AppMinistry.Kids -> setOf(Destination.Kids)
+        }
+        return all.filter { it in mine }
+    }
+
+    /** Where «Mi disponibilidad» lives: the Calendario, else Inicio, else Jóvenes, else Kids. */
+    fun availabilityIn(set: List<Destination>): Destination =
+        listOf(Destination.Calendar, Destination.Home, Destination.Jovenes, Destination.Kids).firstOrNull { it in set } ?: Destination.Home
+
+    /** The ministry a screen belongs to. */
+    fun ministryOf(destination: Destination): AppMinistry = when (destination) {
+        Destination.Jovenes -> AppMinistry.Jovenes
+        Destination.Kids -> AppMinistry.Kids
+        else -> AppMinistry.Worship
+    }
+
+    /**
+     * Who gets Jóvenes' or Kids' push invite at the top of that page: only someone with no Alabanza Inicio (Inicio has
+     * its own), on Jóvenes if they are in it, otherwise on Kids, never twice.
+     */
+    fun invitesPush(me: Me, on: AppMinistry): Boolean {
+        if (me.worship()) return false
+        return when (on) {
+            AppMinistry.Jovenes -> me.jovenes()
+            AppMinistry.Kids -> me.kids() && !me.jovenes()
+            AppMinistry.Worship -> false
+        }
+    }
+}
+
+/** The menu's words: «Alabanza · 2 avisos». */
+object MinistryCopy {
+    const val MENU_TITLE = "Ministerio"
+
+    fun row(ministry: AppMinistry, unread: Int): String =
+        if (unread <= 0) ministry.label else "${ministry.label} · $unread ${if (unread == 1) "aviso" else "avisos"}"
+}
+
+/** The ministry showing, kept per person across launches (the iPhone's `main.ministry.<id>`). */
+class MinistryChoice(private val memory: KeyValueStore) {
+    fun stored(memberId: String): String? = memory[KEY + memberId]
+
+    fun keep(memberId: String, ministry: AppMinistry) {
+        memory[KEY + memberId] = ministry.wire
+    }
+
+    private companion object {
+        const val KEY = "main.ministry."
+    }
+}
+
+/** «4 domingos publicados · Te toca el 14»: the count, and the reader's next Sunday when there is one. */
+object KidsLede {
+    fun count(body: KidsMemberBody): String? {
+        val n = body.sundays.size
+        if (n == 0) return null
+        return if (n == 1) "1 domingo publicado" else "$n domingos publicados"
+    }
+
+    fun turn(body: KidsMemberBody): String? =
+        body.sundays.firstOrNull { it.mine.isNotEmpty() }?.date?.takeLast(2)?.toIntOrNull()?.let { "Te toca el $it" }
+}
+
+object KidsPageCopy {
+    const val TITLE = "Oasis Kids"
+    const val NO_SUNDAYS = "Aún no hay domingos publicados"
+    const val FAILED = "No pudimos leer los domingos en este momento. Intenta de nuevo más tarde."
+    const val UNAVAILABLE = "Oasis Kids ya no está disponible para tu cuenta."
+    const val RELOAD_FAILED = "No pudimos actualizar los domingos."
+}

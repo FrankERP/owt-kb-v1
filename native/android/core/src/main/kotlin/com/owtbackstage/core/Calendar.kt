@@ -41,26 +41,143 @@ data class JovenesSeat(
 )
 
 @Serializable
+data class JovenesAudience(val key: String, val label: String, val monogram: String? = null)
+
+@Serializable
+data class JovenesPerson(val name: String? = null, val photo: String? = null, val mine: Boolean = false)
+
+@Serializable
+data class JovenesSong(val title: String, val key: String? = null)
+
+/** A program line: a fixed part (`part`) or a free line. */
+@Serializable
+data class JovenesStep(
+    val key: String,
+    val label: String,
+    val name: String? = null,
+    val photo: String? = null,
+    val mine: Boolean = false,
+    val note: String? = null,
+    val part: String? = null,
+    val people: List<JovenesPerson> = emptyList(),
+    /** The music chip in words, or null. */
+    val music: String? = null,
+    val helpers: String? = null,
+    /** Alabanza only: the Saturday's songs; null when none are published. */
+    val songs: List<JovenesSong>? = null,
+    /** A part of the reader's that still owes something: «Llenar mi parte» rather than «Editar mi parte». */
+    val pending: Boolean = false,
+) {
+    /** The reader is one of this fixed part's people. */
+    val isMyPart: Boolean get() = part != null && people.any { it.mine }
+}
+
+/** A part the reader may fill: their own, or (an editor of the program) anyone's. */
+@Serializable
+data class JovenesForm(
+    val part: String,
+    val label: String,
+    val mine: Boolean = false,
+    val who: String? = null,
+    val note: String? = null,
+    /** `track`, `alabanza`, or null. */
+    val music: String? = null,
+    val helpers: String? = null,
+    /** It still lacks what the reminder emails ask for (the server's one rule). */
+    val owes: Boolean = false,
+) {
+    val values: JovenesPartValues get() = JovenesPartValues(note.orEmpty(), music, helpers.orEmpty()).trimmed
+}
+
+@Serializable
 data class JovenesMeeting(
     val token: String,
+    /** The revision a form sends; null when the meeting has no form for this reader. */
+    val rev: String? = null,
     val date: String,
     val time: String? = null,
     val arrival: String? = null,
     val place: String? = null,
     val heading: String,
     val published: Boolean = false,
+    val audience: List<JovenesAudience> = emptyList(),
     val seats: List<JovenesSeat> = emptyList(),
-    /** The program's lines; the Calendario only counts them. */
-    val program: List<JsonObject> = emptyList(),
+    val program: List<JovenesStep> = emptyList(),
     val notes: String? = null,
     /** What the reader holds there («Encargado», «Oración»). */
     val mine: List<String> = emptyList(),
+    val editsProgram: Boolean = false,
+    val programEditable: Boolean = false,
+    val forms: List<JovenesForm> = emptyList(),
 ) {
     val isMine: Boolean get() = mine.isNotEmpty()
+    /** «Tu parte» first, then the parts the reader fills for someone else. */
+    val myForms: List<JovenesForm> get() = forms.filter { it.mine }
+    val othersForms: List<JovenesForm> get() = forms.filterNot { it.mine }
 }
 
 @Serializable
-data class JovenesBody(val today: String, val meetings: List<JovenesMeeting> = emptyList())
+data class JovenesLede(val count: String = "", val mine: String? = null)
+
+@Serializable
+data class JovenesGroup(val id: String, val name: String, val monogram: String)
+
+@Serializable
+data class JovenesMusicChoice(
+    val value: String,
+    /** The segment's words («Track»). */
+    val short: String,
+    /** The full words, for TalkBack («Con track»). */
+    val option: String,
+    /** What the program step shows once chosen («Pide alabanza»). */
+    val chip: String,
+)
+
+/** One fixed part's form words, from the server's one table. */
+@Serializable
+data class JovenesPartWords(
+    val id: String,
+    val label: String,
+    val ask: String = "",
+    val noteLabel: String = "Nota",
+    val notePlaceholder: String = "",
+    val noteLimit: Int = 300,
+    val helpers: Boolean = false,
+    val helpersLabel: String = "",
+    val helpersPlaceholder: String = "",
+    val helpersLimit: Int = 120,
+    val musicLabel: String = "Música",
+    val music: List<JovenesMusicChoice>? = null,
+)
+
+@Serializable
+data class JovenesFilter(val value: String, val label: String, val count: Int = 0)
+
+/** Inicio's sections, by token, for the server's `today` (the web's `homeSections`). */
+@Serializable
+data class JovenesHomeSections(
+    val next: String? = null,
+    val upcoming: List<String> = emptyList(),
+    val later: Int = 0,
+    val turns: List<String> = emptyList(),
+    val turnsTotal: Int = 0,
+    val previous: String? = null,
+)
+
+@Serializable
+data class JovenesBody(
+    val today: String,
+    val plans: Boolean = false,
+    val lede: JovenesLede = JovenesLede(),
+    val groups: List<JovenesGroup> = emptyList(),
+    val parts: List<JovenesPartWords> = emptyList(),
+    val filters: List<JovenesFilter> = emptyList(),
+    val home: JovenesHomeSections = JovenesHomeSections(),
+    val meetings: List<JovenesMeeting> = emptyList(),
+) {
+    fun meeting(token: String): JovenesMeeting? = meetings.firstOrNull { it.token == token }
+    fun words(part: String): JovenesPartWords? = parts.firstOrNull { it.id == part }
+}
 
 /** One read of a ministry's door: 403/404 = not there (or the door not open yet); anything unreadable = failed. */
 sealed interface CalendarRead<out T> {

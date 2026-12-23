@@ -24,6 +24,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import com.owtbackstage.core.ThemePref
 import com.owtbackstage.core.ReauthOutcome
+import com.owtbackstage.core.JovenesForm
+import com.owtbackstage.core.JovenesPartWords
+import com.owtbackstage.core.PartForm
 import androidx.activity.result.PickVisualMediaRequest
 import com.owtbackstage.core.AppConfig
 import com.owtbackstage.core.AppController
@@ -130,6 +133,11 @@ class MainActivity : ComponentActivity() {
         override val profile get() = app.profile
         override val origin get() = BuildConfig.BACKSTAGE_ORIGIN
         override fun reenter(done: (ReauthOutcome) -> Unit) = openReentry(done)
+        override val jovenes get() = app.jovenes
+        override val kids get() = app.kids
+        override val ministryChoice get() = app.ministryChoice
+        override fun partForm(token: String, form: JovenesForm, words: JovenesPartWords, rev: String?) =
+            PartForm(token, form, words, rev, app.jovenes, app::saveJovenesPart)
         override fun pickPhoto() {
             runCatching { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         }
@@ -211,6 +219,8 @@ class MainActivity : ComponentActivity() {
                 controller.refreshIfStale()
                 app.calendar.refreshIfStale()
                 app.availability.refreshIfStale()
+                app.jovenes.refreshIfStale()
+                app.kids.refreshIfStale()
                 // A push may have arrived while the app was away (N-N1 D6).
                 if (controller.state.value.phase is Phase.SignedIn) app.notices.refreshCount()
             }
