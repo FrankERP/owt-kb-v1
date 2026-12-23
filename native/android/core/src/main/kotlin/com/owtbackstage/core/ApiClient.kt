@@ -796,6 +796,55 @@ class ApiClient(
 
     private val monthPlans: String get() = "/api/app/v1/admin/month-plans"
     private val monthDoors: String get() = "/api/app/v1/admin"
+
+    // MARK: Planner rules and team availability (A-M4, A-M5)
+    //
+    // Each door answers its outcome; a session that ended throws. A rules check writes nothing (a lost answer is
+    // `Failed`); a rules save, an apply or a keep is never repeated by itself (a lost answer is `Unknown`: only a reread
+    // settles it). `send` repeats only after a `401`, which the guard answers before any writer runs.
+
+    /** «Reglas del planeador»: the rules as the server draws them. A lost answer or a `503` is `Failed`. */
+    suspend fun rulesRead(): RulesReadOutcome {
+        val response = adminRead("$monthDoors/rules", 60_000) ?: return RulesReadOutcome.Failed
+        return RulesReadOutcome.from(response.status, response.body)
+    }
+
+    /** One check of the derived ops (`{ edits }`, keys sorted). */
+    suspend fun rulesCheck(ops: List<RuleOp>): RulesCheckOutcome {
+        val response = adminWrite("$monthDoors/rules/check", "POST", RulesBody.check(ops), timeoutMillis = 45_000) ?: return RulesCheckOutcome.Failed
+        return RulesCheckOutcome.from(response.status, response.body)
+    }
+
+    /** The save of exactly the checked ops with the check's token (`{ edits, token }`). */
+    suspend fun rulesSave(ops: List<RuleOp>, token: String): RulesSaveOutcome {
+        val response = adminWrite("$monthDoors/rules/save", "POST", RulesBody.save(ops, token), timeoutMillis = 45_000) ?: return RulesSaveOutcome.Unknown
+        return RulesSaveOutcome.from(response.status, response.body)
+    }
+
+    /** «Disponibilidad»'s one read. The judge can take ~30 s: 75 s covers the door's `maxDuration` of 60 s (spec D9). */
+    suspend fun availabilityRead(): AvailabilityReadOutcome {
+        val response = adminRead("$monthDoors/availability", 75_000) ?: return AvailabilityReadOutcome.Failed
+        return AvailabilityReadOutcome.from(response.status, response.body)
+    }
+
+    /** «Aplicar» (any of its three forms): the read's option, echoed. */
+    suspend fun availabilityApply(body: AvailabilityApplyBody): AvailabilityWriteOutcome {
+        val response = adminWrite("$monthDoors/availability/apply", "POST", body.encoded(), timeoutMillis = 75_000) ?: return AvailabilityWriteOutcome.Unknown
+        return AvailabilityWriteOutcome.from(response.status, response.body)
+    }
+
+    /** «Mantener así» or «Deshacer». */
+    suspend fun availabilityKeep(body: AvailabilityKeepBody): AvailabilityWriteOutcome {
+        val response = adminWrite("$monthDoors/availability/keep", "POST", body.encoded(), timeoutMillis = 75_000) ?: return AvailabilityWriteOutcome.Unknown
+        return AvailabilityWriteOutcome.from(response.status, response.body)
+    }
+
+    /** «Revisar ahora». A lost answer reads as a failed review: the sweep re-judges and is safe to run again. */
+    suspend fun availabilitySweep(): AvailabilitySweepOutcome {
+        val response = adminWrite("$monthDoors/availability/sweep", "POST", "{}".encodeToByteArray(), timeoutMillis = 75_000)
+            ?: return AvailabilitySweepOutcome.Failed(AvailabilityCopy.SWEEP_FAILED)
+        return AvailabilitySweepOutcome.from(response.status, response.body)
+    }
 }
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
