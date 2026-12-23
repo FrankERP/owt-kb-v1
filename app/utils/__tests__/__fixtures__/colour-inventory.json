@@ -9,7 +9,7 @@
   ],
   "summary": {
     "literalRows": 332,
-    "filesScanned": 909,
+    "filesScanned": 912,
     "filesWithColour": 73,
     "byCategory": {
       "2": 2,
@@ -2324,7 +2324,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 269,
+      "line": 270,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2336,6 +2336,18 @@
       "alpha": null,
       "utility": null,
       "carrier": "fill",
+      "line": 306,
+      "disposition": "B",
+      "reason": null
+    },
+    {
+      "file": "app/components/admin/MembersPanel.tsx",
+      "category": 8,
+      "categoryName": "svg-attribute",
+      "value": "stroke=\"currentColor\"",
+      "alpha": null,
+      "utility": null,
+      "carrier": "stroke",
       "line": 305,
       "disposition": "B",
       "reason": null
@@ -2348,7 +2360,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 304,
+      "line": 1521,
       "disposition": "B",
       "reason": null
     },
@@ -2360,7 +2372,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 1464,
+      "line": 1530,
       "disposition": "B",
       "reason": null
     },
@@ -2372,7 +2384,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 1473,
+      "line": 1540,
       "disposition": "B",
       "reason": null
     },
@@ -2384,7 +2396,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 1483,
+      "line": 1551,
       "disposition": "B",
       "reason": null
     },
@@ -2396,7 +2408,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 1494,
+      "line": 1562,
       "disposition": "B",
       "reason": null
     },
@@ -2408,19 +2420,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 1505,
-      "disposition": "B",
-      "reason": null
-    },
-    {
-      "file": "app/components/admin/MembersPanel.tsx",
-      "category": 8,
-      "categoryName": "svg-attribute",
-      "value": "stroke=\"currentColor\"",
-      "alpha": null,
-      "utility": null,
-      "carrier": "stroke",
-      "line": 1514,
+      "line": 1571,
       "disposition": "B",
       "reason": null
     },
@@ -2432,7 +2432,7 @@
       "alpha": null,
       "utility": "stroke",
       "carrier": null,
-      "line": 308,
+      "line": 309,
       "disposition": "C",
       "reason": null
     },
@@ -2444,7 +2444,7 @@
       "alpha": null,
       "utility": "text",
       "carrier": null,
-      "line": 303,
+      "line": 304,
       "disposition": "C",
       "reason": null
     },
@@ -2468,7 +2468,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 778,
+      "line": 779,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2480,7 +2480,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 2651,
+      "line": 2653,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2492,7 +2492,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 2657,
+      "line": 2659,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2504,7 +2504,7 @@
       "alpha": null,
       "utility": "disabled:hover:bg",
       "carrier": null,
-      "line": 1489,
+      "line": 1490,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2516,7 +2516,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 5622,
+      "line": 5646,
       "disposition": "B",
       "reason": null
     },
@@ -2528,7 +2528,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 5704,
+      "line": 5728,
       "disposition": "B",
       "reason": null
     },
@@ -2576,7 +2576,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 196,
+      "line": 203,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2588,7 +2588,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 234,
+      "line": 241,
       "disposition": "B",
       "reason": null
     },
@@ -2744,7 +2744,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 1366,
+      "line": 1398,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2756,7 +2756,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 1960,
+      "line": 2006,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2768,7 +2768,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 624,
+      "line": 625,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2780,7 +2780,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 690,
+      "line": 691,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2792,7 +2792,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 697,
+      "line": 698,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2828,7 +2828,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 441,
+      "line": 448,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },

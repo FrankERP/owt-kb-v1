@@ -128,6 +128,7 @@ export function SongForm({
   canCreateTag,
   canCreateAuthor,
   withCover = false,
+  onDirtyChange,
 }: {
   initial?: Partial<FormState>;
   allTags: SongTag[];
@@ -146,6 +147,8 @@ export function SongForm({
    * would drop.
    */
   withCover?: boolean;
+  /** Tells a host that dismisses this form on its own (a backdrop, a drag) whether a tap would lose typed work. */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [form, setForm]                   = useState<FormState>(() => initial ? { ...blankForm(), ...initial } : blankForm());
   const [creatingTag, setCreatingTag]     = useState(false);
@@ -173,7 +176,11 @@ export function SongForm({
   const [baseline]                        = useState(() => JSON.stringify(form));
   const dirty = coverPreview !== null || JSON.stringify(form) !== baseline;
   useUnsavedGuard(dirty && !loading);
-  const cancel = () => { if (confirmLeaveIfUnsaved()) onClose(); };
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
+  const cancel = () => { if (confirmLeaveIfUnsaved(dirty && !loading)) onClose(); };
   useEffect(() => () => {
     if (coverPreviewRef.current) URL.revokeObjectURL(coverPreviewRef.current);
   }, []);

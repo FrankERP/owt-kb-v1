@@ -33,13 +33,19 @@ export function buildBelow(build: number[], min: number[]): boolean {
   return false;
 }
 
-/** Pure: should this request be told to update? */
+/**
+ * Pure: should this request be told to update? The Mac Catalyst app signs in as the iPhone client but
+ * numbers its builds on its own (Mac build 3.1 beside iPhone 68.1), so it sends `X-App-Platform: mac`
+ * and is held to `APP_MIN_BUILD_MAC` instead; without that header an iPhone minimum would lock every Mac out.
+ */
 export function needsUpgrade(
   platform: "ios" | "android",
   header: string | null,
   env: Record<string, string | undefined> = process.env,
+  platformHint: string | null = null,
 ): boolean {
-  const min = parseBuild(platform === "ios" ? env.APP_MIN_BUILD_IOS : env.APP_MIN_BUILD_ANDROID);
+  const mac = platform === "ios" && platformHint?.trim().toLowerCase() === "mac";
+  const min = parseBuild(mac ? env.APP_MIN_BUILD_MAC : platform === "ios" ? env.APP_MIN_BUILD_IOS : env.APP_MIN_BUILD_ANDROID);
   if (!min) return false;
   const build = parseBuild(header);
   if (!build) return false;

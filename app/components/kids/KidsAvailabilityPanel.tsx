@@ -183,16 +183,18 @@ export default function KidsAvailabilityPanel({ initialMembers }: Props) {
           }),
         });
       let res = await send(selected._rev);
+      let conflictState: ServerState | null = null;
       if (res.status === 409) {
-        const current = (await res.clone().json()) as ServerState;
+        conflictState = (await res.json()) as ServerState;
         // Only the revision moved (an app open, a setting): the dates are still what the manager
         // edited from, so apply the edits on the new revision, once.
-        if (current._rev && current._rev !== selected._rev && sameAvailability(current, selected)) {
-          res = await send(current._rev);
+        if (conflictState._rev && conflictState._rev !== selected._rev && sameAvailability(conflictState, selected)) {
+          res = await send(conflictState._rev);
+          conflictState = res.status === 409 ? ((await res.json()) as ServerState) : null;
         }
       }
-      if (res.status === 409) {
-        const current = (await res.json()) as ServerState;
+      if (res.status === 409 && conflictState) {
+        const current = conflictState;
         adopt(selected._id, current);
         heldConflictId.current = toast({
           message: `La disponibilidad de ${displayName(selected)} cambió mientras editabas — tus cambios NO se guardaron. La lista ya muestra las fechas actuales: vuelve a marcarlas y guarda otra vez.`,
