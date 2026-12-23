@@ -329,6 +329,7 @@ export const INTERNAL_STUDIO_FIELDS: Readonly<Record<string, readonly string[]>>
     "createdAt",
     "lastRefreshAt",
     "currentRefreshJti",
+    "previousRefreshJti",
     "revoked",
     "revokedAt",
     "revokedReason",
