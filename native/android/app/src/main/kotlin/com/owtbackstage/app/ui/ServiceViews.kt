@@ -147,6 +147,9 @@ fun ServiceFoldedCard(service: AppService, today: String, onClick: () -> Unit) {
 }
 
 /** The service as a card: the head, the messages, the setlist and the team by section. */
+/** «Proponer setlist» for the service's Lead: how a card opens the composer; null where the card is only a preview. */
+val LocalPropose = androidx.compose.runtime.compositionLocalOf<((AppService) -> Unit)?> { null }
+
 @Composable
 fun ServiceFullCard(service: AppService, today: String) {
     Column(Modifier.cardSurface(service.kind)) {
@@ -158,6 +161,7 @@ fun ServiceFullCard(service: AppService, today: String) {
         Column(Modifier.padding(start = 20.dp, end = 16.dp, top = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
             service.pastorMessage?.let { NoteBox("Mensaje del pastor", it, LineIcons.megaphone, pastor = true) }
             service.teamNotes?.let { NoteBox("Notas para el equipo", it, LineIcons.message, pastor = false) }
+            LocalPropose.current?.let { open -> ProposeEntry(service) { open(service) } }
             Setlist(service.songs)
             if (service.sections.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
