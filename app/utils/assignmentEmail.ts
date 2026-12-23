@@ -30,6 +30,23 @@ const SERVICE_LABEL: Record<Exclude<ServiceType, "special_role">, string> = {
 /** One service in a publish email: what it is, when, and — for a special — which one. */
 export type EmailService = { type: ServiceType; date: string } & ServiceIdentity;
 
+/** What a Lead still owes a service that was published too late for the Sunday reminder (`lateLeadAsks`). */
+export interface LeadAsk {
+  line: string;
+  cta: string;
+  /** The propose page of that service. */
+  link: string;
+}
+
+/** The ask as its own block under the assignment; `when` names the service when the email lists several. */
+function leadAskRow(ask: LeadAsk, when?: string): string {
+  return tr(td(
+    `<p style="margin:0 0 10px;font:14px system-ui,sans-serif;color:${C.ink}">${when ? `<strong style="color:${C.accent}">${escapeHtml(when)}</strong>: ` : ""}${escapeHtml(ask.line)}</p>` +
+    `<a href="${ask.link}" style="display:inline-block;background:${C.accent};color:${C.field};text-decoration:none;padding:10px 18px;border-radius:6px;font:700 13px system-ui,sans-serif">${escapeHtml(ask.cta)}</a>`,
+    { bg: C.surface, style: "padding:14px 24px" },
+  ));
+}
+
 // Plain text; escape before it reaches HTML. A weekend service keeps the label it
 // always had («Sábado 3 oct»). A special names itself the way the outbox email
 // does («Sábado 3 oct · CAMP - Set 2 · 09:00»): «Servicio especial 3 oct» four
@@ -100,7 +117,10 @@ export function appBaseUrl(): string {
   return (explicit ?? "").replace(/\/$/, "");
 }
 
-export function buildAssignmentEmail(o: { name: string; roles: string[] } & EmailService): { subject: string; html: string } {
+/** Air between the ask's block and the email's own button. */
+const spacer = tr(td("&nbsp;", { style: "padding:0;font:10px system-ui,sans-serif;line-height:18px" }));
+
+export function buildAssignmentEmail(o: { name: string; roles: string[]; leadAsk?: LeadAsk } & EmailService): { subject: string; html: string } {
   const when = whenLabel(o);
   const rolesText = escapeHtml(o.roles.length ? o.roles.join(", ") : "el equipo");
   const name = escapeHtml(o.name || "equipo");
@@ -112,6 +132,7 @@ export function buildAssignmentEmail(o: { name: string; roles: string[] } & Emai
       `<p style="margin:0;font:14px system-ui,sans-serif;color:${C.ink}">Sirves como <strong style="color:${C.accent}">${rolesText}</strong> el <strong style="color:${C.ink}">${escapeHtml(when)}</strong>.</p>`,
       { style: "padding:0 24px 18px" },
     )) +
+    (o.leadAsk ? leadAskRow(o.leadAsk) + spacer : "") +
     tr(td(
       `<a href="${link}" style="display:inline-block;background:${C.accent};color:${C.field};text-decoration:none;padding:10px 18px;border-radius:6px;font:700 13px system-ui,sans-serif">Ver servicio →</a>`,
       { style: "padding:0 24px 20px" },
@@ -123,7 +144,7 @@ export function buildAssignmentEmail(o: { name: string; roles: string[] } & Emai
 // One email summarizing several services for a single member. A 1-item list
 // falls back to the normal single-service template, so members assigned to just
 // one of the published services get the familiar email.
-export function buildBatchAssignmentEmail(o: { name: string; items: ({ roles: string[] } & EmailService)[] }): { subject: string; html: string } {
+export function buildBatchAssignmentEmail(o: { name: string; items: ({ roles: string[]; leadAsk?: LeadAsk } & EmailService)[] }): { subject: string; html: string } {
   if (o.items.length === 1) {
     const it = o.items[0];
     return buildAssignmentEmail({ ...it, name: o.name });
@@ -131,6 +152,7 @@ export function buildBatchAssignmentEmail(o: { name: string; items: ({ roles: st
   const name = escapeHtml(o.name || "equipo");
   const link = `${appBaseUrl()}/me`;
   const n = o.items.length;
+  const asks = o.items.filter((it) => it.leadAsk);
   const subject = `Nuevas asignaciones — ${n} servicios`;
   const headCell = (text: string) => td(
     `<span style="font:700 10px system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:${C.muted}">${text}</span>`,
@@ -151,6 +173,8 @@ export function buildBatchAssignmentEmail(o: { name: string; items: ({ roles: st
       { style: "padding:0 24px 12px" },
     )) +
     tr(td(table, { style: "padding:0 24px 20px" })) +
+    asks.map((it) => leadAskRow(it.leadAsk!, whenLabel(it))).join("") +
+    (asks.length ? spacer : "") +
     tr(td(
       `<a href="${link}" style="display:inline-block;background:${C.accent};color:${C.field};text-decoration:none;padding:10px 18px;border-radius:6px;font:700 13px system-ui,sans-serif">Ver mis servicios →</a>`,
       { style: "padding:0 24px 20px" },
@@ -163,16 +187,17 @@ export function buildBatchAssignmentEmail(o: { name: string; items: ({ roles: st
 // per service). Used when publishing several services at once. Same allowlist
 // gating and EMAIL_REDIRECT_TO override as the single-service path.
 export async function sendAssignmentEmailsBatch(
-  services: ({ body: ServiceBody } & EmailService)[],
+  services: ({ body: ServiceBody; leadAsk?: LeadAsk } & EmailService)[],
 ): Promise<void> {
   try {
-    const byMember = new Map<string, ({ roles: string[] } & EmailService)[]>();
-    for (const { body, ...svc } of services) {
+    const byMember = new Map<string, ({ roles: string[]; leadAsk?: LeadAsk } & EmailService)[]>();
+    for (const { body, leadAsk, ...svc } of services) {
       for (const id of new Set(assigneesOf(body))) {
         const roles = rolesForMember(id, body);
         if (!roles.length) continue;
         const arr = byMember.get(id) ?? [];
-        arr.push({ ...svc, roles });
+        // Only the Leads choose the songs; everyone else gets the email as it was.
+        arr.push({ ...svc, roles, ...(leadAsk && (body.leads ?? []).includes(id) ? { leadAsk } : {}) });
         byMember.set(id, arr);
       }
     }
