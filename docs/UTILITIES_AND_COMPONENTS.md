@@ -142,6 +142,10 @@ wrong.** Utils live in [`app/utils/`](../app/utils/); **most** have a matching t
   untouched at `semitones === 0`: `DISPLAY_NOTES` holds one enharmonic per pitch, so a round
   trip would re-spell a song written in `Db` as `C#` without anything having been transposed. `ChordChart` imports these rather than owning local copies; it
   no longer exports `transposeChord` itself. Tested in `app/utils/__tests__/transpose.test.ts`.
+- **`openingChart(charts, serviceKey)`, `songSeat({…})`, `parseKeyParam(raw)`, `songPageHref(slug, key?)`**
+  ([songOpening.ts](../app/utils/songOpening.ts)) — which chart a song opens on, and in which key,
+  when it is opened from a service: the version WRITTEN in that key (enharmonics equal), else the
+  first ChordPro one transposed, else as written. The reference rule the native apps port.
 - **`tempoPeriodMs(bpm)`, `beatsPerBar(timeSig)`, `autoscrollPxPerSecond(heightPx, lines, bpm)`,
   `countLyricLines(text)`** ([practice.ts](../app/utils/practice.ts)) — practice-mode maths for
   the song page's tempo pill and autoscroll: `tempoPeriodMs` is the CSS `--tempo-period` for one

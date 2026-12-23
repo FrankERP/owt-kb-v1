@@ -12,11 +12,13 @@ import AudioTransport from "./AudioTransport";
 import ChordChart from "./ChordChart";
 import RehearsalPlayer from "./song/RehearsalPlayer";
 import TempoPill from "./song/TempoPill";
+import { TransposeProvider } from "./song/TransposeProvider";
 import CueDialog from "./ui/CueDialog";
 import { groupBySections } from "@/app/utils/lyrics";
 import { LYRIC_EYEBROW } from "@/app/utils/lyricMarkers";
 import { SHEET_TITLE } from "@/app/utils/homeHero";
 import { splitSongTitle } from "@/app/utils/songTitle";
+import { songPageHref, songSeat } from "@/app/utils/songOpening";
 import { songCoverUrl } from "@/app/utils/songCover";
 import SongCover from "./service/SongCover";
 import { formatHistoryDate } from "@/app/utils/historyDate";
@@ -130,6 +132,16 @@ export default function SongSheet() {
   // the sheet's tests pin); the ORIGINAL goes beside the artist, as on the song page.
   const { main, original } = splitSongTitle(sheet?.title);
   const cover = songCoverUrl(sheet?.cover, "shelf");
+  // Opened from a service, the chart and the rehearsal mixes share one key seat, the song page's
+  // rule: the mixes shown are the ones in the key being played. From the library there is no
+  // service key, so nothing is seated and every mix is listed, as before.
+  const seat = songSeat({ charts: sheet?.chords ?? [], songKey: sheet?.key, serviceKey: sheetPlayKey });
+  const seated = (content: React.ReactNode) =>
+    sheetPlayKey ? (
+      <TransposeProvider nativeKey={seat.nativeKey} initialSemitones={seat.semitones}>{content}</TransposeProvider>
+    ) : (
+      <>{content}</>
+    );
   const activeSetEntry = openSetIdx !== null ? sheet?.history?.[openSetIdx] : undefined;
 
   return (
@@ -201,7 +213,7 @@ export default function SongSheet() {
                 <div key={i} className="h-4 rounded bg-accent-deep/20 animate-pulse" style={{ width: `${70 + (i % 3) * 10}%` }} />
               ))}
             </div>
-          ) : sheet ? (
+          ) : sheet ? seated(
             <>
               {/* Lyrics / Chords — primary content */}
               {hasContent && (
@@ -380,7 +392,7 @@ export default function SongSheet() {
 
               {/* Full page link — the last row of the sheet. */}
               <Link
-                href={`/posts/${sheet.slug}`}
+                href={songPageHref(sheet.slug, sheetPlayKey)}
                 onClick={closeSheet}
                 className="flex min-h-[60px] items-center justify-between gap-3.5 border-y border-ink/[0.10] font-body text-[17px] font-semibold text-ink transition-colors hover:text-accent"
               >
@@ -390,7 +402,7 @@ export default function SongSheet() {
                   <path d="M13 6l6 6-6 6" />
                 </svg>
               </Link>
-            </>
+            </>,
           ) : sheetError ? (
             <div className="flex flex-col items-center gap-4 py-16 text-center">
               <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-mono-500">

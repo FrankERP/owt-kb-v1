@@ -1150,9 +1150,11 @@ a practice surface. See spec Part XIV for the full ledger; the motion-relevant p
   `ChordChart` all read it through `useTransposeOptional()`. `ChordChart` keeps its own
   `useState` ONLY as the fallback for a chart rendered without a provider (its tests, a
   future consumer) — never as a second live copy beside the hero, which is how the badge
-  and the chart would come to disagree. The provider is seated on the FIRST chart's key,
-  not on `post.key`: `ChordChart` opens on index 0 and only the chart on screen
-  transposes, so the dial, the «(original)» hint and the chart readout name one key.
+  and the chart would come to disagree. The provider is seated on the key of the chart the
+  page OPENS on, not on `post.key` (`songSeat` in `songOpening.ts`): only the chart on screen
+  transposes, so the dial, the «(original)» hint and the chart readout name one key. Opened
+  from a service (`?tono=`, 2026-12-23) the seat starts in that service's key. The seat says
+  which key SOUNDS: `ChordChart` counts its own offset from the key its version is written in.
 - **The hero drawer is the page's ONE 12-key picker.** `SongHeroPills` discloses a
   `SegmentedControl` of the twelve notes inside a `Collapse`; `ChordChart`'s old 12-button
   strip is now a ± pair with a `NumberRoll` readout and an «Original» reset. Two 12-key

@@ -29,7 +29,7 @@ import { TransposeProvider } from "@/app/components/song/TransposeProvider";
 import LyricsAutoscroll from "@/app/components/song/LyricsAutoscroll";
 import TutorialPoster from "@/app/components/song/TutorialPoster";
 import { dimRepeatMarkers, LYRIC_EYEBROW_BLOCK } from "@/app/utils/lyricMarkers";
-import { isChordPro } from "@/app/utils/transpose";
+import { parseKeyParam, songPageHref, songSeat } from "@/app/utils/songOpening";
 import { mixTones } from "@/app/utils/rehearsalMixes";
 import { countLyricLines } from "@/app/utils/practice";
 import { requireWorshipPage } from "@/app/utils/worshipPageGate";
@@ -49,6 +49,8 @@ import { formatHistoryDate } from "@/app/utils/historyDate";
 interface Params {
   params: Promise<{ slug: string }>;
 }
+// `?tono=G`: the key of the service the song was opened from («Ver la página completa» in the sheet).
+type PageProps = Params & { searchParams: Promise<{ tono?: string | string[] }> };
 
 // Per-song page title/description so browser tabs, bookmarks and shared links
 // show the song name instead of the generic site title.
@@ -200,8 +202,9 @@ const LYRIC = `${SECTION_SCROLL} mb-14 lg:col-start-1 lg:row-start-1 lg:row-span
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-const Page = async ({ params }: Params) => {
+const Page = async ({ params, searchParams }: PageProps) => {
   const { slug } = await params;
+  const serviceKey = parseKeyParam((await searchParams).tono);
   // One round trip for the gate, the song and its history, not three in a row:
   // each read crosses the Atlantic (ADR-0074). The reads start first but the gate is
   // awaited first, so its redirect always wins, even over a failed read (the `catch`
@@ -210,7 +213,7 @@ const Page = async ({ params }: Params) => {
   // render nothing.
   const reads = Promise.all([getPost(slug), getSongHistory(slug)]);
   reads.catch(() => {});
-  const session = await requireWorshipPage(`/posts/${slug}`);
+  const session = await requireWorshipPage(songPageHref(slug, serviceKey));
   const [post, history] = await reads;
 
   if (!post) notFound();
@@ -241,17 +244,19 @@ const Page = async ({ params }: Params) => {
   const hasInlineChords = (post?.chords?.length ?? 0) > 0;
   // The hero key is a TRANSPOSER only for a ChordPro chart: a plain-text chart
   // carries no bracketed chords to move, so the drawer would shift the readout
-  // and nothing else. It has to be the FIRST chart: `ChordChart` opens on index
-  // 0 and only the chart on screen transposes, so a ChordPro chart further down
-  // the list would arm a dial over a chart that cannot move.
-  const firstChart      = post?.chords?.[0] ?? null;
-  const transposable    = !!firstChart && isChordPro(firstChart.content);
+  // and nothing else. It has to be the chart `ChordChart` OPENS on (the first, or the
+  // one the service's key picks: `openingChart`): only the chart on screen transposes,
+  // so a ChordPro chart elsewhere in the list would arm a dial over a chart that cannot move.
   // The dial transposes the CHART, and a chart may be written in a key other
   // than the song's (`post.key`) — a guitar sheet in G for a song sung in Ab.
-  // Seat the provider on the chart's key so the dial, the drawer's «(original)»
-  // hint and the chart's own readout agree; with no transposable chart the
-  // song's own key is what the badge shows.
-  const heroKey         = (transposable ? firstChart?.key : null) ?? post?.key ?? null;
+  // `songSeat` seats the provider on the chart's key so the dial, the drawer's
+  // «(original)» hint and the chart's own readout agree; with no transposable
+  // chart the song's own key is what the badge shows.
+  const { nativeKey: heroKey, semitones: heroSemitones, transposable } = songSeat({
+    charts: post.chords ?? [],
+    songKey: post.key,
+    serviceKey,
+  });
   // The schema field is a number, but the interface types it `string` and the
   // catalogue predates both — so parse, and keep an unparsable value VISIBLE as
   // the static pill it has always been rather than dropping the row silently.
@@ -293,7 +298,8 @@ const Page = async ({ params }: Params) => {
       {/* ONE transposition seat for the whole page (R4 ruling 2): the hero's key
           picker and ChordChart's ± pair write the same value, so the key shown
           above the chart can never disagree with the chart. */}
-      <TransposeProvider nativeKey={heroKey}>
+      {/* Keyed by the service's key: the router keeps this page mounted when only `?tono=` changes. */}
+      <TransposeProvider key={serviceKey ?? ""} nativeKey={heroKey} initialSemitones={heroSemitones}>
 
       {/* ── Hero: a title on the plain page, as Inicio's greeting (ADR-0070) —
           no painted band, no centred stack; the edit control keeps its corner. */}
@@ -340,6 +346,7 @@ const Page = async ({ params }: Params) => {
           <div className="mt-6">
             <SongHeroPills
               keyLabel={heroKey}
+              originalKey={serviceKey ? post.key : null}
               bpm={bpm}
               bpmText={bpmText}
               timeSig={post?.timeSig ?? null}
@@ -493,7 +500,7 @@ const Page = async ({ params }: Params) => {
           <section id="letra" className={LYRIC}>
             <SectionHeader icon={<LyricsIcon size={15} />} action={<LyricsAutoscroll targetId="letra" bpm={bpm} lines={lyricLines} />}>Letra</SectionHeader>
             {hasInlineChords ? (
-              <ChordChart charts={post.chords!} />
+              <ChordChart charts={post.chords!} defaultKey={serviceKey ?? undefined} />
             ) : (
               <div className="max-w-[62ch] font-body text-[17px] leading-relaxed text-ink [&>div:first-child>div:first-child]:!mt-0">
                 {groupBySections(post.body).map((group, i) => (
