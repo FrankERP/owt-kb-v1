@@ -269,7 +269,7 @@ final class KidsPlannerController {
             failed = failed.filter { board?.isDirty($0) ?? true }
         }
         if failed.isEmpty {
-            calls.toast(KidsCopy.saved(savedCount))
+            calls.toast(KidsCopy.saved(savedCount, published: !start.dirtyPublished.isEmpty))
         } else {
             var lines = [KidsCopy.notSavedSundays(failed)]
             for w in words where !lines.contains(w) { lines.append(w) }
