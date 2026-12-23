@@ -100,3 +100,39 @@ final class ChartOpeningTests: XCTestCase {
         XCTAssertFalse(Transpose.same("A", "Do"))
     }
 }
+
+/// «Últimas veces tocada» (Frank 2026-12-23): when the song was last played, in which key and who led.
+final class SongHistoryTests: XCTestCase {
+    private func detail(_ extra: String) throws -> SongDetail {
+        try JSONDecoder().decode(SongResponse.self, from: Data("""
+        {"song":{"id":"s1","slug":"gracia","title":"Gracia","original":null,"artist":null,"key":"A","bpm":null,"timeSig":null,
+         "cover":null,"coverLarge":null,"tags":[],"addedAt":null,"lyrics":null,"charts":[],"links":[]\(extra)}}
+        """.utf8)).song
+    }
+
+    func testDecodesTheLastPlays() throws {
+        let song = try detail("""
+        ,"history":[{"date":"2026-12-20","day":"sunday","key":"G","leaders":["Gaby","Hugo"]},
+                    {"date":"2026-11-07","day":"saturday","key":null,"leaders":[]}]
+        """)
+        XCTAssertEqual(song.history, [
+            SongPlay(date: "2026-12-20", key: "G", leaders: ["Gaby", "Hugo"]),
+            SongPlay(date: "2026-11-07", key: nil, leaders: []),
+        ])
+    }
+
+    func testAnOlderServerOrABrokenHistoryNeverLosesTheSong() throws {
+        XCTAssertEqual(try detail("").history, [])
+        XCTAssertEqual(try detail(#","history":null"#).history, [])
+        XCTAssertEqual(try detail(#","history":"nada""#).history, [])
+        XCTAssertEqual(try detail(#","history":[{"day":"sunday"},{"date":"2026-12-20"}]"#).history.map(\.date), ["2026-12-20"])
+    }
+
+    func testTheWords() {
+        let both = SongPlay(date: "2026-12-20", key: "G", leaders: ["Gaby", "Hugo"])
+        XCTAssertEqual(both.dayLine, "Domingo 20 de diciembre de 2026")
+        XCTAssertEqual(both.leadersLine, "Dirigieron Gaby y Hugo")
+        XCTAssertEqual(SongPlay(date: "2026-11-07", key: nil, leaders: ["Gaby"]).leadersLine, "Dirigió Gaby")
+        XCTAssertNil(SongPlay(date: "2026-11-07", key: nil, leaders: []).leadersLine, "nobody known: no filler words")
+    }
+}
