@@ -33,10 +33,47 @@ struct URLSessionTransport: HTTPTransport {
     }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await session.data(for: request)
+        // Every request the app sends goes through here, so this one stamp covers the API, the token and revoke
+        // doors alike (Fable review 2026-12-23).
+        let (data, response) = try await session.data(for: AppBuild.stamp(request))
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         return (data, http)
     }
+}
+
+/// The build that sends each request (Fable review 2026-12-23): the server compares `X-App-Build` with its minimum
+/// and answers a build too old to talk to it with a 426 `upgrade_required` (`UpgradeRequired`), instead of letting
+/// it fail in ways nobody can explain.
+enum AppBuild {
+    static let header = "X-App-Build"
+
+    /// `CFBundleVersion` («69», «68.1»): the TestFlight run's build number. Nil when the bundle has none.
+    static var current: String? {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+    }
+
+    /// The request with the build header added, unless it already carries one or there is no build to send.
+    static func stamp(_ request: URLRequest, build: String? = AppBuild.current) -> URLRequest {
+        guard let build, !build.isEmpty, request.value(forHTTPHeaderField: header) == nil else { return request }
+        var stamped = request
+        stamped.setValue(build, forHTTPHeaderField: header)
+        return stamped
+    }
+}
+
+/// Keeps the app running for a moment while a token POST is on its way (Fable review 2026-12-23): a refresh token
+/// rotates on the server as soon as the POST lands, so a phone locked right after sending, and suspended before the
+/// answer is stored, would wake holding a token the server already replaced. `begin` asks the system for time;
+/// the `Held` it answers gives that time back, and must be ended on every path.
+struct BackgroundGrace: Sendable {
+    struct Held: Sendable {
+        let end: @Sendable () async -> Void
+    }
+
+    let begin: @Sendable () async -> Held
+
+    /// Asks for nothing: tests, and any process with no app to keep alive.
+    static let inert = BackgroundGrace { Held {} }
 }
 
 /// The one owner of the tokens. An actor, so refreshes are SINGLE-FLIGHT (MOBILE.md): however
@@ -59,6 +96,8 @@ actor SessionAuthority {
     private var markQuietUntil: Date?
     /// How long after a delete's unknown answer a success does not clear the mark (the server's 30 s cache, plus slack).
     static let markQuietSeconds: TimeInterval = 35
+    /// Time asked of the system while a token POST is out (Fable review 2026-12-23).
+    private let backgroundGrace: BackgroundGrace
 
     private var tokens: TokenSet?
     private var loaded = false
@@ -72,13 +111,15 @@ actor SessionAuthority {
         store: TokenStoring,
         transport: HTTPTransport,
         now: @escaping @Sendable () -> Date = { Date() },
-        deleteMark: DeleteMarkStoring = MemoryDeleteMark()
+        deleteMark: DeleteMarkStoring = MemoryDeleteMark(),
+        backgroundGrace: BackgroundGrace = .inert
     ) {
         self.config = config
         self.store = store
         self.transport = transport
         self.now = now
         self.deleteMark = deleteMark
+        self.backgroundGrace = backgroundGrace
     }
 
     /// Reads the Keychain once. Throws when the Keychain cannot answer (e.g. before the first
@@ -99,6 +140,11 @@ actor SessionAuthority {
     /// Redeems the code of a callback this app started. Called once per code: a failed exchange
     /// means signing in again, never resending the same code.
     func exchange(code: String, verifier: String) async throws {
+        // The code is single-use: a sign-in suspended mid-POST is a sign-in lost (Fable review 2026-12-23).
+        try await withBackgroundGrace { try await self.exchangeKeeping(code: code, verifier: verifier) }
+    }
+
+    private func exchangeKeeping(code: String, verifier: String) async throws {
         let started = generation
         let outcome = try await postToken([
             "grant_type": "authorization_code",
@@ -300,7 +346,13 @@ actor SessionAuthority {
         return try await flight.value
     }
 
+    /// The refresh runs under a background task until the answer is stored, not only until it arrives: the pair
+    /// must reach the Keychain before the app may be suspended (Fable review 2026-12-23).
     private func performRefresh(presenting refreshToken: String, generation started: Int) async throws -> TokenSet {
+        try await withBackgroundGrace { try await self.refreshAndAdopt(presenting: refreshToken, generation: started) }
+    }
+
+    private func refreshAndAdopt(presenting refreshToken: String, generation started: Int) async throws -> TokenSet {
         let outcome = try await postToken([
             "grant_type": "refresh_token",
             "refresh_token": refreshToken,
@@ -349,6 +401,19 @@ actor SessionAuthority {
     }
 
     // MARK: Transport
+
+    /// `body` with system time held for it; the time is given back whether it answers or throws.
+    private func withBackgroundGrace<T>(_ body: () async throws -> T) async throws -> T {
+        let held = await backgroundGrace.begin()
+        do {
+            let value = try await body()
+            await held.end()
+            return value
+        } catch {
+            await held.end()
+            throw error
+        }
+    }
 
     /// One token POST, never retried. If the person signed out while it was in flight (sign-out
     /// bumps `generation` and cancels the flight), whatever came back, an answer or an error,
