@@ -45,7 +45,7 @@ import DateTile from "@/app/components/jovenes/DateTile";
 import { POST_COVER_GROQ, SONG_COVER_GROQ, songCoverUrl } from "@/app/utils/songCover";
 import { SERVICE_TONE } from "@/app/utils/serviceToneStyle";
 import { Fragment } from "react";
-import { formatHistoryDate } from "@/app/utils/historyDate";
+import { formatHistoryDate, ledByLine } from "@/app/utils/historyDate";
 
 interface Params {
   params: Promise<{ slug: string }>;
@@ -111,6 +111,7 @@ interface SongHistoryEntry {
   week: string;
   _type: string;
   play_key?: string;
+  leaders?: Array<string | null> | null;
   pairedSongs: Array<{ title: string; slug: { current: string }; play_key?: string; cover?: string | null }>;
 }
 
@@ -127,6 +128,8 @@ async function getSongHistory(slug: string): Promise<SongHistoryEntry[]> {
   // week (ambiguous target) contributes NO rows rather than a false or
   // double-counted play, and only then take the three most recent.
   //
+  // Who led joins only a PUBLISHED service document, names through `priv()` (ADR-0095).
+  //
   // Keyed by the SLUG, not the song's id, so it runs alongside `getPost` instead of
   // after it: every read crosses the Atlantic (Sanity is in Belgium, the functions
   // in iad1 — ADR-0074). `^._id` is the song inside the setlist filter, `^.^._id`
@@ -137,6 +140,11 @@ async function getSongHistory(slug: string): Promise<SongHistoryEntry[]> {
         week,
         _type,
         "play_key": songs[song._ref == ^.^._id][0].play_key,
+        "leaders": *[
+          _type == select(^._type == "featuredSongs" => "sunday_role", "saturday_role")
+          && week == ^.week
+          && published != false
+        ][0].Lead[]-> { "name": coalesce(${priv("alias")}, ${priv("member_name")}) }.name,
         "pairedSongs": songs[song._ref != ^.^._id][] {
           "title": song->title,
           "slug": song->slug,
@@ -535,6 +543,11 @@ const Page = async ({ params, searchParams }: PageProps) => {
                       {entry._type === "featuredSongs" ? "Domingo" : "Sábado"}{" "}
                       {formatHistoryDate(entry.week)}
                     </p>
+                    {/* Who led, from that day's published service (the sheet's own join); a setlist
+                        older than its service records nobody, and the row then says only its date. */}
+                    {ledByLine(entry.leaders) && (
+                      <p className="mt-0.5 font-body text-sm leading-snug text-ink-muted">{ledByLine(entry.leaders)}</p>
+                    )}
                     {/* The key it was played in, NAMED: a bare pill at the row's end said
                         «D♭» without saying of what. The rose is the key's alone (ADR-0071). */}
                     {entry.play_key && (

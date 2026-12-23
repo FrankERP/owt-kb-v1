@@ -23,7 +23,7 @@ import { SONG_LYRIC_TEXT } from "@/app/utils/songReading";
 import { songPageHref, songSeat } from "@/app/utils/songOpening";
 import { songCoverUrl } from "@/app/utils/songCover";
 import SongCover from "./service/SongCover";
-import { formatHistoryDate } from "@/app/utils/historyDate";
+import { formatHistoryDate, ledVerb } from "@/app/utils/historyDate";
 import Button from "./ui/Button";
 import PlayPauseGlyph from "./ui/PlayPauseGlyph";
 
@@ -343,6 +343,7 @@ export default function SongSheet() {
                   <ul className={ROWS}>
                     {sheet.history!.map((entry, i) => {
                       const hasSet = (entry.setlist?.length ?? 0) > 0;
+                      const leaders = (entry.leaders ?? []).filter((l) => !!l?.name);
                       return (
                         <li key={i}>
                           <button
@@ -358,27 +359,24 @@ export default function SongSheet() {
                               <span className="block font-body text-[17px] font-semibold leading-snug text-ink">
                                 {entry._type === "featuredSongs" ? "Domingo" : "Sábado"} {formatHistoryDate(entry.week)}
                               </span>
-                              <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-body text-sm leading-snug text-ink-muted">
-                                {entry.leaders && entry.leaders.length > 0 ? (
-                                  <>
-                                    <span>Lidera</span>
-                                    {entry.leaders.map((lead, j) => (
-                                      <span key={j} className="flex min-w-0 items-center gap-1.5">
-                                        {lead.photo ? (
-                                          <img src={lead.photo} alt="" className="h-5 w-5 shrink-0 rounded-full object-cover" />
-                                        ) : (
-                                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-raised text-[10px] font-semibold text-ink">
-                                            {(lead.name ?? "?").charAt(0).toUpperCase()}
-                                          </span>
-                                        )}
-                                        <span className="truncate text-ink">{lead.name ?? "—"}</span>
-                                      </span>
-                                    ))}
-                                  </>
-                                ) : (
-                                  <span className="italic text-ink-dim">Sin líder</span>
-                                )}
-                              </span>
+                              {/* Nobody recorded (a setlist older than its service): the date alone. */}
+                              {leaders.length > 0 && (
+                                <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-body text-sm leading-snug text-ink-muted">
+                                  <span>{ledVerb(leaders.length)}</span>
+                                  {leaders.map((lead, j) => (
+                                    <span key={j} className="flex min-w-0 items-center gap-1.5">
+                                      {lead.photo ? (
+                                        <img src={lead.photo} alt="" className="h-5 w-5 shrink-0 rounded-full object-cover" />
+                                      ) : (
+                                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-raised text-[10px] font-semibold text-ink">
+                                          {lead.name!.charAt(0).toUpperCase()}
+                                        </span>
+                                      )}
+                                      <span className="truncate text-ink">{lead.name}</span>
+                                    </span>
+                                  ))}
+                                </span>
+                              )}
                             </span>
 
                             {/* Key played — the second brand colour (ADR-0071). */}
