@@ -176,10 +176,10 @@ describe("save_kids_sundays", () => {
     expect(h.saveKidsSunday).toHaveBeenCalledTimes(1);
     expect(h.saveKidsSunday).toHaveBeenCalledWith({ date: "2026-11-01", seats: { ensenanza: "p-med", chiquitos: "p-chi" } });
     expect(textOf(out)).toContain("Enseñanza: Mara y Toño, RG Chiquitos: Ana y Luis, RG Medianos: vacío, RG Grandes: vacío");
-    expect(textOf(out)).toContain("Kids no avisa a nadie");
+    expect(textOf(out)).toContain("un borrador, quitar la publicación o un domingo que ya pasó no avisan a nadie");
   });
 
-  it("says when a change lands on a Sunday that is already PUBLISHED (the volunteers see it, nobody is told)", async () => {
+  it("says when a change lands on a Sunday that is already PUBLISHED (the volunteers see it, and the ones it concerns are told)", async () => {
     h.readKidsMonthSchedules.mockResolvedValue([{ date: "2026-11-08", seats: {}, published: true }]);
     const out = await saveKidsSundaysResult(
       { sundays: [{ date: "2026-11-01", seats: {} }, { date: "2026-11-08", seats: { chiquitos: "Ana y Luis" } }] },
@@ -378,12 +378,17 @@ describe("set_kids_absences", () => {
 });
 
 describe("descriptions", () => {
-  it("every write says to show the change and wait for the person's word, and that Kids notifies nobody", () => {
+  it("every write says to show the change and wait for the person's word, and who it tells", () => {
     for (const d of [SAVE_KIDS_SUNDAYS_DESCRIPTION, SAVE_KIDS_PAIR_DESCRIPTION, SET_KIDS_ABSENCES_DESCRIPTION]) {
       expect(d).toContain("espera a que diga que sí en esta conversación");
-      expect(d).toContain("Kids no avisa a nadie");
+      // False since 2026-12-21: a published Sunday's change pushes to the people it concerns.
+      expect(d).not.toContain("Kids no avisa a nadie");
+      expect(d).not.toContain("sin aviso");
       expect(d).toContain("get_kids_month");
     }
     expect(SAVE_KIDS_SUNDAYS_DESCRIPTION).toContain("queda VACÍO");
+    expect(SAVE_KIDS_SUNDAYS_DESCRIPTION).toContain("les avisa a quienes entran, salen o cambian de lugar");
+    expect(SAVE_KIDS_PAIR_DESCRIPTION).toContain("les avisa a quien entra y a quien sale");
+    expect(SET_KIDS_ABSENCES_DESCRIPTION).toContain("no manda correo ni notificación");
   });
 });
