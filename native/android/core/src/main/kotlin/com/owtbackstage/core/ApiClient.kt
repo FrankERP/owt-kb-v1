@@ -712,6 +712,90 @@ class ApiClient(
         private const val JOVENES = "/api/app/v1/jovenes"
         private const val CLASSES = "/api/app/v1/jovenes/classes"
     }
+
+    // MARK: Month plans and edits (A-M1, A-M2, A-M3)
+    //
+    // Every door here answers its outcome; a session that ended throws. A check or a solve writes nothing the admin can
+    // reach (a lost answer is `Failed`); a write is never repeated by itself (a lost answer is `Unknown`, or the delete's
+    // `RepeatSame`), and only the SAME body again settles it. The solver takes 10–50 s and a month's writes up to 45 s:
+    // the phone waits 75 s, as the iPhone does.
+
+    /** «Generar mes»'s solve (`solve_month`). */
+    suspend fun solveMonth(body: String): MonthSolveOutcome {
+        val response = adminWrite(monthPlans, "POST", body.encodeToByteArray(), timeoutMillis = 75_000) ?: return MonthSolveOutcome.Failed
+        return MonthSolveOutcome.from(response.status, response.body)
+    }
+
+    /** One create call (`apply_schedule`): `{ proposal, waivers? }`. */
+    suspend fun applyMonth(body: String): MonthApplyOutcome {
+        val response = adminWrite("$monthPlans/apply", "POST", body.encodeToByteArray(), timeoutMillis = 75_000) ?: return MonthApplyOutcome.Unknown
+        return MonthApplyOutcome.from(response.status, response.body)
+    }
+
+    /** One check of a proposal's service (A-M2). */
+    suspend fun proposalEditCheck(body: String): TeamCheckOutcome {
+        val response = adminWrite("$monthPlans/edits/check", "POST", body.encodeToByteArray(), timeoutMillis = 75_000) ?: return TeamCheckOutcome.Failed
+        return TeamCheckOutcome.from(response.status, response.body)
+    }
+
+    /** Saves the one change the check answered as a new version of the proposal (the door derives its id from the body). */
+    suspend fun proposalEditSave(body: String): MonthProposalSaveOutcome {
+        val response = adminWrite("$monthPlans/edits/save", "POST", body.encodeToByteArray(), timeoutMillis = 75_000)
+            ?: return MonthProposalSaveOutcome.Unknown
+        return MonthProposalSaveOutcome.from(response.status, response.body)
+    }
+
+    /** «Editar mes»: one check of the month's steps (or one lookup). A full month's check reads the ledger too. */
+    suspend fun monthEditCheck(body: String): MonthCheckOutcome {
+        val response = adminWrite("$monthDoors/month-edits/check", "POST", body.encodeToByteArray(), timeoutMillis = 75_000) ?: return MonthCheckOutcome.Failed
+        return MonthCheckOutcome.from(response.status, response.body)
+    }
+
+    /** Saves every change one check signed. */
+    suspend fun monthEditSave(body: String): MonthSaveOutcome {
+        val response = adminWrite("$monthDoors/month-edits/save", "POST", body.encodeToByteArray(), timeoutMillis = 75_000)
+            ?: return MonthSaveOutcome.Unknown(emptyList())
+        return MonthSaveOutcome.from(response.status, response.body)
+    }
+
+    /** «Nuevo servicio». The same body again answers «ya estaba». */
+    suspend fun monthCreate(body: String): MonthCreateOutcome {
+        val response = adminWrite("$monthDoors/month-services", "POST", body.encodeToByteArray(), timeoutMillis = 75_000) ?: return MonthCreateOutcome.Unknown
+        return MonthCreateOutcome.from(response.status, response.body)
+    }
+
+    /** «Intercambiar». Never resent: the month re-read settles it. */
+    suspend fun monthSwap(body: String): MonthSwapOutcome {
+        val response = adminWrite("$monthDoors/month-swaps", "POST", body.encodeToByteArray(), timeoutMillis = 75_000) ?: return MonthSwapOutcome.Unknown
+        return MonthSwapOutcome.from(response.status, response.body)
+    }
+
+    /** «Limpiar mes»'s check: what would be deleted. */
+    suspend fun monthDeletesCheck(body: String): MonthDeletesCheckOutcome {
+        val response = adminWrite("$monthDoors/month-deletes/check", "POST", body.encodeToByteArray(), timeoutMillis = 75_000) ?: return MonthDeletesCheckOutcome.Failed
+        return MonthDeletesCheckOutcome.from(response.status, response.body)
+    }
+
+    /** «Limpiar mes»'s delete, the check's list untouched. */
+    suspend fun monthDelete(body: String): MonthDeleteOutcome {
+        val response = adminWrite("$monthDoors/month-deletes/delete", "POST", body.encodeToByteArray(), timeoutMillis = 75_000) ?: return MonthDeleteOutcome.RepeatSame
+        return MonthDeleteOutcome.from(response.status, response.body)
+    }
+
+    /** «Equidad»: the month's ledger as the web panel shows it, members as tokens. */
+    suspend fun monthFairness(month: String): MonthFairnessOutcome {
+        val response = adminRead("$monthDoors/fairness?month=${segment(month)}", 60_000) ?: return MonthFairnessOutcome.Failed
+        return MonthFairnessOutcome.from(response.status, response.body)
+    }
+
+    /** «Registrar elegibilidad». The sheet reads the record again after any answer. */
+    suspend fun monthRegister(body: String): MonthRegisterOutcome {
+        val response = adminWrite("$monthDoors/fairness/register", "POST", body.encodeToByteArray(), timeoutMillis = 75_000) ?: return MonthRegisterOutcome.Unknown
+        return MonthRegisterOutcome.from(response.status, response.body)
+    }
+
+    private val monthPlans: String get() = "/api/app/v1/admin/month-plans"
+    private val monthDoors: String get() = "/api/app/v1/admin"
 }
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
