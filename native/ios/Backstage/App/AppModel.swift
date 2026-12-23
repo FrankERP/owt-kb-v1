@@ -115,6 +115,8 @@ final class AppModel {
     private(set) var myAvailabilityPending = false
     /// The one audio player, app-wide: a mix outlives the page that started it.
     let player: MixPlayer
+    /// The chart and key picked on each song, while the app stays open.
+    let songKeys: SongKeyMemory
     /// This install's notification registration (N-P1); the app delegate hands it its live calls.
     let push: PushRegistrar
     /// «Tu perfil» (N-PF1): the sheet's settings, and the theme and text size the root applies.
@@ -167,6 +169,7 @@ final class AppModel {
         api = APIClient(config: config, authority: authority, transport: transport, upgradeGate: upgradeGate)
         myAvailability = MyAvailabilityStore()
         player = MixPlayer()
+        songKeys = SongKeyMemory()
         push = PushRegistrar()
         profile = ProfileStore()
         notices = NoticesStore()
@@ -1353,6 +1356,7 @@ final class AppModel {
         adminProposalsRead += 1
         catalogue = .idle
         openedSongs = [:]
+        songKeys.clear()
         songCatalog = nil
         bandCopyRefused = []
         // The month plan is this admin's: the next person starts with none.
