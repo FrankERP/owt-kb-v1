@@ -122,7 +122,8 @@ which signs them out without that line (ADR-0096, P10).
   (`previousRefreshJti` on the grant). For 60 s after a rotation (`APP_REFRESH_GRACE_MS`), presenting
   that replaced token answers with the CURRENT successor instead of revoking the grant: a phone
   locked mid-refresh on weak signal no longer lands on the sign-in screen. After 60 s it is a reuse,
-  as before. The MCP connector has no grace.
+  as before. The accepted cost: a stolen old token presented within the same 60 s also gets the
+  successor. The MCP connector has no grace.
 - **«Actualiza la app» (2026-12-23).** Every request sends `X-App-Build` (the build number). When
   Vercel's `APP_MIN_BUILD_IOS` / `APP_MIN_BUILD_ANDROID` is set and the build is lower, every
   session-gated route answers 426 `upgrade_required` and the app shows «Actualiza Backstage». A

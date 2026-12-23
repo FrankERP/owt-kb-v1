@@ -936,14 +936,17 @@ count stops growing; the avisos already kept stay until the prune (400 days sinc
 
 ---
 
-## `APP_MIN_BUILD_IOS`, `APP_MIN_BUILD_ANDROID`
+## `APP_MIN_BUILD_IOS`, `APP_MIN_BUILD_MAC`, `APP_MIN_BUILD_ANDROID`
 
 **Needed in: Vercel production (and preview if testing), ONLY when an old build must update — leave
 unset otherwise. Not needed in: `.env.local`, GitHub Actions, the app builds, GCF.**
 
 **Not a secret** — plain config (Fable review 2026-12-23, `app/appAuth/minBuild.ts`). A build number
 such as `69` or `69.1`. A native request whose `X-App-Build` is lower answers 426
-`upgrade_required` and the app shows «Actualiza Backstage». Unset, empty or unparseable: no minimum.
+`upgrade_required` and the app shows «Actualiza Backstage». The Mac app sends `X-App-Platform: mac`
+and is held to `APP_MIN_BUILD_MAC` (its build numbers are its own). A Mac build from before that header reads
+as an iPhone: set `APP_MIN_BUILD_IOS` only once the Mac has a build from 2026-12-23 or later. Unset, empty or
+unparseable: no minimum.
 A request without the header (builds from before 2026-12-23) is never refused.
 
 **Where it comes from.** Set directly by Frank in Vercel → Settings → Environment Variables, from the

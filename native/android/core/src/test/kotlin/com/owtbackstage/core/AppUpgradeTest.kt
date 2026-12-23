@@ -58,6 +58,13 @@ class AppUpgradeTest {
         assertNotNull(store.load())
     }
 
+    @Test fun onlyTheServersOwnCodeCounts() {
+        // A proxy's or captive portal's 426 must not tell anyone to update (as on iOS).
+        assertTrue(AppUpgrade.isUpgrade(upgradeJson.encodeToByteArray()))
+        assertTrue(!AppUpgrade.isUpgrade("<html>Upgrade Required</html>".encodeToByteArray()))
+        assertTrue(!AppUpgrade.isUpgrade("""{"error":"x"}""".encodeToByteArray()))
+    }
+
     @Test fun anUnreadableBodyFallsBackToTheAppsOwnWords() {
         assertEquals(AppUpgrade.MESSAGE, AppUpgrade.message("<html>".encodeToByteArray()))
         assertEquals(AppUpgrade.MESSAGE, AppUpgrade.message("""{"error":""}""".encodeToByteArray()))

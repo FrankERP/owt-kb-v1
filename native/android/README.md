@@ -12,8 +12,7 @@ side rail; the Biblioteca (song pages, chords, transpose) and the rehearsal mixe
 controls); «Avisos» (the bell with its count and the list, `Notices.kt` / `NoticesStore.kt`); push
 (below); the full profile («Tu perfil»: alias, email, password, photo, switches, theme, calendar, devices,
 «Eliminar mi cuenta»); and the ministry switch with Kids and Jóvenes for members (Jóvenes' meetings and
-«Mi parte»). Still to come: «Proponer setlist» (a tapped push or aviso for it opens the service with a
-button to the web's page) and admin.
+«Mi parte»). Still to come: «Proponer setlist» and admin (part 6).
 
 ## Layout
 
