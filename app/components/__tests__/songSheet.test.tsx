@@ -28,6 +28,7 @@ type Sheet = {
   bpm?: string;
   timeSig?: string;
   cover?: string | null;
+  rehearsalMixes?: unknown[];
 };
 
 const BASE: Sheet = {
@@ -41,6 +42,7 @@ const BASE: Sheet = {
 // Mutable, because the mocked `usePlayer` reads it at render: each test sets the
 // sheet it needs (and `null` is the CLOSED sheet, which is how the sheet shuts).
 let sheet: Sheet | null = BASE;
+let sheetPlayKey: string | null = null;
 
 // jsdom ships no Web Audio API and the meta row now holds a real `TempoPill`.
 // Same fake as `tempoPill.test.tsx` — the smallest context the scheduler touches.
@@ -77,7 +79,7 @@ vi.mock("@/app/context/PlayerContext", () => ({
     sheet,
     sheetLoading: false,
     sheetError: false,
-    sheetPlayKey: null,
+    sheetPlayKey,
     closeSheet,
     openSheet,
     playTrack,
@@ -92,6 +94,7 @@ vi.mock("@/app/context/PlayerContext", () => ({
 
 beforeEach(() => {
   sheet = BASE;
+  sheetPlayKey = null;
   contexts.length = 0;
   vi.stubGlobal("AudioContext", FakeAudioContext);
 });
@@ -133,6 +136,32 @@ describe("SongSheet head", () => {
     expect(headings.length).toBe(1);
     expect(headings[0].textContent).toBe("Cordero y León");
     expect(screen.getByText(/Lion and The Lamb/).textContent).toContain(BASE.author!);
+  });
+});
+
+describe("SongSheet from a service", () => {
+  const show = () => render(<CueDialogProvider><SongSheet /></CueDialogProvider>);
+  const pageLink = () => screen.getByRole("link", { name: "Ver la página completa" }).getAttribute("href");
+  const mix = (tone: string) => ({ _key: tone, kind: "full", tone, sourceHash: "x" });
+
+  it("the page link carries the service's key; from the library it does not", () => {
+    show();
+    expect(pageLink()).toBe("/posts/cancion-de-prueba");
+    cleanup();
+    sheetPlayKey = "F#";
+    show();
+    expect(pageLink()).toBe("/posts/cancion-de-prueba?tono=F%23");
+  });
+
+  it("lists the mixes in the key being played; from the library, every one", () => {
+    sheet = { ...BASE, rehearsalMixes: [mix("G"), mix("A")] };
+    show();
+    expect(screen.getAllByRole("button", { name: /^Reproducir/ })).toHaveLength(2);
+    cleanup();
+    sheetPlayKey = "A";
+    show();
+    expect(screen.getAllByRole("button", { name: /^Reproducir/ })).toHaveLength(1);
+    expect(screen.getByRole("radio", { name: "A" }).getAttribute("aria-checked")).toBe("true");
   });
 });
 
