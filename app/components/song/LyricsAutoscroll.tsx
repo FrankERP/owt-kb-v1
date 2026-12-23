@@ -341,13 +341,13 @@ export default function LyricsAutoscroll({
             className="pointer-events-auto flex animate-fade-in items-center rounded-full border border-accent/30 bg-surface-raised-alt px-1 shadow-xl"
           >
             <Button variant="icon" size="lg" aria-label="Más lento" disabled={slower === null} onClick={() => slower !== null && setRate(slower)}>
-              <SpeedIcon />
+              <span aria-hidden className="font-body text-xl leading-none">−</span>
             </Button>
             <Button variant="icon" size="lg" aria-label={running ? "Pausar" : "Seguir"} onClick={() => setMode(running ? "paused" : "running")}>
               <PlayPauseGlyph playing={running} size={16} />
             </Button>
             <Button variant="icon" size="lg" aria-label="Más rápido" disabled={faster === null} onClick={() => faster !== null && setRate(faster)}>
-              <SpeedIcon plus />
+              <span aria-hidden className="font-body text-xl leading-none">+</span>
             </Button>
             <span role="status" className="min-w-[3em] px-1 text-center font-label text-xs tabular-nums text-ink-muted">
               <span className="sr-only">Velocidad </span>{rate}×
@@ -359,13 +359,5 @@ export default function LyricsAutoscroll({
         </div>
       )}
     </>
-  );
-}
-
-function SpeedIcon({ plus = false }: { plus?: boolean }) {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
-      <path d={plus ? "M2 8h12M8 2v12" : "M2 8h12"} />
-    </svg>
   );
 }

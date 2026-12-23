@@ -53,6 +53,10 @@
   --audio-player-h: 0px;
   --assistant-fab-w: 0px;
 
+  /* The size this device reads songs at (`songReading.ts`): 1 until someone presses «A+».
+     Not a colour. */
+  --song-text: 1;
+
   /* One beat of the song hero's tempo pill. TempoPill publishes the song's own
      period inline (60000/bpm ms) over this default, which stands in for a song
      with no BPM — 750ms is 80 BPM, the practice default. Not a colour. */
