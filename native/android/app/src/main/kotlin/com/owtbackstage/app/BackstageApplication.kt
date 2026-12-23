@@ -58,7 +58,7 @@ class BackstageApplication : Application() {
     private val worker = Dispatchers.IO.limitedParallelism(1)
     val scope = CoroutineScope(SupervisorJob() + worker)
 
-    /** The launch ran once for this process (the activity is recreated on rotation). */
+    /** The launch ran once for this process (a theme change makes a new activity). */
     var started = false
 
     /** The activity has been in front once: later returns check whether the list is stale. */
