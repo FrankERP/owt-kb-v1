@@ -42,6 +42,7 @@ import {
   notifyProposalReview,
   proposalReviewRecipients,
   planSetlistPush,
+  pushDate,
   queueSetlistNotice,
   type SetlistPushDescriptor,
   revalidateProposalApproval,
@@ -86,11 +87,20 @@ import { isWorshipNight } from "@/app/utils/serviceFormat";
 import { carryOverSongLeads, leadSeatIds } from "@/app/utils/songLeads";
 import type { CommitOutcome } from "@/app/utils/commitOutcome";
 
-const REVIEW_PUSH: Record<string, { title: string; body: string }> = {
-  approve: { title: "Propuesta aprobada", body: "La propuesta de setlist fue aprobada." },
-  request_changes: { title: "Cambios solicitados", body: "Revisaron la propuesta y pidieron cambios." },
-  reopen: { title: "Propuesta reabierta", body: "Un admin reabrió el setlist para ajustes." },
-};
+/** The review's push, naming the service's day; null for an action that pushes nothing. */
+function reviewPush(action: string, serviceDate: string): { title: string; body: string } | null {
+  const day = pushDate(serviceDate);
+  switch (action) {
+    case "approve":
+      return { title: "Propuesta aprobada", body: `La propuesta de setlist del ${day} fue aprobada.` };
+    case "request_changes":
+      return { title: "Cambios solicitados", body: `Revisaron la propuesta del ${day} y pidieron cambios.` };
+    case "reopen":
+      return { title: "Propuesta reabierta", body: `Un admin reabrió el setlist del ${day} para ajustes.` };
+    default:
+      return null;
+  }
+}
 
 const STALE_MESSAGE =
   "La propuesta cambió mientras la revisabas. Recárgala y vuelve a revisar.";
@@ -777,7 +787,8 @@ async function commitApproval(
   // ── Post-commit side effects (§7), all through the one shared module ───────
   // Review recipients come from the canonical proposal this request already
   // loaded (creator + contributors), never a client list.
-  await notifyProposalReview(doc, REVIEW_PUSH.approve);
+  const approvedPush = reviewPush("approve", target.serviceDate);
+  if (approvedPush) await notifyProposalReview(doc, approvedPush);
   // An approval writes the LIVE setlist (§2). Same subject key as the manual
   // writer, so one service produces one outbox document however the songs got there.
   // N-P1 D9: the approval's setlist push (READY / CHANGED, everyone in the setlist
@@ -964,7 +975,7 @@ async function commitTransition(
   // Post-commit side effect (§7): `request_changes` / `reopen` push to the
   // review recipients. `reconcile_target` is metadata repair and stays silent.
   // N-P1 D11.1: the Lead lands where they answer or edit (`/me/propose/{roleId}`).
-  const push = REVIEW_PUSH[action];
+  const push = reviewPush(action, target.serviceDate);
   if (push) await notifyProposalReview(doc, { ...push, path: `/me/propose/${encodeURIComponent(plan.target.serviceRef)}` });
 
   const status = reconcile ? String(doc.status ?? "") : "changes_requested";
