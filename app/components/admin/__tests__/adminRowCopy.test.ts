@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PROPOSAL_STATUS_WORD, dateRunParts, dayBlock, formatDateRun, joinEs, proposalSublineMiddle } from "../adminRowCopy";
+import { PROPOSAL_STATUS_WORD, dateRunParts, dayBlock, accessMessage, formatDateRun, joinEs, lastEntryWords, proposalSublineMiddle } from "../adminRowCopy";
 
 describe("adminRowCopy — the hairline rows' Spanish", () => {
   it("joinEs reads a list the Spanish way", () => {
@@ -44,5 +44,22 @@ describe("adminRowCopy — the hairline rows' Spanish", () => {
       changes_requested: "Cambios solicitados",
     });
   });
-});
 
+  it("lastEntryWords counts calendar days, and says nothing without an answer", () => {
+    const now = new Date(2026, 11, 23, 6, 0);
+    const at = (...d: [number, number, number, number]) => new Date(...d).toISOString();
+    expect(lastEntryWords(undefined, now)).toBeNull();
+    expect(lastEntryWords(null, now)).toBe("Nunca ha entrado");
+    expect(lastEntryWords(at(2026, 11, 23, 5), now)).toBe("Entró hoy");
+    expect(lastEntryWords(at(2026, 11, 22, 23), now)).toBe("Entró ayer");
+    expect(lastEntryWords(at(2026, 11, 20, 12), now)).toBe("Entró hace 3 días");
+    expect(lastEntryWords(at(2026, 9, 4, 12), now)).toBe("Entró el 4 de octubre de 2026");
+  });
+
+  it("accessMessage names the address and the page, and never a password", () => {
+    const text = accessMessage({ name: "Dani", email: "dani@x.mx", url: "https://app.test" });
+    expect(text).toContain("https://app.test");
+    expect(text).toContain("la cuenta dani@x.mx");
+    expect(text).not.toContain("—");
+  });
+});

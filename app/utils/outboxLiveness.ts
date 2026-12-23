@@ -464,6 +464,115 @@ export async function reportDestroyedMail(
   }
 }
 
+// ── The daily reminders' alarm (2026-12-23) ──────────────────────────────────
+//
+// The 19:00 reminders («Te toca dirigir», «Sirves mañana», the Jóvenes ones) reported
+// their failures only in the cron's JSON and one hour of logs, which nobody reads: a
+// Sunday with no mail looked exactly like one with nothing to send. They are never
+// retried and carry no «already sent» marker (ADR-0080), so this only tells a person,
+// in time to write to the team by hand. Same channel as the two alarms above.
+//
+// Silent on the ordinary days: a step that did not run (the leads', six days a week)
+// or had nobody to write to reports no error, no `failed` and no `skipped`.
+// «The cron did not run at all» is NOT covered: seeing that needs a record of the last
+// run, and there is no document to keep one in.
+
+/** One reminder step's answer, reduced to what the alarm asks about. */
+export interface ReminderStep {
+  /** As a person knows it: «Sirves mañana». */
+  label: string;
+  report: { failed?: number; skipped?: number; error?: string; classesError?: "failed" | "cut" };
+}
+
+/** What went wrong, one plain line per step that lost something. Pure. */
+export function reminderFailureLines(steps: readonly ReminderStep[]): string[] {
+  return steps.flatMap(({ label, report }) => {
+    const parts: string[] = [];
+    if (report.error) parts.push("falló antes de terminar, así que puede que nadie lo haya recibido");
+    if (report.failed && report.failed > 0) {
+      parts.push(report.failed === 1 ? "1 correo no salió" : `${report.failed} correos no salieron`);
+    }
+    if (report.skipped && report.skipped > 0) {
+      parts.push(report.skipped === 1 ? "1 correo se quedó sin enviar por falta de tiempo" : `${report.skipped} correos se quedaron sin enviar por falta de tiempo`);
+    }
+    if (report.classesError) parts.push("los de las clases de los grupos no se pudieron revisar completos");
+    return parts.length ? [`${label}: ${parts.join("; ")}.`] : [];
+  });
+}
+
+function buildReminderFailureEmail(lines: readonly string[]): { subject: string; html: string } {
+  const link = `${appBaseUrl()}/admin`;
+  const p = (text: string, size = 14) =>
+    `<p style="margin:0 0 8px;font:${size}px system-ui,sans-serif;color:${C.ink}">${escapeHtml(text)}</p>`;
+  const body =
+    tr(td(`<span style="font:700 15px system-ui,sans-serif;color:${C.ink}">Fallaron recordatorios de las 7 pm</span>`, { style: "padding:18px 24px 8px" })) +
+    tr(td(lines.map((line) => p(line)).join(""), { style: "padding:0 24px 8px" })) +
+    tr(td(p("Estos recordatorios no se vuelven a mandar solos: avísale tú al equipo. Los detalles están en los logs de Vercel durante la hora siguiente.", 13), { style: "padding:0 24px 20px" }));
+  return { subject: "Alerta: fallaron recordatorios de hoy", html: shell(body, link) };
+}
+
+/** The reminders' alarm push, or null when nothing was lost. Pure. */
+export function reminderAlarmPushPayload(lines: readonly string[]): PushPayload | null {
+  if (!lines.length) return null;
+  return {
+    title: "Fallaron recordatorios",
+    body: `${lines.length === 1 ? lines[0] : `${lines.length} recordatorios de las 7 pm fallaron.`} No se vuelven a mandar: avísale tú al equipo.`,
+    path: "/admin",
+  };
+}
+
+/** The alarm's email may hold the route this far, so the push step still has its room (58 s). */
+export const REMINDER_ALARM_ROUTE_MS = 50_000;
+/** Under this much room the email is skipped (logged); the push still goes. */
+export const REMINDER_ALARM_FLOOR_MS = 3_000;
+
+export interface ReminderAlarm {
+  /** What failed, for the push step; empty = nothing. */
+  lines: string[];
+  /** Did the email reach a super-admin? */
+  alerted: boolean;
+  elapsedMs: number;
+}
+
+/**
+ * Tell the super-admins that some of today's reminders did not go out. The EMAIL here, bounded by the
+ * route; its push rides the cron's one push step, after it (CLAUDE.md). Never throws.
+ */
+export async function reportReminderFailures(
+  steps: readonly ReminderStep[],
+  opts: { routeStarted: number },
+): Promise<ReminderAlarm> {
+  const started = Date.now();
+  let lines: string[] = [];
+  let alerted = false;
+  try {
+    lines = reminderFailureLines(steps);
+    if (!lines.length) return { lines, alerted, elapsedMs: 0 };
+    console.error(JSON.stringify({ event: "daily_reminders_failed", lines }));
+    const bound = opts.routeStarted + REMINDER_ALARM_ROUTE_MS - started;
+    if (bound < REMINDER_ALARM_FLOOR_MS) {
+      console.error(JSON.stringify({ event: "daily_reminders_failed_unreachable", reason: "late" }));
+      return { lines, alerted, elapsedMs: 0 };
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(false), bound);
+    });
+    const send = emailSuperAdmins(buildReminderFailureEmail(lines), "daily_reminders_failed").catch((err) => {
+      console.error(JSON.stringify({ event: "daily_reminders_alarm_failed" }), err);
+      return false;
+    });
+    try {
+      alerted = await Promise.race([send, timeout]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  } catch (err) {
+    console.error(JSON.stringify({ event: "daily_reminders_alarm_failed" }), err);
+  }
+  return { lines, alerted, elapsedMs: Date.now() - started };
+}
+
 // ── The alarm's push (2026-12-22) ────────────────────────────────────────────
 //
 // Until now both alarms were the last Alabanza moments that only sent an EMAIL
