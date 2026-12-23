@@ -514,7 +514,7 @@ const Page = async ({ params, searchParams }: PageProps) => {
               </div>
             }>Letra</SectionHeader>
             {hasInlineChords ? (
-              <ChordChart charts={post.chords!} defaultKey={serviceKey ?? undefined} />
+              <ChordChart charts={post.chords!} defaultKey={serviceKey ?? undefined} songKey={post.key ?? undefined} />
             ) : (
               <div className="max-w-[62ch] font-body text-[length:calc(17px*var(--song-text,1))] leading-relaxed text-ink [&>div:first-child>div:first-child]:!mt-0">
                 {groupBySections(post.body).map((group, i) => (
