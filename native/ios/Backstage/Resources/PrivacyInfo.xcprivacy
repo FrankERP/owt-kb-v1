@@ -4,7 +4,7 @@
   The app's privacy manifest (App Store requirement since 2024-05-01; docs/MOBILE.md «App Store»).
   Firebase Messaging ships its own manifest inside its package; this one covers the app's code.
 
-  Required-reason APIs: UserDefaults only (@AppStorage in RootView/CalendarTabViews, ProfileStore,
+  Required-reason APIs: UserDefaults only (@AppStorage in RootView/CalendarTabViews/SongReadingViews, ProfileStore,
   PushRegistrar), read and written by this app alone: CA92.1. A new use of file timestamps, disk
   space, system boot time or active keyboards needs its reason added here (PrivacyManifestTests).
 
