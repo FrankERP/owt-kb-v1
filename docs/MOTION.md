@@ -1210,6 +1210,10 @@ a practice surface. See spec Part XIV for the full ledger; the motion-relevant p
     cancel still arrives as `touchcancel`, which is handled. The wheel **stops** the run
     rather than pausing it, because a mouse has no lift event and a paused run would sit
     there reading «Detener» over a page that no longer moves.
+  - **A fixed bar while it is on** (2026-12-23): slower · pause · faster · stop, above the tab bar
+    and the audio transport. The pill scrolls away with the section's title, so without it there
+    was no way to pause mid-song. The speed is read by the loop, so changing it never restarts the
+    run; the bar counts as bottom furniture, and the page's own end ends the run too.
   - **The end is the section's bottom above the furniture** — `window.innerHeight` minus
     `--bottom-nav-h` (the tab bar's published measured height) minus the measured
     `.audio-player` height, re-measured at every resume since the transport appears the
