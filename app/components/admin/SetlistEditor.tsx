@@ -15,6 +15,7 @@ import { MUTATION_TIMEOUT_MS } from "./serviceMutationErrors";
 import { writeErrorMessage } from "@/app/utils/writeError";
 import { WORSHIP_NIGHT_FORMAT } from "@/app/utils/serviceFormat";
 import { unassignedLeads } from "@/app/utils/songLeads";
+import { confirmLeaveIfUnsaved, useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
 
 // The row's icon buttons: a 44 px target on a phone, the 36 px icon default from `sm`
 // (no `size` is responsive, so the desktop half is an additive utility), dimmed and
@@ -25,6 +26,16 @@ const ROW_ICON = "sm:min-h-9 sm:min-w-9 aria-disabled:opacity-50 aria-disabled:p
 
 export interface SongResult   { _id: string; title: string; author: string; key: string; slug: string; }
 export interface SetlistEntry { localId: string; play_key: string; medley_tag?: string; song: SongResult; leadIds: string[]; }
+
+/**
+ * What a save would send, as one comparable string: the songs in order with their key, medley and
+ * leaders. Two lists that would save the same bytes are the same list, so reordering back or
+ * re-picking the same key is not "unsaved work". `localId` is left out on purpose: it is a
+ * per-load React key, not data.
+ */
+export function setlistSnapshot(entries: SetlistEntry[]): string {
+  return JSON.stringify(entries.map(e => [e.song._id, e.play_key, e.medley_tag ?? "", [...e.leadIds].sort()]));
+}
 
 /** A1's observed state, carried UNCHANGED from the GET into the PUT (A2 §5). */
 type ObservedTarget = { state: "none" } | { state: "single"; id: string; rev: string };
@@ -133,9 +144,19 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
   onBusyChange?: (busy: boolean) => void;
 }) {
   const [entries, setEntries]           = useState<SetlistEntry[]>([]);
+  // What the editor loaded, to tell unsaved work from an untouched setlist (Fable review
+  // 2026-12-23, finding 5). Null until a load succeeds: a failed load has nothing to lose.
+  const [baseline, setBaseline]         = useState<string | null>(null);
   const [recentSongs, setRecentSongs]   = useState<Record<string, string>>({});
   const [searchQ, setSearchQ]           = useState("");
   const [searchResults, setSearchResults] = useState<SongResult[]>([]);
+  // What the last search that ANSWERED was for, and whether it failed, so the list can say «Sin
+  // resultados» or «No se pudo buscar» instead of showing nothing either way. On weak church wifi
+  // an admin could not tell "no such song" from "the request failed" and made a duplicate
+  // (Fable review 2026-12-23).
+  const [searchAnswered, setSearchAnswered] = useState<string | null>(null);
+  const [searchFailed, setSearchFailed] = useState(false);
+  const searchSeq = useRef(0);
   const [loading, setLoading]           = useState(true);
   const [loadError, setLoadError]       = useState<string | null>(null);
   const [saving, setSaving]             = useState(false);
@@ -216,13 +237,15 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
         };
         setWorshipNight(data.format === WORSHIP_NIGHT_FORMAT);
         setRoster(Array.isArray(data.leadRoster) ? data.leadRoster : []);
-        setEntries(data.songs.map(s => ({
+        const loaded: SetlistEntry[] = data.songs.map(s => ({
           localId: uid2(),
           play_key: s.play_key,
           medley_tag: s.medley_tag,
           song: s.song,
           leadIds: Array.isArray(s.leadIds) ? s.leadIds.filter((id): id is string => typeof id === "string") : [],
-        })));
+        }));
+        setEntries(loaded);
+        setBaseline(setlistSnapshot(loaded));
         setRecentSongs(data.recentSongs);
         setObserved(data.observed);
         if (tagsRes.ok) setAllTags(await tagsRes.json());
@@ -239,10 +262,25 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
 
   useEffect(() => {
     if (searchTimer.current) clearTimeout(searchTimer.current);
-    if (!searchQ.trim()) { setSearchResults([]); return; }
+    // Every keystroke moves the sequence, so an answer that arrives after a newer one, or after
+    // the box was cleared by «Añadir», is dropped instead of repainting stale rows.
+    const seq = ++searchSeq.current;
+    if (!searchQ.trim()) { setSearchResults([]); setSearchAnswered(null); setSearchFailed(false); return; }
     searchTimer.current = setTimeout(async () => {
-      const res = await fetch(`/api/admin/songs?q=${encodeURIComponent(searchQ)}`);
-      if (res.ok) setSearchResults(await res.json());
+      try {
+        const res = await fetch(`/api/admin/songs?q=${encodeURIComponent(searchQ)}`);
+        if (!res.ok) throw new Error(String(res.status));
+        const rows = (await res.json()) as SongResult[];
+        if (seq !== searchSeq.current) return;
+        setSearchResults(Array.isArray(rows) ? rows : []);
+        setSearchFailed(false);
+        setSearchAnswered(searchQ);
+      } catch {
+        if (seq !== searchSeq.current) return;
+        setSearchResults([]);
+        setSearchFailed(true);
+        setSearchAnswered(searchQ);
+      }
     }, 250);
   }, [searchQ]);
 
@@ -466,6 +504,12 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
     }
   }
 
+  const dirty = baseline !== null && setlistSnapshot(entries) !== baseline;
+  useUnsavedGuard(dirty);
+  // «Cancelar» inside the editor asks too; the sheet that hosts it asks on Escape, backdrop and
+  // drag through the same registry.
+  const cancel = () => { if (confirmLeaveIfUnsaved()) onClose(); };
+
   const rosterIds = new Set(roster.map(m => m.id));
   const staleRows = worshipNight ? entries.filter(e => e.leadIds.some(id => !rosterIds.has(id))) : [];
   // A stale leader keeps an option of its own. Without one React selects «—» for
@@ -657,6 +701,11 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
             onChange={e => setAddKey(e.target.value)}
           />
         </div>
+        {searchQ.trim() && searchAnswered === searchQ && searchResults.length === 0 && (
+          <p role="status" className="font-body text-sm text-ink-muted">
+            {searchFailed ? "No se pudo buscar. Revisa tu conexión e intenta de nuevo." : "Sin resultados."}
+          </p>
+        )}
         {searchResults.length > 0 && (
           <div className="rounded-lg border border-accent/20 divide-y divide-accent/10 max-h-48 overflow-y-auto">
             {searchResults.map(song => {
@@ -703,7 +752,7 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
         </Button>
       )}
       <div className="flex gap-3 sticky bottom-0 bg-surface-raised-alt py-2">
-        <Button variant="secondary" size="lg" className="flex-1" onClick={onClose} disabled={saving}>
+        <Button variant="secondary" size="lg" className="flex-1" onClick={cancel} disabled={saving}>
           Cancelar
         </Button>
         <Button

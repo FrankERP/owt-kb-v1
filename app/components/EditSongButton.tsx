@@ -14,6 +14,7 @@ import { Post } from "@/app/utils/interface";
 import { useToast } from "@/app/components/ui/Toast";
 import { normalizeText } from "@/app/utils/normalizeText";
 import { writeErrorMessage } from "@/app/utils/writeError";
+import { confirmLeaveIfUnsaved, useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
 
 interface SongTag { _id: string; name: string; slug: { current: string }; }
 interface SongAuthor { _id: string; name: string; }
@@ -88,6 +89,11 @@ export default function EditSongButton({ post, inline }: { post: Post; inline?: 
   const [authorSearch, setAuthorSearch] = useState("");
   const [authorState, setAuthorState] = useState<LoadState>("idle");
   const [saving, setSaving] = useState(false);
+  // The form as it opened, so a pasted chart is not lost to a backdrop tap (Fable review 2026-12-23).
+  const [baseline, setBaseline] = useState<string | null>(null);
+  const dirty = open && baseline !== null && JSON.stringify(form) !== baseline;
+  useUnsavedGuard(dirty && !saving);
+  const dismiss = () => { if (!saving && confirmLeaveIfUnsaved()) setOpen(false); };
   const [formStatus, setFormStatus] = useState<{ tone: "error" | "pending"; message: string } | null>(null);
   const { toast } = useToast();
 
@@ -118,7 +124,9 @@ export default function EditSongButton({ post, inline }: { post: Post; inline?: 
   }, [authorState]);
 
   const handleOpen = useCallback(() => {
-    setForm(postToForm(post));
+    const fresh = postToForm(post);
+    setForm(fresh);
+    setBaseline(JSON.stringify(fresh));
     setFormStatus(null);
     setOpen(true);
     void loadTags();
@@ -264,7 +272,7 @@ export default function EditSongButton({ post, inline }: { post: Post; inline?: 
         restoreFocusRef={triggerRef}
         mode="sheet"
         size="lg"
-        onDismiss={() => setOpen(false)}
+        onDismiss={dismiss}
       >
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overflow-x-hidden px-5 py-5 sm:px-6">
@@ -441,7 +449,7 @@ export default function EditSongButton({ post, inline }: { post: Post; inline?: 
           </div>
 
           <div className="flex shrink-0 gap-3 border-t border-accent/10 bg-surface-base/35 px-5 py-4 sm:px-6">
-            <button type="button" onClick={() => setOpen(false)} className="flex-1 rounded-lg border border-accent/20 py-2.5 font-body font-semibold leading-tight text-sm transition-colors hover:border-accent">
+            <button type="button" onClick={dismiss} className="flex-1 rounded-lg border border-accent/20 py-2.5 font-body font-semibold leading-tight text-sm transition-colors hover:border-accent">
               Cancelar
             </button>
             <button type="submit" disabled={saving} className="flex-1 rounded-lg border border-accent/35 bg-accent/20 py-2.5 font-body font-semibold leading-tight text-sm text-ink transition-colors hover:bg-accent/30 disabled:opacity-50">

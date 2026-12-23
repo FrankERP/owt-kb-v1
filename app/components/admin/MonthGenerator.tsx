@@ -174,6 +174,7 @@ import V3IncompleteDialog from "./V3IncompleteDialog";
 import { buildEquidadPlan, type EquidadPlan } from "./v3Equidad";
 import type { FairnessLedgerResponse } from "@/app/utils/fairnessVocabulary";
 import type { V3Success } from "./v3Wire";
+import { useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
 import {
   classifyPatchOutcome,
   storedSaveNotice,
@@ -2849,6 +2850,9 @@ export default function MonthGenerator({
   const closeWouldDiscard = storedMode
     ? storedHasUnresolvedWork
     : step === "grid" && assignmentCount > 0;
+  // The same definition guards the exits this component does not own: another admin tab, a
+  // nav link, a refresh (`useUnsavedGuard`, Fable review 2026-12-23).
+  useUnsavedGuard(closeWouldDiscard);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

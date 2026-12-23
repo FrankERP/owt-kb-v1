@@ -21,6 +21,7 @@ import { KidsSundayCards } from "./KidsSundayCards";
 import { SeatPicker } from "./SeatPicker";
 import { canPlace, HISTORY_MONTHS } from "./kidsPlannerLabels";
 import type { KidsSundayState } from "./kidsBoardProps";
+import { confirmLeaveIfUnsaved, useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
 
 // ─── Shapes the page hands down (mirrors what /api/kids/* answers) ────────────
 
@@ -172,6 +173,9 @@ export default function KidsPlanner({
   const [nextSeed, setNextSeed] = useState(1);
   const [rejected, setRejected] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
+  // A refresh, a nav link and a month change all ask before dropping unsaved pairs (Fable review
+  // 2026-12-23): changing month used to replace the board and clear `dirty` with no prompt.
+  useUnsavedGuard(dirty);
 
   const [loadingMonth, setLoadingMonth] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -611,9 +615,9 @@ export default function KidsPlanner({
             value={month}
             disabled={busy}
             onChange={(e) => {
-              if (e.target.value) void loadMonth(e.target.value);
+              if (e.target.value && confirmLeaveIfUnsaved()) void loadMonth(e.target.value);
             }}
-            onStep={(delta) => void loadMonth(shiftMonth(month, delta))}
+            onStep={(delta) => { if (confirmLeaveIfUnsaved()) void loadMonth(shiftMonth(month, delta)); }}
           />
         </div>
 
