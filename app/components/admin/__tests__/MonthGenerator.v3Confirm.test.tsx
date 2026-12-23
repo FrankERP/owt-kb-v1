@@ -195,7 +195,9 @@ describe("after a v3 Auto (CF-1–CF-5)", () => {
     await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());     // the run is applied, not just sent
     // «Crear y publicar» fails at the record; the admin then chooses drafts, which partly fail.
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Crear y publicar" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Publicar \d+ servicios?$/ })); });
     await waitFor(() => expect(screen.getByText("No se pudo registrar la elegibilidad. No se creó nada; pulsa «Reintentar».")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Crear \d+ borrador/ })).toBeTruthy());  // the dialog has left
     await act(async () => { createDrafts(); });
     await waitFor(() => expect(post.bodies).toHaveLength(2));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Reintentar \(/ })); });
