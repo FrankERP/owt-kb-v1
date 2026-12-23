@@ -73,7 +73,7 @@ import com.owtbackstage.core.SongSeed
 import com.owtbackstage.core.Transpose
 
 // A song's page, as the iPhone draws it (LibraryViews.swift `SongPage`): the cover and the facts, then the chart
-// (with its transposer and capo) or the lyric, then the links to listen and learn.
+// (with its transposer and capo) or the lyric, then the links to listen and learn, and the last times it was played.
 
 /** The page with its own read: what was read before shows at once, the fresh read replaces it. */
 @Composable
@@ -152,6 +152,7 @@ fun SongPage(seed: SongSeed, load: SongLoad?, retry: () -> Unit) {
                             song.links.forEach { SongLinkRow(it) }
                         }
                     }
+                    if (song.history.isNotEmpty()) SongHistorySection(song.history)
                 }
             }
         }
