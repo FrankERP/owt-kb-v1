@@ -10,13 +10,74 @@ import { rulePersonNamesMember } from "./memberRuleNames";
 export const MEMBER_DELETE_ERROR = {
   HAS_REFERENCES: "member_has_references",
   POOL_CLEANUP_FAILED: "member_deleted_pool_cleanup_failed",
+  IS_SELF: "member_is_self",
 } as const;
 
 export type MemberDeleteErrorCode =
   (typeof MEMBER_DELETE_ERROR)[keyof typeof MEMBER_DELETE_ERROR];
 
+export const MEMBER_IS_SELF_MESSAGE = "No puedes eliminarte a ti mismo.";
+
 export const MEMBER_HAS_REFERENCES_MESSAGE =
   "No se puede eliminar porque tiene historial en el sistema (servicios, propuestas u otros registros). Puedes quitarle el «Tipo» para que deje de ser asignable.";
+
+/**
+ * The person is on the fairness record of this month or a later one. That reference is weak, so Sanity would
+ * let the delete through, and an Auto run again for that month would seat an id with no document.
+ */
+export const MEMBER_IN_OPEN_FAIRNESS_MONTH_MESSAGE =
+  "Todavía no se puede eliminar: está en el registro de equidad de este mes o de uno próximo, y Auto podría asignarle un lugar. Se podrá cuando pase ese mes. Mientras, puedes deshabilitar su acceso y quitarle el «Tipo».";
+
+/**
+ * The document types whose reference to a person is STRONG and is history worth keeping, and how the refusal
+ * counts them. The weak ones (`fairnessMonth`, `ministryEvent`, `calendarFeed`, `passwordAttempts`,
+ * `adminChatUsage`) never block a delete, so they are not named. `loginEvent` is strong but it is a technical
+ * record: the delete takes it along (`loginEventCommit.ts`).
+ */
+const HISTORY_LABELS: ReadonlyArray<{ types: readonly string[]; one: string; many: string }> = [
+  { types: ["sunday_role", "saturday_role", "special_role"], one: "servicio", many: "servicios" },
+  { types: ["setlistProposal"], one: "propuesta de setlist", many: "propuestas de setlist" },
+  { types: ["serviceThread"], one: "servicio con mensajes suyos", many: "servicios con mensajes suyos" },
+  { types: ["kidsPair"], one: "pareja de Kids", many: "parejas de Kids" },
+];
+const LOGIN_EVENT = "loginEvent";
+
+/** Who refers to the person: every document that `references()` them, as the refused delete reads it. */
+export interface MemberReferrer {
+  _id?: unknown;
+  _type?: unknown;
+}
+
+export interface MemberDeleteBlockers {
+  /** «3 servicios», «1 propuesta de setlist»: only what is known to be history, counted per document. */
+  history: string[];
+  /** A sign-in is there and no history is: it landed between the read and the commit, so a retry clears it. */
+  onlySignIns: boolean;
+}
+
+/** What refused the delete. A Studio draft and its published document count once. Pure. */
+export function memberDeleteBlockers(rows: unknown): MemberDeleteBlockers {
+  const idsByType = new Map<string, Set<string>>();
+  for (const row of Array.isArray(rows) ? (rows as MemberReferrer[]) : []) {
+    if (!isObj(row) || typeof row._type !== "string" || typeof row._id !== "string") continue;
+    const ids = idsByType.get(row._type) ?? new Set<string>();
+    ids.add(row._id.replace(/^drafts\./, ""));
+    idsByType.set(row._type, ids);
+  }
+  const history: string[] = [];
+  for (const { types, one, many } of HISTORY_LABELS) {
+    const n = types.reduce((sum, t) => sum + (idsByType.get(t)?.size ?? 0), 0);
+    if (n > 0) history.push(`${n} ${n === 1 ? one : many}`);
+  }
+  return { history, onlySignIns: history.length === 0 && idsByType.has(LOGIN_EVENT) };
+}
+
+/** The refusal's words: names the history found, or the generic message when none could be named. */
+export function memberHasReferencesMessage(history: readonly string[]): string {
+  if (history.length === 0) return MEMBER_HAS_REFERENCES_MESSAGE;
+  const list = history.length === 1 ? history[0] : `${history.slice(0, -1).join(", ")} y ${history[history.length - 1]}`;
+  return `No se puede eliminar porque tiene historial en el sistema: ${list}. Puedes quitarle el «Tipo» para que deje de ser asignable.`;
+}
 
 export const MEMBER_POOL_CLEANUP_FAILED_MESSAGE =
   "El miembro fue eliminado, pero su id puede seguir en los pools del planificador. Reintenta la eliminación o limpia los pools manualmente.";
@@ -196,6 +257,9 @@ export function interpretMemberDeleteResponse(
       message: body.message ?? MEMBER_POOL_CLEANUP_FAILED_MESSAGE,
       refreshList: true,
     };
+  }
+  if (body.error === MEMBER_DELETE_ERROR.IS_SELF) {
+    return { kind: "references", message: body.message ?? MEMBER_IS_SELF_MESSAGE };
   }
   if (body.error === MEMBER_DELETE_ERROR.HAS_REFERENCES) {
     return {

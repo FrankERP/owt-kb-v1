@@ -238,6 +238,8 @@ describe("the AD1 owner functions are called only by the account self-deletion",
     forgetMemberDevices: "app/utils/appPushDeviceCommit.ts",
     deleteMemberNoticeState: "app/utils/memberNoticeCommit.ts",
   };
+  // «Eliminar miembro» (`deleteMember`) asks the fairness records of this month on before it deletes; a read.
+  const ALSO: Record<string, string[]> = { countFairnessMonthsListing: ["app/utils/memberCommit.ts"] };
   // Working-tree files (not only tracked ones), so a new caller fails before it is staged.
   const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "app", "scripts", "auth.ts"], {
     cwd: REPO,
@@ -251,7 +253,7 @@ describe("the AD1 owner functions are called only by the account self-deletion",
   });
 
   for (const [fn, owner] of Object.entries(OWNERS)) {
-    it(`${fn} is declared in ${owner} and called only by app/utils/memberSelfDeleteCommit.ts`, () => {
+    it(`${fn} is declared in ${owner} and called only by ${["app/utils/memberSelfDeleteCommit.ts", ...(ALSO[fn] ?? [])].join(" and ")}`, () => {
       expect(readFileSync(path.join(REPO, owner), "utf8")).toMatch(new RegExp(`export async function ${fn}\\(`));
       const callers: string[] = [];
       for (const f of files) {
@@ -265,7 +267,7 @@ describe("the AD1 owner functions are called only by the account self-deletion",
         const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
         if (new RegExp(`\\b${fn}\\s*\\(`).test(code)) callers.push(f);
       }
-      expect(callers.filter((f) => f !== "app/utils/memberSelfDeleteCommit.ts")).toEqual([]);
+      expect(callers.filter((f) => f !== "app/utils/memberSelfDeleteCommit.ts")).toEqual(ALSO[fn] ?? []);
     });
   }
 });
