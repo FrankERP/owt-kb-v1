@@ -3,6 +3,11 @@
 Spec: `docs/superpowers/specs/2026-09-20-rehearsal-mixes-design.md`. Model: `post.rehearsalMixes[]`
 (`docs/DATA_MODEL.md`). Route: `/api/audio/[songId]/[key]` (`docs/API_REFERENCE.md`).
 
+**Since 2026-12-24 (ADR-0097) the audio files are referenced from the hidden
+`rehearsalMixAudio.<postId>`**, never from the post: the post keeps each item without `audioFile`, and
+the ingest writes both in one transaction and uploads each file as `mix.mp3` (the real name stays on the
+hidden item's `filename`). Songs ingested before that moved with the *Mix audio migration* workflow.
+
 ## One batch, start to finish
 
 1. Connect the SSD with the Ableton projects. Nothing in the app ever reads it.

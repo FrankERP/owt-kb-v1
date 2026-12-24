@@ -45,19 +45,19 @@ describe("GET /api/audio/[songId]/[key]", () => {
 
   it("302s to the CDN URL, private and uncacheable", async () => {
     h.requireMinistryMember.mockResolvedValue({ user: { sanityId: "m1" } });
-    h.fetch.mockResolvedValue({ url: "https://cdn.sanity.io/files/p/d/aaa.mp3", filename: "Amor - EG 1 UP.mp3" });
+    h.fetch.mockResolvedValue({ url: "https://cdn.sanity.io/files/p/d/aaa.mp3", title: "Amor", meta: { kind: "up", track: "EG 1", tone: "C" } });
     const res = await GET(req("http://x/api/audio/post-1/abc123"), { params: params() });
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("https://cdn.sanity.io/files/p/d/aaa.mp3");
     expect(res.headers.get("cache-control")).toBe("private, no-store");
   });
 
-  it("?download=1 asks the CDN for a content-disposition with the original filename", async () => {
+  it("?download=1 names the file from the song, never the asset's own (public) name", async () => {
     h.requireMinistryMember.mockResolvedValue({ user: { sanityId: "m1" } });
-    h.fetch.mockResolvedValue({ url: "https://cdn.sanity.io/files/p/d/aaa.mp3", filename: "Amor - EG 1 UP.mp3" });
+    h.fetch.mockResolvedValue({ url: "https://cdn.sanity.io/files/p/d/aaa.mp3", title: "Amor", meta: { kind: "up", track: "EG 1", tone: "C" } });
     const res = await GET(req("http://x/api/audio/post-1/abc123?download=1"), { params: params() });
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("https://cdn.sanity.io/files/p/d/aaa.mp3?dl=Amor%20-%20EG%201%20UP.mp3");
+    expect(res.headers.get("location")).toBe("https://cdn.sanity.io/files/p/d/aaa.mp3?dl=Amor%20-%20EG%201%20-%20C.mp3");
   });
 
   it("refuses to redirect anywhere but cdn.sanity.io", async () => {

@@ -812,6 +812,17 @@ empty "clean" result**. `memberVisibleCount` appears on roles only — setlist d
   the *Member private data migration* workflow (`.github/workflows/member-private-migration.yml`),
   which loops `copy` and `restore` with `apply` and pages `selfcheck` with `everyone`.
 
+- **`POST /api/cron/mix-audio-migration`** — same bearer and production-only rules as above. Moves
+  rehearsal-mix audio references off the public posts (ADR-0097; logic in
+  `app/utils/mixAudioMigration.ts`). Strict JSON body `{mode, apply?, limit?}`. Modes: `plan`,
+  `verify` (read-only); `move`, `names`, `restore`, `unnames` (**dry runs unless `apply: true`**;
+  `limit` 1–25 songs for `move`/`restore`, 1–200 assets for `names`/`unnames`). Answers counts only
+  (`songs`, `files`, `failed`, `songsLeft`, `assets`, `withoutKeptName`, `assetsLeft`, and `plan`'s
+  `postsWithFiles`, `postFiles`, `hiddenDocs`, `hiddenFiles`, `namedAssets`, `missingAssets`,
+  `mixesWithoutAudio`); a failed song is a `500`, an asset whose real name no hidden item kept is a
+  `409` from `names`. `maxDuration=60`. Driven manually by the *Mix audio migration* workflow
+  (`.github/workflows/mix-audio-migration.yml`), which loops the writing modes with `apply`.
+
 ---
 
 ## Verification-only
