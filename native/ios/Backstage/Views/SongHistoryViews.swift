@@ -61,26 +61,20 @@ extension SongPlay {
     }
 }
 
-/// One play: `ServiceFoldedCard`'s own layout, with the key it was sung in where a service has its clock and chips.
+/// One play, in `ServiceFoldedCard`'s own parts, with the key it was sung in where a service has its clock and chips.
 struct SongPlayCard: View {
     let play: SongPlay
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SongPlayHead(play: play, opens: !play.songs.isEmpty)
-            if !play.faces.isEmpty || !play.songs.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    SongPlayLeaders(play: play)
-                    if !play.songs.isEmpty {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 8) { covers; count }
-                            VStack(alignment: .leading, spacing: 6) { covers; count }
-                        }
-                    }
+        SongPlayHead(play: play, opens: !play.songs.isEmpty) {
+            if !play.songs.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { covers; count }
+                    VStack(alignment: .leading, spacing: 6) { covers; count }
                 }
-                .padding(.leading, 72)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 16)
         .padding(.leading, 20)
         .padding(.trailing, 16)
@@ -104,10 +98,11 @@ struct SongPlayCard: View {
     }
 }
 
-/// The leaf, the day in the display face, its date with the year, and the key.
-private struct SongPlayHead: View {
+/// The leaf and, beside it, the day in the display face, its date with the year, the key and who led; `more` goes under.
+private struct SongPlayHead<More: View>: View {
     let play: SongPlay
     var opens = false
+    @ViewBuilder var more: More
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
@@ -147,6 +142,9 @@ private struct SongPlayHead: View {
                     }
                     .padding(.top, 2)
                 }
+                SongPlayLeaders(play: play)
+                    .padding(.top, 2)
+                more
             }
         }
     }
@@ -182,15 +180,12 @@ struct PlayedSetSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        SongPlayHead(play: play)
-                        SongPlayLeaders(play: play)
-                            .padding(.leading, 72)
-                    }
-                    .padding(.vertical, 16)
-                    .padding(.leading, 20)
-                    .padding(.trailing, 16)
-                    .accessibilityElement(children: .combine)
+                    SongPlayHead(play: play) { EmptyView() }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 16)
+                        .padding(.leading, 20)
+                        .padding(.trailing, 16)
+                        .accessibilityElement(children: .combine)
                     Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
                     SetlistSection(songs: play.songs)
                         .padding(.vertical, 20)
