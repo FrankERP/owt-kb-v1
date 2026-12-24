@@ -37,7 +37,8 @@ export function appServicesWindow(today: string): { from: string; to: string } {
 // `buildAppServices` turns into its URL (`resolveMemberPhotos`, memberPhotoUrl.ts).
 const PERSON = `"id": person._ref, "name": person->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v, "photo": person->{ "v": ${MEMBER_PHOTO_VALUE} }.v`;
 const MEMBER = `{ _id, ${memberFields(["member_name", "alias"])}, "photo": ${MEMBER_PHOTO_VALUE} }`;
-const SONG = `play_key, medley_tag,
+/** One song of a setlist. Shared with the song page's history (`appSongs.ts`), whose sets the app draws as these rows. */
+export const APP_SETLIST_SONG = `play_key, medley_tag,
     "id": song->_id, "slug": song->slug.current, "title": song->title, "author": song->author,
     "songKey": song->key, "bpm": song->bpm, "timeSig": song->timeSig, "cover": ${SONG_COVER_GROQ}`;
 const ROLE = `_id, _type, week, date, time, service_name, format, team_notes,
@@ -45,14 +46,14 @@ const ROLE = `_id, _type, week, date, time, service_name, format, team_notes,
   instruments[]{ instrument, ${PERSON} },
   foh_team[]{ role, ${PERSON} },
   "pastor_message": ${pastorMessageBodyOf("^._id")}`;
-const SETLIST = `week, team_notes, songs[]{ ${SONG} }`;
+const SETLIST = `week, team_notes, songs[]{ ${APP_SETLIST_SONG} }`;
 
 /** One read for the whole window. Every value is a GROQ parameter; nothing is interpolated at run time. */
 export const APP_SERVICES_QUERY = `{
   "sundays":     *[_type == "sunday_role"   && week >= $from && week <= $to && published != false] { ${ROLE} },
   "saturdays":   *[_type == "saturday_role" && week >= $from && week <= $to && published != false] { ${ROLE} },
   "specials":    *[_type == "special_role"  && date >= $from && date <= $to && published != false] { ${ROLE},
-    songs[]{ ${SONG}, "leads": leads[]->{ ${memberFields(["member_name", "alias"])} } } },
+    songs[]{ ${APP_SETLIST_SONG}, "leads": leads[]->{ ${memberFields(["member_name", "alias"])} } } },
   "sunSetlists": *[_type == "featuredSongs" && week >= $from && week <= $to] { ${SETLIST} },
   "satSetlists": *[_type == "saturdarSongs" && week >= $from && week <= $to] { ${SETLIST} }
 }`;
@@ -61,7 +62,7 @@ export const APP_SERVICES_QUERY = `{
 
 type MemberRow = { _id?: string | null; member_name?: string | null; alias?: string | null; photo?: string | null } | null;
 type SeatRow = { instrument?: string | null; role?: string | null; id?: string | null; name?: string | null; photo?: string | null } | null;
-type SongRow = {
+export type AppSetlistSongRow = {
   play_key?: string | null;
   medley_tag?: string | null;
   id?: string | null;
@@ -91,9 +92,9 @@ export type AppRoleRow = {
   instruments?: SeatRow[] | null;
   foh_team?: SeatRow[] | null;
   pastor_message?: string | null;
-  songs?: SongRow[] | null;
+  songs?: AppSetlistSongRow[] | null;
 };
-export type AppSetlistRow = { week?: string | null; team_notes?: string | null; songs?: SongRow[] | null };
+export type AppSetlistRow = { week?: string | null; team_notes?: string | null; songs?: AppSetlistSongRow[] | null };
 export type AppServicesRows = {
   sundays?: AppRoleRow[] | null;
   saturdays?: AppRoleRow[] | null;
@@ -169,7 +170,7 @@ function bpmOf(v: unknown): number | null {
   return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
 }
 
-function songsOf(rows: SongRow[] | null | undefined): AppSong[] {
+export function appSetlistSongs(rows: AppSetlistSongRow[] | null | undefined): AppSong[] {
   if (!Array.isArray(rows)) return [];
   const out: AppSong[] = [];
   for (const s of rows) {
@@ -274,7 +275,7 @@ export function buildAppServices(fetched: AppServicesRows, me: string): AppServi
         title: appServiceTitle(kind),
         worshipNight: false,
         ...sectionsOf(role, me),
-        songs: songsOf(set?.songs),
+        songs: appSetlistSongs(set?.songs),
         teamNotes: text(set?.team_notes),
         pastorMessage: text(role.pastor_message),
         canPropose: canProposeOf(role, me),
@@ -297,7 +298,7 @@ export function buildAppServices(fetched: AppServicesRows, me: string): AppServi
       title: appServiceTitle("special", sp.service_name),
       worshipNight: isWorshipNight(sp),
       ...sectionsOf(sp, me),
-      songs: songsOf(sp.songs),
+      songs: appSetlistSongs(sp.songs),
       teamNotes: text(sp.team_notes),
       pastorMessage: text(sp.pastor_message),
       canPropose: canProposeOf(sp, me),
