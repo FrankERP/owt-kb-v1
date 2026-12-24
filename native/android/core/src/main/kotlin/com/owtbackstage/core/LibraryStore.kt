@@ -43,11 +43,14 @@ class LibraryStore(private val calls: Calls, private val now: () -> Long = Syste
     class Calls(
         val songs: suspend () -> LibraryRead<List<LibrarySong>>,
         val song: suspend (String) -> LibraryRead<SongDetail>,
+        /** «Canciones» (N-S1): tags, authors and the songs with no lyric, for a manager. Null when the read failed. */
+        val songCatalog: suspend () -> SongCatalogRead? = { null },
     ) {
         companion object {
             fun live(api: ApiClient, app: AppController): Calls = Calls(
                 songs = { guarded(app) { api.songs().songs } },
                 song = { slug -> guarded(app) { api.song(slug) } },
+                songCatalog = { adminGuarded(app, null) { api.songCatalog() } },
             )
 
             private suspend fun <T> guarded(app: AppController, read: suspend () -> T): LibraryRead<T> = try {
@@ -74,6 +77,34 @@ class LibraryStore(private val calls: Calls, private val now: () -> Long = Syste
     /** Read on the main thread (a page draws it at once), written on the worker. */
     private val opened = java.util.concurrent.ConcurrentHashMap<String, SongDetail>()
     private var loadedAt: Long? = null
+
+    /**
+     * The song editor's catalog (N-S1), kept for display: the «Sin letra» filter, the lede, the pickers. Read only for a
+     * manager ([loadSongCatalog]); null until then.
+     */
+    private val _songCatalog = MutableStateFlow<SongCatalogRead?>(null)
+    val songCatalog: StateFlow<SongCatalogRead?> = _songCatalog.asStateFlow()
+
+    /**
+     * Tags, authors and the songs with no lyric, read again (they change with every save). Null when THIS read failed:
+     * a caller that judges the form against the catalog (the rebase) must not use an older copy; [songCatalog] keeps the
+     * last one for display. As the iPhone's `AppModel.loadSongCatalog`.
+     */
+    suspend fun loadSongCatalog(): SongCatalogRead? {
+        val read = calls.songCatalog() ?: return null
+        _songCatalog.value = read
+        return read
+    }
+
+    /**
+     * A song save, create or delete landed (the iPhone's `AppModel.songChanged`): the old page is forgotten and the
+     * Biblioteca and (if one was read) the song catalog read again.
+     */
+    suspend fun songChanged(oldSlug: String?) {
+        oldSlug?.let { opened.remove(it) }
+        loadCatalogue(force = true)
+        if (_songCatalog.value != null) loadSongCatalog()
+    }
 
     /** A song read before in this run, to draw at once while it is read again. */
     fun openedSong(slug: String): SongDetail? = opened[slug]
@@ -128,6 +159,7 @@ class LibraryStore(private val calls: Calls, private val now: () -> Long = Syste
         _banner.value = null
         opened.clear()
         loadedAt = null
+        _songCatalog.value = null
     }
 
     companion object {
