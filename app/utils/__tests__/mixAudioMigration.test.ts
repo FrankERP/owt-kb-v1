@@ -88,17 +88,20 @@ describe("parseMixMigrationBody", () => {
 });
 
 describe("mergeForHidden / restoreOntoPost", () => {
-  it("lays post items with a file over the hidden ones, keeping a name already kept", () => {
+  it("lays post items with a file over the hidden ones, keeping a name already kept for the same file", () => {
     const names = new Map([["file-a", "A.mp3"]]);
     const merged = mergeForHidden(
       [{ _key: "a", audioFile: file("file-a") }, { _key: "z" }],
       [{ _key: "a", filename: "kept.mp3", audioFile: file("old") }, { _key: "y", audioFile: file("file-y") }],
       names,
     );
+    // The hidden item pointed to another file: its kept name is not this file's.
     expect(merged).toEqual([
-      { _key: "a", filename: "kept.mp3", audioFile: file("file-a") },
+      { _key: "a", filename: "A.mp3", audioFile: file("file-a") },
       { _key: "y", audioFile: file("file-y") },
     ]);
+    const same = mergeForHidden([{ _key: "a", audioFile: file("file-a") }], [{ _key: "a", filename: "kept.mp3", audioFile: file("file-a") }], names);
+    expect(same).toEqual([{ _key: "a", filename: "kept.mp3", audioFile: file("file-a") }]);
   });
   it("puts each file back on its post item, and leaves an item that has one", () => {
     expect(restoreOntoPost([{ _key: "a" }, { _key: "b", audioFile: file("x") }], [{ _key: "a", audioFile: file("file-a") }]))
@@ -110,7 +113,7 @@ describe("runMixMigration on an in-memory dataset", () => {
   it("plan counts; a dry move writes nothing", async () => {
     const { deps, store } = fakeSanity(seed());
     const plan = await runMixMigration({ mode: "plan", apply: false }, deps);
-    expect(plan.body).toMatchObject({ postsWithFiles: 2, postFiles: 4, hiddenDocs: 0, mixesWithoutAudio: 0 });
+    expect(plan.body).toMatchObject({ postsWithFiles: 2, postFiles: 4, hiddenDocs: 0, mixesWithoutAudio: 0, unsafeSongs: 0 });
     const dry = await runMixMigration({ mode: "move", apply: false }, deps);
     expect(dry.body).toMatchObject({ songs: 2, files: 4, songsLeft: null });
     expect(store.has("rehearsalMixAudio.p1")).toBe(false);
@@ -137,11 +140,12 @@ describe("runMixMigration on an in-memory dataset", () => {
     const names = await runMixMigration({ mode: "names", apply: true }, deps);
     expect(names).toMatchObject({ status: 200, body: { assets: 4, withoutKeptName: 0, assetsLeft: 0 } });
     expect(store.get("file-a")).toMatchObject({ originalFilename: ANON_FILENAME });
-    expect(store.get("file-a")!.title).toBeUndefined();
+    // `title` is kept nowhere, so `names` leaves it; `plan` counts it instead.
+    expect(store.get("file-a")!.title).toBe("x");
     expect(store.get("file-pdf")).toMatchObject({ originalFilename: "chords.pdf" });
 
     const verify = await runMixMigration({ mode: "verify", apply: false }, deps);
-    expect(verify.body).toMatchObject({ ok: true, clean: true, postFiles: 0, hiddenFiles: 4, namedAssets: 0, missingAssets: 0, mixesWithoutAudio: 0 });
+    expect(verify.body).toMatchObject({ ok: true, clean: true, postFiles: 0, hiddenFiles: 4, namedAssets: 0, missingAssets: 0, mixesWithoutAudio: 0, tracksWithoutAudio: 0, assetsWithTitle: 1 });
   });
 
   it("unnames and restore undo names and move, from the hidden documents alone", async () => {
@@ -178,5 +182,26 @@ describe("runMixMigration on an in-memory dataset", () => {
     const names = await runMixMigration({ mode: "names", apply: true }, deps);
     expect(names).toMatchObject({ status: 409, body: { withoutKeptName: 1 } });
     expect(store.get("file-c")).toMatchObject({ originalFilename: "Song C - Bass UP.mp3" });
+  });
+
+  it("a song with a file on an unkeyed or duplicated item is refused whole, and plan counts it", async () => {
+    const docs = seed();
+    docs[1].rehearsalMixes = [{ kind: "up", audioFile: file("file-c") }];
+    docs.push({ _id: "p4", _type: "post", audioTracks: [{ _key: "d", audioFile: file("file-t") }, { _key: "d", audioFile: file("file-b") }] });
+    const { deps, store } = fakeSanity(docs);
+    expect((await runMixMigration({ mode: "plan", apply: false }, deps)).body).toMatchObject({ unsafeSongs: 2 });
+    const moved = await runMixMigration({ mode: "move", apply: true }, deps);
+    expect(moved).toMatchObject({ status: 500, body: { songs: 1, refused: 2 } });
+    expect(store.get("p2")!.rehearsalMixes).toEqual([{ kind: "up", audioFile: file("file-c") }]);
+    expect(store.has("rehearsalMixAudio.p2")).toBe(false);
+    expect(store.has("rehearsalMixAudio.p4")).toBe(false);
+  });
+
+  it("a duplicated asset is counted once: nothing reads as missing", async () => {
+    const docs = seed();
+    docs[1].rehearsalMixes = [{ _key: "c", kind: "up", audioFile: file("file-a") }];
+    const { deps } = fakeSanity(docs);
+    await runMixMigration({ mode: "move", apply: true }, deps);
+    expect((await runMixMigration({ mode: "verify", apply: false }, deps)).body).toMatchObject({ ok: true, hiddenFiles: 3, missingAssets: 0 });
   });
 });

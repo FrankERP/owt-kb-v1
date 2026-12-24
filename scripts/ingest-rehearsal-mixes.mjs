@@ -102,7 +102,7 @@ for (const folderName of folders) {
     // The post's rows, with the file from the hidden document where it moved (ADR-0097).
     const existingRead = await reader.fetch(
       `*[_type == "post" && _id == $id][0]{
-        "post": rehearsalMixes[]{ ..., "assetId": audioFile.asset._ref, "sha1": audioFile.asset->sha1hash },
+        "post": rehearsalMixes[]{ ..., "assetId": audioFile.asset._ref, "sha1": audioFile.asset->sha1hash, "origName": audioFile.asset->originalFilename },
         "hidden": *[_id == $hiddenId][0].mixes[]{ _key, filename, audioFile, "assetId": audioFile.asset._ref, "sha1": audioFile.asset->sha1hash }
       }`,
       { id: post._id, hiddenId: MIX_AUDIO_PREFIX + post._id },

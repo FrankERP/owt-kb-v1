@@ -170,9 +170,12 @@ export function publicMixItems(items) {
  */
 export function mergeExistingMixes(post = [], hidden = []) {
   const byKey = new Map((hidden ?? []).filter((h) => h?._key).map((h) => [h._key, h]));
-  return (post ?? []).filter(Boolean).map((row) => {
+  return (post ?? []).filter(Boolean).map(({ origName, ...row }) => {
     const h = byKey.get(row._key);
-    if (!h?.audioFile) return row;
-    return { ...row, audioFile: h.audioFile, filename: h.filename, assetId: h.assetId, sha1: h.sha1 };
+    if (h?.audioFile) return { ...row, audioFile: h.audioFile, filename: h.filename, assetId: h.assetId, sha1: h.sha1 };
+    // A song not moved yet: its file is still on the post, and the asset still carries the real
+    // name. Keep that name, so the move this write makes loses nothing (`names` needs it).
+    if (row.audioFile && typeof origName === "string" && !/^mix\.[a-z0-9]+$/i.test(origName)) return { ...row, filename: origName };
+    return row;
   });
 }
