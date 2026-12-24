@@ -1,4 +1,4 @@
-# Moves rehearsal-mix audio references off the public posts (ADR-0097, app/utils/mixAudioMigration.ts).
+# Moves rehearsal-mix audio references off the public posts (ADR-0098, app/utils/mixAudioMigration.ts).
 #
 # MANUAL ONLY: no `schedule:`. Order: plan → move (dry) → move (apply) → verify → names (dry) →
 # names (apply) → verify. Every writing mode (`move`, `names`, `restore`, `unnames`) is a DRY RUN

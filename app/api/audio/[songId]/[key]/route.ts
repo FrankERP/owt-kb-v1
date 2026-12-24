@@ -17,7 +17,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ song
   if (!worship) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { songId, key } = await params;
-  // The file from the hidden document first, the post second (ADR-0097, `mixAudioPrivate.ts`).
+  // The file from the hidden document first, the post second (ADR-0098, `mixAudioPrivate.ts`).
   const mix = await serverClient.fetch<{ url?: string; title?: string; meta?: { kind?: string; track?: string; tone?: string } | null } | null>(
     `*[_type == "post" && _id == $id][0]{
       "url": ${MIX_AUDIO_FILE}.asset->url,
