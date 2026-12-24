@@ -30,8 +30,11 @@ vi.mock("@/sanity/lib/serverClient", async () => {
 
 vi.mock("@/sanity/lib/operationalClient", () => ({
   operationalClient: {
+    // What the fairness count checks before it reads (an untokened read would answer 0).
+    config: () => ({ token: "t", perspective: "published", useCdn: false }),
     fetch: async (q: string, p?: Record<string, unknown>) => {
       const out = await (h.lake as FakeLake).fetch(q, p);
+      if (!q.includes("sundayLeads")) return out;
       h.afterPoolsRead?.();
       h.afterPoolsRead = null;
       return out;
@@ -54,6 +57,7 @@ import { DELETE } from "@/app/api/admin/members/[id]/route";
 import {
   MEMBER_DELETE_ERROR,
   MEMBER_HAS_REFERENCES_MESSAGE,
+  MEMBER_IN_OPEN_FAIRNESS_MONTH_MESSAGE,
   MEMBER_POOL_CLEANUP_FAILED_MESSAGE,
 } from "@/app/utils/memberDelete";
 import { SOLVER_CONFIG_DOC_ID, SOLVER_CONFIG_RULES_ID } from "@/app/utils/solverConfigWriteRequest";
@@ -82,6 +86,7 @@ describe(`DELETE /api/admin/members/[id] (P2) — members stored ${mode}`, () =>
   beforeEach(() => {
     vi.clearAllMocks();
     lake().reset(mode);
+    vi.stubEnv("SANITY_WRITE_TOKEN", "t");
     h.afterPoolsRead = null;
     h.requireActiveManager.mockResolvedValue({ user: { role: "super-admin" } });
     h.deleteMemberActivity.mockResolvedValue(true);
@@ -127,6 +132,14 @@ describe(`DELETE /api/admin/members/[id] (P2) — members stored ${mode}`, () =>
     expect(m1Docs()).toEqual(before);
   });
 
+  it("refuses the caller's own id with nothing written (the last super-admin always stays)", async () => {
+    h.requireActiveManager.mockResolvedValue({ user: { role: "super-admin", sanityId: "m1" } });
+    const res = await DELETE(req(), ctx("m1"));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: MEMBER_DELETE_ERROR.IS_SELF, message: "No puedes eliminarte a ti mismo." });
+    expect(lake().writes).toEqual([]);
+  });
+
   it("returns member_has_references on referential integrity error (R8)", async () => {
     const before = m1Docs();
     lake().hooks.failCommit = Object.assign(
@@ -146,6 +159,89 @@ describe(`DELETE /api/admin/members/[id] (P2) — members stored ${mode}`, () =>
     expect(lake().dataDoc("m1")).toMatchObject({ email: "m1@example.com" });
     expect(h.revalidateServiceViews).not.toHaveBeenCalled();
     expect(h.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  // ── The person's sign-ins (Dec 2026: Jorge had never served and could not be deleted) ────────────
+  const signIn = (n: string, member = "m1") => ({
+    _id: `loginEvent.${n}`, _type: "loginEvent", member: { _type: "reference", _ref: member }, email: `${member}@example.com`,
+  });
+  const service = { _id: "role-1", _type: "sunday_role", BGVs: [{ _type: "reference", _ref: "m1", _key: "a" }] };
+
+  it("a person who only signed in is deleted, sign-ins included, and nobody else's go", async () => {
+    lake().state.enforceReferences = true;
+    for (const d of [signIn("a"), signIn("b"), { ...signIn("c"), _id: "legacy-public-id" }, signIn("z", "m2")]) lake().putDoc(d);
+    const res = await DELETE(req(), ctx("m1"));
+    expect(res.status).toBe(200);
+    expect(m1Docs()).toEqual([]);
+    expect([...lake().docs.keys()].filter((id) => lake().docs.get(id)?._type === "loginEvent")).toEqual(["loginEvent.z"]);
+    // The referring documents go before the person in the transaction.
+    expect(deleted().indexOf("loginEvent.a")).toBeLessThan(deleted().indexOf("m1"));
+  });
+
+  it("real history refuses the delete, says which, and keeps EVERYTHING (the sign-ins too)", async () => {
+    lake().state.enforceReferences = true;
+    for (const d of [signIn("a"), service, { ...service, _id: "drafts.role-1" }, { ...service, _id: "role-2", _type: "special_role" },
+      { _id: "setlistProposal.x", _type: "setlistProposal", lead: { _type: "reference", _ref: "m1" } }]) lake().putDoc(d);
+    const before = [...lake().docs.keys()].sort();
+    const res = await DELETE(req(), ctx("m1"));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: MEMBER_DELETE_ERROR.HAS_REFERENCES,
+      message: "No se puede eliminar porque tiene historial en el sistema: 2 servicios y 1 propuesta de setlist. Puedes quitarle el «Tipo» para que deje de ser asignable.",
+      offerRetire: true,
+    });
+    expect([...lake().docs.keys()].sort()).toEqual(before);
+    expect(lake().writes).toEqual([]);
+    expect(h.deleteMemberActivity).not.toHaveBeenCalled();
+  });
+
+  it("a sign-in that lands between the read and the commit is retried once", async () => {
+    lake().state.enforceReferences = true;
+    lake().putDoc(signIn("a"));
+    lake().hooks.beforeCommit = () => lake().putDoc(signIn("late"));
+    const res = await DELETE(req(), ctx("m1"));
+    expect(res.status).toBe(200);
+    expect(m1Docs()).toEqual([]);
+    expect(lake().docs.has("loginEvent.late")).toBe(false);
+  });
+
+  it("a service that lands between the read and the commit refuses, with nothing deleted", async () => {
+    lake().state.enforceReferences = true;
+    lake().putDoc(signIn("a"));
+    lake().hooks.beforeCommit = () => lake().putDoc(service);
+    const res = await DELETE(req(), ctx("m1"));
+    expect(res.status).toBe(409);
+    expect((await res.json()).message).toContain("1 servicio.");
+    expect(lake().docs.has("loginEvent.a")).toBe(true);
+    expect(lake().docs.has("m1")).toBe(true);
+  });
+
+  it("without the write token nothing is read as «no sign-ins» and nothing is deleted", async () => {
+    vi.stubEnv("SANITY_WRITE_TOKEN", "");
+    await expect(DELETE(req(), ctx("m1"))).rejects.toThrow(/SANITY_WRITE_TOKEN/);
+    expect(lake().writes).toEqual([]);
+  });
+
+  // The fairness record holds a WEAK reference: Sanity would delete under it and Auto would seat a missing id.
+  it("refuses a person on the fairness record of this month on; a past record does not stop it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T03:00:00Z") }); // still 2026-12-31 in CDMX
+    try {
+      const record = (month: string) => ({
+        _id: `fairnessMonth.${month}`, _type: "fairnessMonth", month, people: [{ _key: "k", member: { _type: "reference", _ref: "m1", _weak: true } }],
+      });
+      lake().putDoc(record("2026-12"));
+      const refused = await DELETE(req(), ctx("m1"));
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toMatchObject({ error: MEMBER_DELETE_ERROR.HAS_REFERENCES, message: MEMBER_IN_OPEN_FAIRNESS_MONTH_MESSAGE });
+      expect(lake().writes).toEqual([]);
+
+      lake().docs.delete("fairnessMonth.2026-12");
+      lake().putDoc(record("2026-11"));
+      expect((await DELETE(req(), ctx("m1"))).status).toBe(200);
+      expect(lake().docs.has("fairnessMonth.2026-11")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("deletes and skips pool cleanup when solverConfig absent", async () => {

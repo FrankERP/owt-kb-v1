@@ -345,8 +345,9 @@ looks wrong** — several exist to stop a plausible-looking change.
   a member's OWN account deletion in `memberSelfDeleteCommit.ts` (AD1, ADR-0096), called only by
   `POST /api/app/v1/me/delete-account` (a recent sign-in first; super-admins refused) and its daily sweep by the
   service-reminders cron: one transaction turns the profile into «Exmiembro» and detaches the person from the
-  rules, then each private record goes through its owner's delete function (`deleteMemberLoginEvents` in
-  `loginEventCommit.ts` is the only runtime deleter of `loginEvent`), never through its own writes;
+  rules, then each private record goes through its owner's delete function (`loginEventCommit.ts` is the only
+  runtime deleter of `loginEvent`, also for `deleteMember`, which takes the person's sign-ins in its own
+  transaction), never through its own writes;
   the solver rules' in `solverConfigCommit.ts`, called by the rules POST, the MCP rule tools and the
   native app's three doors under `/api/app/v1/admin/rules` (A-M4; the chat's by-parts pair, never the
   whole-document POST) (edits by parts on a fresh read, a lossless gate, only problems the edit ADDS
