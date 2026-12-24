@@ -66,7 +66,7 @@ internal fun SongHistorySection(history: List<SongPlay>, slug: String?) {
 private val SongPlay.spoken: String
     get() = listOfNotNull(dayLabel, ledBy, key?.takeIf { it.isNotBlank() }?.let { "tono $it" }, countLine.takeIf { songs.isNotEmpty() }).joinToString(". ")
 
-/** One play: [ServiceFoldedCard]'s own layout, with the key it was sung in where a service has its clock and chips. */
+/** One play, in [ServiceFoldedCard]'s own parts, with the key it was sung in where a service has its clock and chips. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SongPlayCard(play: SongPlay, open: (() -> Unit)?) {
@@ -83,30 +83,25 @@ internal fun SongPlayCard(play: SongPlay, open: (() -> Unit)?) {
                 }
             }
             .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SongPlayHead(play, opens = open != null)
-        if (play.faces.isNotEmpty() || play.songs.isNotEmpty()) {
-            Column(Modifier.padding(start = 72.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SongPlayLeaders(play)
-                if (play.songs.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { play.songs.take(5).forEach { Cover(it.cover, 28.dp) } }
-                        Text(play.countLine, style = bsBody(14), color = BS.inkMuted)
-                    }
+        SongPlayHead(play, opens = open != null) {
+            if (play.songs.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { play.songs.take(5).forEach { Cover(it.cover, 28.dp) } }
+                    Text(play.countLine, style = bsBody(14), color = BS.inkMuted)
                 }
             }
         }
     }
 }
 
-/** The leaf, the day in the display face, its date with the year, and the key. */
+/** The leaf and, beside it, the day in the display face, its date with the year, the key and who led; [more] goes under. */
 @Composable
-private fun SongPlayHead(play: SongPlay, opens: Boolean = false) {
+private fun SongPlayHead(play: SongPlay, opens: Boolean = false, more: @Composable () -> Unit = {}) {
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         DateLeaf(play.date, play.kind)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -132,6 +127,8 @@ private fun SongPlayHead(play: SongPlay, opens: Boolean = false) {
                     KeyPill(it)
                 }
             }
+            SongPlayLeaders(play, Modifier.padding(top = 2.dp))
+            more()
         }
     }
 }
@@ -156,13 +153,7 @@ internal fun PlayedSet(play: SongPlay, slug: String?) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp).navigationBarsPadding()) {
         SheetTitle("Set completo", Modifier.padding(start = 4.dp, bottom = 12.dp))
         Column(Modifier.cardSurface(play.kind)) {
-            Column(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SongPlayHead(play)
-                SongPlayLeaders(play, Modifier.padding(start = 72.dp))
-            }
+            Box(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) { SongPlayHead(play) }
             Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.08f)))
             Box(Modifier.padding(start = 20.dp, end = 16.dp, top = 20.dp, bottom = 20.dp)) {
                 CompositionLocalProvider(LocalCurrentSong provides slug) { Setlist(play.songs) }
