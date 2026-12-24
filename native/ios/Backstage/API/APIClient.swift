@@ -149,12 +149,13 @@ struct APIClient: Sendable {
 
     func songs() async throws -> SongsResponse { try await get("/api/app/v1/songs") }
 
-    func song(slug: String) async throws -> SongResponse {
+    /// One song and the bytes it came in, which the phone keeps for opening it with no signal (`SongCache`).
+    func song(slug: String) async throws -> (SongResponse, Data) {
         // The slug is one path segment: anything that would not be one is escaped, never spliced.
         var allowed = CharacterSet.urlPathAllowed
         allowed.remove(charactersIn: "/?#")
         let segment = slug.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
-        return try await get("/api/app/v1/songs/\(segment)")
+        return try await getKeepingBytes("/api/app/v1/songs/\(segment)")
     }
 
     /// Where one rehearsal mix's audio lives. Asked for each time a mix is played: the address

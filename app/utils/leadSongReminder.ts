@@ -11,7 +11,7 @@
 
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { sendEmail, SEND_TIMEOUT_MS } from "./email";
-import { getAllowlist, isEmailAllowed, appBaseUrl, escapeHtml } from "./assignmentEmail";
+import { getAllowlist, isEmailAllowed, appBaseUrl, escapeHtml, type LeadAsk } from "./assignmentEmail";
 import { C, td, tr, shell } from "./emailShell";
 import { serviceIdentity, serviceLabel } from "./emailServiceLabel";
 import { pastorMessageBodyOf } from "./serviceThread";
@@ -146,6 +146,61 @@ export function buildLeadSongReminderEmail(o: {
   return { subject, html: shell(header + intro + pastor + cta, `${appBaseUrl()}/me`) };
 }
 
+/** The hour (CDMX) of the daily cron that carries the Sunday reminder: `0 1 * * *` UTC. */
+const REMINDER_HOUR = 19;
+
+/**
+ * Has the Sunday reminder that covers this service already gone out? It is the one of the last Sunday
+ * BEFORE the service's day, at 19:00 CDMX (`leadReminderWindow`). A service published after it, in its
+ * last seven days, would leave its Lead hearing «sirves» and never «te toca escoger las canciones»
+ * (Fable review 2026-12-23), so the publish email carries the ask instead. Never for a past day. Pure.
+ */
+export function leadReminderMissed(serviceDate: string, now: Date = new Date()): boolean {
+  const day = serviceDate.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  const today = now.toLocaleDateString("sv", { timeZone: TIMEZONE });
+  if (day < today) return false;
+  const reminderDay = addDays(day, -(weekdayOf(day) || 7));
+  if (reminderDay !== today) return reminderDay < today;
+  return Number(now.toLocaleTimeString("en-GB", { timeZone: TIMEZONE, hour: "2-digit" }).slice(0, 2)) >= REMINDER_HOUR;
+}
+
+/**
+ * The ask for the Leads of services being published too late for the Sunday reminder: role id → the
+ * reminder's own words and its button. The same read and the same rule as the reminder (songs or a sent
+ * proposal: nothing to ask). No read when no service qualifies; a failed one asks nothing. Never throws.
+ */
+export async function lateLeadAsks(
+  services: readonly { roleId?: string; date: string; leads?: readonly string[] }[],
+  now: Date = new Date(),
+): Promise<Map<string, LeadAsk>> {
+  const out = new Map<string, LeadAsk>();
+  const late = services.filter((s) => s.roleId && s.leads?.length && leadReminderMissed(s.date, now));
+  if (!late.length) return out;
+  try {
+    const ids = new Set(late.map((s) => s.roleId));
+    const days = late.map((s) => s.date.slice(0, 10)).sort();
+    const rows = await operationalClient.fetch<LeadReminderRow[] | null>(LEAD_REMINDER_QUERY, {
+      types: [...SCOPE_TYPES.week],
+      from: days[0],
+      to: days[days.length - 1],
+    });
+    for (const row of rows ?? []) {
+      if (!ids.has(row._id)) continue;
+      const state = reminderStateOf({ setlistSongs: row.setlistSongs ?? 0, proposal: row.proposal ?? null });
+      if (!state) continue;
+      out.set(row._id, {
+        line: ASK[state].line,
+        cta: ASK[state].cta,
+        link: `${appBaseUrl()}/me/propose/${encodeURIComponent(row._id)}`,
+      });
+    }
+  } catch (err) {
+    console.error(JSON.stringify({ event: "late_lead_ask_failed" }), err instanceof Error ? err.message : "error");
+  }
+  return out;
+}
+
 /** One service of the window, as `LEAD_REMINDER_QUERY` reads it. */
 export interface LeadReminderRow {
   _id: string;
@@ -241,27 +296,32 @@ export function planLeadReminders(
 }
 
 /**
- * Who gets the push, and with which title: every lead with app access of a
- * service that needs a reminder, whether or not their email went out (push has
- * its own preference, applied by `sendPush`). A lead of two such services gets
- * one push, titled by the first (the rows come date-ordered).
+ * Who gets the push, with which title, and for which service: every lead with app
+ * access of a service that needs a reminder, whether or not their email went out
+ * (push has its own preference, applied by `sendPush`). A lead of two such
+ * services gets one push, about the first (the rows come date-ordered).
  */
-export function pushTargetsOf(rows: LeadReminderRow[]): Map<string, string> {
-  const out = new Map<string, string>();
+export function pushTargetsOf(rows: LeadReminderRow[]): Map<string, { title: string; roleId: string }> {
+  const out = new Map<string, { title: string; roleId: string }>();
   for (const row of rows) {
     const state = reminderStateOf({ setlistSongs: row.setlistSongs ?? 0, proposal: row.proposal ?? null });
     if (!state) continue;
     for (const lead of row.leads ?? []) {
       if (!lead?._id || lead.disabled === true || out.has(lead._id)) continue;
-      out.set(lead._id, ASK[state].subject);
+      out.set(lead._id, { title: ASK[state].subject, roleId: row._id });
     }
   }
   return out;
 }
 
-/** One «Te toca dirigir» push: its title and its leads (N-P1 D10). */
+/**
+ * One «Te toca dirigir» push: its title, its leads (N-P1 D10) and where the tap lands: the service's
+ * propose page, which both native apps route (`PushRoute.swift`; Android opens the service and points to
+ * the web), like the email's button. It used to open Inicio.
+ */
 export interface LeadReminderPushTarget {
   title: string;
+  path: string;
   memberIds: string[];
 }
 
@@ -326,11 +386,13 @@ export async function sendLeadSongReminders(now: Date = new Date()): Promise<Lea
     });
     // The pushes are NOT sent here (N-P1 D10): handed back to the route's one push
     // step, which runs after every reminder email and the liveness alarm.
-    const byTitle = new Map<string, string[]>();
-    for (const [memberId, title] of pushTargetsOf(rows ?? [])) {
-      byTitle.set(title, [...(byTitle.get(title) ?? []), memberId]);
+    const byService = new Map<string, LeadReminderPushTarget>();
+    for (const [memberId, { title, roleId }] of pushTargetsOf(rows ?? [])) {
+      const target = byService.get(roleId) ?? { title, path: `/me/propose/${encodeURIComponent(roleId)}`, memberIds: [] };
+      target.memberIds.push(memberId);
+      byService.set(roleId, target);
     }
-    const pushTargets = [...byTitle].map(([title, memberIds]) => ({ title, memberIds }));
+    const pushTargets = [...byService.values()];
     const report: LeadReminderReport = {
       ran: true,
       services: (rows ?? []).length,

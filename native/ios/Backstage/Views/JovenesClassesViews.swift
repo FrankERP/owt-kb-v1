@@ -9,9 +9,10 @@ import SwiftUI
 
 enum ClassesEnd {
     /// The class sheet's save or delete: J2a's table in a class's words.
-    static func sheet(_ write: PlannerWrite, created: Bool, deleting: Bool) -> PlannerSheetEnd {
+    static func sheet(_ write: PlannerWrite, created: Bool, deleting: Bool, published: Bool = true) -> PlannerSheetEnd {
         switch write {
         case .saved:
+            if !deleting, !published { return .close(toast: ClassesCopy.savedDraft, month: nil) }
             return .close(toast: deleting ? ClassesCopy.deleted : created ? ClassesCopy.created : ClassesCopy.saved, month: nil)
         case .alreadyCreated: return .close(toast: ClassesCopy.alreadyCreated, month: nil)
         case .stale: return .close(toast: ClassesCopy.stale, month: nil)
@@ -773,7 +774,7 @@ struct ClassSheet: View {
         state.message = nil
         let write = await controller.write(request)
         state.saving = false
-        let end = ClassesEnd.sheet(write, created: stored == nil, deleting: false)
+        let end = ClassesEnd.sheet(write, created: stored == nil, deleting: false, published: sent.published)
         if case .close = end, case .saved = write { controller.picked = JovenesText.trim(sent.series) }
         if await state.apply(end, controller: controller, toast: { model.toast = $0 }) { dismiss() }
     }

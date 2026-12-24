@@ -22,7 +22,7 @@ const loadCanonicalRoleMock = vi.fn();
 const sendEmailMock = vi.fn();
 
 vi.mock("@/app/utils/push", () => ({ sendPush: (...a: unknown[]) => sendPushMock(...a) }));
-vi.mock("@/app/utils/email", () => ({ sendEmail: (...a: unknown[]) => sendEmailMock(...a) }));
+vi.mock("@/app/utils/email", () => ({ sendEmail: (...a: unknown[]) => sendEmailMock(...a), SEND_CONCURRENCY: 8, SEND_TIMEOUT_MS: 20_000 }));
 
 const afterCallbacks: (() => unknown)[] = [];
 vi.mock("next/server", async (orig) => {

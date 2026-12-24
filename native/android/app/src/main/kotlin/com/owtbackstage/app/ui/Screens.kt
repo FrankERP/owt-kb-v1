@@ -299,7 +299,7 @@ fun SignInScreen(notice: String?, busy: Boolean, onSignIn: () -> Unit) {
             }
             Spacer(Modifier.weight(1f))
             if (notice != null) {
-                Text(notice, style = bsBody(15), color = BS.warning, textAlign = TextAlign.Center)
+                Text(notice, style = bsBody(15), color = BS.warning, textAlign = TextAlign.Center, modifier = Modifier.announced())
             }
             BrandButton("Entrar", onSignIn, busy = busy)
             Text(
@@ -436,7 +436,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var libraryQuery by rememberSaveable { mutableStateOf("") }
     var libraryFilters by rememberSaveable(saver = FiltersSaver) { mutableStateOf(LibraryFilters()) }
     var editingFilters by rememberSaveable { mutableStateOf(false) }
-    // Kept outside the page, so coming back from a song finds the list where it was.
+    // Kept outside the page: the tablet's split and the phone's list are the same list, wherever it is drawn.
     val libraryScroll = rememberScrollState()
     val catalogue by actions.library.catalogue.collectAsState()
     val libraryBanner by actions.library.banner.collectAsState()
@@ -686,6 +686,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
 
     val entry: @Composable () -> Unit = { MyAvailabilityEntry(availabilityState.summary, { openAvailability() }) }
 
+    val pageStates = rememberPageStates()
+
     // An admin's rows on a service's page and under Inicio's next service; a proposal opened there pushes on Inicio.
     val adminTools = actions.serviceAdminTools
     val adminHost = remember(me.reviewsProposals, adminTools) {
@@ -723,6 +725,30 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         // A tablet's Biblioteca keeps the list on the left and the chosen song on the right (the iPad's split).
         val librarySplit = wide && tab == MainTab.Library
         val pageSong = if (librarySplit) null else openSong
+        val current = Page(
+            tab,
+            showingAvailability,
+            openService,
+            pageSong,
+            meeting = if (showingAvailability || !inMeeting) null else meetingToken,
+            meetingList = !showingAvailability && inMeetingList,
+            admin = if (showingAvailability || pageSong != null) null else adminKey,
+            propose = if (showingAvailability || pageSong != null) null else proposingService?.id,
+        )
+        LaunchedEffect(current.key) {
+            // «Mi disponibilidad» and the tablet's split cover pages that are still open: nothing closed.
+            if (showingAvailability || librarySplit) return@LaunchedEffect
+            val under = setOf(
+                Page(tab, false, null).key,
+                Page(tab, false, openService).key,
+                Page(tab, false, null, meeting = if (inMeeting) meetingToken else null).key,
+                Page(tab, false, null, meetingList = tab == MainTab.Jovenes && meetingListOn).key,
+                // Under a song, or under the draft opened from «Servicios sin publicar».
+                Page(tab, false, openService, admin = adminKey, propose = proposingService?.id).key,
+                Page(tab, false, null, admin = "drafts").key,
+            )
+            pageStates.landed(current.key, "${tab.name}|", under)
+        }
         Row(Modifier.fillMaxSize()) {
             if (bar && wide) {
                 NavigationRail(containerColor = BS.base) {
@@ -754,22 +780,15 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                     )
                     (state.connection as? Connection.Offline)?.let { OfflineStrip(it.shownSince, now, actions::reconnect) }
                 }
+                // The tab bar already stands on the phone's buttons, so inside it nobody makes room for them twice.
                 val insets = if (bar && !wide) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier
                 // A loaded mix keeps its bar on every page; the page ends above it, so nothing hides behind.
                 val playerBar = mixes != null && mix.track != null && !showingAvailability
                 Box(Modifier.weight(1f).fillMaxWidth().then(insets)) {
                     AnimatedContent(
-                        modifier = Modifier.fillMaxSize().padding(bottom = if (playerBar) 76.dp else 0.dp),
-                        targetState = Page(
-                            tab,
-                            showingAvailability,
-                            openService,
-                            pageSong,
-                            meeting = if (showingAvailability || !inMeeting) null else meetingToken,
-                            meetingList = !showingAvailability && inMeetingList,
-                            admin = if (showingAvailability || pageSong != null) null else adminKey,
-                            propose = if (showingAvailability || pageSong != null) null else proposingService?.id,
-                        ),
+                        // The page ends above the bar, and the bar above the phone's own buttons.
+                        modifier = Modifier.fillMaxSize().then(if (playerBar) Modifier.navigationBarsPadding().padding(bottom = 76.dp) else Modifier),
+                        targetState = current,
                         transitionSpec = {
                             if (targetState.tab != initialState.tab) {
                                 fadeIn() togetherWith fadeOut()
@@ -782,6 +801,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                         contentKey = { it.key },
                         label = "page",
                     ) { page ->
+                        pageStates.Keep(page.key) {
                         when {
                             page.availability -> Box(Modifier.statusBarsPadding()) {
                                 MyAvailabilityScreen(availabilityState, actions, back = { availabilityOn = false })
@@ -920,7 +940,15 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                             }
                             page.tab == MainTab.Calendar -> Refreshable({ done -> actions.perform({ actions.calendar.reload() }) { done() } }) {
                                 ReadingColumn(max = 1100.dp) {
-                                    CalendarScreen(calendarState, actions, open = { calendarOpenId = it.id }, availabilityEntry = entry)
+                                    CalendarScreen(
+                                        calendarState, actions, open = { calendarOpenId = it.id }, availabilityEntry = entry,
+                                        // Its page lives in Jóvenes, so the way there is a tapped aviso's.
+                                        openMeeting = if (AppMinistry.Jovenes in ministries) {
+                                            { token: String -> openRoute(NoticeRoute.JovenesMeeting(token), AppMinistry.Jovenes) }
+                                        } else {
+                                            null
+                                        },
+                                    )
                                 }
                             }
                             page.tab == MainTab.Library -> {
@@ -957,14 +985,17 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                 }
                             }
                         }
+                        }
                     }
                     appToast?.let { line ->
-                        ToastPill(line, Modifier.align(Alignment.BottomCenter).padding(bottom = if (playerBar) 92.dp else 16.dp))
+                        ToastPill(line, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (playerBar) 92.dp else 16.dp))
                     }
                     if (playerBar && mixes != null) {
                         Box(
                             Modifier
                                 .align(Alignment.BottomCenter)
+                                // With no tab bar under it (a tablet, a phone on its side) the phone's buttons are there.
+                                .navigationBarsPadding()
                                 .widthIn(max = 640.dp)
                                 .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
                         ) { MiniPlayerBar(mix, mixes) { showingPlayer = true } }
@@ -1175,7 +1206,7 @@ private data class Page(
         get() = (if (availability || service != null) 1 else 0) + (if (song != null) 1 else 0) +
             (if (meetingList) 1 else 0) + (if (meeting != null) 1 else 0) +
             (if (admin == null) 0 else if (admin.startsWith("draft:")) 2 else 1) + (if (propose != null) 1 else 0)
-    val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}|$meeting|$meetingList|$admin|$propose"
+    val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}|${song?.serviceKey}|$meeting|$meetingList|$admin|$propose"
 }
 
 private fun MainTab.icon() = when (this) {

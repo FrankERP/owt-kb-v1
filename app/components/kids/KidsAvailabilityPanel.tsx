@@ -6,6 +6,7 @@ import Button from "@/app/components/ui/Button";
 import DateField from "@/app/components/ui/DateField";
 import { useToast } from "@/app/components/ui/Toast";
 import { useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
+import { kidsErrorText, requireOk } from "./kidsWrite";
 
 export interface AvailabilityMember {
   _id: string;
@@ -46,7 +47,6 @@ export function sameAvailability(
   return dates(a) === dates(b) && notes(a) === notes(b);
 }
 
-const errText = (err: unknown) => (err instanceof Error ? err.message : "error desconocido");
 
 const displayName = (member: AvailabilityMember) => member.alias?.trim() || member.member_name;
 
@@ -203,13 +203,13 @@ export default function KidsAvailabilityPanel({ initialMembers }: Props) {
         });
         return;
       }
-      if (!res.ok) throw new Error(`respuesta ${res.status}`);
+      await requireOk(res);
       adopt(selected._id, (await res.json()) as ServerState);
       toast({ message: `Disponibilidad de ${displayName(selected)} guardada.`, tone: "ok" });
     } catch (err) {
       // `dirty` stays true on failure: the edits are still unsaved and the
       // button must keep saying so.
-      toast({ message: `No se pudo guardar — ${errText(err)}`, tone: "error" });
+      toast({ message: `No se pudo guardar. ${kidsErrorText(err)}`, tone: "error" });
     } finally {
       setSaving(false);
     }

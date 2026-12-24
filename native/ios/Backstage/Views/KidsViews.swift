@@ -111,6 +111,7 @@ struct KidsHomeScreen: View {
             }
             Text(KidsCopy.title)
                 .font(.bsDisplay(52, relativeTo: .largeTitle))
+                .bigTitle()
                 .foregroundStyle(BS.ink)
                 .padding(.top, 28)
                 .accessibilityAddTraits(.isHeader)

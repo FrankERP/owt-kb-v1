@@ -883,7 +883,9 @@ describe("an absent delivery mode delivers unchanged", () => {
   });
 
   it("delivers the reminder cron push unchanged", async () => {
-    opFetch.mockResolvedValue(["m1"]);
+    // Only the push step's own read (tomorrow's people) answers: the same row for every read would also be
+    // the audience of the reminders' alarm (2026-12-23), a second push this test is not about.
+    opFetch.mockImplementation(async (query: string) => (query.includes("week == $day || date == $day") ? ["m1"] : []));
     serverFetch.mockResolvedValue([MEMBER_PUSH_ROW]);
     sendEachForMulticast.mockResolvedValue({ responses: [{ success: true }, { success: true }] });
     const req = {

@@ -430,7 +430,53 @@ describe("LyricsAutoscroll", () => {
     act(() => {
       fireEvent(window, new Event("resize"));
     });
-    expect(view.getByRole("button").getAttribute("aria-pressed")).toBe("true");
+    expect(view.getByRole("button", { name: "Detener" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  const bar = (view: { queryByRole: (r: string, o: object) => HTMLElement | null }) => view.queryByRole("group", { name: "Autoscroll" });
+
+  it("keeps a bar on screen while it runs: pause holds the page, «Seguir» goes on from where it is", () => {
+    const view = start(120);
+    expect(bar(view)).toBeTruthy();
+    flush(0);
+    flush(40);
+    act(() => { fireEvent.click(view.getByRole("button", { name: "Pausar" })); });
+    expect(queue.size).toBe(0);
+    // Paused is not stopped: the pill and the bar stay.
+    expect(view.button.textContent).toBe("Detener");
+    expect(bar(view)).toBeTruthy();
+
+    Object.defineProperty(window, "scrollY", { value: 300, writable: true, configurable: true });
+    act(() => { fireEvent.click(view.getByRole("button", { name: "Seguir" })); });
+    flush(1000);
+    flush(1040);
+    expect(scrollSpy.mock.calls.at(-1)![1]).toBeCloseTo(300 + (SPEED_120 * 40) / 1000, 6);
+
+    act(() => { fireEvent.click(view.getByRole("button", { name: "Detener autoscroll" })); });
+    expect(bar(view)).toBeNull();
+    expect(view.button.textContent).toBe("Autoscroll");
+    expect(queue.size).toBe(0);
+  });
+
+  it("a new speed applies to the run already going, and each end disables its button", () => {
+    const view = start(120);
+    flush(0);
+    const slower = view.getByRole("button", { name: "Más lento" }) as HTMLButtonElement;
+    act(() => { fireEvent.click(slower); });
+    act(() => { fireEvent.click(slower); });
+    expect(slower.disabled).toBe(true);
+    flush(40);
+    expect(scrollSpy.mock.calls.at(-1)![1]).toBeCloseTo((SPEED_120 * 0.5 * 40) / 1000, 6);
+  });
+
+  it("ends at the bottom of the page when the lyrics are the last thing on it", () => {
+    const view = start(120);
+    Object.defineProperty(document.documentElement, "scrollHeight", { value: 2000, configurable: true });
+    Object.defineProperty(window, "scrollY", { value: 1200, writable: true, configurable: true });
+    flush(0);
+    expect(view.button.textContent).toBe("Autoscroll");
+    expect(queue.size).toBe(0);
+    delete (document.documentElement as { scrollHeight?: number }).scrollHeight;
   });
 
   it("cancels the pending frame on unmount", () => {

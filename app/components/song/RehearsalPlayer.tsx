@@ -198,9 +198,10 @@ export default function RehearsalPlayer({
                       <p className="font-body text-sm text-ink-muted tabular-nums">
                         {formatKey(m.tone)}{m.bpm ? ` · ${m.bpm} BPM` : ""}
                         {current && time.duration > 0 ? ` · ${formatClock(time.current)} / ${formatClock(time.duration)}` : ""}
+                        {current && player.loading ? " · Cargando…" : ""}
                       </p>
                     </div>
-                    {playing && <Equalizer playing />}
+                    {playing && !player.loading && <Equalizer playing />}
                     {/* `download` is best-effort across the CDN redirect (cross-origin, so
                         the browser may ignore it); the route's `?download=1` → CDN `?dl=`
                         is what actually forces content-disposition and a saved file. */}

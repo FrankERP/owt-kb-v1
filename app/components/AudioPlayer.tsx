@@ -4,13 +4,15 @@ import { useState, useEffect, useRef } from "react";
 import { usePlayer } from "@/app/context/PlayerContext";
 import AudioTransport from "./AudioTransport";
 import Presence from "./ui/Presence";
+import { useToast } from "./ui/Toast";
 
 /** The transport's MEASURED height, published on <html> while it shows, so a fixed-bottom element
  *  that must sit above it (the assistant bubble) clears it the way everything clears the tab bar. */
 export const AUDIO_H_VAR = "--audio-player-h";
 
 export default function AudioPlayer() {
-  const { player, queue, skip, togglePlay, closePlayer, seek, getAudio, audioReady, sheet, sheetLoading, sheetError } = usePlayer();
+  const { player, loadFailures, queue, skip, togglePlay, closePlayer, seek, getAudio, audioReady, sheet, sheetLoading, sheetError } = usePlayer();
+  const { toast } = useToast();
   const [progress, setProgress]     = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration]     = useState(0);
@@ -39,6 +41,13 @@ export default function AudioPlayer() {
   useEffect(() => {
     if (!player.track) { setProgress(0); setCurrentTime(0); setDuration(0); }
   }, [player.track]);
+
+  const toldFailures = useRef(loadFailures);
+  useEffect(() => {
+    if (toldFailures.current === loadFailures) return;
+    toldFailures.current = loadFailures;
+    toast({ message: "No se pudo cargar la mezcla. Revisa tu señal e intenta de nuevo.", tone: "error", duration: 6000 });
+  }, [loadFailures, toast]);
 
   const visible = !!player.track && !sheet && !sheetLoading && !sheetError;
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -76,6 +85,7 @@ export default function AudioPlayer() {
         <AudioTransport
           track={player.track}
           isPlaying={player.isPlaying}
+          loading={player.loading}
           currentTime={currentTime}
           duration={duration}
           progress={progress}

@@ -60,6 +60,22 @@ through the verified App Link `https://owt-backstage.vercel.app/app/callback/and
 - Tokens are sealed with an AES-GCM key in the Android Keystore, in `noBackupFilesDir`; the launch
   copy sits there too, and `allowBackup` is off, so no session data leaves the phone in a backup.
 
+## Songs with no signal
+
+`core/KeptSongs.kt`, in `noBackupFilesDir/launch/songs`: one file per song (the server's bytes) and an index.
+
+- **Which:** every live read of the services plans the songs of three services with a setlist, the ones where
+  the person serves first, then by date. They download one at a time in the background, skipping a copy younger
+  than 12 hours; no signal ends the round and the next read of the services picks it up. The last songs opened
+  stay too, 30 in all; the rest are deleted.
+- **When it is used:** a song's page draws the copy at once and the fresh read replaces it; with no signal the
+  copy stays. A failed read never deletes one, a 404 does. The mixes' audio is not kept.
+- **Whose:** one person's. A sign-out, an ended session, a disabled account, a 403 or another person's sign-in
+  clears them, in the same places as the launch copy (`AppController`).
+
+A song opened from a setlist opens in the service's key (`core/ServiceTone.kt`). The letter size («A−» / «A+»)
+and the «Acordes» switch are the phone's (`core/SongReading.kt`), so they outlive a sign-out.
+
 ## Push
 
 Firebase Cloud Messaging, through the same Firebase project and server code as the iPhone (the server's
