@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveManager } from "@/app/utils/authGuards";
 import { deleteMember, patchMember } from "@/app/utils/memberCommit";
+import { MEMBER_DELETE_ERROR, MEMBER_IS_SELF_MESSAGE } from "@/app/utils/memberDelete";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 
 // Wrapped because the module it calls is a `*Commit` (`srVerificationRunContext.test.ts` scans by
@@ -44,6 +45,11 @@ async function deleteHandler(
   }
 
   const { id } = await params;
+  // Nobody deletes themselves here (as the app's door): whoever asks is an enabled super-admin and stays, so
+  // the last one can never be deleted.
+  if (id === session.user.sanityId) {
+    return NextResponse.json({ error: MEMBER_DELETE_ERROR.IS_SELF, message: MEMBER_IS_SELF_MESSAGE }, { status: 409 });
+  }
   // Everything after authorization is `deleteMember` (`memberCommit.ts`, N-PE1 D12), shared with the
   // native app's Personas door: the W9 pin, the delete, the referenced-person refusal and the pool cleanup.
   const outcome = await deleteMember(id);
