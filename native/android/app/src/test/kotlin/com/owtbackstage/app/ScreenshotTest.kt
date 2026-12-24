@@ -9,7 +9,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.owtbackstage.app.ui.AppActions
@@ -51,6 +55,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.MainScope
 import com.owtbackstage.app.ui.LibraryFiltersSheet
+import com.owtbackstage.app.ui.LocalOpenSong
+import com.owtbackstage.app.ui.PlayedSet
 import com.owtbackstage.app.ui.SongPage
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -97,6 +103,7 @@ import com.owtbackstage.core.MinistryStore
 import com.owtbackstage.core.NoticeUnread
 import com.owtbackstage.core.PartFormState
 import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -601,6 +608,48 @@ class ScreenshotTest {
         Column(Modifier.fillMaxWidth().background(BS.base)) {
             SongPage(SongSeed.of(SampleData.next.songs[0])!!, SongLoad.Loaded(SampleData.played), retry = {})
         }
+    }
+
+    /** The play's whole set, as the sheet draws it; the song it was opened from is marked. */
+    @Config(qualifiers = "+h1000dp")
+    @Test fun playedSet() = shot("69-set-completo") {
+        Column(Modifier.fillMaxWidth().background(BS.base).padding(top = 20.dp)) {
+            PlayedSet(SampleData.played.history.first(), "gracia-sin-fin")
+        }
+    }
+
+    @Config(qualifiers = "+h1000dp")
+    @Test fun playedSetLight() = shot("70-set-completo-claro", dark = false) {
+        Column(Modifier.fillMaxWidth().background(BS.base).padding(top = 20.dp)) {
+            PlayedSet(SampleData.played.history.first(), "gracia-sin-fin")
+        }
+    }
+
+    /** The tap itself: the card opens the set, and a song of the set opens in that day's key (Frank 2026-12-24). */
+    @Config(qualifiers = "+h2400dp")
+    @Test fun aPlayOpensItsWholeSet() {
+        var opened: SongSeed? = null
+        compose.setContent {
+            BackstageTheme(dark = true) {
+                CompositionLocalProvider(LocalOpenSong provides { opened = it }) {
+                    Column(Modifier.fillMaxWidth().background(BS.base)) {
+                        SongPage(SongSeed.of(SampleData.next.songs[0])!!, SongLoad.Loaded(SampleData.played), retry = {})
+                    }
+                }
+            }
+        }
+        // The day with nothing stored is there and is no button.
+        compose.onNode(hasContentDescription("6 de septiembre de 2026", substring = true)).assertHasNoClickAction()
+        compose.onNodeWithText("SET COMPLETO").assertDoesNotExist()
+        compose.onNode(hasContentDescription("29 de noviembre de 2026", substring = true)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("SET COMPLETO").assertExists()
+        compose.onNodeWithText("Esta canción").assertExists()
+        compose.onNodeWithText("Ven a reinar").performClick()
+        compose.waitForIdle()
+        assertEquals("ven-a-reinar", opened?.slug)
+        assertEquals("D", opened?.serviceKey)
+        compose.onNodeWithText("SET COMPLETO").assertDoesNotExist()
     }
 
     /** Kids through the whole app, so its margin is the phone's and not the test's. */

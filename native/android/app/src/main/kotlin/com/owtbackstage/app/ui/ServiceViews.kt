@@ -211,7 +211,7 @@ fun NoteBox(title: String, text: String, icon: androidx.compose.ui.graphics.vect
 }
 
 @Composable
-private fun Setlist(songs: List<AppSong>) {
+internal fun Setlist(songs: List<AppSong>) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             buildAnnotatedString {
@@ -270,16 +270,20 @@ private fun Setlist(songs: List<AppSong>) {
  */
 val LocalOpenSong = staticCompositionLocalOf<((SongSeed) -> Unit)?> { null }
 
+/** The song whose page a set was opened from: its row in that set is marked and opens nothing. */
+val LocalCurrentSong = staticCompositionLocalOf<String?> { null }
+
 /** A song on the setlist: cover with its place, title, author and tempo, who leads it, and the key. */
 @Composable
 fun SongRow(number: Int, song: AppSong) {
     val openSong = LocalOpenSong.current
     val seed = remember(song) { SongSeed.of(song) }
-    val tap = if (openSong != null && seed != null) Modifier.clickable(role = Role.Button, onClickLabel = "Abrir la canción") { openSong(seed) } else Modifier
+    val current = LocalCurrentSong.current?.let { it == song.slug } == true
+    val tap = if (!current && openSong != null && seed != null) Modifier.clickable(role = Role.Button, onClickLabel = "Abrir la canción") { openSong(seed) } else Modifier
     Row(Modifier.fillMaxWidth().then(tap).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Cover(song.cover, 52.dp, number)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(song.title, style = bsBody(17, BodyWeight.Semibold), color = BS.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.title, style = bsBody(17, BodyWeight.Semibold), color = if (current) BS.accent else BS.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (song.author != null || song.bpm != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     song.author?.let {
@@ -293,6 +297,7 @@ fun SongRow(number: Int, song: AppSong) {
                     }
                 }
             }
+            if (current) Text("Esta canción", style = bsBody(13, BodyWeight.Semibold), color = BS.accent)
             if (song.leads.isNotEmpty()) {
                 Text("Dirige: ${joinNames(song.leads)}", style = bsBody(14), color = BS.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

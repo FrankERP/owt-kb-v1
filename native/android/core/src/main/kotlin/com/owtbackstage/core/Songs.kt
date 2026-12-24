@@ -1,5 +1,6 @@
 package com.owtbackstage.core
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encoding.Decoder
@@ -85,9 +86,31 @@ data class SongPlay(
     val key: String? = null,
     /** Empty when the server does not know: the row then says only the date. */
     val leaders: List<String> = emptyList(),
+    /** The same people as faces. Empty on an older server: the names alone then draw the initials. */
+    @Serializable(with = LossyPeople::class) val leads: List<AppPerson> = emptyList(),
+    /**
+     * The whole set that day, in its order («Set completo»). Empty on an older server, in a copy kept before it and
+     * for a day whose setlist kept no songs: the play is then not something to tap.
+     */
+    @Serializable(with = LossySetlist::class) val songs: List<AppSong> = emptyList(),
 ) {
     /** «Domingo 20 de diciembre de 2026». */
     val dayLabel: String get() = "${ServiceDay.longLabel(date)} de ${date.take(4)}".capitalizedFirst()
+
+    /** The day's colour, as the service cards wear it. */
+    val kind: ServiceKind get() = if (ServiceDay.weekday(date) == "sábado") ServiceKind.Saturday else ServiceKind.Sunday
+
+    /** «Domingo»: the card's title. The date itself when it cannot be read. */
+    val dayName: String get() = ServiceDay.weekday(date).capitalizedFirst().ifEmpty { date }
+
+    /** «20 de diciembre de 2026», under the title: the leaf beside it has no year. */
+    val dateLine: String?
+        get() = if (ServiceDay.parse(date) == null) null else "${ServiceDay.longLabel(date).substringAfter(' ')} de ${date.take(4)}"
+
+    val faces: List<AppPerson> get() = leads.ifEmpty { leaders.map { AppPerson(it, "Lead") } }
+
+    /** «1 canción», «4 canciones». */
+    val countLine: String get() = if (songs.size == 1) "1 canción" else "${songs.size} canciones"
 
     /** «Dirigió Gaby», «Dirigieron Gaby y Hugo»; null with no names. */
     val ledBy: String?
@@ -98,15 +121,22 @@ data class SongPlay(
         }
 }
 
-/** The history never fails a song: a row that cannot be read is dropped, and anything but a list is no history. */
-object LossyPlays : LossyListSerializer<SongPlay>(SongPlay.serializer()) {
-    override fun deserialize(decoder: Decoder): List<SongPlay> =
+/** Extras of a play's card: a part this build cannot read never loses the play. */
+object LossyPeople : ForgivingListSerializer<AppPerson>(AppPerson.serializer())
+object LossySetlist : ForgivingListSerializer<AppSong>(AppSong.serializer())
+
+/** [LossyListSerializer] for a list that is only an extra: anything but a list is an empty one. */
+open class ForgivingListSerializer<T : Any>(element: KSerializer<T>) : LossyListSerializer<T>(element) {
+    override fun deserialize(decoder: Decoder): List<T> =
         try {
             super.deserialize(decoder)
         } catch (e: SerializationException) {
             emptyList()
         }
 }
+
+/** The history never fails a song: a row that cannot be read is dropped, and anything but a list is no history. */
+object LossyPlays : ForgivingListSerializer<SongPlay>(SongPlay.serializer())
 
 /** `GET /api/app/v1/songs/[slug]/mixes/[key]`: where one mix's audio lives, asked for at play time. */
 @Serializable
