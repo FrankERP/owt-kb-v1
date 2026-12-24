@@ -30,8 +30,8 @@ import kotlinx.serialization.json.contentOrNull
 //    a landed clean board and marked «Revisando…» (A7: it only shows; it is never saved and never judged); «Guardar»
 //    sends the landed answer's `changes` as they came; a save whose answer was lost is re-sent as the SAME body.
 //
-// Only a saved service of a month is a target here. The iPhone's second target, a service of a month proposal (A-M2,
-// «Editar la propuesta»), belongs to «Generar mes», which Android does not have yet.
+// Two targets, as on the iPhone: a saved service of a month (A-W4), or a service of a month proposal not created yet
+// (A-M2, «Editar la propuesta», from «Generar mes»). Only the bodies' keys, the doors and the save's outcome differ.
 
 // MARK: The edits
 
@@ -89,19 +89,53 @@ sealed interface TeamEdit {
     }
 }
 
+/**
+ * What the sheet edits: a saved service of a month (A-W4), or a service of a month proposal not created yet (A-M2).
+ * Only the bodies' keys, the doors and the save's outcome differ.
+ */
+sealed interface TeamEditTarget {
+    data class Service(val month: String, val roleId: String) : TeamEditTarget {
+        override val service: String get() = roleId
+    }
+
+    /** The proposal's handle and the service's draft id (`PlannedService.draftId`). */
+    data class Proposal(val handle: String, override val service: String) : TeamEditTarget
+
+    /** The service every edit names. */
+    val service: String
+
+    val isProposal: Boolean get() = this is Proposal
+
+    /** The body's keys that say where: `{ month }` or `{ proposal, service }` (A-M2 D2). */
+    fun whereKeys(): Map<String, JsonElement> = when (this) {
+        is Service -> mapOf("month" to JsonPrimitive(month))
+        is Proposal -> mapOf("proposal" to JsonPrimitive(handle), "service" to JsonPrimitive(service))
+    }
+}
+
 object TeamEditBodies {
     /** `{ month, edits, seat? }` for the check door. */
-    fun check(month: String, service: String, edits: List<TeamEdit>, seatRow: String? = null): String = JsonObject(
-        buildMap {
-            put("month", JsonPrimitive(month))
-            put("edits", JsonArray(edits.map { it.wire(service) }))
-            if (seatRow != null) put("seat", JsonObject(mapOf("service" to JsonPrimitive(service), "row" to JsonPrimitive(seatRow))))
-        },
-    ).toString()
+    fun check(month: String, service: String, edits: List<TeamEdit>, seatRow: String? = null): String =
+        check(TeamEditTarget.Service(month, service), edits, seatRow)
 
     /** `{ month, changes }` for the save door, with `changes` exactly as the check answered them. */
-    fun save(month: String, changes: JsonElement): String =
-        JsonObject(mapOf("month" to JsonPrimitive(month), "changes" to changes)).toString()
+    fun save(month: String, changes: JsonElement): String = save(TeamEditTarget.Service(month, ""), changes)
+
+    /** `{ month | proposal + service, edits, seat? }` for the target's check door. */
+    fun check(target: TeamEditTarget, edits: List<TeamEdit>, seatRow: String? = null): String {
+        val service = target.service
+        return JsonObject(
+            buildMap {
+                putAll(target.whereKeys())
+                put("edits", JsonArray(edits.map { it.wire(service) }))
+                if (seatRow != null) put("seat", JsonObject(mapOf("service" to JsonPrimitive(service), "row" to JsonPrimitive(seatRow))))
+            },
+        ).toString()
+    }
+
+    /** `{ month | proposal + service, changes }` for the target's save door, `changes` as they came. */
+    fun save(target: TeamEditTarget, changes: JsonElement): String =
+        JsonObject(target.whereKeys() + ("changes" to changes)).toString()
 }
 
 // MARK: The answers
@@ -529,8 +563,7 @@ class TeamEditState private constructor(private var s: Fields) {
     }
 
     private data class Fields(
-        val roleId: String,
-        val month: String,
+        val target: TeamEditTarget,
         val edits: List<TeamEdit> = emptyList(),
         val landed: Landed? = null,
         val inFlight: Ticket? = null,
@@ -550,14 +583,18 @@ class TeamEditState private constructor(private var s: Fields) {
         val seatAsk: SeatAsk? = null,
         val carried: String? = null,
         val sentBack: Int = 0,
+        val ended: String? = null,
     )
 
-    constructor(roleId: String, month: String) : this(Fields(roleId = roleId, month = month))
+    constructor(roleId: String, month: String) : this(Fields(target = TeamEditTarget.Service(month, roleId)))
 
-    /** The service the edits name (its role id). */
-    val roleId: String get() = s.roleId
-    /** The month the doors read (`YYYY-MM`). */
-    val month: String get() = s.month
+    constructor(target: TeamEditTarget) : this(Fields(target = target))
+
+    val target: TeamEditTarget get() = s.target
+    /** The service the edits name (a role id, or a proposal's draft id). */
+    val roleId: String get() = s.target.service
+    /** The month a saved service's doors read (`YYYY-MM`); empty for a proposal. */
+    val month: String get() = (s.target as? TeamEditTarget.Service)?.month ?: ""
     /** The list the admin built, in order. */
     val edits: List<TeamEdit> get() = s.edits
     val landed: Landed? get() = s.landed
@@ -578,12 +615,17 @@ class TeamEditState private constructor(private var s: Fields) {
     val saveResult: SaveResult? get() = s.saveResult
     /** Counts what the server sent back (a dropped edit, a prompt, a refused list): the warning haptic. */
     val sentBack: Int get() = s.sentBack
+    /**
+     * A proposal target only: the version is over (A-M2 D6). The sheet closes with this line and the plan offers
+     * «Generar de nuevo».
+     */
+    val ended: String? get() = s.ended
 
     val board: TeamCheckAnswer.Service? get() = s.landed?.answer?.service
     val editable: Boolean get() = board?.editable == true
     val checking: Boolean get() = s.inFlight != null
     /** No new edit while a save is unsettled or a prompt is open. */
-    val canEdit: Boolean get() = editable && s.pending == null && !s.saving && s.ask == null && !s.gone && !s.forbidden
+    val canEdit: Boolean get() = editable && s.pending == null && !s.saving && s.ask == null && !s.gone && !s.forbidden && s.ended == null
 
     /** «Guardar»: the landed answer is for the list on screen and has exactly one clean change. */
     val canSave: Boolean
@@ -647,9 +689,30 @@ class TeamEditState private constructor(private var s: Fields) {
     /** The lines the confirmation shows. */
     val confirmationLines: List<String> get() = s.landed?.answer?.changes?.firstOrNull()?.lines.orEmpty()
 
-    /** The «Guardar» confirmation's title and message. */
-    val confirmationTitle: String get() = TeamEditCopy.CONFIRM_TITLE
-    val confirmationMessage: String get() = confirmationLines.joinToString("\n")
+    /**
+     * The rule findings the save confirms (A-M2 A2): when the landed change carries `confirms`, the strip's sentences the
+     * check marked `confirm`, so every confirmed finding is on screen at the tap.
+     */
+    val confirmedSentences: List<String>
+        get() {
+            val first = (s.landed?.changes as? JsonArray)?.firstOrNull() as? JsonObject ?: return emptyList()
+            val confirms = first["confirms"] as? JsonArray
+            if (confirms.isNullOrEmpty()) return emptyList()
+            return s.landed?.answer?.warnings.orEmpty().filter { it.confirm == true }.map { it.sentence }
+        }
+
+    /** The «Guardar» confirmation's title and message, by target. */
+    val confirmationTitle: String get() = if (s.target.isProposal) ProposalEditCopy.CONFIRM_TITLE else TeamEditCopy.CONFIRM_TITLE
+
+    val confirmationMessage: String
+        get() {
+            if (!s.target.isProposal) return confirmationLines.joinToString("\n")
+            val parts = confirmationLines.toMutableList()
+            val forced = confirmedSentences
+            if (forced.isNotEmpty()) parts += listOf("", ProposalEditCopy.FORCED_HEADER) + forced
+            parts += listOf("", ProposalEditCopy.NOBODY_NOTIFIED)
+            return parts.joinToString("\n")
+        }
 
     // MARK: Board checks
 
@@ -677,6 +740,12 @@ class TeamEditState private constructor(private var s: Fields) {
             is TeamCheckOutcome.Answer -> {
                 val answer = outcome.answer
                 if (answer.board == null) {
+                    // A proposal that is over (edited elsewhere, started, expired): the sheet closes (A-M2 D6).
+                    val over = if (s.target.isProposal && answer.refused == true) ProposalEditCopy.gone(answer.code, answer.detail) else null
+                    if (over != null) {
+                        s = s.copy(ended = over)
+                        return null
+                    }
                     // A refused check with nothing to show (the month unreadable, a bad token): keep the last landed
                     // answer, and drop the edit that could not be checked.
                     s = s.copy(sentBack = s.sentBack + 1)
@@ -773,6 +842,11 @@ class TeamEditState private constructor(private var s: Fields) {
                     s = s.copy(known = known, candidates = candidates)
                     return SeatAnswer.Candidates(list)
                 }
+                val over = if (s.target.isProposal && answer.refused == true) ProposalEditCopy.gone(answer.code, answer.detail) else null
+                if (over != null) {
+                    s = s.copy(ended = over, seatNumber = s.seatNumber + 1)
+                    return SeatAnswer.Closed
+                }
                 if (answer.code == "forbidden") s = s.copy(forbidden = true)
                 s = s.copy(notice = answer.refusal?.let(TeamEditCopy::refusal) ?: TeamEditCopy.refusedCheck(answer.code, answer.detail))
             }
@@ -791,7 +865,7 @@ class TeamEditState private constructor(private var s: Fields) {
     fun beginSave(): String? {
         if (!canSave) return null
         val changes = s.landed?.changes ?: return null
-        val body = TeamEditBodies.save(s.month, changes)
+        val body = TeamEditBodies.save(s.target, changes)
         s = s.copy(pending = body, saving = true, saveResult = null)
         return body
     }
@@ -819,6 +893,23 @@ class TeamEditState private constructor(private var s: Fields) {
         }
     }
 
+    /**
+     * A proposal save's answer (A-M2 D6): saved closes the sheet; a version that is over closes it with its line; an
+     * answer that may have landed keeps the SAME body for «Guardar de nuevo».
+     */
+    fun settleProposal(outcome: MonthProposalSaveOutcome) {
+        s = s.copy(saving = false)
+        s = when (outcome) {
+            is MonthProposalSaveOutcome.Saved -> s.copy(pending = null, saveResult = SaveResult.Done(false))
+            MonthProposalSaveOutcome.Unknown -> s.copy(saveResult = SaveResult.Unknown)
+            MonthProposalSaveOutcome.Retry -> s.copy(saveResult = SaveResult.Retry)
+            is MonthProposalSaveOutcome.Gone -> s.copy(pending = null, saveResult = null, ended = outcome.line)
+            MonthProposalSaveOutcome.Recheck -> s.copy(pending = null, saveResult = SaveResult.Refused(ProposalEditCopy.RECHECK))
+            is MonthProposalSaveOutcome.Refused -> s.copy(pending = null, saveResult = SaveResult.Refused(outcome.line))
+            MonthProposalSaveOutcome.Forbidden -> s.copy(pending = null, forbidden = true, saveResult = SaveResult.Forbidden)
+        }
+    }
+
     /** After a save result that re-opens from the stored state (changed, recheck, failed): the list is dropped, never replayed. */
     fun dropEdits() {
         if (s.pending != null || s.saving) return
@@ -833,7 +924,9 @@ class TeamEditState private constructor(private var s: Fields) {
      * re-opens from the stored state. Safe: a later save is checked against the stored revision.
      */
     fun discardPending() {
-        if (s.pending == null || s.saving) return
+        // Never on a proposal (D6): a landed save has superseded the base, so a fresh check would answer «superseded»
+        // and lose the body. Only «Generar de nuevo» / «Cambiar fechas» drop it.
+        if (s.pending == null || s.saving || s.target.isProposal) return
         s = s.copy(pending = null, saveResult = null, landed = null)
         forgetBoards()
         s = s.copy(edits = emptyList(), notice = null)
@@ -962,6 +1055,10 @@ data class TeamEditContext(
         }
 
     companion object {
+        /** A service of a month proposal (A-M2): its label and colour; photos by the plan's names. */
+        fun of(planned: PlannedService, photos: Map<String, String>): TeamEditContext =
+            TeamEditContext(date = planned.date, title = planned.service, time = null, tone = planned.tone, photos = photos)
+
         fun of(date: String, service: AppService? = null): TeamEditContext = TeamEditContext(
             date = date,
             title = service?.title ?: ServiceDay.weekday(date).capitalizedFirst(),
@@ -1111,17 +1208,38 @@ enum class TeamCandidateKind(val title: String) {
  * «Guardar de nuevo».
  */
 class TeamEditController(
-    roleId: String,
-    /** `YYYY-MM-DD`; the month the editor reads is its first seven characters. */
-    date: String,
+    target: TeamEditTarget,
+    context: TeamEditContext,
     private val calls: Calls,
-    service: AppService? = null,
 ) {
+    /** A saved service of a month (A-W4). */
+    constructor(
+        roleId: String,
+        /** `YYYY-MM-DD`; the month the editor reads is its first seven characters. */
+        date: String,
+        calls: Calls,
+        service: AppService? = null,
+    ) : this(TeamEditTarget.Service(date.take(7), roleId), TeamEditContext.of(date, service), calls)
+
+    /** A service of a month proposal (A-M2): «Editar» on a card of «Generar mes». */
+    constructor(target: TeamEditTarget.Proposal, planned: PlannedService, photos: Map<String, String>, calls: Calls) :
+        this(target, TeamEditContext.of(planned, photos), calls)
+
     class Calls(
+        /** The target's check door (a proposal's ignores the role id). */
         val check: suspend (roleId: String, body: String) -> TeamCheckOutcome,
         val save: suspend (roleId: String, body: String) -> TeamSaveOutcome,
         /** After a save landed: the toast and the lists (and the page) read again. */
         val saved: suspend (noticesUnconfirmed: Boolean) -> Unit,
+        /**
+         * A proposal's save door (A-M2), sent for the handle; the plan takes a landed version at once. Null for a saved
+         * service.
+         */
+        val saveProposal: (suspend (handle: String, body: String) -> MonthProposalSaveOutcome)? = null,
+        /** A proposal that is over: the plan shows the line and «Generar de nuevo» (A-M2 D6). */
+        val ended: (line: String, handle: String) -> Unit = { _, _ -> },
+        /** The sheet closed over a proposal save whose answer never came: the plan keeps the body («Confirmar cambio»). */
+        val keepUnsettled: (handle: String, service: String, body: String) -> Unit = { _, _, _ -> },
     ) {
         companion object {
             fun live(api: ApiClient, app: AppController, drafts: DraftServicesStore): Calls = Calls(
@@ -1130,6 +1248,20 @@ class TeamEditController(
                 saved = { unconfirmed ->
                     drafts.edited(if (unconfirmed) TeamEditCopy.SAVED_NOTICES_UNCONFIRMED else TeamEditCopy.SAVED)
                 },
+            )
+
+            /** A proposal's service (A-M2): the proposal editor's doors, and the plan that keeps the version. */
+            fun liveProposal(api: ApiClient, app: AppController, plan: MonthPlanController): Calls = Calls(
+                check = { _, body -> adminGuarded(app, TeamCheckOutcome.Failed) { api.proposalEditCheck(body) } },
+                save = { _, _ -> TeamSaveOutcome.Invalid },
+                saved = { },
+                saveProposal = { handle, body ->
+                    val outcome = adminGuarded(app, MonthProposalSaveOutcome.Unknown) { api.proposalEditSave(body) }
+                    plan.proposalSaved(outcome, handle)
+                    outcome
+                },
+                ended = plan::proposalEnded,
+                keepUnsettled = plan::keepUnsettled,
             )
         }
     }
@@ -1200,6 +1332,15 @@ class TeamEditController(
         /** Who the landed change brings in («Entra»). */
         val entering: Set<TeamSeatRef> get() = TeamEditBoard.entering(edit)
 
+        /** A proposal that is over: the sheet closes with this line (A-M2 D6). */
+        val ended: String? get() = edit.ended
+
+        /** The sheet may be swiped away: never while a save runs, nor over a proposal save whose answer is unknown. */
+        val dismissible: Boolean get() = !edit.saving && !(edit.target.isProposal && edit.pending != null)
+
+        /** «Descartar y volver a cargar» after an unknown save: never on a proposal (A-M2 D6). */
+        val canDiscard: Boolean get() = !edit.target.isProposal
+
         /** The entry row's second line: the service, or a save whose fate is unknown. */
         val entrySubtitle: String get() = if (edit.pending == null) TeamEditCopy.ENTRY_SUBTITLE else TeamEditCopy.UNKNOWN
 
@@ -1225,12 +1366,24 @@ class TeamEditController(
             member.photo ?: if (TeamSeatRef(seat.row, member.token) in entering) null else context.photos[member.name]
     }
 
-    private var edit = TeamEditState(roleId, date.take(7))
+    private var edit = TeamEditState(target)
     private var replacements = mutableListOf<Replacement>()
-    private val _state = MutableStateFlow(State(edit.copy(), TeamEditContext.of(date, service)))
+    private val _state = MutableStateFlow(State(edit.copy(), context))
     val state: StateFlow<State> = _state.asStateFlow()
+    /** The line [Calls.ended] was told, so a proposal's end reaches the plan once. */
+    private var toldEnded: String? = null
 
     private fun publish(update: (State) -> State = { it }) {
+        // A proposal that is over: the plan shows why, and the sheet closes (A-M2 D6).
+        val over = edit.ended
+        val target = edit.target
+        if (over != null && toldEnded == null && target is TeamEditTarget.Proposal) {
+            toldEnded = over
+            calls.ended(over, target.handle)
+            val base = update(_state.value)
+            _state.value = base.copy(edit = edit.copy(), seat = null, prompt = null, closed = base.closed + 1)
+            return
+        }
         val next = update(_state.value)
         // The server's «¿Asignar de todos modos?» opens the rule sheet; answered, it closes it.
         val ask = edit.ask
@@ -1272,7 +1425,7 @@ class TeamEditController(
         val ticket = edit.begin(next)
         publish()
         if (ticket == null) return
-        val outcome = calls.check(edit.roleId, TeamEditBodies.check(edit.month, edit.roleId, ticket.edits))
+        val outcome = calls.check(edit.roleId, TeamEditBodies.check(edit.target, ticket.edits))
         val rest = edit.land(ticket, outcome)
         publish()
         if (rest == null) return
@@ -1308,7 +1461,7 @@ class TeamEditController(
         // The same list asked again answers the same: the kept candidates show at once (A7).
         if (kept != null) return
         val asked = replacing?.let { edit.removing(seat.row, it.token) } ?: edit.edits
-        val outcome = calls.check(edit.roleId, TeamEditBodies.check(edit.month, edit.roleId, asked, seat.row))
+        val outcome = calls.check(edit.roleId, TeamEditBodies.check(edit.target, asked, seat.row))
         when (val answer = edit.landSeat(number, outcome)) {
             is TeamEditState.SeatAnswer.Candidates -> publish { st ->
                 st.copy(seat = st.seat?.takeIf { it.number == number }?.copy(candidates = answer.list) ?: st.seat)
@@ -1400,15 +1553,34 @@ class TeamEditController(
         send(body)
     }
 
+    /** One save at the target's door; a proposal's landed version reaches the plan in [Calls.saveProposal]. */
     private suspend fun send(body: String) {
         publish()
-        edit.settle(calls.save(edit.roleId, body))
+        val target = edit.target
+        val proposalSave = calls.saveProposal
+        if (target is TeamEditTarget.Proposal && proposalSave != null) {
+            edit.settleProposal(proposalSave(target.handle, body))
+        } else {
+            edit.settle(calls.save(edit.roleId, body))
+        }
         publish()
         val result = edit.saveResult as? TeamEditState.SaveResult.Done ?: return
-        edit = TeamEditState(edit.roleId, edit.month)
+        edit = TeamEditState(target)
         replacements = mutableListOf()
         publish { it.copy(seat = null, prompt = null, closed = it.closed + 1) }
-        calls.saved(result.noticesUnconfirmed)
+        // The plan already shows a proposal's new version.
+        if (!target.isProposal) calls.saved(result.noticesUnconfirmed)
+    }
+
+    /**
+     * The sheet closed (any way). A proposal save whose answer never came stays with the plan (A-M2 D6: «Confirmar
+     * cambio»); a saved service's unknown save stays here for «Guardar de nuevo».
+     */
+    fun dismissed() {
+        val target = edit.target as? TeamEditTarget.Proposal ?: return
+        val body = edit.pending ?: return
+        if (edit.saving) return
+        calls.keepUnsettled(target.handle, target.service, body)
     }
 
     /** «Descartar y volver a cargar» after an unknown save. */
