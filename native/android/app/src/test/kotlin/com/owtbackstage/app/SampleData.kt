@@ -186,9 +186,10 @@ object SampleData {
     val played = chart.copy(
         charts = chart.charts.take(1),
         history = listOf(
-            SongPlay("2026-11-29", key = "G", leaders = listOf("Daniela", "Marcos")),
-            SongPlay("2026-11-07", key = "A", leaders = listOf("Sofía")),
-            SongPlay("2026-10-18", key = "Bb"),
+            SongPlay("2026-11-29", key = "G", leaders = listOf("Daniela", "Marcos"), songs = next.songs),
+            SongPlay("2026-11-07", key = "A", leaders = listOf("Sofía"), songs = next.songs.take(2)),
+            SongPlay("2026-10-18", key = "Bb", songs = next.songs),
+            // Nothing stored but the day and who led: the card says it and does not open.
             SongPlay("2026-09-06", leaders = listOf("Marcos")),
         ),
     )

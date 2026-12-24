@@ -177,7 +177,7 @@ fun SongPage(seed: SongSeed, load: SongLoad?, retry: () -> Unit) {
                             song.links.forEach { SongLinkRow(it) }
                         }
                     }
-                    if (song.history.isNotEmpty()) SongHistorySection(song.history)
+                    if (song.history.isNotEmpty()) SongHistorySection(song.history, song.song.slug)
                 }
             }
         }
