@@ -13,7 +13,8 @@
 //      filled, never a value: the sign-in holds the reviewer account's password.
 //   5. Only with SUBMIT=true: puts the version in a review submission and submits it.
 // With RELEASE=true it does none of that: it releases the approved version (PENDING_DEVELOPER_RELEASE)
-// to the App Store, the API's «Release This Version», and stops.
+// to the App Store, the API's «Release This Version», and stops. With AUTO_RELEASE=true it only switches
+// the version to release automatically once Apple approves it (one version at a time; the default stays manual).
 // Anything unexpected stops the run before step 5 with the API's own error.
 //
 // The key (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8) is the testflight environment's Admin key
@@ -108,6 +109,24 @@ for (const v of versions.data) {
 }
 let version = versions.data.find((v) => v.attributes.versionString === VERSION);
 const live = versions.data.find((v) => v.attributes.appStoreState === "READY_FOR_SALE");
+
+// AUTO_RELEASE=true: switch the version to «release automatically after approval» and do nothing else.
+// Allowed by Apple while the version is waiting for or in review; the build and the submission stay as they are.
+if (process.env.AUTO_RELEASE === "true") {
+  if (!version) fail(`There is no version ${VERSION}.`);
+  const state = version.attributes.appStoreState;
+  await must(
+    "PATCH",
+    `/v1/appStoreVersions/${version.id}`,
+    { data: { type: "appStoreVersions", id: version.id, attributes: { releaseType: "AFTER_APPROVAL" } } },
+    `Setting version ${VERSION} («${state}») to release after approval`,
+  );
+  const after = await must("GET", `/v1/appStoreVersions/${version.id}`, null, "Reading the version back");
+  console.log(
+    `Version ${VERSION} is «${after.data.attributes.appStoreState}», release type «${after.data.attributes.releaseType}».`,
+  );
+  process.exit(0);
+}
 
 // RELEASE=true: publish an approved version («Release This Version») and do nothing else.
 if (process.env.RELEASE === "true") {

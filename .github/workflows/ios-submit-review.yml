@@ -29,6 +29,10 @@ on:
         description: "Only release the approved version («Release This Version»); nothing else runs"
         type: boolean
         default: false
+      auto_release:
+        description: "Only switch this version to release automatically after approval; nothing else runs"
+        type: boolean
+        default: false
 
 concurrency:
   group: ios-submit-review
@@ -56,4 +60,5 @@ jobs:
           BUILD: ${{ inputs.build }}
           SUBMIT: ${{ inputs.submit }}
           RELEASE: ${{ inputs.release }}
+          AUTO_RELEASE: ${{ inputs.auto_release }}
         run: node scripts/asc-submit-review.mjs
