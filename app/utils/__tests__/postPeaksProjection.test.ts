@@ -32,8 +32,8 @@ describe("post GROQ reads", () => {
     expect(match).toBeTruthy();
     expect(match![0]).toMatch(/\bpeaks\b/);
     expect(match![0]).not.toMatch(/asset->url/);
-    expect(APP_SONG_QUERY.match(/asset->url/g)).toEqual(["asset->url"]); // one asset address: the cover's
-    expect(APP_SONG_QUERY).toContain("albumArt.asset->url");
+    // Three asset addresses, all pictures: this cover, the history's covers and its leaders' photos. Never a mix's audio.
+    expect(APP_SONG_QUERY.match(/\S+asset->url/g)).toEqual(["albumArt.asset->url", "profilePhoto.asset->url", "song->albumArt.asset->url"]);
     // The address is read by ONE query, for one mix, behind the guard of its own route.
     expect(APP_MIX_AUDIO_QUERY).toMatch(/rehearsalMixes\[_key == \$key\]\[0\]\.audioFile\.asset->url/);
     expect(APP_MIX_AUDIO_QUERY).not.toMatch(/peaks/);
