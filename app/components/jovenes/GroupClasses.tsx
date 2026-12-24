@@ -110,7 +110,7 @@ export default function GroupClasses({
   const split = roster ? splitRoster(roster, today) : null;
 
   function close() {
-    if (busy || (dirty && !confirmLeaveIfUnsaved())) return;
+    if (busy || !confirmLeaveIfUnsaved(dirty)) return;
     // A «Nuevo libro» that stopped part way already created some classes: show them, so nobody
     // starts the book again with fresh tokens and duplicates it.
     if (dialog?.kind === "book" && dialog.created > 0) {
