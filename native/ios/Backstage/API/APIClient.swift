@@ -70,6 +70,53 @@ enum APIError: Error, Equatable {
     /// `404`: nothing at that address (a song that left the catalogue).
     case notFound
     case decoding
+    /// `426 upgrade_required` (Fable review 2026-12-23): this build is below the server's minimum. The words are the
+    /// server's. Never a session end: the tokens and everything kept stay as they are.
+    case upgradeRequired(String)
+}
+
+/// The server's refusal of a build too old to talk to it (Fable review 2026-12-23): any session-gated door answers
+/// `426 {"error": "<words>", "code": "upgrade_required"}` when `X-App-Build` is below its minimum.
+enum UpgradeRequired {
+    static let status = 426
+    static let fallbackMessage = "Hay una versión nueva de Backstage. Actualízala para seguir usándola."
+    /// The app's App Store page (Apple ID 6838949445), opened by «Abrir App Store».
+    static let appStoreURL = URL(string: "https://apps.apple.com/mx/app/id6838949445")!
+
+    private struct Body: Decodable {
+        let error: String?
+        let code: String?
+    }
+
+    /// The words to show when the answer is the upgrade refusal; nil for any other answer, a 426 without the code
+    /// included (a proxy's, say), so only the server's own refusal stops the app.
+    static func message(status: Int, data: Data) -> String? {
+        guard status == Self.status, let body = try? JSONDecoder().decode(Body.self, from: data),
+              body.code == "upgrade_required" else { return nil }
+        let words = body.error?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return words.isEmpty ? fallbackMessage : words
+    }
+}
+
+/// Where a 426 is told to the app (Fable review 2026-12-23). Every read and write ends in `APIClient.send` or
+/// `getKeepingBytes`, but not every caller passes its error up to the model (many fold it into `.failed`), so the
+/// client tells the gate directly and the model shows «Actualiza Backstage» whichever screen asked.
+final class UpgradeGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var handler: (@Sendable (String) -> Void)?
+
+    func onRequired(_ handler: @escaping @Sendable (String) -> Void) {
+        lock.lock()
+        self.handler = handler
+        lock.unlock()
+    }
+
+    func required(_ message: String) {
+        lock.lock()
+        let handler = self.handler
+        lock.unlock()
+        handler?(message)
+    }
 }
 
 /// Calls `/api/app/v1/*` with the bearer token: one refresh on `401 invalid_token`, then sign-in.
@@ -77,6 +124,8 @@ struct APIClient: Sendable {
     let config: AppConfig
     let authority: SessionAuthority
     let transport: HTTPTransport
+    /// Told of a 426 `upgrade_required` (Fable review 2026-12-23). Defaulted, so a test's client needs none.
+    var upgradeGate: UpgradeGate? = nil
 
     func me() async throws -> Me { try await get("/api/app/v1/me") }
 
@@ -708,6 +757,12 @@ struct APIClient: Sendable {
             } catch {
                 throw lostAs ?? APIError.session(.network)
             }
+            // Before any status a caller maps: a too-old build is not a refusal of this one call (Fable review
+            // 2026-12-23). The server answers it before any writer runs, so nothing was written.
+            if let words = UpgradeRequired.message(status: response.statusCode, data: data) {
+                upgradeGate?.required(words)
+                throw APIError.upgradeRequired(words)
+            }
             guard response.statusCode == 401 else {
                 if !keepsDeleteMark, (200..<300).contains(response.statusCode) { await authority.sessionAnswered() }
                 return (data, response.statusCode)
@@ -751,6 +806,10 @@ struct APIClient: Sendable {
                 (data, response) = try await transport.send(request)
             } catch {
                 throw APIError.session(.network)
+            }
+            if let words = UpgradeRequired.message(status: response.statusCode, data: data) {
+                upgradeGate?.required(words)
+                throw APIError.upgradeRequired(words)
             }
             switch response.statusCode {
             case 200..<300:

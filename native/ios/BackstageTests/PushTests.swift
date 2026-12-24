@@ -18,7 +18,11 @@ final class PushRouteTests: XCTestCase {
         XCTAssertEqual(PushRoute.from("/admin?panel=otra"), .admin)
         XCTAssertEqual(PushRoute.from("/me/propose/role-1"), .proposal(roleId: "role-1"))
         XCTAssertEqual(PushRoute.from("/?service=role-2"), .service(roleId: "role-2"))
-        for other in [nil, "", "/", "/me", "/me/propose", "/me/propose/", "/?service=", "/otra", "https://x.y/z"] as [String?] {
+        XCTAssertEqual(PushRoute.from("/jovenes/reunion/abc123"), .jovenesMeeting(token: "abc123"))
+        for other in [
+            nil, "", "/", "/me", "/me/propose", "/me/propose/", "/?service=", "/otra", "https://x.y/z",
+            "/jovenes", "/jovenes/reunion", "/jovenes/reunion/", "/jovenes/calendario",
+        ] as [String?] {
             XCTAssertEqual(PushRoute.from(other), .home, other ?? "nil")
         }
     }
@@ -39,6 +43,49 @@ final class PushRouteTests: XCTestCase {
         XCTAssertTrue(PushTarget.admin.isAdmin)
         XCTAssertTrue(PushTarget.adminAvailability.isAdmin)
         XCTAssertFalse(PushTarget.service(listed[1]).isAdmin)
+    }
+
+    /// Fable review 2026-12-23: a Jóvenes meeting opens in Jóvenes for someone who has it, Inicio otherwise.
+    func testAJovenesMeetingOpensOnlyForSomeoneInJovenes() {
+        let route = PushRoute.jovenesMeeting(token: "t1")
+        XCTAssertEqual(route.target(managesAdmin: false, services: [], hasJovenes: true), .jovenesMeeting(token: "t1"))
+        XCTAssertEqual(route.target(managesAdmin: true, services: [], hasJovenes: false), .home)
+        XCTAssertTrue(PushTarget.jovenesMeeting(token: "t1").isJovenes)
+        XCTAssertFalse(PushTarget.jovenesMeeting(token: "t1").isAdmin)
+        XCTAssertFalse(PushTarget.home.isJovenes)
+    }
+
+    /// Fable review 2026-12-23: only a service the list does not hold makes a tap read the services again.
+    func testOnlyAnUnlistedServiceNeedsAServicesRead() {
+        let listed = [service("a"), service("b")]
+        XCTAssertFalse(PushRoute.home.needsServicesRead(loaded: nil))
+        XCTAssertFalse(PushRoute.admin.needsServicesRead(loaded: nil))
+        XCTAssertFalse(PushRoute.adminAvailability.needsServicesRead(loaded: listed))
+        XCTAssertFalse(PushRoute.jovenesMeeting(token: "t").needsServicesRead(loaded: nil))
+        XCTAssertFalse(PushRoute.service(roleId: "a").needsServicesRead(loaded: listed))
+        XCTAssertFalse(PushRoute.proposal(roleId: "b").needsServicesRead(loaded: listed))
+        XCTAssertTrue(PushRoute.service(roleId: "new").needsServicesRead(loaded: listed))
+        XCTAssertTrue(PushRoute.proposal(roleId: "a").needsServicesRead(loaded: nil), "no list yet")
+    }
+
+    /// Fable review 2026-12-23: the Jóvenes screen opens a listed meeting, else its first page, and waits for the list.
+    @MainActor
+    func testTheJovenesScreenOpensAListedMeetingElseItsFirstPage() throws {
+        let body = try JovenesTests.goldenBody()
+        let token = try XCTUnwrap(body.meetings.first?.token)
+        XCTAssertEqual(JovenesPushOpen.decide(token: token, phase: .loading, current: []), .wait)
+        XCTAssertEqual(
+            JovenesPushOpen.decide(token: token, phase: .loaded(body), current: [.calendar]),
+            .open([.meeting(JovenesMeetingRoute(token: token))])
+        )
+        XCTAssertEqual(JovenesPushOpen.decide(token: "not-listed", phase: .loaded(body), current: [.calendar]), .open([]))
+        XCTAssertEqual(JovenesPushOpen.decide(token: token, phase: .failed, current: [.calendar]), .open([]))
+        XCTAssertEqual(
+            JovenesPushOpen.decide(token: token, phase: .loaded(body), current: [.meeting(JovenesMeetingRoute(token: token, part: "x"))]),
+            .leave,
+            "the meeting already showing keeps its open form"
+        )
+        XCTAssertEqual(JovenesPushOpen.decide(token: token, phase: .loaded(body), current: [.planner]), .leave, "the planner keeps its work")
     }
 }
 
@@ -267,6 +314,21 @@ final class PushRegistrarTests: XCTestCase {
         XCTAssertEqual(fake.log.suffix(2), ["prompt", "register"])
     }
 
+    /// Fable review 2026-12-23: a signed-out phone keeps no one's notices in Notification Center.
+    @MainActor
+    func testSigningOutClearsTheDeliveredNotices() async {
+        let fake = Fake()
+        var calls = fake.calls()
+        var cleared = 0
+        calls.removeDelivered = { cleared += 1 }
+        let push = PushRegistrar(calls: calls, defaults: defaults)
+        await push.sessionStarted(memberId: "m1", freshSignIn: true)
+        await push.sessionEnded(deleteWithSession: true)
+        XCTAssertEqual(cleared, 1)
+        await push.signedOut()
+        XCTAssertEqual(cleared, 1, "the steps run once per session end")
+    }
+
     @MainActor
     func testProbarNotificacionKeepsTheAnswer() async {
         let fake = Fake()
@@ -327,5 +389,29 @@ final class PushTapTests: XCTestCase {
         model.pushTapped(path: "/?service=x")
         XCTAssertNil(model.pendingPushRoute, "signed out: a tap is stale")
         XCTAssertEqual(model.pushTargetTick, 0)
+    }
+
+    /// Fable review 2026-12-23: a tap the loaded list already answers opens at once, with no new services read.
+    func testATapTheListAnswersOpensWithoutReadingTheServicesAgain() async {
+        let transport = ScriptedTransport()
+        transport.enqueue("/api/app/v1/me", .init(status: 200, json: #"{"id":"m1","name":"Ana","alias":null,"photoUrl":null,"role":"member","ministries":["worship"]}"#))
+        transport.enqueue("/api/app/v1/services", .init(status: 200, json: #"{"today":"2026-12-20","services":[{"id":"s1","kind":"sunday","date":"2026-12-27","time":"11:00","title":"Domingo","worshipNight":false,"seated":true,"mySeats":[],"sections":[],"songs":[],"teamNotes":null,"pastorMessage":null}]}"#))
+        let model = AppModel(
+            config: AppConfig(origin: "https://owt-backstage.vercel.app"),
+            store: MemoryTokenStore(TokenSet(accessToken: "a1", refreshToken: "r1", accessExpiresAt: Date().addingTimeInterval(3600))),
+            transport: transport
+        )
+        await model.start()
+        guard case .signedIn = model.phase else { return XCTFail("expected a session, got \(model.phase)") }
+        let reads = transport.requests(to: "/api/app/v1/services").count
+
+        model.pushTapped(path: "/?service=s1")
+        guard case .service(let opened)? = model.pushTarget else { return XCTFail("the listed service opens at once") }
+        XCTAssertEqual(opened.id, "s1")
+        _ = model.consumePushTarget()
+
+        model.pushTapped(path: "/admin")
+        XCTAssertEqual(model.pushTarget, .home, "not an admin: Inicio, at once")
+        XCTAssertEqual(transport.requests(to: "/api/app/v1/services").count, reads, "no new services read")
     }
 }

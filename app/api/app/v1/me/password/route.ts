@@ -7,6 +7,7 @@ import { requireAppSession } from "@/app/appAuth/requireAppSession";
 import { jsonNoStore } from "@/app/appAuth/responses";
 import { requireRecentSignIn } from "@/app/appAuth/recentSignIn";
 import { setOwnPassword } from "@/app/utils/memberPasswordCommit";
+import { endOtherSessions } from "@/app/utils/accountStepUp";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 
 export const dynamic = "force-dynamic";
@@ -29,5 +30,7 @@ async function postHandler(request: Request): Promise<Response> {
     currentPassword: raw.current,
     newPassword: raw.next,
   });
+  // Every OTHER session signs in again; this phone keeps its grant (Fable review 2026-12-23).
+  if (outcome.status === 200) await endOtherSessions(session.sanityId, { keepGrantId: session.grantId, origin: session.origin });
   return jsonNoStore(outcome.body, outcome.status);
 }
