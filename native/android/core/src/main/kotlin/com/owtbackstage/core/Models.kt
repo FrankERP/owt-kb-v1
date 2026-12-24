@@ -48,6 +48,18 @@ data class Me(
     /** An admin or super-admin: the web's rule for «Propuestas». Only hides the tab. */
     val reviewsProposals: Boolean get() = role == "admin" || role == "super-admin"
 
+    /**
+     * Super-admin, admin or content-editor: the web's rule for editing songs (N-S1 D1; the iPhone's SongEdit.swift
+     * `managesSongs`). Only shows the buttons; the server decides every call on live access.
+     */
+    val managesSongs: Boolean get() = role == "super-admin" || role == "admin" || role == "content-editor"
+
+    /** Admin or super-admin: «Resumen del año»'s Admin row (the iPhone's AdminViews.swift). Only hides the row. */
+    val seesYearSummary: Boolean get() = role == "admin" || role == "super-admin"
+
+    /** The super-admin alone: «Personas»'s Admin row (N-PE1). Only hides the row. */
+    val managesPeople: Boolean get() = role == "super-admin"
+
     val ministryLabels: List<String>
         get() = ministries.map {
             when (it) {
