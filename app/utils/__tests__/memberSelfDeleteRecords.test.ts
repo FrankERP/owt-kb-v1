@@ -94,7 +94,7 @@ const CLASSIFICATION: Record<string, Kind> = {
   loginEvent: personal("deleteMemberLoginEvents", "app/utils/loginEventCommit.ts"),
   calendarFeed: personal("deleteOwnFeed", "app/utils/calendarFeedCommit.ts"),
   passwordAttempts: personal("deletePasswordAttempts", "app/utils/memberPasswordCommit.ts"),
-  // A song's mix audio references (ADR-0097): a weak reference to the post, no member.
+  // A song's mix audio references (ADR-0098): a weak reference to the post, no member.
   rehearsalMixAudio: NONE,
   appPushDevice: personal("forgetMemberDevices", "app/utils/appPushDeviceCommit.ts"),
   memberNoticeState: personal("deleteMemberNoticeState", "app/utils/memberNoticeCommit.ts"),

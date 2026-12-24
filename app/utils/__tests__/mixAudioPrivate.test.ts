@@ -20,7 +20,7 @@ async function run(query: string, params: Record<string, unknown> = {}) {
   return (await evaluate(parse(query, { params }), { dataset: DATASET, params })).get();
 }
 
-describe("mix audio reads (ADR-0097)", () => {
+describe("mix audio reads (ADR-0098)", () => {
   it("the hidden document's id is dotted, so an untokened read never serves it", () => {
     expect(mixAudioDocId("p1")).toBe("rehearsalMixAudio.p1");
   });

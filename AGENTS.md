@@ -384,11 +384,11 @@ looks wrong** — several exist to stop a plausible-looking change.
   reports the count), no deployment that reads the production dataset (production or preview, a revert,
   a promote or redeploy of an older build) runs code below R1 until the migration route's `restore`
   with `confirm: "all"` has run; then ADR-0092's own rollback order applies.
-- **Rehearsal-mix audio lives in `rehearsalMixAudio.<postId>`** (ADR-0097): read a mix's file only
+- **Rehearsal-mix audio lives in `rehearsalMixAudio.<postId>`** (ADR-0098): read a mix's file only
   through `mixAudioPrivate.ts` (`MIX_AUDIO_FILE`, a per-mix `coalesce`, hidden first) on a tokened
   client; the post keeps the items without `audioFile`; the ingest writes both in one transaction.
   **Rollback rule:** once any song has moved (`plan` on the mix audio migration), no build from before
-  ADR-0097 serves production until `restore` has run.
+  ADR-0098 serves production until `restore` has run.
 
 ## Reusable utils (don't reinvent)
 Before writing a helper, hook or UI primitive, check this list, the long form's section (what

@@ -174,7 +174,7 @@ describe("planIngest", () => {
   });
 });
 
-describe("where the audio goes (ADR-0097)", () => {
+describe("where the audio goes (ADR-0098)", () => {
   const file = (ref) => ({ _type: "file", asset: { _type: "reference", _ref: ref } });
 
   it("the post's copy drops the file and its real name, nothing else", () => {
