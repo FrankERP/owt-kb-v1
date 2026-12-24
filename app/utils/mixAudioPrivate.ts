@@ -1,4 +1,4 @@
-// Where a rehearsal mix's audio file is read from (ADR-0098).
+// Where a rehearsal mix's audio file is read from (ADR-0097).
 //
 // The production dataset is public (Sanity Free), so a file reference on the `post` handed anyone
 // the song ↔ audio-URL link with one untokened GROQ query. The references now live in the hidden

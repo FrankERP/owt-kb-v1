@@ -69,7 +69,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   ]);
 
   if (!song) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  // The older tracks' URLs: the post's own, else the hidden document's (ADR-0098).
+  // The older tracks' URLs: the post's own, else the hidden document's (ADR-0097).
   const { hiddenAudioTracks, ...songFields } = song as Record<string, unknown> & {
     audioTracks?: Array<{ _key?: string | null; audioFileURL?: string | null }> | null;
     hiddenAudioTracks?: Array<{ _key?: string | null; audioFileURL?: string | null }> | null;

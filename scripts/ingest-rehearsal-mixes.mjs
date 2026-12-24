@@ -99,7 +99,7 @@ for (const folderName of folders) {
   }
   const uploadedThisFolder = [];
   try {
-    // The post's rows, with the file from the hidden document where it moved (ADR-0098).
+    // The post's rows, with the file from the hidden document where it moved (ADR-0097).
     const existingRead = await reader.fetch(
       `*[_type == "post" && _id == $id][0]{
         "post": rehearsalMixes[]{ ..., "assetId": audioFile.asset._ref, "sha1": audioFile.asset->sha1hash, "origName": audioFile.asset->originalFilename },
@@ -123,7 +123,7 @@ for (const folderName of folders) {
     const assetIds = [];
     for (const u of plan.uploads) {
       const contentType = path.extname(u.filename).toLowerCase() === ".mp3" ? "audio/mpeg" : "application/octet-stream";
-      // The asset document is public (ADR-0098): it is uploaded under a name that says nothing of
+      // The asset document is public (ADR-0097): it is uploaded under a name that says nothing of
       // the song. The real name is kept on the hidden document's item (`filename`).
       const asset = await writer.assets.upload("file", readFileSync(u.path), { filename: `mix${path.extname(u.filename).toLowerCase()}`, contentType });
       assetIds[u.uploadIndex] = asset._id;
