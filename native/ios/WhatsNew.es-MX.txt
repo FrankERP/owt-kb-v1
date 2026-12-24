@@ -1,3 +1,6 @@
-• Ahora también recibes notificaciones de Jóvenes y Oasis Kids, no solo de Alabanza.
-• En tu perfil hay nuevos interruptores para elegir qué avisos de Jóvenes y Kids quieres recibir.
-• Al tocar una notificación, la app abre directo el ministerio del aviso.
+• Las canciones de un setlist se abren en el tono del servicio, y las de los próximos servicios funcionan sin señal.
+• Cada canción muestra cuándo se tocó por última vez y quién la dirigió; al tocar una fecha ves el set completo de ese servicio.
+• Puedes agrandar o achicar los acordes con A− y A+.
+• Antes de publicar o borrar, la app te dice a quién le llega el aviso.
+• Si tienes cambios sin guardar, la app te pregunta antes de salir.
+• Mejoras en iPad y arreglos varios.
