@@ -1,7 +1,8 @@
 // AD1 (account self-deletion, spec 2026-12-15 D3 C.1): the runtime writers of `loginEvent` are pinned.
 // `createLoginEvent` (`srVerificationLoginEvent.ts`, called by `auth.ts`) is the only creator and
-// `deleteMemberLoginEvents` (`loginEventCommit.ts`, called only by `app/utils/memberSelfDeleteCommit.ts`)
-// the only deleter. Any other module under `app/` (or `auth.ts`) that names the type must not write
+// `loginEventCommit.ts` the only deleter: `deleteMemberLoginEvents`, called only by
+// `app/utils/memberSelfDeleteCommit.ts`, and `addMemberLoginEventsDelete`, which only `deleteMember`
+// (`app/utils/memberCommit.ts`) queues, in the transaction that deletes the member. Any other module under `app/` (or `auth.ts`) that names the type must not write
 // (no transaction, create, patch or delete in the same file). Operator tooling under `scripts/` (the
 // Service Readiness verification reset, which deletes its own run-owned events by `_id`) is out of scope.
 
@@ -47,16 +48,19 @@ describe("loginEvent has one creator and one deleter", () => {
     expect(src).not.toMatch(/\.(createOrReplace|createIfNotExists|create|patch)\(/);
   });
 
-  it("only `auth.ts` creates a login event, and only the account self-deletion deletes them", () => {
+  it("only `auth.ts` creates a login event, and only the two member deletions delete them", () => {
     const creators: string[] = [];
     const deleters: string[] = [];
+    const queuers: string[] = [];
     for (const f of SOURCES) {
       const r = rel(f);
       const src = code(f);
       if (r !== CREATOR && /\bcreateLoginEvent\s*\(/.test(src)) creators.push(r);
       if (r !== DELETER && /\bdeleteMemberLoginEvents\s*\(/.test(src)) deleters.push(r);
+      if (r !== DELETER && /\baddMemberLoginEventsDelete\s*\(/.test(src)) queuers.push(r);
     }
     expect(creators).toEqual(["auth.ts"]);
+    expect(queuers).toEqual(["app/utils/memberCommit.ts"]);
     // Subset: the orchestrator may not exist yet in a working tree that is being built.
     expect(deleters.filter((r) => r !== "app/utils/memberSelfDeleteCommit.ts")).toEqual([]);
   });
