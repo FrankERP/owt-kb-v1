@@ -13,6 +13,7 @@ vi.mock("../serviceReadiness", async (importOriginal) => ({
 }));
 
 import ProposalsPanel from "../ProposalsPanel";
+import { ServiceHandoffProvider } from "../serviceHandoffContext";
 import { ToastProvider } from "../../ui/Toast";
 
 const ROW = {
@@ -64,5 +65,35 @@ describe("ProposalsPanel — the leads' pastor's message", () => {
     await waitFor(() => expect(screen.queryByText("Lucía")).not.toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Aprobar" }));
     await waitFor(() => expect(screen.queryAllByText(text).length).toBeGreaterThan(0));
+  });
+
+  it.each([
+    ["a draft service: saved, not published", { servicePublished: false, teamNotified: false }, "Setlist guardado. El servicio sigue en borrador: todavía no lo ve el equipo."],
+    ["a published one whose push went out", { servicePublished: true, teamNotified: true }, "Setlist publicado. Se avisó al equipo."],
+    ["a published one with nobody told", { servicePublished: true, teamNotified: false }, "Setlist publicado."],
+  ])("an approval on %s", async (_label, answer, text) => {
+    stubApi({ ok: true, status: "approved", ...answer });
+    render(<ToastProvider><ProposalsPanel /></ToastProvider>);
+    await waitFor(() => expect(screen.queryByText("Lucía")).not.toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Aprobar" }));
+    await waitFor(() => expect(screen.queryAllByText(text).length).toBeGreaterThan(0));
+    expect(screen.queryAllByRole("button", { name: "Ir a Servicios" }).length > 0).toBe(answer.servicePublished === false);
+  });
+
+  it("an approved card on a draft service says so, and its button opens Servicios", async () => {
+    const openServices = vi.fn();
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => [{ ...ROW, status: "approved", service_published: false }] })));
+    render(
+      <ToastProvider>
+        <ServiceHandoffProvider value={{ openProposalReview: vi.fn(), openIntegrityIssue: vi.fn(), openReviewTarget: vi.fn(), clearReviewTarget: vi.fn(), openServices }}>
+          <ProposalsPanel />
+        </ServiceHandoffProvider>
+      </ToastProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Ver aprobadas" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Domingo/ }));
+    expect(screen.queryByText("Setlist publicado")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ir a Servicios para publicarlo" }));
+    expect(openServices).toHaveBeenCalledTimes(1);
   });
 });

@@ -18,6 +18,7 @@ export default function KeyDial({
   onToggle,
   controls,
   keyLabel,
+  originalKey = null,
 }: {
   open: boolean;
   onToggle: () => void;
@@ -25,6 +26,8 @@ export default function KeyDial({
   controls: string;
   /** The song's written key — the readout when no provider is above. */
   keyLabel: string;
+  /** The song's own key, said beside the sounding one («orig. A»); the parent decides when. */
+  originalKey?: string | null;
 }) {
   const shared = useTransposeOptional();
   const soundingKey = shared?.soundingKey ?? keyLabel;
@@ -35,11 +38,12 @@ export default function KeyDial({
       onClick={onToggle}
       aria-expanded={open}
       aria-controls={controls}
-      aria-label={`Tonalidad ${soundingKey}. Transponer`}
+      aria-label={`Tonalidad ${soundingKey}${originalKey ? ` (original ${originalKey})` : ""}. Transponer`}
       data-open={open}
       className="inline-flex min-h-[48px] select-none items-center justify-center gap-2 rounded-full border border-ink/[0.28] pl-[18px] pr-4 font-display text-2xl font-semibold text-key-fg transition-[transform,box-shadow] duration-fast ease-out-brand active:translate-y-px active:scale-[0.985] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base data-[open=true]:shadow-[0_0_0_2px_rgb(var(--accent-rgb)/0.35)]"
     >
       <NumberRoll value={formatKey(soundingKey)} />
+      {originalKey && <span className="font-body text-[13px] font-normal text-ink-dim">orig. {formatKey(originalKey)}</span>}
       <svg
         width="16"
         height="16"

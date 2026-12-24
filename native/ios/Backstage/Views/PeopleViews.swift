@@ -760,6 +760,7 @@ struct PersonFormSheet: View {
     @State private var saving = false
     @State private var needsReauth = false
     @State private var line: ProfileLineText?
+    @State private var confirmLeave = false
 
     init(original: TeamPerson?, options: PeopleOptions, controller: PeopleController, done: @escaping (String) -> Void) {
         self.original = original
@@ -775,6 +776,9 @@ struct PersonFormSheet: View {
         if let original { return draft.editBody(from: original, leveled: leveledIds) }
         return draft.createBody(leveled: leveledIds)
     }
+
+    /// Something typed or ticked that closing would lose.
+    private var dirty: Bool { original == nil ? draft != PersonDraft() : !pendingBody.isEmpty }
 
     var body: some View {
         NavigationStack {
@@ -802,7 +806,9 @@ struct PersonFormSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(BS.base, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancelar") { if dirty { confirmLeave = true } else { dismiss() } }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     if saving {
                         ProgressView()
@@ -813,7 +819,8 @@ struct PersonFormSheet: View {
                 }
             }
         }
-        .interactiveDismissDisabled(saving || (original != nil && !pendingBody.isEmpty))
+        .interactiveDismissDisabled(saving || dirty)
+        .discardDialog(isPresented: $confirmLeave) { dismiss() }
         .presentationDetents([.large])
     }
 

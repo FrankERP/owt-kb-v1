@@ -36,6 +36,8 @@ describe("bottom nav offset sync", () => {
     ["app/components/AudioPlayer.tsx"],
     ["app/components/EditSongButton.tsx"],
     ["app/components/assistant/AssistantBubble.tsx"],
+    // The lyrics' autoscroll bar (slower · pause · faster · stop).
+    ["app/components/song/LyricsAutoscroll.tsx"],
     // «Editar mes»'s sticky save bar (Cerrar · N con cambios · Guardar).
     ["app/components/admin/MonthGenerator.tsx"],
     // `/me/disponibilidad`'s sticky save bar (N cambios sin guardar · Guardar).
@@ -52,6 +54,12 @@ describe("bottom nav offset sync", () => {
     expect(/export const AUDIO_H_VAR = "([^"]+)"/.exec(audio)?.[1]).toBe("--audio-player-h");
     expect(audio).toMatch(/setProperty\(AUDIO_H_VAR, `\$\{[^}]+\}px`\)/);
     expect(audio).toMatch(/removeProperty\(AUDIO_H_VAR\)/);
+  });
+
+  it("the autoscroll bar clears the transport and steps aside for the bubble", () => {
+    const bar = read("app/components/song/LyricsAutoscroll.tsx");
+    expect(bar).toMatch(/bottom: `calc\([^`]*var\(--audio-player-h, 0px\)\)`/);
+    expect(bar).toMatch(/paddingRight: "calc\(1rem \+ var\(--assistant-fab-w, 0px\)\)"/);
   });
 
   it("the bubble clears the transport and publishes the footprint the song FAB steps aside by", () => {

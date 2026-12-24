@@ -35,6 +35,16 @@ describe("kidsSundayPushes", () => {
     ]);
   });
 
+  it("a published Sunday that moves someone to another room tells them the new one", () => {
+    const pairs = new Map([...members, ["p4", ["ana", "gus"]]]);
+    const out = kidsSundayPushes({ ...base, members: pairs, before: { published: true, seats: { chiquitos: "p1" } }, after: { published: true, seats: { grandes: "p4" } } });
+    expect(out).toEqual([
+      { memberIds: ["gus"], payload: { title: "Te toca en Kids", body: "Te toca RG Grandes el domingo 3 ene.", path: "/kids" } },
+      { memberIds: ["ana"], payload: { title: "Cambió tu lugar en Kids", body: "Ahora te toca RG Grandes el domingo 3 ene.", path: "/kids" } },
+      { memberIds: ["beto"], payload: { title: "Ya no te toca en Kids", body: "Ya no tienes lugar el domingo 3 ene.", path: "/kids" } },
+    ]);
+  });
+
   it("nothing for a draft, an unpublish, a past Sunday or a save that moves nobody", () => {
     const s = { chiquitos: "p1" };
     expect(kidsSundayPushes({ ...base, before: null, after: { published: false, seats: s } })).toEqual([]);

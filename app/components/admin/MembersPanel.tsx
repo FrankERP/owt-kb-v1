@@ -47,6 +47,7 @@ import { MEMBER_TYPES as MEMBER_TYPE_IDS, type MemberType } from "@/app/utils/me
 import FiltersPill from "../ui/FiltersPill";
 import SearchLine from "../ui/SearchLine";
 import { DEFAULT_INSTRUMENT_SEATS } from "./seatModel";
+import { accessMessage, lastEntryWords } from "./adminRowCopy";
 
 import { ROLE_LABEL, type OWTRole } from "@/app/utils/roleLabel";
 import { withoutDeletedAccounts } from "@/app/utils/accountDeleted";
@@ -250,7 +251,7 @@ export function MinistryScopeBar({
  * before the sheet does. Closing flips `modalOpen` only; the next open
  * overwrites the payload.
  */
-type ModalKind = "add" | "edit" | "password" | "delete";
+type ModalKind = "add" | "added" | "edit" | "password" | "delete";
 
 const MINISTRY_LEVEL_LABEL: Record<MinistryLevel, string> = { member: "Miembro", leader: "Líder", admin: "Admin" };
 
@@ -537,16 +538,16 @@ export function MemberForm({
       className="space-y-4"
     >
       <div className="space-y-1">
-        <label className="font-label text-xs uppercase tracking-widest text-mono-500">Nombre</label>
-        <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} required minLength={2} placeholder="Nombre completo" />
+        <label htmlFor="member-name" className="font-label text-xs uppercase tracking-widest text-mono-500">Nombre</label>
+        <input id="member-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} required minLength={2} placeholder="Nombre completo" />
       </div>
       <div className="space-y-1">
-        <label className="font-label text-xs uppercase tracking-widest text-mono-500">Alias</label>
-        <input className={inputCls} value={alias} onChange={(e) => setAlias(e.target.value)} placeholder="Nombre corto o apodo (opcional)" />
+        <label htmlFor="member-alias" className="font-label text-xs uppercase tracking-widest text-mono-500">Alias</label>
+        <input id="member-alias" className={inputCls} value={alias} onChange={(e) => setAlias(e.target.value)} placeholder="Nombre corto o apodo (opcional)" />
       </div>
       <div className="space-y-1">
-        <label className="font-label text-xs uppercase tracking-widest text-mono-500">Email</label>
-        <input className={inputCls} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="correo@ejemplo.com" />
+        <label htmlFor="member-email" className="font-label text-xs uppercase tracking-widest text-mono-500">Email</label>
+        <input id="member-email" className={inputCls} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="correo@ejemplo.com" />
       </div>
       <div className="space-y-1">
         <Select id="member-role" label="Rol en Alabanza" value={role} onChange={(e) => setRole(e.target.value as OWTRole)}>
@@ -556,8 +557,8 @@ export function MemberForm({
         </Select>
       </div>
       <div className="space-y-2">
-        <label className="font-label text-xs uppercase tracking-widest text-mono-500">Tipo</label>
-        <div className="flex flex-wrap gap-2">
+        <p id="member-type-label" className="font-label text-xs uppercase tracking-widest text-mono-500">Tipo</p>
+        <div className="flex flex-wrap gap-2" role="group" aria-labelledby="member-type-label">
           {MEMBER_TYPES.map(({ value, label }) => {
             const active = memberType.includes(value);
             return (
@@ -570,8 +571,8 @@ export function MemberForm({
       </div>
       {memberType.includes("instrumento") && (
         <div className="space-y-2">
-          <label className="font-label text-xs uppercase tracking-widest text-mono-500">Instrumentos</label>
-          <div className="flex flex-wrap gap-2">
+          <p id="member-instruments-label" className="font-label text-xs uppercase tracking-widest text-mono-500">Instrumentos</p>
+          <div className="flex flex-wrap gap-2" role="group" aria-labelledby="member-instruments-label">
             {DEFAULT_INSTRUMENT_SEATS.map((value) => {
               const active = instruments.includes(value);
               return (
@@ -601,8 +602,8 @@ export function MemberForm({
         </div>
       )}
       <div className="space-y-2">
-        <label className="font-label text-xs uppercase tracking-widest text-mono-500">Ministerios</label>
-        <div className="flex flex-wrap gap-2">
+        <p id="member-ministries-label" className="font-label text-xs uppercase tracking-widest text-mono-500">Ministerios</p>
+        <div className="flex flex-wrap gap-2" role="group" aria-labelledby="member-ministries-label">
           {ASSIGNABLE_MINISTRY_IDS.map((id) => {
             const active = ministries.includes(id);
             return (
@@ -623,7 +624,7 @@ export function MemberForm({
         const ledOptions = MINISTRIES[id].groups.filter((g) => groups.includes(g.id));
         return (
           <div key={id} className="space-y-2">
-            <label className="font-label text-xs uppercase tracking-widest text-mono-500">{name}</label>
+            <p className="font-label text-xs uppercase tracking-widest text-mono-500">{name}</p>
             <SegmentedControl
               label={`Nivel en ${name}`}
               value={level}
@@ -661,8 +662,8 @@ export function MemberForm({
         );
       })}
       <div className="space-y-2">
-        <label className="font-label text-xs uppercase tracking-widest text-mono-500">Administra ministerios</label>
-        <div className="flex flex-wrap gap-2">
+        <p id="member-manages-label" className="font-label text-xs uppercase tracking-widest text-mono-500">Administra ministerios</p>
+        <div className="flex flex-wrap gap-2" role="group" aria-labelledby="member-manages-label">
           {MANAGEABLE_MINISTRY_IDS.map((id) => {
             const active = managesMinistries.includes(id);
             return (
@@ -678,7 +679,7 @@ export function MemberForm({
       </div>
       {initial && (
         <div className="space-y-3 pt-1">
-          <label className="font-label text-xs uppercase tracking-widest text-mono-500">Correos</label>
+          <p className="font-label text-xs uppercase tracking-widest text-mono-500">Correos</p>
           <EmailPrefToggles
             values={emailPrefs}
             onToggle={handleTogglePref}
@@ -733,12 +734,12 @@ function PasswordForm({
       </p>
       {err && <p className="text-sm text-negative-fg bg-negative-surface-deep/20 border border-negative-surface rounded-lg px-3 py-2">{err}</p>}
       <div className="space-y-1">
-        <label className="font-label text-xs uppercase tracking-widest text-mono-500">Nueva contraseña</label>
-        <input className={inputCls} type="password" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={8} placeholder="Mínimo 8 caracteres" />
+        <label htmlFor="member-password" className="font-label text-xs uppercase tracking-widest text-mono-500">Nueva contraseña</label>
+        <input id="member-password" className={inputCls} type="password" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={8} placeholder="Mínimo 8 caracteres" />
       </div>
       <div className="space-y-1">
-        <label className="font-label text-xs uppercase tracking-widest text-mono-500">Confirmar contraseña</label>
-        <input className={inputCls} type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required placeholder="Repetir contraseña" />
+        <label htmlFor="member-password-confirm" className="font-label text-xs uppercase tracking-widest text-mono-500">Confirmar contraseña</label>
+        <input id="member-password-confirm" className={inputCls} type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required placeholder="Repetir contraseña" />
       </div>
       <div className="flex gap-3 pt-1">
         <Button variant="secondary" className="flex-1" onClick={onClose}>
@@ -781,6 +782,7 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
   const { update } = useSession();
   const router = useRouter();
   const [members, setMembers]   = useState<Member[]>([]);
+  const [lastActive, setLastActive] = useState<ReadonlyMap<string, string | null>>(() => new Map());
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState<string | null>(null);
   const [modalKind, setModalKind]     = useState<ModalKind | null>(null);
@@ -912,6 +914,30 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
 
   useEffect(() => { fetchMembers(); }, [fetchMembers]);
 
+  // «Actividad»'s own read, for the row's «Entró hace 3 días». Only a super-admin's covers everyone listed
+  // here (the route scopes an admin's to Alabanza). A failure leaves the rows without the words: `null`
+  // below means «never came», so nothing may stand in for an answer that did not arrive.
+  useEffect(() => {
+    if (role !== "super-admin") return;
+    let live = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/admin/login-events");
+        if (!res.ok) return;
+        const rows: unknown = await res.json();
+        if (!live || !Array.isArray(rows)) return;
+        setLastActive(new Map(
+          rows
+            .filter((r) => typeof r?._id === "string" && (r.lastActive === null || typeof r.lastActive === "string"))
+            .map((r) => [r._id as string, r.lastActive as string | null]),
+        ));
+      } catch {
+        // The list stands on its own.
+      }
+    })();
+    return () => { live = false; };
+  }, [role]);
+
   const handleAdd = async (data: MemberFormData) => {
     setSubmitting(true);
     try {
@@ -930,12 +956,34 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
           ...(singsAndPlays !== undefined ? { singsAndPlays } : {}),
         }),
       });
-      if (res.ok) { setModalOpen(false); setModalError(null); fetchMembers(); showToast("Miembro agregado."); }
+      if (res.ok) {
+        const created = (await res.json().catch(() => null)) as { _id?: unknown } | null;
+        fetchMembers();
+        showToast("Miembro agregado.");
+        // Adding someone tells them nothing, so the dialog goes on to how they enter.
+        if (typeof created?._id === "string") {
+          openModal("added", { _id: created._id, member_name, alias, email, role: memberRole, hasPassword: false });
+        } else {
+          setModalOpen(false);
+          setModalError(null);
+        }
+      }
       else setModalError(await serverError(res, "Error al agregar miembro."));
     } catch {
       setModalError("Error de conexión.");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const copyAccessMessage = async (member: Member) => {
+    try {
+      await navigator.clipboard.writeText(
+        accessMessage({ name: displayName(member), email: member.email, url: window.location.origin }),
+      );
+      toast({ message: "Mensaje copiado. Pégalo en WhatsApp.", tone: "ok" });
+    } catch {
+      toast({ message: "No se pudo copiar. Intenta de nuevo.", tone: "error" });
     }
   };
 
@@ -1299,6 +1347,10 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
                             {m.email}
                           </span>
                         </p>
+                        {/* How they enter, in words: it was a coloured dot with a legend at the foot. */}
+                        <p className="mt-1 font-body text-xs leading-tight text-ink-dim" data-member-access="">
+                          {[lastEntryWords(lastActive.get(m._id)), m.hasPassword ? "Con contraseña" : "Solo con Google"].filter(Boolean).join(" · ")}
+                        </p>
                       </div>
 
                       {/* Access or role, as a word. «Sin acceso» is the row's only statement
@@ -1308,12 +1360,6 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
                       ) : (m.role ?? "member") !== "member" ? (
                         <span className="hidden shrink-0 font-body text-sm text-ink-muted sm:inline">{ROLE_LABEL[m.role ?? "member"]}</span>
                       ) : null}
-
-                      {/* Password indicator */}
-                      <span
-                        title={m.hasPassword ? "Tiene contraseña" : "Sin contraseña"}
-                        className={`w-2 h-2 rounded-full shrink-0 ${m.hasPassword ? "bg-positive-deep" : "bg-mono-600"}`}
-                      />
 
                       {/* Actions — ONE menu per row (R5 ruling 6). The four hover-only icon
                           buttons are gone: nothing on this row depends on hover, so a phone
@@ -1374,14 +1420,6 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
         </div>
       )}
 
-      {/* Legend */}
-      {!loading && members.length > 0 && (
-        <p className="flex items-center gap-2 font-body text-xs text-ink-dim">
-          <span className="w-2 h-2 rounded-full bg-positive-deep inline-block" /> Con contraseña
-          <span className="w-2 h-2 rounded-full bg-mono-600 inline-block ml-2" /> Solo SSO
-        </p>
-      )}
-
       {/* Hidden photo input */}
       <input
         ref={photoInputRef}
@@ -1397,6 +1435,25 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
       <Modal open={modalOpen && modalKind === "add"} title="Agregar miembro" onClose={closeModal} status={modalError}>
         {modalKind === "add" && (
           <MemberForm key={`add-${modalSeq}`} onSubmit={handleAdd} onClose={closeModal} loading={submitting} />
+        )}
+      </Modal>
+
+      <Modal open={modalOpen && modalKind === "added"} title="Miembro agregado" onClose={closeModal}>
+        {modalKind === "added" && modalMember && (
+          <div key={`added-${modalSeq}`} className="space-y-4">
+            <p className="font-body text-sm text-ink">
+              {displayName(modalMember)} ya puede entrar, pero la app no le avisa: mándale el mensaje.
+            </p>
+            <ul className="list-disc space-y-1 pl-5 font-body text-sm text-ink-muted">
+              <li>Con Google, usando la cuenta <span className="text-ink [overflow-wrap:anywhere]">{modalMember.email}</span>.</li>
+              <li>Con ese correo y una contraseña, si tú se la pones.</li>
+            </ul>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" onClick={() => void copyAccessMessage(modalMember)}>Copiar mensaje</Button>
+              <Button variant="secondary" onClick={() => openModal("password", modalMember)}>Ponerle contraseña</Button>
+              <Button variant="ghost" onClick={closeModal}>Listo</Button>
+            </div>
+          </div>
         )}
       </Modal>
 

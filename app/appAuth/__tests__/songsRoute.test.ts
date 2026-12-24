@@ -110,7 +110,7 @@ describe("GET /api/app/v1/songs/[slug]", () => {
     expect(res.headers.get("cache-control")).toContain("no-store");
     expect((await res.json()).song).toMatchObject({ slug: "cordero-y-leon", charts: [{ key: "G", chordPro: true }] });
     const [query, params] = operationalFetch.mock.calls[0]!;
-    expect(params).toEqual({ slug: "cordero-y-leon", me: "m1" }); // the token's member, never a client value
+    expect(params).toEqual({ slug: "cordero-y-leon", me: "m1", today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }); // the token's member, never a client value
     expect(query).not.toContain("cordero-y-leon");
   });
 

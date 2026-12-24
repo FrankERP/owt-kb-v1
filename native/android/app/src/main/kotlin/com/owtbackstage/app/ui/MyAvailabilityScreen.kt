@@ -111,7 +111,7 @@ fun MyAvailabilityEntry(summary: AvailabilitySummary, onClick: () -> Unit, modif
     val (line, tone) = when (summary) {
         is AvailabilitySummary.Unsaved -> MyAvailabilityCopy.changes(summary.count) to BS.warning
         is AvailabilitySummary.Days ->
-            if (summary.count > 0) MyAvailabilityCopy.days(summary.count) to BS.availability else "Sin días marcados" to BS.inkDim
+            if (summary.count > 0) MyAvailabilityCopy.days(summary.count) to BS.availabilityInkOnFill else "Sin días marcados" to BS.inkDim
         AvailabilitySummary.Unknown -> MyAvailabilityCopy.ENTRY_SUBTITLE to BS.inkDim
     }
     val shape = RoundedCornerShape(PanelRadius)
@@ -248,7 +248,13 @@ fun MyAvailabilityScreen(state: MyAvailabilityState, actions: AppActions, back: 
                 }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // The save bar makes its own room for the phone's buttons; a line with no bar under it needs the same.
+        val alone = !saveBarShows(state) && (undoToast != null || plainToast != null)
+        Column(
+            if (alone) Modifier.navigationBarsPadding().padding(bottom = 12.dp) else Modifier,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             undoToast?.let { toast ->
                 ToastPill(toast.text, action = "Deshacer", onAction = {
                     val undo = toast.undo
@@ -443,7 +449,7 @@ private fun AvailabilityHeader(
     onReread: () -> Unit,
 ) {
     val count = state.upcomingMarked.size
-    val availability = BS.availability
+    val availability = BS.availabilityInk
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             buildAnnotatedString {
@@ -593,7 +599,7 @@ private fun MonthBlock(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = bsDisplay(22), color = BS.sheetTitle, modifier = Modifier.weight(1f).semantics { heading() })
-            if (count > 0) Text(if (count == 1) "1 día" else "$count días", style = bsBody(14, BodyWeight.Semibold), color = BS.availability)
+            if (count > 0) Text(if (count == 1) "1 día" else "$count días", style = bsBody(14, BodyWeight.Semibold), color = BS.availabilityInk)
         }
         Column {
             weeks.forEach { week ->
@@ -683,7 +689,7 @@ private fun DayCell(iso: String, state: MyAvailabilityState, open: (String) -> U
                 style = bsBody(16, if (isToday) BodyWeight.Semibold else BodyWeight.Regular),
                 color = when {
                     past -> BS.inkDim.copy(alpha = 0.45f)
-                    marked -> BS.availability
+                    marked -> BS.availabilityInkOnFill
                     else -> BS.ink
                 },
             )
@@ -759,10 +765,12 @@ private fun LegendDot(label: String, color: Color) {
 
 // MARK: The save bar (UX §9)
 
+private fun saveBarShows(state: MyAvailabilityState): Boolean =
+    state.saving || state.saveLine != null || state.pendingCount > 0 || state.locked || state.notes.isNotEmpty()
+
 @Composable
 private fun SaveBar(state: MyAvailabilityState, save: () -> Unit, retry: () -> Unit, dismissNotes: () -> Unit) {
-    val hasContent = state.saving || state.saveLine != null || state.pendingCount > 0 || state.locked || state.notes.isNotEmpty()
-    if (!hasContent) return
+    if (!saveBarShows(state)) return
     Column(
         Modifier
             .fillMaxWidth()
@@ -791,7 +799,7 @@ private fun SaveBar(state: MyAvailabilityState, save: () -> Unit, retry: () -> U
                     },
                     style = bsBody(15, BodyWeight.Semibold),
                     color = BS.negative,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).announced(),
                 )
                 if (line != SaveLine.Invalid) BrandButton("Reintentar", retry, Modifier.width(150.dp))
             }
@@ -867,11 +875,11 @@ private fun DaySheet(
             Text(
                 (if (allMarked) "No puedo" else "Disponible").uppercase(),
                 style = bsLabel(12, 0.22f),
-                color = if (allMarked) BS.availability else BS.sheetTitle,
+                color = if (allMarked) BS.availabilityInk else BS.sheetTitle,
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.Bottom) {
                 Text(title, style = bsDisplay(24), color = BS.ink, modifier = Modifier.semantics { heading() })
-                if (!single) Text("${dates.size} días", style = bsBody(15, BodyWeight.Semibold), color = BS.availability, modifier = Modifier.padding(top = 6.dp))
+                if (!single) Text("${dates.size} días", style = bsBody(15, BodyWeight.Semibold), color = BS.availabilityInk, modifier = Modifier.padding(top = 6.dp))
             }
         }
         fact?.let { Text(it, style = bsBody(15), color = BS.inkMuted) }
@@ -1237,7 +1245,7 @@ private fun RunRow(run: AvailabilityRun, state: MyAvailabilityState, open: () ->
         Box(
             Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(BS.availability.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
-        ) { Text("${DayMath.parts(first)?.d ?: 0}", style = bsDisplay(22), color = BS.availability) }
+        ) { Text("${DayMath.parts(first)?.d ?: 0}", style = bsDisplay(22), color = BS.availabilityInkOnFill) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(label, style = bsBody(16, BodyWeight.Semibold), color = BS.ink)
