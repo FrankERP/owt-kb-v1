@@ -135,7 +135,7 @@ const PUBLIC_ROUTES = [
   "/api/calendar/sample/sample/sample", // member calendar feed — HMAC over member id + generation verified with zero I/O before any read; 404 otherwise (ADR-0057)
   "/api/cron/flush-notifications", // Bearer CRON_SECRET, checked in-handler
   "/api/cron/member-private-migration", // Bearer CRON_SECRET (header only, constant time), checked in-handler, then production only; counts and booleans only (plan 2026-12-16-member-private-data §7)
-  "/api/cron/mix-audio-migration", // Bearer CRON_SECRET (header only, constant time), checked in-handler, then production only; counts only (ADR-0098)
+  "/api/cron/mix-audio-migration", // Bearer CRON_SECRET (header only, constant time), checked in-handler, then production only; counts only (ADR-0097)
   "/api/cron/service-reminders", // Bearer CRON_SECRET, checked in-handler
   "/api/cron/smtp-probe", // Bearer CRON_SECRET, checked in-handler; sends no mail
   "/api/mcp", // MCP endpoint — every method checks its own OAuth bearer token (grant + live super-admin) before any tool runs (P0 step 9)
@@ -277,7 +277,7 @@ describe("auth middleware route matcher", () => {
       // The member private data migration (plan 2026-12-16-member-private-data §7): the same
       // in-handler CRON_SECRET check, and it refuses any deployment but production.
       "/api/cron/member-private-migration",
-      // The mix audio migration (ADR-0098): the same in-handler check, production only.
+      // The mix audio migration (ADR-0097): the same in-handler check, production only.
       "/api/cron/mix-audio-migration",
       "/api/cron/service-reminders",
       // Diagnostic only: connect, greet, AUTH, QUIT. It sends no mail and reads

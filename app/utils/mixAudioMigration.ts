@@ -1,4 +1,4 @@
-// Moves rehearsal-mix audio references off the public `post` documents (ADR-0098), called only by
+// Moves rehearsal-mix audio references off the public `post` documents (ADR-0097), called only by
 // `/api/cron/mix-audio-migration` from `.github/workflows/mix-audio-migration.yml`.
 //
 // Modes (every writing mode is a DRY RUN unless `apply`, CLAUDE.md):
