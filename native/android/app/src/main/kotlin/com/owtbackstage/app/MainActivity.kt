@@ -39,6 +39,15 @@ import com.owtbackstage.core.JovenesPlannerController
 import com.owtbackstage.core.JovenesClassesController
 import com.owtbackstage.core.PlannedMeeting
 import com.owtbackstage.core.ProgramEditor
+import com.owtbackstage.core.MonthEditController
+import com.owtbackstage.core.YearSummaryController
+import com.owtbackstage.core.ActivityController
+import com.owtbackstage.core.PeopleController
+import com.owtbackstage.core.SongEditorController
+import com.owtbackstage.core.RulesController
+import com.owtbackstage.core.AvailabilityController
+import com.owtbackstage.core.TeamEditTarget
+import com.owtbackstage.core.PlannedService
 import com.owtbackstage.core.MinistryStore
 import com.owtbackstage.core.JovenesBody
 import com.owtbackstage.app.ui.ServiceAdminTools
@@ -89,6 +98,18 @@ class MainActivity : ComponentActivity() {
                 reentryDone?.invoke(outcome)
                 reentryDone = null
             }
+        }
+    }
+
+    // «Personas»: a photo for someone else, handed back made square; null while no pick is open.
+    private var personPhotoDone: ((ByteArray) -> Unit)? = null
+    private val personPhotoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val done = personPhotoDone
+        personPhotoDone = null
+        if (uri == null || done == null) return@registerForActivityResult
+        app.scope.launch {
+            val jpeg = PhotoPrep.squareJpeg(this@MainActivity, uri) ?: return@launch
+            runOnUiThread { done(jpeg) }
         }
     }
 
@@ -179,6 +200,23 @@ class MainActivity : ComponentActivity() {
             ProgramEditor(ProgramEditor.Calls.meeting(app.api, app.controller, app.jovenes), token, date, toast, launch)
         override fun partFormOver(store: MinistryStore<JovenesBody>, token: String, form: JovenesForm, words: JovenesPartWords, rev: String?) =
             PartForm(token, form, words, rev, store, app::saveJovenesPart)
+        override val monthPlan get() = app.monthPlan
+        override fun monthEdit(today: String) = MonthEditController(today, MonthEditController.Calls.live(app.api, app.controller, app.draftServices))
+        override fun plannerRules() = RulesController(RulesController.Calls.live(app.api, app.controller))
+        override fun teamAvailability() = AvailabilityController(AvailabilityController.Calls.live(app.api, app.controller))
+        override fun proposalTeamEdit(target: TeamEditTarget.Proposal, planned: PlannedService, photos: Map<String, String>) =
+            TeamEditController(target, planned, photos, TeamEditController.Calls.liveProposal(app.api, app.controller, app.monthPlan))
+        override fun serviceTeamEdit(roleId: String, date: String) =
+            TeamEditController(roleId, date, TeamEditController.Calls.live(app.api, app.controller, app.draftServices))
+        override val managesSongs get() = (controller.state.value.phase as? Phase.SignedIn)?.me?.managesSongs == true
+        override fun songEditor(songId: String?) = SongEditorController(SongEditorController.Calls.live(app.api, app.controller, app.library), songId)
+        override fun people() = PeopleController(PeopleController.Calls.live(app.api, app.controller))
+        override fun activity() = ActivityController(ActivityController.Calls.live(app.api, app.controller))
+        override fun yearSummary() = YearSummaryController(YearSummaryController.Calls.live(app.api, app.controller))
+        override fun pickPersonPhoto(done: (ByteArray) -> Unit) {
+            personPhotoDone = done
+            runCatching { personPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        }
         override fun draftPublication(roleId: String) =
             PublicationController(roleId, PublicationController.Calls.live(app.api, app.controller, app.draftServices), PublicationController.Mode.DraftPage)
         override val jovenes get() = app.jovenes

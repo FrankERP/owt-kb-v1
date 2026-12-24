@@ -67,6 +67,7 @@ import com.owtbackstage.core.SongChart
 import com.owtbackstage.core.SongLink
 import com.owtbackstage.core.SongLoad
 import com.owtbackstage.core.SongSeed
+import com.owtbackstage.core.SongEditFinish
 import com.owtbackstage.core.Transpose
 
 // A song's page, as the iPhone draws it (LibraryViews.swift `SongPage`): the cover and the facts, then the chart
@@ -74,13 +75,35 @@ import com.owtbackstage.core.Transpose
 
 /** The page with its own read: what was read before shows at once, the fresh read replaces it. */
 @Composable
-fun SongScreen(seed: SongSeed, actions: AppActions) {
+fun SongScreen(seed: SongSeed, actions: AppActions, close: () -> Unit = {}) {
     var load by remember(seed.slug) { mutableStateOf(actions.library.openedSong(seed.slug)?.let { SongLoad.Loaded(it) } as SongLoad?) }
     var attempt by remember(seed.slug) { mutableIntStateOf(0) }
     LaunchedEffect(seed.slug, attempt) {
         actions.perform({ actions.library.loadSong(seed.slug) }) { load = it }
     }
+    // A manager's «Editar», once the page has read its song: a fresh editor each time it opens.
+    val songId = (load as? SongLoad.Loaded)?.detail?.song?.id
+    var editing by remember(seed.slug) { mutableStateOf(false) }
+    if (actions.managesSongs && songId != null) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp), horizontalArrangement = Arrangement.End) {
+            SongEditButton { editing = true }
+        }
+    }
     SongPage(seed, load, retry = { attempt += 1 })
+    if (editing && songId != null) {
+        val runner = remember(actions) { actions.adminRunner() }
+        val editor = remember(songId) { actions.songEditor(songId) }
+        if (editor != null) {
+            SongEditorSheet(editor, runner, toast = {}, close = { editing = false }, finished = { done ->
+                editing = false
+                when (done) {
+                    is SongEditFinish.Saved -> attempt += 1
+                    is SongEditFinish.Created -> attempt += 1
+                    SongEditFinish.Deleted, SongEditFinish.Missing -> close()
+                }
+            })
+        }
+    }
 }
 
 /** The page itself; `load` null = still reading. */

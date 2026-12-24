@@ -21,6 +21,8 @@ import com.owtbackstage.core.CalendarRead
 import com.owtbackstage.core.AdminProposalsStore
 import com.owtbackstage.core.DraftServicesStore
 import com.owtbackstage.core.ServiceIntegrityStore
+import com.owtbackstage.core.MonthPlanController
+import com.owtbackstage.core.DayMath
 import com.owtbackstage.core.JovenesBody
 import com.owtbackstage.core.JovenesPartSave
 import com.owtbackstage.core.KidsMemberBody
@@ -134,6 +136,13 @@ class BackstageApplication : Application() {
 
     /** «Datos de servicios»: read at most every 5 minutes. */
     val serviceIntegrity: ServiceIntegrityStore by lazy { ServiceIntegrityStore(ServiceIntegrityStore.Calls.live(api, controller)) }
+
+    /** «Generar mes»: one plan for the app, so a plan in progress survives leaving the page. */
+    val monthPlan: MonthPlanController
+        get() = heldPlan ?: MonthPlanController(MonthPlanController.Calls.live(api, controller, draftServices)) {
+            DayMath.cdmxToday(System.currentTimeMillis()).take(7)
+        }.also { heldPlan = it }
+    private var heldPlan: MonthPlanController? = null
 
     /** «Copiar la banda»: pairs the server refused this session, remembered when the sheet opens again. */
     val bandCopyRefused: MutableSet<String> = mutableSetOf()
@@ -255,6 +264,7 @@ class BackstageApplication : Application() {
                 adminProposals.reset()
                 draftServices.reset()
                 serviceIntegrity.reset()
+                heldPlan = null
                 bandCopyRefused.clear()
                 pushOpens.value = null
                 push.signedOut()

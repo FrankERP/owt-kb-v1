@@ -288,21 +288,25 @@ data class LibraryFilters(
     val themes: Set<String> = emptySet(),
     val artist: String? = null,
     val key: String? = null,
+    /** Managers only (N-S1 D11): the songs with no lyric and no chart, from the song catalog's `withoutLyrics`. */
+    val withoutLyrics: Boolean = false,
 ) {
     data class Tipo(val slug: String, val label: String)
 
     val count: Int
-        get() = (if (tipo == null) 0 else 1) + themes.size + (if (artist == null) 0 else 1) + (if (key == null) 0 else 1)
+        get() = (if (tipo == null) 0 else 1) + themes.size + (if (artist == null) 0 else 1) + (if (key == null) 0 else 1) +
+            (if (withoutLyrics) 1 else 0)
 
     val isEmpty: Boolean get() = count == 0
 
     /** Every axis must hold; inside the themes, any one chosen is enough (the web's rule). */
-    fun apply(songs: List<LibrarySong>): List<LibrarySong> = songs.filter { song ->
+    fun apply(songs: List<LibrarySong>, withoutLyricsIds: Set<String> = emptySet()): List<LibrarySong> = songs.filter { song ->
         val slugs = song.tags.map { it.slug }.toSet()
         if (tipo != null && tipo !in slugs) return@filter false
         if (themes.isNotEmpty() && slugs.intersect(themes).isEmpty()) return@filter false
         if (artist != null && song.artistNames.none { Library.fold(it) == Library.fold(artist) }) return@filter false
         if (key != null && (song.key ?: "").trim() != key) return@filter false
+        if (withoutLyrics && song.id !in withoutLyricsIds) return@filter false
         true
     }
 
