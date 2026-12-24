@@ -83,20 +83,30 @@ struct SongMix: Decodable, Hashable, Identifiable, Sendable {
 }
 
 /// One time the song was played («Últimas veces tocada»).
-struct SongPlay: Decodable, Hashable, Sendable {
+struct SongPlay: Decodable, Hashable, Identifiable, Sendable {
     /// `YYYY-MM-DD`, a calendar day: never turned into an instant.
     let date: String
     /// The key it was played in; nil when the setlist kept none.
     let key: String?
     /// Who led, as the cards name them; empty when nobody knows.
     let leaders: [String]
+    /// The same people as faces. Empty on an older server: the names alone then draw the initials.
+    let leads: [AppPerson]
+    /// The whole set that day, in its order («Set completo»). Empty on an older server, in a copy kept before it
+    /// and for a day whose setlist kept no songs: the play is then not something to tap.
+    let songs: [AppSong]
 
-    private enum CodingKeys: String, CodingKey { case date, key, leaders }
+    /// One play per day: a Saturday's service and a Sunday's never share a date.
+    var id: String { date }
 
-    init(date: String, key: String?, leaders: [String]) {
+    private enum CodingKeys: String, CodingKey { case date, key, leaders, leads, songs }
+
+    init(date: String, key: String?, leaders: [String], leads: [AppPerson] = [], songs: [AppSong] = []) {
         self.date = date
         self.key = key
         self.leaders = leaders
+        self.leads = leads
+        self.songs = songs
     }
 
     init(from decoder: Decoder) throws {
@@ -104,7 +114,32 @@ struct SongPlay: Decodable, Hashable, Sendable {
         date = try c.decode(String.self, forKey: .date)
         key = try c.decodeIfPresent(String.self, forKey: .key)
         leaders = try c.decodeIfPresent([String].self, forKey: .leaders) ?? []
+        // Extras of the card: a part this build cannot read never loses the play.
+        leads = (try? c.decodeLossyArray(AppPerson.self, forKey: .leads)) ?? []
+        songs = (try? c.decodeLossyArray(AppSong.self, forKey: .songs)) ?? []
     }
+
+    /// The day's colour, as the service cards wear it.
+    var kind: AppService.Kind { ServiceDay.weekday(date) == "sábado" ? .saturday : .sunday }
+
+    /// «Domingo»: the card's title. The date itself when it cannot be read.
+    var dayName: String {
+        ServiceDay.parse(date) == nil ? date : ServiceDay.weekday(date).capitalizedFirst
+    }
+
+    /// «22 de noviembre de 2026», under the title: the leaf beside it has no year.
+    var dateLine: String? {
+        guard ServiceDay.parse(date) != nil else { return nil }
+        let long = ServiceDay.longLabel(date).split(separator: " ", maxSplits: 1)
+        return long.count == 2 ? "\(long[1]) de \(date.prefix(4))" : nil
+    }
+
+    var faces: [AppPerson] {
+        leads.isEmpty ? leaders.map { AppPerson(name: $0, seat: "Lead", photo: nil, mine: false) } : leads
+    }
+
+    /// «1 canción», «4 canciones».
+    var countLine: String { songs.count == 1 ? "1 canción" : "\(songs.count) canciones" }
 
     /// «Domingo 20 de diciembre de 2026»: its year too, because the last time may have been long ago.
     var dayLine: String {

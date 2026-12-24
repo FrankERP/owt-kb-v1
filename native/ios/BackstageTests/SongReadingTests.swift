@@ -128,6 +128,33 @@ final class SongHistoryTests: XCTestCase {
         XCTAssertEqual(try detail(#","history":[{"day":"sunday"},{"date":"2026-12-20"}]"#).history.map(\.date), ["2026-12-20"])
     }
 
+    /// The set the play opens (Frank 2026-12-24), in the services door's own song shape.
+    func testDecodesTheWholeSetAndTheFaces() throws {
+        let song = try detail("""
+        ,"history":[{"date":"2026-12-19","day":"saturday","key":"G","leaders":["Gaby"],
+                     "leads":[{"name":"Gaby","seat":"Lead","photo":null,"mine":false}],
+                     "songs":[{"id":"s2","slug":"digno","title":"Digno","author":"Su Presencia","key":"D","songKey":"C","bpm":72,"timeSig":"4/4","cover":null,"coverLarge":null,"medley":null,"leads":[]},
+                              {"id":"roto"},
+                              {"id":"s1","slug":"gracia","title":"Gracia","author":null,"key":"G","songKey":"A","bpm":null,"timeSig":null,"cover":null,"coverLarge":null,"medley":null,"leads":[]}]}]
+        """)
+        let play = try XCTUnwrap(song.history.first)
+        XCTAssertEqual(play.songs.map(\.title), ["Digno", "Gracia"], "a song this build cannot read is dropped, never the play")
+        XCTAssertEqual(play.songs.map(\.key), ["D", "G"])
+        XCTAssertEqual(play.faces.map(\.name), ["Gaby"])
+        XCTAssertEqual(play.kind, .saturday)
+        XCTAssertEqual(play.dayName, "Sábado")
+        XCTAssertEqual(play.dateLine, "19 de diciembre de 2026")
+        XCTAssertEqual(play.countLine, "2 canciones")
+        XCTAssertEqual(SongSeed(play.songs[0])?.playKey, "D", "a song opened from the set opens in that day's key")
+    }
+
+    func testAPlayWithNoSetStillHasItsFaces() {
+        let play = SongPlay(date: "2026-12-20", key: nil, leaders: ["Gaby", "Hugo"])
+        XCTAssertTrue(play.songs.isEmpty)
+        XCTAssertEqual(play.faces.map(\.initials), ["GA", "HU"])
+        XCTAssertEqual(play.kind, .sunday)
+    }
+
     func testTheWords() {
         let both = SongPlay(date: "2026-12-20", key: "G", leaders: ["Gaby", "Hugo"])
         XCTAssertEqual(both.dayLine, "Domingo 20 de diciembre de 2026")
