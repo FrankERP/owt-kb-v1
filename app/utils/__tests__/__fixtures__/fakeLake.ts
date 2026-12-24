@@ -76,8 +76,31 @@ export function createFakeLake() {
   const hooks: { beforeCommit: (() => void) | null; failCommit: Error | null } = { beforeCommit: null, failCommit: null };
   /** Member ids (a profile write counts as its member) and `delete:<id>`, in commit order. */
   const writes: string[] = [];
-  const state: { mode: LakeMode } = { mode: "public" };
+  /** `enforceReferences`: a transaction that would leave a strong reference to a deleted id fails whole, as in Sanity. */
+  const state: { mode: LakeMode; enforceReferences: boolean } = { mode: "public", enforceReferences: false };
   const memberOf = (id: string) => (id.startsWith(PRIVATE_PREFIX) ? id.slice(PRIVATE_PREFIX.length) : id);
+
+  function strongRefs(value: unknown, out: Set<string>): Set<string> {
+    if (Array.isArray(value)) for (const v of value) strongRefs(v, out);
+    else if (value && typeof value === "object") {
+      const o = value as Record<string, unknown>;
+      if (typeof o._ref === "string" && o._weak !== true) out.add(o._ref);
+      for (const v of Object.values(o)) strongRefs(v, out);
+    }
+    return out;
+  }
+
+  /** The documents a transaction deletes must not be strongly referenced by any that stays. */
+  function assertUnreferenced(deleting: ReadonlySet<string>) {
+    for (const doc of docs.values()) {
+      if (deleting.has(doc._id)) continue;
+      for (const ref of strongRefs(doc, new Set())) {
+        if (deleting.has(ref)) {
+          throw Object.assign(new Error(`Document "${ref}" cannot be deleted as there are references to it from "${doc._id}"`), { statusCode: 409 });
+        }
+      }
+    }
+  }
 
   type Op = { kind: "set" | "unset" | "setIfMissing" | "inc"; value: unknown };
   function patchBuilder(id: string) {
@@ -160,6 +183,7 @@ export function createFakeLake() {
     fetch: (q: string, p?: Record<string, unknown>) => fetch(q, p),
     transaction() {
       const steps: Array<{ check(): void; apply(): unknown }> = [];
+      const deleting = new Set<string>();
       const tx = {
         patch(id: string, fn?: (p: ReturnType<typeof patchBuilder>) => ReturnType<typeof patchBuilder>) {
           const p = patchBuilder(id);
@@ -170,12 +194,14 @@ export function createFakeLake() {
         createIfNotExists(doc: Doc) { steps.push(createStep(doc, "createIfNotExists")); return tx; },
         createOrReplace(doc: Doc) { steps.push(createStep(doc, "createOrReplace")); return tx; },
         delete(id: string) {
+          deleting.add(id);
           steps.push({ check() {}, apply() { if (docs.delete(id)) writes.push(`delete:${id}`); return null; } });
           return tx;
         },
         async commit(opts: { returnDocuments?: boolean } = {}) {
           runHooks();
           for (const s of steps) s.check();
+          if (state.enforceReferences) assertUnreferenced(deleting);
           const applied = steps.map((s) => s.apply()).filter(Boolean);
           return opts.returnDocuments ? applied : { results: [] };
         },
@@ -224,6 +250,7 @@ export function createFakeLake() {
     hooks.beforeCommit = null;
     hooks.failCommit = null;
     state.mode = mode;
+    state.enforceReferences = false;
   }
 
   const readClient = { fetch };

@@ -45,15 +45,19 @@ import {
   type MemberOps,
 } from "@/app/utils/memberPrivateWrite";
 import { deleteMemberActivity } from "@/app/utils/memberActivityCommit";
+import { countFairnessMonthsListing } from "@/app/utils/fairnessMonthWriteRequest";
+import { addMemberLoginEventsDelete, memberLoginEventIds } from "@/app/utils/loginEventCommit";
 
 import { serverClient, writeClient } from "@/sanity/lib/serverClient";
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { storedTypeOf } from "@/app/utils/typePin";
 import {
   MEMBER_DELETE_ERROR,
-  MEMBER_HAS_REFERENCES_MESSAGE,
+  MEMBER_IN_OPEN_FAIRNESS_MONTH_MESSAGE,
   MEMBER_POOL_CLEANUP_FAILED_MESSAGE,
   isSanityReferentialIntegrityError,
+  memberDeleteBlockers,
+  memberHasReferencesMessage,
   solverPoolCleanupPatch,
 } from "@/app/utils/memberDelete";
 import {
@@ -841,6 +845,55 @@ type StoredPools = { _id?: string; _rev?: string; sundayLeads?: unknown; saturda
 // Whichever rule id exists, the dotted one first (ADR-0095); `_id` so the cleanup patches that document.
 const POOLS_QUERY = solverConfigPickGroq("{ _id, _rev, sundayLeads, saturdayLeads, support }");
 
+type MemberDeleteAnswer = { status: number; body: Record<string, unknown> };
+
+const hasReferences = (message: string): MemberDeleteAnswer => ({
+  status: 409,
+  body: { error: MEMBER_DELETE_ERROR.HAS_REFERENCES, message, offerRetire: true },
+});
+
+// Everything that points at the person, strong or weak, drafts included; `memberDeleteBlockers` sorts them.
+const REFERRERS_QUERY = `*[references($id)]{ _id, _type }`;
+
+/** Attempts at the delete transaction: the second one only after a sign-in landed in between. */
+const DELETE_ATTEMPTS = 2;
+
+/**
+ * The delete itself: the person's sign-in records, every document holding their data (profile, photo,
+ * backups) and the stub, in ONE transaction (ADR-0095 I6). `null` when it committed, else the 409.
+ *
+ * WHY the sign-ins are in it: a `loginEvent` holds a STRONG reference, so anyone who had ever signed in was
+ * refused as «historial». WHY in the same transaction and not before it: Sanity still refuses the delete of
+ * somebody with real history (a service, a proposal), and then nothing may be gone, the audit included.
+ * The data documents are deleted even when the stub is already gone, so a retry cleans them up.
+ */
+async function commitMemberDelete(id: string, stubExists: boolean): Promise<MemberDeleteAnswer | null> {
+  for (let attempt = 1; ; attempt++) {
+    // Read again on every attempt; a failed read throws with nothing written.
+    const [signInIds, dataIds] = await Promise.all([memberLoginEventIds(id), memberDataDocIds(id)]);
+    let tx = addMemberDataDelete(addMemberLoginEventsDelete(writeClient.transaction(), signInIds), dataIds);
+    if (stubExists) tx = tx.delete(id);
+    try {
+      await tx.commit();
+      return null;
+    } catch (err) {
+      if (!isSanityReferentialIntegrityError(err)) throw err;
+      const blockers = memberDeleteBlockers(await readReferrers(id));
+      if (blockers.onlySignIns && attempt < DELETE_ATTEMPTS) continue;
+      return hasReferences(memberHasReferencesMessage(blockers.history));
+    }
+  }
+}
+
+/** Only words depend on this read (the delete was already refused), so a failure answers the generic ones. */
+async function readReferrers(id: string): Promise<unknown> {
+  try {
+    return await serverClient.fetch<unknown>(REFERRERS_QUERY, { id });
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Delete a person — the body of `DELETE /api/admin/members/[id]` after authorization, moved verbatim
  * (N-PE1 D12); called by that route and by the native app's `DELETE /api/app/v1/admin/people/[token]`.
@@ -850,33 +903,24 @@ const POOLS_QUERY = solverConfigPickGroq("{ _id, _rev, sundayLeads, saturdayLead
  * the retry must still reach the cleanup. The pool cleanup is the member DELETE's TARGETED rules write
  * (CLAUDE.md), under the rules `_rev`. Throws on any other failure (the routes answer 500 / 503).
  */
-export async function deleteMember(id: string): Promise<{ status: number; body: Record<string, unknown> }> {
+export async function deleteMember(id: string): Promise<MemberDeleteAnswer> {
   const storedType = await storedTypeOf(id);
   if (storedType !== null && storedType !== "teamMembers") {
     return { status: 404, body: { error: "Miembro no encontrado." } };
   }
 
-  try {
-    // The stub and every document holding the person's data (profile, photo, backups) go in ONE
-    // transaction (ADR-0095 I6): a refused delete (still referenced) leaves the data where it was.
-    // The data documents are deleted even when the stub is already gone, so a retry cleans them up.
-    const dataIds = await memberDataDocIds(id);
-    let tx = addMemberDataDelete(writeClient.transaction(), dataIds);
-    if (storedType !== null) tx = tx.delete(id);
-    await tx.commit();
-  } catch (err) {
-    if (isSanityReferentialIntegrityError(err)) {
-      return {
-        status: 409,
-        body: {
-          error: MEMBER_DELETE_ERROR.HAS_REFERENCES,
-          message: MEMBER_HAS_REFERENCES_MESSAGE,
-          offerRetire: true,
-        },
-      };
+  // The fairness record's reference is weak, so Sanity would not refuse this one (AD1 D3 C.4 has the same
+  // check). It used to be mostly hidden: one sign-in was enough to refuse the delete.
+  // A person already deleted skips it, so the pool cleanup's retry is never stopped. A failed read throws.
+  if (storedType !== null) {
+    const thisMonth = new Date().toLocaleDateString("sv", { timeZone: "America/Mexico_City" }).slice(0, 7);
+    if ((await countFairnessMonthsListing(id, { clients: { read: operationalClient } }, thisMonth)) > 0) {
+      return hasReferences(MEMBER_IN_OPEN_FAIRNESS_MONTH_MESSAGE);
     }
-    throw err;
   }
+
+  const refusal = await commitMemberDelete(id, storedType !== null);
+  if (refusal) return refusal;
 
   // MA1 D9: the person's private activity record goes with them. Best-effort and never throws (a leftover
   // record names no one: nothing reads a member it cannot find); a retry reaches it again.
