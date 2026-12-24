@@ -5,6 +5,8 @@ import Select from "@/app/components/ui/Select";
 import Button from "@/app/components/ui/Button";
 import DateField from "@/app/components/ui/DateField";
 import { useToast } from "@/app/components/ui/Toast";
+import { useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
+import { kidsErrorText, requireOk } from "./kidsWrite";
 
 export interface AvailabilityMember {
   _id: string;
@@ -29,7 +31,22 @@ interface ServerState {
   unavailabilityNotes: { date: string; note: string }[];
 }
 
-const errText = (err: unknown) => (err instanceof Error ? err.message : "error desconocido");
+/**
+ * Pure: the person's dates and notes are what the manager started from. The 409 guard is on the whole
+ * profile revision, which also moves when the volunteer merely opens the app (`lastSeen`) or changes a
+ * setting; then the manager's edits are still safe to apply, as `/me` already does
+ * (`useAvailability.ts`). Fable review 2026-12-23.
+ */
+export function sameAvailability(
+  a: { unavailableDates?: string[]; unavailabilityNotes?: { date: string; note: string }[] },
+  b: { unavailableDates?: string[]; unavailabilityNotes?: { date: string; note: string }[] },
+): boolean {
+  const dates = (x: typeof a) => JSON.stringify([...(x.unavailableDates ?? [])].sort());
+  const notes = (x: typeof a) =>
+    JSON.stringify([...(x.unavailabilityNotes ?? [])].map((n) => [n.date, n.note.trim()]).sort());
+  return dates(a) === dates(b) && notes(a) === notes(b);
+}
+
 
 const displayName = (member: AvailabilityMember) => member.alias?.trim() || member.member_name;
 
@@ -82,6 +99,7 @@ export default function KidsAvailabilityPanel({ initialMembers }: Props) {
   );
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
+  useUnsavedGuard(dirty);
   const { toast, dismiss } = useToast();
   // The 409 conflict message is `hold: true` (see `save`'s doc comment below) —
   // `Toast.tsx` only auto-replaces a toast carrying the SAME message text, so a
@@ -154,17 +172,29 @@ export default function KidsAvailabilityPanel({ initialMembers }: Props) {
       const kept = Array.from(dates).sort();
       const keptSet = new Set(kept);
       const notes = (selected.unavailabilityNotes ?? []).filter((note) => keptSet.has(note.date));
-      const res = await fetch(`/api/kids/members/${selected._id}/availability`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          _rev: selected._rev,
-          unavailableDates: kept,
-          unavailabilityNotes: notes,
-        }),
-      });
+      const send = (rev: string | null) =>
+        fetch(`/api/kids/members/${selected._id}/availability`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            _rev: rev,
+            unavailableDates: kept,
+            unavailabilityNotes: notes,
+          }),
+        });
+      let res = await send(selected._rev);
+      let conflictState: ServerState | null = null;
       if (res.status === 409) {
-        const current = (await res.json()) as ServerState;
+        conflictState = (await res.json()) as ServerState;
+        // Only the revision moved (an app open, a setting): the dates are still what the manager
+        // edited from, so apply the edits on the new revision, once.
+        if (conflictState._rev && conflictState._rev !== selected._rev && sameAvailability(conflictState, selected)) {
+          res = await send(conflictState._rev);
+          conflictState = res.status === 409 ? ((await res.json()) as ServerState) : null;
+        }
+      }
+      if (res.status === 409 && conflictState) {
+        const current = conflictState;
         adopt(selected._id, current);
         heldConflictId.current = toast({
           message: `La disponibilidad de ${displayName(selected)} cambió mientras editabas — tus cambios NO se guardaron. La lista ya muestra las fechas actuales: vuelve a marcarlas y guarda otra vez.`,
@@ -173,13 +203,13 @@ export default function KidsAvailabilityPanel({ initialMembers }: Props) {
         });
         return;
       }
-      if (!res.ok) throw new Error(`respuesta ${res.status}`);
+      await requireOk(res);
       adopt(selected._id, (await res.json()) as ServerState);
       toast({ message: `Disponibilidad de ${displayName(selected)} guardada.`, tone: "ok" });
     } catch (err) {
       // `dirty` stays true on failure: the edits are still unsaved and the
       // button must keep saying so.
-      toast({ message: `No se pudo guardar — ${errText(err)}`, tone: "error" });
+      toast({ message: `No se pudo guardar. ${kidsErrorText(err)}`, tone: "error" });
     } finally {
       setSaving(false);
     }

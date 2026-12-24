@@ -707,7 +707,11 @@ several exist precisely to stop a plausible-looking change.
   cross as `memberToken(MCP_OAUTH_SECRET, "app-people", id)`, reversed over a fresh id read (503 without the
   key); the PATCH body is an allowlist translated to the web's (`translatePeopleBody`), the phone sending
   only the fields the person changed (no client revision: `_rev` moves on every `lastSeen`). The member
-  DELETE's body moved verbatim into `deleteMember` (the web route calls it); the app's DELETE reverses its
+  DELETE's body is `deleteMember` (the web route calls it). It deletes the person's sign-ins (`loginEvent`,
+  a strong reference), data documents and stub in ONE transaction, the sign-ins first: technical records never
+  refuse a delete, real history (services, proposals, service messages, Kids pairs) always does, and then nothing
+  is lost. It refuses while a fairness record of this month on lists the person (a weak reference Sanity would
+  not stop; ADR-0096 addendum). The app's DELETE reverses its
   token over the roster PLUS `deletedMemberPoolIds()` so the failed-cleanup retry still reaches the id.
   The admin photo and set-password moved into `setMemberPhoto` (codes; the web maps them to its English)
   and `setMemberPasswordAsAdmin`; the photo route keeps its type pin as a separate first call, the

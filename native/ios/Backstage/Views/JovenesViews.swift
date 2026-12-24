@@ -601,6 +601,7 @@ struct JovenesQuietStyle: ButtonStyle {
 struct JovenesTab: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.ministryShowing) private var ministryShowing
     let me: Me
     let controller: JovenesController
     /// «Mi disponibilidad» from the profile is pushed here when the person has no Inicio (D5).
@@ -608,6 +609,8 @@ struct JovenesTab: View {
     let profile: () -> Void
     @State private var path: [JovenesRoute] = []
     @State private var refreshes = 0
+    /// A tapped meeting taken while the list was still loading: opened once it lands (Fable review 2026-12-23).
+    @State private var pushedMeeting: String?
     @Namespace private var zoom
 
     var body: some View {
@@ -677,6 +680,32 @@ struct JovenesTab: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await controller.refreshIfStale() } }
         }
+        // A tapped Jóvenes push or aviso (`/jovenes/reunion/{token}`, Fable review 2026-12-23): on appear too, for a
+        // cold start, and when Jóvenes comes forward for it.
+        .task(id: model.pushTargetTick) { takePushTarget() }
+        .onChange(of: ministryShowing) { _, now in if now { takePushTarget() } }
+        .onChange(of: controller.phase) { _, _ in openPushedMeeting() }
+    }
+
+    private func takePushTarget() {
+        guard ministryShowing, let target = model.pushTarget, target.isJovenes,
+              case .jovenesMeeting(let token)? = model.consumePushTarget() else { return }
+        pushedMeeting = token
+        openPushedMeeting()
+    }
+
+    /// The meeting when Jóvenes' list holds it, else Jóvenes' first page; waits while the list is loading.
+    private func openPushedMeeting() {
+        guard let token = pushedMeeting else { return }
+        switch JovenesPushOpen.decide(token: token, phase: controller.phase, current: path) {
+        case .wait:
+            return
+        case .leave:
+            pushedMeeting = nil
+        case .open(let stack):
+            pushedMeeting = nil
+            path = stack
+        }
     }
 
     /// One planner on the stack.
@@ -721,6 +750,7 @@ struct JovenesHomeScreen: View {
             }
             Text("Jóvenes")
                 .font(.bsDisplay(52, relativeTo: .largeTitle))
+                .bigTitle()
                 .foregroundStyle(BS.ink)
                 .padding(.top, 28)
                 .accessibilityAddTraits(.isHeader)

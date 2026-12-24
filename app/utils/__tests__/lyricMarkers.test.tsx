@@ -67,7 +67,7 @@ describe("the lyric eyebrow is a div, never a p", () => {
 
   it("the gallery fixture reproduces the page's wrapper, character for character", () => {
     const wrapper =
-      "max-w-[62ch] font-body text-[17px] leading-relaxed text-ink [&>div:first-child>div:first-child]:!mt-0";
+      "max-w-[62ch] font-body text-[length:calc(17px*var(--song-text,1))] leading-relaxed text-ink [&>div:first-child>div:first-child]:!mt-0";
     const fixture = readFileSync(
       path.join(
         REPO_ROOT,

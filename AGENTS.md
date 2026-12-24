@@ -15,7 +15,7 @@ rule changes, change both; if they disagree, this file wins.
   at `/me`). Studio embedded at `/studio`. Native apps in `native/` (SwiftUI, Kotlin/Compose) over `/api/app/v1`.
 - **Before claiming done, these must pass:** always `npx tsc --noEmit`, `npm test` (vitest)
   and `npx eslint .` with **0 errors** (warnings are a deliberate backlog — see
-  `eslint.config.mjs`); plus the solver suite of each tree the change touches — `gcf/**`:
+  `eslint.config.mjs` — capped by the `--max-warnings` ratchet in `ci.yml`: never add one); plus the solver suite of each tree the change touches — `gcf/**`:
   `python -m unittest discover -s gcf -t gcf`; `gcf_v3/**`:
   `python -m unittest discover -s gcf_v3 -t gcf_v3`. All five are blocking CI gates (a PR
   that touches neither `gcf/` nor CI skips `solver-v2`; `gates` vouches — ADR-0064). Add
@@ -345,8 +345,9 @@ looks wrong** — several exist to stop a plausible-looking change.
   a member's OWN account deletion in `memberSelfDeleteCommit.ts` (AD1, ADR-0096), called only by
   `POST /api/app/v1/me/delete-account` (a recent sign-in first; super-admins refused) and its daily sweep by the
   service-reminders cron: one transaction turns the profile into «Exmiembro» and detaches the person from the
-  rules, then each private record goes through its owner's delete function (`deleteMemberLoginEvents` in
-  `loginEventCommit.ts` is the only runtime deleter of `loginEvent`), never through its own writes;
+  rules, then each private record goes through its owner's delete function (`loginEventCommit.ts` is the only
+  runtime deleter of `loginEvent`, also for `deleteMember`, which takes the person's sign-ins in its own
+  transaction), never through its own writes;
   the solver rules' in `solverConfigCommit.ts`, called by the rules POST, the MCP rule tools and the
   native app's three doors under `/api/app/v1/admin/rules` (A-M4; the chat's by-parts pair, never the
   whole-document POST) (edits by parts on a fresh read, a lossless gate, only problems the edit ADDS
@@ -386,6 +387,11 @@ looks wrong** — several exist to stop a plausible-looking change.
   reports the count), no deployment that reads the production dataset (production or preview, a revert,
   a promote or redeploy of an older build) runs code below R1 until the migration route's `restore`
   with `confirm: "all"` has run; then ADR-0092's own rollback order applies.
+- **Rehearsal-mix audio lives in `rehearsalMixAudio.<postId>`** (ADR-0097): read a mix's file only
+  through `mixAudioPrivate.ts` (`MIX_AUDIO_FILE`, a per-mix `coalesce`, hidden first) on a tokened
+  client; the post keeps the items without `audioFile`; the ingest writes both in one transaction.
+  **Rollback rule:** once any song has moved (`plan` on the mix audio migration), no build from before
+  ADR-0097 serves production until `restore` has run.
 
 ## Reusable utils (don't reinvent)
 Before writing a helper, hook or UI primitive, check this list, the long form's section (what

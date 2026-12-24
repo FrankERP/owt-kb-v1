@@ -118,6 +118,20 @@ jobs:
             exit 1
           fi
           echo "The Mac slice reads its own entitlements."
+      - name: Print the screens into the log
+        if: always()
+        run: |
+          # As android.yml: a cloud session can read this job's log through the API but cannot download
+          # artifacts, so the screens also travel here, as small JPEGs in base64.
+          if ls "$RUNNER_TEMP"/snapshots/*.png > /dev/null 2>&1; then
+            mkdir -p "$RUNNER_TEMP/screens-small"
+            sips -s format jpeg -s formatOptions 60 -Z 1400 "$RUNNER_TEMP"/snapshots/*.png --out "$RUNNER_TEMP/screens-small" > /dev/null
+            echo "::group::screens (base64 tar.gz)"
+            echo "BEGIN-IOS-SCREENS"
+            tar -czf - -C "$RUNNER_TEMP" screens-small | base64 -b 120
+            echo "END-IOS-SCREENS"
+            echo "::endgroup::"
+          fi
       - name: Upload the screen snapshots
         if: always()
         uses: actions/upload-artifact@v4

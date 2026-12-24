@@ -34,6 +34,8 @@ export interface AppGrant {
   createdAt: string | null;
   lastRefreshAt: string | null;
   currentRefreshJti: string;
+  /** The jti the last rotation replaced: the refresh grace window (`APP_REFRESH_GRACE_MS`). */
+  previousRefreshJti: string | null;
   /** True unless the stored flag is exactly `false` (fail closed). */
   revoked: boolean;
 }
@@ -48,6 +50,7 @@ export const APP_GRANT_READ_FIELDS = [
   "createdAt",
   "lastRefreshAt",
   "currentRefreshJti",
+  "previousRefreshJti",
   "revoked",
 ] as const;
 
@@ -72,8 +75,12 @@ export function buildAppGrantDocument(input: {
   };
 }
 
-export function buildAppRefreshRotationPatch(input: { refreshJti: string; at: string }) {
-  return { currentRefreshJti: input.refreshJti, lastRefreshAt: input.at };
+export function buildAppRefreshRotationPatch(input: { refreshJti: string; at: string; previousJti?: string }) {
+  return {
+    currentRefreshJti: input.refreshJti,
+    lastRefreshAt: input.at,
+    ...(input.previousJti ? { previousRefreshJti: input.previousJti } : {}),
+  };
 }
 
 export function buildAppRevocationPatch(input: { reason: string; at: string }) {
@@ -114,6 +121,7 @@ export function parseAppGrantDocument(raw: unknown): AppGrant | null {
     createdAt: typeof d.createdAt === "string" ? d.createdAt : null,
     lastRefreshAt: typeof d.lastRefreshAt === "string" ? d.lastRefreshAt : null,
     currentRefreshJti: d.currentRefreshJti,
+    previousRefreshJti: typeof d.previousRefreshJti === "string" && d.previousRefreshJti ? d.previousRefreshJti : null,
     revoked: d.revoked !== false,
   };
 }

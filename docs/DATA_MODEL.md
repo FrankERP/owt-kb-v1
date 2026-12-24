@@ -67,6 +67,9 @@ this is a **song**.
   (spec 2026-09-20 §6). `peaks` is projected only by the two single-song reads —
   `postPeaksProjection.test.ts` guards it, and the same test asserts neither read ships the raw
   CDN `asset->url` (decision D2 — every URL the client sees is `/api/audio/[songId]/[key]`).
+  **Since ADR-0097 the post's items carry no `audioFile`**: the full items (with `audioFile` and the
+  file's real name `filename`) are on the hidden `rehearsalMixAudio.<postId>` (`mixes[]`, and
+  `audioTracks[]` for the older field), read only through `app/utils/mixAudioPrivate.ts`.
 
 **Lyrics and charts are independent fields.** `body` is the lyrics textarea;
 `chords` is the repeatable chart editor. Do not classify one from the other with
@@ -674,7 +677,7 @@ fails on an old meeting; a dangling seat reads as «Sin asignar». Studio shows 
 
 ## `loginEvent` — Auth audit log
 
-File: [`loginEvent.ts`](../sanity/schemas/loginEvent.ts). Append-only. `{ member → teamMembers,
+File: [`loginEvent.ts`](../sanity/schemas/loginEvent.ts). Never edited; deleted only with its person. `{ member → teamMembers,
 email, provider, timestamp }`. Created programmatically by the app on every
 sign-in (never through the Studio UI). New events have a private dotted id (`loginEvent.<uuid>`,
 minted by `buildLoginEventDocument` in `app/utils/srVerificationLoginEvent.ts`), so they are never
@@ -682,7 +685,12 @@ served without a token; readers use `SANITY_API_READ_TOKEN`. Powers «Actividad�
 `/api/app/v1/admin/activity`; N-A1), which fails closed (`500 activity_unavailable` / 503) without that
 token, without `SANITY_WRITE_TOKEN` (the grant read), without a canonical origin, or on any failed read. The same read takes each member's «último uso de la app» from their app grants on this origin
 (`lastRefreshAt`, else `createdAt`); an app sign-in itself already wrote a `loginEvent`. Studio governs it delete-only through `app/utils/studioProtection.ts` and `readOnly: true` on
-the schema (see [Studio](#studio)).
+the schema (see [Studio](#studio)). `member` is a STRONG reference, so a person with sign-ins cannot be
+deleted under them: `deleteMember` («Eliminar» in Personas, web and iPhone) deletes the person's sign-ins in the
+SAME transaction as the person, through `addMemberLoginEventsDelete`
+([`loginEventCommit.ts`](../app/utils/loginEventCommit.ts), the only runtime deleter), so a delete refused by real
+history keeps them. The strong references that do refuse it: role documents, `setlistProposal`, `serviceThread`
+and `kidsPair`.
 
 ---
 

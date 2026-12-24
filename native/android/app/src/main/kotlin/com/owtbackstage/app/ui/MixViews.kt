@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.owtbackstage.core.MixPlayer
 import com.owtbackstage.core.Mixes
+import com.owtbackstage.core.ServiceTone
 import com.owtbackstage.core.SongDetail
 import com.owtbackstage.core.SongMix
 
@@ -82,16 +83,18 @@ private fun MixPlayer?.watch(): MixPlayer.State {
 
 // The section
 
+/** [serviceKey]: the key the service plays it in, when the page was opened from a setlist. */
 @Composable
-fun MixSection(detail: SongDetail) {
+fun MixSection(detail: SongDetail, serviceKey: String? = null) {
     val player = LocalMixPlayer.current
     val now = player.watch()
-    /** The key the person picked; null = the song's own. */
+    /** The key the person picked; null = the service's when a mix sounds in it, else the song's own. */
     var pickedTone by rememberSaveable(detail.song.slug) { mutableStateOf<String?>(null) }
     var showingAll by rememberSaveable(detail.song.slug) { mutableStateOf(false) }
 
+    val songTone = ServiceTone.mixKey(detail.mixes, serviceKey, detail.song.key)
     val tones = Mixes.tones(detail.mixes)
-    val selection = Mixes.forKey(detail.mixes, pickedTone ?: detail.song.key)
+    val selection = Mixes.forKey(detail.mixes, pickedTone ?: songTone)
     val groups = Mixes.groups(selection.mixes)
     val highlighted = Mixes.preselected(selection.mixes, detail.preferredFamily)
     // What shows before «Ver todas»: the whole band and the person's own instrument.
@@ -116,10 +119,10 @@ fun MixSection(detail: SongDetail) {
         SongSectionTitle("Ensayo", LineIcons.waveform)
         val tone = selection.tone
         if (tones.size > 1 && tone != null) {
-            TonePicker(tones, tone, missing = if (selection.exact) null else (pickedTone ?: detail.song.key)) { pickedTone = it }
-        } else if (!selection.exact && tone != null && detail.song.key != null) {
+            TonePicker(tones, tone, missing = if (selection.exact) null else (pickedTone ?: songTone)) { pickedTone = it }
+        } else if (!selection.exact && tone != null && songTone != null) {
             // One key only, and not the song's: say so, there is nothing to pick.
-            Text("No hay mezcla en ${detail.song.key}. Se muestra $tone.", style = bsBody(14), color = BS.inkMuted)
+            Text("No hay mezcla en $songTone. Se muestra $tone.", style = bsBody(14), color = BS.inkMuted)
         }
         shown.forEach { group ->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

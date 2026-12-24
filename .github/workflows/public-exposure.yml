@@ -14,11 +14,17 @@
 #     after step 4). The document probes cover the synthetic member (`member-dev-verify`, the first
 #     to have a profile and a photo) and every member id an untokened query returns.
 #
-# MANUAL until R2 (daily and on push to main then).
+# Daily and on every push to main since 2026-12-23 (R2 shipped Dec 17; the header promised this and the
+# trigger had stayed manual, so a new public document holding member data would have gone unnoticed).
 name: Public exposure
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+  schedule:
+    # 13:00 UTC = 07:00 in Mexico City, before anyone opens the app.
+    - cron: "0 13 * * *"
 
 permissions: {}
 

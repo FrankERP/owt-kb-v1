@@ -8,9 +8,48 @@ struct ServicesResponse: Decodable, Equatable, Sendable {
     let services: [AppService]
 }
 
+extension ServicesResponse {
+    private enum CodingKeys: String, CodingKey { case today, services }
+
+    /// One service this build cannot read is dropped, never the whole list (Fable review 2026-12-23): a field the
+    /// server changes on one row must not empty Inicio, nor the phone's offline copy, which goes through this decoder
+    /// too (`LaunchCache`).
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            today: try c.decode(String.self, forKey: .today),
+            services: try c.decodeLossyArray(AppService.self, forKey: .services)
+        )
+    }
+}
+
+/// One element of a lossy list: nil when it cannot be read (Fable review 2026-12-23; `NoticesList`'s pattern).
+struct LossyElement<Element: Decodable>: Decodable {
+    let value: Element?
+
+    init(from decoder: Decoder) throws {
+        value = try? Element(from: decoder)
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// The array at `key`, without the elements that cannot be read. The array itself must be there: a body without
+    /// it still fails, so a broken answer is never read as an empty list.
+    func decodeLossyArray<Element: Decodable>(_ type: Element.Type, forKey key: Key) throws -> [Element] {
+        try decode([LossyElement<Element>].self, forKey: key).compactMap(\.value)
+    }
+}
+
 struct AppService: Decodable, Hashable, Identifiable, Sendable {
     enum Kind: String, Decodable, Sendable {
         case sunday, saturday, special
+
+        /// A kind this build does not know is drawn as a special service (Fable review 2026-12-23), so a new kind
+        /// on the server never drops the service, or any screen that reads it.
+        init(from decoder: Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = Kind(rawValue: raw) ?? .special
+        }
     }
 
     let id: String

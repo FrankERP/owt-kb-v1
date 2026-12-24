@@ -14,11 +14,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   if (!auth.ok) return auth.response;
 
   const { slug } = await params;
+  const today = new Date().toLocaleDateString("sv", { timeZone: "America/Mexico_City" });
   let row: AppSongDetailRow | null;
   try {
     // The slug is a GROQ parameter, never part of the query text. `me` is the token's member id:
     // it reads only that member's instruments, to choose the mix offered first.
-    row = await operationalClient.fetch<AppSongDetailRow | null>(APP_SONG_QUERY, { slug, me: auth.session.sanityId });
+    row = await operationalClient.fetch<AppSongDetailRow | null>(APP_SONG_QUERY, { slug, me: auth.session.sanityId, today });
   } catch {
     return appUnavailableResponse();
   }

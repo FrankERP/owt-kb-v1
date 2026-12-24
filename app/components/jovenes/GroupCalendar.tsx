@@ -32,11 +32,15 @@ import DateTile from "./DateTile";
 import MeetingMeta from "./MeetingMeta";
 import MeetingState from "./MeetingState";
 import SectionHead from "./SectionHead";
+import PublishButton from "./PublishButton";
+import { DRAFT_HINT, savedWords } from "./publishWords";
 import { eventUrl, eventsUrl, halfTypedClock, sendEventWrite } from "./eventWrite";
+import { confirmLeaveIfUnsaved, useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
 
 const MINISTRY = "jovenes";
 
-type Editing = { event: MinistryEventView | null; form: GroupEventForm; token: string };
+/** `base`: the form as it opened, so closing asks only when something was changed. */
+type Editing = { event: MinistryEventView | null; form: GroupEventForm; base: string; token: string };
 
 /**
  * The groups' calendars in Planear Jóvenes (PR D, ADR-0081): the month's meetings of one group or
@@ -66,10 +70,19 @@ export default function GroupCalendar({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const dirty = editing !== null && JSON.stringify(editing.form) !== editing.base;
+  useUnsavedGuard(dirty && !saving);
+  /** The backdrop, Escape, a pull on the sheet and «Cancelar»: all ask before losing the form. */
+  function dismiss() {
+    if (saving || (dirty && !confirmLeaveIfUnsaved())) return;
+    setEditing(null);
+  }
+
   function open(event: MinistryEventView | null) {
     // The create token is minted when the editor opens, so a double tap or a retry names the
     // same meeting (W6) instead of making two.
-    setEditing({ event, form: groupEventForm(defaultDate, viewer, event ?? undefined), token: crypto.randomUUID() });
+    const form = groupEventForm(defaultDate, viewer, event ?? undefined);
+    setEditing({ event, form, base: JSON.stringify(form), token: crypto.randomUUID() });
     setConfirmDelete(false);
     setError(null);
   }
@@ -118,7 +131,7 @@ export default function GroupCalendar({
         return;
       }
       setEditing(null);
-      toast({ message: event ? "Reunión guardada" : "Reunión creada", tone: "ok" });
+      toast({ message: savedWords("Reunión", { published: form.published, before: event }), tone: "ok" });
       router.refresh();
     } catch {
       setError("No se pudo guardar. Intenta de nuevo.");
@@ -214,10 +227,11 @@ export default function GroupCalendar({
                     </div>
                   </div>
                   {canEditGroupEvent(e, viewer) && (
-                    <div className="mt-3.5 grid border-t border-ink/[0.08] pt-3.5 sm:mt-0 sm:block sm:border-t-0 sm:pt-0">
+                    <div className={`mt-3.5 grid gap-2 border-t border-ink/[0.08] pt-3.5 sm:mt-0 sm:flex sm:flex-col sm:border-t-0 sm:pt-0 ${e.published ? "" : "grid-cols-2"}`}>
                       <Button variant="secondary" size="sm" onClick={() => open(e)}>
                         Editar
                       </Button>
+                      {!e.published && <PublishButton event={e} name={eventHeading(e)} />}
                     </div>
                   )}
                 </div>
@@ -232,7 +246,7 @@ export default function GroupCalendar({
         mode="sheet"
         size="lg"
         label={editing?.event ? "Editar reunión de grupo" : "Nueva reunión de grupo"}
-        onDismiss={() => !saving && setEditing(null)}
+        onDismiss={dismiss}
         title={editing?.event ? "Editar reunión de grupo" : "Nueva reunión de grupo"}
       >
         {editing && (
@@ -317,7 +331,9 @@ export default function GroupCalendar({
             <div className="flex items-center justify-between gap-4 border-t border-ink/[0.10] pt-4">
               <span id="jovenes-group-published" className="min-w-0">
                 <span className="block font-body text-[17px] text-ink">Publicada</span>
-                <span className="block font-body text-[13px] text-ink-muted">La ven sus grupos</span>
+                <span className="block font-body text-[13px] text-ink-muted">
+                  {editing.form.published ? "La ven los pastores de sus grupos. No se manda aviso" : DRAFT_HINT}
+                </span>
               </span>
               <Switch
                 aria-labelledby="jovenes-group-published"
@@ -346,7 +362,7 @@ export default function GroupCalendar({
                 <span />
               )}
               <div className="flex gap-2">
-                <Button variant="ghost" size="lg" onClick={() => setEditing(null)} disabled={saving}>
+                <Button variant="ghost" size="lg" onClick={dismiss} disabled={saving}>
                   Cancelar
                 </Button>
                 <Button variant="primary" size="lg" onClick={save} busy={saving} busyLabel="Guardando…">

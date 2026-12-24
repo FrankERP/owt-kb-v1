@@ -25,6 +25,7 @@ import { plural } from "@/app/utils/plural";
 import { compareByTitle, groupRowsByLetter } from "@/app/utils/libraryIndex";
 import { hasSongLyrics } from "@/app/utils/songSections";
 import { uploadSongCover } from "@/app/utils/songCoverUpload";
+import { confirmLeaveIfUnsaved } from "@/app/utils/useUnsavedGuard";
 
 /** Tags a row names before folding the rest into «+N»: two on a phone, four from `md`. */
 const PHONE_TAGS = 2;
@@ -459,7 +460,9 @@ export default function ContentPanel({ canDelete = false }: { canDelete?: boolea
         label={formTitle}
         mode="sheet"
         size="lg"
-        onDismiss={closeModal}
+        // Not while a save is in flight (its error would land in a closed dialog), and never over
+        // unsaved work without asking (Fable review 2026-12-23).
+        onDismiss={() => { if (!submitting && confirmLeaveIfUnsaved()) closeModal(); }}
       >
         <div key={`form-${modalSeq}`} className="min-h-0 flex-1 space-y-5 overflow-y-auto p-6">
           {modalError && <CueDialogStatus tone="error">{modalError}</CueDialogStatus>}

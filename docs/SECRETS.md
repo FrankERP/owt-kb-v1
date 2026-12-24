@@ -684,6 +684,9 @@ that can push a branch could add a workflow there that reads a repository secret
 limited to `main` refuses a job from any other ref. **Not needed in:** Vercel, GCF, the app itself, a
 cloud session, `.env.local`.
 
+Also used by `.github/workflows/ios-submit-review.yml` (scripts/asc-submit-review.mjs) to create an App Store version,
+attach a build and submit it to App Review; that needs the key's **Admin** (or App Manager) role.
+
 **Status: SET** (2026-11-24) by Frank in the `testflight` environment; first successful upload 2026-11-25 (run 4).
 Frank enters the three secrets himself; the `.p8` never passes through a chat or a session. A required
 reviewer on the environment is optional; if one is set, only that person approves a run (a session never
@@ -930,6 +933,27 @@ remove it and redeploy to record again. Records are passive, so this is not a sa
 
 **Blast radius.** Avisos only: with `off`, the phone's «Avisos» stops receiving new entries and its unread
 count stops growing; the avisos already kept stay until the prune (400 days since MA2).
+
+---
+
+## `APP_MIN_BUILD_IOS`, `APP_MIN_BUILD_MAC`, `APP_MIN_BUILD_ANDROID`
+
+**Needed in: Vercel production (and preview if testing), ONLY when an old build must update — leave
+unset otherwise. Not needed in: `.env.local`, GitHub Actions, the app builds, GCF.**
+
+**Not a secret** — plain config (Fable review 2026-12-23, `app/appAuth/minBuild.ts`). A build number
+such as `69` or `69.1`. A native request whose `X-App-Build` is lower answers 426
+`upgrade_required` and the app shows «Actualiza Backstage». The Mac app sends `X-App-Platform: mac`
+and is held to `APP_MIN_BUILD_MAC` (its build numbers are its own). A Mac build from before that header reads
+as an iPhone: set `APP_MIN_BUILD_IOS` only once the Mac has a build from 2026-12-23 or later. Unset, empty or
+unparseable: no minimum.
+A request without the header (builds from before 2026-12-23) is never refused.
+
+**Where it comes from.** Set directly by Frank in Vercel → Settings → Environment Variables, from the
+build number TestFlight/App Store or the APK shows.
+
+**Rotate:** n/a — raise it when an old build must go, remove it to stop asking. **Takes effect on the
+next deployment.** **Blast radius:** every phone below that build on that platform, until it updates.
 
 ---
 

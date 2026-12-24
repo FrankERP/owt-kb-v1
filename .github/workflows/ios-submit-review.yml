@@ -1,0 +1,59 @@
+# Sends the native iPhone/iPad app's next version to App Review through the App Store Connect API,
+# with no Mac and no browser (scripts/asc-submit-review.mjs). Run by hand only: Actions ->
+# «iOS submit for review» -> Run workflow, from main.
+#
+# The version is project.yml's MARKETING_VERSION; «Novedades» come from native/ios/WhatsNew.es-MX.txt.
+# The release is always MANUAL: Apple's approval publishes nothing until someone presses «Release This
+# Version» in App Store Connect. Without «submit» ticked it is a dry run: it creates or updates the
+# version, attaches the build and writes Novedades, but sends nothing to Apple. The script stops before
+# submitting if the build has no export-compliance answer or the App Review details are incomplete.
+# With «release» ticked it only releases the version once Apple approved it (PENDING_DEVELOPER_RELEASE).
+#
+# It uses the same Admin key as ios-testflight.yml, from the `testflight` environment, which admits
+# only `main` (docs/SECRETS.md). Before a run, reactivate the «Revisor Apple» account so App Review can
+# sign in; deactivate it again after the release.
+name: iOS submit for review
+
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "TestFlight build number, e.g. 68.1 (empty = newest valid build of this version)"
+        required: false
+        default: ""
+      submit:
+        description: "Send to App Review (unticked = dry run)"
+        type: boolean
+        default: false
+      release:
+        description: "Only release the approved version («Release This Version»); nothing else runs"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ios-submit-review
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  submit:
+    if: github.ref == 'refs/heads/main'
+    environment: testflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Create the version and submit it
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUILD: ${{ inputs.build }}
+          SUBMIT: ${{ inputs.submit }}
+          RELEASE: ${{ inputs.release }}
+        run: node scripts/asc-submit-review.mjs

@@ -68,6 +68,11 @@ final class MixPlayer {
     /// what the player reports in between belongs to the loaded mix.
     @ObservationIgnored private var hasItem = false
     @ObservationIgnored private var commandsReady = false
+    /// The audio session's interruption and route observers (Fable review 2026-12-23), added once.
+    @ObservationIgnored private var sessionObservers: [NSObjectProtocol] = []
+    /// The person wants the mix sounding: set by a play, cleared by their pause, a stop or the mix's end. A call or
+    /// an alarm pauses the player without clearing it, so its end may resume; it never starts a mix left paused.
+    @ObservationIgnored private var wantsToPlay = false
     @ObservationIgnored private var artwork: MPMediaItemArtwork?
 
     init() {}
@@ -101,11 +106,13 @@ final class MixPlayer {
     }
 
     func pause() {
+        wantsToPlay = false
         player?.pause()
     }
 
     func resume() {
         guard track != nil, hasItem, let player else { return }
+        wantsToPlay = true
         activateSession()
         player.play()
     }
@@ -128,6 +135,7 @@ final class MixPlayer {
     func stop() {
         generation += 1
         hasItem = false
+        wantsToPlay = false
         player?.pause()
         clearItem()
         player?.replaceCurrentItem(with: nil)
@@ -176,6 +184,7 @@ final class MixPlayer {
     private func begin(_ url: URL, generation mine: Int) {
         activateSession()
         registerCommands()
+        observeSession()
         let player = self.player ?? makePlayer()
         let item = AVPlayerItem(url: url)
         itemObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
@@ -201,6 +210,7 @@ final class MixPlayer {
         }
         player.replaceCurrentItem(with: item)
         hasItem = true
+        wantsToPlay = true
         player.play()
     }
 
@@ -277,6 +287,7 @@ final class MixPlayer {
     /// The mix ran out: back to its start, paused, still loaded.
     private func finished(generation mine: Int) {
         guard mine == generation, let player else { return }
+        wantsToPlay = false
         player.pause()
         player.seek(to: .zero)
         elapsed = 0
@@ -291,6 +302,80 @@ final class MixPlayer {
         // `.playback`: sounds with the ring switch on silent and with the screen locked.
         try? session.setCategory(.playback, mode: .default)
         try? session.setActive(true)
+    }
+
+    // MARK: Interruptions and headphones (Fable review 2026-12-23)
+
+    /// What an interruption's notification asks of the player.
+    enum InterruptionAction: Equatable {
+        /// It began: the system already stopped the sound, and the state must say so.
+        case pause
+        /// It ended with `.shouldResume`, and the person wanted the mix sounding.
+        case resume
+        /// It ended without leave to resume (or the mix was not playing): stay paused until the person plays.
+        case stayPaused
+        /// Nothing this build can read.
+        case ignore
+    }
+
+    /// A call never starts a mix left paused: `.ended` resumes only with `.shouldResume` AND `wantedPlaying`.
+    nonisolated static func interruptionAction(typeRaw: UInt?, optionsRaw: UInt?, wantedPlaying: Bool) -> InterruptionAction {
+        guard let typeRaw, let type = AVAudioSession.InterruptionType(rawValue: typeRaw) else { return .ignore }
+        switch type {
+        case .began:
+            return .pause
+        case .ended:
+            let options = AVAudioSession.InterruptionOptions(rawValue: optionsRaw ?? 0)
+            return options.contains(.shouldResume) && wantedPlaying ? .resume : .stayPaused
+        @unknown default:
+            return .ignore
+        }
+    }
+
+    /// Headphones (wired, Bluetooth, AirPlay) went away: pause, so the mix does not start sounding from the phone's
+    /// speaker in the middle of a service.
+    nonisolated static func routeChangePauses(reasonRaw: UInt?, previousOutputs: [AVAudioSession.Port]) -> Bool {
+        guard let reasonRaw, AVAudioSession.RouteChangeReason(rawValue: reasonRaw) == .oldDeviceUnavailable else { return false }
+        let personal: Set<AVAudioSession.Port> = [.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .airPlay, .usbAudio]
+        return previousOutputs.contains { personal.contains($0) }
+    }
+
+    private func observeSession() {
+        guard sessionObservers.isEmpty else { return }
+        let center = NotificationCenter.default
+        let session = AVAudioSession.sharedInstance()
+        let interruption = center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] note in
+            let typeRaw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let optionsRaw = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt
+            Task { @MainActor [weak self] in self?.interrupted(typeRaw: typeRaw, optionsRaw: optionsRaw) }
+        }
+        let route = center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: .main) { [weak self] note in
+            let reasonRaw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            let previous = note.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription
+            let outputs = previous?.outputs.map(\.portType) ?? []
+            Task { @MainActor [weak self] in self?.routeChanged(reasonRaw: reasonRaw, previousOutputs: outputs) }
+        }
+        sessionObservers = [interruption, route]
+    }
+
+    private func interrupted(typeRaw: UInt?, optionsRaw: UInt?) {
+        guard track != nil, hasItem else { return }
+        switch Self.interruptionAction(typeRaw: typeRaw, optionsRaw: optionsRaw, wantedPlaying: wantsToPlay) {
+        case .pause:
+            // The player's pause alone: `wantsToPlay` stays, so the interruption's end can resume.
+            player?.pause()
+        case .resume:
+            resume()
+        case .stayPaused:
+            wantsToPlay = false
+        case .ignore:
+            break
+        }
+    }
+
+    private func routeChanged(reasonRaw: UInt?, previousOutputs: [AVAudioSession.Port]) {
+        guard track != nil, hasItem, Self.routeChangePauses(reasonRaw: reasonRaw, previousOutputs: previousOutputs) else { return }
+        pause()
     }
 
     private func registerCommands() {

@@ -14,7 +14,8 @@
 //
 // Delete stays available on purpose: an operator prunes the audit trail, and the
 // Service Readiness A3 §4 verification reset deletes its own run-owned events by
-// exact `_id`.
+// exact `_id`. At runtime only `app/utils/loginEventCommit.ts` deletes them, with the
+// person: `member` is a STRONG reference, so Sanity refuses to delete a person under them.
 export const loginEvent = {
   name: "loginEvent",
   title: "Login Event",

@@ -54,6 +54,10 @@ final class AppModel {
     }
 
     private(set) var phase: Phase = .starting
+    /// The server's words when it refused this build as too old (426 `upgrade_required`, Fable review 2026-12-23).
+    /// While set, the root shows «Actualiza Backstage» over everything. Never cleared in this run: the fix is a new
+    /// build, which is a new process. The session and everything kept stay untouched, so the update opens signed in.
+    private(set) var upgradeRequired: String?
     private(set) var adminProposals: AdminProposals = .idle
     /// Bumped by every list read: only the newest read's answer lands, so a slow read started
     /// before a decision can never replace the list read after it.
@@ -92,6 +96,12 @@ final class AppModel {
     private var servicesShownSince: Date?
     /// The phone's copy of the last `me` and services, for a launch with no signal.
     private let launchCache: LaunchCaching
+    /// The phone's copy of the next services' songs; nil keeps none (a test that does not ask for one).
+    private let songCache: SongCaching?
+    /// The songs being read ahead, one at a time (`keepSongs`).
+    @ObservationIgnored private(set) var songKeeping: Task<Void, Never>?
+    /// Bumped by every round and every sign-out: an older round stops after the song it is on.
+    @ObservationIgnored private var songKeepingRound = 0
     private let connectivity: ConnectivityWatching
     private var watchingConnectivity = false
     /// An automatic read (a path came back, the app came forward, the strip's «Reintentar»): one at a time.
@@ -111,6 +121,8 @@ final class AppModel {
     private(set) var myAvailabilityPending = false
     /// The one audio player, app-wide: a mix outlives the page that started it.
     let player: MixPlayer
+    /// The chart and key picked on each song, while the app stays open.
+    let songKeys: SongKeyMemory
     /// This install's notification registration (N-P1); the app delegate hands it its live calls.
     let push: PushRegistrar
     /// «Tu perfil» (N-PF1): the sheet's settings, and the theme and text size the root applies.
@@ -147,18 +159,25 @@ final class AppModel {
         store: TokenStoring,
         transport: HTTPTransport,
         launchCache: LaunchCaching = MemoryLaunchCache(),
+        songCache: SongCaching? = nil,
         connectivity: ConnectivityWatching = SilentConnectivity(),
         deleteMark: DeleteMarkStoring = MemoryDeleteMark(),
+        backgroundGrace: BackgroundGrace = .inert,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.config = config
         self.launchCache = launchCache
+        self.songCache = songCache
         self.connectivity = connectivity
         self.deleteMark = deleteMark
-        authority = SessionAuthority(config: config, store: store, transport: transport, now: now, deleteMark: deleteMark)
-        api = APIClient(config: config, authority: authority, transport: transport)
+        authority = SessionAuthority(
+            config: config, store: store, transport: transport, now: now, deleteMark: deleteMark, backgroundGrace: backgroundGrace
+        )
+        let upgradeGate = UpgradeGate()
+        api = APIClient(config: config, authority: authority, transport: transport, upgradeGate: upgradeGate)
         myAvailability = MyAvailabilityStore()
         player = MixPlayer()
+        songKeys = SongKeyMemory()
         push = PushRegistrar()
         profile = ProfileStore()
         notices = NoticesStore()
@@ -168,6 +187,10 @@ final class AppModel {
         myAvailability.calls = .live(self)
         profile.calls = .live(self)
         notices.calls = .live(self)
+        // Any call, from any screen, that meets a 426 brings up «Actualiza Backstage» (Fable review 2026-12-23).
+        upgradeGate.onRequired { [weak self] words in
+            Task { @MainActor [weak self] in self?.requireUpgrade(words) }
+        }
     }
 
     static func live() -> AppModel {
@@ -176,9 +199,17 @@ final class AppModel {
             store: KeychainTokenStore(),
             transport: URLSessionTransport(),
             launchCache: FileLaunchCache(),
+            songCache: FileSongCache(),
             connectivity: NetworkConnectivity(),
-            deleteMark: KeychainDeleteMark()
+            deleteMark: KeychainDeleteMark(),
+            backgroundGrace: .live
         )
+    }
+
+    /// The server refused this build (Fable review 2026-12-23). Nothing else changes: no sign-out, no cleared copy.
+    func requireUpgrade(_ words: String) {
+        guard upgradeRequired == nil else { return }
+        upgradeRequired = words
     }
 
     // MARK: Launch
@@ -302,12 +333,17 @@ final class AppModel {
             servicesLoadedAt = now
             servicesShownSince = now
             connection = .online
-            if let readFor, readFor == signedInMemberId { launchCache.saveServices(bytes, memberId: readFor, at: now) }
+            if let readFor, readFor == signedInMemberId {
+                launchCache.saveServices(bytes, memberId: readFor, at: now)
+                keepSongs(of: answer.services, memberId: readFor)
+            }
         } catch APIError.forbidden {
             guard generation == sessionGeneration else { return }
             services = .notInWorship
             connection = .online
             if let readFor, readFor == signedInMemberId { launchCache.saveNotInWorship(memberId: readFor, at: Date()) }
+            // Someone who left Alabanza keeps none of its songs.
+            songCache?.clear()
         } catch {
             guard generation == sessionGeneration else { return }
             let cause = Self.sessionError(from: error)
@@ -347,10 +383,24 @@ final class AppModel {
             pendingPushRoute = PushRoute.from(path)
             pendingPushMinistry = ministry
         case .signedIn:
-            pendingPushRoute = PushRoute.from(path)
+            let route = PushRoute.from(path)
+            pendingPushRoute = route
             pendingPushMinistry = ministry
-            Task { await loadServices() }
+            // Fable review 2026-12-23: a tap opened at once when the list already answers it (Inicio, Admin, a
+            // Jóvenes meeting, a service already listed); the services are read again only for a service id the
+            // list does not hold yet (one published since it loaded).
+            if route.needsServicesRead(loaded: loadedServices) {
+                Task { await loadServices() }
+            } else {
+                resolvePendingPushRoute()
+            }
         }
+    }
+
+    /// The services list on screen, if one has loaded.
+    private var loadedServices: [AppService]? {
+        if case .loaded(_, let list) = services { return list }
+        return nil
     }
 
     /// A push reached the phone (shown in the foreground, or tapped): the bell asks again (N-N1 D6).
@@ -370,8 +420,11 @@ final class AppModel {
         case .notInWorship, .failed: list = []
         }
         pendingPushRoute = nil
-        let target = route.target(managesAdmin: me.reviewsProposals, services: list)
-        pushMinistry = pendingPushMinistry
+        let target = route.target(
+            managesAdmin: me.reviewsProposals, services: list, hasJovenes: MainDestinations.of(me).contains(.jovenes)
+        )
+        // A Jóvenes meeting opens in Jóvenes whatever ministry the push named (an older payload names none).
+        pushMinistry = target.isJovenes ? .jovenes : pendingPushMinistry
         pushTarget = target
         pushOpensAdmin = target.isAdmin
         pushTargetTick += 1
@@ -420,12 +473,18 @@ final class AppModel {
         if case .loaded = catalogue, !force, fresh { return }
         let had = catalogue
         if case .loaded = had {} else { catalogue = .loading }
+        // An answer that lands after the session ended is nobody's (Fable review 2026-12-23).
+        let generation = sessionGeneration
         do {
-            catalogue = .loaded(try await api.songs().songs)
+            let songs = try await api.songs().songs
+            guard generation == sessionGeneration else { return }
+            catalogue = .loaded(songs)
             catalogueLoadedAt = Date()
         } catch APIError.forbidden {
+            guard generation == sessionGeneration else { return }
             catalogue = .notInWorship
         } catch {
+            guard generation == sessionGeneration else { return }
             let cause = Self.sessionError(from: error)
             switch cause {
             case .signedOut, .accountDisabled:
@@ -444,21 +503,90 @@ final class AppModel {
     /// The song already opened in this run, if any: its page draws without a wait.
     func openedSong(slug: String) -> SongDetail? { openedSongs[slug] }
 
-    func loadSong(slug: String) async -> SongLoad {
+    /// The song from this run or from the phone's copy, for a page that opens before (or without) a read.
+    func keptSong(slug: String) -> SongDetail? {
+        if let opened = openedSongs[slug] { return opened }
+        guard let songCache, let memberId = signedInMemberId,
+              let kept = songCache.load(slug: slug, memberId: memberId) else { return nil }
+        songCache.markOpened(slug: slug, memberId: memberId, at: Date())
+        openedSongs[slug] = kept
+        return kept
+    }
+
+    /// The song left the catalogue (or the person may no longer read it): no copy of it stays.
+    private func forgetSong(slug: String) {
+        openedSongs[slug] = nil
+        if let memberId = signedInMemberId { songCache?.remove(slug: slug, memberId: memberId) }
+    }
+
+    /// Reads ahead the songs of the next services, so they open with no signal (`SongKeeping` says which). After the
+    /// services are on screen and one at a time, so it never holds anything back.
+    private func keepSongs(of list: [AppService], memberId: String) {
+        guard let songCache else { return }
+        let plan = SongKeeping.plan(list, kept: songCache.kept(memberId: memberId), now: Date())
+        for slug in plan.remove { songCache.remove(slug: slug, memberId: memberId) }
+        songKeepingRound += 1
+        let round = songKeepingRound
+        songKeeping = Task(priority: .utility) { [weak self] in
+            for slug in plan.download {
+                guard let self, round == self.songKeepingRound else { return }
+                guard await self.keepSong(slug: slug, memberId: memberId) else { return }
+            }
+        }
+    }
+
+    /// One song of the round; false ends it. A lost connection or a server that does not answer leaves every copy as
+    /// it is, and the next read of the services tries again.
+    private func keepSong(slug: String, memberId: String) async -> Bool {
+        let generation = sessionGeneration
         do {
-            let detail = try await api.song(slug: slug).song
-            openedSongs[slug] = detail
-            return .loaded(detail)
-        } catch APIError.notFound {
-            return .missing
+            let (_, bytes) = try await api.song(slug: slug)
+            guard generation == sessionGeneration else { return false }
+            songCache?.save(bytes, slug: slug, memberId: memberId, at: Date(), opened: false)
+            return true
         } catch {
+            guard generation == sessionGeneration else { return false }
+            switch error as? APIError {
+            case .notFound?:
+                forgetSong(slug: slug)
+                return true
+            case .decoding?:
+                return true
+            default:
+                let cause = Self.sessionError(from: error)
+                if cause == .signedOut || cause == .accountDisabled { show(cause) }
+                return false
+            }
+        }
+    }
+
+    func loadSong(slug: String) async -> SongLoad {
+        // An answer that lands after the session ended is neither kept nor shown (Fable review 2026-12-23).
+        let generation = sessionGeneration
+        do {
+            let (answer, bytes) = try await api.song(slug: slug)
+            guard generation == sessionGeneration else { return .failed("") }
+            openedSongs[slug] = answer.song
+            if let memberId = signedInMemberId {
+                songCache?.save(bytes, slug: slug, memberId: memberId, at: Date(), opened: true)
+            }
+            return .loaded(answer.song)
+        } catch APIError.notFound {
+            if generation == sessionGeneration { forgetSong(slug: slug) }
+            return .missing
+        } catch APIError.forbidden {
+            // The server judged access: a copy never stands in for that answer.
+            if generation == sessionGeneration { forgetSong(slug: slug) }
+            return .failed("Las canciones son para el equipo de Alabanza.")
+        } catch {
+            guard generation == sessionGeneration else { return .failed("") }
             let cause = Self.sessionError(from: error)
             switch cause {
             case .signedOut, .accountDisabled:
                 show(cause)
                 return .failed("")
             case .network, .unavailable, .server:
-                if let kept = openedSongs[slug] { return .loaded(kept) }
+                if let kept = keptSong(slug: slug) { return .loaded(kept) }
                 return .failed(Self.message(for: cause))
             }
         }
@@ -656,6 +784,15 @@ final class AppModel {
             return .failed
         }
         return outcome
+    }
+
+    /// Whether the team already sees a service: every published one of the next three months is in the list. Nil when
+    /// the list cannot say (not loaded, another ministry's admin, a day outside it, an older server's proposal).
+    func isPublished(serviceId: String?, date: String) -> Bool? {
+        guard let serviceId, case .loaded(let today, let list) = services else { return nil }
+        if list.contains(where: { $0.id == serviceId }) { return true }
+        guard let days = ServiceDay.daysBetween(today, date), (0...90).contains(days) else { return nil }
+        return false
     }
 
     /// One admin message into a proposal's thread.
@@ -1284,35 +1421,51 @@ final class AppModel {
             endedAsDeleted = holdsSession == false
         }
         await authority.signOut()
-        ImageStore.shared.clear()
-        banner = nil
-        services = .loading
-        servicesLoadedAt = nil
-        adminProposals = .idle
-        // A read still in flight at sign-out must not land for the next person.
-        adminProposalsRead += 1
-        catalogue = .idle
-        openedSongs = [:]
-        songCatalog = nil
-        // The month plan is this admin's: the next person starts with none.
-        monthPlan = nil
-        // So are the days being marked: nothing pending, sent or locked reaches the next person (M-D1 D5).
-        myAvailability.reset()
-        myAvailabilityPending = false
         enterSignedOut(notice: notice ?? (endedAsDeleted ? AccountDeletionCopy.signedOut : nil))
     }
 
     // MARK: Helpers
 
-    /// Every way the phase becomes signed out: the push registration's session end (steps 2–4,
-    /// idempotent; N-P1 D7) and no held tap for the next person.
+    /// Everything of the person who was signed in, forgotten in ONE place (Fable review 2026-12-23): «Cerrar sesión»
+    /// used to clear more than a session the server ended (pictures, the admin's proposals), and the lists drifted.
+    /// Called only from `enterSignedOut`, which every way out of a session goes through.
+    private func forgetPerson() {
+        player.stop()
+        // Signing out leaves nobody's face on the phone.
+        ImageStore.shared.clear()
+        banner = nil
+        toast = nil
+        services = .loading
+        servicesLoadedAt = nil
+        catalogueLoadedAt = nil
+        lastToday = ""
+        adminProposals = .idle
+        // A read still in flight at sign-out must not land for the next person.
+        adminProposalsRead += 1
+        catalogue = .idle
+        openedSongs = [:]
+        songKeys.clear()
+        songCatalog = nil
+        bandCopyRefused = []
+        // The month plan is this admin's: the next person starts with none.
+        monthPlan = nil
+        // So are the days being marked: nothing pending, sent or locked reaches the next person (M-D1 D5).
+        myAvailability.reset()
+        myAvailabilityPending = false
+    }
+
+    /// Every way the phase becomes signed out: the person's things forgotten (`forgetPerson`), the push
+    /// registration's session end (steps 2–4, idempotent; N-P1 D7) and no held tap for the next person.
     private func enterSignedOut(notice: String?) {
         sessionGeneration += 1
+        forgetPerson()
         phase = .signedOut(notice: notice)
         // Whatever the «delete sent» mark was for has now been told, or no longer applies (AD1 D5).
         deleteMark.clear()
         // Nothing of this person's is kept for the next launch, nor shown as offline.
         launchCache.clear()
+        songCache?.clear()
+        songKeepingRound += 1
         connection = .online
         servicesShownSince = nil
         // The next person starts from Dispositivo / Automático, with nothing of this one's (N-PF1 A10).
@@ -1355,6 +1508,8 @@ final class AppModel {
             case .forbidden: return .server(status: 403)
             case .notFound: return .server(status: 404)
             case .decoding: return .server(status: 0)
+            // Read as a server answer everywhere a screen folds errors; the gate shows the update screen.
+            case .upgradeRequired: return .server(status: UpgradeRequired.status)
             }
         }
         return .server(status: 0)
@@ -1388,27 +1543,14 @@ final class AppModel {
     }
 
     private func show(_ error: Error) {
+        // At once, not only through the gate's hop to the main actor, so the launch's own read shows it in the same
+        // turn (Fable review 2026-12-23). What follows treats it as a server answer: nothing is cleared.
+        if case .upgradeRequired(let words)? = error as? APIError { requireUpgrade(words) }
         let sessionError = Self.sessionError(from: error)
         switch sessionError {
         case .signedOut:
-            player.stop()
-            services = .loading
-            catalogue = .idle
-            openedSongs = [:]
-            songCatalog = nil
-            monthPlan = nil
-            myAvailability.reset()
-            myAvailabilityPending = false
             enterSignedOut(notice: sessionEndLine(otherwise: nil))
         case .accountDisabled:
-            player.stop()
-            services = .loading
-            catalogue = .idle
-            openedSongs = [:]
-            songCatalog = nil
-            monthPlan = nil
-            myAvailability.reset()
-            myAvailabilityPending = false
             enterSignedOut(notice: sessionEndLine(otherwise: "Tu acceso está desactivado. Habla con un administrador."))
         case .network, .unavailable, .server:
             let message = Self.message(for: sessionError)
@@ -1734,7 +1876,7 @@ extension AppModel {
 
     /// After a save, a create or a delete landed: the song's page and the Biblioteca read again.
     func songChanged(oldSlug: String?, toast text: String) async {
-        if let oldSlug { openedSongs[oldSlug] = nil }
+        if let oldSlug { forgetSong(slug: oldSlug) }
         toast = text
         await loadCatalogue(force: true)
         if songCatalog != nil { await loadSongCatalog() }

@@ -25,7 +25,7 @@ import { C, td, tr, shell } from "./emailShell";
 import { songRowsFrom, type OutboxSongRow } from "./outboxNotice";
 import { buildSetlistTable } from "./setlistDiff";
 import { renderSetlistTable } from "./notificationEmail";
-import { serviceIdentity, serviceLabel, type ServiceIdentity } from "./emailServiceLabel";
+import { pushDate, serviceIdentity, serviceLabel, type ServiceIdentity } from "./emailServiceLabel";
 
 // Weekend services only: a special names itself through `serviceLabel`.
 const SERVICE_LABEL: Record<string, string> = {
@@ -185,7 +185,7 @@ export async function notifyProposalSubmitted(opts: {
         pushes.push(
           sendPush(admins, "proposals", {
             title: "Nueva propuesta",
-            body: "Hay una propuesta de setlist por revisar.",
+            body: `Hay una propuesta de setlist por revisar para el ${pushDate(serviceDate)}.`,
             path: "/admin",
           }),
         );
@@ -194,7 +194,7 @@ export async function notifyProposalSubmitted(opts: {
         pushes.push(
           sendPush(coLeads, "proposals", {
             title: "Propuesta de setlist",
-            body: `${leadName} envió una propuesta para este servicio.`,
+            body: `${leadName} envió una propuesta para el servicio del ${pushDate(serviceDate)}.`,
             path: `/me/propose/${roleId}`,
           }),
         );

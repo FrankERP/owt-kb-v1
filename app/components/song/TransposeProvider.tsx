@@ -24,12 +24,15 @@ export const TransposeContext = createContext<TransposeState | null>(null);
 
 export function TransposeProvider({
   nativeKey,
+  initialSemitones = 0,
   children,
 }: {
   nativeKey: string | null;
+  /** Where the seat starts: a song opened from a service starts in the service's key (`songSeat`). */
+  initialSemitones?: number;
   children: React.ReactNode;
 }) {
-  const [semitones, setRaw] = useState(0);
+  const [semitones, setRaw] = useState(initialSemitones);
 
   // Every writer goes through the wrap, so a caller may hand in -1 or 13 and the
   // stored value is still the 0..11 the readouts are built for.
