@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCatalogIndex } from "../setlist-match.mjs";
-import { matchFolder, mixKey, parseFolderName, planIngest, renderHash, songNameFromManifest, transposedTone } from "../rehearsal-ingest.mjs";
+import { matchFolder, mixKey, parseFolderName, planIngest, renderHash, songNameFromManifest, transposedTone, mergeExistingMixes, publicMixItems } from "../rehearsal-ingest.mjs";
 
 const manifest = {
   set: { path: "/ssd/Amor sin Condición_144BPM_G Project/x.als", sha1: "aaaa1111" },
@@ -171,5 +171,26 @@ describe("planIngest", () => {
       const plan = planIngest({ manifest: tp(-1), folderName: "Amor sin Condición_144BPM_Gb", post });
       expect(plan.items.every((i) => i.tone === "Gb" && i.sourceHash === "aaaa1111:-1")).toBe(true);
     });
+  });
+});
+
+describe("where the audio goes (ADR-0097)", () => {
+  const file = (ref) => ({ _type: "file", asset: { _type: "reference", _ref: ref } });
+
+  it("the post's copy drops the file and its real name, nothing else", () => {
+    expect(publicMixItems([{ _key: "a", kind: "up", peaks: [1], audioFile: file("f"), filename: "Song - Keys.mp3" }]))
+      .toEqual([{ _key: "a", kind: "up", peaks: [1] }]);
+  });
+
+  it("existing rows take the file, its name and its sha1 from the hidden document where they moved", () => {
+    const merged = mergeExistingMixes(
+      [{ _key: "a", sourceHash: "s" }, { _key: "b", sourceHash: "s", audioFile: file("fb"), assetId: "fb", sha1: "hb" }],
+      [{ _key: "a", filename: "A.mp3", audioFile: file("fa"), assetId: "fa", sha1: "ha" }],
+    );
+    expect(merged).toEqual([
+      { _key: "a", sourceHash: "s", filename: "A.mp3", audioFile: file("fa"), assetId: "fa", sha1: "ha" },
+      { _key: "b", sourceHash: "s", audioFile: file("fb"), assetId: "fb", sha1: "hb" },
+    ]);
+    expect(mergeExistingMixes(null, null)).toEqual([]);
   });
 });

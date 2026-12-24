@@ -46,6 +46,7 @@ import { POST_COVER_GROQ, SONG_COVER_GROQ, songCoverUrl } from "@/app/utils/song
 import { SERVICE_TONE } from "@/app/utils/serviceToneStyle";
 import { Fragment } from "react";
 import { formatHistoryDate, ledByLine } from "@/app/utils/historyDate";
+import { mergeAudioTrackUrls, mixAudioDocId } from "@/app/utils/mixAudioPrivate";
 
 interface Params {
   params: Promise<{ slug: string }>;
@@ -92,6 +93,7 @@ async function getPost(slug: string) {
       tutorials2[]{ title, url },
       "lyricsURL": lyrics.asset->url,
       audioTracks[] {
+        _key,
         title,
         tone,
         "audioFileURL": audioFile.asset->url,
@@ -104,7 +106,17 @@ async function getPost(slug: string) {
       },
       chords[]{ _key, key, content },
     }`;
-  return await client.fetch<Post | null>(query, { slug });
+  const post = await client.fetch<Post | null>(query, { slug });
+  // The older tracks' audio may live in the hidden document now (ADR-0097), which this untokened
+  // read cannot see: their URLs come from one tokened read by exact id, only when there are tracks.
+  if (post?._id && post.audioTracks?.length) {
+    const hidden = await serverClient.fetch<Array<{ _key?: string; audioFileURL?: string }> | null>(
+      `*[_id == $id][0].audioTracks[defined(audioFile.asset)]{ _key, "audioFileURL": audioFile.asset->url }`,
+      { id: mixAudioDocId(post._id) },
+    );
+    post.audioTracks = mergeAudioTrackUrls(post.audioTracks, hidden);
+  }
+  return post;
 }
 
 interface SongHistoryEntry {
