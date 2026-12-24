@@ -9,10 +9,26 @@ import XCTest
 final class SongHistoryTapTests: XCTestCase {
     private var window: UIWindow?
 
+    /// SwiftUI builds the elements VoiceOver presses only while something reads them. UI automation is what asks for
+    /// them in a simulator; this turns the same switch on for the test (KIF does it the same way).
+    override func setUp() async throws {
+        try await super.setUp()
+        XCTAssertTrue(automation(true), "no accessibility switch in this simulator")
+    }
+
     override func tearDown() async throws {
         window?.isHidden = true
         window = nil
+        _ = automation(false)
         try await super.tearDown()
+    }
+
+    private func automation(_ on: Bool) -> Bool {
+        let root = ProcessInfo.processInfo.environment["IPHONE_SIMULATOR_ROOT"] ?? ""
+        guard let library = dlopen(root + "/usr/lib/libAccessibility.dylib", RTLD_NOW),
+              let symbol = dlsym(library, "_AXSSetAutomationEnabled") else { return false }
+        unsafeBitCast(symbol, to: (@convention(c) (Int32) -> Void).self)(on ? 1 : 0)
+        return true
     }
 
     private func song(_ title: String, key: String) -> AppSong {
@@ -32,7 +48,11 @@ final class SongHistoryTapTests: XCTestCase {
     private func elements(_ root: NSObject, depth: Int = 0) -> [NSObject] {
         guard depth < 60 else { return [] }
         var found: [NSObject] = root.isAccessibilityElement ? [root] : []
-        if let children = root.accessibilityElements as? [NSObject], !children.isEmpty {
+        // `NSNotFound` where an object has no children of its own; a SwiftUI host answers by count, not by its array.
+        let count = root.accessibilityElementCount()
+        let children = (root.accessibilityElements as? [NSObject])
+            ?? (count == NSNotFound ? [] : (0..<count).compactMap { root.accessibilityElement(at: $0) as? NSObject })
+        if !children.isEmpty {
             found += children.flatMap { elements($0, depth: depth + 1) }
         } else if let view = root as? UIView {
             found += view.subviews.flatMap { elements($0, depth: depth + 1) }
