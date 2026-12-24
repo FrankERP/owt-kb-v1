@@ -107,7 +107,7 @@ export type AppSongDetailRow = AppSongRow & {
     peaks?: Array<number | null> | null;
     hasAudio?: boolean | null;
   } | null> | null;
-  /** The mixes whose audio moved to the hidden document (ADR-0098): playable though `hasAudio` is false. */
+  /** The mixes whose audio moved to the hidden document (ADR-0097): playable though `hasAudio` is false. */
   hiddenAudioKeys?: Array<string | null> | null;
   instruments?: Array<string | null> | null;
   history?: Array<{ week?: string | null; _type?: string | null; play_key?: string | null; leaders?: Array<string | null> | null } | null> | null;

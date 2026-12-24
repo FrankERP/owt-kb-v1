@@ -151,7 +151,7 @@ export function planIngest({ manifest, folderName, post, existing = [], existing
   return { items, uploads, kept, skipped, replaced };
 }
 
-// ─── Where the audio goes (ADR-0098) ─────────────────────────────────────────────
+// ─── Where the audio goes (ADR-0097) ─────────────────────────────────────────────
 // The dataset is public: an `audioFile` on the post hands anyone the song ↔ audio-URL link. The
 // full items (with `audioFile` and the uploaded file's real name) go to the hidden
 // `rehearsalMixAudio.<postId>`; the post keeps the same items without them.

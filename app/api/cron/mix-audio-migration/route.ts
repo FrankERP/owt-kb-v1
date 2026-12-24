@@ -11,7 +11,7 @@ import {
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { writeClient } from "@/sanity/lib/serverClient";
 
-// Moves rehearsal-mix audio references off the public posts (ADR-0098), called only by
+// Moves rehearsal-mix audio references off the public posts (ADR-0097), called only by
 // `.github/workflows/mix-audio-migration.yml`. The logic is in `app/utils/mixAudioMigration.ts`.
 //
 // Same arrangement as the member private data migration route, for the same reasons: production

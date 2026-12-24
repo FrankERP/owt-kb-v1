@@ -813,7 +813,7 @@ empty "clean" result**. `memberVisibleCount` appears on roles only — setlist d
   which loops `copy` and `restore` with `apply` and pages `selfcheck` with `everyone`.
 
 - **`POST /api/cron/mix-audio-migration`** — same bearer and production-only rules as above. Moves
-  rehearsal-mix audio references off the public posts (ADR-0098; logic in
+  rehearsal-mix audio references off the public posts (ADR-0097; logic in
   `app/utils/mixAudioMigration.ts`). Strict JSON body `{mode, apply?, limit?}`. Modes: `plan`,
   `verify` (read-only); `move`, `names`, `restore`, `unnames` (**dry runs unless `apply: true`**;
   `limit` 1–25 songs for `move`/`restore`, 1–200 assets for `names`/`unnames`). Answers counts only
