@@ -126,7 +126,42 @@ extension PushCalls {
             post: { [weak model] token in await model?.registerPushDevice(token: token) ?? false },
             delete: { [weak model] token in await model?.unregisterPushDevice(token: token) },
             test: { [weak model] in await model?.pushTest() ?? .failed },
-            now: { Date() }
+            now: { Date() },
+            // Fable review 2026-12-23: a signed-out phone keeps no one's notices in Notification Center.
+            removeDelivered: { UNUserNotificationCenter.current().removeAllDeliveredNotifications() }
         )
+    }
+}
+
+// MARK: Background time for token POSTs (Fable review 2026-12-23)
+
+/// One `beginBackgroundTask`, ended exactly once: by the caller, or by the system's expiration handler if the time
+/// runs out first (an unended task gets the app killed).
+@MainActor
+private final class HeldBackgroundTask {
+    private var id: UIBackgroundTaskIdentifier = .invalid
+
+    func begin() {
+        id = UIApplication.shared.beginBackgroundTask(withName: "Backstage token") { [weak self] in
+            MainActor.assumeIsolated { self?.end() }
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
+
+extension BackgroundGrace {
+    /// UIKit's background task, asked for on the main actor as UIApplication requires.
+    static let live = BackgroundGrace {
+        let task = await MainActor.run { () -> HeldBackgroundTask in
+            let task = HeldBackgroundTask()
+            task.begin()
+            return task
+        }
+        return Held { await task.end() }
     }
 }

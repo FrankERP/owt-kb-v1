@@ -5,6 +5,16 @@ struct SongsResponse: Decodable, Equatable, Sendable {
     let songs: [LibrarySong]
 }
 
+extension SongsResponse {
+    private enum CodingKeys: String, CodingKey { case songs }
+
+    /// One song this build cannot read is dropped, never the whole Biblioteca (Fable review 2026-12-23).
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(songs: try c.decodeLossyArray(LibrarySong.self, forKey: .songs))
+    }
+}
+
 /// `GET /api/app/v1/songs/[slug]`.
 struct SongResponse: Decodable, Equatable, Sendable {
     let song: SongDetail

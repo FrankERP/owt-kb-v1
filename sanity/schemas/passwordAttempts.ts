@@ -10,6 +10,11 @@ import { defineType } from "sanity";
  * per 15-minute window; a successful change resets the count to 0. Never deleted by the writer, so
  * the absent state happens once per member (a `createIfNotExists` there would never conflict).
  *
+ * Since 2026-12-23 it also carries `sessionsValidAfter` (`app/utils/accountStepUp.ts`): the instant a
+ * password change or reset ended the person's earlier sessions. `getMemberAccess` reads it, and the
+ * web session `jwt` callback drops a session that signed in before it. Here and not on the member so
+ * no member schema changes, and account deletion already removes this document.
+ *
  * NOT editable content: hidden and read-only in the Studio, never authored by hand.
  */
 export const passwordAttempts = defineType({
@@ -29,6 +34,7 @@ export const passwordAttempts = defineType({
     },
     { name: "count", title: "Intentos en la ventana", type: "number" },
     { name: "windowStart", title: "Inicio de la ventana", type: "datetime" },
+    { name: "sessionsValidAfter", title: "Sesiones válidas desde", type: "datetime" },
   ],
   preview: {
     select: { name: "member.member_name", count: "count" },

@@ -81,7 +81,7 @@ export default function TeamYearView({
       <section className={SECTION}>
         <h2 className={`${SHEET_TITLE} mb-4`}>Las más cantadas</h2>
         {team.songs.length === 0 ? (
-          <p className="font-body text-[15px] text-ink-muted">Aún no hay setlists este año.</p>
+          <p className="font-body text-[15px] text-ink-muted">Aún no hay setlists en {team.year}.</p>
         ) : (
           <>
             <ol>

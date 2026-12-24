@@ -25,6 +25,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -80,7 +82,32 @@ fun SongScreen(seed: SongSeed, actions: AppActions) {
     LaunchedEffect(seed.slug, attempt) {
         actions.perform({ actions.library.loadSong(seed.slug) }) { load = it }
     }
+    KeepScreenOn()
     SongPage(seed, load, retry = { attempt += 1 })
+}
+
+/** How many song pages are on screen now; main thread only. */
+private var screenOnHolders = 0
+
+/**
+ * The screen stays on while a song page shows (Fable review 2026-12-23): a musician reads chords with both hands on
+ * the instrument, and the phone dimming mid-song is the worst moment to have to touch it. Counted, not toggled, so
+ * two pages crossing in the page animation (or the tablet's split) never switch it off under the one that stays.
+ */
+@Composable
+private fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        screenOnHolders += 1
+        view.keepScreenOn = true
+        onDispose {
+            screenOnHolders -= 1
+            if (screenOnHolders <= 0) {
+                screenOnHolders = 0
+                view.keepScreenOn = false
+            }
+        }
+    }
 }
 
 /** The page itself; `load` null = still reading. */

@@ -24,6 +24,7 @@ import { useToast } from "@/app/components/ui/Toast";
 import { HAIRLINE_INPUT_CLASS, HAIRLINE_LABEL_CLASS } from "@/app/components/ui/hairlineField";
 import { MUSIC_WORDS, PART_ASK, PART_FORM_WORDS, PART_LIMITS, partSpec, type PartId, type PartMusic } from "@/app/utils/ministryParts";
 import { partUrl, sendEventWrite } from "./eventWrite";
+import { useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
 
 export type PartFormValues = { note: string; music: PartMusic | null; helpers: string };
 
@@ -83,6 +84,7 @@ export default function PartForm({
   const [error, setError] = useState<string | null>(null);
 
   const dirty = !same(values, base.values);
+  useUnsavedGuard(dirty);
   // Derived during render (no effect): the page refreshed and handed another revision.
   if (rev !== base.from) {
     if (!dirty) {

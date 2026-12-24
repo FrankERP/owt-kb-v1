@@ -7,7 +7,7 @@ vi.mock("@/sanity/lib/serverClient", () => ({ serverClient: { fetch: vi.fn() }, 
 vi.mock("@/sanity/lib/operationalClient", () => ({ operationalClient: { fetch: vi.fn() } }));
 vi.mock("../push", () => ({ sendPush: vi.fn() }));
 
-import { kidsSundayPushes, kidsSundayState } from "../kidsSundayPush";
+import { kidsPairSwapPushes, kidsSundayPushes, kidsSundayState } from "../kidsSundayPush";
 import { categoryMinistry, resolvedPushPrefs } from "../pushPrefs";
 
 const members = new Map([
@@ -48,5 +48,24 @@ describe("kidsSundayPushes", () => {
     expect(kidsSundayState(null)).toBeNull();
     expect(categoryMinistry("kidsAssigned")).toBe("kids");
     expect(resolvedPushPrefs({ kidsAssigned: false }).kidsAssigned).toBe(false);
+  });
+});
+
+describe("kidsPairSwapPushes (Fable review 2026-12-23)", () => {
+  const sundays = [
+    { date: "2027-01-03", seats: { chiquitos: "p1", grandes: "p2" } },
+    { date: "2027-01-10", seats: { ensenanza: "p1" } },
+    { date: "2027-01-17", seats: { grandes: "p2" } },
+  ];
+  it("tells who joined and who left, once per Sunday the pair holds", () => {
+    const out = kidsPairSwapPushes({ pairId: "p1", before: ["ana", "luis"], after: ["ana", "eva"], sundays, today: "2027-01-01" });
+    expect(out).toHaveLength(4);
+    expect(out[0]).toMatchObject({ memberIds: ["eva"], payload: { title: "Te toca en Kids" } });
+    expect(out[0].payload.body).toContain("Chiquitos");
+    expect(out[1]).toMatchObject({ memberIds: ["luis"], payload: { title: "Ya no te toca en Kids" } });
+  });
+  it("says nothing when the people did not change, or for a past Sunday", () => {
+    expect(kidsPairSwapPushes({ pairId: "p1", before: ["ana", "luis"], after: ["luis", "ana"], sundays, today: "2027-01-01" })).toEqual([]);
+    expect(kidsPairSwapPushes({ pairId: "p1", before: ["ana"], after: ["eva"], sundays, today: "2027-02-01" })).toEqual([]);
   });
 });
