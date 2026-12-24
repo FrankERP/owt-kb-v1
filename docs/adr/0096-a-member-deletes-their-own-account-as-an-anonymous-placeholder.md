@@ -73,3 +73,33 @@ services keep their seats). Member data already lives in hidden documents (ADR-0
   `invalid_token`/`invalid_grant` path without the line.
 - Undoing this (removing the door) breaks App Review. Removing `accountDeletedAt` from the access read or
   from `MEMBER_FIELDS` would bring a deleted account back to life on its old grants.
+
+## Addendum 2026-12-24: the admin's «Eliminar» takes the sign-ins with the person
+
+`loginEvent.member` is a strong reference, so «Eliminar» in Personas refused anyone who had ever signed in as
+«tiene historial», with no service or proposal to their name (found when Frank could not delete a disabled member).
+`deleteMember` now deletes the person's `loginEvent` documents, data documents and stub in ONE transaction, the
+sign-ins first. When Sanity refuses it, real history is the reason, nothing was deleted, and the message counts it.
+
+Rejected:
+
+- **Erasing the sign-ins first and then deleting:** a person with real history would lose their audit trail and
+  still be there.
+- **Making the reference weak in the schema:** stored documents keep the strong reference they were written with,
+  so it needs a rewrite of every production sign-in, and the rows would outlive the person with their email.
+- **Turning the person into «Exmiembro» as the self-deletion does:** that exists for people whose seats must keep
+  a name. Somebody with no history would leave a placeholder for nothing.
+- **Checking for history first and then deleting:** a service saved in between would be missed. Sanity's own
+  refusal of a strong reference cannot be raced.
+
+A `fairnessMonth` holds a WEAK reference, so Sanity does not protect it. The strong sign-in reference used to hide
+that; now `deleteMember` refuses while a record of the current month or a later one lists the person, because an
+Auto run again for that month would seat an id with no document. A past record already stores the name it shows.
+
+The same accident protected super-admins: the web's «Eliminar» on their own row was only ever refused by their
+sign-ins. The web DELETE now refuses the caller's own id (409 `member_is_self`), as the app's door does, so an
+enabled super-admin always remains.
+
+Left as they were: `deleteMember` cleans the solver's pools but not a rule that names the person (Auto then refuses
+and says so, and the admin removes the rule), and the person's weak private records (push devices, password counter,
+calendar feed, chat usage, notice state) stay as unreadable leftovers.
