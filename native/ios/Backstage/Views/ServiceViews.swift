@@ -492,7 +492,7 @@ struct SongRun: Identifiable {
     }
 }
 
-private struct SetlistSection: View {
+struct SetlistSection: View {
     let songs: [AppSong]
 
     var body: some View {
@@ -564,13 +564,17 @@ private struct SetlistSection: View {
 struct SongRowView: View {
     @Environment(\.openSong) private var openSong
     @Environment(\.songZoom) private var zoom
+    @Environment(\.currentSongSlug) private var currentSlug
     let number: Int
     let song: AppSong
+
+    /// The song whose page this set was opened from: marked, and not a way to itself.
+    private var isCurrent: Bool { currentSlug != nil && song.slug == currentSlug }
 
     /// A row opens its song where something navigates and the setlist still points at one.
     var body: some View {
         let origin = "setlist-\(number)-\(song.slug ?? "")"
-        if let openSong, let seed = SongSeed(song, origin: zoom == nil ? nil : origin) {
+        if !isCurrent, let openSong, let seed = SongSeed(song, origin: zoom == nil ? nil : origin) {
             Button { openSong(seed) } label: { row.contentShape(Rectangle()) }
                 .buttonStyle(.plain)
                 .zoomSource(id: origin, in: zoom)
@@ -586,7 +590,7 @@ struct SongRowView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.title)
                     .font(.bsBody(17, .semibold))
-                    .foregroundStyle(BS.ink)
+                    .foregroundStyle(isCurrent ? BS.accent : BS.ink)
                     .lineLimit(1)
                 HStack(spacing: 8) {
                     if let author = song.author {
@@ -602,6 +606,11 @@ struct SongRowView: View {
                 }
                 .font(.bsBody(14))
                 .foregroundStyle(BS.inkMuted)
+                if isCurrent {
+                    Text("Esta canción")
+                        .font(.bsBody(13, .semibold))
+                        .foregroundStyle(BS.accent)
+                }
                 if !song.leads.isEmpty {
                     Text("Dirige: \(joinNames(song.leads))")
                         .font(.bsBody(14))
