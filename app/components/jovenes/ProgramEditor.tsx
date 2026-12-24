@@ -69,7 +69,7 @@ export default function ProgramEditor({
   useUnsavedGuard(dirty && !saving);
   /** The backdrop, Escape, a pull on the sheet and «Cancelar»: all ask before losing the lines. */
   function dismiss() {
-    if (saving || (dirty && !confirmLeaveIfUnsaved())) return;
+    if (saving || !confirmLeaveIfUnsaved(dirty)) return;
     setOpen(false);
   }
 
