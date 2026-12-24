@@ -9,13 +9,17 @@
 name: Android
 
 on:
+  # `native/contract/**` too (Fable review 2026-12-23): the Android tests read the shared fixtures, so a
+  # server change that regenerates one must run them, as `ios.yml` already does.
   push:
     paths:
       - "native/android/**"
+      - "native/contract/**"
       - ".github/workflows/android.yml"
   pull_request:
     paths:
       - "native/android/**"
+      - "native/contract/**"
       - ".github/workflows/android.yml"
   workflow_dispatch:
 

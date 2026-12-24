@@ -138,7 +138,7 @@ private fun ReloadFailedLine(text: String) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         LineIcon(LineIcons.wifiOff, 15.dp, BS.warning)
-        Text(text, style = bsBody(14), color = BS.warning)
+        Text(text, style = bsBody(14), color = BS.warning, modifier = Modifier.announced())
     }
 }
 
@@ -173,7 +173,7 @@ fun KidsScreen(
     retry: () -> Unit,
     plan: (() -> Unit)? = null,
 ) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 48.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
         if (state.reloadFailed) ReloadFailedLine(KidsPageCopy.RELOAD_FAILED)
         pushInvite?.let { Box(Modifier.padding(top = 16.dp)) { it() } }
         PageTitle(KidsPageCopy.TITLE)
@@ -236,7 +236,7 @@ fun JovenesHomeScreen(
     pushInvite: (@Composable () -> Unit)?,
     plan: (() -> Unit)? = null,
 ) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 48.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
         if (state.reloadFailed) ReloadFailedLine(JovenesCopy.RELOAD_FAILED)
         pushInvite?.let { Box(Modifier.padding(top = 16.dp)) { it() } }
         PageTitle(JovenesCopy.TITLE)
@@ -537,7 +537,7 @@ fun JovenesListScreen(body: JovenesBody, filter: String, setFilter: (String) -> 
         "mine" -> coming.filter { it.isMine }
         else -> coming.filter { m -> m.audience.any { it.key == chosen } }.ifEmpty { coming }
     }
-    Column(Modifier.fillMaxWidth().padding(bottom = 48.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
         PageTitle("Calendario")
         if (offered.isNotEmpty()) {
             Segments(
@@ -632,7 +632,7 @@ fun PartFormSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        state.message?.let { Text(it, style = bsBody(14), color = BS.warning) }
+        state.message?.let { Text(it, style = bsBody(14), color = BS.warning, modifier = Modifier.announced()) }
         if (state.landed) Text("Guardado", style = bsBody(14, BodyWeight.Semibold), color = BS.positive)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BrandButton(

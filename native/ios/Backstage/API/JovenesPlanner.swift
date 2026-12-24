@@ -609,10 +609,14 @@ enum PlannerCopy {
     static let discard = "¿Descartar los cambios?"
 
     /// «Reunión creada», « para el sábado 19 de diciembre» when it lands in another month (the web's toast).
-    static func savedToast(created: Bool, date: String, month: String) -> String {
-        let base = created ? "Reunión creada" : "Reunión guardada"
-        return date.hasPrefix(month) ? base : "\(base) para el \(ServiceDay.longLabel(date))"
+    /// A draft says so: «Reunión creada» alone reads as if the group already saw it.
+    static func savedToast(created: Bool, published: Bool, date: String, month: String) -> String {
+        let base = published ? (created ? "Reunión creada" : "Reunión guardada") : "Reunión guardada como borrador"
+        let when = date.hasPrefix(month) ? base : "\(base) para el \(ServiceDay.longLabel(date))"
+        return published ? when : "\(when): \(draftUnseen)"
     }
+
+    static let draftUnseen = "todavía no la ve nadie"
 
     /// «Ana: no disponible ese día», «Ana y Pau: …» (the web's `awayLine`).
     static func awayLine(_ names: [String]) -> String? {

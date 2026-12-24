@@ -7,6 +7,7 @@ import Button from "@/app/components/ui/Button";
 import AnimatedList from "@/app/components/ui/AnimatedList";
 import Presence from "@/app/components/ui/Presence";
 import { useToast } from "@/app/components/ui/Toast";
+import { kidsErrorText, requireOk } from "./kidsWrite";
 
 export interface RosterPair {
   id: string;
@@ -26,8 +27,6 @@ interface Props {
   initialPairs: RosterPair[];
   initialMembers: RosterMember[];
 }
-
-const errText = (err: unknown) => (err instanceof Error ? err.message : "error desconocido");
 
 const displayName = (member: RosterMember) => member.alias?.trim() || member.member_name;
 
@@ -150,7 +149,7 @@ export default function PairRoster({ initialPairs, initialMembers }: Props) {
 
   async function refreshPairs() {
     const res = await fetch("/api/kids/pairs");
-    if (!res.ok) throw new Error(`respuesta ${res.status}`);
+    await requireOk(res);
     setPairs((await res.json()) as RosterPair[]);
   }
 
@@ -165,7 +164,7 @@ export default function PairRoster({ initialPairs, initialMembers }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name.trim(), room, memberIds: [memberA, memberB] }),
       });
-      if (!res.ok) throw new Error(`respuesta ${res.status}`);
+      await requireOk(res);
       await refreshPairs();
       setName("");
       setMemberA("");
@@ -174,7 +173,7 @@ export default function PairRoster({ initialPairs, initialMembers }: Props) {
     } catch (err) {
       // The form keeps what was typed: a failed create that also empties the
       // fields makes the admin retype everything to find out it was a blip.
-      toast({ message: `No se pudo crear la pareja — ${errText(err)}`, tone: "error" });
+      toast({ message: `No se pudo crear la pareja. ${kidsErrorText(err)}`, tone: "error" });
     } finally {
       setCreating(false);
     }
@@ -188,11 +187,11 @@ export default function PairRoster({ initialPairs, initialMembers }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!res.ok) throw new Error(`respuesta ${res.status}`);
+      await requireOk(res);
       await refreshPairs();
       toast({ message: okText, tone: "ok" });
     } catch (err) {
-      toast({ message: `No se pudo actualizar la pareja — ${errText(err)}`, tone: "error" });
+      toast({ message: `No se pudo actualizar la pareja. ${kidsErrorText(err)}`, tone: "error" });
     } finally {
       setBusyPair(null);
       setConfirmRetire(null);

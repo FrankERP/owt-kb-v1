@@ -10,7 +10,9 @@
 // or case), or by id; a name that matches nothing, or more than one, is refused with the list.
 //
 // WHO WRITES. The bearer must be present (`principalOf`), else every write is refused before any
-// read; Kids writes record no author, as the planner's routes. Nobody is notified by any of them.
+// read; Kids writes record no author, as the planner's routes. A write that
+// lands on a published upcoming Sunday pushes (and keeps an aviso for) the people it concerns, never an
+// email (`kidsSundayPush.ts`): each tool says its own case.
 //
 // THE CHANGE IS FRANK'S. Every write description says: show exactly what will be saved and wait
 // for the person's word in this conversation.
@@ -61,7 +63,21 @@ const CONFIRM_RULE =
 const REREAD_RULE =
   "Después de cualquier rechazo o de un resultado desconocido, vuelve a leer con get_kids_month antes de reintentar.";
 
-const NO_NOTICE = "Kids no avisa a nadie: este cambio no manda correo ni notificación.";
+const SUNDAY_NOTICE =
+  "Avisos (notificación y aviso en la app, sin correo): publicar un domingo les avisa a todos sus asignados; cambiar " +
+  "uno ya publicado les avisa a quienes entran, salen o cambian de lugar; un borrador, quitar la publicación o un " +
+  "domingo que ya pasó no avisan a nadie.";
+
+const PAIR_NOTICE =
+  "Avisos (notificación y aviso en la app, sin correo): cambiar los voluntarios de una pareja que ya está en domingos " +
+  "publicados por venir les avisa a quien entra y a quien sale; crear, renombrar, cambiar de salón o retirar una " +
+  "pareja no avisa a nadie.";
+
+/** The answer to a swap of a pair's people: which Sundays it holds is read after the write, by the writer. */
+const PAIR_SWAP_ANSWER =
+  "Si la pareja está en domingos publicados por venir, a quien entra y a quien sale les llega una notificación y su aviso en la app, sin correo.";
+
+const ABSENCE_NOTICE = "Guardar ausencias no manda correo ni notificación.";
 
 /** A thrown write: the domain may have written, so the recovery is this surface's own read. */
 const FAILURE_COPY: WriteFailureCopy = {
@@ -94,6 +110,10 @@ const WRITER_COPY: Record<(typeof KIDS_ERROR)[keyof typeof KIDS_ERROR], string> 
   [KIDS_ERROR.datesNotArray]: "Las fechas no vinieron bien.",
   [KIDS_ERROR.staleRevision]:
     "Las ausencias de ese voluntario cambiaron mientras tanto (quizá desde su propio perfil); vuelve a intentarlo.",
+  // The chat sends no `seen`; listed for tsc.
+  [KIDS_ERROR.seenNotObject]: "Los lugares del domingo no vinieron bien.",
+  [KIDS_ERROR.sundayChanged]: "Ese domingo cambió mientras tanto. Vuelve a leer el mes con get_kids_month.",
+  [KIDS_ERROR.sundayUnreadable]: "No se pudo revisar el domingo. Intenta de nuevo.",
 };
 
 function writerRefusal(outcome: { status: number; body: unknown }): CallToolResult {
@@ -318,8 +338,8 @@ export const SAVE_KIDS_SUNDAYS_DESCRIPTION =
   "enseñanza, cualquiera; una pareja no puede tener dos lugares el mismo domingo. Un domingo nuevo se guarda como " +
   "borrador (los voluntarios no lo ven). Manda published: true o false SOLO si la persona pidió publicar o quitar la " +
   "publicación; sin published se queda como estaba. Si un domingo ya está publicado (get_kids_month), el cambio lo " +
-  "ven los voluntarios de inmediato, sin aviso: díselo a la persona antes de guardar. Hasta " + MAX_SUNDAYS + " domingos por llamada; se guardan uno " +
-  "por uno y, si uno se rechaza, los anteriores ya quedaron guardados (la respuesta dice cuáles). " + NO_NOTICE +
+  "ven los voluntarios de inmediato y se les avisa: díselo a la persona antes de guardar. Hasta " + MAX_SUNDAYS + " domingos por llamada; se guardan uno " +
+  "por uno y, si uno se rechaza, los anteriores ya quedaron guardados (la respuesta dice cuáles). " + SUNDAY_NOTICE +
   " " + CONFIRM_RULE + " " + REREAD_RULE;
 
 export async function saveKidsSundaysResult(
@@ -343,7 +363,7 @@ export async function saveKidsSundaysResult(
     // Every Sunday resolved and checked BEFORE the first write: a predictable refusal never
     // lands halfway. The writer re-checks all of it (it is the authority). The months' saved
     // Sundays are read too, so the answer can say when a change lands on a PUBLISHED Sunday
-    // (the volunteers see it at once, and nobody is told).
+    // (the volunteers see it at once, and the ones it concerns are told).
     const months = [...new Set(dates.map((d) => d.slice(0, 7)))];
     const [roster, existing] = await Promise.all([
       loadKidsRoster(),
@@ -410,7 +430,7 @@ export async function saveKidsSundaysResult(
       const state = s.published ? " (PUBLICADO: los voluntarios ya lo ven)" : " (borrador: los voluntarios no lo ven)";
       return `${s.date}${state}: ${seatsLine(s.seats)}.`;
     });
-    return done([`Guardé ${saved.length === 1 ? "1 domingo" : `${saved.length} domingos`} de Kids.`, ...lines, NO_NOTICE], {
+    return done([`Guardé ${saved.length === 1 ? "1 domingo" : `${saved.length} domingos`} de Kids.`, ...lines, SUNDAY_NOTICE], {
       saved,
     });
   }, FAILURE_COPY);
@@ -432,8 +452,9 @@ export const SAVE_KIDS_PAIR_DESCRIPTION =
   "Crea o cambia UNA pareja de Kids, como el roster de /kids/admin. Sin pair crea una pareja nueva: name, room " +
   "(chiquitos, medianos o grandes) y members (dos voluntarios de Kids, por nombre o id) son obligatorios, y nace " +
   "activa. Con pair (su nombre o id, de get_kids_month) cambia solo lo que mandes: name, room, members (los dos) o " +
-  "active (false la retira de la rotación sin borrar su historia; true la reactiva). No borra parejas. Cambiar el " +
-  "salón o los voluntarios no cambia los domingos ya guardados. " + NO_NOTICE + " " + CONFIRM_RULE + " " + REREAD_RULE;
+  "active (false la retira de la rotación sin borrar su historia; true la reactiva). No borra parejas. Los " +
+  "domingos ya guardados conservan su pareja: si cambias sus voluntarios, esos domingos les tocan a los nuevos. " +
+  PAIR_NOTICE + " " + CONFIRM_RULE + " " + REREAD_RULE;
 
 export async function saveKidsPairResult(
   args: z.infer<typeof SAVE_KIDS_PAIR_INPUT>,
@@ -481,7 +502,7 @@ export async function saveKidsPairResult(
       );
       if (!outcome.ok) return writerRefusal(outcome);
       return done(
-        [`Pareja «${name}» creada en ${ROOM_LABEL[args.room]} con ${names(memberIds).join(" y ")}; está activa.`, NO_NOTICE],
+        [`Pareja «${name}» creada en ${ROOM_LABEL[args.room]} con ${names(memberIds).join(" y ")}; está activa.`, "Crear una pareja no avisa a nadie."],
         { pairId: outcome.effects.id, created: true },
       );
     }
@@ -512,7 +533,7 @@ export async function saveKidsPairResult(
       memberIds ? `voluntarios ${names(memberIds).join(" y ")}` : null,
       args.active === false ? "retirada de la rotación" : args.active === true ? "activa" : null,
     ].filter(Boolean);
-    return done([`Pareja «${pairName(pair)}» actualizada: ${changes.join(", ")}.`, NO_NOTICE], {
+    return done([`Pareja «${pairName(pair)}» actualizada: ${changes.join(", ")}.`, memberIds ? PAIR_SWAP_ANSWER : "Este cambio no avisa a nadie."], {
       pairId: pair.id,
       created: false,
     });
@@ -540,7 +561,7 @@ export const SET_KIDS_ABSENCES_DESCRIPTION =
   "quedan como estaban. add acepta una nota por fecha. Es LA MISMA lista que el voluntario ve y edita en su perfil " +
   "(y, si también sirve en alabanza, su disponibilidad de alabanza); si la cambió mientras tanto, se rechaza y no se " +
   "escribe nada. Las propuestas futuras de Kids no lo pondrán esos días; los domingos ya guardados no cambian. " +
-  NO_NOTICE + " " + CONFIRM_RULE + " " + REREAD_RULE;
+  ABSENCE_NOTICE + " " + CONFIRM_RULE + " " + REREAD_RULE;
 
 export async function setKidsAbsencesResult(
   args: z.infer<typeof SET_KIDS_ABSENCES_INPUT>,
@@ -599,7 +620,7 @@ export async function setKidsAbsencesResult(
       gone.length ? `Ya puede: ${gone.join(", ")}.` : null,
       missing.length ? `${missing.join(", ")} no estaba${missing.length === 1 ? "" : "n"} marcada${missing.length === 1 ? "" : "s"}.` : null,
       "Es la misma lista que el voluntario ve en su perfil.",
-      NO_NOTICE,
+      ABSENCE_NOTICE,
     ].filter((l): l is string => !!l);
     return done(lines, { memberId: member._id, unavailableDates: outcome.effects.unavailableDates });
   }, FAILURE_COPY);

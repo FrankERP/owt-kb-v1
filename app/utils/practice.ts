@@ -26,6 +26,15 @@ export function autoscrollPxPerSecond(heightPx: number, lines: number, bpm: numb
   return Math.min(AUTOSCROLL_MAX, Math.max(AUTOSCROLL_MIN, speed));
 }
 
+/** The autoscroll bar's speeds, as multiples of the song's own tempo. */
+export const AUTOSCROLL_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
+
+/** One step faster (+1) or slower (-1); null at the end of the scale. */
+export function stepAutoscrollRate(current: number, by: 1 | -1): number | null {
+  const i = (AUTOSCROLL_RATES as readonly number[]).indexOf(current);
+  return AUTOSCROLL_RATES[(i < 0 ? AUTOSCROLL_RATES.indexOf(1) : i) + by] ?? null;
+}
+
 /** Lines a lyrics body / ChordPro chart will paint — counts non-blank, non-heading lines. */
 export function countLyricLines(text: string): number {
   return text

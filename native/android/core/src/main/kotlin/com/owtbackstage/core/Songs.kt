@@ -1,6 +1,8 @@
 package com.owtbackstage.core
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.encoding.Decoder
 import java.text.Normalizer
 import java.util.Locale
 
@@ -10,7 +12,12 @@ import java.util.Locale
 
 /** `GET /api/app/v1/songs`: the whole catalogue, by title. */
 @Serializable
-data class SongsResponse(val songs: List<LibrarySong>)
+data class SongsResponse(
+    // Lossy (Fable review 2026-12-23): one song the phone cannot read drops that row, not the Biblioteca.
+    @Serializable(with = LossySongs::class) val songs: List<LibrarySong>,
+)
+
+object LossySongs : LossyListSerializer<LibrarySong>(LibrarySong.serializer())
 
 @Serializable
 data class SongTag(val slug: String, val name: String)
@@ -70,6 +77,37 @@ data class SongMix(
     val bars: List<Int> = emptyList(),
 )
 
+/** One time the song was played (`history`, newest first): the service's day, the key and who led it. */
+@Serializable
+data class SongPlay(
+    /** `YYYY-MM-DD`, a calendar day. */
+    val date: String,
+    val key: String? = null,
+    /** Empty when the server does not know: the row then says only the date. */
+    val leaders: List<String> = emptyList(),
+) {
+    /** «Domingo 20 de diciembre de 2026». */
+    val dayLabel: String get() = "${ServiceDay.longLabel(date)} de ${date.take(4)}".capitalizedFirst()
+
+    /** «Dirigió Gaby», «Dirigieron Gaby y Hugo»; null with no names. */
+    val ledBy: String?
+        get() = when (leaders.size) {
+            0 -> null
+            1 -> "Dirigió ${leaders[0]}"
+            else -> "Dirigieron ${joinNames(leaders)}"
+        }
+}
+
+/** The history never fails a song: a row that cannot be read is dropped, and anything but a list is no history. */
+object LossyPlays : LossyListSerializer<SongPlay>(SongPlay.serializer()) {
+    override fun deserialize(decoder: Decoder): List<SongPlay> =
+        try {
+            super.deserialize(decoder)
+        } catch (e: SerializationException) {
+            emptyList()
+        }
+}
+
 /** `GET /api/app/v1/songs/[slug]/mixes/[key]`: where one mix's audio lives, asked for at play time. */
 @Serializable
 data class MixAudioResponse(val url: String)
@@ -96,6 +134,8 @@ internal data class SongDetailWire(
     /** Absent on a server from before the mixes: a song with none, never a failed page. */
     val mixes: List<SongMix> = emptyList(),
     val preferredFamily: String? = null,
+    /** Absent on an older server, or in a copy kept before it: no history. */
+    @Serializable(with = LossyPlays::class) val history: List<SongPlay> = emptyList(),
 ) {
     fun detail() = SongDetail(
         song = LibrarySong(id, slug, title, original, artist, key, bpm, timeSig, cover, coverLarge, tags, addedAt, artists),
@@ -104,6 +144,7 @@ internal data class SongDetailWire(
         links = links,
         mixes = mixes,
         preferredFamily = preferredFamily,
+        history = history.filter { ServiceDay.parse(it.date) != null },
     )
 }
 
@@ -121,6 +162,8 @@ data class SongDetail(
     val mixes: List<SongMix> = emptyList(),
     /** The family of the person's first instrument: the mix offered first. */
     val preferredFamily: String? = null,
+    /** «Últimas veces tocada», newest first. */
+    val history: List<SongPlay> = emptyList(),
 )
 
 /**
@@ -136,14 +179,16 @@ data class SongSeed(
     val key: String? = null,
     val bpm: Int? = null,
     val timeSig: String? = null,
+    /** The key the service plays it in, when it was opened from a setlist: the page opens in it ([ServiceTone]). */
+    val serviceKey: String? = null,
 ) {
     companion object {
         fun of(song: LibrarySong) = SongSeed(song.slug, song.title, song.byline, song.cover, song.coverLarge, song.key, song.bpm, song.timeSig)
 
-        /** A setlist's song, when it still points at a song of the catalogue. Its own key, not the service's. */
+        /** A setlist's song, when it still points at a song of the catalogue: its own key, and the service's apart. */
         fun of(song: AppSong): SongSeed? {
             val slug = song.slug?.takeIf { it.isNotEmpty() } ?: return null
-            return SongSeed(slug, song.title, song.author, song.cover, song.coverLarge, song.songKey ?: song.key, song.bpm, song.timeSig)
+            return SongSeed(slug, song.title, song.author, song.cover, song.coverLarge, song.songKey ?: song.key, song.bpm, song.timeSig, song.key?.takeIf { it.isNotBlank() })
         }
     }
 }

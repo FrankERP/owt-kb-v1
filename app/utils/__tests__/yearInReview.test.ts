@@ -5,6 +5,7 @@ vi.mock("@/sanity/lib/operationalClient", () => ({ operationalClient: { fetch: v
 
 import {
   breakdownWords,
+  countedServices,
   greetingName,
   longestWeekStreak,
   memberYear,
@@ -223,6 +224,24 @@ describe("yearInputFrom", () => {
   it("reads today and the year in Mexico City", () => {
     // 2027-01-01 03:00 UTC is still 31 Dec 2026 in CDMX.
     expect(cdmxToday(new Date("2027-01-01T03:00:00Z"))).toEqual({ today: "2026-12-31", year: 2026 });
+  });
+
+  it("keeps looking back at the year that ended through January, and moves on in February", () => {
+    // 1 Jan 2027 at noon CDMX: the summary is still 2026's.
+    expect(cdmxToday(new Date("2027-01-01T18:00:00Z"))).toEqual({ today: "2027-01-01", year: 2026 });
+    // 31 Jan 2027 at 23:00 CDMX (05:00Z on 1 Feb): still 2026.
+    expect(cdmxToday(new Date("2027-02-01T05:00:00Z"))).toEqual({ today: "2027-01-31", year: 2026 });
+    // 1 Feb 2027 CDMX: 2027.
+    expect(cdmxToday(new Date("2027-02-01T18:00:00Z"))).toEqual({ today: "2027-02-01", year: 2027 });
+  });
+
+  it("counts every service of the previous year when today is in January", () => {
+    const out = yearInputFrom(
+      { roles: [{ _id: "r1", _type: "sunday_role", date: "2026-12-27", lead: [{ _id: "m1", member_name: "Ana" }] }], weekendSetlists: [] },
+      2026,
+      "2027-01-05",
+    );
+    expect(countedServices(out).map((s) => s.id)).toEqual(["r1"]);
   });
 });
 

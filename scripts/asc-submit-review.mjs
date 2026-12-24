@@ -12,6 +12,8 @@
 //   4. Checks the App Review details exist (contact, sign-in, notes). It prints only whether each is
 //      filled, never a value: the sign-in holds the reviewer account's password.
 //   5. Only with SUBMIT=true: puts the version in a review submission and submits it.
+// With RELEASE=true it does none of that: it releases the approved version (PENDING_DEVELOPER_RELEASE)
+// to the App Store, the API's «Release This Version», and stops.
 // Anything unexpected stops the run before step 5 with the API's own error.
 //
 // The key (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8) is the testflight environment's Admin key
@@ -106,6 +108,29 @@ for (const v of versions.data) {
 }
 let version = versions.data.find((v) => v.attributes.versionString === VERSION);
 const live = versions.data.find((v) => v.attributes.appStoreState === "READY_FOR_SALE");
+
+// RELEASE=true: publish an approved version («Release This Version») and do nothing else.
+if (process.env.RELEASE === "true") {
+  if (!version) fail(`There is no version ${VERSION} to release.`);
+  const state = version.attributes.appStoreState;
+  if (state !== "PENDING_DEVELOPER_RELEASE") {
+    fail(`Version ${VERSION} is «${state}»; only an approved version waiting for release can be released.`);
+  }
+  await must(
+    "POST",
+    "/v1/appStoreVersionReleaseRequests",
+    {
+      data: {
+        type: "appStoreVersionReleaseRequests",
+        relationships: { appStoreVersion: { data: { type: "appStoreVersions", id: version.id } } },
+      },
+    },
+    `Releasing version ${VERSION}`,
+  );
+  const released = await must("GET", `/v1/appStoreVersions/${version.id}`, null, "Reading the version back");
+  console.log(`Released. Version ${VERSION} is now «${released.data.attributes.appStoreState}».`);
+  process.exit(0);
+}
 if (!version) {
   const attributes = { platform: "IOS", versionString: VERSION, releaseType: "MANUAL" };
   if (live?.attributes.copyright) attributes.copyright = live.attributes.copyright;

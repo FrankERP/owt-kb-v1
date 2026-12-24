@@ -44,6 +44,8 @@ export interface SongHistoryEntry {
 interface PlayerState {
   track: AudioTrack | null;
   isPlaying: boolean;
+  /** Asked to play and still waiting for sound: a load, or a stall mid-song. */
+  loading: boolean;
 }
 
 /** A run of tracks played one after another («Ensayar el setlist»). `null` = one track. */
@@ -54,6 +56,9 @@ export interface PlayerQueue {
 
 interface PlayerContextValue {
   player: PlayerState;
+  /** Counts the tracks that failed with nothing left to move on to. `AudioPlayer` says so in a
+   *  toast; it cannot be said here, because this provider sits above the toasts'. */
+  loadFailures: number;
   playTrack: (track: AudioTrack) => void;
   queue: PlayerQueue | null;
   /** Start a run at `index`; it advances by itself when each track ends. */
@@ -87,7 +92,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioOriginRef = useRef<HTMLElement | null>(null);
   const sheetRequestRef = useRef<{ id: number; controller: AbortController | null }>({ id: 0, controller: null });
-  const [player, setPlayer] = useState<PlayerState>({ track: null, isPlaying: false });
+  const [player, setPlayer] = useState<PlayerState>({ track: null, isPlaying: false, loading: false });
+  const [loadFailures, setLoadFailures] = useState(0);
+  // Whether anything is loaded, for the element's `error` listener (registered once): emptying the
+  // src on close raises one too, and that is nobody's failure.
+  const loadedRef = useRef(false);
   const [queue, setQueue] = useState<PlayerQueue | null>(null);
   // The `ended` listener is registered once, so it reads the run through a ref.
   const queueRef = useRef<PlayerQueue | null>(null);
@@ -103,8 +112,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const el = audioRef.current;
     if (!el) return;
     el.src = track.url;
-    setPlayer({ track, isPlaying: true });
-    startPlayback(el, () => setPlayer(p => (p.track === track ? { ...p, isPlaying: false } : p)));
+    loadedRef.current = true;
+    setPlayer({ track, isPlaying: true, loading: true });
+    startPlayback(el, () => setPlayer(p => (p.track === track ? { ...p, isPlaying: false, loading: false } : p)));
   }, []);
 
   const setRun = useCallback((next: PlayerQueue | null) => {
@@ -129,19 +139,31 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     audioRef.current = el;
     setAudioReady(true);
     const onEnd = () => {
-      if (!advance(1)) setPlayer(p => ({ ...p, isPlaying: false }));
+      if (!advance(1)) setPlayer(p => ({ ...p, isPlaying: false, loading: false }));
     };
     // A mix that fails to load mid-run (a 404, a session that expired) moves on to
     // the next song rather than stalling a locked phone in silence. `closePlayer`
-    // ends the run BEFORE it empties the src, so its own error never advances.
+    // ends the run BEFORE it empties the src, so its own error never advances. With no
+    // next song (one track, or the run's last) the member is told instead.
     const onError = () => {
-      if (queueRef.current) advance(1);
+      if (!loadedRef.current) return;
+      if (advance(1)) return;
+      setPlayer(p => ({ ...p, isPlaying: false, loading: false }));
+      setLoadFailures(n => n + 1);
     };
+    const onWaiting = () => setPlayer(p => (p.isPlaying && !p.loading ? { ...p, loading: true } : p));
+    const onSound = () => setPlayer(p => (p.loading ? { ...p, loading: false } : p));
     el.addEventListener("ended", onEnd);
     el.addEventListener("error", onError);
+    el.addEventListener("waiting", onWaiting);
+    el.addEventListener("playing", onSound);
+    el.addEventListener("canplay", onSound);
     return () => {
       el.removeEventListener("ended", onEnd);
       el.removeEventListener("error", onError);
+      el.removeEventListener("waiting", onWaiting);
+      el.removeEventListener("playing", onSound);
+      el.removeEventListener("canplay", onSound);
       el.pause();
       setAudioReady(false);
       audioRef.current = null;
@@ -210,19 +232,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!el || !player.track) return;
     if (player.isPlaying) {
       el.pause();
-      setPlayer(p => ({ ...p, isPlaying: false }));
+      setPlayer(p => ({ ...p, isPlaying: false, loading: false }));
+    } else if (el.error) {
+      // A track that failed stays failed until it is loaded again: `play()` alone only refuses.
+      load(player.track);
     } else {
       const track = player.track;
       setPlayer(p => ({ ...p, isPlaying: true }));
       startPlayback(el, () => setPlayer(p => (p.track === track ? { ...p, isPlaying: false } : p)));
     }
-  }, [player.track, player.isPlaying]);
+  }, [player.track, player.isPlaying, load]);
 
   const closePlayer = useCallback((fallback?: HTMLElement | null) => {
     setRun(null);
+    loadedRef.current = false;
     const el = audioRef.current;
     if (el) { el.pause(); el.src = ""; }
-    setPlayer({ track: null, isPlaying: false });
+    setPlayer({ track: null, isPlaying: false, loading: false });
     if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
       try { navigator.mediaSession.metadata = null; } catch { /* unsupported */ }
     }
@@ -280,8 +306,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // every consumer (all ~140 song cards) re-renders on any parent render. The
   // callbacks are already stable (useCallback), so only the state values matter.
   const value = useMemo(
-    () => ({ player, playTrack, queue, playQueue, skip, togglePlay, closePlayer, seek, getAudio, audioReady, sheet, sheetLoading, sheetError, sheetPlayKey, openSheet, closeSheet }),
-    [player, playTrack, queue, playQueue, skip, togglePlay, closePlayer, seek, getAudio, audioReady, sheet, sheetLoading, sheetError, sheetPlayKey, openSheet, closeSheet],
+    () => ({ player, loadFailures, playTrack, queue, playQueue, skip, togglePlay, closePlayer, seek, getAudio, audioReady, sheet, sheetLoading, sheetError, sheetPlayKey, openSheet, closeSheet }),
+    [player, loadFailures, playTrack, queue, playQueue, skip, togglePlay, closePlayer, seek, getAudio, audioReady, sheet, sheetLoading, sheetError, sheetPlayKey, openSheet, closeSheet],
   );
 
   return (

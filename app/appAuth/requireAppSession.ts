@@ -24,7 +24,9 @@ import { verifyAppAccessToken } from "./tokens";
 import { loadAppGrant } from "./grantStore";
 import { meetsNeeds, type AppNeeds } from "./levels";
 import type { AppPlatform } from "./clients";
+import { needsUpgrade, UPGRADE_REQUIRED } from "./minBuild";
 import {
+  jsonNoStore,
   appForbiddenResponse,
   appPreflightResponse,
   appUnauthorizedResponse,
@@ -67,6 +69,10 @@ export async function requireAppSession(request: Request, opts: { needs: AppNeed
   }
   const grant = lookup.grant;
   if (grant.sub !== sub || grant.origin !== origin) return { ok: false, response: appUnauthorizedResponse("invalid_token") };
+  // After the token, so a stranger learns nothing; before any read the old build might misparse.
+  if (needsUpgrade(grant.platform, request.headers.get("x-app-build"), process.env, request.headers.get("x-app-platform"))) {
+    return { ok: false, response: jsonNoStore(UPGRADE_REQUIRED, 426) };
+  }
 
   let access: MemberAccess;
   try {

@@ -889,7 +889,7 @@ describe("KidsPlanner — a failed save never reads as success", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Guardar borradores" }));
 
-    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/No se guardaron/));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/No se guardó Domingo, 13 de septiembre/));
     // ONE Sunday was touched, so exactly one PUT went out — the untouched,
     // seatless Sundays must not mint empty documents.
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -897,6 +897,8 @@ describe("KidsPlanner — a failed save never reads as success", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
       date: "2026-09-13",
       seats: { chiquitos: "c1" },
+      // What the page read for that Sunday (nothing stored yet): the writer refuses a changed one.
+      seen: {},
     });
     // The button came back, still enabled, still announcing unsaved work.
     expect(

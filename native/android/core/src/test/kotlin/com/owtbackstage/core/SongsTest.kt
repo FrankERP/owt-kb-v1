@@ -23,6 +23,24 @@ class SongsDecodingTest {
         assertEquals(90, songs.first().bpm)
     }
 
+    // Fable review 2026-12-23: one song the phone cannot read drops that row, never the whole Biblioteca.
+    @Test fun anUnreadableSongDropsOnlyThatRow() {
+        val json = """
+        { "songs": [ { "id": "s1", "slug": "cordero", "title": "Cordero y León" },
+                     { "id": "s2", "title": "Sin slug" },
+                     { "id": "s3", "slug": "santo", "title": "Santo", "bpm": "noventa" },
+                     "not a song",
+                     { "id": "s4", "slug": "gracia", "title": "Gracia" } ] }
+        """
+        val songs = BackstageJson.decodeFromString(SongsResponse.serializer(), json).songs
+        assertEquals(listOf("cordero", "gracia"), songs.map { it.slug })
+    }
+
+    @Test fun aCatalogueThatIsNotAListStillFails() {
+        val failed = runCatching { BackstageJson.decodeFromString(SongsResponse.serializer(), """{ "songs": {} }""") }
+        assertTrue(failed.isFailure)
+    }
+
     @Test fun decodesAFlatSong() {
         val json = """
         { "song": { "id": "s1", "slug": "santo", "title": "Santo", "original": null, "artist": null, "key": "G",
@@ -56,6 +74,34 @@ class SongsDecodingTest {
         assertEquals("bass", detail.preferredFamily)
         val audio = BackstageJson.decodeFromString(MixAudioResponse.serializer(), """{"url":"https://cdn.sanity.io/files/p/d/a.mp3"}""")
         assertEquals("https://cdn.sanity.io/files/p/d/a.mp3", audio.url)
+    }
+
+    private fun withHistory(history: String?): SongDetail {
+        val tail = history?.let { """, "history": $it""" } ?: ""
+        return BackstageJson.decodeFromString(SongResponseWire.serializer(), """{ "song": { "id": "s1", "slug": "santo", "title": "Santo"$tail } }""").song.detail()
+    }
+
+    @Test fun decodesTheLastTimesPlayed() {
+        val history = withHistory(
+            """[ { "date": "2026-12-20", "day": "sunday", "key": "Bb", "leaders": ["Gaby", "Hugo"] },
+                 { "date": "2026-12-05", "day": "saturday", "key": null, "leaders": ["Gaby"] },
+                 { "date": "2026-11-29", "day": "sunday", "key": "A", "leaders": [] } ]""",
+        ).history
+        assertEquals(
+            listOf("Domingo 20 de diciembre de 2026", "Sábado 5 de diciembre de 2026", "Domingo 29 de noviembre de 2026"),
+            history.map { it.dayLabel },
+        )
+        assertEquals(listOf("Dirigieron Gaby y Hugo", "Dirigió Gaby", null), history.map { it.ledBy })
+        assertEquals(listOf("Bb", null, "A"), history.map { it.key })
+    }
+
+    @Test fun aHistoryThatCannotBeReadNeverFailsTheSong() {
+        // An older server, or a copy kept before it.
+        assertEquals(emptyList<SongPlay>(), withHistory(null).history)
+        assertEquals(emptyList<SongPlay>(), withHistory("null").history)
+        assertEquals(emptyList<SongPlay>(), withHistory("""{ "rows": [] }""").history)
+        val mixed = withHistory("""[ { "key": "A" }, "x", { "date": "ayer" }, { "date": "2026-12-20", "leaders": null, "new": 1 } ]""")
+        assertEquals(listOf(SongPlay("2026-12-20")), mixed.history)
     }
 
     @Test fun artistsDecodeWithAFallback() {
@@ -199,6 +245,12 @@ class LibraryTest {
     @Test fun aSetlistSongOpensItsPage() {
         val seed = SongSeed.of(AppSong(slug = "santo", title = "Santo", key = "G"))
         assertEquals("santo", seed?.slug)
+        assertEquals("G", seed?.serviceKey)
+        // The song's own key and the service's travel apart; the Biblioteca's rows carry no service.
+        val moved = SongSeed.of(AppSong(slug = "santo", title = "Santo", key = "G", songKey = "A"))
+        assertEquals("A" to "G", moved?.key to moved?.serviceKey)
+        assertNull(SongSeed.of(AppSong(slug = "santo", title = "Santo", key = " ", songKey = "A"))?.serviceKey)
+        assertNull(SongSeed.of(LibrarySong(id = "s1", slug = "santo", title = "Santo", key = "A")).serviceKey)
         assertNull(SongSeed.of(AppSong(slug = null, title = "Sin página")))
     }
 }

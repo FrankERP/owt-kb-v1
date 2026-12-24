@@ -68,6 +68,10 @@ function armFor(access: Access, ministry: MinistryId, mode: MinistryEventMode): 
 // ── The GROQ ────────────────────────────────────────────────────────────────
 
 const OF_MINISTRY = `_type == "${MINISTRY_EVENT_TYPE}" && _id in path("${MINISTRY_EVENT_TYPE}.*") && ministry == $ministry`;
+
+/** Does any published class fall on `$dates`? Asked by the daily reminders only when the clock cut their
+ *  classes' step, to tell a lost reminder from a merely slow evening. A count: no member data. */
+export const CLASSES_DUE_QUERY = `count(*[${OF_MINISTRY} && published == true && defined(lesson) && lesson.track != "sin_clase" && date in $dates])`;
 const BASE = `${OF_MINISTRY} && date >= $from && date <= $to`;
 const MEMBER_ARM =
   `published == true && (audience.kind == "ministry" || (audience.kind == "groups" && count(audience.groups[@ in $groups]) > 0))`;

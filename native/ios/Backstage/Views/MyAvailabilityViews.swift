@@ -48,7 +48,7 @@ struct MyAvailabilityEntry: View {
     static func subtitle(_ summary: MyAvailabilityStore.Summary) -> (text: String, tone: Color) {
         switch summary {
         case .unsaved(let n): (MyAvailabilityCopy.changes(n), BS.warning)
-        case .days(let n): n > 0 ? (MyAvailabilityCopy.days(n), BS.availability) : ("Sin días marcados", BS.inkDim)
+        case .days(let n): n > 0 ? (MyAvailabilityCopy.days(n), BS.availabilityInk) : ("Sin días marcados", BS.inkDim)
         case .unknown: (MyAvailabilityCopy.entrySubtitle, BS.inkDim)
         }
     }
@@ -316,7 +316,7 @@ struct MyAvailabilityScreen: View {
     }
 
     private func ledeText(count: Int) -> Text {
-        let lead = count > 0 ? Text(MyAvailabilityCopy.days(count)).foregroundColor(BS.availability).bold()
+        let lead = count > 0 ? Text(MyAvailabilityCopy.days(count)).foregroundColor(BS.availabilityInk).bold()
             : Text("Sin días marcados").bold()
         return store.rehearsal ? lead + Text(" · el viernes es ensayo") : lead
     }
@@ -486,7 +486,7 @@ struct MyAvailabilityScreen: View {
                 if count > 0 {
                     Text(count == 1 ? "1 día" : "\(count) días")
                         .font(.bsBody(14, .semibold))
-                        .foregroundStyle(BS.availability)
+                        .foregroundStyle(BS.availabilityInk)
                 }
             }
             .padding(.horizontal, 8)
@@ -677,7 +677,7 @@ private struct MyDayCell: View {
 
     private var numberColor: Color {
         if past { return BS.inkDim.opacity(0.45) }
-        return marked ? BS.availability : BS.ink
+        return marked ? BS.availabilityInkOnFill : BS.ink
     }
 
     static func toneColor(_ tone: String) -> Color {
@@ -867,14 +867,14 @@ struct MyAvailabilityDaySheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    TeamEyebrow(text: allMarked ? "No puedo" : "Disponible", tone: allMarked ? BS.availability : BS.sheetTitle)
+                    TeamEyebrow(text: allMarked ? "No puedo" : "Disponible", tone: allMarked ? BS.availabilityInk : BS.sheetTitle)
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(title)
                             .font(.bsDisplay(24))
                             .foregroundStyle(BS.ink)
                             .fixedSize(horizontal: false, vertical: true)
                         if !single {
-                            Text("\(dates.count) días").font(.bsBody(15, .semibold)).foregroundStyle(BS.availability)
+                            Text("\(dates.count) días").font(.bsBody(15, .semibold)).foregroundStyle(BS.availabilityInk)
                         }
                     }
                 }
@@ -1371,7 +1371,7 @@ struct MyAvailabilityListLens: View {
         return HStack(alignment: .top, spacing: 14) {
             Text("\(DayMath.parts(first)?.d ?? 0)")
                 .font(.bsDisplay(22))
-                .foregroundStyle(BS.availability)
+                .foregroundStyle(BS.availabilityInkOnFill)
                 .frame(width: 44, height: 44)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BS.availability.opacity(0.12)))
             VStack(alignment: .leading, spacing: 3) {

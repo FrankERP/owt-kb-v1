@@ -116,8 +116,9 @@ async function emailLeads(
   o: { authorName: string; roleType: string; serviceDate: string; identity: ServiceIdentity; body: string; pastor?: boolean },
   path: string,
 ): Promise<void> {
-  const members = await operationalClient.fetch<{ _id: string; email?: string; notifPrefs?: unknown }[]>(
-    `*[_type == "teamMembers" && _id in $ids]{ _id, ${memberFields(["email", "notifPrefs"])} }`,
+  const members = await operationalClient.fetch<{ _id: string; email?: string; notifPrefs?: unknown; disabled?: boolean }[]>(
+    // A deactivated person gets no thread email: its button opens an app they cannot enter (Fable review 2026-12-23).
+    `*[_type == "teamMembers" && _id in $ids]{ _id, ${memberFields(["email", "notifPrefs", "disabled"])} }`,
     { ids: leadIds },
   );
   const allow = getAllowlist();
@@ -132,6 +133,7 @@ async function emailLeads(
   // Serial, like every other app sender (ADR-0013).
   for (const m of members ?? []) {
     const email = m.email?.trim().toLowerCase();
+    if (m.disabled === true) continue;
     if (!email || !isEmailAllowed(email, allow) || !wantsNotification(m.notifPrefs, "proposals")) continue;
     const to = redirectTo || email;
     const finalSubject = redirectTo ? `[→ ${email}] ${subject}` : subject;

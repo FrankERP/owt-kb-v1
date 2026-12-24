@@ -8,6 +8,7 @@ import { requireRecentSignIn } from "@/app/appAuth/recentSignIn";
 import { jsonNoStore } from "@/app/appAuth/responses";
 import { PEOPLE_WORDS, freshSuperAdmin, personGone, resolvePersonToken, unknownOutcome } from "@/app/utils/appPeopleDoor";
 import { setMemberPasswordAsAdmin } from "@/app/utils/memberPasswordCommit";
+import { endOtherSessions } from "@/app/utils/accountStepUp";
 import { MemberDeletedError } from "@/app/utils/memberPrivateWrite";
 import { accountDeletedBody } from "@/app/utils/accountDeleted";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
@@ -42,5 +43,7 @@ async function postHandler(request: Request, { params }: { params: Promise<{ tok
     console.error("[app-people] password write failed");
     return unknownOutcome();
   }
+  // As on the web: a reset ends every session of that person (Fable review 2026-12-23).
+  await endOtherSessions(target.id);
   return jsonNoStore({ ok: true });
 }

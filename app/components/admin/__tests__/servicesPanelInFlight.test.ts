@@ -105,7 +105,7 @@ describe("a mutating dialog cannot be abandoned mid-flight", () => {
     // DayCard hosts the SAME editor for the same audience and had the same
     // hole; it guards its CueDialog directly rather than through Modal.
     expect(DAY_CARD).toContain("onBusyChange={setSetlistSaving}");
-    expect(DAY_CARD).toMatch(/onDismiss=\{\(\) => \{ if \(!setlistSaving\)/);
+    expect(DAY_CARD).toMatch(/onDismiss=\{\(\) => \{ if \(!setlistSaving[ )&]/);
     // Every `<Modal` in this panel carries a busy decision: one `busy={` per
     // `<Modal`. A new dialog added without one breaks the equality rather than
     // slipping in unguarded.

@@ -57,7 +57,7 @@ export default async function TeamYearPage() {
         </Button>
         <p className={`${SHEET_TITLE} mt-4`}>Alabanza · Solo admins</p>
         <h1 className={`${PAGE_TITLE} mt-2`}>El equipo en {year}</h1>
-        <p className={`${PAGE_LEDE} mt-3`}>Todo lo que hicimos juntos este año, con el detalle de cada persona.</p>
+        <p className={`${PAGE_LEDE} mt-3`}>Todo lo que hicimos juntos en {year}, con el detalle de cada persona.</p>
         <div className="mt-10">
           {team ? (
             <TeamYearView team={team} members={members} app={app} />

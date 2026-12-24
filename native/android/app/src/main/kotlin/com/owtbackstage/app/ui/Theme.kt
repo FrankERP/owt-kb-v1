@@ -37,7 +37,11 @@ data class BackstageColors(
     val positive: Color,
     val negative: Color,
     val key: Color,
+    /** «Mi disponibilidad»'s orange for fills, dots and borders. As words in the light theme it is too faint (3.3:1). */
     val availability: Color,
+    /** Its words on the page or a card, and on its own fill: at least 4.5:1 in both themes. */
+    val availabilityInk: Color,
+    val availabilityInkOnFill: Color,
     val sheetTitle: Color,
     val isDark: Boolean,
 )
@@ -58,6 +62,8 @@ val DarkColors = BackstageColors(
     negative = rgb(248, 113, 113),
     key = rgb(227, 155, 198),
     availability = rgb(249, 115, 22),
+    availabilityInk = rgb(249, 115, 22),
+    availabilityInkOnFill = rgb(249, 115, 22),
     sheetTitle = rgb(200, 216, 235).copy(alpha = 0.5f),
     isDark = true,
 )
@@ -76,6 +82,8 @@ val LightColors = BackstageColors(
     negative = rgb(161, 27, 27),
     key = rgb(163, 63, 117),
     availability = rgb(234, 88, 12),
+    availabilityInk = rgb(194, 65, 12),
+    availabilityInkOnFill = rgb(154, 52, 18),
     sheetTitle = rgb(31, 50, 71).copy(alpha = 0.7f),
     isDark = false,
 )
@@ -123,12 +131,14 @@ fun bsLabel(size: Int, tracking: Float = 0.08f) =
 fun toneColor(kind: ServiceKind?): Color = when (kind) {
     ServiceKind.Sunday -> BS.accent
     ServiceKind.Saturday -> BS.warning
-    ServiceKind.Special -> BS.info
+    // A kind this build does not know is drawn like a special service (Fable review 2026-12-23).
+    ServiceKind.Special, ServiceKind.Unknown -> BS.info
     null -> BS.ink.copy(alpha = 0f)
 }
 
 @Composable
-fun toneWash(kind: ServiceKind): Color = toneColor(kind).copy(alpha = if (kind == ServiceKind.Special) 0.16f else 0.14f)
+fun toneWash(kind: ServiceKind): Color =
+    toneColor(kind).copy(alpha = if (kind == ServiceKind.Special || kind == ServiceKind.Unknown) 0.16f else 0.14f)
 
 @Composable
 fun BackstageTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {

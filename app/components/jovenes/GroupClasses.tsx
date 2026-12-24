@@ -50,13 +50,17 @@ import PersonSelect from "./PersonSelect";
 import AwayNote from "./AwayNote";
 import { awayNames } from "@/app/utils/jovenesAway";
 import SectionHead from "./SectionHead";
+import PublishButton from "./PublishButton";
+import { DRAFT_HINT, savedWords } from "./publishWords";
 import { eventUrl, eventsUrl, halfTypedClock, sendEventWrite } from "./eventWrite";
+import { confirmLeaveIfUnsaved, useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
 
 const MINISTRY = "jovenes";
 
+// `base`: the form as it opened, so closing asks only when something was changed.
 type Dialog =
-  | { kind: "class"; event: ClassView | null; form: ClassForm; token: string }
-  | { kind: "book"; form: BookForm; tokens: string[] | null; created: number; frozen: boolean }
+  | { kind: "class"; event: ClassView | null; form: ClassForm; base: string; token: string }
+  | { kind: "book"; form: BookForm; base: string; tokens: string[] | null; created: number; frozen: boolean }
   | { kind: "shift"; anchor: ClassView; token: string }
   | { kind: "swap"; a: ClassView; b: string };
 
@@ -87,9 +91,16 @@ export default function GroupClasses({
   const roster: Roster | null = rosters.find((r) => r.series === picked) ?? rosters[0] ?? null;
   const [showPast, setShowPast] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  // «Borrar clase» asks twice, like «Borrar reunión» in the calendar and the Saturday planner: it sat in
+  // the same footer as «Cancelar» and deleted at one tap (Fable review 2026-12-23).
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ticking, setTicking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // A stopped «Nuevo libro» still holds the classes it did not create: closing it asks too.
+  const dirty = (dialog?.kind === "class" || dialog?.kind === "book") && (JSON.stringify(dialog.form) !== dialog.base || (dialog.kind === "book" && dialog.frozen));
+  useUnsavedGuard(dirty && !busy);
 
   if (groups.length === 0) return null;
   const tone = groupTone(group);
@@ -99,7 +110,7 @@ export default function GroupClasses({
   const split = roster ? splitRoster(roster, today) : null;
 
   function close() {
-    if (busy) return;
+    if (busy || (dirty && !confirmLeaveIfUnsaved())) return;
     // A «Nuevo libro» that stopped part way already created some classes: show them, so nobody
     // starts the book again with fresh tokens and duplicates it.
     if (dialog?.kind === "book" && dialog.created > 0) {
@@ -116,7 +127,9 @@ export default function GroupClasses({
 
   function openClass(event: ClassView | null) {
     setError(null);
-    setDialog({ kind: "class", event, form: classForm(group, today, roster?.series ?? "", event ?? undefined), token: crypto.randomUUID() });
+    setConfirmDelete(false);
+    const form = classForm(group, today, roster?.series ?? "", event ?? undefined);
+    setDialog({ kind: "class", event, form, base: JSON.stringify(form), token: crypto.randomUUID() });
   }
   function patchClass(patch: Partial<ClassForm>) {
     setDialog((d) => (d?.kind === "class" ? { ...d, form: { ...d.form, ...patch } } : d));
@@ -140,7 +153,7 @@ export default function GroupClasses({
         return setError(r.message);
       }
       setDialog(null);
-      toast({ message: event ? "Clase guardada" : "Clase creada", tone: "ok" });
+      toast({ message: savedWords("Clase", { published: form.published, before: event }), tone: "ok" });
       router.refresh();
     } catch {
       setError("No se pudo guardar. Intenta de nuevo.");
@@ -192,7 +205,8 @@ export default function GroupClasses({
   // ── «Nuevo libro» ──
   function openBook() {
     setError(null);
-    setDialog({ kind: "book", form: bookForm(group, today), tokens: null, created: 0, frozen: false });
+    const form = bookForm(group, today);
+    setDialog({ kind: "book", form, base: JSON.stringify(form), tokens: null, created: 0, frozen: false });
   }
   function patchBook(patch: Partial<BookForm>) {
     setDialog((d) => (d?.kind === "book" && !d.frozen ? { ...d, form: { ...d.form, ...patch } } : d));
@@ -221,7 +235,10 @@ export default function GroupClasses({
       }
       setDialog(null);
       setPicked(dialog.form.series.trim());
-      toast({ message: `${rows.length} clases creadas`, tone: "ok" });
+      toast({
+        message: dialog.form.published ? `${rows.length} clases creadas y publicadas` : `${rows.length} clases guardadas como borrador: todavía no las ve nadie`,
+        tone: "ok",
+      });
       router.refresh();
     } catch {
       setDialog((d) => (d?.kind === "book" ? { ...d, created } : d));
@@ -334,6 +351,8 @@ export default function GroupClasses({
                 <span className="font-body text-[14px] text-ink-muted">Hecho</span>
               </Checkbox>
             )}
+            {/* A «No hubo clase» row stays a draft on purpose: only the leaders see it. */}
+            {!gap && !c.published && <PublishButton event={c} name={c.title ?? TRACK_LABEL[c.lesson.track]} />}
             <Menu
               label={`Opciones de ${c.title ?? "la clase"}`}
               trigger={
@@ -523,11 +542,20 @@ export default function GroupClasses({
                 onChange={(e) => patchClass({ notes: e.target.value })}
               />
             </label>
-            <PublishedSwitch id="jovenes-class-published" checked={dialog.form.published} onChange={(published) => patchClass({ published })} />
+            <PublishedSwitch
+              id="jovenes-class-published"
+              hint={dialog.form.track === "sin_clase" ? "La ven los pastores del grupo" : "La ven los pastores del grupo y se le avisa a su responsable"}
+              checked={dialog.form.published}
+              onChange={(published) => patchClass({ published })}
+            />
             {error && <CueDialogStatus tone="error">{error}</CueDialogStatus>}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               {dialog.event ? (
-                <Button variant="ghost" size="lg" onClick={removeClass} disabled={busy}>Borrar clase</Button>
+                confirmDelete ? (
+                  <Button variant="danger" size="lg" onClick={removeClass} busy={busy} busyLabel="Borrando…">Sí, borrar</Button>
+                ) : (
+                  <Button variant="ghost" size="lg" onClick={() => setConfirmDelete(true)} disabled={busy}>Borrar clase</Button>
+                )
               ) : (
                 <span />
               )}
@@ -628,12 +656,12 @@ function TrackPicker({ value, onChange }: { value: LessonTrack; onChange: (t: Le
   );
 }
 
-function PublishedSwitch({ id, checked, onChange }: { id: string; checked: boolean; onChange: (v: boolean) => void }) {
+function PublishedSwitch({ id, hint, checked, onChange }: { id: string; /** Who sees it, and who is told, once published. */ hint: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <div className="flex items-center justify-between gap-4 border-t border-ink/[0.10] pt-4">
       <span id={id} className="min-w-0">
         <span className="block font-body text-[17px] text-ink">Publicada</span>
-        <span className="block font-body text-[13px] text-ink-muted">La ven los pastores del grupo</span>
+        <span className="block font-body text-[13px] text-ink-muted">{checked ? hint : DRAFT_HINT}</span>
       </span>
       <Switch aria-labelledby={id} checked={checked} onChange={onChange} />
     </div>
@@ -755,7 +783,13 @@ function BookEditor({
             Agregar responsable
           </Button>
         </div>
-        <PublishedSwitch id="jovenes-book-published" checked={f.published} onChange={(published) => onPatch({ published })} />
+        <PublishedSwitch
+          id="jovenes-book-published"
+          // «Nuevo libro» writes quiet (`announce: false`): each responsable hears from the reminders.
+          hint="Las ven los pastores del grupo. A cada responsable le llega su recordatorio antes de su clase"
+          checked={f.published}
+          onChange={(published) => onPatch({ published })}
+        />
       </fieldset>
       {rows.length > 0 && (
         <div>

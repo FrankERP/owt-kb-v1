@@ -254,6 +254,15 @@ describe("countFairnessMonthsListing (AD1 D3 C.4)", () => {
     expect(h.reads[0]).toContain('count(*[_type == "fairnessMonth" && $member in people[].member._ref])');
   });
 
+  it("with a month, counts only from it on (the admin's delete); a bad month throws before any read", async () => {
+    const h = harness([record("2026-10", [ALMA]), record("2026-11", [ALMA]), record("2026-12", [ALMA]), record("2027-01", [BRUNO])]);
+    expect(await countFairnessMonthsListing(ALMA, { clients: { read: h.read } }, "2026-11")).toBe(2);
+    expect(await countFairnessMonthsListing(ALMA, { clients: { read: h.read } }, "2027-01")).toBe(0);
+    const reads = h.reads.length;
+    await expect(countFairnessMonthsListing(ALMA, { clients: { read: h.read } }, "")).rejects.toThrow(/no valid month/);
+    expect(h.reads).toHaveLength(reads);
+  });
+
   it("still counts a month after the scrub (the blocks stay as history)", async () => {
     const h = harness([record("2026-10", [ALMA])]);
     await scrubFairnessName(ALMA, { clients: { read: h.read, write: h.write } });

@@ -6,6 +6,30 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        ZStack {
+            phaseContent
+                // Under «Actualiza Backstage», nothing is read aloud or touched (Fable review 2026-12-23).
+                .accessibilityHidden(model.upgradeRequired != nil)
+            if let words = model.upgradeRequired {
+                UpgradeRequiredView(message: words)
+                    .transition(.opacity)
+                    .zIndex(1)
+            }
+        }
+        .background(BS.base.ignoresSafeArea())
+        .tint(BS.accent)
+        .animation(.default, value: model.phase)
+        .animation(.default, value: model.upgradeRequired)
+        // The person's theme and text size (N-PF1 D7). One modifier each, whatever the choice, so a
+        // change never rebuilds the screen; the windows follow too, for what UIKit presents.
+        .preferredColorScheme(model.profile.theme.colorScheme)
+        .dynamicTypeSize(model.profile.textSize.range)
+        .onChange(of: model.profile.theme, initial: true) { _, theme in WindowAppearance.apply(theme) }
+    }
+
+    /// The screen for the phase. Kept built under «Actualiza Backstage», so nothing on it is thrown away.
+    @ViewBuilder
+    private var phaseContent: some View {
         Group {
             switch model.phase {
             case .starting:
@@ -23,14 +47,55 @@ struct RootView: View {
                 OfflineView()
             }
         }
+    }
+}
+
+// MARK: Update required (Fable review 2026-12-23)
+
+/// The words of «Actualiza Backstage», apart from the view so a test can read them.
+enum UpgradeRequiredCopy {
+    static let title = "Actualiza Backstage"
+    static let button = "Abrir App Store"
+}
+
+/// The server refused this build (426 `upgrade_required`): the whole screen says so, in the server's words, with the
+/// way to the App Store. The session is kept, so the updated app opens signed in.
+struct UpgradeRequiredView: View {
+    @Environment(\.openURL) private var openURL
+    let message: String
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Spacer()
+            Image("BackstageMark")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 88, height: 88)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(spacing: 12) {
+                Text(UpgradeRequiredCopy.title)
+                    .font(.bsDisplay(32))
+                    .foregroundStyle(BS.ink)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                Text(message)
+                    .font(.bsBody(16))
+                    .foregroundStyle(BS.inkMuted)
+                    .multilineTextAlignment(.center)
+            }
+            Spacer()
+            Button {
+                openURL(UpgradeRequired.appStoreURL)
+            } label: {
+                Text(UpgradeRequiredCopy.button)
+            }
+            .buttonStyle(BrandButtonStyle())
+        }
+        .padding(24)
+        .frame(maxWidth: 480)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(BS.base.ignoresSafeArea())
-        .tint(BS.accent)
-        .animation(.default, value: model.phase)
-        // The person's theme and text size (N-PF1 D7). One modifier each, whatever the choice, so a
-        // change never rebuilds the screen; the windows follow too, for what UIKit presents.
-        .preferredColorScheme(model.profile.theme.colorScheme)
-        .dynamicTypeSize(model.profile.textSize.range)
-        .onChange(of: model.profile.theme, initial: true) { _, theme in WindowAppearance.apply(theme) }
     }
 }
 
@@ -55,6 +120,7 @@ struct SignInView: View {
                 Text("BACKSTAGE")
                     .font(.bsDisplay(44))
                     .tracking(2)
+                    .bigTitle()
                     .foregroundStyle(BS.ink)
                 Text("OASIS")
                     .font(.bsLabel(13))
@@ -100,6 +166,8 @@ enum MainTab: Hashable {
 
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
+    /// The keyboard's commands; nil in a test.
+    @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
     let me: Me
     @State private var showingProfile = false
     /// «Avisos» (N-N1 D8), from the bell on every tab's top bar.
@@ -180,6 +248,7 @@ struct MainTabs: View {
             // A notice tapped before these tabs existed still brings its ministry forward.
             if model.pushTarget != nil { routePush() }
         }
+        .modifier(TabShortcuts(tabs: destinations, answer: answerShortcut))
         .onChange(of: ministry) { _, now in
             opened.insert(now)
             // The whole screen changed: VoiceOver starts again from the new page.
@@ -220,13 +289,61 @@ struct MainTabs: View {
         .animation(.easeOut(duration: 0.25), value: model.toast)
         .task(id: model.toast) {
             guard model.toast != nil else { return }
-            try? await Task.sleep(for: .seconds(2.5))
+            // Two lines need longer to read than «Publicado».
+            try? await Task.sleep(for: .seconds((model.toast?.count ?? 0) > 40 ? 4.5 : 2.5))
             if !Task.isCancelled { model.toast = nil }
         }
     }
 }
 
+/// Tells the menu which tabs show, and hands the tabs what the menu asks for.
+private struct TabShortcuts: ViewModifier {
+    @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
+    let tabs: [MainTab]
+    let answer: (AppShortcuts.Request) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: tabs, initial: true) { _, now in shortcuts?.tabs = now }
+            .onChange(of: shortcuts?.requests) { _, _ in
+                if let wanted = shortcuts?.request { answer(wanted) }
+            }
+            // Signed out: the menu goes back to «Pestaña 1».
+            .onDisappear { shortcuts?.tabs = [] }
+    }
+}
+
 extension MainTabs {
+    /// The keyboard's commands on the tabs: a tab by its place, the Biblioteca's search, and the reload that pulling
+    /// down does on the tab showing.
+    fileprivate func answerShortcut(_ request: AppShortcuts.Request) {
+        switch request {
+        case .tab(let place):
+            if destinations.indices.contains(place) { tabs[ministry] = destinations[place] }
+        case .search:
+            if destinations.contains(.library) {
+                tabs[ministry] = .library
+            } else if ministries.contains(.worship), MainDestinations.of(me, showing: .worship).contains(.library) {
+                ministryRaw = AppMinistry.worship.rawValue
+                tabs[.worship] = .library
+            } else {
+                return
+            }
+            shortcuts?.openSearch()
+        case .reload:
+            let showing = tab(ministry).wrappedValue
+            Task {
+                switch showing {
+                case .home, .admin: await model.reload()
+                case .library: await model.loadCatalogue(force: true)
+                case .calendar: await calendar.reload()
+                case .jovenes: _ = await jovenes.reload()
+                case .kids: await kids.reload()
+                }
+            }
+        }
+    }
+
     /// A tapped notice (N-P1) or aviso (N-N1 D8): its ministry comes forward first, then the tab that opens the
     /// target, which takes it (on its first appearance too).
     fileprivate func routePush() {
@@ -446,12 +563,15 @@ struct HomeView: View {
     /// An open «Proponer setlist» may hold an unsaved draft: it stays, and the tap only brings
     /// Inicio forward. Anything else on the stack is replaced by the notice's screen.
     private func openPushTarget() {
-        guard ministryShowing, let target = model.pushTarget, !target.isAdmin, let taken = model.consumePushTarget() else { return }
+        // A Jóvenes meeting is the Jóvenes screen's to take, even while Inicio still reads as showing (Fable review
+        // 2026-12-23).
+        guard ministryShowing, let target = model.pushTarget, !target.isAdmin, !target.isJovenes,
+              let taken = model.consumePushTarget() else { return }
         if path.contains(where: { if case .proposal = $0 { return true } else { return false } }) { return }
         switch taken {
         case .service(let service): path = [.service(service)]
         case .proposal(let service): path = [.service(service), .proposal(service)]
-        case .home, .admin, .adminAvailability: path = []
+        case .home, .admin, .adminAvailability, .jovenesMeeting: path = []
         }
     }
 
@@ -562,6 +682,7 @@ struct TopBar: View {
                         Text("BACKSTAGE")
                             .font(.bsLabel(15))
                             .tracking(3)
+                            .bigTitle()
                             .foregroundStyle(BS.ink)
                             .accessibilityAddTraits(.isHeader)
                     }
@@ -759,10 +880,17 @@ struct HomeScreen: View {
                     .columnWide()
             }
             let rest = Array(list.dropFirst()).filter { !onlyMine || $0.isMine }
-            HStack(spacing: 12) {
-                SheetTitle(text: "Después")
-                Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1)
-                MineFilter(onlyMine: $onlyMine)
+            // One line; at the biggest text the filter goes under the name, which stays whole.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    SheetTitle(text: "Después")
+                    Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1)
+                    MineFilter(onlyMine: $onlyMine)
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    SheetTitle(text: "Después", hairline: true)
+                    MineFilter(onlyMine: $onlyMine)
+                }
             }
             .padding(.top, 40)
             .padding(.bottom, 4)
@@ -803,6 +931,8 @@ struct HomeScreen: View {
                 (Text(greeting.lead).foregroundColor(BS.ink) + Text(greeting.day).foregroundColor(BS.positive))
                     .font(.bsDisplay(52, relativeTo: .largeTitle))
                     .lineSpacing(-6)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.6)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if showSub, let sub = greeting.sub, !sub.isEmpty {
@@ -899,12 +1029,44 @@ private struct ClosablePage: ViewModifier {
     @Environment(\.closePage) private var closePage
     /// A word beside the X («Editar» on a song, for managers; N-S1 D1).
     var action: PageAction?
+    /// The Biblioteca's song on an iPad: a button to put the list away, and the same one to bring it back.
+    var songAlone: SongAlone?
+    @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
+    @Environment(\.ministryShowing) private var ministryShowing
+    /// This page among the ones ⌘[ may close.
+    @State private var page = UUID()
+    @State private var onScreen = false
+
+    private func close() { if let closePage { closePage() } else { dismiss() } }
 
     func body(content: Content) -> some View {
         content
             .toolbar(.hidden, for: .navigationBar)
+            .onAppear { onScreen = true }
+            .onDisappear { onScreen = false }
+            // Another ministry's page stays built behind the one showing: it is not on screen.
+            .onChange(of: onScreen && ministryShowing, initial: true) { _, showing in
+                if showing { shortcuts?.pageShown(page) } else { shortcuts?.pageGone(page) }
+            }
+            .onChange(of: shortcuts?.closes) { _, _ in
+                if shortcuts?.topPage == page { close() }
+            }
             .safeAreaInset(edge: .top, spacing: 0) {
                 HStack(spacing: 8) {
+                    if let songAlone {
+                        Button(action: songAlone.toggle) {
+                            Image(systemName: songAlone.on ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(BS.ink)
+                                .frame(width: 36, height: 36)
+                                .background(.ultraThinMaterial, in: Circle())
+                                .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(songAlone.on ? "Mostrar la lista" : "Ver la canción a pantalla completa")
+                    }
                     Spacer()
                     if let action {
                         Button(action: action.perform) {
@@ -920,7 +1082,7 @@ private struct ClosablePage: ViewModifier {
                         }
                         .buttonStyle(.plain)
                     }
-                    Button { if let closePage { closePage() } else { dismiss() } } label: {
+                    Button { close() } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 14, weight: .bold))
                             .foregroundStyle(BS.ink)
@@ -946,7 +1108,27 @@ struct PageAction {
 }
 
 extension View {
-    func closablePage(action: PageAction? = nil) -> some View { modifier(ClosablePage(action: action)) }
+    func closablePage(action: PageAction? = nil, songAlone: SongAlone? = nil) -> some View {
+        modifier(ClosablePage(action: action, songAlone: songAlone))
+    }
+}
+
+// MARK: Leaving a sheet with changes
+
+extension View {
+    /// The question every editor asks before it throws away what was typed («Cancelar» with changes).
+    func discardDialog(isPresented: Binding<Bool>, discard: @escaping () -> Void) -> some View {
+        confirmationDialog("¿Descartar los cambios?", isPresented: isPresented, titleVisibility: .visible) {
+            Button("Descartar", role: .destructive, action: discard)
+            Button("Seguir editando", role: .cancel) {}
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// A part of a sheet telling it that it holds text nobody saved or sent (its name, and whether it does), so the
+    /// sheet asks before it closes. Nil where the screen keeps no such count.
+    @Entry var reportUnsaved: ((String, Bool) -> Void)? = nil
 }
 
 // MARK: Loading
