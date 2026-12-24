@@ -1276,6 +1276,7 @@ const SCRUB_PROJECTION = `{ _id, _rev, "people": people[]{ _key, "ref": member._
 const SCRUB_LIST_QUERY = `*[_type == "${FAIRNESS_MONTH_TYPE}" && $member in people[].member._ref]${SCRUB_PROJECTION}`;
 const SCRUB_ONE_QUERY = `*[_type == "${FAIRNESS_MONTH_TYPE}" && _id == $id][0]${SCRUB_PROJECTION}`;
 const LISTING_COUNT_QUERY = `count(*[_type == "${FAIRNESS_MONTH_TYPE}" && $member in people[].member._ref])`;
+const LISTING_COUNT_FROM_QUERY = `count(*[_type == "${FAIRNESS_MONTH_TYPE}" && month >= $from && $member in people[].member._ref])`;
 
 interface ScrubRow {
   _id: string;
@@ -1352,13 +1353,20 @@ export async function scrubFairnessName(memberId: string, deps: FairnessScrubDep
  * reference, so Sanity would let the member be deleted under them; the caller keeps the placeholder
  * when this is not 0). Throws on a bad member id or an untokened read client (before the read: an
  * untokened read of the dotted ids answers 0 with no error), and on a failed read or a non-count.
+ *
+ * `fromMonth` (`YYYY-MM`) counts that month on: the admin's delete asks only about the months Auto may still
+ * run for (a past record only needs the name it already stores). Without it, every record counts.
  */
-export async function countFairnessMonthsListing(memberId: string, deps: FairnessCountDeps): Promise<number> {
+export async function countFairnessMonthsListing(memberId: string, deps: FairnessCountDeps, fromMonth?: string): Promise<number> {
   assertMemberId(memberId, "fairness count");
+  if (fromMonth !== undefined && !isMonthString(fromMonth)) throw new Error("fairness count: no valid month");
   assertReadClient(deps.clients.read);
   let raw: unknown;
   try {
-    raw = await deps.clients.read.fetch(LISTING_COUNT_QUERY, { member: memberId });
+    raw =
+      fromMonth === undefined
+        ? await deps.clients.read.fetch(LISTING_COUNT_QUERY, { member: memberId })
+        : await deps.clients.read.fetch(LISTING_COUNT_FROM_QUERY, { member: memberId, from: fromMonth });
   } catch (err) {
     const status = isPlainObject(err) ? err.statusCode : undefined;
     throw new Error(`fairness count: the read failed${typeof status === "number" ? ` status=${status}` : ""}`);

@@ -384,6 +384,9 @@ describe("no broad login-event deletion exists in the repo", () => {
     // AD1: a deleted account's own audit rows, by explicit id, called only by the self-deletion
     // (`loginEventWriters.test.ts` pins that caller). Not reachable from an API route.
     "app/utils/loginEventCommit.ts",
+    // «Eliminar miembro»: deletes the member, and queues that member's sign-ins in the same transaction
+    // through `loginEventCommit.ts`'s explicit-id helper (super-admin only; the same test pins it).
+    "app/utils/memberCommit.ts",
   ]);
 
   it("only the guarded reset path pairs login events with a delete call", () => {

@@ -682,7 +682,12 @@ served without a token; readers use `SANITY_API_READ_TOKEN`. Powers «Actividad�
 `/api/app/v1/admin/activity`; N-A1), which fails closed (`500 activity_unavailable` / 503) without that
 token, without `SANITY_WRITE_TOKEN` (the grant read), without a canonical origin, or on any failed read. The same read takes each member's «último uso de la app» from their app grants on this origin
 (`lastRefreshAt`, else `createdAt`); an app sign-in itself already wrote a `loginEvent`. Studio governs it delete-only through `app/utils/studioProtection.ts` and `readOnly: true` on
-the schema (see [Studio](#studio)).
+the schema (see [Studio](#studio)). `member` is a STRONG reference, so a person with sign-ins cannot be
+deleted under them: `deleteMember` («Eliminar» in Personas, web and iPhone) deletes the person's sign-ins in the
+SAME transaction as the person, through `addMemberLoginEventsDelete`
+([`loginEventCommit.ts`](../app/utils/loginEventCommit.ts), the only runtime deleter), so a delete refused by real
+history keeps them. The strong references that do refuse it: role documents, `setlistProposal`, `serviceThread`
+and `kidsPair`.
 
 ---
 

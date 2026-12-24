@@ -264,8 +264,9 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/api/me/calendar-feed/route.ts",
     "app/utils/memberSelfDeleteCommit.ts",
   ],
-  // AD1 (account self-deletion): the one runtime deleter of `loginEvent`; its one caller is the orchestrator.
-  loginEventCommit: ["app/utils/memberSelfDeleteCommit.ts"],
+  // The one runtime deleter of `loginEvent`: the account self-deletion (AD1), and `deleteMember`, which queues
+  // the person's sign-ins in the transaction that deletes them.
+  loginEventCommit: ["app/utils/memberCommit.ts", "app/utils/memberSelfDeleteCommit.ts"],
   // Admin parity phase 4 (slice R): the rules POST and the MCP rule tools (ADR-0084); A-M4: the native
   // app's rules doors' module (the chat's by-parts pair and the view read).
   solverConfigCommit: ["app/api/admin/solver-config/route.ts", "app/mcp/tools/rules.ts", "app/utils/appRulesDoor.ts"],
@@ -275,6 +276,8 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
   fairnessMonthWriteRequest: [
     "app/utils/fairnessLedgerRead.ts",
     "app/utils/fairnessMonthCommit.ts",
+    // `deleteMember` asks `countFairnessMonthsListing` before an admin's delete, from this month on.
+    "app/utils/memberCommit.ts",
     // AD1 (account self-deletion): `scrubFairnessName` and `countFairnessMonthsListing`, from the orchestrator.
     "app/utils/memberSelfDeleteCommit.ts",
     // Solver v3 C4 R20 b: the reconstruction core's ONE gateway to the module (IF2-18 …
