@@ -1,15 +1,20 @@
 import "server-only";
 
-// The ONE runtime deleter of `loginEvent` documents (account self-deletion, AD1 spec
-// `docs/superpowers/specs/2026-12-15-account-deletion-design.md` D3 step C.1). The sign-in audit holds
-// the person's email and a STRONG reference to their member document, so it goes once the account
-// is dead (never before: erasing it while the account lives would let a session wipe its own audit).
+// The ONE runtime deleter of `loginEvent` documents. The sign-in audit holds the person's email and a
+// STRONG reference to their member document, so it goes with the account and never before (erasing it
+// while the account lives would let a session wipe its own audit). Two callers:
+//   · the account self-deletion (AD1 spec `docs/superpowers/specs/2026-12-15-account-deletion-design.md`
+//     D3 step C.1) runs `deleteMemberLoginEvents` once the account is dead;
+//   · «Eliminar miembro» (`deleteMember` in `memberCommit.ts`) reads the ids with `memberLoginEventIds` and
+//     queues them with `addMemberLoginEventsDelete` in the SAME transaction that deletes the member: before
+//     that, one sign-in was enough for Sanity to refuse the delete as «historial». In one transaction a
+//     delete refused by real history (a service, a proposal) leaves the audit whole.
 //
 // `createLoginEvent` (`srVerificationLoginEvent.ts`, called by `auth.ts`) stays the only creator.
 // The other deletes of the type are operator tooling (the Studio's delete-only action, the
 // Service Readiness verification reset by run-owned `_id`), not runtime code.
 //
-// Called only by `app/utils/memberSelfDeleteCommit.ts`. Nothing here logs an id, a name or an email.
+// Nothing here logs an id, a name or an email.
 
 import { writeClient } from "@/sanity/lib/serverClient";
 
@@ -45,13 +50,11 @@ function failure(step: "read" | "delete", err: unknown): Error {
 const MEMBER_EVENTS_QUERY = `*[_type == $type && member._ref == $member]._id`;
 
 /**
- * AD1 D3 C.1: delete every `loginEvent` of this member. Reads the ids fresh and deletes them by
- * explicit id in ONE transaction, so a re-run finds nothing, commits nothing and answers 0.
- * Throws (never returns false) on a bad id, an untokened client (refused BEFORE the read: an untokened
- * read answers «nothing» with no error), a read that is not a list, or a failed read or commit.
- * Returns how many documents it deleted.
+ * The ids of every `loginEvent` of this member, read fresh. Throws (never answers an empty list) on a bad
+ * id, an untokened client (refused BEFORE the read: an untokened read answers «nothing» with no error), a
+ * failed read or a read that is not a list.
  */
-export async function deleteMemberLoginEvents(memberId: string, deps: LoginEventDeleteDeps = {}): Promise<number> {
+export async function memberLoginEventIds(memberId: string, deps: LoginEventDeleteDeps = {}): Promise<string[]> {
   if (typeof memberId !== "string" || memberId === "") throw new Error("[loginEvent] member delete needs a member id");
   const hasToken = deps.hasWriteToken ?? writeTokenSet;
   if (!hasToken()) throw new Error("[loginEvent] member delete refused: SANITY_WRITE_TOKEN is not set");
@@ -64,13 +67,31 @@ export async function deleteMemberLoginEvents(memberId: string, deps: LoginEvent
     throw failure("read", err);
   }
   if (!Array.isArray(raw)) throw new Error("[loginEvent] member read answered no list");
-  const ids = [...new Set(raw.filter((id): id is string => typeof id === "string" && id !== ""))];
-  if (ids.length === 0) return 0;
+  return [...new Set(raw.filter((id): id is string => typeof id === "string" && id !== ""))];
+}
 
-  let tx = c.transaction();
-  for (const id of ids) tx = tx.delete(id);
+/**
+ * Queue the deletes in the caller's transaction, by explicit id. Call it BEFORE queueing the member's own
+ * delete: the referring documents go first, so the member is no longer referenced when its turn comes.
+ */
+export function addMemberLoginEventsDelete<T extends { delete(id: string): T }>(tx: T, ids: readonly string[]): T {
+  let out = tx;
+  for (const id of ids) out = out.delete(id);
+  return out;
+}
+
+/**
+ * AD1 D3 C.1: delete every `loginEvent` of this member. Reads the ids fresh and deletes them by
+ * explicit id in ONE transaction, so a re-run finds nothing, commits nothing and answers 0.
+ * Throws (never returns false) when {@link memberLoginEventIds} does, or on a failed commit.
+ * Returns how many documents it deleted.
+ */
+export async function deleteMemberLoginEvents(memberId: string, deps: LoginEventDeleteDeps = {}): Promise<number> {
+  const ids = await memberLoginEventIds(memberId, deps);
+  if (ids.length === 0) return 0;
+  const c = deps.client ?? (writeClient as unknown as LoginEventDeleteClient);
   try {
-    await tx.commit();
+    await addMemberLoginEventsDelete(c.transaction(), ids).commit();
   } catch (err) {
     throw failure("delete", err);
   }

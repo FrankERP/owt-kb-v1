@@ -852,8 +852,10 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
 - **`EMAIL_PREF_ROWS`** ([emailPrefRows.ts](../app/utils/emailPrefRows.ts)) — the email switch rows (field,
   label, hint, adminOnly), a plain module so a server door can read them; `EmailPrefToggles` re-exports them.
 - **`deleteMember(id)` / `deletedMemberPoolIds()`** ([memberCommit.ts](../app/utils/memberCommit.ts)) — the
-  member DELETE's body (the references refusal, the pool cleanup, `cleanup_failed`), called by the web route
-  and the app's people door; the pool ids let the app's door reach a deleted id still in a pool.
+  member DELETE's body, called by the web route and the app's people door: refused while a fairness record of
+  this month or a later one lists the person, then ONE transaction with their sign-ins, data documents and stub,
+  the references refusal (its message names what was found, `memberDeleteBlockers` in
+  [memberDelete.ts](../app/utils/memberDelete.ts)), the pool cleanup, `cleanup_failed`; the pool ids let the app's door reach a deleted id still in a pool.
 - **`applySongEdits(song, edits, catalog)`** ([songEdits.ts](../app/utils/songEdits.ts)) — the chat's
   edits by parts on the fresh song (passages with `all`/`nth`, charts by `_key`, tags and artists by
   name, links by label), returning only the fields they touch. Also `lyricsGate(body)` (lossless and
