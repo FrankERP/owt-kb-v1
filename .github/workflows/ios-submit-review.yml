@@ -7,6 +7,7 @@
 # Version» in App Store Connect. Without «submit» ticked it is a dry run: it creates or updates the
 # version, attaches the build and writes Novedades, but sends nothing to Apple. The script stops before
 # submitting if the build has no export-compliance answer or the App Review details are incomplete.
+# With «release» ticked it only releases the version once Apple approved it (PENDING_DEVELOPER_RELEASE).
 #
 # It uses the same Admin key as ios-testflight.yml, from the `testflight` environment, which admits
 # only `main` (docs/SECRETS.md). Before a run, reactivate the «Revisor Apple» account so App Review can
@@ -22,6 +23,10 @@ on:
         default: ""
       submit:
         description: "Send to App Review (unticked = dry run)"
+        type: boolean
+        default: false
+      release:
+        description: "Only release the approved version («Release This Version»); nothing else runs"
         type: boolean
         default: false
 
@@ -50,4 +55,5 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           BUILD: ${{ inputs.build }}
           SUBMIT: ${{ inputs.submit }}
+          RELEASE: ${{ inputs.release }}
         run: node scripts/asc-submit-review.mjs
