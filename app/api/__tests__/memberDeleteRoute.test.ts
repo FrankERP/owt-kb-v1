@@ -132,6 +132,14 @@ describe(`DELETE /api/admin/members/[id] (P2) — members stored ${mode}`, () =>
     expect(m1Docs()).toEqual(before);
   });
 
+  it("refuses the caller's own id with nothing written (the last super-admin always stays)", async () => {
+    h.requireActiveManager.mockResolvedValue({ user: { role: "super-admin", sanityId: "m1" } });
+    const res = await DELETE(req(), ctx("m1"));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: MEMBER_DELETE_ERROR.IS_SELF, message: "No puedes eliminarte a ti mismo." });
+    expect(lake().writes).toEqual([]);
+  });
+
   it("returns member_has_references on referential integrity error (R8)", async () => {
     const before = m1Docs();
     lake().hooks.failCommit = Object.assign(

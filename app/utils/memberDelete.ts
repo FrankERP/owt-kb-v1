@@ -10,10 +10,13 @@ import { rulePersonNamesMember } from "./memberRuleNames";
 export const MEMBER_DELETE_ERROR = {
   HAS_REFERENCES: "member_has_references",
   POOL_CLEANUP_FAILED: "member_deleted_pool_cleanup_failed",
+  IS_SELF: "member_is_self",
 } as const;
 
 export type MemberDeleteErrorCode =
   (typeof MEMBER_DELETE_ERROR)[keyof typeof MEMBER_DELETE_ERROR];
+
+export const MEMBER_IS_SELF_MESSAGE = "No puedes eliminarte a ti mismo.";
 
 export const MEMBER_HAS_REFERENCES_MESSAGE =
   "No se puede eliminar porque tiene historial en el sistema (servicios, propuestas u otros registros). Puedes quitarle el «Tipo» para que deje de ser asignable.";
@@ -254,6 +257,9 @@ export function interpretMemberDeleteResponse(
       message: body.message ?? MEMBER_POOL_CLEANUP_FAILED_MESSAGE,
       refreshList: true,
     };
+  }
+  if (body.error === MEMBER_DELETE_ERROR.IS_SELF) {
+    return { kind: "references", message: body.message ?? MEMBER_IS_SELF_MESSAGE };
   }
   if (body.error === MEMBER_DELETE_ERROR.HAS_REFERENCES) {
     return {
