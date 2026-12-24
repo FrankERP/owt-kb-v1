@@ -18,6 +18,7 @@ import com.owtbackstage.core.LibrarySong
 import com.owtbackstage.core.SongChart
 import com.owtbackstage.core.SongDetail
 import com.owtbackstage.core.SongMix
+import com.owtbackstage.core.SongPlay
 import com.owtbackstage.core.MixPlayer
 import com.owtbackstage.core.SongLink
 import com.owtbackstage.core.SongTag
@@ -178,6 +179,17 @@ object SampleData {
         links = listOf(
             SongLink("video", "Video original", "https://www.youtube.com/watch?v=sample"),
             SongLink("tutorial", "Tutorial de guitarra", "https://youtu.be/sample"),
+        ),
+    )
+
+    /** «Gracia sin fin» as [next] plays it: written in A only, and with its last plays. */
+    val played = chart.copy(
+        charts = chart.charts.take(1),
+        history = listOf(
+            SongPlay("2026-11-29", key = "G", leaders = listOf("Daniela", "Marcos")),
+            SongPlay("2026-11-07", key = "A", leaders = listOf("Sofía")),
+            SongPlay("2026-10-18", key = "Bb"),
+            SongPlay("2026-09-06", leaders = listOf("Marcos")),
         ),
     )
 

@@ -245,6 +245,9 @@ export const authOptions: NextAuthOptions = {
             token.role     = member.role ?? "member";
             token.sanityId = member._id;
             token.alias    = member.alias ?? null;
+            // Backstage's name, as the password door sets it, never Google's: without an alias the
+            // app finds «te toca» by this name, and «Ana Sofía R.» would match nobody's seat.
+            token.name     = member.member_name || token.name;
             // An uploaded photo wins over the Google one, as everywhere else in the app.
             // Set on token.picture, never user.image: events.signIn parses user.image with
             // new URL() to sync googlePhotoUrl, and a relative path would throw there.

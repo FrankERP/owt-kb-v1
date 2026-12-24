@@ -47,14 +47,15 @@ const BEFORE = `
         "title": song->title,
         "author": song->author,
         "key": song->key
-      }
+      },
+      "service_published": select(defined(service_ref->_id) => service_ref->published != false, null)
     }
   `;
 
 beforeEach(() => fetch.mockReset().mockResolvedValue([]));
 
 describe("adminProposalsRead", () => {
-  it("sends the web route's query unchanged", async () => {
+  it("sends the web route's pinned query", async () => {
     await readAdminProposals();
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0][0]).toBe(BEFORE);

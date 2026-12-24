@@ -50,6 +50,8 @@ struct KidsPlannerScreen: View {
     @State private var picking: KidsPick?
     @State private var pairSheet: KidsPairSheetItem?
     @State private var confirmPublished = false
+    /// «Publicar» or «Despublicar», waiting for a yes.
+    @State private var asking: KidsPublishAsk?
     @State private var leaving: KidsLeave?
     /// «Disponibilidad»: the volunteer on screen, their days and the month shown.
     @State private var away: KidsAwayEdit?
@@ -103,6 +105,9 @@ struct KidsPlannerScreen: View {
             Button("Guardar") { Task { await controller.save() } }
             Button("Cancelar", role: .cancel) {}
         }
+        .modifier(KidsPublishDialog(asking: $asking) { ask in
+            Task { await controller.publish(date: ask.date, next: ask.next) }
+        })
         .confirmationDialog(
             KidsCopy.leave,
             isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
@@ -205,7 +210,7 @@ struct KidsPlannerScreen: View {
         case .seat(let date, let seat):
             picking = KidsPick(date: date, seat: seat)
         case .publish(let date, let next):
-            Task { await controller.publish(date: date, next: next) }
+            asking = KidsPublishAsk(date: date, next: next)
         case .newPair:
             pairSheet = .new
         case .editPair(let pair):
@@ -305,6 +310,7 @@ struct KidsPlannerContent: View {
             case .loading:
                 Text("Planear Kids")
                     .font(.bsDisplay(46, relativeTo: .largeTitle))
+                    .bigTitle()
                     .foregroundStyle(BS.ink)
                     .padding(.top, 8)
                 ServicesSkeleton(title: "Domingos").accessibilityLabel("Cargando el mes")
@@ -314,6 +320,7 @@ struct KidsPlannerContent: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Planear Kids")
                         .font(.bsDisplay(46, relativeTo: .largeTitle))
+                        .bigTitle()
                         .foregroundStyle(BS.ink)
                         .padding(.top, 8)
                     quiet(KidsCopy.monthFailed)
@@ -363,9 +370,8 @@ struct KidsPlannerContent: View {
             HStack(alignment: .bottom, spacing: 12) {
                 Text(KidsCopy.monthTitle(board.month))
                     .font(.bsDisplay(46, relativeTo: .largeTitle))
+                    .bigTitle()
                     .foregroundStyle(BS.ink)
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 if moving { ProgressView().padding(.bottom, 12) }
@@ -527,6 +533,31 @@ struct KidsBenchChip: View {
                 .strokeBorder(nextUp ? BS.accent : BS.ink.opacity(blocked ? 0.08 : 0.14), lineWidth: nextUp ? 1.5 : 1)
         )
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A Sunday to publish or take back, and the question that says who hears about it.
+struct KidsPublishAsk: Equatable {
+    let date: String
+    let next: Bool
+}
+
+private struct KidsPublishDialog: ViewModifier {
+    @Binding var asking: KidsPublishAsk?
+    let confirm: (KidsPublishAsk) -> Void
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            asking.map { KidsCopy.askPublish($0.date, next: $0.next) } ?? "",
+            isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+            titleVisibility: .visible,
+            presenting: asking
+        ) { ask in
+            Button(ask.next ? "Publicar" : "Despublicar") { confirm(ask) }
+            Button("Cancelar", role: .cancel) {}
+        } message: { ask in
+            Text(KidsCopy.publishNotice(ask.date, next: ask.next, today: JovenesController.cdmxDay(Date())))
+        }
     }
 }
 
@@ -1107,7 +1138,7 @@ struct KidsAvailabilitySection: View {
                 .monospacedDigit()
                 .foregroundStyle(away ? BS.base : (past ? BS.inkDim : BS.ink))
                 .frame(maxWidth: .infinity, minHeight: 40)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(away ? BS.availability : BS.ink.opacity(0.04)))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(away ? BS.availabilityInk : BS.ink.opacity(0.04)))
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .strokeBorder(date == today ? BS.accent : .clear, lineWidth: 1.5)

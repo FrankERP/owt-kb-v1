@@ -221,7 +221,7 @@ class MainActivity : ComponentActivity() {
                 app.scope.launch { controller.start() }
             }
         }
-        // A recreated activity (rotation, Recents) still holds the intent it was started with.
+        // A recreated activity (a theme change, Recents) still holds the intent it was started with.
         if (savedInstanceState == null) {
             handleCallback(intent)
             handlePushTap(intent)

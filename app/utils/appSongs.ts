@@ -17,7 +17,10 @@
 //    what travels is a mix's `key`, never an address — the app asks
 //    `/api/app/v1/songs/[slug]/mixes/[key]` for the audio each time it plays one.
 //
-// What a song does NOT carry yet: its play history.
+//  - the last times it was played, by the web's own rule (`/api/song/[id]`): Sunday and Saturday
+//    setlists of past weeks, one per service (`canonicalizePlayHistory`), with the key it was
+//    played in and who led that service. A setlist older than its role document has no leaders
+//    stored, and says so with an empty list: a name is never guessed.
 
 import type { PortableTextBody } from "./interface";
 import { bodyToLyrics } from "./lyrics";
@@ -26,6 +29,7 @@ import { POST_COVER_GROQ, songCoverUrl } from "./songCover";
 import { splitSongTitle } from "./songTitle";
 import { isChordPro } from "./transpose";
 import { priv } from "./memberPrivateGroq";
+import { canonicalizePlayHistory, playHistoryTargetKey, serviceDayKey } from "./serviceReadSelect";
 
 const LIST_FIELDS = `_id, _createdAt, title, author, "slug": slug.current, key, bpm, timeSig,
     "cover": ${POST_COVER_GROQ},
@@ -38,6 +42,7 @@ export const APP_SONGS_QUERY = `*[_type == "post" && defined(slug.current)] | or
 /**
  * One song by its slug. `order(_id asc)` so a duplicate slug resolves as the web's page does.
  * `$me` is the reader's member id: their instruments only choose which mix is offered first.
+ * `$today` is today in Mexico City: only a past setlist was played.
  */
 export const APP_SONG_QUERY = `*[_type == "post" && slug.current == $slug] | order(_id asc)[0] {
     ${LIST_FIELDS},
@@ -48,7 +53,17 @@ export const APP_SONG_QUERY = `*[_type == "post" && slug.current == $slug] | ord
     lyricsVideoUrl,
     tutorials2[]{ title, url },
     rehearsalMixes[]{ _key, kind, track, family, tone, peaks, "hasAudio": defined(audioFile.asset) },
-    "instruments": *[_type == "teamMembers" && _id == $me][0]{ "v": ${priv("instruments")} }.v
+    "instruments": *[_type == "teamMembers" && _id == $me][0]{ "v": ${priv("instruments")} }.v,
+    "history": *[_type in ["featuredSongs", "saturdarSongs"] && references(^._id) && week < $today] | order(week desc)[0..19] {
+      week,
+      _type,
+      "play_key": songs[song._ref == ^.^._id][0].play_key,
+      "leaders": *[
+        _type == select(^._type == "featuredSongs" => "sunday_role", "saturday_role")
+        && week == ^.week
+        && published != false
+      ][0].Lead[]->{ "name": coalesce(${priv("alias")}, ${priv("member_name")}) }.name
+    }
   }`;
 
 /**
@@ -90,6 +105,7 @@ export type AppSongDetailRow = AppSongRow & {
     hasAudio?: boolean | null;
   } | null> | null;
   instruments?: Array<string | null> | null;
+  history?: Array<{ week?: string | null; _type?: string | null; play_key?: string | null; leaders?: Array<string | null> | null } | null> | null;
 };
 
 // ─── The wire shape (the app decodes exactly this) ──────────────────────────────
@@ -134,6 +150,15 @@ export type AppMix = {
   /** The waveform as `MIX_BARS` heights, 0–100. Empty when the mix has no envelope. */
   bars: number[];
 };
+export type AppSongPlay = {
+  /** The service's day, `YYYY-MM-DD`. */
+  date: string;
+  day: "sunday" | "saturday";
+  /** The key it was played in; null when the setlist kept none. */
+  key: string | null;
+  /** Who led that service, as the cards name them. Empty when no published role document says. */
+  leaders: string[];
+};
 export type AppSongDetail = AppLibrarySong & {
   /** The lyric in the editor's plain format: `# Coro` a section heading, a blank line a stanza. */
   lyrics: string | null;
@@ -143,7 +168,12 @@ export type AppSongDetail = AppLibrarySong & {
   mixes: AppMix[];
   /** The family of the reader's first instrument: the mix the player offers first. */
   preferredFamily: string | null;
+  /** «Últimas veces tocada», newest first, at most `HISTORY_ROWS`. */
+  history: AppSongPlay[];
 };
+
+/** The web sheet's own count. */
+export const HISTORY_ROWS = 5;
 
 /** 600 stored peaks are 12 KB a mix; a phone row draws this many bars. */
 export const MIX_BARS = 60;
@@ -282,6 +312,16 @@ export function buildAppSong(row: AppSongDetailRow | null | undefined): AppSongD
   const firstSeat = Array.isArray(row.instruments) ? text(row.instruments[0]) : null;
   const preferredFamily = firstSeat && Object.hasOwn(SEAT_TO_FAMILY, firstSeat) ? SEAT_TO_FAMILY[firstSeat] : null;
 
+  const rows = (Array.isArray(row.history) ? row.history : []).filter((h) => !!h && serviceDayKey(h.week) !== null);
+  const history = canonicalizePlayHistory(rows, playHistoryTargetKey)
+    .slice(0, HISTORY_ROWS)
+    .map((h): AppSongPlay => ({
+      date: serviceDayKey(h!.week)!,
+      day: h!._type === "featuredSongs" ? "sunday" : "saturday",
+      key: text(h!.play_key),
+      leaders: (Array.isArray(h!.leaders) ? h!.leaders : []).map(text).filter((n, i, all): n is string => !!n && all.indexOf(n) === i),
+    }));
+
   const lyrics = bodyToLyrics(row.body ?? undefined).replace(/\n{3,}/g, "\n\n").trim();
-  return { ...base, lyrics: lyrics === "" ? null : lyrics, charts, links, mixes, preferredFamily };
+  return { ...base, lyrics: lyrics === "" ? null : lyrics, charts, links, mixes, preferredFamily, history };
 }

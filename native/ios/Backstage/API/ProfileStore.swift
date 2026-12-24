@@ -36,11 +36,19 @@ enum TextSize: String, CaseIterable, Sendable, Equatable {
         }
     }
 
+    /// The biggest letter the screens are drawn for, almost twice the usual one. The three sizes above it (over twice)
+    /// leave a phone with a word or two a line. A song's own «A+» goes on from here.
+    static let cap = DynamicTypeSize.accessibility2
+
     /// The range the root clamps Dynamic Type to: one modifier for every choice, so switching never
-    /// rebuilds the screen (an `if` around the modifier would).
+    /// rebuilds the screen (an `if` around the modifier would). «Más grande» and «Máximo» are at least their size:
+    /// someone whose phone already uses a bigger one keeps it, so neither ever makes the letter smaller.
     var range: ClosedRange<DynamicTypeSize> {
-        guard let size = dynamicTypeSize else { return DynamicTypeSize.xSmall...DynamicTypeSize.accessibility5 }
-        return size...size
+        guard let size = dynamicTypeSize else { return DynamicTypeSize.xSmall...Self.cap }
+        switch self {
+        case .larger, .largest: return size...Self.cap
+        case .auto, .normal, .large: return size...size
+        }
     }
 }
 
