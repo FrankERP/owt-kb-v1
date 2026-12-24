@@ -202,6 +202,11 @@ object NoticesCopy {
 sealed interface NoticeRoute {
     data object Home : NoticeRoute
     data object Admin : NoticeRoute
+    /**
+     * `/admin?panel=disponibilidad`: A-M5's «Disponibilidad del equipo» (`AvailabilityController`) on the Admin tab, for
+     * someone who has it; anyone else lands on Inicio, as for [Admin].
+     */
+    data object AdminAvailability : NoticeRoute
     data class Proposal(val roleId: String) : NoticeRoute
     data class Service(val roleId: String) : NoticeRoute
     /** Jóvenes' page (`/jovenes`, `/jovenes/calendario`). */
@@ -216,7 +221,7 @@ sealed interface NoticeRoute {
         get() = when (this) {
             Jovenes, is JovenesMeeting -> AppMinistry.Jovenes
             Kids -> AppMinistry.Kids
-            is Service, is Proposal, Admin -> AppMinistry.Worship
+            is Service, is Proposal, Admin, AdminAvailability -> AppMinistry.Worship
             Home -> null
         }
 
@@ -241,7 +246,7 @@ sealed interface NoticeRoute {
                 if (parts.size != 2 || parts[1].isEmpty()) null else parts[0] to java.net.URLDecoder.decode(parts[1], Charsets.UTF_8)
             }.toMap()
             return when {
-                segments == listOf("admin") -> Admin
+                segments == listOf("admin") -> if (query["panel"] == "disponibilidad") AdminAvailability else Admin
                 segments.size == 3 && segments[0] == "me" && segments[1] == "propose" -> Proposal(segments[2])
                 segments.isEmpty() && query["service"] != null -> Service(query.getValue("service"))
                 segments.size == 3 && segments[0] == "jovenes" && segments[1] == "reunion" -> JovenesMeeting(segments[2])
