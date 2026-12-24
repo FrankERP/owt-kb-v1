@@ -121,6 +121,11 @@ describe("interpretMemberDeleteResponse", () => {
     });
   });
 
+  it("shows the words of a refused self delete", () => {
+    expect(interpretMemberDeleteResponse(false, { error: MEMBER_DELETE_ERROR.IS_SELF, message: "No puedes eliminarte a ti mismo." }))
+      .toEqual({ kind: "references", message: "No puedes eliminarte a ti mismo." });
+  });
+
   it("maps R9b partial delete with list refresh", () => {
     expect(
       interpretMemberDeleteResponse(false, {

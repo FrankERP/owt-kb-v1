@@ -90,8 +90,16 @@ Rejected:
 - **Turning the person into «Exmiembro» as the self-deletion does:** that exists for people whose seats must keep
   a name. Somebody with no history would leave a placeholder for nothing.
 - **Checking for history first and then deleting:** a service saved in between would be missed. Sanity's own
-  refusal cannot be raced.
+  refusal of a strong reference cannot be raced.
 
 A `fairnessMonth` holds a WEAK reference, so Sanity does not protect it. The strong sign-in reference used to hide
 that; now `deleteMember` refuses while a record of the current month or a later one lists the person, because an
 Auto run again for that month would seat an id with no document. A past record already stores the name it shows.
+
+The same accident protected super-admins: the web's «Eliminar» on their own row was only ever refused by their
+sign-ins. The web DELETE now refuses the caller's own id (409 `member_is_self`), as the app's door does, so an
+enabled super-admin always remains.
+
+Left as they were: `deleteMember` cleans the solver's pools but not a rule that names the person (Auto then refuses
+and says so, and the admin removes the rule), and the person's weak private records (push devices, password counter,
+calendar feed, chat usage, notice state) stay as unreadable leftovers.

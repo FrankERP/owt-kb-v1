@@ -674,7 +674,7 @@ fails on an old meeting; a dangling seat reads as «Sin asignar». Studio shows 
 
 ## `loginEvent` — Auth audit log
 
-File: [`loginEvent.ts`](../sanity/schemas/loginEvent.ts). Append-only. `{ member → teamMembers,
+File: [`loginEvent.ts`](../sanity/schemas/loginEvent.ts). Never edited; deleted only with its person. `{ member → teamMembers,
 email, provider, timestamp }`. Created programmatically by the app on every
 sign-in (never through the Studio UI). New events have a private dotted id (`loginEvent.<uuid>`,
 minted by `buildLoginEventDocument` in `app/utils/srVerificationLoginEvent.ts`), so they are never

@@ -1239,7 +1239,8 @@ export async function executeFairnessMonthWrites(input: {
 // as its fairness history (AD1 D5), and `name` is outside the content hash (REC-6, above), so the
 // record stays intact; `contentHash`, `recordedAt`, `recordedBy` and every other stamp are never
 // written. Like the executor it holds no client: the caller injects the canonical pair (the read
-// client must pass `assertReadClient`). Caller: `app/utils/memberSelfDeleteCommit.ts`.
+// client must pass `assertReadClient`). Caller: `app/utils/memberSelfDeleteCommit.ts`; the count at the
+// end is also read by `deleteMember` (`app/utils/memberCommit.ts`).
 
 /** The name a deleted member's items carry (AD1 D3 step B gives the profile the same one). */
 const DELETED_MEMBER_NAME = "Exmiembro";
