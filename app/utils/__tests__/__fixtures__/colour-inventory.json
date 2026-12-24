@@ -9,7 +9,7 @@
   ],
   "summary": {
     "literalRows": 332,
-    "filesScanned": 912,
+    "filesScanned": 915,
     "filesWithColour": 73,
     "byCategory": {
       "2": 2,
@@ -284,7 +284,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 409,
+      "line": 421,
       "disposition": "B",
       "reason": null
     },
@@ -296,7 +296,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 476,
+      "line": 488,
       "disposition": "B",
       "reason": null
     },
@@ -308,7 +308,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 492,
+      "line": 504,
       "disposition": "B",
       "reason": null
     },

@@ -52,7 +52,7 @@ export interface Post {
   body: PortableTextBody;
   tutorials2: Array<Tutorial>;
   lyricsURL: string;
-  audioTracks: Array<{ title: string; tone: string; audioFileURL: string }>;
+  audioTracks: Array<{ _key?: string; title: string; tone: string; audioFileURL: string }>;
   rehearsalMixes?: Array<RehearsalMix>;
   chordsPDF: Array<{ title: string; key: string; chordsURL: string }>;
   chords?: Array<ChordChart>;

@@ -25,6 +25,7 @@
 import type { PortableTextBody } from "./interface";
 import { bodyToLyrics } from "./lyrics";
 import { groupMixes, mixLabel, SEAT_TO_FAMILY, waveformBars } from "./rehearsalMixes";
+import { HIDDEN_MIX_AUDIO_KEYS, MIX_AUDIO_FILE } from "./mixAudioPrivate";
 import { POST_COVER_GROQ, songCoverUrl } from "./songCover";
 import { splitSongTitle } from "./songTitle";
 import { isChordPro } from "./transpose";
@@ -53,6 +54,7 @@ export const APP_SONG_QUERY = `*[_type == "post" && slug.current == $slug] | ord
     lyricsVideoUrl,
     tutorials2[]{ title, url },
     rehearsalMixes[]{ _key, kind, track, family, tone, peaks, "hasAudio": defined(audioFile.asset) },
+    "hiddenAudioKeys": ${HIDDEN_MIX_AUDIO_KEYS},
     "instruments": *[_type == "teamMembers" && _id == $me][0]{ "v": ${priv("instruments")} }.v,
     "history": *[_type in ["featuredSongs", "saturdarSongs"] && references(^._id) && week < $today] | order(week desc)[0..19] {
       week,
@@ -70,8 +72,9 @@ export const APP_SONG_QUERY = `*[_type == "post" && slug.current == $slug] | ord
  * One mix's audio address. The same song the query above resolves, so a `key` the song page
  * showed is the mix this plays.
  */
-export const APP_MIX_AUDIO_QUERY = `*[_type == "post" && slug.current == $slug] | order(_id asc)[0]
-    .rehearsalMixes[_key == $key][0].audioFile.asset->url`;
+export const APP_MIX_AUDIO_QUERY = `*[_type == "post" && slug.current == $slug] | order(_id asc)[0]{
+    "url": ${MIX_AUDIO_FILE}.asset->url
+  }.url`;
 
 // ─── Rows as GROQ returns them (every field may be null) ────────────────────────
 
@@ -104,6 +107,8 @@ export type AppSongDetailRow = AppSongRow & {
     peaks?: Array<number | null> | null;
     hasAudio?: boolean | null;
   } | null> | null;
+  /** The mixes whose audio moved to the hidden document (ADR-0097): playable though `hasAudio` is false. */
+  hiddenAudioKeys?: Array<string | null> | null;
   instruments?: Array<string | null> | null;
   history?: Array<{ week?: string | null; _type?: string | null; play_key?: string | null; leaders?: Array<string | null> | null } | null> | null;
 };
@@ -283,9 +288,10 @@ export function buildAppSong(row: AppSongDetailRow | null | undefined): AppSongD
 
   // Only a mix that can play: a key to ask for it by, a kind, and a file behind it.
   const playable: Array<{ _key: string; kind: "full" | "up"; track?: string; family?: string; tone: string; peaks: number[] }> = [];
+  const hiddenAudio = new Set((Array.isArray(row.hiddenAudioKeys) ? row.hiddenAudioKeys : []).filter((k): k is string => typeof k === "string"));
   for (const m of Array.isArray(row.rehearsalMixes) ? row.rehearsalMixes : []) {
     const key = text(m?._key);
-    if (!m || !key || m.hasAudio !== true || (m.kind !== "full" && m.kind !== "up")) continue;
+    if (!m || !key || (m.hasAudio !== true && !hiddenAudio.has(key)) || (m.kind !== "full" && m.kind !== "up")) continue;
     if (playable.some((p) => p._key === key)) continue;
     playable.push({
       _key: key,

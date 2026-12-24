@@ -1,0 +1,110 @@
+# Moves rehearsal-mix audio references off the public posts (ADR-0097, app/utils/mixAudioMigration.ts).
+#
+# MANUAL ONLY: no `schedule:`. Order: plan → move (dry) → move (apply) → verify → names (dry) →
+# names (apply) → verify. Every writing mode (`move`, `names`, `restore`, `unnames`) is a DRY RUN
+# unless `apply` is ticked (CLAUDE.md: production Sanity writes are dry-run first, then apply, with
+# Frank's yes).
+#
+# With `apply`, `move`, `restore`, `names` and `unnames` LOOP here, because one call takes at most
+# `limit` songs or assets to fit the route's 60 s: until a call reports nothing done. A call that
+# answers anything but 200 stops the job red (a failed song, or a name the hidden documents did not
+# keep).
+#
+# The route's answer holds counts only, never an id, a title or a file name, because Actions logs are
+# public; this job prints it whole.
+#
+# Repository secrets required: CRON_SECRET and APP_BASE_URL (docs/SECRETS.md), the same two the
+# member private data migration uses.
+name: Mix audio migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "The step to run."
+        required: true
+        type: choice
+        options:
+          - plan
+          - move
+          - verify
+          - names
+          - restore
+          - unnames
+      limit:
+        description: "Songs (move, restore; 1-25) or assets (names, unnames; 1-200) per call. Blank uses the route's default."
+        required: false
+        default: ""
+      apply:
+        description: "Write for real. Unticked, a writing mode only reports what it would write."
+        required: false
+        type: boolean
+        default: false
+      once:
+        description: "With apply: one call only, no loop (the first real call of a mode)."
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: mix-audio-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Call the migration route
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+          IN_MODE: ${{ inputs.mode }}
+          IN_LIMIT: ${{ inputs.limit }}
+          IN_APPLY: ${{ inputs.apply }}
+          IN_ONCE: ${{ inputs.once }}
+        run: |
+          set -euo pipefail
+          if [ -n "$IN_LIMIT" ] && ! [[ "$IN_LIMIT" =~ ^[0-9]+$ ]]; then
+            echo "::error::limit must be blank or a whole number"
+            exit 1
+          fi
+          WRITING=""
+          case "$IN_MODE" in move|names|restore|unnames) WRITING=1 ;; esac
+          REQ=$(jq -cn --arg mode "$IN_MODE" --arg limit "$IN_LIMIT" --arg apply "$IN_APPLY" --arg writing "$WRITING" '
+            {mode: $mode}
+            + (if $writing != "" and $limit != "" then {limit: ($limit | tonumber)} else {} end)
+            + (if $writing != "" and $apply == "true" then {apply: true} else {} end)')
+          echo "Request: $REQ"
+
+          OUT=$(mktemp)
+          call() {
+            CODE=$(curl --silent --show-error --max-time 90 -o "$OUT" -w '%{http_code}' \
+              -X POST -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" \
+              --data "$REQ" "$APP_BASE_URL/api/cron/mix-audio-migration")
+            echo "HTTP $CODE"
+            cat "$OUT"
+            echo
+            if [ "$CODE" != "200" ]; then
+              echo "::error::Expected HTTP 200 from the migration route, got $CODE"
+              exit 1
+            fi
+          }
+
+          call
+          if [ -z "$WRITING" ] || [ "$IN_APPLY" != "true" ] || [ "$IN_ONCE" = "true" ]; then
+            exit 0
+          fi
+          # Loop until a call does nothing (`songs` for move/restore, `assets` for names/unnames).
+          for i in $(seq 1 200); do
+            DONE=$(jq -r '(.songs // .assets // 0)' "$OUT")
+            if [ "$DONE" = "0" ]; then
+              echo "Nothing left to do after $i call(s)."
+              exit 0
+            fi
+            call
+          done
+          echo "::error::Still writing after 200 calls; look at the last answer."
+          exit 1

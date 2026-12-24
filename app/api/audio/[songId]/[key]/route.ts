@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireMinistryMember } from "@/app/utils/authGuards";
 import { serverClient } from "@/sanity/lib/serverClient";
+import { MIX_AUDIO_FILE, mixDownloadName } from "@/app/utils/mixAudioPrivate";
 
 // Session-gated redirect to a rehearsal mix (spec 2026-09-20-rehearsal-mixes
 // §8.1, decision D2). Bytes never pass through Vercel: this answers 302 to
@@ -16,10 +17,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ song
   if (!worship) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { songId, key } = await params;
-  const mix = await serverClient.fetch<{ url?: string; filename?: string } | null>(
-    `*[_type == "post" && _id == $id][0].rehearsalMixes[_key == $key][0]{
-      "url": audioFile.asset->url,
-      "filename": audioFile.asset->originalFilename
+  // The file from the hidden document first, the post second (ADR-0097, `mixAudioPrivate.ts`).
+  const mix = await serverClient.fetch<{ url?: string; title?: string; meta?: { kind?: string; track?: string; tone?: string } | null } | null>(
+    `*[_type == "post" && _id == $id][0]{
+      "url": ${MIX_AUDIO_FILE}.asset->url,
+      title,
+      "meta": rehearsalMixes[_key == $key][0]{ kind, track, tone }
     }`,
     { id: songId, key },
   );
@@ -34,7 +37,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ song
     // Sanity's documented download hook: `?dl=<name>` sets content-disposition.
     // Encode with encodeURIComponent (%20 for spaces), not URLSearchParams
     // (which would emit `+`) — Sanity's CDN expects the former.
-    const dl = encodeURIComponent(mix.filename || `${key}.mp3`);
+    const dl = encodeURIComponent(mixDownloadName({ title: mix.title, ...mix.meta }, key));
     location += (target.search ? "&" : "?") + `dl=${dl}`;
   }
   const res = NextResponse.redirect(location, 302);

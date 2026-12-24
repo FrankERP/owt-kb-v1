@@ -150,3 +150,32 @@ export function planIngest({ manifest, folderName, post, existing = [], existing
   }
   return { items, uploads, kept, skipped, replaced };
 }
+
+// ─── Where the audio goes (ADR-0097) ─────────────────────────────────────────────
+// The dataset is public: an `audioFile` on the post hands anyone the song ↔ audio-URL link. The
+// full items (with `audioFile` and the uploaded file's real name) go to the hidden
+// `rehearsalMixAudio.<postId>`; the post keeps the same items without them.
+
+export const MIX_AUDIO_PREFIX = "rehearsalMixAudio.";
+
+/** The post's copy of the items: everything but the file and its name. */
+export function publicMixItems(items) {
+  return items.map(({ audioFile, filename, ...rest }) => rest);
+}
+
+/**
+ * The song's existing items, merged: the post's rows, with the file (and its name) from the hidden
+ * document when it moved there. `post` and `hidden` are as the ingest's read returns them, each row
+ * carrying `assetId` and `sha1` beside the item.
+ */
+export function mergeExistingMixes(post = [], hidden = []) {
+  const byKey = new Map((hidden ?? []).filter((h) => h?._key).map((h) => [h._key, h]));
+  return (post ?? []).filter(Boolean).map(({ origName, ...row }) => {
+    const h = byKey.get(row._key);
+    if (h?.audioFile) return { ...row, audioFile: h.audioFile, filename: h.filename, assetId: h.assetId, sha1: h.sha1 };
+    // A song not moved yet: its file is still on the post, and the asset still carries the real
+    // name. Keep that name, so the move this write makes loses nothing (`names` needs it).
+    if (row.audioFile && typeof origName === "string" && !/^mix\.[a-z0-9]+$/i.test(origName)) return { ...row, filename: origName };
+    return row;
+  });
+}
