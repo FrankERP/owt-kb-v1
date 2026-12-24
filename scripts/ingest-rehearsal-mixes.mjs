@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { buildCatalogIndex } from "./lib/setlist-match.mjs";
-import { matchFolder, planIngest } from "./lib/rehearsal-ingest.mjs";
+import { matchFolder, mergeExistingMixes, mixKey, MIX_AUDIO_PREFIX, planIngest, publicMixItems, renderHash } from "./lib/rehearsal-ingest.mjs";
 
 const KNOWN_FLAGS = new Set(["--apply"]);
 const argv = process.argv.slice(2);
@@ -99,10 +99,15 @@ for (const folderName of folders) {
   }
   const uploadedThisFolder = [];
   try {
-    const existingRaw = await reader.fetch(
-      `*[_type == "post" && _id == $id][0].rehearsalMixes[]{ ..., "assetId": audioFile.asset._ref, "sha1": audioFile.asset->sha1hash }`,
-      { id: post._id },
-    ) ?? [];
+    // The post's rows, with the file from the hidden document where it moved (ADR-0097).
+    const existingRead = await reader.fetch(
+      `*[_type == "post" && _id == $id][0]{
+        "post": rehearsalMixes[]{ ..., "assetId": audioFile.asset._ref, "sha1": audioFile.asset->sha1hash, "origName": audioFile.asset->originalFilename },
+        "hidden": *[_id == $hiddenId][0].mixes[]{ _key, filename, audioFile, "assetId": audioFile.asset._ref, "sha1": audioFile.asset->sha1hash }
+      }`,
+      { id: post._id, hiddenId: MIX_AUDIO_PREFIX + post._id },
+    );
+    const existingRaw = mergeExistingMixes(existingRead?.post ?? [], existingRead?.hidden ?? []);
     const existing = existingRaw.map(({ _key, sourceHash, assetId, sha1 }) => ({ _key, sourceHash, assetId, sha1 }));
     const existingItems = Object.fromEntries(
       existingRaw.map(({ assetId, sha1, ...item }) => [item._key, item]),
@@ -118,7 +123,9 @@ for (const folderName of folders) {
     const assetIds = [];
     for (const u of plan.uploads) {
       const contentType = path.extname(u.filename).toLowerCase() === ".mp3" ? "audio/mpeg" : "application/octet-stream";
-      const asset = await writer.assets.upload("file", readFileSync(u.path), { filename: u.filename, contentType });
+      // The asset document is public (ADR-0097): it is uploaded under a name that says nothing of
+      // the song. The real name is kept on the hidden document's item (`filename`).
+      const asset = await writer.assets.upload("file", readFileSync(u.path), { filename: `mix${path.extname(u.filename).toLowerCase()}`, contentType });
       assetIds[u.uploadIndex] = asset._id;
       uploadedThisFolder.push(asset._id);
     }
@@ -127,7 +134,18 @@ for (const folderName of folders) {
         ? { ...i, audioFile: { _type: "file", asset: { _type: "reference", _ref: assetIds[i.audioFile.asset.uploadIndex] } } }
         : i,
     );
-    await writer.patch(post._id).set({ rehearsalMixes: items }).commit();
+    // This render's files keep their real name on the hidden item; kept items carry their own.
+    const renderNames = Object.fromEntries(manifest.files.map((f) => [mixKey(renderHash(manifest), f.path), path.basename(f.path)]));
+    const full = items.map((i) => (renderNames[i._key] ? { ...i, filename: renderNames[i._key] } : i));
+    const hiddenId = MIX_AUDIO_PREFIX + post._id;
+    // One transaction: the files land on the hidden document and leave the post together, so no
+    // reader ever sees a song with its audio in neither place.
+    await writer
+      .transaction()
+      .createIfNotExists({ _id: hiddenId, _type: "rehearsalMixAudio", post: { _type: "reference", _ref: post._id, _weak: true } })
+      .patch(hiddenId, (p) => p.set({ mixes: full }))
+      .patch(post._id, (p) => p.set({ rehearsalMixes: publicMixItems(full) }))
+      .commit();
     written += 1;
     for (const id of plan.replaced) {
       try { await writer.delete(id); } catch (e) { console.log(`    (no se pudo borrar ${id}: ${e.message})`); }
