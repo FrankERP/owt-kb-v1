@@ -35,7 +35,7 @@ describe("post GROQ reads", () => {
     expect(APP_SONG_QUERY.match(/asset->url/g)).toEqual(["asset->url"]); // one asset address: the cover's
     expect(APP_SONG_QUERY).toContain("albumArt.asset->url");
     // The address is read by ONE query, for one mix, behind the guard of its own route.
-    // The file from the hidden document first, the post second (ADR-0097).
+    // The file from the hidden document first, the post second (ADR-0098).
     expect(APP_MIX_AUDIO_QUERY).toMatch(/rehearsalMixAudio\.[\s\S]*mixes\[_key == \$key\]\[0\]\.audioFile, rehearsalMixes\[_key == \$key\]\[0\]\.audioFile\)\.asset->url/);
     expect(APP_MIX_AUDIO_QUERY).not.toMatch(/peaks/);
   });

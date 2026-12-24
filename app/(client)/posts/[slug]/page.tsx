@@ -107,7 +107,7 @@ async function getPost(slug: string) {
       chords[]{ _key, key, content },
     }`;
   const post = await client.fetch<Post | null>(query, { slug });
-  // The older tracks' audio may live in the hidden document now (ADR-0097), which this untokened
+  // The older tracks' audio may live in the hidden document now (ADR-0098), which this untokened
   // read cannot see: their URLs come from one tokened read by exact id, only when there are tracks.
   if (post?._id && post.audioTracks?.length) {
     const hidden = await serverClient.fetch<Array<{ _key?: string; audioFileURL?: string }> | null>(

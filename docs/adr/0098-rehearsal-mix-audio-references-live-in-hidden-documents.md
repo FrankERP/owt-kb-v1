@@ -1,4 +1,4 @@
-# ADR-0097: Rehearsal-mix audio references live in hidden documents
+# ADR-0098: Rehearsal-mix audio references live in hidden documents
 
 **Date:** 2026-12-24 · **Status:** Accepted
 

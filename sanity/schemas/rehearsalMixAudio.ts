@@ -1,7 +1,7 @@
 import { defineType } from "sanity";
 
 /**
- * Internal: where one song's rehearsal-mix audio lives (ADR-0097).
+ * Internal: where one song's rehearsal-mix audio lives (ADR-0098).
  *
  * `_id` is `rehearsalMixAudio.<postId>`, dotted, so an untokened read never serves it. The production
  * dataset is public (Sanity Free), so a file reference on the `post` itself handed anyone the song ↔
