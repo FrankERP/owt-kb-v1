@@ -910,7 +910,7 @@ export async function deleteMember(id: string): Promise<MemberDeleteAnswer> {
   }
 
   // The fairness record's reference is weak, so Sanity would not refuse this one (AD1 D3 C.4 has the same
-  // check). It used to be hidden: whoever is on a record had signed in, and the sign-in refused the delete.
+  // check). It used to be mostly hidden: one sign-in was enough to refuse the delete.
   // A person already deleted skips it, so the pool cleanup's retry is never stopped. A failed read throws.
   if (storedType !== null) {
     const thisMonth = new Date().toLocaleDateString("sv", { timeZone: "America/Mexico_City" }).slice(0, 7);
