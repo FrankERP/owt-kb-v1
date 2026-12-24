@@ -95,6 +95,31 @@ class SongsDecodingTest {
         assertEquals(listOf("Bb", null, "A"), history.map { it.key })
     }
 
+    /** The set the play opens (Frank 2026-12-24), in the services door's own song shape. */
+    @Test fun aPlayCarriesItsWholeSet() {
+        val play = withHistory(
+            """[ { "date": "2026-12-19", "day": "saturday", "key": "G", "leaders": ["Gaby"],
+                   "leads": [ { "name": "Gaby", "seat": "Lead", "photo": null, "mine": false } ],
+                   "songs": [ { "id": "s2", "slug": "digno", "title": "Digno", "key": "D", "songKey": "C", "bpm": 72 }, { "id": "roto" },
+                              { "id": "s1", "slug": "gracia", "title": "Gracia", "key": "G", "songKey": "A" } ] } ]""",
+        ).history.single()
+        assertEquals(listOf("Digno", "Gracia"), play.songs.map { it.title })
+        assertEquals(listOf("Gaby"), play.faces.map { it.name })
+        assertEquals(ServiceKind.Saturday, play.kind)
+        assertEquals("Sábado", play.dayName)
+        assertEquals("19 de diciembre de 2026", play.dateLine)
+        assertEquals("2 canciones", play.countLine)
+        // A song opened from the set opens in that day's key.
+        assertEquals("D", SongSeed.of(play.songs[0])?.serviceKey)
+    }
+
+    @Test fun aPlayWithNoSetStillHasItsFaces() {
+        val play = withHistory("""[ { "date": "2026-12-20", "leaders": ["Gaby", "Hugo"], "leads": "x", "songs": null } ]""").history.single()
+        assertEquals(emptyList<AppSong>(), play.songs)
+        assertEquals(listOf("GA", "HU"), play.faces.map { it.initials })
+        assertEquals(ServiceKind.Sunday, play.kind)
+    }
+
     @Test fun aHistoryThatCannotBeReadNeverFailsTheSong() {
         // An older server, or a copy kept before it.
         assertEquals(emptyList<SongPlay>(), withHistory(null).history)
