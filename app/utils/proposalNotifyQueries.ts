@@ -21,6 +21,7 @@
 
 import { LEAD_NOTE_MESSAGES } from "./proposalMessageWrite";
 import { memberFields, priv } from "./memberPrivateGroq";
+import { WORSHIP_AUDIENCE_GROQ_FILTER } from "@/app/ministries";
 
 /**
  * The admin audience, written down ONCE for the notification layer.
@@ -29,10 +30,12 @@ import { memberFields, priv } from "./memberPrivateGroq";
  * guard; this is the shared definition, and `SUBMITTED_NOTIFY_QUERY` below
  * interpolates it rather than repeating the role list a third time.
  *
- * It carries no ministry or active-member filter. Inherited from both original
- * copies, not introduced here, and tracked as FrankERP/owt-kb-v1#8.
+ * Since 2026-12-23 (Fable review; was FrankERP/owt-kb-v1#8) it leaves out a deactivated admin, an
+ * admin outside Alabanza and the system accounts, the same audience as the availability email
+ * (`availabilityFixCommit.ts`): a deactivated admin kept getting every «Revisar propuesta» email
+ * for an app they could no longer open.
  */
-export const ADMIN_RECIPIENTS_QUERY = `*[_type == "teamMembers" && ${priv("role")} in ["super-admin","admin"]]._id`;
+export const ADMIN_RECIPIENTS_QUERY = `*[_type == "teamMembers" && ${priv("role")} in ["super-admin","admin"] && ${priv("disabled")} != true && ${WORSHIP_AUDIENCE_GROQ_FILTER} && !(string::startsWith(_id, "service-account-") || _id == "member-dev-verify")]._id`;
 
 /**
  * The proposal the sweep classifies a `leadNotes` notice against.

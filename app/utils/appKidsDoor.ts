@@ -66,6 +66,10 @@ export const KIDS_WORDS: Record<(typeof KIDS_ERROR)[keyof typeof KIDS_ERROR], st
   [KIDS_ERROR.revRequired]: "Falta la versión de los días de esa persona.",
   [KIDS_ERROR.datesNotArray]: "Los días no vinieron bien.",
   [KIDS_ERROR.staleRevision]: "Los días de esa persona cambiaron mientras tanto. Intenta de nuevo.",
+  // The phone sends no `seen` (this door checks it itself), so these two never reach it; listed for tsc.
+  [KIDS_ERROR.seenNotObject]: "Los lugares del domingo no vinieron bien.",
+  [KIDS_ERROR.sundayChanged]: "Ese domingo cambió mientras tanto. Vuelve a cargar el mes.",
+  [KIDS_ERROR.sundayUnreadable]: "No se pudo revisar el domingo. Intenta de nuevo.",
 };
 
 export const NOT_SUNDAY_WORDS = "Kids solo se planea en domingo.";

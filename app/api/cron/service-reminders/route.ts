@@ -38,7 +38,9 @@ async function getHandler(req: NextRequest) {
   // becoming a public endpoint. Behaviour is unchanged — 403 either way.
   const configured = process.env.CRON_SECRET;
   const presented =
-    req.headers.get("authorization")?.replace("Bearer ", "") || req.nextUrl.searchParams.get("secret");
+    // Header only (Fable review 2026-12-23): a `?secret=` lands in access logs, and every caller
+    // (Vercel Cron, the GitHub workflows) already sends the bearer header.
+    req.headers.get("authorization")?.replace("Bearer ", "");
   if (!configured || presented !== configured) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }

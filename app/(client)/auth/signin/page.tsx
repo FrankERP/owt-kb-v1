@@ -34,7 +34,14 @@ function SignInForm() {
     const res = await signIn("credentials", { email, password, callbackUrl, redirect: false });
     setLoading(false);
     if (res?.error) {
-      setCredError("Email o contraseña incorrectos.");
+      // `authorize` throws these two by name (auth.ts); anything else is a wrong email or password.
+      setCredError(
+        res.error === "TooManyAttempts"
+          ? "Demasiados intentos con esta cuenta. Espera 15 minutos o entra con Google."
+          : res.error === "Unavailable"
+            ? "No pudimos revisar tu contraseña. Intenta de nuevo."
+            : "Email o contraseña incorrectos.",
+      );
     } else if (res?.url) {
       window.location.href = res.url;
     }

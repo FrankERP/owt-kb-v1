@@ -8,12 +8,12 @@
     "An unrecognised disposition is an error, not a silent inclusion."
   ],
   "summary": {
-    "literalRows": 330,
-    "filesScanned": 898,
-    "filesWithColour": 72,
+    "literalRows": 332,
+    "filesScanned": 903,
+    "filesWithColour": 73,
     "byCategory": {
       "2": 2,
-      "4": 64,
+      "4": 66,
       "5": 2,
       "8": 86,
       "9": 10,
@@ -23,7 +23,7 @@
     "byDisposition": {
       "exempt": 60,
       "B": 123,
-      "keep": 242,
+      "keep": 244,
       "C": 5,
       "D": 13
     },
@@ -44,7 +44,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "fill",
-      "line": 171,
+      "line": 178,
       "disposition": "exempt",
       "reason": "Google brand mark — a third-party mark that must not be themed"
     },
@@ -56,7 +56,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "fill",
-      "line": 170,
+      "line": 177,
       "disposition": "exempt",
       "reason": "Google brand mark — a third-party mark that must not be themed"
     },
@@ -68,7 +68,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "fill",
-      "line": 173,
+      "line": 180,
       "disposition": "exempt",
       "reason": "Google brand mark — a third-party mark that must not be themed"
     },
@@ -80,7 +80,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "fill",
-      "line": 172,
+      "line": 179,
       "disposition": "exempt",
       "reason": "Google brand mark — a third-party mark that must not be themed"
     },
@@ -2288,7 +2288,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 509,
+      "line": 512,
       "disposition": "B",
       "reason": null
     },
@@ -2300,7 +2300,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 518,
+      "line": 521,
       "disposition": "B",
       "reason": null
     },
@@ -2468,7 +2468,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 777,
+      "line": 778,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2480,7 +2480,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 2650,
+      "line": 2651,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2492,7 +2492,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 2656,
+      "line": 2657,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2504,7 +2504,7 @@
       "alpha": null,
       "utility": "disabled:hover:bg",
       "carrier": null,
-      "line": 1488,
+      "line": 1489,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2516,7 +2516,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 5618,
+      "line": 5622,
       "disposition": "B",
       "reason": null
     },
@@ -2528,7 +2528,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 5700,
+      "line": 5704,
       "disposition": "B",
       "reason": null
     },
@@ -2744,7 +2744,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 1365,
+      "line": 1366,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2756,7 +2756,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 1959,
+      "line": 1960,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2768,7 +2768,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 580,
+      "line": 624,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2780,7 +2780,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 646,
+      "line": 690,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2792,7 +2792,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 653,
+      "line": 697,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2804,7 +2804,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "fill",
-      "line": 111,
+      "line": 122,
       "disposition": "B",
       "reason": null
     },
@@ -2816,7 +2816,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 62,
+      "line": 63,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2828,7 +2828,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 434,
+      "line": 441,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3128,7 +3128,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 434,
+      "line": 435,
       "disposition": "B",
       "reason": null
     },
@@ -3140,7 +3140,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 488,
+      "line": 489,
       "disposition": "B",
       "reason": null
     },
@@ -3152,7 +3152,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 818,
+      "line": 842,
       "disposition": "B",
       "reason": null
     },
@@ -3164,7 +3164,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 827,
+      "line": 851,
       "disposition": "B",
       "reason": null
     },
@@ -3176,7 +3176,7 @@
       "alpha": null,
       "utility": "to",
       "carrier": null,
-      "line": 444,
+      "line": 445,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3200,7 +3200,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 47,
+      "line": 48,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3212,7 +3212,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 345,
+      "line": 353,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3224,7 +3224,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 513,
+      "line": 521,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3236,7 +3236,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 514,
+      "line": 522,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3248,7 +3248,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 528,
+      "line": 536,
       "disposition": "B",
       "reason": null
     },
@@ -3296,7 +3296,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 289,
+      "line": 293,
       "disposition": "B",
       "reason": null
     },
@@ -3308,7 +3308,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 401,
+      "line": 405,
       "disposition": "B",
       "reason": null
     },
@@ -3392,7 +3392,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 153,
+      "line": 155,
       "disposition": "B",
       "reason": null
     },
@@ -3536,7 +3536,7 @@
       "alpha": null,
       "utility": "stroke",
       "carrier": null,
-      "line": 70,
+      "line": 71,
       "disposition": "C",
       "reason": null
     },
@@ -3861,6 +3861,30 @@
       "utility": null,
       "carrier": null,
       "line": 24,
+      "disposition": "keep",
+      "reason": "Already theme-agnostic"
+    },
+    {
+      "file": "app/global-error.tsx",
+      "category": 4,
+      "categoryName": "colour-keyword",
+      "value": "currentColor",
+      "alpha": null,
+      "utility": null,
+      "carrier": null,
+      "line": 40,
+      "disposition": "keep",
+      "reason": "Already theme-agnostic"
+    },
+    {
+      "file": "app/global-error.tsx",
+      "category": 4,
+      "categoryName": "colour-keyword",
+      "value": "transparent",
+      "alpha": null,
+      "utility": null,
+      "carrier": null,
+      "line": 40,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },

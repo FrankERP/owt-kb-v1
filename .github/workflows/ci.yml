@@ -63,10 +63,11 @@ jobs:
         run: npm test
 
       # Warnings are a deliberate backlog (eslint.config.mjs); errors are not.
-      # `--max-warnings` is intentionally absent so the backlog does not fail
-      # the gate, matching what CLAUDE.md asks of a local run.
+      # Since 2026-12-23 the backlog is a RATCHET (Fable review): it may shrink,
+      # never grow. When a change removes warnings, lower the number here in the
+      # same change; a new warning fails the gate instead of joining the pile.
       - name: Lint
-        run: npx eslint .
+        run: npx eslint . --max-warnings 82
 
   # The CP-SAT solver has its own suite and nothing ran it: a `gcf/**`-only PR
   # went green on a job that never looked at the file, on code that deploys to

@@ -235,7 +235,8 @@ describe("useAvailability", () => {
     act(() => result.current.mark("2026-10-04"));
     await act(async () => { await result.current.save(); });
 
-    expect(result.current.saveError).toContain("500");
+    // Plain Spanish, never «Server returned 500» (Fable review 2026-12-23).
+    expect(result.current.saveError).toBe("Intenta de nuevo en un momento.");
     expect(result.current.dirty).toBe(true);
     expect(result.current.saving).toBe(false);
     expect(result.current.dates.has("2026-10-04")).toBe(true);

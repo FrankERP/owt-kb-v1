@@ -30,6 +30,7 @@ export const appAuthGrant = defineType({
     { name: APP_GRANT_FIELD.createdAt, title: "Creado", type: "datetime" },
     { name: APP_GRANT_FIELD.lastRefreshAt, title: "Último uso", type: "datetime" },
     { name: APP_GRANT_FIELD.currentRefreshJti, title: "Refresh jti actual", type: "string" },
+    { name: APP_GRANT_FIELD.previousRefreshJti, title: "Refresh jti anterior (ventana de gracia)", type: "string" },
     { name: APP_GRANT_FIELD.revoked, title: "Revocado", type: "boolean" },
     { name: APP_GRANT_FIELD.revokedAt, title: "Revocado el", type: "datetime" },
     { name: APP_GRANT_FIELD.revokedReason, title: "Motivo", type: "string" },
