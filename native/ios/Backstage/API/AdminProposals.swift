@@ -163,6 +163,15 @@ enum ProposalDecisionOutcome: Equatable, Sendable {
     /// sheet was open.
     case notSent
 
+    /// What an approval left behind. The songs are on the service either way, but nobody sees a draft's.
+    static func approvedText(published: Bool?) -> String {
+        switch published {
+        case true?: "Setlist publicado"
+        case false?: "Setlist guardado en el servicio, que sigue en borrador: todavía no lo ve nadie."
+        case nil: "Setlist aprobado"
+        }
+    }
+
     static let reloadCodes: Set<String> = ["stale_revision", "bootstrap_completed_reload"]
 
     private struct Refusal: Decodable { let error: String? }
@@ -183,7 +192,8 @@ enum ProposalDecisionOutcome: Equatable, Sendable {
     }
 
     /// What the detail says after a decision that landed (the web's toasts).
-    static func doneText(_ answer: ProposalDecisionResponse, action: ProposalAction) -> String {
+    /// `published`: whether the team already sees the service; nil when the app cannot tell.
+    static func doneText(_ answer: ProposalDecisionResponse, action: ProposalAction, published: Bool? = nil) -> String {
         if answer.idempotent { return "Ya estaba aplicado." }
         switch action {
         case .approve:
@@ -191,7 +201,7 @@ enum ProposalDecisionOutcome: Equatable, Sendable {
             case "copied": return "Aprobada. El mensaje del pastor quedó en el servicio."
             case "kept_existing": return "Aprobada. El servicio ya tenía otro mensaje del pastor; no se cambió (revísalo en la web)."
             case "failed": return "Aprobada, pero no se pudo pasar el mensaje del pastor. Pásalo desde la web."
-            default: return "Setlist publicado."
+            default: return approvedText(published: published) + (published == false ? "" : ".")
             }
         case .requestChanges: return "Cambios solicitados."
         case .reopen: return "Propuesta reabierta."

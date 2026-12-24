@@ -8,7 +8,8 @@ enum AdaptiveLayout {
     /// The column most screens keep on a wide screen: two of the phone's cards side by side, or one comfortable
     /// page of text.
     static let column: CGFloat = 760
-    /// Inicio's width on a wide screen: its later services sit in a grid of phone-width cards.
+    /// Inicio's width on a wide screen: its later services sit in a grid of phone-width cards. A song's page too: its
+    /// words go in two columns there (`SongColumns`), everything else on it keeps `column`.
     static let wide: CGFloat = 1_120
     /// The narrowest a service card in Inicio's grid gets, about a phone's card.
     static let gridCardMinimum: CGFloat = 340

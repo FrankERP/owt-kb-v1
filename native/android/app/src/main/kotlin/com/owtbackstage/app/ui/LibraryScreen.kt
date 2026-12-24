@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
@@ -38,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -226,6 +228,7 @@ private fun ShelfTile(song: LibrarySong, onClick: () -> Unit) {
 @Composable
 fun SearchLine(query: String, setQuery: (String) -> Unit, modifier: Modifier = Modifier, prompt: String = "Buscar por título, artista o tono") {
     var focused by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             LineIcon(LineIcons.search, 16.dp, if (focused) BS.accent else BS.inkDim)
@@ -238,6 +241,8 @@ fun SearchLine(query: String, setQuery: (String) -> Unit, modifier: Modifier = M
                     textStyle = bsBody(17).copy(color = BS.ink),
                     cursorBrush = SolidColor(BS.accent),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search),
+                    // The list already filtered as they typed: the key only puts the keyboard away to see it.
+                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
                     modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = prompt },
                 )
             }

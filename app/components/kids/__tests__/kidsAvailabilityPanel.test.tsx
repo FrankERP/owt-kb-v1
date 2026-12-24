@@ -33,6 +33,7 @@ describe("KidsAvailabilityPanel", () => {
         return {
           ok: false,
           status: 409,
+          clone() { return this; },
           json: async () => ({
             _rev: "rev-2",
             unavailableDates: ["2026-09-05"],
@@ -68,6 +69,7 @@ describe("KidsAvailabilityPanel", () => {
           return {
             ok: false,
             status: 409,
+            clone() { return this; },
             json: async () => ({
               _rev: "rev-2",
               unavailableDates: ["2026-09-05"],

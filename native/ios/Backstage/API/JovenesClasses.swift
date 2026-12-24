@@ -462,6 +462,7 @@ enum ClassesCopy {
     static let notPlannable = "No planeas las clases de este grupo."
     static let created = "Clase creada"
     static let saved = "Clase guardada"
+    static let savedDraft = "Clase guardada como borrador: \(PlannerCopy.draftUnseen)"
     static let deleted = "Clase borrada"
     static let shifted = "Rol recorrido una semana"
     static let swapped = "Clases cambiadas"

@@ -226,6 +226,21 @@ struct ActivityClock {
         return noticeStampFormatter.string(from: date).replacingOccurrences(of: ".", with: "")
     }
 
+    /// An instant's day, «14 dic», in Mexico City whatever the phone's zone (Fable review 2026-12-23; the proposal
+    /// thread's day label). Nil when absent or not an instant.
+    static func noticeDay(_ iso: String?) -> String? {
+        guard let date = parse(iso) else { return nil }
+        return noticeDayFormatter.string(from: date).replacingOccurrences(of: ".", with: "")
+    }
+
+    private static let noticeDayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "es_MX")
+        f.timeZone = TimeZone(identifier: "America/Mexico_City")
+        f.dateFormat = "d MMM"
+        return f
+    }()
+
     /// One formatter for every aviso line: a detail sheet draws up to 40 of them.
     private static let noticeStampFormatter: DateFormatter = {
         let f = DateFormatter()

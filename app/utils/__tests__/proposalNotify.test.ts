@@ -181,6 +181,9 @@ describe("notifyProposalSubmitted", () => {
     expect(targets).toContainEqual(["lead2"]);     // co-lead, NOT lead1 (submitter)
     const coLeadCall = sendPushMock.mock.calls.find((c) => Array.isArray(c[0]) && c[0].includes("lead2"));
     expect(coLeadCall?.[2].path).toBe("/me/propose/r1");
+    // Both name the service's day: one lead may have several proposals open.
+    expect(coLeadCall?.[2].body).toMatch(/ envió una propuesta para el servicio del \S+ \d+ \S+\.$/);
+    expect(sendPushMock.mock.calls.find((c) => c[2].title === "Nueva propuesta")?.[2].body).toMatch(/^Hay una propuesta de setlist por revisar para el \S+ \d+ \S+\.$/);
   });
 
   it("does not push to co-leads when the lead is the only lead", async () => {

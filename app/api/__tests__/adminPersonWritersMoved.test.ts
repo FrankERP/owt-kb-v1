@@ -36,6 +36,7 @@ vi.mock("@/app/utils/revalidate", () => ({
   revalidateServiceViews: () => h.revalidateServiceViews(),
   revalidateSongViews: vi.fn(),
 }));
+vi.mock("@/app/utils/accountStepUp", () => ({ endOtherSessions: vi.fn(async () => null) }));
 vi.mock("next/cache", () => ({ revalidatePath: (...a: unknown[]) => h.revalidatePath(...a) }));
 
 const { POST: PHOTO_POST } = await import("@/app/api/admin/members/[id]/photo/route");

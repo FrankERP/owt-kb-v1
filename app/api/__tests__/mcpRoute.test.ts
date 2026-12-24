@@ -166,8 +166,8 @@ import { PERSON_CONFIRMS_RULE } from "@/app/mcp/writes/confirmRule";
  * The tool-list digests (ADR-0069), pinned. `SLICE_A_READ_DIGEST` is what a worship admin's slice A
  * connection holds: `adminRead` must keep it, so that connection sees no change and no refresh note.
  */
-const FULL_DIGEST_PIN = "6c650b30";
-const FULL_NO_APPS_DIGEST_PIN = "0f942385";
+const FULL_DIGEST_PIN = "3091c344";
+const FULL_NO_APPS_DIGEST_PIN = "fbd24ea5";
 const ADMIN_DIGEST_PIN = "6ef56322";
 const ADMIN_NO_APPS_DIGEST_PIN = "344eac11";
 const SLICE_A_READ_DIGEST = "f75b2615";
@@ -1770,7 +1770,8 @@ describe("/api/mcp — five tool lists: who you are (live), which agent holds th
     // Claude connector the refresh note. Changed on purpose 2026-11-06 (cf45d5e6, the people tools'
     // grant rule), by slice R (ADR-0084, the two rule tools), 2026-11-11/12 (per-group leadership:
     // the people tools' `groups` bound and `leaderOf`), 2026-11-12 (ADR-0087: the leads' pastor's
-    // message), and with slice B (every model-visible write carries PERSON_CONFIRMS_RULE).
+    // message), with slice B (every model-visible write carries PERSON_CONFIRMS_RULE), and 2026-12-23 (the
+    // three Kids writes say who they notify; only the two full lists hold them).
     expect(TOOL_LIST_VERSIONS.full).toBe(FULL_DIGEST_PIN);
     expect(TOOL_LIST_VERSIONS.fullNoApps).toBe(FULL_NO_APPS_DIGEST_PIN);
     expect(TOOL_LIST_VERSIONS.admin).toBe(ADMIN_DIGEST_PIN);

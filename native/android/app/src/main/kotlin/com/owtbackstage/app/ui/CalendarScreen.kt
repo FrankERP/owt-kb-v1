@@ -82,7 +82,8 @@ fun CalendarTone.color(): Color = when (this) {
  * The Calendario tab (N-C1), as on the iPhone: the month as the header (a tap opens the month sheet), its year and
  * the count line, ‹ › to move a month and «Hoy» to come back; «Mi disponibilidad»; «Ministerio» for someone in
  * Kids or Jóvenes too; «Agenda · Mes»; and the window's three months. A service opens its page; a day on «Mes»
- * opens the day's sheet with everything on it.
+ * opens the day's sheet with everything on it. [openMeeting] opens a Jóvenes meeting's page; null (the person cannot
+ * open Jóvenes) leaves its card to read only.
  */
 @Composable
 fun CalendarScreen(
@@ -91,6 +92,7 @@ fun CalendarScreen(
     open: (AppService) -> Unit,
     availabilityEntry: (@Composable () -> Unit)?,
     initialLens: CalendarLens = CalendarLens.Agenda,
+    openMeeting: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
@@ -136,7 +138,7 @@ fun CalendarScreen(
                     if (state.reloadFailed) QuietLine("No se pudo actualizar. Lo que ves puede no estar al día.")
                     val entries = window.entries(filter)
                     when (lens) {
-                        CalendarLens.Agenda -> Agenda(entries, window, showPast, { showPast = it }, open)
+                        CalendarLens.Agenda -> Agenda(entries, window, showPast, { showPast = it }, open, openMeeting)
                         CalendarLens.Month -> Months(entries, window) { day = it }
                     }
                     if (window.kidsFailed && (filter == CalendarMinistry.All || filter == CalendarMinistry.Kids)) {
@@ -154,7 +156,17 @@ fun CalendarScreen(
     val picked = day
     if (picked != null && window != null) {
         ModalBottomSheet(onDismissRequest = { day = null }, containerColor = BS.base) {
-            CalendarDaySheet(picked, window.entries(filter).filter { it.date == picked }, window.today) { service ->
+            CalendarDaySheet(
+                picked,
+                window.entries(filter).filter { it.date == picked },
+                window.today,
+                openMeeting = openMeeting?.let { go ->
+                    { token: String ->
+                        day = null
+                        go(token)
+                    }
+                },
+            ) { service ->
                 day = null
                 open(service)
             }
@@ -284,7 +296,7 @@ private fun emptyLine(window: CalendarWindow): String =
     if (window.month == window.today.take(7)) "No hay servicios próximos." else CalendarMath.emptyWindow(window.month)
 
 @Composable
-private fun Agenda(entries: List<CalendarEntry>, window: CalendarWindow, showPast: Boolean, setShowPast: (Boolean) -> Unit, open: (AppService) -> Unit) {
+private fun Agenda(entries: List<CalendarEntry>, window: CalendarWindow, showPast: Boolean, setShowPast: (Boolean) -> Unit, open: (AppService) -> Unit, openMeeting: ((String) -> Unit)?) {
     val current = window.month == window.today.take(7)
     val agenda = CalendarMath.agenda(entries, window.today, !current || showPast)
     if (current && agenda.past > 0) {
@@ -300,18 +312,17 @@ private fun Agenda(entries: List<CalendarEntry>, window: CalendarWindow, showPas
     agenda.months.forEach { month ->
         SheetTitle(month.title, Modifier.padding(top = 28.dp, bottom = 12.dp), hairline = true, count = month.entries.size)
         AdaptiveCards(month.entries) { entry ->
-            Box(Modifier.alpha(if (entry.date < window.today) 0.6f else 1f)) { EntryCard(entry, window.today, open) }
+            Box(Modifier.alpha(if (entry.date < window.today) 0.6f else 1f)) { EntryCard(entry, window.today, open, openMeeting) }
         }
     }
 }
 
 @Composable
-private fun EntryCard(entry: CalendarEntry, today: String, open: (AppService) -> Unit) {
+private fun EntryCard(entry: CalendarEntry, today: String, open: (AppService) -> Unit, openMeeting: ((String) -> Unit)?) {
     when (entry) {
         is CalendarEntry.Service -> ServiceFoldedCard(entry.service, today) { open(entry.service) }
         is CalendarEntry.Kids -> KidsSundayCard(entry.sunday, today)
-        // The meeting's own page arrives with Jóvenes on Android; here it reads in full.
-        is CalendarEntry.Jovenes -> JovenesMeetingCard(entry.meeting, today)
+        is CalendarEntry.Jovenes -> JovenesMeetingCard(entry.meeting, today, onClick = openMeeting?.let { go -> { go(entry.meeting.token) } })
     }
 }
 
@@ -421,7 +432,13 @@ private fun LegendItem(color: Color, label: String) {
 
 /** One day's sheet («Mes»): everything on that day. */
 @Composable
-fun CalendarDaySheet(date: String, entries: List<CalendarEntry>, today: String, open: (AppService) -> Unit) {
+fun CalendarDaySheet(
+    date: String,
+    entries: List<CalendarEntry>,
+    today: String,
+    openMeeting: ((String) -> Unit)? = null,
+    open: (AppService) -> Unit,
+) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -444,7 +461,7 @@ fun CalendarDaySheet(date: String, entries: List<CalendarEntry>, today: String, 
                     QuietChip("Abrir el servicio", { open(entry.service) })
                 }
                 is CalendarEntry.Kids -> KidsSundayCard(entry.sunday, today)
-                is CalendarEntry.Jovenes -> JovenesMeetingCard(entry.meeting, today, countdown = true)
+                is CalendarEntry.Jovenes -> JovenesMeetingCard(entry.meeting, today, countdown = true, onClick = openMeeting?.let { go -> { go(entry.meeting.token) } })
             }
         }
     }

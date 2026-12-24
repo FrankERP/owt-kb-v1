@@ -175,7 +175,10 @@ final class ProfileContractTests: XCTestCase {
         XCTAssertEqual(TextSize.normal.dynamicTypeSize, .large)
         XCTAssertEqual(TextSize.largest.dynamicTypeSize, .xxxLarge)
         XCTAssertEqual(TextSize.large.range, DynamicTypeSize.xLarge...DynamicTypeSize.xLarge)
-        XCTAssertEqual(TextSize.auto.range.upperBound, .accessibility5)
+        XCTAssertEqual(TextSize.auto.range, DynamicTypeSize.xSmall...DynamicTypeSize.accessibility2)
+        // A phone already set bigger keeps its letter: neither choice makes it smaller.
+        XCTAssertEqual(TextSize.larger.range, DynamicTypeSize.xxLarge...DynamicTypeSize.accessibility2)
+        XCTAssertEqual(TextSize.largest.range, DynamicTypeSize.xxxLarge...DynamicTypeSize.accessibility2)
     }
 
     func testDeviceDatesReadAsTheWeb() {

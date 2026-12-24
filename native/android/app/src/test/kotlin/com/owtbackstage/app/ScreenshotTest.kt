@@ -8,6 +8,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -35,6 +36,8 @@ import com.owtbackstage.core.LibraryStore
 import com.owtbackstage.core.LibraryFilters
 import com.owtbackstage.core.SongLoad
 import com.owtbackstage.core.SongSeed
+import com.owtbackstage.core.SongReading
+import com.owtbackstage.core.SongTextScale
 import com.owtbackstage.core.MixPlayer
 import com.owtbackstage.core.NoticesClock
 import com.owtbackstage.core.NoticesCopy
@@ -90,6 +93,7 @@ import com.owtbackstage.core.JovenesCopy
 import com.owtbackstage.core.KidsMemberBody
 import com.owtbackstage.core.MinistryPhase
 import com.owtbackstage.core.MinistryState
+import com.owtbackstage.core.MinistryStore
 import com.owtbackstage.core.NoticeUnread
 import com.owtbackstage.core.PartFormState
 import kotlinx.serialization.json.jsonObject
@@ -108,6 +112,7 @@ private class FakeActions(
     override val mixes: MixPlayer? = null,
     override val notices: NoticesStore? = null,
     override val push: PushRegistrar? = null,
+    override val kids: MinistryStore<KidsMemberBody>? = null,
 ) : AppActions {
     override fun signIn() = Unit
     override fun retryServices() = Unit
@@ -532,7 +537,7 @@ class ScreenshotTest {
 
     @Config(qualifiers = "+h2600dp")
     @Test fun jovenesHome() = shot("48-jovenes-inicio") {
-        Column(Modifier.fillMaxWidth().background(BS.base).padding(horizontal = 20.dp)) {
+        Column(Modifier.fillMaxWidth().background(BS.base)) {
             JovenesHomeScreen(MinistryState(MinistryPhase.Loaded(jovenesBody)), JovenesHandlers(), availability = {}, pushInvite = null)
         }
     }
@@ -556,7 +561,7 @@ class ScreenshotTest {
 
     @Config(qualifiers = "+h1600dp")
     @Test fun kidsPage() = shot("51-kids") {
-        Column(Modifier.fillMaxWidth().background(BS.base).padding(horizontal = 20.dp)) {
+        Column(Modifier.fillMaxWidth().background(BS.base)) {
             KidsScreen(MinistryState(MinistryPhase.Loaded(KidsMemberBody(SampleData.TODAY, sundays = SampleData.window.kids.orEmpty()))), availability = {}, pushInvite = null, retry = {})
         }
     }
@@ -570,8 +575,39 @@ class ScreenshotTest {
 
     @Config(qualifiers = "+h1400dp")
     @Test fun kidsFailed() = shot("53-kids-sin-cargar", dark = false) {
-        Column(Modifier.fillMaxWidth().background(BS.base).padding(horizontal = 20.dp)) {
+        Column(Modifier.fillMaxWidth().background(BS.base)) {
             KidsScreen(MinistryState(MinistryPhase.Failed), availability = {}, pushInvite = null, retry = {})
         }
+    }
+
+    /** Opened from Sunday's setlist, which plays it in G: the pill, the chords and the capo in G, «orig. A» beside it. */
+    @Config(qualifiers = "+h2100dp")
+    @Test fun songFromSetlist() = shot("54-cancion-desde-setlist") {
+        Column(Modifier.fillMaxWidth().background(BS.base)) {
+            SongPage(SongSeed.of(SampleData.next.songs[0])!!, SongLoad.Loaded(SampleData.played), retry = {})
+        }
+    }
+
+    /** The same with «A+» at its end and «Acordes» off, both kept from another day. */
+    @Config(qualifiers = "+h2300dp")
+    @Test fun songLargeText() = shot("55-cancion-letra-grande-claro", dark = false) {
+        val context = LocalContext.current
+        remember {
+            SongReading(PrefsKeyValueStore(context, "song")).apply {
+                textScale = SongTextScale.steps.last()
+                showChords = false
+            }
+        }
+        Column(Modifier.fillMaxWidth().background(BS.base)) {
+            SongPage(SongSeed.of(SampleData.next.songs[0])!!, SongLoad.Loaded(SampleData.played), retry = {})
+        }
+    }
+
+    /** Kids through the whole app, so its margin is the phone's and not the test's. */
+    @Test fun kidsInTheApp() = shot("56-kids-en-la-app") {
+        val body = KidsMemberBody(SampleData.TODAY, sundays = SampleData.window.kids.orEmpty())
+        val actions = remember { FakeActions(kids = MinistryStore<KidsMemberBody>({ CalendarRead.Loaded(body) }, { it.today })) }
+        val me = SampleData.me.copy(ministries = listOf("kids"))
+        BackstageApp(AppState(phase = Phase.SignedIn(me), services = ServicesState.NotInWorship), SampleData.NOW, actions, initialTab = MainTab.Kids)
     }
 }

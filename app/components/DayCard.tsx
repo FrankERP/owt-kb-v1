@@ -25,9 +25,11 @@ import NumberRoll from "./ui/NumberRoll";
 import QuickActions, { type QuickAction } from "./ui/QuickActions";
 import useLongPress from "./ui/useLongPress";
 import { useToast } from "./ui/Toast";
+import { confirmLeaveIfUnsaved } from "@/app/utils/useUnsavedGuard";
 import { recordServiceView } from "./recordServiceView";
 import TeamSections from "./TeamSections";
 import { formatKey } from "@/app/utils/formatKey";
+import { songPageHref } from "@/app/utils/songOpening";
 // The sheet's one small-caps title lives in a NEUTRAL module (ADR-0028): the home
 // page is a Server Component and reads it as a string, which an export from this
 // "use client" file would not be there.
@@ -239,7 +241,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
                 label: "Copiar enlace",
                 onSelect: async () => {
                   try {
-                    await navigator.clipboard.writeText(`${window.location.origin}/posts/${actionSlug}`);
+                    await navigator.clipboard.writeText(`${window.location.origin}${songPageHref(actionSlug, actionsFor.play_key)}`);
                     toast({ message: "Enlace copiado", tone: "ok", duration: 2000 });
                   } catch {
                     // Denied permission, an insecure origin, or no clipboard at all —
@@ -573,16 +575,17 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
           // A save in flight keeps the editor mounted on failure so it can
           // show the error; dismissing here would destroy that surface and the
           // lead's whole setlist with it. Same guard as the Servicios dialog.
-          onDismiss={() => { if (!setlistSaving) setEditSetlist(false); }}
+          // Unsaved songs ask first (Fable review 2026-12-23): on a phone the whole header is a
+          // drag grip, and one pull too far used to throw a setlist away.
+          onDismiss={() => { if (!setlistSaving && confirmLeaveIfUnsaved()) setEditSetlist(false); }}
         >
             <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-6">
-              <SetlistEditor
+              <DayCardSetlistEditor
                 week={date.slice(0, 10)}
                 type={setlistType}
                 roleId={roleId}
                 onBusyChange={setSetlistSaving}
                 onClose={() => setEditSetlist(false)}
-                onSaved={() => setEditSetlist(false)}
               />
             </div>
         </CueDialog>
@@ -611,6 +614,28 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
  * the card behind it does not keep the old text. Its own component so the router
  * is only asked for where an admin can open it.
  */
+/**
+ * The setlist editor as a DayCard opens it. The card's songs are a server prop, so after a save
+ * the page is refreshed and a toast says it worked; before, the sheet closed and the card still
+ * showed the old songs, and an admin on Sunday morning reasonably edited again (Fable review
+ * 2026-12-23). Same reason as `DayCardMessages` below for being its own component.
+ */
+function DayCardSetlistEditor({ onClose, ...props }: Omit<React.ComponentProps<typeof SetlistEditor>, "onSaved">) {
+  const router = useRouter();
+  const { toast } = useToast();
+  return (
+    <SetlistEditor
+      {...props}
+      onClose={onClose}
+      onSaved={() => {
+        onClose();
+        toast({ message: "Setlist guardado.", tone: "ok" });
+        router.refresh();
+      }}
+    />
+  );
+}
+
 function DayCardMessages(props: Omit<React.ComponentProps<typeof ServiceMessagesDialog>, "onChanged">) {
   const router = useRouter();
   return <ServiceMessagesDialog {...props} onChanged={() => router.refresh()} />;

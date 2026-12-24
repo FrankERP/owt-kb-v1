@@ -42,8 +42,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -351,6 +353,9 @@ fun ReadingColumn(modifier: Modifier = Modifier, max: Dp = 760.dp, content: @Com
     }
 }
 
+/** TalkBack reads these words when they appear, without moving the focus: a toast, a line that says something failed. */
+fun Modifier.announced(): Modifier = semantics { liveRegion = LiveRegionMode.Polite }
+
 /** A short line at the foot of the screen («3 días marcados · Deshacer», «Guardado»). */
 @Composable
 fun ToastPill(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
@@ -364,7 +369,7 @@ fun ToastPill(text: String, modifier: Modifier = Modifier, action: String? = nul
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(text, style = bsBody(15, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.padding(vertical = 8.dp))
+        Text(text, style = bsBody(15, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.padding(vertical = 8.dp).announced())
         if (action != null) {
             Text(
                 action,

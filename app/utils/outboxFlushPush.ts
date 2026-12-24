@@ -106,7 +106,7 @@ export function teamChangePushPayload(services: ReadonlyMap<string, string>): Pu
 export function keyChangePushPayload(serviceDate: string, roleId: string): PushPayload {
   return {
     title: "Cambió el setlist",
-    body: `Hubo ajustes en el setlist del servicio del ${pushDay(serviceDate)}: tono, quién dirige u orden de un popurrí.`,
+    body: `Hubo ajustes en el setlist del servicio del ${pushDay(serviceDate)}: tono, quién dirige u orden de un medley.`,
     path: `/?service=${encodeURIComponent(roleId)}`,
   };
 }

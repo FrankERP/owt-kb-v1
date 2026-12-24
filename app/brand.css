@@ -53,6 +53,10 @@
   --audio-player-h: 0px;
   --assistant-fab-w: 0px;
 
+  /* The size this device reads songs at (`songReading.ts`): 1 until someone presses «A+».
+     Not a colour. */
+  --song-text: 1;
+
   /* One beat of the song hero's tempo pill. TempoPill publishes the song's own
      period inline (60000/bpm ms) over this default, which stands in for a song
      with no BPM — 750ms is 80 BPM, the practice default. Not a colour. */
@@ -705,6 +709,10 @@ html.impersonating {
 /* The page pads for the tab bar only while the bar is on screen: BottomNav adds
    the class with the measured height (bottomNavOffsetSync.test.ts). */
 html.has-bottom-nav [data-route-main] { padding-bottom: var(--bottom-nav-h); }
+
+/* «Acordes» off on this device: hides the server-rendered chords until React paints the chart
+   without them, so the lyrics do not jump (`songReading.ts`). */
+html[data-song-chords="off"] [data-chord] { display: none; }
 
 /* Pull-to-refresh (R7, spec §12.8) takes over the downward overscroll at the top
    of the page on the phone. `contain` stops the chain there — without it Chrome
