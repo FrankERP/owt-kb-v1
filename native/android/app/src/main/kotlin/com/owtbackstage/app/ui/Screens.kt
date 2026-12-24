@@ -107,6 +107,25 @@ import com.owtbackstage.core.AdminProposalsStore
 import com.owtbackstage.core.DraftService
 import com.owtbackstage.core.DraftServicesStore
 import com.owtbackstage.core.PublicationController
+import com.owtbackstage.core.SongEditFinish
+import com.owtbackstage.core.YearSummaryController
+import com.owtbackstage.core.ActivityController
+import com.owtbackstage.core.PeopleController
+import com.owtbackstage.core.SongEditorController
+import com.owtbackstage.core.DayMath
+import com.owtbackstage.core.MonthPlanPhotos
+import com.owtbackstage.core.PlannedService
+import com.owtbackstage.core.TeamEditController
+import com.owtbackstage.core.TeamEditTarget
+import com.owtbackstage.core.AvailabilityController
+import com.owtbackstage.core.RulesController
+import com.owtbackstage.core.MonthEditController
+import com.owtbackstage.core.MonthPlanController
+import com.owtbackstage.core.ProgramEditor
+import com.owtbackstage.core.PlannedMeeting
+import com.owtbackstage.core.JovenesClassesController
+import com.owtbackstage.core.JovenesPlannerController
+import com.owtbackstage.core.KidsPlannerController
 import com.owtbackstage.core.AdminOptionsCopy
 import com.owtbackstage.core.ProposalComposer
 import com.owtbackstage.core.ServiceIntegrityStore
@@ -214,6 +233,51 @@ interface AppActions {
     /** «Proponer setlist» for one service's Lead; [proposes] says whether this build can open it. */
     fun proposalComposer(roleId: String): ProposalComposer? = null
     val proposes: Boolean get() = false
+
+    /** Whether this build has the Kids and Jóvenes planners (the server still decides who may plan). */
+    val planners: Boolean get() = false
+
+    /** The Kids planner (a Kids manager or a planner); [toast] may be called off the main thread. */
+    fun kidsPlanner(toast: (String) -> Unit): KidsPlannerController? = null
+
+    /** «Planear» for Jóvenes: meetings, and the groups' classes. */
+    fun jovenesPlanner(): JovenesPlannerController? = null
+    fun jovenesClasses(): JovenesClassesController? = null
+
+    /** A meeting opened from the planner, read by its token. */
+    fun plannedMeeting(token: String, date: String): PlannedMeeting? = null
+
+    /** «Editar el programa» from a member's meeting page. */
+    fun programEditor(token: String, date: String, toast: (String) -> Unit, launch: (suspend () -> Unit) -> Unit): ProgramEditor? = null
+
+    /** «Mi parte» over a planned meeting's own store. */
+    fun partFormOver(store: MinistryStore<JovenesBody>, token: String, form: JovenesForm, words: JovenesPartWords, rev: String?): PartForm? = null
+
+    /** «Generar mes»: one plan for the whole app, so a plan in progress survives leaving the page. */
+    val monthPlan: MonthPlanController? get() = null
+
+    /** «Editar mes», «Reglas del planeador» and «Disponibilidad»: one controller per visit. */
+    fun monthEdit(today: String): MonthEditController? = null
+    fun plannerRules(): RulesController? = null
+    fun teamAvailability(): AvailabilityController? = null
+
+    /** «Editar equipo» over a proposed service of «Generar mes», or over a saved service. */
+    fun proposalTeamEdit(target: TeamEditTarget.Proposal, planned: PlannedService, photos: Map<String, String>): TeamEditController? = null
+    fun serviceTeamEdit(roleId: String, date: String): TeamEditController? = null
+
+    /** Whether the signed-in person manages songs (the server still decides on every call). */
+    val managesSongs: Boolean get() = false
+
+    /** The song editor: a new song (null) or one song by id. */
+    fun songEditor(songId: String?): SongEditorController? = null
+
+    /** «Personas», «Actividad» and «Resumen del año»: one controller per visit. */
+    fun people(): PeopleController? = null
+    fun activity(): ActivityController? = null
+    fun yearSummary(): YearSummaryController? = null
+
+    /** A photo for someone else («Personas»): the picker, made square, then [done] with the JPEG. */
+    fun pickPersonPhoto(done: (ByteArray) -> Unit) {}
 
     /** A draft service's publish flow. */
     fun draftPublication(roleId: String): PublicationController? = null
@@ -398,10 +462,24 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var adminDraftsOn by rememberSaveable { mutableStateOf(false) }
     var adminDraft by remember { mutableStateOf<DraftService?>(null) }
     var adminIntegrityOn by rememberSaveable { mutableStateOf(false) }
+    // «Opciones de servicios»: «Generar mes» (plan), «Editar mes» (month), «Reglas» (rules), «Disponibilidad» (availability).
+    var adminSection by rememberSaveable { mutableStateOf<String?>(null) }
+    var rulesOverPlan by rememberSaveable { mutableStateOf(false) }
+    var adminLeaveAsks by remember { mutableStateOf(0) }
+    var addingSong by remember { mutableStateOf(false) }
+    val songCatalog by actions.library.songCatalog.collectAsState()
+    val monthPlanState by (actions.monthPlan?.state ?: NoMonthPlan).collectAsState()
     // «Proponer setlist»: the service whose composer is open, on the tab it was opened from.
     var proposingId by rememberSaveable { mutableStateOf<String?>(null) }
     var proposingTab by rememberSaveable { mutableStateOf<String?>(null) }
     var proposeLeaveAsks by remember { mutableStateOf(0) }
+    // The planners: Kids' and Jóvenes' «Planear», a meeting opened from it, and the program editor.
+    var kidsPlanOn by rememberSaveable { mutableStateOf(false) }
+    var kidsLeaveAsks by remember { mutableStateOf(0) }
+    var jovenesPlanOn by rememberSaveable { mutableStateOf(false) }
+    var plannedToken by rememberSaveable { mutableStateOf<String?>(null) }
+    var plannedDate by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingProgram by remember { mutableStateOf<Pair<String, String>?>(null) }
     val adminState by (actions.adminProposals?.state ?: NoAdminProposals).collectAsState()
     val draftsState by (actions.draftServices?.state ?: NoDrafts).collectAsState()
     val integrityState by (actions.serviceIntegrity?.state ?: NoIntegrity).collectAsState()
@@ -443,6 +521,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var showingProfile by rememberSaveable { mutableStateOf(false) }
     var onlyMine by rememberSaveable { mutableStateOf(false) }
     var appToast by remember { mutableStateOf<String?>(null) }
+    val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    val postToast: (String) -> Unit = remember { { text: String -> mainHandler.post { appToast = text } } }
     val calendarState by actions.calendar.state.collectAsState()
     val availabilityState by actions.availability.state.collectAsState()
     val loaded = state.services as? ServicesState.Loaded
@@ -551,7 +631,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     }
     val adminKey: String? = when (tab) {
         MainTab.Admin -> adminDraft?.let { "draft:${it.id}" } ?: adminProposalId?.let { "p:$it" }
-            ?: adminArchived?.let { "a:${it.id}" } ?: if (adminDraftsOn) "drafts" else if (adminIntegrityOn) "integrity" else null
+            ?: adminArchived?.let { "a:${it.id}" } ?: if (adminDraftsOn) "drafts" else if (adminIntegrityOn) "integrity"
+            else if (rulesOverPlan) "rules" else adminSection
         MainTab.Home -> homeProposalId?.takeIf { homeService == null && homeSong == null }?.let { "p:$it" }
         else -> null
     }
@@ -562,7 +643,9 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             adminProposalId != null -> adminProposalId = null
             adminArchived != null -> adminArchived = null
             adminDraftsOn -> adminDraftsOn = false
-            else -> adminIntegrityOn = false
+            adminIntegrityOn -> adminIntegrityOn = false
+            adminSection in setOf("availability", "activity", "year", "people") && !rulesOverPlan -> adminSection = null
+            else -> adminLeaveAsks++
         }
     }
     val proposingService = proposingId?.takeIf { proposingTab == tab.name }?.let { id ->
@@ -572,6 +655,19 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         proposingTab = tab.name
         proposingId = service.id
     }
+    val kidsRoot = MainDestinations.kidsOpensPlanner(me)
+    val plannerKey: String? = when (tab) {
+        MainTab.Kids -> if (kidsPlanOn && !kidsRoot) "kplan" else null
+        MainTab.Jovenes -> plannedToken?.let { "pm:$it" } ?: if (jovenesPlanOn) "jplan" else null
+        else -> null
+    }
+    fun closePlanner() {
+        when {
+            tab == MainTab.Kids -> kidsLeaveAsks++
+            plannedToken != null -> { plannedToken = null; plannedDate = null }
+            else -> jovenesPlanOn = false
+        }
+    }
     val inMeeting = tab == MainTab.Jovenes && openMeeting != null
     val inMeetingList = tab == MainTab.Jovenes && meetingListOn && !inMeeting
     fun back() = when {
@@ -579,6 +675,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         inMeeting -> meetingToken = null
         inMeetingList -> meetingListOn = false
         proposingService != null -> proposeLeaveAsks++
+        plannerKey != null && !inMeeting -> closePlanner()
         adminKey != null -> closeAdmin()
         else -> closeService()
     }
@@ -595,11 +692,18 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             // The tab already on screen: back to its root, as on the iPhone.
             when (t) {
                 MainTab.Home -> { homeOpenId = null; homeSong = null; homeProposalId = null }
-                MainTab.Admin -> { adminDraft = null; adminProposalId = null; adminArchived = null; adminDraftsOn = false; adminIntegrityOn = false; ministrySong = null }
+                MainTab.Admin -> {
+                    if (adminSection in setOf("plan", "month", "rules") && adminDraft == null && adminProposalId == null) {
+                        adminLeaveAsks++
+                    } else {
+                        adminDraft = null; adminProposalId = null; adminArchived = null; adminDraftsOn = false; adminIntegrityOn = false
+                        adminSection = null; rulesOverPlan = false; ministrySong = null
+                    }
+                }
                 MainTab.Calendar -> { calendarOpenId = null; calendarSong = null }
                 MainTab.Library -> librarySong = null
-                MainTab.Jovenes -> { meetingToken = null; meetingListOn = false; ministrySong = null }
-                MainTab.Kids -> ministrySong = null
+                MainTab.Jovenes -> { meetingToken = null; meetingListOn = false; ministrySong = null; jovenesPlanOn = false; plannedToken = null }
+                MainTab.Kids -> { ministrySong = null; if (kidsPlanOn) kidsLeaveAsks++ }
             }
         } else {
             tabName = t.name
@@ -633,6 +737,18 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 meetingListOn = false
             }
             NoticeRoute.Kids -> tabName = MainTab.Kids.name
+            NoticeRoute.AdminAvailability -> if (Destination.Admin in MainDestinations.of(me)) {
+                adminDraft = null
+                adminProposalId = null
+                adminArchived = null
+                adminDraftsOn = false
+                adminIntegrityOn = false
+                rulesOverPlan = false
+                adminSection = "availability"
+                tabName = MainTab.Admin.name
+            } else {
+                tabName = MainTab.Home.name
+            }
             NoticeRoute.Admin -> if (Destination.Admin in MainDestinations.of(me)) {
                 adminDraft = null
                 adminProposalId = null
@@ -670,8 +786,9 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     BackHandler(enabled = showingAvailability) { availabilityOn = false }
     BackHandler(enabled = adminKey != null && openSong == null && adminDraft == null) { closeAdmin() }
     BackHandler(enabled = inMeeting && openSong == null) { meetingToken = null }
+    BackHandler(enabled = !inMeeting && openSong == null && plannerKey != null && plannerKey != "kplan") { closePlanner() }
     BackHandler(enabled = inMeetingList && openSong == null) { meetingListOn = false }
-    BackHandler(enabled = !showingAvailability && openService == null && openSong == null && !inMeeting && !inMeetingList && adminKey == null && tab != tabs.first()) {
+    BackHandler(enabled = !showingAvailability && openService == null && openSong == null && !inMeeting && !inMeetingList && adminKey == null && plannerKey == null && tab != tabs.first()) {
         tabName = tabs.first().name
     }
 
@@ -734,6 +851,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             meetingList = !showingAvailability && inMeetingList,
             admin = if (showingAvailability || pageSong != null) null else adminKey,
             propose = if (showingAvailability || pageSong != null) null else proposingService?.id,
+            planner = if (showingAvailability || pageSong != null || inMeeting) null else plannerKey,
         )
         LaunchedEffect(current.key) {
             // «Mi disponibilidad» and the tablet's split cover pages that are still open: nothing closed.
@@ -746,6 +864,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 // Under a song, or under the draft opened from «Servicios sin publicar».
                 Page(tab, false, openService, admin = adminKey, propose = proposingService?.id).key,
                 Page(tab, false, null, admin = "drafts").key,
+                // Under a meeting opened from Jóvenes' «Planear».
+                Page(tab, false, null, planner = if (tab == MainTab.Jovenes && jovenesPlanOn) "jplan" else null).key,
             )
             pageStates.landed(current.key, "${tab.name}|", under)
         }
@@ -773,7 +893,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 if (!showingAvailability) {
                     TopBar(
                         me,
-                        back = if (openService != null || pageSong != null || inMeeting || inMeetingList || adminKey != null || proposingService != null) ({ back() }) else null,
+                        back = if (openService != null || pageSong != null || inMeeting || inMeetingList || adminKey != null || proposingService != null || plannerKey != null) ({ back() }) else null,
                         title = if (ministries.size > 1) ({ MinistryMenu(ministries, showing, notices.unread, ::chooseMinistry) }) else null,
                         profile = { showingProfile = true },
                         bell = if (noticesStore != null) ({ NoticesBell(notices.totalUnread) { showingNotices = true } }) else null,
@@ -807,7 +927,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                 MyAvailabilityScreen(availabilityState, actions, back = { availabilityOn = false })
                             }
                             page.song != null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-                                ReadingColumn { SongScreen(page.song, actions) }
+                                ReadingColumn { SongScreen(page.song, actions, close = { closeSong() }) }
                             }
                             page.service != null -> CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
                                 ServicePage(
@@ -829,6 +949,81 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                         leave = { proposingId = null; proposingTab = null; actions.act { actions.refresh() } },
                                         showsClose = false,
                                         leaveRequests = proposeLeaveAsks,
+                                    )
+                                }
+                            }
+                            page.admin == "plan" -> actions.monthPlan?.let { plan ->
+                                val runner = remember(actions) { actions.adminRunner() }
+                                val services = loaded?.services.orEmpty()
+                                MonthPlanScreen(
+                                    plan,
+                                    runner,
+                                    toast = { appToast = it },
+                                    storedDates = remember(services) { services.map { it.date }.toSet() },
+                                    photos = remember(services) { MonthPlanPhotos.from(services) },
+                                    seeRules = { rulesOverPlan = true },
+                                    openDrafts = { adminDraftsOn = true },
+                                    teamEditFor = { target, planned, photos -> actions.proposalTeamEdit(target, planned, photos)!! },
+                                    leave = { adminSection = null },
+                                    leaveRequests = adminLeaveAsks,
+                                )
+                            }
+                            page.admin == "month" -> {
+                                val today = loaded?.today ?: DayMath.cdmxToday(System.currentTimeMillis())
+                                val controller = remember { actions.monthEdit(today) }
+                                val runner = remember(actions) { actions.adminRunner() }
+                                val services = loaded?.services.orEmpty()
+                                if (controller != null) {
+                                    MonthEditScreen(controller, runner, remember(services) { MonthPlanPhotos.from(services) }, leave = { adminSection = null }, leaveRequests = adminLeaveAsks)
+                                }
+                            }
+                            page.admin == "rules" -> {
+                                val controller = remember(rulesOverPlan) { actions.plannerRules() }
+                                val runner = remember(actions) { actions.adminRunner() }
+                                if (controller != null) {
+                                    RulesScreen(
+                                        controller,
+                                        runner,
+                                        postToast,
+                                        leave = { if (rulesOverPlan) rulesOverPlan = false else adminSection = null },
+                                        leaveRequests = adminLeaveAsks,
+                                    )
+                                }
+                            }
+                            page.admin == "availability" -> {
+                                val controller = remember { actions.teamAvailability() }
+                                val runner = remember(actions) { actions.adminRunner() }
+                                if (controller != null) {
+                                    TeamAvailabilityScreen(
+                                        controller,
+                                        runner,
+                                        postToast,
+                                        teamEditFor = { roleId, date -> actions.serviceTeamEdit(roleId, date)!! },
+                                        leave = { adminSection = null },
+                                    )
+                                }
+                            }
+                            page.admin == "activity" -> {
+                                val controller = remember { actions.activity() }
+                                val runner = remember(actions) { actions.adminRunner() }
+                                if (controller != null) ActivityScreen(controller, runner)
+                            }
+                            page.admin == "year" -> {
+                                val controller = remember { actions.yearSummary() }
+                                val runner = remember(actions) { actions.adminRunner() }
+                                if (controller != null) YearSummaryScreen(controller, runner)
+                            }
+                            page.admin == "people" -> {
+                                val controller = remember { actions.people() }
+                                val runner = remember(actions) { actions.adminRunner() }
+                                if (controller != null) {
+                                    PeopleScreen(
+                                        controller,
+                                        runner,
+                                        postToast,
+                                        pickPhoto = { done -> actions.pickPersonPhoto(done) },
+                                        leave = { adminSection = null },
+                                        reenter = actions::reenter,
                                     )
                                 }
                             }
@@ -886,8 +1081,73 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                         open = { adminProposalId = it },
                                         openArchived = { adminArchived = it },
                                         openDrafts = { adminDraftsOn = true },
-                                        options = actions.serviceIntegrity?.let { store -> { ServiceIntegrityOption(store, runner) { adminIntegrityOn = true } } },
-                                        optionsAttention = AdminOptionsCopy.attention(false, integrityState.entry),
+                                        options = {
+                                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                actions.monthPlan?.let { plan -> MonthPlanOption(plan) { adminSection = "plan" } }
+                                                if (actions.monthPlan != null) {
+                                                    MonthEditOption { adminSection = "month" }
+                                                    RulesOption { adminSection = "rules" }
+                                                    TeamAvailabilityOption { adminSection = "availability" }
+                                                }
+                                                actions.serviceIntegrity?.let { store -> ServiceIntegrityOption(store, runner) { adminIntegrityOn = true } }
+                                                if (actions.planners) {
+                                                    ActivityOption { adminSection = "activity" }
+                                                    if (me.seesYearSummary) YearSummaryOption { adminSection = "year" }
+                                                    if (me.managesPeople) PeopleOption { adminSection = "people" }
+                                                }
+                                            }
+                                        },
+                                        optionsAttention = AdminOptionsCopy.attention(monthPlanState.pending, integrityState.entry),
+                                    )
+                                }
+                            }
+                            page.planner == "kplan" -> {
+                                val controller = remember { actions.kidsPlanner(postToast) }
+                                val runner = remember(actions) { actions.adminRunner() }
+                                if (controller != null) {
+                                    KidsPlannerScreen(
+                                        controller,
+                                        runner,
+                                        postToast,
+                                        lostAccess = { actions.act { actions.refresh(); actions.kids?.reload() } },
+                                        leave = { kidsPlanOn = false },
+                                        leaveRequests = kidsLeaveAsks,
+                                    )
+                                }
+                            }
+                            page.planner == "jplan" -> {
+                                val planner = remember { actions.jovenesPlanner() }
+                                val classes = remember { actions.jovenesClasses() }
+                                val runner = remember(actions) { actions.adminRunner() }
+                                if (planner != null && classes != null) {
+                                    JovenesPlannerScreen(
+                                        planner,
+                                        classes,
+                                        runner,
+                                        postToast,
+                                        openMeeting = { token, date -> plannedDate = date; plannedToken = token },
+                                        lostAccess = { actions.act { actions.refresh(); actions.jovenes?.reload() } },
+                                        leave = { jovenesPlanOn = false },
+                                    )
+                                }
+                            }
+                            page.planner?.startsWith("pm:") == true -> {
+                                val token = page.planner.removePrefix("pm:")
+                                val planned = remember(token) { actions.plannedMeeting(token, plannedDate.orEmpty()) }
+                                val runner = remember(actions) { actions.adminRunner() }
+                                if (planned != null) {
+                                    PlannedMeetingPage(
+                                        planned,
+                                        token,
+                                        runner,
+                                        postToast,
+                                        fill = { form, body ->
+                                            val m = body.meeting(token)
+                                            val words = body.words(form.part)
+                                            val part = if (m != null && words != null) actions.partFormOver(planned.store, token, form, words, m.rev) else null
+                                            if (part != null && words != null) openForm(OpenPartForm(token, form, words, part))
+                                        },
+                                        gone = { plannedToken = null; plannedDate = null },
                                     )
                                 }
                             }
@@ -895,7 +1155,11 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                 val body = jovenesState.body
                                 val meeting = body?.meeting(page.meeting)
                                 if (body != null && meeting != null) {
-                                    JovenesMeetingPage(meeting, body) { form -> openForm(startFilling(actions, meeting.token, meeting.rev, form, body)) }
+                                    JovenesMeetingPage(
+                                        meeting,
+                                        body,
+                                        editProgram = if (actions.planners) ({ editingProgram = meeting.token to meeting.date }) else null,
+                                    ) { form -> openForm(startFilling(actions, meeting.token, meeting.rev, form, body)) }
                                 }
                             }
                             page.tab == MainTab.Jovenes -> {
@@ -920,9 +1184,23 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                                 ),
                                                 availability = if (availabilityTab == MainTab.Jovenes) ({ openAvailability() }) else null,
                                                 pushInvite = if (MainDestinations.invitesPush(me, AppMinistry.Jovenes)) pushInvite else null,
+                                                plan = if (actions.planners) ({ jovenesPlanOn = true }) else null,
                                             )
                                         }
                                     }
+                                }
+                            }
+                            page.tab == MainTab.Kids && kidsRoot && actions.planners -> {
+                                val controller = remember { actions.kidsPlanner(postToast) }
+                                val runner = remember(actions) { actions.adminRunner() }
+                                if (controller != null) {
+                                    KidsPlannerScreen(
+                                        controller,
+                                        runner,
+                                        postToast,
+                                        lostAccess = { actions.act { actions.refresh() } },
+                                        leave = null,
+                                    )
                                 }
                             }
                             page.tab == MainTab.Kids -> {
@@ -934,6 +1212,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                             availability = if (availabilityTab == MainTab.Kids) ({ openAvailability() }) else null,
                                             pushInvite = if (MainDestinations.invitesPush(me, AppMinistry.Kids)) pushInvite else null,
                                             retry = { store?.let { s -> actions.act { s.retry() } } },
+                                            plan = if (actions.planners) ({ kidsPlanOn = true }) else null,
                                         )
                                     }
                                 }
@@ -961,6 +1240,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                                 open = songOpener,
                                                 retry = { actions.act { actions.library.loadCatalogue(force = true) } },
                                                 banner = libraryBanner,
+                                                add = if (actions.managesSongs) ({ addingSong = true }) else null,
+                                                withoutLyrics = if (actions.managesSongs) songCatalog?.withoutLyrics?.toSet() else null,
                                             )
                                         }
                                     }
@@ -1031,7 +1312,13 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     val filtering = catalogue as? Catalogue.Loaded
     if (editingFilters && filtering != null) {
         ModalBottomSheet(onDismissRequest = { editingFilters = false }, containerColor = BS.base) {
-            LibraryFiltersSheet(filtering.songs, libraryFilters, { libraryFilters = it }, close = { editingFilters = false })
+            LibraryFiltersSheet(
+                filtering.songs,
+                libraryFilters,
+                { libraryFilters = it },
+                close = { editingFilters = false },
+                withoutLyrics = if (actions.managesSongs) songCatalog?.withoutLyrics?.toSet() else null,
+            )
         }
     }
 
@@ -1052,6 +1339,27 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 close = { showingNotices = false },
             )
         }
+    }
+
+    // A manager's Biblioteca: «sin letra» from the song catalogue, and «Nueva canción».
+    LaunchedEffect(tab == MainTab.Library, actions.managesSongs) {
+        if (tab == MainTab.Library && actions.managesSongs && songCatalog == null) actions.act { actions.library.loadSongCatalog() }
+    }
+    if (addingSong) {
+        val runner = remember(actions) { actions.adminRunner() }
+        val editor = remember { actions.songEditor(null) }
+        if (editor != null) {
+            SongEditorSheet(editor, runner, postToast, close = { addingSong = false }, finished = { done ->
+                addingSong = false
+                if (done is SongEditFinish.Created) songOpener(SongSeed(done.slug, done.title))
+            })
+        }
+    }
+
+    editingProgram?.let { (token, date) ->
+        val runner = remember(actions) { actions.adminRunner() }
+        val editor = remember(token) { actions.programEditor(token, date, postToast) { work -> runner.act(work) } }
+        if (editor != null) ProgramEditorSheet(editor, runner, close = { editingProgram = null })
     }
 
     // After a process death the app's holder is empty: open the same form again from the saved token and part once
@@ -1143,6 +1451,7 @@ private fun TabIcon(tab: MainTab, selected: Boolean, badge: Int) {
 
 private val NoAdminProposals = kotlinx.coroutines.flow.MutableStateFlow(com.owtbackstage.core.AdminProposalsState())
 private val NoDrafts = kotlinx.coroutines.flow.MutableStateFlow(com.owtbackstage.core.DraftServicesState())
+private val NoMonthPlan = kotlinx.coroutines.flow.MutableStateFlow(com.owtbackstage.core.MonthPlanController.State())
 private val NoIntegrity = kotlinx.coroutines.flow.MutableStateFlow(ServiceIntegrityStore.State())
 
 /** «Mi parte»'s open form: which meeting and part, its words, and the form with what was typed. */
@@ -1201,12 +1510,15 @@ private data class Page(
     val admin: String? = null,
     /** «Proponer setlist»: the service whose composer is open. */
     val propose: String? = null,
+    /** A planner: Kids' («kplan»), Jóvenes' («jplan») or a meeting opened from it («pm:token»). */
+    val planner: String? = null,
 ) {
     val depth: Int
         get() = (if (availability || service != null) 1 else 0) + (if (song != null) 1 else 0) +
             (if (meetingList) 1 else 0) + (if (meeting != null) 1 else 0) +
-            (if (admin == null) 0 else if (admin.startsWith("draft:")) 2 else 1) + (if (propose != null) 1 else 0)
-    val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}|${song?.serviceKey}|$meeting|$meetingList|$admin|$propose"
+            (if (admin == null) 0 else if (admin.startsWith("draft:")) 2 else 1) + (if (propose != null) 1 else 0) +
+            (if (planner == null) 0 else if (planner.startsWith("pm:")) 2 else 1)
+    val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}|${song?.serviceKey}|$meeting|$meetingList|$admin|$propose|$planner"
 }
 
 private fun MainTab.icon() = when (this) {

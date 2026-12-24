@@ -510,6 +510,124 @@ class ApiClient(
         return ProposalMessageOutcome.from(response.status, response.body)
     }
 
+    // «Planear Kids» (K2). A read that got no answer is `Failed`; a write whose answer was lost may have landed: `Unknown`.
+    // `send` repeats only after a `401`, which the guard answers before the writer runs. A session that ended throws.
+
+    /** «Planear Kids»'s month (`YYYY-MM`): 403/404 = this account no longer plans Kids. */
+    suspend fun kidsPlanner(month: String): CalendarRead<KidsPlannerBody> {
+        val response = plannerRead("$KIDS/planner?month=${segment(month)}") ?: return CalendarRead.Failed
+        return CalendarRead.from(response.status, response.body, KidsPlannerBody.serializer())
+    }
+
+    /** «Generar mes» / «Otra opción»: read-only, so a lost answer is a failed read. */
+    suspend fun kidsGenerate(body: KidsGenerateBody): CalendarRead<KidsProposal> {
+        val response = plannerWriteResponse("$KIDS/generate", "POST", body.encoded()) ?: return CalendarRead.Failed
+        return CalendarRead.from(response.status, response.body, KidsProposal.serializer())
+    }
+
+    suspend fun kidsSaveSunday(date: String, body: KidsSundayBody): KidsWrite<KidsSavedState> {
+        val response = plannerWriteResponse("$KIDS/sundays/${segment(date)}", "PUT", body.encoded()) ?: return KidsWrite.Unknown
+        return KidsAnswers.sunday(response.status, response.body)
+    }
+
+    suspend fun kidsCreatePair(body: KidsPairCreateBody): KidsWrite<String> {
+        val response = plannerWriteResponse("$KIDS/pairs", "POST", body.encoded()) ?: return KidsWrite.Unknown
+        return KidsAnswers.created(response.status, response.body)
+    }
+
+    suspend fun kidsEditPair(id: String, body: KidsPairPatchBody): KidsWrite<Boolean> {
+        val response = plannerWriteResponse("$KIDS/pairs/${segment(id)}", "PATCH", body.encoded()) ?: return KidsWrite.Unknown
+        return KidsAnswers.edited(response.status, response.body)
+    }
+
+    suspend fun kidsSaveAway(token: String, body: KidsAbsencesBody): KidsWrite<List<String>> {
+        val response = plannerWriteResponse("$KIDS/people/${segment(token)}/availability", "POST", body.encoded()) ?: return KidsWrite.Unknown
+        return KidsAnswers.away(response.status, response.body)
+    }
+
+    // «Planear Jóvenes» (J2a) and «Clases del grupo» (J2b). The same rules: a lost read is `Failed`, a lost write `Unknown`.
+
+    /** A month, or (null) the server's current CDMX month. */
+    suspend fun jovenesPlanner(month: String?): PlannerRead<PlannerBody> =
+        plannerGet("$JOVENES/planner" + (month?.let { "?month=${segment(it)}" } ?: ""), PlannerBody.serializer())
+
+    /** One meeting by token on its date (D3b), in J1's body shape, so a draft opens from the planner or the Calendario. */
+    suspend fun jovenesMeeting(token: String, date: String): PlannerRead<JovenesBody> =
+        plannerGet("${meetingPath(token)}?date=${segment(date)}", JovenesBody.serializer())
+
+    suspend fun jovenesProgram(token: String, date: String): PlannerRead<PlannerProgram> =
+        plannerGet("${meetingPath(token)}/program?date=${segment(date)}", PlannerProgram.serializer())
+
+    /** One meeting write (create, edit, delete, program). Never repeated here: a lost answer is `Unknown`. */
+    suspend fun jovenesPlannerWrite(request: PlannerWriteRequest): PlannerWrite {
+        val (path, method, body) = when (request) {
+            is PlannerWriteRequest.Create -> Triple("$JOVENES/meetings", "POST", request.body.encoded())
+            is PlannerWriteRequest.Update -> Triple(meetingPath(request.token), "PATCH", request.body.encoded())
+            is PlannerWriteRequest.Delete -> Triple(meetingPath(request.token), "DELETE", request.body.encoded())
+            is PlannerWriteRequest.Program -> Triple("${meetingPath(request.token)}/program", "PATCH", request.body.encoded())
+        }
+        val response = plannerWriteResponse(path, method, body) ?: return PlannerWrite.Unknown
+        return PlannerWrite.from(response.status, response.body)
+    }
+
+    /** A group's rosters, or (null) the first group this person plans. */
+    suspend fun jovenesClasses(group: String?): PlannerRead<ClassesBody> =
+        plannerGet(CLASSES + (group?.let { "?group=${segment(it)}" } ?: ""), ClassesBody.serializer())
+
+    /** «Recorrer»'s preview. */
+    suspend fun jovenesShiftPreview(token: String): PlannerRead<ShiftPreview> {
+        val response = plannerRead("${classPath(token)}/shift") ?: return PlannerRead.Failed
+        return ClassesAnswer.preview(response.status, response.body)
+    }
+
+    /** One class write. Never repeated here: a lost answer is `Unknown` (a repeat could undo a «Hecho» or trade back). */
+    suspend fun jovenesClassWrite(request: ClassWriteRequest): PlannerWrite {
+        val (path, method, body) = when (request) {
+            is ClassWriteRequest.Create -> Triple(CLASSES, "POST", request.body.encoded())
+            is ClassWriteRequest.Update -> Triple(classPath(request.token), "PATCH", request.body.encoded())
+            is ClassWriteRequest.Done -> Triple("${classPath(request.token)}/done", "POST", request.body.encoded())
+            is ClassWriteRequest.Shift -> Triple("${classPath(request.token)}/shift", "POST", request.body.encoded())
+            is ClassWriteRequest.Swap -> Triple("${classPath(request.token)}/swap", "POST", request.body.encoded())
+            is ClassWriteRequest.Delete -> return jovenesPlannerWrite(PlannerWriteRequest.Delete(request.token, request.body))
+        }
+        val response = plannerWriteResponse(path, method, body) ?: return PlannerWrite.Unknown
+        return ClassesAnswer.write(response.status, response.body)
+    }
+
+    /** One «Nuevo libro» chunk. A lost answer is `Unknown`: the phone repeats THAT chunk with the same tokens. */
+    suspend fun jovenesBookChunk(body: BookChunkBody): BookAnswer {
+        val response = plannerWriteResponse("$CLASSES/book", "POST", body.encoded()) ?: return BookAnswer.Unknown
+        return BookAnswer.from(response.status, response.body)
+    }
+
+    private suspend fun <T> plannerGet(path: String, deserializer: KSerializer<T>): PlannerRead<T> {
+        val response = plannerRead(path) ?: return PlannerRead.Failed
+        return PlannerRead.from(response.status, response.body, deserializer)
+    }
+
+    /** A planner read whose every status the caller reads; null when no answer came. A session that ended throws. */
+    private suspend fun plannerRead(path: String): HttpResponse? = try {
+        send(path, timeoutMillis = 60_000)
+    } catch (e: ApiException.Session) {
+        if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+        null
+    }
+
+    /** A planner write, or null when no answer came back (it may have landed). A session that ended throws. */
+    private suspend fun plannerWriteResponse(path: String, method: String, body: ByteArray): HttpResponse? = try {
+        send(path, method = method, body = body, timeoutMillis = 60_000, lostMayHaveLanded = true)
+    } catch (e: ApiException.AnswerLost) {
+        null
+    } catch (e: ApiException.Session) {
+        if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+        null
+    }
+
+    /** The meeting's token lower-case, as the doors' schema takes it. */
+    private fun meetingPath(token: String): String = "$JOVENES/meetings/${segment(token.lowercase())}"
+
+    private fun classPath(token: String): String = "$CLASSES/${segment(token.lowercase())}"
+
     /** A read whose every status the caller reads; null when no answer came. A session that ended throws. */
     private suspend fun adminRead(path: String, timeoutMillis: Long): HttpResponse? = try {
         send(path, timeoutMillis = timeoutMillis)
@@ -655,7 +773,252 @@ class ApiClient(
         private const val NOTICES = "/api/app/v1/me/notices"
         private const val PUSH_DEVICE = "/api/app/v1/me/push-device"
         private const val ADMIN_PROPOSALS = "/api/app/v1/admin/proposals"
+        private const val KIDS = "/api/app/v1/kids"
+        private const val JOVENES = "/api/app/v1/jovenes"
+        private const val CLASSES = "/api/app/v1/jovenes/classes"
     }
+
+    // MARK: Month plans and edits (A-M1, A-M2, A-M3)
+    //
+    // Every door here answers its outcome; a session that ended throws. A check or a solve writes nothing the admin can
+    // reach (a lost answer is `Failed`); a write is never repeated by itself (a lost answer is `Unknown`, or the delete's
+    // `RepeatSame`), and only the SAME body again settles it. The solver takes 10–50 s and a month's writes up to 45 s:
+    // the phone waits 75 s, as the iPhone does.
+
+    /** «Generar mes»'s solve (`solve_month`). */
+    suspend fun solveMonth(body: String): MonthSolveOutcome {
+        val response = adminWrite(monthPlans, "POST", body.encodeToByteArray(), timeoutMillis = 75_000) ?: return MonthSolveOutcome.Failed
+        return MonthSolveOutcome.from(response.status, response.body)
+    }
+
+    /** One create call (`apply_schedule`): `{ proposal, waivers? }`. */
+    suspend fun applyMonth(body: String): MonthApplyOutcome {
+        val response = adminWrite("$monthPlans/apply", "POST", body.encodeToByteArray(), timeoutMillis = 75_000) ?: return MonthApplyOutcome.Unknown
+        return MonthApplyOutcome.from(response.status, response.body)
+    }
+
+    /** One check of a proposal's service (A-M2). */
+    suspend fun proposalEditCheck(body: String): TeamCheckOutcome {
+        val response = adminWrite("$monthPlans/edits/check", "POST", body.encodeToByteArray(), timeoutMillis = 75_000) ?: return TeamCheckOutcome.Failed
+        return TeamCheckOutcome.from(response.status, response.body)
+    }
+
+    /** Saves the one change the check answered as a new version of the proposal (the door derives its id from the body). */
+    suspend fun proposalEditSave(body: String): MonthProposalSaveOutcome {
+        val response = adminWrite("$monthPlans/edits/save", "POST", body.encodeToByteArray(), timeoutMillis = 75_000)
+            ?: return MonthProposalSaveOutcome.Unknown
+        return MonthProposalSaveOutcome.from(response.status, response.body)
+    }
+
+    /** «Editar mes»: one check of the month's steps (or one lookup). A full month's check reads the ledger too. */
+    suspend fun monthEditCheck(body: String): MonthCheckOutcome {
+        val response = adminWrite("$monthDoors/month-edits/check", "POST", body.encodeToByteArray(), timeoutMillis = 75_000) ?: return MonthCheckOutcome.Failed
+        return MonthCheckOutcome.from(response.status, response.body)
+    }
+
+    /** Saves every change one check signed. */
+    suspend fun monthEditSave(body: String): MonthSaveOutcome {
+        val response = adminWrite("$monthDoors/month-edits/save", "POST", body.encodeToByteArray(), timeoutMillis = 75_000)
+            ?: return MonthSaveOutcome.Unknown(emptyList())
+        return MonthSaveOutcome.from(response.status, response.body)
+    }
+
+    /** «Nuevo servicio». The same body again answers «ya estaba». */
+    suspend fun monthCreate(body: String): MonthCreateOutcome {
+        val response = adminWrite("$monthDoors/month-services", "POST", body.encodeToByteArray(), timeoutMillis = 75_000) ?: return MonthCreateOutcome.Unknown
+        return MonthCreateOutcome.from(response.status, response.body)
+    }
+
+    /** «Intercambiar». Never resent: the month re-read settles it. */
+    suspend fun monthSwap(body: String): MonthSwapOutcome {
+        val response = adminWrite("$monthDoors/month-swaps", "POST", body.encodeToByteArray(), timeoutMillis = 75_000) ?: return MonthSwapOutcome.Unknown
+        return MonthSwapOutcome.from(response.status, response.body)
+    }
+
+    /** «Limpiar mes»'s check: what would be deleted. */
+    suspend fun monthDeletesCheck(body: String): MonthDeletesCheckOutcome {
+        val response = adminWrite("$monthDoors/month-deletes/check", "POST", body.encodeToByteArray(), timeoutMillis = 75_000) ?: return MonthDeletesCheckOutcome.Failed
+        return MonthDeletesCheckOutcome.from(response.status, response.body)
+    }
+
+    /** «Limpiar mes»'s delete, the check's list untouched. */
+    suspend fun monthDelete(body: String): MonthDeleteOutcome {
+        val response = adminWrite("$monthDoors/month-deletes/delete", "POST", body.encodeToByteArray(), timeoutMillis = 75_000) ?: return MonthDeleteOutcome.RepeatSame
+        return MonthDeleteOutcome.from(response.status, response.body)
+    }
+
+    /** «Equidad»: the month's ledger as the web panel shows it, members as tokens. */
+    suspend fun monthFairness(month: String): MonthFairnessOutcome {
+        val response = adminRead("$monthDoors/fairness?month=${segment(month)}", 60_000) ?: return MonthFairnessOutcome.Failed
+        return MonthFairnessOutcome.from(response.status, response.body)
+    }
+
+    /** «Registrar elegibilidad». The sheet reads the record again after any answer. */
+    suspend fun monthRegister(body: String): MonthRegisterOutcome {
+        val response = adminWrite("$monthDoors/fairness/register", "POST", body.encodeToByteArray(), timeoutMillis = 75_000) ?: return MonthRegisterOutcome.Unknown
+        return MonthRegisterOutcome.from(response.status, response.body)
+    }
+
+    private val monthPlans: String get() = "/api/app/v1/admin/month-plans"
+    private val monthDoors: String get() = "/api/app/v1/admin"
+
+    // MARK: Planner rules and team availability (A-M4, A-M5)
+    //
+    // Each door answers its outcome; a session that ended throws. A rules check writes nothing (a lost answer is
+    // `Failed`); a rules save, an apply or a keep is never repeated by itself (a lost answer is `Unknown`: only a reread
+    // settles it). `send` repeats only after a `401`, which the guard answers before any writer runs.
+
+    /** «Reglas del planeador»: the rules as the server draws them. A lost answer or a `503` is `Failed`. */
+    suspend fun rulesRead(): RulesReadOutcome {
+        val response = adminRead("$monthDoors/rules", 60_000) ?: return RulesReadOutcome.Failed
+        return RulesReadOutcome.from(response.status, response.body)
+    }
+
+    /** One check of the derived ops (`{ edits }`, keys sorted). */
+    suspend fun rulesCheck(ops: List<RuleOp>): RulesCheckOutcome {
+        val response = adminWrite("$monthDoors/rules/check", "POST", RulesBody.check(ops), timeoutMillis = 45_000) ?: return RulesCheckOutcome.Failed
+        return RulesCheckOutcome.from(response.status, response.body)
+    }
+
+    /** The save of exactly the checked ops with the check's token (`{ edits, token }`). */
+    suspend fun rulesSave(ops: List<RuleOp>, token: String): RulesSaveOutcome {
+        val response = adminWrite("$monthDoors/rules/save", "POST", RulesBody.save(ops, token), timeoutMillis = 45_000) ?: return RulesSaveOutcome.Unknown
+        return RulesSaveOutcome.from(response.status, response.body)
+    }
+
+    /** «Disponibilidad»'s one read. The judge can take ~30 s: 75 s covers the door's `maxDuration` of 60 s (spec D9). */
+    suspend fun availabilityRead(): AvailabilityReadOutcome {
+        val response = adminRead("$monthDoors/availability", 75_000) ?: return AvailabilityReadOutcome.Failed
+        return AvailabilityReadOutcome.from(response.status, response.body)
+    }
+
+    /** «Aplicar» (any of its three forms): the read's option, echoed. */
+    suspend fun availabilityApply(body: AvailabilityApplyBody): AvailabilityWriteOutcome {
+        val response = adminWrite("$monthDoors/availability/apply", "POST", body.encoded(), timeoutMillis = 75_000) ?: return AvailabilityWriteOutcome.Unknown
+        return AvailabilityWriteOutcome.from(response.status, response.body)
+    }
+
+    /** «Mantener así» or «Deshacer». */
+    suspend fun availabilityKeep(body: AvailabilityKeepBody): AvailabilityWriteOutcome {
+        val response = adminWrite("$monthDoors/availability/keep", "POST", body.encoded(), timeoutMillis = 75_000) ?: return AvailabilityWriteOutcome.Unknown
+        return AvailabilityWriteOutcome.from(response.status, response.body)
+    }
+
+    /** «Revisar ahora». A lost answer reads as a failed review: the sweep re-judges and is safe to run again. */
+    suspend fun availabilitySweep(): AvailabilitySweepOutcome {
+        val response = adminWrite("$monthDoors/availability/sweep", "POST", "{}".encodeToByteArray(), timeoutMillis = 75_000)
+            ?: return AvailabilitySweepOutcome.Failed(AvailabilityCopy.SWEEP_FAILED)
+        return AvailabilitySweepOutcome.from(response.status, response.body)
+    }
+
+    // MARK: People, songs, activity and the year summary (N-PE1, N-S1, N-A1)
+    //
+    // Each door answers its outcome; a session that ended throws. `send` repeats a request only after a `401`, which
+    // the door's guard answers before any writer runs, so a repeat never writes twice. A read with no answer is
+    // `Failed`; a write whose answer was lost may have landed: `Unknown`, never repeated (the iPhone's People.swift,
+    // SongEdit.swift, Activity.swift and YearSummary.swift).
+
+    /** «Personas»: everyone, with the form's lists (403 = not the super-admin). In memory only: it carries emails. */
+    suspend fun people(): PeopleLoad {
+        val response = adminRead(peopleRoot, 60_000) ?: return PeopleLoad.Failed
+        return PeopleLoad.from(response.status, response.body)
+    }
+
+    /** «Agregar»: the whole form. */
+    suspend fun createPerson(body: PeopleBody): PeopleWrite<PersonAnswer> =
+        peopleWrite(peopleRoot, "POST", PeopleBodies.encoded(body), PeopleWrite.decoding())
+
+    /** «Editar»: only the fields the person changed (D5). */
+    suspend fun editPerson(token: String, body: PeopleBody): PeopleWrite<PersonEditAnswer> =
+        peopleWrite(personPath(token), "PATCH", PeopleBodies.encoded(body), PeopleWrite.decoding())
+
+    suspend fun deletePerson(token: String): PeopleWrite<Unit> = peopleWrite(personPath(token), "DELETE", null, { })
+
+    suspend fun setPersonAccess(token: String, disabled: Boolean): PeopleWrite<PersonAnswer> =
+        peopleWrite(personPath(token, "/access"), "PATCH", JsonObject(mapOf("disabled" to JsonPrimitive(disabled))).toString().encodeToByteArray(), PeopleWrite.decoding())
+
+    /** A password the super-admin typed for someone else. Never logged, echoed or kept (D8): it lives in this body only. */
+    suspend fun setPersonPassword(token: String, password: String): PeopleWrite<Unit> =
+        peopleWrite(personPath(token, "/password"), "POST", JsonObject(mapOf("password" to JsonPrimitive(password))).toString().encodeToByteArray(), { })
+
+    /** The square JPEG the screen made, as the multipart field `photo` (as Profile's [uploadPhoto]). */
+    suspend fun uploadPersonPhoto(token: String, jpeg: ByteArray): PeopleWrite<PersonPhotoAnswer> {
+        val boundary = "Backstage-${java.util.UUID.randomUUID()}"
+        val body = java.io.ByteArrayOutputStream().apply {
+            write("--$boundary\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"foto.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".encodeToByteArray())
+            write(jpeg)
+            write("\r\n--$boundary--\r\n".encodeToByteArray())
+        }.toByteArray()
+        return peopleWrite(personPath(token, "/photo"), "POST", body, PeopleWrite.decoding(), contentType = "multipart/form-data; boundary=$boundary")
+    }
+
+    /** «Cerrar sesiones de la app»: no body. */
+    suspend fun revokePersonSessions(token: String): PeopleWrite<RevokeAnswer> =
+        peopleWrite(personPath(token, "/app-sessions/revoke"), "POST", null, PeopleWrite.decoding())
+
+    private suspend fun <A> peopleWrite(
+        path: String,
+        method: String,
+        body: ByteArray?,
+        decode: (ByteArray) -> A?,
+        contentType: String = "application/json",
+    ): PeopleWrite<A> {
+        val response = try {
+            send(path, method = method, body = body, timeoutMillis = 60_000, lostMayHaveLanded = true, contentType = contentType)
+        } catch (e: ApiException.AnswerLost) {
+            return PeopleWrite.Unknown
+        } catch (e: ApiException.Session) {
+            if (e.error == SessionError.SignedOut || e.error == SessionError.AccountDisabled) throw e
+            return PeopleWrite.Unknown
+        }
+        return PeopleWrite.from(response.status, response.body, decode)
+    }
+
+    private fun personPath(token: String, tail: String = ""): String = "$peopleRoot/${segment(token)}$tail"
+
+    /** «Editar canción»'s read of one song (403, 404 thrown). */
+    suspend fun songEditor(songId: String): SongEditorRead = get(songPath(songId))
+
+    /** Tags, authors and the songs with no lyric. */
+    suspend fun songCatalog(): SongCatalogRead = get("$adminSongs/catalog")
+
+    /** One save under the revision the editor showed. A lost answer is `Unknown`: only a read settles it (D4). */
+    suspend fun saveSong(songId: String, body: SongPatchBody): SongWriteOutcome = songWrite(songPath(songId), "PATCH", body.encoded())
+
+    /** A create under the form's key: a retry with the same key answers the song it made (D5). */
+    suspend fun createSong(body: SongCreateBody): SongWriteOutcome = songWrite(adminSongs, "POST", body.encoded())
+
+    /** Deletes the song at the revision the editor showed (D6). */
+    suspend fun deleteSong(songId: String, rev: String): SongWriteOutcome = songWrite(songPath(songId) + "?rev=${segment(rev)}", "DELETE", null)
+
+    /** «+ Crear» in the tag picker (D8). */
+    suspend fun createSongTag(name: String): SongTagOutcome {
+        val body = JsonObject(mapOf("name" to JsonPrimitive(name))).toString().encodeToByteArray()
+        val response = adminWrite("$adminSongs/tags", "POST", body) ?: return SongTagOutcome.Unknown
+        return SongTagOutcome.from(response.status, response.body)
+    }
+
+    private suspend fun songWrite(path: String, method: String, body: ByteArray?): SongWriteOutcome {
+        val response = adminWrite(path, method, body, timeoutMillis = 60_000) ?: return SongWriteOutcome.Unknown
+        return SongWriteOutcome.from(response.status, response.body)
+    }
+
+    private fun songPath(songId: String): String = "$adminSongs/${segment(songId)}"
+
+    /** «Actividad»: who has come in, and when (403 = not an admin). */
+    suspend fun activity(): ActivityLoad {
+        val response = adminRead("/api/app/v1/admin/activity", 60_000) ?: return ActivityLoad.Failed
+        return ActivityLoad.from(response.status, response.body)
+    }
+
+    /** «Resumen del año»: 403 = not an admin of Alabanza; 404 = not open to this account yet. */
+    suspend fun yearSummary(): YearSummaryLoad {
+        val response = adminRead("/api/app/v1/admin/year-summary", 60_000) ?: return YearSummaryLoad.Failed
+        return YearSummaryLoad.from(response.status, response.body)
+    }
+
+    private val peopleRoot: String get() = "/api/app/v1/admin/people"
+    private val adminSongs: String get() = "/api/app/v1/admin/songs"
 }
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
