@@ -67,6 +67,9 @@ this is a **song**.
   (spec 2026-09-20 §6). `peaks` is projected only by the two single-song reads —
   `postPeaksProjection.test.ts` guards it, and the same test asserts neither read ships the raw
   CDN `asset->url` (decision D2 — every URL the client sees is `/api/audio/[songId]/[key]`).
+  **Since ADR-0097 the post's items carry no `audioFile`**: the full items (with `audioFile` and the
+  file's real name `filename`) are on the hidden `rehearsalMixAudio.<postId>` (`mixes[]`, and
+  `audioTracks[]` for the older field), read only through `app/utils/mixAudioPrivate.ts`.
 
 **Lyrics and charts are independent fields.** `body` is the lyrics textarea;
 `chords` is the repeatable chart editor. Do not classify one from the other with

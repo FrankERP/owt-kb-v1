@@ -6,6 +6,7 @@ import { canonicalizePlayHistory, playHistoryTargetKey } from "@/app/utils/servi
 import { POST_COVER_GROQ } from "@/app/utils/songCover";
 import { priv, MEMBER_PHOTO_VALUE } from "@/app/utils/memberPrivateGroq";
 import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
+import { HIDDEN_AUDIO_TRACK_URLS, mergeAudioTrackUrls } from "@/app/utils/mixAudioPrivate";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   // Worship membership, not just an active session: the song catalog is a
@@ -25,7 +26,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         body,
         chords[]{ key, content },
         "lyricsURL": lyrics.asset->url,
-        audioTracks[] { title, tone, "audioFileURL": audioFile.asset->url },
+        audioTracks[] { _key, title, tone, "audioFileURL": audioFile.asset->url },
+        "hiddenAudioTracks": ${HIDDEN_AUDIO_TRACK_URLS},
         rehearsalMixes[] { _key, kind, track, family, tone, bpm, peaks, active, sourceHash },
         chordsPDF[] { title, key, "chordsURL": chordsPDF.asset->url },
       }`,
@@ -67,6 +69,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   ]);
 
   if (!song) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  // The older tracks' URLs: the post's own, else the hidden document's (ADR-0097).
+  const { hiddenAudioTracks, ...songFields } = song as Record<string, unknown> & {
+    audioTracks?: Array<{ _key?: string | null; audioFileURL?: string | null }> | null;
+    hiddenAudioTracks?: Array<{ _key?: string | null; audioFileURL?: string | null }> | null;
+  };
+  const audioTracks = mergeAudioTrackUrls(songFields.audioTracks, hiddenAudioTracks);
   const history = canonicalizePlayHistory(resolveMemberPhotos(historyRaw), playHistoryTargetKey).slice(0, 5);
-  return NextResponse.json({ ...song, history, myInstruments: myInstruments ?? [] });
+  return NextResponse.json({ ...songFields, ...(songFields.audioTracks ? { audioTracks } : {}), history, myInstruments: myInstruments ?? [] });
 }
