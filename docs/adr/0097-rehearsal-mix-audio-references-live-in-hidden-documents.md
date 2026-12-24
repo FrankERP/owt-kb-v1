@@ -31,8 +31,11 @@ links entonces», after being told that Sanity cannot hide its asset list on the
   (`scripts/ingest-rehearsal-mixes.mjs`, `publicMixItems`/`mergeExistingMixes`) and uploads each new
   file as `mix.mp3`; the real name stays on the hidden item.
 - **The asset documents lose their names**: the migration's `names` step sets `originalFilename` to
-  `mix.mp3` and unsets `title`/`description` on every asset a hidden document references, only once a
-  hidden item kept that name. Downloads are named from the song (`mixDownloadName`), not the asset.
+  `mix.mp3` on every asset a hidden document references, only once a hidden item kept that name
+  (`title`/`description` are kept nowhere, so `plan` counts them instead of clearing them). Downloads
+  are named from the song (`mixDownloadName`), not the asset.
+- **`move` refuses a song whose files sit on an unkeyed or duplicated item** (`unsafeKeys`): such a
+  file could not be found again on the hidden document. `plan` counts them (`unsafeSongs`).
 - **The move is a production route** (`POST /api/cron/mix-audio-migration`, driven by
   `.github/workflows/mix-audio-migration.yml`), dry run unless `apply`, counts-only answers, one
   transaction per song with `ifRevisionID` on the post. The hidden documents are the backup: `restore`
@@ -54,8 +57,8 @@ links entonces», after being told that Sanity cannot hide its asset list on the
   anyone can still download every file in it, and a URL already copied keeps working. Only moving
   the bytes (R2, or the Growth plan's private dataset, which still serves files to anyone with the
   URL) changes that.
-- A track added by hand in the Studio's `audioTracks` lands on the post, public, until the migration
-  runs again.
+- A track added by hand in the Studio's `audioTracks`, or a Studio draft from before the move that is
+  published later, puts a file back on the post, public, until `move` runs again (`plan` shows it).
 - **Rollback rule:** once any song has moved, no deployment from before this ADR may serve
   production: its routes read only the post and would play nothing for the moved songs. `restore`
   first, then roll back.

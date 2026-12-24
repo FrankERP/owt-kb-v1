@@ -193,4 +193,11 @@ describe("where the audio goes (ADR-0097)", () => {
     ]);
     expect(mergeExistingMixes(null, null)).toEqual([]);
   });
+
+  it("a row not moved yet keeps its asset's real name, never the anonymous one", () => {
+    expect(mergeExistingMixes([{ _key: "a", audioFile: file("fa"), origName: "Amor - Full.mp3" }], []))
+      .toEqual([{ _key: "a", audioFile: file("fa"), filename: "Amor - Full.mp3" }]);
+    expect(mergeExistingMixes([{ _key: "a", audioFile: file("fa"), origName: "mix.mp3" }], []))
+      .toEqual([{ _key: "a", audioFile: file("fa") }]);
+  });
 });
