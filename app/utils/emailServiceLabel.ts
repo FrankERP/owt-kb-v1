@@ -53,6 +53,12 @@ export function formatServiceDate(iso: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** «domingo 13 dic»: a service's day inside a push's sentence (local noon, CLAUDE.md). */
+export function pushDate(iso: string): string {
+  const label = formatServiceDate(iso);
+  return label.charAt(0).toLowerCase() + label.slice(1);
+}
+
 /**
  * «Sábado 3 oct» for a weekend service; «Sábado 3 oct · CAMP - Set 2 · 09:00»
  * for a special. The date leads so every header in one email lines up on it.

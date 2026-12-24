@@ -8,6 +8,8 @@ import com.owtbackstage.core.CalendarController
 import com.owtbackstage.core.MyAvailabilityCalls
 import com.owtbackstage.core.MyAvailabilityStore
 import com.owtbackstage.core.FileLaunchStorage
+import com.owtbackstage.core.FileSongFiles
+import com.owtbackstage.core.KeptSongs
 import com.owtbackstage.core.LaunchCache
 import com.owtbackstage.core.LibraryStore
 import com.owtbackstage.core.MixPlayer
@@ -59,7 +61,7 @@ class BackstageApplication : Application() {
     private val worker = Dispatchers.IO.limitedParallelism(1)
     val scope = CoroutineScope(SupervisorJob() + worker)
 
-    /** The launch ran once for this process (the activity is recreated on rotation). */
+    /** The launch ran once for this process (a theme change makes a new activity). */
     var started = false
 
     /** The activity has been in front once: later returns check whether the list is stale. */
@@ -69,11 +71,23 @@ class BackstageApplication : Application() {
     private val config by lazy { AppConfig(BuildConfig.BACKSTAGE_ORIGIN) }
     private val transport by lazy { OkHttpTransport() }
     private val authority by lazy { SessionAuthority(config, KeystoreTokenStore(noBackupFilesDir), transport) }
-    val api by lazy { ApiClient(config, authority, transport) }
+    // The versionCode goes on every call as `X-App-Build`, so the server can ask an old APK to update (Fable review 2026-12-23).
+    val api by lazy { ApiClient(config, authority, transport, appBuild = BuildConfig.VERSION_CODE.toString()) }
+
+    /** «Actualiza Backstage»: the server's line once any call answered 426, else null (never a sign-out). */
+    val upgradeRequired: kotlinx.coroutines.flow.StateFlow<String?> get() = api.upgradeRequired
+
+    /** The next setlists' songs, kept beside the launch copy for a rehearsal with no signal. */
+    private val keptSongs by lazy { KeptSongs(FileSongFiles(File(noBackupFilesDir, "launch/songs"))) }
 
     val controller: AppController by lazy {
         val cache = LaunchCache(FileLaunchStorage(File(noBackupFilesDir, "launch/snapshot.json")))
-        AppController(config, authority, api, cache)
+        AppController(
+            config, authority, api, cache,
+            songs = keptSongs,
+            // Its own coroutine: Inicio never waits for the songs.
+            onServices = { today, services -> scope.launch { library.keepForServices(today, services) } },
+        )
     }
 
     /** The Calendario tab's windows: on the same worker as the controller, so neither needs a lock. */
@@ -141,6 +155,12 @@ class BackstageApplication : Application() {
     /** «Servicios sin publicar». */
     val draftServices: DraftServicesStore by lazy { DraftServicesStore(DraftServicesStore.Calls.live(api, controller)) }
 
+    /**
+     * «Mi parte»'s open form, outside the activity so a rotation or a theme change keeps what was typed (Fable review
+     * 2026-12-23). Touched on the main thread only (the screens), cleared on sign-out.
+     */
+    @Volatile var heldPart: com.owtbackstage.app.ui.OpenPartForm? = null
+
     /** «Mi parte»'s door. A session that ended goes to sign-in as on every call. */
     suspend fun saveJovenesPart(token: String, part: String, body: ByteArray): JovenesPartSave =
         guarded(JovenesPartSave.Unknown) { api.saveJovenesPart(token, part, body) }
@@ -196,8 +216,8 @@ class BackstageApplication : Application() {
     /** A tapped push's path, held until the signed-in screens can open it (the iPhone's `pushTapped`). */
     val pushOpens = MutableStateFlow<String?>(null)
 
-    /** The Biblioteca: the catalogue and the songs opened in this run, kept while the app lives. */
-    val library: LibraryStore by lazy { LibraryStore(LibraryStore.Calls.live(api, controller)) }
+    /** The Biblioteca: the catalogue and the songs opened in this run, kept while the app lives, over the songs kept on the phone. */
+    val library: LibraryStore by lazy { LibraryStore(LibraryStore.Calls.live(api, controller, keptSongs)) }
 
     /**
      * The rehearsal mixes' player: one for the app, so a mix keeps sounding from page to page and the bar
@@ -257,6 +277,7 @@ class BackstageApplication : Application() {
                 serviceIntegrity.reset()
                 bandCopyRefused.clear()
                 pushOpens.value = null
+                heldPart = null
                 push.signedOut()
                 // The last person's mix stops: the audio door answers only Alabanza, and only them.
                 if (mixLazy.isInitialized()) withContext(Dispatchers.Main) { mixPlayer.stop() }

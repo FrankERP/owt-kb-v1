@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useId } from "react";
+import { signIn, useSession } from "next-auth/react";
 import { ACCOUNT_ROW_CLASS, AccountRowBody } from "./account/AccountList";
 import Button from "./ui/Button";
 import CueDialog from "./ui/CueDialog";
@@ -111,6 +112,12 @@ export default function ProfilePanel({ initialMember }: { initialMember: MemberP
 
   // Password form
   const [currentPw, setCurrentPw] = useState("");
+  // The password asked beside a CHANGED email (Fable review 2026-12-23): the login email hands over
+  // the account, so the server wants the current password, or a fresh sign-in without one.
+  const [emailPw, setEmailPw] = useState("");
+  const [needsReauth, setNeedsReauth] = useState(false);
+  const { update: updateSession } = useSession();
+  const emailChanged = email.trim().toLowerCase() !== (member.email ?? "").trim().toLowerCase();
   const [newPw, setNewPw]         = useState("");
   const [confirmPw, setConfirmPw] = useState("");
   const [savingPw, setSavingPw]   = useState(false);
@@ -159,14 +166,17 @@ export default function ProfilePanel({ initialMember }: { initialMember: MemberP
       const res = await fetch("/api/me", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ alias, email }),
+        body: JSON.stringify({ alias, email, ...(emailChanged && member.hasPassword ? { currentPassword: emailPw } : {}) }),
       });
       if (res.ok) {
         setMember((m) => ({ ...m, alias: alias.trim() || undefined, email }));
+        setEmailPw("");
+        setNeedsReauth(false);
         setPanelStatus(null);
         showToast("Perfil actualizado.");
       } else {
-        const { error } = await res.json().catch(() => ({ error: "Error al guardar." }));
+        const { error, code } = await res.json().catch(() => ({ error: "Error al guardar.", code: undefined }));
+        setNeedsReauth(code === "reauth_required");
         setPanelStatus({ tone: "error", message: error });
       }
     } catch {
@@ -214,10 +224,14 @@ export default function ProfilePanel({ initialMember }: { initialMember: MemberP
         body: JSON.stringify({ currentPassword: currentPw || undefined, newPassword: newPw }),
       });
       if (res.ok) {
+        // Every other browser and phone was signed out; this one keeps its session with the proof
+        // the server handed only to this answer.
+        const { sessionProof } = await res.json().catch(() => ({ sessionProof: undefined }));
+        if (typeof sessionProof === "string") await updateSession({ sessionProof });
         setCurrentPw(""); setNewPw(""); setConfirmPw("");
         setMember((m) => ({ ...m, hasPassword: true }));
         setPwOpen(false);
-        showToast("Contraseña actualizada.");
+        showToast("Contraseña actualizada. Se cerró tu sesión en los demás dispositivos.");
       } else {
         const { error } = await res.json().catch(() => ({ error: "Error al actualizar contraseña." }));
         setPwError(error);
@@ -327,6 +341,25 @@ export default function ProfilePanel({ initialMember }: { initialMember: MemberP
               placeholder="correo@ejemplo.com"
             />
           </div>
+          {emailChanged && member.hasPassword && (
+            <div className="space-y-1">
+              <label htmlFor={fid("email-pw")} className={labelCls}>Tu contraseña actual</label>
+              <input
+                id={fid("email-pw")}
+                className={inputCls}
+                type="password"
+                autoComplete="current-password"
+                value={emailPw}
+                onChange={(e) => setEmailPw(e.target.value)}
+                placeholder="Para cambiar el correo con el que entras"
+              />
+            </div>
+          )}
+          {needsReauth && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => void signIn("google", { callbackUrl: "/me" })}>
+              Volver a entrar con Google
+            </Button>
+          )}
           <div>
             <Button type="submit" variant="secondary" size="lg" busy={savingProfile} busyLabel="Guardando…">
               Guardar perfil

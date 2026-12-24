@@ -5,7 +5,7 @@ import "server-only";
 // keeps a Kids aviso for) the people of its pairs:
 //   · a Sunday that becomes published: everyone seated on it, «Te toca en Kids»;
 //   · a Sunday already published whose pairs change: who the write ADDS hears «Te toca en Kids», who it
-//     REMOVES hears «Ya no te toca en Kids»;
+//     REMOVES hears «Ya no te toca en Kids», and who it MOVES to another room «Cambió tu lugar en Kids»;
 //   · nothing for a draft, an unpublish, a Sunday already past, or a save that changes no person.
 // One push per Sunday write: a batch that publishes a whole month (the MCP tool) can buzz a person once per
 // Sunday they hold — usually one. Accepted: the web publishes Sunday by Sunday too.
@@ -53,15 +53,21 @@ export function kidsSundayPushes(input: {
   const was = input.before?.published ? seatsByPerson(input.before.seats, input.members) : new Map<string, KidsSeat[]>();
   const day = pushDate(input.date);
   const added = new Map<string, string[]>();
+  const moved = new Map<string, string[]>();
   for (const [id, seats] of now) {
-    if (was.has(id)) continue;
+    // Both lists are in `KIDS_SEATS` order, so the same seats read the same.
+    if (was.get(id)?.join() === seats.join()) continue;
     const label = seats.map((s) => KIDS_SEAT_LABELS[s]).join(" y ");
-    added.set(label, [...(added.get(label) ?? []), id]);
+    const list = was.has(id) ? moved : added;
+    list.set(label, [...(list.get(label) ?? []), id]);
   }
   const out: KidsPush[] = [...added].map(([label, memberIds]) => ({
     memberIds,
     payload: { title: "Te toca en Kids", body: `Te toca ${label} el ${day}.`, path: "/kids" },
   }));
+  for (const [label, memberIds] of moved) {
+    out.push({ memberIds, payload: { title: "Cambió tu lugar en Kids", body: `Ahora te toca ${label} el ${day}.`, path: "/kids" } });
+  }
   const removed = [...was.keys()].filter((id) => !now.has(id));
   if (removed.length) {
     out.push({ memberIds: removed, payload: { title: "Ya no te toca en Kids", body: `Ya no tienes lugar el ${day}.`, path: "/kids" } });
@@ -105,6 +111,69 @@ export function notifyKidsSunday(input: { date: string; before: KidsSundayState 
         await Promise.allSettled(pushes.map((p) => sendPush(p.memberIds, "kidsAssigned", p.payload)));
       } catch (err) {
         console.error(JSON.stringify({ event: "kids_sunday_push_failed" }), err instanceof Error ? err.message : "error");
+      }
+    });
+  } catch {
+    // Outside a request (a script): nothing to schedule.
+  }
+}
+
+// ── A pair's people change ───────────────────────────────────────────────────
+
+/** Upcoming published Sundays that seat a pair, and in which seat. */
+export const KIDS_PAIR_SUNDAYS_QUERY = `*[_type == "kidsSchedule" && published == true && date >= $today
+  && $pair in [ensenanza._ref, chiquitos._ref, medianos._ref, grandes._ref]] | order(date asc){
+  date, "seats": { "ensenanza": ensenanza._ref, "chiquitos": chiquitos._ref, "medianos": medianos._ref, "grandes": grandes._ref } }`;
+
+/**
+ * The pushes a swap of a pair's people owes, one per Sunday the pair holds (Fable review 2026-12-23).
+ * Who joined hears «Te toca» with the seat; who left hears «Ya no te toca». Pure.
+ */
+export function kidsPairSwapPushes(input: {
+  pairId: string;
+  before: readonly string[];
+  after: readonly string[];
+  sundays: { date: string; seats: Partial<Record<KidsSeat, string | null>> }[];
+  today?: string;
+}): KidsPush[] {
+  const joined = input.after.filter((id) => !input.before.includes(id));
+  const left = input.before.filter((id) => !input.after.includes(id));
+  if (!joined.length && !left.length) return [];
+  const today = input.today ?? cdmxToday();
+  const out: KidsPush[] = [];
+  for (const sunday of input.sundays) {
+    if (sunday.date < today) continue;
+    const seats = KIDS_SEATS.filter((s) => sunday.seats[s] === input.pairId);
+    if (!seats.length) continue;
+    const day = pushDate(sunday.date);
+    const label = seats.map((s) => KIDS_SEAT_LABELS[s]).join(" y ");
+    if (joined.length) out.push({ memberIds: joined, payload: { title: "Te toca en Kids", body: `Te toca ${label} el ${day}.`, path: "/kids" } });
+    if (left.length) out.push({ memberIds: left, payload: { title: "Ya no te toca en Kids", body: `Ya no tienes lugar el ${day}.`, path: "/kids" } });
+  }
+  return out;
+}
+
+/** Register a pair swap's pushes after the response. Never throws. */
+export function notifyKidsPairSwap(input: { pairId: string; before: string[]; after: string[] }): void {
+  const joined = input.after.filter((id) => !input.before.includes(id));
+  const left = input.before.filter((id) => !input.after.includes(id));
+  if (!joined.length && !left.length) return;
+  try {
+    const snapshot = structuredClone(input);
+    after(async () => {
+      try {
+        const today = cdmxToday();
+        const sundays = await serverClient.fetch<{ date: string; seats: Partial<Record<KidsSeat, string | null>> }[] | null>(
+          KIDS_PAIR_SUNDAYS_QUERY,
+          { pair: snapshot.pairId, today },
+          PUBLISHED_PERSPECTIVE,
+        );
+        const pushes = kidsPairSwapPushes({ ...snapshot, sundays: sundays ?? [], today });
+        if (!pushes.length) return;
+        const { sendPush } = await import("./push");
+        await Promise.allSettled(pushes.map((p) => sendPush(p.memberIds, "kidsAssigned", p.payload)));
+      } catch (err) {
+        console.error(JSON.stringify({ event: "kids_pair_swap_push_failed" }), err instanceof Error ? err.message : "error");
       }
     });
   } catch {

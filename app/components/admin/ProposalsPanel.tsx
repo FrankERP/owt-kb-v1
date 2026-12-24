@@ -24,6 +24,7 @@ import {
 } from "./proposalListView";
 import { serviceTodayIso } from "./serviceReadiness";
 import { UNDER_NAVBAR_SCROLL_MT } from "@/app/utils/navbarHeight";
+import { useServiceHandoff } from "./serviceHandoffContext";
 import { PROPOSAL_STATUS_WORD, dayBlock, proposalSublineMiddle } from "./adminRowCopy";
 
 /** The four stored statuses, from the shared handoff contract. */
@@ -59,9 +60,14 @@ interface Proposal {
   submitted_at?: string;
   contributors?: Array<{ id: string; name: string }>;
   songs: ProposalSong[];
+  /** Does the team see the service? `false` = still a draft; `null` = the service is gone. */
+  service_published?: boolean | null;
 }
 
 type ProposalAction = "approve" | "request_changes" | "reopen";
+
+/** An approval writes the setlist; publishing the service is a separate step, and the team sees neither before it. */
+const DRAFT_SERVICE_NOTE = "Setlist guardado. El servicio sigue en borrador: todavía no lo ve el equipo.";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -127,6 +133,7 @@ function ProposalCard({
   const [conflict, setConflict] = useState(false);
   const [open, setOpen] = useState(OPEN_BY_DEFAULT[proposal.status] || !!highlighted);
   const bodyId = useId();
+  const { openServices } = useServiceHandoff();
   // A handoff that lands on this row must find it open, whatever its status:
   // adjusted during render on the edge (React's "storing information from
   // previous renders"), not in an effect that would paint it folded first.
@@ -364,10 +371,19 @@ function ProposalCard({
 
       {proposal.status === "approved" && (
         <div className="space-y-3">
-          <p className="flex items-center gap-2 font-body text-sm text-positive-strong">
-            <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-positive-fg" />
-            Setlist publicado
-          </p>
+          {proposal.service_published === false ? (
+            <div className="space-y-1">
+              <p className="font-body text-sm text-warning-strong">{DRAFT_SERVICE_NOTE}</p>
+              <Button variant="ghost" size="lg" className="-ml-4" onClick={openServices}>
+                Ir a Servicios para publicarlo
+              </Button>
+            </div>
+          ) : (
+            <p className="flex items-center gap-2 font-body text-sm text-positive-strong">
+              <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-positive-fg" />
+              Setlist publicado
+            </p>
+          )}
 
           {/* Re-open for revision. Sends the shared proposal back to
               changes_requested; the live setlist stays until re-approval. */}
@@ -440,6 +456,7 @@ export default function ProposalsPanel({ target = null, onResolved, viewerId = n
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { toast } = useToast();
+  const { openServices } = useServiceHandoff();
   const [filter, setFilter] = useState<ProposalFilter>("pending");
   const [highlightIds, setHighlightIds] = useState<string[]>([]);
   const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
@@ -546,15 +563,22 @@ export default function ProposalsPanel({ target = null, onResolved, viewerId = n
     el.focus({ preventScroll: true });
   }, [highlightIds, filter, proposals, windowSteps]);
 
-  // What the approval did with the leads' «Mensaje del pastor» (ADR-0087); any
-  // other answer keeps the action's own toast.
+  // What the approval did with the leads' «Mensaje del pastor» (ADR-0087), said
+  // after what it did with the setlist.
   const PASTOR_MESSAGE_TOAST: Record<string, string> = {
-    copied: "Aprobada. El mensaje del pastor quedó en el servicio.",
-    kept_existing: "Aprobada. El servicio ya tenía otro mensaje del pastor; no se cambió (revísalo en Mensajes).",
-    failed: "Aprobada, pero no se pudo pasar el mensaje del pastor. Pásalo desde Mensajes.",
+    copied: "El mensaje del pastor quedó en el servicio.",
+    kept_existing: "El servicio ya tenía otro mensaje del pastor; no se cambió (revísalo en Mensajes).",
+    failed: "Pero no se pudo pasar el mensaje del pastor. Pásalo desde Mensajes.",
   };
-  const ACTION_TOAST: Record<ProposalAction, string> = {
-    approve: "Setlist publicado",
+  /** The approval's own words: a draft service is not published by it, and «se avisó» only when it was. */
+  const approvedToast = (data: { servicePublished?: boolean; teamNotified?: boolean; pastorMessage?: string }) =>
+    [
+      data.servicePublished === false
+        ? DRAFT_SERVICE_NOTE
+        : `Setlist publicado.${data.teamNotified ? " Se avisó al equipo." : ""}`,
+      PASTOR_MESSAGE_TOAST[data.pastorMessage ?? ""],
+    ].filter(Boolean).join(" ");
+  const ACTION_TOAST: Record<Exclude<ProposalAction, "approve">, string> = {
     request_changes: "Cambios solicitados",
     reopen: "Propuesta reabierta",
   };
@@ -648,11 +672,15 @@ export default function ProposalsPanel({ target = null, onResolved, viewerId = n
         // also appends a thread message: a repeat with the same note is a
         // no-write retry, and a success toast would tell the admin a message
         // was delivered that was not.
-        const data: { idempotent?: boolean; pastorMessage?: string } = await res.json().catch(() => ({}));
-        showToast(
-          data.idempotent ? "Sin cambios" : (PASTOR_MESSAGE_TOAST[data.pastorMessage ?? ""] ?? ACTION_TOAST[action]),
-          data.pastorMessage !== "failed",
-        );
+        const data: { idempotent?: boolean; pastorMessage?: string; servicePublished?: boolean; teamNotified?: boolean } =
+          await res.json().catch(() => ({}));
+        toast({
+          message: data.idempotent ? "Sin cambios" : action === "approve" ? approvedToast(data) : ACTION_TOAST[action],
+          tone: data.pastorMessage !== "failed" ? "ok" : "error",
+          ...(action === "approve" && !data.idempotent && data.servicePublished === false
+            ? { action: { label: "Ir a Servicios", onClick: openServices } }
+            : {}),
+        });
         // Approving a PAST-dated proposal moves it into a windowed status whose
         // month may already be behind the window start — the card would vanish
         // from under the admin right after the toast. Widen to keep it on

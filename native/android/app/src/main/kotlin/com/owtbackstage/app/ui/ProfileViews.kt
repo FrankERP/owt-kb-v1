@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -178,8 +179,10 @@ private fun LoadFailed(line: String, retry: () -> Unit) {
 
 @Composable
 fun ProfileInfoBlock(me: Me, state: ProfileState, handlers: ProfileHandlers) {
-    var editingAlias by remember { mutableStateOf(false) }
-    var editingEmail by remember { mutableStateOf(false) }
+    // Saveable (Fable review 2026-12-23): a rotation, a theme change or a trip to Chrome for «Volver a entrar» that
+    // recreates the activity keeps the dialog open with what was typed.
+    var editingAlias by rememberSaveable { mutableStateOf(false) }
+    var editingEmail by rememberSaveable { mutableStateOf(false) }
     val settings = state.settings
     when {
         settings == null && state.phase is ProfileState.Phase.Failed -> LoadFailed((state.phase as ProfileState.Phase.Failed).line, handlers.retry)
@@ -201,7 +204,7 @@ fun ProfileInfoBlock(me: Me, state: ProfileState, handlers: ProfileHandlers) {
 
 @Composable
 private fun AliasDialog(current: String, save: (String, (ProfileWrite<*>) -> Unit) -> Unit, close: () -> Unit) {
-    var alias by remember { mutableStateOf(current) }
+    var alias by rememberSaveable { mutableStateOf(current) }
     var saving by remember { mutableStateOf(false) }
     var line by remember { mutableStateOf<String?>(null) }
     fun submit() {
@@ -238,7 +241,7 @@ private fun AliasDialog(current: String, save: (String, (ProfileWrite<*>) -> Uni
                         cursorColor = BS.accent,
                     ),
                 )
-                line?.let { Text(it, style = bsBody(13), color = BS.warning) }
+                line?.let { Text(it, style = bsBody(13), color = BS.warning, modifier = Modifier.announced()) }
             }
         },
         confirmButton = {
@@ -307,7 +310,7 @@ private fun FormDialog(title: String, saving: Boolean, canSave: Boolean, save: (
 
 @Composable
 private fun EmailDialog(current: String, handlers: ProfileHandlers, close: () -> Unit) {
-    var email by remember { mutableStateOf(current) }
+    var email by rememberSaveable { mutableStateOf(current) }
     var saving by remember { mutableStateOf(false) }
     var needsReauth by remember { mutableStateOf(!handlers.signedInRecently()) }
     var line by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
@@ -418,7 +421,7 @@ fun PhotoChange(state: ProfileState, handlers: ProfileHandlers) {
         )
         if (state.photoBusy) CircularProgressIndicator(Modifier.size(14.dp), color = BS.accent, strokeWidth = 2.dp)
     }
-    state.photoLine?.let { Text(it, style = bsBody(13), color = BS.warning) }
+    state.photoLine?.let { Text(it, style = bsBody(13), color = BS.warning, modifier = Modifier.announced()) }
 }
 
 // Seguridad: la contraseña y «Eliminar mi cuenta»
@@ -775,7 +778,7 @@ fun DeleteAccountContent(state: ProfileState, handlers: ProfileHandlers, close: 
             ReauthCard(AccountDeletionCopy.REAUTH, handlers.reenter, renewed = handlers.deleteReauthRenewed) { text, good -> reauthLine = text to good }
         }
         reauthLine?.let { (text, good) -> Text(text, style = bsBody(13), color = if (good) BS.positive else BS.warning) }
-        d.line?.let { Text(it, style = bsBody(14), color = BS.warning) }
+        d.line?.let { Text(it, style = bsBody(14), color = BS.warning, modifier = Modifier.announced()) }
         DangerButton(
             if (d.offersRetry) AccountDeletionCopy.RETRY else AccountDeletionCopy.BUTTON,
             onClick = handlers.askToDelete,

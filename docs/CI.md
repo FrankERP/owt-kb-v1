@@ -302,6 +302,10 @@ commit it with the runner image it came from.
   it manually with an Apple Distribution certificate and its App Store profile, and uploads it with the App Store Connect key (`IOS_DIST_P12*`, `IOS_APPSTORE_PROFILE` and
   `ASC_*` secrets of the `testflight` environment, which admits only `main`; docs/SECRETS.md). A run creates nothing in the Apple account; the build number is `<run number>.<attempt>`.
   Nothing runs it on a push: every upload reaches testers.
+  **App Review submissions** are another hand-run workflow, `.github/workflows/ios-submit-review.yml`
+  (Actions → «iOS submit for review» → Run workflow, `main` only), on `ubuntu-latest` with the same `ASC_*` key. It creates or updates
+  the App Store version named by `MARKETING_VERSION` with manual release, attaches a TestFlight build, writes «Novedades» from
+  `native/ios/WhatsNew.es-MX.txt`, checks the App Review details, and submits only when «submit» is ticked (`scripts/asc-submit-review.mjs`).
   **The Mac** is the same target built for Mac Catalyst (IP2): `ios.yml` also builds it unsigned for
   `generic/platform=macOS,variant=Mac Catalyst`, and its upload is a third hand-run workflow,
   `.github/workflows/mac-testflight.yml` (Actions → «Mac TestFlight», `main` only), with the same

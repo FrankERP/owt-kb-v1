@@ -9,8 +9,10 @@ product: sign in, Inicio (next service, the months after it, «Todos / Los míos
 (notes, setlist with medleys, team), the profile sheet, and opening without signal on the copy kept
 from the last launch. Then, toward the iPhone's whole app: Calendario, Mi disponibilidad and the tablet's
 side rail; the Biblioteca (song pages, chords, transpose) and the rehearsal mixes (Media3, lock-screen
-controls); «Avisos» (the bell with its count and the list, `Notices.kt` / `NoticesStore.kt`); and push
-(below). The service's messages, the ministry switch, Kids/Jóvenes and admin come in later slices.
+controls); «Avisos» (the bell with its count and the list, `Notices.kt` / `NoticesStore.kt`); push
+(below); the full profile («Tu perfil»: alias, email, password, photo, switches, theme, calendar, devices,
+«Eliminar mi cuenta»); and the ministry switch with Kids and Jóvenes for members (Jóvenes' meetings and
+«Mi parte»). Still to come: «Proponer setlist» and admin (part 6).
 
 ## Layout
 
@@ -58,18 +60,35 @@ through the verified App Link `https://owt-backstage.vercel.app/app/callback/and
 - Tokens are sealed with an AES-GCM key in the Android Keystore, in `noBackupFilesDir`; the launch
   copy sits there too, and `allowBackup` is off, so no session data leaves the phone in a backup.
 
+## Songs with no signal
+
+`core/KeptSongs.kt`, in `noBackupFilesDir/launch/songs`: one file per song (the server's bytes) and an index.
+
+- **Which:** every live read of the services plans the songs of three services with a setlist, the ones where
+  the person serves first, then by date. They download one at a time in the background, skipping a copy younger
+  than 12 hours; no signal ends the round and the next read of the services picks it up. The last songs opened
+  stay too, 30 in all; the rest are deleted.
+- **When it is used:** a song's page draws the copy at once and the fresh read replaces it; with no signal the
+  copy stays. A failed read never deletes one, a 404 does. The mixes' audio is not kept.
+- **Whose:** one person's. A sign-out, an ended session, a disabled account, a 403 or another person's sign-in
+  clears them, in the same places as the launch copy (`AppController`).
+
+A song opened from a setlist opens in the service's key (`core/ServiceTone.kt`). The letter size («A−» / «A+»)
+and the «Acordes» switch are the phone's (`core/SongReading.kt`), so they outlive a sign-out.
+
 ## Push
 
 Firebase Cloud Messaging, through the same Firebase project and server code as the iPhone (the server's
 `push.ts` sends one message to both; the Android block puts it on the «Avisos» channel with high priority).
 
-- **Config:** `app/google-services.json`, the file the Firebase console gives when the Android app
-  (`com.owtBackstage.app`) is added to the project. It names the project and is not a secret, like the
-  iPhone's `GoogleService-Info.plist`. `app/build.gradle.kts` reads it into `BuildConfig` instead of using
-  Google's services plugin, so a build without it still compiles: that build simply has no push and shows
-  no push row (`PushPlatform.configured`).
+- **Config:** `app/google-services.json` (in the repo since 2026-12-18), the file the Firebase console
+  gives when the Android app (`com.owtBackstage.app`) is added to the project. It names the project and is
+  not a secret, like the iPhone's `GoogleService-Info.plist`. `app/build.gradle.kts` reads it into
+  `BuildConfig` instead of using Google's services plugin, so a build without it still compiles: that build
+  simply has no push and shows no push row (`PushPlatform.configured`).
 - **Rules** (`core/Push.kt`, `PushRegistrar`, the iPhone's registrar without APNs): a token is asked for
-  only while someone the app asks (Alabanza or super-admin) is signed in and notifications are allowed;
+  only while someone the app asks (anyone in a ministry, Alabanza, Jóvenes or Kids, or a super-admin:
+  `Me.asksForNotifications`) is signed in and notifications are allowed;
   it is posted to `POST /api/app/v1/me/push-device` with `platform: "android"` and re-posted when older
   than a day. «Cerrar sesión» first removes it on the server with the still-valid session, then the FCM
   token is deleted, so a signed-out phone gets nothing. Auto-init is off in the manifest.
@@ -78,7 +97,14 @@ Firebase Cloud Messaging, through the same Firebase project and server code as t
   tapped push (`data.path`, routed like a tapped notice).
 - **Screens** (`ui/PushViews.kt`): «Activa las notificaciones» on Inicio («Ahora no» hides it for 30 days)
   and the profile's rows: «Activar notificaciones», «Notificaciones apagadas» with «Abrir ajustes», and
-  «Probar notificación» with the server's answer. The per-moment switches come with the full profile.
+  «Probar notificación» with the server's answer, then the per-moment push and email switches.
+
+## Build number and «Actualiza Backstage»
+
+Every API call sends `X-App-Build` with the APK's `versionCode` (the release workflow's run number). When
+the server's `APP_MIN_BUILD_ANDROID` is above it, session-gated doors answer `426 upgrade_required` and the
+app shows «Actualiza Backstage» over everything, without signing out (`AppUpgrade` in `core/ApiClient.kt`).
+There is no store link yet, so the screen says to ask Frank for the new version.
 
 ## Distribution
 
@@ -96,4 +122,4 @@ Store stays optional with the same code.
   with that key get the production callback; debug builds use the local one.
 
 Still to do:
-- `google-services.json` in `app/` (push works from the first build that has it), then App Distribution.
+- Firebase App Distribution (or a store), then a real link on «Actualiza Backstage».

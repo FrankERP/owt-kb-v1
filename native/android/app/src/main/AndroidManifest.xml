@@ -36,8 +36,15 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Backstage">
 
+        <!--
+          Turning the phone, unfolding it or resizing its window redraws the same activity (Compose reads the
+          new size), so a sheet half filled in stays open. The keyboard ones are for a Bluetooth keyboard or
+          page pedal connected mid-song. A dark or light switch (uiMode), the language and the system's text
+          size still make a new activity: the window's colours and resources come from them.
+        -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">

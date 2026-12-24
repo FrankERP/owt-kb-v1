@@ -1,11 +1,17 @@
 package com.owtbackstage.core
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 // 2026-12-17 18:00 UTC: noon in Mexico City.
 private const val NOON = 1_797_530_400_000L
@@ -21,6 +27,21 @@ private fun read(days: List<MyAvailabilityDay>, readAt: String = "2026-12-17T18:
 
 private fun saved(days: List<MyAvailabilityDay>, droppedPast: List<String> = emptyList()) =
     MyAvailabilitySaved(ok = true, days = days, upcoming = days.size, droppedPast = droppedPast)
+
+// The server suite's own golden (native/contract/my-availability-bodies.json), the same file the iPhone's tests read,
+// instead of hand-typed bodies that could drift from the server (Fable review 2026-12-23).
+private val contract: JsonObject by lazy {
+    BackstageJson.parseToJsonElement(File("../../contract/my-availability-bodies.json").readText()).jsonObject
+}
+
+private fun group(name: String): JsonObject = contract[name]!!.jsonObject
+
+/** A contract answer (`status` + `body`) as the door's outcome. */
+private fun outcome(key: String, inGroup: String = "answers"): MyAvailabilitySaveOutcome {
+    val answer = group(inGroup)[key]!!.jsonObject
+    val body: JsonElement = answer["body"]!!
+    return MyAvailabilitySaveOutcome.from(answer["status"]!!.jsonPrimitive.int, body.toString().toByteArray())
+}
 
 class MyAvailabilityRulesTest {
     @Test fun trimIsJavaScripts() {
@@ -48,27 +69,44 @@ class MyAvailabilityRulesTest {
         assertEquals("2027-11", DayMath.months("2026-12-17").last())
     }
 
-    @Test fun bodyIsTheIphonesBytes() {
-        val body = MyAvailabilityBody.of(
-            mapOf(
-                "2026-12-24" to DayEnd.Marked(NoteValue.Set("  Navidad ")),
-                "2026-12-20" to DayEnd.Cleared,
-                "2026-12-21" to DayEnd.Marked(NoteValue.Keep),
-            ),
-        )
-        assertEquals(
-            """{"changes":[{"date":"2026-12-20","marked":false},{"date":"2026-12-21","marked":true},{"date":"2026-12-24","marked":true,"note":"Navidad"}]}""",
-            body.encoded().decodeToString(),
-        )
+    @Test fun theReadDecodes() {
+        val body = group("readAnswer").toString().toByteArray()
+        val read = (MyAvailabilityReadOutcome.from(200, body) as MyAvailabilityReadOutcome.Loaded).read
+        assertEquals("2026-12-08", read.today)
+        assertEquals("2027-12-08", read.until)
+        assertEquals(MyAvailabilityDay("2026-12-13", "Viaje"), read.days.first())
+        assertEquals(listOf("sat"), read.services.first().tones)
+        assertTrue(read.rehearsal)
     }
 
-    @Test fun onlyTheDoorsOwnJsonIsKnown() {
-        assertEquals(MyAvailabilitySaveOutcome.Busy, MyAvailabilitySaveOutcome.from(409, """{"ok":false,"code":"busy"}""".toByteArray()))
+    /** The golden's fixed edit list: 10 held (reason untouched), 20's reason cleared, 24 «Boda», 27 removed. */
+    @Test fun bodyIsTheGoldensBytes() {
+        val body = MyAvailabilityBody.of(
+            mapOf(
+                "2026-12-27" to DayEnd.Cleared,
+                "2026-12-24" to DayEnd.Marked(NoteValue.Set("Boda")),
+                "2026-12-10" to DayEnd.Marked(NoteValue.Keep),
+                "2026-12-20" to DayEnd.Marked(NoteValue.Set("")),
+            ),
+        )
+        assertEquals(group("bodies")["changes"].toString(), body.encoded().decodeToString())
+    }
+
+    @Test fun everyContractAnswerMapsToItsOutcome() {
+        for (key in listOf("saved", "savedMerged", "nothingToDo", "droppedPast", "droppedOutside")) {
+            assertTrue(key, outcome(key) is MyAvailabilitySaveOutcome.Saved)
+        }
+        assertEquals(MyAvailabilitySaveOutcome.Busy, outcome("busy"))
+        assertEquals(MyAvailabilitySaveOutcome.Invalid, outcome("invalid"))
+        assertEquals(MyAvailabilitySaveOutcome.Unavailable, outcome("unavailable"))
+        assertEquals(MyAvailabilitySaveOutcome.Unknown, outcome("unknown"))
+        assertEquals(MyAvailabilitySaveOutcome.Refused, outcome("forbidden", inGroup = "guard"))
+        assertEquals(MyAvailabilitySaveOutcome.Refused, outcome("notFound", inGroup = "guard"))
+        // Only the door's own JSON is known (D5 «Outcomes»): anything else is Unknown.
         assertEquals(MyAvailabilitySaveOutcome.Unknown, MyAvailabilitySaveOutcome.from(409, "<html>".toByteArray()))
         assertEquals(MyAvailabilitySaveOutcome.Unknown, MyAvailabilitySaveOutcome.from(502, "{}".toByteArray()))
-        assertEquals(MyAvailabilitySaveOutcome.Refused, MyAvailabilitySaveOutcome.from(404, """{"error":"not_found"}""".toByteArray()))
-        assertEquals(MyAvailabilitySaveOutcome.Invalid, MyAvailabilitySaveOutcome.from(400, """{"error":"invalid_request"}""".toByteArray()))
-        assertEquals(MyAvailabilitySaveOutcome.Unknown, MyAvailabilitySaveOutcome.from(200, """{"ok":false}""".toByteArray()))
+        assertEquals(MyAvailabilitySaveOutcome.Unknown, MyAvailabilitySaveOutcome.from(200, "<html>".toByteArray()))
+        assertEquals(MyAvailabilitySaveOutcome.Unknown, MyAvailabilitySaveOutcome.from(503, "{}".toByteArray()))
     }
 
     @Test fun mergedWords() {
@@ -257,15 +295,9 @@ class MyAvailabilityStoreTest {
 
     @Test fun theReadDecodes() = runBlocking {
         val transport = ScriptedTransport()
-        transport.enqueue(
-            DOOR,
-            ScriptedTransport.Reply(
-                200,
-                """{"readAt":"2026-12-17T18:00:00.000Z","today":"2026-12-17","until":"2027-12-17","days":[{"date":"2026-12-20","note":null}],"services":[{"date":"2026-12-20","tones":["sun"]}],"rehearsal":true,"jovenesNotice":false,"upcoming":1}""",
-            ),
-        )
+        transport.enqueue(DOOR, ScriptedTransport.Reply(200, group("readAnswer").toString()))
         val loaded = api(transport).myAvailabilityRead() as MyAvailabilityReadOutcome.Loaded
-        assertEquals(listOf("sun"), loaded.read.services[0].tones)
+        assertEquals(listOf("sat"), loaded.read.services[0].tones)
         assertTrue(loaded.read.rehearsal)
     }
 }

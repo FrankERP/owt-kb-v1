@@ -329,13 +329,14 @@ export const INTERNAL_STUDIO_FIELDS: Readonly<Record<string, readonly string[]>>
     "createdAt",
     "lastRefreshAt",
     "currentRefreshJti",
+    "previousRefreshJti",
     "revoked",
     "revokedAt",
     "revokedReason",
   ],
   appAuthCodeRedemption: ["redeemedAt"],
   calendarFeed: ["member", "generation", "rotatedAt"],
-  passwordAttempts: ["member", "count", "windowStart"],
+  passwordAttempts: ["member", "count", "windowStart", "sessionsValidAfter"],
   memberActivity: [
     "member", "webDays", "appDays", "views", "availabilityChanges", "noticeSeenAt", "updatedAt",
     // MA2 D2, D4.

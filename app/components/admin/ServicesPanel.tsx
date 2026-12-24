@@ -61,6 +61,7 @@ import {
   commandSummaryCounters,
   commandSummarySegments,
   describeAcknowledgedBlockers,
+  dn,
   formatServiceDate,
   integrityTargetForCard,
   monthTargetPreflight,
@@ -81,6 +82,7 @@ import ServiceReadinessCard, {
   type CardGates,
 } from "./ServiceReadinessCard";
 import { overrideAcknowledgement, type PublishWorkflowBlocker } from "./publishSelection";
+import { deleteNoticeLine, publishNoticeLine, saveNoticeLine, seatsOfRole } from "./noticeForecast";
 import { buildProposalHandoff } from "./proposalHandoff";
 import { useServiceHandoff } from "./serviceHandoffContext";
 import type {
@@ -110,6 +112,7 @@ import { PAGE_LEDE, PAGE_TITLE } from "@/app/utils/homeHero";
 // ─── Setlist types ────────────────────────────────────────────────────────────
 
 import { SetlistEditor } from "./SetlistEditor";
+import { confirmLeaveIfUnsaved } from "@/app/utils/useUnsavedGuard";
 import type { SolverEngine } from "./solverEngine";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -547,6 +550,13 @@ export default function ServicesPanel({
     }
   };
 
+  /** The shown name of a member id: the directory, else the copy a role carries. */
+  function memberName(id: string): string {
+    const known = members.find(m => m._id === id)
+      ?? roles.flatMap(r => [...r.leads, ...r.bgvs, ...r.chorus, ...r.instruments.map(s => s.person), ...r.foh.map(s => s.person)]).find(m => m?._id === id);
+    return known ? dn(known) : "alguien";
+  }
+
   // ── Copy instruments to another day ─────────────────────────────────────────
 
   function exitCopyMode() { setCopySource(null); clearSnapshot("copy"); }
@@ -578,7 +588,18 @@ export default function ServicesPanel({
     const count = (source.instruments ?? []).filter(s => s.person).length;
     const fmt = (r: ServiceRole) =>
       new Date(r.date.slice(0, 10) + "T12:00:00").toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" });
-    if (!confirm(`¿Copiar ${count} instrumento(s) de ${fmt(source)} a ${fmt(target)}? Reemplazará los instrumentos del destino.`)) return;
+    const before = seatsOfRole(target);
+    const notice = saveNoticeLine(
+      [{
+        published: target.published !== false,
+        date: target.date,
+        before,
+        after: { ...before, instruments: seatsOfRole(source).instruments },
+      }],
+      memberName,
+      serviceTodayIso(),
+    );
+    if (!confirm(`¿Copiar ${count} instrumento(s) de ${fmt(source)} a ${fmt(target)}? Reemplazará los instrumentos del destino.${notice ? ` ${notice}` : ""}`)) return;
     const abort = mutationSignal();
     setSubmitting(true);
     try {
@@ -909,6 +930,18 @@ export default function ServicesPanel({
     [cards, selectedMonths],
   );
   const visibleRoles = useMemo(() => visibleCards.map(c => c.role), [visibleCards]);
+  /** What publishing these cards tells, and to how many (`noticeForecast.ts`). */
+  function publishNotice(ids: readonly string[]): string {
+    const chosen = cards.filter(c => ids.includes(c.role._id));
+    return publishNoticeLine(
+      chosen.map(c => ({
+        seats: seatsOfRole(c.role),
+        date: c.role.date,
+        hasSongs: c.readiness.setlistStatus === "ready" ? true : c.readiness.setlistStatus === "none" ? false : null,
+      })),
+      today,
+    );
+  }
   // MA1 D7: «Lo vieron N de M» on the PUBLISHED cards shown (a draft is not visible to members).
   const seenRoleIds = useMemo(
     () => visibleCards.filter((c) => c.readiness.publishState !== "draft").map((c) => c.role._id),
@@ -1611,6 +1644,9 @@ export default function ServicesPanel({
             {editModal?.type === "delete" && (
               <div key={`delete-${dialogSeq}`} className={CARD_STYLE.dialog}>
                 <p className="font-body text-sm text-mono-400">¿Eliminar el servicio del <span className="text-negative-fg font-semibold">{formatDate(editModal.role.date)}</span>? Esta acción no se puede deshacer.</p>
+                <p className="font-body text-sm text-mono-300">
+                  {deleteNoticeLine({ seats: seatsOfRole(editModal.role), date: editModal.role.date, published: editModal.role.published !== false }, today)}
+                </p>
                 <div className="flex gap-3">
                   <Button variant="secondary" size="lg" className="flex-1" onClick={closeEditModal} disabled={submitting}>Cancelar</Button>
                   {staleModes.delete ? (
@@ -1689,6 +1725,14 @@ export default function ServicesPanel({
                 </ul>
               </section>
             )}
+            {publishPlan.selected.length > 0 && (
+              <p className="font-body text-sm text-mono-300">{publishNotice(publishPlan.selected.map(e => e.id))}</p>
+            )}
+            {publishPlan.overrideAll.length > 0 && (
+              <p className="font-body text-sm text-mono-300">
+                Con «Publicar todos»: {publishNotice(publishPlan.overrideAll.map(e => e.id))}
+              </p>
+            )}
             <PublicationFooter
               onClose={() => { setPublishPlanOpen(false); setPublishError(null); }}
               onConfirm={() => publishReady(publishPlan.selected.map(({ id, rev }) => ({ id, rev })))}
@@ -1754,6 +1798,9 @@ export default function ServicesPanel({
                   confirmación. Usa «Revisar datos».
                 </p>
               )}
+              {acknowledgement && (
+                <p className="font-body text-sm text-mono-300">{publishNotice([overrideCard.role._id])}</p>
+              )}
               <PublicationFooter
                 onClose={() => { setOverrideOpen(false); setPublishError(null); }}
                 onConfirm={() =>
@@ -1814,7 +1861,7 @@ export default function ServicesPanel({
           ? `Setlist — ${SERVICE_LABEL[r._type]} ${new Date(week + "T12:00:00").toLocaleDateString("es-MX", { day: "numeric", month: "short" })}`
           : "Setlist";
         return (
-          <Modal open={setlistOpen && !!r} title={title} onClose={() => setSetlistOpen(false)} wide busy={setlistSaving}>
+          <Modal open={setlistOpen && !!r} title={title} onClose={() => { if (confirmLeaveIfUnsaved()) setSetlistOpen(false); }} wide busy={setlistSaving}>
             {r && (
               <SetlistEditor
                 key={`setlist-${dialogSeq}`}
