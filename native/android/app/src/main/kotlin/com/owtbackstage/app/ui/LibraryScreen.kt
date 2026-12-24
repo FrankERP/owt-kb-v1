@@ -69,10 +69,17 @@ fun LibraryScreen(
     open: (SongSeed) -> Unit,
     retry: () -> Unit,
     banner: String? = null,
+    /** A manager's «+» (Nueva canción); null for everyone else. */
+    add: (() -> Unit)? = null,
+    /** A manager's «sin letra» ids (the song catalogue); null for everyone else, or before it is read. */
+    withoutLyrics: Set<String>? = null,
 ) {
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
         banner?.let { Banner(it, Modifier.padding(top = 16.dp)) }
-        Text("Biblioteca", style = bsDisplay(52), color = BS.ink, modifier = Modifier.padding(top = 28.dp).semantics { heading() })
+        Row(Modifier.fillMaxWidth().padding(top = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Biblioteca", style = bsDisplay(52), color = BS.ink, modifier = Modifier.weight(1f).semantics { heading() })
+            add?.let { LibraryAddButton(it) }
+        }
         when (catalogue) {
             Catalogue.Idle, Catalogue.Loading -> Column(
                 Modifier.padding(top = 28.dp).clearAndSetSemantics { contentDescription = "Cargando canciones" },
@@ -93,7 +100,7 @@ fun LibraryScreen(
                 LibraryQuiet(catalogue.message)
                 BrandButton("Intentar de nuevo", retry)
             }
-            is Catalogue.Loaded -> Loaded(catalogue.songs, query, setQuery, filters, editFilters, open)
+            is Catalogue.Loaded -> Loaded(catalogue.songs, query, setQuery, filters, editFilters, open, withoutLyrics)
         }
     }
 }
@@ -106,13 +113,14 @@ private fun Loaded(
     filters: LibraryFilters,
     editFilters: () -> Unit,
     open: (SongSeed) -> Unit,
+    withoutLyrics: Set<String>?,
 ) {
-    Text(if (all.size == 1) "1 canción" else "${all.size} canciones", style = bsBody(17), color = BS.inkMuted, modifier = Modifier.padding(top = 4.dp))
+    LibraryLedeLine(all, withoutLyrics)
     Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         SearchLine(query, setQuery, Modifier.weight(1f))
         FiltersPill(filters.count, editFilters)
     }
-    val songs = filters.apply(all)
+    val songs = filters.apply(all, withoutLyricsIds = withoutLyrics.orEmpty())
     val typed = query.trim()
     when {
         !filters.isEmpty && typed.isEmpty() -> {
@@ -285,10 +293,16 @@ private fun LibraryQuiet(text: String) {
 /** «Filtros» (the iPhone's LibraryFiltersSheet): Tipo, Temas, Artista and Tonalidad. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun LibraryFiltersSheet(songs: List<LibrarySong>, filters: LibraryFilters, set: (LibraryFilters) -> Unit, close: () -> Unit) {
+fun LibraryFiltersSheet(
+    songs: List<LibrarySong>,
+    filters: LibraryFilters,
+    set: (LibraryFilters) -> Unit,
+    close: () -> Unit,
+    withoutLyrics: Set<String>? = null,
+) {
     var themeQuery by remember { mutableStateOf("") }
     var artistQuery by remember { mutableStateOf("") }
-    val shown = filters.apply(songs)
+    val shown = filters.apply(songs, withoutLyricsIds = withoutLyrics.orEmpty())
     Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
         Text("Filtros", style = bsDisplay(32), color = BS.ink, modifier = Modifier.padding(horizontal = 20.dp).semantics { heading() })
         Column(
@@ -338,6 +352,7 @@ fun LibraryFiltersSheet(songs: List<LibrarySong>, filters: LibraryFilters, set: 
                 SheetTitle("Tonalidad", hairline = true)
                 KeyMenu(LibraryFilters.keys(songs), filters.key) { set(filters.copy(key = it)) }
             }
+            if (withoutLyrics != null) LibraryWithoutLyricsToggle(filters.withoutLyrics) { set(filters.copy(withoutLyrics = it)) }
         }
         Column(
             Modifier.fillMaxWidth().background(BS.base).padding(horizontal = 20.dp, vertical = 12.dp),
