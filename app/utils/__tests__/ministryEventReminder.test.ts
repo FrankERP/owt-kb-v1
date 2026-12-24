@@ -23,6 +23,7 @@ vi.mock("../ministryEventReads", async (importOriginal) => ({
 }));
 
 import { partPending, partViews } from "../jovenesPartView";
+import { CLASSES_DUE_QUERY } from "../ministryEventReads";
 import type { MinistryEventLine, MinistryEventSeat, MinistryEventView } from "../ministryEventReads";
 import { NOTICE_PEOPLE_QUERY } from "../ministryEventNotify";
 import {
@@ -637,7 +638,10 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
         h.readAnnounced.mockResolvedValue([]);
         const report = await sendMinistryEventReminders(NOW, { spentMs: REMINDER_STEP_DEADLINE_MS - 19_000 });
         expect(h.readEvents).not.toHaveBeenCalled();
-        expect(report).toMatchObject({ planned: 0, classes: 0 });
+        expect(report).toMatchObject({ planned: 0, classes: 0, classesError: "cut" });
+        // A cut on a day with no class to remind lost nothing: it must not ring the reminders' alarm.
+        h.fetch.mockImplementation(async (q: string) => (q === CLASSES_DUE_QUERY ? 0 : []));
+        expect((await sendMinistryEventReminders(NOW, { spentMs: REMINDER_STEP_DEADLINE_MS - 19_000 })).classesError).toBeUndefined();
       });
 
       it("a failed class read costs the meetings nothing", async () => {

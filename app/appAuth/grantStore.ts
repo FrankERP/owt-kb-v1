@@ -40,10 +40,14 @@ export type { AppGrant, GrantLookup, GrantStoreFailure, LiveGrantRow, RotateRefr
 export type FreshAppGrant = Fresh<AppGrant>;
 
 /** Revocation reasons this door writes. */
+/** See `refreshGraceMs` in `grantStoreProtocol.ts`. */
+export const APP_REFRESH_GRACE_MS = 60_000;
+
 export const APP_REVOKE_REASON = {
   signOut: "app_sign_out",
   member: "member_revoked",
   admin: "admin_revoked",
+  password: "password_changed",
 } as const;
 
 const store = createGrantStore<AppGrant, { sub: string; clientId: AppClientId; origin: string }>(
@@ -59,6 +63,7 @@ const store = createGrantStore<AppGrant, { sub: string; clientId: AppClientId; o
     buildRevocationPatch: buildAppRevocationPatch,
     buildCodeRedemptionDocument: buildAppCodeRedemptionDocument,
     refreshLifetimeMs: APP_REFRESH_TOKEN_TTL_SECONDS * 1000,
+    refreshGraceMs: APP_REFRESH_GRACE_MS,
   },
 );
 
@@ -102,8 +107,8 @@ export async function listLiveAppGrants(sub: string, origin: string, now: Date =
 }
 
 /** Revoke every live grant of a person on this origin, all or none. */
-export async function revokeAllAppGrants(sub: string, origin: string, reason: string, now: Date = new Date()) {
-  return missingToken() ?? store.revokeAllGrants(sub, origin, reason, { now });
+export async function revokeAllAppGrants(sub: string, origin: string, reason: string, now: Date = new Date(), keep?: string) {
+  return missingToken() ?? store.revokeAllGrants(sub, origin, reason, { now, keep });
 }
 
 /** The grant's refresh lifetime, for `appGrantLive` (N-P1). */

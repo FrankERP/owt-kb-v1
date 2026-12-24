@@ -149,7 +149,7 @@ describe("planFlushPushes — key or song-leader changes", () => {
         category: "setlist",
         payload: {
           title: "Cambió el setlist",
-          body: "Hubo ajustes en el setlist del servicio del domingo 9 ago: tono, quién dirige u orden de un popurrí.",
+          body: "Hubo ajustes en el setlist del servicio del domingo 9 ago: tono, quién dirige u orden de un medley.",
           path: "/?service=r1",
         },
       },

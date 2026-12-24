@@ -83,6 +83,18 @@ beforeEach(async () => {
   });
 });
 
+describe("a Google sign-in", () => {
+  it("carries Backstage's name, not the one on the Google account", async () => {
+    const jwt = await jwtCallback();
+    seed({ _id: NIZA, member_name: "Niza Pérez", email: "niza@gmail.com", role: "member" });
+    const token = await jwt({
+      token: { sub: "google-1", name: "Niza P. ✨", email: "niza@gmail.com" },
+      user: { id: "google-1", name: "Niza P. ✨", email: "niza@gmail.com" },
+    });
+    expect(token).toMatchObject({ sanityId: NIZA, name: "Niza Pérez", alias: null });
+  });
+});
+
 describe("impersonation carries the target's ministries", () => {
   it("adopts the target's managesMinistries, so the Kids link renders", async () => {
     const jwt = await jwtCallback();

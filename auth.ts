@@ -1,9 +1,9 @@
 import NextAuth, { type NextAuthOptions } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 import CredentialsProvider from "next-auth/providers/credentials";
-import bcrypt from "bcryptjs";
 import { serverClient, writeClient } from "./sanity/lib/serverClient";
-import { isMemberActive, getMemberAccess } from "@/app/utils/memberAccess";
+import { isMemberActive, getMemberAccess, fetchMemberAccessFresh } from "@/app/utils/memberAccess";
+import { checkPasswordLimited, sessionEndedByPasswordChange, verifySessionProof } from "@/app/utils/accountStepUp";
 import { normalizeMinistries, isMinistryId } from "@/app/ministries";
 import { createLoginEvent, resolveVerificationOwnership } from "@/app/utils/srVerificationLoginEvent";
 import { MEMBER_PHOTO, memberFields, priv, type RawMemberPhoto } from "@/app/utils/memberPrivateGroq";
@@ -55,8 +55,16 @@ export const authOptions: NextAuthOptions = {
         const member = await getMemberByEmail(credentials.email);
         if (!member?.passwordHash) return null;
 
-        const valid = await bcrypt.compare(credentials.password, member.passwordHash);
-        if (!valid) return null;
+        // Counted like the change-password form: five wrong answers per 15 minutes per member,
+        // reserved before the compare (Fable review 2026-12-23). Before, anyone who knew a
+        // member's email could guess without limit. The thrown messages reach the sign-in page
+        // as `error`, which says which of the two it was.
+        const checked = await checkPasswordLimited(member._id, credentials.password, member.passwordHash);
+        if (!checked.ok) {
+          if (checked.reason === "too_many") throw new Error("TooManyAttempts");
+          if (checked.reason === "unavailable") throw new Error("Unavailable");
+          return null;
+        }
 
         if (!(await isMemberActive(member._id))) return null;
 
@@ -140,6 +148,17 @@ export const authOptions: NextAuthOptions = {
     async jwt({ token, user, trigger, session: updatePayload }) {
       // Handle session.update() calls for impersonation
       if (trigger === "update" && updatePayload) {
+        // The browser that just changed the password keeps its own session: the change route
+        // handed it a proof over the new `sessionsValidAfter`, read FRESH here (the 30 s cache may
+        // still hold the old value). A copied cookie never saw that answer, so it cannot renew.
+        if (updatePayload.sessionProof && token.sanityId && !token.isImpersonating) {
+          const live = await fetchMemberAccessFresh(token.sanityId);
+          if (verifySessionProof(token.sanityId, live.sessionsValidAfter, updatePayload.sessionProof)) {
+            // Never behind the stamp, whatever another instance's clock said when it wrote it.
+            token.signedInAt = Math.max(Date.now(), Date.parse(live.sessionsValidAfter ?? "") + 1 || 0);
+          }
+          return token;
+        }
         if (updatePayload.impersonating) {
           // SECURITY: impersonation is super-admin-only. Enforce it here, server-side,
           // so a crafted session.update({ impersonating }) from a lesser role cannot
@@ -209,6 +228,9 @@ export const authOptions: NextAuthOptions = {
 
       // On first sign-in, user object is populated
       if (user) {
+        // When THIS sign-in happened: the step-up for an email change (`accountStepUp.ts`) and the
+        // end of sessions older than a password change both read it.
+        token.signedInAt = Date.now();
         // Credentials provider already attaches role + sanityId + alias
         if ("sanityId" in user && user.sanityId) {
           token.role     = (user as any).role;
@@ -223,6 +245,9 @@ export const authOptions: NextAuthOptions = {
             token.role     = member.role ?? "member";
             token.sanityId = member._id;
             token.alias    = member.alias ?? null;
+            // Backstage's name, as the password door sets it, never Google's: without an alias the
+            // app finds «te toca» by this name, and «Ana Sofía R.» would match nobody's seat.
+            token.name     = member.member_name || token.name;
             // An uploaded photo wins over the Google one, as everywhere else in the app.
             // Set on token.picture, never user.image: events.signIn parses user.image with
             // new URL() to sync googlePhotoUrl, and a relative path would throw there.
@@ -256,9 +281,13 @@ export const authOptions: NextAuthOptions = {
       const realAdminId = token.__realAdmin?.sanityId;
       const eff = effectiveId ? await getMemberAccess(effectiveId) : null;
       const real = realAdminId ? await getMemberAccess(realAdminId) : null;
+      // A password change or reset ends every session that signed in before it. The person whose
+      // password it is: the real admin while impersonating, else the effective member.
+      const owner = realAdminId ? real : eff;
       if (
         (effectiveId && !eff?.active) ||
-        (realAdminId && !real?.active)
+        (realAdminId && !real?.active) ||
+        (owner && sessionEndedByPasswordChange(token.signedInAt, owner.sessionsValidAfter))
       ) {
         // Returning a token without sanityId makes proxy.ts + guards treat it as unauthenticated.
         return { ...token, sanityId: undefined, role: undefined };
@@ -312,6 +341,7 @@ export const authOptions: NextAuthOptions = {
         session.user.alias           = token.alias ?? null;
         session.user.isImpersonating = token.isImpersonating ?? false;
         session.user.realAdminName   = token.realAdminName;
+        session.user.signedInAt      = token.signedInAt;
         // `?? ["worship"]` mirrors the storage-level normalization: a token minted
         // before this deploy carries neither key, and it must behave as a worship
         // member rather than a member of nothing.

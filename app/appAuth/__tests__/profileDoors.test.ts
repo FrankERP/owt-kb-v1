@@ -30,6 +30,7 @@ const patchOwnProfile = vi.hoisted(() => vi.fn());
 vi.mock("@/app/utils/memberCommit", () => ({ patchOwnProfile: (...a: unknown[]) => patchOwnProfile(...a) }));
 const setOwnPassword = vi.hoisted(() => vi.fn());
 vi.mock("@/app/utils/memberPasswordCommit", () => ({ setOwnPassword: (...a: unknown[]) => setOwnPassword(...a) }));
+vi.mock("@/app/utils/accountStepUp", () => ({ endOtherSessions: vi.fn(async () => null) }));
 const setOwnNotifPrefs = vi.hoisted(() => vi.fn());
 vi.mock("@/app/utils/notifPrefsCommit", async (original) => ({
   ...(await original<typeof import("@/app/utils/notifPrefsCommit")>()),

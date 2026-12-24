@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import { buildPlannerView, type PlannerView, type SeatView } from "@/app/utils/kidsPlannerView";
 import {
   KIDS_SEAT_LABELS,
+  KIDS_SEATS,
   type KidsAssignment,
   type KidsRoom,
   type KidsSeat,
@@ -21,6 +22,10 @@ import { KidsSundayCards } from "./KidsSundayCards";
 import { SeatPicker } from "./SeatPicker";
 import { canPlace, HISTORY_MONTHS } from "./kidsPlannerLabels";
 import type { KidsSundayState } from "./kidsBoardProps";
+import { confirmLeaveIfUnsaved, useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
+import CueDialog from "@/app/components/ui/CueDialog";
+import { kidsErrorText, refusalWords, requireOk } from "./kidsWrite";
+import { kidsPublishNotice, kidsSaveNotice } from "./kidsNotice";
 
 // ─── Shapes the page hands down (mirrors what /api/kids/* answers) ────────────
 
@@ -116,9 +121,20 @@ const EMPTY_SEAT_VIEW: SeatView = {
   unfillableReason: null,
 };
 
-const errText = (err: unknown) => (err instanceof Error ? err.message : "error desconocido");
+const cdmxToday = () => new Date().toLocaleDateString("sv", { timeZone: "America/Mexico_City" });
+
+/** What waits for a yes, and the words it shows. Kept through the close, so the dialog never empties while it leaves. */
+type KidsAsk =
+  | { kind: "publish"; date: string; notice: string }
+  | { kind: "unpublish"; date: string }
+  | { kind: "save"; lines: string[] };
 
 const displayName = (member: PlannerMember) => member.alias?.trim() || member.member_name;
+
+/** Same four seats (an absent seat equals an empty one). */
+function sameSeats(a: PlannerSchedule["seats"], b: PlannerSchedule["seats"]): boolean {
+  return KIDS_SEATS.every((seat) => (a[seat] || null) === (b[seat] || null));
+}
 
 const asMap = (rows: PlannerSchedule[]): Record<string, PlannerSchedule> =>
   Object.fromEntries(rows.map((row) => [row.date, row]));
@@ -157,6 +173,12 @@ export default function KidsPlanner({
   const [history, setHistory] = useState<PlannerSchedule[]>(initialHistory);
   // Which Sundays already exist as documents — an untouched, seatless Sunday must
   // not be created in Sanity just because "Guardar borradores" swept the month.
+  // The seats each Sunday had when this page READ it (Fable review 2026-12-23). A save sends them
+  // as `seen`, and the server refuses a Sunday someone else changed meanwhile instead of writing
+  // this page's old copy over it. Only Sundays that differ from it are saved at all.
+  const [loadedSeats, setLoadedSeats] = useState<Record<string, PlannerSchedule["seats"]>>(() =>
+    Object.fromEntries(initialSchedules.map((row) => [row.date, row.seats])),
+  );
   const [stored, setStored] = useState<Set<string>>(
     () => new Set(initialSchedules.map((row) => row.date)),
   );
@@ -172,6 +194,9 @@ export default function KidsPlanner({
   const [nextSeed, setNextSeed] = useState(1);
   const [rejected, setRejected] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
+  // A refresh, a nav link and a month change all ask before dropping unsaved pairs (Fable review
+  // 2026-12-23): changing month used to replace the board and clear `dirty` with no prompt.
+  useUnsavedGuard(dirty);
 
   const [loadingMonth, setLoadingMonth] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -183,6 +208,8 @@ export default function KidsPlanner({
   // sheet still names its seat and Sunday all the way through the exit.
   const [picking, setPicking] = useState<{ date: string; seat: KidsSeat } | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [ask, setAsk] = useState<KidsAsk | null>(null);
+  const [askOpen, setAskOpen] = useState(false);
 
   const { toast } = useToast();
   // `loadMonth` is memoised on it, so the stable identity `useToast` guarantees
@@ -317,9 +344,7 @@ export default function KidsPlanner({
           fetch("/api/kids/members"),
           ...historyMonthsFor(next).map((m) => fetch(`/api/kids/schedules?month=${m}`)),
         ]);
-        if (!schedRes.ok || !pairsRes.ok || !membersRes.ok) {
-          throw new Error(`respuesta ${schedRes.status}/${pairsRes.status}/${membersRes.status}`);
-        }
+        for (const res of [schedRes, pairsRes, membersRes]) await requireOk(res);
         const rows = (await schedRes.json()) as PlannerSchedule[];
         setPairs((await pairsRes.json()) as PlannerPair[]);
         setMembers((await membersRes.json()) as PlannerMember[]);
@@ -332,6 +357,7 @@ export default function KidsPlanner({
         setHistory(past);
 
         setSchedules(asMap(rows));
+        setLoadedSeats(Object.fromEntries(rows.map((row) => [row.date, row.seats])));
         setStored(new Set(rows.map((row) => row.date)));
         setWarnings([]);
         setDiagnostics([]);
@@ -357,7 +383,7 @@ export default function KidsPlanner({
       } catch (err) {
         // The month stays where it was: moving the label while the data below it
         // belongs to another month is the one failure mode worth avoiding here.
-        showToast({ kind: "error", text: `No se pudo cargar el mes — ${errText(err)}` });
+        showToast({ kind: "error", text: `No se pudo cargar el mes. ${kidsErrorText(err)}` });
       } finally {
         setLoadingMonth(false);
       }
@@ -383,7 +409,7 @@ export default function KidsPlanner({
             : { month, seed: nextSeed, exclude: rejected },
         ),
       });
-      if (!res.ok) throw new Error(`respuesta ${res.status}`);
+      await requireOk(res);
       const result = (await res.json()) as RotationResult & {
         seed: number;
         fingerprint: string | null;
@@ -444,7 +470,7 @@ export default function KidsPlanner({
             : "Otra opción lista. Si no te convence, pide una más.",
       });
     } catch (err) {
-      showToast({ kind: "error", text: `No se pudo generar el mes — ${errText(err)}` });
+      showToast({ kind: "error", text: `No se pudo generar el mes. ${kidsErrorText(err)}` });
     } finally {
       setGenerating(false);
     }
@@ -511,37 +537,102 @@ export default function KidsPlanner({
     setDirty(true);
   }
 
+  /** The Sundays a save would write: they differ from what was read, and there is something to say. */
+  const changedSundays = sundays.filter((date) => {
+    const seats = schedules[date]?.seats ?? {};
+    // Nothing to say about this Sunday and no document to correct: skip it
+    // rather than mint an empty `kidsSchedule`.
+    if (Object.keys(seats).length === 0 && !stored.has(date)) return false;
+    // Untouched since it was read: writing it again could only undo someone else's change.
+    return !sameSeats(seats, loadedSeats[date] ?? {});
+  });
+  const touchesPublished = changedSundays.some((date) => schedules[date]?.published);
+  const membersOf = (pairId: string) => pairs.find((pair) => pair.id === pairId)?.memberIds ?? [];
+
+  /** «Guardar»: a changed Sunday that is already published tells its people, so that asks first. */
+  function requestSave() {
+    const today = cdmxToday();
+    const lines = changedSundays.flatMap((date) => {
+      if (!schedules[date]?.published) return [];
+      const notice = kidsSaveNotice({
+        date,
+        before: loadedSeats[date] ?? {},
+        after: schedules[date]?.seats ?? {},
+        membersOf,
+        nameOf: (id) => {
+          const member = members.find((m) => m._id === id);
+          return member ? displayName(member) : "alguien";
+        },
+        today,
+      });
+      return notice ? [`${formatSunday(date)}: ${notice}.`] : [];
+    });
+    if (lines.length === 0) { void saveDrafts(); return; }
+    setAsk({ kind: "save", lines });
+    setAskOpen(true);
+  }
+
+  /** «Publicar» / «Despublicar»: both ask first, and say who hears it. */
+  function requestPublish(date: string, next: boolean) {
+    setAsk(
+      next
+        ? { kind: "publish", date, notice: kidsPublishNotice({ date, seats: schedules[date]?.seats ?? {}, membersOf, today: cdmxToday() }) }
+        : { kind: "unpublish", date },
+    );
+    setAskOpen(true);
+  }
+
+  function confirmAsk() {
+    setAskOpen(false);
+    if (!ask) return;
+    if (ask.kind === "save") void saveDrafts();
+    else void setPublished(ask.date, ask.kind === "publish");
+  }
+
   async function saveDrafts() {
     setSaving(true);
     const failed: string[] = [];
+    let why = "";
+    const changed: string[] = [];
     const saved: string[] = [];
+    const savedSeats: Record<string, PlannerSchedule["seats"]> = {};
     try {
-      for (const date of sundays) {
+      for (const date of changedSundays) {
         const seats = schedules[date]?.seats ?? {};
-        // Nothing to say about this Sunday and no document to correct: skip it
-        // rather than mint an empty `kidsSchedule`.
-        if (Object.keys(seats).length === 0 && !stored.has(date)) continue;
         try {
           const res = await fetch("/api/kids/schedules", {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ date, seats }),
+            body: JSON.stringify({ date, seats, seen: loadedSeats[date] ?? {} }),
           });
-          if (!res.ok) failed.push(date);
-          else saved.push(date);
-        } catch {
+          if (res.status === 409) changed.push(date);
+          else if (!res.ok) {
+            failed.push(date);
+            why ||= await refusalWords(res);
+          }
+          else { saved.push(date); savedSeats[date] = seats; }
+        } catch (err) {
           failed.push(date);
+          why ||= kidsErrorText(err);
         }
       }
-      if (saved.length > 0) setStored((prev) => new Set([...prev, ...saved]));
-      if (failed.length > 0) {
+      if (saved.length > 0) {
+        setStored((prev) => new Set([...prev, ...saved]));
+        setLoadedSeats((prev) => ({ ...prev, ...savedSeats }));
+      }
+      if (changed.length > 0) {
         showToast({
           kind: "error",
-          text: `No se guardaron ${failed.length} domingo(s): ${failed.map(formatSunday).join(", ")}.`,
+          text: `Alguien más cambió ${changed.map(formatSunday).join(", ")} mientras editabas. No lo guardé para no borrar su cambio: vuelve a abrir el mes y revisa.`,
+        });
+      } else if (failed.length > 0) {
+        showToast({
+          kind: "error",
+          text: `No se guardó ${failed.map(formatSunday).join(", ")}. ${why} Tus cambios siguen en la pantalla.`,
         });
       } else {
         setDirty(false);
-        showToast({ kind: "ok", text: `Borradores guardados (${saved.length} domingo(s)).` });
+        showToast({ kind: "ok", text: `${touchesPublished ? "Cambios guardados" : "Borradores guardados"} (${saved.length} domingo(s)).` });
       }
     } finally {
       setSaving(false);
@@ -555,9 +646,10 @@ export default function KidsPlanner({
       const res = await fetch("/api/kids/schedules", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date, seats, published: next }),
+        body: JSON.stringify({ date, seats, published: next, seen: loadedSeats[date] ?? {} }),
       });
-      if (!res.ok) throw new Error(`respuesta ${res.status}`);
+      await requireOk(res);
+      setLoadedSeats((prev) => ({ ...prev, [date]: seats }));
       setSchedules((prev) => ({
         ...prev,
         [date]: { date, seats, published: next },
@@ -565,12 +657,12 @@ export default function KidsPlanner({
       setStored((prev) => new Set([...prev, date]));
       showToast({
         kind: "ok",
-        text: next ? "Domingo publicado — ya es visible en /kids." : "Domingo vuelto a borrador.",
+        text: next ? "Domingo publicado. El equipo de Kids ya lo ve." : "Domingo vuelto a borrador.",
       });
     } catch (err) {
       showToast({
         kind: "error",
-        text: `No se pudo ${next ? "publicar" : "despublicar"} — ${errText(err)}`,
+        text: `No se pudo ${next ? "publicar" : "despublicar"}. ${kidsErrorText(err)}`,
       });
     } finally {
       setBusyDate(null);
@@ -590,7 +682,7 @@ export default function KidsPlanner({
       setPicking({ date, seat });
       setPickerOpen(true);
     },
-    onTogglePublish: setPublished,
+    onTogglePublish: requestPublish,
   };
 
   // `seatIndex`, not `seatOf`: a month navigation can leave `picking` pointing at
@@ -611,9 +703,9 @@ export default function KidsPlanner({
             value={month}
             disabled={busy}
             onChange={(e) => {
-              if (e.target.value) void loadMonth(e.target.value);
+              if (e.target.value && confirmLeaveIfUnsaved()) void loadMonth(e.target.value);
             }}
-            onStep={(delta) => void loadMonth(shiftMonth(month, delta))}
+            onStep={(delta) => { if (confirmLeaveIfUnsaved()) void loadMonth(shiftMonth(month, delta)); }}
           />
         </div>
 
@@ -641,12 +733,12 @@ export default function KidsPlanner({
           <Button
             variant="primary"
             size="lg"
-            onClick={saveDrafts}
+            onClick={requestSave}
             disabled={busy || !dirty}
             busy={saving}
             busyLabel="Guardando…"
           >
-            Guardar borradores
+            {touchesPublished ? "Guardar cambios" : "Guardar borradores"}
           </Button>
         </div>
       </div>
@@ -654,7 +746,7 @@ export default function KidsPlanner({
       <p className="font-body text-xs text-mono-500">
         «Generar mes» y «Otra opción» solo proponen: <strong>ambas reemplazan todo lo que ves en
         pantalla</strong>, incluidos los cambios que hayas hecho a mano, y nada llega a Sanity hasta
-        que guardas o publicas. Publicar un domingo también guarda sus parejas. «Generar mes» siempre
+        que guardas o publicas. Publicar un domingo también guarda sus parejas y les avisa. «Generar mes» siempre
         da el reparto más justo; «Otra opción» acomoda distinto a las parejas que llevan un descanso
         parecido, y solo repite a la que sirvió el domingo pasado cuando no queda nadie más
         disponible en esa sala.
@@ -705,6 +797,45 @@ export default function KidsPlanner({
         }}
         onClose={() => setPickerOpen(false)}
       />
+
+      <CueDialog
+        open={askOpen && ask !== null}
+        title={ask?.kind === "publish" ? "Publicar domingo" : ask?.kind === "unpublish" ? "Despublicar domingo" : "Guardar cambios"}
+        label={ask?.kind === "publish" ? "Publicar domingo" : ask?.kind === "unpublish" ? "Despublicar domingo" : "Guardar cambios"}
+        size="sm"
+        onDismiss={() => setAskOpen(false)}
+      >
+        <div className="space-y-3 p-6">
+          {ask?.kind === "publish" && (
+            <>
+              <p className="font-body text-sm text-ink">{formatSunday(ask.date)}: el equipo de Kids ya lo verá.</p>
+              <p className="font-body text-sm text-ink-muted">{ask.notice}</p>
+            </>
+          )}
+          {ask?.kind === "unpublish" && (
+            <>
+              <p className="font-body text-sm text-ink">{formatSunday(ask.date)}: el equipo de Kids dejará de verlo.</p>
+              <p className="font-body text-sm text-ink-muted">
+                Despublicar no avisa a nadie. Si lo vuelves a publicar, se les avisa otra vez a todos los asignados.
+              </p>
+            </>
+          )}
+          {ask?.kind === "save" && (
+            <>
+              <p className="font-body text-sm text-ink">Hay domingos ya publicados con cambios. Al guardar se les avisa a estas personas, si tienen prendidos los avisos de Kids:</p>
+              <ul className="space-y-1">
+                {ask.lines.map((line) => <li key={line} className="font-body text-sm text-ink-muted">{line}</li>)}
+              </ul>
+            </>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" onClick={confirmAsk} disabled={busy}>
+              {ask?.kind === "publish" ? "Publicar" : ask?.kind === "unpublish" ? "Sí, despublicar" : "Guardar y avisar"}
+            </Button>
+            <Button variant="secondary" onClick={() => setAskOpen(false)}>Cancelar</Button>
+          </div>
+        </div>
+      </CueDialog>
     </div>
   );
 }

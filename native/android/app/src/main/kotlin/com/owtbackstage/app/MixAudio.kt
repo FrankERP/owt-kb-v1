@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -74,8 +75,7 @@ class MixAudio(private val context: Context, private val events: () -> MixPlayer
         exo.setMediaItem(item)
         exo.prepare()
         exo.play()
-        // The service holds the lock-screen controls and keeps the app alive while the screen is off.
-        runCatching { context.startService(Intent(context, MixService::class.java)) }
+        startSessionService()
     }
 
     override fun play() {
@@ -83,6 +83,11 @@ class MixAudio(private val context: Context, private val events: () -> MixPlayer
         // Back at the start after the mix ended: play from there.
         if (exo.playbackState == Player.STATE_ENDED) exo.seekTo(0)
         exo.play()
+        // Fable review 2026-12-23: the system may have stopped MixService while the mix sat paused (or the
+        // notification was dismissed), and a resumed mix then played with no lock-screen controls and no
+        // foreground service, so it died with the screen off. The person tapped play, so the app is in front and
+        // the start is allowed; starting a running service again is harmless.
+        if (loaded) startSessionService()
     }
 
     override fun pause() {
@@ -102,6 +107,19 @@ class MixAudio(private val context: Context, private val events: () -> MixPlayer
             it.clearMediaItems()
         }
         runCatching { context.stopService(Intent(context, MixService::class.java)) }
+    }
+
+    /**
+     * The service holds the lock-screen controls and keeps the app alive while the screen is off. A failed start is
+     * logged, never swallowed in silence (Fable review 2026-12-23): Android refuses it from the background, and that
+     * is the first thing to look for when a mix stops with the screen off.
+     */
+    private fun startSessionService() {
+        try {
+            context.startService(Intent(context, MixService::class.java))
+        } catch (e: Exception) {
+            Log.w(TAG, "MixService did not start", e)
+        }
     }
 
     private val listener = object : Player.Listener {
@@ -144,6 +162,7 @@ class MixAudio(private val context: Context, private val events: () -> MixPlayer
     private val tick = Runnable { report() }
 
     private companion object {
+        const val TAG = "MixAudio"
         const val JUMP_MS = 15_000L
         const val TICK_MS = 250L
     }

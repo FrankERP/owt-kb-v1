@@ -28,6 +28,7 @@ import {
 } from "./fairnessToggleModel";
 import MonthCalendar from "./MonthCalendar";
 import { capitalizeFirst, SERVICE_LABEL, type ServiceRole } from "./serviceCardModel";
+import { createPublishNoticeLine, saveNoticeLine, seatsOfRole, serviceMoved, type SaveForecastChange } from "./noticeForecast";
 import {
   selectClearMonthRoles,
   summarizeClearMonth,
@@ -174,6 +175,7 @@ import V3IncompleteDialog from "./V3IncompleteDialog";
 import { buildEquidadPlan, type EquidadPlan } from "./v3Equidad";
 import type { FairnessLedgerResponse } from "@/app/utils/fairnessVocabulary";
 import type { V3Success } from "./v3Wire";
+import { useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
 import {
   classifyPatchOutcome,
   storedSaveNotice,
@@ -2279,6 +2281,7 @@ export default function MonthGenerator({
   const storedDateBlocked = storedCapabilities?.changeDate.enabled === false
     ? storedCapabilities.changeDate.reason ?? "Datos incompletos."
     : null;
+  const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
   const [solverHistory, setSolverHistory] = useState<SolverHistoryEntry[]>([]);
   const [unavailabilityNotices, setUnavailabilityNotices] = useState<{ name: string; date: string; service: string }[]>([]);
 
@@ -2779,6 +2782,28 @@ export default function MonthGenerator({
         return serialized.ok && (!baseline || !sameRoleSemantics(baseline, serialized.snapshot));
       })
     : [];
+  // Who «Guardar» would tell, from the stored roles against the grid: words only, the save is unchanged.
+  const storedSaveNoticeLine = storedMode && dirtyStoredColumns.length > 0
+    ? saveNoticeLine(
+        dirtyStoredColumns.flatMap((column): SaveForecastChange[] => {
+          const stored = storedInventory.roles.find((item) => item.role._id === column.roleId)?.role;
+          const serialized = serializeStoredColumn(column, rows, cells);
+          if (!stored || !serialized.ok) return [];
+          return [{
+            published: column.published,
+            date: column.date,
+            before: seatsOfRole(stored),
+            after: serialized.snapshot,
+            moved: serviceMoved(stored, serialized.snapshot),
+          }];
+        }),
+        (id) => {
+          const member = members.find((item) => item._id === id);
+          return member ? dn(member) : "alguien";
+        },
+        todayIso,
+      )
+    : null;
   const invalidStoredColumns = storedMode
     ? storedColumns.filter((column) => touchedStoredRoleIds.has(column.roleId) && !serializeStoredColumn(column, rows, cells).ok)
     : [];
@@ -2849,6 +2874,9 @@ export default function MonthGenerator({
   const closeWouldDiscard = storedMode
     ? storedHasUnresolvedWork
     : step === "grid" && assignmentCount > 0;
+  // The same definition guards the exits this component does not own: another admin tab, a
+  // nav link, a refresh (`useUnsavedGuard`, Fable review 2026-12-23).
+  useUnsavedGuard(closeWouldDiscard);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -5981,8 +6009,11 @@ export default function MonthGenerator({
         */
         <div
           data-stored-save-bar=""
-          className="sticky bottom-[var(--bottom-nav-h,0px)] z-20 -mx-1 flex items-center gap-3 border-t border-ink/[0.10] bg-surface-base px-1 py-3 pr-[calc(var(--assistant-fab-w,0px)+0.25rem)]"
+          className="sticky bottom-[var(--bottom-nav-h,0px)] z-20 -mx-1 flex flex-wrap items-center gap-3 border-t border-ink/[0.10] bg-surface-base px-1 py-3 pr-[calc(var(--assistant-fab-w,0px)+0.25rem)]"
         >
+          {storedSaveNoticeLine && (
+            <p data-save-notice-line="" className="w-full font-body text-sm text-ink-muted">{storedSaveNoticeLine}</p>
+          )}
           {/*
             On a phone (measured on dev at 390px) the three did not fit beside the assistant
             bubble's reserve: the count wrapped onto two lines and «Guardar 0 servicios» broke
@@ -6037,7 +6068,7 @@ export default function MonthGenerator({
           <p className="hidden min-w-0 flex-1 text-center font-body text-[15px] text-ink-dim sm:block">Nada se guarda hasta crear los borradores.</p>
           {/* CF-8: a 2-month confirm creates drafts only — the publish button is absent, not disabled. */}
           {!(isV3 && horizon.length === 2) && (
-          <Button variant="secondary" size="lg" onClick={() => handleConfirm(true)} disabled={pushing || (isV3 && autoPending) || toCreate.length === 0 || !!gateBlocked} title={gateBlocked ?? undefined} className="ml-auto shrink-0 sm:ml-0">
+          <Button variant="secondary" size="lg" onClick={() => setPublishConfirmOpen(true)} disabled={pushing || (isV3 && autoPending) || toCreate.length === 0 || !!gateBlocked} title={gateBlocked ?? undefined} className="ml-auto shrink-0 sm:ml-0">
             Crear y publicar
           </Button>
           )}
@@ -6046,6 +6077,44 @@ export default function MonthGenerator({
             {pushing ? "Creando..." : `Crear ${toCreate.length} borrador${toCreate.length !== 1 ? "es" : ""}`}
           </Button>
         </div>
+        {/*
+          «Crear y publicar» tells people the moment it lands, so it asks first and says how many.
+          The confirm itself is untouched: this only stands in front of `handleConfirm(true)`.
+        */}
+        <CueDialog
+          open={publishConfirmOpen}
+          title="Crear y publicar"
+          label="Crear y publicar"
+          size="sm"
+          onDismiss={() => setPublishConfirmOpen(false)}
+        >
+          <div className="space-y-3 p-6">
+            <p className="font-body text-sm text-ink">
+              Se crea{toCreate.length !== 1 ? "n" : ""} y publica{toCreate.length !== 1 ? "n" : ""} {toCreate.length} servicio{toCreate.length !== 1 ? "s" : ""}: el equipo ya {toCreate.length !== 1 ? "los" : "lo"} verá.
+            </p>
+            <p className="font-body text-sm text-ink-muted">
+              {createPublishNoticeLine(
+                toCreate.map((d) => ({
+                  date: d.date,
+                  seats: {
+                    leads: d.leads,
+                    bgvs: d.bgvs,
+                    chorus: d.chorus,
+                    instruments: d.instruments.map((s) => ({ label: s.instrument, memberId: s.personId })),
+                    foh: d.foh.map((s) => ({ label: s.role, memberId: s.personId })),
+                  },
+                })),
+                todayIso,
+              )}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" onClick={() => { setPublishConfirmOpen(false); void handleConfirm(true); }} disabled={pushing || toCreate.length === 0}>
+                {`Publicar ${toCreate.length} servicio${toCreate.length !== 1 ? "s" : ""}`}
+              </Button>
+              <Button variant="secondary" onClick={() => setPublishConfirmOpen(false)}>Cancelar</Button>
+            </div>
+          </div>
+        </CueDialog>
         </>
       )}
       {incompleteDialog}

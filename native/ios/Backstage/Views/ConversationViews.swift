@@ -27,6 +27,8 @@ struct ConversationThread: View {
     /// and its dismissal while one is unsettled.
     var outboxChanged: ((MessageOutbox) -> Void)? = nil
 
+    @Environment(\.reportUnsaved) private var reportUnsaved
+    @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
     @State private var outbox = MessageOutbox()
     @State private var composer = ""
     @State private var draining = false
@@ -87,6 +89,11 @@ struct ConversationThread: View {
             outboxChanged?(outbox)
         }
         .onChange(of: canPostNow) { _, now in if now, canCompose { drain() } }
+        // ⌘↩ sends from the composer being written in, never another one still open behind it.
+        .onChange(of: shortcuts?.sends) { _, _ in if focused { send() } }
+        .onChange(of: canCompose && !composer.trimmingCharacters(in: MessageOutbox.trimmed).isEmpty, initial: true) { _, typed in
+            reportUnsaved?("conversacion", typed)
+        }
     }
 
     // MARK: Composer

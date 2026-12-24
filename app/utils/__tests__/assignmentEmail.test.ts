@@ -197,6 +197,34 @@ describe("sendAssignmentEmailsBatch", () => {
   });
 });
 
+describe("sendAssignmentEmailsBatch: a service published after its Sunday reminder", () => {
+  beforeEach(() => { sendEmailMock.mockReset(); fetchMock.mockReset(); process.env.EMAIL_ALLOWLIST = "*"; });
+  const leadAsk = { line: "Aún no hay canciones para este servicio.", cta: "Escoger canciones →", link: "https://app.test/me/propose/r1" };
+  const late = { type: "sunday_role" as const, date: "2026-07-05", body: { leads: ["lead"], bgvs: ["voz"] }, leadAsk };
+  const other = { type: "saturday_role" as const, date: "2026-07-04", body: { leads: ["lead"] } };
+
+  it("only the Lead's copy asks for the songs, in the same one email", async () => {
+    fetchMock.mockResolvedValue([{ _id: "lead", email: "l@x.com" }, { _id: "voz", email: "v@x.com" }]);
+    sendEmailMock.mockResolvedValue({ ok: true });
+    await sendAssignmentEmailsBatch([late]);
+    expect(sendEmailMock).toHaveBeenCalledTimes(2);
+    const html = Object.fromEntries(sendEmailMock.mock.calls.map((c) => [c[0].to, c[0].html as string]));
+    expect(html["l@x.com"]).toContain(leadAsk.link);
+    expect(html["l@x.com"]).toContain(leadAsk.line);
+    expect(html["v@x.com"]).not.toContain("/me/propose/");
+  });
+
+  it("an email of several services names which one the ask is about", async () => {
+    fetchMock.mockResolvedValue([{ _id: "lead", email: "l@x.com" }]);
+    sendEmailMock.mockResolvedValue({ ok: true });
+    await sendAssignmentEmailsBatch([other, late]);
+    expect(sendEmailMock).toHaveBeenCalledTimes(1);
+    const html = sendEmailMock.mock.calls[0][0].html as string;
+    expect(html.match(/\/me\/propose\//g)).toHaveLength(1);
+    expect(html).toMatch(/Domingo 5 jul<\/strong>: Aún no hay canciones/);
+  });
+});
+
 describe("sendAssignmentEmailsBatch — same-day specials", () => {
   beforeEach(() => { sendEmailMock.mockReset(); fetchMock.mockReset(); process.env.EMAIL_ALLOWLIST = "*"; });
   afterEach(() => { delete process.env.EMAIL_ALLOWLIST; });

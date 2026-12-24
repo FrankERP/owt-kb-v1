@@ -6,8 +6,9 @@ import { evaluate, parse } from "groq-js";
 import { SEAL_MODES, inMode } from "./__fixtures__/sealMembers";
 
 vi.mock("server-only", () => ({}));
+const operationalFetch = vi.fn();
 vi.mock("@/sanity/lib/operationalClient", () => ({
-  operationalClient: { fetch: vi.fn() },
+  operationalClient: { fetch: (...a: unknown[]) => operationalFetch(...a) },
   rawIntegrityClient: { fetch: vi.fn() },
 }));
 vi.mock("@/sanity/lib/serverClient", () => ({
@@ -22,6 +23,8 @@ import {
   leadReminderWindow,
   MIN_SWEEP_DEADLINE_MS,
   planLeadReminders,
+  lateLeadAsks,
+  leadReminderMissed,
   pushTargetsOf,
   reminderStateOf,
   sweepOptionsAfterReminders,
@@ -203,6 +206,54 @@ describe("sweepOptionsAfterReminders", () => {
   });
 });
 
+describe("leadReminderMissed: is the Sunday reminder for this service already gone?", () => {
+  // 2026-11-15 is a Sunday. CDMX is UTC−6 all year.
+  const at = (iso: string) => new Date(iso);
+  it.each([
+    ["Sunday service, published the Wednesday before", "2026-11-15", "2026-11-11T18:00:00-06:00", true],
+    ["the same service, the Sunday before at 18:59", "2026-11-15", "2026-11-08T18:59:00-06:00", false],
+    ["the same service, the Sunday before at 19:00", "2026-11-15", "2026-11-08T19:00:00-06:00", true],
+    ["next Wednesday's special, published this Wednesday: Sunday's run still covers it", "2026-11-18", "2026-11-11T18:00:00-06:00", false],
+    ["a Saturday, published that Thursday", "2026-11-14", "2026-11-12T10:00:00-06:00", true],
+    ["today's own service", "2026-11-11", "2026-11-11T09:00:00-06:00", true],
+    ["a past day", "2026-11-10", "2026-11-11T09:00:00-06:00", false],
+    ["no date", "", "2026-11-11T09:00:00-06:00", false],
+  ])("%s", (_label, date, now, missed) => {
+    expect(leadReminderMissed(date, at(now))).toBe(missed);
+  });
+});
+
+describe("lateLeadAsks", () => {
+  const now = new Date("2026-11-11T18:00:00-06:00");
+  const late = { roleId: "sun15", date: "2026-11-15", leads: ["m1"] };
+
+  it("asks for the songs of a late service, with the propose page of that service", async () => {
+    operationalFetch.mockResolvedValue([
+      { _id: "sun15", _type: "sunday_role", date: "2026-11-15", setlistSongs: 0, proposal: null, leads: [] },
+      { _id: "other", _type: "special_role", date: "2026-11-15", setlistSongs: 0, proposal: null, leads: [] },
+    ]);
+    const asks = await lateLeadAsks([late], now);
+    expect([...asks.keys()]).toEqual(["sun15"]);
+    expect(asks.get("sun15")).toMatchObject({ cta: "Escoger canciones →", link: expect.stringMatching(/\/me\/propose\/sun15$/) });
+  });
+
+  it("asks nothing when there are songs or a sent proposal, and never throws", async () => {
+    operationalFetch.mockResolvedValue([{ _id: "sun15", _type: "sunday_role", date: "2026-11-15", setlistSongs: 3, proposal: null }]);
+    expect((await lateLeadAsks([late], now)).size).toBe(0);
+    operationalFetch.mockResolvedValue([{ _id: "sun15", _type: "sunday_role", date: "2026-11-15", setlistSongs: 0, proposal: { status: "pending" } }]);
+    expect((await lateLeadAsks([late], now)).size).toBe(0);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    operationalFetch.mockRejectedValue(new Error("down"));
+    expect((await lateLeadAsks([late], now)).size).toBe(0);
+  });
+
+  it("reads nothing when the reminder will still arrive, or nobody leads", async () => {
+    operationalFetch.mockClear();
+    await lateLeadAsks([{ ...late, date: "2026-11-22" }, { ...late, leads: [] }], now);
+    expect(operationalFetch).not.toHaveBeenCalled();
+  });
+});
+
 describe("pushTargetsOf", () => {
   it("pushes every lead with access of a service that needs songs, once, titled by its state", () => {
     const targets = pushTargetsOf([
@@ -213,8 +264,8 @@ describe("pushTargetsOf", () => {
       { _id: "c", _type: "sunday_role", date: "2026-11-15", setlistSongs: 2, proposal: null, leads: [{ _id: "m4" }] },
     ]);
     expect([...targets]).toEqual([
-      ["m1", "Tu propuesta tiene cambios pedidos"],
-      ["m3", "Te toca dirigir"],
+      ["m1", { title: "Tu propuesta tiene cambios pedidos", roleId: "a" }],
+      ["m3", { title: "Te toca dirigir", roleId: "b" }],
     ]);
   });
 });
