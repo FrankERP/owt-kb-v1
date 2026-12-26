@@ -70,6 +70,7 @@ The web, the iPhone and Android answer the same way (the web's side is in [`docs
 | What | How | What it means |
 |---|---|---|
 | A press | sinks to 0.97, a card or a wide row to 0.985; 120 ms in, 200 out; no fade | it was touched |
+| A pointer over it (iPad, Mac) | the system's highlight on the iPad, a light wash on the Mac, in the shape of what it is over; it comes with the press (`Views/Press.swift`), so a new button style does nothing | it can be pressed |
 | A colour, a swap of words | 200 ms (120 for a focus) | the same thing, in another state |
 | A row that makes room, a small reveal, a toast | 200 ms | something came, went or moved over |
 | A panel, a fold, a segment's highlight | 320 ms | another part of the same screen |

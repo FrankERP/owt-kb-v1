@@ -198,9 +198,8 @@ running on the Mac.
   shows on a Mac. «Designed for iPad» on Apple silicon is off (`SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO`).
 - **Keyboard** (`App/AppShortcuts.swift`, 2026-12-23), in the Mac's menu and in what holding ⌘ lists on an iPad:
   ⌘F searches the Biblioteca, ⌘1 to ⌘4 the tabs, ⌘[ goes back from the page on top (asking about unsaved work, as its
-  arrow does), ⌘R reads the tab again,
-  ⌥⌘P plays or pauses the loaded mix (not the space bar: it writes in a text field and presses a focused button),
-  ⌘↩ sends the message being written. Under an open sheet only the mix and the message answer.
+  arrow does), ⌘R reads the tab again, ⌥⌘↑ and ⌥⌘↓ move the song on screen half a step (its stepper's own − and +),
+  ⌥⌘P plays or pauses the loaded mix (not the space bar: it writes in a text field and presses a focused button), ⌘↩ sends the message being written. Under an open sheet only the mix and the message answer.
   In Atril (ADR-0102) the arrows, page up/down, the space bar and Return turn the page and Escape closes it: a pedal is
   a keyboard, on the iPhone and iPad too.
 - **Entitlements:** the committed `Support/Backstage-macOS.entitlements` (`CODE_SIGN_ENTITLEMENTS[sdk=macosx*]`):

@@ -1189,6 +1189,8 @@ struct ChartSection: View {
     @AppStorage(SongChordsSwitch.storageKey) private var showChords = true
     @AppStorage(SongTextSize.storageKey) private var textScale = 1.0
     @ScaledMetric(relativeTo: .body) private var plainSize: CGFloat = 14
+    @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
+    @Environment(\.pageID) private var pageID
 
     init(
         charts: [SongChart],
@@ -1293,6 +1295,11 @@ struct ChartSection: View {
             }
         }
         .scrolled(by: autoscroll)
+        // The keyboard's half steps are the stepper's: nothing moves where it does not show.
+        .onChange(of: shortcuts?.keyMoves) { _, _ in
+            guard movable != nil, let shortcuts, let pageID, shortcuts.topPage == pageID else { return }
+            pick(chart: selected, semitones: semitones + shortcuts.keyMove)
+        }
     }
 }
 

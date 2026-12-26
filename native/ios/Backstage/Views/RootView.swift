@@ -1122,7 +1122,8 @@ private struct ClosablePage: ViewModifier {
     }
 }
 
-/// The keyboard's «Volver» (⌘[) on a page that draws its own way back: the page on top answers, no other.
+/// The keyboard's commands about the page on screen, on every page that draws its own way back: the one on top answers
+/// «Volver» (⌘[), no other, and what it holds knows by `pageID` whether it is the one asked.
 private struct BackCommand: ViewModifier {
     @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
     @Environment(\.ministryShowing) private var ministryShowing
@@ -1133,6 +1134,7 @@ private struct BackCommand: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .environment(\.pageID, page)
             .onAppear { onScreen = true }
             .onDisappear { onScreen = false }
             // Another ministry's page stays built behind the one showing: it is not on screen.

@@ -93,4 +93,6 @@ extension EnvironmentValues {
     /// How a page closes when it is not on a stack to pop: the song chosen in the Biblioteca's right side on an iPad
     /// clears the choice, with a ✕. None (the default): the page was pushed and its arrow pops it.
     @Entry var closePage: (() -> Void)? = nil
+    /// The page this is drawn in, among the ones the keyboard may ask (`AppShortcuts.topPage`).
+    @Entry var pageID: UUID? = nil
 }
