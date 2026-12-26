@@ -55,16 +55,24 @@ final class PushRouteTests: XCTestCase {
         XCTAssertFalse(PushTarget.home.isJovenes)
     }
 
-    /// Only a category that names one part for certain marks it, and only on the screen that has it.
-    func testTheCategoryNamesThePartThatChanged() {
+    /// Only a category or a title that names one part for certain marks it, and only on the screen that has it.
+    func testTheNoticeNamesThePartThatChanged() {
         let one = service("a", canPropose: true)
-        XCTAssertEqual(ArrivalPart.of(kind: "setlist", target: .service(one)), .setlist)
-        XCTAssertEqual(ArrivalPart.of(kind: "proposals", target: .proposal(one)), .review)
+        func part(_ kind: String?, _ title: String?, _ target: PushTarget) -> ArrivalPart? {
+            ArrivalPart.of(kind: kind, title: title, target: target)
+        }
+        XCTAssertEqual(part("setlist", "Cambió el setlist", .service(one)), .setlist)
+        XCTAssertEqual(part("setlist", nil, .service(one)), .setlist)
+        XCTAssertEqual(part("assignments", "Mensaje del pastor", .service(one)), .notes)
+        XCTAssertEqual(part("assignments", "Mensaje para el equipo", .service(one)), .notes)
+        XCTAssertEqual(part("assignments", "Cambió tu servicio", .service(one)), .head)
+        XCTAssertNil(part("assignments", "Te toca", .service(one)))
+        XCTAssertEqual(part("proposals", "Cambios solicitados", .proposal(one)), .review)
+        XCTAssertNil(part("proposals", "Propuesta reabierta", .proposal(one)), "it may have come with no note")
         // No longer a lead: the proposal's notice opened the service's page, which has no review.
-        XCTAssertNil(ArrivalPart.of(kind: "proposals", target: .service(one)))
-        XCTAssertNil(ArrivalPart.of(kind: "assignments", target: .service(one)))
-        XCTAssertNil(ArrivalPart.of(kind: "setlist", target: .home))
-        XCTAssertNil(ArrivalPart.of(kind: nil, target: .service(one)))
+        XCTAssertNil(part("proposals", "Cambios solicitados", .service(one)))
+        XCTAssertNil(part("setlist", "Cambió el setlist", .home))
+        XCTAssertNil(part(nil, nil, .service(one)))
     }
 
     /// Fable review 2026-12-23: only a service the list does not hold makes a tap read the services again.
@@ -443,16 +451,16 @@ final class PushTapTests: XCTestCase {
         guard case .signedIn = model.phase else { return XCTFail("expected a session, got \(model.phase)") }
 
         model.pushTapped(path: "/?service=s1", kind: "setlist")
-        XCTAssertFalse(model.takeArrival(.setlist, serviceId: "s2"), "another service's page")
-        XCTAssertFalse(model.takeArrival(.review, serviceId: "s1"), "another part")
-        XCTAssertTrue(model.takeArrival(.setlist, serviceId: "s1"))
-        XCTAssertFalse(model.takeArrival(.setlist, serviceId: "s1"), "once")
+        XCTAssertNil(model.takeArrival(among: [.setlist], serviceId: "s2"), "another service's page")
+        XCTAssertNil(model.takeArrival(among: [.head, .notes], serviceId: "s1"), "a part not on screen yet")
+        XCTAssertEqual(model.takeArrival(among: [.head, .setlist], serviceId: "s1"), .setlist)
+        XCTAssertNil(model.takeArrival(among: [.setlist], serviceId: "s1"), "once")
 
         model.pushTapped(path: "/?service=s1", kind: "setlist")
         model.forgetArrival()
-        XCTAssertFalse(model.takeArrival(.setlist, serviceId: "s1"))
+        XCTAssertNil(model.takeArrival(among: [.setlist], serviceId: "s1"))
         model.pushTapped(path: "/?service=s1", kind: "setlist")
         model.pushTapped(path: "/?service=s1", kind: "assignments")
-        XCTAssertFalse(model.takeArrival(.setlist, serviceId: "s1"), "the latest tap wins")
+        XCTAssertNil(model.takeArrival(among: [.setlist], serviceId: "s1"), "the latest tap wins")
     }
 }

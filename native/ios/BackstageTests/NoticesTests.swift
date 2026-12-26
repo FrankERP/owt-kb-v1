@@ -258,6 +258,21 @@ final class NoticesContractTests: XCTestCase {
         }
     }
 
+    func testAnAvisosColourFollowsWhatItSays() {
+        func tone(_ title: String, _ body: String = "") -> NoticeTone { NoticeTone.of(title: title, body: body) }
+        XCTAssertEqual(tone("Propuesta aprobada"), .good)
+        for title in [
+            "Cambios solicitados", "Propuesta reabierta", "Conflicto de disponibilidad", "Un lugar quedó libre",
+            "Cambió tu servicio", "Cambió el setlist", "Ya no te toca en Kids",
+        ] {
+            XCTAssertEqual(tone(title), .attention, title)
+        }
+        XCTAssertEqual(tone("Tu participación", "Ya no estás en el servicio del domingo 13 dic."), .attention)
+        for title in ["Te toca en Kids", "Mensaje del pastor", "Recordatorio de servicio", "Nueva propuesta"] {
+            XCTAssertEqual(tone(title), .plain, title)
+        }
+    }
+
     // MARK: A line's tone
 
     func testOnlyGoodNewsWearsTheCheck() {

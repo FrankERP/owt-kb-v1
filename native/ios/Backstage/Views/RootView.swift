@@ -404,7 +404,7 @@ extension MainTabs {
     fileprivate func openNotice(_ notice: MemberNotice) {
         showingNotices = false
         Task { await model.notices.markRead(notice.id) }
-        model.pushTapped(path: notice.path, ministry: notice.ministry, kind: notice.kind)
+        model.pushTapped(path: notice.path, ministry: notice.ministry, kind: notice.kind, title: notice.title)
     }
 
     /// One ministry's screens: its tabs, or its one screen with no tab bar. Only the page showing takes the profile's

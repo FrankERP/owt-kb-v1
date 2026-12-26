@@ -193,6 +193,8 @@ final class PublicationTests: XCTestCase {
         XCTAssertEqual(line(1), "Se avisa a 1 persona")
         XCTAssertEqual(line(0), "No se avisa a nadie")
         XCTAssertNil(line(nil))
+        XCTAssertNil(PublishedEnd(title: "", what: "", told: nil).toldNote)
+        XCTAssertNotNil(PublishedEnd(title: "", what: "", told: 0).toldNote)
     }
 
     /// Only the save that makes a meeting visible ends in «publicada».
@@ -204,6 +206,19 @@ final class PublicationTests: XCTestCase {
         XCTAssertNil(end(true, false)?.told)
         XCTAssertNil(end(true, true), "an edit of a published meeting is only saved")
         XCTAssertNil(end(false, false), "a draft")
+    }
+
+    func testAClassIsPublishedOnceAndADayWithNoClassNever() {
+        func end(_ published: Bool, was: Bool = false, track: ClassTrack = .libro) -> PublishedEnd? {
+            PublishedEnd.lesson(ClassForm(
+                group: "g", series: "Libro", date: "2026-12-20", time: "11:40", place: "", title: "Cap 5", track: track, done: false,
+                responsable: ClassResponsable(member: nil, name: nil, storedName: nil), notes: "", published: published
+            ), wasPublished: was)
+        }
+        XCTAssertEqual(end(true), PublishedEnd(title: "Clase publicada", what: "Cap 5 · Domingo 20 de diciembre · 11:40", told: nil))
+        XCTAssertNil(end(true, was: true))
+        XCTAssertNil(end(false))
+        XCTAssertNil(end(true, track: .sinClase))
     }
 
     func testRefusalLinesByCode() {

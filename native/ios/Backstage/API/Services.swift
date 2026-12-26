@@ -77,6 +77,9 @@ struct AppService: Decodable, Hashable, Identifiable, Sendable {
 
     var isMine: Bool { seated }
 
+    /// The pastor's message or the team's.
+    var hasNotes: Bool { pastorMessage != nil || teamNotes != nil }
+
     var mayPropose: Bool { canPropose == true }
 
     var proposal: ProposalStatus? { proposalStatus.flatMap(ProposalStatus.init(rawValue:)) }
@@ -308,14 +311,38 @@ enum ServiceCountdown {
         default: return -seconds < ServiceEvent.length ? "En curso" : "Hoy"
         }
     }
+
+    /// How loud the chip is: the last hour and while it lasts stand out, any other moment is quiet.
+    enum Look: Equatable {
+        case quiet, soon, running
+    }
+
+    static func look(today: String, date: String, time: String?, now: Date) -> Look {
+        guard ticks(today: today, date: date, time: time, now: now),
+              let start = ServiceEvent.start(date: date, time: time)?.date
+        else { return .quiet }
+        let seconds = start.timeIntervalSince(now)
+        // As the words round: «Empieza en 1 h» is still quiet, «59 min» is not.
+        if seconds > 0 { return Int((seconds / 60).rounded(.up)) < 60 ? .soon : .quiet }
+        return -seconds < ServiceEvent.length ? .running : .quiet
+    }
+
+    /// Inside a sentence: «11:00 · empieza en 2 h».
+    static func inline(_ words: String) -> String { words.prefix(1).lowercased() + words.dropFirst() }
 }
 
 // MARK: Which team sections start open
 
 /// The page of a service opens on the reader's own section, the rest folded to their faces; an admin looks at everyone.
+/// A section with somebody in it twice always opens, as on the web: folded, the second seat would not show.
 enum TeamOpening {
     static func startsOpen(_ section: AppSection, admin: Bool) -> Bool {
-        admin || section.people.contains(where: \.mine)
+        admin || section.people.contains(where: \.mine) || repeats(section)
+    }
+
+    private static func repeats(_ section: AppSection) -> Bool {
+        let names = section.people.map { $0.name.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
+        return Set(names).count < names.count
     }
 }
 

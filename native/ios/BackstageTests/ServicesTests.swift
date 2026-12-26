@@ -124,6 +124,29 @@ final class ServiceDayTests: XCTestCase {
         XCTAssertEqual(words("2026-12-14T05:30:00Z", time: "23:45"), "Empieza en 15 min")
     }
 
+    func testTheLastHourAndTheServiceItselfStandOut() {
+        func look(_ now: String, time: String? = "11:00", date: String = "2026-12-13") -> ServiceCountdown.Look {
+            ServiceCountdown.look(today: "2026-12-13", date: date, time: time, now: ISO8601DateFormatter().date(from: now)!)
+        }
+        XCTAssertEqual(look("2026-12-13T16:00:00Z"), .quiet, "«Empieza en 1 h»")
+        XCTAssertEqual(look("2026-12-13T16:01:00Z"), .soon, "«Empieza en 59 min»")
+        XCTAssertEqual(look("2026-12-13T16:59:59Z"), .soon)
+        XCTAssertEqual(look("2026-12-13T17:00:00Z"), .running)
+        XCTAssertEqual(look("2026-12-13T19:00:00Z"), .quiet)
+        XCTAssertEqual(look("2026-12-13T16:30:00Z", time: nil), .quiet)
+        XCTAssertEqual(look("2026-12-13T16:30:00Z", date: "2026-12-14"), .quiet)
+        XCTAssertEqual(ServiceCountdown.inline("Empieza en 2 h"), "empieza en 2 h")
+    }
+
+    /// Folded, a second seat for the same person would not show (the web's `hasDuplicate`).
+    func testASectionWithSomebodyTwiceStartsOpen() {
+        func section(_ names: [String]) -> AppSection {
+            AppSection(id: "banda", label: "Banda", people: names.map { AppPerson(name: $0, seat: "Keys", photo: nil, mine: false) })
+        }
+        XCTAssertTrue(TeamOpening.startsOpen(section(["Ana", "Leo", "ana "]), admin: false))
+        XCTAssertFalse(TeamOpening.startsOpen(section(["Ana", "Leo", "", ""]), admin: false))
+    }
+
     func testTheReadersOwnSectionStartsOpen() {
         func section(_ mine: Bool) -> AppSection {
             AppSection(id: "banda", label: "Banda", people: [

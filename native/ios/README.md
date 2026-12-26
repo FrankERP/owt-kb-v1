@@ -71,11 +71,12 @@ One way for each, so a new screen reuses it:
   is `.bad`; «ya estaba así» or a part still unknown is `.info`.
 - **A save** is told by the button that was pressed (`SaveButtonLabel`): progress, then «Guardado» for
   `SaveMoment.hold`, only after the server's answer. Such a save has no toast. The success haptic waits for the answer too.
-- **A publish** ends in the sheet that asked for it (`PublishedEndView`), the same in Alabanza, Kids and Jóvenes. «Se
-  avisa a N personas» only when `PublishedEnd.told` is known: not after a lost answer, not for Jóvenes (the server works
-  out its groups).
-- **A tapped notice** lands on what changed (`landsOnArrival`, `arrivalPart`), outlined once.
-- **The day of the service** counts to its hour (`ServiceCountdown`), on the team's clock.
+- **A publish** ends in the sheet that asked for it (`PublishedEndView`), the same in Alabanza, Kids and Jóvenes (a
+  meeting or a class). «Se avisa a N personas» only when `PublishedEnd.told` is known: not after a lost answer, not for
+  Jóvenes (the server works out its groups).
+- **A tapped notice** lands on what changed (`landsOnArrival`, `arrivalPart`), outlined once, on the page showing.
+- **The day of a service or a meeting** counts to its hour (`CountdownReader`), on the team's clock.
+- **An aviso** takes its icon from its category and its colour from its words (`NoticeTone`).
 - **Reduced motion** keeps every state and drops the movement: no shine on «Aprobada», no seats coming in, a still
   outline instead of a pulse.
 - **Opening**: the launch screen (`UILaunchScreen` in `project.yml`) is `LaunchBackground` with `LaunchMark` in the

@@ -522,9 +522,7 @@ struct CalendarDaySheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    if let line = subline {
-                        Text(line).font(.bsBody(17)).foregroundStyle(BS.inkMuted)
-                    }
+                    subline
                     ForEach(entries) { entry in
                         switch entry {
                         case .service(let service):
@@ -563,11 +561,17 @@ struct CalendarDaySheet: View {
         .presentationDragIndicator(.visible)
     }
 
-    /// One entry: its time and how far away it is (the web's `serviceClock` · countdown).
-    private var subline: String? {
-        guard entries.count == 1 else { return nil }
-        let parts = [entries[0].time, date >= today ? ServiceDay.countdown(from: today, to: date) : nil].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    /// One entry: its time and how far away it is (the web's `serviceClock` · countdown), «11:00 · empieza en 2 h».
+    @ViewBuilder
+    private var subline: some View {
+        if entries.count == 1, let entry = entries.first {
+            CountdownReader(today: today, date: date, time: entry.time, other: ServiceDay.countdown(from: today, to: date)) { words, _ in
+                let parts = [entry.time, words.map { entry.time == nil ? $0 : ServiceCountdown.inline($0) }].compactMap { $0 }
+                if !parts.isEmpty {
+                    Text(parts.joined(separator: " · ")).font(.bsBody(17)).foregroundStyle(BS.inkMuted)
+                }
+            }
+        }
     }
 }
 
