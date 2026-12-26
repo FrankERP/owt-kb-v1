@@ -272,6 +272,14 @@ month editor's save bar and «Crear y publicar» (which now asks first) carry on
 apply), whether a setlist also reaches all of Alabanza (ADR-0054), and, for a save, who enters,
 leaves or changes seat. Words only, over data the screen holds; it changes nothing about who is told.
 
+**And after it (2026-12-26).** Publishing no longer closes into a toast. The pressed button says «Publicando…»
+(the other keeps its word), and on the server's 200 the same dialog shows `PublishResult`: what was published
+and `publishedNoticeLine`, the sentence above in the past. The response carries no count, so the number is
+still the people seated at the revision that was sent, with its caveat. A lost answer stays «No se pudo
+confirmar el resultado» with «Verificar resultado»; verified, the result says it was published and nothing
+about who was told. Hiding a service still closes with a toast. «Crear y publicar» in «Generar mes» keeps its
+own ending.
+
 The client's selection is a **hint, never an authorization**: `publishReadyBundle.ts`
 reloads all five domains server-side and re-derives readiness with the same predicates
 before writing anything. In `override` mode each entry is compared against its **own**
