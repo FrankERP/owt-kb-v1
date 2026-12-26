@@ -52,6 +52,7 @@ const PUBLIC_ROUTES = [
   "/api/app/v1/admin/month-plans/apply", // native-app API — same guard; «Crear borradores»: apply_schedule in process, drafts only, nothing sent (ADR-0091 A-M1)
   "/api/app/v1/admin/month-plans/edits/check", // native-app API — same guard; «Editar» on the proposal: the proposal editor's check in process, stores and sends nothing (ADR-0091 A-M2)
   "/api/app/v1/admin/month-plans/edits/save", // native-app API — same guard; «Guardar» on the proposal: the proposal editor's save, a new private version, no service written, nothing sent (ADR-0091 A-M2)
+  "/api/app/v1/admin/month-roles", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; «Roles del mes»: one month's services with who serves, drafts included and marked, names only, writes nothing (2026-12-26)
   "/api/app/v1/admin/month-services", // native-app API — same guard; «+ Nuevo servicio» in «Editar mes»: create_service in process, an empty draft (ADR-0091 A-M3)
   "/api/app/v1/admin/month-swaps", // native-app API — same guard; «Intercambiar» in «Editar mes»: the swap's one writer, both services of the month (ADR-0091 A-M3)
   "/api/app/v1/admin/people", // native-app API — requireAppSession (super-admin) first, then a fresh super-admin read; «Personas» list and create (create steps up), tokens not ids (ADR-0091 N-PE1)

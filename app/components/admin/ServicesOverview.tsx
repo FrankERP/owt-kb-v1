@@ -14,6 +14,9 @@
 // Unlike the editor's full screen, the date track keeps a FLOOR (`COLUMN_MIN`)
 // and scrolls past it: «Próximos» can hold two or three months, and dividing the
 // viewport by twenty-odd columns would leave cells too narrow to read a name.
+//
+// On a phone the same services are drawn turned, one row each (`ServicesRolesSheet`),
+// because three date columns and a sideways scroll never show a month (2026-12-26).
 
 import { useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -22,10 +25,15 @@ import Button from "@/app/components/ui/Button";
 import { buildServicesOverview } from "./servicesOverviewModel";
 import { CARD_STYLE, type ServiceRole } from "./serviceCardModel";
 import QuietState from "@/app/components/ui/QuietState";
+import { useMediaQuery } from "@/app/components/ui/useMediaQuery";
+import ServicesRolesSheet from "./ServicesRolesSheet";
 import { CalendarIcon } from "@/app/components/ui/icons";
 
 /** The opener (`ServicesPanel`'s button) carries this attribute; focus returns to it on the way out. */
 const OPENER_SELECTOR = "[data-services-overview-opener]";
+
+/** Below `sm`, where the board opens this as «Roles del mes», the services go down instead of across. */
+const PHONE = "(max-width: 639px)";
 
 const COLUMN_MIN = "96px";
 const LABEL_MIN = "112px";
@@ -39,13 +47,17 @@ export default function ServicesOverview({
   roles,
   title,
   onClose,
+  onOpenService,
 }: {
   /** Exactly the board's visible services — the filter is the board's. */
   roles: readonly ServiceRole[];
   /** What the filter is showing: «Próximos», «Nov 26», «2 meses». */
   title: string;
   onClose: () => void;
+  /** A row of the phone's sheet: close this view on that service's card. */
+  onOpenService: (serviceId: string) => void;
 }) {
+  const phone = useMediaQuery(PHONE);
   const model = useMemo(() => buildServicesOverview(roles), [roles]);
   const overlayRef = useFocusTrap<HTMLDivElement>(true);
   // The effect below must run once per mount: re-running it would hand focus
@@ -106,24 +118,28 @@ export default function ServicesOverview({
       tabIndex={-1}
       role="dialog"
       aria-modal="true"
-      aria-label={`Servicios en pantalla completa · ${title}`}
+      aria-label={phone ? `Roles del mes · ${title}` : `Servicios en pantalla completa · ${title}`}
       data-services-overview=""
       className="fixed inset-0 z-50 flex flex-col gap-3 bg-surface-base focus:outline-none pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-label text-xs uppercase tracking-widest text-accent">Servicios · {title}</p>
+          <p className="font-label text-xs uppercase tracking-widest text-accent">{phone ? "Roles" : "Servicios"} · {title}</p>
           <p className="font-body text-xs text-mono-500">
             {model.columns.length} servicio{model.columns.length === 1 ? "" : "s"} · solo lectura
           </p>
         </div>
         <Button variant="secondary" size="sm" className="min-h-[44px]" onClick={onClose}>
-          Salir de pantalla completa (Esc)
+          {phone ? "Cerrar" : "Salir de pantalla completa (Esc)"}
         </Button>
       </div>
 
       {model.columns.length === 0 ? (
         <QuietState text="No hay servicios en este filtro." icon={<CalendarIcon size={24} />} />
+      ) : phone ? (
+        <div data-services-overview-scroller="" className="min-h-0 flex-1 overflow-y-auto">
+          <ServicesRolesSheet model={model} onOpen={onOpenService} />
+        </div>
       ) : (
         <div data-services-overview-scroller="" className="min-h-0 flex-1 overflow-auto">
           <div

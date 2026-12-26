@@ -266,7 +266,7 @@ describe("the Servicios board", () => {
     expect(menuTrigger.parentElement?.className.split(/\s+/)).toContain("sm:hidden");
     fireEvent.click(menuTrigger);
     const items = screen.getAllByRole("menuitem").map((i) => i.textContent?.trim());
-    expect(items).toEqual(expect.arrayContaining(["Generar mes", "Editar mes", "Pantalla completa"]));
+    expect(items).toEqual(expect.arrayContaining(["Generar mes", "Editar mes", "Roles del mes"]));
     // `Menu` listens for Escape on its panel and trigger, not on `document`.
     fireEvent.keyDown(screen.getAllByRole("menuitem")[0], { key: "Escape" });
     expect(screen.queryAllByRole("menuitem")).toHaveLength(0);

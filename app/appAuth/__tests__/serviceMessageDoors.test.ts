@@ -46,6 +46,7 @@ import { DELETE, PATCH } from "@/app/api/app/v1/admin/service-threads/[roleId]/m
 import { PUT as PUT_PASTOR } from "@/app/api/app/v1/admin/service-threads/[roleId]/pastor-message/route";
 import { PUT as PUT_NOTES } from "@/app/api/app/v1/admin/service-threads/[roleId]/team-notes/route";
 import { GET as DRAFTS } from "@/app/api/app/v1/admin/draft-services/route";
+import { GET as MONTH_ROLES } from "@/app/api/app/v1/admin/month-roles/route";
 import { signAppAccessToken } from "../tokens";
 
 const SECRET = "s".repeat(40);
@@ -334,7 +335,7 @@ describe("GET /api/app/v1/admin/draft-services (A-W2 amendment A11)", () => {
 
   it("reads only drafts in the services window and answers names, never a member id", async () => {
     fetchRead.mockResolvedValueOnce([
-      { _id: "role-1", _type: "sunday_role", date: "2099-01-04", time: null, service_name: null, leads: [{ name: "Luis" }] },
+      { _id: "role-1", _type: "sunday_role", date: "2099-01-04", time: null, service_name: null, leads: [{ name: "Luis" }], bgvs: [{ name: "Anel" }], chorus: null },
     ]);
     const res = await drafts();
     expect(res.status).toBe(200);
@@ -345,11 +346,63 @@ describe("GET /api/app/v1/admin/draft-services (A-W2 amendment A11)", () => {
     expect(params.to > params.from).toBe(true);
     const body = await res.json();
     expect(body.today).toBe(params.from);
-    expect(body.services).toEqual([{ id: "role-1", kind: "sunday", date: "2099-01-04", time: null, title: "Domingo", leads: ["Luis"] }]);
+    expect(body.services).toEqual([{ id: "role-1", kind: "sunday", date: "2099-01-04", time: null, title: "Domingo", leads: ["Luis"], bgvs: ["Anel"], chorus: [] }]);
   });
 
   it("a failed read is 503", async () => {
     fetchRead.mockRejectedValueOnce(new Error("boom"));
     expect((await drafts()).status).toBe(503);
+  });
+});
+
+describe("GET /api/app/v1/admin/month-roles («Roles del mes», 2026-12-26)", () => {
+  const roles = async (query = "?month=2099-01", headers?: Record<string, string>) =>
+    MONTH_ROLES(new Request(`${ORIGIN}/api/app/v1/admin/month-roles${query}`, { method: "GET", headers: headers ?? (await bearer()) }));
+
+  it("401s without a token and 403s a member or a content-editor, before any read", async () => {
+    expect((await roles("", { host: "localhost:3000" })).status).toBe(401);
+    getMemberAccess.mockResolvedValueOnce({ ...ADMIN, role: "member" });
+    expect((await roles()).status).toBe(403);
+    getMemberAccess.mockResolvedValueOnce({ ...ADMIN, role: "content-editor" });
+    expect((await roles()).status).toBe(403);
+    expect(fetchMemberAccessFresh).not.toHaveBeenCalled();
+    expect(fetchRead).not.toHaveBeenCalled();
+  });
+
+  it("re-reads access fresh before the read: a demoted admin never sees a draft's team", async () => {
+    fetchMemberAccessFresh.mockResolvedValueOnce({ ...ADMIN, role: "member" });
+    expect((await roles()).status).toBe(403);
+    fetchMemberAccessFresh.mockRejectedValueOnce(new Error("sanity down"));
+    expect((await roles()).status).toBe(503);
+    expect(fetchRead).not.toHaveBeenCalled();
+  });
+
+  it("reads exactly the asked month and says which services are published", async () => {
+    fetchRead.mockResolvedValueOnce([
+      { _id: "r1", _type: "sunday_role", date: "2099-01-04", published: false, leads: [{ name: "Luis" }], bgvs: [{ name: "Anel" }], chorus: [], band: null, booth: null },
+      { _id: "r2", _type: "sunday_role", date: "2099-01-11", published: true, leads: [] },
+    ]);
+    const res = await roles("?month=2099-01");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    expect(fetchRead.mock.calls[0]![1]).toEqual({ from: "2099-01-01", to: "2099-01-31" });
+    const body = await res.json();
+    expect(body.month).toBe("2099-01");
+    expect(body.services.map((s: { id: string; published: boolean }) => [s.id, s.published])).toEqual([["r1", false], ["r2", true]]);
+    expect(body.services[0]).toMatchObject({ leads: ["Luis"], bgvs: ["Anel"], chorus: [], band: [], booth: [] });
+  });
+
+  it("without a month answers today's, and refuses a malformed one before any read", async () => {
+    fetchRead.mockResolvedValueOnce([]);
+    const body = await (await roles("")).json();
+    expect(body.month).toBe(body.today.slice(0, 7));
+    fetchRead.mockClear();
+    expect((await roles("?month=2099-13")).status).toBe(400);
+    expect(fetchRead).not.toHaveBeenCalled();
+  });
+
+  it("a failed read is 503", async () => {
+    fetchRead.mockRejectedValueOnce(new Error("boom"));
+    expect((await roles()).status).toBe(503);
   });
 });
