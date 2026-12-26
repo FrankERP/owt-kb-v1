@@ -20,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -150,7 +149,7 @@ fun ServiceMessagesSheet(controller: ServiceMessagesController, runner: AdminRun
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden || !lockedNow },
     )
-    ModalBottomSheet(onDismissRequest = { if (!lockedNow) close() }, sheetState = sheetState, containerColor = BS.base) {
+    BrandSheet(onDismissRequest = { if (!lockedNow) close() }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(

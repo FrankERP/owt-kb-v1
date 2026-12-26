@@ -60,6 +60,11 @@ through the verified App Link `https://owt-backstage.vercel.app/app/callback/and
 - Tokens are sealed with an AES-GCM key in the Android Keystore, in `noBackupFilesDir`; the launch
   copy sits there too, and `allowBackup` is off, so no session data leaves the phone in a backup.
 
+## The icon
+
+`mipmap-anydpi/ic_launcher*.xml`: the navy, the mark, and the mark in one colour (`ic_launcher_monochrome`) for the phone's
+«Iconos con tema» (Android 13+). The last one is traced from the second, so a new mark needs both.
+
 ## Songs with no signal
 
 `core/KeptSongs.kt`, in `noBackupFilesDir/launch/songs`: one file per song (the server's bytes) and an index.
@@ -146,6 +151,10 @@ One way for each, so a new screen reuses it:
 - **Nothing to show** (nothing yet, a failed read, no connection, no permission) is a `QuietState`: a small icon, one
   sentence, one action. A line inside a screen that does show something stays a line (`QuietLine`).
 - **Loading** a list is `SkeletonCard`s or `SkeletonBlock`s in the shape of what comes.
+- **A bottom sheet** is a `BrandSheet`: a step above the page (`BS.sheet`), and inside it `BS.base` is the sheet's own colour,
+  so a bar painted «as the page» is painted as the sheet.
+- **What Material draws by itself** (a menu, a dialog, a date picker, selected text) takes the app's colours and letters from
+  `BackstageTheme`, which gives every role of its scheme a value: a component used as it comes already looks right.
 - **«Mantén para borrar»** is only for a finger: TalkBack and a keyboard get «Borrar …», which asks first.
 - **Sentence case** for anything read as words (menus, chips, tabs, toasts). Spaced capitals are only for the small section
   titles.

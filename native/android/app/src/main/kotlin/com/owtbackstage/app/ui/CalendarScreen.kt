@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -151,7 +150,7 @@ fun CalendarScreen(
     val window = state.window
     val picked = day
     if (picked != null && window != null) {
-        ModalBottomSheet(onDismissRequest = { day = null }, containerColor = BS.base) {
+        BrandSheet(onDismissRequest = { day = null }) {
             CalendarDaySheet(
                 picked,
                 window.entries(filter).filter { it.date == picked },
@@ -169,7 +168,7 @@ fun CalendarScreen(
         }
     }
     if (picking) {
-        ModalBottomSheet(onDismissRequest = { picking = false }, containerColor = BS.base, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        BrandSheet(onDismissRequest = { picking = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             CalendarMonthSheet(anchor, today) { month ->
                 picking = false
                 actions.act { actions.calendar.show(month) }

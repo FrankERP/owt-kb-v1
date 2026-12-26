@@ -25,7 +25,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -612,7 +611,7 @@ fun AdminProposalDetail(
             skipPartiallyExpanded = true,
             confirmValueChange = { it != SheetValue.Hidden || !sendingNow },
         )
-        ModalBottomSheet(onDismissRequest = { if (!sending) sheet = null }, sheetState = sheetState, containerColor = BS.base) {
+        BrandSheet(onDismissRequest = { if (!sending) sheet = null }, sheetState = sheetState) {
             DecisionSheetContent(
                 action = open.action,
                 proposal = state.review?.proposal,

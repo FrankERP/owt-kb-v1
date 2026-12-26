@@ -63,7 +63,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
@@ -1385,12 +1384,12 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     }
 
     if (showingPlayer && mixes != null && mix.track != null) {
-        ModalBottomSheet(onDismissRequest = { showingPlayer = false }, containerColor = BS.base) { MixPlayerSheet(mix, mixes) }
+        BrandSheet(onDismissRequest = { showingPlayer = false }) { MixPlayerSheet(mix, mixes) }
     }
 
     val filtering = catalogue as? Catalogue.Loaded
     if (editingFilters && filtering != null) {
-        ModalBottomSheet(onDismissRequest = { editingFilters = false }, containerColor = BS.base) {
+        BrandSheet(onDismissRequest = { editingFilters = false }) {
             LibraryFiltersSheet(
                 filtering.songs,
                 libraryFilters,
@@ -1404,7 +1403,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     if (showingNotices && noticesStore != null) {
         // Read again each time it opens, as on the iPhone: what changed while it was closed shows at once.
         LaunchedEffect(Unit) { actions.act { noticesStore.load() } }
-        ModalBottomSheet(onDismissRequest = { showingNotices = false }, containerColor = BS.base) {
+        BrandSheet(onDismissRequest = { showingNotices = false }) {
             NoticesSheet(
                 notices,
                 open = { notice ->
@@ -1473,7 +1472,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         // A swipe never throws away what was typed: the form's own «Cerrar» asks first.
         val dirty by androidx.compose.runtime.rememberUpdatedState(formState.changed && !formState.landed || formState.saving)
         val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !dirty })
-        ModalBottomSheet(onDismissRequest = { if (!dirty) openForm(null) }, sheetState = sheet, containerColor = BS.base) {
+        BrandSheet(onDismissRequest = { if (!dirty) openForm(null) }, sheetState = sheet) {
             PartFormSheet(form, words, formState, type = part::type, save = { actions.act { part.save() } }, close = { openForm(null) })
         }
     }
@@ -1481,7 +1480,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     if (showingProfile) {
         // Read again each time it opens, as on the iPhone: the devices, the calendar, whether the last sign-in is recent.
         if (profileStore != null) LaunchedEffect(Unit) { actions.act { profileStore.load() } }
-        ModalBottomSheet(onDismissRequest = { showingProfile = false }, containerColor = BS.base) {
+        BrandSheet(onDismissRequest = { showingProfile = false }) {
             Box {
                 ProfileSheet(
                     me,

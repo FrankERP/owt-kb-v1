@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -148,7 +147,7 @@ fun TeamEditSheet(controller: TeamEditController, runner: AdminRunner, close: ()
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden || !savingNow },
     )
-    ModalBottomSheet(onDismissRequest = { if (!savingNow) close() }, sheetState = sheetState, containerColor = BS.base) {
+    BrandSheet(onDismissRequest = { if (!savingNow) close() }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             TeamEditHeader(state.context, canClose = !edit.saving, close = close)
             Column(
@@ -230,10 +229,10 @@ private fun TeamSheetFrame(onDismiss: () -> Unit, dismissible: Boolean = true, c
         skipPartiallyExpanded = !dismissible,
         confirmValueChange = { dismissible || it != SheetValue.Hidden },
     )
-    ModalBottomSheet(
+    BrandSheet(
         onDismissRequest = { if (dismissible) onDismiss() },
         sheetState = sheetState,
-        containerColor = if (dismissible) BS.base else BS.card,
+        container = if (dismissible) BS.sheet else BS.card,
     ) {
         Box(Modifier.fillMaxWidth().navigationBarsPadding()) { content() }
     }
