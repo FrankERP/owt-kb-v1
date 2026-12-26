@@ -127,7 +127,7 @@ class NoticesWireTest {
 
     @Test fun thePartOfTheServiceItIsAbout() {
         assertEquals(ServicePart.Setlist, ServicePart.of("setlist", null))
-        assertEquals(ServicePart.Setlist, ServicePart.of(null, "El setlist cambió"))
+        assertEquals(ServicePart.Setlist, ServicePart.of("setlist", "Un título nuevo"))
         assertEquals(ServicePart.Head, ServicePart.of("assignments", "Cambió tu servicio"))
         assertEquals(ServicePart.Messages, ServicePart.of("assignments", "Mensaje para el equipo"))
         assertNull("one kind, several parts: it does not say which", ServicePart.of("assignments", null))

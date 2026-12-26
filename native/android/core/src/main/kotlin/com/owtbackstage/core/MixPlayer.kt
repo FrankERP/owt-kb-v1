@@ -150,11 +150,16 @@ class MixPlayer(
         val now = _state.value
         if (!hasItem || now.duration <= 0 || !seconds.isFinite()) return
         val target = seconds.coerceIn(0.0, now.duration)
-        // Going somewhere else on purpose ends the part; staying inside it does not.
-        val leaves = now.loop?.let { target < it.start - LOOP_MARGIN || (it.end != null && target >= it.end) } == true
-        _state.value = now.copy(elapsed = target, loop = if (leaves) null else now.loop)
+        _state.value = now.copy(elapsed = target, loop = now.loop?.staying(target))
         engine?.seekTo(target)
     }
+
+    /**
+     * The part after the person went to [target]: going outside it on purpose ends it, staying inside does not. Only a
+     * whole part has an outside; with one end marked, going back is how the other one is found.
+     */
+    private fun Loop.staying(target: Double): Loop? =
+        if (end != null && (target < start - LOOP_MARGIN || target >= end)) null else this
 
     // Practising: slower, and again
 
@@ -258,6 +263,12 @@ class MixPlayer(
             _state.value = now.copy(elapsed = if (now.duration > 0) minOf(seconds, now.duration) else seconds)
         }
 
+        override fun sought(seconds: Double) {
+            val now = _state.value
+            if (!hasItem || !seconds.isFinite()) return
+            _state.value = now.copy(loop = now.loop?.staying(seconds))
+        }
+
         /** The mix ran out: back to its start, paused, still loaded. */
         override fun ended() {
             if (!hasItem) return
@@ -293,6 +304,11 @@ class MixPlayer(
         fun buffering()
         fun length(seconds: Double)
         fun position(seconds: Double)
+        /**
+         * The playhead was sent to [seconds] by whoever holds the phone's own controls (the lock screen, headphones, the
+         * car). Comes before the [position] it leads to. This player's own seeks come back here too, already inside the part.
+         */
+        fun sought(seconds: Double)
         fun ended()
         fun failed()
     }
