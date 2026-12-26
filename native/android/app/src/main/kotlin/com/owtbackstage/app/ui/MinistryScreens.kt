@@ -376,7 +376,7 @@ private fun MeetingBody(meeting: JovenesMeeting, body: JovenesBody, fill: ((Jove
         }
         meeting.notes?.let { notes ->
             Text("NOTAS", style = bsLabel(11, 0.13f), color = BS.inkDim)
-            Text(notes, style = bsBody(15), color = BS.inkMuted)
+            Text(notes, style = bsBody(15), color = BS.inkMuted, modifier = Modifier.readable())
         }
     }
 }

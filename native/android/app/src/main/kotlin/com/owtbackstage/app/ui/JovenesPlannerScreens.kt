@@ -225,7 +225,7 @@ internal fun PlannerNotes(text: String) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         LineIcon(LineIcons.noteLines, 14.dp, BS.inkDim, Modifier.padding(top = 2.dp))
-        Text(text, style = bsBody(15), color = BS.inkMuted)
+        Text(text, style = bsBody(15), color = BS.inkMuted, modifier = Modifier.readable())
     }
 }
 

@@ -395,7 +395,7 @@ internal fun ColumnScope.TeamAvailabilityConflicts(
                     Text(AvailabilityCopy.EMPTY_CONFLICTS, style = bsBody(15), color = BS.inkMuted)
                 }
             } else {
-                Text(AvailabilityCopy.LEDE, style = bsBody(14), color = BS.inkDim)
+                Text(AvailabilityCopy.LEDE, style = bsBody(14), color = BS.inkDim, modifier = Modifier.readable())
                 answer.open.forEach { conflict -> TeamAvailabilityConflictCard(state, answer, conflict, act) }
                 if (state.anyUnchecked) Text(AvailabilityCopy.UNCHECKED_FOOT, style = bsBody(13), color = BS.inkDim)
             }
