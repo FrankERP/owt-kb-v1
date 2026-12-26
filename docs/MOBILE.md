@@ -176,7 +176,8 @@ iPad half; Catalyst follows in its own change.
   phone, a tab bar the person can turn into a sidebar on an iPad (and a sidebar on the Mac). iOS 17 keeps `tabItem`.
 - **One bar on top (2026-12-26):** where those tabs are at the top, `TopBar` draws nothing but the veil the page slides
   behind, and the ministry switch, the bell and the profile sit at the end of the page's own title (`besidePageTools`), or
-  on a line over a narrow list (`PageToolsRow`: the Biblioteca, the Calendario, the Kids planner). `MainTabs` decides once
+  on a line over a screen of two sides, as wide as Inicio (`PageToolsRow`: the Biblioteca, the Calendario; also the Kids
+  planner). `MainTabs` decides once
   (`\.pageTools`); iOS 17 (tabs at the bottom) and someone with one screen and no tabs keep `TopBar`. The system's
   navigation bar was left out on purpose: no page here shows it, and one that comes and goes with each push stayed behind.
 - **Width:** every tab keeps a centred column (`readableColumn`, 760 pt) instead of stretching; Inicio and the Calendario a
@@ -190,9 +191,14 @@ iPad half; Catalyst follows in its own change.
 - **Calendario:** the list (Agenda or Mes) on the left; on the right the chosen service's or meeting's own page, or the
   chosen day when it holds several things; with nothing chosen, the next day that has any (`CalendarMath.beside`). What it
   opens (a song, a proposal, «Mi disponibilidad») is pushed over both sides. When the width changes the choice becomes the
-  page under what it had opened, or the day's sheet, and back (`CalendarNavigation`, `CalendarTests`).
-- **Avisos:** a page-sized sheet, the list on the left and the aviso whole on the right, with the service it is about or
-  the button that opens it. A tap reads it there; on a phone it opens at once, as before. Narrowed, the aviso being read
+  page under what it had opened, or the day's sheet, and a page becomes the choice (`CalendarNavigation`,
+  `CalendarTests`). A service nobody chose counts for «Quién ya lo vio» only when it is what comes next in today's own
+  window (`CalendarMath.opened`).
+- **Changing the width never makes a screen again** (`readableColumn` is one view on both widths). The Calendario and the
+  Biblioteca, which show two sides another way, wait to change while a sheet is up or «Proponer setlist» is open, and
+  change once it closes (`followsWidth`, `WidthTests`).
+- **Avisos:** a page-sized sheet, the list on the left and the aviso whole on the right, with the service it is
+  about, whole, and the button that opens it. A tap reads it there; on a phone it opens at once, as before. Narrowed, the aviso being read
   becomes a page over the list.
 - **Biblioteca:** a `NavigationSplitView`, the list on the left and the chosen song on the right with its own stack
   (a song it links opens on top there). Both columns stay shown (the list's bar has no toggle); the song's own button
@@ -218,7 +224,7 @@ running on the Mac.
   never gets narrower than 820 × 600 (`MacWindowFloor` in `BackstageApp.swift`), so the phone layout never
   shows on a Mac. «Designed for iPad» on Apple silicon is off (`SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO`).
 - **Keyboard** (`App/AppShortcuts.swift`, 2026-12-23), in the Mac's menu and in what holding ⌘ lists on an iPad:
-  ⌘F searches the Biblioteca, ⌘1 to ⌘4 the tabs, ⌘[ goes back from the page on top (asking about unsaved work, as its
+  ⌘F (or ⌘K, as on the web) searches the Biblioteca, ⌘1 to ⌘4 the tabs, ⌘[ goes back from the page on top (asking about unsaved work, as its
   arrow does), ⌘R reads the tab again, ⌥⌘↑ and ⌥⌘↓ move the song on screen half a step (its stepper's own − and +),
   ⌥⌘P plays or pauses the loaded mix (not the space bar: it writes in a text field and presses a focused button), ⌘↩ sends the message being written. Under an open sheet only the mix and the message answer.
   In Atril (ADR-0102) the arrows, page up/down, the space bar and Return turn the page and Escape closes it: a pedal is

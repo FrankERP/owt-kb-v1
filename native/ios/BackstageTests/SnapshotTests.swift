@@ -566,29 +566,29 @@ final class SnapshotTests: XCTestCase {
                 scheme: scheme, width: 1_180, regular: true, to: "\(dir)/60-ipad-inicio-\(suffix).png"
             )
             try render(
-                HStack(alignment: .top, spacing: 0) {
-                    VStack(spacing: 0) {
-                        PageToolsRow()
+                VStack(spacing: 0) {
+                    PageToolsRow()
+                    HStack(alignment: .top, spacing: 0) {
                         LibraryScreen(catalogue: .loaded(Fixture.catalogue), query: .constant(""), open: { _ in }, retry: {})
+                            .frame(width: 380)
+                        Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
+                        SongPage(seed: SongSeed(Fixture.detail.song), load: .loaded(Fixture.detail), retry: {})
+                            .frame(maxWidth: .infinity)
                     }
-                    .frame(width: 380)
-                    Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
-                    SongPage(seed: SongSeed(Fixture.detail.song), load: .loaded(Fixture.detail), retry: {})
-                        .frame(maxWidth: .infinity)
                 }
                 .environment(\.pageTools, PageTools(me: me) {})
                 .environment(\.noticesBell, NoticesBell(unread: 2) {}),
                 scheme: scheme, width: 1_180, regular: true, to: "\(dir)/61-ipad-biblioteca-\(suffix).png"
             )
             try render(
-                HStack(spacing: 0) {
-                    VStack(spacing: 0) {
-                        PageToolsRow()
+                VStack(spacing: 0) {
+                    PageToolsRow()
+                    HStack(spacing: 0) {
                         LibraryScreen(catalogue: .loaded(Fixture.catalogue), query: .constant(""), open: { _ in }, retry: {})
+                            .frame(width: 380)
+                        Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
+                        LibraryEmptyDetail().frame(height: 700)
                     }
-                    .frame(width: 380)
-                    Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
-                    LibraryEmptyDetail().frame(height: 700)
                 }
                 .environment(\.pageTools, PageTools(me: me) {})
                 .environment(\.noticesBell, NoticesBell(unread: 2) {}),
@@ -597,17 +597,17 @@ final class SnapshotTests: XCTestCase {
             // The Calendario beside the day chosen on it, and «Avisos» beside the one being read.
             let both: [CalendarEntry] = [.service(Fixture.services[1]), .kids(kidsMember.sundays[0])]
             try render(
-                HStack(alignment: .top, spacing: 0) {
-                    VStack(spacing: 0) {
-                        PageToolsRow()
+                VStack(spacing: 0) {
+                    PageToolsRow()
+                    HStack(alignment: .top, spacing: 0) {
                         CalendarScreen(
                             controller: calendar, zoom: nil, lens: .constant(.month), open: { _ in }, openMeeting: { _ in },
                             pick: .constant(.day(kidsMember.sundays[0].date)), wide: true
                         )
+                        .frame(width: 440)
+                        Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
+                        CalendarBesideContent(entries: both, today: "2026-12-10", pick: { _ in }, addPhoto: {})
                     }
-                    .frame(width: 440)
-                    Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
-                    CalendarBesideContent(entries: both, today: "2026-12-10", pick: { _ in }, addPhoto: {})
                 }
                 .readableColumn(AdaptiveLayout.wide)
                 .environment(\.pageTools, PageTools(me: me) {})

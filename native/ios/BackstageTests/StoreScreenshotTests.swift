@@ -61,19 +61,19 @@ final class StoreScreenshotTests: XCTestCase {
             StoreFrame(device: device, tabs: tabs, selected: .library) {
                 if device.regular {
                     // The iPad's Biblioteca: the list beside the chosen song (`LibraryView`'s split view).
-                    HStack(alignment: .top, spacing: 0) {
-                        VStack(spacing: 0) {
-                            PageToolsRow()
+                    VStack(spacing: 0) {
+                        PageToolsRow()
+                        HStack(alignment: .top, spacing: 0) {
                             ScrollView {
                                 LibraryScreen(catalogue: .loaded(StoreFixture.catalogue), query: .constant(""), open: { _ in }, retry: {})
                             }
+                            .frame(width: 380)
+                            Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
+                            ScrollView {
+                                SongPage(seed: SongSeed(StoreFixture.sunrise.song), load: .loaded(StoreFixture.sunrise), retry: {})
+                            }
+                            .frame(maxWidth: .infinity)
                         }
-                        .frame(width: 380)
-                        Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
-                        ScrollView {
-                            SongPage(seed: SongSeed(StoreFixture.sunrise.song), load: .loaded(StoreFixture.sunrise), retry: {})
-                        }
-                        .frame(maxWidth: .infinity)
                     }
                 } else {
                     VStack(spacing: 0) {

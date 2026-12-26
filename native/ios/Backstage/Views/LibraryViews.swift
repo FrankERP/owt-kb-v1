@@ -175,19 +175,21 @@ struct LibraryView: View {
     @State private var columns: NavigationSplitViewVisibility = .all
     /// The chosen song has the whole screen.
     @State private var songAlone = false
+    /// The way it is drawn, which waits for a sheet to close before it follows the width (`followsWidth`).
+    @State private var drawnWide: Bool?
     @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
     /// Bumped to put the cursor in the search (⌘F).
     @State private var searchFocus = 0
     @Namespace private var zoom
 
-    private var split: Bool { sizeClass == .regular }
+    private var split: Bool { drawnWide ?? (sizeClass == .regular) }
 
     var body: some View {
         Group {
             if split { splitView } else { stackView }
         }
         .miniPlayer()
-        .onChange(of: split) { _, wide in carry(toRegular: wide) }
+        .followsWidth($drawnWide, move: { carry(toRegular: $0) })
         // On first appearance too: the search may be what brought this tab forward.
         .task(id: shortcuts?.searches) { await openSearch() }
         .task {
@@ -240,7 +242,6 @@ struct LibraryView: View {
 
     private var list: some View {
         ScrollView {
-            PageToolsRow()
             LibraryScreen(
                 catalogue: model.catalogue,
                 query: $query,
@@ -280,8 +281,17 @@ struct LibraryView: View {
     }
 
     /// An iPad: the list on the left, the chosen song on the right with its own stack (a song it links opens
-    /// on top of it there).
+    /// on top of it there), and the page's tools over both.
     private var splitView: some View {
+        VStack(spacing: 0) {
+            // A song alone has the whole screen.
+            if !songAlone { PageToolsRow() }
+            twoSides
+        }
+        .background(BS.base.ignoresSafeArea())
+    }
+
+    private var twoSides: some View {
         NavigationSplitView(columnVisibility: $columns) {
             list
                 .toolbar(removing: .sidebarToggle)
@@ -318,8 +328,10 @@ struct LibraryView: View {
     }
 
     private func setAlone(_ on: Bool) {
-        songAlone = on
-        withAnimation(Motion.slide) { columns = on ? .detailOnly : .all }
+        withAnimation(Motion.slide) {
+            songAlone = on
+            columns = on ? .detailOnly : .all
+        }
     }
 
     /// The width changed with the Biblioteca open: carry what was shown to the other navigation.

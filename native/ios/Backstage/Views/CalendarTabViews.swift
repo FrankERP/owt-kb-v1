@@ -6,7 +6,7 @@ import SwiftUI
 // (only for someone in Kids or Jóvenes too), Agenda · Mes, and the window's three months.
 // A service opens its page as on Inicio; a Jóvenes meeting opens its page here; a day on «Mes» opens the
 // day's sheet with everything on it. On a wide screen what is chosen shows beside the list instead (2026-12-26), and
-// moves to the stack or the sheet, and back, when the width changes (`CalendarNavigation`).
+// moves to the stack or the sheet, and back, when the width changes (`followsWidth`, `CalendarNavigation`).
 
 struct CalendarTab: View {
     @Environment(AppModel.self) private var model
@@ -25,24 +25,30 @@ struct CalendarTab: View {
     @State private var day: CalendarDay?
     /// What shows beside the list, on a wide one.
     @State private var pick: CalendarPick?
+    /// The way it is drawn, which waits for unsaved work before it follows the width (`followsWidth`).
+    @State private var drawnWide: Bool?
     @State private var onScreen = false
     @State private var lens: CalendarTabLens = .agenda
     @Namespace private var zoom
 
-    private var wide: Bool { sizeClass == .regular }
+    private var wide: Bool { drawnWide ?? (sizeClass == .regular) }
     private var today: String { controller.window?.today ?? CalendarController.cdmxToday(Date()) }
 
     var body: some View {
         NavigationStack(path: $path) {
             Group {
                 if wide {
-                    HStack(spacing: 0) {
-                        list.frame(minWidth: 340, maxWidth: 440)
-                        Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1).ignoresSafeArea(edges: .bottom)
-                        CalendarBeside(
-                            controller: controller, pick: $pick, addPhoto: profile
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    VStack(spacing: 0) {
+                        // Over both sides, so it ends where every tab's does.
+                        PageToolsRow()
+                        HStack(spacing: 0) {
+                            list.frame(minWidth: 340, maxWidth: 440)
+                            Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1).ignoresSafeArea(edges: .bottom)
+                            CalendarBeside(
+                                controller: controller, pick: $pick, addPhoto: profile
+                            )
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
                     }
                 } else {
                     list
@@ -63,7 +69,7 @@ struct CalendarTab: View {
         }
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
-        .onChange(of: wide) { _, now in carry(toWide: now) }
+        .followsWidth($drawnWide, unsaved: { proposing }, move: { carry(toWide: $0) })
         // A service unpublished on its page is no longer on the list behind or beside it.
         .onChange(of: model.publicationChanges) { _, _ in
             if controller.window != nil { Task { await controller.reload() } }
@@ -89,7 +95,6 @@ struct CalendarTab: View {
 
     private var list: some View {
         ScrollView {
-            PageToolsRow()
             CalendarScreen(
                 controller: controller,
                 // What opens beside the list grows from nothing.
@@ -108,9 +113,15 @@ struct CalendarTab: View {
         }
     }
 
-    /// The width changed with the Calendario open: what was being looked at moves to the other way of showing it.
+    /// «Proponer setlist» is open and may hold a set nobody saved: moved to another stack it would start over.
+    private var proposing: Bool {
+        path.contains { if case .proposal = $0 { return true } else { return false } }
+    }
+
+    /// The width changed with the Calendario open: what was being looked at moves to the other way of showing it. No day's
+    /// sheet is up then (`followsWidth` waits for it).
     private func carry(toWide: Bool) {
-        let shown = CalendarNavigation(path: path, meeting: meeting, day: day, pick: pick)
+        let shown = CalendarNavigation(path: path, meeting: meeting, pick: pick)
         let next = toWide ? shown.wide : shown.narrow(entries: controller.window?.entries(.all) ?? [])
         path = next.path
         meeting = next.meeting
@@ -142,8 +153,8 @@ struct CalendarMeetingTarget: Hashable, Identifiable {
 }
 
 /// What the Calendario has open, each way of showing it: pushed pages and a day's sheet on a narrow screen, one choice
-/// beside the list on a wide one. When the width changes, the choice becomes the page under whatever it had opened, and
-/// back. A choice nobody made (the next day, shown by itself) opens nothing.
+/// beside the list on a wide one. When the width changes, the choice becomes the page under whatever it had opened (a day,
+/// its sheet), and a page becomes the choice. A choice nobody made (the next day, shown by itself) opens nothing.
 struct CalendarNavigation: Equatable {
     var path: [Route] = []
     var meeting: CalendarMeetingTarget?
@@ -155,7 +166,7 @@ struct CalendarNavigation: Equatable {
             return CalendarNavigation(path: Array(path.dropFirst()), meeting: meeting, pick: .entry(CalendarEntry.service(service).id))
         }
         if path.isEmpty, let meeting { return CalendarNavigation(pick: .entry(meeting.entryId)) }
-        return CalendarNavigation(path: path, meeting: meeting, pick: day.map { .day($0.date) })
+        return CalendarNavigation(path: path, meeting: meeting)
     }
 
     func narrow(entries: [CalendarEntry]) -> CalendarNavigation {
@@ -688,13 +699,15 @@ struct CalendarBeside: View {
     var body: some View {
         if let window = controller.window {
             let filter = CalendarMinistry.valid(ministryRaw, in: controller.ministries)
+            let shown = CalendarMath.beside(pick, in: window.entries(filter), today: window.today)
             CalendarBesideContent(
-                entries: CalendarMath.beside(pick, in: window.entries(filter), today: window.today),
+                entries: shown,
                 today: window.today,
                 pick: { pick = $0 },
                 addPhoto: addPhoto
             )
             .environment(\.pageBesideList, true)
+            .environment(\.countsAsOpened, CalendarMath.opened(pick, shown: shown, window: window))
             // A meeting that is gone: the next day takes its place, and the list is read again.
             .environment(\.closePage) {
                 pick = nil

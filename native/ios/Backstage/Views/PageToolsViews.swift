@@ -37,8 +37,9 @@ private struct BesidePageTools: ViewModifier {
     }
 }
 
-/// The same tools on a line of their own, over a narrow list whose title needs all its width (the Biblioteca, the
-/// Calendario). Nothing where `TopBar` draws.
+/// The same tools on a line of their own, over the two sides of a screen whose list is too narrow for its title and them
+/// (the Biblioteca, the Calendario): as wide as Inicio, so the bell and the profile stay put from one tab to the next.
+/// Nothing where `TopBar` draws.
 struct PageToolsRow: View {
     @Environment(\.pageTools) private var tools
 
@@ -47,6 +48,7 @@ struct PageToolsRow: View {
             PageToolButtons(tools: tools, spread: true)
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
+                .frame(maxWidth: AdaptiveLayout.wide)
         }
     }
 }

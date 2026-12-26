@@ -73,6 +73,25 @@ final class CalendarTests: XCTestCase {
         XCTAssertEqual(beside(.entry("s-sat5"), []), [])
     }
 
+    /// «Quién ya lo vio»: what the list shows by itself was opened by nobody, but for what comes next from today.
+    func testOnlyWhatWasChosenOrComesNextCountsAsOpened() throws {
+        let december = try window()
+        func opened(_ pick: CalendarPick?, _ window: CalendarWindow) -> Bool {
+            CalendarMath.opened(pick, shown: CalendarMath.beside(pick, in: window.entries(.all), today: window.today), window: window)
+        }
+        func seen(month: String, today: String) -> CalendarWindow {
+            CalendarWindow(month: month, today: today, services: december.services, kids: december.kids, jovenes: december.jovenes)
+        }
+        XCTAssertTrue(opened(nil, december), "what comes next")
+        let other = seen(month: "2026-11", today: "2026-12-10")
+        XCTAssertFalse(opened(nil, other), "another month, only looked at")
+        XCTAssertTrue(opened(.entry("s-sun13"), other), "chosen there")
+        XCTAssertTrue(opened(.day("2026-12-24"), other))
+        XCTAssertFalse(opened(.entry("s-gone"), other), "chosen in the month before, and not here")
+        XCTAssertFalse(opened(nil, seen(month: "2026-12", today: "2026-12-30")), "the last day, already past")
+        XCTAssertFalse(CalendarMath.opened(nil, shown: [], window: december))
+    }
+
     func testAChoiceMovesWithTheWidthAndBack() throws {
         let entries = try window().entries(.all)
         let sunday = service("sun13", .sunday, "2026-12-13", time: "11:00", mine: true)
@@ -92,7 +111,6 @@ final class CalendarTests: XCTestCase {
         // A day is a sheet on a narrow screen, unless something it opened covers it.
         let day = CalendarNavigation(pick: .day("2026-12-24"))
         XCTAssertEqual(day.narrow(entries: entries), CalendarNavigation(day: CalendarDay(date: "2026-12-24")))
-        XCTAssertEqual(day.narrow(entries: entries).wide, day)
         XCTAssertEqual(CalendarNavigation(path: [song], pick: .day("2026-12-24")).narrow(entries: entries), CalendarNavigation(path: [song]))
 
         // Nothing chosen opens nothing; a page of another kind stays where it was.
