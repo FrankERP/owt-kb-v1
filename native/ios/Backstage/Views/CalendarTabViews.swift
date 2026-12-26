@@ -335,7 +335,7 @@ struct CalendarScreen: View {
                 .overlay(Circle().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1).padding(4))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle(dims: true))
+        .buttonStyle(PressStyle())
         .disabled(!CalendarMath.isValid(target))
         .accessibilityLabel(label)
     }
@@ -560,6 +560,7 @@ struct CalendarMonthGrid: View {
         }
         .buttonStyle(PressStyle())
         .disabled(!lit)
+        .staysBright()
         .accessibilityLabel(spoken(cell, mark: mark, isToday: isToday))
         .accessibilityAddTraits(cell.date == chosen ? .isSelected : [])
     }
@@ -759,7 +760,7 @@ struct CalendarMonthSheet: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
                 Button { year -= 1 } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
-                    .buttonStyle(PressStyle(dims: true))
+                    .buttonStyle(PressStyle())
                     .disabled(year <= CalendarMath.minYear)
                     .accessibilityLabel("Año anterior")
                 Spacer()
@@ -769,7 +770,7 @@ struct CalendarMonthSheet: View {
                     .foregroundStyle(BS.ink)
                 Spacer()
                 Button { year += 1 } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
-                    .buttonStyle(PressStyle(dims: true))
+                    .buttonStyle(PressStyle())
                     .disabled(year >= CalendarMath.maxYear)
                     .accessibilityLabel("Año siguiente")
             }

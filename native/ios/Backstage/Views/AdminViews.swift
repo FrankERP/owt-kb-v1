@@ -854,6 +854,7 @@ struct AdminProposalContent: View {
                 .buttonStyle(WordButtonStyle())
                 .font(.bsBody(15, .semibold))
                 .disabled(reloading || !state.canApply)
+                .staysBright(reloading)
         }
         .foregroundStyle(BS.warning)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -934,6 +935,7 @@ struct AdminProposalContent: View {
                 }
                 .buttonStyle(BrandButtonStyle())
                 .disabled(reloading || !state.canDecide(.approve))
+                .staysBright(state.deciding)
                 if proposal.songs.isEmpty {
                     Text("Sin canciones no se puede aprobar.")
                         .font(.bsBody(12))
@@ -1100,6 +1102,7 @@ struct DecisionSheetView: View {
                     }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(!canConfirm)
+                    .staysBright(sending)
                 }
                 .padding(20)
             }

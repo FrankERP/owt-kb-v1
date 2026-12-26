@@ -60,18 +60,13 @@ struct ProfileSheet: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if let notice {
-                    ToastView(toast: .good(notice))
-                        .padding(.bottom, 16)
-                        .allowsHitTesting(false)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+                ToastSlot(toast: notice.map { .good($0) }).allowsHitTesting(false)
             }
-            .animation(Motion.move, value: notice)
             .task(id: notice) {
-                guard notice != nil else { return }
+                guard let notice else { return }
+                AccessibilityNotification.Announcement(notice).post()
                 try? await Task.sleep(for: .seconds(AppToast.seconds))
-                if !Task.isCancelled { notice = nil }
+                if !Task.isCancelled { self.notice = nil }
             }
         }
         // Every opening reads again: the devices, the calendar, whether the last sign-in is recent.
@@ -236,6 +231,7 @@ private struct ProfileHeader: View {
             }
             .buttonStyle(CardPressStyle())
             .disabled(profile.photoBusy)
+            .staysBright(profile.photoBusy)
             .accessibilityLabel("Cambiar foto")
             VStack(alignment: .leading, spacing: 4) {
                 Text(me.displayName)
@@ -392,6 +388,7 @@ private struct PushPrefsBlock: View {
                         }
                         .toggleStyle(BrandToggleStyle())
                         .disabled(profile.savingPrefs.contains(row.field))
+                        .staysBright()
                         .padding(.horizontal, 14)
                         .padding(.vertical, 12)
                     }
@@ -449,6 +446,7 @@ private struct EmailPrefsBlock: View {
                         }
                         .toggleStyle(BrandToggleStyle())
                         .disabled(profile.savingPrefs.contains(row.field))
+                        .staysBright()
                         .padding(.horizontal, 14)
                         .padding(.vertical, 12)
                     }
@@ -587,6 +585,7 @@ private struct CalendarBlock: View {
                 }
                 .buttonStyle(PressStyle())
                 .disabled(profile.feedBusy)
+                .staysBright(profile.feedBusy)
                 if let line = profile.feedLine {
                     ProfileLine(text: line, tone: line == ProfileCopy.feedRotated ? BS.positive : BS.warning)
                 }
@@ -833,6 +832,7 @@ struct ReauthCard: View {
             }
             .buttonStyle(BrandButtonStyle())
             .disabled(busy)
+            .staysBright(busy)
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.accent.opacity(0.05)))
@@ -1127,6 +1127,7 @@ struct AccountDeletionContent<Reauth: View>: View {
             }
             .buttonStyle(PressStyle())
             .disabled(state.sending || state.needsReauth)
+            .staysBright(state.sending)
         }
     }
 }
@@ -1232,6 +1233,7 @@ private struct ProfileRow: View {
             Button(action: action) { content(tappable: true) }
                 .buttonStyle(CardPressStyle())
                 .disabled(busy)
+                .staysBright(busy)
         } else {
             content(tappable: false)
         }

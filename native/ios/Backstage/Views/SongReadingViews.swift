@@ -68,7 +68,6 @@ struct SongTextSizeControl: View {
         }
         .buttonStyle(PressStyle())
         .disabled(next == nil)
-        .opacity(next == nil ? 0.4 : 1)
         .accessibilityLabel(label)
     }
 }
@@ -194,6 +193,7 @@ struct KeyStepper: View {
             }
             .buttonStyle(PressStyle())
             .disabled(!moved)
+            .staysBright()
             .accessibilityLabel(["Tono \(Transpose.spoken(sounding))", spokenCapo].compactMap { $0 }.joined(separator: ", "))
             .accessibilityHint(moved ? "Toca para volver al tono original, \(Transpose.spoken(written))" : "")
             half("plus", label: "Subir medio tono") { step(1) }

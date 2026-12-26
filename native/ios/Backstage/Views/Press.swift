@@ -1,34 +1,74 @@
 import SwiftUI
 
 /// The one press of the app: whatever is touched sinks a little, in fast and out slower, and never fades. A button by
-/// 3 %, a card or a wide row by half of that, which moves its edges about the same. Under Reduce Motion it dims a little
-/// instead. The styles below (and each button style of a screen) put it on; no call adds it by hand.
+/// 3 %, a card or anything as wide as one by half of that, which moves its edges about the same. Under Reduce Motion it
+/// dims a little instead. What is disabled is at half, all of it. The styles below (and each button style of a screen) put
+/// it on; no call adds either by hand.
 struct PressFeel: ViewModifier {
     enum Depth {
         case button, card
-        /// A row as wide as a card sinks like one: for the styles used on both.
+        /// For the styles used on both: the outline under a pointer is a card's when it is as wide as one.
         case byWidth
 
-        /// Wider than 240 is a row or a card: no small button of the app gets there.
+        /// Wider than 240 is a row, a card or a main button: no small button of the app gets there.
+        private static let wide: CGFloat = 240
+
+        /// How much it sinks.
+        func sink(width: CGFloat) -> CGFloat {
+            self == .card || width > Self.wide ? 0.015 : 0.03
+        }
+
+        /// The outline under a pointer: a card's corners, or a capsule.
         func isCard(width: CGFloat) -> Bool {
             switch self {
             case .button: false
             case .card: true
-            case .byWidth: width > 240
+            case .byWidth: width > Self.wide
             }
         }
     }
 
+    /// What is disabled, the same on the three apps.
+    static let off = 0.5
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.staysBright) private var staysBright
     let pressed: Bool
     let depth: Depth
+    /// A quick tap lifts before the sink is seen: it stays in until its 120 ms have passed.
+    @State private var held = false
+    @State private var pressedAt = ContinuousClock.now
+    @State private var release: Task<Void, Never>?
 
     func body(content: Content) -> some View {
+        let sunk = pressed || held
         content
             .modifier(HoverFeel(depth: depth))
-            .modifier(PressSink(amount: pressed && !reduceMotion ? 1 : 0, depth: depth))
-            .opacity(pressed && reduceMotion ? 0.8 : 1)
-            .animation(Motion.curve(pressed ? Motion.fast : Motion.base), value: pressed)
+            .modifier(PressSink(amount: sunk && !reduceMotion ? 1 : 0, depth: depth))
+            .opacity(sunk && reduceMotion ? 0.8 : 1)
+            .animation(Motion.curve(sunk ? Motion.fast : Motion.base), value: sunk)
+            .opacity(isEnabled || staysBright ? 1 : Self.off)
+            .onChange(of: pressed) { _, now in
+                release?.cancel()
+                if now {
+                    held = true
+                    pressedAt = .now
+                } else {
+                    letGo(after: Motion.pressLeft(after: pressedAt.duration(to: .now)))
+                }
+            }
+    }
+
+    private func letGo(after left: Duration) {
+        guard left > .zero else {
+            held = false
+            return
+        }
+        release = Task { @MainActor in
+            try? await Task.sleep(for: left)
+            if !Task.isCancelled { held = false }
+        }
     }
 }
 
@@ -43,7 +83,7 @@ private struct PressSink: GeometryEffect {
     }
 
     func effectValue(size: CGSize) -> ProjectionTransform {
-        let scale = 1 - (depth.isCard(width: size.width) ? 0.015 : 0.03) * amount
+        let scale = 1 - depth.sink(width: size.width) * amount
         return ProjectionTransform(
             CGAffineTransform(translationX: size.width / 2, y: size.height / 2)
                 .scaledBy(x: scale, y: scale)
@@ -90,10 +130,23 @@ private struct HoverShape: Shape {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var staysBright = false
+}
+
 extension View {
-    /// Touched `by` points beyond what it draws on every side, moving nothing around it.
-    func reach(_ by: CGFloat) -> some View {
-        padding(by).contentShape(Rectangle()).padding(-by)
+    /// After `.disabled`: it cannot be pressed and does not look it, because it is working (its own progress is in it), or
+    /// because it is something to read that only sometimes opens.
+    func staysBright(_ on: Bool = true) -> some View { environment(\.staysBright, on) }
+
+    /// Touched `by` points beyond what it draws on every side, moving nothing around it. `sides`: less to the left and
+    /// right, where another one is close.
+    func reach(_ by: CGFloat, sides: CGFloat? = nil) -> some View {
+        padding(.vertical, by)
+            .padding(.horizontal, sides ?? by)
+            .contentShape(Rectangle())
+            .padding(.vertical, -by)
+            .padding(.horizontal, -(sides ?? by))
     }
 
     func pressFeel(_ pressed: Bool, _ depth: PressFeel.Depth = .button) -> some View {
@@ -101,24 +154,10 @@ extension View {
     }
 }
 
-/// The label as it is, only sinking: what `.plain` was here. `dims`: a glyph with no other way to say it is off.
+/// The label as it is, only sinking: what `.plain` was here.
 struct PressStyle: ButtonStyle {
-    var dims = false
-
     func makeBody(configuration: Configuration) -> some View {
-        PressLabel(dims: dims, configuration: configuration)
-    }
-
-    private struct PressLabel: View {
-        @Environment(\.isEnabled) private var isEnabled
-        let dims: Bool
-        let configuration: ButtonStyleConfiguration
-
-        var body: some View {
-            configuration.label
-                .opacity(dims && !isEnabled ? 0.35 : 1)
-                .pressFeel(configuration.isPressed, .byWidth)
-        }
+        configuration.label.pressFeel(configuration.isPressed, .byWidth)
     }
 }
 
@@ -135,22 +174,11 @@ struct WordButtonStyle: ButtonStyle {
     var tone: Color?
 
     func makeBody(configuration: Configuration) -> some View {
-        WordLabel(tone: tone, configuration: configuration)
-    }
-
-    private struct WordLabel: View {
-        @Environment(\.isEnabled) private var isEnabled
-        let tone: Color?
-        let configuration: ButtonStyleConfiguration
-
-        var body: some View {
-            Group {
-                if let tone { configuration.label.foregroundStyle(tone) } else { configuration.label }
-            }
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
-            .opacity(isEnabled ? 1 : 0.5)
-            .pressFeel(configuration.isPressed)
+        Group {
+            if let tone { configuration.label.foregroundStyle(tone) } else { configuration.label }
         }
+        .frame(minWidth: 44, minHeight: 44)
+        .contentShape(Rectangle())
+        .pressFeel(configuration.isPressed)
     }
 }

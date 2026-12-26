@@ -247,7 +247,7 @@ struct ProposalEditorView: View {
                         .buttonStyle(CardPressStyle())
                         .disabled(!enabled)
                         .allowsHitTesting(draftStage == .idle)
-                        .opacity(enabled || draftStage != .idle ? 1 : 0.5)
+                        .staysBright(draftStage != .idle)
                         Button {
                             confirmSend = true
                         } label: {
@@ -259,7 +259,7 @@ struct ProposalEditorView: View {
                         .buttonStyle(BrandButtonStyle())
                         .disabled(!enabled || (state?.songs.isEmpty ?? true))
                         .allowsHitTesting(sendStage == .idle)
-                        .opacity(enabled || sendStage != .idle ? 1 : 0.5)
+                        .staysBright(sendStage != .idle)
                     }
                 }
                 .animation(Motion.move, value: state?.isDirty)
@@ -552,6 +552,7 @@ struct ProposalEditorContent: View {
                     .buttonStyle(WordButtonStyle())
                     .font(.bsBody(15, .semibold))
                     .disabled(reloading || !draft.canReload)
+                    .staysBright(reloading)
             }
             .foregroundStyle(BS.warning)
             .padding(14)
@@ -1036,6 +1037,7 @@ struct MedleyLink: View {
                 }
                 .buttonStyle(PressStyle())
                 .disabled(!editable)
+                .staysBright()
                 .accessibilityHint(linked ? "Separa estas dos canciones" : "Las une en un medley")
             }
             Spacer()
@@ -1051,11 +1053,14 @@ struct SongReorder<Preview: View>: ViewModifier {
     @Binding var dragging: UUID?
     let preview: Preview
     let move: (UUID, UUID) -> Void
+    /// The row's own, so what is lifted is as wide as what was there (an iPad, a split screen, a small phone).
+    @State private var width: CGFloat?
 
     @ViewBuilder
     func body(content: Content) -> some View {
         if enabled {
             content
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .onDrag {
                     dragging = id
                     // Only this app's own rows read this type, and only inside this app: nothing
@@ -1068,7 +1073,7 @@ struct SongReorder<Preview: View>: ViewModifier {
                     }
                     return provider
                 } preview: {
-                    preview.frame(width: 361)
+                    preview.frame(width: width)
                 }
                 .onDrop(of: [UTType.setlistRow], delegate: SongDropDelegate(target: id, dragging: $dragging, move: move))
         } else {

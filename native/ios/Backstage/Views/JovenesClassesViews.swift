@@ -127,7 +127,7 @@ private struct ClassDoneButton: View {
         }
         .buttonStyle(PressStyle())
         .disabled(!enabled)
-        .opacity(enabled || running ? 1 : 0.5)
+        .staysBright(running)
         .accessibilityLabel("Hecho: \(card.heading), \(ServiceDay.longLabel(card.date))")
         .accessibilityAddTraits(card.done ? .isSelected : [])
         .haptic(.done, trigger: card.done) { _, now in now }
@@ -202,7 +202,7 @@ struct ClassCardView: View {
                     .quietCapsule()
                 }
                 .disabled(card.rev == nil)
-                .opacity(card.rev == nil ? 0.45 : 1)
+                .opacity(card.rev == nil ? 0.5 : 1)
                 .accessibilityLabel("Opciones de \(card.heading), \(ServiceDay.longLabel(card.date))")
             }
             if card.rev == nil { PlannerNoRevNote().padding(.top, 6) }
@@ -711,7 +711,7 @@ struct ClassSheet: View {
         }
         .buttonStyle(BrandButtonStyle())
         .disabled(state.saving || state.settled)
-        .opacity(state.settled ? 0.45 : 1)
+        .staysBright(state.saving)
         if let stored, !state.frozen {
             if state.confirmDelete {
                 Button(role: .destructive) {
@@ -822,6 +822,7 @@ struct BookFormContent: View {
             }
             .buttonStyle(BrandButtonStyle())
             .disabled(sending)
+            .staysBright(sending)
         }
     }
 
@@ -880,7 +881,6 @@ struct BookFormContent: View {
         }
         .buttonStyle(PressStyle())
         .disabled(locked || !enabled)
-        .opacity(enabled ? 1 : 0.3)
         .accessibilityLabel(label)
     }
 
@@ -1102,6 +1102,7 @@ struct ShiftSheet: View {
                 }
                 .buttonStyle(BrandButtonStyle())
                 .disabled(sending)
+                .staysBright(sending)
             }
         case .gone:
             plannerLine(ClassesCopy.gone, tone: BS.negative)
@@ -1171,7 +1172,7 @@ struct SwapSheet: View {
                     }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(sending || chosen == nil)
-                    .opacity(chosen == nil ? 0.45 : 1)
+                    .staysBright(sending)
                 }
                 .padding(20)
             }

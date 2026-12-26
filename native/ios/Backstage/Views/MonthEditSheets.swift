@@ -90,7 +90,6 @@ struct MonthActionRow: View {
         }
         .buttonStyle(CardPressStyle())
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.5)
     }
 }
 
@@ -363,7 +362,7 @@ struct MonthServicePage: View {
         .background(BS.base.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if state.board != nil, !(state.steps.isEmpty && state.pending == nil && !state.saving && !state.checking) {
-                MonthEditBar(controller: controller)
+                MonthEditBar(controller: controller).liftsToast()
             }
         }
         .navigationTitle(service?.label.capitalizedFirst ?? "")
@@ -796,7 +795,6 @@ struct MonthHeaderSheet: View {
                     Button("Listo") { done(service) }
                         .buttonStyle(BrandButtonStyle())
                         .disabled(!valid(service))
-                        .opacity(valid(service) ? 1 : 0.4)
                     Text("Entra a tus cambios; se guarda con «Guardar».")
                         .font(.bsBody(13)).foregroundStyle(BS.inkDim)
                         .frame(maxWidth: .infinity)
@@ -868,7 +866,6 @@ struct MonthHeaderSheet: View {
             }
             .scrollClipDisabled()
             .disabled(!enabled)
-            .opacity(enabled ? 1 : 0.45)
             .onAppear { proxy.scrollTo(date.isEmpty ? service.date : date, anchor: .center) }
         }
     }
@@ -1136,7 +1133,6 @@ struct MonthCreateSheet: View {
                     }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(problem != nil)
-                    .opacity(problem == nil ? 1 : 0.4)
                 }
             }
             .padding(.horizontal, 16)
@@ -1281,7 +1277,6 @@ struct MonthSwapSheet: View {
                     Button("Intercambiar") { Task { await send(sa, sb) } }
                         .buttonStyle(BrandButtonStyle())
                         .disabled(sa == nil || sb == nil || blocked != nil)
-                        .opacity(sa != nil && sb != nil && blocked == nil ? 1 : 0.4)
                     Text("Se escribe al momento. Las reglas se revisan después: el mes te muestra lo que rompa.")
                         .font(.bsBody(12)).foregroundStyle(BS.inkDim)
                 }
@@ -1567,7 +1562,6 @@ struct MonthFairnessSheet: View {
                     Button("Registrar elegibilidad de \(controller.monthLabel(controller.month).lowercased())") { confirming = true }
                         .buttonStyle(BrandButtonStyle())
                         .disabled(!now)
-                        .opacity(now ? 1 : 0.4)
                     // D7: a write never lands under a draft (its month check and changes predate it).
                     if !now, !controller.state.steps.isEmpty {
                         Text(MonthEditCopy.finishFirst(controller.state.steps.count, before: "registrar"))
@@ -1702,7 +1696,6 @@ struct MonthNewRowSheet: View {
             }
             .buttonStyle(BrandButtonStyle())
             .disabled(trimmed.isEmpty || trimmed.count > 80)
-            .opacity(trimmed.isEmpty ? 0.4 : 1)
             Spacer()
         }
         .padding(.horizontal, 16)
@@ -1755,7 +1748,6 @@ struct MonthFillSheet: View {
                 }
                 .buttonStyle(BrandButtonStyle())
                 .disabled(chosen.isEmpty)
-                .opacity(chosen.isEmpty ? 0.4 : 1)
             }
             .padding(.horizontal, 16)
             .padding(.top, 24)
@@ -2007,7 +1999,6 @@ struct MonthMoveSheet: View {
                 Button("Mover") { Task { await save() } }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(!dest.canSave)
-                    .opacity(dest.canSave ? 1 : 0.4)
                 Button("Cancelar") { controller.close() }.buttonStyle(WordButtonStyle(tone: BS.accent)).font(.bsBody(15, .semibold)).frame(maxWidth: .infinity, minHeight: 44)
             }
         }

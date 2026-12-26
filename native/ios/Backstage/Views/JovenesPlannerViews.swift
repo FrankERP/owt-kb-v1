@@ -114,7 +114,6 @@ private struct PlannerCardButton: View {
         Button(action: action) { Text(title).frame(maxWidth: .infinity) }
             .buttonStyle(JovenesQuietStyle())
             .disabled(!enabled)
-            .opacity(enabled ? 1 : 0.45)
             .accessibilityLabel(accessibility ?? title)
     }
 }
@@ -1219,7 +1218,7 @@ struct PlannerSaturdaySheet: View {
         }
         .buttonStyle(BrandButtonStyle())
         .disabled(state.saving || state.settled)
-        .opacity(state.settled ? 0.45 : 1)
+        .staysBright(state.saving)
         if let stored, !state.frozen {
             if state.confirmDelete {
                 Button(role: .destructive) {
@@ -1411,7 +1410,7 @@ struct PlannerGroupSheet: View {
         }
         .buttonStyle(BrandButtonStyle())
         .disabled(state.saving || state.settled)
-        .opacity(state.settled ? 0.45 : 1)
+        .staysBright(state.saving)
         if let stored, !state.frozen {
             if state.confirmDelete {
                 Button(role: .destructive) {
@@ -1650,7 +1649,7 @@ struct ProgramEditorSheet: View {
         }
         .buttonStyle(BrandButtonStyle())
         .disabled(saving || settled)
-        .opacity(settled ? 0.45 : 1)
+        .staysBright(saving)
     }
 
     /// The line at `i`, or nil once it has gone (a row can draw once more after its line is removed).
@@ -1769,7 +1768,6 @@ struct ProgramEditorSheet: View {
         }
         .buttonStyle(PressStyle())
         .disabled(disabled)
-        .opacity(disabled ? 0.35 : 1)
         .accessibilityLabel(label)
     }
 

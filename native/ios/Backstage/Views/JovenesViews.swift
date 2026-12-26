@@ -953,7 +953,7 @@ struct JovenesCalendarScreen: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Button { step(months, index - 1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
-                    .buttonStyle(PressStyle(dims: true))
+                    .buttonStyle(PressStyle())
                     .disabled(index == 0)
                     .accessibilityLabel("Mes anterior")
                 Spacer()
@@ -963,7 +963,7 @@ struct JovenesCalendarScreen: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button { step(months, index + 1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
-                    .buttonStyle(PressStyle(dims: true))
+                    .buttonStyle(PressStyle())
                     .disabled(index >= months.count - 1)
                     .accessibilityLabel("Mes siguiente")
             }
@@ -1336,7 +1336,7 @@ struct PartFormSheet: View {
                     }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(!canSave)
-                    .opacity(canSave || saving ? 1 : 0.45)
+                    .staysBright(saving)
                 }
                 .padding(20)
             }

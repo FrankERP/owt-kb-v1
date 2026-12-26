@@ -313,6 +313,7 @@ struct SongEditorSheet: View {
             }
             .buttonStyle(PressStyle())
             .disabled(state.usedBy > 0 || deleting || state.saving || state.isDirty)
+                    .staysBright(deleting)
             if state.usedBy > 0 {
                 hint(SongEditCopy.usedBy(state.usedBy))
             } else if state.isDirty {
@@ -801,6 +802,7 @@ struct SongTagPicker: View {
                 }
                 .buttonStyle(PressStyle())
                 .disabled(creating)
+                .staysBright(creating)
             }
         }
     }

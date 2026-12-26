@@ -25,6 +25,9 @@ enum Motion {
     /// What a notice was about, outlined once: in with `base`, out with this.
     static let pulseOut = 0.4
 
+    /// What is left of the way in when the finger lifts after `held`: a press is always seen going in.
+    static func pressLeft(after held: Duration) -> Duration { max(.zero, Duration.seconds(fast) - held) }
+
     /// `--ease-out`: every enter.
     static func curve(_ seconds: Double) -> Animation { .timingCurve(0.22, 1, 0.36, 1, duration: seconds) }
     /// `--ease-in-out`: one pass of light, in and out of nowhere.

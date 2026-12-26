@@ -304,6 +304,7 @@ struct BandCopyContent: View {
                         }
                         .buttonStyle(CardPressStyle())
                         .disabled(!state.choosable(row, in: read))
+                        .staysBright(sending)
                     }
                 }
             }
@@ -393,7 +394,6 @@ struct BandCopyRow: View {
         .padding(.trailing, 14)
         .background(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).fill(BS.card))
         .overlay(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).strokeBorder(BS.ink.opacity(0.08), lineWidth: 1))
-        .opacity(reason == nil ? 1 : 0.6)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

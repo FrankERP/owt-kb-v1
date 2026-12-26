@@ -777,6 +777,7 @@ private struct SongScreen: View {
             if autoscroll.mode != .off {
                 AutoscrollBar(autoscroll: autoscroll)
                     .padding(.bottom, 8)
+                    .liftsToast()
                     .transition(.opacity)
             }
         }

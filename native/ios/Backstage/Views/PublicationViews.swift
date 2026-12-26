@@ -557,6 +557,7 @@ struct UnpublishRow: View {
         }
         .buttonStyle(CardPressStyle())
         .disabled(reading || state.busy)
+        .staysBright(reading || state.busy)
         .sheet(isPresented: confirmationShown, onDismiss: { if leaving { dismiss() } }) {
             if let open = state.confirming ?? lastConfirmation {
                 PublicationConfirmView(

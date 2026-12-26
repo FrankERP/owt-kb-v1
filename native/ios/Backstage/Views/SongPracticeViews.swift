@@ -289,7 +289,6 @@ struct AutoscrollBar: View {
     private func button(_ symbol: String, label: String, to rate: Double?) -> some View {
         tap(symbol, label: label) { if let rate { autoscroll.setRate(rate) } }
             .disabled(rate == nil)
-            .opacity(rate == nil ? 0.4 : 1)
     }
 
     private func tap(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {

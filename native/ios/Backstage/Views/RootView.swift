@@ -177,6 +177,7 @@ struct SignInView: View {
             }
             .buttonStyle(BrandButtonStyle())
             .disabled(busy)
+            .staysBright(busy)
             Text("Se abrirá la página de Backstage para que entres con tu cuenta y confirmes.")
                 .font(.bsBody(14))
                 .multilineTextAlignment(.center)
@@ -1014,15 +1015,15 @@ private struct MineFilter: View {
 
     private func pill(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button {
-            withAnimation(Motion.fade) { action() }
+            withAnimation(Motion.slide) { action() }
         } label: {
             Text(title)
                 .font(.bsBody(13, selected ? .semibold : .regular))
                 .padding(.horizontal, 12)
                 .frame(minHeight: 28)
                 .chosen(selected, in: Capsule())
-                // Drawn small beside the title, touched at 44.
-                .reach(8)
+                // Drawn small beside the title, touched at 44: 8 above and below, and only half the gap to its neighbour.
+                .reach(8, sides: 2)
         }
         .buttonStyle(PressStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])

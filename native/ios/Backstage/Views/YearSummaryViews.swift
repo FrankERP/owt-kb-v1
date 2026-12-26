@@ -228,6 +228,7 @@ private struct YearSeatsCard: View {
                     }
                     .buttonStyle(PressStyle())
                     .disabled(group.people.isEmpty)
+                    .staysBright()
                     .accessibilityHint(group.people.isEmpty ? "" : "Muestra a cada quien")
                     if opened == group.seat {
                         VStack(spacing: 8) {

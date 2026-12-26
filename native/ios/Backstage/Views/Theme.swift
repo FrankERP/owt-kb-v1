@@ -308,22 +308,37 @@ struct BrandToggleStyle: ToggleStyle {
     var edge: Color = BS.brandEdge
 
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 12) {
-            configuration.label
-            Spacer(minLength: 0)
-            Toggle(isOn: configuration.$isOn) { configuration.label }
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .tint(tint)
-                .overlay {
-                    Capsule()
-                        .strokeBorder(edge, lineWidth: 1)
-                        .opacity(configuration.isOn ? 1 : 0)
-                        .allowsHitTesting(false)
-                }
-        }
-        .accessibilityRepresentation {
-            Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
+        BrandToggle(tint: tint, edge: edge, configuration: configuration)
+    }
+
+    private struct BrandToggle: View {
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.staysBright) private var staysBright
+        let tint: Color
+        let edge: Color
+        let configuration: ToggleStyleConfiguration
+
+        /// The system dims its switch by itself: this is for what goes with it.
+        private var ink: Double { isEnabled || staysBright ? 1 : PressFeel.off }
+
+        var body: some View {
+            HStack(spacing: 12) {
+                configuration.label.opacity(ink)
+                Spacer(minLength: 0)
+                Toggle(isOn: configuration.$isOn) { configuration.label }
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .tint(tint)
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(edge, lineWidth: 1)
+                            .opacity(configuration.isOn ? ink : 0)
+                            .allowsHitTesting(false)
+                    }
+            }
+            .accessibilityRepresentation {
+                Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
+            }
         }
     }
 }
