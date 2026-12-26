@@ -98,7 +98,7 @@ fun MinistryMenu(options: List<AppMinistry>, showing: AppMinistry, unread: Notic
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(showing.label.uppercase(), style = bsLabel(15, 0.2f), color = BS.ink)
+            Text(showing.label, style = bsLabel(17, 0f), color = BS.ink)
             LineIcon(LineIcons.chevronDown, 13.dp, BS.inkMuted)
             if (othersPending) Box(Modifier.size(8.dp).clip(CircleShape).background(BS.accent))
         }
@@ -142,26 +142,6 @@ private fun ReloadFailedLine(text: String) {
     }
 }
 
-@Composable
-private fun EmptyPanel(text: String) {
-    Column(
-        Modifier.fillMaxWidth().dashedBorder(BS.ink.copy(alpha = 0.16f), PanelRadius).padding(vertical = 44.dp, horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        LineIcon(LineIcons.calendar, 26.dp, BS.inkDim)
-        Text(text, style = bsBody(16), color = BS.inkMuted)
-    }
-}
-
-@Composable
-private fun FailedWithRetry(text: String, retry: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Quiet(text)
-        BrandButton("Intentar de nuevo", retry)
-    }
-}
-
 // Oasis Kids
 
 /** A volunteer's Oasis Kids: the published Sundays, read only («Planear Kids» is the admins', later). */
@@ -200,13 +180,13 @@ fun KidsScreen(
         }
         when (val phase = state.phase) {
             MinistryPhase.Loading -> ServicesSkeleton()
-            MinistryPhase.Unavailable -> Quiet(KidsPageCopy.UNAVAILABLE)
-            MinistryPhase.Failed -> FailedWithRetry(KidsPageCopy.FAILED, retry)
+            MinistryPhase.Unavailable -> QuietState(KidsPageCopy.UNAVAILABLE, QuietIcon.Closed)
+            MinistryPhase.Failed -> QuietState(KidsPageCopy.FAILED, QuietIcon.Failed, run = retry)
             is MinistryPhase.Loaded -> {
                 val body = phase.body
                 SheetTitle("Próximos domingos", Modifier.padding(top = 28.dp, bottom = 12.dp), hairline = true, count = body.sundays.size.takeIf { it > 0 })
                 if (body.sundays.isEmpty()) {
-                    EmptyPanel(KidsPageCopy.NO_SUNDAYS)
+                    QuietState(KidsPageCopy.NO_SUNDAYS, LineIcons.calendar)
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         body.sundays.forEach { KidsSundayCard(it, body.today) }
@@ -261,8 +241,8 @@ fun JovenesHomeScreen(
         }
         when (val phase = state.phase) {
             MinistryPhase.Loading -> ServicesSkeleton()
-            MinistryPhase.Unavailable -> Quiet(JovenesCopy.UNAVAILABLE)
-            MinistryPhase.Failed -> FailedWithRetry(JovenesCopy.FAILED, handlers.retry)
+            MinistryPhase.Unavailable -> QuietState(JovenesCopy.UNAVAILABLE, QuietIcon.Closed)
+            MinistryPhase.Failed -> QuietState(JovenesCopy.FAILED, QuietIcon.Failed, run = handlers.retry)
             is MinistryPhase.Loaded -> JovenesHomeLoaded(phase.body, handlers)
         }
     }
@@ -276,7 +256,7 @@ private fun JovenesHomeLoaded(body: JovenesBody, handlers: JovenesHandlers) {
     if (next != null) {
         MeetingFullCard(next, body, handlers)
     } else {
-        EmptyPanel(if (home.previous != null) JovenesCopy.NONE_COMING else JovenesCopy.NONE_YET)
+        QuietState(if (home.previous != null) JovenesCopy.NONE_COMING else JovenesCopy.NONE_YET, LineIcons.calendar)
     }
     val turns = home.turns.mapNotNull(body::meeting)
     if (turns.isNotEmpty()) {
@@ -549,7 +529,7 @@ fun JovenesListScreen(body: JovenesBody, filter: String, setFilter: (String) -> 
             )
         }
         if (kept.isEmpty()) {
-            Box(Modifier.padding(top = 24.dp)) { EmptyPanel(JovenesCopy.NONE_YET) }
+            QuietState(JovenesCopy.NONE_YET, LineIcons.calendar)
         }
         val firstYear = kept.firstOrNull()?.date?.take(4)
         kept.groupBy { it.date.take(7) }.forEach { (month, meetings) ->

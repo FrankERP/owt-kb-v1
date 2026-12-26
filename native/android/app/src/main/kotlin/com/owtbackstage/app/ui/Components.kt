@@ -263,7 +263,7 @@ fun CountdownChip(countdown: ServiceDay.Countdown) {
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         if (running) Box(Modifier.size(6.dp).clip(CircleShape).background(tint))
-        Text(countdown.text.uppercase(), style = bsLabel(10, 0.1f), color = tint)
+        Text(countdown.text, style = bsLabel(12, 0f), color = tint)
     }
 }
 
@@ -318,7 +318,7 @@ fun MineChip(seats: List<String>) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         LineIcon(SeatGlyph.forSeat(seats.firstOrNull().orEmpty()), 11.dp, green)
-        Text((if (seats.isEmpty()) "Te toca" else "Tú · ${seats.joinToString(", ")}").uppercase(), style = bsLabel(10, 0.1f), color = green)
+        Text(if (seats.isEmpty()) "Te toca" else "Tú · ${seats.joinToString(", ")}", style = bsLabel(12, 0f), color = green)
     }
 }
 

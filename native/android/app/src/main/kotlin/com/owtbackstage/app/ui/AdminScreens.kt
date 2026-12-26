@@ -164,32 +164,11 @@ internal fun AdminTitleBlock(eyebrow: String, title: String, lede: String? = nul
     }
 }
 
-/** A quiet line, centred, with room around it (an empty list, a refusal). */
-@Composable
-internal fun AdminQuiet(text: String) {
-    Text(
-        text,
-        style = bsBody(15),
-        color = BS.inkMuted,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
-    )
-}
-
 /** A spinner, centred, for a first read. */
 @Composable
 internal fun AdminSpinner(top: Int = 40) {
     Box(Modifier.fillMaxWidth().padding(top = top.dp), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(Modifier.size(28.dp), color = BS.accent, strokeWidth = 2.dp)
-    }
-}
-
-/** A quiet line and «Intentar de nuevo». */
-@Composable
-internal fun AdminFailed(text: String, retryLabel: String, retry: () -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        AdminQuiet(text)
-        BrandButton(retryLabel, retry, Modifier.padding(horizontal = 40.dp))
     }
 }
 
@@ -415,8 +394,8 @@ fun AdminProposalList(
         accessory()
         when (val load = state.load) {
             AdminProposalsLoad.Idle, AdminProposalsLoad.Loading -> AdminSpinner()
-            AdminProposalsLoad.Forbidden -> AdminQuiet(AdminProposalCopy.FORBIDDEN)
-            is AdminProposalsLoad.Failed -> AdminFailed(load.message, AdminProposalCopy.RETRY, retry)
+            AdminProposalsLoad.Forbidden -> QuietState(AdminProposalCopy.FORBIDDEN, QuietIcon.Closed)
+            is AdminProposalsLoad.Failed -> QuietState(load.message, QuietIcon.Failed, run = retry)
             is AdminProposalsLoad.Loaded -> {
                 val list = load.proposals
                 Segments(
@@ -427,7 +406,7 @@ fun AdminProposalList(
                 )
                 val shown = filter.shown(list)
                 if (shown.isEmpty()) {
-                    AdminQuiet(filter.empty)
+                    QuietState(filter.empty)
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         shown.forEach { proposal -> AdminProposalRow(proposal) { open(proposal) } }

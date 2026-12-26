@@ -212,12 +212,9 @@ internal fun SongPage(
                     Modifier.clearAndSetSemantics { contentDescription = "Cargando la canción" },
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) { repeat(7) { SkeletonBlock(if (it % 3 == 0) 150.dp else 250.dp, 13.dp) } }
-                SongLoad.Missing -> PageQuiet("Esta canción ya no está en la Biblioteca.")
+                SongLoad.Missing -> QuietState("Esta canción ya no está en la Biblioteca.")
                 is SongLoad.Failed -> if (load.message.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        PageQuiet(load.message)
-                        BrandButton("Intentar de nuevo", retry)
-                    }
+                    QuietState(load.message, QuietIcon.Failed, run = retry)
                 }
                 is SongLoad.Loaded -> {
                     val song = load.detail
@@ -240,7 +237,7 @@ internal fun SongPage(
                                     LyricsView(lyrics, reading.textScale)
                                 }
                             } else if (song.mixes.isEmpty()) {
-                                PageQuiet("Esta canción todavía no tiene letra ni acordes.")
+                                QuietState("Esta canción todavía no tiene letra ni acordes.", LineIcons.note)
                             }
                             if (next != null && following != null) NextInSet(following) { next(following) }
                         }
@@ -409,11 +406,6 @@ internal fun SongSectionTitle(text: String, icon: androidx.compose.ui.graphics.v
         ) { LineIcon(icon, 13.dp, BS.accent) }
         Box(Modifier.weight(1f)) { SheetTitle(text, hairline = true) }
     }
-}
-
-@Composable
-internal fun PageQuiet(text: String) {
-    Text(text, style = bsBody(15), color = BS.inkMuted, modifier = Modifier.fillMaxWidth())
 }
 
 // Lyrics

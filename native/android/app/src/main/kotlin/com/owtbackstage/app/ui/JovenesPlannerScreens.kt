@@ -351,19 +351,19 @@ internal fun PlannerReloadFailed(text: String, retry: (() -> Unit)? = null) {
     }
 }
 
-/** A planner's first read: the title and cards breathing. */
+/** A planner's first read: the title and the cards to come. */
 @Composable
 internal fun PlannerSkeleton(title: String) {
     Column {
         Text(title, style = bsDisplay(46), color = BS.ink, modifier = Modifier.padding(top = 8.dp))
         Column(Modifier.padding(top = 28.dp).semantics { contentDescription = "Cargando el mes" }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SkeletonBlock(140.dp, 12.dp)
-            repeat(3) { SkeletonBlock(null, 120.dp, PanelRadius) }
+            repeat(3) { SkeletonCard(3) }
         }
     }
 }
 
-/** A small-caps capsule chip, with a dot in a group's colour («ON · OTRO NIVEL»). */
+/** A capsule chip, with a dot in a group's colour («ON · Otro Nivel»). */
 @Composable
 internal fun PlannerChip(text: String, dot: Color? = null, modifier: Modifier = Modifier) {
     Row(
@@ -372,7 +372,7 @@ internal fun PlannerChip(text: String, dot: Color? = null, modifier: Modifier = 
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         if (dot != null) Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
-        Text(text.uppercase(), style = bsLabel(10, 0.1f), color = BS.inkMuted)
+        Text(text, style = bsLabel(12, 0f), color = BS.inkMuted)
     }
 }
 
@@ -990,11 +990,8 @@ fun JovenesPlannerContent(
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
         when (val phase = state.phase) {
             JovenesPlannerPhase.Loading -> PlannerSkeleton("Planear")
-            JovenesPlannerPhase.Unavailable -> QuietLine(JovenesCopy.UNAVAILABLE)
-            JovenesPlannerPhase.Failed -> Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                QuietLine(PlannerCopy.FAILED)
-                BrandButton("Intentar de nuevo", { act(PlannerAction.Retry) })
-            }
+            JovenesPlannerPhase.Unavailable -> QuietState(JovenesCopy.UNAVAILABLE, QuietIcon.Closed)
+            JovenesPlannerPhase.Failed -> QuietState(PlannerCopy.FAILED, QuietIcon.Failed) { act(PlannerAction.Retry) }
             is JovenesPlannerPhase.Loaded -> PlannerLoaded(phase.body, state, section, onSection, classes, act)
         }
     }
@@ -1085,7 +1082,7 @@ private fun GroupsSection(body: PlannerBody, act: (PlannerAction) -> Unit) {
         )
     }
     if (body.groupMeetings.isEmpty()) {
-        PlannerEmptyPanel(PlannerCopy.NO_GROUP_MEETINGS, Modifier.padding(top = 16.dp))
+        QuietState(PlannerCopy.NO_GROUP_MEETINGS, LineIcons.calendar)
     } else {
         Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             body.groupMeetings.forEach { card -> PlannerGroupCard(card, body.badges(card.audience)) { act(PlannerAction.Edit(card)) } }
@@ -1095,18 +1092,6 @@ private fun GroupsSection(body: PlannerBody, act: (PlannerAction) -> Unit) {
 }
 
 /** An empty list in a dashed outline. */
-@Composable
-internal fun PlannerEmptyPanel(text: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier.fillMaxWidth().dashedBorder(BS.ink.copy(alpha = 0.16f), PanelRadius).padding(vertical = 40.dp, horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        LineIcon(LineIcons.calendar, 24.dp, BS.inkDim)
-        Text(text, style = bsBody(15), color = BS.inkMuted, textAlign = TextAlign.Center)
-    }
-}
-
 // MARK: The month map (the web's `MonthMap`)
 
 /** The month, Monday first: a dot per meeting in its audience's colour (hollow for a draft), and the legend. */
@@ -1555,10 +1540,7 @@ fun ColumnScope.ProgramEditorContent(
 ) {
     when (val phase = state.phase) {
         ProgramEditor.Phase.Loading -> AdminSpinner()
-        is ProgramEditor.Phase.Failed -> {
-            PlannerMessage(phase.line, BS.negative)
-            BrandButton("Intentar de nuevo", handlers.retry)
-        }
+        is ProgramEditor.Phase.Failed -> QuietState(phase.line, QuietIcon.Failed, run = handlers.retry)
         ProgramEditor.Phase.Loaded -> state.program?.let { ProgramEditorBody(it, state, handlers, fillForOthers, plannerPeople) }
     }
 }
@@ -1761,12 +1743,9 @@ fun PlannedMeetingPage(meeting: PlannedMeeting, token: String, runner: AdminRunn
     }
     when {
         shown != null -> JovenesMeetingPage(shown, body) { form -> fill(form, body) }
-        state.phase == MinistryPhase.Unavailable -> Box(Modifier.padding(20.dp)) { QuietLine(JovenesCopy.UNAVAILABLE) }
-        isGone -> Box(Modifier.padding(20.dp)) { QuietLine(JovenesCopy.GONE) }
-        state.phase == MinistryPhase.Failed -> Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            QuietLine(JovenesCopy.FAILED)
-            BrandButton("Intentar de nuevo", { runner.act { meeting.store.retry() } })
-        }
+        state.phase == MinistryPhase.Unavailable -> QuietState(JovenesCopy.UNAVAILABLE, QuietIcon.Closed)
+        isGone -> QuietState(JovenesCopy.GONE)
+        state.phase == MinistryPhase.Failed -> QuietState(JovenesCopy.FAILED, QuietIcon.Failed) { runner.act { meeting.store.retry() } }
         else -> Box(Modifier.padding(horizontal = 20.dp)) { PlannerSkeleton("") }
     }
 }

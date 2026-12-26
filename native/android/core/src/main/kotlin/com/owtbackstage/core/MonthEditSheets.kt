@@ -593,7 +593,6 @@ class MonthFairnessSheet(private val controller: MonthEditController) {
     companion object {
         const val EYEBROW = "Según lo guardado"
         const val READ_FAILED = "No se pudo leer la equidad."
-        const val TRY_AGAIN = "Intentar de nuevo"
         const val REGISTERING = "Registrando…"
         const val REGISTER = "Registrar"
         const val CANCEL = "Cancelar"
@@ -771,7 +770,6 @@ object MonthEditViews {
     fun empty(monthLabel: String): String = "$monthLabel no tiene servicios guardados."
     const val EMPTY_HINT = "Para planear el mes completo, usa «Generar mes» en Admin."
     const val NEW_SERVICE = "Nuevo servicio"
-    const val TRY_AGAIN = "Intentar de nuevo"
     const val DISCARD = "Descartar"
     const val KEEP_EDITING = "Seguir editando"
     const val BACK = "Admin"

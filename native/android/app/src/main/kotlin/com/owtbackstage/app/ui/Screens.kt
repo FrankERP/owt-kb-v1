@@ -34,6 +34,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.Dp
 import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.BackstageJson
@@ -442,20 +443,8 @@ fun UpgradeScreen(message: String) {
 }
 
 @Composable
-fun OfflineScreen(banner: String?, reconnect: () -> Unit) {
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.widthIn(max = 480.dp).padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            LineIcon(LineIcons.wifiOff, 32.dp, BS.inkDim)
-            Text("SIN CONEXIÓN", style = bsLabel(13, 0.22f), color = BS.sheetTitle)
-            Text(banner ?: "No pudimos conectar con Backstage.", style = bsBody(17), color = BS.inkMuted, textAlign = TextAlign.Center)
-            BrandButton("Intentar de nuevo", reconnect, Modifier.padding(top = 8.dp))
-        }
-    }
-}
+fun OfflineScreen(banner: String?, reconnect: () -> Unit) =
+    QuietState(banner ?: "No pudimos conectar con Backstage.", QuietIcon.Offline, Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), run = reconnect)
 
 /** The tabs, as on the iPhone: Inicio, and Calendario and Biblioteca for the worship team. */
 enum class MainTab(val label: String) { Home("Inicio"), Calendar("Calendario"), Library("Biblioteca"), Admin("Admin"), Jovenes("Jóvenes"), Kids("Kids") }
@@ -1728,14 +1717,11 @@ fun HomeScreen(
                 Greeting(HomeGreeting(hello, "Bienvenido", "", null, null), hideLead = false)
                 availabilityEntry?.let { Box(Modifier.padding(top = 20.dp)) { it() } }
                 pushInvite?.let { Box(Modifier.padding(top = if (availabilityEntry == null) 20.dp else 10.dp)) { it() } }
-                Quiet("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.")
+                QuietState("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.", QuietIcon.Closed)
             }
             is ServicesState.Failed -> {
                 Greeting(HomeGreeting(hello, "Hola", "", null, null), hideLead = true)
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Quiet(services.message)
-                    BrandButton("Intentar de nuevo", retry)
-                }
+                QuietState(services.message, QuietIcon.Failed, run = retry)
             }
             is ServicesState.Loaded -> Loaded(me, services.today, services.services, onlyMine, setOnlyMine, open, availabilityEntry, pushInvite)
         }
@@ -1759,7 +1745,7 @@ private fun Loaded(
     pushInvite?.let { Box(Modifier.padding(top = if (availabilityEntry == null) 20.dp else 10.dp)) { it() } }
     val next = list.firstOrNull()
     if (next == null) {
-        Quiet("Todavía no hay servicios publicados para los próximos tres meses.")
+        QuietState("Todavía no hay servicios publicados para los próximos tres meses.", LineIcons.calendar)
         return
     }
     SheetTitle("Próximo servicio", Modifier.padding(top = 28.dp, bottom = 12.dp), hairline = true)
@@ -1777,9 +1763,10 @@ private fun Loaded(
         MineFilter(onlyMine, setOnlyMine)
     }
     if (rest.isEmpty()) {
-        Quiet(
+        QuietState(
             if (onlyMine) "No tienes más servicios asignados en los próximos tres meses."
             else "No hay más servicios publicados en los próximos tres meses.",
+            LineIcons.calendar,
         )
     }
     ServiceMonth.group(rest).forEach { month ->
@@ -1808,12 +1795,7 @@ private fun Greeting(greeting: HomeGreeting, hideLead: Boolean, showSub: Boolean
     }
 }
 
-@Composable
-internal fun Quiet(text: String) {
-    Text(text, style = bsBody(15), color = BS.inkMuted, modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp))
-}
-
-/** «Todos / Los míos» as two small-caps pills. */
+/** «Todos / Los míos». */
 @Composable
 private fun MineFilter(onlyMine: Boolean, set: (Boolean) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1825,15 +1807,14 @@ private fun MineFilter(onlyMine: Boolean, set: (Boolean) -> Unit) {
 @Composable
 private fun Pill(title: String, selected: Boolean, onClick: () -> Unit) {
     Text(
-        title.uppercase(),
-        style = bsLabel(10, 0.1f),
-        color = if (selected) BS.accent else BS.inkDim,
+        title,
+        style = bsBody(13, if (selected) BodyWeight.Semibold else BodyWeight.Regular),
+        color = chosenInk(selected),
         modifier = Modifier
-            .clickable(role = Role.Tab, onClick = onClick)
-            .clip(CircleShape)
-            .background(if (selected) BS.accent.copy(alpha = 0.12f) else BS.base.copy(alpha = 0f))
-            .border(1.dp, if (selected) BS.accent.copy(alpha = 0.35f) else BS.ink.copy(alpha = 0.12f), CircleShape)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .clickable(role = Role.Tab, onClick = felt(Haptic.Pick, onClick))
+            .chosen(selected)
+            .semantics { this.selected = selected }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     )
 }
 
@@ -1853,8 +1834,9 @@ internal fun ServicesSkeleton() {
     }
 }
 
+/** A card to come: its leaf, its title, and [lines] of words. */
 @Composable
-private fun SkeletonCard(lines: Int) {
+internal fun SkeletonCard(lines: Int) {
     Row(Modifier.cardSurface().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         SkeletonBlock(58.dp, 76.dp, 12.dp)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

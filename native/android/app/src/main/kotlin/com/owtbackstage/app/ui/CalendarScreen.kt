@@ -126,11 +126,8 @@ fun CalendarScreen(
         )
         when (val phase = state.phase) {
             CalendarController.Phase.Loading -> CalendarSkeleton()
-            CalendarController.Phase.Unavailable -> QuietLine("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.")
-            CalendarController.Phase.Failed -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                QuietLine("No pudimos cargar el calendario. Revisa tu conexión.")
-                BrandButton("Intentar de nuevo", { actions.act { actions.calendar.retry() } })
-            }
+            CalendarController.Phase.Unavailable -> QuietState("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.", QuietIcon.Closed)
+            CalendarController.Phase.Failed -> QuietState("No pudimos cargar el calendario. Revisa tu conexión.", QuietIcon.Failed) { actions.act { actions.calendar.retry() } }
             is CalendarController.Phase.Loaded -> {
                 val window = phase.window
                 Column(Modifier.alpha(if (state.switching != null) 0.55f else 1f)) {
@@ -287,7 +284,7 @@ private fun MinistryRow(options: List<CalendarMinistry>, active: CalendarMinistr
 private fun CalendarSkeleton() {
     Column(Modifier.padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SkeletonBlock(120.dp, 12.dp)
-        repeat(3) { SkeletonBlock(null, 96.dp, 16.dp) }
+        repeat(3) { SkeletonCard(2) }
     }
 }
 
@@ -307,7 +304,7 @@ private fun Agenda(entries: List<CalendarEntry>, window: CalendarWindow, showPas
             color = BS.inkMuted,
         )
     }
-    if (agenda.months.isEmpty()) QuietLine(emptyLine(window))
+    if (agenda.months.isEmpty()) QuietState(emptyLine(window), LineIcons.calendar)
     agenda.months.forEach { month ->
         SheetTitle(month.title, Modifier.padding(top = 28.dp, bottom = 12.dp), hairline = true, count = month.entries.size)
         AdaptiveCards(month.entries) { entry ->
@@ -328,7 +325,7 @@ private fun EntryCard(entry: CalendarEntry, today: String, open: (AppService) ->
 @Composable
 private fun Months(entries: List<CalendarEntry>, window: CalendarWindow, pick: (String) -> Unit) {
     if (entries.isEmpty()) {
-        QuietLine(emptyLine(window))
+        QuietState(emptyLine(window), LineIcons.calendar)
         return
     }
     val marks = CalendarMath.dayMarks(entries)

@@ -100,14 +100,11 @@ fun NoticesSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             state.line?.let { line ->
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Banner(line)
-                    if (!state.loaded) TextAction(NoticesCopy.RETRY, retry)
-                }
+                if (state.loaded) Banner(line) else QuietState(line, QuietIcon.Failed, action = NoticesCopy.RETRY, run = retry)
             }
             state.markLine?.let { Banner(it) }
             when {
-                state.loaded && state.items.isEmpty() -> NoticesEmpty()
+                state.loaded && state.items.isEmpty() -> QuietState(NoticesCopy.EMPTY, LineIcons.bell)
                 !state.loaded && state.line == null -> NoticesSkeleton()
             }
             clock.days(state.items).forEachIndexed { index, day ->
@@ -130,18 +127,6 @@ fun NoticesSheet(
                 .defaultMinSize(minHeight = 52.dp)
                 .padding(horizontal = 20.dp, vertical = 15.dp),
         )
-    }
-}
-
-@Composable
-private fun NoticesEmpty() {
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        LineIcon(LineIcons.bell, 28.dp, BS.inkDim)
-        Text(NoticesCopy.EMPTY, style = bsBody(16), color = BS.inkMuted)
     }
 }
 
@@ -217,7 +202,7 @@ fun NoticeRow(notice: MemberNotice, time: String, spokenTime: String = time, ope
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                notice.ministry?.let { Text(it.label.uppercase(), style = bsLabel(10, 0.1f), color = BS.accent) }
+                notice.ministry?.let { Text(it.label, style = bsLabel(12, 0f), color = BS.accent) }
                 Spacer(Modifier.weight(1f).padding(start = 4.dp))
                 Text(time, style = bsBody(12), color = BS.inkDim)
             }

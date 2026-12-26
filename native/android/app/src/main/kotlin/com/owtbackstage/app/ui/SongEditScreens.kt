@@ -234,18 +234,10 @@ fun SongEditorSheet(
 fun SongEditorContent(state: SongEditorController.State, handlers: SongEditorHandlers) {
     when (val phase = state.phase) {
         SongEditorController.Phase.Loading -> AdminSpinner()
-        SongEditorController.Phase.Forbidden -> SongQuiet(SongEditCopy.FORBIDDEN)
-        is SongEditorController.Phase.Failed -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            SongQuiet(phase.message)
-            BrandButton(SongEditCopy.RETRY, handlers.retry, Modifier.padding(horizontal = 40.dp))
-        }
+        SongEditorController.Phase.Forbidden -> QuietState(SongEditCopy.FORBIDDEN, QuietIcon.Closed)
+        is SongEditorController.Phase.Failed -> QuietState(phase.message, QuietIcon.Failed, run = handlers.retry)
         SongEditorController.Phase.Ready -> SongEditorForm(state, handlers)
     }
-}
-
-@Composable
-private fun SongQuiet(text: String) {
-    Text(text, style = bsBody(16), color = BS.inkMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(32.dp))
 }
 
 @Composable

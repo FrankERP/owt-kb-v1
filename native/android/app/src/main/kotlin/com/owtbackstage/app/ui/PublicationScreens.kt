@@ -113,11 +113,11 @@ fun DraftServicesList(load: AdminRead<List<DraftService>>?, open: (DraftService)
         AdminTitleBlock(DraftServicesCopy.EYEBROW, DraftServicesCopy.TITLE, DraftServicesCopy.LEDE)
         when (load) {
             null -> AdminSpinner()
-            AdminRead.Forbidden -> AdminQuiet(DraftServicesCopy.FORBIDDEN)
-            AdminRead.Missing -> AdminFailed(DraftServicesCopy.LOAD_FAILED, DraftServicesCopy.RETRY, retry)
-            is AdminRead.Failed -> AdminFailed(load.message.ifEmpty { DraftServicesCopy.LOAD_FAILED }, DraftServicesCopy.RETRY, retry)
+            AdminRead.Forbidden -> QuietState(DraftServicesCopy.FORBIDDEN, QuietIcon.Closed)
+            AdminRead.Missing -> QuietState(DraftServicesCopy.LOAD_FAILED, QuietIcon.Failed, run = retry)
+            is AdminRead.Failed -> QuietState(load.message.ifEmpty { DraftServicesCopy.LOAD_FAILED }, QuietIcon.Failed, run = retry)
             is AdminRead.Loaded -> if (load.value.isEmpty()) {
-                AdminQuiet(DraftServicesCopy.ALL_PUBLISHED)
+                QuietState(DraftServicesCopy.ALL_PUBLISHED, LineIcons.calendar)
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     load.value.forEach { service -> DraftServiceRow(service) { open(service) } }
@@ -187,7 +187,7 @@ fun DraftServicePage(
                 state.banner?.let { Banner(it) }
                 val shown = publication.shown
                 when {
-                    state.gone -> AdminQuiet(PublicationRules.MISSING_COPY)
+                    state.gone -> QuietState(PublicationRules.MISSING_COPY)
                     shown != null -> DraftServiceContent(
                         read = shown,
                         phase = publication.phase,
@@ -199,12 +199,9 @@ fun DraftServicePage(
                     )
                     else -> when (val problem = state.problem) {
                         null -> AdminSpinner(top = 60)
-                        AdminRead.Missing -> AdminQuiet(PublicationRules.MISSING_COPY)
-                        AdminRead.Forbidden -> AdminQuiet(PublicationRules.FORBIDDEN_COPY)
-                        is AdminRead.Failed -> AdminFailed(
-                            problem.message.ifEmpty { PublicationRules.READ_FAILED_COPY },
-                            PublicationCopy.RETRY,
-                        ) { runner.act { controller.read() } }
+                        AdminRead.Missing -> QuietState(PublicationRules.MISSING_COPY)
+                        AdminRead.Forbidden -> QuietState(PublicationRules.FORBIDDEN_COPY, QuietIcon.Closed)
+                        is AdminRead.Failed -> QuietState(problem.message.ifEmpty { PublicationRules.READ_FAILED_COPY }, QuietIcon.Failed) { runner.act { controller.read() } }
                         is AdminRead.Loaded -> Unit
                     }
                 }
