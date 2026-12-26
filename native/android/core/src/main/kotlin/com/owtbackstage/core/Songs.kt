@@ -434,7 +434,7 @@ data class LibraryFilters(
 // MARK: Transposing (app/utils/transpose.ts)
 
 object Transpose {
-    /** One spelling per pitch, the web's `DISPLAY_NOTES`. */
+    /** One name per pitch, for a note with no key to be read in (the web's `DISPLAY_NOTES`). */
     val notes = listOf("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
 
     private val index = mapOf(
@@ -452,16 +452,85 @@ object Transpose {
 
     fun rootIndex(key: String): Int? = split(key)?.let { index[it.first] }
 
-    fun note(at: Int): String = notes[((at % 12) + 12) % 12]
-
-    private fun token(token: String, by: Int): String {
-        val parts = split(token) ?: return token
-        val i = index[parts.first] ?: return token
-        return note(i + by) + parts.second
+    /** One key under two spellings: `C#` and `Db` are, `A` and `Am` are not. What is no key compares as written. */
+    fun same(a: String, b: String): Boolean {
+        val x = split(a)
+        val y = split(b)
+        val i = x?.let { index[it.first] }
+        val j = y?.let { index[it.first] }
+        return if (i == null || j == null) a == b else i == j && x.second == y.second
     }
 
-    /** At rest a key keeps the spelling it was written in (`Db` stays `Db`). */
-    fun key(key: String, by: Int): String = if (by % 12 == 0) key else token(key, by)
+    fun note(at: Int): String = notes[((at % 12) + 12) % 12]
+
+    // Spelling (ADR-0101). A pitch has two names and the key says which is right: the same black key is G♯ in E and
+    // A♭ in E♭. A moved chord is named by what it does in the key that sounds: its root by its degree, its bass by
+    // the chord above it (the third of A is C♯, in F too). A chart at rest keeps what its author typed.
+
+    /** The name each key goes by, by pitch: the one with fewer accidentals. */
+    private val majorKeys = listOf("C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
+    private val minorKeys = listOf("C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B")
+
+    private const val LETTERS = "CDEFGAB"
+    private val letterPitch = listOf(0, 2, 4, 5, 7, 9, 11)
+    /** Semitones above the tonic, as letters above it: for a chord's root. */
+    private val degree = listOf(0, 0, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6)
+    /** The same for a diminished chord: a leading note, so the raised degree and never the lowered one. */
+    private val diminishedDegree = listOf(0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6)
+    private val diatonic = setOf(0, 2, 4, 5, 7, 9, 11)
+    private val diminished = Regex("""^(?:dim|°|º|ø|o(?:7|$)|m7?\(?(?:b5|-5))""")
+    private val plainOutsideTheScale = setOf("Cb", "Fb", "E#", "B#")
+
+    private data class Scale(val letter: Int, val pitch: Int)
+
+    private fun isMinor(quality: String): Boolean = quality.startsWith("m") && !quality.startsWith("maj")
+
+    /** The pitch written with this letter; null when it would take a double accidental. */
+    private fun named(letter: Int, pitch: Int): String? {
+        val l = letter.mod(7)
+        return when ((pitch - letterPitch[l]).mod(12)) {
+            0 -> LETTERS[l].toString()
+            1 -> LETTERS[l] + "#"
+            11 -> LETTERS[l] + "b"
+            else -> null
+        }
+    }
+
+    /** Where the key's major scale starts: its own tonic, or the relative major's for a minor key. */
+    private fun scale(key: String): Scale? {
+        val parts = split(key) ?: return null
+        val pitch = index[parts.first] ?: return null
+        val letter = LETTERS.indexOf(key.first())
+        return if (isMinor(parts.second)) Scale(letter + 2, (pitch + 3).mod(12)) else Scale(letter, pitch)
+    }
+
+    private fun inKey(pitch: Int, scale: Scale, leading: Boolean = false): String {
+        val interval = (pitch - scale.pitch).mod(12)
+        val name = named(scale.letter + (if (leading) diminishedDegree else degree)[interval], pitch)
+        // Outside the scale a white key keeps its plain name: «E» in a chart in D♭, never «F♭».
+        if (name == null || (interval !in diatonic && name in plainOutsideTheScale)) return note(pitch)
+        return name
+    }
+
+    /** The bass of a slash chord: a note of the chord is spelled from its root, any other from the key. */
+    private fun bass(pitch: Int, root: String, quality: String, scale: Scale): String {
+        val third = if (isMinor(quality) || diminished.containsMatchIn(quality)) 3 else 4
+        val letters = when ((pitch - (index[root] ?: 0)).mod(12)) {
+            third -> 2
+            7 -> 4
+            10, 11 -> 6
+            else -> return inKey(pitch, scale)
+        }
+        return named(LETTERS.indexOf(root.first()) + letters, pitch) ?: note(pitch)
+    }
+
+    /** At rest a key keeps the spelling it was written in (`Db` stays `Db`); moved, it takes the name that key goes by. */
+    fun key(key: String, by: Int): String {
+        if (by.mod(12) == 0) return key
+        val parts = split(key) ?: return key
+        val i = index[parts.first] ?: return key
+        return (if (isMinor(parts.second)) minorKeys else majorKeys)[(i + by).mod(12)] + parts.second
+    }
 
     /** The smallest capo that lets a guitar play the sounding key with open shapes (C, A, G, E, D). */
     fun capo(sounding: Int): Pair<Int, String>? {
@@ -473,9 +542,52 @@ object Transpose {
         return null
     }
 
-    /** Each side of a slash chord moves on its own: `G/B` up two is `A/C#`. */
-    fun chord(chord: String, by: Int): String =
-        if (by % 12 == 0) chord else chord.split("/").joinToString("/") { token(it, by) }
+    /**
+     * A chord moved by [by] and written as [sounding], the key that then sounds ([key]'s answer), writes it. Each side
+     * of a slash chord moves on its own: `G/B` up two is `A/C#`. With no key to go by, one name per pitch.
+     */
+    fun chord(chord: String, by: Int, sounding: String?): String {
+        if (by.mod(12) == 0) return chord
+        val scale = sounding?.let(::scale)
+        var above: Pair<String, String>? = null
+        return chord.split("/").mapIndexed { place, part ->
+            val parts = split(part) ?: return@mapIndexed part
+            val i = index[parts.first] ?: return@mapIndexed part
+            val pitch = (i + by).mod(12)
+            val over = above
+            val name = when {
+                scale == null -> note(pitch)
+                over != null -> bass(pitch, over.first, over.second, scale)
+                else -> inKey(pitch, scale, leading = diminished.containsMatchIn(parts.second))
+            }
+            if (place == 0) above = name to parts.second
+            name + parts.second
+        }.joinToString("/")
+    }
+
+    // How a key and a chord are SHOWN (app/utils/formatKey.ts): «B♭» and «F♯m», real symbols (Frank, 2026-10-22:
+    // «Prefiero B♭»). The stored spelling stays the identity everywhere a key is compared or sent.
+
+    private fun symbol(accidental: Char): String = if (accidental == 'b') "♭" else "♯"
+
+    /** A key for the screen: `Bb` is «B♭», `D/F#` is «D/F♯». What is no key («Modal») stays as written. */
+    fun shown(key: String): String = key.trim().split("/").joinToString("/") { part ->
+        val first = part.firstOrNull()?.uppercaseChar()
+        if (first == null || first !in 'A'..'G') return@joinToString part
+        if (part.length > 1 && (part[1] == 'b' || part[1] == '#')) first + symbol(part[1]) + part.drop(2) else first + part.drop(1)
+    }
+
+    /** A key for TalkBack: «B bemol», «F sostenido menor». */
+    fun spoken(key: String): String = shown(key).split("/").joinToString(" sobre ") { part ->
+        part.replace("♭", " bemol").replace("♯", " sostenido").replace(Regex("(?<=^[A-G]| bemol| sostenido)m$"), " menor")
+    }
+
+    /** A chord for the screen: its root, its bass and its altered notes (`C#m7b5` is «C♯m7♭5»). */
+    fun shownChord(chord: String): String = chord.split("/").joinToString("/") { part ->
+        val parts = split(part) ?: return@joinToString part
+        val root = parts.first.take(1) + (parts.first.getOrNull(1)?.let(::symbol) ?: "")
+        root + parts.second.replace(Regex("[b#](?=\\d)")) { symbol(it.value.first()) }
+    }
 }
 
 // MARK: A chart's lines (ChordChart.tsx's `parseLine`)

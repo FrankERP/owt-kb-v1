@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { formatKey } from "@/app/utils/formatKey";
+import { formatChord, formatKey } from "@/app/utils/formatKey";
 import SegmentedControl from "./ui/SegmentedControl";
 import Switch from "./ui/Switch";
 import NumberRoll from "./ui/NumberRoll";
@@ -108,8 +108,8 @@ export default function ChordChart({ charts: stored, defaultKey, songKey }: { ch
           onChange={(v) => handleTabChange(Number(v))}
           options={charts.map((c, i) => ({
             value: String(i),
-            label: c.key || `Tonalidad ${i + 1}`,
-            ariaLabel: `${c.key || `Tonalidad ${i + 1}`} · versión ${i + 1} de ${charts.length}`,
+            label: formatKey(c.key) || `Tonalidad ${i + 1}`,
+            ariaLabel: `${formatKey(c.key) || `Tonalidad ${i + 1}`} · versión ${i + 1} de ${charts.length}`,
           }))}
         />
       )}
@@ -169,7 +169,7 @@ export default function ChordChart({ charts: stored, defaultKey, songKey }: { ch
       {/* Single key badge for non-ChordPro chart */}
       {!isChordPro && charts.length === 1 && current.key && (
         <span className="font-label text-xs uppercase tracking-widest px-3 py-1.5 rounded-full border border-accent/40 text-accent inline-block">
-          {current.key}
+          {formatKey(current.key)}
         </span>
       )}
 
@@ -219,9 +219,9 @@ export default function ChordChart({ charts: stored, defaultKey, songKey }: { ch
               <div key={li} className={`flex flex-wrap leading-none ${allLyricsEmpty ? "mb-0" : "mb-1"}`}>
                 {segments.map((seg, si) => (
                   <span key={si} className="inline-block align-top">
-                    <span data-chord className={`block font-mono font-semibold text-accent leading-tight whitespace-nowrap ${SONG_CHART_TEXT}`}>
+                    <span data-chord className={`block pr-1.5 font-body font-semibold text-accent leading-tight whitespace-nowrap ${SONG_CHART_TEXT}`}>
                       {seg.chord !== undefined
-                        ? transposeChord(seg.chord, semitones)
+                        ? formatChord(transposeChord(seg.chord, semitones, soundingChartKey))
                         : " "}
                     </span>
                     {seg.lyric.trim() !== "" && (

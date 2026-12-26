@@ -14,6 +14,7 @@ import Button from "@/app/components/ui/Button";
 import NumberRoll from "@/app/components/ui/NumberRoll";
 import PlayPauseGlyph from "@/app/components/ui/PlayPauseGlyph";
 import { useTransposeOptional } from "./TransposeProvider";
+import { formatKey } from "@/app/utils/formatKey";
 
 export interface PracticeInfo {
   title: string;
@@ -34,7 +35,7 @@ export default function PracticeCluster({ title, bpm, track }: PracticeInfo) {
 
       {soundingKey && (
         <span className="brand-key-dial h-8 min-w-[2rem] px-2 font-display text-xs">
-          <NumberRoll value={soundingKey} />
+          <NumberRoll value={formatKey(soundingKey)} />
         </span>
       )}
 

@@ -29,6 +29,7 @@ import { confirmLeaveIfUnsaved } from "@/app/utils/useUnsavedGuard";
 import { recordServiceView } from "./recordServiceView";
 import TeamSections from "./TeamSections";
 import { formatKey } from "@/app/utils/formatKey";
+import { sameKey } from "@/app/utils/transpose";
 import { songPageHref } from "@/app/utils/songOpening";
 // The sheet's one small-caps title lives in a NEUTRAL module (ADR-0028): the home
 // page is a Server Component and reads it as a string, which an export from this
@@ -805,7 +806,7 @@ function SongRow({ song, n, onOpen, onQuickActions, dense = false, sheet = false
           {leadNames && <span className="block truncate font-body text-sm text-ink-muted">Dirige: {leadNames}</span>}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          {song.play_key && song.key && song.play_key !== song.key && (
+          {song.play_key && song.key && !sameKey(song.play_key, song.key) && (
             <span className="font-label text-[11px] px-1.5 py-0.5 rounded border border-mono-700 bg-mono-800/50 text-mono-500 leading-tight">orig. {formatKey(song.key)}</span>
           )}
           <span className="rounded-full border border-ink/[0.18] px-2.5 py-1 font-label text-sm font-semibold text-ink">{formatKey(song.play_key || song.key)}</span>
@@ -828,7 +829,7 @@ function SongRow({ song, n, onOpen, onQuickActions, dense = false, sheet = false
         {leadNames && <span className="block truncate font-label text-[11px] text-mono-500">Dirige: {leadNames}</span>}
       </div>
       <div className="flex items-center gap-1.5 shrink-0">
-        {song.play_key && song.key && song.play_key !== song.key && (
+        {song.play_key && song.key && !sameKey(song.play_key, song.key) && (
           <span className="font-label text-[11px] px-1.5 py-0.5 rounded border border-mono-700 bg-mono-800/50 text-mono-500 leading-tight">orig. {formatKey(song.key)}</span>
         )}
         <span className="font-label text-xs font-semibold text-ink">{formatKey(song.play_key || song.key)}</span>

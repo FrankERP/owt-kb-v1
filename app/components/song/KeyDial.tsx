@@ -38,7 +38,7 @@ export default function KeyDial({
       onClick={onToggle}
       aria-expanded={open}
       aria-controls={controls}
-      aria-label={`Tonalidad ${soundingKey}${originalKey ? ` (original ${originalKey})` : ""}. Transponer`}
+      aria-label={`Tonalidad ${formatKey(soundingKey)}${originalKey ? ` (original ${formatKey(originalKey)})` : ""}. Transponer`}
       data-open={open}
       className="inline-flex min-h-[48px] select-none items-center justify-center gap-2 rounded-full border border-ink/[0.28] pl-[18px] pr-4 font-display text-2xl font-semibold text-key-fg transition-[transform,box-shadow] duration-fast ease-out-brand active:translate-y-px active:scale-[0.985] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base data-[open=true]:shadow-[0_0_0_2px_rgb(var(--accent-rgb)/0.35)]"
     >

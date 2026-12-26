@@ -63,6 +63,7 @@ import com.owtbackstage.core.Mixes
 import com.owtbackstage.core.ServiceTone
 import com.owtbackstage.core.SongDetail
 import com.owtbackstage.core.SongMix
+import com.owtbackstage.core.Transpose
 
 // The rehearsal mixes on a song's page (the web's `RehearsalPlayer`, the iPhone's MixViews.swift): the whole
 // band and each instrument on its own, in the server's order. What the phone adds: the person's own
@@ -122,7 +123,7 @@ fun MixSection(detail: SongDetail, serviceKey: String? = null) {
             TonePicker(tones, tone, missing = if (selection.exact) null else (pickedTone ?: songTone)) { pickedTone = it }
         } else if (!selection.exact && tone != null && songTone != null) {
             // One key only, and not the song's: say so, there is nothing to pick.
-            Text("No hay mezcla en $songTone. Se muestra $tone.", style = bsBody(14), color = BS.inkMuted)
+            Text("No hay mezcla en ${Transpose.shown(songTone)}. Se muestra ${Transpose.shown(tone)}.", style = bsBody(14), color = BS.inkMuted)
         }
         shown.forEach { group ->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -165,7 +166,7 @@ fun MixSection(detail: SongDetail, serviceKey: String? = null) {
 @Composable
 private fun TonePicker(tones: List<String>, tone: String, missing: String?, pick: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(missing?.let { "No hay mezcla en $it. Se muestra $tone." } ?: "Mezclas en", style = bsBody(14), color = BS.inkMuted)
+        Text(missing?.let { "No hay mezcla en ${Transpose.shown(it)}. Se muestra ${Transpose.shown(tone)}." } ?: "Mezclas en", style = bsBody(14), color = BS.inkMuted)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             tones.forEach { option ->
                 val on = option == tone
@@ -174,7 +175,7 @@ private fun TonePicker(tones: List<String>, tone: String, missing: String?, pick
                         .heightIn(min = 44.dp)
                         .clickable { pick(option) }
                         .semantics {
-                            contentDescription = "Tono $option"
+                            contentDescription = "Tono ${Transpose.spoken(option)}"
                             selected = on
                         },
                     contentAlignment = Alignment.Center,
@@ -187,7 +188,7 @@ private fun TonePicker(tones: List<String>, tone: String, missing: String?, pick
                             .border(1.dp, if (on) BS.key.copy(alpha = 0.45f) else BS.ink.copy(alpha = 0.16f), CircleShape)
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(option, style = bsLabel(15, 0.02f), color = if (on) BS.key else BS.inkMuted) }
+                    ) { Text(Transpose.shown(option), style = bsLabel(15, 0.02f), color = if (on) BS.key else BS.inkMuted) }
                 }
             }
         }
@@ -222,8 +223,8 @@ private fun MixRow(mix: SongMix, track: MixPlayer.Track, mine: Boolean, player: 
                 )
                 when {
                     status is MixPlayer.Status.Failed -> Text(status.message, style = bsBody(14), color = BS.warning)
-                    status != null -> Text(listOfNotNull(mix.tone, clock(now)).joinToString(" · "), style = bsBody(14), color = BS.inkMuted)
-                    mix.tone != null -> Text(mix.tone.orEmpty(), style = bsBody(14), color = BS.inkMuted)
+                    status != null -> Text(listOfNotNull(mix.tone?.let(Transpose::shown), clock(now)).joinToString(" · "), style = bsBody(14), color = BS.inkMuted)
+                    mix.tone != null -> Text(Transpose.shown(mix.tone.orEmpty()), style = bsBody(14), color = BS.inkMuted)
                 }
             }
         }

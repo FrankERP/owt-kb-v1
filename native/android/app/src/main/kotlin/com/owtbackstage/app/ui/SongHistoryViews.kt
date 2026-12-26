@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.owtbackstage.core.SongPlay
 import com.owtbackstage.core.SongSeed
+import com.owtbackstage.core.Transpose
 
 // «Últimas veces tocada» on a song's page, as on the iPhone (SongHistoryViews.swift). Frank, 2026-12-24: in the web's
 // song sheet a tap on a play opens the whole set it was sung in, and the first version here was only text. So each play
@@ -64,7 +65,7 @@ internal fun SongHistorySection(history: List<SongPlay>, slug: String?) {
 
 /** The card in one breath for TalkBack. */
 private val SongPlay.spoken: String
-    get() = listOfNotNull(dayLabel, ledBy, key?.takeIf { it.isNotBlank() }?.let { "tono $it" }, countLine.takeIf { songs.isNotEmpty() }).joinToString(". ")
+    get() = listOfNotNull(dayLabel, ledBy, key?.takeIf { it.isNotBlank() }?.let { "tono ${Transpose.spoken(it)}" }, countLine.takeIf { songs.isNotEmpty() }).joinToString(". ")
 
 /** One play, in [ServiceFoldedCard]'s own parts, with the key it was sung in where a service has its clock and chips. */
 @OptIn(ExperimentalLayoutApi::class)

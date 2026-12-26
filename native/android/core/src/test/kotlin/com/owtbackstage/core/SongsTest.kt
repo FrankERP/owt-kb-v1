@@ -298,17 +298,78 @@ class TransposeTest {
         assertEquals("A", Transpose.key("G", 2))
         assertEquals("Bm", Transpose.key("Bbm", 1))
         assertEquals("B", Transpose.key("C", -1))
-        assertEquals("A/C#", Transpose.chord("G/B", 2))
-        assertEquals("Am7", Transpose.chord("F#m7", 3))
-        assertEquals("Csus4", Transpose.chord("Dsus4", -2))
-        assertEquals("N.C.", Transpose.chord("N.C.", 2))
-        assertEquals("x", Transpose.chord("x", 2))
+        assertEquals("Ab", Transpose.key("G", 1))
+        assertEquals("G#m", Transpose.key("Gm", 1))
+        assertEquals("Db", Transpose.key("C", 1))
+        assertEquals("C#m", Transpose.key("Cm", 1))
+        assertEquals("A/C#", Transpose.chord("G/B", 2, "A"))
+        assertEquals("Am7", Transpose.chord("F#m7", 3, "C"))
+        assertEquals("Csus4", Transpose.chord("Dsus4", -2, "C"))
+        assertEquals("N.C.", Transpose.chord("N.C.", 2, "A"))
+        assertEquals("x", Transpose.chord("x", 2, "A"))
+    }
+
+    // The same table as the web's `transpose.test.ts`: one song, one spelling on the three apps (ADR-0101).
+    @Test fun aMovedChordIsWrittenAsItsKeyWritesIt() {
+        val inG = listOf("G", "Am", "Bm", "C", "D", "Em", "F#dim")
+        val expected = listOf(
+            "Ab" to "Ab Bbm Cm Db Eb Fm Gdim",
+            "A" to "A Bm C#m D E F#m G#dim",
+            "Bb" to "Bb Cm Dm Eb F Gm Adim",
+            "B" to "B C#m D#m E F# G#m A#dim",
+            "C" to "C Dm Em F G Am Bdim",
+            "Db" to "Db Ebm Fm Gb Ab Bbm Cdim",
+            "D" to "D Em F#m G A Bm C#dim",
+            "Eb" to "Eb Fm Gm Ab Bb Cm Ddim",
+            "E" to "E F#m G#m A B C#m D#dim",
+            "F" to "F Gm Am Bb C Dm Edim",
+            "F#" to "F# G#m A#m B C# D#m E#dim",
+        )
+        expected.forEachIndexed { index, (key, chords) ->
+            assertEquals(key, Transpose.key("G", index + 1))
+            assertEquals(chords, inG.joinToString(" ") { Transpose.chord(it, index + 1, key) })
+        }
+    }
+
+    @Test fun borrowedLeadingAndBassNotesFollowTheChordTheyBelongTo() {
+        assertEquals("Bb", Transpose.chord("C", -2, "C"))
+        assertEquals("Ab", Transpose.chord("Bb", -2, "C"))
+        assertEquals("C#dim7", Transpose.chord("D#dim7", -2, "C"))
+        assertEquals("F#m7b5", Transpose.chord("G#m7b5", -2, "C"))
+        assertEquals("E", Transpose.chord("Eb", 1, "Db"))
+        assertEquals("A/C#", Transpose.chord("E/G#", 5, "F"))
+        assertEquals("C#/E#", Transpose.chord("D/F#", 11, "F#"))
+        assertEquals("Gb/Ab", Transpose.chord("F/G", 1, "Db"))
+        assertEquals("D#/G", Transpose.chord("B/D#", 4, "B"))
+        assertEquals("G#/B#", Transpose.chord("E/G#", 4, "C#m"))
+        assertEquals("Cb", Transpose.chord("F", 6, "Ebm"))
+        assertEquals("one name per pitch with no key", "Ab", Transpose.chord("G", 1, null))
+    }
+
+    @Test fun keysAndChordsAreShownWithRealSymbols() {
+        assertEquals("B♭", Transpose.shown("Bb"))
+        assertEquals("F♯m", Transpose.shown(" F#m "))
+        assertEquals("G♭/B♭", Transpose.shown("Gb/Bb"))
+        assertEquals("B♭", Transpose.shown("bb"))
+        assertEquals("Modal", Transpose.shown("Modal"))
+        assertEquals("", Transpose.shown(""))
+        assertEquals("C♯m7♭5", Transpose.shownChord("C#m7b5"))
+        assertEquals("D/F♯", Transpose.shownChord("D/F#"))
+        assertEquals("N.C.", Transpose.shownChord("N.C."))
+        assertEquals("B bemol", Transpose.spoken("Bb"))
+        assertEquals("F sostenido menor", Transpose.spoken("F#m"))
+        assertEquals("A menor", Transpose.spoken("Am"))
+        assertEquals("Modal", Transpose.spoken("Modal"))
     }
 
     @Test fun rootIndex() {
         assertEquals(8, Transpose.rootIndex("Ab"))
         assertEquals(8, Transpose.rootIndex("G#m"))
         assertNull(Transpose.rootIndex("?"))
+        assertTrue(Transpose.same("C#", "Db"))
+        assertFalse(Transpose.same("A", "Am"))
+        assertFalse(Transpose.same("A", "Do"))
+        assertTrue(Transpose.same("Modal", "Modal"))
     }
 }
 

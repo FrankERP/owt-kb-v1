@@ -575,7 +575,7 @@ object AdminProposalCopy {
     val noteTooLong: String = "Una nota puede tener hasta ${ProposalLimits.NOTES_MAX} caracteres."
 
     /** A song's key in the approval sheet: «—» when the lead left none. */
-    fun sheetKey(playKey: String): String = playKey.ifEmpty { "—" }
+    fun sheetKey(playKey: String): String = Transpose.shown(playKey).ifEmpty { "—" }
 
     /** «Pedir cambios» needs a note; every note must fit. */
     fun canConfirm(action: ProposalAction, text: String, sending: Boolean): Boolean {

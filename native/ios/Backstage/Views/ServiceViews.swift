@@ -620,8 +620,8 @@ struct SongRowView: View {
             }
             Spacer(minLength: 4)
             HStack(spacing: 6) {
-                if let original = song.songKey, let key = song.key, original != key {
-                    Text("orig. \(original)")
+                if let original = song.songKey, let key = song.key, !Transpose.same(original, key) {
+                    Text("orig. \(Transpose.shown(original))")
                         .font(.bsLabel(11))
                         .foregroundStyle(BS.inkDim)
                         .padding(.horizontal, 6)
@@ -629,7 +629,7 @@ struct SongRowView: View {
                         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(BS.ink.opacity(0.14), lineWidth: 1))
                 }
                 if let key = song.key ?? song.songKey {
-                    Text(key)
+                    Text(Transpose.shown(key))
                         .font(.bsLabel(14))
                         .foregroundStyle(BS.ink)
                         .padding(.horizontal, 10)

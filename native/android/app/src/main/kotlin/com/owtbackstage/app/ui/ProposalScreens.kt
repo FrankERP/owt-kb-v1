@@ -80,6 +80,7 @@ import com.owtbackstage.core.ProposalCopy
 import com.owtbackstage.core.ProposalDraftState
 import com.owtbackstage.core.ProposalLimits
 import com.owtbackstage.core.ProposalStatus
+import com.owtbackstage.core.Transpose
 import kotlin.math.abs
 
 // «Proponer setlist» (the iPhone's ProposalViews.swift, ADR-0091 W1): a Lead builds the service's shared setlist
@@ -602,14 +603,14 @@ fun ProposalSongRow(number: Int, song: DraftSong, cover: String?, approved: Bool
             song.author?.let { Text(it, style = bsBody(13), color = BS.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (song.previousKeys.isNotEmpty()) {
                 Row(
-                    Modifier.clearAndSetSemantics { contentDescription = "Tonos anteriores: ${song.previousKeys.joinToString(", ")}" },
+                    Modifier.clearAndSetSemantics { contentDescription = "Tonos anteriores: ${song.previousKeys.joinToString(", ", transform = Transpose::spoken)}" },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(ProposalCopy.BEFORE, style = bsBody(11), color = BS.inkDim)
                     song.previousKeys.take(4).forEach { key ->
                         Text(
-                            key,
+                            Transpose.shown(key),
                             style = bsLabel(10, 0f),
                             color = BS.inkMuted,
                             modifier = Modifier.border(1.dp, BS.ink.copy(alpha = 0.14f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
@@ -621,7 +622,7 @@ fun ProposalSongRow(number: Int, song: DraftSong, cover: String?, approved: Bool
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             SongKeyControl(song, approved, setKey)
             val original = song.key
-            if (!original.isNullOrEmpty() && original != song.playKey) Text(ProposalCopy.original(original), style = bsLabel(10, 0f), color = BS.inkDim)
+            if (!original.isNullOrEmpty() && !Transpose.same(original, song.playKey)) Text(ProposalCopy.original(original), style = bsLabel(10, 0f), color = BS.inkDim)
         }
         if (!approved) LineIcon(EditIcons.grip, 15.dp, BS.inkDim, Modifier.width(22.dp))
     }
@@ -640,12 +641,12 @@ private fun SongKeyControl(song: DraftSong, approved: Boolean, setKey: (String) 
                 .background(tint.copy(alpha = 0.10f))
                 .border(1.dp, tint.copy(alpha = 0.35f), CircleShape)
                 .clickable(enabled = !approved, role = Role.Button) { open = true }
-                .semantics { contentDescription = "${ProposalCopy.KEY}: ${song.playKey}" }
+                .semantics { contentDescription = "${ProposalCopy.KEY}: ${Transpose.spoken(song.playKey)}" }
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
         ) {
-            Text(song.playKey.ifEmpty { ProposalCopy.KEY }, style = bsLabel(14, 0f), color = tint)
+            Text(Transpose.shown(song.playKey).ifEmpty { ProposalCopy.KEY }, style = bsLabel(14, 0f), color = tint)
             if (!approved) LineIcon(EditIcons.updown, 9.dp, tint)
         }
         if (!approved) {
@@ -653,7 +654,7 @@ private fun SongKeyControl(song: DraftSong, approved: Boolean, setKey: (String) 
             DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = BS.raised) {
                 (own + ProposalCopy.keys).forEach { key ->
                     DropdownMenuItem(
-                        text = { Text(if (key == song.key) "$key (original)" else key, style = bsBody(16), color = BS.ink) },
+                        text = { Text(if (key == song.key) "${Transpose.shown(key)} (original)" else Transpose.shown(key), style = bsBody(16), color = BS.ink) },
                         leadingIcon = if (key == song.playKey) ({ LineIcon(LineIcons.check, 14.dp, BS.accent) }) else null,
                         onClick = {
                             open = false
@@ -929,7 +930,7 @@ private fun PickerRow(song: LibrarySong, inList: Boolean, onClick: () -> Unit) {
         }
         when {
             inList -> Text(ProposalCopy.PICKER_IN_LIST, style = bsLabel(12, 0f), color = BS.positive)
-            song.key != null -> Text(song.key.orEmpty(), style = bsLabel(13, 0f), color = BS.inkDim)
+            song.key != null -> Text(Transpose.shown(song.key.orEmpty()), style = bsLabel(13, 0f), color = BS.inkDim)
             else -> Spacer(Modifier.width(1.dp))
         }
     }

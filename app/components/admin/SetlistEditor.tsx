@@ -16,6 +16,7 @@ import { writeErrorMessage } from "@/app/utils/writeError";
 import { WORSHIP_NIGHT_FORMAT } from "@/app/utils/serviceFormat";
 import { unassignedLeads } from "@/app/utils/songLeads";
 import { confirmLeaveIfUnsaved, useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
+import { formatKey } from "@/app/utils/formatKey";
 
 // The row's icon buttons: a 44 px target on a phone, the 36 px icon default from `sm`
 // (no `size` is responsive, so the desktop half is an additive utility), dimmed and
@@ -579,7 +580,7 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
                     <p className="font-body text-sm truncate">{e.song.title}</p>
                     <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                       <span className="font-label text-xs text-mono-600">{e.song.author}</span>
-                      {e.song.key && <span className="font-label text-xs text-mono-600">· {e.song.key}</span>}
+                      {e.song.key && <span className="font-label text-xs text-mono-600">· {formatKey(e.song.key)}</span>}
                       {lastUsed && <RepeatBadge lastUsed={lastUsed} />}
                     </div>
                     {worshipNight && (
@@ -718,7 +719,7 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
                     <p className="font-body text-sm truncate">{song.title}</p>
                     <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                       <span className="font-label text-xs text-mono-600">{song.author}</span>
-                      {song.key && <span className="font-label text-xs text-mono-600">· {song.key}</span>}
+                      {song.key && <span className="font-label text-xs text-mono-600">· {formatKey(song.key)}</span>}
                       {lastUsed && <RepeatBadge lastUsed={lastUsed} />}
                     </div>
                   </div>

@@ -55,6 +55,7 @@ import com.owtbackstage.core.Library
 import com.owtbackstage.core.LibraryFilters
 import com.owtbackstage.core.LibrarySong
 import com.owtbackstage.core.SongSeed
+import com.owtbackstage.core.Transpose
 
 // The Biblioteca, as the iPhone draws it (LibraryViews.swift): the title and how many songs, the search and
 // «Filtros», then «Recién agregadas» on a shelf and every song by letter. Filters apply first, then the search.
@@ -167,7 +168,7 @@ private fun Rows(songs: List<LibrarySong>, open: (SongSeed) -> Unit) {
 /** A song in the list: its cover, its title, who it is by, its tempo and its key in rose. */
 @Composable
 fun LibraryRow(song: LibrarySong, onClick: () -> Unit) {
-    val words = listOfNotNull(song.title, song.byline, song.key?.let { "tono $it" }).joinToString(", ")
+    val words = listOfNotNull(song.title, song.byline, song.key?.let { "tono ${Transpose.spoken(it)}" }).joinToString(", ")
     Row(
         Modifier
             .fillMaxWidth()
@@ -194,7 +195,7 @@ fun LibraryRow(song: LibrarySong, onClick: () -> Unit) {
 @Composable
 fun KeyPill(key: String, large: Boolean = false) {
     Text(
-        key,
+        Transpose.shown(key),
         style = bsLabel(if (large) 16 else 13),
         color = BS.key,
         maxLines = 1,
@@ -395,18 +396,18 @@ private fun KeyMenu(keys: List<String>, chosen: String?, pick: (String?) -> Unit
                 .background(BS.card)
                 .border(1.dp, BS.ink.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
                 .clickable(role = Role.DropdownList) { open = true }
-                .semantics { contentDescription = "Tonalidad, ${chosen ?: "cualquiera"}" }
+                .semantics { contentDescription = "Tonalidad, ${chosen?.let(Transpose::spoken) ?: "cualquiera"}" }
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(chosen ?: "Cualquiera", style = bsLabel(16), color = if (chosen == null) BS.inkMuted else BS.key)
+            Text(chosen?.let(Transpose::shown) ?: "Cualquiera", style = bsLabel(16), color = if (chosen == null) BS.inkMuted else BS.key)
             Spacer(Modifier.weight(1f))
             LineIcon(LineIcons.chevronDown, 14.dp, BS.inkDim)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = BS.raised) {
             DropdownMenuItem(text = { Text("Cualquiera", style = bsBody(16), color = BS.ink) }, onClick = { pick(null); open = false })
             keys.forEach { k ->
-                DropdownMenuItem(text = { Text(k, style = bsLabel(16), color = BS.key) }, onClick = { pick(k); open = false })
+                DropdownMenuItem(text = { Text(Transpose.shown(k), style = bsLabel(16), color = BS.key) }, onClick = { pick(k); open = false })
             }
         }
     }

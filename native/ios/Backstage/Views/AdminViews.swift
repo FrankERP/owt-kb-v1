@@ -1007,7 +1007,7 @@ struct DecisionSheetView: View {
                                         .foregroundStyle(BS.ink)
                                         .lineLimit(1)
                                     Spacer(minLength: 6)
-                                    Text(song.playKey.isEmpty ? "—" : song.playKey)
+                                    Text(song.playKey.isEmpty ? "—" : Transpose.shown(song.playKey))
                                         .font(.bsLabel(14))
                                         .foregroundStyle(BS.key)
                                 }

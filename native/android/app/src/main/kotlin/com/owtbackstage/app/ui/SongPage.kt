@@ -226,7 +226,7 @@ private fun Hero(seed: SongSeed, song: com.owtbackstage.core.LibrarySong?) {
             if (key != null || bpm != null || timeSig != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     key?.let { KeyPill(it, large = true) }
-                    original?.let { Text("orig. $it", style = bsBody(14), color = BS.inkDim, maxLines = 1) }
+                    original?.let { Text("orig. ${Transpose.shown(it)}", style = bsBody(14), color = BS.inkDim, maxLines = 1) }
                     bpm?.let { FactPill("$it bpm", LineIcons.metronome) }
                     timeSig?.let { FactPill(it, null) }
                 }
@@ -332,7 +332,8 @@ fun ChartSection(charts: List<SongChart>, songKey: String?, serviceKey: String? 
                 charts.forEachIndexed { index, option ->
                     val on = index == selected
                     Text(
-                        (option.key?.let { "Tono $it" } ?: "Versión ${index + 1}").uppercase(),
+                        // Never upper-cased whole: «F♯m» would read «F♯M», the other key.
+                        option.key?.let { "TONO ${Transpose.shown(it)}" } ?: "VERSIÓN ${index + 1}",
                         style = bsLabel(11, 0.09f),
                         color = if (on) BS.accent else BS.inkDim,
                         modifier = Modifier
@@ -367,7 +368,7 @@ fun ChartSection(charts: List<SongChart>, songKey: String?, serviceKey: String? 
                 Transposer(written, semitones) { semitones = it }
                 Transpose.capo(root + semitones)?.let { CapoHint(it) }
             }
-            ChordProView(chart.content, semitones, showChords, reading.textScale)
+            ChordProView(chart.content, semitones, written?.let { Transpose.key(it, semitones) }, showChords, reading.textScale)
         } else {
             // Plain text places its chords with spaces: one fixed-width block, scrolled sideways.
             Box(
@@ -403,15 +404,15 @@ private fun Transposer(written: String, semitones: Int, set: (Int) -> Unit) {
                 .clip(RoundedCornerShape(12.dp))
                 .clickable(enabled = !atRest, role = Role.Button) { set(0) }
                 .semantics {
-                    contentDescription = "Tono $shown"
-                    if (!atRest) stateDescription = "Toca para volver al tono original, $written"
+                    contentDescription = "Tono ${Transpose.spoken(shown)}"
+                    if (!atRest) stateDescription = "Toca para volver al tono original, ${Transpose.spoken(written)}"
                 }
                 .padding(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
             KeyPill(shown, large = true)
-            Text(if (atRest) "ORIGINAL" else "ORIG. $written", style = bsLabel(9, 0.11f), color = BS.inkDim)
+            Text(if (atRest) "ORIGINAL" else "ORIG. ${Transpose.shown(written)}", style = bsLabel(9, 0.11f), color = BS.inkDim)
         }
         Step(LineIcons.plus, "Subir medio tono") { set(semitones + 1) }
     }
@@ -446,16 +447,15 @@ private fun CapoHint(capo: Pair<Int, String>) {
     )
 }
 
-private val ChordStyle = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 16.sp)
-
 /**
  * A ChordPro chart: every chord sits over the word it falls on, and a long line wraps between words with its
- * chords still over them.
+ * chords still over them. [sounding]: the key it is heard in, which names every moved chord (ADR-0101).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ChordProView(content: String, semitones: Int, showChords: Boolean = true, scale: Float = 1f) {
-    val chordStyle = ChordStyle.scaled(scale)
+fun ChordProView(content: String, semitones: Int, sounding: String?, showChords: Boolean = true, scale: Float = 1f) {
+    // The brand's own face: a fixed-width one is only for charts that place their chords with spaces.
+    val chordStyle = bsBody(15, BodyWeight.Semibold).copy(lineHeight = 18.sp).scaled(scale)
     val wordStyle = bsBody(16).scaled(scale)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ChordPro.lines(content, showChords).forEachIndexed { index, line ->
@@ -476,7 +476,7 @@ fun ChordProView(content: String, semitones: Int, showChords: Boolean = true, sc
                                 // short word («a», «y») would be pushed away from the next one.
                                 val chord = unit.chord
                                 if (chord != null) {
-                                    Text(Transpose.chord(chord, semitones), style = chordStyle, color = BS.accent, softWrap = false, modifier = Modifier.padding(end = 6.dp))
+                                    Text(Transpose.shownChord(Transpose.chord(chord, semitones, sounding)), style = chordStyle, color = BS.accent, softWrap = false, modifier = Modifier.padding(end = 6.dp))
                                 } else {
                                     Text(" ", style = chordStyle, modifier = Modifier.width(0.dp))
                                 }
