@@ -24,21 +24,29 @@ function keysAgree(a: string | null | undefined, b: string | null | undefined): 
   return sameKey(a, b);
 }
 
-/**
- * Where a song stands in the set it was opened from, or -1. By the song AND its key: the same song opened
- * from another service, or from the Biblioteca (no key), is not this set's.
- */
-export function placeInRun(
-  run: SetRun | null | undefined,
-  song: { id?: string | null; slug?: string | null; key?: string | null },
-): number {
-  if (!run) return -1;
-  return run.songs.findIndex(
-    (s) => (song.id ? s.id === song.id : !!song.slug && s.slug === song.slug) && keysAgree(s.key, song.key),
-  );
+/** A song as a page or the sheet shows it, and its place in the set it was opened from. */
+export interface PlacedSong {
+  id?: string | null;
+  slug?: string | null;
+  key?: string | null;
+  /** 0-based; absent when it was not opened from a set. */
+  at?: number | null;
 }
 
-export function nextInRun(run: SetRun | null | undefined, song: Parameters<typeof placeInRun>[1]): SetRunSong | null {
+/**
+ * Where a song stands in the set it was opened from, or -1. The way in says it (`at`): a song repeated in a
+ * set has two places, and one opened from the Biblioteca has none, even when neither carries a key. The song
+ * and its key only check that the set kept by the tab is still that one.
+ */
+export function placeInRun(run: SetRun | null | undefined, { at, id, slug, key }: PlacedSong): number {
+  if (!run || at == null) return -1;
+  const there = run.songs[at];
+  if (!there) return -1;
+  const same = id ? there.id === id : !!slug && there.slug === slug;
+  return same && keysAgree(there.key, key) ? at : -1;
+}
+
+export function nextInRun(run: SetRun | null | undefined, song: PlacedSong): SetRunSong | null {
   const i = placeInRun(run, song);
   return i < 0 ? null : run!.songs[i + 1] ?? null;
 }
@@ -89,15 +97,18 @@ export function parseRun(stored: string | null): SetRun | null {
 
 /** A stand is read from farther than a phone in the hand: the reading steps, then two more. */
 export const STAGE_TEXT_STEPS = [...SONG_TEXT_STEPS.slice(1), 2.1, 2.5] as const;
-export const STAGE_TEXT_DEFAULT = 1.3;
 const STAGE_TEXT_KEY = "owt-stage-text";
 
+/** Where nobody has chosen: a tablet on a stand is read from farther than a phone. */
+export const stageTextDefault = (windowWidth: number): number => (windowWidth >= 600 ? 1.75 : 1.3);
+
 export function readStageText(): number {
+  const unset = stageTextDefault(window.innerWidth);
   try {
     const n = Number(localStorage.getItem(STAGE_TEXT_KEY));
-    return (STAGE_TEXT_STEPS as readonly number[]).includes(n) ? n : STAGE_TEXT_DEFAULT;
+    return (STAGE_TEXT_STEPS as readonly number[]).includes(n) ? n : unset;
   } catch {
-    return STAGE_TEXT_DEFAULT;
+    return unset;
   }
 }
 
@@ -112,6 +123,31 @@ export function saveStageText(size: number): void {
 export function stepStageText(current: number, by: 1 | -1): number | null {
   const i = (STAGE_TEXT_STEPS as readonly number[]).indexOf(current);
   return STAGE_TEXT_STEPS[(i < 0 ? 0 : i) + by] ?? null;
+}
+
+// ─── The first times ─────────────────────────────────────────────────────────
+
+/** How many times this device is told where to tap. */
+const STAGE_HINTS = 2;
+const STAGE_HINT_KEY = "owt-stage-hints";
+
+const hintsShown = (): number => {
+  try {
+    return Number(localStorage.getItem(STAGE_HINT_KEY)) || 0;
+  } catch {
+    // Where nothing is remembered it would be told every time.
+    return STAGE_HINTS;
+  }
+};
+
+export const readStageHint = (): boolean => hintsShown() < STAGE_HINTS;
+
+export function countStageHint(): void {
+  try {
+    localStorage.setItem(STAGE_HINT_KEY, String(hintsShown() + 1));
+  } catch {
+    /* nothing to count with */
+  }
 }
 
 // ─── Pages ───────────────────────────────────────────────────────────────────
@@ -148,4 +184,19 @@ export function prevPageTop(lines: readonly StageLine[], scrollTop: number, heig
   if (from <= 0) return 0;
   const first = lines.find((l) => l.top >= from - SLACK);
   return first && first.top < scrollTop - SLACK ? first.top : from;
+}
+
+/** Where the song's last page starts, walking it as the pedal does: going back to a song lands there. */
+export function lastPageTop(lines: readonly StageLine[], height: number): number {
+  let top = 0;
+  // Each step moves down, and never by more than it can be walked: one page per line, or per screen of a tall one.
+  for (let next = nextPageTop(lines, top, height); next !== null && next > top; next = nextPageTop(lines, top, height)) top = next;
+  return top;
+}
+
+/** The first whole line on screen: what stays put when the letters change size or the screen turns. 0 is the top. */
+export function topLineAt(lines: readonly StageLine[], scrollTop: number): number {
+  if (scrollTop <= SLACK) return 0;
+  const i = lines.findIndex((l) => l.top >= scrollTop - SLACK);
+  return i < 0 ? Math.max(0, lines.length - 1) : i;
 }

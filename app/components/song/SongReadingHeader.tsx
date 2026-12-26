@@ -28,10 +28,11 @@ export default function SongReadingHeader({
   const showChords = useSongChords();
   return (
     <div className="mb-3">
-      <div className="flex min-h-[44px] items-center gap-3">
-        {title}
+      {/* Wraps before it overflows: a title, «Aa», «Atril» and «Autoscroll» do not fit a 320 px phone in one line. */}
+      <div className="flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="flex items-center gap-3">{title}</div>
         <span aria-hidden="true" className="h-px flex-1 bg-ink/[0.10]" />
-        <div className="flex items-center gap-1.5">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
           <Button
             variant="icon"
             size="lg"

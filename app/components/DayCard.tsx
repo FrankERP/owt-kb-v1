@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { Setlist, SetlistSong } from "../utils/interface";
 import { buildRuns } from "../utils/medley";
 import { ChainLinkIcon } from "./ChainLinkIcon";
+import { StageSetButton } from "./song/StageButton";
 import PracticePlaylistButton from "./PracticePlaylistButton";
 import Button from "./ui/Button";
 import { usePlayer } from "@/app/context/PlayerContext";
@@ -44,7 +45,7 @@ import SongCover from "./service/SongCover";
 import SeatIcon from "./service/SeatIcon";
 import Link from "next/link";
 import { pendingProposalDetail, type HomePendingProposal } from "@/app/utils/homePendingProposal";
-import { ChevronRightIcon, ClockIcon, ExpandIcon, MegaphoneIcon, MessageIcon, MetronomeIcon, MusicNoteIcon } from "./ui/icons";
+import { ChevronRightIcon, ClockIcon, MegaphoneIcon, MessageIcon, MetronomeIcon, MusicNoteIcon } from "./ui/icons";
 
 export interface DayCardProps {
   day: string;
@@ -141,7 +142,7 @@ const NEUTRAL = "--ink-dim-rgb";
 
 export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLeadSongs, instruments, fohTeam, bgvs, chorus, roleId, serviceId, isNext, layout = "card", hero = false, sheet: sheetProp = false, identity = true, lit = false, photos, viewerTypes, viewerName, viewerIsAdmin, pendingProposal }: DayCardProps) {
   const { openSheet } = usePlayer();
-  const { rememberRun, openStage } = useStage();
+  const { rememberRun } = useStage();
   // The set as a song opened from it needs it: what comes next, and Atril (`utils/stage.ts`).
   const songs = setlist?.songs;
   const dayRun = useMemo<SetRun>(
@@ -151,11 +152,12 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
     [songs],
   );
   const openFromSet = useCallback(
-    (songId: string, playKey?: string) => {
+    (song: SetlistSong) => {
       rememberRun(dayRun);
-      openSheet(songId, playKey);
+      // By the row, not by the id: a song sung twice in a set has a place for each time.
+      openSheet(song._id, song.play_key || undefined, songs?.indexOf(song));
     },
-    [dayRun, openSheet, rememberRun],
+    [dayRun, openSheet, rememberRun, songs],
   );
   const { data: session } = useSession();
   const { toast } = useToast();
@@ -253,7 +255,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
   const actionSlug = actionsFor?.slug?.current;
   const quickActions: QuickAction[] = actionsFor
     ? [
-        { label: "Abrir", onSelect: () => openFromSet(actionsFor._id, actionsFor.play_key || undefined) },
+        { label: "Abrir", onSelect: () => openFromSet(actionsFor) },
         ...(actionSlug
           ? [
               {
@@ -287,20 +289,12 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
       {/* Setlist */}
       {hasSetlist && (
         <section>
-          <div className="flex items-center justify-between mb-2">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <h4 className={sheet ? SHEET_TITLE : "font-label text-xs md:text-sm lg:text-base uppercase tracking-widest text-surface-ink-l70-d50"}>
               Setlist{sheet && <span className="text-ink-dim"> · {setlist!.songs.length}</span>}
             </h4>
-            <div className="flex items-center gap-3">
-              {/* The whole set on a stand, from its first song (Atril). */}
-              <button
-                type="button"
-                onClick={() => { rememberRun(dayRun); openStage(dayRun); }}
-                className="flex items-center gap-1 font-body font-semibold leading-tight text-xs text-mono-500 hover:text-accent transition-colors"
-              >
-                <ExpandIcon size={11} />
-                Atril
-              </button>
+            <div className="ml-auto flex items-center gap-3">
+              <StageSetButton run={dayRun} />
               {!hero && <PracticePlaylistButton songs={setlist!.songs} mySeat={mySeat} accentVar="--accent-rgb" />}
               {canEdit && date && (
                 <button
@@ -319,7 +313,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
               if (run.kind === "single" || (run.kind === "medley" && run.songs.length === 1)) {
                 const { song, n } = run.kind === "single" ? run : run.songs[0];
                 return (
-                  <li key={song._id}>
+                  <li key={`${song._id}-${n}`}>
                     <SongRow song={song} n={n} onOpen={openFromSet} onQuickActions={onQuickActions} sheet={sheet} />
                   </li>
                 );
@@ -328,20 +322,20 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
               // chain-link label, so «these two run together» is seen as a shape (ADR-0088).
               if (sheet) {
                 return (
-                  <li key={run.songs[0].song._id + "_m"} className="my-1.5 rounded-2xl border border-ink/[0.08] bg-ink/[0.03] px-2 pb-1 pt-2">
+                  <li key={`${run.songs[0].song._id}-${run.songs[0].n}_m`} className="my-1.5 rounded-2xl border border-ink/[0.08] bg-ink/[0.03] px-2 pb-1 pt-2">
                     <div className="mb-0.5 flex items-center gap-1.5 px-1.5 text-ink-dim">
                       <ChainLinkIcon opacity={0.8} />
                       <span className="font-label text-[10px] uppercase tracking-[0.18em]">Medley · {run.songs.length} canciones seguidas</span>
                     </div>
                     {run.songs.map(({ song, n }) => (
-                      <SongRow key={song._id} song={song} n={n} onOpen={openFromSet} onQuickActions={onQuickActions} dense sheet inset />
+                      <SongRow key={`${song._id}-${n}`} song={song} n={n} onOpen={openFromSet} onQuickActions={onQuickActions} dense sheet inset />
                     ))}
                   </li>
                 );
               }
               // Multi-song medley group — left-spine bracket, no box
               return (
-                <li key={run.songs[0].song._id + "_m"} className="relative pl-4 my-0.5">
+                <li key={`${run.songs[0].song._id}-${run.songs[0].n}_m`} className="relative pl-4 my-0.5">
                   {/* vertical accent spine */}
                   <span
                     aria-hidden
@@ -358,7 +352,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
                     <span className="font-label text-[10px] uppercase tracking-[0.18em]" style={{ color: `${themeColour(NEUTRAL, 0.8)}` }}>Medley</span>
                   </div>
                   {run.songs.map(({ song, n }, si) => (
-                    <div key={song._id}>
+                    <div key={`${song._id}-${n}`}>
                       {si > 0 && (
                         <span className="block w-4 text-center font-label text-[11px] leading-none -my-0.5" style={{ color: `${themeColour(NEUTRAL, 0.6)}` }}>+</span>
                       )}
@@ -791,7 +785,7 @@ function Lit({ on, children }: { on: boolean; children: React.ReactNode }) {
 function SongRow({ song, n, onOpen, onQuickActions, dense = false, sheet = false, inset = false }: {
   song: SetlistSong;
   n: number;
-  onOpen: (songId: string, playKey?: string) => void;
+  onOpen: (song: SetlistSong) => void;
   // Stable (the card's `useCallback`) — a new identity per render would re-arm
   // the hook's timer mid-press.
   onQuickActions?: (song: SetlistSong) => void;
@@ -809,7 +803,7 @@ function SongRow({ song, n, onOpen, onQuickActions, dense = false, sheet = false
     return (
       <button
         {...longPress}
-        onClick={() => onOpen(song._id, song.play_key || undefined)}
+        onClick={() => onOpen(song)}
         className={`group ${inset ? "" : "-mx-2 w-[calc(100%+1rem)]"} flex ${inset ? "w-full" : ""} cursor-pointer select-none items-center gap-3.5 rounded-xl px-2 ${dense ? "py-1.5" : "py-2"} text-left transition-[background-color,transform] duration-fast ease-out-brand hover:bg-accent/[0.055] active:scale-[0.99]`}
       >
         <SongCover src={songCoverUrl(song.cover)} n={n} />
@@ -844,7 +838,7 @@ function SongRow({ song, n, onOpen, onQuickActions, dense = false, sheet = false
   return (
     <button
       {...longPress}
-      onClick={() => onOpen(song._id, song.play_key || undefined)}
+      onClick={() => onOpen(song)}
       className={`group -mx-2 flex w-full cursor-pointer select-none items-center gap-3 rounded-lg px-2 ${dense ? "py-2" : "py-2.5"} text-left transition-colors hover:bg-accent/[0.055]`}
     >
       <span className="font-label text-xs text-mono-400 w-4 shrink-0 text-right tabular-nums">{n}</span>

@@ -34,7 +34,8 @@ import StageButton from "@/app/components/song/StageButton";
 import LyricsAutoscroll from "@/app/components/song/LyricsAutoscroll";
 import TutorialPoster from "@/app/components/song/TutorialPoster";
 import { dimRepeatMarkers, LYRIC_EYEBROW_BLOCK } from "@/app/utils/lyricMarkers";
-import { parseKeyParam, songPageHref, songSeat } from "@/app/utils/songOpening";
+import { keyPlace } from "@/app/utils/songKeys";
+import { parseKeyParam, parsePlaceParam, songPageHref, songSeat } from "@/app/utils/songOpening";
 import { mixTones } from "@/app/utils/rehearsalMixes";
 import type { SongAudio } from "@/app/components/song/useSongAudio";
 import { countLyricLines } from "@/app/utils/practice";
@@ -56,8 +57,9 @@ import { mergeAudioTrackUrls, mixAudioDocId } from "@/app/utils/mixAudioPrivate"
 interface Params {
   params: Promise<{ slug: string }>;
 }
-// `?tono=G`: the key of the service the song was opened from («Ver la página completa» in the sheet).
-type PageProps = Params & { searchParams: Promise<{ tono?: string | string[] }> };
+// `?tono=G&lugar=2`: the key and the place it has in the service the song was opened from («Ver la página
+// completa» in the sheet, «Sigue»).
+type PageProps = Params & { searchParams: Promise<{ tono?: string | string[]; lugar?: string | string[] }> };
 
 // Per-song page title/description so browser tabs, bookmarks and shared links
 // show the song name instead of the generic site title.
@@ -257,7 +259,9 @@ const LYRIC = `${SECTION_SCROLL} mb-14 lg:col-start-1 lg:row-start-1 lg:row-span
 
 const Page = async ({ params, searchParams }: PageProps) => {
   const { slug } = await params;
-  const serviceKey = parseKeyParam((await searchParams).tono);
+  const { tono, lugar } = await searchParams;
+  const serviceKey = parseKeyParam(tono);
+  const setPlace = parsePlaceParam(lugar);
   // One round trip for the gate, the song and its history, not three in a row:
   // each read crosses the Atlantic (ADR-0074). The reads start first but the gate is
   // awaited first, so its redirect always wins, even over a failed read (the `catch`
@@ -266,7 +270,7 @@ const Page = async ({ params, searchParams }: PageProps) => {
   // render nothing.
   const reads = Promise.all([getPost(slug), getSongHistory(slug)]);
   reads.catch(() => {});
-  const session = await requireWorshipPage(songPageHref(slug, serviceKey));
+  const session = await requireWorshipPage(songPageHref(slug, serviceKey, setPlace));
   const [post, history] = await reads;
 
   if (!post) notFound();
@@ -347,7 +351,9 @@ const Page = async ({ params, searchParams }: PageProps) => {
         } : null,
       }
     : null;
-  const stageSong = { id: post._id, slug: post.slug.current, title: post.title, key: serviceKey };
+  const stageSong = { id: post._id, slug: post.slug.current, title: post.title, key: serviceKey, at: setPlace };
+  // The key moved here is Atril's, and the other way round.
+  const place = keyPlace(post._id, serviceKey);
 
   return (
     <div>
@@ -359,7 +365,7 @@ const Page = async ({ params, searchParams }: PageProps) => {
           picker and ChordChart's ± pair write the same value, so the key shown
           above the chart can never disagree with the chart. */}
       {/* Keyed by the service's key: the router keeps this page mounted when only `?tono=` changes. */}
-      <TransposeProvider key={serviceKey ?? ""} nativeKey={heroKey} initialSemitones={heroSemitones}>
+      <TransposeProvider key={serviceKey ?? ""} nativeKey={heroKey} initialSemitones={heroSemitones} place={place}>
 
       {/* ── Hero: a title on the plain page, as Inicio's greeting (ADR-0070) —
           no painted band, no centred stack; the edit control keeps its corner. */}
@@ -413,7 +419,7 @@ const Page = async ({ params, searchParams }: PageProps) => {
           <div className={coverHero ? "col-span-2 md:col-span-1 md:col-start-2 md:self-end" : ""}>
             <SongHeroPills
               keyLabel={heroKey}
-              originalKey={serviceKey ? post.key : null}
+              originalKey={serviceKey ? post.key : heroKey}
               bpm={bpm}
               bpmText={bpmText}
               timeSig={post?.timeSig ?? null}
@@ -469,7 +475,7 @@ const Page = async ({ params, searchParams }: PageProps) => {
               <LyricsAutoscroll targetId="letra" bpm={bpm} lines={lyricLines} />
             </SongReadingHeader>
             {hasInlineChords ? (
-              <ChordChart charts={post.chords!} defaultKey={serviceKey ?? undefined} songKey={post.key ?? undefined} toolbarEnd={<StageButton song={stageSong} />} />
+              <ChordChart charts={post.chords!} defaultKey={serviceKey ?? undefined} songKey={post.key ?? undefined} place={place} toolbarEnd={<StageButton song={stageSong} />} />
             ) : (
               <div className="max-w-[62ch] font-body text-[length:calc(17px*var(--song-text,1))] leading-relaxed text-ink [&>div:first-child>div:first-child]:!mt-0">
                 {groupBySections(post.body).map((group, i) => (
@@ -481,7 +487,7 @@ const Page = async ({ params, searchParams }: PageProps) => {
             )}
             {/* Opened from a service, the song of the set that comes after this one. */}
             <div className="mt-6">
-              <NextInSet song={{ slug: post.slug.current, key: serviceKey }} />
+              <NextInSet song={stageSong} />
             </div>
           </section>
         )}

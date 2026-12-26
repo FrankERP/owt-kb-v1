@@ -438,8 +438,16 @@ describe("DayCard", () => {
   it("F3 — a plain tap still opens the song sheet and no quick-actions sheet", () => {
     mount();
     fireEvent.click(screen.getByRole("button", { name: /Canción s1/ }));
-    expect(openSheet).toHaveBeenCalledWith("s1", "G");
+    expect(openSheet).toHaveBeenCalledWith("s1", "G", 0);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("opens a song sung twice at the place that was tapped", () => {
+    mount({ setlist: { songs: [song("s1"), song("s2"), song("s1")] } as DayCardProps["setlist"] });
+    const rows = screen.getAllByRole("button", { name: /Canción s\d/ });
+    fireEvent.click(rows[2]);
+    fireEvent.click(rows[0]);
+    expect(openSheet.mock.calls.map((c) => [c[0], c[2]])).toEqual([["s1", 2], ["s1", 0]]);
   });
 
   it("F1 — marks «tú» in the positive tone for a session alias seated on an instrument", () => {

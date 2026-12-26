@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { openingChart, parseKeyParam, songPageHref, songSeat } from "../songOpening";
+import { openingChart, parseKeyParam, parsePlaceParam, songPageHref, songSeat } from "../songOpening";
 
 const inA = { key: "A", content: "[A]Santo" };
 const inDb = { key: "Db", content: "[Db]Santo" };
@@ -61,5 +61,14 @@ describe("the key in the URL", () => {
     expect(songPageHref("santo", "F#")).toBe("/posts/santo?tono=F%23");
     expect(songPageHref("santo", null)).toBe("/posts/santo");
     expect(songPageHref("santo", "—")).toBe("/posts/santo");
+    expect(songPageHref("santo", "B♭")).toBe("/posts/santo?tono=Bb");
+  });
+
+  it("the place in the set goes with it, counted as a person counts, and comes back", () => {
+    expect(songPageHref("santo", "G", 0)).toBe("/posts/santo?tono=G&lugar=1");
+    expect(songPageHref("santo", null, 2)).toBe("/posts/santo?lugar=3");
+    expect(songPageHref("santo", "G", -1)).toBe("/posts/santo?tono=G");
+    expect(parsePlaceParam("3")).toBe(2);
+    for (const v of ["0", "-1", "1.5", "300", "x", "", ["1"], undefined, null]) expect(parsePlaceParam(v)).toBeNull();
   });
 });
