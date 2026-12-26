@@ -9,14 +9,14 @@ import { SERVER_ERROR_ID_PREFIX, SERVER_ERROR_TYPE } from "./serverErrorType";
 
 /** An error that keeps happening is mailed again after a day, not every five minutes. */
 export const REPEAT_HOURS = 24;
-/** When no mailbox took the mail, try again after an hour. */
+/** When no mailbox took the mail, or the function died sending it, it is due again after an hour. */
 const RETRY_HOURS = 1;
 export const KEEP_DAYS = 60;
 /** Errors described in one mail; the rest are counted. */
 export const MAX_DESCRIBED = 8;
 const MAX_CLAIMED = 50;
-/** Do not start when the flush already used this much of its 60 s. */
-export const LATEST_START_MS = 30_000;
+/** Do not start when the flush already used this much of its 60 s: a send may take 20 s, the push 8. */
+export const LATEST_START_MS = 15_000;
 
 export interface StoredServerError {
   _id: string;
@@ -25,9 +25,11 @@ export interface StoredServerError {
   route?: string;
   count?: number;
   countAtNotice?: number;
+  /** Tries to mail it since the last one that worked. */
+  attempts?: number;
 }
 
-export const DUE_ERRORS_QUERY = `*[_type == "${SERVER_ERROR_TYPE}" && defined(lastAt) && (!defined(notifiedAt) || (lastAt > notifiedAt && notifiedAt < $repeatBefore))] | order(lastAt desc)[0...${MAX_CLAIMED}]{ _id, _rev, message, route, count, countAtNotice }`;
+export const DUE_ERRORS_QUERY = `*[_type == "${SERVER_ERROR_TYPE}" && defined(lastAt) && (!defined(notifiedAt) || (lastAt > notifiedAt && notifiedAt < $repeatBefore))] | order(lastAt desc)[0...${MAX_CLAIMED}]{ _id, _rev, message, route, count, countAtNotice, attempts }`;
 export const OLD_ERRORS_QUERY = `*[_type == "${SERVER_ERROR_TYPE}" && lastAt < $before][0...50]._id`;
 
 interface Patch {
@@ -69,34 +71,36 @@ export function errorAlert(errors: readonly StoredServerError[]): OpsAlert {
       ...lines,
       `El detalle está en los logs de Vercel, que solo duran como una hora. Si un error se repite, te vuelve a llegar hasta dentro de ${REPEAT_HOURS} horas.`,
     ],
-    push: n === 1 ? "Algo falló en la app. El detalle va en el correo." : `Fallaron ${n} cosas en la app. El detalle va en el correo.`,
+    // A retry already buzzed once; the phone must not ring every hour of a mail outage.
+    push: errors.every((e) => (e.attempts ?? 0) > 0) ? null : n === 1 ? "Algo falló en la app. El detalle va en el correo." : `Fallaron ${n} cosas en la app. El detalle va en el correo.`,
   };
 }
 
 const hoursBefore = (now: number, h: number): string => new Date(now - h * 3_600_000).toISOString();
 
-/** Claim what is due, then mail it. Claiming first is what stops the cron's two callers from mailing twice. */
+/**
+ * Claim what is due, mail it, and only then mark it as mailed. The claim (under the revision read) stops the
+ * cron's two callers from mailing twice; it only lasts `RETRY_HOURS`, so a function killed half way, or a
+ * mailbox that refused, delays the mail instead of losing it.
+ */
 export async function sweepServerErrors(now: number = Date.now(), deps: ErrorSweepDeps = realDeps): Promise<{ mailed: number; pruned: number }> {
   const due = ((await deps.read.fetch(DUE_ERRORS_QUERY, { repeatBefore: hoursBefore(now, REPEAT_HOURS) })) ?? []) as StoredServerError[];
   let mailed = 0;
   if (due.length) {
+    const claimedAs = hoursBefore(now, REPEAT_HOURS - RETRY_HOURS);
     let claim = deps.write.transaction();
-    for (const e of due) {
-      claim = claim.patch(e._id, (p) => p.ifRevisionId(e._rev).set({ notifiedAt: new Date(now).toISOString(), countAtNotice: e.count ?? 0 }));
-    }
+    for (const e of due) claim = claim.patch(e._id, (p) => p.ifRevisionId(e._rev).set({ notifiedAt: claimedAs, attempts: (e.attempts ?? 0) + 1 }));
     try {
       await claim.commit();
     } catch {
       // The other caller took them, or one happened again this second. The next tick decides.
       return { mailed: 0, pruned: 0 };
     }
-    if (await deps.alert(errorAlert(due))) mailed = due.length;
-    else {
-      let back = deps.write.transaction();
-      // Never earlier than the real claim by a whole day: it comes due again in RETRY_HOURS.
-      const at = hoursBefore(now, REPEAT_HOURS - RETRY_HOURS);
-      for (const e of due) back = back.patch(e._id, (p) => p.set({ notifiedAt: at, countAtNotice: e.countAtNotice ?? 0 }));
-      await back.commit();
+    if (await deps.alert(errorAlert(due))) {
+      let done = deps.write.transaction();
+      for (const e of due) done = done.patch(e._id, (p) => p.set({ notifiedAt: new Date(now).toISOString(), countAtNotice: e.count ?? 0, attempts: 0 }));
+      await done.commit();
+      mailed = due.length;
     }
   }
   const old = (await deps.read.fetch(OLD_ERRORS_QUERY, { before: hoursBefore(now, KEEP_DAYS * 24) })) as unknown;

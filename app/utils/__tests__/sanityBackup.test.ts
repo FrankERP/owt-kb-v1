@@ -13,6 +13,8 @@ const DOCS = [
   { _id: "author1", _type: "author" },
   { _id: "drafts.post1", _type: "post", title: "borrador" },
   { _id: "memberPrivate.m1", _type: "memberPrivate", email: "a@b.mx" },
+  { _id: "m1", _type: "teamMembers", old: { asset: { _ref: "image-face-5x5-jpg" } } },
+  { _id: "image-face-5x5-jpg", _type: "sanity.imageAsset", url: "https://cdn.sanity.io/images/p1/production/face-5x5.jpg", extension: "jpg" },
   { _id: "image-abc-10x10-jpg", _type: "sanity.imageAsset", url: COVER, extension: "jpg" },
   { _id: "_.groups.administrator", _type: "system.group" },
 ];
@@ -32,8 +34,7 @@ function body(text: string, size = 7): Response {
 function memoryStore(files = new Map<string, Buffer>()): BackupStore & { files: Map<string, Buffer> } {
   return {
     files,
-    async put(p, b, _t, o) {
-      if (files.has(p) && !o?.overwrite) throw new Error("exists");
+    async put(p, b) {
       files.set(p, Buffer.from(b));
     },
     async get(p) {
@@ -53,7 +54,7 @@ function deps(over: Partial<BackupDeps> = {}): BackupDeps & { store: ReturnType<
   return {
     projectId: "p1", dataset: "production",
     exportDataset: async () => body(lines(DOCS)),
-    countDocuments: async () => 5,
+    countDocuments: async () => 7,
     fetchImage: vi.fn(async () => new Response("jpeg", { headers: { "content-type": "image/jpeg" } })),
     store: memoryStore(), now: () => NOW, imagesUntil: NOW + 1000,
     ...over,
@@ -64,17 +65,19 @@ describe("runSanityBackup", () => {
   it("stores drafts and hidden documents, byte for byte, and drops Sanity's own", async () => {
     const d = deps();
     const r = await runSanityBackup(d);
-    expect(r).toMatchObject({ documents: 5, missingReferences: 0, images: { total: 1, copied: 1, pending: 0 }, kept: 1, pruned: 0 });
-    expect(gunzipSync(d.store.files.get(r.file)!).toString("utf8")).toBe(lines(DOCS.slice(0, 5)));
+    expect(r).toMatchObject({ documents: 7, missingReferences: 0, housekeeping: { images: { total: 1, copied: 1, pending: 0 }, kept: 1, pruned: 0 } });
+    expect(gunzipSync(d.store.files.get(r.file)!).toString("utf8")).toBe(lines(DOCS.slice(0, 7)));
     expect(d.store.files.get("sanity/production/images/image-abc-10x10-jpg.jpg")!.toString()).toBe("jpeg");
+    // Covers only: a member's photo must not be kept past the copies.
+    expect([...d.store.files.keys()].filter((p) => p.includes("/images/"))).toHaveLength(1);
     const latest = JSON.parse(d.store.files.get(latestPath("production"))!.toString());
-    expect(latest).toMatchObject({ file: r.file, documents: 5, byType: { post: 2, memberPrivate: 1 } });
+    expect(latest).toMatchObject({ file: r.file, documents: 7, byType: { post: 2, memberPrivate: 1 } });
     expect(backupIsFresh(latest, NOW)).toBe(true);
   });
 
   it("answers counts and a file name only, since the workflow prints it in public", async () => {
     const text = JSON.stringify(await runSanityBackup(deps()));
-    for (const secret of ["a@b.mx", "post1", "m1", "Canción"]) expect(text).not.toContain(secret);
+    for (const secret of ["a@b.mx", "post1", "\"m1", "Canción"]) expect(text).not.toContain(secret);
   });
 
   it("does not copy a cover twice, nor one from any other address", async () => {
@@ -84,7 +87,7 @@ describe("runSanityBackup", () => {
     await runSanityBackup(again);
     expect(again.fetchImage).not.toHaveBeenCalled();
 
-    const evil = deps({ exportDataset: async () => body(lines([{ _id: "image-x-1x1-jpg", _type: "sanity.imageAsset", url: "https://evil.example/x.jpg", extension: "jpg" }])), countDocuments: async () => 1 });
+    const evil = deps({ exportDataset: async () => body(lines(DOCS).replaceAll("https://cdn.sanity.io/", "https://evil.example/")) });
     await runSanityBackup(evil);
     expect(evil.fetchImage).not.toHaveBeenCalled();
   });
@@ -94,6 +97,7 @@ describe("runSanityBackup", () => {
     ["an error on the last line of a 200", "export_error_line", { exportDataset: async () => body(lines(DOCS) + '{"error":{"description":"boom"}}\n') }],
     ["a line cut in half", "export_bad_line", { exportDataset: async () => body(lines(DOCS).slice(0, -9)) }],
     ["only the public documents", "export_incomplete", { countDocuments: async () => 4000 }],
+    ["a token that lost the hidden documents, and counts as little as it sees", "export_without_members", { exportDataset: async () => body(lines([DOCS[0], DOCS[1], DOCS[4], DOCS[5]])), countDocuments: async () => 4 }],
     ["nothing at all", "export_incomplete", { exportDataset: async () => body("\n"), countDocuments: async () => 0 }],
   ];
   it.each(bad)("refuses %s, and keeps every older copy", async (_n, reason, over) => {
@@ -106,19 +110,27 @@ describe("runSanityBackup", () => {
   it("refuses a stored copy that does not read back the same, before touching «latest»", async () => {
     const d = deps();
     const put = d.store.put;
-    d.store.put = (p, b, t, o) => put(p, p.endsWith(".gz") ? b.subarray(0, b.length - 12) : b, t, o);
+    d.store.put = (p, b, t) => put(p, p.endsWith(".gz") ? b.subarray(0, b.length - 12) : b, t);
     await expect(runSanityBackup(d)).rejects.toBeInstanceOf(Error);
     expect(d.store.files.has(latestPath("production"))).toBe(false);
   });
 
   it("counts strong references whose target is missing", async () => {
-    const r = await runSanityBackup(deps({ exportDataset: async () => body(lines([{ _id: "a", _type: "post", author: { _ref: "gone" }, tag: { _ref: "alsoGone", _weak: true } }])), countDocuments: async () => 1 }));
+    const r = await runSanityBackup(deps({ exportDataset: async () => body(lines([...DOCS, { _id: "a", _type: "post", author: { _ref: "gone" }, tag: { _ref: "alsoGone", _weak: true } }])) }));
     expect(r.missingReferences).toBe(1);
   });
 
   it("a cover that fails does not fail the backup", async () => {
     const r = await runSanityBackup(deps({ fetchImage: async () => new Response("", { status: 404 }) }));
-    expect(r.images).toEqual({ total: 1, copied: 0, pending: 1, failed: 1 });
+    expect(r.housekeeping?.images).toEqual({ total: 1, copied: 0, pending: 1, failed: 1 });
+  });
+
+  it("a store that fails after the copy is good does not turn it into a failed night", async () => {
+    const d = deps();
+    d.store.list = async () => { throw new Error("blob down"); };
+    const r = await runSanityBackup(d);
+    expect(r).toMatchObject({ ok: true, housekeeping: null });
+    expect(d.store.files.has(latestPath("production"))).toBe(true);
   });
 
   it("prunes a copy and its manifest together, after 30 days", async () => {
@@ -130,7 +142,7 @@ describe("runSanityBackup", () => {
     }
     const d = deps({ store: memoryStore(files) });
     const r = await runSanityBackup(d);
-    expect(r).toMatchObject({ pruned: 10, kept: 31 });
+    expect(r).toMatchObject({ housekeeping: { pruned: 10, kept: 31 } });
     expect([...files.keys()].filter((p) => copyTime(p) !== null)).toHaveLength(31);
     expect([...files.keys()].filter((p) => /T\d{6}Z\.json$/.test(p))).toHaveLength(31);
   });

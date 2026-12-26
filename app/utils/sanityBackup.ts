@@ -27,6 +27,11 @@ export const KEEP_DAYS = 30;
 export const KEEP_AT_LEAST = 7;
 /** Documents may be written while the export streams; more drift than this is a cut export. */
 export const COUNT_TOLERANCE = 50;
+/**
+ * Hidden types a copy must hold. The count check cannot see a token that lost its access: Sanity then counts
+ * and exports the same public documents. Without members it is not a backup, whatever the numbers say.
+ */
+export const REQUIRED_TYPES = ["teamMembers", "memberPrivate"] as const;
 /** New covers copied per run. Each is one of Hobby's 2,000 monthly uploads; the rest wait a day. */
 export const MAX_IMAGES_PER_RUN = 200;
 const IMAGE_CONCURRENCY = 6;
@@ -41,7 +46,7 @@ export interface StoredBlob {
 
 /** The slice of a private object store the backup uses (`sanityBackupStore.ts` is the real one). */
 export interface BackupStore {
-  put(pathname: string, body: Buffer, contentType: string, opts?: { overwrite?: boolean }): Promise<void>;
+  put(pathname: string, body: Buffer, contentType: string): Promise<void>;
   /** The stored bytes, read from the origin and never from a cache. Null when absent. */
   get(pathname: string): Promise<ReadableStream<Uint8Array> | null>;
   list(prefix: string): Promise<StoredBlob[]>;
@@ -83,11 +88,14 @@ export interface BackupReport {
   documents: number;
   missingReferences: number;
   gzipBytes: number;
-  images: { total: number; copied: number; pending: number; failed: number };
-  kept: number;
-  pruned: number;
-  storedBytes: number;
-  nearLimit: boolean;
+  /** Covers and old copies; null when that part failed. The copy itself is good either way. */
+  housekeeping: {
+    images: { total: number; copied: number; pending: number; failed: number };
+    kept: number;
+    pruned: number;
+    storedBytes: number;
+    nearLimit: boolean;
+  } | null;
   ms: number;
 }
 
@@ -141,6 +149,7 @@ interface Collected {
   documents: number;
   byType: Record<string, number>;
   missingReferences: number;
+  /** Only images a song uses: these are kept for ever, so a person's photo must not be among them. */
   images: ImageAsset[];
 }
 
@@ -158,6 +167,7 @@ export async function collectExport(body: AsyncIterable<Uint8Array>): Promise<Co
   const refs = new Set<string>();
   const byType: Record<string, number> = {};
   const images: ImageAsset[] = [];
+  const postRefs = new Set<string>();
   let bytes = 0;
   for await (const line of ndjsonLines(body)) {
     let doc: unknown;
@@ -174,6 +184,7 @@ export async function collectExport(body: AsyncIterable<Uint8Array>): Promise<Co
     if (doc._id.startsWith("_.")) continue;
     ids.add(doc._id);
     strongRefs(doc, refs);
+    if (doc._type === "post") strongRefs(doc, postRefs);
     byType[doc._type] = (byType[doc._type] ?? 0) + 1;
     if (doc._type === "sanity.imageAsset" && typeof doc.url === "string" && typeof doc.extension === "string") {
       images.push({ id: doc._id, url: doc.url, extension: doc.extension });
@@ -187,7 +198,7 @@ export async function collectExport(body: AsyncIterable<Uint8Array>): Promise<Co
   await finished;
   let missingReferences = 0;
   for (const ref of refs) if (!ids.has(ref)) missingReferences++;
-  return { gzip: Buffer.concat(out), bytes, contentHash: hash.digest("hex"), documents: ids.size, byType, missingReferences, images };
+  return { gzip: Buffer.concat(out), bytes, contentHash: hash.digest("hex"), documents: ids.size, byType, missingReferences, images: images.filter((a) => postRefs.has(a.id)) };
 }
 
 /** Unzip a stored copy and return its documents' count and content hash: what a restore would read. */
@@ -259,8 +270,7 @@ async function copyImages(images: ImageAsset[], held: ReadonlySet<string>, deps:
         const res = await deps.fetchImage(a.url);
         if (!res.ok) throw new Error(`status ${res.status}`);
         const body = Buffer.from(await res.arrayBuffer());
-        // Ids are content-addressed, so a held cover never changes; overwriting is only for a race.
-        await deps.store.put(imagePath(deps.dataset, a), body, res.headers.get("content-type") ?? "application/octet-stream", { overwrite: true });
+        await deps.store.put(imagePath(deps.dataset, a), body, res.headers.get("content-type") ?? "application/octet-stream");
         copied++;
         bytes += body.length;
       } catch {
@@ -287,6 +297,8 @@ export async function runSanityBackup(deps: BackupDeps): Promise<BackupReport> {
   if (got.documents === 0 || got.documents < Math.min(before, after) - COUNT_TOLERANCE) {
     throw new BackupError("export_incomplete", `${got.documents} of ${after}`);
   }
+
+  if (REQUIRED_TYPES.some((t) => !got.byType[t])) throw new BackupError("export_without_members");
 
   const base = copyBase(deps.dataset, new Date(started));
   const file = `${base}.ndjson.gz`;
@@ -316,31 +328,40 @@ export async function runSanityBackup(deps: BackupDeps): Promise<BackupReport> {
   const json = Buffer.from(JSON.stringify(manifest, null, 2));
   await deps.store.put(`${base}.json`, json, "application/json");
   // Last, so `/api/health/backup` only ever sees a copy that passed.
-  await deps.store.put(latestPath(deps.dataset), json, "application/json", { overwrite: true });
+  await deps.store.put(latestPath(deps.dataset), json, "application/json");
 
-  // From here on there IS a good copy: covers and pruning report, they do not fail it.
-  const held = await deps.store.list(`sanity/${deps.dataset}/`);
-  const images = await copyImages(got.images, new Set(held.map((b) => b.pathname)), deps);
-  const old = copiesToPrune(held.map((b) => b.pathname), now());
-  const names = new Set(held.map((b) => b.pathname));
-  const doomed = old.flatMap((p) => [p, p.replace(/\.ndjson\.gz$/, ".json")]).filter((p) => names.has(p));
-  if (doomed.length) await deps.store.del(doomed);
-
-  const gone = new Set(doomed);
-  const storedBytes = held.reduce((n, b) => n + (gone.has(b.pathname) ? 0 : b.size), 0) + images.bytes;
-  return {
-    ok: true,
+  const done = {
+    ok: true as const,
     file,
     documents: got.documents,
     missingReferences: got.missingReferences,
     gzipBytes: got.gzip.length,
-    images: { total: got.images.length, copied: images.copied, pending: images.pending, failed: images.failed },
-    kept: held.filter((b) => copyTime(b.pathname) !== null).length - old.length,
-    pruned: old.length,
-    storedBytes,
-    nearLimit: storedBytes >= STORE_WARN_BYTES,
-    ms: now() - started,
   };
+  // From here on there IS a good copy: covers and pruning are reported, they do not fail it.
+  try {
+    const held = await deps.store.list(`sanity/${deps.dataset}/`);
+    const names = new Set(held.map((b) => b.pathname));
+    const old = copiesToPrune([...names], now());
+    const doomed = old.flatMap((p) => [p, p.replace(/\.ndjson\.gz$/, ".json")]).filter((p) => names.has(p));
+    // Before the covers: this is the part `/privacidad` promises.
+    if (doomed.length) await deps.store.del(doomed);
+    const images = await copyImages(got.images, names, deps);
+    const gone = new Set(doomed);
+    const storedBytes = held.reduce((n, b) => n + (gone.has(b.pathname) ? 0 : b.size), 0) + images.bytes;
+    return {
+      ...done,
+      housekeeping: {
+        images: { total: got.images.length, copied: images.copied, pending: images.pending, failed: images.failed },
+        kept: [...names].filter((p) => copyTime(p) !== null).length - old.length,
+        pruned: old.length,
+        storedBytes,
+        nearLimit: storedBytes >= STORE_WARN_BYTES,
+      },
+      ms: now() - started,
+    };
+  } catch {
+    return { ...done, housekeeping: null, ms: now() - started };
+  }
 }
 
 /** Older than this, the last copy is a problem (one missed night plus Hobby's hour of slack). */

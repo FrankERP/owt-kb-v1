@@ -45,9 +45,12 @@ const sanity = (args) => {
 const dir = mkdtempSync(join(tmpdir(), "restore-drill-"));
 let created = false;
 let good = false;
+// Ctrl-C stops the `sanity` command that is running; this keeps the script alive to clean up below.
+process.on("SIGINT", () => {});
 try {
-  sanity(["create", dataset, "--visibility", "public"]);
+  // Before the call: one that times out may still have created it, and the name is only ours.
   created = true;
+  sanity(["create", dataset, "--visibility", "public"]);
   // The asset documents point at production's files. That is what a real restore wants too, and
   // checking each of ~5,000 addresses first would only slow the drill.
   sanity(["import", file, "--dataset", dataset, "--allow-assets-in-different-dataset", "--allow-failing-assets"]);

@@ -18,9 +18,10 @@ too; and the copy holds the hidden member documents (ADR-0095), password hashes 
   Sanity's export API with the read token (drafts and dotted documents included), gzips it and stores
   it in a **private Vercel Blob store** (`app/utils/sanityBackup.ts`, `sanityBackupStore.ts`).
 - **A copy counts only after it is read back** from the store, unzipped and matched to what was sent, and
-  only if its document count is what Sanity itself counts. Old copies go only after a good one: 30 days
+  only if its document count is what Sanity itself counts (give or take 50, since people may be saving) and
+  it holds the hidden member documents: a token that lost its access would shrink both numbers alike. Old copies go only after a good one: 30 days
   kept, never fewer than the 7 newest.
-- Album covers are copied once each beside it. **The mixes' audio is not copied** (~40 GB against 1 GB
+- Album covers (only images a song uses) are copied once each beside it and never pruned. **The mixes' audio is not copied** (~40 GB against 1 GB
   free); its source is Frank's SSD and `docs/REHEARSAL_MIXES.md` re-uploads it.
 - The format is the raw NDJSON that `sanity datasets import` takes, so a restore needs Sanity's own CLI
   and none of this app's code. `scripts/__tests__/sanityRestore.test.ts` puts a copy through that

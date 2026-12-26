@@ -15,6 +15,8 @@ import { createHash } from "node:crypto";
 import { SERVER_ERROR_ID_PREFIX } from "./serverErrorType";
 
 const MAX_MESSAGE = 300;
+/** Cut BEFORE any pattern runs: a visitor can make a library log a very long text. */
+const MAX_READ = 1_000;
 
 export interface ServerErrorRecord {
   id: string;
@@ -25,12 +27,13 @@ export interface ServerErrorRecord {
 
 /**
  * Take people and secrets out of a message: it is stored and mailed. Emails, long opaque strings
- * (member ids, tokens, hashes) and URL queries go; words and short numbers stay.
+ * (member ids, tokens, hashes) and links go; words and short numbers stay. Best effort: a name, or an id
+ * without a digit, is only kept out by not logging it. No link survives, so nobody can place one in the mail.
  */
 export function redact(text: string): string {
   return text
     .replace(/[^\s"'<>(),;:]+@[^\s"'<>(),;:]+\.[^\s"'<>(),;:]+/g, "«correo»")
-    .replace(/(https?:\/\/[^\s?"']+)\?[^\s"']*/g, "$1?…")
+    .replace(/\b(?:https?:\/\/|www\.)[^\s"'<>]+/gi, "«enlace»")
     .replace(/\b(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{16,}\b/g, "«id»");
 }
 
@@ -48,7 +51,7 @@ export function fingerprint(route: string, message: string): string {
 }
 
 export function makeRecord(route: string, text: string): ServerErrorRecord {
-  const message = redact(oneLine(text)).slice(0, MAX_MESSAGE);
+  const message = redact(oneLine(text.slice(0, MAX_READ))).slice(0, MAX_MESSAGE);
   return { id: SERVER_ERROR_ID_PREFIX + fingerprint(route, message), message, route };
 }
 
@@ -57,8 +60,6 @@ export function makeRecord(route: string, text: string): ServerErrorRecord {
  * start of the message. Keep the reason beside every entry; anything without one stays an alert.
  */
 export const QUIET_PREFIXES: readonly string[] = [
-  // The person pressed «Cancelar», or came back to an old sign-in tab.
-  "[next-auth][error][OAUTH_CALLBACK_ERROR]",
   // Two flush callers met (ADR-0032); the other one sends the notice.
   "notify_sweep_claim_lost",
   // A member with no usable address: an expected state (docs/NOTIFICATIONS.md, destroyed-mail alarm).
@@ -68,6 +69,20 @@ export const QUIET_PREFIXES: readonly string[] = [
   "notify_sweep_destroyed",
   "daily_reminders_failed",
 ];
+
+/**
+ * next-auth's own lines, `[next-auth][error][CODE]`. Only the CODE is ever used: what follows can be text a
+ * visitor put in the address (`/api/auth/callback/google?error=…`, no session needed), and it must not reach
+ * a mail. These codes are things any visitor can cause.
+ */
+const NEXT_AUTH_LINE = /^\[next-auth\]\[error\]\[([A-Z_]{1,60})\]/;
+const QUIET_NEXT_AUTH: ReadonlySet<string> = new Set([
+  // The person pressed «Cancelar», or came back to an old sign-in tab.
+  "OAUTH_CALLBACK_ERROR",
+  "OAUTH_CALLBACK_HANDLER_ERROR",
+  // A broken or very old session cookie; the person just signs in again.
+  "JWT_SESSION_ERROR",
+]);
 
 const isQuiet = (text: string): boolean => QUIET_PREFIXES.some((p) => text === p || text.startsWith(p + " ") || text.startsWith(p + ":"));
 
@@ -87,6 +102,11 @@ function eventText(line: string): string | null {
 
 /** What one `console.error(...)` says, or null when it is not to be reported. */
 export function fromConsole(args: readonly unknown[]): ServerErrorRecord | null {
+  const first = args[0];
+  const auth = typeof first === "string" ? NEXT_AUTH_LINE.exec(first) : null;
+  if (auth) return QUIET_NEXT_AUTH.has(auth[1]) ? null : makeRecord("", `[next-auth] ${auth[1]}`);
+  // A lone Error is Next printing one it also gives to `onRequestError`. This app always logs a tag first.
+  if (args.length === 1 && first instanceof Error) return null;
   const parts: string[] = [];
   for (const a of args) {
     if (typeof a === "string") {

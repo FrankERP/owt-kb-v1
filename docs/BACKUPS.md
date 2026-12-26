@@ -26,11 +26,13 @@ A copy to be sure of before a risky change: GitHub → Actions → *Sanity backu
 | `no_store` | The Blob store is not connected to the project (`BLOB_STORE_ID` missing). |
 | `no_read_token` | `SANITY_API_READ_TOKEN` is missing. |
 | `export_http`, `export_error_line`, `export_bad_line` | Sanity refused or cut the export. Usually passes; look at status.sanity.io. |
-| `export_incomplete` | Far fewer documents than Sanity counts: a cut stream, or a token that no longer sees private ones. |
+| `export_incomplete` | Far fewer documents than Sanity counts: a cut stream. |
+| `export_without_members` | The read token no longer sees hidden documents; `/api/health` is red too. Check `SANITY_API_READ_TOKEN`. |
 | `copy_not_found`, `copy_differs`, `copy_bad_line` | What the store gave back is not what was sent. |
 | `internal` | Anything else, often the store itself: check Vercel → Storage (a blocked store answers errors). |
 
-Nothing old is deleted on a failed night.
+Nothing old is deleted on a failed night. A mail saying «the copy is good, but old copies or covers failed» is
+about the clean-up after a good copy; it is tried again the next night.
 
 ## Getting a copy
 
