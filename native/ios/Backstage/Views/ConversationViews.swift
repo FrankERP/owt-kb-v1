@@ -119,10 +119,9 @@ struct ConversationThread: View {
                 Button(action: send) {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(canSend ? BS.onBrand : BS.inkDim)
+                        .foregroundStyle(BS.onBrand)
                         .frame(width: 38, height: 38)
-                        .background(Circle().fill(canSend ? BS.brand : BS.ink.opacity(0.12)))
-                        .overlay(Circle().strokeBorder(canSend ? BS.brandEdge : .clear, lineWidth: 1))
+                        .brandFill(Circle())
                         .frame(width: 44, height: 44)
                         .contentShape(Circle())
                 }

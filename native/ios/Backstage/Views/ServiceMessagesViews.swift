@@ -835,7 +835,6 @@ private struct SectionAction: View {
     var strong = false
     let busy: Bool
     let run: () -> Void
-    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         Button(action: run) {
@@ -845,11 +844,11 @@ private struct SectionAction: View {
             }
             .font(.bsBody(14, strong ? .semibold : .regular))
             .foregroundStyle(strong ? BS.accent : BS.inkMuted)
-            .opacity(enabled ? 1 : 0.45)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
+        .staysBright(busy)
     }
 }
 
@@ -949,6 +948,7 @@ struct EditServiceMessageSheet: View {
                     }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(!canSave)
+                    .staysBright(saving)
                 }
                 .padding(20)
             }

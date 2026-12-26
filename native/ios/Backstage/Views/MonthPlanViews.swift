@@ -182,7 +182,7 @@ struct GenerateMonthContent: View {
     var body: some View {
         if scrolls {
             ScrollView { content }
-                .safeAreaInset(edge: .bottom, spacing: 0) { bar }
+                .safeAreaInset(edge: .bottom, spacing: 0) { bar.liftsToast() }
                 .animation(Motion.slide, value: state)
                 .onChange(of: state.solving, initial: true) { _, now in if now { watched = true } }
         } else {
@@ -253,7 +253,6 @@ struct GenerateMonthContent: View {
                 Button("Generar") { act(.generate) }
                     .buttonStyle(BrandButtonStyle(hugs: true))
                     .disabled(state.form.serviceCount == 0)
-                    .opacity(state.form.serviceCount == 0 ? 0.4 : 1)
             }
         }
     }

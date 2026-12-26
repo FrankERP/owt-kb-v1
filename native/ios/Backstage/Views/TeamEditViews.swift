@@ -648,7 +648,6 @@ private struct TeamEditHeader: View {
             Button("Cerrar", action: close)
                 .buttonStyle(TeamCapsuleStyle())
                 .disabled(!canClose)
-                .opacity(canClose ? 1 : 0.4)
         }
         .padding(.horizontal, 16)
         .padding(.top, 22)
@@ -979,7 +978,6 @@ private struct TeamVoiceRow: View {
                 }
                 .buttonStyle(PressStyle())
                 .disabled(!enabled)
-                .opacity(enabled ? 1 : 0.4)
                 .accessibilityLabel("Añadir a \(seat.label)")
             }
             if seat.members.isEmpty {
@@ -1067,6 +1065,8 @@ private struct TeamMemberCell: View {
         }
         .buttonStyle(CardPressStyle())
         .disabled(!enabled)
+        // Who serves is still there to read; «Añadir» is what says it cannot be changed.
+        .staysBright()
         .accessibilityLabel([member.name, seatLabel, entering ? "entra" : nil, member.unavailable ? "no disponible" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(enabled ? "Cambiar, intercambiar o quitar" : "")
     }
@@ -1117,7 +1117,6 @@ private struct TeamEmptyCell: View {
         }
         .buttonStyle(CardPressStyle())
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.5)
         .accessibilityLabel("Añadir a \(label), vacío")
     }
 }
@@ -1169,13 +1168,11 @@ struct TeamEditBar: View {
                     }
                     .buttonStyle(PressStyle())
                     .disabled(!canUndo)
-                    .opacity(canUndo ? 1 : 0.4)
                     .accessibilityLabel("Deshacer")
                 }
                 Button("Guardar", action: save)
                     .buttonStyle(BrandButtonStyle(hugs: true)).fixedSize()
                     .disabled(!state.canSave)
-                    .opacity(state.canSave ? 1 : 0.4)
             }
         }
         .padding(.horizontal, 16)
@@ -1702,11 +1699,10 @@ private struct CandidateLine: View {
         let blocked = group == .blocked
         HStack(spacing: 14) {
             TeamFace(name: candidate.name, photo: candidate.photo, size: 44, unavailable: group == .warned)
-                .opacity(blocked ? 0.5 : 1)
             VStack(alignment: .leading, spacing: 3) {
                 Text(candidate.name)
                     .font(.bsBody(17, .semibold))
-                    .foregroundStyle(blocked ? BS.inkDim : BS.ink)
+                    .foregroundStyle(BS.ink)
                 ForEach(notes) { note in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Image(systemName: note.icon)
@@ -1727,7 +1723,7 @@ private struct CandidateLine: View {
             Text("\(candidate.load)")
                 .font(.bsDisplay(22))
                 .monospacedDigit()
-                .foregroundStyle(blocked ? BS.inkDim : BS.ink)
+                .foregroundStyle(BS.ink)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)

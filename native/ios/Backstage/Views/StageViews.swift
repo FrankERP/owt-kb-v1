@@ -271,7 +271,6 @@ struct StageScreen: View {
             }
             .buttonStyle(PressStyle())
             .disabled(before == nil)
-            .opacity(before == nil ? 0.3 : 1)
             .accessibilityLabel(before.map { "Canción anterior: \($0.shortTitle)" } ?? "Canción anterior")
             Spacer(minLength: 0)
             if let after {

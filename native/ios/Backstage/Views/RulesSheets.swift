@@ -115,7 +115,6 @@ private struct RulesSheetFoot: View {
             Button(done, action: commit)
                 .buttonStyle(BrandButtonStyle())
                 .disabled(!enabled)
-                .opacity(enabled ? 1 : 0.4)
             Button("Cancelar", action: cancel)
                 .buttonStyle(WordButtonStyle())
                 .font(.bsBody(15, .semibold))
@@ -534,7 +533,6 @@ struct RulesPersonSheet: View {
         }
         .buttonStyle(PressStyle())
         .disabled(!can)
-        .opacity(can ? 1 : 0.5)
         .haptic(.toggle, trigger: on)
         .accessibilityLabel("\(pattern.label), nunca le toca")
         .accessibilityValue(on ? "activado" : "desactivado")
@@ -967,7 +965,6 @@ struct RulesPickerSheet: View {
                     }
                     .buttonStyle(PressStyle())
                     .disabled(why != nil)
-                    .opacity(why != nil ? 0.6 : 1)
                 }
             }
         }
@@ -1323,6 +1320,7 @@ struct RulesReviewSheet: View {
                     }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(controller.saving || controller.unknownSave || !controller.canSave)
+                    .staysBright(controller.saving)
                     Button(RulesCopy.keepEditing) { controller.sheet = nil }
                         .buttonStyle(WordButtonStyle())
                         .font(.bsBody(15, .semibold))

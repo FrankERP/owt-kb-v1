@@ -35,7 +35,7 @@ The three answer the same way (2026-12-26, «Una sola Backstage»; the apps' sid
 | A small reveal, a toast, a row that makes room | 200 ms | something came, went or moved over |
 | A panel, a sheet, a fold, the chosen segment | 320 ms | another part of the same screen |
 | A page's first paint | 480 ms, once | you arrived |
-| A song held to be moved | grows to 1.02 with a shadow, tilts 2° at most, settles in 200 ms with no bounce | it is in your hand |
+| A song held to be moved | web and Android: grows to 1.02 with a shadow, tilts 2° at most, settles in 200 ms with no bounce; the iPhone: the system's own lift, which does not tilt | it is in your hand |
 | A toast | 4 s, 6 with something to press | it happened, or it did not |
 | «Guardado» in the button | 1.5 s, only after the server's answer | it is done |
 | The light over a grey block | one pass every 1.6 s | loading |

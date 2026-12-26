@@ -91,7 +91,7 @@ struct KidsPlannerScreen: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if section == .sundays, let board = controller.board, board.isDirty {
-                saveBar(board)
+                saveBar(board).liftsToast()
             }
         }
         .sheet(item: $picking) { pick in pickerSheet(pick) }
@@ -158,6 +158,7 @@ struct KidsPlannerScreen: View {
             }
             .buttonStyle(BrandButtonStyle())
             .disabled(controller.busy)
+            .staysBright(controller.saving)
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
         }
@@ -409,6 +410,7 @@ struct KidsPlannerContent: View {
                 }
                 .buttonStyle(JovenesQuietStyle())
                 .disabled(busy)
+                .staysBright(generating)
                 if board.option > 0 {
                     Button { act(.generate(fresh: false)) } label: { Text("Otra opción") }
                         .buttonStyle(JovenesQuietStyle())
@@ -677,6 +679,7 @@ struct KidsPlannerSundayCard: View {
                 }
                 .buttonStyle(JovenesQuietStyle())
                 .disabled(busy || (!published && filled == 0))
+                .staysBright(publishing)
                 .accessibilityHint(!published && filled == 0 ? KidsCopy.publishFirst : "")
             }
             VStack(spacing: 8) {
@@ -810,7 +813,7 @@ struct KidsSeatPickerSheet: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text((assigned ? "✓ " : "") + option.name)
                         .font(.bsBody(16, .semibold))
-                        .foregroundStyle(blocked ? BS.inkDim : BS.ink)
+                        .foregroundStyle(BS.ink)
                     if let block = option.block {
                         Text(KidsLabels.block(block)).font(.bsBody(13)).foregroundStyle(BS.negative)
                     }
@@ -840,7 +843,6 @@ struct KidsSeatPickerSheet: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(assigned ? BS.accent.opacity(0.5) : BS.ink.opacity(0.12), lineWidth: 1)
             )
-            .opacity(blocked ? 0.75 : 1)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
@@ -1048,6 +1050,7 @@ struct KidsPairSheet: View {
                     }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(saving || (stored != nil && !dirty))
+                    .staysBright(saving)
                     if let stored { retire(stored) }
                 }
                 .padding(20)
@@ -1172,6 +1175,7 @@ struct KidsAvailabilitySection: View {
                 }
                 .buttonStyle(BrandButtonStyle())
                 .disabled(saving || !edit.isDirty)
+                .staysBright(saving)
             }
         }
         .confirmationDialog(

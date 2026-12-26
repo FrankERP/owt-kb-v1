@@ -71,10 +71,13 @@ The web, the iPhone and Android answer the same way (the web's side is in [`docs
 
 | What | How | What it means |
 |---|---|---|
-| A press | sinks to 0.97, a card or a wide row to 0.985; 120 ms in, 200 out; no fade | it was touched |
+| A press | sinks to 0.97, a card, a wide row or a wide button to 0.985; 120 ms in, seen whole even in a quick tap, 200 out; no fade | it was touched |
+| Disabled | the whole control at 0.5, from its style, never from the call; `.staysBright` where it is working (its progress is in it) or is something to read | it cannot be pressed now |
 | A pointer over it (iPad, Mac) | the system's highlight on the iPad, a light wash on the Mac, in the shape of what it is over; it comes with the press (`Views/Press.swift`), so a new button style does nothing | it can be pressed |
 | A colour, a swap of words | 200 ms (120 for a focus) | the same thing, in another state |
-| A row that makes room, a small reveal, a toast | 200 ms | something came, went or moved over |
+| A row that makes room, a small reveal | 200 ms | something came, went or moved over |
+| A toast | rises 8 with a fade, 200 ms; goes with a fade, 120 | it happened, or it did not |
+| A song held to be moved | the system's own lift, as wide as its row | it is in your hand |
 | A panel, a fold, a segment's highlight | 320 ms | another part of the same screen |
 | A light tick (`.pick`) | one per value | one value among several |
 | A light tap (`.toggle`) | one | switched on or off, or lifted |
@@ -96,16 +99,19 @@ One way for each, so a new screen reuses it:
   same (`answersBack`). The ✕ is for what covers a screen (a sheet, Atril, the player) and for the Biblioteca's song shown
   beside its list.
 - **A toast** (`ToastView`) is an `AppToast`, and whoever says it names its tone: only `.good` wears the check. Bad news
-  is `.bad`; «ya estaba así» or a part still unknown is `.info`. Just over the tab bar, 4 s, 6 with something to press.
+  is `.bad`; «ya estaba así» or a part still unknown is `.info`. 4 s, 6 with something to press. It is drawn only by
+  `ToastSlot`, 16 over whatever is at the bottom of that screen: a page of a tab that fixes a bar there (`safeAreaInset`)
+  says so with `.liftsToast()` on it.
 - **Nothing to show** (nothing yet, a failed read, no connection, no permission) is a `QuietState`: a small icon, one
-  sentence, one action. A line inside a screen that does show something stays a line.
+  sentence, one action in the quiet outline (never the filled button). A line inside a screen that does show something
+  stays a line.
 - **Loading** a list is `ServicesSkeleton` or `SkeletonBlock`s in the shape of what comes.
 - **«Mantén para borrar»** (`HoldButton`) is only for a finger: VoiceOver and a keyboard get «Borrar …», which asks first.
 - **A save** is told by the button that was pressed (`SaveButtonLabel`): progress, then «Guardado» for
   `SaveMoment.hold`, only after the server's answer. Such a save has no toast. The success haptic waits for the answer too.
 - **A publish** ends in the sheet that asked for it (`PublishedEndView`), the same in Alabanza, Kids and Jóvenes (a
-  meeting or a class). «Se avisa a N personas» only when `PublishedEnd.told` is known: not after a lost answer, not for
-  Jóvenes (the server works out its groups).
+  meeting or a class): the check comes in on its circle, once. «Se avisa a N personas» only when `PublishedEnd.told` is
+  known: not after a lost answer, not for Jóvenes (the server works out its groups).
 - **A tapped notice** lands on what changed (`landsOnArrival`, `arrivalPart`), outlined once, on the page showing.
 - **The day of a service or a meeting** counts to its hour (`CountdownReader`), on the team's clock.
 - **An aviso** takes its icon from its category and its colour from its words (`NoticeTone`).

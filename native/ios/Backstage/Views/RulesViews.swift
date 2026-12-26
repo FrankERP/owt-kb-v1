@@ -105,7 +105,7 @@ struct RulesScreen: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !controller.draft.isEmpty {
-                    RulesBar(controller: controller)
+                    RulesBar(controller: controller).liftsToast()
                 }
             }
             .navigationDestination(item: $listOpen) { list in
@@ -268,6 +268,7 @@ struct RulesScreen: View {
                         }
                         .buttonStyle(PressStyle())
                         .disabled(warning.target == nil)
+                        .staysBright()
                         if index < base.warnings.count - 1 {
                             Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1).padding(.leading, 14)
                         }
@@ -908,7 +909,6 @@ struct RulesCheckRow: View {
         }
         .buttonStyle(PressStyle())
         .disabled(disabledWhy != nil)
-        .opacity(disabledWhy != nil ? 0.6 : 1)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -966,7 +966,7 @@ struct RulesBar: View {
             }
             .buttonStyle(BrandButtonStyle())
             .disabled(!controller.canSave)
-            .opacity(controller.canSave || controller.checking ? 1 : 0.4)
+            .staysBright(controller.checking)
         }
         .padding(.horizontal, 16)
         .padding(.top, 12)

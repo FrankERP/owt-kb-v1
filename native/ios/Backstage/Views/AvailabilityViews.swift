@@ -386,7 +386,7 @@ private struct AvailabilityConflictsLens: View {
             }
             .buttonStyle(PressStyle())
             .disabled(!controller.canSweep)
-            .opacity(controller.canSweep || controller.busy == "sweep" ? 1 : 0.4)
+            .staysBright(controller.busy == "sweep")
             Text(AvailabilityCopy.sweepHint).font(.bsBody(13)).foregroundStyle(BS.inkDim)
             if let line = controller.sweepLine {
                 Text(line).font(.bsBody(14)).foregroundStyle(BS.negative)
@@ -496,7 +496,6 @@ struct AvailabilityConflictCard: View {
                     }
                     .buttonStyle(RulesQuietStyle(tone: BS.warning))
                     .disabled(!controller.canWrite(conflict.id))
-                    .opacity(controller.canWrite(conflict.id) ? 1 : 0.4)
                     .accessibilityHint("Pide confirmación")
                 }
                 .padding(.leading, 10)
@@ -541,6 +540,7 @@ struct AvailabilityUnknown: View {
             }
             .buttonStyle(RulesQuietStyle(tone: BS.warning))
             .disabled(controller.checking != nil || controller.busy != nil)
+            .staysBright(controller.checking == id)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -668,7 +668,7 @@ struct AvailabilityWriteButton: View {
         }
         .modifier(AvailabilityButtonLook(primary: primary))
         .disabled(!enabled || busy)
-        .opacity(enabled || busy ? 1 : 0.4)
+        .staysBright(busy)
     }
 }
 

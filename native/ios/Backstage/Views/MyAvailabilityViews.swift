@@ -110,9 +110,10 @@ struct MyAvailabilityScreen: View {
             .safeAreaInset(edge: .top, spacing: 0) { topBar }
             .answersBack { leave() }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 8) {
+                VStack(spacing: 0) {
                     undoLine
                     MyAvailabilitySaveBar(store: store, save: { Task { await store.save() } }, retry: { Task { await store.retry() } })
+                        .liftsToast()
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -161,9 +162,10 @@ struct MyAvailabilityScreen: View {
                 }
             }
             .task(id: editsUndo?.id) {
-                guard editsUndo != nil else { return }
+                guard let editsUndo else { return }
+                AccessibilityNotification.Announcement(editsUndo.text).post()
                 try? await Task.sleep(for: .seconds(AppToast.secondsWithAction))
-                if !Task.isCancelled { editsUndo = nil }
+                if !Task.isCancelled { self.editsUndo = nil }
             }
             // From the answer, not from the tap: a slow save must not spend the time to take it back.
             .task(id: TapUndoClock(taps: store.tapUndo, waits: store.tapUndoWaits)) {
@@ -648,22 +650,25 @@ struct MyAvailabilityScreen: View {
     }
 
     /// The app's toast with its one action, over the save bar. It waits its turn while the app says something else there.
-    @ViewBuilder
     private var undoLine: some View {
-        if model.toast == nil {
-            if let editsUndo {
-                ToastView(toast: .info(editsUndo.text), action: ToastAction(title: "Deshacer") {
-                    store.restore(editsUndo.undo)
-                    self.editsUndo = nil
-                })
-            } else if !store.tapUndo.isEmpty {
-                let waits = store.tapUndoWaits
-                let text = MyAvailabilityCopy.taps(store.tapUndo, saving: waits)
-                ToastView(toast: waits ? .info(text) : .good(text), action: ToastAction(title: "Deshacer") {
-                    if hasSignal() { store.undoTaps() }
-                })
-            }
+        let offer = undoOffer
+        return ToastSlot(toast: offer?.toast, action: offer?.action)
+    }
+
+    private var undoOffer: (toast: AppToast, action: ToastAction)? {
+        guard model.toast == nil else { return nil }
+        if let editsUndo {
+            return (AppToast.info(editsUndo.text), ToastAction(title: "Deshacer") {
+                store.restore(editsUndo.undo)
+                self.editsUndo = nil
+            })
         }
+        guard !store.tapUndo.isEmpty else { return nil }
+        let waits = store.tapUndoWaits
+        let text = MyAvailabilityCopy.taps(store.tapUndo, saving: waits)
+        return (waits ? AppToast.info(text) : AppToast.good(text), ToastAction(title: "Deshacer") {
+            if hasSignal() { store.undoTaps() }
+        })
     }
 }
 
@@ -1091,7 +1096,6 @@ struct MyAvailabilityDaySheet: View {
             Button("Listo") { dismiss() }
                 .buttonStyle(BrandButtonStyle())
                 .disabled(tooLong)
-                .opacity(tooLong ? 0.5 : 1)
         }
     }
 }
@@ -1186,7 +1190,6 @@ struct MyAvailabilityRangeSheet: View {
                 }
                 .buttonStyle(BrandButtonStyle())
                 .disabled(adds == 0 || tooLong)
-                .opacity(adds == 0 || tooLong ? 0.5 : 1)
                 Text("Nada se guarda hasta «Guardar».")
                     .font(.bsBody(13))
                     .foregroundStyle(BS.inkDim)
@@ -1293,7 +1296,6 @@ struct MyAvailabilityRepeatSheet: View {
                 }
                 .buttonStyle(BrandButtonStyle())
                 .disabled(adds == 0 || tooLong)
-                .opacity(adds == 0 || tooLong ? 0.5 : 1)
                 Button {
                     let undo = store.unmark(series)
                     dismiss()
@@ -1307,7 +1309,6 @@ struct MyAvailabilityRepeatSheet: View {
                 }
                 .buttonStyle(PressStyle())
                 .disabled(already == 0)
-                .opacity(already == 0 ? 0.5 : 1)
                 Text("Puedes ajustar días sueltos después. Nada se guarda hasta «Guardar».")
                     .font(.bsBody(13))
                     .foregroundStyle(BS.inkDim)

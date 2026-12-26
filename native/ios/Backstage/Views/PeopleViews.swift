@@ -514,6 +514,7 @@ struct PersonSheet: View {
                 }
             }
             .buttonStyle(CardPressStyle())
+            .staysBright(busy == "photo")
             .accessibilityLabel("Cambiar foto")
             VStack(alignment: .leading, spacing: 4) {
                 Text(person.shownName)
@@ -628,6 +629,7 @@ struct PersonSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
+        .staysBright(running)
     }
 
     @ViewBuilder

@@ -37,7 +37,7 @@ struct MixSection: View {
             SongSectionTitle(text: "Ensayo", symbol: "waveform")
             if tones.count > 1, let tone = selection.tone {
                 TonePicker(tones: tones, tone: tone, missing: selection.exact ? nil : wantedKey) { picked in
-                    withAnimation(Motion.move) { pickedTone = picked }
+                    withAnimation(Motion.slide) { pickedTone = picked }
                 }
             } else if !selection.exact, let tone = selection.tone, let wanted = detail.song.key {
                 // One key only, and not the song's: say so, there is nothing to pick.
@@ -115,12 +115,15 @@ struct SongPlayButton: View {
     @Environment(MixPlayer.self) private var player: MixPlayer?
     let detail: SongDetail
     let playKey: String?
+    /// The finger's: the mix also stops at its end, for a call or from the lock screen, and none of those is a tap.
+    @State private var taps = 0
 
     var body: some View {
         let loaded = player?.track?.slug == detail.song.slug ? player?.track : nil
         if let track = loaded ?? detail.offeredMix(playKey: playKey).map({ detail.track(for: $0) }) {
             let status = loaded == nil ? nil : player?.status
             Button {
+                taps += 1
                 player?.toggle(track)
             } label: {
                 PlayGlyph(status: status ?? .paused)
@@ -128,7 +131,7 @@ struct SongPlayButton: View {
             }
             .buttonStyle(CardPressStyle())
             .accessibilityLabel("\(status == .playing || status == .loading ? "Pausar" : "Reproducir") \(track.label)")
-            .haptic(.toggle, trigger: status == .playing)
+            .haptic(.toggle, trigger: taps)
         }
     }
 }
@@ -179,12 +182,14 @@ struct MixRow: View {
     /// The mix the page offers first: the person's instrument, named in the accent.
     let mine: Bool
     let player: MixPlayer?
+    @State private var taps = 0
 
     var body: some View {
         let status: MixPlayer.Status? = track.isSameMix(as: player?.track) ? player?.status : nil
         let playing = status == .playing
         VStack(alignment: .leading, spacing: 10) {
             Button {
+                taps += 1
                 player?.toggle(track)
             } label: {
                 HStack(spacing: 14) {
@@ -203,7 +208,7 @@ struct MixRow: View {
             }
             .buttonStyle(PressStyle())
             .accessibilityLabel("\(playing || status == .loading ? "Pausar" : "Reproducir") \(mix.label)")
-            .haptic(.toggle, trigger: playing)
+            .haptic(.toggle, trigger: taps)
             if let player, let status, !isFailure(status) {
                 VStack(alignment: .leading, spacing: 4) {
                     MixScrubber(bars: mix.bars, player: player)
@@ -473,6 +478,7 @@ struct MiniPlayerBar: View {
             }
             .buttonStyle(PressStyle())
             .disabled(expand == nil)
+            .staysBright()
             .accessibilityLabel("\(track.title), \(subtitle)")
             .accessibilityHint("Abre el reproductor")
             Button {
@@ -579,6 +585,7 @@ struct MixPlayerSheet: View {
     let player: MixPlayer
     @Environment(\.dismiss) private var dismiss
     @State private var height: CGFloat = 300
+    @State private var taps = 0
 
     var body: some View {
         VStack(spacing: 22) {
@@ -603,19 +610,21 @@ struct MixPlayerSheet: View {
                     MixPractice(player: player)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                // A mix that failed has nothing to move through.
+                // A mix that failed has nothing to move through: the three dim as one.
                 .disabled(isFailure)
-                .opacity(isFailure ? 0.4 : 1)
+                .staysBright(isFailure)
+                .opacity(isFailure ? 0.5 : 1)
                 HStack(spacing: 36) {
                     jump(-15, symbol: "gobackward.15", label: "Regresar 15 segundos")
                     Button {
+                        taps += 1
                         player.toggle(track)
                     } label: {
                         PlayGlyph(status: player.status, size: 64)
                     }
                     .buttonStyle(PressStyle())
                     .accessibilityLabel(player.status == .playing || player.status == .loading ? "Pausar" : "Reproducir")
-                    .haptic(.toggle, trigger: player.status == .playing)
+                    .haptic(.toggle, trigger: taps)
                     jump(15, symbol: "goforward.15", label: "Adelantar 15 segundos")
                 }
             }
@@ -737,6 +746,7 @@ private struct MiniPlayerInset: ViewModifier {
                     MiniPlayerBar(player: player, track: track) { showingPlayer = true }
                         .padding(.horizontal, 12)
                         .padding(.bottom, 8)
+                        .liftsToast()
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }

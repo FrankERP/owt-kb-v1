@@ -86,7 +86,7 @@ struct EditMonthScreen: View {
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if state.board != nil, !(state.steps.isEmpty && state.pending == nil && !state.saving && !state.checking) {
-                MonthEditBar(controller: controller)
+                MonthEditBar(controller: controller).liftsToast()
             }
         }
         .navigationTitle(MonthEditCopy.title)
@@ -419,6 +419,7 @@ private struct MonthServicesLens: View {
                 }
             }
             .opacity(state.checking && shown.revising.isEmpty ? 0.7 : 1)
+            .staysBright(state.checking && shown.revising.isEmpty)
             .animation(Motion.slide, value: shown)
         }
     }
@@ -872,6 +873,8 @@ private struct PlaceRow: View {
                     }
                     .buttonStyle(CardPressStyle())
                     .disabled(!enabled)
+                    // Who serves is still there to read; «Añadir» is what says it cannot be changed.
+                    .staysBright()
                 }
                 if revising { Text("Revisando…").font(.bsBody(12)).foregroundStyle(BS.inkDim) }
             }
@@ -888,6 +891,7 @@ private struct PlaceRow: View {
         .padding(10)
         .cardSurface(tone: service.tone)
         .opacity(revising ? 0.7 : 1)
+        .staysBright(revising)
     }
 }
 
@@ -1142,7 +1146,6 @@ struct MonthEditBar: View {
                 Button("Guardar") { controller.present(.confirmSave) }
                     .buttonStyle(BrandButtonStyle(hugs: true)).fixedSize()
                     .disabled(!state.canSave)
-                    .opacity(state.canSave ? 1 : 0.4)
             }
         }
         .padding(.horizontal, 16)

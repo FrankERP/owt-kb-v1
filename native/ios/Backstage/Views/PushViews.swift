@@ -166,6 +166,7 @@ struct PushProfileRows: View {
         }
         .buttonStyle(CardPressStyle())
         .disabled(busy)
+        .staysBright(busy)
         .accessibilityElement(children: .combine)
     }
 }
