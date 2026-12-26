@@ -48,8 +48,10 @@ Backstage «B» mark, resized from `public/backstage-mark-v2.png`, the same mark
 - **One key.** The head's pill, the stepper and Atril's head all ask `ChartOpening`: the key that sounds from the chart on
   screen, «orig.» in the head only. Keys are shown by their usual name (`Transpose.shown`: a stored `C#` reads «D♭»);
   the song's editor alone shows the spelling (`Transpose.typed`). Chords have a colour of their own (`BS.chord`).
-- **A bracket is chords only when all of it is** (`Transpose.isChords`): «[Coro]» or «[x2]» never moves, «[G D]» moves
-  whole.
+- **What a bracket holds** (`Transpose.isChords`): one of its pieces is a chord and every other is one too or stands
+  beside one («[G D x2]», «[G | D]», «[D (add9)]» move whole); «[Coro]», «[G Coro]» or «[x2]» never move.
+- **↺ goes back to the service's key** (`ChartOpening.home`), or to the written one when the song was not opened from a
+  service.
 - **Only the chords move** when the key changes (`ChordName`), by the shorter way round (`Transpose.rises`).
 - **The set travels inside the seed** (`SongSeed.set`, a `SetRun`, `API/Stage.swift`): it lives as long as the page.
   «Sigue» swaps the song inside `SongView`, so the stack keeps one page and Back returns to the service. The seed also

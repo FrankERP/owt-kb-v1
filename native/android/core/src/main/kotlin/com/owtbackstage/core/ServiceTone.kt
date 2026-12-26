@@ -26,6 +26,13 @@ object ServiceTone {
         return Opening(movable, ((target - from) % 12 + 12) % 12)
     }
 
+    /** How far a chart is moved to be back where ↺ takes it: the service's key, or the written one outside of a service. */
+    fun home(written: String?, serviceKey: String?): Int {
+        val from = written?.let(Transpose::rootIndex) ?: return 0
+        val to = serviceKey?.let(Transpose::rootIndex) ?: return 0
+        return (to - from).mod(12)
+    }
+
     /** The key a chart is heard in, moved as [opening] says: a chart in plain text cannot move and sounds as written. Null with no chart or no key. */
     fun sounding(charts: List<SongChart>, songKey: String?, opening: Opening): String? {
         val chart = charts.getOrNull(opening.chart) ?: return null

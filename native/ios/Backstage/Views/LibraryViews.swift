@@ -1273,8 +1273,9 @@ struct ChartSection: View {
                         KeyStepper(
                             written: movable,
                             semitones: semitones,
+                            playKey: playKey,
                             step: { pick(chart: selected, semitones: semitones + $0) },
-                            reset: { pick(chart: selected, semitones: 0) }
+                            reset: { pick(chart: selected, semitones: $0) }
                         )
                     } else if hidden {
                         HiddenChords()

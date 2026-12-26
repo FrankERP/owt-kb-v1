@@ -11,7 +11,7 @@ afterEach(cleanup);
 describe("KeyStepper", () => {
   const row = (soundingKey: string, onReset = vi.fn()) => (
     <MotionProvider>
-      <KeyStepper soundingKey={soundingKey} writtenKey="G" capo={{ fret: 1, shapeKey: "G" }} onStep={vi.fn()} onReset={onReset} />
+      <KeyStepper soundingKey={soundingKey} home={{ key: "G", service: false }} capo={{ fret: 1, shapeKey: "G" }} onStep={vi.fn()} onReset={onReset} />
     </MotionProvider>
   );
 

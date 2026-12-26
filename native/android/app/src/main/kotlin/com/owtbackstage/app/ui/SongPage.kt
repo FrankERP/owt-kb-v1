@@ -230,7 +230,7 @@ internal fun SongPage(
                         Column(Modifier.onGloballyPositioned { auto?.place(it) }, verticalArrangement = Arrangement.spacedBy(24.dp)) {
                             // A filled chart replaces the lyric, as on the web (ADR-0018 keeps both stored).
                             if (song.charts.isNotEmpty()) {
-                                ChartSection(song.charts, song.song.key, shown, reading, stand, auto) { picked ->
+                                ChartSection(song.charts, song.song.key, seed.serviceKey, shown, reading, stand, auto) { picked ->
                                     reading.picks = reading.picks.with(seed.slug, seed.serviceKey, song.charts, song.song.key, picked)
                                 }
                             } else if (lyrics != null) {
@@ -470,6 +470,7 @@ private fun LyricEyebrow(text: String, modifier: Modifier = Modifier, scale: Flo
 internal fun ChartSection(
     charts: List<SongChart>,
     songKey: String?,
+    serviceKey: String?,
     shown: ServiceTone.Opening,
     reading: SongReadingState,
     stand: (() -> Unit)? = null,
@@ -509,7 +510,7 @@ internal fun ChartSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                if (moves) KeyStepper(written, semitones) { pick(ServiceTone.Opening(selected, it)) }
+                if (moves) KeyStepper(written, semitones, serviceKey) { pick(ServiceTone.Opening(selected, it)) }
                 if (hidden) HiddenChords({ reading.turnChords(true) })
                 // A chart in plain text cannot be moved; the key it is written in still stands here.
                 fixed?.let { Text("Tono ${Transpose.shown(it)}", style = bsBody(15), color = BS.inkMuted) }
@@ -547,12 +548,13 @@ internal val plainChartStyle = TextStyle(fontFamily = FontFamily.Monospace, font
 
 /**
  * The key a chart is read in, and the two half steps. Under the key, the capo that plays it with open chords. Once moved a
- * ↺ stands before it: the key itself is the way back to the one it was written in. Its width is the same in every key, so
- * nothing beside it moves under the finger.
+ * ↺ stands before it: the key itself is the way back to [serviceKey], or to the one it was written in when the song was
+ * not opened from a service. Its width is the same in every key, so nothing beside it moves under the finger.
  */
 @Composable
-internal fun KeyStepper(written: String, semitones: Int, set: (Int) -> Unit) {
-    val moved = semitones.mod(12) != 0
+internal fun KeyStepper(written: String, semitones: Int, serviceKey: String?, set: (Int) -> Unit) {
+    val home = ServiceTone.home(written, serviceKey)
+    val moved = (semitones - home).mod(12) != 0
     val sounding = Transpose.key(written, semitones)
     val capo = Transpose.rootIndex(written)?.let { Transpose.capo(it + semitones) }
     val capoText = capo?.let { (fret, shape) -> if (fret == 0) "sin capo" else "capo $fret · ${Transpose.shown(shape)}" }
@@ -569,10 +571,10 @@ internal fun KeyStepper(written: String, semitones: Int, set: (Int) -> Unit) {
         Column(
             Modifier
                 .clip(RoundedCornerShape(12.dp))
-                .clickable(enabled = moved, role = Role.Button) { moveTo(0) }
+                .clickable(enabled = moved, role = Role.Button) { moveTo(home) }
                 .semantics {
                     contentDescription = listOfNotNull("Tono ${Transpose.spoken(sounding)}", capoSpoken).joinToString(", ")
-                    if (moved) stateDescription = "Toca para volver al tono original, ${Transpose.spoken(written)}"
+                    if (moved) stateDescription = "Toca para volver al tono ${if (serviceKey?.let(Transpose::rootIndex) != null) "del servicio" else "original"}, ${Transpose.spoken(Transpose.key(written, home))}"
                     // The buttons beside it change it: TalkBack says the new key without leaving them.
                     liveRegion = LiveRegionMode.Polite
                 }
