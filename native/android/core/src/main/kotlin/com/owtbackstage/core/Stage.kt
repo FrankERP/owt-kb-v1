@@ -14,15 +14,20 @@ private fun keysAgree(a: String?, b: String?): Boolean =
     if (a.isNullOrBlank() || b.isNullOrBlank()) a.isNullOrBlank() && b.isNullOrBlank() else Transpose.same(a, b)
 
 /**
- * Where this song stands in the set it was opened from, or -1. By the song AND its key: the same song opened from the
- * Biblioteca (no key), or in another key, is not this set's.
+ * Where this song stands in the set it was opened from, or -1: the row that was tapped, checked by the song AND its key.
+ * The same song opened from the Biblioteca (no key), or in another key, is not this set's.
  */
 val SongSeed.place: Int
-    get() = set.indexOfFirst { it.slug == slug && keysAgree(it.key, serviceKey) }
+    get() = setIndex?.takeIf { set.getOrNull(it)?.let(::isThis) == true } ?: set.indexOfFirst(::isThis)
+
+private fun SongSeed.isThis(song: AppSong): Boolean = song.slug == slug && keysAgree(song.key, serviceKey)
 
 /** «Sigue»: the set's next song, in its key. Null at the end, with no set, or when that song left the Biblioteca. */
 val SongSeed.following: SongSeed?
-    get() = place.takeIf { it >= 0 }?.let { set.getOrNull(it + 1) }?.let { SongSeed.of(it, set) }
+    get() {
+        val next = place.takeIf { it >= 0 }?.plus(1) ?: return null
+        return set.getOrNull(next)?.let { SongSeed.of(it, set, next) }
+    }
 
 /** What «Atril» opens from a song's page: its whole set, standing on it, or the song alone. */
 fun SongSeed.stage(): Stage {
@@ -67,6 +72,16 @@ object StagePages {
         val first = lines.firstOrNull { it.top >= from - SLACK }
         return if (first != null && first.top < top - SLACK) first.top else from
     }
+
+    /** The line the page at [top] starts on; 0 at the song's top, whatever stands above its first line. */
+    fun lineAt(lines: List<StageLine>, top: Int): Int {
+        if (top <= SLACK) return 0
+        val from = lines.indexOfFirst { it.bottom > top + SLACK }
+        return if (from < 0) maxOf(0, lines.size - 1) else from
+    }
+
+    /** Where that line starts now: after a change of letter size or a turn of the screen the page opens on the same words. */
+    fun topOf(lines: List<StageLine>, line: Int): Int = if (line <= 0) 0 else lines.getOrNull(line)?.top ?: lines.lastOrNull()?.top ?: 0
 
     /** Where the song's last page starts, turning from its top: the song before opens there when it is reached backwards. */
     fun last(lines: List<StageLine>, height: Int): Int {

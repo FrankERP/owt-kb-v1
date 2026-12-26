@@ -297,11 +297,11 @@ val LocalOpenStage = staticCompositionLocalOf<((Stage) -> Unit)?> { null }
 /** The song whose page a set was opened from: its row in that set is marked and opens nothing. */
 val LocalCurrentSong = staticCompositionLocalOf<String?> { null }
 
-/** A song on the setlist: cover with its place, title, author and tempo, who leads it, and the key. Its page keeps [set]. */
+/** A song on the setlist: cover with its place, title, author and tempo, who leads it, and the key. Its page keeps [set] and its place in it. */
 @Composable
 fun SongRow(number: Int, song: AppSong, set: List<AppSong> = emptyList()) {
     val openSong = LocalOpenSong.current
-    val seed = remember(song, set) { SongSeed.of(song, set) }
+    val seed = remember(song, set, number) { SongSeed.of(song, set, if (set.isEmpty()) null else number - 1) }
     val current = LocalCurrentSong.current?.let { it == song.slug } == true
     val tap = if (!current && openSong != null && seed != null) Modifier.clickable(role = Role.Button, onClickLabel = "Abrir la canción") { openSong(seed) } else Modifier
     Row(Modifier.fillMaxWidth().then(tap).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -339,7 +339,7 @@ fun SongRow(number: Int, song: AppSong, set: List<AppSong> = emptyList()) {
             }
             (key ?: original)?.let {
                 Text(
-                    it,
+                    Transpose.shown(it),
                     style = bsLabel(14, 0f),
                     color = BS.ink,
                     modifier = Modifier.border(1.dp, BS.ink.copy(alpha = 0.18f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),

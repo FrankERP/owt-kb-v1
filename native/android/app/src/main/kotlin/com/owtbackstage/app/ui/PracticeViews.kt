@@ -57,7 +57,7 @@ import com.owtbackstage.core.Practice
 
 // The metronome
 
-/** «72 bpm», and a tap away its click, with the pill lighting on every beat. It stops with the page and in the background. */
+/** «72 BPM», and a tap away its click, with the pill lighting on every beat. It stops with the page and in the background. */
 @Composable
 internal fun TempoPill(bpm: Int, timeSig: String?) {
     var mine by remember(bpm, timeSig) { mutableStateOf<MetronomeSound?>(null) }
@@ -81,7 +81,7 @@ internal fun TempoPill(bpm: Int, timeSig: String?) {
             .heightIn(min = 48.dp)
             .clip(CircleShape)
             .clickable(role = Role.Button) { if (sound != null) Metronome.stop(sound) else mine = Metronome.start(bpm, timeSig) }
-            .semantics { contentDescription = if (on) "Detener el clic, $bpm bpm" else "Marcar el tempo con clic, $bpm bpm" },
+            .semantics { contentDescription = if (on) "Detener el clic, $bpm BPM" else "Marcar el tempo con clic, $bpm BPM" },
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -94,7 +94,7 @@ internal fun TempoPill(bpm: Int, timeSig: String?) {
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             LineIcon(LineIcons.metronome, 12.dp, ink)
-            Text("$bpm bpm", style = bsLabel(13), color = ink)
+            Text("$bpm BPM", style = bsLabel(13), color = ink)
         }
     }
 }
@@ -245,12 +245,12 @@ internal fun MixPractice(now: MixPlayer.State, player: MixPlayer) {
             start == null -> SongPill("Repetir una parte", player::markLoop, icon = LineIcons.repeat)
             // Two taps on the music itself: the part is found by ear, with nothing to drag.
             end == null -> {
-                SongPill("Desde ${Mixes.clock(start)}: toca al final", player::markLoop, icon = LineIcons.repeat, active = true)
+                SongPill("Inicio ${Mixes.clock(start)} · marca el final", player::markLoop, icon = LineIcons.repeat, active = true)
                 SongPill("Cancelar", player::clearLoop, label = "Cancelar la repetición")
             }
             else -> {
-                val part = "Repitiendo ${Mixes.clock(start)} a ${Mixes.clock(end)}"
-                SongPill(part, player::clearLoop, icon = LineIcons.close, active = true, label = "$part. Quitar")
+                val part = "Repite ${Mixes.clock(start)} a ${Mixes.clock(end)}"
+                SongPill(part, player::clearLoop, active = true, label = "$part. Quitar", end = LineIcons.close)
             }
         }
     }

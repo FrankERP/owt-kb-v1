@@ -24,6 +24,20 @@ class StageTest {
         assertEquals("A", seed("casa-de-luz", "C#").following?.serviceKey)
     }
 
+    /** The same song twice in one key: the row that was tapped says which of the two it is. */
+    @Test fun aSongRepeatedInTheSetStandsWhereItWasTapped() {
+        val twice = listOf(set[0], set[1], set[0], set[2])
+        val second = SongSeed.of(twice[2], twice, 2)!!
+        assertEquals(2, second.stage().index)
+        assertEquals("A", second.following?.serviceKey)
+        assertEquals(3, second.following?.place)
+        assertEquals("casa-de-luz", SongSeed.of(twice[0], twice, 0)!!.following?.slug)
+        // «Sigue» walks into the second one, not back to the first.
+        assertEquals(2, SongSeed.of(twice[1], twice, 1)!!.following?.place)
+        // The place is only believed when that row is this song in this key.
+        assertEquals(1, SongSeed.of(twice[1], twice, 0)!!.place)
+    }
+
     @Test fun thereIsNoSigueOffTheSet() {
         assertNull(seed("rio-claro", null).following)
         assertNull(seed("casa-de-luz", "D").following)
@@ -87,6 +101,21 @@ class StageTest {
         assertNull(StagePages.previous(lines, 0, height))
     }
 
+    /** Larger letters or a turned screen: the page opens on the words it opened on. */
+    @Test fun aNewLayoutKeepsTheTopLine() {
+        val larger = lines.map { StageLine(it.top * 2 + 56, it.bottom * 2 + 56, it.heading) }
+        assertEquals(5, StagePages.lineAt(lines, 150))
+        assertEquals(356, StagePages.topOf(larger, StagePages.lineAt(lines, 150)))
+        // Dragged to the middle of a line, or to the gap between two.
+        assertEquals(5, StagePages.lineAt(lines, 165))
+        assertEquals(1, StagePages.lineAt(listOf(StageLine(0, 30), StageLine(40, 70)), 34))
+        // At the song's top the dial over the first line stays in view.
+        assertEquals(0, StagePages.topOf(larger, StagePages.lineAt(lines, 0)))
+        // A song that came back shorter still opens on a whole line.
+        assertEquals(30, StagePages.topOf(lines.take(2), 9))
+        assertEquals(0, StagePages.topOf(emptyList(), 9))
+    }
+
     @Test fun aSongThatIsNotThereNeverBlocksTheTurn() {
         assertNull(StagePages.next(emptyList(), 0, height))
         assertNull(StagePages.previous(emptyList(), 0, height))
@@ -97,12 +126,26 @@ class StageTest {
 
     @Test fun atrilKeepsItsOwnLetterSize() {
         val store = MemoryKeyValueStore()
-        assertEquals(1.3f, SongReading(store).stageScale)
+        assertNull(SongReading(store).stageScale)
+        assertEquals(1.3f, StageTextScale.opening(411f))
+        assertEquals(1.75f, StageTextScale.opening(600f))
         SongReading(store).stageScale = 2.5f
         assertEquals(2.5f, SongReading(store).stageScale)
         assertEquals(1f, SongReading(store).textScale)
         assertNull(StageTextScale.larger(2.5f))
         assertNull(StageTextScale.smaller(1f))
         assertEquals(2.1f, StageTextScale.larger(1.75f))
+    }
+
+    @Test fun whereToTapIsSaidTwicePerPhone() {
+        val store = MemoryKeyValueStore()
+        assertEquals(listOf(true, true, false, false), List(4) { SongReading(store).stageOpens() })
+    }
+
+    @Test fun aShortTitleDropsTheOriginalOne() {
+        assertEquals("Cordero y León", SongTitle.main("Cordero y León (Lion and The Lamb)"))
+        assertEquals("(Live)", SongTitle.main("(Live)"))
+        assertEquals("Así eres Tú (Way Maker) [acústica]", SongTitle.main("Así eres Tú (Way Maker) [acústica]"))
+        assertEquals("Río claro", SongTitle.main(" Río claro "))
     }
 }

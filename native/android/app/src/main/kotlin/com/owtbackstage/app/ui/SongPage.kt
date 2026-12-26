@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,7 +38,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +53,8 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -88,6 +88,7 @@ import com.owtbackstage.core.SongDetail
 import com.owtbackstage.core.SongLink
 import com.owtbackstage.core.SongLoad
 import com.owtbackstage.core.SongSeed
+import com.owtbackstage.core.SongTitle
 import com.owtbackstage.core.SongEditFinish
 import com.owtbackstage.core.Transpose
 import com.owtbackstage.core.following
@@ -193,6 +194,9 @@ internal fun SongPage(
     auto: Autoscroll? = null,
 ) {
     val detail = (load as? SongLoad.Loaded)?.detail
+    val reading = rememberSongReading()
+    // The chart and the key it is read in: what was picked here or in Atril, else what the song opens on.
+    val opening = detail?.let { reading.picks.shown(seed.slug, seed.serviceKey, it.charts, it.song.key) }
     val stand: (() -> Unit)? = LocalOpenStage.current?.let { open ->
         {
             // Atril covers the page, and with it the only way to stop either of them.
@@ -202,7 +206,7 @@ internal fun SongPage(
         }
     }
     Column(Modifier.fillMaxWidth()) {
-        Hero(seed, detail, edit)
+        Hero(seed, detail, opening, edit)
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 56.dp), verticalArrangement = Arrangement.spacedBy(36.dp)) {
             when (load) {
                 null -> Column(
@@ -218,6 +222,7 @@ internal fun SongPage(
                 }
                 is SongLoad.Loaded -> {
                     val song = load.detail
+                    val shown = opening ?: ServiceTone.Opening()
                     val lyrics = song.lyrics
                     val following = if (next != null) seed.following else null
                     // The words first: play stands in the hero, and the first chord shows without scrolling.
@@ -225,10 +230,11 @@ internal fun SongPage(
                         Column(Modifier.onGloballyPositioned { auto?.place(it) }, verticalArrangement = Arrangement.spacedBy(24.dp)) {
                             // A filled chart replaces the lyric, as on the web (ADR-0018 keeps both stored).
                             if (song.charts.isNotEmpty()) {
-                                ChartSection(song.charts, song.song.key, seed.serviceKey, stand, auto)
+                                ChartSection(song.charts, song.song.key, shown, reading, stand, auto) { picked ->
+                                    reading.picks = reading.picks.with(seed.slug, seed.serviceKey, song.charts, song.song.key, picked)
+                                }
                             } else if (lyrics != null) {
                                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    val reading = rememberSongReading()
                                     SideEffect { auto?.lines = Practice.countLines(lyrics) }
                                     ReadingHeader("Letra", LineIcons.lyrics, reading, chords = false, auto = auto)
                                     stand?.let { StageButton(it) }
@@ -262,6 +268,7 @@ private fun StageButton(onClick: () -> Unit) = SongPill("Atril", onClick, icon =
 @Composable
 private fun NextInSet(song: SongSeed, onClick: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
+    val title = SongTitle.main(song.title)
     val key = song.serviceKey
     Row(
         Modifier
@@ -271,7 +278,7 @@ private fun NextInSet(song: SongSeed, onClick: () -> Unit) {
             .background(BS.accent.copy(alpha = 0.10f))
             .border(1.dp, BS.accent.copy(alpha = 0.30f), shape)
             .clickable(role = Role.Button, onClickLabel = "Abrir la canción que sigue", onClick = onClick)
-            .semantics { contentDescription = "Sigue: ${song.title}" + if (key != null) ", tono ${Transpose.spoken(key)}" else "" }
+            .semantics { contentDescription = "Sigue: $title" + if (key != null) ", tono ${Transpose.spoken(key)}" else "" }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -279,7 +286,7 @@ private fun NextInSet(song: SongSeed, onClick: () -> Unit) {
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(color = BS.inkMuted, fontFamily = BackstageFonts.body)) { append("Sigue: ") }
-                append(song.title)
+                append(title)
             },
             style = bsBody(17, BodyWeight.Semibold),
             color = BS.ink,
@@ -292,14 +299,19 @@ private fun NextInSet(song: SongSeed, onClick: () -> Unit) {
     }
 }
 
-/** On a phone one row, the sleeve beside the name, then the pills: it used to take half the screen before the first chord. */
+/**
+ * On a phone one row, the sleeve beside the name, then the pills: it used to take half the screen before the first chord.
+ * A tablet on its side is wide and low, so there too the name stands beside the sleeve.
+ */
 @Composable
-private fun Hero(seed: SongSeed, detail: SongDetail?, edit: (() -> Unit)?) {
+private fun Hero(seed: SongSeed, detail: SongDetail?, opening: ServiceTone.Opening?, edit: (() -> Unit)?) {
     val song = detail?.song
     val title = song?.title ?: seed.title
     val byline = song?.byline ?: seed.byline
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val compact = maxWidth < 600.dp
+        val low = !compact && LocalConfiguration.current.screenHeightDp < 900
+        val beside = compact || low
         // The record's own colours behind the head: the small tile, blurred past recognition and faded into
         // the page (ADR-0088). An atmosphere, never a picture.
         if (!seed.cover.isNullOrBlank()) {
@@ -322,15 +334,18 @@ private fun Hero(seed: SongSeed, detail: SongDetail?, edit: (() -> Unit)?) {
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (compact) 12.dp else 20.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 18.dp),
         ) {
-            Row(verticalAlignment = if (compact) Alignment.CenterVertically else Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(
+                verticalAlignment = if (beside) Alignment.CenterVertically else Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(if (low) 20.dp else 14.dp),
+            ) {
                 Box(Modifier.shadow(if (compact) 8.dp else 18.dp, RoundedCornerShape(10.dp)).background(BS.base, RoundedCornerShape(10.dp))) {
-                    Cover(seed.coverLarge ?: seed.cover, if (compact) 72.dp else 168.dp)
+                    Cover(seed.coverLarge ?: seed.cover, if (compact) 72.dp else if (low) 120.dp else 168.dp)
                 }
-                if (compact) HeroTitle(title, byline, 28, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+                if (beside) HeroTitle(title, byline, if (compact) 28 else 44, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
                 edit?.let { SongEditButton(it) }
             }
-            if (!compact) HeroTitle(title, byline, 44)
-            HeroPills(seed, detail)
+            if (!beside) HeroTitle(title, byline, 44)
+            HeroPills(seed, detail, opening)
         }
     }
 }
@@ -346,12 +361,15 @@ private fun HeroTitle(title: String, byline: String?, size: Int, modifier: Modif
 /** The key, the tempo and the bar, and play at their end. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HeroPills(seed: SongSeed, detail: SongDetail?) {
+private fun HeroPills(seed: SongSeed, detail: SongDetail?, opening: ServiceTone.Opening?) {
     val song = detail?.song
     val written = song?.key ?: seed.key
-    // From a setlist the pill says the key the team plays it in, with the song's own beside it, as the setlist's row.
-    val key = seed.serviceKey ?: written
-    val original = ServiceTone.original(seed.serviceKey, written)
+    // The key that sounds, which moves with the dial, and the song's own beside it while they differ. With no chart that
+    // can move it is the key the team plays it in: the words under it are read in that key all the same.
+    val charts = detail?.charts.orEmpty()
+    val sounding = opening?.takeIf { charts.getOrNull(it.chart)?.chordPro == true }?.let { ServiceTone.sounding(charts, written, it) }
+    val key = sounding ?: seed.serviceKey ?: written
+    val original = ServiceTone.original(key, written)
     val bpm = song?.bpm ?: seed.bpm
     val timeSig = song?.timeSig ?: seed.timeSig
     val mix = detail?.let { Mixes.first(it, seed.serviceKey) }
@@ -450,23 +468,28 @@ private fun LyricEyebrow(text: String, modifier: Modifier = Modifier, scale: Flo
 
 /**
  * The chart under ONE row of controls: − key + ([KeyStepper]) and [stand]'s «Atril». The rest of what can be set folds
- * into «Aa». [serviceKey]: opened from a setlist, so it starts in that key ([ServiceTone]).
+ * into «Aa». [shown]: which chart and how far it is moved ([SongPicks]); [pick] keeps another.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ChartSection(charts: List<SongChart>, songKey: String?, serviceKey: String? = null, stand: (() -> Unit)? = null, auto: Autoscroll? = null) {
-    // Started again when the charts themselves change (the fresh read after the kept copy): the same index and the
-    // same semitones over another chart would be another key.
-    val keys = charts.map { it.key }
-    var selected by rememberSaveable(keys, songKey, serviceKey) { mutableIntStateOf(ServiceTone.opening(charts, songKey, serviceKey).chart) }
-    var semitones by rememberSaveable(keys, songKey, serviceKey) { mutableIntStateOf(ServiceTone.opening(charts, songKey, serviceKey).semitones) }
+internal fun ChartSection(
+    charts: List<SongChart>,
+    songKey: String?,
+    shown: ServiceTone.Opening,
+    reading: SongReadingState,
+    stand: (() -> Unit)? = null,
+    auto: Autoscroll? = null,
+    pick: (ServiceTone.Opening) -> Unit,
+) {
     // The letter size, and «Acordes» off for someone who only sings (the chart's words alone): both kept on the phone.
-    val reading = rememberSongReading()
     val showChords = reading.chordsOn
-    val chart = charts[selected.coerceIn(0, charts.size - 1)]
+    val selected = shown.chart.coerceIn(0, charts.size - 1)
+    val chart = charts[selected]
+    val semitones = shown.semitones
     val written = chart.key ?: songKey
     // Only a key the transposer can read gets the dial: «Do» would move the chords and leave the key still.
     val moves = chart.chordPro && showChords && written != null && Transpose.rootIndex(written) != null
+    val hidden = !showChords && chart.chordPro && remember(chart.content) { ChordPro.hasChords(chart.content) }
     SideEffect { auto?.lines = Practice.countLines(chart.content) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ReadingHeader("Acordes", LineIcons.guitar, reading, chords = chart.chordPro, auto = auto)
@@ -476,10 +499,7 @@ internal fun ChartSection(charts: List<SongChart>, songKey: String?, serviceKey:
                     val on = index == selected
                     SongPill(
                         option.key?.let { "Tono ${Transpose.shown(it)}" } ?: "Versión ${index + 1}",
-                        onClick = {
-                            selected = index
-                            semitones = 0
-                        },
+                        onClick = { pick(ServiceTone.Opening(index)) },
                         modifier = Modifier.semantics { this.selected = on },
                         active = on,
                         label = (option.key?.let { "Tono ${Transpose.spoken(it)}, versión" } ?: "Versión") + " ${index + 1} de ${charts.size}",
@@ -488,13 +508,14 @@ internal fun ChartSection(charts: List<SongChart>, songKey: String?, serviceKey:
             }
         }
         val fixed = if (chart.chordPro) null else written
-        if (moves || fixed != null || stand != null) {
+        if (moves || hidden || fixed != null || stand != null) {
             FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                if (moves) KeyStepper(written, semitones) { semitones = it }
+                if (moves) KeyStepper(written, semitones) { pick(ServiceTone.Opening(selected, it)) }
+                if (hidden) HiddenChords({ reading.turnChords(true) })
                 // A chart in plain text cannot be moved; the key it is written in still stands here.
                 fixed?.let { Text("Tono ${Transpose.shown(it)}", style = bsBody(15), color = BS.inkMuted) }
                 stand?.let { StageButton(it) }
@@ -530,8 +551,9 @@ internal fun ChartSection(charts: List<SongChart>, songKey: String?, serviceKey:
 internal val plainChartStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 20.sp)
 
 /**
- * The key a chart is read in, and the two half steps. Under the key, the capo that plays it with open chords; once moved,
- * the key it was written in, and the key itself is the way back to it.
+ * The key a chart is read in, and the two half steps. Under the key, the capo that plays it with open chords. Once moved a
+ * ↺ stands before it: the key itself is the way back to the one it was written in. Its width is the same in every key, so
+ * nothing beside it moves under the finger.
  */
 @Composable
 internal fun KeyStepper(written: String, semitones: Int, set: (Int) -> Unit) {
@@ -539,8 +561,9 @@ internal fun KeyStepper(written: String, semitones: Int, set: (Int) -> Unit) {
     val sounding = Transpose.key(written, semitones)
     val capo = Transpose.rootIndex(written)?.let { Transpose.capo(it + semitones) }
     val capoText = capo?.let { (fret, shape) -> if (fret == 0) "sin capo" else "capo $fret · ${Transpose.shown(shape)}" }
-    val caption = if (moved) "orig. ${Transpose.shown(written)}" else capoText
     val capoSpoken = capo?.let { (fret, shape) -> if (fret == 0) "sin capo" else "capo en el traste $fret con formas de $shape" }
+    // In sp: with the phone's text larger, the longest name still fits.
+    val width = with(LocalDensity.current) { 88.sp.toDp() }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Step(LineIcons.minus, "Bajar medio tono") { set(semitones - 1) }
         Column(
@@ -553,17 +576,18 @@ internal fun KeyStepper(written: String, semitones: Int, set: (Int) -> Unit) {
                     // The buttons beside it change it: TalkBack says the new key without leaving them.
                     liveRegion = LiveRegionMode.Polite
                 }
-                .defaultMinSize(minWidth = 76.dp, minHeight = 48.dp)
-                .padding(horizontal = 4.dp),
+                .width(width)
+                .heightIn(min = 48.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(Transpose.shown(sounding), style = bsLabel(19), color = BS.key, maxLines = 1)
-            caption?.let { Text(it, style = bsBody(12), color = BS.inkMuted, maxLines = 1) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (moved) LineIcon(LineIcons.rewind, 13.dp, BS.key)
+                Text(Transpose.shown(sounding), style = bsLabel(19), color = BS.key, maxLines = 1)
+            }
+            capoText?.let { Text(it, style = bsBody(12), color = BS.inkMuted, maxLines = 1) }
         }
         Step(LineIcons.plus, "Subir medio tono") { set(semitones + 1) }
-        // With the key moved its caption names the original, so the capo steps beside it.
-        if (moved && capoText != null) Text(capoText, style = bsBody(12), color = BS.inkMuted, maxLines = 1, modifier = Modifier.clearAndSetSemantics { })
     }
 }
 
@@ -617,7 +641,7 @@ internal enum class ReadingLine { Heading, Words }
 @Composable
 internal fun ChartLines(content: String, semitones: Int, sounding: String?, showChords: Boolean, scale: Float) {
     // The brand's own face: a fixed-width one is only for charts that place their chords with spaces.
-    val chordStyle = bsBody(15, BodyWeight.Semibold).copy(lineHeight = 18.sp).scaled(scale)
+    val chordStyle = bsBody(16, BodyWeight.Semibold).copy(lineHeight = 19.sp).scaled(scale)
     val wordStyle = bsBody(16).scaled(scale)
     // Only the chords move with the key; the words stay where the eye left them.
     val step = rememberChordStep(content, semitones)
@@ -646,7 +670,7 @@ internal fun ChartLines(content: String, semitones: Int, sounding: String?, show
                                 Text(
                                     Transpose.shownChord(Transpose.chord(chord, semitones, sounding)),
                                     style = chordStyle,
-                                    color = BS.accent,
+                                    color = BS.chord,
                                     softWrap = false,
                                     modifier = Modifier.padding(end = 6.dp).then(stepping),
                                 )

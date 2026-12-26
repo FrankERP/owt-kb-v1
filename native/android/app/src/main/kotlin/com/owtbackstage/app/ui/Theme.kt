@@ -37,6 +37,8 @@ data class BackstageColors(
     val positive: Color,
     val negative: Color,
     val key: Color,
+    /** The chords of a chart, and nothing else: the light theme's accent is so close to its ink that they read as words. */
+    val chord: Color,
     /** «Mi disponibilidad»'s orange for fills, dots and borders. As words in the light theme it is too faint (3.3:1). */
     val availability: Color,
     /** Its words on the page or a card, and on its own fill: at least 4.5:1 in both themes. */
@@ -61,6 +63,7 @@ val DarkColors = BackstageColors(
     positive = rgb(55, 245, 138),
     negative = rgb(248, 113, 113),
     key = rgb(227, 155, 198),
+    chord = rgb(0, 191, 255),
     availability = rgb(249, 115, 22),
     availabilityInk = rgb(249, 115, 22),
     availabilityInkOnFill = rgb(249, 115, 22),
@@ -81,6 +84,7 @@ val LightColors = BackstageColors(
     positive = rgb(15, 107, 52),
     negative = rgb(161, 27, 27),
     key = rgb(163, 63, 117),
+    chord = rgb(0, 110, 170),
     availability = rgb(234, 88, 12),
     availabilityInk = rgb(194, 65, 12),
     availabilityInkOnFill = rgb(154, 52, 18),

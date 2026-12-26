@@ -2,7 +2,11 @@ package com.owtbackstage.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,14 +37,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -49,16 +57,20 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -70,17 +82,18 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import com.owtbackstage.app.PrefsKeyValueStore
 import com.owtbackstage.core.AppSong
+import com.owtbackstage.core.ChordPro
 import com.owtbackstage.core.ServiceTone
 import com.owtbackstage.core.SongDetail
 import com.owtbackstage.core.SongLoad
-import com.owtbackstage.core.SongReading
+import com.owtbackstage.core.SongTitle
 import com.owtbackstage.core.Stage
 import com.owtbackstage.core.StageLine
 import com.owtbackstage.core.StagePages
 import com.owtbackstage.core.StageTextScale
 import com.owtbackstage.core.Transpose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import android.view.KeyEvent as AndroidKey
 
@@ -136,22 +149,27 @@ private val PRESS_KEYS = setOf(AndroidKey.KEYCODE_SPACE, AndroidKey.KEYCODE_ENTE
 internal fun StageView(stage: Stage, load: SongLoad?, retry: () -> Unit, go: (Int) -> Unit, close: () -> Unit) {
     val index = stage.index
     val song = stage.songs.getOrNull(index) ?: return
-    val context = LocalContext.current
-    val reading = remember { SongReading(PrefsKeyValueStore(context, "song")) }
-    var letters by remember { mutableFloatStateOf(reading.stageScale) }
-    // The key each song was moved to by hand, by its place in the set: the one that changes on the spot.
-    val moved = remember { mutableStateMapOf<Int, Int>() }
+    val slug = song.slug.orEmpty()
+    val title = SongTitle.main(song.title)
+    val reading = rememberSongReading()
+    val letters = reading.stageScale ?: StageTextScale.opening(LocalConfiguration.current.screenWidthDp.toFloat())
     // The song was reached backwards: it opens on its last page.
     var fromTheEnd by remember { mutableStateOf(false) }
     val detail = (load as? SongLoad.Loaded)?.detail
     val ready = detail != null
-    val opening = remember(detail, song.key) {
-        detail?.let { ServiceTone.opening(it.charts, it.song.key, song.key?.takeIf(String::isNotBlank)) } ?: ServiceTone.Opening()
-    }
-    val semitones = moved[index] ?: opening.semitones
-    // The song's own scroll, started again when its words arrive. As far as it goes IS the last page ([StageLines]).
-    val pager = remember(index, ready) { StagePager(ScrollState(if (fromTheEnd) Int.MAX_VALUE else 0)) }
+    // The same pick as the song's page: Atril opens in the key the page shows, and leaves it in the one it was closed in.
+    val opening = detail?.let { reading.picks.shown(slug, song.key, it.charts, it.song.key) } ?: ServiceTone.Opening()
+    val pager = rememberSaveable(index, saver = StagePager.Saver) { StagePager(if (fromTheEnd) StagePager.END else 0) }
+    // The song's own scroll, started again when its words arrive.
+    val scroll = remember(pager, ready) { pager.begin() }
+    LaunchedEffect(pager, pager.goal) { pager.arrive() }
     val scope = rememberCoroutineScope()
+    // The first times on this phone, where to tap is said over the words, until a tap, a key or three seconds.
+    var hint by rememberSaveable { mutableStateOf(reading.stageOpens()) }
+    LaunchedEffect(Unit) {
+        if (hint) delay(HINT_MILLIS)
+        hint = false
+    }
 
     fun show(to: Int, end: Boolean) {
         if (to !in stage.songs.indices) return
@@ -180,11 +198,16 @@ internal fun StageView(stage: Stage, load: SongLoad?, retry: () -> Unit, go: (In
             .fillMaxSize()
             .background(BS.base)
             // A touch between two buttons stays here, and never reaches the page under it.
-            .pointerInput(Unit) { }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) if (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }) hint = false
+                }
+            }
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .onFocusChanged { focused = it.hasFocus }
             .onPreviewKeyEvent { event ->
                 val key = event.nativeKeyEvent
+                if (key.action == AndroidKey.ACTION_DOWN) hint = false
                 if (key.isAltPressed || key.isCtrlPressed || key.isMetaPressed) return@onPreviewKeyEvent false
                 if (!onWords && key.keyCode in PRESS_KEYS) return@onPreviewKeyEvent false
                 // A held key is a foot resting on the pedal, not ten pages.
@@ -197,42 +220,44 @@ internal fun StageView(stage: Stage, load: SongLoad?, retry: () -> Unit, go: (In
                 }
             },
     ) {
-        StageHead(song.title, listOfNotNull(soundingKey(song, detail, opening.chart, semitones), place), letters, close) {
-            letters = it
-            reading.stageScale = it
-        }
+        StageHead(title, place, soundingKey(song, detail, opening), letters, close, reading::resizeStage)
         StageRule()
         val tapped by rememberUpdatedState<(Int) -> Unit>({ by -> turn(by) })
-        BoxWithConstraints(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .focusRequester(words)
-                .onFocusChanged { onWords = it.isFocused }
-                .focusable()
-                .pointerInput(Unit) { detectTapGestures { tapped(if (it.x < size.width / 3f) -1 else 1) } }
-                .semantics {
-                    contentDescription = "${song.title}. Toca a la derecha para avanzar, a la izquierda para volver."
-                    customActions = listOf(
-                        CustomAccessibilityAction("Avanzar") { turn(1); true },
-                        CustomAccessibilityAction("Volver") { turn(-1); true },
-                    )
-                }
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            val screen = constraints.maxHeight
-            Box(Modifier.widthIn(max = 900.dp).fillMaxSize().verticalScroll(pager.scroll)) {
-                when {
-                    detail != null -> StageWords(detail, opening.chart, semitones, { moved[index] = it }, letters, reading.showChords, pager, screen)
-                    load == null -> StageNote("Cargando la canción…")
-                    load is SongLoad.Failed -> Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        StageNote(load.message.ifEmpty { "No se pudo cargar la canción." })
-                        BrandButton("Intentar de nuevo", retry)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxSize()
+                    .focusRequester(words)
+                    .onFocusChanged { onWords = it.isFocused }
+                    .focusable()
+                    .pointerInput(Unit) { detectTapGestures { tapped(if (it.x < size.width / 3f) -1 else 1) } }
+                    .semantics {
+                        contentDescription = "$title. Toca a la derecha para avanzar, a la izquierda para volver."
+                        customActions = listOf(
+                            CustomAccessibilityAction("Avanzar") { turn(1); true },
+                            CustomAccessibilityAction("Volver") { turn(-1); true },
+                        )
                     }
-                    else -> StageNote("Esta canción ya no está en la Biblioteca.")
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                val screen = constraints.maxHeight
+                Box(Modifier.widthIn(max = 900.dp).fillMaxSize().verticalScroll(scroll)) {
+                    when {
+                        detail != null -> StageWords(detail, opening, reading, letters, pager, screen) {
+                            reading.picks = reading.picks.with(slug, song.key, detail.charts, detail.song.key, ServiceTone.Opening(opening.chart, it))
+                        }
+                        load == null -> StageNote("Cargando la canción…")
+                        load is SongLoad.Failed -> Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            StageNote(load.message.ifEmpty { "No se pudo cargar la canción." })
+                            BrandButton("Intentar de nuevo", retry)
+                        }
+                        else -> StageNote("Esta canción ya no está en la Biblioteca.")
+                    }
                 }
             }
+            // Over the words and with no touches of its own: a tap on a zone does what the zone says.
+            StageHint(hint, Modifier.matchParentSize())
         }
         if (stage.songs.size > 1) {
             StageRule()
@@ -241,19 +266,58 @@ internal fun StageView(stage: Stage, load: SongLoad?, retry: () -> Unit, go: (In
     }
 }
 
-/** Where the song stands and where its lines are, for one turn after another. */
-private class StagePager(val scroll: ScrollState) {
-    /** Written each time the words are laid out ([StageLines]). */
-    var lines: List<StageLine> = emptyList()
+/**
+ * Where the song stands and where its lines are, for one turn after another. Its page is kept by the LINE it opens on: a
+ * new letter size, a turned screen or a new activity (the phone going dark at sunset) lays the words out again, and the
+ * same words must stay at the top. [start]: the line it opens on once there are words; [END] for the last page.
+ */
+@Stable
+private class StagePager(private var start: Int) {
+    private var scroll = ScrollState(0)
+
+    /** As the words were last laid out ([StageLines]). */
+    private var lines: List<StageLine> = emptyList()
 
     /** A turn still sliding: a second press counts from where it is going, not from where it is. */
     private var going: Int? = null
 
-    /** Where a turn lands; null when it leaves the song. With nothing laid out (a song that failed) every turn does. */
-    fun turn(by: Int): Int? {
-        val at = going ?: scroll.value
-        return (if (by > 0) StagePages.next(lines, at, scroll.viewportSize) else StagePages.previous(lines, at, scroll.viewportSize)).also { going = it }
+    /** Where the top line went in a new layout, until the scroll is there. */
+    var goal by mutableStateOf<Goal?>(null)
+        private set
+
+    class Goal(val top: Int)
+
+    private val top: Int get() = goal?.top ?: going ?: scroll.value
+
+    /** A fresh scroll: for the song's words, or for the line in their place while they are not here. */
+    fun begin(): ScrollState {
+        lines = emptyList()
+        going = null
+        // As far as it goes IS the last page ([StageLines]).
+        return ScrollState(if (start == END) Int.MAX_VALUE else 0).also { scroll = it }
     }
+
+    /** The words were laid out: from the measure pass, so the scroll is moved after it, by [arrive]. */
+    fun laid(now: List<StageLine>) {
+        if (now == lines) return
+        val line = if (lines.isEmpty()) start else Snapshot.withoutReadObservation { StagePages.lineAt(lines, top) }
+        lines = now
+        if (line != END && line > 0) goal = Goal(StagePages.topOf(now, line))
+    }
+
+    suspend fun arrive() {
+        val to = goal ?: return
+        try {
+            scroll.scrollTo(to.top)
+        } finally {
+            going = null
+            if (goal === to) goal = null
+        }
+    }
+
+    /** Where a turn lands; null when it leaves the song. With nothing laid out (a song that failed) every turn does. */
+    fun turn(by: Int): Int? =
+        (if (by > 0) StagePages.next(lines, top, scroll.viewportSize) else StagePages.previous(lines, top, scroll.viewportSize)).also { going = it }
 
     suspend fun slide(top: Int) {
         try {
@@ -262,6 +326,15 @@ private class StagePager(val scroll: ScrollState) {
         } finally {
             if (going == top) going = null
         }
+    }
+
+    companion object {
+        const val END = Int.MAX_VALUE
+
+        val Saver: Saver<StagePager, Int> = Saver(
+            save = { if (it.lines.isEmpty()) it.start else StagePages.lineAt(it.lines, it.top) },
+            restore = { StagePager(it) },
+        )
     }
 }
 
@@ -283,7 +356,7 @@ private fun StageLines(pager: StagePager, screen: Int, gap: Dp, modifier: Modifi
             (measurable.layoutId as? ReadingLine)?.let { lines += StageLine(top, top + item.height, heading = it == ReadingLine.Heading) }
             item to top
         }
-        pager.lines = lines
+        pager.laid(lines)
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(constraints.minWidth, placed.maxOfOrNull { it.first.width } ?: 0)
         layout(width, StagePages.last(lines, screen) + screen) {
             placed.forEach { (item, top) -> item.placeRelative(0, top) }
@@ -295,24 +368,27 @@ private fun StageLines(pager: StagePager, screen: Int, gap: Dp, modifier: Modifi
 @Composable
 private fun StageWords(
     detail: SongDetail,
-    opening: Int,
-    semitones: Int,
-    move: (Int) -> Unit,
+    opening: ServiceTone.Opening,
+    reading: SongReadingState,
     size: Float,
-    showChords: Boolean,
     pager: StagePager,
     screen: Int,
+    move: (Int) -> Unit,
 ) {
-    val chart = detail.charts.getOrNull(opening)
+    val chart = detail.charts.getOrNull(opening.chart)
+    val semitones = opening.semitones
+    val showChords = reading.chordsOn
     val lyrics = detail.lyrics
     when {
         chart != null && chart.chordPro -> {
             val written = chart.key ?: detail.song.key
+            val hidden = !showChords && remember(chart.content) { ChordPro.hasChords(chart.content) }
             StageLines(pager, screen, 8.dp, Modifier.fillMaxWidth()) {
                 if (showChords && written != null && Transpose.rootIndex(written) != null) {
                     // Its own touches: a tap on the key at rest is not a turn of the page.
                     Box(Modifier.pointerInput(Unit) { detectTapGestures { } }) { KeyStepper(written, semitones, move) }
                 }
+                if (hidden) HiddenChords({ reading.turnChords(true) })
                 ChartLines(chart.content, semitones, written?.let { Transpose.key(it, semitones) }, showChords, size)
             }
         }
@@ -327,17 +403,15 @@ private fun StageWords(
     }
 }
 
-/** «Tono G»: the chart's as it sounds now, else the one the set or the Biblioteca gives. */
-private fun soundingKey(song: AppSong, detail: SongDetail?, opening: Int, semitones: Int): String? {
-    val chart = detail?.charts?.getOrNull(opening)?.takeIf { it.chordPro }
-    val written = if (chart == null) null else chart.key ?: detail.song.key
-    val key = if (written != null) Transpose.key(written, semitones) else song.key?.takeIf(String::isNotBlank) ?: song.songKey
-    return key?.takeIf(String::isNotBlank)?.let { "Tono ${Transpose.shown(it)}" }
-}
+/** The key of the chart on screen as it sounds; with no chart, the one the set or the Biblioteca gives. */
+private fun soundingKey(song: AppSong, detail: SongDetail?, opening: ServiceTone.Opening): String? =
+    detail?.let { ServiceTone.sounding(it.charts, it.song.key, opening) }
+        ?: song.key?.takeIf(String::isNotBlank)
+        ?: (detail?.song?.key ?: song.songKey)?.takeIf(String::isNotBlank)
 
-/** The way out, the song with its key and place in the set ([facts]), and the letters' size. */
+/** The way out, the song with one quiet line under it («2 de 5 · G»), and the letters' size. */
 @Composable
-private fun StageHead(title: String, facts: List<String>, letters: Float, close: () -> Unit, resize: (Float) -> Unit) {
+private fun StageHead(title: String, place: String?, key: String?, letters: Float, close: () -> Unit, resize: (Float) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -351,9 +425,26 @@ private fun StageHead(title: String, facts: List<String>, letters: Float, close:
                 color = BS.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { heading() },
+                // A pedal turns to the next song with nobody looking: TalkBack says which one it is.
+                modifier = Modifier.semantics {
+                    heading()
+                    liveRegion = LiveRegionMode.Polite
+                },
             )
-            if (facts.isNotEmpty()) Text(facts.joinToString(" · "), style = bsBody(13), color = BS.inkMuted, maxLines = 1)
+            if (place != null || key != null) {
+                val spoken = listOfNotNull(place?.let { "Canción $it" }, key?.let { "Tono ${Transpose.spoken(it)}" }).joinToString(", ")
+                Text(
+                    buildAnnotatedString {
+                        place?.let { append(it) }
+                        if (place != null && key != null) append(" · ")
+                        key?.let { withStyle(SpanStyle(color = BS.key, fontFamily = BackstageFonts.bodySemibold)) { append(Transpose.shown(it)) } }
+                    },
+                    style = bsBody(13),
+                    color = BS.inkMuted,
+                    maxLines = 1,
+                    modifier = Modifier.semantics { contentDescription = spoken },
+                )
+            }
         }
         SizeSteps(StageTextScale, letters, resize)
     }
@@ -363,18 +454,19 @@ private fun StageHead(title: String, facts: List<String>, letters: Float, close:
 @Composable
 private fun StageFoot(before: AppSong?, after: AppSong?, back: () -> Unit, next: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        StageStep(LineIcons.chevronLeft, before?.let { "Canción anterior: ${it.title}" } ?: "Canción anterior", enabled = before != null, onClick = back)
+        StageStep(LineIcons.chevronLeft, before?.let { "Canción anterior: ${SongTitle.main(it.title)}" } ?: "Canción anterior", enabled = before != null, onClick = back)
         if (after == null) {
             Text("Última canción", style = bsBody(15), color = BS.inkMuted, textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(end = 12.dp))
         } else {
             val key = after.key?.takeIf { it.isNotBlank() }
+            val title = SongTitle.main(after.title)
             Row(
                 Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(role = Role.Button, onClick = next)
-                    .semantics { contentDescription = "Sigue: ${after.title}" + if (key != null) ", tono ${Transpose.spoken(key)}" else "" }
+                    .semantics { contentDescription = "Sigue: $title" + if (key != null) ", tono ${Transpose.spoken(key)}" else "" }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -382,7 +474,7 @@ private fun StageFoot(before: AppSong?, after: AppSong?, back: () -> Unit, next:
                 Text(
                     buildAnnotatedString {
                         withStyle(SpanStyle(color = BS.inkMuted)) { append("Sigue: ") }
-                        append(after.title)
+                        append(title)
                     },
                     style = bsBody(15),
                     color = BS.ink,
@@ -394,6 +486,34 @@ private fun StageFoot(before: AppSong?, after: AppSong?, back: () -> Unit, next:
                 LineIcon(LineIcons.chevronRight, 18.dp, BS.ink)
             }
         }
+    }
+}
+
+/** How long the zones stay when nobody touches anything. */
+private const val HINT_MILLIS = 3_000L
+
+/** Where to tap, over the words. Nothing for TalkBack, which has «Avanzar» and «Volver» as actions of the words. */
+@Composable
+private fun StageHint(shown: Boolean, modifier: Modifier) {
+    val state = remember { MutableTransitionState(false) }.apply { targetState = shown }
+    AnimatedVisibility(state, modifier.clearAndSetSemantics { }, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
+        Row(Modifier.fillMaxSize()) {
+            StageZone("Atrás", null, 0.12f, Modifier.weight(1f))
+            StageZone("Toca para avanzar", "También con pedal o teclado", 0.24f, Modifier.weight(2f))
+        }
+    }
+}
+
+@Composable
+private fun StageZone(text: String, under: String?, tint: Float, modifier: Modifier) {
+    Column(
+        // The page's colour first, so the zone's words are read over the song's.
+        modifier.fillMaxHeight().background(BS.base.copy(alpha = 0.82f)).background(BS.accent.copy(alpha = tint)).padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    ) {
+        Text(text, style = bsBody(19, BodyWeight.Semibold), color = BS.ink, textAlign = TextAlign.Center)
+        under?.let { Text(it, style = bsBody(13), color = BS.inkMuted, textAlign = TextAlign.Center) }
     }
 }
 

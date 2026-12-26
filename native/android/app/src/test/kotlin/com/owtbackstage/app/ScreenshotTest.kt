@@ -13,8 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -43,6 +46,7 @@ import com.owtbackstage.core.MyAvailabilityStore
 import com.owtbackstage.core.LibraryRead
 import com.owtbackstage.core.LibraryStore
 import com.owtbackstage.core.LibraryFilters
+import com.owtbackstage.core.SongChart
 import com.owtbackstage.core.SongLoad
 import com.owtbackstage.core.SongSeed
 import com.owtbackstage.core.SongReading
@@ -63,6 +67,8 @@ import com.owtbackstage.app.ui.LibraryFiltersSheet
 import com.owtbackstage.app.ui.LocalOpenSong
 import com.owtbackstage.app.ui.PlayedSet
 import com.owtbackstage.app.ui.LocalOpenStage
+import com.owtbackstage.app.ui.LocalSongReading
+import com.owtbackstage.app.ui.rememberSongReading
 import com.owtbackstage.app.ui.SongPage
 import com.owtbackstage.app.ui.StageView
 import com.owtbackstage.core.Stage
@@ -685,8 +691,25 @@ class ScreenshotTest {
 
     // Atril (ADR-0102).
 
+    /** [hint]: a phone that has not opened Atril yet, which is told where to tap. */
     @Composable
-    private fun Stand(stage: Stage, load: SongLoad?, go: (Int) -> Unit = {}) = StageView(stage, load, retry = {}, go = go, close = {})
+    private fun Stand(stage: Stage, load: SongLoad?, hint: Boolean = false, go: (Int) -> Unit = {}) {
+        val context = LocalContext.current
+        remember { SongReading(PrefsKeyValueStore(context, "song")).also { reading -> if (!hint) while (reading.stageOpens()) Unit } }
+        StageView(stage, load, retry = {}, go = go, close = {})
+    }
+
+    /** A song of thirty lines, which no phone holds on one page. */
+    private val long = SampleData.played.copy(
+        charts = listOf(SampleData.played.charts[0].copy(content = (1..30).joinToString("\n") { "[G]Línea $it" })),
+    )
+    private fun line(number: Int) = compose.onNode(hasContentDescription("Línea $number"))
+
+    /** A tap [across] the screen, over the words. */
+    private fun tapWords(across: Float) {
+        compose.onRoot().performTouchInput { click(Offset(width * across, height * 0.6f)) }
+        compose.waitForIdle()
+    }
 
     @Test fun atril() = shot("140-atril") { Stand(Stage(SampleData.next.songs), SongLoad.Loaded(SampleData.played)) }
 
@@ -702,21 +725,109 @@ class ScreenshotTest {
     @Config(qualifiers = "w1280dp-h800dp-mdpi")
     @Test fun atrilTablet() = shot("143-atril-tablet") { Stand(Stage(SampleData.next.songs), SongLoad.Loaded(SampleData.played)) }
 
-    /** The right of the screen turns pages and then the song; the left, from the song's top, goes back to the one before. */
+    /** The first times: the two zones over the words, and what each one does. */
+    @Test fun atrilFirstTime() = shot("148-atril-primera-vez") { Stand(Stage(SampleData.next.songs), SongLoad.Loaded(long), hint = true) }
+
+    /** «Acordes» off: the words say there are chords, and the way to them. */
+    @Test fun atrilHiddenChords() = shot("149-atril-acordes-ocultos") {
+        val context = LocalContext.current
+        remember { SongReading(PrefsKeyValueStore(context, "song")).apply { showChords = false } }
+        Stand(Stage(SampleData.next.songs), SongLoad.Loaded(SampleData.played))
+    }
+
+    /** The right of the screen turns pages and then the song; the left, from the song's top, goes back to the last page of the one before. */
     @Test fun aTapTurnsThePageAndThenTheSong() {
         var stage by mutableStateOf(Stage(SampleData.next.songs))
         compose.setContent {
-            BackstageTheme(dark = true) { Stand(stage, SongLoad.Loaded(SampleData.played)) { stage = stage.copy(index = it) } }
+            BackstageTheme(dark = true) { Stand(stage, SongLoad.Loaded(long)) { stage = stage.copy(index = it) } }
         }
-        fun tap(across: Float) {
-            compose.onRoot().performTouchInput { click(Offset(width * across, height * 0.6f)) }
-            compose.waitForIdle()
-        }
-        var taps = 0
-        while (stage.index == 0 && taps < 20) { tap(0.8f); taps += 1 }
+        line(1).assertIsDisplayed()
+        line(30).assertIsNotDisplayed()
+        tapWords(0.8f)
+        assertEquals("the first tap turns the page, not the song", 0, stage.index)
+        line(1).assertIsNotDisplayed()
+        var taps = 1
+        while (stage.index == 0 && taps < 20) { tapWords(0.8f); taps += 1 }
         assertEquals(1, stage.index)
-        tap(0.1f)
+        line(1).assertIsDisplayed()
+        tapWords(0.1f)
         assertEquals(0, stage.index)
+        line(30).assertIsDisplayed()
+        line(1).assertIsNotDisplayed()
+    }
+
+    /** The first tap puts the zones away AND does what its zone says. */
+    @Test fun theFirstTapOnTheZonesAlreadyTurnsThePage() {
+        compose.setContent {
+            BackstageTheme(dark = true) { Stand(Stage(SampleData.next.songs), SongLoad.Loaded(long), hint = true) }
+        }
+        line(1).assertIsDisplayed()
+        tapWords(0.8f)
+        line(1).assertIsNotDisplayed()
+    }
+
+    /** The phone goes dark at sunset: the activity is made again, and the page and the key moved by hand stay. */
+    @Test fun aNewActivityKeepsThePageAndTheKey() {
+        val restoring = StateRestorationTester(compose)
+        restoring.setContent {
+            BackstageTheme(dark = true) { Stand(Stage(SampleData.next.songs), SongLoad.Loaded(long)) }
+        }
+        compose.onNode(hasContentDescription("Subir medio tono")).performClick()
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Canción 1 de 4, Tono A bemol")).assertExists()
+        tapWords(0.8f)
+        line(1).assertIsNotDisplayed()
+        restoring.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Canción 1 de 4, Tono A bemol")).assertExists()
+        line(1).assertIsNotDisplayed()
+    }
+
+    /** The key moved in Atril is the one the song's page shows when it closes, on the dial and in the head. */
+    @Config(qualifiers = "+h2400dp")
+    @Test fun aKeyMovedInAtrilStaysOnThePage() {
+        var standing by mutableStateOf(true)
+        val songs = SampleData.next.songs
+        compose.setContent {
+            BackstageTheme(dark = true) {
+                CompositionLocalProvider(LocalSongReading provides rememberSongReading()) {
+                    if (standing) {
+                        Stand(Stage(songs), SongLoad.Loaded(SampleData.played))
+                    } else {
+                        Column(Modifier.fillMaxWidth().background(BS.base)) {
+                            SongPage(SongSeed.of(songs[0], songs, 0)!!, SongLoad.Loaded(SampleData.played), retry = {})
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNode(hasContentDescription("Subir medio tono")).performClick()
+        standing = false
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Tono A bemol", substring = true)).assertExists()
+        compose.onNodeWithText("orig. A").assertExists()
+    }
+
+    /** Larger letters in the middle of a song: the same words stay at the top. */
+    @Test fun aNewLetterSizeKeepsTheTopLine() {
+        compose.setContent {
+            BackstageTheme(dark = true) { Stand(Stage(SampleData.next.songs), SongLoad.Loaded(long)) }
+        }
+        tapWords(0.8f)
+        val first = (1..30).first { number -> runCatching { line(number).assertIsDisplayed() }.isSuccess }
+        compose.onNode(hasContentDescription("Letra más grande")).performClick()
+        compose.waitForIdle()
+        line(first).assertIsDisplayed()
+        line(first - 1).assertIsNotDisplayed()
+    }
+
+    /** A chart in plain text cannot be moved to the service's G: Atril's head says the A it is written in. */
+    @Test fun theHeadSaysTheKeyOfAPlainChart() {
+        val plain = SampleData.played.copy(charts = listOf(SongChart(key = "A", content = "A   D\nSanto", chordPro = false)))
+        compose.setContent {
+            BackstageTheme(dark = true) { Stand(Stage(SampleData.next.songs), SongLoad.Loaded(plain)) }
+        }
+        compose.onNode(hasContentDescription("Canción 1 de 4, Tono A")).assertExists()
     }
 
     /** «Sigue» at the end of a song opened from the set, in that song's own key; never from the Biblioteca. */

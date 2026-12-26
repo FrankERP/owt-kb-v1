@@ -24,9 +24,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,19 +39,32 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.owtbackstage.app.PrefsKeyValueStore
+import com.owtbackstage.core.BackstageJson
+import com.owtbackstage.core.SongPicks
 import com.owtbackstage.core.SongReading
 import com.owtbackstage.core.SongTextScale
 import com.owtbackstage.core.TextScale
 
-/** How this phone reads songs ([SongReading]): what a page draws with, kept as soon as it changes. */
+/**
+ * How this phone reads songs ([SongReading]), kept as soon as it changes, and the key each song was moved to
+ * ([SongPicks]). One for the whole app ([LocalSongReading]), so a song's page and Atril over it never differ.
+ */
 @Stable
-internal class SongReadingState(private val kept: SongReading) {
+internal class SongReadingState(private val kept: SongReading, picks: SongPicks = SongPicks()) {
+    var picks by mutableStateOf(picks)
     var textScale by mutableStateOf(kept.textScale)
         private set
     var chordsOn by mutableStateOf(kept.showChords)
+        private set
+
+    /** Atril's own size; null until the person picks one. */
+    var stageScale by mutableStateOf(kept.stageScale)
         private set
 
     fun resize(scale: Float) {
@@ -62,12 +76,37 @@ internal class SongReadingState(private val kept: SongReading) {
         chordsOn = on
         kept.showChords = on
     }
+
+    fun resizeStage(scale: Float) {
+        stageScale = scale
+        kept.stageScale = scale
+    }
+
+    /** Atril opens: whether it says where to tap ([SongReading.stageOpens]). */
+    fun stageOpens(): Boolean = kept.stageOpens()
 }
 
+/** The app's one [SongReadingState]; null in a drawing test, where each page makes its own. */
+internal val LocalSongReading = staticCompositionLocalOf<SongReadingState?> { null }
+
+/** The app's, or a new one whose picked keys survive a theme change and a process death. */
 @Composable
 internal fun rememberSongReading(): SongReadingState {
-    val context = LocalContext.current
-    return remember { SongReadingState(SongReading(PrefsKeyValueStore(context, "song"))) }
+    val shared = LocalSongReading.current
+    return if (shared != null) {
+        shared
+    } else {
+        val context = LocalContext.current
+        rememberSaveable(
+            saver = Saver<SongReadingState, String>(
+                save = { BackstageJson.encodeToString(SongPicks.serializer(), it.picks) },
+                restore = { saved ->
+                    val picks = runCatching { BackstageJson.decodeFromString(SongPicks.serializer(), saved) }.getOrDefault(SongPicks())
+                    SongReadingState(SongReading(PrefsKeyValueStore(context, "song")), picks)
+                },
+            ),
+        ) { SongReadingState(SongReading(PrefsKeyValueStore(context, "song"))) }
+    }
 }
 
 /** The style [by] times bigger. It multiplies the sp, so the phone's own text size still counts on top. */
@@ -163,7 +202,29 @@ private fun RoundLabel(text: String, ink: Color) {
     }
 }
 
-/** A song page's quiet pill («Atril», a chart's version): 48 dp to touch, 40 to see. */
+/** What a chart leaves behind with its chords off: that there are some, and the way to them. */
+@Composable
+internal fun HiddenChords(show: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button, onClick = show)
+            .semantics { contentDescription = "Acordes ocultos. Mostrar" },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            buildAnnotatedString {
+                append("Acordes ocultos · ")
+                withStyle(SpanStyle(color = BS.accent, fontFamily = BackstageFonts.bodySemibold)) { append("Mostrar") }
+            },
+            style = bsBody(15),
+            color = BS.inkMuted,
+        )
+    }
+}
+
+/** A song page's quiet pill («Atril», a chart's version): 48 dp to touch, 40 to see. [end]: a mark after the words. */
 @Composable
 internal fun SongPill(
     text: String,
@@ -172,6 +233,7 @@ internal fun SongPill(
     icon: ImageVector? = null,
     active: Boolean = false,
     label: String = text,
+    end: ImageVector? = null,
 ) {
     val tint = if (active) BS.accent else BS.ink
     Row(
@@ -190,5 +252,6 @@ internal fun SongPill(
     ) {
         icon?.let { LineIcon(it, 14.dp, tint) }
         Text(text, style = bsBody(15, BodyWeight.Semibold), color = tint, maxLines = 1)
+        end?.let { LineIcon(it, 12.dp, tint) }
     }
 }
