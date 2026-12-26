@@ -28,7 +28,7 @@ struct AdminTab: View {
     /// «Disponibilidad» (A-M5): a new screen (and a fresh read) per visit.
     @State private var showAvailability = false
     /// «Datos de servicios» (N-SV1 D11): nil until the first read lands; read when the tab appears, at
-    /// most once per five minutes (the read covers every stored service).
+    /// most once per ten minutes (the read covers every stored service).
     @State private var integrity: IntegrityLoad?
     @State private var integrityReadAt: Date?
     /// The last read failed after an earlier one landed: the list stays, the subtitle says it failed.
@@ -44,6 +44,9 @@ struct AdminTab: View {
     @State private var optionsOpen = false
     /// The `publicationChanges` the drafts list was last read after.
     @State private var draftsSeen = 0
+    @State private var draftsReadAt: Date?
+    /// Reads of what the next step says, on their way: nothing is said meanwhile.
+    @State private var stepReads = 0
     /// «Aprobadas»'s past months, loaded when that filter is first shown (Frank, 2026-12-01).
     @State private var history = ApprovedHistory(day: ApprovedHistory.currentDay())
     @State private var archived: ArchivedOpen?
@@ -60,13 +63,17 @@ struct AdminTab: View {
                     loadOlder: { Task { await loadOlderMonth() } },
                     openArchived: { archived = ArchivedOpen(proposal: $0) }
                 ) {
-                    if let nextStep {
-                        AdminNextStepCard(step: nextStep) { take(nextStep) }
+                    let step = nextStep(at: Date())
+                    if let step {
+                        AdminNextStepCard(step: step) { take(step) }
                     }
                     // The drafts stay in view; the other options fold under one row, closed on
                     // each new tab (Frank, 2026-12-10: eight open rows pushed the drafts and the
                     // queue off the screen, «parece como que no hay dónde revisarlos»).
-                    DraftServicesEntry(drafts: drafts) { showDrafts = true }
+                    // While the sentence is about them, its button opens the same list.
+                    if step?.publishes != true {
+                        DraftServicesEntry(drafts: drafts) { showDrafts = true }
+                    }
                     AdminOptionsFold(
                         open: $optionsOpen,
                         attention: AdminOptionsCopy.attention(
@@ -161,10 +168,24 @@ struct AdminTab: View {
             if case .idle = model.adminProposals { await model.loadAdminProposals() }
         }
         .task {
-            // D11: one read when the tab appears, at most once per five minutes; a failed read is tried
-            // again on the next visit. No polling.
-            if case .loaded = integrity, !integrityStale, let at = integrityReadAt, Date().timeIntervalSince(at) < 300 { return }
+            // D11: one read when the tab first appears; a failed one is tried again on the next visit. Once read, it is
+            // read again when it is old, with the rest of the next step.
+            if integrityReadAt != nil, !integrityStale { return }
             _ = await loadIntegrity()
+        }
+        .task(id: scenePhase) {
+            // Each visit to the tab, each return of the app, and again when what was read gets old with the tab open.
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                await readStepAgain()
+                if stepIsOld {
+                    // It failed, or the app's own read on its return overtook it: a minute later it is known, and what
+                    // failed waits for the next visit.
+                    try? await Task.sleep(for: .seconds(60))
+                    if Task.isCancelled || stepIsOld { return }
+                }
+                try? await Task.sleep(for: .seconds(stepHolds))
+            }
         }
         .task(id: model.publicationChanges) {
             // Each visit to the tab: a first read that failed (or found the caller not an admin
@@ -176,14 +197,58 @@ struct AdminTab: View {
         }
     }
 
-    /// Nil until the drafts and the proposals are read.
-    private var nextStep: AdminNextStep? {
-        guard case .loaded(let unpublished) = drafts, case .loaded(let proposals) = model.adminProposals else { return nil }
+    /// Nil until the drafts and the proposals are read, and again once either is old.
+    private func nextStep(at now: Date) -> AdminNextStep? {
+        guard stepReads == 0,
+              case .loaded(let unpublished) = drafts, AdminNextStep.isFresh(draftsReadAt, now: now),
+              case .loaded(let proposals) = model.adminProposals, AdminNextStep.isFresh(model.adminProposalsReadAt, now: now)
+        else { return nil }
         var published: [AppService]?
-        if case .loaded(_, let list) = model.services { published = list }
+        if case .loaded(_, let list) = model.services, AdminNextStep.isFresh(model.servicesLoadedAt, now: now) { published = list }
+        var clear = false
+        if case .loaded(let answer) = integrity, !integrityStale, AdminNextStep.isFresh(integrityReadAt, now: now) {
+            clear = answer.clean && model.monthPlan?.pending == nil
+        }
         return .of(
-            today: CalendarController.cdmxToday(Date()), drafts: unpublished, proposals: proposals, services: published
+            today: CalendarController.cdmxToday(now), drafts: unpublished, proposals: proposals, services: published, allClear: clear
         )
+    }
+
+    /// When each thing the next step says was read; nil while its first read is on its way (or, for the integrity, being
+    /// tried again), which is not `readStepAgain`'s.
+    private var stepReadAt: [Date?] {
+        [draftsReadAt, model.adminProposalsReadAt, model.servicesLoadedAt, integrityStale ? nil : integrityReadAt]
+    }
+
+    private var stepIsOld: Bool {
+        let now = Date()
+        return stepReadAt.contains { $0 != nil && !AdminNextStep.isFresh($0, now: now) }
+    }
+
+    /// Seconds until the oldest of those reads is too old; a minute at most while one is missing.
+    private var stepHolds: TimeInterval {
+        let known = stepReadAt.compactMap { $0 }
+        let left = known.min().map { AdminNextStep.trusted - Date().timeIntervalSince($0) } ?? 60
+        return max(1, known.count == stepReadAt.count ? left : min(left, 60))
+    }
+
+    /// Reads again whatever of the next step is old; `all`, whatever its age: a push may bring what the last read did not
+    /// have.
+    private func readStepAgain(all: Bool = false) async {
+        let now = Date()
+        let wanted = stepReadAt.map { $0 != nil && (all || !AdminNextStep.isFresh($0, now: now)) }
+        guard wanted.contains(true) else { return }
+        stepReads += 1
+        // Their own tasks: leaving the tab half way must not read as «sin conexión».
+        let unpublished = Task { if wanted[0] { _ = await loadDrafts() } }
+        let proposals = Task { if wanted[1] { await model.loadAdminProposals() } }
+        let services = Task { if wanted[2] { await model.loadServices() } }
+        let checked = Task { if wanted[3] { _ = await loadIntegrity() } }
+        _ = await unpublished.value
+        _ = await proposals.value
+        _ = await services.value
+        _ = await checked.value
+        stepReads -= 1
     }
 
     private func take(_ step: AdminNextStep) {
@@ -201,6 +266,7 @@ struct AdminTab: View {
     /// (the month plan lives on the model), so they close.
     private func openPushTarget() {
         guard ministryShowing, let target = model.pushTarget, target.isAdmin, let taken = model.consumePushTarget() else { return }
+        Task { await readStepAgain(all: true) }
         guard !showRules, !showEditMonth, !showPeople else { return }
         path = []
         archived = nil
@@ -292,6 +358,7 @@ struct AdminTab: View {
             return false
         }
         drafts = answer
+        draftsReadAt = Date()
         return true
     }
 }

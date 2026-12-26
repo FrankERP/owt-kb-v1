@@ -72,6 +72,8 @@ final class AppModel {
     /// list only when this is newer than the one it applied last: a read that failed, or was
     /// superseded, leaves the old list in place and must not land on the detail again (spec D4).
     private(set) var adminProposalsLanded = 0
+    /// When that list was read.
+    private(set) var adminProposalsReadAt: Date?
     private(set) var catalogue: Catalogue = .idle
     /// Songs already opened in this run: a song reopens at once, and offline.
     private var openedSongs: [String: SongDetail] = [:]
@@ -80,7 +82,7 @@ final class AppModel {
     private(set) var songCatalog: SongCatalogRead?
     private(set) var services: Services = .loading
     /// When the list last loaded, so coming back to the app refreshes a list left from another day.
-    private var servicesLoadedAt: Date?
+    private(set) var servicesLoadedAt: Date?
     private var catalogueLoadedAt: Date?
     /// The last `today` the server sent, so a service page left open keeps its countdown while
     /// the list reloads or fails.
@@ -752,6 +754,7 @@ final class AppModel {
             let answer = try await api.adminProposals()
             guard read == adminProposalsRead else { return }
             adminProposalsLanded = read
+            adminProposalsReadAt = Date()
             adminProposals = .loaded(answer.proposals)
         } catch APIError.forbidden {
             guard read == adminProposalsRead else { return }
@@ -1481,6 +1484,7 @@ final class AppModel {
         toast = nil
         services = .loading
         servicesLoadedAt = nil
+        adminProposalsReadAt = nil
         catalogueLoadedAt = nil
         lastToday = ""
         adminProposals = .idle
