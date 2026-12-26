@@ -18,14 +18,29 @@ struct NextServicePlan: Codable, Equatable {
         let time: String?
         /// «EG»; empty for a seat with no name.
         let seat: String
+
+        /// The title when it says something: «Domingo» beside «Dom 10» is the day twice.
+        var ownTitle: String? { spokenDay.lowercased().hasPrefix(title.lowercased()) ? nil : title }
     }
 
     struct Moment: Codable, Equatable {
         let from: Date
-        /// Its place in `services`; nil once there is nothing more to say.
+        /// Its place in `services`; nil when there is none to show.
         let service: Int?
-        /// «En 4 días», «Mañana», «Empieza en 2 h», «En curso».
+        /// «En 4 días», «Mañana», «Empieza en 2 h», «En curso»; with no service, `NextServicePlan.noServices`, or empty once this
+        /// is too old to say anything.
         let words: String
+    }
+
+    /// Read, and they serve in none.
+    static let noServices = "No tienes servicios próximos"
+
+    /// On the one line over the clock, which shows no title: «Te toca en 3 días», «Te toca en 2 h». «En curso» stays.
+    static func inline(_ words: String) -> String {
+        guard words != "En curso", !words.isEmpty else { return words }
+        let starts = "Empieza "
+        if words.hasPrefix(starts) { return "Te toca \(words.dropFirst(starts.count))" }
+        return "Te toca \(words.prefix(1).lowercased())\(words.dropFirst())"
     }
 
     static let currentVersion = 1

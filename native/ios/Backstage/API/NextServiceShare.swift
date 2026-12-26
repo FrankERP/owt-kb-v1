@@ -9,14 +9,19 @@ extension NextServicePlan {
 
     /// The person's own services among the published ones, and what to say from each moment on: a new count every
     /// midnight in Mexico City and, on the day, every hour and then every five minutes down to the start; «En curso»
-    /// until it ends; then the next one. Nil when they serve in none.
-    static func make(_ services: [AppService], now: Date) -> NextServicePlan? {
+    /// until it ends; then the next one, or that there is none.
+    static func make(_ services: [AppService], now: Date) -> NextServicePlan {
         let last = now.addingTimeInterval(trusted)
         var shared: [Service] = []
         var moments: [Moment] = []
         var from = now
-        for service in services where service.isMine && shared.count < kept {
+        var more = false
+        for service in services where service.isMine {
             guard let end = finish(of: service), end > from else { continue }
+            if shared.count == kept {
+                more = true
+                break
+            }
             for at in turns(of: service, from: from, to: min(end, last)) {
                 let words = ServiceCountdown.words(today: DayMath.cdmxToday(at), date: service.date, time: service.time, now: at)
                 moments.append(Moment(from: at, service: shared.count, words: words ?? ""))
@@ -30,8 +35,8 @@ extension NextServicePlan {
             from = end
             if from >= last { break }
         }
-        guard !shared.isEmpty else { return nil }
-        moments.append(Moment(from: min(from, last), service: nil, words: ""))
+        if !more, from < last { moments.append(Moment(from: from, service: nil, words: noServices)) }
+        moments.append(Moment(from: more ? min(from, last) : last, service: nil, words: ""))
         return NextServicePlan(services: shared, moments: moments)
     }
 

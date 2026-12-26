@@ -26,8 +26,8 @@ struct NextServiceWidget: Widget {
 
 struct NextServiceEntry: TimelineEntry {
     let date: Date
-    /// Nil: signed out, no service of theirs, or too long without opening the app.
     let service: NextServicePlan.Service?
+    /// With no service: that they serve in none, or empty when signed out or too long without opening the app.
     let words: String
 
     static let nothing = NextServiceEntry(date: Date(), service: nil, words: "")
@@ -90,7 +90,7 @@ private struct NextServiceView: View {
         if let service = entry.service {
             switch family {
             case .accessoryInline:
-                Text([entry.words, service.time].compactMap { $0 }.joined(separator: " · "))
+                Text([NextServicePlan.inline(entry.words), service.time].compactMap { $0 }.joined(separator: " · "))
             case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 1) {
                     Text(entry.words).font(.headline).widgetAccentable()
@@ -129,9 +129,11 @@ private struct NextServiceView: View {
                 .font(.custom("Urbanist-SemiBold", size: 13, relativeTo: .footnote))
                 .foregroundStyle(WidgetInk.dim)
             }
-            Text([service.title, service.time].compactMap { $0 }.joined(separator: " · "))
-                .font(.custom("Urbanist-SemiBold", size: 15, relativeTo: .subheadline))
-                .foregroundStyle(WidgetInk.ink)
+            if service.ownTitle != nil || service.time != nil {
+                Text([service.ownTitle, service.time].compactMap { $0 }.joined(separator: " · "))
+                    .font(.custom("Urbanist-SemiBold", size: 15, relativeTo: .subheadline))
+                    .foregroundStyle(WidgetInk.ink)
+            }
             Text(seat(service))
                 .font(.custom("Urbanist-SemiBold", size: 13, relativeTo: .footnote))
                 .foregroundStyle(WidgetInk.mine)
@@ -144,10 +146,11 @@ private struct NextServiceView: View {
 
     @ViewBuilder
     private var nothing: some View {
+        let none = !entry.words.isEmpty
         if family == .accessoryInline {
-            Text("Abre Backstage")
+            Text(none ? entry.words : "Abre Backstage")
         } else {
-            Text("Abre Backstage para ver tu próximo servicio.")
+            Text(none ? entry.words : "Abre Backstage para ver tu próximo servicio")
                 .font(.custom("Urbanist-SemiBold", size: 14, relativeTo: .subheadline))
                 .foregroundStyle(family == .systemSmall ? WidgetInk.dim : .primary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -160,12 +163,11 @@ private struct NextServiceView: View {
 
     private func seat(_ service: NextServicePlan.Service) -> String { service.seat.isEmpty ? "Te toca" : "Tú · \(service.seat)" }
 
-    /// The title says something only when it is not the day over again.
     private func place(_ service: NextServicePlan.Service) -> String {
-        service.spokenDay.lowercased().hasPrefix(service.title.lowercased()) ? seat(service) : "\(service.title) · \(seat(service))"
+        [service.ownTitle, seat(service)].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func spoken(_ service: NextServicePlan.Service) -> String {
-        [entry.words, service.title, service.spokenDay, service.time, seat(service)].compactMap { $0 }.joined(separator: ", ")
+        [entry.words, service.ownTitle, service.spokenDay, service.time, seat(service)].compactMap { $0 }.joined(separator: ", ")
     }
 }
