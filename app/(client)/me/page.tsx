@@ -33,6 +33,8 @@ import { MEMBER_PHOTO_VALUE, memberFields, priv } from "@/app/utils/memberPrivat
 import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 import { horizon } from "./queries";
 import { KIDS_SEATS, KIDS_SEAT_LABELS, type KidsSeat } from "@/app/utils/kidsTypes";
+import QuietState from "@/app/components/ui/QuietState";
+import RetryRead from "@/app/components/RetryRead";
 
 export const metadata: Metadata = {
   title: "Mi perfil — Backstage",
@@ -472,7 +474,7 @@ export default async function MePage() {
     const state = PROPOSAL_STATE[proposal.status];
     return (
       <>
-        <p className={`mt-4 flex items-center gap-1.5 font-label text-xs uppercase tracking-widest ${state.tone}`}>
+        <p className={`mt-4 flex items-center gap-1.5 font-label text-[12px] ${state.tone}`}>
           {state.icon}
           {state.label}
         </p>
@@ -614,14 +616,8 @@ export default async function MePage() {
             /* No live-region role: this is server-rendered and present at first
                paint, so nothing is being INSERTED for a live region to announce,
                and screen readers treat already-present live content
-               inconsistently. The heading carries the message. */
-            <div className="rounded-xl border border-negative-strong/30 bg-negative-surface-deepest/35 px-5 py-6 text-center">
-              <h3 className="font-display text-lg uppercase text-negative-fg">No pudimos cargar tu perfil</h3>
-              <p className="font-body text-sm text-mono-500 mt-1">
-                Tu disponibilidad no está disponible ahora mismo.
-                Recarga la página; si sigue igual, avísale a un administrador.
-              </p>
-            </div>
+               inconsistently. */
+            <QuietState failed text="No pudimos cargar tu perfil."><RetryRead /></QuietState>
           )}
           <AccountList labelledBy="tu-cuenta-title">
             {showYear && (

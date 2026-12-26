@@ -30,6 +30,8 @@ import GroupClasses from "@/app/components/jovenes/GroupClasses";
 import MonthMap from "@/app/components/jovenes/MonthMap";
 import PlannerSections from "@/app/components/jovenes/PlannerSections";
 import { revealProps } from "@/app/utils/reveal";
+import QuietState from "@/app/components/ui/QuietState";
+import RetryRead from "@/app/components/RetryRead";
 
 export const metadata: Metadata = {
   title: "Planear Jóvenes — Backstage",
@@ -143,12 +145,7 @@ export default async function JovenesPlannerPage({ searchParams }: { searchParam
           )}
         </header>
         {unavailable ? (
-          <p
-            role="alert"
-            className="mt-10 border-l-2 border-negative-strong/60 py-1 pl-4 font-body text-[15px] leading-snug text-negative-fg"
-          >
-            No pudimos leer las reuniones en este momento. Intenta de nuevo más tarde.
-          </p>
+          <QuietState failed role="alert" text="No pudimos leer las reuniones."><RetryRead /></QuietState>
         ) : (
           // One section at a time on a phone, all three beside the month map from `lg`
           // (`PlannerSections`, 2026-11-17).

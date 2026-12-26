@@ -10,6 +10,8 @@ import { revealProps } from "@/app/utils/reveal";
 import { KIDS_SEATS, KIDS_SEAT_LABELS, type KidsSeat } from "@/app/utils/kidsTypes";
 import { serviceDayKey } from "@/app/utils/serviceReadSelect";
 import { KIDS_MEMBER_SUNDAYS_QUERY } from "@/app/utils/kidsMemberSundays";
+import QuietState from "@/app/components/ui/QuietState";
+import { CalendarIcon } from "@/app/components/ui/icons";
 
 export const metadata: Metadata = {
   title: "Oasis Kids — Backstage",
@@ -97,13 +99,7 @@ export default async function KidsPage() {
         </div>
 
         {sundays.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-20 text-mono-600" {...revealProps(1)}>
-            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-              <line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
-            </svg>
-            <p className="font-label text-sm uppercase tracking-widest">Aún no hay domingos publicados</p>
-          </div>
+          <QuietState text="Aún no hay domingos publicados." icon={<CalendarIcon size={24} />} {...revealProps(1)} />
         ) : (
           <div className="space-y-5">
             {sundays.map(({ day, row, mine }, i) => (
@@ -121,7 +117,7 @@ export default async function KidsPage() {
                     {sundayLabel(day)}
                   </h3>
                   {mine.length > 0 && (
-                    <span className="animate-pop rounded-full border border-accent px-3 py-1 font-label text-[11px] uppercase tracking-widest text-accent">
+                    <span className="animate-pop rounded-full border border-accent px-3 py-1 font-label text-[12px] text-accent">
                       Te toca — {mine.map((seat) => KIDS_SEAT_LABELS[seat]).join(" · ")}
                     </span>
                   )}

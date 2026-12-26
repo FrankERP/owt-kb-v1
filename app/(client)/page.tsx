@@ -13,7 +13,7 @@ import { requireWorshipPage } from "../utils/worshipPageGate";
 import { myNameFromSession } from "../utils/agenda";
 import { greetingService, homeGreeting } from "../utils/homeGreeting";
 import { HOME_NEXT_SEATS_GROQ, homeNextSeat, homeNextSeatWords, type HomeNextSeatRow } from "../utils/homeNextSeat";
-import { ChevronRightIcon } from "../components/ui/icons";
+import { ChevronRightIcon, CalendarIcon } from "../components/ui/icons";
 import Link from "next/link";
 import { seatPhotos } from "../utils/teamSections";
 import { heroPhotoPosition, heroPhotoSrc, SHEET_TITLE, type HomeHero } from "../utils/homeHero";
@@ -22,6 +22,7 @@ import { SONG_COVER_GROQ } from "../utils/songCover";
 import { memberFields, priv, MEMBER_PHOTO_VALUE } from "../utils/memberPrivateGroq";
 import { resolveMemberPhotos } from "../utils/memberPhotoUrl";
 import { HOME_PENDING_PROPOSALS_GROQ, pendingProposalFor } from "../utils/homePendingProposal";
+import QuietState from "@/app/components/ui/QuietState";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -352,19 +353,9 @@ export default async function Home() {
       <div className="mx-auto mb-16 max-w-7xl px-6 pt-6">
         {/* No hero means no painting service at all — the quiet-week state. */}
         {!hero ? (
-          <div className="flex flex-col items-center gap-3 py-16 text-mono-600">
-            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-              <line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
-            </svg>
-            <p className="font-label text-sm uppercase tracking-widest text-center">Aún no hay servicios publicados esta semana</p>
-            {/* A quiet week with nowhere to go read as an error. Two ways on: the
-                calendar (what comes next) and the library (what to rehearse). */}
-            <div className="flex flex-wrap justify-center gap-2 pt-1">
-              <Button variant="secondary" size="sm" href="/schedule">Ver calendario</Button>
-              <Button variant="ghost" size="sm" href="/biblioteca">Biblioteca</Button>
-            </div>
-          </div>
+          <QuietState text="Todavía no hay servicios publicados." icon={<CalendarIcon size={24} />}>
+            <Button variant="primary" href="/schedule">Ver calendario</Button>
+          </QuietState>
         ) : (
           <>
             {/* The next service is a CARD, open, and takes the one light pass around its
