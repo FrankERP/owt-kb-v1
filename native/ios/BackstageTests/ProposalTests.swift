@@ -524,6 +524,41 @@ final class ProposalDraftStateTests: XCTestCase {
         XCTAssertEqual(ProposalMessageOutcome.from(status: 503, data: data("{}")), .failed)
     }
 
+    /// «Cambios solicitados» opens on what was asked: the admin's last words in the proposal's own thread.
+    func testTheReviewCommentIsTheLastAdminMessageOfTheProposal() {
+        func message(_ key: String, _ role: String, _ at: String?, _ body: String? = nil) -> ThreadMessage {
+            ThreadMessage(key: key, authorName: "Dani", authorRole: role, kind: nil, body: body ?? key, at: at, editedAt: nil, mine: false)
+        }
+        let service = [message("team", "admin", "2026-11-29T10:00:00Z")]
+        let thread = service + [
+            message("old", "admin", "2026-11-26T10:00:00Z"),
+            message("new", "admin", "2026-11-27T10:00:00Z"),
+            message("lead", "lead", "2026-11-28T10:00:00Z"),
+            message("blank", "admin", "2026-11-28T11:00:00Z", "  "),
+        ]
+        func text(_ status: ProposalStatus?, _ conversation: [ThreadMessage], _ notes: String? = nil) -> String? {
+            ReviewComment.of(status: status, conversation: conversation, service: service, adminNotes: notes)?.text
+        }
+        XCTAssertEqual(text(.changesRequested, thread, "nota vieja"), "new")
+        XCTAssertEqual(text(.changesRequested, service, "nota vieja"), "nota vieja")
+        XCTAssertNil(text(.changesRequested, service, " "))
+        for status in [nil, .draft, .pending, .approved] as [ProposalStatus?] {
+            XCTAssertNil(text(status, thread, "nota vieja"), "only while changes are asked")
+        }
+    }
+
+    func testApprovedShinesOnceForEachService() throws {
+        let suite = "approval-shine-test"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertTrue(ApprovalShine.firstSight("a", defaults: defaults))
+        XCTAssertFalse(ApprovalShine.firstSight("a", defaults: defaults))
+        XCTAssertTrue(ApprovalShine.firstSight("b", defaults: defaults))
+        for i in 0..<ApprovalShine.kept { _ = ApprovalShine.firstSight("s\(i)", defaults: defaults) }
+        XCTAssertEqual(defaults.stringArray(forKey: ApprovalShine.key)?.count, ApprovalShine.kept)
+    }
+
     func testTheThreadStaysOpenThroughTheServiceDayInMexicoCity() throws {
         // 2026-11-28 05:30 UTC is still the 27th in Mexico City (UTC-6).
         let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-11-28T05:30:00Z"))

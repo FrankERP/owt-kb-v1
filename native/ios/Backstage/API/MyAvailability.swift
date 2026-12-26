@@ -358,8 +358,17 @@ enum MyAvailabilityCopy {
     static let saved = "Guardado"
     static let readFailed = "No se pudo cargar tu disponibilidad. No sabemos qué días tienes marcados."
     static let jovenesNotice = "Quien planea en Jóvenes ve estos días, sin tu nota."
-    static let hint = "Toca un día para marcarlo o verlo. Deslizar solo mueve el calendario."
+    static let hint = "Toca un día para marcarlo; se guarda solo. Tócalo otra vez para escribir la razón o quitarlo. Deslizar solo mueve el calendario."
+    static let tapOffline = "No hay conexión. El día quedó como estaba."
+    static let tapSaving = "Guardando…"
     static let tooLong = "Máximo 2 000 caracteres"
+
+    static func tapFailed(_ n: Int) -> String {
+        n == 1 ? "No se pudo guardar. El día quedó como estaba." : "No se pudo guardar. Los días quedaron como estaban."
+    }
+
+    /// «13 de diciembre marcado».
+    static func tapSaved(_ date: String) -> String { "\(DayMath.shortLabel(date)) marcado" }
 
     static func days(_ n: Int) -> String { n == 1 ? "1 día marcado" : "\(n) días marcados" }
     static func changes(_ n: Int) -> String { n == 1 ? "1 cambio sin guardar" : "\(n) cambios sin guardar" }

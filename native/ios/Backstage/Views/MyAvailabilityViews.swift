@@ -2,9 +2,10 @@ import SwiftUI
 
 // «Mi disponibilidad» (ADR-0091 M-D1; screens in `2026-12-08-native-my-availability-ux.md`, rules in the spec
 // beside it): the days the signed-in person cannot serve. Sliding only scrolls (Frank 2026-12-08: a drag
-// that marked days marked them by accident): a tap opens the day's sheet, and «Marcar fechas» marks one
-// date or a range from a start date to an end date. Every edit stays local until «Guardar»; the
-// state lives in `MyAvailabilityStore` on the app model, so the Calendario's row (Inicio's for someone without one) and the profile's say the same.
+// that marked days marked them by accident). A tap on an unmarked day marks it and saves it at once, with
+// «Deshacer» for a few seconds; a tap on a marked one opens its sheet, for the reason or to take it off. «Marcar
+// fechas» marks one date or a range from a start date to an end date, and «Repetir» a series: those, a reason and a
+// removal stay local until «Guardar». The state lives in `MyAvailabilityStore` on the app model, so the Calendario's row (Inicio's for someone without one) and the profile's say the same.
 
 // MARK: Entry rows (the Calendario or Inicio, «Tu perfil»)
 
@@ -81,9 +82,15 @@ enum MyAvailabilitySheet: Identifiable, Equatable {
 
 /// «49 días marcados · Deshacer», for six seconds.
 struct MyAvailabilityUndoToast: Equatable, Identifiable {
+    enum Act: Equatable {
+        /// Edits not saved yet: put back as they were.
+        case edits(text: String, MyAvailabilityUndo)
+        /// A day a tap marked and saved: taken off on the server too.
+        case tap(String)
+    }
+
     let id = UUID()
-    let text: String
-    let undo: MyAvailabilityUndo
+    let act: Act
 }
 
 struct MyAvailabilityScreen: View {
@@ -123,7 +130,10 @@ struct MyAvailabilityScreen: View {
                     Task {
                         await store.save()
                         // Leaves only after a good answer (UX §9); a refused or unsent save stays.
-                        if store.pendingCount == 0, store.saveLine == nil, !store.saving { dismiss() }
+                        guard store.pendingCount == 0, store.saveLine == nil, !store.saving else { return }
+                        // Long enough to read «Guardado» in the button.
+                        try? await Task.sleep(for: SaveMoment.hold)
+                        if store.pendingCount == 0 { dismiss() }
                     }
                 }
                 Button("Descartar cambios", role: .destructive) {
@@ -143,20 +153,24 @@ struct MyAvailabilityScreen: View {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await store.refreshIfStale() } }
             }
-            .onChange(of: store.toast) { _, line in
-                guard let line else { return }
-                model.toast = .good(line)
-                store.toast = nil
-            }
             .onChange(of: store.saving) { _, saving in
-                // An undo offered before a save would restore nothing after it (review LOW 5).
-                if saving { undoToast = nil }
+                // An undo of edits offered before a save would restore nothing after it (review LOW 5). A tap's own
+                // save keeps its «Deshacer».
+                if saving, case .edits? = undoToast?.act { undoToast = nil }
             }
+            .onChange(of: store.savedCount) { _, _ in
+                if case .tap(let date)? = undoToast?.act, !store.taps.contains(date) {
+                    AccessibilityNotification.Announcement(MyAvailabilityCopy.tapSaved(date)).post()
+                }
+            }
+            // The day went back, or its save is unconfirmed and says so under the calendar: nothing to undo here.
+            .onChange(of: store.failedCount) { _, _ in undoToast = nil }
             .task(id: undoToast?.id) {
                 guard undoToast != nil else { return }
                 try? await Task.sleep(nanoseconds: 6_000_000_000)
                 if !Task.isCancelled { undoToast = nil }
             }
+            // Success only once the server has it; the tap itself is the light impact below.
             .sensoryFeedback(.success, trigger: store.savedCount)
             .sensoryFeedback(.error, trigger: store.failedCount)
             .sensoryFeedback(.impact(weight: .light), trigger: marks)
@@ -196,7 +210,7 @@ struct MyAvailabilityScreen: View {
                         .disabled(store.phase != .ready)
                     Button { sheet = .legend } label: { Label("Qué significa cada marca", systemImage: "questionmark.circle") }
                     Button(role: .destructive) { confirmDiscard = true } label: { Label("Descartar cambios", systemImage: "arrow.uturn.backward") }
-                        .disabled(store.pending.isEmpty)
+                        .disabled(store.pendingCount == 0)
                     Button { Task { await store.reread() } } label: { Label("Volver a cargar", systemImage: "arrow.clockwise") }
                         .disabled(store.saving)
                 } label: {
@@ -229,7 +243,7 @@ struct MyAvailabilityScreen: View {
                     MyAvailabilityListLens(
                         store: store,
                         open: { sheet = .days($0, nil) },
-                        removed: { text, undo in undoToast = MyAvailabilityUndoToast(text: text, undo: undo) },
+                        removed: { text, undo in undoToast = MyAvailabilityUndoToast(act: .edits(text: text, undo)) },
                         toCalendar: { lens = .calendar }
                     )
                 }
@@ -533,10 +547,11 @@ struct MyAvailabilityScreen: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.accessibilityLabel(iso, shown: shown, tones: tones, unsaved: unsaved, today: today))
         .accessibilityAddTraits(.isButton)
+        .accessibilityHint(!editable ? "" : shown == nil ? "Lo marca como no disponible y lo guarda" : "Abre el día")
         .accessibilityActions {
             if editable {
                 if shown == nil {
-                    Button("Marcar como no disponible") { store.mark([iso]); marks += 1 }
+                    Button("Marcar como no disponible") { tap(iso) }
                 } else {
                     Button("Quitar esta fecha") { store.unmark([iso]); marks += 1 }
                     Button("Escribir la razón") { sheet = .days([iso], nil) }
@@ -558,12 +573,24 @@ struct MyAvailabilityScreen: View {
         return parts.joined(separator: ", ")
     }
 
+    /// An unmarked day is marked and saved at once; a marked one opens its sheet (the reason, or taking it off).
     private func tap(_ iso: String) {
-        if store.canEdit(iso) {
+        if store.canEdit(iso), !store.isMarked(iso) {
+            guard hasSignal() else { return }
+            marks += 1
+            undoToast = store.tapMark(iso) ? MyAvailabilityUndoToast(act: .tap(iso)) : nil
+        } else if store.canEdit(iso) {
             sheet = .days([iso], nil)
         } else if iso < store.today, store.isMarked(iso) {
             sheet = .days([iso], nil)
         }
+    }
+
+    /// With no signal a tap changes nothing and says so: it would look saved until its answer never came.
+    private func hasSignal() -> Bool {
+        guard case .offline = model.connection else { return true }
+        model.toast = .bad(MyAvailabilityCopy.tapOffline)
+        return false
     }
 
     // MARK: Sheets and toasts
@@ -575,11 +602,11 @@ struct MyAvailabilityScreen: View {
             MyAvailabilityDaySheet(store: store, dates: dates, undo: undo)
         case .repeatSeries:
             MyAvailabilityRepeatSheet(store: store) { text, undo in
-                undoToast = MyAvailabilityUndoToast(text: text, undo: undo)
+                undoToast = MyAvailabilityUndoToast(act: .edits(text: text, undo))
             }
         case .range:
             MyAvailabilityRangeSheet(store: store) { text, undo in
-                undoToast = MyAvailabilityUndoToast(text: text, undo: undo)
+                undoToast = MyAvailabilityUndoToast(act: .edits(text: text, undo))
             }
         case .legend:
             ScrollView {
@@ -595,23 +622,40 @@ struct MyAvailabilityScreen: View {
 
     private func undoView(_ toast: MyAvailabilityUndoToast) -> some View {
         HStack(spacing: 12) {
-            Text(toast.text)
+            Text(text(of: toast.act))
                 .font(.bsBody(15, .semibold))
                 .foregroundStyle(BS.ink)
             Spacer(minLength: 4)
-            Button("Deshacer") {
-                store.restore(toast.undo)
+            Button {
+                switch toast.act {
+                case .edits(_, let undo): store.restore(undo)
+                case .tap(let date):
+                    guard hasSignal() else { return }
+                    store.undoTap(date)
+                }
                 undoToast = nil
+            } label: {
+                Text("Deshacer")
+                    .font(.bsBody(15, .semibold))
+                    .foregroundStyle(BS.accent)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
-            .font(.bsBody(15, .semibold))
-            .foregroundStyle(BS.accent)
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
         .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
         .padding(.horizontal, 16)
         .accessibilityElement(children: .combine)
+    }
+
+    /// A tap says «marcado» only once the server has it.
+    private func text(of act: MyAvailabilityUndoToast.Act) -> String {
+        switch act {
+        case .edits(let text, _): text
+        case .tap(let date): store.taps.contains(date) ? MyAvailabilityCopy.tapSaving : MyAvailabilityCopy.tapSaved(date)
+        }
     }
 }
 
@@ -737,6 +781,12 @@ struct MyAvailabilitySaveBar: View {
     let store: MyAvailabilityStore
     let save: () -> Void
     let retry: () -> Void
+    /// The save the button is saying «Guardado» for (`savedDrafts`), for a moment.
+    @State private var said: Int?
+
+    /// «Guardar»'s own save; a tap's shows on its day and its line instead.
+    private var working: Bool { store.saving && !store.savingTaps }
+    private var done: Bool { said != nil && store.pendingCount == 0 }
 
     var body: some View {
         VStack(spacing: 6) {
@@ -752,22 +802,26 @@ struct MyAvailabilitySaveBar: View {
         .padding(.vertical, hasContent ? 10 : 0)
         .background(hasContent ? AnyShapeStyle(BS.base.opacity(0.97)) : AnyShapeStyle(Color.clear))
         .animation(.easeOut(duration: 0.2), value: store.pendingCount)
+        .animation(.easeOut(duration: 0.2), value: said)
+        .onChange(of: store.savedDrafts) { _, now in
+            said = now
+            Task {
+                try? await Task.sleep(for: SaveMoment.hold)
+                if said == now { said = nil }
+            }
+        }
     }
 
     private var hasContent: Bool {
-        store.saving || store.saveLine != nil || store.pendingCount > 0 || store.locked || !store.notes.isEmpty
+        working || done || store.saveLine != nil || store.pendingCount > 0 || holdsBack || !store.notes.isEmpty
     }
+
+    /// An unconfirmed save keeps something waiting: an edit, or a day just tapped.
+    private var holdsBack: Bool { store.locked && !store.saving && (store.pendingCount > 0 || !store.taps.isEmpty) }
 
     @ViewBuilder
     private var bar: some View {
-        if store.saving {
-            HStack(spacing: 10) {
-                ProgressView()
-                Text("Guardando…").font(.bsBody(16)).foregroundStyle(BS.inkMuted)
-                Spacer()
-            }
-            .frame(minHeight: 50)
-        } else if let line = store.saveLine {
+        if let line = store.saveLine {
             HStack(spacing: 12) {
                 Text(Self.text(line))
                     .font(.bsBody(15, .semibold))
@@ -780,24 +834,38 @@ struct MyAvailabilitySaveBar: View {
                         .frame(maxWidth: 150)
                 }
             }
-        } else if store.locked, store.pendingCount > 0 {
+        } else if holdsBack {
             HStack(spacing: 10) {
                 ProgressView()
                 Text(MyAvailabilityCopy.confirming).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
                 Spacer()
             }
             .frame(minHeight: 50)
-        } else if store.pendingCount > 0 {
-            HStack(spacing: 12) {
-                Text(MyAvailabilityCopy.changes(store.pendingCount))
+        } else if let stage {
+            changes(working ? store.sent.count : store.pendingCount, stage: stage)
+        }
+    }
+
+    /// One row for the three moments, so the button stays the same one from the press to «Guardado».
+    private var stage: SaveStage? {
+        if working { return .working }
+        if store.pendingCount > 0 { return .idle }
+        return done ? .done : nil
+    }
+
+    private func changes(_ count: Int, stage: SaveStage) -> some View {
+        HStack(spacing: 12) {
+            if count > 0 {
+                Text(MyAvailabilityCopy.changes(count))
                     .font(.bsBody(16, .semibold))
                     .foregroundStyle(BS.ink)
-                Spacer(minLength: 4)
-                Button("Guardar", action: save)
-                    .buttonStyle(BrandButtonStyle())
-                    .frame(maxWidth: 150)
-                    .disabled(!store.canSave)
             }
+            Spacer(minLength: 4)
+            Button(action: save) { SaveButtonLabel(title: "Guardar", stage: stage) }
+                .buttonStyle(BrandButtonStyle())
+                .frame(maxWidth: 170)
+                .allowsHitTesting(stage == .idle)
+                .disabled(stage == .idle && !store.canSave)
         }
     }
 
