@@ -408,12 +408,13 @@ class TransposeTest {
         val moved = mapOf(
             "G" to "A", "G D" to "A E", "C#m7/G#" to "D#m7/A#", "Bb" to "C", "B♭" to "C", "Am - G" to "Bm - A",
             "Gsus4" to "Asus4", "Cmaj7" to "Dmaj7", "Cadd9" to "Dadd9", "Dm7♭5" to "Em7♭5", "C6/9" to "D6/9", "D | G" to "E | A",
+            "G D x2" to "A E x2", "G D 2x" to "A E 2x", "G D //" to "A E //", "G (x3)" to "A (x3)",
         )
         for ((typed, expected) in moved) {
             assertTrue(typed, Transpose.isChords(typed))
             assertEquals(typed, expected, Transpose.chord(typed, 2, "A"))
         }
-        for (words in listOf("N.C.", "Coro", "Estribillo", "Final", "Bridge", "x2", "Fade out", "Do", "G Coro", "-", "")) {
+        for (words in listOf("N.C.", "Coro", "Estribillo", "Final", "Bridge", "x2", "2x", "//", "Fade out", "Do", "G Coro", "-", "")) {
             assertFalse(words, Transpose.isChords(words))
             assertEquals(words, Transpose.chord(words, 2, "A"))
             assertEquals(words, Transpose.shownChord(words))

@@ -475,10 +475,11 @@ object Transpose {
     /** A root and what a chord can wear: its words, its numbers and any mark that is no letter. */
     private const val ONE_SIDE = """[A-G][b♭♯#]?(?:maj|min|dim|aug|sus|add|omit|no|alt|ma|mi|[mMºøΔ]|b(?=\d)|o(?=7)|[^\p{L}\s/])*"""
     private val oneChord = Regex("""$ONE_SIDE(?:/(?:$ONE_SIDE|\d+))*""")
-    private val betweenChords = Regex("""[-–—|/]+""")
+    /** What may stand beside the chords of a bracket: a dash or a bar («Am - G»), and how many times («G D x2», «2x», «//»). */
+    private val betweenChords = Regex("""[-–—|/]+|\(?(?:[xX×]\d+|\d+[xX×])\)?""")
     private val piece = Regex("""\S+""")
 
-    /** Every piece of the bracket, cut at its spaces, is a chord («[G D]»), with a dash or a bar between them at most. */
+    /** Every piece of the bracket, cut at its spaces, is a chord («[G D]») or stands beside one ([betweenChords]). */
     fun isChords(bracket: String): Boolean {
         val pieces = piece.findAll(bracket).map { it.value }.filterNot(betweenChords::matches).toList()
         return pieces.isNotEmpty() && pieces.all(oneChord::matches)
