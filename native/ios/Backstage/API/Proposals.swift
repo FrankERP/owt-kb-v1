@@ -63,6 +63,45 @@ enum ProposalStatus: String, Codable, Sendable {
     }
 }
 
+/// What the reviewer asked for, shown at the top of a proposal in «Cambios solicitados»: the admin's last message in
+/// the proposal's own thread, or the note an older review left.
+struct ReviewComment: Equatable, Sendable {
+    let text: String
+    /// Who wrote it; nil when the thread does not say.
+    let author: String?
+
+    /// `conversation` is the one on screen, the service's own messages among them: those are not about the proposal.
+    static func of(
+        status: ProposalStatus?, conversation: [ThreadMessage], service: [ThreadMessage], adminNotes: String?
+    ) -> ReviewComment? {
+        guard status == .changesRequested else { return nil }
+        let elsewhere = Set(service.map(\.key))
+        func written(_ text: String) -> Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        if let last = conversation
+            .filter({ $0.authorRole == "admin" && !elsewhere.contains($0.key) && written($0.body) })
+            .max(by: { ($0.at ?? "") < ($1.at ?? "") }) {
+            return ReviewComment(text: last.body, author: last.authorName)
+        }
+        guard let adminNotes, written(adminNotes) else { return nil }
+        return ReviewComment(text: adminNotes, author: nil)
+    }
+}
+
+/// «Aprobada» shines once per service on this phone, the first time its lead sees it.
+enum ApprovalShine {
+    static let key = "approvals-seen"
+    /// Enough for the services on screen several times over; the oldest go first.
+    static let kept = 40
+
+    /// True the first time only.
+    static func firstSight(_ serviceId: String, defaults: UserDefaults = .standard) -> Bool {
+        let seen = defaults.stringArray(forKey: key) ?? []
+        guard !seen.contains(serviceId) else { return false }
+        defaults.set(Array((seen + [serviceId]).suffix(kept)), forKey: key)
+        return true
+    }
+}
+
 /// `GET /api/app/v1/proposals/{roleId}`.
 struct ProposalEditorResponse: Decodable, Equatable, Sendable {
     struct Role: Decodable, Equatable, Sendable {

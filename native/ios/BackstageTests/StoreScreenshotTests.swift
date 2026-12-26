@@ -577,7 +577,8 @@ private enum StoreFixture {
             save: { _ in .notSent },
             memberId: { "store-me" },
             now: { now },
-            after: { _, _ in }
+            after: { _, _ in },
+            say: { _ in }
         )
         await model.myAvailability.read()
         XCTAssertEqual(model.myAvailability.phase, .ready)

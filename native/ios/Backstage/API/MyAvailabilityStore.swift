@@ -6,6 +6,11 @@ import Observation
 // `base`; a save sends them as changes; the server applies them to a fresh read (D4), so nothing here ever
 // discards the person's edits.
 //
+// A tap on a day is the exception: it saves by itself (`tapMark`, and `undoTap` for its «Deshacer»). A tap is a
+// pending end like any other, named in `taps` so the save bar does not count it, and sent through the same `send`,
+// one body at a time: a tap made during a flight waits for it and goes in the next one. So taps never overtake one
+// another, and every rule below holds for them too. One that fails goes back to how the day was, and says so.
+//
 // The rules that keep a lost answer safe (D5 «The lock»): an answer that never came (or is not the door's
 // JSON) may still commit, up to 60 s after the phone gave up (the door's `maxDuration` counts from arrival).
 // So from the first unknown outcome until a read that STARTED at or after `expiry` lands, the store is
@@ -21,6 +26,8 @@ struct MyAvailabilityCalls {
     let now: @MainActor () -> Date
     /// Runs `work` after `delay` seconds (the confirming read).
     let after: @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Void
+    /// The line over the tabs: a tap that could not be saved, wherever the person is by then.
+    let say: @MainActor (AppToast) -> Void
 
     @MainActor
     static func live(_ model: AppModel) -> MyAvailabilityCalls {
@@ -34,7 +41,8 @@ struct MyAvailabilityCalls {
                     try? await Task.sleep(nanoseconds: UInt64(max(0, delay) * 1_000_000_000))
                     work()
                 }
-            }
+            },
+            say: { [weak model] in model?.toast = $0 }
         )
     }
 
@@ -44,7 +52,8 @@ struct MyAvailabilityCalls {
         save: { _ in .notSent },
         memberId: { nil },
         now: { Date() },
-        after: { _, _ in }
+        after: { _, _ in },
+        say: { _ in }
     )
 }
 
@@ -101,6 +110,12 @@ final class MyAvailabilityStore {
     /// Set by an unknown outcome; cleared only by a read that started at or after it.
     private(set) var expiry: Date?
     private(set) var saving = false
+    /// The days a tap changed and is saving: their ends are in `pending`, waiting their turn or on their way.
+    private(set) var taps: Set<String> = []
+    /// The save in flight is a tap's, not «Guardar»'s.
+    private(set) var savingTaps = false
+    /// Sends the taps one body after another; nil while there is nothing to send.
+    @ObservationIgnored private(set) var tapFlight: Task<Void, Never>?
     private(set) var saveLine: Line?
     /// «Guardado. Además cambiaron…» or, after a read, «Cambiaron…».
     private(set) var mergeNotice: String?
@@ -120,8 +135,8 @@ final class MyAvailabilityStore {
     /// Bumped by each save that landed, each failure: the screen's haptics.
     private(set) var savedCount = 0
     private(set) var failedCount = 0
-    /// «Guardado», handed to the app's toast once.
-    var toast: String?
+    /// Bumped only by «Guardar»'s own saves: what its button turns into «Guardado».
+    private(set) var savedDrafts = 0
 
     private var generation = 0
     private var confirmTicket = 0
@@ -165,14 +180,15 @@ final class MyAvailabilityStore {
 
     func isMarked(_ date: String) -> Bool { shown(date) != nil }
 
-    /// A pending change that differs from the reference: drawn dashed, counted.
+    /// A pending change that differs from the reference: drawn dashed, counted. A tap is on its way, not unsaved,
+    /// unless an unconfirmed save holds it back.
     func isUnsaved(_ date: String) -> Bool {
-        guard let end = pending[date] else { return false }
+        guard let end = pending[date], locked || !taps.contains(date) else { return false }
         return Self.drawn(end) != reference(date)
     }
 
-    /// The web's rule: a day marked and unmarked again counts zero.
-    var pendingCount: Int { pending.keys.filter { isUnsaved($0) }.count }
+    /// The web's rule: a day marked and unmarked again counts zero. What waits for «Guardar», so never a tap.
+    var pendingCount: Int { pending.keys.filter { !taps.contains($0) && isUnsaved($0) }.count }
 
     /// Every day shown marked, sorted.
     var markedDays: [String] {
@@ -234,6 +250,8 @@ final class MyAvailabilityStore {
             guard canEdit(date), before[date] == nil, let end = change(date) else { continue }
             before[date] = .some(pending[date])
             put(date, end)
+            // Edited since the tap (its reason typed, or removed in its sheet): it waits for «Guardar» like any edit.
+            taps.remove(date)
         }
         if !before.isEmpty { clearLineAfterEdit() }
         return MyAvailabilityUndo(before: before, count: before.count)
@@ -271,13 +289,91 @@ final class MyAvailabilityStore {
     func restore(_ undo: MyAvailabilityUndo) {
         for (date, value) in undo.before {
             pending[date] = value
+            taps.remove(date)
         }
         clearLineAfterEdit()
     }
 
-    /// «Descartar cambios» (A3): the pending edits only — never `sent`, never the lock.
+    // MARK: Taps, saved by themselves
+
+    /// A tap on an unmarked day: marked, and on its way to the server. False when there was nothing to save (the day
+    /// cannot be edited, or the tap only took back an unsaved «Quitar»).
+    @discardableResult
+    func tapMark(_ date: String) -> Bool {
+        guard canEdit(date), !isMarked(date) else { return false }
+        return tapped(date, markValue(date))
+    }
+
+    /// A tap's «Deshacer»: the day unmarked again, on the server too when the mark already reached it.
+    @discardableResult
+    func undoTap(_ date: String) -> Bool {
+        guard canEdit(date), isMarked(date) else { return false }
+        return tapped(date, .cleared)
+    }
+
+    private func tapped(_ date: String, _ end: DayEnd) -> Bool {
+        put(date, end)
+        clearLineAfterEdit()
+        guard pending[date] != nil else {
+            taps.remove(date)
+            return false
+        }
+        taps.insert(date)
+        startTaps()
+        return true
+    }
+
+    private func startTaps() {
+        guard tapFlight == nil, !taps.isEmpty, !saving, !locked else { return }
+        tapFlight = Task { await self.sendTaps() }
+    }
+
+    /// One body after another until no tap is left. It stops at a lock: the confirming read starts it again.
+    private func sendTaps() async {
+        defer { tapFlight = nil }
+        while let me = calls.memberId(), me == owner, let ends = nextTaps() {
+            await send(MyAvailabilityBody.of(ends), ends: ends, fromTaps: true)
+        }
+    }
+
+    /// The taps still to send, without the ones the last answer already shows (or whose day has passed).
+    private func nextTaps() -> [String: DayEnd]? {
+        guard !saving, !locked else { return nil }
+        let t = today
+        var ends: [String: DayEnd] = [:]
+        for date in taps {
+            if let end = pending[date], date >= t, !isStored(end, date) {
+                ends[date] = end
+            } else {
+                pending[date] = nil
+                taps.remove(date)
+            }
+        }
+        return ends.isEmpty ? nil : ends
+    }
+
+    /// The last answer already holds this end state; a mark with no reason of its own accepts whatever reason is there.
+    private func isStored(_ end: DayEnd, _ date: String) -> Bool {
+        Self.drawn(end) == base[date] || (end == .marked(.keep) && base[date] != nil)
+    }
+
+    /// The answer was no: each day back to how it was, unless it changed again meanwhile.
+    private func returnTaps(_ ends: [String: DayEnd]) {
+        saving = false
+        savingTaps = false
+        sent = [:]
+        lastBody = nil
+        for (date, end) in ends where pending[date] == end {
+            pending[date] = nil
+            taps.remove(date)
+        }
+        failedCount += 1
+        calls.say(.bad(MyAvailabilityCopy.tapFailed(ends.count)))
+    }
+
+    /// «Descartar cambios» (A3): the pending edits only — never `sent`, never the lock, never a tap on its way.
     func discard() {
-        pending = [:]
+        pending = pending.filter { taps.contains($0.key) }
         clearLineAfterEdit()
     }
 
@@ -356,13 +452,13 @@ final class MyAvailabilityStore {
             if saveLine == .unconfirmed { saveLine = nil }
         }
         if !locked, !saving {
-            for (date, end) in pending {
-                if Self.drawn(end) == base[date] || (end == .marked(.keep) && base[date] != nil) {
-                    pending[date] = nil
-                }
+            for (date, end) in pending where isStored(end, date) {
+                pending[date] = nil
             }
             // A failed repeat of a request that had landed: nothing is left unsaved, so no failure line (review MEDIUM 1).
             if pending.isEmpty, saveLine == .notSaved { saveLine = nil }
+            // The taps an unconfirmed save held back.
+            startTaps()
         }
         guard wasReady else { return }
         let t = today
@@ -379,6 +475,8 @@ final class MyAvailabilityStore {
 
     /// «Guardar»: the pending changes from today on. While locked, only the unconfirmed body (D5).
     func save() async {
+        // The taps on their way first: one save at a time.
+        if let tapFlight { await tapFlight.value }
         guard !saving, let me = calls.memberId(), me == owner else { return }
         let t = today
         let past = pending.keys.filter { $0 < t }
@@ -395,14 +493,16 @@ final class MyAvailabilityStore {
             // A different body is refused locally until the unconfirmed one is settled.
             guard body == lastBody else { return }
         }
-        await send(body, ends: pending)
+        // «Guardar» takes everything pending, a tap an unconfirmed save had held back included.
+        taps = []
+        await send(body, ends: pending, fromTaps: false)
     }
 
     /// «Reintentar»: the same body while locked, else a fresh save of everything pending.
     func retry() async {
         if locked, let last = lastBody {
             guard !saving, let me = calls.memberId(), me == owner else { return }
-            await send(last, ends: sent)
+            await send(last, ends: sent, fromTaps: false)
         } else {
             await save()
         }
@@ -413,10 +513,12 @@ final class MyAvailabilityStore {
         await read()
     }
 
-    private func send(_ body: MyAvailabilityBody, ends: [String: DayEnd]) async {
+    private func send(_ body: MyAvailabilityBody, ends: [String: DayEnd], fromTaps: Bool) async {
         let me = owner
         saving = true
-        saveLine = nil
+        savingTaps = fromTaps
+        // A «Guardar» that failed keeps its line and its «Reintentar» while a tap goes by.
+        if !fromTaps { saveLine = nil }
         generation += 1
         let mine = generation
         sent = ends
@@ -431,12 +533,16 @@ final class MyAvailabilityStore {
         }
         switch outcome {
         case .saved(let answer):
-            landSave(answer)
+            landSave(answer, fromTaps: fromTaps)
         case .unknown:
             lockAfterUnknown()
             saving = false
+            savingTaps = false
             saveLine = .unconfirmed
             failedCount += 1
+        // Nothing was written, and no lock is waiting to be confirmed: the tap goes back.
+        case _ where fromTaps && !locked:
+            returnTaps(ends)
         case .invalid:
             failed(.invalid)
         case .busy, .unavailable, .refused, .notSent:
@@ -447,6 +553,7 @@ final class MyAvailabilityStore {
 
     private func failed(_ line: Line) {
         saving = false
+        savingTaps = false
         saveLine = line
         if !locked { sent = [:] }
         failedCount += 1
@@ -457,7 +564,7 @@ final class MyAvailabilityStore {
         scheduleConfirm(after: Self.lockSeconds)
     }
 
-    private func landSave(_ answer: MyAvailabilitySaved) {
+    private func landSave(_ answer: MyAvailabilitySaved, fromTaps: Bool) {
         let oldBase = base
         base = Self.dictionary(answer.days)
         let dropped = Set(answer.droppedPast).union(answer.droppedOutside)
@@ -479,7 +586,6 @@ final class MyAvailabilityStore {
         let differing = Set(expected.keys).union(base.keys).filter { $0 >= t && expected[$0] != base[$0] }.sorted()
         if differing.isEmpty {
             mergeNotice = nil
-            toast = MyAvailabilityCopy.saved
         } else {
             mergeNotice = MyAvailabilityCopy.merged(differing, afterSave: true)
             mergePulse = Set(differing)
@@ -493,8 +599,10 @@ final class MyAvailabilityStore {
             lastBody = nil
         }
         saving = false
-        saveLine = nil
+        savingTaps = false
+        if !fromTaps { saveLine = nil }
         savedCount += 1
+        if !fromTaps { savedDrafts += 1 }
     }
 
     private func afterSave() {
@@ -504,6 +612,8 @@ final class MyAvailabilityStore {
         } else if let expiry, calls.now() >= expiry {
             Task { await self.confirmIfDue() }
         }
+        // The taps made while «Guardar» was on its way.
+        startTaps()
     }
 
     // MARK: The confirming read
@@ -538,6 +648,9 @@ final class MyAvailabilityStore {
         lastBody = nil
         expiry = nil
         saving = false
+        taps = []
+        savingTaps = false
+        tapFlight = nil
         saveLine = nil
         mergeNotice = nil
         mergePulse = []
@@ -549,7 +662,6 @@ final class MyAvailabilityStore {
         services = [:]
         rehearsal = false
         jovenesNotice = false
-        toast = nil
         wantsRead = false
         lastReadStart = nil
     }
