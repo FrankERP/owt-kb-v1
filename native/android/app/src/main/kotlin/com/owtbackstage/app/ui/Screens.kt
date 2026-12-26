@@ -951,10 +951,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                             page.availability -> Box(Modifier.statusBarsPadding()) {
                                 MyAvailabilityScreen(availabilityState, actions, back = { availabilityOn = false })
                             }
-                            page.song != null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-                                CompositionLocalProvider(LocalOpenSong provides songFromSong) {
-                                    ReadingColumn { SongScreen(page.song, actions, close = { closeSong() }, next = songNext) }
-                                }
+                            page.song != null -> CompositionLocalProvider(LocalOpenSong provides songFromSong) {
+                                SongScreen(page.song, actions, close = { closeSong() }, next = songNext)
                             }
                             page.service != null -> CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
                                 ServicePage(
@@ -1573,9 +1571,7 @@ private fun LibrarySplit(width: Dp, list: @Composable () -> Unit, chosen: SongSe
                 if (seed == null) {
                     LibraryEmptyDetail(Modifier.fillMaxSize())
                 } else {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-                        CompositionLocalProvider(LocalOpenSong provides open) { ReadingColumn { SongScreen(seed, actions) } }
-                    }
+                    CompositionLocalProvider(LocalOpenSong provides open) { SongScreen(seed, actions) }
                 }
             }
         }

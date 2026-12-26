@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,10 +29,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -72,9 +77,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.owtbackstage.app.Metronome
 import com.owtbackstage.core.ChartLine
 import com.owtbackstage.core.ChordPro
 import com.owtbackstage.core.Mixes
+import com.owtbackstage.core.Practice
 import com.owtbackstage.core.ServiceTone
 import com.owtbackstage.core.SongChart
 import com.owtbackstage.core.SongDetail
@@ -91,8 +98,8 @@ import com.owtbackstage.core.stage
 // links to listen and learn, and the last times it was played.
 
 /**
- * The page with its own read: what was read before shows at once, the fresh read replaces it. [next] opens the set's next
- * song in this one's place; null where the page has no set under it.
+ * The page with its own scroll and its own read: what was read before shows at once, the fresh read replaces it.
+ * [next] opens the set's next song in this one's place; null where the page has no set under it.
  */
 @Composable
 fun SongScreen(seed: SongSeed, actions: AppActions, close: () -> Unit = {}, next: ((SongSeed) -> Unit)? = null) {
@@ -104,16 +111,34 @@ fun SongScreen(seed: SongSeed, actions: AppActions, close: () -> Unit = {}, next
         actions.perform({ actions.library.loadSong(seed.slug) }) { load = it }
     }
     KeepScreenOn()
+    val scroll = rememberScrollState()
+    val auto = remember(scroll) { Autoscroll(scroll) }
     // A manager's «Editar», once the page has read its song: a fresh editor each time it opens.
     val songId = (load as? SongLoad.Loaded)?.detail?.song?.id
     var editing by remember(seed.slug) { mutableStateOf(false) }
-    SongPage(
-        seed,
-        load,
-        retry = { attempt += 1 },
-        next = next,
-        edit = if (actions.managesSongs && songId != null) ({ editing = true }) else null,
-    )
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .watchedBy(auto)
+                .verticalScroll(scroll)
+                .onGloballyPositioned { auto.page = it }
+                .navigationBarsPadding(),
+        ) {
+            ReadingColumn {
+                SongPage(
+                    seed,
+                    load,
+                    retry = { attempt += 1 },
+                    next = next,
+                    edit = if (actions.managesSongs && songId != null) ({ editing = true }) else null,
+                    auto = auto,
+                )
+            }
+        }
+        val bpm = (load as? SongLoad.Loaded)?.detail?.song?.bpm ?: seed.bpm
+        AutoscrollBar(auto, bpm, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp))
+    }
     if (editing && songId != null) {
         val runner = remember(actions) { actions.adminRunner() }
         val editor = remember(songId) { actions.songEditor(songId) }
@@ -154,11 +179,28 @@ internal fun KeepScreenOn() {
     }
 }
 
-/** The page itself; `load` null = still reading. [edit]: a manager's «Editar». */
+/**
+ * The page itself; `load` null = still reading. [edit]: a manager's «Editar». [auto]: moves the scroll the page stands
+ * in; null in a drawing test.
+ */
 @Composable
-fun SongPage(seed: SongSeed, load: SongLoad?, retry: () -> Unit, next: ((SongSeed) -> Unit)? = null, edit: (() -> Unit)? = null) {
+internal fun SongPage(
+    seed: SongSeed,
+    load: SongLoad?,
+    retry: () -> Unit,
+    next: ((SongSeed) -> Unit)? = null,
+    edit: (() -> Unit)? = null,
+    auto: Autoscroll? = null,
+) {
     val detail = (load as? SongLoad.Loaded)?.detail
-    val stand = LocalOpenStage.current?.let { open -> { open(seed.stage()) } }
+    val stand: (() -> Unit)? = LocalOpenStage.current?.let { open ->
+        {
+            // Atril covers the page, and with it the only way to stop either of them.
+            auto?.stop()
+            Metronome.stop()
+            open(seed.stage())
+        }
+    }
     Column(Modifier.fillMaxWidth()) {
         Hero(seed, detail, edit)
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 56.dp), verticalArrangement = Arrangement.spacedBy(36.dp)) {
@@ -180,14 +222,15 @@ fun SongPage(seed: SongSeed, load: SongLoad?, retry: () -> Unit, next: ((SongSee
                     val following = if (next != null) seed.following else null
                     // The words first: play stands in the hero, and the first chord shows without scrolling.
                     if (song.charts.isNotEmpty() || lyrics != null || song.mixes.isEmpty() || following != null) {
-                        Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Column(Modifier.onGloballyPositioned { auto?.place(it) }, verticalArrangement = Arrangement.spacedBy(24.dp)) {
                             // A filled chart replaces the lyric, as on the web (ADR-0018 keeps both stored).
                             if (song.charts.isNotEmpty()) {
-                                ChartSection(song.charts, song.song.key, seed.serviceKey, stand)
+                                ChartSection(song.charts, song.song.key, seed.serviceKey, stand, auto)
                             } else if (lyrics != null) {
                                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     val reading = rememberSongReading()
-                                    ReadingHeader("Letra", LineIcons.lyrics, reading, chords = false)
+                                    SideEffect { auto?.lines = Practice.countLines(lyrics) }
+                                    ReadingHeader("Letra", LineIcons.lyrics, reading, chords = false, auto = auto)
                                     stand?.let { StageButton(it) }
                                     LyricsView(lyrics, reading.textScale)
                                 }
@@ -322,23 +365,21 @@ private fun HeroPills(seed: SongSeed, detail: SongDetail?) {
         ) {
             key?.let { KeyPill(it, large = true) }
             original?.let { Text("orig. ${Transpose.shown(it)}", style = bsBody(14), color = BS.inkDim, maxLines = 1) }
-            bpm?.let { FactPill("$it bpm", LineIcons.metronome) }
-            timeSig?.let { FactPill(it, null) }
+            bpm?.let { TempoPill(it, timeSig) }
+            timeSig?.let { FactPill(it) }
         }
         if (detail != null && mix != null) SongPlayButton(detail, mix)
     }
 }
 
 @Composable
-private fun FactPill(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector?) {
-    Row(
-        Modifier.border(1.dp, BS.ink.copy(alpha = 0.16f), CircleShape).padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        icon?.let { LineIcon(it, 12.dp, BS.inkMuted) }
-        Text(text, style = bsLabel(13), color = BS.inkMuted)
-    }
+private fun FactPill(text: String) {
+    Text(
+        text,
+        style = bsLabel(13),
+        color = BS.inkMuted,
+        modifier = Modifier.border(1.dp, BS.ink.copy(alpha = 0.16f), CircleShape).padding(horizontal = 12.dp, vertical = 7.dp),
+    )
 }
 
 /** A section's title on the song page: an accent icon tile, the small caps, a hairline. */
@@ -413,7 +454,7 @@ private fun LyricEyebrow(text: String, modifier: Modifier = Modifier, scale: Flo
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ChartSection(charts: List<SongChart>, songKey: String?, serviceKey: String? = null, stand: (() -> Unit)? = null) {
+internal fun ChartSection(charts: List<SongChart>, songKey: String?, serviceKey: String? = null, stand: (() -> Unit)? = null, auto: Autoscroll? = null) {
     // Started again when the charts themselves change (the fresh read after the kept copy): the same index and the
     // same semitones over another chart would be another key.
     val keys = charts.map { it.key }
@@ -426,8 +467,9 @@ fun ChartSection(charts: List<SongChart>, songKey: String?, serviceKey: String? 
     val written = chart.key ?: songKey
     // Only a key the transposer can read gets the dial: «Do» would move the chords and leave the key still.
     val moves = chart.chordPro && showChords && written != null && Transpose.rootIndex(written) != null
+    SideEffect { auto?.lines = Practice.countLines(chart.content) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ReadingHeader("Acordes", LineIcons.guitar, reading, chords = chart.chordPro)
+        ReadingHeader("Acordes", LineIcons.guitar, reading, chords = chart.chordPro, auto = auto)
         if (charts.size > 1) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 charts.forEachIndexed { index, option ->

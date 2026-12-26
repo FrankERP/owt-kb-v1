@@ -90,6 +90,18 @@ ADR-0102, the same on the three apps. `ui/SongPage.kt` and `ui/StageScreen.kt` d
   Enter, turn the page; the left third goes back. A page starts on a whole line (`StagePages`), and the song before opens
   on its last page. Its letter size is its own.
 
+## Practising
+
+`ui/PracticeViews.kt`, with its numbers in `core/Practice.kt` and the parts' rules in `core/MixPlayer.kt`.
+
+- **The metronome** is the tempo pill. `ClickTrack` writes the sound sample by sample, so every beat stands on its own
+  sample of one stream (`MetronomeSound.kt`) and nothing drifts; the pill's light reads the same stream's clock. One
+  sounds at a time, it never asks for the audio focus (a mix keeps playing under it), and it stops with the page, in the
+  background and when Atril opens.
+- **Autoscroll** moves the page at the song's tempo, the web's formula in dp, and waits under a finger.
+- **The loaded mix** plays at 1×, 0.75× or 0.5× in its own pitch and repeats a part marked with two taps, on the song's
+  page and in the full player. Another mix ends the part, closing the player resets the speed.
+
 ## Push
 
 Firebase Cloud Messaging, through the same Firebase project and server code as the iPhone (the server's
