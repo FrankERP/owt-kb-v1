@@ -3,9 +3,10 @@ import SwiftUI
 // «Mi disponibilidad» (ADR-0091 M-D1; screens in `2026-12-08-native-my-availability-ux.md`, rules in the spec
 // beside it): the days the signed-in person cannot serve. Sliding only scrolls (Frank 2026-12-08: a drag
 // that marked days marked them by accident). A tap on an unmarked day marks it and saves it at once, with
-// «Deshacer» for a few seconds; a tap on a marked one opens its sheet, for the reason or to take it off. «Marcar
-// fechas» marks one date or a range from a start date to an end date, and «Repetir» a series: those, a reason and a
-// removal stay local until «Guardar». The state lives in `MyAvailabilityStore` on the app model, so the Calendario's row (Inicio's for someone without one) and the profile's say the same.
+// «Deshacer» for a few seconds; on a day the person serves (`MyAvailabilityTapRule`) it opens the sheet, whose button
+// does the same. A tap on a marked one opens its sheet, for the reason or to take it off; «Quitar» on one saved day saves
+// at once too. «Marcar fechas» marks one date or a range from a start date to an end date, and «Repetir» a series: those,
+// a reason and several days at once stay local until «Guardar». The state lives in `MyAvailabilityStore` on the app model, so the Calendario's row (Inicio's for someone without one) and the profile's say the same.
 
 // MARK: Entry rows (the Calendario or Inicio, «Tu perfil»)
 
@@ -80,17 +81,12 @@ enum MyAvailabilitySheet: Identifiable, Equatable {
     }
 }
 
-/// «49 días marcados · Deshacer», for six seconds.
+/// «49 días marcados · Deshacer», for six seconds: edits not saved yet, put back as they were. The taps, saved by
+/// themselves, are the store's (`tapUndo`).
 struct MyAvailabilityUndoToast: Equatable, Identifiable {
-    enum Act: Equatable {
-        /// Edits not saved yet: put back as they were.
-        case edits(text: String, MyAvailabilityUndo)
-        /// A day a tap marked and saved: taken off on the server too.
-        case tap(String)
-    }
-
     let id = UUID()
-    let act: Act
+    let text: String
+    let undo: MyAvailabilityUndo
 }
 
 struct MyAvailabilityScreen: View {
@@ -100,7 +96,7 @@ struct MyAvailabilityScreen: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var lens: MyAvailabilityLens = .calendar
     @State private var sheet: MyAvailabilitySheet?
-    @State private var undoToast: MyAvailabilityUndoToast?
+    @State private var editsUndo: MyAvailabilityUndoToast?
     @State private var leaving = false
     @State private var confirmDiscard = false
     @State private var visibleMonth: String?
@@ -114,7 +110,7 @@ struct MyAvailabilityScreen: View {
             .safeAreaInset(edge: .top, spacing: 0) { topBar }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
-                    if let toast = undoToast { undoView(toast) }
+                    undoLine
                     MyAvailabilitySaveBar(store: store, save: { Task { await store.save() } }, retry: { Task { await store.retry() } })
                 }
             }
@@ -156,20 +152,25 @@ struct MyAvailabilityScreen: View {
             .onChange(of: store.saving) { _, saving in
                 // An undo of edits offered before a save would restore nothing after it (review LOW 5). A tap's own
                 // save keeps its «Deshacer».
-                if saving, case .edits? = undoToast?.act { undoToast = nil }
+                if saving { editsUndo = nil }
             }
             .onChange(of: store.savedCount) { _, _ in
-                if case .tap(let date)? = undoToast?.act, !store.taps.contains(date) {
-                    AccessibilityNotification.Announcement(MyAvailabilityCopy.tapSaved(date)).post()
+                if !store.tapUndo.isEmpty, !store.tapUndoWaits {
+                    AccessibilityNotification.Announcement(MyAvailabilityCopy.taps(store.tapUndo, saving: false)).post()
                 }
             }
-            // The day went back, or its save is unconfirmed and says so under the calendar: nothing to undo here.
-            .onChange(of: store.failedCount) { _, _ in undoToast = nil }
-            .task(id: undoToast?.id) {
-                guard undoToast != nil else { return }
-                try? await Task.sleep(nanoseconds: 6_000_000_000)
-                if !Task.isCancelled { undoToast = nil }
+            .task(id: editsUndo?.id) {
+                guard editsUndo != nil else { return }
+                try? await Task.sleep(for: .seconds(6))
+                if !Task.isCancelled { editsUndo = nil }
             }
+            // From the answer, not from the tap: a slow save must not spend the time to take it back.
+            .task(id: TapUndoClock(taps: store.tapUndo, waits: store.tapUndoWaits)) {
+                guard !store.tapUndo.isEmpty, !store.tapUndoWaits else { return }
+                try? await Task.sleep(for: .seconds(6))
+                if !Task.isCancelled { store.dropTapUndo() }
+            }
+            .onDisappear { store.dropTapUndo() }
             // Success only once the server has it; the tap itself is the light impact below.
             .sensoryFeedback(.success, trigger: store.savedCount)
             .sensoryFeedback(.error, trigger: store.failedCount)
@@ -243,7 +244,7 @@ struct MyAvailabilityScreen: View {
                     MyAvailabilityListLens(
                         store: store,
                         open: { sheet = .days($0, nil) },
-                        removed: { text, undo in undoToast = MyAvailabilityUndoToast(act: .edits(text: text, undo)) },
+                        remove: { remove($0) },
                         toCalendar: { lens = .calendar }
                     )
                 }
@@ -547,13 +548,13 @@ struct MyAvailabilityScreen: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.accessibilityLabel(iso, shown: shown, tones: tones, unsaved: unsaved, today: today))
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint(!editable ? "" : shown == nil ? "Lo marca como no disponible y lo guarda" : "Abre el día")
+        .accessibilityHint(!editable ? "" : shown == nil && !asks(iso) ? "Lo marca como no disponible y lo guarda" : "Abre el día")
         .accessibilityActions {
             if editable {
                 if shown == nil {
                     Button("Marcar como no disponible") { tap(iso) }
                 } else {
-                    Button("Quitar esta fecha") { store.unmark([iso]); marks += 1 }
+                    Button("Quitar esta fecha") { remove([iso]) }
                     Button("Escribir la razón") { sheet = .days([iso], nil) }
                 }
                 Button("Marcar varios días") { sheet = .days([iso], nil) }
@@ -573,17 +574,51 @@ struct MyAvailabilityScreen: View {
         return parts.joined(separator: ", ")
     }
 
-    /// An unmarked day is marked and saved at once; a marked one opens its sheet (the reason, or taking it off).
+    /// An unmarked day is marked and saved at once, unless the person serves that day; a marked one opens its sheet (the
+    /// reason, or taking it off).
     private func tap(_ iso: String) {
-        if store.canEdit(iso), !store.isMarked(iso) {
-            guard hasSignal() else { return }
-            marks += 1
-            undoToast = store.tapMark(iso) ? MyAvailabilityUndoToast(act: .tap(iso)) : nil
+        if store.canEdit(iso), !store.isMarked(iso), !asks(iso) {
+            mark(iso)
         } else if store.canEdit(iso) {
             sheet = .days([iso], nil)
         } else if iso < store.today, store.isMarked(iso) {
             sheet = .days([iso], nil)
         }
+    }
+
+    private func asks(_ iso: String) -> Bool {
+        MyAvailabilityTapRule.asks(iso, tones: store.services[iso] ?? [], services: model.services.list)
+    }
+
+    /// Marked and saved at once. False when there is no signal: nothing changed.
+    @discardableResult
+    private func mark(_ iso: String) -> Bool {
+        guard hasSignal() else { return false }
+        marks += 1
+        editsUndo = nil
+        store.tapMark(iso)
+        return true
+    }
+
+    /// «Quitar»: one saved day comes off on the server at once; several, or a day still waiting for «Guardar», here only.
+    @discardableResult
+    private func remove(_ dates: [String]) -> Bool {
+        if dates.count == 1, store.base[dates[0]] != nil || store.taps.contains(dates[0]) {
+            guard hasSignal() else { return false }
+            marks += 1
+            editsUndo = nil
+            store.tapRemove(dates[0])
+        } else {
+            marks += 1
+            offer(dates.count == 1 ? "1 día quitado" : "\(dates.count) días quitados", store.unmark(dates))
+        }
+        return true
+    }
+
+    /// The «Deshacer» of edits still on the phone takes the place of the taps'.
+    private func offer(_ text: String, _ undo: MyAvailabilityUndo) {
+        store.dropTapUndo()
+        editsUndo = MyAvailabilityUndoToast(text: text, undo: undo)
     }
 
     /// With no signal a tap changes nothing and says so: it would look saved until its answer never came.
@@ -599,15 +634,11 @@ struct MyAvailabilityScreen: View {
     private func sheetView(_ which: MyAvailabilitySheet) -> some View {
         switch which {
         case .days(let dates, let undo):
-            MyAvailabilityDaySheet(store: store, dates: dates, undo: undo)
+            MyAvailabilityDaySheet(store: store, dates: dates, undo: undo, mark: { mark($0) }, remove: { remove($0) })
         case .repeatSeries:
-            MyAvailabilityRepeatSheet(store: store) { text, undo in
-                undoToast = MyAvailabilityUndoToast(act: .edits(text: text, undo))
-            }
+            MyAvailabilityRepeatSheet(store: store) { offer($0, $1) }
         case .range:
-            MyAvailabilityRangeSheet(store: store) { text, undo in
-                undoToast = MyAvailabilityUndoToast(act: .edits(text: text, undo))
-            }
+            MyAvailabilityRangeSheet(store: store) { offer($0, $1) }
         case .legend:
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -620,21 +651,27 @@ struct MyAvailabilityScreen: View {
         }
     }
 
-    private func undoView(_ toast: MyAvailabilityUndoToast) -> some View {
+    @ViewBuilder
+    private var undoLine: some View {
+        if let editsUndo {
+            undoView(editsUndo.text) {
+                store.restore(editsUndo.undo)
+                self.editsUndo = nil
+            }
+        } else if !store.tapUndo.isEmpty {
+            undoView(MyAvailabilityCopy.taps(store.tapUndo, saving: store.tapUndoWaits)) {
+                if hasSignal() { store.undoTaps() }
+            }
+        }
+    }
+
+    private func undoView(_ text: String, undo: @escaping () -> Void) -> some View {
         HStack(spacing: 12) {
-            Text(text(of: toast.act))
+            Text(text)
                 .font(.bsBody(15, .semibold))
                 .foregroundStyle(BS.ink)
             Spacer(minLength: 4)
-            Button {
-                switch toast.act {
-                case .edits(_, let undo): store.restore(undo)
-                case .tap(let date):
-                    guard hasSignal() else { return }
-                    store.undoTap(date)
-                }
-                undoToast = nil
-            } label: {
+            Button(action: undo) {
                 Text("Deshacer")
                     .font(.bsBody(15, .semibold))
                     .foregroundStyle(BS.accent)
@@ -649,14 +686,12 @@ struct MyAvailabilityScreen: View {
         .padding(.horizontal, 16)
         .accessibilityElement(children: .combine)
     }
+}
 
-    /// A tap says «marcado» only once the server has it.
-    private func text(of act: MyAvailabilityUndoToast.Act) -> String {
-        switch act {
-        case .edits(let text, _): text
-        case .tap(let date): store.taps.contains(date) ? MyAvailabilityCopy.tapSaving : MyAvailabilityCopy.tapSaved(date)
-        }
-    }
+/// Restarts the six seconds when a tap joins the others, and starts them when the last answer lands.
+private struct TapUndoClock: Equatable {
+    let taps: [MyAvailabilityTap]
+    let waits: Bool
 }
 
 // MARK: A day cell
@@ -883,17 +918,27 @@ struct MyAvailabilitySaveBar: View {
 struct MyAvailabilityDaySheet: View {
     let store: MyAvailabilityStore
     let undo: MyAvailabilityUndo?
+    /// The screen's own: one day marked, or taken off, saves at once with its «Deshacer» there. False with no signal.
+    let mark: (String) -> Bool
+    let remove: ([String]) -> Bool
     @Environment(\.dismiss) private var dismiss
     @State private var dates: [String]
     @State private var reason: String
     @State private var mixed: Bool
+    /// The button found no signal: the line over the tabs is behind this sheet, so it is said here too.
+    @State private var offline = false
     @State private var extending = false
     @State private var through: Date
 
     @MainActor
-    init(store: MyAvailabilityStore, dates: [String], undo: MyAvailabilityUndo?) {
+    init(
+        store: MyAvailabilityStore, dates: [String], undo: MyAvailabilityUndo?,
+        mark: @escaping (String) -> Bool, remove: @escaping ([String]) -> Bool
+    ) {
         self.store = store
         self.undo = undo
+        self.mark = mark
+        self.remove = remove
         _dates = State(initialValue: dates)
         let reasons = Set(dates.compactMap { store.shown($0) })
         _reason = State(initialValue: reasons.count == 1 ? (reasons.first ?? "") : "")
@@ -949,6 +994,9 @@ struct MyAvailabilityDaySheet: View {
                 if let fact {
                     Text(fact).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
                 }
+                if offline {
+                    Text(MyAvailabilityCopy.tapOffline).font(.bsBody(15, .semibold)).foregroundStyle(BS.negative)
+                }
                 if readOnly {
                     readOnlyBody
                 } else if !allMarked {
@@ -977,12 +1025,19 @@ struct MyAvailabilityDaySheet: View {
     private var unmarkedBody: some View {
         VStack(alignment: .leading, spacing: 14) {
             Button(single ? "No puedo este día" : "No puedo estos \(dates.count) días") {
+                if single {
+                    if mark(dates[0]) { dismiss() } else { offline = true }
+                    return
+                }
                 store.mark(dates)
                 let reasons = Set(dates.compactMap { store.shown($0) })
                 if reasons.count == 1, let only = reasons.first, only != reason { reason = only }
                 mixed = reasons.count > 1
             }
             .buttonStyle(BrandButtonStyle())
+            if !single {
+                Text("Nada se guarda hasta «Guardar».").font(.bsBody(13)).foregroundStyle(BS.inkDim)
+            }
             if single || extending {
                 Button {
                     withAnimation(.snappy) { extending.toggle() }
@@ -1034,8 +1089,7 @@ struct MyAvailabilityDaySheet: View {
                 }
             }
             Button {
-                store.unmark(dates)
-                dismiss()
+                if remove(dates) { dismiss() } else { offline = true }
             } label: {
                 Text(single ? "Quitar esta fecha" : "Quitar estas fechas")
                     .font(.bsBody(17, .semibold))
@@ -1344,7 +1398,7 @@ struct MyAvailabilityRun: Identifiable, Equatable {
 struct MyAvailabilityListLens: View {
     let store: MyAvailabilityStore
     let open: ([String]) -> Void
-    let removed: (String, MyAvailabilityUndo) -> Void
+    let remove: ([String]) -> Void
     let toCalendar: () -> Void
 
     private struct MonthGroup: Identifiable {
@@ -1394,16 +1448,12 @@ struct MyAvailabilityListLens: View {
                                 .onTapGesture { open(run.dates) }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button(role: .destructive) {
-                                        let undo = store.unmark(run.dates)
-                                        removed("Quitado", undo)
+                                        remove(run.dates)
                                     } label: {
                                         Label("Quitar", systemImage: "trash")
                                     }
                                 }
-                                .accessibilityAction(named: "Quitar") {
-                                    let undo = store.unmark(run.dates)
-                                    removed("Quitado", undo)
-                                }
+                                .accessibilityAction(named: "Quitar") { remove(run.dates) }
                         }
                     } header: {
                         SheetTitle(text: MyAvailabilityScreen.monthName(group.month), hairline: true)
