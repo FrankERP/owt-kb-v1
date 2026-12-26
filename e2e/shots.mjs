@@ -12,7 +12,7 @@ async function ctx(kind, theme) {
     const m = r.request().url().match(/api\/song\/(s\d)/);
     if (m) { const [title, key] = SONG[m[1]]; return r.fulfill({ json: { _id: m[1], title, author: "Equipo Oasis", slug: m[1], key, bpm: "72", chords: [{ key, content: CH(key) }] } }); }
     if (r.request().url().includes("/api/auth/session")) return r.fulfill({ json: { user: { name: "Ana", alias: "Ana", role: "member", sanityId: "m1" }, expires: "2099-01-01" } });
-    if (r.request().url().includes("/api/me/songs")) return r.fulfill({ json: [{ _id: "s1", title: "Gracia sin fin", author: "Equipo Oasis", key: "A" }, { _id: "s9", title: "Abre mis ojos", author: "Equipo Oasis", key: "Bb" }, { _id: "s8", title: "Aleluya al Rey", author: "Voces de Sion", key: "F#" }] });
+    if (r.request().url().includes("/api/me/songs")) return r.fulfill({ json: [{ _id: "s1", title: "Gracia sin fin", author: "Equipo Oasis", key: "A", previous_keys: ["G", "A"] }, { _id: "s9", title: "Abre mis ojos", author: "Equipo Oasis", key: "Bb", previous_keys: [] }, { _id: "s8", title: "Aleluya al Rey", author: "Voces de Sion", key: "F#", previous_keys: ["E"] }] });
     return r.fulfill({ json: {} });
   });
   await p.route(/_next\/image|ytimg/, (r) => r.abort());
@@ -22,7 +22,7 @@ const shot = (p, n, full = false) => p.screenshot({ path: `${out}/${n}.jpg`, typ
 async function step(n, f) { try { await f(); } catch (e) { console.log("STEP FAILED", n, String(e).split("\n")[0]); } }
 for (const theme of ["dark", "light"]) {
   const p = await ctx("phone", theme);
-  const go = async (v) => { await p.goto(`${base}/${theme}/${v}`); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(500); };
+  const go = async (v) => { await p.goto(`${base}/${theme}/${v}`); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(1200); };
   await step("cancion", async () => {
     await go("v-cancion"); await shot(p, `web-cancion-${theme}`); await shot(p, `web-cancion-larga-${theme}`, true);
     await p.getByRole("button", { name: /subir|medio tono|más agudo/i }).first().click(); await p.waitForTimeout(400); await shot(p, `web-cancion-mas-${theme}`);
@@ -39,7 +39,7 @@ for (const theme of ["dark", "light"]) {
   await p.context().close();
   for (const kind of ["wide", "laptop"]) {
     const d = await ctx(kind, theme);
-    const g = async (v) => { await d.goto(`${base}/${theme}/${v}`); await d.evaluate(() => document.fonts.ready); await d.waitForTimeout(500); };
+    const g = async (v) => { await d.goto(`${base}/${theme}/${v}`); await d.evaluate(() => document.fonts.ready); await d.waitForTimeout(1200); };
     await step("cal", async () => { await g("v-calendario"); await shot(d, `esc-${kind}-calendario-${theme}`); await d.getByRole("radio", { name: /mes/i }).first().click(); await d.waitForTimeout(600); await shot(d, `esc-${kind}-mes-${theme}`); });
     if (kind === "wide") for (const v of ["v-cancion", "v-inicio", "planner", "nav"]) await step(v, async () => { await g(v); await shot(d, `esc-${v.replace("v-", "")}-${theme}`); });
     await d.context().close();

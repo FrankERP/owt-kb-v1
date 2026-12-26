@@ -25,7 +25,7 @@ import { PlannerFixture } from "./fixtures/PlannerFixture";
 import { KidsPlannerFixture } from "./fixtures/KidsPlannerFixture";
 import { ControlsFixture } from "./fixtures/ControlsFixture";
 import { SongPracticeFixture } from "./fixtures/SongPracticeFixture";
-import { Shots } from "./fixtures/Shots";
+import { Shots } from "./fixtures/ShotsLazy";
 import { NavFixture } from "./fixtures/NavFixture";
 
 const FIXTURES = ["swatches", "dialog", "planner", "kids-planner", "controls", "song", "nav", "v-cancion", "v-inicio", "v-calendario", "v-propuesta", "v-cambios"] as const;

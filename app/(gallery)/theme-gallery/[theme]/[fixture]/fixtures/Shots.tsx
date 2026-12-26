@@ -60,13 +60,13 @@ const TEAM = {
 const setlist = { songs, week: "2027-01-10", team_notes: "Ensayo el sábado a las 17:00. Lleguen 15 minutos antes para la prueba de sonido." } as never;
 const DAYS: Record<string, ActiveDay[]> = {
   "2027-01-09": [
-    { day: "Sábado", date: "2027-01-09", serviceId: "sat9", time: "19:00", leads: ["Ana"], bgvs: [{ member_name: "Sofía" }] },
+    { day: "Sábado", date: "2027-01-09", serviceId: "sat9", leads: ["Ana"], bgvs: [{ member_name: "Sofía" }] },
     { day: "Jóvenes", date: "2027-01-09", time: "19:30", jovenes: { id: "j1", audience: "RG Medianos", arrival: "19:00", place: "Salón B", seats: [], program: [], notes: null } },
   ],
-  "2027-01-10": [{ day: "Domingo", date: "2027-01-10", serviceId: "sun10", time: "11:00", setlist, pastorMessage: "Esta semana empezamos la serie de Adviento. Gracias por servir con alegría.", ...TEAM }],
+  "2027-01-10": [{ day: "Domingo", date: "2027-01-10", serviceId: "sun10", setlist, pastorMessage: "Esta semana empezamos la serie de Adviento. Gracias por servir con alegría.", ...TEAM }],
   "2027-01-15": [{ day: "Noche de adoración", date: "2027-01-15", serviceId: "sp15", roleId: "sp15", time: "20:00", leads: ["Marcos"] }],
-  "2027-01-17": [{ day: "Domingo", date: "2027-01-17", serviceId: "sun17", time: "11:00", leads: ["Elena"], instruments: [{ label: "Bajo", person: "Ana" }] }],
-  "2027-01-24": [{ day: "Domingo", date: "2027-01-24", serviceId: "sun24", time: "11:00", leads: ["Daniela"] }],
+  "2027-01-17": [{ day: "Domingo", date: "2027-01-17", serviceId: "sun17", leads: ["Elena"], instruments: [{ label: "Bajo", person: "Ana" }] }],
+  "2027-01-24": [{ day: "Domingo", date: "2027-01-24", serviceId: "sun24", leads: ["Daniela"] }],
 };
 
 function Remember() {
@@ -119,7 +119,7 @@ export function Shots({ view }: { view: string }) {
       <PlayerProvider><StageProvider><CueDialogProvider><ToastProvider>
         <Remember />
         {view === "v-cancion" && <Song />}
-        {view === "v-inicio" && <DayCard day="Domingo" date="2027-01-10" time="11:00" serviceId="sun10" isNext hero layout="wide" setlist={setlist} pastorMessage="Esta semana empezamos la serie de Adviento. Gracias por servir con alegría." viewerName="Ana" {...TEAM} />}
+        {view === "v-inicio" && <DayCard day="Domingo" date="2027-01-10" serviceId="sun10" isNext hero layout="wide" setlist={setlist} pastorMessage="Esta semana empezamos la serie de Adviento. Gracias por servir con alegría." viewerName="Ana" {...TEAM} />}
         {view === "v-calendario" && <CalendarView activeDays={DAYS} todayStr="2027-01-07" viewerName="Ana" ministryView="all" ministryExtras={["jovenes"]} />}
         {view === "v-propuesta" && <ProposalEditor roleDoc={roleDoc} proposal={proposal("draft")} currentUserId="m1" />}
         {view === "v-cambios" && <ProposalEditor roleDoc={roleDoc} proposal={proposal("changes_requested")} currentUserId="m1" />}
