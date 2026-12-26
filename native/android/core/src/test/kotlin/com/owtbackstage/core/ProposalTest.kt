@@ -525,13 +525,45 @@ class ProposalComposerTest {
         val thread = listOf(ThreadMessage(key = "k2", body = "Va", at = "2099-01-02T10:00:00Z", mine = true))
         r.saveReplies.add(ProposalSaveOutcome.Saved(ProposalSaveResponse("setlistProposal.sun-1", "rev-8", "pending", thread)))
         r.composer.save(ProposalStatus.Pending)
-        assertEquals(ProposalCopy.SENT_NOTE, r.s.savedNote)
+        assertEquals(ProposalStatus.Pending, r.s.saved)
         assertEquals(1, r.s.saves)
         assertEquals(listOf("s1", "k2"), r.s.conversation.map { it.key })
         assertEquals(1, r.servicesChanged)
         assertFalse(r.s.draft!!.isDirty)
-        r.composer.clearSavedNote()
-        assertNull(r.s.savedNote)
+        r.composer.clearSaved()
+        assertNull(r.s.saved)
+    }
+
+    @Test fun whatTheReviewerAskedForIsTheirLastRequestWhileItWaitsOnTheLead() = runBlocking {
+        val asked = listOf(
+            ThreadMessage(key = "a1", kind = "admin_change_request", body = "Cambia la primera", at = "2099-01-01T10:00:00Z"),
+            ThreadMessage(key = "a2", kind = "admin_change_request", body = "Falta el tono", at = "2099-01-03T10:00:00Z"),
+            ThreadMessage(key = "l1", kind = "lead_note", body = "Va", at = "2099-01-04T10:00:00Z", mine = true),
+        )
+        val editor = ProposalJson.editor()
+        val r = Rig()
+        r.loads.add(ProposalLoad.Loaded(editor.copy(proposal = editor.proposal!!.copy(status = "changes_requested", messages = asked))))
+        r.composer.load()
+        assertEquals("a2", r.s.requestedChange?.key)
+        r.saveReplies.add(ProposalSaveOutcome.Saved(ProposalSaveResponse("setlistProposal.sun-1", "rev-8", "pending", asked)))
+        r.composer.save(ProposalStatus.Pending)
+        assertNull("sent back: nothing is asked of the lead", r.s.requestedChange)
+    }
+
+    @Test fun anApprovalIsNewsOncePerPhoneAndAgainAfterItReopens() {
+        val kept = HashMap<String, String?>()
+        val store = object : KeyValueStore {
+            override fun get(key: String) = kept[key]
+            override fun set(key: String, value: String?) { kept[key] = value }
+        }
+        assertTrue(ApprovalSeen(store).firstTime("sun-1"))
+        assertFalse(ApprovalSeen(store).firstTime("sun-1"))
+        assertTrue(ApprovalSeen(store).firstTime("sun-2"))
+        ApprovalSeen(store).reopened("sun-1")
+        assertTrue(ApprovalSeen(store).firstTime("sun-1"))
+        assertFalse(ApprovalSeen(store).firstTime("sun-2"))
+        (1..100).forEach { ApprovalSeen(store).firstTime("s$it") }
+        assertEquals(60, kept.values.single()!!.split(",").size)
     }
 
     @Test fun anUnavailableReloadKeepsTheDraftAndSaysSo() = runBlocking {

@@ -1,6 +1,9 @@
 package com.owtbackstage.core
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
@@ -255,6 +258,181 @@ class MyAvailabilityStoreTest {
         r.store.save()
         assertEquals(listOf("2026-12-20"), r.sent[0].changes.map { it.date })
         assertEquals(listOf(MyAvailabilityCopy.pastDropped(1)), r.s.notes)
+    }
+
+    // A tap marks and saves (package «Los momentos», C)
+
+    private val sat = "2026-12-19"
+    private val sun = "2026-12-20"
+    private fun day(date: String) = MyAvailabilityDay(date)
+
+    /** What the store left for its own scope runs now, in order (with what that leaves in turn). */
+    private suspend fun Rig.settle() {
+        while (later.any { it.first == 0L }) later.removeAt(later.indexOfFirst { it.first == 0L }).second()
+    }
+
+    @Test fun aTapSavesOnlyThatDayAndLeavesTheDraftAlone() = runBlocking {
+        val r = Rig()
+        ready(r)
+        r.store.markSeries(listOf("2026-12-24"), "Viaje")
+        val undo = r.store.markNow(sat)
+        assertTrue(undo.saved)
+        assertTrue("on screen at once", r.s.isMarked(sat))
+        assertTrue("and not saved yet", r.s.isUnsaved(sat))
+        assertEquals("the bar counts only the draft", 1, r.s.pendingCount)
+        r.saves.add(MyAvailabilitySaveOutcome.Saved(saved(listOf(day(sat)))))
+        r.settle()
+        assertEquals(listOf(MyAvailabilityBody(listOf(MyAvailabilityChange(sat, true)))), r.sent)
+        assertFalse(r.s.isUnsaved(sat))
+        assertEquals(mapOf("2026-12-24" to DayEnd.Marked(NoteValue.Set("Viaje"))), r.s.pending)
+        assertNull("the day's own line says it, not «Guardado»", r.s.toast)
+        assertEquals(0, r.s.savedCount)
+        assertFalse(r.s.auto)
+    }
+
+    @Test fun undoingATapTakesTheDayOffTheServer() = runBlocking {
+        val r = Rig()
+        ready(r)
+        r.saves.add(MyAvailabilitySaveOutcome.Saved(saved(listOf(day(sat)))))
+        val undo = r.store.markNow(sat)
+        r.settle()
+        r.saves.add(MyAvailabilitySaveOutcome.Saved(saved(emptyList())))
+        r.store.undo(undo)
+        assertFalse(r.s.isMarked(sat))
+        r.settle()
+        assertEquals(MyAvailabilityBody(listOf(MyAvailabilityChange(sat, false))), r.sent.last())
+        assertTrue(r.s.base.isEmpty() && r.s.pending.isEmpty() && r.s.quick.isEmpty())
+    }
+
+    @Test fun aRefusedTapGoesBackAndSaysSo() = runBlocking {
+        val r = Rig()
+        ready(r)
+        r.store.markNow(sat)
+        r.saves.add(MyAvailabilitySaveOutcome.Unavailable)
+        r.settle()
+        assertFalse(r.s.isMarked(sat))
+        assertEquals("No se pudo guardar. 19 de diciembre sigue sin marcar.", r.s.toast)
+        assertNull("nothing is left to try again from the bar", r.s.saveLine)
+        assertEquals(1, r.s.failedCount)
+        // And its «Deshacer», refused, leaves the day marked.
+        ready(r.also { it.store.reset() }, listOf(day(sat)))
+        r.store.undo(MyAvailabilityUndo(mapOf(sat to null), 1, saved = true))
+        r.settle()
+        assertTrue(r.s.isMarked(sat))
+        assertEquals("No se pudo guardar. 19 de diciembre sigue marcado.", r.s.toast)
+    }
+
+    /** The server applies each body in turn, so what it holds at the end is what the taps said, in their order. */
+    private class SlowDoor {
+        val gates = ArrayDeque<kotlinx.coroutines.CompletableDeferred<Unit>>()
+        val held = sortedSetOf<String>()
+        val bodies = mutableListOf<MyAvailabilityBody>()
+        var inFlight = 0
+        var most = 0
+        lateinit var scope: kotlinx.coroutines.CoroutineScope
+        val store = MyAvailabilityStore(
+            MyAvailabilityCalls(
+                read = { MyAvailabilityReadOutcome.Loaded(read(held.map { MyAvailabilityDay(it) })) },
+                save = { body ->
+                    bodies.add(body)
+                    most = maxOf(most, ++inFlight)
+                    kotlinx.coroutines.CompletableDeferred<Unit>().also(gates::add).await()
+                    inFlight--
+                    body.changes.forEach { if (it.marked) held.add(it.date) else held.remove(it.date) }
+                    MyAvailabilitySaveOutcome.Saved(saved(held.map { MyAvailabilityDay(it) }))
+                },
+                memberId = { "m1" },
+                now = { NOON },
+                after = { delay, work -> scope.launch { delay(delay); work() } },
+            ),
+        )
+        suspend fun answer() {
+            repeat(5) { yield() }
+            gates.removeFirst().complete(Unit)
+            repeat(5) { yield() }
+        }
+    }
+
+    @Test fun fastTapsGoOneSaveAtATimeInOrder() = runBlocking {
+        val d = SlowDoor()
+        d.scope = this
+        d.store.loadIfNeeded()
+        val first = d.store.markNow(sat)
+        yield()
+        d.store.markNow(sun)
+        d.store.markNow("2026-12-26")
+        d.store.undo(first) // undone while its own save is still out
+        d.answer()
+        d.answer()
+        assertEquals(1, d.most)
+        assertEquals(
+            listOf(
+                MyAvailabilityBody(listOf(MyAvailabilityChange(sat, true))),
+                MyAvailabilityBody(listOf(MyAvailabilityChange(sat, false), MyAvailabilityChange(sun, true), MyAvailabilityChange("2026-12-26", true))),
+            ),
+            d.bodies,
+        )
+        assertEquals(setOf(sun, "2026-12-26"), d.held.toSet())
+        assertEquals(listOf(sun, "2026-12-26"), d.store.state.value.markedDays)
+        assertTrue(d.store.state.value.pending.isEmpty() && d.store.state.value.quick.isEmpty())
+    }
+
+    @Test fun guardarWaitsForTheTapsSaveInsteadOfBeingDropped() = runBlocking {
+        val d = SlowDoor()
+        d.scope = this
+        d.store.loadIfNeeded()
+        d.store.mark(listOf(sun))
+        d.store.markNow(sat)
+        yield()
+        assertTrue(d.store.state.value.canSave)
+        val saving = launch { d.store.save() }
+        d.answer()
+        d.answer()
+        saving.join()
+        assertEquals(1, d.most)
+        assertEquals(setOf(sat, sun), d.held.toSet())
+        assertEquals(1, d.store.state.value.savedCount)
+    }
+
+    @Test fun aDayTappedWhileASaveIsUnconfirmedGoesOnceItIsSettled() = runBlocking {
+        val r = Rig()
+        ready(r)
+        r.saves.addAll(listOf(MyAvailabilitySaveOutcome.Unknown, MyAvailabilitySaveOutcome.Unknown))
+        r.store.markNow(sat)
+        r.settle()
+        assertEquals(SaveLine.Unconfirmed, r.s.saveLine)
+        r.store.markNow(sun)
+        r.settle()
+        assertEquals("only the same body may go while locked", 2, r.sent.size)
+        // The lost save never got there: that day goes back, and the one that waited is sent.
+        r.clock += MyAvailabilityStore.LOCK_MILLIS
+        r.reads.add(MyAvailabilityReadOutcome.Loaded(read(emptyList())))
+        r.saves.add(MyAvailabilitySaveOutcome.Saved(saved(listOf(day(sun)))))
+        r.store.confirmIfDue()
+        assertFalse(r.s.isMarked(sat))
+        assertEquals("No se pudo guardar. 19 de diciembre sigue sin marcar.", r.s.toast)
+        assertEquals(MyAvailabilityBody(listOf(MyAvailabilityChange(sun, true))), r.sent.last())
+        assertTrue(r.s.isMarked(sun) && !r.s.isUnsaved(sun))
+        assertNull(r.s.saveLine)
+    }
+
+    @Test fun aReasonWrittenOverATappedDayStaysInTheDraft() = runBlocking {
+        val r = Rig()
+        ready(r)
+        r.store.markNow(sat)
+        r.saves.add(MyAvailabilitySaveOutcome.Saved(saved(listOf(day(sat)))))
+        r.settle()
+        r.store.setReason(listOf(sat), "Boda")
+        assertEquals(1, r.s.pendingCount)
+        r.store.discard()
+        assertTrue(r.s.isMarked(sat))
+        // Over a removal not saved yet, a tap only takes the removal back.
+        r.store.unmark(listOf(sat))
+        val back = r.store.markNow(sat)
+        assertFalse(back.saved)
+        assertEquals(1, r.sent.size)
+        r.store.undo(back)
+        assertFalse(r.s.isMarked(sat))
     }
 
     @Test fun anotherMemberStartsClean() = runBlocking {

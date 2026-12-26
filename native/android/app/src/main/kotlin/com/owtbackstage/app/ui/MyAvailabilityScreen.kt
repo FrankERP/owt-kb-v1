@@ -95,8 +95,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 // «Mi disponibilidad» (ADR-0091 M-D1), as on the iPhone: the days the signed-in person cannot serve. Sliding only
-// scrolls (Frank 2026-12-08: a drag that marked days marked them by accident), so a tap opens the day's sheet and
-// «Marcar fechas» marks one date or a range. Every edit stays on the phone until «Guardar». The state lives in the
+// scrolls (Frank 2026-12-08: a drag that marked days marked them by accident). A tap on an unmarked day marks it and
+// saves it by itself, with «Deshacer» for a few seconds; a tap on a marked one opens its sheet (the reason, «Quitar»).
+// «Marcar fechas», «Repetir» and the sheets stay on the phone until «Guardar». The state lives in the
 // app's MyAvailabilityStore, so the Calendario's row and the profile's say the same; every call to the store goes
 // through the app's one worker (the store is not thread-safe, by design: one writer, no locks).
 
@@ -148,8 +149,8 @@ private sealed interface AvailabilitySheet {
     data object Legend : AvailabilitySheet
 }
 
-/** «49 días marcados · Deshacer», for six seconds. */
-private data class UndoToast(val text: String, val undo: MyAvailabilityUndo, val id: Long = System.nanoTime())
+/** «49 días marcados · Deshacer», for six seconds. [day]: a day a tap marked, whose words follow its save. */
+private data class UndoToast(val text: String, val undo: MyAvailabilityUndo, val day: String? = null, val id: Long = System.nanoTime())
 
 private val CDMX: ZoneId = ZoneId.of("America/Mexico_City")
 private val CLOCK = DateTimeFormatter.ofPattern("HH:mm")
@@ -166,24 +167,34 @@ fun MyAvailabilityScreen(state: MyAvailabilityState, actions: AppActions, back: 
     var leaving by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var marks by remember { mutableIntStateOf(0) }
+    var asked by remember { mutableStateOf(false) }
+    // «Guardar y salir»: the page behind says «Guardado», so its line is left for it.
+    var savingToLeave by remember { mutableStateOf(false) }
+    val justSaved = rememberJustLanded(state.savedCount)
     val haptics = LocalHapticFeedback.current
 
     LaunchedEffect(Unit) { actions.act { store.loadIfNeeded() } }
-    LaunchedEffect(state.toast) {
+    LaunchedEffect(state.toast, savingToLeave) {
         val line = state.toast ?: return@LaunchedEffect
-        plainToast = line
+        if (savingToLeave) return@LaunchedEffect
+        // «Guardado» is in the button that was pressed.
+        if (line != MyAvailabilityCopy.SAVED) plainToast = line
         actions.act { store.consumeToast() }
     }
-    // An undo offered before a save would restore nothing after it (review LOW 5).
-    LaunchedEffect(state.saving) { if (state.saving) undoToast = null }
-    LaunchedEffect(undoToast?.id) {
-        if (undoToast == null) return@LaunchedEffect
+    // An undo of the draft offered before a save would restore nothing after it (review LOW 5). A tapped day's own
+    // «Deshacer» takes it off the server, so it holds.
+    LaunchedEffect(state.saving, state.auto) { if (state.saving && !state.auto && undoToast?.undo?.saved == false) undoToast = null }
+    // A tapped day that could not be saved went back by itself: nothing to undo, and the line below says why.
+    LaunchedEffect(state.failedCount) { undoToast?.day?.let { if (!state.isMarked(it)) undoToast = null } }
+    val undoWaits = undoToast?.day?.let { it in state.quick } == true
+    LaunchedEffect(undoToast?.id, undoWaits) {
+        if (undoToast == null || undoWaits) return@LaunchedEffect
         delay(6_000)
         undoToast = null
     }
     LaunchedEffect(plainToast) {
-        if (plainToast == null) return@LaunchedEffect
-        delay(2_500)
+        val line = plainToast ?: return@LaunchedEffect
+        delay(if (line.length > 40) 4_000 else 2_500)
         plainToast = null
     }
     HapticOn(state.savedCount) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
@@ -227,9 +238,18 @@ fun MyAvailabilityScreen(state: MyAvailabilityState, actions: AppActions, back: 
                             AvailabilityLens.Calendar -> AvailabilityCalendar(
                                 state = state,
                                 columns = if (wide) 2 else 1,
-                                open = { sheet = AvailabilitySheet.Days(listOf(it)) },
+                                open = {
+                                    // Its sheet edits the day by hand from here: the tap's «Deshacer» ends.
+                                    if (undoToast?.day == it) undoToast = null
+                                    sheet = AvailabilitySheet.Days(listOf(it))
+                                },
                                 mark = { date ->
-                                    actions.perform({ store.mark(listOf(date)) }) { marks += 1 }
+                                    actions.perform({ store.markNow(date) }) { undo ->
+                                        if (undo.count > 0) {
+                                            marks += 1
+                                            undoToast = UndoToast("", undo, day = date)
+                                        }
+                                    }
                                 },
                                 unmark = { date ->
                                     actions.perform({ store.unmark(listOf(date)) }) { marks += 1 }
@@ -249,24 +269,35 @@ fun MyAvailabilityScreen(state: MyAvailabilityState, actions: AppActions, back: 
             }
         }
         // The save bar makes its own room for the phone's buttons; a line with no bar under it needs the same.
-        val alone = !saveBarShows(state) && (undoToast != null || plainToast != null)
+        val alone = !saveBarShows(state, justSaved) && (undoToast != null || plainToast != null)
         Column(
             if (alone) Modifier.navigationBarsPadding().padding(bottom = 12.dp) else Modifier,
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             undoToast?.let { toast ->
-                ToastPill(toast.text, action = "Deshacer", onAction = {
+                val day = toast.day
+                val words = if (day == null) toast.text else if (undoWaits) MyAvailabilityCopy.marking(day) else MyAvailabilityCopy.marked(day)
+                ToastPill(words, action = "Deshacer", onAction = {
                     val undo = toast.undo
                     undoToast = null
-                    actions.act { store.restore(undo) }
+                    actions.act { store.undo(undo) }
                 })
             }
             plainToast?.let { ToastPill(it) }
             SaveBar(
                 state = state,
-                save = { actions.act { store.save() } },
-                retry = { actions.act { store.retry() } },
+                busy = asked || state.saving && !state.auto,
+                justSaved = justSaved,
+                // It may first wait for a tapped day's save, so the button is busy from the press.
+                save = {
+                    asked = true
+                    actions.perform({ store.save() }) { asked = false }
+                },
+                retry = {
+                    asked = true
+                    actions.perform({ store.retry() }) { asked = false }
+                },
                 dismissNotes = { actions.act { store.dismissNotes() } },
             )
         }
@@ -278,9 +309,10 @@ fun MyAvailabilityScreen(state: MyAvailabilityState, actions: AppActions, back: 
             title = if (n == 1) "Tienes 1 cambio sin guardar" else "Tienes $n cambios sin guardar",
             choices = listOf(
                 Choice("Guardar y salir") {
+                    savingToLeave = true
                     actions.perform({ store.save(); store.state.value }) { after ->
                         // Leaves only after a good answer (UX §9); a refused or unsent save stays.
-                        if (after.pendingCount == 0 && after.saveLine == null && !after.saving) back()
+                        if (after.pendingCount == 0 && after.saveLine == null && !after.saving) back() else savingToLeave = false
                     }
                 },
                 Choice("Descartar cambios", destructive = true) {
@@ -648,7 +680,11 @@ private fun DayCell(iso: String, state: MyAvailabilityState, open: (String) -> U
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
-            .clickable(enabled = tappable, role = Role.Button) { open(iso) }
+            .clickable(
+                enabled = tappable,
+                role = Role.Button,
+                onClickLabel = if (marked) "Ver el día" else "Marcar como no disponible",
+            ) { if (marked) open(iso) else mark(iso) }
             .semantics(mergeDescendants = true) {
                 contentDescription = spoken
                 if (editable) {
@@ -765,12 +801,17 @@ private fun LegendDot(label: String, color: Color) {
 
 // MARK: The save bar (UX §9)
 
-private fun saveBarShows(state: MyAvailabilityState): Boolean =
-    state.saving || state.saveLine != null || state.pendingCount > 0 || state.locked || state.notes.isNotEmpty()
+private fun saveBarShows(state: MyAvailabilityState, justSaved: Boolean): Boolean =
+    state.saving && !state.auto || justSaved || state.saveLine != null || state.pendingCount > 0 || waitsForConfirmation(state) || state.notes.isNotEmpty()
 
+/** Something is left to save, and an unconfirmed save holds it. */
+private fun waitsForConfirmation(state: MyAvailabilityState): Boolean =
+    state.locked && !state.saving && (state.pendingCount > 0 || state.quick.isNotEmpty())
+
+/** [busy]: a save its button asked for is on its way. [justSaved]: it landed, and the button says so for a moment. */
 @Composable
-private fun SaveBar(state: MyAvailabilityState, save: () -> Unit, retry: () -> Unit, dismissNotes: () -> Unit) {
-    if (!saveBarShows(state)) return
+private fun SaveBar(state: MyAvailabilityState, busy: Boolean, justSaved: Boolean, save: () -> Unit, retry: () -> Unit, dismissNotes: () -> Unit) {
+    if (!saveBarShows(state, justSaved)) return
     Column(
         Modifier
             .fillMaxWidth()
@@ -789,7 +830,12 @@ private fun SaveBar(state: MyAvailabilityState, save: () -> Unit, retry: () -> U
         }
         val line = state.saveLine
         when {
-            state.saving -> BusyLine("Guardando…")
+            busy || justSaved -> SaveRow(
+                if (busy) "Guardando…" else if (state.pendingCount > 0) MyAvailabilityCopy.changes(state.pendingCount) else "",
+                {},
+                busy = busy,
+                done = if (busy) null else MyAvailabilityCopy.SAVED,
+            )
             line != null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     when (line) {
@@ -803,12 +849,18 @@ private fun SaveBar(state: MyAvailabilityState, save: () -> Unit, retry: () -> U
                 )
                 if (line != SaveLine.Invalid) BrandButton("Reintentar", retry, Modifier.width(150.dp))
             }
-            state.locked && state.pendingCount > 0 -> BusyLine(MyAvailabilityCopy.CONFIRMING)
-            state.pendingCount > 0 -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(MyAvailabilityCopy.changes(state.pendingCount), style = bsBody(16, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.weight(1f))
-                BrandButton("Guardar", save, Modifier.width(150.dp), enabled = state.canSave)
-            }
+            waitsForConfirmation(state) -> BusyLine(MyAvailabilityCopy.CONFIRMING)
+            state.pendingCount > 0 -> SaveRow(MyAvailabilityCopy.changes(state.pendingCount), save, enabled = state.canSave)
         }
+    }
+}
+
+/** The bar's words and «Guardar», which stays where it is from the press to «Guardado». */
+@Composable
+private fun SaveRow(text: String, save: () -> Unit, enabled: Boolean = true, busy: Boolean = false, done: String? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(text, style = bsBody(16, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.weight(1f))
+        BrandButton("Guardar", save, Modifier.width(150.dp), busy = busy, enabled = enabled, done = done)
     }
 }
 
