@@ -52,6 +52,11 @@ final class MixPlayer {
     private(set) var elapsed: Double = 0
     private(set) var duration: Double = 0
 
+    /// How fast it plays, keeping its pitch: kept from one mix to the next until the player closes.
+    private(set) var speed: Double = 1
+    /// «Repetir una parte»; nil when the mix plays straight through.
+    private(set) var loop: MixLoop?
+
     var progress: Double { duration > 0 ? min(1, max(0, elapsed / duration)) : 0 }
 
     @ObservationIgnored var resolve: ((_ slug: String, _ mixKey: String) async -> Source)?
@@ -78,8 +83,12 @@ final class MixPlayer {
     init() {}
 
     /// A player frozen in a state, for a drawing test. It plays nothing.
-    static func fixture(track: Track, status: Status, elapsed: Double, duration: Double) -> MixPlayer {
+    static func fixture(
+        track: Track, status: Status, elapsed: Double, duration: Double, speed: Double = 1, loop: MixLoop? = nil
+    ) -> MixPlayer {
         let player = MixPlayer()
+        player.speed = speed
+        player.loop = loop
         player.track = track
         player.status = status
         player.elapsed = elapsed
@@ -123,13 +132,43 @@ final class MixPlayer {
         seek(toSeconds: min(1, max(0, fraction)) * duration)
     }
 
+    /// The person's own move, which ends a part when it leaves it.
     func seek(toSeconds seconds: Double) {
-        guard let player, duration > 0, seconds.isFinite else { return }
+        guard duration > 0, seconds.isFinite else { return }
         let target = min(max(0, seconds), duration)
+        if let loop, !loop.survives(seekTo: target) { self.loop = nil }
+        move(to: target)
+    }
+
+    private func move(to target: Double) {
+        guard let player else { return }
         elapsed = target
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         publishNowPlaying()
     }
+
+    // MARK: Practising: slower, and again
+
+    func setSpeed(_ wanted: Double) {
+        speed = wanted
+        guard let player else { return }
+        // What the next `play()` uses; the rate itself only while it sounds, because setting it starts a paused mix.
+        player.defaultRate = Float(wanted)
+        if player.timeControlStatus != .paused { player.rate = Float(wanted) }
+        publishNowPlaying()
+    }
+
+    /// The first call marks where the part starts, the second where it ends, and starts repeating it.
+    func markLoop() {
+        guard track != nil else { return }
+        // The player's own clock: `elapsed` is up to a quarter of a second behind the finger.
+        let heard = hasItem ? player?.currentTime().seconds : nil
+        let marked = MixLoop.marking(loop, at: heard.flatMap { $0.isFinite ? $0 : nil } ?? elapsed)
+        loop = marked
+        if marked.end != nil { move(to: marked.start) }
+    }
+
+    func clearLoop() { loop = nil }
 
     /// Ends the session: nothing loaded, nothing on the lock screen.
     func stop() {
@@ -144,8 +183,11 @@ final class MixPlayer {
         elapsed = 0
         duration = 0
         artwork = nil
+        loop = nil
+        speed = 1
+        player?.defaultRate = 1
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        SoundSession.release(.mix)
     }
 
     // MARK: Loading a mix
@@ -162,6 +204,8 @@ final class MixPlayer {
         elapsed = 0
         duration = 0
         artwork = nil
+        // A part belongs to the mix it was marked in.
+        loop = nil
         publishNowPlaying()
         Task { [weak self] in
             guard let self else { return }
@@ -187,6 +231,9 @@ final class MixPlayer {
         observeSession()
         let player = self.player ?? makePlayer()
         let item = AVPlayerItem(url: url)
+        // Slowed down in its own key, with the algorithm made for music.
+        item.audioTimePitchAlgorithm = .spectral
+        player.defaultRate = Float(speed)
         itemObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             let failed = item.status == .failed
             let seconds = item.status == .readyToPlay ? item.duration.seconds : 0
@@ -282,11 +329,18 @@ final class MixPlayer {
             duration = length
             publishNowPlaying()
         }
+        // Four times a second: a phrase comes back within a beat or so, close enough to play along with.
+        if let loop, status == .playing, loop.wraps(at: elapsed) { move(to: loop.start) }
     }
 
-    /// The mix ran out: back to its start, paused, still loaded.
+    /// The mix ran out: back to its start, paused, still loaded. A part marked up to the very end goes round again.
     private func finished(generation mine: Int) {
         guard mine == generation, let player else { return }
+        if let loop, loop.end != nil {
+            move(to: loop.start)
+            player.play()
+            return
+        }
         wantsToPlay = false
         player.pause()
         player.seek(to: .zero)
@@ -298,10 +352,7 @@ final class MixPlayer {
     // MARK: The phone's side: the audio session, the lock screen
 
     private func activateSession() {
-        let session = AVAudioSession.sharedInstance()
-        // `.playback`: sounds with the ring switch on silent and with the screen locked.
-        try? session.setCategory(.playback, mode: .default)
-        try? session.setActive(true)
+        SoundSession.hold(.mix)
     }
 
     // MARK: Interruptions and headphones (Fable review 2026-12-23)
@@ -429,7 +480,7 @@ final class MixPlayer {
             MPMediaItemPropertyTitle: track.title,
             MPMediaItemPropertyArtist: track.label,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
-            MPNowPlayingInfoPropertyPlaybackRate: status == .playing ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: status == .playing ? speed : 0.0,
         ]
         if let artist = track.artist { info[MPMediaItemPropertyAlbumTitle] = artist }
         if duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }

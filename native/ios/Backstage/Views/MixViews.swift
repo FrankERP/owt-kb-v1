@@ -59,7 +59,7 @@ struct MixSection: View {
                         if index > 0 {
                             Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1)
                         }
-                        MixRow(mix: mix, track: track(for: mix), mine: mix == highlighted, player: player)
+                        MixRow(mix: mix, track: detail.track(for: mix), mine: mix == highlighted, player: player)
                     }
                 }
             }
@@ -83,21 +83,53 @@ struct MixSection: View {
         }
     }
 
-    private func track(for mix: SongMix) -> MixPlayer.Track {
+    private func isLoaded(_ mix: SongMix) -> Bool {
+        guard let loaded = player?.track else { return false }
+        return loaded.slug == detail.song.slug && loaded.mixKey == mix.key
+    }
+}
+
+extension SongDetail {
+    func track(for mix: SongMix) -> MixPlayer.Track {
         MixPlayer.Track(
-            slug: detail.song.slug,
+            slug: song.slug,
             mixKey: mix.key,
-            title: detail.song.title,
+            title: song.title,
             label: mix.label,
-            artist: detail.song.artist,
-            cover: detail.song.coverLarge ?? detail.song.cover,
+            artist: song.artist,
+            cover: song.coverLarge ?? song.cover,
             bars: mix.bars
         )
     }
 
-    private func isLoaded(_ mix: SongMix) -> Bool {
-        guard let loaded = player?.track else { return false }
-        return loaded.slug == detail.song.slug && loaded.mixKey == mix.key
+    /// The mix a song plays with one tap: the person's instrument, else the whole band, in the key it is opened in.
+    func offeredMix(playKey: String?) -> SongMix? {
+        let key = Mixes.openingKey(mixes, playKey: playKey, songKey: song.key)
+        return Mixes.preselected(Mixes.forKey(mixes, key: key).mixes, family: preferredFamily)
+    }
+}
+
+/// Play at the end of the page's head: the sound is one tap away, because the words now come before the mixes. While
+/// any mix of this song is loaded, whichever row it came from, this is its pause.
+struct SongPlayButton: View {
+    @Environment(MixPlayer.self) private var player: MixPlayer?
+    let detail: SongDetail
+    let playKey: String?
+
+    var body: some View {
+        let loaded = player?.track?.slug == detail.song.slug ? player?.track : nil
+        if let track = loaded ?? detail.offeredMix(playKey: playKey).map({ detail.track(for: $0) }) {
+            let status = loaded == nil ? nil : player?.status
+            Button {
+                player?.toggle(track)
+            } label: {
+                PlayGlyph(status: status ?? .paused)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(CardPressStyle())
+            .accessibilityLabel("\(status == .playing || status == .loading ? "Pausar" : "Reproducir") \(track.label)")
+            .sensoryFeedback(.impact(weight: .light), trigger: status == .playing)
+        }
     }
 }
 
@@ -120,7 +152,7 @@ private struct TonePicker: View {
                     Button {
                         pick(option)
                     } label: {
-                        Text(option)
+                        Text(Transpose.shown(option))
                             .font(.bsLabel(15))
                             .foregroundStyle(on ? BS.key : BS.inkMuted)
                             .padding(.horizontal, 14)
@@ -173,8 +205,11 @@ struct MixRow: View {
             .accessibilityLabel("\(playing || status == .loading ? "Pausar" : "Reproducir") \(mix.label)")
             .sensoryFeedback(.impact(weight: .light), trigger: playing)
             if let player, let status, !isFailure(status) {
-                MixScrubber(bars: mix.bars, player: player)
-                    .transition(.opacity)
+                VStack(alignment: .leading, spacing: 4) {
+                    MixScrubber(bars: mix.bars, player: player)
+                    MixPractice(player: player)
+                }
+                .transition(.opacity)
             }
         }
         .padding(.vertical, 6)
@@ -246,8 +281,67 @@ private struct PlayGlyph: View {
     }
 }
 
+/// How a part is learned: slower, in its own key, and again. «Repetir una parte» is two taps on the music itself, one
+/// where the part starts and one where it ends: on a phone a part is found by ear, not by dragging two handles.
+struct MixPractice: View {
+    let player: MixPlayer
+
+    var body: some View {
+        let speed = player.speed
+        let loop = player.loop
+        let repeating = loop?.end != nil
+        FlowLayout(spacing: 8, lineSpacing: 0) {
+            Button {
+                player.setSpeed(Practice.nextMixSpeed(after: speed))
+            } label: {
+                pill(Practice.times(speed), on: speed != 1)
+                    .monospacedDigit()
+            }
+            .accessibilityLabel("Velocidad \(Practice.times(speed))")
+            .accessibilityHint("Toca para cambiarla")
+            Button {
+                if repeating { player.clearLoop() } else { player.markLoop() }
+            } label: {
+                pill(words(loop), symbol: repeating ? "xmark" : "repeat", on: loop != nil)
+            }
+            .accessibilityHint(repeating ? "Toca para dejar de repetir" : "")
+            if loop != nil, !repeating {
+                Button { player.clearLoop() } label: { pill("Cancelar", on: false) }
+            }
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: speed)
+        .sensoryFeedback(.impact(weight: .light), trigger: loop)
+    }
+
+    private func words(_ loop: MixLoop?) -> String {
+        guard let loop else { return "Repetir una parte" }
+        guard let end = loop.end else { return "Desde \(Mixes.clock(loop.start)): toca al final" }
+        return "Repitiendo \(Mixes.clock(loop.start)) a \(Mixes.clock(end))"
+    }
+
+    private func pill(_ words: String, symbol: String? = nil, on: Bool) -> some View {
+        HStack(spacing: 6) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+            Text(words)
+                .font(.bsBody(14, .semibold))
+        }
+        .foregroundStyle(on ? BS.accent : BS.ink)
+        .padding(.horizontal, 14)
+        .frame(minWidth: 52, minHeight: 34)
+        .background(Capsule().fill(on ? BS.accent.opacity(0.12) : Color.clear))
+        .overlay(Capsule().strokeBorder(on ? BS.accent.opacity(0.45) : BS.ink.opacity(0.16), lineWidth: 1))
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+}
+
 /// The mix's waveform, filled up to the playhead; a touch or a drag moves it. A mix with no
-/// waveform draws a plain line.
+/// waveform draws a plain line. The part being repeated is marked under it.
 struct MixScrubber: View {
     let bars: [Int]
     let player: MixPlayer
@@ -257,8 +351,18 @@ struct MixScrubber: View {
 
     var body: some View {
         let progress = dragging ?? player.progress
+        let loop = player.loop
+        let duration = player.duration
         GeometryReader { geometry in
             Canvas { context, size in
+                if let loop, duration > 0 {
+                    let from = size.width * CGFloat(min(1, loop.start / duration))
+                    let to = size.width * CGFloat(min(1, (loop.end ?? loop.start) / duration))
+                    context.fill(Path(CGRect(x: from, y: 0, width: to - from, height: size.height)), with: .color(BS.accent.opacity(0.14)))
+                    for edge in loop.end == nil ? [from] : [from, to - 2] {
+                        context.fill(Path(CGRect(x: edge, y: 0, width: 2, height: size.height)), with: .color(BS.accent))
+                    }
+                }
                 let played = GraphicsContext.Shading.color(BS.accent)
                 let rest = GraphicsContext.Shading.color(BS.ink.opacity(0.22))
                 if bars.isEmpty {
@@ -492,6 +596,8 @@ struct MixPlayerSheet: View {
                 VStack(spacing: 6) {
                     MixScrubber(bars: track.bars, player: player, height: 56)
                     SheetClock(player: player)
+                    MixPractice(player: player)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 // A mix that failed has nothing to move through.
                 .disabled(isFailure)
