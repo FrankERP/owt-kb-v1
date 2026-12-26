@@ -1,7 +1,7 @@
 # The widget: your next service
 
 A Home Screen widget (small) and two for the Lock Screen (the line over the clock, the rectangle under it): how long until
-your next service, its day, its title and hour, and your seat. A tap opens that service. The iPhone and the iPad only.
+your next service, its day, its hour (and its title when it is not the weekday again), and your seat. A tap opens that service. The iPhone and the iPad only.
 
 **It is written and switched off.** An app that carries a widget cannot be signed until the Apple account has the things
 below, and only the account's owner can make them. Until then `project.yml` does not name the widget: the generated project,
@@ -25,8 +25,10 @@ The app writes one file, `next-service.json`, in the App Group `group.com.owtBac
 and the words to say from each moment on. No names, songs or messages, and nobody else's service. The widget asks no server
 and holds no session.
 
-- Signing out, a disabled or deleted account, and leaving Alabanza take the file away.
-- After 14 days without opening the app it says «Abre Backstage para ver tu próximo servicio», not something old. A change
+- With no service of theirs ahead, or once out of Alabanza, the file holds no service and it says «No tienes servicios
+  próximos».
+- Signing out and a disabled or deleted account take the file away: «Abre Backstage para ver tu próximo servicio».
+- After 14 days without opening the app it says that too, not something old. A change
   made meanwhile (a service moved or unpublished) shows when the app is next opened.
 - With no App Group there is no place to write, so today the app writes nothing.
 - The seat hides on a locked phone whose owner turned off widgets' content there (`privacySensitive`).
@@ -137,4 +139,5 @@ In «Remove the key, the certificate and the profile»:
 | `Support/WidgetSigning.xcconfig` | Its release signing, automatic until the workflow writes the profile. |
 
 CI: `ios.yml`'s `widget` job flips the switch on a throwaway checkout and compiles the app with the widget inside, unsigned.
-It may fail without turning anything red while the widget is off.
+When it fails, that check shows red on the pull request but the workflow still passes, so it holds back neither a merge nor
+an upload.

@@ -362,7 +362,7 @@ final class AppModel {
             if let readFor, readFor == signedInMemberId { launchCache.saveNotInWorship(memberId: readFor, at: Date()) }
             // Someone who left Alabanza keeps none of its songs.
             songCache?.clear()
-            nextService.show(nil)
+            nextService.show(NextServicePlan.make([], now: Date()))
         } catch {
             guard generation == sessionGeneration else { return }
             let cause = Self.sessionError(from: error)

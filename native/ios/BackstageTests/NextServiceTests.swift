@@ -16,16 +16,17 @@ final class NextServiceTests: XCTestCase {
     }
 
     private func words(_ plan: NextServicePlan, at now: Date) -> String {
-        guard let moment = plan.ahead(of: now).first, let index = moment.service else { return "-" }
+        guard let moment = plan.ahead(of: now).first else { return "-" }
+        guard let index = moment.service else { return moment.words }
         return "\(plan.services[index].id): \(moment.words)"
     }
 
     /// 11:00 in Mexico City is 17:00 UTC.
     func testTheWordsFollowTheTeamsClockAndTheNextOneTakesOver() throws {
         let now = try at("2027-01-07T18:00:00Z")
-        let plan = try XCTUnwrap(NextServicePlan.make(
+        let plan = NextServicePlan.make(
             [service("other", "2027-01-08", "11:00", mine: false), service("a", "2027-01-10", "11:00"), service("b", "2027-01-17", nil)], now: now
-        ))
+        )
         XCTAssertEqual(plan.services.map(\.id), ["a", "b"], "only the person's own")
         let said: [(String, String)] = [
             ("2027-01-07T18:00:00Z", "a: En 3 días"),
@@ -41,7 +42,7 @@ final class NextServiceTests: XCTestCase {
             ("2027-01-10T19:00:00Z", "b: En 7 días"),
             // No hour of its own: the whole day.
             ("2027-01-17T23:00:00Z", "b: Hoy"),
-            ("2027-01-18T06:00:00Z", "-"),
+            ("2027-01-18T06:00:00Z", "No tienes servicios próximos"),
         ]
         for (when, expected) in said {
             XCTAssertEqual(words(plan, at: try at(when)), expected, when)
@@ -51,25 +52,49 @@ final class NextServiceTests: XCTestCase {
 
     func testItStopsSayingWhatMayNoLongerBeTrue() throws {
         let now = try at("2027-01-07T18:00:00Z")
-        let plan = try XCTUnwrap(NextServicePlan.make([service("far", "2027-03-07", "11:00")], now: now))
+        let plan = NextServicePlan.make([service("far", "2027-03-07", "11:00")], now: now)
         XCTAssertEqual(words(plan, at: now.addingTimeInterval(NextServicePlan.trusted - 60)), "far: En 45 días")
-        XCTAssertEqual(words(plan, at: now.addingTimeInterval(NextServicePlan.trusted)), "-")
+        XCTAssertEqual(words(plan, at: now.addingTimeInterval(NextServicePlan.trusted)), "", "«Abre Backstage»")
         let weekly = (0..<6).map { service("s\($0)", "2027-01-1\($0)", "11:00") }
-        XCTAssertEqual(NextServicePlan.make(weekly, now: now)?.services.count, NextServicePlan.kept)
-        XCTAssertNil(NextServicePlan.make([service("other", "2027-01-10", "11:00", mine: false)], now: now))
-        XCTAssertNil(NextServicePlan.make([service("over", "2027-01-07", "09:00")], now: now), "already over")
+        let some = NextServicePlan.make(weekly, now: now)
+        XCTAssertEqual(some.services.count, NextServicePlan.kept)
+        XCTAssertEqual(words(some, at: try at("2027-01-12T19:00:00Z")), "", "there are more, which it does not have")
+    }
+
+    /// Read, and none is theirs: that is said, not «Abre Backstage», until it is too old to say.
+    func testNoServiceAheadIsSaid() throws {
+        let now = try at("2027-01-07T18:00:00Z")
+        for list in [[], [service("other", "2027-01-10", "11:00", mine: false)], [service("over", "2027-01-07", "09:00")]] {
+            let plan = NextServicePlan.make(list, now: now)
+            XCTAssertEqual(plan.services, [])
+            XCTAssertEqual(words(plan, at: now), "No tienes servicios próximos")
+            XCTAssertEqual(words(plan, at: now.addingTimeInterval(NextServicePlan.trusted)), "")
+        }
+    }
+
+    func testTheWordsOfTheLineAndTheTitle() throws {
+        let said = [
+            ("En 3 días", "Te toca en 3 días"), ("Mañana", "Te toca mañana"), ("Hoy", "Te toca hoy"),
+            ("Empieza en 1 h 55 min", "Te toca en 1 h 55 min"), ("En curso", "En curso"),
+        ]
+        for (words, line) in said { XCTAssertEqual(NextServicePlan.inline(words), line) }
+        func title(_ title: String, _ day: String) -> String? {
+            NextServicePlan.Service(id: "a", weekday: "", day: "", month: "", spokenDay: day, title: title, time: nil, seat: "").ownTitle
+        }
+        XCTAssertNil(title("Domingo", "domingo 10 de enero"), "the weekday is already there")
+        XCTAssertEqual(title("Noche de alabanza", "viernes 15 de enero"), "Noche de alabanza")
     }
 
     /// Nothing the widget does not draw: no message, no team, no song.
     func testOnlyWhatIsDrawnIsShared() throws {
-        let plan = try XCTUnwrap(NextServicePlan.make([service("a", "2027-01-10", "11:00")], now: try at("2027-01-07T18:00:00Z")))
+        let plan = NextServicePlan.make([service("a", "2027-01-10", "11:00")], now: try at("2027-01-07T18:00:00Z"))
         let text = String(decoding: try JSONEncoder().encode(plan), as: UTF8.self)
         for kept in ["Oremos", "Prueba", "Banda", "sections", "songs"] { XCTAssertFalse(text.contains(kept), kept) }
     }
 
     func testTheFileIsWrittenReadAndTakenAway() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("next-service-\(UUID().uuidString).json")
-        let plan = try XCTUnwrap(NextServicePlan.make([service("a", "2027-01-10", "11:00")], now: try at("2027-01-07T18:00:00Z")))
+        let plan = NextServicePlan.make([service("a", "2027-01-10", "11:00")], now: try at("2027-01-07T18:00:00Z"))
         NextServiceStore.write(plan, to: file)
         XCTAssertEqual(NextServiceStore.read(file), plan)
         NextServiceStore.write(nil, to: file)
@@ -102,8 +127,8 @@ final class NextServiceTests: XCTestCase {
         )
         await model.start()
         await model.loadServices()
-        XCTAssertEqual(shown, [1, nil], "no longer in Alabanza")
+        XCTAssertEqual(shown, [1, 0], "no longer in Alabanza: none is theirs")
         await model.signOut()
-        XCTAssertEqual(shown, [1, nil, nil])
+        XCTAssertEqual(shown, [1, 0, nil])
     }
 }
