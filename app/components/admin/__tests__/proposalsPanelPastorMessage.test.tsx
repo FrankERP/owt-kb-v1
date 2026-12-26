@@ -85,7 +85,7 @@ describe("ProposalsPanel — the leads' pastor's message", () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => [{ ...ROW, status: "approved", service_published: false }] })));
     render(
       <ToastProvider>
-        <ServiceHandoffProvider value={{ openProposalReview: vi.fn(), openIntegrityIssue: vi.fn(), openReviewTarget: vi.fn(), clearReviewTarget: vi.fn(), openServices }}>
+        <ServiceHandoffProvider value={{ openProposalReview: vi.fn(), openIntegrityIssue: vi.fn(), openReviewTarget: vi.fn(), clearReviewTarget: vi.fn(), openServices, openProposals: vi.fn() }}>
           <ProposalsPanel />
         </ServiceHandoffProvider>
       </ToastProvider>,

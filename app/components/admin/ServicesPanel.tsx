@@ -87,13 +87,14 @@ import { dayTitle } from "@/app/utils/agenda";
 import PublishResult, { type PublishOutcome } from "@/app/components/ui/PublishResult";
 import { buildProposalHandoff } from "./proposalHandoff";
 import { useServiceHandoff } from "./serviceHandoffContext";
+import { adminNextStep } from "@/app/utils/adminNextStep";
 import type {
   ProposalDomainSummary,
   RoleDomainSummary,
   SetlistDomainSummary,
 } from "@/app/utils/serviceReadSummary";
 import { BOARD_STICKY, ParticipationSidebar } from "@/app/components/admin/ParticipationSidebar";
-import { CalendarIcon, ExpandIcon } from "@/app/components/ui/icons";
+import { CalendarIcon, CheckIcon, ExpandIcon } from "@/app/components/ui/icons";
 import type { ParticipantRole } from "@/app/utils/computeParticipation";
 import CueDialog from "../ui/CueDialog";
 import CueDialogStatus from "../ui/CueDialogStatus";
@@ -275,6 +276,8 @@ export default function ServicesPanel({
 
   // Month generator
   const [showGenerator, setShowGenerator] = useState(false);
+  /** The month «Planear enero» opens the generator on; absent, it opens on the current one. */
+  const [generatorMonth, setGeneratorMonth] = useState<string | undefined>(undefined);
   const [monthEditor, setMonthEditor] = useState<{
     month: string;
     focusRoleId?: string;
@@ -379,7 +382,7 @@ export default function ServicesPanel({
 
 
   // Transient proposal / integrity handoff, owned by `AdminPanel`.
-  const { openReviewTarget, openIntegrityIssue } = useServiceHandoff();
+  const { openReviewTarget, openIntegrityIssue, openProposals } = useServiceHandoff();
 
   // ── Independent source loading + per-control capability ───────────────────
 
@@ -898,11 +901,12 @@ export default function ServicesPanel({
     setSetlistOpen(true);
   }
 
-  function openGenerator(opener: "toolbar" | "menu" = "toolbar") {
+  function openGenerator(opener: "toolbar" | "menu" = "toolbar", month?: string) {
     const guard = guardControl(sources, "generateMonth");
     if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     generatorOpenerRef.current = opener;
     setMonthEditor(null);
+    setGeneratorMonth(month);
     setShowGenerator(true);
   }
 
@@ -1017,6 +1021,19 @@ export default function ServicesPanel({
   const toolbarPublishCards = useMemo(() => visibleCards.filter((c) => !c.isPast), [visibleCards]);
   const toolbarPlan = useMemo(() => buildPublishConfirmation(toolbarPublishCards), [toolbarPublishCards]);
   const summarySegments = commandSummarySegments(counters);
+  // The one sentence over the board. From the three reads it already made: a failed one says nothing.
+  const nextStep = adminNextStep({
+    today,
+    // A refresh keeps the last good list, so the sentence does not blink on every save.
+    services: sourceRecords.roles.loaded && sourceRecords.roles.status !== "error" ? roles : null,
+    pendingProposals: summaries.proposals ? summaries.proposals.records.filter((p) => p.status === "pending").length : null,
+  });
+  /** What its button does, or null when there is nothing to press (up to date, or already on that month). */
+  const takeNextStep =
+    nextStep?.kind === "publish" ? (selectedMonths.size === 1 && selectedMonths.has(nextStep.month) ? null : () => setSelectedMonths(new Set([nextStep.month])))
+    : nextStep?.kind === "proposals" ? openProposals
+    : nextStep?.kind === "plan" ? () => openGenerator("toolbar", nextStep.month)
+    : null;
   /** The toolbar's «Editar mes»: the one selected month, else the current one. */
   const openMonthEditor1 = (opener: "toolbar" | "menu" = "toolbar") =>
     openMonthEditor(selectedMonths.size === 1 ? [...selectedMonths][0] : currentYM, undefined, false, { kind: opener });
@@ -1238,6 +1255,7 @@ export default function ServicesPanel({
         <PanelBoundary>
           <MonthGenerator
             engine={engine}
+            initialMonth={generatorMonth}
             showCadencePoolWarning={engine === "v3"}
             members={members}
             existingRoles={roles}
@@ -1400,6 +1418,19 @@ export default function ServicesPanel({
           )}
         </div>
       </div>
+
+      {/* The admin's next step: one sentence, one button (`adminNextStep.ts`). */}
+      {nextStep && (
+        <div data-next-step={nextStep.kind} className="flex max-w-[70ch] flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-ink/[0.10] bg-ink/[0.03] py-2 pl-4 pr-2">
+          <p className={`flex min-h-[44px] min-w-0 items-center gap-2 font-body text-[17px] leading-snug ${nextStep.kind === "done" ? "text-ink-muted" : "text-ink"}`}>
+            {nextStep.kind === "done" && <CheckIcon size={16} className="shrink-0 text-positive-fg" />}
+            {nextStep.text}
+          </p>
+          {nextStep.kind !== "done" && takeNextStep && (
+            <Button variant="secondary" size="lg" onClick={takeNextStep}>{nextStep.action}</Button>
+          )}
+        </div>
+      )}
 
       {/* «Integridad de datos»: one quiet line when clean, the full panel when it has something to say. */}
       {integritySlot}

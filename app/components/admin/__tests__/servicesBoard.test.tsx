@@ -571,6 +571,34 @@ describe("the «Integridad de datos» slot (bloque 4)", () => {
   });
 });
 
+describe("the admin's next step", () => {
+  const TODAY = `${YEAR}-03-01`;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${TODAY}T18:00:00Z`));
+  });
+  afterEach(() => { vi.useRealTimers(); });
+  const step = (container: HTMLElement) => container.querySelector<HTMLElement>("[data-next-step]");
+
+  it("says the drafts that are close, and its button shows their month", async () => {
+    stubFetch();
+    const { container } = mount();
+    await waitFor(() => expect(step(container)?.textContent).toContain("Falta por publicar 1 servicio de marzo"));
+    fireEvent.click(within(step(container)!).getByRole("button", { name: "Ver marzo" }));
+    await waitFor(() => expect([...container.querySelectorAll("[data-card-id]")].map((c) => c.getAttribute("data-card-id"))).toEqual(["role-a"]));
+    // Already there: the sentence stays, with nothing left to press.
+    expect(within(step(container)!).queryByRole("button")).toBeNull();
+  });
+
+  it("says nothing while a read it needs has failed, never «Todo al día»", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      url === SOURCE_ENDPOINTS.proposals ? { ok: false } : { ok: true, json: async () => (url === SOURCE_ENDPOINTS.roles ? [{ ...ROLES[1], published: true }] : PAYLOAD[url]) }));
+    const { container } = mount();
+    await waitFor(() => expect(container.querySelectorAll("[data-card-id]").length).toBe(1));
+    expect(step(container)).toBeNull();
+  });
+});
+
 describe("the Participaciones chart's placement", () => {
   it("shares the admin rail's sticky top, byte for byte", () => {
     // Non-vacuity: an arbitrary-value top was found, whatever it says.
