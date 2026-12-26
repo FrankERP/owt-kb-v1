@@ -916,11 +916,19 @@ never per route; opt a gesture-owning surface out with `data-pull-ignore`),
 `CueStrip` (`app/components/ui/CueStrip.tsx` — the navbar's next-service cue,
 fetched client-side so `Navbar` stays sync),
 `TransposeProvider`/`useTransposeOptional` (`app/components/song/TransposeProvider.tsx`
-— the ONLY transposition seat on the song page; `ChordChart` falls back to its own
-state only when rendered WITHOUT a provider, never as a second live copy),
+— the ONLY transposition seat on the song page; `ChordChart` takes a seat of its own
+only when rendered WITHOUT a provider, never as a second live copy. Both seats are `useSongSeat`, and
+with a `place` (`keyPlace` in `app/utils/songKeys.ts`) they read the one key Atril reads too),
+`useOpenChart` (`app/components/song/useOpenChart.ts` — which chart is on screen and how far it is moved,
+for `ChordChart` and Atril; never work it out a second time),
+`ChartLines` (the ONE drawing of a chart; its chords wear `text-chord-fg`, and nothing else does),
+`KeyStepper`, `ChordsHidden`, `SongReadingHeader`, `StageMode`/`useStage`/`StageButton` (Atril, ADR-0102; a
+song is the set's only at the place it was opened from, `placeInRun`), `useSongAudio`, `useScrub`,
 `transpose.ts` (`app/utils/transpose.ts` — `rootIndex`/`noteAt`/`semitonesBetween`/
-`transposeKey`/`transposeChord`/`capoSuggestion`/`isChordPro`; neutral, so a Server
-Component may call them), `practice.ts` (`app/utils/practice.ts` —
+`transposeKey`/`transposeChord`/`transposeBracket`/`isChordBracket`/`capoSuggestion`/`isChordPro`; neutral,
+so a Server Component may call them. A bracket of a chart moves through `transposeBracket`, which leaves
+«[Coro]» alone, and always with the sounding key: without it a chord is spelled by the old one-name list,
+ADR-0101. A key is SHOWN through `formatKey`, by the name it goes by: stored «C#» reads «D♭»), `practice.ts` (`app/utils/practice.ts` —
 `tempoPeriodMs`/`beatsPerBar`/`autoscrollPxPerSecond`/`countLyricLines`; neutral too),
 `lyricMarkers.tsx` (`app/utils/` — the lyric block's typography: `LYRIC_EYEBROW`/
 `LYRIC_EYEBROW_BLOCK` restyle the section headings a sheet ALREADY has (never ADD a label —
@@ -965,9 +973,8 @@ a worship night emails, or clearing leaders never does),
 half, props only; `BottomNav` keeps the session, the pathname and the measurement. Anything
 that needs the bar without a session — a gallery fixture — hosts this one),
 `SongHeroPills` (`app/components/song/` — the ONE 12-key picker on the song page;
-never add a second strip, `ChordChart` keeps only its ± pair), `TempoPill`
-(`app/components/song/` — the ONE tempo control, on the song hero (`size="md"`) and in
-`SongSheet`'s meta row (`size="sm"`); two clocks: the RING is a CSS animation clocked by
+never add a second strip, a chart has only `KeyStepper`'s ± pair), `TempoPill`
+(`app/components/song/` — the ONE tempo control, on the song hero and in `SongSheet`'s pill row; two clocks: the RING is a CSS animation clocked by
 `--tempo-period`, never a `setInterval`, and the CLICK is `createMetronome`
 (`app/components/song/metronome.ts` — the ONLY metronome, a Web Audio lookahead
 scheduler built on the first tap and stopped on the second, on a hidden tab, on an

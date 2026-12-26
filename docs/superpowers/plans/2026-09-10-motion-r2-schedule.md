@@ -38,13 +38,13 @@ import { describe, it, expect } from "vitest";
 import { findDuplicates, serviceTone, serviceConflicts, summarizeService, agendaRows, monthStripDays } from "../agenda";
 import type { ActiveDay } from "../../components/CalendarView";
 
-const sun = (date: string, extra: Partial<ActiveDay> = {}): ActiveDay => ({ day: "Domingo", date, leads: ["Jaime", "Marisela"], instruments: [{ label: "Keys", person: "Sofi" }, { label: "Bass", person: "Mau" }], setlist: { songs: Array(5).fill({ _id: "s", title: "t" }) as never, week: date }, ...extra });
+const sun = (date: string, extra: Partial<ActiveDay> = {}): ActiveDay => ({ day: "Domingo", date, leads: ["Jaime", "Marisela"], instruments: [{ label: "Keys", person: "Suri" }, { label: "Bass", person: "Mau" }], setlist: { songs: Array(5).fill({ _id: "s", title: "t" }) as never, week: date }, ...extra });
 const sat = (date: string): ActiveDay => ({ day: "Sábado", date, leads: ["Ana"] });
 const special = (date: string): ActiveDay => ({ day: "Noche de alabanza", date, roleId: "sp1", leads: [] });
 
 describe("findDuplicates", () => {
   it("lowercases, trims, and returns only names seen more than once", () => {
-    expect([...findDuplicates(["Sofi", " sofi", "Mau"])]).toEqual(["sofi"]);
+    expect([...findDuplicates(["Suri", " suri", "Mau"])]).toEqual(["suri"]);
   });
 });
 describe("serviceTone / serviceConflicts", () => {
@@ -54,14 +54,14 @@ describe("serviceTone / serviceConflicts", () => {
     expect(serviceTone(special("2026-09-15"))).toBe("special");
   });
   it("counts a person seated twice in one section, per section", () => {
-    const e = sun("2026-09-13", { leads: ["Ana", "Ana"], instruments: [{ label: "Keys", person: "Sofi" }, { label: "Bass", person: "sofi" }] });
+    const e = sun("2026-09-13", { leads: ["Ana", "Ana"], instruments: [{ label: "Keys", person: "Suri" }, { label: "Bass", person: "suri" }] });
     expect(serviceConflicts(e)).toBe(2);
     expect(serviceConflicts(sun("2026-09-13"))).toBe(0);
   });
 });
 describe("summarizeService", () => {
   it("joins lead · instruments · song count, skipping empty parts", () => {
-    expect(summarizeService(sun("2026-09-13"))).toBe("Lead Jaime, Marisela · Keys Sofi · Bass Mau · 5 canciones");
+    expect(summarizeService(sun("2026-09-13"))).toBe("Lead Jaime, Marisela · Keys Suri · Bass Mau · 5 canciones");
     expect(summarizeService(sat("2026-09-12"))).toBe("Lead Ana");
     expect(summarizeService(special("2026-09-15"))).toBe("Sin asignaciones");
   });

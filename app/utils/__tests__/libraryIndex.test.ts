@@ -106,6 +106,13 @@ describe("libraryKeys / TIPO_SLUGS", () => {
   it("lists distinct keys sorted, blanks dropped", () => {
     expect(libraryKeys(POSTS)).toEqual(["A", "D", "G"]);
   });
+  it("offers a key stored under two names once, and finds the songs of both", () => {
+    const both = [post("Uno", { key: "Db" }), post("Dos", { key: "C#" }), post("Tres", { key: "D" })];
+    const keys = libraryKeys(both);
+    expect(keys).toEqual(["C#", "D"]);
+    const found = applyLibraryFilters(both, { ...parseLibraryParams({}), key: keys[0] });
+    expect(found.map((p) => p.title)).toEqual(["Dos", "Uno"]);
+  });
   it("pins the three Tipo slugs", () => {
     expect(TIPO_SLUGS).toEqual(["up-beat", "down-beat", "transition"]);
   });

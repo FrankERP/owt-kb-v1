@@ -35,7 +35,7 @@ const DAY_HEADERS = [...DOW_SHORT.slice(1), DOW_SHORT[0]];
 const MAX_DOTS = 3;
 
 /** The grid stays under the navbar while the cards scroll, from `lg`; the banner's height joins in. */
-const BOARD_STICKY = "lg:sticky lg:top-[calc(6.5rem+env(safe-area-inset-top)+var(--impersonation-offset))]";
+const BOARD_STICKY = "lg:sticky lg:top-[calc(4.5rem+env(safe-area-inset-top)+var(--impersonation-offset))]";
 
 export default function JovenesMonthBoard({
   items,

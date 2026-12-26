@@ -12,6 +12,8 @@ import { memberYears, teamYear, type MemberYear, type TeamYear } from "@/app/uti
 import { cdmxToday, readYearInput } from "@/app/utils/yearInReviewRead";
 import { readMemberActivity } from "@/app/utils/memberActivityRead";
 import { teamAppFacts, type TeamAppFacts } from "@/app/utils/yearInReviewApp";
+import QuietState from "@/app/components/ui/QuietState";
+import RetryRead from "@/app/components/RetryRead";
 
 // «El equipo en el año»: Alabanza's year-end summary for its admins (spec
 // `docs/superpowers/specs/2026-12-14-year-in-review-design.md`). Admins and the super-admin, never a
@@ -62,10 +64,7 @@ export default async function TeamYearPage() {
           {team ? (
             <TeamYearView team={team} members={members} app={app} />
           ) : (
-            <section className="rounded-xl border border-negative-strong/30 bg-negative-surface-deepest/35 px-5 py-8 text-center">
-              <h2 className="font-display text-lg uppercase text-negative-fg">No pudimos cargar el resumen</h2>
-              <p className="mt-1 font-body text-sm text-ink-muted">Recarga la página en un momento.</p>
-            </section>
+            <QuietState failed text="No pudimos cargar el resumen."><RetryRead /></QuietState>
           )}
         </div>
       </div>

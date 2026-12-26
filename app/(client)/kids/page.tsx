@@ -8,8 +8,13 @@ import Navbar from "@/app/components/Navbar";
 import Button from "@/app/components/ui/Button";
 import { revealProps } from "@/app/utils/reveal";
 import { KIDS_SEATS, KIDS_SEAT_LABELS, type KidsSeat } from "@/app/utils/kidsTypes";
+import ScrollToCurrent from "@/app/components/ScrollToCurrent";
+import { UNDER_NAVBAR_SCROLL_MT } from "@/app/utils/navbarHeight";
+import { kidsSundayPath } from "@/app/utils/serviceLink";
 import { serviceDayKey } from "@/app/utils/serviceReadSelect";
 import { KIDS_MEMBER_SUNDAYS_QUERY } from "@/app/utils/kidsMemberSundays";
+import QuietState from "@/app/components/ui/QuietState";
+import { CalendarIcon } from "@/app/components/ui/icons";
 
 export const metadata: Metadata = {
   title: "Oasis Kids — Backstage",
@@ -46,14 +51,16 @@ function seatsFor(row: KidsScheduleRow, memberId: string): KidsSeat[] {
   });
 }
 
-export default async function KidsPage() {
+export default async function KidsPage({ searchParams }: { searchParams?: Promise<{ d?: string | string[] }> }) {
+  // `?d=` is one Sunday's address (`kidsSundayPath`): the page opens on it.
+  const linkedDay = serviceDayKey((await searchParams)?.d);
   // THE TWO FAILURE CASES ARE SPLIT, and they must stay split. A visitor with no
   // ACTIVE session (no token, or a disabled/deleted member still holding a live
   // cookie — `proxy.ts:26` only proves a token EXISTS) goes to sign-in. Sending
   // them to `/` instead would bounce off `requireWorshipPage`, which sends a
   // kids member straight back here: an infinite `/` ⇄ `/kids` loop.
   const session = await requireActiveSession();
-  if (!session) redirect("/auth/signin?callbackUrl=/kids");
+  if (!session) redirect(`/auth/signin?callbackUrl=${linkedDay ? encodeURIComponent(kidsSundayPath(linkedDay)) : "/kids"}`);
   // Active, but not a kids member: `/` is the worship landing and its own gate
   // routes them onward (worship page, or `/me` for a member of neither), so this
   // hop always terminates.
@@ -80,12 +87,14 @@ export default async function KidsPage() {
     })
     .filter((s): s is { day: string; row: KidsScheduleRow; mine: KidsSeat[] } => s !== null);
 
+  const linkedShown = sundays.some((s) => s.day === linkedDay);
+
   return (
     <div>
       <Navbar title="Oasis Kids" />
       <div className="mx-auto max-w-4xl px-6 pt-10 pb-16 space-y-8">
         <div className="flex flex-wrap items-center justify-between gap-3" {...revealProps(0)}>
-          <h2 className="font-display text-2xl md:text-3xl font-bold">Próximos domingos</h2>
+          <h2 className="font-display text-2xl md:text-3xl font-semibold">Próximos domingos</h2>
           {managesKids && (
             <Button variant="secondary" size="lg" href="/kids/admin">
               Planear Kids
@@ -97,19 +106,22 @@ export default async function KidsPage() {
         </div>
 
         {sundays.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-20 text-mono-600" {...revealProps(1)}>
-            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-              <line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
-            </svg>
-            <p className="font-label text-sm uppercase tracking-widest">Aún no hay domingos publicados</p>
-          </div>
+          <QuietState text="Aún no hay domingos publicados." icon={<CalendarIcon size={24} />} {...revealProps(1)} />
         ) : (
           <div className="space-y-5">
+            {linkedShown && <ScrollToCurrent />}
+            {/* Past, further than the 8 listed, not published or never there: the same words, so the link says
+                nothing about a Sunday that is still a draft. */}
+            {linkedDay && !linkedShown && (
+              <p role="status" className="font-body text-[17px] text-ink-muted" {...revealProps(1)}>
+                Ese domingo no está entre los próximos publicados.
+              </p>
+            )}
             {sundays.map(({ day, row, mine }, i) => (
               <article
                 key={day}
-                className={`rounded-2xl border p-5 ${
+                aria-current={day === linkedDay ? "true" : undefined}
+                className={`${UNDER_NAVBAR_SCROLL_MT} rounded-2xl border p-5 ${day === linkedDay ? "ring-2 ring-accent/60 " : ""}${
                   mine.length > 0
                     ? "border-accent bg-surface-accent-faint"
                     : "border-edge-accent-subtle bg-surface-raised"
@@ -117,11 +129,11 @@ export default async function KidsPage() {
                 {...revealProps(1 + i)}
               >
                 <header className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="font-display text-lg md:text-xl font-bold capitalize text-ink">
+                  <h3 className="font-display text-lg md:text-xl font-semibold capitalize text-ink">
                     {sundayLabel(day)}
                   </h3>
                   {mine.length > 0 && (
-                    <span className="animate-pop rounded-full border border-accent px-3 py-1 font-label text-[11px] uppercase tracking-widest text-accent">
+                    <span className="animate-pop rounded-full border border-accent px-3 py-1 font-label text-[12px] text-accent">
                       Te toca — {mine.map((seat) => KIDS_SEAT_LABELS[seat]).join(" · ")}
                     </span>
                   )}

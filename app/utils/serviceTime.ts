@@ -2,8 +2,9 @@
  * The ONE validator and comparator for a special service's `time` — a display
  * and sort string ("HH:mm", 24-hour, zero-padded, America/Mexico_City by
  * convention). It is NEVER combined with the service `date` into a `Date`:
- * the CDMX invariant lives on the date alone, and nothing in the app asks
- * "is this set over" from the clock time.
+ * the CDMX invariant lives on the date alone. The one reader that asks how long
+ * is left is `serviceCountdown` (`daysUntil.ts`), which compares minutes of the
+ * CDMX day and only once the date says it is today.
  *
  * Neutral module (no React, no client-only imports) so Server Components and
  * the write path share it.

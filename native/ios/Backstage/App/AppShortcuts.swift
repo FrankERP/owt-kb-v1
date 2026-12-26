@@ -27,10 +27,13 @@ final class AppShortcuts {
     private(set) var searchPending = false
     /// Bumped with `searchPending`.
     private(set) var searches = 0
-    /// Bumped by «Cerrar» for the page on top (`topPage`), and by «Enviar mensaje» for the composer being written in.
+    /// Bumped by «Volver» for the page on top (`topPage`), and by «Enviar mensaje» for the composer being written in.
     private(set) var closes = 0
     private(set) var sends = 0
-    /// The pages on screen that an X closes, the last one on top.
+    /// Bumped by «Subir medio tono» and «Bajar medio tono» for the song on top, and which of the two it was (1 or -1).
+    private(set) var keyMoves = 0
+    private(set) var keyMove = 0
+    /// The pages on screen that draw their own way back, the last one on top.
     @ObservationIgnored private var pages: [UUID] = []
     /// A sheet is up: only what sounds and what is being written answer, never the screen behind it.
     private let sheetIsUp: @MainActor () -> Bool
@@ -51,6 +54,13 @@ final class AppShortcuts {
     }
 
     func send() { sends += 1 }
+
+    /// Not under Atril, which covers the page: there the arrows turn it.
+    func moveKey(by step: Int) {
+        guard !sheetIsUp(), !pages.isEmpty else { return }
+        keyMove = step
+        keyMoves += 1
+    }
 
     var topPage: UUID? { pages.last }
 
@@ -80,6 +90,20 @@ final class AppShortcuts {
     }
 }
 
+/// ⌘K searches the Biblioteca too, as on the web. A menu's item takes one key, so the other is a button nobody sees.
+struct SearchSecondKey: View {
+    let shortcuts: AppShortcuts
+
+    var body: some View {
+        Button("Buscar en la Biblioteca") { shortcuts.ask(.search) }
+            .buttonStyle(PressStyle())
+            .keyboardShortcut("k", modifiers: .command)
+            .opacity(0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 /// The menu bar on the Mac, and what holding ⌘ lists on an iPad.
 struct AppCommands: Commands {
     let shortcuts: AppShortcuts
@@ -97,12 +121,18 @@ struct AppCommands: Commands {
                     .keyboardShortcut(KeyEquivalent(Character("\(place + 1)")), modifiers: .command)
             }
             Divider()
-            Button("Cerrar canción o servicio") { shortcuts.close() }
+            Button("Volver") { shortcuts.close() }
                 .keyboardShortcut("[", modifiers: .command)
             Button("Recargar") { shortcuts.ask(.reload) }
                 .keyboardShortcut("r", modifiers: .command)
         }
-        CommandMenu("Mezcla y mensajes") {
+        CommandMenu("Canción y mensajes") {
+            // The song on screen, in its chart. With ⌥⌘ as the mix's: the arrows alone scroll the page.
+            Button("Subir medio tono") { shortcuts.moveKey(by: 1) }
+                .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+            Button("Bajar medio tono") { shortcuts.moveKey(by: -1) }
+                .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+            Divider()
             // Not the space bar alone: with the cursor in a message or the search it has to write a space, and a
             // button focused from the keyboard already answers to it.
             Button("Reproducir o pausar la mezcla") {

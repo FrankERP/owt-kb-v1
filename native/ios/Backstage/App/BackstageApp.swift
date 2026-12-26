@@ -14,7 +14,12 @@ struct BackstageApp: App {
                 .environment(delegate.model.player)
                 .environment(shortcuts)
                 .background(MacWindowFloor())
+                .background(SearchSecondKey(shortcuts: shortcuts))
                 .task { await delegate.model.start() }
+                // A tap on the widget: its service opens as a tapped push does. Any other address is nobody's here.
+                .onOpenURL { url in
+                    if let path = NextServiceLink.path(url) { delegate.model.pushTapped(path: path) }
+                }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
                         Task { await delegate.model.refreshIfStale() }

@@ -4,7 +4,7 @@
 // client mutation handlers). The server decides every write; these rows pin only that the client
 // asks for the right one and stays honest about the answer.
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installMotionTestEnv } from "@/app/components/ui/__tests__/motionTestSetup";
 import type { ReactNode } from "react";
@@ -12,6 +12,7 @@ import { CueDialogProvider } from "@/app/components/ui/CueDialogProvider";
 import { ToastProvider } from "@/app/components/ui/Toast";
 import type { MinistryEventView } from "@/app/utils/ministryEventReads";
 import type { PlannerViewer } from "@/app/utils/jovenesPlannerModel";
+import { MUTATION_TIMEOUT_MS } from "@/app/components/admin/serviceMutationErrors";
 import GroupCalendar from "../GroupCalendar";
 
 // No MotionProvider: a dialog then unmounts the moment it closes, so «closed» is observable.
@@ -98,8 +99,43 @@ describe("GroupCalendar: unsaved work and drafts (Fable review 2026-12-23)", () 
     fireEvent.click(screen.getByRole("button", { name: /^Publicar Célula/ }));
     expect(screen.getByText("La van a ver los pastores del grupo. No se manda ningún aviso.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Publicar" }));
-    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    // It ends where it was asked: what was published and that nobody is told. The list reloads on «Listo».
+    const ok = await screen.findByRole("button", { name: "Listo" });
+    expect(document.activeElement).toBe(ok);
+    expect(screen.getByText("Reunión publicada")).toBeTruthy();
+    expect(screen.getByText("No se avisa a nadie")).toBeTruthy();
     expect(calls[0]).toMatchObject({ method: "PATCH", body: { _rev: "rev-1", published: true } });
+    expect(refresh).not.toHaveBeenCalled();
+    fireEvent.click(ok);
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("a publish with no answer lets go of its dialog and never says it did not happen", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+      })));
+      renderCalendar([ev({ date: "2999-11-12" })]);
+      fireEvent.click(screen.getByRole("button", { name: /^Publicar Célula/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Publicar" }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(MUTATION_TIMEOUT_MS); });
+      expect(screen.getByText("No se pudo confirmar si quedó publicado. Recarga y revisa.")).toBeTruthy();
+      // Closing reads the list again, which is what says how it ended.
+      fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(refresh).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a refused publish says it was not published", async () => {
+    answer = { status: 400, body: { error: "invalid_date" } };
+    renderCalendar([ev({ date: "2999-11-12" })]);
+    fireEvent.click(screen.getByRole("button", { name: /^Publicar Célula/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Publicar" }));
+    expect(await screen.findByText("No se publicó. Elige la fecha.")).toBeTruthy();
   });
 });
 

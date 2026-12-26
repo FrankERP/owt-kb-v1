@@ -3,7 +3,7 @@
 // asks — the next meeting open, the reader's turns, the few after it, the door to the Calendario,
 // the last one held. Which meeting lands in which block is `jovenesHomeModel.test.ts`'s.
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installMotionTestEnv } from "@/app/components/ui/__tests__/motionTestSetup";
 import { JOVENES_CALENDAR_HREF } from "@/app/components/navSections";
 import { MINISTRIES } from "@/app/ministries";
@@ -14,7 +14,15 @@ import type { JovenesListItem } from "../meetingItems";
 type Audience = JovenesListItem["event"]["audience"];
 
 installMotionTestEnv();
-afterEach(cleanup);
+// A card's countdown chip reads the clock itself.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-17T16:00:00Z"));
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const [G1] = MINISTRIES.jovenes.groups;
 

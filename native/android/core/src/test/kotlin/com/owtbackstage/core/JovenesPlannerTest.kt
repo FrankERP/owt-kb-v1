@@ -156,14 +156,14 @@ class JovenesPlannerTest {
     }
 
     @Test fun sheetEnds() {
-        assertEquals(PlannerSheetEnd.Close("Reunión creada", null), PlannerSheetEnd.of(PlannerWrite.Saved("r"), true, false, "2026-12-19", "2026-12"))
+        assertEquals(PlannerSheetEnd.Close(AppToast.good("Reunión creada"), null), PlannerSheetEnd.of(PlannerWrite.Saved("r"), true, false, "2026-12-19", "2026-12"))
         assertEquals(
-            PlannerSheetEnd.Close("Reunión guardada para el sábado 2 de enero", "2027-01"),
+            PlannerSheetEnd.Close(AppToast.good("Reunión guardada para el sábado 2 de enero"), "2027-01"),
             PlannerSheetEnd.of(PlannerWrite.Saved("r"), false, false, "2027-01-02", "2026-12"),
         )
-        assertEquals(PlannerSheetEnd.Close("Reunión borrada", null), PlannerSheetEnd.of(PlannerWrite.Saved(null), false, true, "2026-12-19", "2026-12"))
-        assertEquals(PlannerSheetEnd.Close(PlannerCopy.ALREADY_CREATED, null), PlannerSheetEnd.of(PlannerWrite.AlreadyCreated, true, false, "2026-12-19", "2026-12"))
-        assertEquals(PlannerSheetEnd.Close(PlannerCopy.ALREADY_CREATED, "2027-01"), PlannerSheetEnd.of(PlannerWrite.AlreadyCreated, true, false, "2027-01-09", "2026-12"))
+        assertEquals(PlannerSheetEnd.Close(AppToast.good("Reunión borrada"), null), PlannerSheetEnd.of(PlannerWrite.Saved(null), false, true, "2026-12-19", "2026-12"))
+        assertEquals(PlannerSheetEnd.Close(AppToast.info(PlannerCopy.ALREADY_CREATED), null), PlannerSheetEnd.of(PlannerWrite.AlreadyCreated, true, false, "2026-12-19", "2026-12"))
+        assertEquals(PlannerSheetEnd.Close(AppToast.info(PlannerCopy.ALREADY_CREATED), "2027-01"), PlannerSheetEnd.of(PlannerWrite.AlreadyCreated, true, false, "2027-01-09", "2026-12"))
         assertEquals(PlannerSheetEnd.Frozen(PlannerCopy.UNKNOWN_CREATE), PlannerSheetEnd.of(PlannerWrite.Unknown, true, false, "2026-12-19", "2026-12"))
         assertEquals(PlannerSheetEnd.Settled(PlannerCopy.UNKNOWN_EDIT), PlannerSheetEnd.of(PlannerWrite.Unknown, false, false, "2026-12-19", "2026-12"))
         assertEquals(PlannerSheetEnd.Settled(PlannerCopy.UNKNOWN_EDIT), PlannerSheetEnd.of(PlannerWrite.Unknown, false, true, "2026-12-19", "2026-12"))
@@ -313,7 +313,7 @@ class JovenesPlannerControllerTest {
                 refreshMe = { refreshed++ },
             ),
         )
-        val toasts = mutableListOf<String>()
+        val toasts = mutableListOf<AppToast>()
         val launched = mutableListOf<suspend () -> Unit>()
         val launch: (suspend () -> Unit) -> Unit = { launched.add(it) }
     }
@@ -376,10 +376,34 @@ class JovenesPlannerControllerTest {
         val form = (sent.form as PlannerForm.Saturday).form
         assertEquals("18:10", form.time)
         assertEquals("Emprendedores de la casa", form.picks.encargado.name)
-        assertEquals(listOf("Reunión creada para el sábado 2 de enero"), r.toasts)
+        assertEquals(listOf(AppToast.good("Reunión creada para el sábado 2 de enero")), r.toasts)
         assertTrue(sheet.state.value.status.closed)
         r.launched.single().invoke()
         assertEquals("2027-01", r.asked.last())
+    }
+
+    @Test fun publishingAMeetingEndsOnWhatWasPublished() = runBlocking {
+        val r = Rig(write = { PlannerWrite.Saved("rev-1") })
+        r.controller.loadIfNeeded()
+        val body = r.controller.body!!
+        val sheet = PlannerSaturdaySheet(r.controller, body, body.newSaturday.copy(date = "2026-12-19", title = "Posada", published = false), null, "tok-1", { r.toasts.add(it) }, r.launch)
+        sheet.edit { it.copy(published = true) }
+        sheet.save()
+        val status = sheet.state.value.status
+        assertEquals(PublishedResult("Reunión publicada", "Posada · Sábado 19 de diciembre", told = null), status.published)
+        assertFalse("it stays until «Listo»", status.closed)
+        assertTrue(status.locked)
+        assertTrue("the sheet already says it", r.toasts.isEmpty())
+        assertEquals("the month is read again meanwhile", 1, r.launched.size)
+        assertEquals("nothing to discard", SheetClose.Close, sheet.close())
+        // One that was public already only saves.
+        val card = body.saturdays.flatMap { it.meetings }.first().copy(published = true)
+        val again = PlannerSaturdaySheet(r.controller, body, (card.form as PlannerForm.Saturday).form.copy(published = true), card, card.token, { r.toasts.add(it) }, r.launch)
+        again.edit { it.copy(notes = "Nueva") }
+        again.save()
+        assertNull(again.state.value.status.published)
+        assertTrue(again.state.value.status.closed)
+        assertEquals(1, r.toasts.size)
     }
 
     @Test fun aSaturdayWithNoDateSaysSoAndSendsNothing() = runBlocking {
@@ -433,7 +457,7 @@ class JovenesPlannerControllerTest {
         val sheet = PlannerSaturdaySheet(r.controller, body, (card.form as PlannerForm.Saturday).form, card, card.token, { r.toasts.add(it) }, r.launch)
         sheet.remove()
         assertTrue(r.writes.single() is PlannerWriteRequest.Delete)
-        assertEquals(listOf(PlannerCopy.DELETED), r.toasts)
+        assertEquals(listOf(AppToast.good(PlannerCopy.DELETED)), r.toasts)
         val noRev = card.copy(rev = null)
         val other = PlannerSaturdaySheet(r.controller, body, (card.form as PlannerForm.Saturday).form, noRev, card.token, {}, r.launch)
         other.remove()
@@ -475,7 +499,7 @@ class JovenesPlannerControllerTest {
 
     private class EditorRig(var load: PlannerRead<PlannerProgram> = PlannerRead.Loaded(goldenProgram()), var write: PlannerWrite = PlannerWrite.Saved("r2")) {
         val writes = mutableListOf<PlannerWriteRequest>()
-        val toasts = mutableListOf<String>()
+        val toasts = mutableListOf<AppToast>()
         var after = 0
         var lost = 0
         val launched = mutableListOf<suspend () -> Unit>()
@@ -510,7 +534,7 @@ class JovenesPlannerControllerTest {
         val sent = (r.writes.single() as PlannerWriteRequest.Program).body
         assertEquals("rev-sat", sent.rev)
         assertEquals(5, sent.lines.size)
-        assertEquals(listOf(PlannerCopy.PROGRAM_SAVED), r.toasts)
+        assertEquals(listOf(AppToast.good(PlannerCopy.PROGRAM_SAVED)), r.toasts)
         assertTrue(r.editor.state.value.closed)
         r.launched.single().invoke()
         assertEquals(1, r.after)
@@ -530,7 +554,7 @@ class JovenesPlannerControllerTest {
         val gone = EditorRig(load = PlannerRead.Gone)
         gone.editor.load()
         assertTrue(gone.editor.state.value.closed)
-        assertEquals(listOf(PlannerCopy.GONE), gone.toasts)
+        assertEquals(listOf(AppToast.bad(PlannerCopy.GONE)), gone.toasts)
 
         val lost = EditorRig(load = PlannerRead.Unavailable)
         lost.editor.load()

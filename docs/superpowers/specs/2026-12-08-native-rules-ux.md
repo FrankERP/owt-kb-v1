@@ -194,7 +194,7 @@ People are sent as the read gave them: the name the server resolves for a member
 ## 9. The bar, the review sheet, saving (frames 1, 6, 7)
 
 **Bar** (R1 and R2; hidden with no draft). Two lines so the button is a full-width thumb target:
-- Line 1: «3 cambios sin guardar», under it the first server line in green with a check («Líder Sábado: + Tony»), «y 2 más»; at the right the undo circle (`arrow.uturn.backward`, 48 pt; tap = undo the last step, hold = menu «Deshacer el último cambio» / «Descartar todos los cambios»).
+- Line 1: «3 cambios sin guardar», under it the first server line in green with a check («Líder Sábado: + Iker»), «y 2 más»; at the right the undo circle (`arrow.uturn.backward`, 48 pt; tap = undo the last step, hold = menu «Deshacer el último cambio» / «Descartar todos los cambios»).
 - Line 2: «Revisar y guardar» (`BrandButtonStyle`).
 
 Bar states:
@@ -206,7 +206,7 @@ Bar states:
 
 **S4 «GUARDAR REGLAS»** (the pattern of `MonthConfirmSheet`). Opening it re-checks if the last answer is older than 25 minutes or the draft moved; otherwise it shows the answer it has.
 - Eyebrow «3 cambios», title «GUARDAR REGLAS».
-- **«LISTAS · n»**: one line per list change, the list as the label, «+ Tony» / «− Tavo», and the effect under it in the server's words («Empieza a poder: líder sábado», «No cambia nada: ya está en Líder Domingo, que también dirige sábados»).
+- **«LISTAS · n»**: one line per list change, the list as the label, «+ Iker» / «− Tavo», and the effect under it in the server's words («Empieza a poder: líder sábado», «No cambia nada: ya está en Líder Domingo, que también dirige sábados»).
 - **«REGLAS · n»**: per line a small label and the text — «NUEVA REGLA» (green), «SE QUITA» (red, struck), «CAMBIA · Gaby» with the old sentence struck and dim above the new one, the clauses that differ highlighted. The label and the highlight are decoration over the server's own line; if a line does not match a known prefix it is shown verbatim.
 - **«YA ESTABA ASÍ · n»** (dim), only if any.
 - **«AVISOS · n»** (amber), the server's notes; with none: «Ninguno. Auto puede correr con estas reglas.»
@@ -254,7 +254,7 @@ All of them come from the read; the phone computes none.
   - A card is one element: «Gaby. 5 reglas: Nunca en sábado; No coro en domingo; Semana 3 libre, nueva; Domingos: al menos 2 al mes; Líder en domingo: al menos 1 al mes. Con cambios sin guardar.» Hint «Toca dos veces para cambiar sus reglas.»
   - A struck chip reads «Holgura 2, Auto ya no la usa»; a removed one «Se quita: …». A draft mark is always spoken («sin guardar»), never colour alone.
   - Pair and group rows read the full sentence (connectives included); custom actions «Editar», «Quitar».
-  - Toggles: «Sábado, día completo, nunca le toca: activado». Checkbox rows: «Tony, hoy en Soporte, no está en Líder Sábado».
+  - Toggles: «Sábado, día completo, nunca le toca: activado». Checkbox rows: «Iker, hoy en Soporte, no está en Líder Sábado».
   - Stepper is an adjustable element («2 veces al mes»).
   - Section titles are headers with their count («Por persona, 11»). The bar is announced when it appears and on each check result («3 cambios sin guardar», «El último cambio no se puede guardar: …»).
 - **Targets:** rows ≥ 56 pt, toggles 46 pt high and ≥ 100 pt wide, «+ Añadir», «Deshacer», «Quitar de la lista» ≥ 44 pt, undo circle 48 pt. Chips are never targets; the row is.

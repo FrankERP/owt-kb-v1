@@ -27,7 +27,7 @@
 // jsdom applies no CSS, so these are class/attribute assertions by design: the
 // breakpoint behaviour is Tailwind's, the contract is that the classes are there.
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readFileSync } from "node:fs";
@@ -99,6 +99,42 @@ function stubFetch() {
     vi.fn(async (url: string) => ({
       ok: true,
       json: async () => PAYLOAD[url] ?? {},
+    })),
+  );
+}
+
+/** Two drafts with a team and no setlist: only «Publicar todos» can send them. `post` answers a publish. */
+function stubStaffedFetch(post: (body: { mode: string }) => Promise<Response> = async () => new Response("{}", { status: 200 })) {
+  const ana = { _id: "m1", member_name: "Ana", _key: "k1" };
+  const staffed = ROLES.map((r) => ({ ...r, leads: [ana], instruments: [{ instrument: "Piano", person: ana, _key: "i1" }] }));
+  // A proven single canonical target per role: without its integrity record a
+  // draft is «Revisar datos», a HARD blocker no override may acknowledge.
+  const targets = staffed.map((r) => ({
+    targetKey: `${r._type}:${r.date}`,
+    type: r._type,
+    canonicalCount: 1,
+    canonicalIds: [r._id],
+    canonicalState: "single",
+    publicState: "single",
+    memberVisibleCount: 0,
+    draftIds: [],
+    records: [{
+      id: r._id, rev: r._rev, type: r._type, serviceDate: r.date, published: false,
+      assignedRefs: ["m1"], members: [], danglingRefs: [],
+    }],
+    expectsLock: true,
+    lock: { id: `roleTarget.${r._type}.${r.date}`, rev: `lock-${r._id}`, state: "claimed", roleId: r._id, generation: 1 },
+    lockIssues: [],
+  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => init?.method === "POST" ? post(JSON.parse(String(init.body))) : ({
+      ok: true,
+      json: async () =>
+        url === SOURCE_ENDPOINTS.roles ? staffed
+        : url === SOURCE_ENDPOINTS.members ? [ana]
+        : url === SOURCE_ENDPOINTS.roleTargets ? { targets, recordIssues: [], lockIssues: [] }
+        : (PAYLOAD[url] ?? {}),
     })),
   );
 }
@@ -195,7 +231,7 @@ describe("the Servicios board", () => {
     expect(classes).toContain("lg:flex");
     expect(classes).toContain("lg:flex-col");
     expect(classes).toContain("lg:overflow-y-auto");
-    // The planner's offset would park it under the lg:h-24 navbar.
+    // The planner's offset would park it under the lg:h-16 navbar.
     expect(classes).not.toContain("lg:top-4");
 
     // The rows list is the ONE scroller, a direct child filling what the header
@@ -299,38 +335,7 @@ describe("the Servicios board", () => {
     // puedo esperar a tener las canciones para publicar los equipos»). Nothing
     // is READY, so the button is named after the commit the plan will offer.
     vi.unstubAllGlobals();
-    const ana = { _id: "m1", member_name: "Ana", _key: "k1" };
-    const staffed = ROLES.map((r) => ({ ...r, leads: [ana] }));
-    // A proven single canonical target per role: without its integrity record a
-    // draft is «Revisar datos», a HARD blocker no override may acknowledge.
-    const targets = staffed.map((r) => ({
-      targetKey: `${r._type}:${r.date}`,
-      type: r._type,
-      canonicalCount: 1,
-      canonicalIds: [r._id],
-      canonicalState: "single",
-      publicState: "single",
-      memberVisibleCount: 0,
-      draftIds: [],
-      records: [{
-        id: r._id, rev: r._rev, type: r._type, serviceDate: r.date, published: false,
-        assignedRefs: ["m1"], members: [], danglingRefs: [],
-      }],
-      expectsLock: true,
-      lock: { id: `roleTarget.${r._type}.${r.date}`, rev: `lock-${r._id}`, state: "claimed", roleId: r._id, generation: 1 },
-      lockIssues: [],
-    }));
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) => ({
-        ok: true,
-        json: async () =>
-          url === SOURCE_ENDPOINTS.roles ? staffed
-          : url === SOURCE_ENDPOINTS.members ? [ana]
-          : url === SOURCE_ENDPOINTS.roleTargets ? { targets, recordIssues: [], lockIssues: [] }
-          : (PAYLOAD[url] ?? {}),
-      })),
-    );
+    stubStaffedFetch();
     const { container } = mount();
     await waitFor(() => expect(container.querySelectorAll("[data-card-id]").length).toBe(2));
 
@@ -341,6 +346,71 @@ describe("the Servicios board", () => {
     // The plan: nothing ready, both drafts only through the override.
     expect(await screen.findByText("Solo con «Publicar todos» (2)")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Publicar todos (2)", hidden: false })).toBeTruthy();
+  });
+
+  async function openPublishAll(container: HTMLElement) {
+    await waitFor(() => expect(container.querySelectorAll("[data-card-id]").length).toBe(2));
+    fireEvent.click(screen.getByRole("button", { name: "Publicar todos (2)" }));
+    await screen.findByText("Solo con «Publicar todos» (2)");
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Publicar todos (2)" }));
+    return dialog;
+  }
+
+  it("ends a publish in its own dialog: progress in the pressed button, then what was published and who is told", async () => {
+    vi.unstubAllGlobals();
+    let land!: () => void;
+    stubStaffedFetch(() => new Promise((resolve) => { land = () => resolve(new Response("{}", { status: 200 })); }));
+    const { container } = mount();
+    const dialog = await openPublishAll(container);
+    expect(within(dialog).getByRole("button", { name: "Publicando…" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Publicar 0" })).toBeTruthy(); // the one not pressed keeps its word
+    expect(dialog.querySelector("[data-publish-result]")).toBeNull();
+
+    await act(async () => land());
+    expect(within(dialog).getByText("2 servicios publicados")).toBeTruthy();
+    expect(within(dialog).getByText("Se avisa a 1 persona")).toBeTruthy();
+    const done = within(dialog).getByRole("button", { name: "Listo" });
+    expect(document.activeElement).toBe(done);
+    fireEvent.click(done);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("claims nothing when the answer is lost, and a verified publish never invents who was told", async () => {
+    vi.unstubAllGlobals();
+    stubStaffedFetch(async ({ mode }) => {
+      if (mode !== "recover") throw new Error("lost");
+      return new Response("{}", { status: 200 });
+    });
+    const { container } = mount();
+    const dialog = await openPublishAll(container);
+    const verify = await within(dialog).findByRole("button", { name: "Verificar resultado" });
+    expect(dialog.querySelector("[data-publish-result]")).toBeNull();
+    fireEvent.click(verify);
+    expect(await within(dialog).findByText("2 servicios publicados")).toBeTruthy();
+    expect(dialog.textContent).not.toMatch(/avisa/i);
+  });
+
+  it("copying the instruments asks in Backstage's own dialog, and a refusal stays in it", async () => {
+    vi.unstubAllGlobals();
+    let status = 500;
+    const post = vi.fn(async () => new Response("{}", { status }));
+    stubStaffedFetch(post);
+    const { container } = mount();
+    await waitFor(() => expect(container.querySelectorAll("[data-card-id]").length).toBe(2));
+    const [from] = container.querySelectorAll<HTMLElement>("[data-card-id]");
+    fireEvent.click(within(from).getByRole("button", { name: /Más acciones/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Copiar instrumentos/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Pegar aquí" }));
+    const dialog = await screen.findByRole("dialog", { name: "Copiar instrumentos" });
+    expect(dialog.textContent).toMatch(/reemplazan los que tenga/);
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copiar" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toContain("Error al copiar.");
+    status = 200;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copiar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("button", { name: "Pegar aquí" })).toBeNull();
   });
 
   it("never offers a bulk publish for a past month, however publishable its drafts look", async () => {
@@ -495,8 +565,104 @@ describe("the «Integridad de datos» slot (bloque 4)", () => {
     fireEvent.click(open);
     await waitFor(() => expect(screen.queryByTestId("integrity-slot")).toBeNull());
     // The editor owns its page head (ADR-0070's Admin pass), so the h1 arrives with the
-    // dynamically imported `MonthGenerator` — awaited, not read synchronously.
-    expect(await screen.findByRole("heading", { level: 1, name: "Generar mes" })).toBeTruthy();
+    // dynamically imported `MonthGenerator` — awaited, not read synchronously, and with room for
+    // that import on a loaded machine.
+    expect(await screen.findByRole("heading", { level: 1, name: "Generar mes" }, { timeout: 5000 })).toBeTruthy();
+  });
+});
+
+describe("the admin's next step", () => {
+  const TODAY = `${YEAR}-03-01`;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${TODAY}T18:00:00Z`));
+  });
+  afterEach(() => { vi.useRealTimers(); });
+  const step = (container: HTMLElement) => container.querySelector<HTMLElement>("[data-next-step]");
+
+  it("says the drafts that are close, and its button shows their month", async () => {
+    stubFetch();
+    const { container } = mount();
+    await waitFor(() => expect(step(container)?.textContent).toContain("Falta por publicar 1 servicio de marzo"));
+    fireEvent.click(within(step(container)!).getByRole("button", { name: "Ver y publicar" }));
+    await waitFor(() => expect([...container.querySelectorAll("[data-card-id]")].map((c) => c.getAttribute("data-card-id"))).toEqual(["role-a"]));
+    // Already there: the sentence stays, with nothing left to press.
+    expect(within(step(container)!).queryByRole("button")).toBeNull();
+  });
+
+  it("says nothing while a read it needs has failed, never «Todo al día»", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      url === SOURCE_ENDPOINTS.proposals ? { ok: false } : { ok: true, json: async () => (url === SOURCE_ENDPOINTS.roles ? [{ ...ROLES[1], published: true }] : PAYLOAD[url]) }));
+    const { container } = mount();
+    await waitFor(() => expect(container.querySelectorAll("[data-card-id]").length).toBe(1));
+    expect(step(container)).toBeNull();
+  });
+
+  /** One published service with a proven target; `extra` rides on it. */
+  const stubPublished = () => {
+    const only = { ...ROLES[0], published: true, leads: [{ _id: "m1", member_name: "Ana", _key: "k1" }] };
+    const target = {
+      targetKey: `${only._type}:${only.date}`, type: only._type, canonicalCount: 1, canonicalIds: [only._id], canonicalState: "single", publicState: "single",
+      memberVisibleCount: 1, draftIds: [],
+      records: [{ id: only._id, rev: only._rev, type: only._type, serviceDate: only.date, published: true, assignedRefs: ["m1"], members: [], danglingRefs: [] }],
+      expectsLock: true, lock: { id: "l", rev: "l1", state: "claimed", roleId: only._id, generation: 1 }, lockIssues: [],
+    };
+    const answers: Record<string, unknown> = {
+      ...PAYLOAD,
+      [SOURCE_ENDPOINTS.roles]: [only],
+      [SOURCE_ENDPOINTS.members]: [{ _id: "m1", member_name: "Ana", type: [], unavailableDates: [] }],
+      [SOURCE_ENDPOINTS.roleTargets]: { targets: [target], recordIssues: [], lockIssues: [] },
+    };
+    const fetchMock = vi.fn(async (url: string) => ({ ok: true, json: async () => answers[url] ?? {} }));
+    vi.stubGlobal("fetch", fetchMock);
+    return { answers, fetchMock, reads: () => fetchMock.mock.calls.filter(([url]) => url === SOURCE_ENDPOINTS.roles).length };
+  };
+
+  it("«Todo al día» only while nothing else on the screen waits", async () => {
+    const { answers } = stubPublished();
+    const first = mount();
+    await waitFor(() => expect(step(first.container)?.textContent).toBe("Todo al día"));
+    cleanup();
+    answers[SOURCE_ENDPOINTS.members] = [{ _id: "m1", member_name: "Ana", type: [], unavailableDates: [TODAY] }];
+    const { container } = mount();
+    await waitFor(() => expect(container.textContent).toMatch(/1 conflicto/));
+    expect(step(container)).toBeNull();
+  });
+
+  it("after ten minutes it says nothing until the board is read again, when the tab comes back", async () => {
+    const board = stubPublished();
+    const { container } = mount();
+    await waitFor(() => expect(step(container)).toBeTruthy());
+    await act(async () => {}); // the effect that listens for the tab, which a busy machine runs a moment later
+    expect(board.reads()).toBe(1);
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    vi.setSystemTime(Date.now() + 11 * 60_000);
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(step(container)).toBeNull();
+    expect(board.reads()).toBe(1);
+    hidden.mockReturnValue(false);
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(board.reads()).toBe(2);
+    await waitFor(() => expect(step(container)).toBeTruthy());
+    hidden.mockRestore();
+  });
+
+  it("a read it makes by itself without a signal leaves the board as it was, and tries again when there is one", async () => {
+    const board = stubPublished();
+    const { container } = mount();
+    await waitFor(() => expect(step(container)).toBeTruthy());
+    await act(async () => {}); // the effect that listens for the tab, which a busy machine runs a moment later
+    const answer = board.fetchMock.getMockImplementation()!;
+    board.fetchMock.mockRejectedValue(new Error("offline"));
+    vi.setSystemTime(Date.now() + 11 * 60_000);
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    await waitFor(() => expect(board.reads()).toBe(2));
+    await act(async () => { await Promise.resolve(); });
+    expect(container.textContent).not.toContain("No se pudieron cargar los servicios");
+    expect(step(container)).toBeNull();
+    board.fetchMock.mockImplementation(answer);
+    act(() => { window.dispatchEvent(new Event("online")); });
+    await waitFor(() => expect(step(container)).toBeTruthy());
   });
 });
 

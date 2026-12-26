@@ -57,7 +57,6 @@ import com.owtbackstage.core.Publication
 import com.owtbackstage.core.PublicationController
 import com.owtbackstage.core.PublicationWriteOutcome
 import com.owtbackstage.core.ServiceKind
-import com.owtbackstage.core.ServiceMessages
 import com.owtbackstage.core.ServiceMessagesController
 import com.owtbackstage.core.ServiceSeenLoad
 import com.owtbackstage.core.ServiceSeenStore
@@ -116,7 +115,7 @@ class AdminEditsScreenshotTest {
 
     // «Editar equipo»
 
-    /** A whole team, one change landed (Lucía comes in) and one warning. Made-up names. */
+    /** A whole team, one change landed (Lorena comes in) and one warning. Made-up names. */
     private val teamAnswer = """
         {
           "board": [{
@@ -124,7 +123,7 @@ class AdminEditsScreenshotTest {
             "seats": [
               {"row": "lead", "label": "Lead", "target": 2, "members": [{"token": "tD", "name": "Daniela"}, {"token": "tM", "name": "Marcos"}]},
               {"row": "bgv", "label": "BGV", "target": 3, "members": [
-                {"token": "tS", "name": "Sofía"}, {"token": "tI", "name": "Iván", "unavailable": true}, {"token": "tL", "name": "Lucía"}]},
+                {"token": "tS", "name": "Sofía"}, {"token": "tI", "name": "Iván", "unavailable": true}, {"token": "tL", "name": "Lorena"}]},
               {"row": "coro", "label": "Coro", "target": null, "members": []},
               {"row": "instrumento:keys", "label": "Keys", "target": 1, "members": [{"token": "tP", "name": "Pablo"}]},
               {"row": "instrumento:drums", "label": "Drums", "target": 1, "members": [{"token": "tU", "name": "Luis"}]},
@@ -133,7 +132,7 @@ class AdminEditsScreenshotTest {
               {"row": "foh:console", "label": "FOH: Console", "target": 1, "members": [{"token": "tR", "name": "Rafa"}]}
             ]
           }],
-          "changes": [{"service": "sun-1", "lines": ["domingo 13 dic · BGV: entra Lucía"], "diff": {"added": [{"row": "bgv", "member": "tL"}], "removed": []}}],
+          "changes": [{"service": "sun-1", "lines": ["domingo 13 dic · BGV: entra Lorena"], "diff": {"added": [{"row": "bgv", "member": "tL"}], "removed": []}}],
           "warnings": [{"service": "sun-1", "sentence": "domingo 13 dic · Iván marcó que no está disponible ese día."}],
           "monthCheck": {"checked": true, "rules": []}
         }
@@ -358,7 +357,21 @@ class AdminEditsScreenshotTest {
                         handlers = ProposalHandlers(Inline),
                     )
                 }
-                ProposalActionBar(draft, savedNote = null, canSend = state.canSend, saveDraft = {}, send = {})
+                ProposalActionBar(draft, saved = null, canSend = state.canSend, saveDraft = {}, send = {})
+            }
+        }
+    }
+
+    /** The bar's one result at a time, and the row on the service once the proposal is approved. */
+    @Test fun proposalResults() {
+        val composer = composer()
+        shot("147-propuesta-resultados") {
+            val state = composer.state.value
+            val draft = state.draft!!
+            Column(Modifier.fillMaxWidth().background(BS.base), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                ProposeEntryRow(ProposalStatus.Approved) {}
+                ProposalActionBar(draft, saved = ProposalStatus.Draft, canSend = true, saveDraft = {}, send = {})
+                ProposalActionBar(draft, saved = ProposalStatus.Pending, canSend = true, saveDraft = {}, send = {})
             }
         }
     }

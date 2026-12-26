@@ -5,6 +5,7 @@
 // and every rule is unit-testable over plain objects. The token half lives in
 // `calendarFeedToken.ts` (server only: it needs `node:crypto` and the secret).
 
+import { formatKey } from "./formatKey";
 import { isServiceTime } from "./serviceTime";
 import { pickUnique, serviceDayKey } from "./serviceReadSelect";
 import { seatLabel } from "./myWeek";
@@ -145,7 +146,7 @@ function songLines(songs: FeedSong[]): string[] {
     const key = s?.play_key?.trim() || s?.key?.trim();
     const leads = names(s?.leads);
     let line = `${n}. ${title}`;
-    if (key) line += ` — Tono: ${key}`;
+    if (key) line += ` — Tono: ${formatKey(key)}`;
     if (s?.medley_tag?.trim()) line += " (medley)";
     if (leads.length) line += ` · dirige ${leads.join(" y ")}`;
     lines.push(line);

@@ -7,4 +7,11 @@
     <color name="base_light">#F5F7FA</color>
     <!-- The push's tint in the shade: Theme.swift's light accent, readable on both shades. -->
     <color name="notification_accent">#003572</color>
+    <!-- The home screen's widget: Theme.kt's light palette here, its dark one in values-night. -->
+    <color name="widget_card">#FFFFFF</color>
+    <color name="widget_leaf">#F0F3F8</color>
+    <color name="widget_ink">#0A1929</color>
+    <color name="widget_muted">#4A5C72</color>
+    <color name="widget_accent">#003572</color>
+    <color name="widget_mine">#0F6B34</color>
 </resources>

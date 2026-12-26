@@ -2,6 +2,9 @@
 
 package com.owtbackstage.app.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,15 +30,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,8 +49,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -56,6 +60,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.MonthCalendar
 import com.owtbackstage.core.MonthPlanAnswer
 import com.owtbackstage.core.MonthPlanController
@@ -72,6 +77,7 @@ import com.owtbackstage.core.TeamEditController
 import com.owtbackstage.core.TeamEditTarget
 import com.owtbackstage.core.capitalizedFirst
 import com.owtbackstage.core.MonthPlanScreen as PlanView
+import kotlinx.coroutines.delay
 
 // «Generar mes» (the iPhone's Views/MonthPlanViews.swift; ADR-0091 A-M1 and A-M2): the form (month, weekends,
 // specials), the long wait for the solver, the plan as service cards with faces, the create as each service's status,
@@ -144,7 +150,7 @@ sealed interface MonthPlanAction {
 fun MonthPlanScreen(
     controller: MonthPlanController,
     runner: AdminRunner,
-    toast: (String) -> Unit,
+    toast: (AppToast) -> Unit,
     storedDates: Set<String>,
     photos: Map<String, String>,
     seeRules: () -> Unit,
@@ -154,7 +160,6 @@ fun MonthPlanScreen(
     leaveRequests: Int = 0,
 ) {
     val state by controller.state.collectAsState()
-    val haptics = LocalHapticFeedback.current
     var confirming by remember(controller) { mutableStateOf(false) }
     var addingSpecial by remember(controller) { mutableStateOf(false) }
     var confirmingWaivers by remember(controller) { mutableStateOf(false) }
@@ -167,7 +172,7 @@ fun MonthPlanScreen(
         toast(line)
         runner.act { controller.clearToast() }
     }
-    AdminHapticOn(state.done) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
+    HapticOn(state.done, Haptic.Done)
     val requestsAtOpen = remember(controller) { leaveRequests }
     LaunchedEffect(leaveRequests) { if (leaveRequests > requestsAtOpen) leave() }
 
@@ -208,7 +213,7 @@ fun MonthPlanScreen(
                 }
             }
         }
-        if (plan != null) Box(Modifier.navigationBarsPadding()) { MonthPlanBar(plan, ::act) }
+        if (plan != null) Box(Modifier.footBar().navigationBarsPadding()) { MonthPlanBar(plan, state.solvingSince, ::act) }
     }
 
     if (confirming && plan != null) {
@@ -261,6 +266,7 @@ fun MonthPlanContent(
     act: (MonthPlanAction) -> Unit,
     openFolds: Boolean = false,
 ) {
+    val fill = rememberPlanFill(state.solving)
     Column(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -271,7 +277,7 @@ fun MonthPlanContent(
             state.solving -> PlanSolving(PlanView.solvingDates(state.form))
             plan != null -> {
                 state.problem?.let { PlanProblemBox(it) { act(MonthPlanAction.Generate) } }
-                PlanBody(plan, state, photos, act, openFolds)
+                PlanBody(plan, state, photos, act, openFolds, fill)
             }
             else -> {
                 state.problem?.let { PlanProblemBox(it) { act(MonthPlanAction.Generate) } }
@@ -328,9 +334,9 @@ private fun PlanForm(form: MonthPlanForm, storedDates: Set<String>, act: (MonthP
                     Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 44.dp)
+                        .clickable(role = Role.Button) { act(MonthPlanAction.AddSpecial) }
                         .clip(RoundedCornerShape(14.dp))
-                        .dashedBorder(BS.accent.copy(alpha = 0.35f), 14.dp)
-                        .clickable(role = Role.Button) { act(MonthPlanAction.AddSpecial) },
+                        .dashedBorder(BS.accent.copy(alpha = 0.35f), 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 ) {
@@ -366,10 +372,10 @@ private fun PlanWeekendChip(date: String, included: Boolean, stored: Boolean, mo
     Column(
         modifier
             .heightIn(min = 72.dp)
+            .clickable(role = Role.Button, onClick = felt(Haptic.Toggle, toggle))
             .clip(shape)
             .background(if (included) toneWash(kind) else BS.raised.copy(alpha = 0.5f))
             .border(1.dp, if (included) tone.copy(alpha = 0.35f) else BS.ink.copy(alpha = 0.08f), shape)
-            .clickable(role = Role.Button, onClick = toggle)
             .clearAndSetSemantics { contentDescription = spoken }
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -405,9 +411,9 @@ private fun PlanSpecialRow(special: MonthPlanSpecial, remove: () -> Unit) {
         Box(
             Modifier
                 .size(36.dp)
+                .clickable(role = Role.Button, onClick = remove)
                 .clip(CircleShape)
                 .background(BS.raised)
-                .clickable(role = Role.Button, onClick = remove)
                 .semantics { contentDescription = MonthPlanCopy.removeSpecial(special.name) },
             contentAlignment = Alignment.Center,
         ) { LineIcon(LineIcons.close, 13.dp, BS.inkMuted) }
@@ -464,17 +470,39 @@ fun MonthSpecialContent(
 
 // MARK: The solver's wait, a failed solve
 
+/**
+ * The seats of a plan that lands while its wait is on screen: they fill in place, row by row on every card at once
+ * ([PlanView.fill]). 1 at rest, so a plan opened later, or with the phone's animations off, is simply there.
+ */
+@Stable
+private class PlanFill {
+    var progress by mutableFloatStateOf(1f)
+}
+
+@Composable
+private fun rememberPlanFill(solving: Boolean): PlanFill {
+    val fill = remember { PlanFill() }
+    // Emptied during the wait, so the plan's very first frame has its seats still to come.
+    if (solving) SideEffect { fill.progress = 0f }
+    LaunchedEffect(solving) {
+        if (!solving && fill.progress < 1f) animate(0f, 1f, animationSpec = tween(Motion.FILL, easing = LinearEasing)) { value, _ -> fill.progress = value }
+    }
+    return fill
+}
+
+/** The wait: the month's cards with their dates where the plan's will be, so its seats land in them. */
 @Composable
 private fun PlanSolving(dates: List<String>) {
     Column(
         Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = MonthPlanCopy.GENERATING_A11Y },
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        dates.take(6).forEach { date ->
+        dates.take(6).forEachIndexed { index, date ->
+            if (index == 0 || dates[index - 1].take(7) != date.take(7)) SheetTitle(ServiceDay.monthHeader(date), hairline = true)
             Row(
-                Modifier.cardSurface().padding(14.dp),
+                Modifier.cardSurface().padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 DateLeaf(date, if (MonthCalendar.weekday(date) == 0) ServiceKind.Sunday else ServiceKind.Saturday)
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -499,7 +527,14 @@ private fun PlanProblemBox(problem: MonthPlanState.SolveProblem, retry: () -> Un
 // MARK: The plan
 
 @Composable
-private fun PlanBody(plan: MonthPlanAnswer, state: MonthPlanState, photos: Map<String, String>, act: (MonthPlanAction) -> Unit, openFolds: Boolean) {
+private fun PlanBody(
+    plan: MonthPlanAnswer,
+    state: MonthPlanState,
+    photos: Map<String, String>,
+    act: (MonthPlanAction) -> Unit,
+    openFolds: Boolean,
+    fill: PlanFill,
+) {
     val foh = PlanView.fohLabels(state)
     val before = PlanView.before(state)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -514,6 +549,7 @@ private fun PlanBody(plan: MonthPlanAnswer, state: MonthPlanState, photos: Map<S
                     clash = PlanView.row(state, service)?.clash,
                     fohLabels = foh,
                     edit = { act(MonthPlanAction.Edit(service)) },
+                    shown = { row, rows -> PlanView.fill(row, rows, fill.progress) },
                 )
             }
         }
@@ -581,6 +617,8 @@ fun PlannedServiceCard(
     clash: String?,
     fohLabels: Set<String>,
     edit: () -> Unit,
+    /** How visible the people of a seat row are, by its place among the card's rows; read while drawing. */
+    shown: (row: Int, rows: Int) -> Float = { _, _ -> 1f },
 ) {
     val sections = PlannedRoles.sections(service, unfilled, fohLabels)
     Column(
@@ -599,9 +637,9 @@ fun PlannedServiceCard(
             when (status) {
                 PlanView.CardStatus.Edit -> Row(
                     Modifier
+                        .clickable(role = Role.Button, onClick = edit)
                         .clip(CircleShape)
                         .background(BS.accent.copy(alpha = 0.12f))
-                        .clickable(role = Role.Button, onClick = edit)
                         .semantics { contentDescription = MonthPlanCopy.editService(service.service) }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -616,7 +654,11 @@ fun PlannedServiceCard(
                 null -> Unit
             }
         }
-        sections.forEach { PlanRoleSection(it, photos) }
+        val rows = sections.sumOf { it.rows.size }
+        sections.forEachIndexed { i, section ->
+            val before = sections.take(i).sumOf { it.rows.size }
+            PlanRoleSection(section, photos) { row -> shown(before + row, rows) }
+        }
         clash?.let { Text(it, style = bsBody(13), color = BS.negative) }
     }
 }
@@ -631,8 +673,8 @@ private fun planTone(tone: PlanView.Tone): Color = when (tone) {
 @Composable
 private fun PlanPill(text: String, color: Color) {
     Text(
-        text.uppercase(),
-        style = bsLabel(11),
+        text,
+        style = bsLabel(12, 0f),
         color = color,
         maxLines = 1,
         softWrap = false,
@@ -642,19 +684,19 @@ private fun PlanPill(text: String, color: Color) {
 
 /** One section of a planned team: its name over a hairline, then one row per seat with the seat first. */
 @Composable
-private fun PlanRoleSection(section: PlannedRoles.Section, photos: Map<String, String>) {
+private fun PlanRoleSection(section: PlannedRoles.Section, photos: Map<String, String>, shown: (row: Int) -> Float) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             LineIcon(SeatGlyph.forSection(section.id), 12.dp, BS.inkDim)
             Text(section.title.uppercase(), style = bsLabel(10, 0.18f), color = BS.inkDim)
             Box(Modifier.weight(1f).height(1.dp).background(BS.ink.copy(alpha = 0.08f)))
         }
-        section.rows.forEach { row -> PlanRoleLine(row, section.id, photos) }
+        section.rows.forEachIndexed { i, row -> PlanRoleLine(row, section.id, photos) { shown(i) } }
     }
 }
 
 @Composable
-private fun PlanRoleLine(row: PlannedRoles.Row, section: String, photos: Map<String, String>) {
+private fun PlanRoleLine(row: PlannedRoles.Row, section: String, photos: Map<String, String>, shown: () -> Float) {
     val spoken = PlanView.accessibility(row)
     Row(
         Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
@@ -669,7 +711,7 @@ private fun PlanRoleLine(row: PlannedRoles.Row, section: String, photos: Map<Str
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.width(62.dp).padding(top = 6.dp),
         )
-        FlowRow(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(Modifier.weight(1f).graphicsLayer { alpha = shown() }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val badge = if (section == "voces") null else SeatGlyph.forSeat(row.label, section)
             row.people.forEach { name ->
                 Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -689,9 +731,12 @@ private fun PlanRoleLine(row: PlannedRoles.Row, section: String, photos: Map<Str
 
 // MARK: The bar
 
-/** The bottom bar for one [state]: the count and «Generar», the wait, the plan's actions, or the create's outcome. */
+/**
+ * The bottom bar for one [state]: the count and «Generar», the wait (with how long it has been, from [solvingSince]), the
+ * plan's actions, or the create's outcome.
+ */
 @Composable
-fun MonthPlanBar(state: MonthPlanState, act: (MonthPlanAction) -> Unit) {
+fun MonthPlanBar(state: MonthPlanState, solvingSince: Long? = null, act: (MonthPlanAction) -> Unit) {
     Column(Modifier.fillMaxWidth().background(BS.card)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.10f)))
         Column(
@@ -699,15 +744,15 @@ fun MonthPlanBar(state: MonthPlanState, act: (MonthPlanAction) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when (val bar = PlanView.bar(state)) {
-                PlanView.Bar.Solving -> PlanWaiting(MonthPlanCopy.GENERATING)
+                PlanView.Bar.Solving -> PlanWaiting(MonthPlanCopy.GENERATING, solvingSince)
                 is PlanView.Bar.Form -> Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(bar.countLine, style = bsBody(15, BodyWeight.Semibold), color = BS.ink, maxLines = 1, modifier = Modifier.weight(1f))
-                    PlanPillButton(MonthPlanCopy.GENERATE, enabled = bar.canGenerate) { act(MonthPlanAction.Generate) }
+                    BrandButton(MonthPlanCopy.GENERATE, { act(MonthPlanAction.Generate) }, enabled = bar.canGenerate, wide = false)
                 }
                 PlanView.Bar.Creating -> PlanWaiting(MonthPlanCopy.CREATING)
                 is PlanView.Bar.Done -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(bar.line, style = bsBody(15, BodyWeight.Semibold), color = BS.positive, maxLines = 2, modifier = Modifier.weight(1f))
-                    PlanPillButton(MonthPlanCopy.SEE_DRAFTS) { act(MonthPlanAction.OpenDrafts) }
+                    BrandButton(MonthPlanCopy.SEE_DRAFTS, { act(MonthPlanAction.OpenDrafts) }, wide = false)
                 }
                 is PlanView.Bar.Again -> PlanTwoButtons(listOf(bar.line), MonthPlanCopy.GENERATE_AGAIN to MonthPlanAction.Regenerate, MonthPlanCopy.CONTINUE to MonthPlanAction.ContinueCreate, act)
                 is PlanView.Bar.Regenerate -> PlanTwoButtons(listOf(bar.line), MonthPlanCopy.SEE_DRAFTS to MonthPlanAction.OpenDrafts, MonthPlanCopy.GENERATE_AGAIN to MonthPlanAction.Regenerate, act)
@@ -723,10 +768,10 @@ fun MonthPlanBar(state: MonthPlanState, act: (MonthPlanAction) -> Unit) {
                         PlanQuietButton(MonthPlanCopy.CHANGE_DATES) { act(MonthPlanAction.BackToForm) }
                         Spacer(Modifier.weight(1f).width(8.dp))
                         when (val primary = bar.primary) {
-                            PlanView.Primary.Generate -> PlanPillButton(MonthPlanCopy.GENERATE_AGAIN) { act(MonthPlanAction.Generate) }
+                            PlanView.Primary.Generate -> BrandButton(MonthPlanCopy.GENERATE_AGAIN, { act(MonthPlanAction.Generate) }, wide = false)
                             PlanView.Primary.Confirming -> PlanWaiting(MonthPlanCopy.CONFIRMING)
-                            PlanView.Primary.ConfirmEdit -> PlanPillButton(ProposalEditCopy.CONFIRM_UNSETTLED) { act(MonthPlanAction.ConfirmEdit) }
-                            is PlanView.Primary.Create -> PlanPillButton(primary.label) { act(MonthPlanAction.Create) }
+                            PlanView.Primary.ConfirmEdit -> BrandButton(ProposalEditCopy.CONFIRM_UNSETTLED, { act(MonthPlanAction.ConfirmEdit) }, wide = false)
+                            is PlanView.Primary.Create -> BrandButton(primary.label, { act(MonthPlanAction.Create) }, wide = false)
                             null -> Unit
                         }
                     }
@@ -747,36 +792,33 @@ private fun PlanTwoButtons(
     Row(verticalAlignment = Alignment.CenterVertically) {
         PlanQuietButton(quiet.first) { act(quiet.second) }
         Spacer(Modifier.weight(1f).width(8.dp))
-        PlanPillButton(pill.first) { act(pill.second) }
+        BrandButton(pill.first, { act(pill.second) }, wide = false)
     }
 }
 
+/** [since]: the wait counts its time, and says under it what to expect. TalkBack reads the seconds only when asked. */
 @Composable
-private fun PlanWaiting(text: String) {
+private fun PlanWaiting(text: String, since: Long? = null) {
     Row(Modifier.defaultMinSize(minHeight = 50.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         CircularProgressIndicator(Modifier.size(18.dp), color = BS.accent, strokeWidth = 2.dp)
-        Text(text, style = bsBody(15), color = BS.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (since == null) {
+            Text(text, style = bsBody(15), color = BS.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else {
+            val now by produceState(System.currentTimeMillis(), since) {
+                while (true) {
+                    delay(1_000)
+                    value = System.currentTimeMillis()
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(text, style = bsBody(15, BodyWeight.Semibold), color = BS.ink, maxLines = 1)
+                    SteadyDigits(PlanView.elapsed(since, now), bsBody(15, BodyWeight.Semibold), BS.ink)
+                }
+                Text(PlanView.waitLine(since, now), style = bsBody(13), color = BS.inkMuted, modifier = Modifier.announced())
+            }
+        }
     }
-}
-
-/** The bar's main action: an accent capsule, 50dp tall. */
-@Composable
-internal fun PlanPillButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Text(
-        text,
-        style = bsBody(17, BodyWeight.Semibold),
-        color = BS.base,
-        maxLines = 1,
-        softWrap = false,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-            .alpha(if (enabled) 1f else 0.4f)
-            .defaultMinSize(minHeight = 50.dp)
-            .clip(CircleShape)
-            .background(BS.accent)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 14.dp),
-    )
 }
 
 /** The bar's second action: an accent outline, 44dp tall. */
@@ -790,9 +832,9 @@ internal fun PlanQuietButton(text: String, onClick: () -> Unit) {
         softWrap = false,
         modifier = Modifier
             .defaultMinSize(minHeight = 44.dp)
+            .clickable(role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .border(1.dp, BS.accent.copy(alpha = 0.35f), CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 11.dp),
     )
 }
@@ -840,12 +882,12 @@ internal fun MonthDayStrip(
     onPick: (String) -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.45f).horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
+        Modifier.fillMaxWidth().enabledLook(enabled).horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         days.forEach { day ->
             Column(
-                Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, role = Role.Button) { onPick(day) },
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, role = Role.Button, onClick = felt(Haptic.Pick) { onPick(day) }),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -859,23 +901,12 @@ internal fun MonthDayStrip(
 
 /** A switch with its title and an optional line under it («Cuenta para equidad»). */
 @Composable
-internal fun MonthSwitchRow(title: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true, tone: Color = BS.accent) {
+internal fun MonthSwitchRow(title: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = bsBody(16, BodyWeight.Semibold), color = BS.ink)
             detail?.let { Text(it, style = bsBody(13), color = BS.inkDim) }
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = BS.base,
-                checkedTrackColor = tone,
-                uncheckedThumbColor = BS.inkMuted,
-                uncheckedTrackColor = BS.ink.copy(alpha = 0.08f),
-                uncheckedBorderColor = BS.ink.copy(alpha = 0.2f),
-            ),
-        )
+        BrandSwitch(checked, onChange, enabled)
     }
 }

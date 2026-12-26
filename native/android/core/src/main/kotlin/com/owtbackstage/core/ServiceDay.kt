@@ -1,7 +1,9 @@
 package com.owtbackstage.core
 
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
 
@@ -31,11 +33,50 @@ object ServiceDay {
         val days = daysBetween(today, date) ?: return null
         if (days < 0) return null
         return when (days) {
-            0 -> "Hoy"
+            0 -> TODAY
             1 -> "Mañana"
             else -> "En $days días"
         }
     }
+
+    /** How loud a countdown is: its last hour and the service itself stand out, any other moment is quiet. */
+    enum class Look { Quiet, Soon, Running }
+
+    /** A countdown as its chip shows it, and as TalkBack says it («h» is read as a letter). */
+    data class Countdown(val text: String, val spoken: String = text, val look: Look = Look.Quiet) {
+        /** Inside a sentence: «11:00 · empieza en 2 h». */
+        val inline: String get() = text.take(1).lowercase() + text.drop(1)
+    }
+
+    private val CDMX: ZoneId = ZoneId.of("America/Mexico_City")
+    private val CLOCK = Regex("([01]\\d|2[0-3]):[0-5]\\d")
+
+    /**
+     * [countdown] with the day itself by the hour (package «Los momentos», A): «Empieza en 3 h», «Empieza en 1 h 20 min»,
+     * «Empieza en 5 min», then «En curso» for two hours. «Hoy» stays when the time is unknown, once those two hours
+     * pass, and when [nowMillis] is not that day in Mexico City (a list kept from yesterday, a phone with a wrong
+     * date). Minutes are the clock's own: at 17:59:30 a service at 18:00 starts in 1 min, never in 0.
+     */
+    fun countdown(today: String, date: String, time: String?, nowMillis: Long): Countdown? {
+        val words = countdown(today, date) ?: return null
+        val plain = Countdown(words)
+        if (words != TODAY || time == null || !CLOCK.matches(time)) return plain
+        val now = Instant.ofEpochMilli(nowMillis).atZone(CDMX)
+        if (now.toLocalDate().toString() != date.take(10)) return plain
+        val left = time.take(2).toInt() * 60 + time.takeLast(2).toInt() - (now.hour * 60 + now.minute)
+        return when {
+            left >= 120 -> (left / 60).let { Countdown("Empieza en $it h", "Empieza en $it horas") }
+            left == 60 -> Countdown("Empieza en 1 h", "Empieza en 1 hora")
+            left > 60 -> Countdown("Empieza en 1 h ${left - 60} min", "Empieza en 1 hora y ${minutes(left - 60)}")
+            left > 0 -> Countdown("Empieza en $left min", "Empieza en ${minutes(left)}", Look.Soon)
+            left > -120 -> Countdown("En curso", look = Look.Running)
+            else -> plain
+        }
+    }
+
+    private fun minutes(n: Int): String = if (n == 1) "1 minuto" else "$n minutos"
+
+    private const val TODAY = "Hoy"
 
     private val weekdays = listOf("domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado")
     private val weekdaysShort = listOf("Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb")

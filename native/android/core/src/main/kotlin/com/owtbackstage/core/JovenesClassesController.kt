@@ -186,7 +186,7 @@ class JovenesClassesController(private val calls: Calls, private val now: () -> 
      * The card's «Hecho» (D4c): one door, no optimistic flip; the card greys until the roster is read again. A lost answer
      * is never repeated (a repeat could undo it): the roster is read instead.
      */
-    suspend fun toggleDone(card: ClassCard, toast: (String) -> Unit) {
+    suspend fun toggleDone(card: ClassCard, toast: (AppToast) -> Unit) {
         val s = _state.value
         val rev = card.rev ?: return
         if (s.ticking != null || s.moving || card.isGap) return
@@ -195,18 +195,18 @@ class JovenesClassesController(private val calls: Calls, private val now: () -> 
             when (val answer = write(ClassWriteRequest.Done(card.token, ClassDoneBody(rev, card.date, !card.done)))) {
                 is PlannerWrite.Saved, PlannerWrite.AlreadyCreated -> reload()
                 PlannerWrite.Stale -> {
-                    toast(ClassesCopy.STALE)
+                    toast(AppToast.bad(ClassesCopy.STALE))
                     reload()
                 }
                 PlannerWrite.Gone -> {
-                    toast(ClassesCopy.GONE)
+                    toast(AppToast.bad(ClassesCopy.GONE))
                     reload()
                 }
-                is PlannerWrite.NotAllowed -> toast(answer.line)
-                is PlannerWrite.Refused -> toast(answer.line)
-                PlannerWrite.NotRun -> toast(PlannerCopy.NOT_RUN)
+                is PlannerWrite.NotAllowed -> toast(AppToast.bad(answer.line))
+                is PlannerWrite.Refused -> toast(AppToast.bad(answer.line))
+                PlannerWrite.NotRun -> toast(AppToast.bad(PlannerCopy.NOT_RUN))
                 PlannerWrite.Unknown -> {
-                    toast(ClassesCopy.UNKNOWN_WRITE)
+                    toast(AppToast.bad(ClassesCopy.UNKNOWN_WRITE))
                     reload()
                 }
                 PlannerWrite.NoAccess -> lostAccess()
@@ -241,10 +241,12 @@ data class ClassSheetStatus(
     val frozen: Boolean = false,
     /** An unknown edit or delete: «Guardar» stays off until the sheet is closed. */
     val settled: Boolean = false,
+    /** This save published the class: the sheet says so in the form's place, and «Listo» closes it. */
+    val published: PublishedResult? = null,
     /** The sheet closes (its toast already went). */
     val closed: Boolean = false,
 ) {
-    val locked: Boolean get() = saving || frozen || settled
+    val locked: Boolean get() = saving || frozen || settled || published != null
 }
 
 /** The class sheet: Rol with the group's rosters as suggestions, Fecha, Hora, Título, Tipo, Responsable, Lugar, Notas. */
@@ -254,7 +256,7 @@ class ClassSheet(
     form: ClassForm,
     val stored: ClassCard?,
     val token: String,
-    private val toast: (String) -> Unit,
+    private val toast: (AppToast) -> Unit,
     private val launch: (suspend () -> Unit) -> Unit,
 ) {
     data class State(val form: ClassForm, val opened: ClassForm, val status: ClassSheetStatus = ClassSheetStatus()) {
@@ -281,7 +283,7 @@ class ClassSheet(
     /** «Cancelar»: a create we could not confirm may have landed, so the roster is read before closing. */
     fun close(): SheetClose {
         val s = _state.value
-        if (s.dirty && !s.status.frozen && !s.status.settled) return SheetClose.AskDiscard
+        if (s.dirty && !s.status.frozen && !s.status.settled && s.status.published == null) return SheetClose.AskDiscard
         if (s.status.frozen) launch { controller.reload() }
         return SheetClose.Close
     }
@@ -289,12 +291,12 @@ class ClassSheet(
     private fun refuse(line: String) = _state.update { it.copy(status = it.status.copy(message = line)) }
 
     /** Acts on a sheet's end: close with a toast and a fresh read, stay with words, or the account lost Jóvenes. */
-    private suspend fun apply(end: PlannerSheetEnd) {
+    private suspend fun apply(end: PlannerSheetEnd, published: PublishedResult? = null) {
         when (end) {
             is PlannerSheetEnd.Close -> {
-                toast(end.toast)
+                if (published == null) toast(end.toast)
                 launch { controller.reload() }
-                _state.update { it.copy(status = it.status.copy(closed = true)) }
+                _state.update { it.copy(status = it.status.copy(published = published, closed = published == null)) }
             }
             is PlannerSheetEnd.Stay -> refuse(end.line)
             is PlannerSheetEnd.Frozen -> _state.update { it.copy(status = it.status.copy(frozen = true, message = end.line)) }
@@ -326,7 +328,10 @@ class ClassSheet(
         _state.update { it.copy(status = it.status.copy(saving = false)) }
         val end = ClassesEnd.sheet(write, created = stored == null, deleting = false)
         if (end is PlannerSheetEnd.Close && write is PlannerWrite.Saved) controller.showRoster(JovenesText.trim(sent.series))
-        apply(end)
+        val publishes = write is PlannerWrite.Saved && sent.published && stored?.published != true
+        // A class tells its responsable, unless that is who publishes it, which the phone does not know.
+        val told = if (sent.responsable.member == null) 0 else null
+        apply(end, if (publishes) PublishedResult.meeting("Clase publicada", sent.title, "Clase", sent.date, told) else null)
     }
 
     /** «Sí, borrar»: J2a's meeting DELETE. */
@@ -349,7 +354,7 @@ class BookSheet(
     private val controller: JovenesClassesController,
     val body: ClassesBody,
     form: BookForm,
-    private val toast: (String) -> Unit,
+    private val toast: (AppToast) -> Unit,
     private val launch: (suspend () -> Unit) -> Unit,
     private val mint: () -> String = ::newPlannerToken,
 ) {
@@ -361,6 +366,8 @@ class BookSheet(
         val created: Int = 0,
         val message: String? = null,
         val sending: Boolean = false,
+        /** The whole book went out published: the sheet says so, and «Listo» closes it. */
+        val published: PublishedResult? = null,
         val closed: Boolean = false,
     ) {
         val dirty: Boolean get() = form != opened
@@ -406,6 +413,7 @@ class BookSheet(
      */
     fun close(): SheetClose {
         val s = _state.value
+        if (s.published != null) return SheetClose.Close
         val run = s.run
         if (run == null && s.dirty) return SheetClose.AskDiscard
         if (run != null && (run.created > 0 || run.sawUnknown)) {
@@ -439,10 +447,11 @@ class BookSheet(
                 when (step) {
                     is BookRun.Step.Next -> from = step.from
                     is BookRun.Step.Finished -> {
-                        toast(ClassesCopy.booked(step.count))
+                        val published = if (form.published) ClassesCopy.bookPublished(step.count) else null
+                        if (published == null) toast(AppToast.good(ClassesCopy.booked(step.count)))
                         controller.showRoster(JovenesText.trim(form.series))
                         launch { controller.reload() }
-                        _state.update { it.copy(closed = true) }
+                        _state.update { it.copy(published = published, closed = published == null) }
                         return
                     }
                     is BookRun.Step.Stopped -> {
@@ -470,7 +479,7 @@ class BookSheet(
 class ShiftSheet(
     private val controller: JovenesClassesController,
     val card: ClassCard,
-    private val toast: (String) -> Unit,
+    private val toast: (AppToast) -> Unit,
     private val launch: (suspend () -> Unit) -> Unit,
 ) {
     data class State(
@@ -522,7 +531,7 @@ class SwapSheet(
     private val controller: JovenesClassesController,
     val card: ClassCard,
     val candidates: List<ClassCard>,
-    private val toast: (String) -> Unit,
+    private val toast: (AppToast) -> Unit,
     private val launch: (suspend () -> Unit) -> Unit,
 ) {
     data class State(val chosen: ClassCard? = null, val message: String? = null, val sending: Boolean = false, val closed: Boolean = false)

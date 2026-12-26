@@ -19,7 +19,7 @@ rendered before/after, `ifRevisionId`, a token-keyed create).
 ## 1. What Frank gets
 
 1. **Rules (slice R).** «Agrégale a Gaby mínimo 3 domingos al mes», «Quita a Mau de Líder
-   Sábado», «Pau y Tony no juntos en domingo». Claude shows the rule as the rules card words it
+   Sábado», «Pau e Iker no juntos en domingo». Claude shows the rule as the rules card words it
    (`ruleCopy.ts`), before and after, and saves only on Frank's word. It changes the rules for the
    NEXT month generated; saved months do not move.
 2. **Members (slice M).** Create a person (one or several at once), edit name, alias, email, Tipo,

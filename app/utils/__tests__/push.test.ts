@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // `push.ts` now consults the A3 §3 delivery firewall, which is `import
@@ -129,7 +131,7 @@ describe("sendPush — the member read, preferences and failures", () => {
     expect(sendEachForMulticast).toHaveBeenCalledWith({
       tokens: ["t1", "t2"],
       notification: { title: "x", body: "y" },
-      data: { path: "/", ministry: "worship" },
+      data: { path: "/", ministry: "worship", kind: "assignments", title: "x" },
       apns: { payload: { aps: { sound: "default" } } },
       android: { priority: "high", notification: { channelId: "avisos" } },
     });
@@ -358,7 +360,24 @@ describe("sendPush — the aviso (N-N1 D1/D2)", () => {
     sendEachForMulticast.mockResolvedValueOnce({ responses: [{ success: true }] });
     await sendPush(["m1", "m2"], "jovenesAssigned", { title: "Te toca", body: "18:00", path: "/jovenes/reunion/x" });
     expect(recordNotice).toHaveBeenCalledWith(expect.objectContaining({ ministry: "jovenes", kind: "jovenesAssigned", recipients: ["m1", "m2"] }));
-    expect(sendEachForMulticast).toHaveBeenCalledWith(expect.objectContaining({ data: { path: "/jovenes/reunion/x", ministry: "jovenes" } }));
+    expect(sendEachForMulticast).toHaveBeenCalledWith(expect.objectContaining({ data: { path: "/jovenes/reunion/x", ministry: "jovenes", kind: "jovenesAssigned", title: "Te toca" } }));
+  });
+
+  it.each([
+    ["assignments", "avisos"],
+    ["kidsAssigned", "avisos_kids"],
+    ["jovenesReminders", "avisos_jovenes"],
+  ] as const)("each ministry has its own Android channel (%s on %s)", async (category, channelId) => {
+    fetchMock.mockResolvedValueOnce([{ _id: "m1", notifPrefs: {} }]);
+    liveDevices(["t1"]);
+    sendEachForMulticast.mockResolvedValueOnce({ responses: [{ success: true }] });
+    await sendPush(["m1"], category, payload);
+    expect(sendEachForMulticast.mock.calls[0][0].android.notification.channelId).toBe(channelId);
+  });
+
+  it("the channel a phone without the new ones falls back to is the app's default one", () => {
+    const manifest = readFileSync(join(process.cwd(), "native/android/app/src/main/AndroidManifest.xml"), "utf8");
+    expect(manifest).toMatch(/default_notification_channel_id"\s+android:value="avisos"/);
   });
 
   it("records on Preview, where the push itself stops", async () => {
@@ -431,8 +450,10 @@ describe("sendTestPush (D4/D5.7)", () => {
     const r = await sendTestPush("m1");
     expect(fetchMock.mock.calls[0][1]).toEqual({ ids: ["m1"] });
     expect(sendEachForMulticast.mock.calls[0][0]).toEqual(
-      expect.objectContaining({ tokens: ["n1"], notification: { title: "Prueba", body: "Así te llegarán los avisos de tus servicios." }, data: { path: "/me", ministry: "worship" } }),
+      expect.objectContaining({ tokens: ["n1"], notification: { title: "Prueba", body: "Así te llegarán los avisos de tus servicios." }, data: { path: "/me", ministry: "worship", title: "Prueba" } }),
     );
+    // It is about nothing in particular, so it names no part to land on.
+    expect(sendEachForMulticast.mock.calls[0][0].data).not.toHaveProperty("kind");
     expect(r).toEqual({ ok: true, sent: 1, failures: {} });
   });
 

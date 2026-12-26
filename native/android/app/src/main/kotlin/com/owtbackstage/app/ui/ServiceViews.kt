@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,6 +36,9 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,10 +49,13 @@ import com.owtbackstage.core.AppPerson
 import com.owtbackstage.core.AppSection
 import com.owtbackstage.core.AppService
 import com.owtbackstage.core.AppSong
+import com.owtbackstage.core.ServicePart
 import com.owtbackstage.core.SongSeed
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.owtbackstage.core.ServiceDay
 import com.owtbackstage.core.SongRun
+import com.owtbackstage.core.Stage
+import com.owtbackstage.core.Transpose
 import com.owtbackstage.core.joinNames
 import com.owtbackstage.core.uniqueFaces
 import java.text.Normalizer
@@ -87,7 +94,7 @@ fun ServiceHead(service: AppService, today: String, trailing: (@Composable () ->
                     Text("Noche de alabanza", style = bsBody(15), color = BS.inkMuted)
                 }
             }
-            val countdown = ServiceDay.countdown(today, service.date)
+            val countdown = rememberCountdown(today, service.date, service.time) { ServiceDay.countdown(today, service.date, service.time, it) }
             if (countdown != null || service.isMine) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     countdown?.let { CountdownChip(it) }
@@ -129,10 +136,12 @@ fun ServiceFacts(service: AppService, modifier: Modifier = Modifier) {
 /** A service in the list; tapping it opens the service's page. */
 @Composable
 fun ServiceFoldedCard(service: AppService, today: String, onClick: () -> Unit) {
+    val chosen = LocalChosenRow.current == service.id
     Column(
         Modifier
-            .cardSurface(service.kind)
             .clickable(role = Role.Button, onClickLabel = "Abrir el servicio", onClick = onClick)
+            .cardSurface(service.kind)
+            .then(if (chosen) Modifier.border(2.dp, BS.accent, RoundedCornerShape(PanelRadius)).semantics { selected = true } else Modifier)
             .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -154,21 +163,26 @@ val LocalPropose = androidx.compose.runtime.compositionLocalOf<((AppService) -> 
 fun ServiceFullCard(service: AppService, today: String) {
     Column(Modifier.cardSurface(service.kind)) {
         val wash = Brush.verticalGradient(listOf(BS.ink.copy(alpha = 0.06f), Color.Transparent), endY = 144 * 3f)
-        Box(Modifier.fillMaxWidth().background(wash).padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) {
+        Box(Modifier.fillMaxWidth().landing(ServicePart.Head, PanelRadius).background(wash).padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) {
             ServiceHead(service, today)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.08f)))
         Column(Modifier.padding(start = 20.dp, end = 16.dp, top = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            service.pastorMessage?.let { NoteBox("Mensaje del pastor", it, LineIcons.megaphone, pastor = true) }
-            service.teamNotes?.let { NoteBox("Notas para el equipo", it, LineIcons.message, pastor = false) }
+            if (service.pastorMessage != null || service.teamNotes != null) {
+                Column(Modifier.landing(ServicePart.Messages, 16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                    service.pastorMessage?.let { NoteBox("Mensaje del pastor", it, LineIcons.megaphone, pastor = true) }
+                    service.teamNotes?.let { NoteBox("Notas para el equipo", it, LineIcons.message, pastor = false) }
+                }
+            }
             LocalPropose.current?.let { open -> ProposeEntry(service) { open(service) } }
-            Setlist(service.songs)
+            Box(Modifier.landing(ServicePart.Setlist, 16.dp, room = 8.dp)) { Setlist(service.songs, live = true) }
             if (service.sections.isNotEmpty()) {
+                val starting = service.openSections(all = LocalServiceAdmin.current != null)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SheetTitle("Equipo", Modifier.padding(bottom = 4.dp))
                     service.sections.forEachIndexed { index, section ->
                         if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.06f)))
-                        TeamSection(section)
+                        key(service.id, section.id) { TeamSection(section, startsOpen = section.id in starting) }
                     }
                 }
             }
@@ -185,12 +199,12 @@ fun NoteBox(title: String, text: String, icon: androidx.compose.ui.graphics.vect
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable { expanded = !expanded }
             .clip(shape)
             .background(if (pastor) BS.accent.copy(alpha = 0.05f) else BS.ink.copy(alpha = 0.03f))
             .border(1.dp, if (pastor) BS.accent.copy(alpha = 0.25f) else BS.ink.copy(alpha = 0.10f), shape)
-            .clickable { expanded = !expanded }
             .padding(horizontal = 14.dp, vertical = 12.dp)
-            .animateContentSize(),
+            .animateContentSize(Motion.enter()),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
@@ -205,21 +219,31 @@ fun NoteBox(title: String, text: String, icon: androidx.compose.ui.graphics.vect
                 color = BS.inkMuted,
                 maxLines = if (expanded) Int.MAX_VALUE else 3,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.readable(),
             )
         }
     }
 }
 
+/** [live]: a service's own set, whose songs open with the rest behind them («Sigue», «Atril»); a past day's is only read. */
 @Composable
-internal fun Setlist(songs: List<AppSong>) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = BS.sheetTitle, letterSpacing = 0.22.em)) { append("SETLIST") }
-                if (songs.isNotEmpty()) withStyle(SpanStyle(color = BS.inkDim)) { append(" · ${songs.size}") }
-            },
-            style = bsLabel(12, 0f),
-        )
+internal fun Setlist(songs: List<AppSong>, live: Boolean = false) {
+    val set = if (live) songs else emptyList()
+    // Only where a tap on a song has a page to open: elsewhere (the calendar's day sheet) the set is a preview.
+    val openStage = if (LocalOpenSong.current != null && set.any { !it.slug.isNullOrEmpty() }) LocalOpenStage.current else null
+    Column(verticalArrangement = Arrangement.spacedBy(if (openStage != null) 2.dp else 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = BS.sheetTitle, letterSpacing = 0.22.em)) { append("SETLIST") }
+                    if (songs.isNotEmpty()) withStyle(SpanStyle(color = BS.inkDim)) { append(" · ${songs.size}") }
+                },
+                style = bsLabel(12, 0f),
+                modifier = Modifier.weight(1f),
+            )
+            // The whole set on a stand, from its first song (ADR-0102).
+            openStage?.let { open -> SongPill("Atril", { open(Stage(set)) }, icon = LineIcons.expand) }
+        }
         if (songs.isEmpty()) {
             Row(
                 Modifier.fillMaxWidth().dashedBorder(BS.ink.copy(alpha = 0.14f), 16.dp).padding(horizontal = 14.dp, vertical = 12.dp),
@@ -253,10 +277,10 @@ internal fun Setlist(songs: List<AppSong>) {
                                 LineIcon(LineIcons.link, 11.dp, BS.inkDim)
                                 Text("MEDLEY · ${run.songs.size} CANCIONES SEGUIDAS", style = bsLabel(10, 0.18f), color = BS.inkDim)
                             }
-                            run.songs.forEach { (number, song) -> SongRow(number, song) }
+                            run.songs.forEach { (number, song) -> SongRow(number, song, set) }
                         }
                     } else {
-                        run.songs.firstOrNull()?.let { (number, song) -> SongRow(number, song) }
+                        run.songs.firstOrNull()?.let { (number, song) -> SongRow(number, song, set) }
                     }
                 }
             }
@@ -270,21 +294,26 @@ internal fun Setlist(songs: List<AppSong>) {
  */
 val LocalOpenSong = staticCompositionLocalOf<((SongSeed) -> Unit)?> { null }
 
+/** Opens Atril over everything (`StageScreen.kt`); null in a drawing test, where there is no button for it. */
+val LocalOpenStage = staticCompositionLocalOf<((Stage) -> Unit)?> { null }
+
 /** The song whose page a set was opened from: its row in that set is marked and opens nothing. */
 val LocalCurrentSong = staticCompositionLocalOf<String?> { null }
 
-/** A song on the setlist: cover with its place, title, author and tempo, who leads it, and the key. */
+/** A song on the setlist: cover with its place, title, author and tempo, who leads it, and the key. Its page keeps [set] and its place in it. */
 @Composable
-fun SongRow(number: Int, song: AppSong) {
+fun SongRow(number: Int, song: AppSong, set: List<AppSong> = emptyList()) {
     val openSong = LocalOpenSong.current
-    val seed = remember(song) { SongSeed.of(song) }
+    val seed = remember(song, set, number) { SongSeed.of(song, set, if (set.isEmpty()) null else number - 1) }
     val current = LocalCurrentSong.current?.let { it == song.slug } == true
     val tap = if (!current && openSong != null && seed != null) Modifier.clickable(role = Role.Button, onClickLabel = "Abrir la canción") { openSong(seed) } else Modifier
     Row(Modifier.fillMaxWidth().then(tap).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Cover(song.cover, 52.dp, number)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(song.title, style = bsBody(17, BodyWeight.Semibold), color = if (current) BS.accent else BS.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (song.author != null || song.bpm != null) {
+            val key = song.key
+            val original = song.songKey?.takeIf { key != null && !Transpose.same(it, key) }
+            if (song.author != null || song.bpm != null || original != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     song.author?.let {
                         Text(it, style = bsBody(14), color = BS.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -295,6 +324,8 @@ fun SongRow(number: Int, song: AppSong) {
                             Text("$it", style = bsBody(14), color = BS.inkDim)
                         }
                     }
+                    // Here and not beside the key: on a phone it cut a title as short as «Fuego nuevo».
+                    original?.let { Text("orig. ${Transpose.shown(it)}", style = bsBody(14), color = BS.inkDim, maxLines = 1) }
                 }
             }
             if (current) Text("Esta canción", style = bsBody(13, BodyWeight.Semibold), color = BS.accent)
@@ -302,39 +333,33 @@ fun SongRow(number: Int, song: AppSong) {
                 Text("Dirige: ${joinNames(song.leads)}", style = bsBody(14), color = BS.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val original = song.songKey
-            val key = song.key
-            if (original != null && key != null && original != key) {
-                Text(
-                    "orig. $original",
-                    style = bsLabel(11, 0f),
-                    color = BS.inkDim,
-                    modifier = Modifier.border(1.dp, BS.ink.copy(alpha = 0.14f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-            (key ?: original)?.let {
-                Text(
-                    it,
-                    style = bsLabel(14, 0f),
-                    color = BS.ink,
-                    modifier = Modifier.border(1.dp, BS.ink.copy(alpha = 0.18f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-            }
+        (song.key ?: song.songKey)?.let {
+            Text(
+                Transpose.shown(it),
+                style = bsLabel(14, 0f),
+                color = BS.ink,
+                modifier = Modifier.border(1.dp, BS.ink.copy(alpha = 0.18f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+            )
         }
     }
 }
 
-/** A section (Voces, Banda, Cabina): an icon tile, «Voces · 8», then the people. Folds on a tap. */
+/**
+ * A section (Voces, Banda, Cabina): an icon tile, «Voces · 8», then the people. Folds on a tap, and a tap wins over
+ * [startsOpen] for as long as the page is open, a reload of the services included. Closed, it still names its people
+ * (the web's `TeamSections`), so who plays bass needs no tap.
+ */
 @Composable
-private fun TeamSection(section: AppSection) {
-    var open by rememberSaveable(section.id) { mutableStateOf(true) }
-    val count = uniqueFaces(section.people).size
+private fun TeamSection(section: AppSection, startsOpen: Boolean) {
+    var chosen by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val open = chosen ?: startsOpen
+    val faces = uniqueFaces(section.people)
+    val count = faces.size
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(role = Role.Button, onClickLabel = if (open) "Cerrar" else "Abrir") { open = !open }
+                .clickable(role = Role.Button, onClickLabel = if (open) "Cerrar" else "Abrir") { chosen = !open }
                 .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -342,20 +367,22 @@ private fun TeamSection(section: AppSection) {
             Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(BS.ink.copy(alpha = 0.07f)), contentAlignment = Alignment.Center) {
                 LineIcon(SeatGlyph.forSection(section.id), 16.dp, BS.inkMuted)
             }
-            Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(fontFamily = BackstageFonts.bodySemibold, color = BS.ink)) { append(section.label) }
-                    withStyle(SpanStyle(color = BS.inkDim)) { append(" · $count") }
-                },
-                style = bsBody(17),
-                modifier = Modifier.weight(1f),
-            )
-            if (!open) FaceStack(section.people, max = 4, size = 24.dp)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(fontFamily = BackstageFonts.bodySemibold, color = BS.ink)) { append(section.label) }
+                        withStyle(SpanStyle(color = BS.inkDim)) { append(" · $count") }
+                    },
+                    style = bsBody(17),
+                )
+                if (!open) Text(joinNames(faces.map { it.name }), style = bsBody(13), color = BS.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (!open) Box(Modifier.clearAndSetSemantics { }) { FaceStack(section.people, max = 4, size = 24.dp) }
             Box(Modifier.size(28.dp).border(1.dp, BS.ink.copy(alpha = 0.10f), CircleShape), contentAlignment = Alignment.Center) {
                 LineIcon(LineIcons.chevronDown, 13.dp, BS.inkDim, Modifier.rotate(if (open) 180f else 0f))
             }
         }
-        AnimatedVisibility(open) {
+        AnimatedVisibility(open, enter = Motion.Unfold, exit = Motion.Fold) {
             Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (section.id == "voces") {
                     seatGroups(section.people).forEach { (seat, people) ->

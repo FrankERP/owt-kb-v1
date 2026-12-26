@@ -27,7 +27,7 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import type { ReactNode } from "react";
 
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), redirect: vi.fn() }));
 
 const requireActiveSession = vi.fn();
 vi.mock("@/app/utils/authGuards", () => ({

@@ -2,6 +2,9 @@ package com.owtbackstage.core
 
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
@@ -24,15 +27,17 @@ private fun fresh() = TokenSet("a0", "r0", CLOCK + 3_600_000)
 class AppControllerTest {
     private val config = AppConfig(AppConfig.PRODUCTION_ORIGIN)
 
-    private class Rig(val controller: AppController, val transport: ScriptedTransport, val store: MemoryTokenStore, val cache: LaunchCache)
+    private class Rig(val transport: ScriptedTransport, val store: MemoryTokenStore, val cache: LaunchCache, var now: Long) {
+        lateinit var controller: AppController
+    }
 
     private fun rig(tokens: TokenSet? = fresh(), cache: LaunchCache = LaunchCache(MemoryLaunchStorage()), now: Long = CLOCK): Rig {
         val transport = ScriptedTransport()
         val store = MemoryTokenStore(tokens)
-        val authority = SessionAuthority(config, store, transport, now = { now })
-        val api = ApiClient(config, authority, transport)
-        val controller = AppController(config, authority, api, cache, now = { now })
-        return Rig(controller, transport, store, cache)
+        val r = Rig(transport, store, cache, now)
+        val authority = SessionAuthority(config, store, transport, now = { r.now })
+        r.controller = AppController(config, authority, ApiClient(config, authority, transport), cache, now = { r.now })
+        return r
     }
 
     @Test fun launchWithNoSessionShowsSignIn() = runBlocking {
@@ -104,6 +109,20 @@ class AppControllerTest {
         val state = r.controller.state.value
         assertEquals(Phase.Offline, state.phase)
         assertEquals(AppController.NO_CONNECTION, state.banner)
+    }
+
+    /** A session with nothing kept waits over the page's skeleton, never on a blank screen; with a copy, it shows at once. */
+    @Test fun aSessionWithNothingKeptEntersOverTheSkeleton() = runBlocking {
+        val r = rig()
+        r.transport.enqueue(ME, ScriptedTransport.Reply(200, meJson))
+        r.transport.enqueue(SERVICES, ScriptedTransport.Reply(200, servicesJson))
+        val phases = mutableListOf<Phase>()
+        val watching = launch(Dispatchers.Unconfined) { r.controller.state.collect { if (phases.lastOrNull() != it.phase) phases.add(it.phase) } }
+        r.controller.start()
+        watching.cancel()
+        assertEquals(listOf(Phase.Starting, Phase.Entering), phases.take(2))
+        assertTrue(phases[2] is Phase.SignedIn)
+        assertEquals(3, phases.size)
     }
 
     @Test fun lockedStoreIsNotSignedOut() = runBlocking {
@@ -234,6 +253,24 @@ class AppControllerTest {
         refresh.cancel()
         refresh.join()
         assertEquals("leaving the screen mid-refresh is not an outage", before, r.controller.state.value)
+    }
+
+    /** The app and the Admin tab can both ask in the same moment: one read, and the kept copy never counts as one. */
+    @Test fun anOldListIsReadAgainOnce() = runBlocking {
+        val r = rig(tokens = TokenSet("a0", "r0", CLOCK + 36_000_000))
+        r.transport.enqueue(ME, ScriptedTransport.Reply(200, meJson))
+        r.transport.enqueue(SERVICES, ScriptedTransport.Reply(200, servicesJson))
+        r.controller.start()
+        assertEquals(CLOCK, r.controller.state.value.servicesReadAt)
+        r.now += AppController.STALE_AFTER_MILLIS
+        r.controller.refreshIfStale()
+        assertEquals("ten minutes are still fresh", 1, r.transport.requests(SERVICES).size)
+        r.now += 1
+        r.transport.enqueue(ME, ScriptedTransport.Reply(200, meJson, delayMillis = 20))
+        r.transport.enqueue(SERVICES, ScriptedTransport.Reply(200, servicesJson))
+        listOf(async { r.controller.refreshIfStale() }, async { r.controller.refreshIfStale() }).awaitAll()
+        assertEquals(2, r.transport.requests(ME).size)
+        assertEquals(r.now, r.controller.state.value.servicesReadAt)
     }
 
     @Test fun theKeptCopyRecordsItsVersion() {

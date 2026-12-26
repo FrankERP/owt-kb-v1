@@ -345,6 +345,18 @@ enum DayMath {
     }
 }
 
+/// Whether a tap may save a day by itself.
+enum MyAvailabilityTapRule {
+    /// The server tells the admins (mail and push) the moment someone marks a day they are seated on, and undoing cannot
+    /// call that back: such a day asks first, in its sheet. `services` is Inicio's list: where it knows the day, only the
+    /// days with a seat of the person's own ask; a day it does not reach asks whenever there is a service.
+    static func asks(_ date: String, tones: [String], services: [AppService]) -> Bool {
+        guard tones.contains(where: { $0 != "jovenes" }) else { return false }
+        let known = services.filter { $0.date == date }
+        return known.isEmpty || known.contains(where: \.seated)
+    }
+}
+
 // MARK: Copy (the phone's own words)
 
 enum MyAvailabilityCopy {
@@ -358,8 +370,26 @@ enum MyAvailabilityCopy {
     static let saved = "Guardado"
     static let readFailed = "No se pudo cargar tu disponibilidad. No sabemos qué días tienes marcados."
     static let jovenesNotice = "Quien planea en Jóvenes ve estos días, sin tu nota."
-    static let hint = "Toca un día para marcarlo o verlo. Deslizar solo mueve el calendario."
+    static let hint = "Toca un día para marcar que no puedes; se guarda solo. Tócalo otra vez para escribir la razón o quitarlo."
+    static let tapOffline = "No hay conexión. El día quedó como estaba."
     static let tooLong = "Máximo 2 000 caracteres"
+
+    static func tapFailed(_ n: Int) -> String {
+        n == 1 ? "No se pudo guardar. El día quedó como estaba." : "No se pudo guardar. Los días quedaron como estaban."
+    }
+
+    /// The line beside «Deshacer»: «Guardando el 13 de diciembre…», then «Marcaste el 13 de diciembre»; several,
+    /// «3 días marcados». It says so only once the server has them (`saving`).
+    static func taps(_ taps: [MyAvailabilityTap], saving: Bool) -> String {
+        guard taps.count != 1 else {
+            let day = DayMath.shortLabel(taps[0].date)
+            if saving { return "Guardando el \(day)…" }
+            return taps[0].marked ? "Marcaste el \(day)" : "Quitaste el \(day)"
+        }
+        if saving { return "Guardando \(taps.count) días…" }
+        if taps.allSatisfy(\.marked) { return "\(taps.count) días marcados" }
+        return taps.allSatisfy { !$0.marked } ? "\(taps.count) días quitados" : "\(taps.count) días cambiados"
+    }
 
     static func days(_ n: Int) -> String { n == 1 ? "1 día marcado" : "\(n) días marcados" }
     static func changes(_ n: Int) -> String { n == 1 ? "1 cambio sin guardar" : "\(n) cambios sin guardar" }

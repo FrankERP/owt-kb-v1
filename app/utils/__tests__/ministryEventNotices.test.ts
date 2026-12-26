@@ -98,9 +98,9 @@ describe("meetingNotices — who is told they were assigned", () => {
   });
 
   it("a free line counts by its key, with its own label", () => {
-    const after = snap({ program: [...(doc().program as unknown[]), { _key: "l9", label: "Anuncios", member: ref("goma") }] });
+    const after = snap({ program: [...(doc().program as unknown[]), { _key: "l9", label: "Anuncios", member: ref("galo") }] });
     expect(meetingNotices(snap(), after, ctx).assigned).toEqual([
-      { memberId: "goma", roles: [{ kind: "line", id: "l9", label: "Anuncios", partners: [] }] },
+      { memberId: "galo", roles: [{ kind: "line", id: "l9", label: "Anuncios", partners: [] }] },
     ]);
   });
 

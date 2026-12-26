@@ -81,9 +81,9 @@ describe("Actividad", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<ActivityPanel />);
 
-    await waitFor(() => expect(screen.getByText(/Error al cargar actividad/i)).not.toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
-    await waitFor(() => expect(screen.queryByText(/Error al cargar actividad/i)).toBeNull());
+    await waitFor(() => expect(screen.getByText(/No se pudo cargar la actividad/i)).not.toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Intentar de nuevo" }));
+    await waitFor(() => expect(screen.queryByText(/No se pudo cargar la actividad/i)).toBeNull());
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

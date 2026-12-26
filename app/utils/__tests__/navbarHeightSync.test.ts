@@ -13,7 +13,7 @@ const read = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8");
 
 describe("navbar height sync", () => {
   it("navbarHeight.ts exports the constant as a string of two Tailwind height utilities", () => {
-    expect(NAVBAR_H_CLASS).toBe("h-20 lg:h-24");
+    expect(NAVBAR_H_CLASS).toBe("h-20 lg:h-16");
   });
 
   it.each([
@@ -22,6 +22,6 @@ describe("navbar height sync", () => {
   ])("%s imports NAVBAR_H_CLASS and never hard-codes the literal", (rel) => {
     const src = read(rel);
     expect(src).toMatch(/import\s*\{\s*NAVBAR_H_CLASS\s*\}\s*from\s*"@\/app\/utils\/navbarHeight"/);
-    expect(src).not.toContain("h-20 lg:h-24");
+    expect(src).not.toContain("h-20 lg:h-16");
   });
 });

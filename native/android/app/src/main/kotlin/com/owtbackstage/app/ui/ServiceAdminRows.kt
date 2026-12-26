@@ -161,10 +161,10 @@ fun ServiceOptionsToggle(open: Boolean, toggle: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = toggle)
             .clip(shape)
             .background(BS.ink.copy(alpha = 0.04f))
             .border(1.dp, BS.ink.copy(alpha = 0.10f), shape)
-            .clickable(role = Role.Button, onClick = toggle)
             .semantics(mergeDescendants = true) { stateDescription = if (open) "Abiertas" else "Cerradas" }
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,

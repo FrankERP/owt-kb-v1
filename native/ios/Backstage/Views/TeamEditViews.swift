@@ -249,8 +249,8 @@ struct TeamEditSheet: View {
             dismiss()
         }
         // A light tap when an edit goes out; a warning when the server sends one back.
-        .sensoryFeedback(.impact(weight: .light), trigger: taps)
-        .sensoryFeedback(.warning, trigger: state.sentBack)
+        .haptic(.toggle, trigger: taps)
+        .haptic(.warn, trigger: state.sentBack)
         .task {
             // Every opening judges the list again on a fresh read. A sheet re-opened over an
             // unsettled save keeps it (only the same body settles it); one re-opened after a save
@@ -324,9 +324,9 @@ struct TeamEditSheet: View {
     @ViewBuilder
     private var content: some View {
         if state.gone {
-            quiet(state.target.isProposal ? ProposalEditCopy.serviceGone : TeamEditCopy.gone)
+            QuietState(state.target.isProposal ? ProposalEditCopy.serviceGone : TeamEditCopy.gone)
         } else if state.forbidden {
-            quiet(TeamEditCopy.forbidden)
+            QuietState(TeamEditCopy.forbidden, .closed)
         } else if state.board != nil {
             VStack(alignment: .leading, spacing: 14) {
                 saveResult
@@ -348,12 +348,7 @@ struct TeamEditSheet: View {
                 .allowsHitTesting(canEdit)
             }
         } else if state.openFailed {
-            VStack(spacing: 14) {
-                quiet(state.notice ?? TeamEditCopy.checkFailed)
-                Button("Intentar de nuevo") { Task { await check(state.edits) } }
-                    .buttonStyle(BrandButtonStyle())
-                    .padding(.horizontal, 40)
-            }
+            QuietState(state.notice ?? TeamEditCopy.checkFailed, .failed) { Task { await check(state.edits) } }
         } else if state.pending != nil {
             // Re-opened over a save whose answer was lost: only the same body again settles it.
             VStack(spacing: 14) {
@@ -388,6 +383,7 @@ struct TeamEditSheet: View {
                                 await check([])
                             }
                         }
+                        .buttonStyle(WordButtonStyle(tone: BS.accent))
                         .font(.bsBody(15, .semibold))
                         .frame(maxWidth: .infinity)
                     }
@@ -407,15 +403,6 @@ struct TeamEditSheet: View {
                 }
             }
         }
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(16))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .padding(32)
-            .frame(maxWidth: .infinity)
     }
 
     private func action(_ title: String, _ run: @escaping () async -> Void) -> some View {
@@ -661,7 +648,6 @@ private struct TeamEditHeader: View {
             Button("Cerrar", action: close)
                 .buttonStyle(TeamCapsuleStyle())
                 .disabled(!canClose)
-                .opacity(canClose ? 1 : 0.4)
         }
         .padding(.horizontal, 16)
         .padding(.top, 22)
@@ -717,26 +703,7 @@ struct TeamCapsuleStyle: ButtonStyle {
             .frame(minHeight: 44)
             .background(Capsule().fill(BS.raised))
             .overlay(Capsule().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
-            .opacity(configuration.isPressed ? 0.8 : 1)
-    }
-}
-
-/// «Guardar»: the house button's fill, sized to its word.
-struct TeamSaveStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.bsBody(17, .semibold))
-            .foregroundStyle(BS.base)
-            .lineLimit(1)
-            // The summary beside it has the higher layout priority; the word never breaks (it
-            // rendered «Guarda / r» beside a long summary in the 2026-12-04 snapshots).
-            .fixedSize()
-            .padding(.horizontal, 24)
-            .frame(minHeight: 50)
-            .background(Capsule().fill(BS.accent))
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .pressFeel(configuration.isPressed)
     }
 }
 
@@ -844,7 +811,7 @@ struct TeamEditBoardView: View {
             // A check with no preview to draw (the opening one, an edit it cannot draw): the rows
             // say so, as before A7.
             .opacity(checking && shown.revising.isEmpty ? 0.6 : 1)
-            .animation(.snappy(duration: 0.28), value: shown)
+            .animation(Motion.slide, value: shown)
         }
     }
 
@@ -1005,13 +972,12 @@ private struct TeamVoiceRow: View {
                             .font(.bsBody(15, .semibold))
                     }
                     .foregroundStyle(BS.accent)
-                    .frame(minHeight: 40)
+                    .frame(minHeight: 44)
                     .padding(.leading, 8)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .disabled(!enabled)
-                .opacity(enabled ? 1 : 0.4)
                 .accessibilityLabel("Añadir a \(seat.label)")
             }
             if seat.members.isEmpty {
@@ -1099,6 +1065,8 @@ private struct TeamMemberCell: View {
         }
         .buttonStyle(CardPressStyle())
         .disabled(!enabled)
+        // Who serves is still there to read; «Añadir» is what says it cannot be changed.
+        .staysBright()
         .accessibilityLabel([member.name, seatLabel, entering ? "entra" : nil, member.unavailable ? "no disponible" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(enabled ? "Cambiar, intercambiar o quitar" : "")
     }
@@ -1149,7 +1117,6 @@ private struct TeamEmptyCell: View {
         }
         .buttonStyle(CardPressStyle())
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.5)
         .accessibilityLabel("Añadir a \(label), vacío")
     }
 }
@@ -1199,15 +1166,13 @@ struct TeamEditBar: View {
                             .background(Circle().fill(BS.raised))
                             .overlay(Circle().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .disabled(!canUndo)
-                    .opacity(canUndo ? 1 : 0.4)
                     .accessibilityLabel("Deshacer")
                 }
                 Button("Guardar", action: save)
-                    .buttonStyle(TeamSaveStyle())
+                    .buttonStyle(BrandButtonStyle(hugs: true)).fixedSize()
                     .disabled(!state.canSave)
-                    .opacity(state.canSave ? 1 : 0.4)
             }
         }
         .padding(.horizontal, 16)
@@ -1217,7 +1182,7 @@ struct TeamEditBar: View {
         .overlay(alignment: .top) {
             Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1)
         }
-        .animation(.snappy(duration: 0.25), value: showsAll)
+        .animation(Motion.slide, value: showsAll)
     }
 
     private var canUndo: Bool { state.pending == nil && !state.saving && !state.checking && state.ask == nil }
@@ -1300,7 +1265,7 @@ struct TeamEditBar: View {
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.warning.opacity(0.12)))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel(warnings.joined(separator: ". "))
         .accessibilityHint(showsAll ? "Toca para cerrar" : "Toca para ver todos")
     }
@@ -1734,11 +1699,10 @@ private struct CandidateLine: View {
         let blocked = group == .blocked
         HStack(spacing: 14) {
             TeamFace(name: candidate.name, photo: candidate.photo, size: 44, unavailable: group == .warned)
-                .opacity(blocked ? 0.5 : 1)
             VStack(alignment: .leading, spacing: 3) {
                 Text(candidate.name)
                     .font(.bsBody(17, .semibold))
-                    .foregroundStyle(blocked ? BS.inkDim : BS.ink)
+                    .foregroundStyle(BS.ink)
                 ForEach(notes) { note in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Image(systemName: note.icon)
@@ -1759,7 +1723,7 @@ private struct CandidateLine: View {
             Text("\(candidate.load)")
                 .font(.bsDisplay(22))
                 .monospacedDigit()
-                .foregroundStyle(blocked ? BS.inkDim : BS.ink)
+                .foregroundStyle(BS.ink)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)

@@ -61,9 +61,8 @@ export interface AdminRailTab {
 // the tabs read like the nav items they are, not like labels; the uppercase in
 // the Control Room is the section title above the rail (`SHEET_TITLE`).
 const ITEM =
-  "relative flex select-none items-center gap-3 rounded-lg px-4 min-h-[44px] font-body text-[15px] font-medium " +
+  "relative flex select-none items-center gap-3 rounded-lg px-4 min-h-[44px] font-body text-[15px] " +
   "transition-[color,background-color,transform] duration-fast ease-out-brand " +
-  "active:translate-y-px active:scale-[0.985] " +
   "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base";
 
 /**
@@ -74,7 +73,7 @@ const ITEM =
 const FADE = `${SCROLL_FADE_RIGHT} md:[-webkit-mask-image:none] md:[mask-image:none]`;
 
 const ITEM_TONE = (active: boolean) =>
-  active ? "text-accent" : "text-ink-dim hover:bg-accent/[0.04] hover:text-ink";
+  active ? "font-semibold text-accent" : "font-normal text-ink-dim hover:bg-accent/[0.04] hover:text-ink";
 
 export default function AdminRail({
   tabs,
@@ -115,7 +114,7 @@ export default function AdminRail({
         aria-label="Secciones"
         data-admin-rail=""
         data-collapsed={collapsed ? "" : undefined}
-        className="brand-admin-rail sticky top-[calc(6rem+env(safe-area-inset-top)+var(--impersonation-offset))] hidden flex-col gap-1 self-start lg:flex"
+        className="brand-admin-rail sticky top-[calc(4rem+env(safe-area-inset-top)+var(--impersonation-offset))] hidden flex-col gap-1 self-start lg:flex"
       >
         {/* The rail's title. `data-rail-label`: it leaves with the item labels when
             the rail collapses to icons (brand.css hides every `[data-rail-label]`). */}

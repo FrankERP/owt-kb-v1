@@ -21,6 +21,8 @@ import { jovenesMeetingItems, type JovenesListItem } from "@/app/components/jove
 import { CalendarIcon, CalendarOffIcon } from "@/app/components/ui/icons";
 import { JOVENES_AVAILABILITY_HREF } from "@/app/components/navSections";
 import { revealProps } from "@/app/utils/reveal";
+import QuietState from "@/app/components/ui/QuietState";
+import RetryRead from "@/app/components/RetryRead";
 
 export const metadata: Metadata = {
   title: "Jóvenes — Backstage",
@@ -131,13 +133,7 @@ export default async function JovenesPage() {
         </header>
 
         {unavailable ? (
-          <p
-            role="alert"
-            className="mt-10 border-l-2 border-negative-strong/60 py-1 pl-4 font-body text-[15px] leading-snug text-negative-fg"
-            {...revealProps(1)}
-          >
-            No pudimos leer las reuniones en este momento. Intenta de nuevo más tarde.
-          </p>
+          <QuietState failed role="alert" text="No pudimos leer las reuniones." {...revealProps(1)}><RetryRead /></QuietState>
         ) : (
           <div className="mt-9">
             {/* Cards, not rows (ADR-0086): the next meeting open and lit, the reader's turns, the

@@ -359,7 +359,6 @@ object ServiceMessagesCopy {
     const val MISSING = "Este servicio ya no existe."
     const val FORBIDDEN = "Ya no puedes ver los mensajes de este servicio."
     const val LOAD_FAILED = "No se pudo cargar la conversación."
-    const val RETRY = "Reintentar"
     const val WAIT_TO_CLOSE = "Espera a que se confirme el mensaje para cerrar."
     const val WAIT = "Espera a que termine lo que se está enviando."
     const val WAIT_DELETE = "Espera a que termine lo que se está enviando y vuelve a intentarlo."
@@ -395,12 +394,12 @@ object ServiceMessagesCopy {
     const val SAVE = "Guardar"
     const val SAVING = "Guardando…"
     const val NEW_PASTOR_HINT = "Les llega a los líderes por correo."
-    const val OFFERED_TITLE = "LOS LÍDERES MANDARON ESTE MENSAJE DEL PASTOR CON SU PROPUESTA"
+    const val OFFERED_TITLE = "Los líderes mandaron este mensaje del pastor con su propuesta"
     const val USE_AS_PASTOR = "Usar como mensaje del pastor"
-    /** «LO GUARDÓ FRANK · EDITADO». */
+    /** «Lo guardó Frank · Editado». */
     fun byline(message: ServiceMessages.PastorMessage): String {
-        val who = message.authorName?.let { "LO GUARDÓ ${it.uppercase()}" } ?: "GUARDADO"
-        return if (message.editedAt == null) who else "$who · EDITADO"
+        val who = message.authorName?.let { "Lo guardó $it" } ?: "Guardado"
+        return if (message.editedAt == null) who else "$who · Editado"
     }
     const val TEAM_TITLE = "Mensaje para el equipo"
     fun moveQuestion(published: Boolean): String =
@@ -449,7 +448,6 @@ object DraftServicesCopy {
     const val LEDE = "Los líderes aún no ven estos servicios ni reciben avisos. Revisa cada uno, deja sus mensajes listos y publícalo cuando esté."
     const val FORBIDDEN = "Los servicios sin publicar son para los admins."
     const val LOAD_FAILED = "No se pudo cargar."
-    const val RETRY = "Intentar de nuevo"
     const val ALL_PUBLISHED = "Todos los servicios de los próximos meses ya están publicados."
     const val ROW_ACTION = "Revisar y publicar"
     const val NO_LEAD = "Sin líder"
@@ -476,15 +474,19 @@ data class DraftServicesState(
     val publicationChanges: Int = 0,
     /** The changes count the list was last read after. */
     val seenChanges: Int = 0,
-    /** «Publicado» / «Despublicado» over the tabs for a moment; the screen clears it. */
-    val toast: String? = null,
-)
+    /** «Despublicado», or an edit's line, over the tabs for a moment; the screen clears it. */
+    val toast: AppToast? = null,
+    /** When the list was read; null too while a push that opened Admin waits for a newer one. */
+    val readAt: Long? = null,
+) {
+    val services: List<DraftService>? get() = (load as? AdminRead.Loaded)?.value
+}
 
 /**
  * «Servicios sin publicar» and the publication events behind it (the iPhone's AppModel `publicationChanges` and
  * `toast`, and AdminTab's `loadDrafts`): only the newest read lands, and a failed refresh keeps the list.
  */
-class DraftServicesStore(private val calls: Calls) {
+class DraftServicesStore(private val calls: Calls, private val now: () -> Long = System::currentTimeMillis) {
     class Calls(
         val list: suspend () -> AdminRead<List<DraftService>>,
         /** The services list reads again (the published side of a publish or unpublish). */
@@ -501,19 +503,25 @@ class DraftServicesStore(private val calls: Calls) {
     private val _state = MutableStateFlow(DraftServicesState())
     val state: StateFlow<DraftServicesState> = _state.asStateFlow()
     private var reads = 0
+    private var reading = 0
 
     /** One read. True when it landed (the pull's "done" haptic). */
     suspend fun load(): Boolean {
         val read = ++reads
         val changes = _state.value.publicationChanges
-        val answer = calls.list()
+        reading++
+        val answer = try {
+            calls.list()
+        } finally {
+            reading--
+        }
         if (read != reads) return false
         val current = _state.value
         if (answer is AdminRead.Failed && current.load is AdminRead.Loaded) {
             if (answer.message.isNotEmpty()) _state.value = current.copy(banner = answer.message)
             return false
         }
-        _state.value = current.copy(load = answer, seenChanges = if (answer is AdminRead.Loaded) changes else current.seenChanges)
+        _state.value = if (answer is AdminRead.Loaded) current.copy(load = answer, seenChanges = changes, readAt = now()) else current.copy(load = answer)
         return answer is AdminRead.Loaded
     }
 
@@ -524,7 +532,20 @@ class DraftServicesStore(private val calls: Calls) {
         load()
     }
 
-    /** After a landed publish or unpublish: both lists read again, and the toast says so. */
+    /** The Admin tab came back: [loadIfNeeded], and a list more than ten minutes old too, unless a read is on its way. */
+    suspend fun loadIfStale() {
+        val st = _state.value
+        if (reading > 0 || st.load is AdminRead.Forbidden) return
+        if (AdminNextStep.fresh(st.readAt, now())) loadIfNeeded() else load()
+    }
+
+    /** A push opened Admin: whatever is shown is from before it. */
+    suspend fun loadAgain() {
+        _state.value = _state.value.copy(readAt = null)
+        load()
+    }
+
+    /** After a landed publish or unpublish: both lists read again. An unpublish says so over the tabs. */
     suspend fun publicationLanded(write: PublicationWrite) {
         _state.value = _state.value.copy(toast = PublicationCopy.toast(write))
         publicationChanged()
@@ -534,7 +555,7 @@ class DraftServicesStore(private val calls: Calls) {
      * After an admin edit of a service landed («Editar equipo», «Editar setlist», «Copiar la banda»): the toast says
      * so and both lists read again (the iPhone's `teamSaved`, `setlistSaved`, `bandCopied`).
      */
-    suspend fun edited(toast: String) {
+    suspend fun edited(toast: AppToast) {
         _state.value = _state.value.copy(toast = toast)
         publicationChanged()
     }

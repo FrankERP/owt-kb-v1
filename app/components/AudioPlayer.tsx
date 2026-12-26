@@ -11,7 +11,7 @@ import { useToast } from "./ui/Toast";
 export const AUDIO_H_VAR = "--audio-player-h";
 
 export default function AudioPlayer() {
-  const { player, loadFailures, queue, skip, togglePlay, closePlayer, seek, getAudio, audioReady, sheet, sheetLoading, sheetError } = usePlayer();
+  const { player, rate, loadFailures, queue, skip, togglePlay, closePlayer, seek, getAudio, audioReady, sheet, sheetLoading, sheetError } = usePlayer();
   const { toast } = useToast();
   const [progress, setProgress]     = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -46,7 +46,7 @@ export default function AudioPlayer() {
   useEffect(() => {
     if (toldFailures.current === loadFailures) return;
     toldFailures.current = loadFailures;
-    toast({ message: "No se pudo cargar la mezcla. Revisa tu señal e intenta de nuevo.", tone: "error", duration: 6000 });
+    toast({ message: "No se pudo cargar la mezcla. Revisa tu señal e intenta de nuevo.", tone: "error" });
   }, [loadFailures, toast]);
 
   const visible = !!player.track && !sheet && !sheetLoading && !sheetError;
@@ -80,12 +80,13 @@ export default function AudioPlayer() {
       {/* Presence keeps rendering this last-committed subtree while it exits, so
           `player.track` never goes null mid-fade — but guard anyway: it stays the
           cheapest way to satisfy the type checker without a stale-track ref. */}
-      <div ref={bodyRef}>
+      <div ref={bodyRef} data-screen-foot="">
       {player.track && (
         <AudioTransport
           track={player.track}
           isPlaying={player.isPlaying}
           loading={player.loading}
+          rate={rate}
           currentTime={currentTime}
           duration={duration}
           progress={progress}

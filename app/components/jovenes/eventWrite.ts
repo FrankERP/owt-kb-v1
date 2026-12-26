@@ -4,7 +4,12 @@
 //
 // Neutral module: no React, so the answer mapping is testable on its own.
 
-export type EventWriteResult = { ok: true; rev: string | null } | { ok: false; message: string; stale: boolean };
+import { mutationSignal } from "@/app/components/admin/serviceMutationErrors";
+
+export type EventWriteResult =
+  | { ok: true; rev: string | null }
+  /** `lost`: no answer came, so it may have been saved. A refusal is the server's: nothing was. */
+  | { ok: false; message: string; stale: boolean; lost?: true };
 
 const CODE_WORDS: Record<string, string> = {
   invalid_member: "Alguna persona elegida ya no está en Jóvenes (o en ese grupo).",
@@ -42,22 +47,36 @@ export function writeMessage(status: number, body: unknown): string {
   return "No se pudo guardar. Intenta de nuevo.";
 }
 
+const UNCONFIRMED = "No se pudo confirmar si se guardó. Recarga y revisa.";
+
 export async function sendEventWrite(
   method: "POST" | "PATCH" | "DELETE",
   url: string,
   body: Record<string, unknown>,
 ): Promise<EventWriteResult> {
+  // The editors hold their dialog while they wait, so the wait has an end (`MUTATION_TIMEOUT_MS`).
+  const abort = mutationSignal();
   let res: Response;
+  let json: unknown;
   try {
-    res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: abort.signal });
+    json = await res.json().catch(() => null);
   } catch {
-    return { ok: false, message: "Sin conexión. Intenta de nuevo.", stale: false };
+    return {
+      ok: false,
+      message: abort.signal.aborted ? UNCONFIRMED : "Sin conexión. Intenta de nuevo.",
+      stale: false,
+      lost: true,
+    };
+  } finally {
+    abort.done();
   }
-  const json: unknown = await res.json().catch(() => null);
   if (res.ok) {
     const rev = json && typeof json === "object" ? (json as { rev?: unknown }).rev : null;
     return { ok: true, rev: typeof rev === "string" ? rev : null };
   }
+  // 504 is the platform's time limit, not the server's answer: the write may have landed under it.
+  if (res.status === 504) return { ok: false, message: UNCONFIRMED, stale: false, lost: true };
   return { ok: false, message: writeMessage(res.status, json), stale: res.status === 409 };
 }
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only what Android reads by itself; every other word of the app lives beside the screen that says it. -->
+<resources>
+    <string name="next_service_widget">Tu próximo servicio</string>
+    <string name="next_service_widget_description">El día, la hora y tu lugar. Al tocarlo se abre el servicio.</string>
+</resources>

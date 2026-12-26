@@ -46,20 +46,10 @@ const CHROME =
   "focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50";
 
 const FINE_POINTER = "(hover: hover) and (pointer: fine)";
-const ANY_COARSE_POINTER = "(any-pointer: coarse)";
 
 /** True on a mouse/trackpad: the pointer test `Select` uses to pick the house menu over the OS one. */
 export function useFinePointer(): boolean {
   return useMediaQuery(FINE_POINTER);
-}
-
-/**
- * True when ANY input is a touch screen. An iPad with a trackpad is `useFinePointer`
- * true AND this true: fine enough for the house menu, but a finger still reaches the
- * screen, so HTML5 drag (which iOS turns into a scroll hijack) stays off there.
- */
-export function useAnyCoarsePointer(): boolean {
-  return useMediaQuery(ANY_COARSE_POINTER);
 }
 
 /**

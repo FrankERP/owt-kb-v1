@@ -20,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,7 +43,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.owtbackstage.core.MessageOutbox
@@ -151,7 +149,7 @@ fun ServiceMessagesSheet(controller: ServiceMessagesController, runner: AdminRun
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden || !lockedNow },
     )
-    ModalBottomSheet(onDismissRequest = { if (!lockedNow) close() }, sheetState = sheetState, containerColor = BS.base) {
+    BrandSheet(onDismissRequest = { if (!lockedNow) close() }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -170,17 +168,10 @@ fun ServiceMessagesSheet(controller: ServiceMessagesController, runner: AdminRun
             ) {
                 when (val phase = state.phase) {
                     ServiceMessagesController.Phase.Loading -> AdminSpinner(top = 48)
-                    ServiceMessagesController.Phase.Missing -> SheetNotice(ServiceMessagesCopy.MISSING)
-                    ServiceMessagesController.Phase.Forbidden -> SheetNotice(ServiceMessagesCopy.FORBIDDEN)
-                    is ServiceMessagesController.Phase.Failed -> Column(
-                        Modifier.fillMaxWidth().padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Text(ServiceMessagesCopy.LOAD_FAILED, style = bsBody(16), color = BS.inkMuted, textAlign = TextAlign.Center)
-                        if (phase.message.isNotEmpty()) Text(phase.message, style = bsBody(13), color = BS.inkDim, textAlign = TextAlign.Center)
-                        BrandButton(ServiceMessagesCopy.RETRY, { runner.act { controller.reload(explicit = true) } })
-                    }
+                    ServiceMessagesController.Phase.Missing -> QuietState(ServiceMessagesCopy.MISSING)
+                    ServiceMessagesController.Phase.Forbidden -> QuietState(ServiceMessagesCopy.FORBIDDEN, QuietIcon.Closed)
+                    is ServiceMessagesController.Phase.Failed ->
+                        QuietState(phase.message.ifEmpty { ServiceMessagesCopy.LOAD_FAILED }, QuietIcon.Failed) { runner.act { controller.reload(explicit = true) } }
                     ServiceMessagesController.Phase.Ready -> state.sheet?.let { sheet ->
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (unsettled) {
@@ -210,17 +201,6 @@ fun ServiceMessagesSheet(controller: ServiceMessagesController, runner: AdminRun
             ),
         ) { deleting = null }
     }
-}
-
-@Composable
-private fun SheetNotice(text: String) {
-    Text(
-        text,
-        style = bsBody(16),
-        color = BS.inkMuted,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(32.dp),
-    )
 }
 
 // MARK: The content
@@ -367,7 +347,7 @@ private fun PastorMessageSection(
             }
             message != null -> {
                 NoteBox(ServiceMessagesCopy.PASTOR_TITLE, message.body, LineIcons.megaphone, pastor = true)
-                Text(ServiceMessagesCopy.byline(message), style = bsLabel(11, 0.07f), color = BS.inkDim)
+                Text(ServiceMessagesCopy.byline(message), style = bsLabel(12, 0f), color = BS.inkDim)
                 ActionsRow {
                     SectionAction(ServiceMessagesCopy.REMOVE, enabled = canWrite && !saving) { confirmClear = true }
                     SectionAction(ServiceMessagesCopy.EDIT, strong = true, enabled = canWrite && !saving) {
@@ -394,7 +374,7 @@ private fun PastorMessageSection(
                 Modifier.fillMaxWidth().border(1.dp, BS.ink.copy(alpha = 0.10f), shape).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(ServiceMessagesCopy.OFFERED_TITLE, style = bsLabel(11, 0.07f), color = BS.inkDim)
+                Text(ServiceMessagesCopy.OFFERED_TITLE, style = bsBody(13, BodyWeight.Semibold), color = BS.inkDim)
                 Text(offered, style = bsBody(15), color = BS.inkMuted)
                 ActionsRow {
                     SectionAction(
@@ -576,6 +556,7 @@ private fun ActionsRow(content: @Composable () -> Unit) {
 private fun SectionAction(title: String, strong: Boolean = false, busy: Boolean = false, enabled: Boolean = true, run: () -> Unit) {
     Row(
         Modifier
+            .enabledLook(enabled || busy)
             .clip(RoundedCornerShape(8.dp))
             .clickable(enabled = enabled, role = Role.Button, onClick = run)
             .defaultMinSize(minHeight = 44.dp)
@@ -583,7 +564,7 @@ private fun SectionAction(title: String, strong: Boolean = false, busy: Boolean 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        val tint = (if (strong) BS.accent else BS.inkMuted).copy(alpha = if (enabled || busy) 1f else 0.45f)
+        val tint = if (strong) BS.accent else BS.inkMuted
         if (busy) CircularProgressIndicator(Modifier.size(12.dp), color = tint, strokeWidth = 1.5.dp)
         Text(if (busy) ServiceMessagesCopy.SAVING else title, style = bsBody(14, if (strong) BodyWeight.Semibold else BodyWeight.Regular), color = tint)
     }
@@ -660,7 +641,7 @@ fun EditServiceMessageDialog(initial: String, save: (String, (ServiceWriteResult
                 if (saving) {
                     CircularProgressIndicator(Modifier.size(16.dp), color = BS.accent, strokeWidth = 2.dp)
                 } else {
-                    Text(ServiceMessagesCopy.SAVE, style = bsBody(16, BodyWeight.Semibold), color = if (canSave) BS.accent else BS.inkDim)
+                    Text(ServiceMessagesCopy.SAVE, style = bsBody(16, BodyWeight.Semibold), color = BS.accent, modifier = Modifier.enabledLook(canSave))
                 }
             }
         },

@@ -539,7 +539,7 @@ struct SetlistChanges: Equatable, Sendable {
         for row in after {
             guard let old = before.first(where: { $0.song.songId == row.song.songId }) else { continue }
             if SetlistKeys.normalize(old.song.playKey) != SetlistKeys.normalize(row.song.playKey) {
-                keys.append(row.song.playKey.isEmpty ? "\(row.song.title): sin tono" : "\(row.song.title): \(row.song.playKey)")
+                keys.append(row.song.playKey.isEmpty ? "\(row.song.title): sin tono" : "\(row.song.title): \(Transpose.shown(row.song.playKey))")
             }
             if old.leads.map(\.id) != row.leads.map(\.id) { leaders = true }
         }

@@ -39,7 +39,7 @@ struct KidsPlannerScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
-    /// The tab's root (a Kids manager who is not a volunteer, D0): the top bar instead of a close.
+    /// The tab's root (a Kids manager who is not a volunteer, D0): the top bar instead of a way back.
     let root: Bool
     let me: Me
     let profile: () -> Void
@@ -50,8 +50,10 @@ struct KidsPlannerScreen: View {
     @State private var picking: KidsPick?
     @State private var pairSheet: KidsPairSheetItem?
     @State private var confirmPublished = false
-    /// «Publicar» or «Despublicar», waiting for a yes.
-    @State private var asking: KidsPublishAsk?
+    /// The Sunday to publish: its sheet asks, publishes and says how it ended.
+    @State private var publishing: KidsPublishDay?
+    /// The Sunday to take back, waiting for a yes.
+    @State private var takingBack: String?
     @State private var leaving: KidsLeave?
     /// «Disponibilidad»: the volunteer on screen, their days and the month shown.
     @State private var away: KidsAwayEdit?
@@ -65,6 +67,7 @@ struct KidsPlannerScreen: View {
 
     var body: some View {
         ScrollView {
+            if root { PageToolsRow() }
             KidsPlannerContent(
                 phase: controller.phase,
                 board: controller.board,
@@ -84,11 +87,11 @@ struct KidsPlannerScreen: View {
         .refreshable { if !sundaysDirty { await controller.show(month: controller.month) } }
         .toolbar(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if root { TopBar(me: me, profile: profile) } else { closeBar }
+            if root { TopBar(me: me, profile: profile) } else { backBar }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if section == .sundays, let board = controller.board, board.isDirty {
-                saveBar(board)
+                saveBar(board).liftsToast()
             }
         }
         .sheet(item: $picking) { pick in pickerSheet(pick) }
@@ -105,8 +108,13 @@ struct KidsPlannerScreen: View {
             Button("Guardar") { Task { await controller.save() } }
             Button("Cancelar", role: .cancel) {}
         }
-        .modifier(KidsPublishDialog(asking: $asking) { ask in
-            Task { await controller.publish(date: ask.date, next: ask.next) }
+        .sheet(item: $publishing) { day in
+            KidsPublishSheet(controller: controller, date: day.date)
+        }
+        .modifier(KidsTakeBackDialog(date: $takingBack) { date in
+            Task {
+                if case .landed = await controller.publish(date: date, next: false) { model.toast = .good(KidsCopy.takenBack) }
+            }
         })
         .confirmationDialog(
             KidsCopy.leave,
@@ -130,22 +138,12 @@ struct KidsPlannerScreen: View {
 
     // MARK: Chrome
 
-    private var closeBar: some View {
+    private var backBar: some View {
         HStack {
+            PageCornerButton.back { close() }
             Spacer()
-            Button { close() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(BS.ink)
-                    .frame(width: 36, height: 36)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Cerrar")
         }
+        .answersBack { close() }
         .padding(.horizontal, 12)
         .padding(.top, 2)
     }
@@ -156,10 +154,11 @@ struct KidsPlannerScreen: View {
             Button {
                 if board.dirtyPublished.isEmpty { Task { await controller.save() } } else { confirmPublished = true }
             } label: {
-                if controller.saving { ProgressView().tint(BS.base) } else { Text("Guardar (\(board.dirtyDates.count))") }
+                if controller.saving { ProgressView().tint(BS.onBrand) } else { Text("Guardar (\(board.dirtyDates.count))") }
             }
             .buttonStyle(BrandButtonStyle())
             .disabled(controller.busy)
+            .staysBright(controller.saving)
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
         }
@@ -192,7 +191,7 @@ struct KidsPlannerScreen: View {
     private func lose() {
         guard !left else { return }
         left = true
-        model.toast = KidsCopy.lostAccess
+        model.toast = .bad(KidsCopy.lostAccess)
         lostAccess()
         if !root { dismiss() }
     }
@@ -210,7 +209,7 @@ struct KidsPlannerScreen: View {
         case .seat(let date, let seat):
             picking = KidsPick(date: date, seat: seat)
         case .publish(let date, let next):
-            asking = KidsPublishAsk(date: date, next: next)
+            if next { publishing = KidsPublishDay(date: date) } else { takingBack = date }
         case .newPair:
             pairSheet = .new
         case .editPair(let pair):
@@ -313,9 +312,9 @@ struct KidsPlannerContent: View {
                     .bigTitle()
                     .foregroundStyle(BS.ink)
                     .padding(.top, 8)
-                ServicesSkeleton(title: "Domingos").accessibilityLabel("Cargando el mes")
+                ServicesSkeleton(title: "Domingos", whole: false).accessibilityLabel("Cargando el mes")
             case .noAccess:
-                quiet(KidsCopy.lostAccess)
+                QuietState(KidsCopy.lostAccess, .closed)
             case .failed:
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Planear Kids")
@@ -323,8 +322,7 @@ struct KidsPlannerContent: View {
                         .bigTitle()
                         .foregroundStyle(BS.ink)
                         .padding(.top, 8)
-                    quiet(KidsCopy.monthFailed)
-                    Button("Reintentar") { act(.retry) }.buttonStyle(BrandButtonStyle())
+                    QuietState(KidsCopy.monthFailed, .failed) { act(.retry) }
                 }
             case .loaded:
                 if let board { loaded(board) }
@@ -343,7 +341,7 @@ struct KidsPlannerContent: View {
                 Image(systemName: "wifi.exclamationmark")
                 Text(KidsCopy.monthFailed).font(.bsBody(14))
                 Spacer(minLength: 0)
-                Button("Reintentar") { act(.retry) }.font(.bsBody(14, .semibold)).foregroundStyle(BS.accent)
+                Button("Reintentar") { act(.retry) }.buttonStyle(WordButtonStyle()).font(.bsBody(14, .semibold)).foregroundStyle(BS.accent)
             }
             .foregroundStyle(BS.warning)
             .padding(.top, 12)
@@ -393,7 +391,7 @@ struct KidsPlannerContent: View {
                 .overlay(Circle().strokeBorder(BS.ink.opacity(0.14), lineWidth: 1))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(busy)
         .accessibilityLabel(label)
         .padding(.bottom, 4)
@@ -404,7 +402,7 @@ struct KidsPlannerContent: View {
     @ViewBuilder
     private func sundays(_ board: KidsBoard, _ view: KidsPlannerView) -> some View {
         if board.sundays.isEmpty {
-            quiet(KidsCopy.noMonthSundays).padding(.top, 12)
+            QuietState(KidsCopy.noMonthSundays, .icon("calendar"))
         } else {
             HStack(spacing: 8) {
                 Button { act(.generate(fresh: true)) } label: {
@@ -412,6 +410,7 @@ struct KidsPlannerContent: View {
                 }
                 .buttonStyle(JovenesQuietStyle())
                 .disabled(busy)
+                .staysBright(generating)
                 if board.option > 0 {
                     Button { act(.generate(fresh: false)) } label: { Text("Otra opción") }
                         .buttonStyle(JovenesQuietStyle())
@@ -429,9 +428,8 @@ struct KidsPlannerContent: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
             if board.isDirty, !saving {
-                Text(KidsCopy.unsaved.uppercased())
-                    .font(.bsLabel(11))
-                    .tracking(1.4)
+                Text(KidsCopy.unsaved)
+                    .font(.bsBody(14, .semibold))
                     .foregroundStyle(BS.warning)
                     .padding(.top, 14)
             }
@@ -494,14 +492,6 @@ struct KidsPlannerContent: View {
         }
         .padding(.top, 12)
     }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
 }
 
 /// A pair on the bench (the web's `PairChip`): the name, the wait, the reason or the absence count, «le toca».
@@ -517,7 +507,7 @@ struct KidsBenchChip: View {
             HStack(spacing: 6) {
                 Text(name).font(.bsBody(14, .semibold)).foregroundStyle(blocked ? BS.inkDim : BS.ink)
                 if nextUp {
-                    Text("LE TOCA").font(.bsLabel(10)).tracking(1.2).foregroundStyle(BS.accent)
+                    Text("Le toca").font(.bsLabel(12)).foregroundStyle(BS.accent)
                 }
             }
             Text(wait).font(.bsLabel(10)).tracking(1).foregroundStyle(BS.inkDim)
@@ -536,27 +526,123 @@ struct KidsBenchChip: View {
     }
 }
 
-/// A Sunday to publish or take back, and the question that says who hears about it.
-struct KidsPublishAsk: Equatable {
+/// The Sunday whose publish sheet is open.
+struct KidsPublishDay: Identifiable, Equatable {
     let date: String
-    let next: Bool
+    var id: String { date }
 }
 
-private struct KidsPublishDialog: ViewModifier {
-    @Binding var asking: KidsPublishAsk?
-    let confirm: (KidsPublishAsk) -> Void
+/// «¿Publicar el domingo 13 de diciembre?»: who is on it and who hears about it, the button that publishes, and in
+/// the same sheet how it ended.
+private struct KidsPublishSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let controller: KidsPlannerController
+    let date: String
+    @State private var end: PublishedEnd?
+    @State private var problem: String?
+
+    private var waits: Bool { controller.publishing != nil }
+
+    var body: some View {
+        Group {
+            if let end {
+                PublishedEndView(end: end) { dismiss() }
+            } else {
+                question
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        // The sheet stays while the answer is on its way: it is the one that tells it.
+        .interactiveDismissDisabled(waits)
+        // The planner closes when this account no longer plans Kids; its sheet goes with it.
+        .onChange(of: controller.phase) { _, phase in if phase == .noAccess { dismiss() } }
+    }
+
+    private var question: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(KidsCopy.askPublish(date, next: true))
+                    .font(.bsDisplay(26))
+                    .foregroundStyle(BS.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 24)
+                if let board = controller.board { seats(board) }
+                Text(KidsCopy.publishNotice(date, next: true, today: JovenesController.cdmxDay(Date())))
+                    .font(.bsBody(15))
+                    .foregroundStyle(BS.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let problem { plannerLine(problem, tone: BS.negative) }
+                Button { Task { await publish() } } label: {
+                    SaveButtonLabel(title: "Publicar", working: "Publicando…", stage: waits ? .working : .idle)
+                }
+                .buttonStyle(BrandButtonStyle())
+                .allowsHitTesting(!waits)
+                .padding(.top, 8)
+                Button("Cancelar") { dismiss() }
+                    .buttonStyle(WordButtonStyle())
+                    .font(.bsBody(16, .semibold))
+                    .foregroundStyle(BS.accent)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .opacity(waits ? 0 : 1)
+                    .disabled(waits)
+                    .accessibilityHidden(waits)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 24)
+        }
+        .background(BS.base.ignoresSafeArea())
+    }
+
+    private func seats(_ board: KidsBoard) -> some View {
+        let placed = board.seats(date)
+        return VStack(alignment: .leading, spacing: 8) {
+            ForEach(KidsSeat.allCases, id: \.self) { seat in
+                if let pair = placed[seat.rawValue] {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(seat.label)
+                            .font(.bsBody(14, .semibold))
+                            .foregroundStyle(BS.inkDim)
+                            .frame(width: 110, alignment: .leading)
+                        Text(board.pairName(pair))
+                            .font(.bsBody(15))
+                            .foregroundStyle(BS.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(tone: .sunday)
+    }
+
+    private func publish() async {
+        guard !waits else { return }
+        problem = nil
+        switch await controller.publish(date: date, next: true) {
+        case .landed(let told): end = .kidsSunday(date, told: told)
+        case .stays(let line): problem = line
+        }
+    }
+}
+
+private struct KidsTakeBackDialog: ViewModifier {
+    @Binding var date: String?
+    let confirm: (String) -> Void
 
     func body(content: Content) -> some View {
         content.confirmationDialog(
-            asking.map { KidsCopy.askPublish($0.date, next: $0.next) } ?? "",
-            isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+            date.map { KidsCopy.askPublish($0, next: false) } ?? "",
+            isPresented: Binding(get: { date != nil }, set: { if !$0 { date = nil } }),
             titleVisibility: .visible,
-            presenting: asking
-        ) { ask in
-            Button(ask.next ? "Publicar" : "Despublicar") { confirm(ask) }
+            presenting: date
+        ) { date in
+            Button("Despublicar") { confirm(date) }
             Button("Cancelar", role: .cancel) {}
-        } message: { ask in
-            Text(KidsCopy.publishNotice(ask.date, next: ask.next, today: JovenesController.cdmxDay(Date())))
+        } message: { date in
+            Text(KidsCopy.publishNotice(date, next: false, today: JovenesController.cdmxDay(Date())))
         }
     }
 }
@@ -593,6 +679,7 @@ struct KidsPlannerSundayCard: View {
                 }
                 .buttonStyle(JovenesQuietStyle())
                 .disabled(busy || (!published && filled == 0))
+                .staysBright(publishing)
                 .accessibilityHint(!published && filled == 0 ? KidsCopy.publishFirst : "")
             }
             VStack(spacing: 8) {
@@ -692,7 +779,7 @@ struct KidsSeatPickerSheet: View {
                                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                     }
                     if seatView.options.isEmpty {
                         Text(KidsCopy.roomEmpty)
@@ -726,7 +813,7 @@ struct KidsSeatPickerSheet: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text((assigned ? "✓ " : "") + option.name)
                         .font(.bsBody(16, .semibold))
-                        .foregroundStyle(blocked ? BS.inkDim : BS.ink)
+                        .foregroundStyle(BS.ink)
                     if let block = option.block {
                         Text(KidsLabels.block(block)).font(.bsBody(13)).foregroundStyle(BS.negative)
                     }
@@ -739,9 +826,9 @@ struct KidsSeatPickerSheet: View {
                 }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 3) {
-                    Text(option.weeksSinceLabel.uppercased()).font(.bsLabel(10)).tracking(1.2).foregroundStyle(BS.inkDim)
+                    Text(option.weeksSinceLabel).font(.bsLabel(12)).foregroundStyle(BS.inkDim)
                     if nextUp {
-                        Text("LE TOCA").font(.bsLabel(10)).tracking(1.2).foregroundStyle(BS.accent)
+                        Text("Le toca").font(.bsLabel(12)).foregroundStyle(BS.accent)
                     }
                 }
             }
@@ -756,10 +843,9 @@ struct KidsSeatPickerSheet: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(assigned ? BS.accent.opacity(0.5) : BS.ink.opacity(0.12), lineWidth: 1)
             )
-            .opacity(blocked ? 0.75 : 1)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(blocked)
         .accessibilityAddTraits(assigned ? .isSelected : [])
     }
@@ -811,7 +897,7 @@ struct KidsPairsList: View {
                 HStack(spacing: 8) {
                     Text(pair.name).font(.bsBody(16, .semibold)).foregroundStyle(pair.active ? BS.ink : BS.inkDim)
                     if !pair.active {
-                        Text("RETIRADA").font(.bsLabel(10)).tracking(1.2).foregroundStyle(BS.inkDim)
+                        Text("Retirada").font(.bsLabel(12)).foregroundStyle(BS.inkDim)
                     }
                 }
                 Text(pair.members.map { $0.flatMap { body_.person($0)?.name } ?? "—" }.joined(separator: " · "))
@@ -960,10 +1046,11 @@ struct KidsPairSheet: View {
                     Button {
                         Task { await save() }
                     } label: {
-                        if saving { ProgressView().tint(BS.base) } else { Text(stored == nil ? "Crear pareja" : "Guardar") }
+                        if saving { ProgressView().tint(BS.onBrand) } else { Text(stored == nil ? "Crear pareja" : "Guardar") }
                     }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(saving || (stored != nil && !dirty))
+                    .staysBright(saving)
                     if let stored { retire(stored) }
                 }
                 .padding(20)
@@ -1002,6 +1089,7 @@ struct KidsPairSheet: View {
                 .disabled(saving)
             } else {
                 Button("Retirar pareja") { confirmRetire = true }
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(15, .semibold))
                     .foregroundStyle(BS.negative)
                     .frame(maxWidth: .infinity)
@@ -1083,10 +1171,11 @@ struct KidsAvailabilitySection: View {
                 Text(KidsCopy.upcomingAway(edit.upcoming(today: today))).font(.bsBody(14)).foregroundStyle(BS.inkMuted)
                 if let message { plannerLine(message, tone: BS.negative) }
                 Button(action: save) {
-                    if saving { ProgressView().tint(BS.base) } else { Text(edit.isDirty ? "Guardar •" : "Guardar") }
+                    if saving { ProgressView().tint(BS.onBrand) } else { Text(edit.isDirty ? "Guardar •" : "Guardar") }
                 }
                 .buttonStyle(BrandButtonStyle())
                 .disabled(saving || !edit.isDirty)
+                .staysBright(saving)
             }
         }
         .confirmationDialog(
@@ -1137,7 +1226,7 @@ struct KidsAvailabilitySection: View {
                 .font(.bsBody(16, away ? .semibold : .regular))
                 .monospacedDigit()
                 .foregroundStyle(away ? BS.base : (past ? BS.inkDim : BS.ink))
-                .frame(maxWidth: .infinity, minHeight: 40)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(away ? BS.availabilityInk : BS.ink.opacity(0.04)))
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -1145,7 +1234,7 @@ struct KidsAvailabilitySection: View {
                 )
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(saving)
         .accessibilityLabel("\(ServiceDay.longLabel(date))\(away ? ", no disponible" : "")")
         .accessibilityAddTraits(away ? .isSelected : [])
@@ -1160,7 +1249,7 @@ struct KidsAvailabilitySection: View {
                 .background(Circle().fill(BS.ink.opacity(0.05)))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel(label)
     }
 }

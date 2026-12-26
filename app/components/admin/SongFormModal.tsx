@@ -7,7 +7,7 @@ import { normalizeText } from "@/app/utils/normalizeText";
 import { chartsFromSong, chartsToPayload, type ChartDraft } from "@/app/utils/songFormCharts";
 import { addRow, newRowId, removeRow, rowsFromStored, rowsToPayload, updateRow, type RowDraft } from "@/app/utils/songFormRows";
 import { ChordChartsFields } from "@/app/components/admin/ChordChartsFields";
-import Button from "@/app/components/ui/Button";
+import Button, { BRAND_FILL } from "@/app/components/ui/Button";
 import { COVER_ACCEPT, coverFileProblem } from "@/app/utils/songCoverUpload";
 import { songCoverUrl } from "@/app/utils/songCover";
 import { confirmLeaveIfUnsaved, useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
@@ -428,7 +428,7 @@ export function SongForm({
             onPointerDown={(e) => e.preventDefault()}
             onClick={() => wrapSelection("**")}
             title="Negrita — seleccionar texto y pulsar"
-            className="font-body text-sm font-bold w-7 h-7 flex items-center justify-center rounded border border-surface-accent-20 text-mono-500 hover:text-accent hover:border-accent/40 dark:hover:border-surface-accent-20 transition-colors shrink-0"
+            className="font-body text-sm font-extrabold w-7 h-7 flex items-center justify-center rounded border border-surface-accent-20 text-mono-500 hover:text-accent hover:border-accent/40 dark:hover:border-surface-accent-20 transition-colors shrink-0"
           >
             B
           </button>
@@ -573,9 +573,9 @@ export function SongForm({
         <button
           type="submit"
           disabled={loading}
-          className="flex-1 py-2.5 rounded-lg bg-surface-accent-solid text-on-fill hover:bg-accent-deep/80 dark:hover:bg-accent/30 font-body font-semibold leading-tight text-sm transition-colors disabled:opacity-50"
+          className={`flex-1 py-2.5 rounded-lg ${BRAND_FILL} font-body font-semibold leading-tight text-sm transition-colors disabled:opacity-50`}
         >
-          {loading ? "Guardando..." : "Guardar"}
+          {loading ? "Guardando…" : "Guardar"}
         </button>
       </div>
     </form>
@@ -615,14 +615,14 @@ function ChipFold({
     onToggle(id);
   };
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-2">
       {shown.map((item) => (
-        <Button key={item._id} variant="pill" size="sm" active={selected.includes(item._id)} onClick={() => toggle(item._id)}>
+        <Button key={item._id} variant="pill" size="sm" active={selected.includes(item._id)} onClick={() => toggle(item._id)} className="min-h-9">
           {label(item)}
         </Button>
       ))}
       {(folded > 0 || showAll) && (
-        <Button variant="ghost" size="sm" onClick={onToggleAll}>
+        <Button variant="ghost" size="sm" onClick={onToggleAll} className="min-h-9">
           {showAll ? "Ver menos" : `Ver todos (${items.length})`}
         </Button>
       )}

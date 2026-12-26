@@ -26,6 +26,9 @@ sealed interface PushTestOutcome {
     /** Nothing went out: the server's reason (`no_device`, `not_configured`…), or the FCM codes. */
     data class NotSent(val problem: String?, val codes: List<String>) : PushTestOutcome
 
+    /** Handed over, but the phone has this one's channel turned off ([name], as its settings list it): nothing shows. */
+    data class Silenced(val name: String) : PushTestOutcome
+
     /** No answer (no network, or the server failed). */
     data object Failed : PushTestOutcome
 
@@ -40,6 +43,7 @@ sealed interface PushTestOutcome {
                 "not_configured" -> PushCopy.NOT_CONFIGURED
                 else -> PushCopy.NOT_SENT
             }
+            is Silenced -> PushCopy.silenced(name)
             Failed -> PushCopy.NOT_SENT
         }
 
@@ -87,10 +91,48 @@ object PushCopy {
     const val NO_DEVICE = "Este teléfono aún no está registrado"
     const val NOT_CONFIGURED = "El servidor aún no tiene las notificaciones configuradas"
     const val NOT_SENT = "No se pudo enviar"
+    fun silenced(channel: String) = "Se envió, pero «$channel» está apagado en los ajustes del teléfono"
+}
 
-    /** The notification channel, as the phone's settings list it. */
-    const val CHANNEL_NAME = "Avisos"
-    const val CHANNEL_DESCRIPTION = "Cuando te asignan, cuando el setlist está listo y un día antes de servir."
+/**
+ * A notification channel: what the phone's own settings let a person silence apart from the rest. One per ministry, so
+ * turning off Jóvenes does not take the notice of their own service with it. The server names the channel by the push's
+ * ministry (`push.ts`); a phone that does not have it draws the push on [MAIN], the manifest's.
+ */
+data class PushChannel(val id: String, val name: String, val description: String) {
+    companion object {
+        /** The app's first and only channel until the ministries got their own: its id stays, and with it what the person chose. */
+        const val MAIN = "avisos"
+        /** Where «Probar notificación» lands: the server sends it with no category (`push.ts`). */
+        const val TEST = MAIN
+        const val KIDS = "avisos_kids"
+        const val JOVENES = "avisos_jovenes"
+        val IDS = listOf(MAIN, KIDS, JOVENES)
+
+        /**
+         * How loud a channel starts, in Android's numbers. While [MAIN] was the only one, turning it down turned down Kids and
+         * Jóvenes too: theirs start where the person left it, and never louder than any other ([usual]). [main] null: no
+         * [MAIN] yet.
+         */
+        fun startsAt(main: Int?, usual: Int): Int = minOf(main ?: usual, usual)
+
+        /** [MAIN] before anyone is known, and for someone outside Alabanza: there it holds only what no ministry sends. */
+        val Plain = PushChannel(MAIN, "Avisos", "Lo que no es de un ministerio.")
+
+        /** The channels of [me]'s ministries, and always [MAIN]. */
+        fun of(me: Me): List<PushChannel> {
+            val mine = MainDestinations.ministries(me)
+            return listOfNotNull(
+                if (AppMinistry.Worship in mine) {
+                    PushChannel(MAIN, "Alabanza", "Cuando te asignan, cuando el setlist está listo y un día antes de servir.")
+                } else {
+                    Plain
+                },
+                PushChannel(KIDS, "Kids", "Cuando te toca un domingo o cambia tu lugar.").takeIf { AppMinistry.Kids in mine },
+                PushChannel(JOVENES, "Jóvenes", "Cuando te toca una parte, cambia una fecha o la música, y un día antes.").takeIf { AppMinistry.Jovenes in mine },
+            )
+        }
+    }
 }
 
 /** Firebase is not set up in this build (no `google-services.json` when it was built), or not yet started. */
@@ -150,6 +192,8 @@ class PushRegistrar(
         val delete: suspend (String) -> Unit,
         val test: suspend () -> PushTestOutcome,
         val now: () -> Long,
+        /** The name of [PushChannel.TEST] when the phone has it turned off, else null. */
+        val testSilenced: () -> String? = { null },
     ) {
         companion object {
             /**
@@ -162,6 +206,7 @@ class PushRegistrar(
                 authorization: suspend () -> PushAuthorization,
                 fcmToken: suspend () -> String,
                 deleteFcmToken: suspend () -> Unit,
+                testSilenced: () -> String?,
             ): Calls = Calls(
                 authorization = authorization,
                 fcmToken = fcmToken,
@@ -171,6 +216,7 @@ class PushRegistrar(
                 delete = { token -> runCatching { api.unregisterPushDevice(token) }.exceptionOrNull()?.let { if (it is CancellationException) throw it } },
                 test = { guarded(app, PushTestOutcome.Failed) { api.pushTest() } },
                 now = { System.currentTimeMillis() },
+                testSilenced = testSilenced,
             )
 
             private suspend fun <T> guarded(app: AppController, failed: T, call: suspend () -> T): T = try {
@@ -228,6 +274,8 @@ class PushRegistrar(
     suspend fun becameActive() {
         retryPendingDelete()
         refreshAuthorization()
+        // «Está apagado» goes once it is no longer true.
+        if (_state.value.testOutcome is PushTestOutcome.Silenced && calls.testSilenced() == null) _state.update { it.copy(testOutcome = null) }
         if (member == null) return
         fetchAndPost(force = false)
     }
@@ -259,7 +307,8 @@ class PushRegistrar(
         if (_state.value.testing) return
         _state.update { it.copy(testing = true, testOutcome = null) }
         val outcome = try {
-            calls.test()
+            val answer = calls.test()
+            calls.testSilenced()?.takeIf { answer.delivered }?.let { PushTestOutcome.Silenced(it) } ?: answer
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

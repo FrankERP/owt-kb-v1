@@ -12,7 +12,7 @@ import type {
 export const ANA = { _id: "m-ana", member_name: "Ana Ruiz", alias: "Ana", memberType: ["voz", "sunday_lead"] };
 export const BRUNO = { _id: "m-bruno", member_name: "Bruno Díaz", alias: "Bruno", memberType: ["voz", "sunday_lead"] };
 export const CARLA = { _id: "m-carla", member_name: "Carla Soto", alias: "Carla", memberType: ["voz", "saturday_lead"] };
-export const DANI = { _id: "m-dani", member_name: "Dani Vega", alias: "Dani", memberType: ["voz", "support"] };
+export const DANI = { _id: "m-dani", member_name: "Dani Vera", alias: "Dani", memberType: ["voz", "support"] };
 export const MEMBERS = [ANA, BRUNO, CARLA, DANI];
 
 export const cap = (

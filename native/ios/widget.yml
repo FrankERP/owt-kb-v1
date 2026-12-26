@@ -1,0 +1,56 @@
+# The Home Screen widget and what the app needs for it (native/ios/WIDGET.md). Read only when project.yml's `include` line is
+# uncommented: until then nothing here reaches the generated project, its signing or its entitlements.
+targets:
+  Backstage:
+    dependencies:
+      # The iPhone and iPad only: the Mac app has its own entitlements and profile, and no App Group.
+      - target: BackstageWidget
+        platformFilter: iOS
+    entitlements:
+      properties:
+        com.apple.security.application-groups:
+          - group.com.owtBackstage.app
+  BackstageWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+      # The one file both sides share.
+      - path: Backstage/API/NextServicePlan.swift
+      - path: Backstage/Resources/Fonts/AdventPro-SemiBold.ttf
+        buildPhase: resources
+      - path: Backstage/Resources/Fonts/Urbanist-SemiBold.ttf
+        buildPhase: resources
+    # As the app's own (Support/ReleaseSigning.xcconfig): ios-testflight.yml writes the widget's profile here.
+    configFiles:
+      Release: Support/WidgetSigning.xcconfig
+    entitlements:
+      path: Support/BackstageWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.owtBackstage.app
+    info:
+      path: Support/BackstageWidget-Info.plist
+      properties:
+        CFBundleDisplayName: Backstage
+        # App Store Connect refuses an extension whose version is not its app's.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: es
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        UIAppFonts:
+          - AdventPro-SemiBold.ttf
+          - Urbanist-SemiBold.ttf
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.owtBackstage.app.widget
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        SKIP_INSTALL: YES
+      configs:
+        Release:
+          CODE_SIGN_STYLE: $(inherited)
+          CODE_SIGN_IDENTITY: $(inherited)
+          PROVISIONING_PROFILE_SPECIFIER: $(inherited)

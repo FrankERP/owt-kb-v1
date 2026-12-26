@@ -438,13 +438,21 @@ describe("DayCard", () => {
   it("F3 — a plain tap still opens the song sheet and no quick-actions sheet", () => {
     mount();
     fireEvent.click(screen.getByRole("button", { name: /Canción s1/ }));
-    expect(openSheet).toHaveBeenCalledWith("s1", "G");
+    expect(openSheet).toHaveBeenCalledWith("s1", "G", 0);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("opens a song sung twice at the place that was tapped", () => {
+    mount({ setlist: { songs: [song("s1"), song("s2"), song("s1")] } as DayCardProps["setlist"] });
+    const rows = screen.getAllByRole("button", { name: /Canción s\d/ });
+    fireEvent.click(rows[2]);
+    fireEvent.click(rows[0]);
+    expect(openSheet.mock.calls.map((c) => [c[0], c[2]])).toEqual([["s1", 2], ["s1", 0]]);
+  });
+
   it("F1 — marks «tú» in the positive tone for a session alias seated on an instrument", () => {
-    mockUser = { alias: "Sofi", role: "member" };
-    mount({ leads: ["Ana"], instruments: [{ label: "Keys", person: "Sofi" }] });
+    mockUser = { alias: "Suri", role: "member" };
+    mount({ leads: ["Ana"], instruments: [{ label: "Keys", person: "Suri" }] });
     // Her seat opens Banda (the section she serves in), so her face shows with
     // the seat line «Keys · tú» in the positive tone.
     const seat = screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Keys · tú");
@@ -452,12 +460,12 @@ describe("DayCard", () => {
   });
 
   it("opens every team section for an admin, not just the one they serve in", () => {
-    mockUser = { alias: "Sofi", role: "admin" };
-    mount({ leads: ["Ana"], instruments: [{ label: "Keys", person: "Sofi" }], fohTeam: [{ label: "Audio", person: "Beto" }] });
+    mockUser = { alias: "Suri", role: "admin" };
+    mount({ leads: ["Ana"], instruments: [{ label: "Keys", person: "Suri" }], fohTeam: [{ label: "Audio", person: "Beto" }] });
     for (const s of [/Voces/, /Banda/, /Cabina/]) expect(screen.getByRole("button", { name: s }).getAttribute("aria-expanded")).toBe("true");
     cleanup();
-    mockUser = { alias: "Sofi", role: "member" };
-    mount({ leads: ["Ana"], instruments: [{ label: "Keys", person: "Sofi" }], fohTeam: [{ label: "Audio", person: "Beto" }] });
+    mockUser = { alias: "Suri", role: "member" };
+    mount({ leads: ["Ana"], instruments: [{ label: "Keys", person: "Suri" }], fohTeam: [{ label: "Audio", person: "Beto" }] });
     expect(screen.getByRole("button", { name: /Voces/ }).getAttribute("aria-expanded")).toBe("false");
     expect(screen.getByRole("button", { name: /Banda/ }).getAttribute("aria-expanded")).toBe("true");
   });

@@ -14,10 +14,10 @@
 // their one-line summary: another ministry's day, described in its own words.
 // Later months are section titles (`SHEET_TITLE`) with a hairline and their count.
 //
-// Every row is a plain `<button>`, not the `Button` primitive — the recorded
-// row/cell exemption (the R2 rubric ruling, same as `LibraryRow`, `DayStrip`'s cells
-// and `DayCard`'s setlist rows): the row IS the affordance, so it carries no eyebrow
-// and no "Ver", and a variant's padding/radius would fight the tone rail.
+// Every row is a LINK with the service's own address (`serviceLink.ts`): ⌘/Ctrl + click or the
+// middle button opens it in a new tab, the browser's own menu copies it. A plain press stays here
+// and opens it in place. No `prefetch`: thirty rows would ask the server for thirty pages. The row
+// IS the affordance, so it carries no eyebrow and no "Ver".
 //
 // All the arithmetic — ordering, month breaks, the summary line, the conflict count,
 // the clock — lives in `app/utils/agenda.ts` (`agendaRows`, `serviceClock`), so this
@@ -28,18 +28,22 @@
 // positive glow on its tone rail, the same «you» signal `DayCard` gives a seat
 // (`mySeats`/`myNameFromSession`, `app/utils/agenda.ts`) — the agenda had dropped it
 // when it replaced the stacked `DayCard`s the old «Lista» mode rendered.
+import type { KeyboardEvent } from "react";
+import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { ClockIcon, WarningIcon } from "./ui/icons";
-import { agendaRows, conflictLabel, mySeats, myNameFromSession, seatSectionOf, serviceClock, TONE_RAIL } from "../utils/agenda";
-import { COUNTDOWN_CHIP, MINE_CHIP, SERVICE_TONE } from "../utils/serviceToneStyle";
+import { ClockIcon, WarningIcon, CalendarIcon } from "./ui/icons";
+import { agendaRows, conflictLabel, mySeats, myNameFromSession, rowAfter, seatSectionOf, serviceClock, TONE_RAIL } from "../utils/agenda";
+import { MINE_CHIP, SERVICE_TONE } from "../utils/serviceToneStyle";
 import DateTile from "./jovenes/DateTile";
+import { CountdownChip } from "./service/ServiceCountdown";
 import ServiceFacts from "./service/ServiceFacts";
 import SeatIcon from "./service/SeatIcon";
 import type { ActiveDay } from "./CalendarView";
 import { daysUntil, formatCountdown } from "../utils/daysUntil";
 import { monthLabel } from "../utils/scheduleMonths";
+import { entryPath, isPlainPress } from "../utils/serviceLink";
 import { SHEET_TITLE } from "../utils/homeHero";
-import NumberRoll from "./ui/NumberRoll";
+import QuietState from "@/app/components/ui/QuietState";
 
 /** Local-noon render, never a bare `new Date(iso)` — the UTC day-flip rule. */
 const fmt = (iso: string, options: Intl.DateTimeFormatOptions) =>
@@ -49,6 +53,7 @@ export default function AgendaView({
   activeDays,
   todayStr,
   onSelect,
+  selectedKey = null,
   emptyMessage,
   myName: myNameProp,
   photos,
@@ -59,7 +64,10 @@ export default function AgendaView({
   activeDays: Record<string, ActiveDay[]>;
   /** "today" as the server computed it (CDMX), so the countdown agrees with the fetch. */
   todayStr: string;
-  onSelect: (date: string) => void;
+  /** `keyboard`: the row was opened with Enter, so whoever draws the service beside the list moves the focus to it. */
+  onSelect: (date: string, key: string, keyboard: boolean) => void;
+  /** The row whose service is drawn beside the list (desktop); absent, no row is marked. */
+  selectedKey?: string | null;
   emptyMessage: string;
   /** Who «tú» is, as `CalendarView` derived it ONCE for the header count, the strip and the
    *  grid — with the server-known `viewerName` standing in before the client session
@@ -72,15 +80,26 @@ export default function AgendaView({
   const rows = agendaRows(activeDays);
 
   if (rows.length === 0) {
-    return <p className="py-20 text-center font-body text-base text-ink-muted">{emptyMessage}</p>;
+    return <QuietState text={emptyMessage} icon={<CalendarIcon size={24} />} />;
   }
 
   // How many services each month holds, for the count at the end of its title.
   const perMonth = new Map<string, number>();
   for (const row of rows) perMonth.set(row.date.slice(0, 7), (perMonth.get(row.date.slice(0, 7)) ?? 0) + 1);
 
+  // ↑ and ↓ walk the rows, Home and End their ends; Enter is the link's own. Only from a row: with the
+  // focus anywhere else the arrows keep scrolling the page.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const all = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("[data-row]"));
+    const next = rowAfter(e.key, all.indexOf(document.activeElement as HTMLElement), all.length);
+    if (next === null) return;
+    e.preventDefault();
+    all[next].focus();
+  };
+
   return (
-    <div>
+    <div onKeyDown={onKeyDown}>
       {rows.map((row, index) => {
         const days = daysUntil(row.date);
         // The countdown is for services still ahead. `todayStr` is the boundary the
@@ -113,20 +132,28 @@ export default function AgendaView({
                 <span aria-hidden="true" className="tabular-nums tracking-normal">{perMonth.get(row.monthStart)}</span>
               </h3>
             )}
-            <button
-              type="button"
+            <Link
+              href={entryPath(row.entry)}
+              prefetch={false}
               // `data-date` is the hook `CalendarView`'s `onWeekChange` scrolls by
               // (the first row on or after the swiped-to Monday). Nothing else
               // connects the two, so they move together.
               data-date={row.date}
-              onClick={() => {
-                onSelect(row.date);
+              data-row={row.key}
+              aria-current={row.key === selectedKey ? "true" : undefined}
+              onClick={(e) => {
+                if (!isPlainPress(e)) return;
+                e.preventDefault();
+                // Safari gives a pressed link no focus: without this ↑ and ↓ would have no row to start from.
+                e.currentTarget.focus({ preventScroll: true });
+                // A click the keyboard made carries no pointer detail.
+                onSelect(row.date, row.key, e.detail === 0);
               }}
               // The label carries what the eye sees, in the same order: the day
               // name, the long date, the countdown (upcoming rows only), the
               // summary, the conflict count, then the «you» signal.
               aria-label={`${row.entry.day}, ${long}${countdown ? `, ${countdown}` : ""}, ${row.summary}${setlistPending ? ", setlist pendiente" : ""}${row.conflicts ? `, ${conflictLabel(row.conflicts)}` : ""}${seats.length ? `, ${upcoming ? "te toca" : "te tocó"}: ${seats.join(", ")}` : ""}`}
-              className={`brand-surface group relative mb-3 flex w-full gap-3.5 overflow-hidden rounded-[var(--brand-radius-panel)] py-4 pl-5 pr-4 text-left transition-[border-color,transform] duration-fast ease-out-brand hover:border-ink/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 active:scale-[0.995] ${
+              className={`brand-surface group relative mb-3 flex w-full gap-3.5 overflow-hidden rounded-[var(--brand-radius-panel)] py-4 pl-5 pr-4 text-left transition-[border-color,transform] duration-fast ease-out-brand hover:border-ink/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 aria-[current=true]:border-accent/60 ${
                 upcoming ? "" : "opacity-70"
               }`}
             >
@@ -151,9 +178,7 @@ export default function AgendaView({
                 {(upcoming || seats.length > 0 || row.conflicts > 0) && (
                   <span className="flex flex-wrap items-center gap-1.5">
                     {upcoming && (
-                      <span className={COUNTDOWN_CHIP}>
-                        <NumberRoll value={countdown} />
-                      </span>
+                      <CountdownChip date={row.date} time={clock} />
                     )}
                     {/* DayCard's «you» tone — the same positive green its seats take there,
                         so the two surfaces read as one signal. The countdown beside it is
@@ -179,7 +204,7 @@ export default function AgendaView({
                   <span className="block font-body text-sm leading-snug text-ink-muted">{row.summary}</span>
                 )}
               </span>
-            </button>
+            </Link>
           </div>
         );
       })}

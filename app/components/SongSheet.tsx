@@ -2,6 +2,7 @@
 
 import type React from "react";
 import { formatKey } from "@/app/utils/formatKey";
+import { sameKey, transposeKey } from "@/app/utils/transpose";
 import { ExternalLinkIcon } from "./ui/icons";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -11,7 +12,10 @@ import { usePlayer, AudioTrack, SongHistoryEntry } from "@/app/context/PlayerCon
 import AudioTransport from "./AudioTransport";
 import ChordChart from "./ChordChart";
 import RehearsalPlayer from "./song/RehearsalPlayer";
-import SongTextSize from "./song/SongTextSize";
+import SongReadingHeader from "./song/SongReadingHeader";
+import StageButton from "./song/StageButton";
+import NextInSet from "./song/NextInSet";
+import KeepAwake from "./song/KeepAwake";
 import TempoPill from "./song/TempoPill";
 import { TransposeProvider } from "./song/TransposeProvider";
 import CueDialog from "./ui/CueDialog";
@@ -20,12 +24,15 @@ import { LYRIC_EYEBROW } from "@/app/utils/lyricMarkers";
 import { SHEET_TITLE } from "@/app/utils/homeHero";
 import { splitSongTitle } from "@/app/utils/songTitle";
 import { SONG_LYRIC_TEXT } from "@/app/utils/songReading";
+import { keyPlace } from "@/app/utils/songKeys";
 import { songPageHref, songSeat } from "@/app/utils/songOpening";
+import { usePicked } from "@/app/utils/useSongSeat";
 import { songCoverUrl } from "@/app/utils/songCover";
 import SongCover from "./service/SongCover";
 import { formatHistoryDate, ledVerb } from "@/app/utils/historyDate";
 import Button from "./ui/Button";
 import PlayPauseGlyph from "./ui/PlayPauseGlyph";
+import Skeleton from "@/app/components/ui/Skeleton";
 
 // The sheet is the song page's system at sheet size (ADR-0070's Biblioteca pass):
 // the original name beside the artist, the key / BPM / compás as 48 px rings, the
@@ -47,6 +54,7 @@ const bodyComponents: PortableTextComponents = {
     h1: ({ children }) => <p className={`${LYRIC_EYEBROW} mt-5 mb-1 first:mt-0`}>{children}</p>,
     h2: ({ children }) => <p className={`${LYRIC_EYEBROW} mt-5 mb-1 first:mt-0`}>{children}</p>,
     h3: ({ children }) => <p className={`${LYRIC_EYEBROW} mt-5 mb-1 first:mt-0`}>{children}</p>,
+    h4: ({ children }) => <p className={`${LYRIC_EYEBROW} mt-5 mb-1 first:mt-0`}>{children}</p>,
   },
   marks: {
     strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
@@ -62,8 +70,11 @@ export default function SongSheet() {
     sheetLoading,
     sheetError,
     sheetPlayKey,
+    sheetPlace,
     closeSheet,
     openSheet,
+    retrySheet,
+    rate,
     playTrack,
     togglePlay,
     closePlayer,
@@ -79,6 +90,11 @@ export default function SongSheet() {
   // not buttons), so this points at the scrollable body root instead —
   // `tabIndex={-1}` makes it a valid, non-tab-stop restore/fallback target.
   const focusAnchorRef = useRef<HTMLDivElement>(null);
+  // «Sigue» takes itself away with the song it closed: the focus goes to the new song's title.
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const toTitle = useRef(false);
+  const place = sheet ? keyPlace(sheet._id, sheetPlayKey) : null;
+  const pick = usePicked(place);
   const [progress, setProgress] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -88,6 +104,12 @@ export default function SongSheet() {
 
   // Reset the setlist popover whenever a different song is loaded into the sheet.
   useEffect(() => { setOpenSetIdx(null); }, [sheet?._id]);
+
+  useEffect(() => {
+    if (!sheet || !toTitle.current) return;
+    toTitle.current = false;
+    titleRef.current?.focus({ preventScroll: true });
+  }, [sheet]);
 
   useEffect(() => {
     if (!audioReady) return;
@@ -140,10 +162,15 @@ export default function SongSheet() {
   const seat = songSeat({ charts: sheet?.chords ?? [], songKey: sheet?.key, serviceKey: sheetPlayKey });
   const seated = (content: React.ReactNode) =>
     sheetPlayKey ? (
-      <TransposeProvider nativeKey={seat.nativeKey} initialSemitones={seat.semitones}>{content}</TransposeProvider>
+      <TransposeProvider nativeKey={seat.nativeKey} initialSemitones={seat.semitones} place={place}>{content}</TransposeProvider>
     ) : (
       <>{content}</>
     );
+  // The pill says the key that SOUNDS, so it moves with the chart's own − and +. Beside it, while they differ,
+  // the song's own key; from the library, the one the chart is written in.
+  const soundingKey = pick?.key ?? (seat.nativeKey ? transposeKey(seat.nativeKey, seat.semitones) : null);
+  const originalKey = sheetPlayKey ? sheet?.key : seat.nativeKey;
+  const stageSong = { id: sheet?._id ?? "", slug: sheet?.slug ?? null, title: sheet?.title ?? "", key: sheetPlayKey, at: sheetPlace };
   const activeSetEntry = openSetIdx !== null ? sheet?.history?.[openSetIdx] : undefined;
 
   return (
@@ -152,7 +179,7 @@ export default function SongSheet() {
         open={isOpen}
         // The Spanish name alone, as the song page heads (ADR-0070): the catalogue
         // string would repeat the original a line above the «original · artista» line.
-        title={sheet ? main || sheet.title : "Canción"}
+        title={<span ref={titleRef} tabIndex={-1} className="focus:outline-none">{sheet ? main || sheet.title : "Canción"}</span>}
         label={sheet?.title ? `Canción: ${sheet.title}` : "Detalle de canción"}
         mode="sheet"
         size="lg"
@@ -183,15 +210,13 @@ export default function SongSheet() {
               </div>
             )}
             <div className="flex flex-wrap items-center gap-2.5">
-              {/* The key the member will PLAY: opened from a setlist the chart below is
-                  already transposed to `sheetPlayKey`, so the pill says that key and the
-                  written one inside it as «orig.», the setlist row's own wording. Opened
-                  from the library there is no service key and the written key stands. */}
-              {(sheetPlayKey || sheet.key) && (
+              {/* The key the member will PLAY, moving with the chart below, and inside it the one it was
+                  moved from as «orig.», the setlist row's own wording. */}
+              {soundingKey && (
                 <span className="inline-flex min-h-[48px] items-baseline gap-2.5 rounded-full border border-ink/[0.28] px-[18px]">
-                  <span className="font-display text-2xl font-semibold leading-[46px] text-key-fg">{formatKey(sheetPlayKey || sheet.key)}</span>
-                  {sheetPlayKey && sheet.key && sheetPlayKey !== sheet.key && (
-                    <span className="font-body text-[13px] text-ink-dim">orig. {formatKey(sheet.key)}</span>
+                  <span className="font-display text-2xl font-semibold leading-[46px] text-key-fg">{formatKey(soundingKey)}</span>
+                  {originalKey && !sameKey(soundingKey, originalKey) && (
+                    <span className="font-body text-[13px] text-ink-dim">orig. {formatKey(originalKey)}</span>
                   )}
                 </span>
               )}
@@ -202,7 +227,7 @@ export default function SongSheet() {
               ) : sheet.bpm ? (
                 <span className={RING}>{sheet.bpm} BPM</span>
               ) : null}
-              {sheet.timeSig && <span className={RING}>{sheet.timeSig}</span>}
+              {sheet.timeSig && !bpm && <span className={RING}>{sheet.timeSig}</span>}
             </div>
           </div>
         )}
@@ -212,7 +237,7 @@ export default function SongSheet() {
           {sheetLoading ? (
             <div className="space-y-3">
               {[...Array(5)].map((_, i) => (
-                <div key={i} className="h-4 rounded bg-accent-deep/20 animate-pulse" style={{ width: `${70 + (i % 3) * 10}%` }} />
+                <Skeleton key={i} className="h-4" style={{ width: `${70 + (i % 3) * 10}%` }} />
               ))}
             </div>
           ) : sheet ? seated(
@@ -220,11 +245,12 @@ export default function SongSheet() {
               {/* Lyrics / Chords — primary content */}
               {hasContent && (
                 <div>
-                  <div className="mb-3 flex justify-end">
-                    <SongTextSize />
-                  </div>
+                  <KeepAwake />
+                  <SongReadingHeader title={<p className={SHEET_TITLE}>Letra</p>} chords={hasChords}>
+                    {!hasChords && <StageButton song={stageSong} />}
+                  </SongReadingHeader>
                   {hasChords ? (
-                    <ChordChart charts={sheet.chords!} defaultKey={sheetPlayKey ?? undefined} songKey={sheet.key ?? undefined} />
+                    <ChordChart charts={sheet.chords!} defaultKey={sheetPlayKey ?? undefined} songKey={sheet.key ?? undefined} place={place ?? undefined} toolbarEnd={<StageButton song={stageSong} />} />
                   ) : (
                     <div className="columns-1 sm:columns-2 gap-8">
                       {groupBySections(sheet.body!).map((group, i) => (
@@ -234,6 +260,12 @@ export default function SongSheet() {
                       ))}
                     </div>
                   )}
+                  <div className="mt-5">
+                    <NextInSet
+                      song={stageSong}
+                      onPick={(next, at) => { toTitle.current = true; openSheet(next.id, next.key ?? undefined, at); }}
+                    />
+                  </div>
                 </div>
               )}
 
@@ -267,7 +299,7 @@ export default function SongSheet() {
                       const isCurrent = player.track?.url === track.audioFileURL;
                       const playing = isCurrent && player.isPlaying;
                       return (
-                        <li key={i} className="flex min-h-[64px] items-center gap-3.5 py-2">
+                        <li key={i} className="press-wide flex min-h-[64px] items-center gap-3.5 py-2">
                           <Button
                             variant={isCurrent ? "roundCta" : "round"}
                             onClick={() => (isCurrent ? togglePlay() : playTrack(audioTrack))}
@@ -288,6 +320,7 @@ export default function SongSheet() {
 
               {sheetTrack && (
                 <div
+                  data-screen-foot=""
                   className="sticky bottom-0 -mx-5 border-t border-ink/[0.10] bg-surface-base/95 backdrop-blur-md"
                   style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
                 >
@@ -295,6 +328,7 @@ export default function SongSheet() {
                     track={sheetTrack}
                     isPlaying={player.isPlaying}
                     loading={player.loading}
+                    rate={rate}
                     currentTime={currentTime}
                     duration={duration}
                     progress={progress}
@@ -396,9 +430,9 @@ export default function SongSheet() {
 
               {/* Full page link — the last row of the sheet. */}
               <Link
-                href={songPageHref(sheet.slug, sheetPlayKey)}
+                href={songPageHref(sheet.slug, sheetPlayKey, sheetPlace)}
                 onClick={closeSheet}
-                className="flex min-h-[60px] items-center justify-between gap-3.5 border-y border-ink/[0.10] font-body text-[17px] font-semibold text-ink transition-colors hover:text-accent"
+                className="press-wide flex min-h-[60px] items-center justify-between gap-3.5 border-y border-ink/[0.10] font-body text-[17px] font-semibold text-ink transition-colors hover:text-accent"
               >
                 Ver la página completa
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-ink-dim">
@@ -413,12 +447,10 @@ export default function SongSheet() {
                 <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
               </svg>
               <p className="font-body text-sm text-mono-400">No se pudo cargar la canción.</p>
-              <button
-                onClick={closeSheet}
-                className="font-body font-semibold leading-tight text-sm px-4 py-2 rounded-lg border border-surface-accent-l30-d25 text-mono-400 hover:text-accent hover:border-accent/40 dark:hover:border-surface-accent-l30-d25 transition-colors"
-              >
-                Cerrar
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button variant="secondary" size="lg" onClick={retrySheet}>Intentar de nuevo</Button>
+                <Button variant="ghost" size="lg" onClick={closeSheet}>Cerrar</Button>
+              </div>
             </div>
           ) : null}
         </div>

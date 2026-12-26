@@ -180,7 +180,7 @@ function seedRules() {
       { _type: "solverRestriction", _key: "r1", id: "r1", person: "Vale", excludedPatterns: ["Sat.*"], fairness: "future-value", fairnessSlack: 1, weekExclusions: [], caps: [], sundayCadence: "weird", extra: 7 },
     ],
     conflicts: [{ _type: "solverConflict", _key: "c1", id: "c1", personA: "Pau", personB: "Vale", pattern: "Sun.*" }],
-    presence: [{ _type: "solverPresence", _key: "p1", id: "p1", persons: ["Vale", "Tony"], pattern: "Sun.BGV" }],
+    presence: [{ _type: "solverPresence", _key: "p1", id: "p1", persons: ["Vale", "Iker"], pattern: "Sun.BGV" }],
     updatedAt: "2026-10-01T00:00:00Z",
   } as never);
 }
@@ -196,7 +196,7 @@ beforeEach(() => {
   h.state.mode = mode;
   put({ _id: "vale", member_name: "Valentina Sandoval", alias: "Vale", email: "vale@example.com", role: "member" });
   put({ _id: "pau", member_name: "Paula Ríos", alias: "Pau", email: "pau@example.com", role: "member" });
-  put({ _id: "tony", member_name: "Antonio", alias: "Tony", email: "tony@example.com", role: "admin" });
+  put({ _id: "iker", member_name: "Isidro", alias: "Iker", email: "iker@example.com", role: "admin" });
   put({ _id: "frank", member_name: "Frank", email: "frank@example.com", role: "super-admin" });
   put({ _id: "boss2", member_name: "Otro", email: "boss2@example.com", role: "super-admin" });
   seedRules();
@@ -212,7 +212,7 @@ describe("D6 — a renamed person's rules move with them, in one transaction", (
     const r = (after.restrictions as Array<Record<string, unknown>>)[0];
     expect(r).toEqual({ ...(before.restrictions as Array<Record<string, unknown>>)[0], person: "Valeria" });
     expect((after.conflicts as Array<Record<string, unknown>>)[0].personB).toBe("Valeria");
-    expect((after.presence as Array<Record<string, unknown>>)[0].persons).toEqual(["Valeria", "Tony"]);
+    expect((after.presence as Array<Record<string, unknown>>)[0].persons).toEqual(["Valeria", "Iker"]);
     expect(after.updatedBy).toBe("frank");
     const { restrictions: _a, conflicts: _b, presence: _c, _rev: _d, updatedAt: _e, updatedBy: _f, ...rest } = after;
     const { restrictions: _g, conflicts: _h, presence: _i, _rev: _j, updatedAt: _k, ...restBefore } = before;
@@ -333,11 +333,11 @@ describe("D12 — a name or alias another member has is refused", () => {
     const admin = await patchMember("vale", { alias: "pau" }, "frank");
     expect(admin.status).toBe(409);
     expect(String(admin.body.error)).toContain("Pau");
-    expect((await patchOwnProfile("vale", { alias: "Antonio" })).body).toEqual({ error: MEMBER_ERROR.meAliasTaken, code: "name_taken" });
+    expect((await patchOwnProfile("vale", { alias: "Isidro" })).body).toEqual({ error: MEMBER_ERROR.meAliasTaken, code: "name_taken" });
   });
 
   it("on create, against the roster and within the batch", async () => {
-    expect((await createMember({ member_name: "Tony", email: "t2@example.com" })).status).toBe(409);
+    expect((await createMember({ member_name: "Iker", email: "t2@example.com" })).status).toBe(409);
     const batch = await planNewMembers(
       [
         { member_name: "Uno", alias: "Mismo", email: "a@example.com", ministries: ["worship"] },
@@ -366,7 +366,7 @@ describe("rules keyed by member id (ADR-0092)", () => {
     (cfg.restrictions as Array<Record<string, unknown>>)[0].person = "vale";
     (cfg.conflicts as Array<Record<string, unknown>>)[0].personA = "pau";
     (cfg.conflicts as Array<Record<string, unknown>>)[0].personB = "vale";
-    (cfg.presence as Array<Record<string, unknown>>)[0].persons = ["vale", "tony"];
+    (cfg.presence as Array<Record<string, unknown>>)[0].persons = ["vale", "iker"];
     // A rule naming someone deleted: in names mode «Gaby» would warn «empezaría a aplicarle».
     (cfg.restrictions as unknown[]).push({ _type: "solverRestriction", _key: "r9", id: "r9", person: "gone-member", excludedPatterns: ["Sat.*"], fairness: "none", fairnessSlack: 1, weekExclusions: [], caps: [] });
     return structuredClone(cfg);
@@ -422,11 +422,11 @@ describe("the chat (§3.1, D3)", () => {
   });
 
   it("refuses lowering an admin and changing a manager's email; the routes do not", async () => {
-    const lower = await saveMemberEdits("tony", [{ op: "set", field: "role", value: "member" }], { actorId: "frank", verify: () => null });
+    const lower = await saveMemberEdits("iker", [{ op: "set", field: "role", value: "member" }], { actorId: "frank", verify: () => null });
     expect(lower).toMatchObject({ ok: false, status: 403, body: { error: CHAT_ACCESS.lowerAdmin } });
-    const email = await checkMemberEdits("tony", [{ op: "set", field: "email", value: "t@example.com" }]);
+    const email = await checkMemberEdits("iker", [{ op: "set", field: "email", value: "t@example.com" }]);
     expect(email).toMatchObject({ ok: false, status: 403 });
-    expect((await patchMember("tony", { role: "member" }, "frank")).status).toBe(200);
+    expect((await patchMember("iker", { role: "member" }, "frank")).status).toBe(200);
   });
 
   it("create: one transaction of createIfNotExists at the given ids; a super-admin is refused", async () => {
@@ -484,7 +484,7 @@ describe("setMemberDisabled", () => {
   });
 
   it("the chat refuses disabling a manager and enabling a super-admin; allows a member", async () => {
-    expect(await setMemberDisabled("tony", true, { operatorIds: new Set(["frank"]), chat: true })).toMatchObject({ ok: false, status: 403 });
+    expect(await setMemberDisabled("iker", true, { operatorIds: new Set(["frank"]), chat: true })).toMatchObject({ ok: false, status: 403 });
     put({ _id: "off", member_name: "Off", email: "off@example.com", role: "super-admin", disabled: true });
     expect(await setMemberDisabled("off", false, { operatorIds: new Set(["frank"]), chat: true })).toMatchObject({ ok: false, status: 403 });
     const ok = await setMemberDisabled("pau", true, { operatorIds: new Set(["frank"]), chat: true });

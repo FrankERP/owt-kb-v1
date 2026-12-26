@@ -14,7 +14,7 @@ function sunday(week: string, over: Partial<AppRoleRow> = {}): AppRoleRow {
     Chorus: [],
     instruments: [
       { instrument: "Keys", id: ME, name: "Frank", photo: null },
-      { instrument: "Drums", id: "m-drums", name: "Tony", photo: "https://lh3.googleusercontent.com/a/x" },
+      { instrument: "Drums", id: "m-drums", name: "Iker", photo: "https://lh3.googleusercontent.com/a/x" },
       { instrument: "Bass", id: null, name: null, photo: null },
     ],
     foh_team: [{ role: "Console", id: "m-foh", name: "Poncho", photo: null }],

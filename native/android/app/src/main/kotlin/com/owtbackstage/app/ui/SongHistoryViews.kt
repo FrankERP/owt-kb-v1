@@ -19,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -38,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.owtbackstage.core.SongPlay
 import com.owtbackstage.core.SongSeed
+import com.owtbackstage.core.Transpose
 
 // «Últimas veces tocada» on a song's page, as on the iPhone (SongHistoryViews.swift). Frank, 2026-12-24: in the web's
 // song sheet a tap on a play opens the whole set it was sung in, and the first version here was only text. So each play
@@ -55,7 +55,7 @@ internal fun SongHistorySection(history: List<SongPlay>, slug: String?) {
         history.forEach { play -> SongPlayCard(play, if (play.songs.isEmpty()) null else ({ opened = play })) }
     }
     opened?.let { play ->
-        ModalBottomSheet(onDismissRequest = { opened = null }, containerColor = BS.base) {
+        BrandSheet(onDismissRequest = { opened = null }) {
             val pick: ((SongSeed) -> Unit)? = openSong?.let { open -> { seed -> opened = null; open(seed) } }
             CompositionLocalProvider(LocalOpenSong provides pick) { PlayedSet(play, slug) }
         }
@@ -64,7 +64,7 @@ internal fun SongHistorySection(history: List<SongPlay>, slug: String?) {
 
 /** The card in one breath for TalkBack. */
 private val SongPlay.spoken: String
-    get() = listOfNotNull(dayLabel, ledBy, key?.takeIf { it.isNotBlank() }?.let { "tono $it" }, countLine.takeIf { songs.isNotEmpty() }).joinToString(". ")
+    get() = listOfNotNull(dayLabel, ledBy, key?.takeIf { it.isNotBlank() }?.let { "tono ${Transpose.spoken(it)}" }, countLine.takeIf { songs.isNotEmpty() }).joinToString(". ")
 
 /** One play, in [ServiceFoldedCard]'s own parts, with the key it was sung in where a service has its clock and chips. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -73,8 +73,8 @@ internal fun SongPlayCard(play: SongPlay, open: (() -> Unit)?) {
     val tap = if (open == null) Modifier else Modifier.clickable(onClick = open)
     Column(
         Modifier
-            .cardSurface(play.kind)
             .then(tap)
+            .cardSurface(play.kind)
             .clearAndSetSemantics {
                 contentDescription = play.spoken
                 if (open != null) {

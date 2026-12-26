@@ -86,7 +86,7 @@ struct EditMonthScreen: View {
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if state.board != nil, !(state.steps.isEmpty && state.pending == nil && !state.saving && !state.checking) {
-                MonthEditBar(controller: controller)
+                MonthEditBar(controller: controller).liftsToast()
             }
         }
         .navigationTitle(MonthEditCopy.title)
@@ -112,6 +112,7 @@ struct EditMonthScreen: View {
                         .font(.system(size: 16, weight: .semibold))
                         .frame(width: 36, height: 36)
                         .background(Circle().fill(BS.raised))
+                        .reach(4)
                 }
                 .disabled(state.board == nil || state.saving)
                 .accessibilityLabel("Acciones del mes")
@@ -140,8 +141,9 @@ struct EditMonthScreen: View {
         } message: {
             if state.pending != nil { Text(MonthEditCopy.unknown) }
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: controller.taps)
-        .sensoryFeedback(.warning, trigger: state.sentBack)
+        .haptic(.toggle, trigger: controller.taps)
+        .haptic(.done, trigger: controller.landed)
+        .haptic(.warn, trigger: state.sentBack)
         .task {
             shownMonth = controller.month
             if state.board == nil, !state.checking { await controller.check([]) }
@@ -172,7 +174,7 @@ struct EditMonthScreen: View {
                     }
                 )
             )
-            MonthLensControl(lens: $lens)
+            BrandSegments<MonthLens>(segments: MonthLens.allCases.map { .init(value: $0, label: $0.title) }, selection: $lens)
             if let token = controller.highlight {
                 HighlightChip(name: name(of: token)) { controller.highlight = nil }
             }
@@ -195,7 +197,7 @@ struct EditMonthScreen: View {
     @ViewBuilder
     private var content: some View {
         if state.forbidden {
-            quiet(MonthEditCopy.forbidden)
+            QuietState(MonthEditCopy.forbidden, .closed)
         } else if let board = state.shown?.board {
             if board.services.isEmpty {
                 MonthEmpty(controller: controller)
@@ -207,12 +209,7 @@ struct EditMonthScreen: View {
                 }
             }
         } else if state.openFailed {
-            VStack(spacing: 14) {
-                quiet(state.notice ?? MonthEditCopy.loadFailed)
-                Button("Intentar de nuevo") { Task { await controller.check(state.steps) } }
-                    .buttonStyle(BrandButtonStyle())
-                    .padding(.horizontal, 40)
-            }
+            QuietState(state.notice ?? MonthEditCopy.loadFailed, .failed) { Task { await controller.check(state.steps) } }
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Cargando \(controller.monthLabel(controller.month).lowercased())")
@@ -223,51 +220,6 @@ struct EditMonthScreen: View {
                 }
             }
         }
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(16))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .padding(32)
-            .frame(maxWidth: .infinity)
-    }
-}
-
-/// «Servicios · Lugares · Personas»: a quiet three-way surface (the cyan capsule stays the month's).
-private struct MonthLensControl: View {
-    @Binding var lens: MonthLens
-    @Namespace private var indicator
-
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(MonthLens.allCases, id: \.self) { item in
-                let on = item == lens
-                Button {
-                    withAnimation(.snappy(duration: 0.25)) { lens = item }
-                } label: {
-                    Text(item.title)
-                        .font(.bsBody(14, on ? .semibold : .regular))
-                        .foregroundStyle(on ? BS.ink : BS.inkDim)
-                        .frame(maxWidth: .infinity, minHeight: 34)
-                        .background {
-                            if on {
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .fill(BS.raised)
-                                    .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
-                                    .matchedGeometryEffect(id: "lens", in: indicator)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-        .padding(3)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.ink.opacity(0.06)))
-        .sensoryFeedback(.selection, trigger: lens)
     }
 }
 
@@ -286,8 +238,9 @@ private struct HighlightChip: View {
             .padding(.horizontal, 12)
             .frame(minHeight: 32)
             .background(Capsule().fill(BS.accent.opacity(0.12)))
+            .reach(6)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel("Dejar de resaltar a \(name)")
     }
 }
@@ -314,8 +267,9 @@ struct MonthResultBanner: View {
                             Button { controller.state.dismissBanner() } label: {
                                 Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(BS.inkDim)
                                     .frame(width: 32, height: 32)
+                                    .reach(6)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressStyle())
                             .accessibilityLabel("Cerrar")
                         }
                     }
@@ -363,6 +317,7 @@ struct MonthResultBanner: View {
         case .unknown:
             Button("Guardar de nuevo") { Task { await controller.resend() } }.buttonStyle(BrandButtonStyle())
             Button("Descartar y volver a cargar") { Task { await controller.discardPending() } }
+                .buttonStyle(WordButtonStyle(tone: BS.accent))
                 .font(.bsBody(15, .semibold))
                 .frame(maxWidth: .infinity)
         case .retry:
@@ -376,6 +331,7 @@ struct MonthResultBanner: View {
             }
             .buttonStyle(BrandButtonStyle())
             Button("Descartar y volver a cargar") { controller.discard() }
+                .buttonStyle(WordButtonStyle(tone: BS.accent))
                 .font(.bsBody(15, .semibold))
                 .frame(maxWidth: .infinity)
         case .refused:
@@ -395,15 +351,12 @@ private struct MonthEmpty: View {
     @Bindable var controller: MonthEditController
 
     var body: some View {
-        VStack(spacing: 14) {
-            Text("\(controller.monthLabel(controller.month)) no tiene servicios guardados.")
-                .font(.bsBody(16))
-                .foregroundStyle(BS.inkMuted)
-                .multilineTextAlignment(.center)
-                .padding(.top, 24)
-            Button("Nuevo servicio") { controller.present(.create) }
-                .buttonStyle(BrandButtonStyle())
-                .padding(.horizontal, 40)
+        VStack(spacing: 0) {
+            QuietState(
+                "\(controller.monthLabel(controller.month)) no tiene servicios guardados.",
+                .icon("calendar"),
+                action: "Nuevo servicio"
+            ) { controller.present(.create) }
             Text("Para planear el mes completo, usa «Generar mes» en Admin.")
                 .font(.bsBody(13))
                 .foregroundStyle(BS.inkDim)
@@ -466,7 +419,8 @@ private struct MonthServicesLens: View {
                 }
             }
             .opacity(state.checking && shown.revising.isEmpty ? 0.7 : 1)
-            .animation(.snappy(duration: 0.28), value: shown)
+            .staysBright(state.checking && shown.revising.isEmpty)
+            .animation(Motion.slide, value: shown)
         }
     }
 
@@ -504,8 +458,10 @@ private struct MonthServicesLens: View {
                 .frame(minHeight: 34)
                 .background(Capsule().fill(tone.opacity(on ? 0.20 : 0.08)))
                 .overlay(Capsule().strokeBorder(tone.opacity(on ? 0.6 : 0.25), lineWidth: 1))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
@@ -540,7 +496,7 @@ private struct MonthServicesLens: View {
     private func pastFold(_ past: [MonthBoard.Service]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
-                withAnimation(.snappy(duration: 0.25)) { showsPast.toggle() }
+                withAnimation(Motion.slide) { showsPast.toggle() }
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "lock").font(.system(size: 12, weight: .semibold))
@@ -550,10 +506,10 @@ private struct MonthServicesLens: View {
                 }
                 .foregroundStyle(BS.inkDim)
                 .padding(.horizontal, 12)
-                .frame(minHeight: 40)
+                .frame(minHeight: 44)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.ink.opacity(0.05)))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             if showsPast {
                 ForEach(past) { service in
                     MonthServiceCard(service: service, changes: 0, findings: [], entering: [], revising: [], highlight: controller.highlight, photos: photos, today: controller.today) {
@@ -753,7 +709,7 @@ private struct MonthPlacesLens: View {
                         ForEach(rows, id: \.row) { item in
                             let missing = services.compactMap { $0.seats.first { $0.row == item.row } }.reduce(0) { $0 + $1.missing }
                             seatChip(item.label, missing: missing, on: item.row == chosen?.row) {
-                                withAnimation(.snappy(duration: 0.25)) { row = item.row }
+                                withAnimation(Motion.slide) { row = item.row }
                             }
                         }
                         Button { controller.present(.newRow) } label: {
@@ -763,8 +719,10 @@ private struct MonthPlacesLens: View {
                                 .padding(.horizontal, 12)
                                 .frame(minHeight: 34)
                                 .overlay(Capsule().strokeBorder(BS.accent.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                         .disabled(!state.canEdit)
                         .accessibilityLabel("Nuevo lugar")
                     }
@@ -808,19 +766,19 @@ private struct MonthPlacesLens: View {
                     Text("\(missing)")
                         .font(.bsBody(12, .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(BS.warning)
+                        .foregroundStyle(on ? BS.onBrand : BS.warning)
                         .padding(.horizontal, 6)
                         .frame(minWidth: 20, minHeight: 20)
-                        .background(Capsule().fill(BS.warning.opacity(0.16)))
+                        .background(Capsule().fill(on ? BS.onBrand.opacity(0.14) : BS.warning.opacity(0.16)))
                 }
             }
-            .foregroundStyle(on ? BS.base : BS.inkMuted)
             .padding(.horizontal, 14)
-            .frame(minHeight: 34)
-            .background(Capsule().fill(on ? BS.ink : BS.ink.opacity(0.05)))
-            .overlay(Capsule().strokeBorder(BS.ink.opacity(on ? 0 : 0.10), lineWidth: 1))
+            .frame(minHeight: 36)
+            .chosen(on, in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
@@ -910,20 +868,22 @@ private struct PlaceRow: View {
                             }
                             Spacer(minLength: 0)
                         }
-                        .frame(minHeight: 40)
+                        .frame(minHeight: 44)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(CardPressStyle())
                     .disabled(!enabled)
+                    // Who serves is still there to read; «Añadir» is what says it cannot be changed.
+                    .staysBright()
                 }
                 if revising { Text("Revisando…").font(.bsBody(12)).foregroundStyle(BS.inkDim) }
             }
             Spacer(minLength: 4)
             if seat.missing > 0 || seat.target == nil {
                 Button(action: add) {
-                    Text("Añadir").font(.bsBody(15, .semibold)).foregroundStyle(BS.accent).frame(minHeight: 40)
+                    Text("Añadir").font(.bsBody(15, .semibold)).foregroundStyle(BS.accent).frame(minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .disabled(!enabled)
                 .accessibilityLabel("Añadir a \(seat.label), \(service.label)")
             }
@@ -931,6 +891,7 @@ private struct PlaceRow: View {
         .padding(10)
         .cardSurface(tone: service.tone)
         .opacity(revising ? 0.7 : 1)
+        .staysBright(revising)
     }
 }
 
@@ -1000,6 +961,7 @@ private struct MonthPeopleLens: View {
                             .foregroundStyle(BS.inkMuted)
                             .frame(width: 36, height: 36)
                             .background(Circle().fill(BS.raised))
+                            .reach(4)
                     }
                     .accessibilityLabel("Ordenar")
                 }
@@ -1182,9 +1144,8 @@ struct MonthEditBar: View {
                     .accessibilityHint("Mantén para descartar todo")
                 }
                 Button("Guardar") { controller.present(.confirmSave) }
-                    .buttonStyle(TeamSaveStyle())
+                    .buttonStyle(BrandButtonStyle(hugs: true)).fixedSize()
                     .disabled(!state.canSave)
-                    .opacity(state.canSave ? 1 : 0.4)
             }
         }
         .padding(.horizontal, 16)
@@ -1192,7 +1153,7 @@ struct MonthEditBar: View {
         .padding(.bottom, 10)
         .background(BS.card.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) { Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1) }
-        .animation(.snappy(duration: 0.25), value: showsAll)
+        .animation(Motion.slide, value: showsAll)
     }
 
     private func waiting(_ text: String) -> some View {
@@ -1226,7 +1187,7 @@ struct MonthEditBar: View {
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.warning.opacity(0.12)))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel(warnings.joined(separator: ". "))
     }
 }

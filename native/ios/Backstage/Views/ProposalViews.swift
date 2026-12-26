@@ -19,19 +19,19 @@ struct ProposeEntry: View {
         if service.mayPropose {
             NavigationLink(value: Route.proposal(service)) {
                 HStack(spacing: 12) {
-                    Image(systemName: service.proposal == .approved ? "checkmark.seal" : "music.note.list")
+                    Image(systemName: symbol)
                         .font(.system(size: 15))
-                        .foregroundStyle(BS.accent)
+                        .foregroundStyle(tone)
                         .frame(width: 32, height: 32)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.14)))
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tone.opacity(0.14)))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title)
                             .font(.bsBody(16, .semibold))
                             .foregroundStyle(BS.ink)
                         if let status = service.proposal {
                             Text(status.label)
-                                .font(.bsBody(13))
-                                .foregroundStyle(BS.inkDim)
+                                .font(.bsBody(13, status == .approved || status == .changesRequested ? .semibold : .regular))
+                                .foregroundStyle(status == .approved || status == .changesRequested ? tone : BS.inkDim)
                         } else {
                             Text("Diriges este servicio")
                                 .font(.bsBody(13))
@@ -45,11 +45,29 @@ struct ProposeEntry: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.accent.opacity(0.05)))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.accent.opacity(0.25), lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(tone.opacity(0.05)))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(tone.opacity(0.25), lineWidth: 1))
+                .shinesOnce(service.proposal == .approved ? service.id : nil, cornerRadius: 16)
                 .contentShape(Rectangle())
             }
             .buttonStyle(CardPressStyle())
+        }
+    }
+
+    /// The chip's colours (`StatusChip`): amber asks for something, green is done, anything else is the way in.
+    private var tone: Color {
+        switch service.proposal {
+        case .changesRequested: BS.warning
+        case .approved: BS.positive
+        default: BS.accent
+        }
+    }
+
+    private var symbol: String {
+        switch service.proposal {
+        case .changesRequested: "arrow.uturn.backward"
+        case .approved: "checkmark.seal.fill"
+        default: "music.note.list"
         }
     }
 
@@ -57,6 +75,7 @@ struct ProposeEntry: View {
         switch service.proposal {
         case nil: "Proponer setlist"
         case .approved: "Ver propuesta"
+        case .changesRequested: "Ver qué cambiar"
         default: "Editar propuesta"
         }
     }
@@ -68,6 +87,11 @@ struct ProposalEditorView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let service: AppService
+
+    private struct Said: Equatable {
+        let save: Int
+        let target: ProposalStatus
+    }
 
     private enum Phase: Equatable {
         case loading
@@ -84,8 +108,9 @@ struct ProposalEditorView: View {
     @State private var confirmReload = false
     @State private var confirmLeave = false
     @State private var reloading = false
-    @State private var savedNote: String?
     @State private var saves = 0
+    /// The save its button is saying «Guardado» for, for a moment.
+    @State private var said: Said?
     /// The proposal's thread as the last save answered it, until the next load or reload.
     @State private var savedMessages: [ThreadMessage]?
 
@@ -93,15 +118,16 @@ struct ProposalEditorView: View {
         content
             .background(BS.base.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
-            // Unsaved work: no back swipe, so leaving goes through the X and its confirmation.
+            // Unsaved work: no back swipe, so leaving goes through the arrow and its question.
             .navigationBarBackButtonHidden(draft?.isDirty == true)
             .safeAreaInset(edge: .top, spacing: 0) { header }
+            .answersBack { leave() }
             .task {
                 if phase == .loading { await load() }
                 // The covers come from the Biblioteca the phone already keeps.
                 await model.loadCatalogue()
             }
-            .sensoryFeedback(.success, trigger: saves)
+            .haptic(.done, trigger: saves)
             .sheet(isPresented: $picking) {
                 SongPicker(chosen: Set(draft?.songs.map(\.songId) ?? [])) { song in add(song) }
             }
@@ -125,27 +151,18 @@ struct ProposalEditorView: View {
 
     // MARK: Pieces
 
-    /// Only the close: the page's own head card says which service this is.
+    /// Only the way back: the page's own head card says which service this is.
     private var header: some View {
         HStack {
+            PageCornerButton.back { leave() }
             Spacer()
-            Button {
-                if draft?.isDirty == true { confirmLeave = true } else { dismiss() }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(BS.ink)
-                    .frame(width: 36, height: 36)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Cerrar")
         }
         .padding(.horizontal, 12)
         .padding(.top, 2)
+    }
+
+    private func leave() {
+        if draft?.isDirty == true { confirmLeave = true } else { dismiss() }
     }
 
     @ViewBuilder
@@ -154,15 +171,11 @@ struct ProposalEditorView: View {
         case .loading:
             ProgressView().tint(BS.accent).frame(maxWidth: .infinity, maxHeight: .infinity)
         case .unavailable:
-            message("Ya no puedes proponer para este servicio.")
+            QuietState("Ya no puedes proponer para este servicio.", .closed)
+                .frame(maxHeight: .infinity)
         case .failed(let text):
-            VStack(spacing: 16) {
-                message(text)
-                Button("Intentar de nuevo") { Task { phase = .loading; await load() } }
-                    .buttonStyle(BrandButtonStyle())
-                    .padding(.horizontal, 40)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            QuietState(text, .failed) { Task { phase = .loading; await load() } }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .ready:
             if let editor, let bound = Binding($draft) {
                 ScrollView {
@@ -188,17 +201,10 @@ struct ProposalEditorView: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
+                // «Te pidieron cambios»: the comment is at the top already, so nothing scrolls and it is marked once.
+                .landsOnArrival([.review], serviceId: service.id) { _ in }
             }
         }
-    }
-
-    private func message(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(16))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .padding(32)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// Song id → its album cover, from the Biblioteca (empty until it loads: the rows show notes).
@@ -211,17 +217,13 @@ struct ProposalEditorView: View {
 
     private var actionBar: some View {
         let state = draft
-        let saving = state?.saving
         let enabled = state?.canSave == true
+        let draftStage = stage(of: .draft)
+        let sendStage = stage(of: .pending)
         return Group {
             if state?.isApproved == false {
                 VStack(spacing: 8) {
-                    if let savedNote {
-                        Label(savedNote, systemImage: "checkmark.circle.fill")
-                            .font(.bsBody(14, .semibold))
-                            .foregroundStyle(BS.positive)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    } else if state?.isDirty == true {
+                    if state?.isDirty == true {
                         HStack(spacing: 6) {
                             Circle().fill(BS.warning).frame(width: 6, height: 6)
                             Text("Cambios sin guardar")
@@ -234,7 +236,8 @@ struct ProposalEditorView: View {
                         Button {
                             Task { await save(as: .draft) }
                         } label: {
-                            Text(saving == .draft ? "Guardando…" : "Guardar borrador")
+                            SaveButtonLabel(title: "Guardar borrador", tint: BS.accent, stage: draftStage)
+                                .padding(.horizontal, 8)
                                 .font(.bsBody(16, .semibold))
                                 .frame(maxWidth: .infinity, minHeight: 50)
                                 .foregroundStyle(BS.accent)
@@ -243,17 +246,23 @@ struct ProposalEditorView: View {
                         }
                         .buttonStyle(CardPressStyle())
                         .disabled(!enabled)
+                        .allowsHitTesting(draftStage == .idle)
+                        .staysBright(draftStage != .idle)
                         Button {
                             confirmSend = true
                         } label: {
-                            Label(saving == .pending ? "Enviando…" : "Enviar", systemImage: "paperplane.fill")
+                            SaveButtonLabel(
+                                title: "Enviar", systemImage: "paperplane.fill",
+                                working: "Enviando…", done: "Enviada", stage: sendStage
+                            )
                         }
                         .buttonStyle(BrandButtonStyle())
                         .disabled(!enabled || (state?.songs.isEmpty ?? true))
+                        .allowsHitTesting(sendStage == .idle)
+                        .staysBright(sendStage != .idle)
                     }
-                    .opacity(enabled ? 1 : 0.5)
                 }
-                .animation(.easeOut(duration: 0.2), value: state?.isDirty)
+                .animation(Motion.move, value: state?.isDirty)
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
                 .padding(.bottom, 8)
@@ -261,6 +270,12 @@ struct ProposalEditorView: View {
                 .overlay(alignment: .top) { Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1) }
             }
         }
+    }
+
+    /// The pressed button says what its own save is doing; the other one waits.
+    private func stage(of target: ProposalStatus) -> SaveStage {
+        if draft?.saving == target { return .working }
+        return said?.target == target && draft?.isSaving != true ? .done : .idle
     }
 
     // MARK: Rules the web editor follows
@@ -334,9 +349,10 @@ struct ProposalEditorView: View {
         if case .saved(let answer) = outcome {
             if let messages = answer.messages { savedMessages = messages }
             saves += 1
-            withAnimation { savedNote = target == .pending ? "Propuesta enviada" : "Borrador guardado" }
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
-            withAnimation { savedNote = nil }
+            let now = Said(save: saves, target: target)
+            said = now
+            try? await Task.sleep(for: SaveMoment.hold)
+            if said == now { said = nil }
         }
     }
 
@@ -442,8 +458,18 @@ struct ProposalEditorContent: View {
     }
 
     var body: some View {
+        let review = ReviewComment.of(
+            status: draft.status, conversation: messages,
+            service: editor.serviceThread.messages, reviewedAt: editor.proposal?.reviewedAt,
+            adminNotes: editor.proposal?.adminNotes
+        )
         VStack(alignment: .leading, spacing: 20) {
             headCard
+            // What the page is for while changes are asked: the first thing under its name.
+            if let review {
+                ReviewCommentBox(comment: review)
+                    .arrivalPart(.review)
+            }
             if let notice = draft.notice { noticeView(notice) }
             if let problem = draft.limitProblem {
                 banner(problem, symbol: "exclamationmark.triangle", dismissible: false)
@@ -451,7 +477,7 @@ struct ProposalEditorContent: View {
             if let pastor = editor.serviceThread.pastorMessage {
                 NoteBox(title: "Mensaje del pastor", text: pastor, symbol: "megaphone", pastor: true)
             }
-            if let admin = editor.proposal?.adminNotes {
+            if let admin = editor.proposal?.adminNotes, admin != review?.text {
                 NoteBox(title: "Comentarios del admin", text: admin, symbol: "checkmark.bubble", pastor: false)
             }
             songsCard
@@ -486,7 +512,7 @@ struct ProposalEditorContent: View {
                 if let time = service.time {
                     ClockLine(time: time)
                 }
-                StatusChip(status: draft.status)
+                StatusChip(status: draft.status, shineKey: service.id)
                 let others = (editor.proposal?.contributors ?? []).filter { !$0.mine }.map(\.name)
                 if !others.isEmpty {
                     Label("También la editan \(joinNames(others))", systemImage: "person.2")
@@ -523,8 +549,10 @@ struct ProposalEditorContent: View {
                 Text("Propuesta actualizada").font(.bsBody(15, .semibold))
                 Spacer()
                 Button(reloading ? "Recargando…" : "Recargar", action: reload)
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(15, .semibold))
                     .disabled(reloading || !draft.canReload)
+                    .staysBright(reloading)
             }
             .foregroundStyle(BS.warning)
             .padding(14)
@@ -548,7 +576,7 @@ struct ProposalEditorContent: View {
             Spacer(minLength: 0)
             if dismissible {
                 Button { draft.dismissNotice() } label: { Image(systemName: "xmark").font(.system(size: 12, weight: .bold)) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .accessibilityLabel("Cerrar aviso")
             }
         }
@@ -582,7 +610,7 @@ struct ProposalEditorContent: View {
                             MedleyLink(
                                 linked: MedleyTags.linked(tags, at: index - 1),
                                 editable: !approved,
-                                toggle: { withAnimation(.snappy(duration: 0.22)) { draft.toggleMedley(at: index - 1) } }
+                                toggle: { withAnimation(Motion.move) { draft.toggleMedley(at: index - 1) } }
                             )
                         }
                         ProposalSongRow(
@@ -620,7 +648,8 @@ struct ProposalEditorContent: View {
                     dragging = nil
                     return true
                 }
-                .sensoryFeedback(.selection, trigger: draft.songs.map(\.id))
+                // One tick for each place it crosses; a song added or taken off says it elsewhere.
+                .haptic(.pick, trigger: draft.songs.map(\.id)) { before, now in before.count == now.count }
                 if !approved {
                     addButton
                         .disabled(draft.songs.count >= ProposalLimits.songsMax)
@@ -629,36 +658,18 @@ struct ProposalEditorContent: View {
         }
     }
 
+    @ViewBuilder
     private func emptySongs(approved: Bool) -> some View {
-        VStack(spacing: 14) {
-            Image(systemName: "music.note.list")
-                .font(.system(size: 22))
-                .foregroundStyle(BS.accent)
-                .frame(width: 52, height: 52)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(BS.accent.opacity(0.12)))
-            Text(approved ? "Esta propuesta no tiene canciones." : "Todavía no hay canciones")
-                .font(.bsBody(16, .semibold))
-                .foregroundStyle(BS.ink)
-            if !approved {
-                Text("Elige de la Biblioteca las que propones para este servicio.")
-                    .font(.bsBody(14))
-                    .foregroundStyle(BS.inkMuted)
-                    .multilineTextAlignment(.center)
-                Button(action: addSongs) {
-                    Label("Agregar canciones", systemImage: "plus")
-                }
-                .buttonStyle(BrandButtonStyle())
-                .padding(.horizontal, 24)
-                .padding(.top, 4)
-            }
+        if approved {
+            QuietState("Esta propuesta no tiene canciones.", .icon("music.note.list"))
+        } else {
+            QuietState(
+                "Elige de la Biblioteca las canciones que propones para este servicio.",
+                .icon("music.note.list"),
+                action: "Agregar canciones",
+                run: addSongs
+            )
         }
-        .padding(.vertical, 24)
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity)
-        .overlay(
-            RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
-                .strokeBorder(BS.ink.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-        )
     }
 
     private var addButton: some View {
@@ -685,7 +696,7 @@ struct ProposalEditorContent: View {
         guard moving != target,
               let from = draft.songs.firstIndex(where: { $0.id == moving }),
               let to = draft.songs.firstIndex(where: { $0.id == target }) else { return }
-        withAnimation(.snappy(duration: 0.22)) {
+        withAnimation(Motion.move) {
             draft.move(from: IndexSet(integer: from), to: to > from ? to + 1 : to)
         }
     }
@@ -698,7 +709,7 @@ struct ProposalEditorContent: View {
         guard let index = draft.songs.firstIndex(where: { $0.id == id }) else { return }
         let to = index + delta
         guard draft.songs.indices.contains(to) else { return }
-        withAnimation(.snappy(duration: 0.22)) {
+        withAnimation(Motion.move) {
             draft.move(from: IndexSet(integer: index), to: delta > 0 ? to + 1 : to)
         }
     }
@@ -706,7 +717,7 @@ struct ProposalEditorContent: View {
     private func removeSong(_ id: UUID) {
         dragging = nil
         guard let index = draft.songs.firstIndex(where: { $0.id == id }) else { return }
-        withAnimation(.snappy(duration: 0.22)) { draft.remove(at: IndexSet(integer: index)) }
+        withAnimation(Motion.move) { draft.remove(at: IndexSet(integer: index)) }
     }
 
     private func setKey(_ key: String, for id: UUID) {
@@ -762,9 +773,12 @@ struct ProposalEditorContent: View {
 }
 
 /// The proposal's state as a chip: a draft is quiet, a review in progress cyan, a change
-/// request amber, an approval green.
+/// request amber, an approval a green stamp.
 struct StatusChip: View {
     let status: ProposalStatus?
+    /// The service it speaks of, on its lead's own page: «Aprobada» shines the first time they see it there. Nil
+    /// where an admin reviews.
+    var shineKey: String?
 
     private var look: (text: String, symbol: String, color: Color) {
         switch status {
@@ -783,8 +797,98 @@ struct StatusChip: View {
             .foregroundStyle(look.color)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
-            .background(Capsule().fill(look.color.opacity(0.12)))
-            .overlay(Capsule().strokeBorder(look.color.opacity(0.30), lineWidth: 1))
+            .background(Capsule().fill(look.color.opacity(status == .approved ? 0.18 : 0.12)))
+            .overlay(Capsule().strokeBorder(look.color.opacity(status == .approved ? 0.70 : 0.30), lineWidth: status == .approved ? 1.5 : 1))
+            .shinesOnce(status == .approved ? shineKey : nil, cornerRadius: 40)
+    }
+}
+
+/// The reviewer's words, whole, in the change request's amber.
+struct ReviewCommentBox: View {
+    let comment: ReviewComment
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "arrow.uturn.backward")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(BS.warning)
+                .frame(width: 32, height: 32)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.warning.opacity(0.14)))
+            VStack(alignment: .leading, spacing: 4) {
+                Text("TE PIDIERON CAMBIOS")
+                    .font(.bsLabel(11))
+                    .tracking(1.1)
+                    .foregroundStyle(BS.warning)
+                Text(comment.text)
+                    .font(.bsBody(16))
+                    .foregroundStyle(BS.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                if let author = comment.author {
+                    Text(author).font(.bsBody(13)).foregroundStyle(BS.inkMuted)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.warning.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.warning.opacity(0.35), lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension View {
+    /// One sweep of light over «Aprobada», the first time this phone shows it for `key` (`ApprovalShine`), once the
+    /// whole of it is in view. Nothing for a nil key; with reduced motion it counts as seen and nothing moves.
+    func shinesOnce(_ key: String?, cornerRadius: CGFloat) -> some View {
+        modifier(ShineOnce(key: key, cornerRadius: cornerRadius))
+    }
+}
+
+private struct ShineOnce: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
+    let key: String?
+    let cornerRadius: CGFloat
+    @State private var inView = false
+    @State private var running = false
+    @State private var swept = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if running {
+                    GeometryReader { geo in
+                        // White at every stop: `.clear` is a black at zero, which would darken the edges of the light.
+                        let light = Color.white.opacity(scheme == .dark ? 0.4 : 0.6)
+                        LinearGradient(colors: [.white.opacity(0), light, .white.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: geo.size.width * 0.6)
+                            .offset(x: swept ? geo.size.width : -geo.size.width * 0.6)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+            .onGeometryChange(for: Bool.self) { proxy in
+                guard let shown = proxy.bounds(of: .scrollView) else { return true }
+                return shown.contains(CGRect(origin: .zero, size: proxy.size))
+            } action: { inView = $0 }
+            .task(id: inView ? key : nil) { await shine() }
+    }
+
+    private func shine() async {
+        guard inView, let key else { return }
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled, ApprovalShine.firstSight(key), !reduceMotion else { return }
+        running = true
+        // One frame with the light at its start, so it sweeps instead of appearing at the end.
+        try? await Task.sleep(for: .milliseconds(30))
+        withAnimation(Motion.pass(Motion.shine)) { swept = true }
+        try? await Task.sleep(for: .milliseconds(650))
+        running = false
+        swept = false
     }
 }
 
@@ -800,14 +904,18 @@ struct ProposalSongRow: View {
     /// The web's `KEY_OPTIONS`, plus the song's own spellings when the list lacks them.
     static let keys = [
         "A", "Am", "Bb", "Bbm", "B", "Bm", "C", "Cm",
-        "C#", "C#m", "D", "Dm", "Eb", "Ebm", "E", "Em",
-        "F", "Fm", "F#", "F#m", "G", "Gm", "Ab", "Abm",
+        "Db", "C#m", "D", "Dm", "Eb", "Ebm", "E", "Em",
+        "F", "Fm", "F#", "F#m", "G", "Gm", "Ab", "G#m",
     ]
 
     private var options: [String] {
-        let own = [song.playKey, song.key ?? ""].filter { !$0.isEmpty && !Self.keys.contains($0) }
-        var seen = Set<String>()
-        return own.filter { seen.insert($0).inserted } + Self.keys
+        // One key, one row: a song stored in `C#` takes the list's `Db` row, still under its own spelling, which is what
+        // the menu marks as chosen.
+        let own = [song.playKey, song.key ?? ""].filter { !$0.isEmpty }
+        let listed = Self.keys.map { key in own.first { Transpose.same($0, key) } ?? key }
+        var odd: [String] = []
+        for key in own where !listed.contains(where: { Transpose.same($0, key) }) && !odd.contains(key) { odd.append(key) }
+        return odd + listed
     }
 
     var body: some View {
@@ -830,7 +938,7 @@ struct ProposalSongRow: View {
                             .font(.bsBody(11))
                             .foregroundStyle(BS.inkDim)
                         ForEach(song.previousKeys.prefix(4), id: \.self) { key in
-                            Text(key)
+                            Text(Transpose.shown(key))
                                 .font(.bsLabel(10))
                                 .foregroundStyle(BS.inkMuted)
                                 .padding(.horizontal, 5)
@@ -839,14 +947,14 @@ struct ProposalSongRow: View {
                         }
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Tonos anteriores: \(song.previousKeys.joined(separator: ", "))")
+                    .accessibilityLabel("Tonos anteriores: \(song.previousKeys.map { Transpose.spoken($0) }.joined(separator: ", "))")
                 }
             }
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 3) {
                 keyControl
-                if let original = song.key, !original.isEmpty, original != song.playKey {
-                    Text("orig. \(original)")
+                if let original = song.key, !original.isEmpty, !Transpose.same(original, song.playKey) {
+                    Text("orig. \(Transpose.shown(original))")
                         .font(.bsLabel(10))
                         .foregroundStyle(BS.inkDim)
                 }
@@ -867,10 +975,12 @@ struct ProposalSongRow: View {
         .contentShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
     }
 
+    private func isOriginal(_ key: String) -> Bool { song.key.map { Transpose.same($0, key) } ?? false }
+
     @ViewBuilder
     private var keyControl: some View {
         let label = HStack(spacing: 3) {
-            Text(song.playKey.isEmpty ? "Tono" : song.playKey)
+            Text(song.playKey.isEmpty ? "Tono" : Transpose.shown(song.playKey))
             if !approved {
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
             }
@@ -888,13 +998,13 @@ struct ProposalSongRow: View {
             Menu {
                 Picker("Tono", selection: Binding(get: { song.playKey }, set: setKey)) {
                     ForEach(options, id: \.self) { key in
-                        Text(key == song.key ? "\(key) (original)" : key).tag(key)
+                        Text(isOriginal(key) ? "\(Transpose.shown(key)) (original)" : Transpose.shown(key)).tag(key)
                     }
                 }
             } label: {
                 label
             }
-            .accessibilityLabel("Tono: \(song.playKey)")
+            .accessibilityLabel("Tono: \(Transpose.spoken(song.playKey))")
         }
     }
 }
@@ -923,9 +1033,11 @@ struct MedleyLink: View {
                         .padding(.vertical, 3)
                         .background(Capsule().fill(linked ? BS.accent.opacity(0.12) : Color.clear))
                         .overlay(Capsule().strokeBorder(linked ? BS.accent.opacity(0.40) : BS.ink.opacity(0.12), lineWidth: 1))
+                        .reach(11)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .disabled(!editable)
+                .staysBright()
                 .accessibilityHint(linked ? "Separa estas dos canciones" : "Las une en un medley")
             }
             Spacer()
@@ -941,11 +1053,14 @@ struct SongReorder<Preview: View>: ViewModifier {
     @Binding var dragging: UUID?
     let preview: Preview
     let move: (UUID, UUID) -> Void
+    /// The row's own, so what is lifted is as wide as what was there (an iPad, a split screen, a small phone).
+    @State private var width: CGFloat?
 
     @ViewBuilder
     func body(content: Content) -> some View {
         if enabled {
             content
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .onDrag {
                     dragging = id
                     // Only this app's own rows read this type, and only inside this app: nothing
@@ -958,7 +1073,7 @@ struct SongReorder<Preview: View>: ViewModifier {
                     }
                     return provider
                 } preview: {
-                    preview.frame(width: 361)
+                    preview.frame(width: width)
                 }
                 .onDrop(of: [UTType.setlistRow], delegate: SongDropDelegate(target: id, dragging: $dragging, move: move))
         } else {
@@ -1083,15 +1198,17 @@ struct MessageBubble: View {
     }
 }
 
-/// The Biblioteca, to pick songs from: search, tap to add; a song already in the list reads
-/// «En lista». The sheet stays open so a lead can pick the whole set in one go.
+/// The Biblioteca, to pick songs from: search, tap to add. The row's + becomes a ✓ in its place and the line beside
+/// «Listo» counts the list, so the sheet stays open for the whole set. A second tap on a ✓ does nothing: a song is taken off in
+/// the editor, never by accident here.
 struct SongPicker: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The editor's own list, as it is now: the ✓ and the count say what it holds, not what was tapped.
     let chosen: Set<String>
     let pick: (LibrarySong) -> Void
     @State private var query = ""
-    @State private var added: Set<String> = []
 
     init(chosen: Set<String>, pick: @escaping (LibrarySong) -> Void) {
         self.chosen = chosen
@@ -1105,19 +1222,14 @@ struct SongPicker: View {
                 case .idle, .loading:
                     ProgressView().tint(BS.accent).frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .notInWorship:
-                    Text("La Biblioteca es del equipo de Alabanza.").font(.bsBody(15)).foregroundStyle(BS.inkDim)
+                    QuietState("La Biblioteca es del equipo de Alabanza.", .closed)
                 case .failed(let text):
-                    VStack(spacing: 12) {
-                        Text(text).font(.bsBody(15)).foregroundStyle(BS.inkDim).multilineTextAlignment(.center)
-                        Button("Intentar de nuevo") { Task { await model.loadCatalogue(force: true) } }
-                    }
-                    .padding(24)
+                    QuietState(text, .failed) { Task { await model.loadCatalogue(force: true) } }
                 case .loaded(let songs):
                     List(Library.search(songs, query)) { song in
-                        let inList = chosen.contains(song.id) || added.contains(song.id)
+                        let inList = chosen.contains(song.id)
                         Button {
                             guard !inList else { return }
-                            added.insert(song.id)
                             pick(song)
                         } label: {
                             HStack(spacing: 12) {
@@ -1129,15 +1241,25 @@ struct SongPicker: View {
                                     }
                                 }
                                 Spacer(minLength: 4)
-                                if inList {
-                                    Text("En lista").font(.bsLabel(12)).foregroundStyle(BS.positive)
-                                } else if let key = song.key {
-                                    Text(key).font(.bsLabel(13)).foregroundStyle(BS.inkDim)
+                                if let key = song.key {
+                                    Text(Transpose.shown(key))
+                                        .font(.bsLabel(13))
+                                        .foregroundStyle(BS.inkDim)
+                                        .accessibilityLabel("Tono \(Transpose.spoken(key))")
                                 }
+                                Image(systemName: inList ? "checkmark.circle.fill" : "plus.circle")
+                                    .font(.system(size: 22))
+                                    .foregroundStyle(inList ? BS.positive : BS.accent)
+                                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                                    .animation(Motion.move, value: inList)
+                                    .frame(width: 30, height: 44)
+                                    .accessibilityHidden(true)
                             }
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
+                        .accessibilityValue(inList ? "En la lista" : "")
+                        .accessibilityHint(inList ? "" : "La agrega a la lista")
                         .listRowBackground(BS.card)
                     }
                     .listStyle(.plain)
@@ -1150,10 +1272,23 @@ struct SongPicker: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Listo") { dismiss() }
+                    HStack(spacing: 12) {
+                        if !chosen.isEmpty {
+                            Text("\(chosen.count) en la lista")
+                                .font(.bsBody(15, .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(BS.ink)
+                                .contentTransition(.numericText())
+                                .animation(Motion.move, value: chosen.count)
+                                .fixedSize()
+                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        }
+                        Button("Listo") { dismiss() }
+                    }
                 }
             }
         }
+        .haptic(.pick, trigger: chosen)
         .task { await model.loadCatalogue() }
     }
 }

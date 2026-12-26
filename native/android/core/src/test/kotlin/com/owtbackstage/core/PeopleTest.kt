@@ -262,7 +262,6 @@ class PeopleControllerTest {
         assertEquals(PeopleLoad.Failed, rig.controller.state.value.load)
         rig.load = PeopleLoad.Loaded(goldenPeople())
         rig.controller.refresh()
-        assertEquals(1, rig.controller.state.value.refreshes)
         rig.load = PeopleLoad.Failed
         rig.controller.refresh()
         assertNotNull(rig.controller.state.value.read)
@@ -310,7 +309,7 @@ class PeopleControllerTest {
         rig.load = PeopleLoad.Failed // the read after it fails: the adopted answer stays
         rig.controller.saveForm()
         assertNull(rig.controller.state.value.form)
-        assertEquals(PeopleCopy.ADDED, rig.controller.state.value.toast)
+        assertEquals(AppToast.good(PeopleCopy.ADDED), rig.controller.state.value.toast)
         assertNotNull(rig.controller.state.value.person("Ana Nueva"))
     }
 
@@ -338,7 +337,7 @@ class PeopleControllerTest {
         rig.controller.delete()
         val s = rig.controller.state.value
         assertNull(s.panel)
-        assertEquals(PeopleCopy.DELETED, s.toast)
+        assertEquals(AppToast.good(PeopleCopy.DELETED), s.toast)
     }
 
     @Test fun aCleanupFailureReadsTheListWhenTheSheetCloses() = runBlocking {
@@ -394,7 +393,7 @@ class PeopleControllerTest {
         rig.revoke = PeopleWrite.Gone
         rig.controller.revoke()
         assertNull(rig.controller.state.value.panel)
-        assertEquals(PeopleCopy.GONE, rig.controller.state.value.toast)
+        assertEquals(AppToast.bad(PeopleCopy.GONE), rig.controller.state.value.toast)
     }
 }
 

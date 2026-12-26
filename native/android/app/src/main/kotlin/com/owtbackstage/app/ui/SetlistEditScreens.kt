@@ -16,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -39,8 +38,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -101,7 +98,7 @@ fun SetlistEditEntry(roleId: String, controllerFor: (String) -> SetlistEditContr
 fun SetlistEditSheet(controller: SetlistEditController, library: LibraryStore?, runner: AdminRunner, close: () -> Unit) {
     val state by controller.state.collectAsState()
     val catalogue = library?.catalogue?.collectAsState()?.value ?: Catalogue.Idle
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberHaptics()
     var picking by remember(controller) { mutableStateOf(false) }
     var confirming by remember(controller) { mutableStateOf(false) }
     var confirmLeave by remember(controller) { mutableStateOf(false) }
@@ -113,9 +110,9 @@ fun SetlistEditSheet(controller: SetlistEditController, library: LibraryStore?, 
         library?.let { runner.act { it.loadCatalogue() } }
     }
     LaunchedEffect(state.closed) { if (state.closed > closedAtOpen) close() }
-    AdminHapticOn(edit?.saves ?: 0) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
+    HapticOn(edit?.saves ?: 0, Haptic.Done)
     val notice = edit?.notice
-    LaunchedEffect(notice) { if (notice != null && notice != SetlistEditState.Notice.Checking) haptics.performHapticFeedback(HapticFeedbackType.Reject) }
+    LaunchedEffect(notice) { if (notice != null && notice != SetlistEditState.Notice.Checking) haptics(Haptic.Warn) }
 
     val holds = state.asksBeforeLeaving || edit?.saving == true
     val holdsNow by rememberUpdatedState(holds)
@@ -126,7 +123,7 @@ fun SetlistEditSheet(controller: SetlistEditController, library: LibraryStore?, 
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden || !holdsNow },
     )
-    ModalBottomSheet(onDismissRequest = { if (!holdsNow) close() else if (edit?.saving != true) confirmLeave = true }, sheetState = sheetState, containerColor = BS.base) {
+    BrandSheet(onDismissRequest = { if (!holdsNow) close() else if (edit?.saving != true) confirmLeave = true }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 AdminTextButton(SetlistEditCopy.CLOSE, tryClose, enabled = edit?.saving != true, strong = false)
@@ -152,9 +149,9 @@ fun SetlistEditSheet(controller: SetlistEditController, library: LibraryStore?, 
             ) {
                 when (val phase = state.phase) {
                     SetlistEditController.Phase.Loading -> AdminSpinner(top = 60)
-                    SetlistEditController.Phase.Forbidden -> AdminQuiet(SetlistEditCopy.line(SetlistEditState.Notice.Forbidden))
-                    SetlistEditController.Phase.Missing -> AdminQuiet(SetlistEditCopy.line(SetlistEditState.Notice.NotFound))
-                    is SetlistEditController.Phase.Failed -> AdminFailed(phase.message, SetlistEditCopy.TRY_AGAIN) { runner.act { controller.load() } }
+                    SetlistEditController.Phase.Forbidden -> QuietState(SetlistEditCopy.line(SetlistEditState.Notice.Forbidden), QuietIcon.Closed)
+                    SetlistEditController.Phase.Missing -> QuietState(SetlistEditCopy.line(SetlistEditState.Notice.NotFound))
+                    is SetlistEditController.Phase.Failed -> QuietState(phase.message, QuietIcon.Failed) { runner.act { controller.load() } }
                     SetlistEditController.Phase.Ready -> edit?.let { current ->
                         SetlistEditContent(
                             edit = current,
@@ -318,13 +315,7 @@ private fun SetlistSongs(edit: SetlistEditState, covers: Map<String, String>, ha
             if (enabled && rows.size > 1) Text(SetlistEditCopy.REORDER_HINT, style = bsBody(12), color = BS.inkDim)
         }
         if (rows.isEmpty()) {
-            Text(
-                SetlistEditCopy.NO_SONGS,
-                style = bsBody(15),
-                color = BS.inkMuted,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
-            )
+            QuietState(SetlistEditCopy.NO_SONGS, LineIcons.list)
         }
         ReorderColumn(
             ids = rows.map { it.id },

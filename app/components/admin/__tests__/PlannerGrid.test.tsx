@@ -65,7 +65,7 @@ const members: RankMember[] = [
   { _id: "m3", member_name: "Lia", memberType: ["voz"] },
   { _id: "m4", member_name: "Mau", memberType: ["voz"] },
   { _id: "d1", member_name: "Seba", memberType: ["instrumento"] },
-  { _id: "d2", member_name: "Tony", memberType: ["instrumento"] },
+  { _id: "d2", member_name: "Iker", memberType: ["instrumento"] },
   { _id: "d3", member_name: "Fredy", memberType: ["instrumento"] },
   { _id: "f1", member_name: "Rene", memberType: ["foh"] },
 ];
@@ -312,7 +312,7 @@ describe("PlannerGrid — cell density (D7, amended by ADR-0045)", () => {
     const { container } = render(<PlannerGrid {...baseProps({ cells })} />);
     const cellRoot = cellFor(container, "instrumento:Drums", "2026-08-09");
     expect(within(cellRoot).getByText("Seba")).toBeTruthy();
-    expect(within(cellRoot).getByText("Tony")).toBeTruthy();
+    expect(within(cellRoot).getByText("Iker")).toBeTruthy();
     expect(within(cellRoot).queryByText(/^\+\d/)).toBeNull();
     // `target: 1` is not a real threshold on an instrument row: nobody is "extra".
     expect(cellRoot.querySelector("[data-over-target]")).toBeNull();
@@ -589,18 +589,18 @@ describe("PlannerGrid — manual pick blocking (D6)", () => {
 });
 
 describe("PlannerGrid — voz + instrumento without «Canta y toca a la vez» (ADR-0078)", () => {
-  const tony: RankMember[] = [
-    // Not "Tony": the base fixture already has a drummer by that name (d2).
-    { _id: "m1", member_name: "Antonio", memberType: ["voz", "instrumento"], instruments: ["Drums"] },
+  const iker: RankMember[] = [
+    // Not "Iker": the base fixture already has a drummer by that name (d2).
+    { _id: "m1", member_name: "Isidro", memberType: ["voz", "instrumento"], instruments: ["Drums"] },
     ...members.slice(1),
   ];
 
   it("REFUSES the instrument pick for an unmarked member already in Coro", () => {
     const cells: InputGridCell[] = [{ date: "2026-08-09", rowId: "coro", memberIds: ["m1"], origin: "auto" }];
     const onCellsChange = vi.fn();
-    const { container } = render(<PlannerGrid {...baseProps({ cells, members: tony, onCellsChange })} />);
+    const { container } = render(<PlannerGrid {...baseProps({ cells, members: iker, onCellsChange })} />);
     fireEvent.click(cellFor(container, "instrumento:Drums", "2026-08-09"));
-    const row = candidateLi("Antonio");
+    const row = candidateLi("Isidro");
     expect(row.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(row);
     expect(onCellsChange).not.toHaveBeenCalled();
@@ -611,7 +611,7 @@ describe("PlannerGrid — voz + instrumento without «Canta y toca a la vez» (A
       { date: "2026-08-09", rowId: "coro", memberIds: ["m1"], origin: "auto" },
       { date: "2026-08-09", rowId: "instrumento:Drums", memberIds: ["m1"], origin: "auto" },
     ];
-    const { container } = render(<PlannerGrid {...baseProps({ cells, members: tony })} />);
+    const { container } = render(<PlannerGrid {...baseProps({ cells, members: iker })} />);
     expect(within(cellFor(container, "coro", "2026-08-09")).getByText(/⚠/)).toBeTruthy();
     expect(within(cellFor(container, "instrumento:Drums", "2026-08-09")).getByText(/⚠/)).toBeTruthy();
   });
@@ -778,8 +778,8 @@ describe("PlannerGrid — Auto contract (D15)", () => {
 
   it("shows the pending state while in flight and disables Auto", () => {
     render(<PlannerGrid {...baseProps({ autoState: { pending: true, error: null, disabledReason: null } })} />);
-    expect(screen.getByText(/calculando/i)).toBeTruthy();
-    const btn = screen.getByRole("button", { name: /calculando/i }) as HTMLButtonElement;
+    expect(screen.getByText(/generando/i)).toBeTruthy();
+    const btn = screen.getByRole("button", { name: /generando/i }) as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
   });
 
@@ -857,6 +857,12 @@ describe("PlannerGrid — «Editar mes» keeps row chrome to what is actionable"
     expect(screen.queryByText(/asignación manual/i)).toBeNull();
     // 5 instrument rows + 1 FOH row, each with its own named delete beside its label.
     expect(screen.getAllByRole("button", { name: /^Eliminar fila / })).toHaveLength(6);
+  });
+
+  it.each(["create", "stored"] as const)("a clean month shows no red (%s): the ✕ is quiet, and red means a conflict", (mode) => {
+    const { container } = render(<PlannerGrid {...baseProps({ mode })} />);
+    expect(screen.getAllByRole("button", { name: /^Eliminar fila / })).toHaveLength(6);
+    expect(container.querySelectorAll('[class*="negative"]')).toHaveLength(0);
   });
 
   it("folds both add-row forms under «+ Agregar fila»", () => {
@@ -1184,10 +1190,10 @@ describe("PlannerGrid — copy across dates (fact 26, grid-only)", () => {
     );
     const prompt = screen.getByText(/reemplaza a quien ya está puesto/i);
     expect(prompt).not.toBeNull();
-    // Named as a person on a date, not as an id: "9 ago: sale Tony".
+    // Named as a person on a date, not as an id: "9 ago: sale Iker".
     const eviction = screen.getByText(/sale/i).textContent ?? "";
     expect(eviction).toMatch(/9 ago/);
-    expect(eviction).toMatch(/Tony/);
+    expect(eviction).toMatch(/Iker/);
   });
 });
 

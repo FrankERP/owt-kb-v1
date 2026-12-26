@@ -609,17 +609,18 @@ export default function AvailabilityGrid({ state, selecting, services = {}, open
       </div>
 
       {/* Page dots */}
-      <div className="flex justify-center gap-1.5">
+      <div className="-my-3 flex justify-center">
         {Array.from({ length: totalPages }).map((_, i) => (
           <button
             key={i}
             type="button"
             onClick={() => goTo(i)}
-            className={`h-1.5 w-1.5 rounded-full transition-colors ${
-              i === page ? "bg-accent" : "bg-accent-deep/50 hover:bg-accent-deep"
-            }`}
+            className="group flex h-11 w-11 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             aria-label={`Página ${i + 1}`}
-          />
+            aria-current={i === page ? "true" : undefined}
+          >
+            <span className={`h-1.5 w-1.5 rounded-full transition-colors ${i === page ? "bg-accent" : "bg-accent-deep/50 group-hover:bg-accent-deep"}`} />
+          </button>
         ))}
       </div>
 

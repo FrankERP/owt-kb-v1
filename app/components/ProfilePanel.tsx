@@ -157,7 +157,7 @@ export default function ProfilePanel({ initialMember }: { initialMember: MemberP
     // eslint-disable-next-line react-hooks/exhaustive-deps -- identity, not the object: see above
   }, [initialMember._id]);
 
-  const showToast = (msg: string, ok = true) => toast({ message: msg, tone: ok ? "ok" : "error", duration: 3500 });
+  const showToast = (msg: string, ok = true) => toast({ message: msg, tone: ok ? "ok" : "error" });
 
   const handleSaveProfile = async () => {
     setSavingProfile(true);

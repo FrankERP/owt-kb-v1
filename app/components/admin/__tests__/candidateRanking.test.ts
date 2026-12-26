@@ -65,48 +65,48 @@ describe("rankCandidates", () => {
     expect(frank).toMatchObject({ alreadyAssigned: true, blockedReason: null });
   });
 
-  // ADR-0078: Auto's instrument filler seated Tony on Drums while the solver
+  // ADR-0078: Auto's instrument filler seated Iker on Drums while the solver
   // had him in Coro (2026-11-29). Unmarked, voz + instrumento is a conflict
   // in both directions, from any voice seat.
   it("BLOCKS an instrument for an unmarked member already holding a voice seat", () => {
-    const tony: RankMember = m("m6", "Tony", ["voz", "instrumento"]);
+    const iker: RankMember = m("m6", "Iker", ["voz", "instrumento"]);
     const assigned: AssignedSeat[] = [{ seatId: "coro", category: "voz", memberId: "m6" }];
-    const drums = rankCandidates({ seat: instrumentSeatDef("Drums"), date: DATE, members: [tony], windowRoles: [], assigned })[0];
+    const drums = rankCandidates({ seat: instrumentSeatDef("Drums"), date: DATE, members: [iker], windowRoles: [], assigned })[0];
     expect(drums).toMatchObject({ alreadyAssigned: true, blockedReason: `Ya asignado en Coro; para cantar y tocar en un servicio, marca «Canta y toca a la vez» en Personas (super admin)`, eligible: false });
   });
 
   it("BLOCKS every voice seat for an unmarked member already on an instrument", () => {
-    const tony: RankMember = m("m6", "Tony", ["voz", "instrumento"]);
+    const iker: RankMember = m("m6", "Iker", ["voz", "instrumento"]);
     const assigned: AssignedSeat[] = [{ seatId: "instrumento:Drums", category: "instrumento", memberId: "m6" }];
     for (const seat of VOICE_SEATS) {
-      const row = rankCandidates({ seat, date: DATE, members: [tony], windowRoles: [], assigned })[0];
+      const row = rankCandidates({ seat, date: DATE, members: [iker], windowRoles: [], assigned })[0];
       expect(row.blockedReason, seat.id).toBe(`Ya asignado en Drums; para cantar y tocar en un servicio, marca «Canta y toca a la vez» en Personas (super admin)`);
     }
   });
 
   it("an explicit `singsAndPlays: false` blocks like an absent one", () => {
-    const tony: RankMember = { ...m("m6", "Tony", ["voz", "instrumento"]), singsAndPlays: false };
+    const iker: RankMember = { ...m("m6", "Iker", ["voz", "instrumento"]), singsAndPlays: false };
     const assigned: AssignedSeat[] = [{ seatId: "lead", category: "voz", memberId: "m6" }];
-    const bass = rankCandidates({ seat: BASS, date: DATE, members: [tony], windowRoles: [], assigned })[0];
+    const bass = rankCandidates({ seat: BASS, date: DATE, members: [iker], windowRoles: [], assigned })[0];
     expect(bass.blockedReason).toBe(`Ya asignado en Lead; para cantar y tocar en un servicio, marca «Canta y toca a la vez» en Personas (super admin)`);
   });
 
   it("names a same-category clash before a voice + instrument one, so the hint never misleads", () => {
-    const tony: RankMember = m("m6", "Tony", ["voz", "instrumento"]);
+    const iker: RankMember = m("m6", "Iker", ["voz", "instrumento"]);
     const assigned: AssignedSeat[] = [
       { seatId: "instrumento:Drums", category: "instrumento", memberId: "m6" },
       { seatId: "lead", category: "voz", memberId: "m6" },
     ];
-    const bgv = rankCandidates({ seat: BGV, date: DATE, members: [tony], windowRoles: [], assigned })[0];
+    const bgv = rankCandidates({ seat: BGV, date: DATE, members: [iker], windowRoles: [], assigned })[0];
     expect(bgv.blockedReason).toBe("Ya asignado en Lead");
   });
 
   it("FOH beside a voice or an instrument stays allowed", () => {
-    const tony: RankMember = m("m6", "Tony", ["voz", "instrumento", "foh"]);
+    const iker: RankMember = m("m6", "Iker", ["voz", "instrumento", "foh"]);
     const assigned: AssignedSeat[] = [
       { seatId: "coro", category: "voz", memberId: "m6" },
     ];
-    const console = rankCandidates({ seat: fohSeatDef("Console"), date: DATE, members: [tony], windowRoles: [], assigned })[0];
+    const console = rankCandidates({ seat: fohSeatDef("Console"), date: DATE, members: [iker], windowRoles: [], assigned })[0];
     expect(console.blockedReason).toBeNull();
   });
 

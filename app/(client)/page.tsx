@@ -12,13 +12,20 @@ import { pickUnique } from "../utils/serviceReadSelect";
 import { requireWorshipPage } from "../utils/worshipPageGate";
 import { myNameFromSession } from "../utils/agenda";
 import { greetingService, homeGreeting } from "../utils/homeGreeting";
+import { HOME_NEXT_SEATS_GROQ, homeNextSeat, homeNextSeatWords, type HomeNextSeatRow } from "../utils/homeNextSeat";
+import { ChevronRightIcon, CalendarIcon } from "../components/ui/icons";
+import Link from "next/link";
+import { redirect } from "next/navigation";
 import { seatPhotos } from "../utils/teamSections";
 import { heroPhotoPosition, heroPhotoSrc, SHEET_TITLE, type HomeHero } from "../utils/homeHero";
 import { pastorMessageBodyOf } from "../utils/serviceThread";
+import { calendarDayPath, parseServiceParam, servicePath } from "../utils/serviceLink";
+import { readServiceDay } from "../utils/serviceLinkRead";
 import { SONG_COVER_GROQ } from "../utils/songCover";
 import { memberFields, priv, MEMBER_PHOTO_VALUE } from "../utils/memberPrivateGroq";
 import { resolveMemberPhotos } from "../utils/memberPhotoUrl";
 import { HOME_PENDING_PROPOSALS_GROQ, pendingProposalFor } from "../utils/homePendingProposal";
+import QuietState from "@/app/components/ui/QuietState";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -84,6 +91,7 @@ const WEEKEND_QUERY = `{
     ${ROLE_FIELDS}
   },
   "viewer": *[_type == "teamMembers" && _id == $me][0]{ ${memberFields(["memberType"])} },
+  "nextSeats": ${HOME_NEXT_SEATS_GROQ},
   "pendingProposals": select($isAdmin => ${HOME_PENDING_PROPOSALS_GROQ}, []),
   "home": *[_id == "homeSettings"][0]{ "photo": heroPhoto.asset->url, "hotspot": heroPhoto.hotspot{ x, y }, "crop": heroPhoto.crop{ top, bottom, left, right }, heroAlt }
 }`;
@@ -92,8 +100,15 @@ export const revalidate = 60;
 
 // ─── Page ────────────────────────────────────────────────────────────────────
 
-export default async function Home() {
-  const session = await requireWorshipPage("/");
+export default async function Home({ searchParams }: { searchParams?: Promise<{ service?: string | string[] }> }) {
+  // `/?service=` is a service's one address (`serviceLink.ts`), the one its push carries: the calendar,
+  // open on it. A service that is not published reads like one that does not exist, and Inicio says so.
+  const linked = parseServiceParam((await searchParams)?.service);
+  const session = await requireWorshipPage(linked ? servicePath(linked) : "/");
+  if (linked) {
+    const day = await readServiceDay(linked);
+    if (day) redirect(calendarDayPath(day, linked));
+  }
   // Admins (super-admin or admin) read the whole team and, since 2026-12-16, whether the next
   // service has a setlist proposal waiting on them. Decided once, before the read, so a member's
   // query never asks for the proposals at all.
@@ -121,6 +136,7 @@ export default async function Home() {
     viewer: { memberType?: string[] } | null;
     pendingProposals: unknown;
     home: HomeHero | null;
+    nextSeats: HomeNextSeatRow[] | null;
   }>(WEEKEND_QUERY, { sun, sat, today, me: session.user.sanityId, isAdmin: viewerIsAdmin }));
 
   // Fail closed on an ambiguous weekend target: a duplicate canonical document
@@ -273,7 +289,10 @@ export default async function Home() {
   // card says the seat, the hour and the countdown as chips — the line would repeat them
   // (ADR-0088). It stays when the two differ (a Sunday Lead on a week that opens on
   // Saturday) and when the member does not serve («Esta vez no te toca servir.»).
-  const greetingOnHero = !!hero && greetingService(services.map((s) => s.props), myName) === hero.props;
+  const mine = greetingService(services.map((s) => s.props), myName);
+  const greetingOnHero = !!hero && mine === hero.props;
+  // Nothing this week, but a date further on: the greeting says which one, on a quiet week too.
+  const nextSeat = mine ? null : homeNextSeat(weekend.nextSeats);
   // The team photo behind the greeting (ADR-0070): the ONE Studio document
   // (`_id` "homeSettings", a singleton pane in `sanity/structure.ts`), published
   // — this client reads the published perspective. Without it the band is just
@@ -328,25 +347,30 @@ export default async function Home() {
             {greeting.day && <span className="text-positive-fg">{greeting.day}</span>}
           </h2>
           {hero && !greetingOnHero && <p className="mt-3 font-body text-[17px] leading-snug text-ink md:text-xl">{greeting.sub}</p>}
+          {nextSeat && (
+            <Link
+              href={`/schedule?d=${nextSeat.dateKey}`}
+              className="-mb-2 mt-1 inline-flex min-h-[44px] max-w-full items-center gap-1.5 rounded-lg font-body text-[17px] leading-snug text-accent transition-colors duration-fast hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 md:text-xl"
+            >
+              <span className="min-w-0">{homeNextSeatWords(nextSeat)}</span>
+              <span className="sr-only">, ver en el calendario</span>
+              <ChevronRightIcon size={16} className="shrink-0" />
+            </Link>
+          )}
         </div>
       </section>
 
       <div className="mx-auto mb-16 max-w-7xl px-6 pt-6">
+        {linked && (
+          <p role="status" className="mb-6 rounded-2xl border border-ink/[0.10] bg-ink/[0.03] px-4 py-3 font-body text-[15px] text-ink-muted">
+            Ese servicio ya no está en el calendario.
+          </p>
+        )}
         {/* No hero means no painting service at all — the quiet-week state. */}
         {!hero ? (
-          <div className="flex flex-col items-center gap-3 py-16 text-mono-600">
-            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-              <line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
-            </svg>
-            <p className="font-label text-sm uppercase tracking-widest text-center">Aún no hay servicios publicados esta semana</p>
-            {/* A quiet week with nowhere to go read as an error. Two ways on: the
-                calendar (what comes next) and the library (what to rehearse). */}
-            <div className="flex flex-wrap justify-center gap-2 pt-1">
-              <Button variant="secondary" size="sm" href="/schedule">Ver calendario</Button>
-              <Button variant="ghost" size="sm" href="/biblioteca">Biblioteca</Button>
-            </div>
-          </div>
+          <QuietState text="Todavía no hay servicios publicados." icon={<CalendarIcon size={24} />}>
+            <Button size="lg" href="/schedule">Ver calendario</Button>
+          </QuietState>
         ) : (
           <>
             {/* The next service is a CARD, open, and takes the one light pass around its

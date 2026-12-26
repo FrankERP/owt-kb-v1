@@ -31,7 +31,7 @@ let mockUser: { name?: string; alias?: string; role?: string } = { name: "Ana", 
 vi.mock("next-auth/react", () => ({
   useSession: () => ({ data: { user: mockUser } }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams(window.location.search) }));
 vi.mock("../ui/SwipeStrip", () => ({
   default: ({
     onSwipe,
@@ -59,6 +59,7 @@ beforeAll(async () => { await import("@/app/components/ui/motionFeatures"); });
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  window.history.replaceState(null, "", "/");
   mockUser = { name: "Ana", alias: "Ani", role: "member" };
 });
 
@@ -76,7 +77,7 @@ const ACTIVE: Record<string, ActiveDay[]> = {
   "2026-09-13": [
     sunday("2026-09-13", {
       leads: ["Ana", "Beto"],
-      instruments: [{ label: "Keys", person: "Sofi" }],
+      instruments: [{ label: "Keys", person: "Suri" }],
       setlist: { week: "2026-09-13", songs: [song("s1"), song("s2")] },
     }),
   ],
@@ -84,8 +85,8 @@ const ACTIVE: Record<string, ActiveDay[]> = {
   "2026-10-04": [sunday("2026-10-04")],
 };
 
-/** The agenda's rows — the only buttons that carry a date. */
-const rows = () => screen.queryAllByRole("button").filter((b) => b.hasAttribute("data-date"));
+/** The agenda's rows — the only links that carry a date. */
+const rows = () => screen.queryAllByRole("link").filter((b) => b.hasAttribute("data-date"));
 
 function mountAgenda(activeDays: Record<string, ActiveDay[]> = ACTIVE, onSelect = vi.fn()) {
   render(
@@ -107,6 +108,17 @@ describe("AgendaView", () => {
     expect(titles.every((h) => h.lastElementChild?.getAttribute("aria-hidden") === "true")).toBe(true);
   });
 
+  it("each row is the service's own link: a plain press stays here, a new-tab press is the browser's", () => {
+    const onSelect = mountAgenda({ "2026-09-13": [sunday("2026-09-13", { serviceId: "role-1" })], "2026-09-20": [special("2026-09-20")] });
+    expect(rows().map((r) => r.getAttribute("href"))).toEqual(["/?service=role-1", "/?service=sp1"]);
+    // jsdom does not navigate, so what is asserted is who took the press.
+    expect(fireEvent.click(rows()[0], { ctrlKey: true })).toBe(true);
+    expect(fireEvent.click(rows()[0], { metaKey: true })).toBe(true);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(fireEvent.click(rows()[0])).toBe(false);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
   it("is a card (ADR-0088): the date as a leaf, the day as the title, the clock, and the facts as faces and pictures", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 8, 10, 9, 0, 0)); // 2026-09-10 local
@@ -125,7 +137,7 @@ describe("AgendaView", () => {
     // label for a screen reader; the eye gets the sheet one tap away).
     expect(row.textContent).toContain("Lead Ana y Beto");
     expect(row.textContent).toContain("2 canciones");
-    expect(row.textContent).not.toContain("Keys Sofi");
+    expect(row.textContent).not.toContain("Keys Suri");
     // A Saturday card at the standing 18:00, its songs still to come.
     expect(within(rows()[1]).getByText("18:00")).toBeTruthy();
     expect(rows()[1].textContent).toContain("Setlist pendiente");
@@ -158,7 +170,7 @@ describe("AgendaView", () => {
     vi.setSystemTime(new Date(2026, 8, 10, 9, 0, 0)); // 2026-09-10 local
     mountAgenda();
     expect(rows()[0].getAttribute("aria-label")).toMatch(
-      /^Domingo, .*13.*septiembre, En 3 días, Lead Ana, Beto · Keys Sofi · 2 canciones$/i,
+      /^Domingo, .*13.*septiembre, En 3 días, Lead Ana, Beto · Keys Suri · 2 canciones$/i,
     );
   });
 
@@ -207,8 +219,8 @@ describe("AgendaView", () => {
         sunday("2026-09-13", {
           leads: ["Ana", "Ana"],
           instruments: [
-            { label: "Keys", person: "Sofi" },
-            { label: "Bajo", person: "Sofi" },
+            { label: "Keys", person: "Suri" },
+            { label: "Bajo", person: "Suri" },
           ],
         }),
       ],
@@ -250,20 +262,20 @@ describe("AgendaView", () => {
     // every PR gate after it.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 8, 10, 9, 0, 0)); // 2026-09-10 local
-    mockUser = { alias: "Sofi" };
+    mockUser = { alias: "Suri" };
     mountAgenda({
-      "2026-09-13": [sunday("2026-09-13", { leads: ["Ana"], instruments: [{ label: "Keys", person: "Sofi" }] })],
+      "2026-09-13": [sunday("2026-09-13", { leads: ["Ana"], instruments: [{ label: "Keys", person: "Suri" }] })],
     });
     expect(within(rows()[0]).getByText("Tú · Keys")).toBeTruthy();
     expect(rows()[0].getAttribute("aria-label")).toMatch(/, te toca: Keys$/);
   });
 
   it("F1 — says «te tocó», past tense, for a seated row the fetch already passed", () => {
-    mockUser = { alias: "Sofi" };
+    mockUser = { alias: "Suri" };
     render(
       <MotionProvider>
         <AgendaView
-          activeDays={{ "2026-09-06": [sunday("2026-09-06", { leads: ["Ana"], instruments: [{ label: "Keys", person: "Sofi" }] })] }}
+          activeDays={{ "2026-09-06": [sunday("2026-09-06", { leads: ["Ana"], instruments: [{ label: "Keys", person: "Suri" }] })] }}
           todayStr="2026-09-10"
           onSelect={vi.fn()}
           emptyMessage="vacío"
@@ -276,7 +288,7 @@ describe("AgendaView", () => {
   it("gives no pill to a member not seated in the row", () => {
     mockUser = { alias: "Beto" };
     mountAgenda({
-      "2026-09-13": [sunday("2026-09-13", { leads: ["Ana"], instruments: [{ label: "Keys", person: "Sofi" }] })],
+      "2026-09-13": [sunday("2026-09-13", { leads: ["Ana"], instruments: [{ label: "Keys", person: "Suri" }] })],
     });
     expect(within(rows()[0]).queryByText(/^Tú/)).toBeNull();
     expect(rows()[0].getAttribute("aria-label")).not.toMatch(/te toca/);
@@ -304,7 +316,7 @@ describe("AgendaView", () => {
   it("reports the ISO date of the picked row", () => {
     const onSelect = mountAgenda();
     fireEvent.click(rows()[1]);
-    expect(onSelect).toHaveBeenCalledWith("2026-09-20");
+    expect(onSelect).toHaveBeenCalledWith("2026-09-20", "2026-09-20:Sábado", true);
   });
 
   it("says so when the window carries no service", () => {
@@ -316,12 +328,13 @@ describe("AgendaView", () => {
 
 // `DayCard` raises a toast from its quick-actions sheet (F3), so it needs the stack
 // its real host mounts app-wide in `app/utils/Provider.tsx`.
-function mountHost(activeDays: Record<string, ActiveDay[]> = ACTIVE) {
+function mountHost(activeDays: Record<string, ActiveDay[]> = ACTIVE, openDay?: string) {
+  if (openDay) window.history.replaceState(null, "", `/schedule?d=${openDay}`);
   render(
     <MotionProvider>
       <ToastProvider>
         <CueDialogProvider>
-          <CalendarView activeDays={activeDays} viewMonth={null} todayStr="2026-09-10" />
+          <CalendarView activeDays={activeDays} viewMonth={null} openDay={openDay} todayStr="2026-09-10" />
         </CueDialogProvider>
       </ToastProvider>
     </MotionProvider>,
@@ -329,6 +342,14 @@ function mountHost(activeDays: Record<string, ActiveDay[]> = ACTIVE) {
 }
 
 describe("CalendarView host", () => {
+  it("opens on the day it was sent to, and on none when that day has nothing", () => {
+    mountHost(ACTIVE, "2026-09-13");
+    expect(screen.getByRole("dialog", { name: /domingo.*13.*septiembre/i })).toBeTruthy();
+    cleanup();
+    mountHost(ACTIVE, "2026-09-14");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("opens in Agenda — rows, no grid, no legend", () => {
     mountHost();
     expect(screen.getByRole("radio", { name: "Agenda" }).getAttribute("aria-checked")).toBe("true");
@@ -355,7 +376,7 @@ describe("CalendarView host", () => {
     expect(rows()).toHaveLength(0);
   });
 
-  it("ADR-0067 — the grid's selected cell keeps today's ring visible by turning it base on the accent fill", () => {
+  it("ADR-0067 — the grid's selected cell keeps today's ring visible by turning it dark on the brand fill", () => {
     // 2026-09-10 is `todayStr`; give it a service so it can be selected.
     mountHost({ ...ACTIVE, "2026-09-10": [{ day: "Domingo", date: "2026-09-10", leads: ["Ana"] }] });
     fireEvent.click(screen.getByRole("radio", { name: "Mes" }));
@@ -368,8 +389,8 @@ describe("CalendarView host", () => {
     fireEvent.click(gridToday());
     // The sheet is titled by the date now, not «Detalle del día».
     expect(screen.getByRole("dialog", { name: /jueves.*10.*septiembre/i })).toBeTruthy();
-    expect(gridToday().className).toContain("bg-accent");
-    expect(gridToday().className).toContain("ring-surface-base/70");
+    expect(gridToday().className).toContain("bg-brand");
+    expect(gridToday().className).toContain("ring-on-brand/70");
     expect(gridToday().className).not.toContain("ring-ink/70");
   });
 
@@ -425,7 +446,7 @@ describe("CalendarView — ministry filter", () => {
     kids: {
       seats: [
         { seat: "ensenanza", label: "Enseñanza", pair: "Ana y Luis", mine: false },
-        { seat: "chiquitos", label: "RG Chiquitos", pair: "Beto y Sofi", mine },
+        { seat: "chiquitos", label: "RG Chiquitos", pair: "Beto y Suri", mine },
         { seat: "medianos", label: "RG Medianos", pair: null, mine: false },
         { seat: "grandes", label: "RG Grandes", pair: "Mau y Caro", mine: false },
       ],
@@ -437,12 +458,13 @@ describe("CalendarView — ministry filter", () => {
     "2026-09-27": [kidsSunday("2026-09-27")],
   };
 
-  function mountFiltered(view: "all" | "worship" | "kids" | undefined, activeDays = BOTH) {
+  function mountFiltered(view: "all" | "worship" | "kids" | undefined, activeDays = BOTH, openDay?: string) {
+    if (openDay) window.history.replaceState(null, "", `/schedule?d=${openDay}`);
     render(
       <MotionProvider>
         <ToastProvider>
           <CueDialogProvider>
-            <CalendarView activeDays={activeDays} viewMonth={null} todayStr="2026-09-10" ministryView={view} />
+            <CalendarView activeDays={activeDays} viewMonth={null} openDay={openDay} todayStr="2026-09-10" ministryView={view} />
           </CueDialogProvider>
         </ToastProvider>
       </MotionProvider>,
@@ -481,6 +503,13 @@ describe("CalendarView — ministry filter", () => {
     expect(rows()).toHaveLength(2);
   });
 
+  it("a link to one day opens it whatever the remembered view, and forgets nothing", () => {
+    document.cookie = "owt_calendar_view=kids; path=/";
+    mountFiltered("kids", BOTH, "2026-09-20");
+    expect(screen.getByRole("dialog", { name: /20.*septiembre/i })).toBeTruthy();
+    expect(document.cookie).toContain("owt_calendar_view=kids");
+  });
+
   it("remembers the choice on this device", () => {
     mountFiltered("all");
     fireEvent.click(screen.getByRole("radio", { name: "Alabanza" }));
@@ -517,11 +546,11 @@ describe("CalendarView — ministry filter", () => {
     const kids = within(sheet).getByRole("region", { name: "Oasis Kids" });
     expect(within(kids).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "EnseñanzaAna y Luis",
-      "RG ChiquitosTú · Beto y Sofi",
+      "RG ChiquitosTú · Beto y Suri",
       "RG MedianosSin asignar",
       "RG GrandesMau y Caro",
     ]);
-    expect(within(kids).getByRole("link", { name: "Ver Oasis Kids" }).getAttribute("href")).toBe("/kids");
+    expect(within(kids).getByRole("link", { name: "Ver Oasis Kids" }).getAttribute("href")).toBe("/kids?d=2026-09-13");
   });
 
   it("names Oasis Kids in the Mes legend only while a Kids Sunday is shown", () => {

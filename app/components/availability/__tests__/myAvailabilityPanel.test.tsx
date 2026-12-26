@@ -13,7 +13,7 @@
 // `useAvailability` the host owns, which is why this renders the host rather
 // than the grid (`availabilityCalendarConflict.test.tsx` pins the save).
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { installMotionTestEnv } from "@/app/components/ui/__tests__/motionTestSetup";
 import { MotionProvider } from "@/app/components/ui/MotionProvider";
@@ -183,5 +183,26 @@ describe("MyAvailabilityPanel — one surface (R3 F3)", () => {
     expect(bar.querySelector("button")?.textContent).toBe("Guardar");
     // The amber eyebrow it replaced is gone.
     expect(screen.queryByText("Cambios sin guardar")).toBeNull();
+  });
+
+  it("the pressed button carries the save: progress, «Guardado» once the server answers, then the bar goes", async () => {
+    let answer!: (r: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { answer = resolve; })));
+    renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Repetir…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Marcar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(screen.getByRole("button", { name: "Guardando…" })).toBeTruthy();
+    expect(screen.queryByText("Guardado")).toBeNull();
+
+    await act(async () => {
+      answer(new Response(JSON.stringify({ _rev: "rev-2", unavailableDates: [], unavailabilityNotes: [] }), { status: 200 }));
+    });
+    expect(screen.getByRole("button", { name: "Guardado" })).toBeTruthy();
+    expect(document.querySelector("[data-availability-save-bar] [role=status]")!.textContent).toBe("Guardado");
+    expect(toastMock).not.toHaveBeenCalled();
+
+    act(() => { vi.advanceTimersByTime(1600); });
+    expect(document.querySelector("[data-availability-save-bar]")).toBeNull();
   });
 });

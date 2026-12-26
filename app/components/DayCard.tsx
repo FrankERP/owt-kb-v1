@@ -1,12 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Setlist, SetlistSong } from "../utils/interface";
 import { buildRuns } from "../utils/medley";
 import { ChainLinkIcon } from "./ChainLinkIcon";
+import { StageSetButton } from "./song/StageButton";
 import PracticePlaylistButton from "./PracticePlaylistButton";
 import Button from "./ui/Button";
 import { usePlayer } from "@/app/context/PlayerContext";
+import { useStage } from "@/app/context/StageContext";
+import type { SetRun } from "@/app/utils/stage";
 import { useSession } from "next-auth/react";
 import { SetlistEditor } from "./admin/SetlistEditor";
 import ServiceMessagesDialog from "./admin/ServiceMessagesDialog";
@@ -15,13 +18,13 @@ import { isThreadOpen } from "@/app/utils/proposalThread";
 import CueDialog from "./ui/CueDialog";
 import { themeColour } from "@/app/utils/themeColour";
 import { paintsDayCard } from "@/app/utils/paintsDayCard";
-import { daysUntil, formatCountdown } from "@/app/utils/daysUntil";
+import { daysUntil } from "@/app/utils/daysUntil";
 import { serviceStartTime } from "@/app/utils/calendarFeed";
 import { myNameFromSession, mySeats, seatSectionOf, serviceTone, TONE_RAIL } from "@/app/utils/agenda";
 import { normalizeSeatName } from "./admin/seatModel";
 import { SEAT_TO_FAMILY } from "@/app/utils/rehearsalMixes";
 import { formatLeadNames } from "@/app/utils/songLeads";
-import NumberRoll from "./ui/NumberRoll";
+import { CountdownChip } from "./service/ServiceCountdown";
 import QuickActions, { type QuickAction } from "./ui/QuickActions";
 import useLongPress from "./ui/useLongPress";
 import { useToast } from "./ui/Toast";
@@ -29,14 +32,17 @@ import { confirmLeaveIfUnsaved } from "@/app/utils/useUnsavedGuard";
 import { recordServiceView } from "./recordServiceView";
 import TeamSections from "./TeamSections";
 import { formatKey } from "@/app/utils/formatKey";
+import { sameKey } from "@/app/utils/transpose";
+import { servicePath } from "@/app/utils/serviceLink";
 import { songPageHref } from "@/app/utils/songOpening";
 // The sheet's one small-caps title lives in a NEUTRAL module (ADR-0028): the home
 // page is a Server Component and reads it as a string, which an export from this
 // "use client" file would not be there.
 import { SHEET_TITLE } from "@/app/utils/homeHero";
-import { COUNTDOWN_CHIP, MINE_CHIP, SERVICE_TONE } from "@/app/utils/serviceToneStyle";
+import { MINE_CHIP, SERVICE_TONE } from "@/app/utils/serviceToneStyle";
 import { songCoverUrl } from "@/app/utils/songCover";
 import DateTile from "./jovenes/DateTile";
+import CopyLinkButton from "./service/CopyLinkButton";
 import SongCover from "./service/SongCover";
 import SeatIcon from "./service/SeatIcon";
 import Link from "next/link";
@@ -82,6 +88,8 @@ export interface DayCardProps {
    * rail, so the same affordance never appears twice on one card.
    */
   hero?: boolean;
+  /** `false`: this hero was put here by the page, nobody opened it, so it is not «Visto». Ignored without `hero`. */
+  seen?: boolean;
   /**
    * The service card's BODY without a head of its own (ADR-0088): the songs with their
    * covers, the team as faces, the sheet's titles — what an open «Después» card draws,
@@ -136,8 +144,25 @@ export interface DayCardProps {
 /** The neutral the card's quiet chrome (the medley spine) is drawn in. */
 const NEUTRAL = "--ink-dim-rgb";
 
-export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLeadSongs, instruments, fohTeam, bgvs, chorus, roleId, serviceId, isNext, layout = "card", hero = false, sheet: sheetProp = false, identity = true, lit = false, photos, viewerTypes, viewerName, viewerIsAdmin, pendingProposal }: DayCardProps) {
+export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLeadSongs, instruments, fohTeam, bgvs, chorus, roleId, serviceId, isNext, layout = "card", hero = false, seen = true, sheet: sheetProp = false, identity = true, lit = false, photos, viewerTypes, viewerName, viewerIsAdmin, pendingProposal }: DayCardProps) {
   const { openSheet } = usePlayer();
+  const { rememberRun } = useStage();
+  // The set as a song opened from it needs it: what comes next, and Atril (`utils/stage.ts`).
+  const songs = setlist?.songs;
+  const dayRun = useMemo<SetRun>(
+    () => ({
+      songs: (songs ?? []).map((s) => ({ id: s._id, slug: s.slug?.current ?? null, title: s.title, key: s.play_key || null })),
+    }),
+    [songs],
+  );
+  const openFromSet = useCallback(
+    (song: SetlistSong) => {
+      rememberRun(dayRun);
+      // By the row, not by the id: a song sung twice in a set has a place for each time.
+      openSheet(song._id, song.play_key || undefined, songs?.indexOf(song));
+    },
+    [dayRun, openSheet, rememberRun, songs],
+  );
   const { data: session } = useSession();
   const { toast } = useToast();
   const [editSetlist, setEditSetlist] = useState(false);
@@ -162,7 +187,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
   // «Visto por servicio» (MA1 D3): a hero card is an opened service. The service document's
   // id is `serviceId` on a weekend card and `roleId` on a special. The server keeps a view of
   // any published worship service; the admin read shows only the service's own seat holders.
-  const viewedId = hero ? serviceId || roleId || null : null;
+  const viewedId = hero && seen ? serviceId || roleId || null : null;
   useEffect(() => {
     recordServiceView(viewedId);
   }, [viewedId]);
@@ -234,7 +259,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
   const actionSlug = actionsFor?.slug?.current;
   const quickActions: QuickAction[] = actionsFor
     ? [
-        { label: "Abrir", onSelect: () => openSheet(actionsFor._id, actionsFor.play_key || undefined) },
+        { label: "Abrir", onSelect: () => openFromSet(actionsFor) },
         ...(actionSlug
           ? [
               {
@@ -242,7 +267,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
                 onSelect: async () => {
                   try {
                     await navigator.clipboard.writeText(`${window.location.origin}${songPageHref(actionSlug, actionsFor.play_key)}`);
-                    toast({ message: "Enlace copiado", tone: "ok", duration: 2000 });
+                    toast({ message: "Enlace copiado", tone: "ok" });
                   } catch {
                     // Denied permission, an insecure origin, or no clipboard at all —
                     // never close as success (the client-handler invariant).
@@ -268,11 +293,12 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
       {/* Setlist */}
       {hasSetlist && (
         <section>
-          <div className="flex items-center justify-between mb-2">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <h4 className={sheet ? SHEET_TITLE : "font-label text-xs md:text-sm lg:text-base uppercase tracking-widest text-surface-ink-l70-d50"}>
               Setlist{sheet && <span className="text-ink-dim"> · {setlist!.songs.length}</span>}
             </h4>
-            <div className="flex items-center gap-3">
+            <div className="ml-auto flex items-center gap-3">
+              <StageSetButton run={dayRun} />
               {!hero && <PracticePlaylistButton songs={setlist!.songs} mySeat={mySeat} accentVar="--accent-rgb" />}
               {canEdit && date && (
                 <button
@@ -291,8 +317,8 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
               if (run.kind === "single" || (run.kind === "medley" && run.songs.length === 1)) {
                 const { song, n } = run.kind === "single" ? run : run.songs[0];
                 return (
-                  <li key={song._id}>
-                    <SongRow song={song} n={n} onOpen={openSheet} onQuickActions={onQuickActions} sheet={sheet} />
+                  <li key={`${song._id}-${n}`}>
+                    <SongRow song={song} n={n} onOpen={openFromSet} onQuickActions={onQuickActions} sheet={sheet} />
                   </li>
                 );
               }
@@ -300,20 +326,20 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
               // chain-link label, so «these two run together» is seen as a shape (ADR-0088).
               if (sheet) {
                 return (
-                  <li key={run.songs[0].song._id + "_m"} className="my-1.5 rounded-2xl border border-ink/[0.08] bg-ink/[0.03] px-2 pb-1 pt-2">
+                  <li key={`${run.songs[0].song._id}-${run.songs[0].n}_m`} className="my-1.5 rounded-2xl border border-ink/[0.08] bg-ink/[0.03] px-2 pb-1 pt-2">
                     <div className="mb-0.5 flex items-center gap-1.5 px-1.5 text-ink-dim">
                       <ChainLinkIcon opacity={0.8} />
                       <span className="font-label text-[10px] uppercase tracking-[0.18em]">Medley · {run.songs.length} canciones seguidas</span>
                     </div>
                     {run.songs.map(({ song, n }) => (
-                      <SongRow key={song._id} song={song} n={n} onOpen={openSheet} onQuickActions={onQuickActions} dense sheet inset />
+                      <SongRow key={`${song._id}-${n}`} song={song} n={n} onOpen={openFromSet} onQuickActions={onQuickActions} dense sheet inset />
                     ))}
                   </li>
                 );
               }
               // Multi-song medley group — left-spine bracket, no box
               return (
-                <li key={run.songs[0].song._id + "_m"} className="relative pl-4 my-0.5">
+                <li key={`${run.songs[0].song._id}-${run.songs[0].n}_m`} className="relative pl-4 my-0.5">
                   {/* vertical accent spine */}
                   <span
                     aria-hidden
@@ -330,11 +356,11 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
                     <span className="font-label text-[10px] uppercase tracking-[0.18em]" style={{ color: `${themeColour(NEUTRAL, 0.8)}` }}>Medley</span>
                   </div>
                   {run.songs.map(({ song, n }, si) => (
-                    <div key={song._id}>
+                    <div key={`${song._id}-${n}`}>
                       {si > 0 && (
                         <span className="block w-4 text-center font-label text-[11px] leading-none -my-0.5" style={{ color: `${themeColour(NEUTRAL, 0.6)}` }}>+</span>
                       )}
-                      <SongRow song={song} n={n} onOpen={openSheet} onQuickActions={onQuickActions} dense />
+                      <SongRow song={song} n={n} onOpen={openFromSet} onQuickActions={onQuickActions} dense />
                     </div>
                   ))}
                 </li>
@@ -369,11 +395,13 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
   // «Mensajes» belong to ANY sheet, or an open «Después» card loses both — and keeps a
   // mounted messages dialog with nothing to open it.
   const heroPractice = hero && hasSetlist;
-  const hasActions = heroPractice || canMessage || !!myLeadSongs?.length;
+  // «Copiar enlace»: every sheet is one service with one address, whoever reads it.
+  const linkId = sheet ? serviceId || roleId || null : null;
+  const hasActions = heroPractice || canMessage || !!linkId || !!myLeadSongs?.length;
   const heroActions = hasActions ? (
     <div className="space-y-3">
       {myLeadSongs && myLeadSongs.length > 0 && <p className="font-body text-sm text-accent">Diriges: {myLeadSongs.join(", ")}</p>}
-      {(heroPractice || canMessage) && (
+      {(heroPractice || canMessage || linkId) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {/* Capped from `md`: full width on a phone is the thumb's target, but the
               same button across a 56rem desktop page read as a banner (D). */}
@@ -388,6 +416,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
               Mensajes
             </Button>
           )}
+          {linkId && <CopyLinkButton path={servicePath(linkId)} />}
         </div>
       )}
     </div>
@@ -460,9 +489,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
                     {((isNext && days !== null) || myServiceSeats.length > 0) && (
                       <div className="flex flex-wrap items-center gap-1.5">
                         {isNext && days !== null && (
-                          <span className={COUNTDOWN_CHIP}>
-                            <NumberRoll value={formatCountdown(days)} />
-                          </span>
+                          <CountdownChip date={date!} time={time || startTime} />
                         )}
                         {myServiceSeats.length > 0 && (
                           <span className={MINE_CHIP}>
@@ -503,7 +530,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
               item on a wrapped `justify-between` line falls back to flex-start. */}
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <div className="min-w-0">
-              <h3 className="font-display text-2xl font-bold uppercase leading-none text-ink md:text-3xl break-words">
+              <h3 className="font-display text-2xl font-semibold uppercase leading-none text-ink md:text-3xl break-words">
                 {day}{shortDate && <span className="text-ink-dim font-normal"> · {shortDate}</span>}{time && <span className="text-ink-dim font-normal tabular-nums"> · {time}</span>}
               </h3>
               {myLeadSongs && myLeadSongs.length > 0 && <p className="mt-1 font-label text-xs text-accent">Diriges: {myLeadSongs.join(", ")}</p>}
@@ -512,10 +539,9 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
                 a 314px card at «Máximo», where `overflow-hidden` cut it in half. */}
             <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
               {isNext && days !== null && (
-                <span className="rounded-full border border-ink-dim/30 px-2.5 py-1 font-label text-[10px] uppercase tracking-widest text-ink-muted">
-                  <NumberRoll value={formatCountdown(days)} />
+                <CountdownChip date={date!} time={time || startTime}>
                   {startTime && <span className="tabular-nums"> · {startTime}</span>}
-                </span>
+                </CountdownChip>
               )}
               {canMessage && (
                 <Button variant="ghost" size="sm" onClick={() => setMessagesOpen(true)}>
@@ -689,7 +715,7 @@ function TeamNote({
       </span>
       <div className="min-w-0 flex-1">
         <p className={`font-label text-[11px] uppercase tracking-widest mb-1 ${pastor ? "text-accent" : "text-mono-400"}`}>{title}</p>
-        <p ref={ref} id={id} className={`font-body text-sm text-ink-muted/90 whitespace-pre-wrap${expanded ? "" : " line-clamp-3"}`}>
+        <p ref={ref} id={id} className={`max-w-[70ch] font-body text-sm text-ink-muted/90 whitespace-pre-wrap${expanded ? "" : " line-clamp-3"}`}>
           {text}
         </p>
         {(overflows || expanded) && (
@@ -719,7 +745,7 @@ function PendingProposalLink({ proposal }: { proposal: HomePendingProposal }) {
   return (
     <Link
       href="/admin?tab=proposals"
-      className="flex items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 px-3.5 py-2.5 font-body text-[15px] leading-snug text-ink transition-colors hover:bg-accent/[0.16] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent md:max-w-md"
+      className="press-wide flex items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 px-3.5 py-2.5 font-body text-[15px] leading-snug text-ink transition-colors hover:bg-accent/[0.16] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent md:max-w-md"
     >
       <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent">
         <MusicNoteIcon size={16} />
@@ -763,7 +789,7 @@ function Lit({ on, children }: { on: boolean; children: React.ReactNode }) {
 function SongRow({ song, n, onOpen, onQuickActions, dense = false, sheet = false, inset = false }: {
   song: SetlistSong;
   n: number;
-  onOpen: (songId: string, playKey?: string) => void;
+  onOpen: (song: SetlistSong) => void;
   // Stable (the card's `useCallback`) — a new identity per render would re-arm
   // the hook's timer mid-press.
   onQuickActions?: (song: SetlistSong) => void;
@@ -777,12 +803,13 @@ function SongRow({ song, n, onOpen, onQuickActions, dense = false, sheet = false
 }) {
   const longPress = useLongPress(() => onQuickActions?.(song));
   const leadNames = formatLeadNames(song.leads);
+  const original = song.play_key && song.key && !sameKey(song.play_key, song.key) ? formatKey(song.key) : null;
   if (sheet) {
     return (
       <button
         {...longPress}
-        onClick={() => onOpen(song._id, song.play_key || undefined)}
-        className={`group ${inset ? "" : "-mx-2 w-[calc(100%+1rem)]"} flex ${inset ? "w-full" : ""} cursor-pointer select-none items-center gap-3.5 rounded-xl px-2 ${dense ? "py-1.5" : "py-2"} text-left transition-[background-color,transform] duration-fast ease-out-brand hover:bg-accent/[0.055] active:scale-[0.99]`}
+        onClick={() => onOpen(song)}
+        className={`group ${inset ? "" : "-mx-2 w-[calc(100%+1rem)]"} flex ${inset ? "w-full" : ""} cursor-pointer select-none items-center gap-3.5 rounded-xl px-2 ${dense ? "py-1.5" : "py-2"} text-left transition-[background-color,transform] duration-fast ease-out-brand hover:bg-accent/[0.055]`}
       >
         <SongCover src={songCoverUrl(song.cover)} n={n} />
         <div className="min-w-0 flex-1">
@@ -791,7 +818,7 @@ function SongRow({ song, n, onOpen, onQuickActions, dense = false, sheet = false
               title. */}
           <span className="sr-only">Canción {n}: </span>
           <span className="block truncate font-body text-[17px] font-semibold leading-snug transition-colors group-hover:text-accent">{song.title}</span>
-          {(song.author || song.bpm) && (
+          {(song.author || song.bpm || original) && (
             <span className="flex min-w-0 items-center gap-2 font-body text-sm text-ink-muted">
               {song.author && <span className="truncate">{song.author}</span>}
               {song.bpm && (
@@ -800,23 +827,20 @@ function SongRow({ song, n, onOpen, onQuickActions, dense = false, sheet = false
                   {song.bpm}
                 </span>
               )}
+              {/* In this line and not beside the key: on a phone it cut a title as short as «Fuego nuevo». */}
+              {original && <span className="shrink-0 text-ink-dim">orig. {original}</span>}
             </span>
           )}
           {leadNames && <span className="block truncate font-body text-sm text-ink-muted">Dirige: {leadNames}</span>}
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {song.play_key && song.key && song.play_key !== song.key && (
-            <span className="font-label text-[11px] px-1.5 py-0.5 rounded border border-mono-700 bg-mono-800/50 text-mono-500 leading-tight">orig. {formatKey(song.key)}</span>
-          )}
-          <span className="rounded-full border border-ink/[0.18] px-2.5 py-1 font-label text-sm font-semibold text-ink">{formatKey(song.play_key || song.key)}</span>
-        </div>
+        <span className="shrink-0 rounded-full border border-ink/[0.18] px-2.5 py-1 font-label text-sm font-semibold text-ink">{formatKey(song.play_key || song.key)}</span>
       </button>
     );
   }
   return (
     <button
       {...longPress}
-      onClick={() => onOpen(song._id, song.play_key || undefined)}
+      onClick={() => onOpen(song)}
       className={`group -mx-2 flex w-full cursor-pointer select-none items-center gap-3 rounded-lg px-2 ${dense ? "py-2" : "py-2.5"} text-left transition-colors hover:bg-accent/[0.055]`}
     >
       <span className="font-label text-xs text-mono-400 w-4 shrink-0 text-right tabular-nums">{n}</span>
@@ -828,8 +852,8 @@ function SongRow({ song, n, onOpen, onQuickActions, dense = false, sheet = false
         {leadNames && <span className="block truncate font-label text-[11px] text-mono-500">Dirige: {leadNames}</span>}
       </div>
       <div className="flex items-center gap-1.5 shrink-0">
-        {song.play_key && song.key && song.play_key !== song.key && (
-          <span className="font-label text-[11px] px-1.5 py-0.5 rounded border border-mono-700 bg-mono-800/50 text-mono-500 leading-tight">orig. {formatKey(song.key)}</span>
+        {original && (
+          <span className="font-label text-[11px] px-1.5 py-0.5 rounded border border-mono-700 bg-mono-800/50 text-mono-500 leading-tight">orig. {original}</span>
         )}
         <span className="font-label text-xs font-semibold text-ink">{formatKey(song.play_key || song.key)}</span>
         {song.bpm && <span className="hidden w-10 text-right font-label text-[11px] text-mono-500 tabular-nums sm:inline">{song.bpm}</span>}

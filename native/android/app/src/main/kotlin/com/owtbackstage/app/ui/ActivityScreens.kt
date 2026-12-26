@@ -21,8 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,9 +61,7 @@ fun ActivityOption(onClick: () -> Unit) {
 @Composable
 fun ActivityScreen(controller: ActivityController, runner: AdminRunner) {
     val state by controller.state.collectAsState()
-    val haptics = LocalHapticFeedback.current
     LaunchedEffect(controller) { if (controller.state.value.load == null) runner.act { controller.reload() } }
-    AdminHapticOn(state.refreshes) { haptics.performHapticFeedback(HapticFeedbackType.VirtualKey) }
 
     AdminPullToRefresh(start = { done -> runner.perform({ controller.refresh() }) { done() } }) {
         ReadingColumn {
@@ -103,14 +99,14 @@ fun ActivityContent(state: ActivityController.State, onScope: (ActivityScope) ->
         }
         when (state.load) {
             null -> AdminSpinner()
-            ActivityLoad.Forbidden -> AdminQuiet(ActivityCopy.FORBIDDEN)
-            ActivityLoad.Failed -> AdminFailed(ActivityCopy.FAILED, ActivityCopy.RETRY, retry)
+            ActivityLoad.Forbidden -> QuietState(ActivityCopy.FORBIDDEN, QuietIcon.Closed)
+            ActivityLoad.Failed -> QuietState(ActivityCopy.FAILED, QuietIcon.Failed, action = ActivityCopy.RETRY, run = retry)
             is ActivityLoad.Loaded -> {
                 val counts = summary ?: ActivitySummary(0, 0, 0, 0)
                 Segments(ActivityScope.entries.map { Segment(it, ActivityCopy.scope(it), counts.count(it)) }, state.scope, onScope)
                 val shown = state.shown
                 if (shown.isEmpty()) {
-                    AdminQuiet(ActivityCopy.EMPTY)
+                    QuietState(ActivityCopy.EMPTY, QuietIcon.NoMatch)
                 } else {
                     Column(Modifier.cardSurface()) {
                         shown.forEachIndexed { index, person ->

@@ -84,7 +84,7 @@ export function fohSeatDef(label: string): SeatDef {
  * unless the member is marked «Canta y toca a la vez» (`singsAndPlays`, set in
  * Personas): Frank (Lead + EG) and Mau (Lead + Bass) lead while they play, and
  * nobody else does — Frank chose «nadie, salvo una lista» on 2026-10-29, after
- * Auto's instrument filler seated Tony on Drums while the solver had him in Coro
+ * Auto's instrument filler seated Iker on Drums while the solver had him in Coro
  * (2026-11-29; ADR-0078). FOH alongside a voice or an instrument is left as it
  * was. Two copies of the same seat clash as well: a member twice in one cell is
  * a duplicate, and a caller that must exempt the seat being edited does so

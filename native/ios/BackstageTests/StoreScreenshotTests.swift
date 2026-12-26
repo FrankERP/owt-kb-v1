@@ -61,19 +61,19 @@ final class StoreScreenshotTests: XCTestCase {
             StoreFrame(device: device, tabs: tabs, selected: .library) {
                 if device.regular {
                     // The iPad's Biblioteca: the list beside the chosen song (`LibraryView`'s split view).
-                    HStack(alignment: .top, spacing: 0) {
-                        VStack(spacing: 0) {
-                            TopBar(me: me) {}
+                    VStack(spacing: 0) {
+                        PageToolsRow()
+                        HStack(alignment: .top, spacing: 0) {
                             ScrollView {
                                 LibraryScreen(catalogue: .loaded(StoreFixture.catalogue), query: .constant(""), open: { _ in }, retry: {})
                             }
+                            .frame(width: 380)
+                            Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
+                            ScrollView {
+                                SongPage(seed: SongSeed(StoreFixture.sunrise.song), load: .loaded(StoreFixture.sunrise), retry: {})
+                            }
+                            .frame(maxWidth: .infinity)
                         }
-                        .frame(width: 380)
-                        Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
-                        ScrollView {
-                            SongPage(seed: SongSeed(StoreFixture.sunrise.song), load: .loaded(StoreFixture.sunrise), retry: {})
-                        }
-                        .frame(maxWidth: .infinity)
                     }
                 } else {
                     VStack(spacing: 0) {
@@ -107,6 +107,7 @@ final class StoreScreenshotTests: XCTestCase {
                             Text(NoticesCopy.title)
                                 .font(.bsDisplay(52, relativeTo: .largeTitle))
                                 .foregroundStyle(BS.ink)
+                                .besidePageTools()
                                 .padding(.horizontal, 20)
                                 .padding(.top, 28)
                             NoticesScreen(items: StoreFixture.notices(), loaded: true, line: nil, open: { _ in }, retry: {})
@@ -131,6 +132,8 @@ final class StoreScreenshotTests: XCTestCase {
                 .background(BS.base)
                 .environment(\.horizontalSizeClass, device.regular ? .regular : .compact)
                 .environment(\.noticesBell, NoticesBell(unread: 2) {})
+                // An iPad's one bar is the system's tabs, which `StoreFrame` draws.
+                .environment(\.pageTools, device.regular ? PageTools(me: StoreFixture.me) {} : nil)
         )
         host.overrideUserInterfaceStyle = .light
         host.safeAreaRegions = []
@@ -577,7 +580,8 @@ private enum StoreFixture {
             save: { _ in .notSent },
             memberId: { "store-me" },
             now: { now },
-            after: { _, _ in }
+            after: { _, _ in },
+            say: { _ in }
         )
         await model.myAvailability.read()
         XCTAssertEqual(model.myAvailability.phase, .ready)

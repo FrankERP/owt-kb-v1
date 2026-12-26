@@ -98,7 +98,7 @@ final class RulesController {
     /// «No sabemos si se guardó.» (D6h).
     private(set) var unknownSave = false
     /// A toast the screen shows once.
-    var toast: String?
+    var toast: AppToast?
 
     // Haptics
     private(set) var refusals = 0
@@ -386,11 +386,11 @@ final class RulesController {
         switch outcome {
         case .saved:
             saves += 1
-            draftLanded(toast: RulesCopy.saved)
+            draftLanded(toast: .good(RulesCopy.saved))
             await reloadAfterSave()
             return true
         case .unchanged:
-            draftLanded(toast: RulesCopy.alreadySo)
+            draftLanded(toast: .info(RulesCopy.alreadySo))
             await reloadAfterSave()
             return true
         case .refused(let code, let message):
@@ -432,7 +432,7 @@ final class RulesController {
     /// After a save: the new rules, or a line saying the screen still shows the old ones.
     private func reloadAfterSave() async {
         if !land(await calls.read()) {
-            toast = RulesCopy.savedStale
+            toast = .info(RulesCopy.savedStale)
         }
     }
 
@@ -456,14 +456,14 @@ final class RulesController {
         unknownSave = false
         let left = draft.ops(base: base)
         if left.ops.isEmpty && left.blocked.isEmpty {
-            draftLanded(toast: RulesCopy.verified)
+            draftLanded(toast: .good(RulesCopy.verified))
             sheet = nil
         } else {
             await check(afterListo: false)
         }
     }
 
-    private func draftLanded(toast line: String) {
+    private func draftLanded(toast line: AppToast) {
         draft.clear()
         answer = nil
         strip = nil

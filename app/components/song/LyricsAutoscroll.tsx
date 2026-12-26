@@ -338,6 +338,7 @@ export default function LyricsAutoscroll({
             role="group"
             aria-label="Autoscroll"
             data-autoscroll-bar
+            data-screen-foot=""
             className="pointer-events-auto flex animate-fade-in items-center rounded-full border border-accent/30 bg-surface-raised-alt px-1 shadow-xl"
           >
             <Button variant="icon" size="lg" aria-label="Más lento" disabled={slower === null} onClick={() => slower !== null && setRate(slower)}>

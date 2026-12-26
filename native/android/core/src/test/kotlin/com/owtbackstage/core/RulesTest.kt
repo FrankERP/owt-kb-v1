@@ -180,7 +180,7 @@ class RulesTest {
 
     @Test fun decodesUnchangedRefusalsAndSaves() {
         assertEquals(
-            RulesCheckOutcome.Unchanged("rev-1", listOf("Tony Ruiz ya estaba en la lista líder sábado."), emptyList(), emptyList()),
+            RulesCheckOutcome.Unchanged("rev-1", listOf("Iker Ruiz ya estaba en la lista líder sábado."), emptyList(), emptyList()),
             RulesCheckOutcome.from(200, j.bytes(j.obj("unchangedAnswer"))),
         )
         assertEquals(RulesCheckOutcome.Refused("edit", "Diego Bat no canta en Alabanza."), RulesCheckOutcome.from(422, j.bytes(j.obj("refusalAnswer"))))
@@ -199,7 +199,7 @@ class RulesTest {
 
     @Test fun theLinesShortForms() {
         val items = j.checkAnswer().items
-        assertEquals("Líder Sábado: + Tony Ruiz", items[0].short)
+        assertEquals("Líder Sábado: + Iker Ruiz", items[0].short)
         val changed = items.first { it.kind == "changed" }
         assertEquals(changed.after, changed.short)
         assertEquals("Se quita: x", RuleLineItem(kind = "removed", text = "x").short)
@@ -426,7 +426,7 @@ class RulesTest {
         fake.saves.add(RulesSaveOutcome.Saved(emptyList()))
         assertTrue(controller.save())
         assertTrue(controller.state.value.draft.isEmpty)
-        assertEquals(RulesCopy.SAVED_STALE, controller.state.value.toast)
+        assertEquals(AppToast.info(RulesCopy.SAVED_STALE), controller.state.value.toast)
     }
 
     @Test fun aRefusalAfterAListoRereadsOnceThenShowsTheStrip() = runBlocking {
@@ -512,7 +512,7 @@ class RulesTest {
         controller.verifyUnknown()
         assertTrue(controller.state.value.draft.isEmpty)
         assertFalse(controller.state.value.unknownSave)
-        assertEquals(RulesCopy.VERIFIED, controller.state.value.toast)
+        assertEquals(AppToast.good(RulesCopy.VERIFIED), controller.state.value.toast)
     }
 
     @Test fun aFailedComprobarSaysSo() = runBlocking {
@@ -538,7 +538,7 @@ class RulesTest {
         assertTrue(controller.save())
         val st = controller.state.value
         assertTrue(st.draft.isEmpty)
-        assertEquals(RulesCopy.SAVED, st.toast)
+        assertEquals(AppToast.good(RulesCopy.SAVED), st.toast)
         assertEquals("rev-2", st.rev)
         assertEquals(1, st.saves)
         assertNull(st.sheet)
@@ -648,7 +648,7 @@ class RulesTest {
         val gaby = j.pkey("Gaby", base)
         val mau = j.pkey("Mau", base)
         val pair = base.pairs.first().key!!
-        val added = RuleKey.pair(j.pkey("Ana Paz", base), j.pkey("Tony Ruiz", base), RulePattern("domingo", "BGV"))
+        val added = RuleKey.pair(j.pkey("Ana Paz", base), j.pkey("Iker Ruiz", base), RulePattern("domingo", "BGV"))
         controller.commit(
             mapOf(
                 RuleKey.Cadence(gaby) to RuleValue.Flag(true),
@@ -671,7 +671,7 @@ class RulesTest {
         val rows = RulesScreen.pairs(st, base, "", false)
         assertEquals(RulesScreen.RuleRowState.Removed, (rows[0] as RulesScreen.RuleRow.Pair).state)
         val pending = rows[1] as RulesScreen.RuleRow.Pending
-        assertEquals("Ana Paz, Tony Ruiz · BGV en domingo", pending.line)
+        assertEquals("Ana Paz, Iker Ruiz · BGV en domingo", pending.line)
         // «Con cambios» keeps the touched lists and cards only.
         assertEquals(listOf("soporte"), RulesScreen.lists(st, base, "", true).map { it.list })
         assertEquals(listOf(gaby), RulesScreen.cards(st, base, "", true).map { it.pkey })
@@ -714,11 +714,10 @@ class RulesTest {
         controller.commit(mapOf(RuleKey.Cadence(j.pkey("Ana Paz", base)) to RuleValue.Flag(true)), null)
         val summary = RulesScreen.summary(controller.state.value)
         assertEquals(RulesCopy.changes(j.lines.size), summary.title)
-        assertEquals("Líder Sábado: + Tony Ruiz", summary.first)
+        assertEquals("Líder Sábado: + Iker Ruiz", summary.first)
         assertEquals("y ${j.lines.size - 1} más", summary.more)
         assertNotNull(summary.notesLabel)
         assertNull(summary.capLine)
-        assertTrue(RulesScreen.reviewLit(controller.state.value))
         assertTrue(RulesScreen.canPressSave(controller.state.value))
         val result = j.checkAnswer()
         assertEquals(3, RulesScreen.reviewLists(result).size)

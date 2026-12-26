@@ -159,6 +159,8 @@ import Checkbox from "@/app/components/ui/Checkbox";
 import DateField from "@/app/components/ui/DateField";
 import Menu, { MenuHeader, MenuItem } from "@/app/components/ui/Menu";
 import Switch from "@/app/components/ui/Switch";
+import ElapsedTime, { WaitNote } from "./ElapsedTime";
+import { useSeatFill } from "./useSeatFill";
 import { CLEAR_WHAT_LABEL, type ClearScope, type ClearWhat } from "./clearCells";
 
 // T4 of the drag-and-drop plan. `moveOccupant` composes the grid's single write
@@ -368,7 +370,7 @@ function ClearItems({ clear, scope }: { clear: NonNullable<PlannerGridProps["cle
       {CLEAR_ITEMS.map((what) => {
         const n = clear.countFor(scope, what);
         return (
-          <MenuItem key={what} danger disabled={clear.disabled || n === 0} onSelect={() => clear.onClear(scope, what)}>
+          <MenuItem key={what} disabled={clear.disabled || n === 0} onSelect={() => clear.onClear(scope, what)}>
             {`${CLEAR_WHAT_LABEL[what]} (${n})`}
           </MenuItem>
         );
@@ -403,6 +405,10 @@ export const CHART_COLUMN_WIDTH = 300;
 
 /** The right column's width, spent only while a cell is active. */
 export const PICKER_COLUMN_WIDTH = 240;
+
+/** With a mouse on a wide window the month is read whole: shorter cells and chips. A finger keeps the 44 px cell. */
+const DENSE_CELL = "[@media(min-width:1024px)_and_(pointer:fine)]:min-h-[34px] [@media(min-width:1024px)_and_(pointer:fine)]:py-1";
+const DENSE_CHIP = "[@media(min-width:1024px)_and_(pointer:fine)]:py-0.5";
 
 const cellKey = (columnId: string, rowId: string) => `${columnId}|${rowId}`;
 
@@ -662,6 +668,9 @@ export default function PlannerGrid(props: PlannerGridProps) {
   const [pickedMove, setPickedMove] = useState<PickedMove | null>(null);
   const pickerRef = useRef<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
+  // Auto's answer fills the seats in place, in order.
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  useSeatFill(gridRef, autoState.pending);
   /**
    * Below `xl` there is no third column for the candidates, and a list stacked under
    * the whole month is a scroll away from the seat that was tapped — so the picker is
@@ -2180,7 +2189,7 @@ export default function PlannerGrid(props: PlannerGridProps) {
   // row is `xl:items-start`, so this column is exactly as tall as its contents
   // and an `<aside>` sticky inside it has nowhere to travel (which is what the
   // old `lg:sticky lg:top-4` on the aside quietly did — nothing). The top is the
-  // admin rail's own sticky top, the same calc as `BOARD_STICKY` (the lg:h-24
+  // admin rail's own sticky top, the same calc as `BOARD_STICKY` (the lg:h-16
   // navbar plus the impersonation banner), so the chart stays beside the rows
   // being edited while the page scrolls; the sidebar caps its own height against
   // the same offset.
@@ -2189,7 +2198,7 @@ export default function PlannerGrid(props: PlannerGridProps) {
       <div
         data-participation-rail="panel"
         data-rail-placement="column"
-        className="min-w-0 xl:order-1 xl:w-[300px] xl:shrink-0 xl:sticky xl:top-[calc(6rem+env(safe-area-inset-top)+var(--impersonation-offset))]"
+        className="min-w-0 xl:order-1 xl:w-[300px] xl:shrink-0 xl:sticky xl:top-[calc(4rem+env(safe-area-inset-top)+var(--impersonation-offset))]"
       >
         {participation}
       </div>
@@ -2201,7 +2210,7 @@ export default function PlannerGrid(props: PlannerGridProps) {
   // `xl:order-*` is the only thing that puts the chart on the left, and only
   // once there is width for it.
   const regions = (
-    <div className="flex flex-col gap-3 xl:flex-row xl:items-start">
+    <div ref={gridRef} className="flex flex-col gap-3 xl:flex-row xl:items-start">
       {centre}
       {pickerColumn}
       {pickerSheet}
@@ -2258,14 +2267,23 @@ export default function PlannerGrid(props: PlannerGridProps) {
       ) : (
         <>
       {/* ── Auto controls ─────────────────────────────────────────────────── */}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className={`flex flex-wrap items-center gap-x-3 ${mode === "create" ? "gap-y-5 pb-2" : "gap-y-3"}`}>
         {mode === "create" && (
-          <Button variant="primary" size="lg"
-            onClick={handleAutoClick}
-            disabled={!!autoState.disabledReason || autoState.pending}
-          >
-            {autoState.pending ? "Calculando..." : "Auto-asignar con Solver"}
-          </Button>
+          <div className="relative">
+            <Button variant="primary" size="lg"
+              onClick={handleAutoClick}
+              disabled={!!autoState.disabledReason || autoState.pending}
+              aria-busy={autoState.pending || undefined}
+              // The width of its longest label, so the row holds still when it starts and when it ends.
+              className="min-w-[13.5rem]"
+            >
+              {autoState.pending ? <>Generando… <ElapsedTime /></> : "Auto-asignar con Solver"}
+            </Button>
+            {/* In the room the row keeps under itself, so the grid holds still when it comes and goes. */}
+            <p role="status" className="absolute left-0 top-full whitespace-nowrap pt-0.5 font-body text-[13px] leading-snug text-ink-muted">
+              {autoState.pending && <WaitNote />}
+            </p>
+          </div>
         )}
         {mode === "create" && fillEmpty && (
           <span className="inline-flex items-center gap-2">
@@ -2783,15 +2801,30 @@ function ColumnHeader({
           shows it as skipped and refuses the toggle instead of offering an
           un-skip that changes nothing. */}
       {!stored && (
-        <Checkbox
-          className="font-body text-[13px] text-ink-dim"
-          checked={skipped || blockCopy !== null}
-          disabled={blockCopy !== null}
-          onChange={onToggleSkip}
-          aria-label={`Omitir ${column.date}`}
-        >
-          Omitir
-        </Checkbox>
+        <div className="flex flex-wrap items-center justify-between gap-x-2">
+          <Checkbox
+            className="font-body text-[13px] text-ink-dim"
+            checked={skipped || blockCopy !== null}
+            disabled={blockCopy !== null}
+            onChange={onToggleSkip}
+            aria-label={`Omitir ${column.date}`}
+          >
+            Omitir
+          </Checkbox>
+          {clear && (
+            <Menu
+              label={`Borrar en ${column.date}`}
+              align="start"
+              trigger={
+                <Button variant="ghost" size="sm" disabled={clear.disabled} aria-label={`Borrar en ${column.date}`}>
+                  Borrar
+                </Button>
+              }
+            >
+              <ClearItems clear={clear} scope={{ kind: "service", columnId: column.columnId }} />
+            </Menu>
+          )}
+        </div>
       )}
       {/* C1 §6.2: not on a column blocked from creation — its value is stored and edited in stored mode. */}
       {!stored && fairness && blockCopy === null && (
@@ -2802,19 +2835,6 @@ function ColumnHeader({
           past={isFairnessColumnPast(column, todayIso)}
           ariaLabel={fairnessSwitchLabel(column)}
         />
-      )}
-      {!stored && clear && (
-        <Menu
-          label={`Borrar en ${column.date}`}
-          align="start"
-          trigger={
-            <Button variant="ghost" size="sm" disabled={clear.disabled} aria-label={`Borrar en ${column.date}`}>
-              Borrar
-            </Button>
-          }
-        >
-          <ClearItems clear={clear} scope={{ kind: "service", columnId: column.columnId }} />
-        </Menu>
       )}
       {!stored && blockCopy && (
         <p className={`font-body text-xs text-warning-strong ${CARD_STYLE.longText}`}>{blockCopy}</p>
@@ -2912,32 +2932,29 @@ function RowGroup({
   return (
     <>
       {/*
-        D-defect-2: the label, "asignación manual" tag, and Eliminar used to
-        share one `flex items-center` line with Eliminar pushed via
-        `ml-auto` — for long labels (BASS, CONSOLE) the three pieces
-        exceeded 160px and Eliminar spilled into the first grid cell. Each
-        piece now gets its own line so none of them can compete for the
-        same horizontal space; the column track itself grows to fit the
+        D-defect-2: the label, "asignación manual" tag, and the word Eliminar
+        used to share one line, and for long labels the three pieces spilled
+        into the first grid cell. The tag has its own line and the remove
+        control is a ✕ beside the label; the column track grows to fit the
         longest label instead of clipping (`minmax(176px, max-content)`
-        above). The accessible name (`Eliminar fila {label}`) is unchanged.
+        above). Its accessible name is `Eliminar fila {label}`.
       */}
       <div className={`${labelMinWClass} ${stickyLabelClass} px-1 py-1`}>
         <div className="flex flex-col items-start gap-0.5">
           {/* Legibility pass — one step up from `text-xs`. The track is
               `minmax(176px, max-content)` and the label already wraps
               (`break-words`), so a wider word grows the track instead of
-              spilling into the first cell (D-defect-2). The stored editor's
-              «Eliminar» is a ✕ on the label's own line: six «ELIMINAR» words
-              down the column read as six warnings (the accessible name is the
-              same either way). */}
+              spilling into the first cell (D-defect-2). «Eliminar» is a ✕ on the
+              label's own line, in the quiet ink: six red words down a clean
+              month read as six problems, and cost a line per row. Red here is
+              only a conflict (2026-12-26). */}
           <span className="flex items-center gap-1">
             <span className="font-body text-[15px] font-semibold text-ink-muted break-words">
               {row.label}
             </span>
-            {onRemove && !manualTag && (
+            {onRemove && (
               <Button
                 variant="icon"
-                tone="danger"
                 onClick={onRemove}
                 disabled={mutationLocked}
                 aria-label={`Eliminar fila ${row.label}`}
@@ -2952,17 +2969,6 @@ function RowGroup({
             <span className="font-body text-xs text-ink-dim">
               asignación manual
             </span>
-          )}
-          {onRemove && manualTag && (
-            <button
-              type="button"
-              onClick={onRemove}
-              disabled={mutationLocked}
-              aria-label={`Eliminar fila ${row.label}`}
-              className="font-body text-xs font-semibold text-negative-fg/80 hover:text-negative-fg"
-            >
-              Eliminar
-            </button>
           )}
         </div>
         {removeError && <p className="font-body text-xs text-negative-fg">{removeError}</p>}
@@ -3161,9 +3167,9 @@ function GridCellView({
       data-date={column.date}
       data-column-id={column.columnId}
       data-active={active ? "true" : undefined}
-      className={`relative min-h-[44px] ${minWClass} rounded-lg border px-2 py-1.5 transition-colors ${
+      className={`relative min-h-[44px] ${minWClass} rounded-lg border px-2 py-1.5 ${DENSE_CELL} transition-colors ${
         overflow ? "border-warning-fg/40 bg-warning-fg/5" : "border-accent/15 hover:border-accent/40"
-      } ${mutationLocked ? "cursor-not-allowed opacity-60" : "cursor-pointer"} ${active ? "ring-2 ring-accent ring-offset-2 ring-offset-surface-base" : ""} ${
+      } ${mutationLocked ? "cursor-not-allowed opacity-50" : "cursor-pointer"} ${active ? "ring-2 ring-accent ring-offset-2 ring-offset-surface-base" : ""} ${
         isDropTarget ? "border-accent bg-accent/10" : ""
       }`}
     >
@@ -3193,7 +3199,7 @@ function GridCellView({
         // Still emitted ONLY where it says something — `aria-expanded={active}`
         // once printed "collapsed" on all ~60 cells of a ten-column month.
         aria-expanded={active ? true : undefined}
-        className="absolute inset-0 rounded-lg disabled:cursor-not-allowed"
+        className="press-none absolute inset-0 rounded-lg disabled:cursor-not-allowed"
       />
       {/*
         `relative` is load-bearing: the overlay above is positioned, so without
@@ -3303,7 +3309,7 @@ function GridCellView({
                 // TEXT stays `text-ink-muted`: the `+N`'s `text-warning-strong`
                 // is ~3.5:1 on that fill in the light theme, and the name is the
                 // point (ADR-0045).
-                className={`rounded-full border px-2.5 py-1 font-body text-sm font-semibold text-ink ${CARD_STYLE.longText} ${
+                className={`rounded-full border px-2.5 py-1 ${DENSE_CHIP} font-body text-sm font-semibold text-ink ${CARD_STYLE.longText} ${
                   isDuplicate || ruleBroken
                     ? "border-negative-strong/50 bg-negative-strong/10"
                     : tipoMismatch || pinKinds.length > 0

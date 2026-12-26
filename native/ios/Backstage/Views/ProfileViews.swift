@@ -59,17 +59,14 @@ struct ProfileSheet: View {
                     Button("Listo") { dismiss() }
                 }
             }
-            .overlay(alignment: .top) {
-                if let notice {
-                    PublicationToast(text: notice)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
+            .overlay(alignment: .bottom) {
+                ToastSlot(toast: notice.map { .good($0) }).allowsHitTesting(false)
             }
-            .animation(.easeOut(duration: 0.25), value: notice)
             .task(id: notice) {
-                guard notice != nil else { return }
-                try? await Task.sleep(nanoseconds: 2_600_000_000)
-                if !Task.isCancelled { notice = nil }
+                guard let notice else { return }
+                AccessibilityNotification.Announcement(notice).post()
+                try? await Task.sleep(for: .seconds(AppToast.seconds))
+                if !Task.isCancelled { self.notice = nil }
             }
         }
         // Every opening reads again: the devices, the calendar, whether the last sign-in is recent.
@@ -158,7 +155,7 @@ struct ProfileSheet: View {
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .overlay(Capsule().strokeBorder(BS.warning.opacity(0.4), lineWidth: 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
     }
 }
 
@@ -225,15 +222,16 @@ private struct ProfileHeader: View {
                         }
                     Image(systemName: "camera.fill")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(BS.base)
+                        .foregroundStyle(BS.onBrand)
                         .frame(width: 28, height: 28)
-                        .background(Circle().fill(BS.accent))
+                        .background(Circle().fill(BS.brand))
                         .overlay(Circle().strokeBorder(BS.base, lineWidth: 2))
                         .offset(x: 2, y: 2)
                 }
             }
             .buttonStyle(CardPressStyle())
             .disabled(profile.photoBusy)
+            .staysBright(profile.photoBusy)
             .accessibilityLabel("Cambiar foto")
             VStack(alignment: .leading, spacing: 4) {
                 Text(me.displayName)
@@ -388,15 +386,15 @@ private struct PushPrefsBlock: View {
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
-                        .tint(BS.accent)
+                        .toggleStyle(BrandToggleStyle())
                         .disabled(profile.savingPrefs.contains(row.field))
+                        .staysBright()
                         .padding(.horizontal, 14)
                         .padding(.vertical, 12)
                     }
                 }
                 .profileCard()
                 }
-                .sensoryFeedback(.selection, trigger: profile.settings?.pushPrefs)
                 ProfileLine(text: PushCopy.prefsFootnote, tone: BS.inkDim)
                 if let line = profile.pushPrefsLine {
                     ProfileLine(text: line, tone: BS.warning)
@@ -446,14 +444,14 @@ private struct EmailPrefsBlock: View {
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
-                        .tint(BS.accent)
+                        .toggleStyle(BrandToggleStyle())
                         .disabled(profile.savingPrefs.contains(row.field))
+                        .staysBright()
                         .padding(.horizontal, 14)
                         .padding(.vertical, 12)
                     }
                 }
                 .profileCard()
-                .sensoryFeedback(.selection, trigger: profile.settings?.emailPrefs)
                 if let line = profile.prefsLine {
                     ProfileLine(text: line, tone: BS.warning)
                 }
@@ -536,7 +534,7 @@ private struct CalendarBlock: View {
                 }
             }
             .profileCard()
-            .sensoryFeedback(.success, trigger: copied) { _, now in now }
+            .haptic(.toggle, trigger: copied) { _, now in now }
             .task(id: copied) {
                 guard copied else { return }
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
@@ -553,7 +551,7 @@ private struct CalendarBlock: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 Button {
-                    withAnimation(.easeOut(duration: 0.2)) { howOpen.toggle() }
+                    withAnimation(Motion.move) { howOpen.toggle() }
                 } label: {
                     HStack(spacing: 6) {
                         Text("¿Cómo funciona?")
@@ -565,7 +563,7 @@ private struct CalendarBlock: View {
                     .foregroundStyle(BS.accent)
                     .frame(minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .accessibilityAddTraits(howOpen ? .isSelected : [])
                 if howOpen {
                     Text("En el iPhone, «Suscribirme» agrega el calendario a la app Calendario y se actualiza solo. Google Calendar se agrega desde una computadora (calendar.google.com); después aparece también en tu celular. Google revisa los cambios cada varias horas; el iPhone, más seguido. «Solo los míos» trae únicamente los servicios donde te toca servir. El enlace es personal: no lo compartas. Si antes descargaste tus servicios, borra esos eventos para no verlos dos veces.")
@@ -585,8 +583,9 @@ private struct CalendarBlock: View {
                     .foregroundStyle(BS.accent)
                     .frame(minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .disabled(profile.feedBusy)
+                .staysBright(profile.feedBusy)
                 if let line = profile.feedLine {
                     ProfileLine(text: line, tone: line == ProfileCopy.feedRotated ? BS.positive : BS.warning)
                 }
@@ -764,6 +763,7 @@ private struct DevicesBlock: View {
                 ProgressView()
             } else {
                 Button("Cerrar sesión ahí") { confirming = device }
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(14, .semibold))
                     .foregroundStyle(BS.accent)
                     .frame(minHeight: 44)
@@ -828,10 +828,11 @@ struct ReauthCard: View {
             Button {
                 Task { await reauthenticate() }
             } label: {
-                if busy { ProgressView().tint(BS.base) } else { Text(ProfileCopy.reauthAction) }
+                if busy { ProgressView().tint(BS.onBrand) } else { Text(ProfileCopy.reauthAction) }
             }
             .buttonStyle(BrandButtonStyle())
             .disabled(busy)
+            .staysBright(busy)
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.accent.opacity(0.05)))
@@ -1124,8 +1125,9 @@ struct AccountDeletionContent<Reauth: View>: View {
                 .overlay(Capsule().strokeBorder(BS.negative.opacity(0.4), lineWidth: 1))
                 .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .disabled(state.sending || state.needsReauth)
+            .staysBright(state.sending)
         }
     }
 }
@@ -1231,6 +1233,7 @@ private struct ProfileRow: View {
             Button(action: action) { content(tappable: true) }
                 .buttonStyle(CardPressStyle())
                 .disabled(busy)
+                .staysBright(busy)
         } else {
             content(tappable: false)
         }
@@ -1242,6 +1245,8 @@ private struct ProfileRow: View {
                 Image(systemName: icon)
                     .font(.system(size: 15))
                     .foregroundStyle(BS.accent)
+                    .contentTransition(.symbolEffect(.replace))
+                    .animation(Motion.fade, value: icon)
                     .frame(width: 32, height: 32)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.14)))
             }
@@ -1348,6 +1353,7 @@ private struct ProfileLoadFailed: View {
         VStack(alignment: .leading, spacing: 10) {
             ProfileLine(text: line, tone: BS.warning)
             Button(ProfileCopy.retry, action: retry)
+                .buttonStyle(WordButtonStyle())
                 .font(.bsBody(15, .semibold))
                 .foregroundStyle(BS.accent)
                 .frame(minHeight: 44)

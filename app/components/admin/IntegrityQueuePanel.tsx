@@ -239,7 +239,7 @@ export default function IntegrityQueuePanel({
           </span>
         </Button>
         <span
-          className={`shrink-0 rounded-full border px-2 py-0.5 font-label text-[11px] uppercase tracking-widest ${toneStyle}`}
+          className={`shrink-0 rounded-full border px-2 py-0.5 font-label text-[12px] ${toneStyle}`}
         >
           {tone === "unknown" ? "?" : queue.count}
         </span>

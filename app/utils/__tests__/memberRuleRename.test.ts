@@ -11,7 +11,7 @@ function restriction(key: string, person: string, extra: Record<string, unknown>
 const roster: RosterRow[] = [
   { _id: "vale", member_name: "Valentina Sandoval", alias: "Vale" },
   { _id: "pau", member_name: "Paula Ríos", alias: "Pau" },
-  { _id: "tony", member_name: "Antonio", alias: "Tony" },
+  { _id: "iker", member_name: "Isidro", alias: "Iker" },
 ];
 
 function rules(extra: Record<string, unknown> = {}) {
@@ -21,7 +21,7 @@ function rules(extra: Record<string, unknown> = {}) {
     sundayLeads: ["vale"],
     restrictions: [restriction("r1", "Vale"), restriction("r2", "Pau")],
     conflicts: [{ _type: "solverConflict", _key: "c1", id: "c1", personA: "Pau", personB: "Vale", pattern: "Sun.*" }],
-    presence: [{ _type: "solverPresence", _key: "p1", id: "p1", persons: ["Tony", "Vale"], pattern: "Sun.BGV" }],
+    presence: [{ _type: "solverPresence", _key: "p1", id: "p1", persons: ["Iker", "Vale"], pattern: "Sun.BGV" }],
     ...extra,
   };
 }
@@ -36,7 +36,7 @@ describe("planRuleRename (D6)", () => {
     expect(plan.sets).toEqual({
       'restrictions[_key=="r1"].person': "Valeria",
       'conflicts[_key=="c1"].personB': "Valeria",
-      'presence[_key=="p1"].persons': ["Tony", "Valeria"],
+      'presence[_key=="p1"].persons': ["Iker", "Valeria"],
     });
     expect(plan.renamed).toBe(3);
     expect(plan.lines[0]).toMatch(/^Regla: «Vale: .*» → «Valeria: /);
@@ -121,7 +121,7 @@ describe("D12 helpers", () => {
   it("nameTakenBy finds another member's name or alias, never the person's own", () => {
     expect(nameTakenBy(roster, "vale", ["pau"])?.other._id).toBe("pau");
     expect(nameTakenBy(roster, "vale", ["Valentina Sandoval"])).toBeNull();
-    expect(nameTakenBy(roster, null, ["Antonio "])?.other._id).toBe("tony");
+    expect(nameTakenBy(roster, null, ["Isidro "])?.other._id).toBe("iker");
   });
 
   it("orphanRuleWarnings reports a rule text that names nobody and would name the new person", () => {

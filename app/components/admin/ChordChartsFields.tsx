@@ -55,7 +55,7 @@ export function ChordChartsFields({
                       onClick={() => onChange(moveChart(charts, chart.id, -1))}
                       disabled={i === 0}
                       aria-label={`Subir cifrado ${i + 1}`}
-                      className="rounded border border-accent/20 px-2 py-1.5 font-label text-[10px] uppercase tracking-widest text-mono-500 transition-colors hover:border-accent/50 hover:text-accent disabled:opacity-30"
+                      className="rounded border border-accent/20 px-2 py-1.5 font-label text-[10px] uppercase tracking-widest text-mono-500 transition-colors hover:border-accent/50 hover:text-accent disabled:opacity-50"
                     >
                       Subir
                     </button>
@@ -64,7 +64,7 @@ export function ChordChartsFields({
                       onClick={() => onChange(moveChart(charts, chart.id, 1))}
                       disabled={i === charts.length - 1}
                       aria-label={`Bajar cifrado ${i + 1}`}
-                      className="rounded border border-accent/20 px-2 py-1.5 font-label text-[10px] uppercase tracking-widest text-mono-500 transition-colors hover:border-accent/50 hover:text-accent disabled:opacity-30"
+                      className="rounded border border-accent/20 px-2 py-1.5 font-label text-[10px] uppercase tracking-widest text-mono-500 transition-colors hover:border-accent/50 hover:text-accent disabled:opacity-50"
                     >
                       Bajar
                     </button>

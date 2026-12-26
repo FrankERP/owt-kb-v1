@@ -7,7 +7,8 @@ import { rolloutAllows } from "@/app/utils/rollout";
 import { addDaysIso, eventHeading } from "@/app/utils/jovenesEventView";
 import { jovenesDayEntry } from "@/app/utils/calendarMinistry";
 import { dayTitle, mySeats } from "@/app/utils/agenda";
-import { daysUntil, formatCountdown } from "@/app/utils/daysUntil";
+import { CountdownChip } from "@/app/components/service/ServiceCountdown";
+import { COUNTDOWN_CHIP, MINE_CHIP } from "@/app/utils/serviceToneStyle";
 import { isMinistryManager, plansInMinistry } from "@/app/utils/ministryAccess";
 import { showsProgramEditor } from "@/app/utils/jovenesPlannerModel";
 import { readJovenesPeople } from "@/app/utils/jovenesPeople";
@@ -26,6 +27,8 @@ import MeetingMeta from "@/app/components/jovenes/MeetingMeta";
 import PartForm from "@/app/components/jovenes/PartForm";
 import ProgramEditor from "@/app/components/jovenes/ProgramEditor";
 import { revealProps } from "@/app/utils/reveal";
+import QuietState from "@/app/components/ui/QuietState";
+import RetryRead from "@/app/components/RetryRead";
 
 export const metadata: Metadata = {
   title: "Reunión de Jóvenes — Backstage",
@@ -36,9 +39,6 @@ const TZ = "America/Mexico_City";
 /** No upper bound on purpose: a link to a meeting planned a year ahead must open. */
 const FAR = "9999-12-31";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-const COUNTDOWN_CHIP =
-  "rounded-full border border-ink/[0.16] px-2.5 py-0.5 font-label text-[10px] uppercase tracking-widest text-ink-muted";
 
 // ONE meeting (ADR-0089), where «Llenar mi parte» lands — from the «Te toca» email, from a part of
 // yours on any card, from the program editor. Its one read is `readMinistryEvents` (ADR-0081): the
@@ -100,9 +100,7 @@ export default async function JovenesMeetingPage({ params }: { params: Promise<{
         <Navbar title="Jóvenes" />
         <div className="mx-auto max-w-3xl px-5 pb-16 pt-8 sm:px-6">
           {back}
-          <p role="alert" className="mt-8 border-l-2 border-negative-strong/60 py-1 pl-4 font-body text-[15px] leading-snug text-negative-fg">
-            No pudimos leer esta reunión en este momento. Intenta de nuevo más tarde.
-          </p>
+          <QuietState failed role="alert" text="No pudimos leer esta reunión."><RetryRead /></QuietState>
         </div>
       </div>
     );
@@ -153,9 +151,9 @@ export default async function JovenesMeetingPage({ params }: { params: Promise<{
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 <AudienceChips audience={event.audience} />
                 {!event.published && <span className={COUNTDOWN_CHIP}>Borrador</span>}
-                {event.date >= today && <span className={COUNTDOWN_CHIP}>{formatCountdown(daysUntil(event.date))}</span>}
+                {event.date >= today && <CountdownChip date={event.date} time={event.time} />}
                 {mine.length > 0 && (
-                  <span className="rounded-full border border-positive-fg/35 bg-positive-fg/10 px-2.5 py-0.5 font-label text-[10px] uppercase tracking-widest text-positive-fg">
+                  <span className={MINE_CHIP}>
                     Tú · {mine.join(" · ")}
                   </span>
                 )}

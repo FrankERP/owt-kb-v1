@@ -19,7 +19,7 @@ Looking at the screens with that in mind, the argument of ADR-0086 did not hold:
 - **Inicio is not one thing.** It is the next service and one to three more under «Después», each
   a line of grey text between two hairlines. `/me` is the same list for one person, and the
   agenda is every service of two months as rows that spell the whole team out («Lead Lia, Jaime ·
-  Keys Mely · Drums Tony · EG Frank · EG Poncho · AG Vega · 5 canciones»).
+  Keys Mely · Drums Iker · EG Frank · EG Poncho · AG Omar · 5 canciones»).
 - **Everything was a word.** The date, the seat, who leads, what is played. The app already had
   faces and did not show them on these screens: 31 of 45 members have a photo (measured on
   production, 2026-11-12). Songs had no picture at all.

@@ -12,11 +12,11 @@ enum ClassesEnd {
     static func sheet(_ write: PlannerWrite, created: Bool, deleting: Bool, published: Bool = true) -> PlannerSheetEnd {
         switch write {
         case .saved:
-            if !deleting, !published { return .close(toast: ClassesCopy.savedDraft, month: nil) }
-            return .close(toast: deleting ? ClassesCopy.deleted : created ? ClassesCopy.created : ClassesCopy.saved, month: nil)
-        case .alreadyCreated: return .close(toast: ClassesCopy.alreadyCreated, month: nil)
-        case .stale: return .close(toast: ClassesCopy.stale, month: nil)
-        case .gone: return .close(toast: ClassesCopy.gone, month: nil)
+            if !deleting, !published { return .close(toast: .good(ClassesCopy.savedDraft), month: nil) }
+            return .close(toast: .good(deleting ? ClassesCopy.deleted : created ? ClassesCopy.created : ClassesCopy.saved), month: nil)
+        case .alreadyCreated: return .close(toast: .info(ClassesCopy.alreadyCreated), month: nil)
+        case .stale: return .close(toast: .bad(ClassesCopy.stale), month: nil)
+        case .gone: return .close(toast: .bad(ClassesCopy.gone), month: nil)
         case .notAllowed(let text), .refused(let text): return .stay(text)
         case .notRun: return .stay(PlannerCopy.notRun)
         case .noAccess: return .lost
@@ -29,13 +29,13 @@ enum ClassesEnd {
     /// answers 409, a repeated swap would trade back): it closes and reads.
     static func action(_ write: PlannerWrite, success: String) -> PlannerSheetEnd {
         switch write {
-        case .saved: return .close(toast: success, month: nil)
-        case .alreadyCreated, .stale: return .close(toast: ClassesCopy.shiftChanged, month: nil)
-        case .gone: return .close(toast: ClassesCopy.gone, month: nil)
+        case .saved: return .close(toast: .good(success), month: nil)
+        case .alreadyCreated, .stale: return .close(toast: .bad(ClassesCopy.shiftChanged), month: nil)
+        case .gone: return .close(toast: .bad(ClassesCopy.gone), month: nil)
         case .notAllowed(let text), .refused(let text): return .stay(text)
         case .notRun: return .stay(PlannerCopy.notRun)
         case .noAccess: return .lost
-        case .unknown: return .close(toast: ClassesCopy.unknownWrite, month: nil)
+        case .unknown: return .close(toast: .bad(ClassesCopy.unknownWrite), month: nil)
         }
     }
 }
@@ -70,12 +70,12 @@ private struct ClassesGroupChip: View {
             }
             .foregroundStyle(on ? BS.ink : BS.inkMuted)
             .padding(.horizontal, 14)
-            .frame(minHeight: 40)
+            .frame(minHeight: 44)
             .background(Capsule().fill(on ? tone.opacity(0.16) : BS.ink.opacity(0.04)))
             .overlay(Capsule().strokeBorder(on ? tone : BS.ink.opacity(0.14), lineWidth: on ? 1.5 : 1))
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel(group.name)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -125,12 +125,12 @@ private struct ClassDoneButton: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(!enabled)
-        .opacity(enabled || running ? 1 : 0.5)
+        .staysBright(running)
         .accessibilityLabel("Hecho: \(card.heading), \(ServiceDay.longLabel(card.date))")
         .accessibilityAddTraits(card.done ? .isSelected : [])
-        .sensoryFeedback(.success, trigger: card.done)
+        .haptic(.done, trigger: card.done) { _, now in now }
     }
 }
 
@@ -202,7 +202,7 @@ struct ClassCardView: View {
                     .quietCapsule()
                 }
                 .disabled(card.rev == nil)
-                .opacity(card.rev == nil ? 0.45 : 1)
+                .opacity(card.rev == nil ? 0.5 : 1)
                 .accessibilityLabel("Opciones de \(card.heading), \(ServiceDay.longLabel(card.date))")
             }
             if card.rev == nil { PlannerNoRevNote().padding(.top, 6) }
@@ -252,23 +252,19 @@ struct JovenesClassesContent: View {
             case .loading:
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(0..<3, id: \.self) { _ in
-                        RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
-                            .fill(BS.ink.opacity(0.05))
-                            .frame(height: 132)
+                        SkeletonBlock(height: 132, radius: BS.panelRadius)
                     }
                 }
                 .padding(.top, 16)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Cargando las clases")
             case .failed:
-                VStack(alignment: .leading, spacing: 16) {
-                    quiet(ClassesCopy.failed)
-                    Button("Intentar de nuevo") { act(.retry) }.buttonStyle(BrandButtonStyle())
-                }
-                .padding(.top, 12)
+                QuietState(ClassesCopy.failed, .failed) { act(.retry) }
+                    .padding(.top, 12)
             case .notAllowed(let words):
-                quiet(words)
+                QuietState(words, .closed)
             case .unavailable:
-                quiet(JovenesCopy.unavailable)
+                QuietState(JovenesCopy.unavailable, .closed)
             case .loaded(let body):
                 loaded(body)
             }
@@ -304,7 +300,7 @@ struct JovenesClassesContent: View {
                 .padding(.vertical, 2)
             }
             .scrollClipDisabled()
-            .sensoryFeedback(.selection, trigger: body.group)
+            .haptic(.pick, trigger: body.group)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Grupo")
             .padding(.top, 16)
@@ -312,22 +308,7 @@ struct JovenesClassesContent: View {
         if let roster = body.roster(picked) {
             rosterView(roster, body: body)
         } else {
-            VStack(spacing: 12) {
-                Image(systemName: "calendar.badge.exclamationmark").font(.system(size: 24)).foregroundStyle(BS.inkDim)
-                Text(ClassesCopy.empty(body.groupName))
-                    .font(.bsBody(15))
-                    .foregroundStyle(BS.inkMuted)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.vertical, 40)
-            .padding(.horizontal, 24)
-            .frame(maxWidth: .infinity)
-            .overlay(
-                RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
-                    .strokeBorder(BS.ink.opacity(0.16), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-            )
-            .padding(.top, 16)
+            QuietState(ClassesCopy.empty(body.groupName), .icon("calendar"))
         }
     }
 
@@ -376,7 +357,7 @@ struct JovenesClassesContent: View {
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .accessibilityValue(showPast ? "abiertas" : "cerradas")
             .padding(.top, 10)
             if showPast {
@@ -384,7 +365,7 @@ struct JovenesClassesContent: View {
             }
         }
         if roster.months.isEmpty {
-            Text(ClassesCopy.nothingAhead).font(.bsBody(15)).foregroundStyle(BS.inkMuted).padding(.top, 16)
+            QuietState(ClassesCopy.nothingAhead, .icon("calendar"))
         } else {
             ForEach(roster.months) { m in
                 Text(m.label.uppercased())
@@ -411,14 +392,6 @@ struct JovenesClassesContent: View {
                 )
             }
         }
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -475,7 +448,7 @@ struct JovenesClassesSection: View {
             controller.picked = series
             controller.showPast = false
         case .togglePast:
-            withAnimation(.snappy(duration: 0.25)) { controller.showPast.toggle() }
+            withAnimation(Motion.slide) { controller.showPast.toggle() }
         case .newClass:
             // The web's `openClass(null)`: the roster on screen, today's date, the group's defaults.
             var form = body.newClass
@@ -525,10 +498,10 @@ final class ClassSheetState {
     var settled = false
 
     /// True when the sheet should close.
-    func apply(_ end: PlannerSheetEnd, controller: JovenesClassesController, toast: (String) -> Void) async -> Bool {
+    func apply(_ end: PlannerSheetEnd, controller: JovenesClassesController, toast: (AppToast) -> Void) async -> Bool {
         switch end {
-        case .close(let text, _):
-            toast(text)
+        case .close(let line, _):
+            toast(line)
             Task { await controller.reload() }
             return true
         case .stay(let text):
@@ -565,17 +538,17 @@ private struct ClassTrackPicker: View {
                             .font(.bsBody(15, on ? .semibold : .regular))
                             .foregroundStyle(on ? BS.ink : BS.inkMuted)
                             .padding(.horizontal, 14)
-                            .frame(minHeight: 40)
+                            .frame(minHeight: 44)
                             .background(Capsule().fill(on ? tone.opacity(0.16) : BS.ink.opacity(0.04)))
                             .overlay(Capsule().strokeBorder(on ? tone : BS.ink.opacity(0.14), lineWidth: on ? 1.5 : 1))
                             .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .disabled(disabled)
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            .sensoryFeedback(.selection, trigger: track)
+            .haptic(.pick, trigger: track)
             if track == .corazon {
                 Text(ClassesCopy.corazonHelp).font(.bsBody(13)).foregroundStyle(BS.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
@@ -628,6 +601,8 @@ struct ClassSheet: View {
     @State private var opened: ClassForm
     @State private var state = ClassSheetState()
     @State private var confirmDiscard = false
+    /// How a save that made the class visible ended, said in this sheet as a meeting's is.
+    @State private var published: PublishedEnd?
 
     init(controller: JovenesClassesController, body: ClassesBody, form: ClassForm, stored: ClassCard?, token: String) {
         self.controller = controller
@@ -647,6 +622,10 @@ struct ClassSheet: View {
     }
 
     var body: some View {
+        if let published { PublishedEndView(end: published) { dismiss() } } else { editor }
+    }
+
+    private var editor: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -656,7 +635,7 @@ struct ClassSheet: View {
                             FlowLayout(spacing: 6, lineSpacing: 6) {
                                 ForEach(suggestions, id: \.self) { s in
                                     Button { form.series = s } label: { JovenesChip(text: s) }
-                                        .buttonStyle(.plain)
+                                        .buttonStyle(PressStyle())
                                         .disabled(locked)
                                         .accessibilityLabel("Usar el rol \(s)")
                                 }
@@ -728,11 +707,11 @@ struct ClassSheet: View {
         Button {
             Task { await save() }
         } label: {
-            if state.saving { ProgressView().tint(BS.base) } else { Text(state.frozen ? "Intentar de nuevo" : "Guardar") }
+            if state.saving { ProgressView().tint(BS.onBrand) } else { Text(state.frozen ? "Intentar de nuevo" : "Guardar") }
         }
         .buttonStyle(BrandButtonStyle())
         .disabled(state.saving || state.settled)
-        .opacity(state.settled ? 0.45 : 1)
+        .staysBright(state.saving)
         if let stored, !state.frozen {
             if state.confirmDelete {
                 Button(role: .destructive) {
@@ -744,6 +723,7 @@ struct ClassSheet: View {
                 .disabled(locked)
             } else {
                 Button("Borrar clase") { state.confirmDelete = true }
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(15, .semibold))
                     .foregroundStyle(BS.negative)
                     .frame(maxWidth: .infinity)
@@ -776,7 +756,16 @@ struct ClassSheet: View {
         state.saving = false
         let end = ClassesEnd.sheet(write, created: stored == nil, deleting: false, published: sent.published)
         if case .close = end, case .saved = write { controller.picked = JovenesText.trim(sent.series) }
-        if await state.apply(end, controller: controller, toast: { model.toast = $0 }) { dismiss() }
+        // A save that publishes it says so here, as a meeting's does; any other end keeps its toast.
+        let made = PublishedEnd.lesson(sent, wasPublished: stored?.published == true)
+        var line: AppToast?
+        let closes = await state.apply(end, controller: controller) { line = $0 }
+        if closes, let made, line?.tone == .good {
+            published = made
+        } else {
+            if let line { model.toast = line }
+            if closes { dismiss() }
+        }
     }
 
     private func remove(_ stored: ClassCard) async {
@@ -829,10 +818,11 @@ struct BookFormContent: View {
             if !rows.isEmpty { list }
             if let message { plannerLine(message, tone: BS.negative) }
             Button(action: create) {
-                if sending { ProgressView().tint(BS.base) } else { Text(frozen ? "Intentar de nuevo" : "Crear clases") }
+                if sending { ProgressView().tint(BS.onBrand) } else { Text(frozen ? "Intentar de nuevo" : "Crear clases") }
             }
             .buttonStyle(BrandButtonStyle())
             .disabled(sending)
+            .staysBright(sending)
         }
     }
 
@@ -887,17 +877,16 @@ struct BookFormContent: View {
 
     private func small(_ icon: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(BS.inkMuted).frame(width: 40, height: 40)
+            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(BS.inkMuted).frame(width: 44, height: 44)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(locked || !enabled)
-        .opacity(enabled ? 1 : 0.3)
         .accessibilityLabel(label)
     }
 
     private var list: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(ClassesCopy.willCreate(rows.count).uppercased()).font(.bsLabel(11)).tracking(1.4).foregroundStyle(BS.inkDim)
+            Text(ClassesCopy.willCreate(rows.count)).font(.bsBody(14, .semibold)).foregroundStyle(BS.inkDim)
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                     let done = i < created
@@ -1017,7 +1006,7 @@ struct BookSheet: View {
             case .next(let next):
                 from = next
             case .finished(let n):
-                model.toast = ClassesCopy.booked(n)
+                model.toast = .good(ClassesCopy.booked(n))
                 controller.picked = JovenesText.trim(form.series)
                 Task { await controller.reload() }
                 dismiss()
@@ -1109,10 +1098,11 @@ struct ShiftSheet: View {
                 Button {
                     Task { await confirm(p) }
                 } label: {
-                    if sending { ProgressView().tint(BS.base) } else { Text("Recorrer") }
+                    if sending { ProgressView().tint(BS.onBrand) } else { Text("Recorrer") }
                 }
                 .buttonStyle(BrandButtonStyle())
                 .disabled(sending)
+                .staysBright(sending)
             }
         case .gone:
             plannerLine(ClassesCopy.gone, tone: BS.negative)
@@ -1138,8 +1128,8 @@ struct ShiftSheet: View {
         let write = await controller.write(.shift(token: card.token, body: body))
         sending = false
         switch ClassesEnd.action(write, success: ClassesCopy.shifted) {
-        case .close(let text, _):
-            model.toast = text
+        case .close(let line, _):
+            model.toast = line
             Task { await controller.reload() }
             dismiss()
         case .stay(let text), .frozen(let text), .settled(let text):
@@ -1178,11 +1168,11 @@ struct SwapSheet: View {
                     Button {
                         Task { await confirm() }
                     } label: {
-                        if sending { ProgressView().tint(BS.base) } else { Text("Cambiar") }
+                        if sending { ProgressView().tint(BS.onBrand) } else { Text("Cambiar") }
                     }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(sending || chosen == nil)
-                    .opacity(chosen == nil ? 0.45 : 1)
+                    .staysBright(sending)
                 }
                 .padding(20)
             }
@@ -1218,7 +1208,7 @@ struct SwapSheet: View {
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(on ? BS.accent : BS.ink.opacity(0.12), lineWidth: on ? 1.5 : 1))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(sending)
         .accessibilityLabel("\(ServiceDay.longLabel(c.date)), \(c.heading), \(c.responsable?.name ?? "sin responsable")")
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -1236,8 +1226,8 @@ struct SwapSheet: View {
         let write = await controller.write(.swap(token: card.token, body: body))
         sending = false
         switch ClassesEnd.action(write, success: ClassesCopy.swapped) {
-        case .close(let text, _):
-            model.toast = text
+        case .close(let line, _):
+            model.toast = line
             Task { await controller.reload() }
             dismiss()
         case .stay(let text), .frozen(let text), .settled(let text):

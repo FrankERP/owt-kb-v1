@@ -2,7 +2,7 @@
 // Sundays at all, and which view the server hands the client. A worship-only reader
 // must receive no Kids day and no filter — the isolation half of the feature; a member
 // of both gets the Kids days and the view their cookie remembers.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
 
 const { fetchMock, accessMock, cookieValue, eventsMock, setsMock, Unavailable, rolloutStage } = vi.hoisted(() => ({
@@ -64,9 +64,16 @@ const KIDS_ROW = {
   date: "2026-11-01",
   ensenanza: { name: "Ana y Luis", mine: true },
   chiquitos: null,
-  medianos: { name: "Beto y Sofi", mine: false },
+  medianos: { name: "Beto y Suri", mine: false },
   grandes: { name: "Mau y Caro", mine: false },
 };
+
+// The fixtures are days of November 2026: the agenda starts at today, so today is fixed before them.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-10-29T18:00:00Z"));
+});
+afterEach(() => { vi.useRealTimers(); });
 
 beforeEach(() => {
   fetchMock.mockReset();
@@ -213,5 +220,22 @@ describe("/schedule — Jóvenes in the Calendario", () => {
     accessMock.mockResolvedValue(frank);
     eventsMock.mockRejectedValue(new Error("boom"));
     await expect(renderTree()).rejects.toThrow("boom");
+  });
+});
+
+// The desktop's big month draws the current month whole; the agenda still starts at today.
+describe("/schedule — the month's earlier days", () => {
+  it("reads from the month's first day and hands what the agenda leaves out apart", async () => {
+    vi.setSystemTime(new Date("2026-11-18T18:00:00Z")); // a Wednesday; this week's Monday is the 16th
+    accessMock.mockResolvedValue({ role: "member", ministries: ["worship"], managesMinistries: [] });
+    fetchMock.mockResolvedValue({
+      sundays: ["2026-11-08", "2026-11-22"].map((week) => ({ _id: week, week })),
+      saturdays: [], sunSetlists: [], satSetlists: [], viewer: null, kids: [],
+      specials: ["2026-11-10", "2026-11-17"].map((date) => ({ _id: `sp-${date}`, date, service_name: "Vigilia" })),
+    });
+    const props = (await render()) as ViewProps & { earlierDays?: Record<string, unknown[]> };
+    expect(fetchMock.mock.calls[0][1].from).toBe("2026-11-01");
+    expect(Object.keys(props.activeDays).sort()).toEqual(["2026-11-17", "2026-11-22"]);
+    expect(Object.keys(props.earlierDays ?? {}).sort()).toEqual(["2026-11-08", "2026-11-10"]);
   });
 });

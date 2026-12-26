@@ -29,6 +29,8 @@ export interface ServiceHandoffApi {
   openReviewTarget: (target: AdminReviewTarget | null) => void;
   /** The Servicios tab, where a service is published. */
   openServices: () => void;
+  /** The Propuestas tab, as it is: every proposal that waits, none picked out. */
+  openProposals: () => void;
   /** Drop the transient target. */
   clearReviewTarget: () => void;
 }
@@ -39,6 +41,7 @@ const NO_HANDOFF: ServiceHandoffApi = {
   openIntegrityIssue: () => {},
   openReviewTarget: () => {},
   openServices: () => {},
+  openProposals: () => {},
   clearReviewTarget: () => {},
 };
 

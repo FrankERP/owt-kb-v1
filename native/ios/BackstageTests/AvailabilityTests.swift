@@ -156,6 +156,18 @@ final class AvailabilityTests: XCTestCase {
         XCTAssertEqual(AvailabilityCopy.applied("Sábado 12 dic"), "Aplicado en el sábado 12 dic.")
     }
 
+    /// Nothing read is never «sin conflictos»: the reason, and that nobody can tell.
+    func testAFailedReadSaysThatConflictsAreUnknown() {
+        XCTAssertEqual(AvailabilityCopy.failed(nil), AvailabilityCopy.loadFailed)
+        XCTAssertEqual(AvailabilityCopy.failed(""), AvailabilityCopy.loadFailed)
+        XCTAssertEqual(
+            AvailabilityCopy.failed("No se pudieron leer los servicios o las reglas."),
+            "No se pudieron leer los servicios o las reglas. No podemos confirmar si hay conflictos."
+        )
+        XCTAssertEqual(AvailabilityCopy.failed(AvailabilityCopy.loadFailed), AvailabilityCopy.loadFailed)
+        XCTAssertEqual(AvailabilityCopy.failed(AvailabilityCopy.forbidden), AvailabilityCopy.forbidden)
+    }
+
     // MARK: The controller
 
     @MainActor
@@ -250,7 +262,7 @@ final class AvailabilityTests: XCTestCase {
         await controller.apply(body, service: a.open[0].service)
         XCTAssertEqual(fake.applied, [body])
         XCTAssertEqual(fake.readCount, 2)
-        XCTAssertEqual(controller.toast, AvailabilityCopy.applied(a.open[0].service))
+        XCTAssertEqual(controller.toast, .good(AvailabilityCopy.applied(a.open[0].service)))
         XCTAssertTrue(controller.answer?.open.isEmpty ?? false)
         XCTAssertEqual(controller.successes, 1)
     }
@@ -411,7 +423,7 @@ final class AvailabilityTests: XCTestCase {
         })]
         await controller.check(conflict.id)
         XCTAssertNil(controller.pending[conflict.id])
-        XCTAssertEqual(controller.toast, AvailabilityCopy.keptToast)
+        XCTAssertEqual(controller.toast, .good(AvailabilityCopy.keptToast))
     }
 
     @MainActor
@@ -499,6 +511,6 @@ final class AvailabilityTests: XCTestCase {
         fake.reads = [.loaded(a)]
         await controller.sweep()
         XCTAssertNil(controller.sweepLine)
-        XCTAssertEqual(controller.toast, "Revisado.")
+        XCTAssertEqual(controller.toast, .good("Revisado."))
     }
 }

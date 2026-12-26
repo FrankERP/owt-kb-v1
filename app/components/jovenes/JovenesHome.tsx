@@ -25,11 +25,9 @@ import { plural } from "../../utils/plural";
 import { revealProps } from "../../utils/reveal";
 import DateTile from "./DateTile";
 import JovenesMeetingCard from "./MeetingCard";
+import { MINE_CHIP } from "@/app/utils/serviceToneStyle";
 import type { JovenesListItem } from "./meetingItems";
-
-/** The «tú» chip, class for class the meeting card's: one signal everywhere. */
-const MINE_CHIP =
-  "rounded-full border border-positive-fg/35 bg-positive-fg/10 px-2.5 py-0.5 font-label text-[10px] uppercase tracking-widest text-positive-fg";
+import QuietState from "@/app/components/ui/QuietState";
 
 function Label({ children, count = null, first = false, reveal }: { children: React.ReactNode; count?: number | null; first?: boolean; reveal: number }) {
   return (
@@ -96,15 +94,13 @@ export default function JovenesHome({ sections }: { sections: HomeSections<Joven
       {next ? (
         card(next, { featured: true })
       ) : (
-        <div
-          className="flex flex-col items-center gap-3 rounded-[var(--brand-radius-panel)] border border-dashed border-ink/[0.16] px-6 py-14 text-center"
+        // «Aún no hay» only when there is truly nothing: over «Reunión anterior» it would deny the
+        // meeting shown right under it.
+        <QuietState
+          text={previous ? "No hay próximas reuniones publicadas." : "Aún no hay reuniones publicadas."}
+          icon={<CalendarOffIcon size={24} />}
           {...revealProps(step++)}
-        >
-          <CalendarOffIcon size={28} className="text-ink-dim" />
-          {/* «Aún no hay» only when there is truly nothing: over «Reunión anterior» it would deny
-              the meeting shown right under it. */}
-          <p className="font-body text-base text-ink-muted">{previous ? "No hay próximas reuniones publicadas." : "Aún no hay reuniones publicadas."}</p>
-        </div>
+        />
       )}
 
       {turns.length > 0 && (

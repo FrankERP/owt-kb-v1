@@ -11,6 +11,7 @@
 // - the save bar's two buttons were hand-drawn <button>s with no busy state.
 
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
+import type { ComponentProps } from "react";
 import { render, cleanup, fireEvent, screen, within, waitFor, act } from "@testing-library/react";
 
 vi.mock("next/navigation", () => ({
@@ -71,7 +72,7 @@ function mockSongs() {
   });
 }
 
-function renderEditor(p: typeof proposal | null = proposal) {
+function renderEditor(p: ComponentProps<typeof ProposalEditor>["proposal"] = proposal) {
   return render(
     <ToastProvider>
       <CueDialogProvider>
@@ -115,13 +116,16 @@ describe("proposal editor — design pass (item 12)", () => {
     const list = await within(dialog).findByRole("list", { name: /resultados/i });
     expect(within(list).getAllByRole("listitem")).toHaveLength(3);
     // The song already in the set is marked, not addable; its history is formatted.
-    expect(within(list).getByRole("button", { name: "Sublime gracia — en lista" }).hasAttribute("disabled")).toBe(true);
+    expect(within(list).getByRole("button", { name: "Sublime gracia — en lista" }).getAttribute("aria-disabled")).toBe("true");
     expect(within(list).getByText("B♭ · A♭")).toBeTruthy();
 
     fireEvent.click(within(list).getByRole("button", { name: "Agregar Cuán grande es Él" }));
-    // Still open, the row now reads «En lista», and the footer counts two.
+    // Still open, the row's + is a ✓, and the footer counts two; a second tap adds nothing.
     expect(screen.getByRole("dialog")).toBe(dialog);
-    expect(within(list).getByRole("button", { name: "Cuán grande es Él — en lista" }).hasAttribute("disabled")).toBe(true);
+    const added = within(list).getByRole("button", { name: "Cuán grande es Él — en lista" });
+    expect(added.getAttribute("aria-disabled")).toBe("true");
+    expect(within(dialog).getByText("2 en la lista")).toBeTruthy();
+    fireEvent.click(added);
     expect(within(dialog).getByText("2 en la lista")).toBeTruthy();
 
     fireEvent.click(within(dialog).getByRole("button", { name: /^listo$/i }));
@@ -153,7 +157,60 @@ describe("proposal editor — design pass (item 12)", () => {
     expect(submit.textContent).toBe("Enviar propuesta");
 
     release?.();
-    await screen.findByRole("button", { name: /guardar borrador/i });
+    // The same button says how it ended, then offers itself again.
+    expect(await screen.findByRole("button", { name: "Guardado" })).toBeTruthy();
+    expect(screen.getByText("Borrador guardado").getAttribute("role")).toBe("status");
+    await screen.findByRole("button", { name: /guardar borrador/i }, { timeout: 3000 });
+  });
+
+  it("«Cambios solicitados» wears its own colour and opens on what the reviewer wrote", () => {
+    mockSongs();
+    const message = { _key: "m1", author_role: "admin", author_name: "Rosa", kind: "admin_change_request", body: "Cambia la primera", at: "2026-08-20T15:00:00.000Z" };
+    renderEditor({ ...proposal, status: "changes_requested", messages: [message], reviewed_at: message.at });
+    expect(screen.getByText("Cambios solicitados").className).toContain("text-warning-strong");
+    const box = screen.getByRole("region", { name: "Te pidieron cambios" });
+    expect(within(box).getByText("Cambia la primera")).toBeTruthy();
+    expect(within(box).getByText("Rosa")).toBeTruthy();
+    expect(document.activeElement).toBe(box);
+    cleanup();
+    renderEditor({ ...proposal, status: "pending", messages: [message], reviewed_at: message.at });
+    expect(screen.getByText("En revisión").className).toContain("text-accent");
+    expect(screen.queryByRole("region", { name: "Te pidieron cambios" })).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("a reopen that said nothing opens nowhere, and a message about the service is not the review", () => {
+    mockSongs();
+    const old = { _key: "m1", author_role: "admin", author_name: "Rosa", kind: "admin_change_request", body: "Cambia la primera", at: "2026-08-20T15:00:00.000Z" };
+    const onService = { ...old, _key: "s1", body: "El pastor habla de la gracia", at: "2026-08-25T15:00:00.000Z" };
+    render(
+      <ToastProvider>
+        <CueDialogProvider>
+          <ProposalEditor
+            roleDoc={roleDoc}
+            proposal={{ ...proposal, status: "changes_requested", messages: [old], reviewed_at: "2026-08-22T15:00:00.000Z" }}
+            earlierMessages={[onService]}
+            currentUserId="member-1"
+          />
+        </CueDialogProvider>
+      </ToastProvider>,
+    );
+    expect(screen.queryByRole("region", { name: "Te pidieron cambios" })).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("an open key picker stays with its song when the song moves", () => {
+    mockSongs();
+    renderEditor({ ...proposal, songs: [
+      { song_id: "song-8", title: "Primera", author: "Uno", key: "G", play_key: "G" },
+      { song_id: "song-9", title: "Segunda", author: "Dos", key: "D", play_key: "D" },
+    ] });
+    fireEvent.click(screen.getByRole("button", { name: "Tono de Primera: G" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mover abajo: Primera" }));
+    expect(screen.getByRole("group", { name: "Elegir tono de Primera" })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("group", { name: /elegir tono/i })).getByRole("button", { name: "A" }));
+    expect(screen.getByRole("button", { name: "Tono de Primera: A" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tono de Segunda: D" })).toBeTruthy();
   });
 
   it("offers the song's own stored spelling in the picker when the list lacks it", () => {

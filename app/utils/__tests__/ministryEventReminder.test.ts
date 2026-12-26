@@ -87,10 +87,10 @@ const meeting = (over: Partial<MinistryEventView> = {}): MinistryEventView => ({
 
 /** A Saturday with everyone assigned and nothing filled. */
 const FULL = meeting({
-  seats: [seat("encargado", "noemi"), seat("apoyo", "goma"), seat("comparte", "gaby")],
+  seats: [seat("encargado", "noemi"), seat("apoyo", "galo"), seat("comparte", "gaby")],
   program: [
     line("oracion", "jacob"),
-    line("dinamica1", "andy", { second: second("sofi") }),
+    line("dinamica1", "andy", { second: second("suri") }),
     line("dinamica2", "leo"),
     line(null, "rafa", { label: "Anuncios" }),
   ],
@@ -106,7 +106,7 @@ const person = (id: string, over: Record<string, unknown> = {}): Doc => ({
   ...J,
   ...over,
 });
-const PEOPLE: Doc[] = ["noemi", "goma", "gaby", "jacob", "andy", "sofi", "leo", "rafa"].map((id) => person(id));
+const PEOPLE: Doc[] = ["noemi", "galo", "gaby", "jacob", "andy", "suri", "leo", "rafa"].map((id) => person(id));
 
 /** Which storage shape the current run evaluates (set per `describe.each` run below). */
 const seal: { mode: SealMode } = { mode: "public" };
@@ -148,13 +148,13 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
   describe("meetingReminders — only whoever still owes something", () => {
     it("each responsable hears of their own part and what it lacks; seats and free lines owe nothing", () => {
       const got = meetingReminders(FULL);
-      expect(got.map((r) => r.memberId)).toEqual(["jacob", "andy", "sofi", "leo", "gaby"]);
+      expect(got.map((r) => r.memberId)).toEqual(["jacob", "andy", "suri", "leo", "gaby"]);
       expect(got.find((r) => r.memberId === "jacob")?.fill).toEqual([{ part: "oracion", gaps: ["music"], partners: [], partnerNames: [] }]);
-      expect(got.find((r) => r.memberId === "andy")?.fill).toEqual([{ part: "dinamica1", gaps: ["note"], partners: ["sofi"], partnerNames: [] }]);
-      expect(got.find((r) => r.memberId === "sofi")?.fill[0].partners).toEqual(["andy"]);
+      expect(got.find((r) => r.memberId === "andy")?.fill).toEqual([{ part: "dinamica1", gaps: ["note"], partners: ["suri"], partnerNames: [] }]);
+      expect(got.find((r) => r.memberId === "suri")?.fill[0].partners).toEqual(["andy"]);
       expect(got.find((r) => r.memberId === "gaby")?.fill).toEqual([{ part: "platica", gaps: ["note", "music"], partners: [], partnerNames: [] }]);
       // Encargado, apoyo and the «Anuncios» line: nothing to fill, and nothing lacks a person.
-      for (const id of ["noemi", "goma", "rafa"]) expect(got.some((r) => r.memberId === id)).toBe(false);
+      for (const id of ["noemi", "galo", "rafa"]) expect(got.some((r) => r.memberId === id)).toBe(false);
     });
 
     it("a filled part is silent — Oración with its music and no note is filled", () => {
@@ -173,7 +173,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
     it("Plática half filled: only the missing half is named, to everyone who shares", () => {
       const half = meeting({
         seats: [seat("comparte", "gaby"), seat("comparte", "leo"), seat("comparte", null, "Pastor invitado")],
-        program: [line("oracion", "jacob", { music: "alabanza" }), line("dinamica1", "andy", { note: "x" }), line("dinamica2", "sofi", { note: "y" }), line("platica", null, { note: "La fe" })],
+        program: [line("oracion", "jacob", { music: "alabanza" }), line("dinamica1", "andy", { note: "x" }), line("dinamica2", "suri", { note: "y" }), line("platica", null, { note: "La fe" })],
       });
       expect(meetingReminders(half)).toEqual([
         { memberId: "gaby", fill: [{ part: "platica", gaps: ["music"], partners: ["leo"], partnerNames: ["Pastor invitado"] }], assign: [] },
@@ -184,7 +184,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
     it("a typed-name guest alone has no account: nobody is written to about the Plática", () => {
       const guest = meeting({
         seats: [seat("comparte", null, "Pastor invitado")],
-        program: [line("oracion", "jacob", { music: "track" }), line("dinamica1", "andy", { note: "x" }), line("dinamica2", "sofi", { note: "y" })],
+        program: [line("oracion", "jacob", { music: "track" }), line("dinamica1", "andy", { note: "x" }), line("dinamica2", "suri", { note: "y" })],
       });
       expect(meetingReminders(guest)).toEqual([]);
     });
@@ -213,10 +213,10 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
 
   describe("meetingReminders — a part with nobody is the encargado's to assign", () => {
     it("on a Saturday, each encargado hears which of Oración and the dinámicas lack a person; never Plática", () => {
-      const empty = meeting({ seats: [seat("encargado", "noemi"), seat("encargado", "goma"), seat("apoyo", "gaby")], program: [line("dinamica1", "andy", { note: "x" })] });
+      const empty = meeting({ seats: [seat("encargado", "noemi"), seat("encargado", "galo"), seat("apoyo", "gaby")], program: [line("dinamica1", "andy", { note: "x" })] });
       expect(meetingReminders(empty)).toEqual([
         { memberId: "noemi", fill: [], assign: ["oracion", "dinamica2"] },
-        { memberId: "goma", fill: [], assign: ["oracion", "dinamica2"] },
+        { memberId: "galo", fill: [], assign: ["oracion", "dinamica2"] },
       ]);
     });
 
@@ -233,7 +233,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
     });
 
     it("no encargado, or a typed-name one: nobody is told", () => {
-      expect(meetingReminders(meeting({ seats: [seat("apoyo", "goma")] }))).toEqual([]);
+      expect(meetingReminders(meeting({ seats: [seat("apoyo", "galo")] }))).toEqual([]);
       expect(meetingReminders(meeting({ seats: [seat("encargado", null, "Invitado")] }))).toEqual([]);
     });
 
@@ -274,7 +274,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
         "a Saturday half filled, a guest and two who share",
         meeting({
           seats: [seat("encargado", "noemi"), seat("comparte", "gaby"), seat("comparte", "leo"), seat("comparte", null, "Invitado")],
-          program: [line("oracion", "jacob", { note: "Nota", music: null }), line("dinamica1", "andy", { note: "x", second: second("sofi") }), line("platica", null, { note: "La fe" })],
+          program: [line("oracion", "jacob", { note: "Nota", music: null }), line("dinamica1", "andy", { note: "x", second: second("suri") }), line("platica", null, { note: "La fe" })],
         }),
       ],
       ["a meeting that is not the Saturday", meeting({ kind: "ministry", seats: [seat("comparte", "gaby")], program: [line("dinamica2", "leo")] })],
@@ -283,7 +283,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
 
     it.each(CASES)("%s", (_name, e) => {
       const reminded = new Map(meetingReminders(e).map((r) => [r.memberId, r.fill.map((f) => f.part)]));
-      for (const me of ["noemi", "goma", "gaby", "jacob", "andy", "sofi", "leo", "rafa"]) {
+      for (const me of ["noemi", "galo", "gaby", "jacob", "andy", "suri", "leo", "rafa"]) {
         const pending = partViews(asReadBy(e, me)).filter(partPending).map((p) => p.id);
         expect([me, reminded.get(me) ?? []]).toEqual([me, pending]);
       }
@@ -295,11 +295,11 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
   describe("planReminderEmails — the audience only narrows", () => {
     it("one email per person who owes something, saying how far the meeting is and linking its page", async () => {
       const out = await plan(FULL, 14);
-      expect(out.map((p) => p.email)).toEqual(["jacob@example.com", "andy@example.com", "sofi@example.com", "leo@example.com", "gaby@example.com"]);
+      expect(out.map((p) => p.email)).toEqual(["jacob@example.com", "andy@example.com", "suri@example.com", "leo@example.com", "gaby@example.com"]);
       const andy = out.find((p) => p.memberId === "andy")!;
       expect(andy.subject).toBe("Recordatorio: falta llenar Dinámica 1 — sábado 5 de diciembre");
       expect(andy.html).toContain("Faltan dos semanas");
-      expect(andy.html).toContain("junto con Sofi");
+      expect(andy.html).toContain("junto con Suri");
       expect(andy.html).toContain("https://app.example/jovenes/reunion/00000000-0000-4000-8000-000000000001");
       expect((await plan(FULL, 7))[0].html).toContain("Falta una semana");
     });
@@ -321,7 +321,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
       const people = PEOPLE.map((p) => (p._id === "andy" ? { ...p, ...over } : p));
       const out = await plan(FULL, 14, people);
       expect(out.some((p) => p.memberId === "andy")).toBe(false);
-      expect(out.find((p) => p.memberId === "sofi")?.html).toContain("junto con Andy");
+      expect(out.find((p) => p.memberId === "suri")?.html).toContain("junto con Andy");
     });
 
     it("skips someone the read did not return", async () => {
@@ -396,7 +396,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
       await sendMinistryEventReminders(NOW);
       const notice = h.fetch.mock.calls.filter((c) => c[0] === NOTICE_PEOPLE_QUERY);
       expect(notice).toHaveLength(1);
-      expect((notice[0][1] as { ids: string[] }).ids.sort()).toEqual(["andy", "gaby", "jacob", "leo", "sofi"]);
+      expect((notice[0][1] as { ids: string[] }).ids.sort()).toEqual(["andy", "gaby", "jacob", "leo", "suri"]);
     });
 
     it("no meeting on those days, or nothing owed: no people read, no email", async () => {
@@ -455,7 +455,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
 
     it("a slow first wave uses up the step: the clock is read again before every wave", async () => {
       const many = Array.from({ length: 5 }, (_, i) =>
-        meeting({ _id: `ministryEvent.m${i}`, program: [line("dinamica1", "andy", { second: second("sofi") })] }),
+        meeting({ _id: `ministryEvent.m${i}`, program: [line("dinamica1", "andy", { second: second("suri") })] }),
       );
       h.readAnnounced.mockResolvedValue(many);
       vi.useFakeTimers({ toFake: ["Date"] });
@@ -474,7 +474,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
 
     it("more people than the pool is wide go in waves", async () => {
       const many = Array.from({ length: 5 }, (_, i) =>
-        meeting({ _id: `ministryEvent.m${i}`, program: [line("dinamica1", "andy", { second: second("sofi") })] }),
+        meeting({ _id: `ministryEvent.m${i}`, program: [line("dinamica1", "andy", { second: second("suri") })] }),
       );
       h.readAnnounced.mockResolvedValue(many);
       let inFlight = 0;

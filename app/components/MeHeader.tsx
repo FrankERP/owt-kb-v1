@@ -25,9 +25,8 @@
 // pins it.
 
 import Image from "next/image";
-import NumberRoll from "./ui/NumberRoll";
+import ServiceCountdown from "./service/ServiceCountdown";
 import Button from "./ui/Button";
-import { daysUntil, formatCountdown } from "@/app/utils/daysUntil";
 import type { SeatAssignment } from "@/app/utils/myWeek";
 import { MEMBER_TYPE_LABEL } from "@/app/utils/memberTypes";
 
@@ -74,10 +73,9 @@ export default function MeHeader({
 
   // ONE line, in priority order: the next worship service, else the next Kids
   // Sunday, else — for a worship member only — the empty state. The countdown
-  // ends the sentence, lowercase («en 3 días»), with the start time before it
+  // ends the sentence, lowercase («en 3 días», «empieza en 2 h»), with the start time before it
   // (D, 2026-10-22: the clock the feed's rule computed, handed over as data; a
   // Kids Sunday carries none).
-  const countdown = (iso: string) => formatCountdown(daysUntil(iso)).toLowerCase();
   let line: React.ReactNode = null;
   if (next) {
     // A special service keeps its own name; a weekend one would read "domingo 13
@@ -95,7 +93,7 @@ export default function MeHeader({
         )}
         {next.time && <span className="tabular-nums"> · {next.time}</span>}
         {" · "}
-        <NumberRoll value={countdown(next.dateKey)} />
+        <ServiceCountdown inline date={next.dateKey} time={next.time} />
       </>
     );
   } else if (kidsNext) {
@@ -103,7 +101,7 @@ export default function MeHeader({
       <>
         En Oasis Kids te toca <span className="font-semibold text-ink">el {dayAndNumber(kidsNext)}</span>
         {" · "}
-        <NumberRoll value={countdown(kidsNext)} />
+        <ServiceCountdown inline date={kidsNext} />
       </>
     );
   } else if (inWorship) {

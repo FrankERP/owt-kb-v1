@@ -109,6 +109,7 @@ final class ProposalContractTests: XCTestCase {
                         "medley_tag": null, "previous_keys": ["B", "C"] }],
             "contributors": [{ "name": "Ana", "mine": true }],
             "teamNotes": "", "pastorMessage": "", "adminNotes": "Cambiar la segunda",
+            "reviewedAt": "2099-01-01T10:00:00.000Z",
             "messages": [{ "key": "k1", "authorName": "Beto", "authorRole": "admin", "kind": "admin_change_request",
                            "body": "Hola", "at": "2099-01-01T10:00:00Z", "editedAt": null, "mine": false }]
           },
@@ -117,6 +118,7 @@ final class ProposalContractTests: XCTestCase {
         """
         let answer = try JSONDecoder().decode(ProposalEditorResponse.self, from: Data(json.utf8))
         XCTAssertEqual(answer.observed, .single(id: "setlistProposal.sun-1", rev: "rev-7"))
+        XCTAssertEqual(answer.proposal?.reviewedAt, "2099-01-01T10:00:00.000Z")
         let state = ProposalDraftState(loaded: answer)
         XCTAssertEqual(state.status, .changesRequested)
         XCTAssertEqual(state.songs.first?.playKey, "A")
@@ -351,7 +353,7 @@ final class ProposalDraftStateTests: XCTestCase {
             role: .init(id: "sun-1", kind: .sunday, date: "2099-01-04", title: "Domingo"),
             observed: .single(id: "setlistProposal.sun-1", rev: "rev-9"),
             proposal: .init(status: .pending, songs: [.init(songId: "z", title: "Z", author: nil, key: "C", play_key: "D", medley_tag: nil, previous_keys: [])],
-                            contributors: [], teamNotes: "De otro", pastorMessage: "", adminNotes: nil, messages: []),
+                            contributors: [], teamNotes: "De otro", pastorMessage: "", adminNotes: nil, reviewedAt: nil, messages: []),
             serviceThread: .init(messages: [], pastorMessage: nil)
         )
         state.reload(from: freshRead)
@@ -486,7 +488,7 @@ final class ProposalDraftStateTests: XCTestCase {
         let freshRead = ProposalEditorResponse(
             role: .init(id: "sun-1", kind: .sunday, date: "2099-01-04", title: "Domingo"),
             observed: .single(id: "setlistProposal.sun-1", rev: "rev-9"),
-            proposal: .init(status: .pending, songs: [], contributors: [], teamNotes: "", pastorMessage: "", adminNotes: nil, messages: []),
+            proposal: .init(status: .pending, songs: [], contributors: [], teamNotes: "", pastorMessage: "", adminNotes: nil, reviewedAt: nil, messages: []),
             serviceThread: .init(messages: [], pastorMessage: nil)
         )
         state.reload(from: freshRead)
@@ -522,6 +524,48 @@ final class ProposalDraftStateTests: XCTestCase {
         XCTAssertEqual(ProposalMessageOutcome.from(status: 409, data: data(#"{"error":"integrity_conflict"}"#)), .refused)
         XCTAssertEqual(ProposalMessageOutcome.from(status: 409, data: data(#"{"error":"stale_revision","conflict":true}"#)), .failed)
         XCTAssertEqual(ProposalMessageOutcome.from(status: 503, data: data("{}")), .failed)
+    }
+
+    /// «Cambios solicitados» opens on what was asked: the last request of this review in the proposal's own thread.
+    func testTheReviewCommentIsTheLastRequestOfThisReview() {
+        func message(_ key: String, _ kind: String, _ at: String?, _ body: String? = nil) -> ThreadMessage {
+            ThreadMessage(key: key, authorName: "Dani", authorRole: "admin", kind: kind, body: body ?? key, at: at, editedAt: nil, mine: false)
+        }
+        let request = "admin_change_request"
+        let service = [message("team", request, "2026-11-29T10:00:00Z")]
+        let thread = service + [
+            message("old", request, "2026-11-26T10:00:00Z"),
+            message("new", request, "2026-11-27T10:00:00Z"),
+            message("lead", "lead_note", "2026-11-28T10:00:00Z"),
+            message("blank", request, "2026-11-28T11:00:00Z", "  "),
+        ]
+        func text(
+            _ status: ProposalStatus?, _ conversation: [ThreadMessage], since: String? = nil, _ notes: String? = nil
+        ) -> String? {
+            ReviewComment.of(status: status, conversation: conversation, service: service, reviewedAt: since, adminNotes: notes)?.text
+        }
+        XCTAssertEqual(text(.changesRequested, thread, "nota vieja"), "new")
+        XCTAssertEqual(text(.changesRequested, service, "nota vieja"), "nota vieja")
+        XCTAssertNil(text(.changesRequested, service, " "))
+        for status in [nil, .draft, .pending, .approved] as [ProposalStatus?] {
+            XCTAssertNil(text(status, thread, "nota vieja"), "only while changes are asked")
+        }
+        // The request and its review carry one instant; the server may write its milliseconds on one side only.
+        XCTAssertEqual(text(.changesRequested, thread, since: "2026-11-27T10:00:00.000Z"), "new")
+        XCTAssertNil(text(.changesRequested, thread, since: "2026-12-01T10:00:00Z", "nota vieja"), "reopened without a word")
+        XCTAssertEqual(text(.changesRequested, [message("undated", request, nil)], since: "2026-12-01T10:00:00Z"), "undated")
+    }
+
+    func testApprovedShinesOnceForEachService() throws {
+        let suite = "approval-shine-test"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertTrue(ApprovalShine.firstSight("a", defaults: defaults))
+        XCTAssertFalse(ApprovalShine.firstSight("a", defaults: defaults))
+        XCTAssertTrue(ApprovalShine.firstSight("b", defaults: defaults))
+        for i in 0..<ApprovalShine.kept { _ = ApprovalShine.firstSight("s\(i)", defaults: defaults) }
+        XCTAssertEqual(defaults.stringArray(forKey: ApprovalShine.key)?.count, ApprovalShine.kept)
     }
 
     func testTheThreadStaysOpenThroughTheServiceDayInMexicoCity() throws {

@@ -36,6 +36,7 @@ import PublishButton from "./PublishButton";
 import { DRAFT_HINT, savedWords } from "./publishWords";
 import { eventUrl, eventsUrl, halfTypedClock, sendEventWrite } from "./eventWrite";
 import { confirmLeaveIfUnsaved, useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
+import QuietState from "@/app/components/ui/QuietState";
 
 const MINISTRY = "jovenes";
 
@@ -186,10 +187,7 @@ export default function GroupCalendar({
       </SectionHead>
 
       {events.length === 0 ? (
-        <p className="flex flex-col items-center gap-3 rounded-[var(--brand-radius-panel)] border border-dashed border-ink/[0.16] px-6 py-10 text-center font-body text-[15px] text-ink-muted">
-          <CalendarOffIcon size={24} className="text-ink-dim" />
-          No hay reuniones de grupo este mes.
-        </p>
+        <QuietState text="No hay reuniones de grupo este mes." icon={<CalendarOffIcon size={24} />} />
       ) : (
         // A card per meeting, in its group's colour (ADR-0086): the rail and the date leaf's band
         // take it, and a shared meeting shows one rail segment and one chip per group.

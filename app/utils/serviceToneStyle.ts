@@ -55,11 +55,16 @@ export const SERVICE_TONE: Record<Tone, ServiceToneStyle> = {
   },
 };
 
-/** The «tú» chip — class for class the one on a Jóvenes card (`MeetingCard`): one signal
- *  on every surface, the app's one green. */
+/** The «tú» chip: one signal on every surface, the app's one green. */
 export const MINE_CHIP =
-  "inline-flex items-center gap-1.5 rounded-full border border-positive-fg/35 bg-positive-fg/10 px-2.5 py-0.5 font-label text-[10px] uppercase tracking-widest text-positive-fg";
+  "inline-flex items-center gap-1.5 rounded-full border border-positive-fg/35 bg-positive-fg/10 px-2.5 py-0.5 font-label text-[12px] text-positive-fg";
+
+const CHIP = "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-label text-[12px]";
 
 /** «En 3 días» as a quiet chip beside it. */
-export const COUNTDOWN_CHIP =
-  "inline-flex items-center rounded-full border border-ink/[0.16] px-2.5 py-0.5 font-label text-[10px] uppercase tracking-widest text-ink-muted";
+export const COUNTDOWN_CHIP = `${CHIP} border-ink/[0.16] text-ink-muted`;
+/** The countdown's two louder looks, the same on the three apps: under an hour to go, and «En curso». */
+export const COUNTDOWN_LOUD = {
+  soon: `${CHIP} border-accent/40 text-accent`,
+  running: `${CHIP} border-positive-fg/40 bg-positive-fg/15 text-positive-fg`,
+} as const;

@@ -18,8 +18,8 @@ struct RootView: View {
         }
         .background(BS.base.ignoresSafeArea())
         .tint(BS.accent)
-        .animation(.default, value: model.phase)
-        .animation(.default, value: model.upgradeRequired)
+        .animation(Motion.fade, value: model.phase)
+        .animation(Motion.fade, value: model.upgradeRequired)
         // The person's theme and text size (N-PF1 D7). One modifier each, whatever the choice, so a
         // change never rebuilds the screen; the windows follow too, for what UIKit presents.
         .preferredColorScheme(model.profile.theme.colorScheme)
@@ -33,9 +33,7 @@ struct RootView: View {
         Group {
             switch model.phase {
             case .starting:
-                ProgressView()
-                    .tint(BS.accent)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                LaunchView()
             case .signedOut(let notice):
                 SignInView(notice: notice, busy: false)
             case .signingIn:
@@ -46,6 +44,44 @@ struct RootView: View {
             case .offline:
                 OfflineView()
             }
+        }
+    }
+}
+
+// MARK: Opening
+
+/// While the phone opens its session: the launch screen's own picture, so nothing blinks between the two. With a kept
+/// copy it is gone at once (`AppModel.start`); without one the first read is on the network, and the shape of the page
+/// takes its place instead of a spinner.
+struct LaunchView: View {
+    @State private var waited = false
+
+    var body: some View {
+        ZStack {
+            if waited {
+                VStack(alignment: .leading, spacing: 10) {
+                    SkeletonBlock(width: 130, height: 16)
+                    SkeletonBlock(width: 240, height: 34)
+                    ServicesSkeleton(title: "Cargando")
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 76)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .transition(.opacity)
+            } else {
+                // Centred on the whole screen, as the system draws the launch image.
+                Image("LaunchMark")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+            }
+        }
+        .animation(Motion.fade, value: waited)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Cargando Backstage")
+        .task {
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { waited = true }
         }
     }
 }
@@ -137,10 +173,11 @@ struct SignInView: View {
             Button {
                 Task { await model.signIn(using: webAuthenticationSession) }
             } label: {
-                if busy { ProgressView().tint(BS.base) } else { Text("Entrar") }
+                if busy { ProgressView().tint(BS.onBrand) } else { Text("Entrar") }
             }
             .buttonStyle(BrandButtonStyle())
             .disabled(busy)
+            .staysBright(busy)
             Text("Se abrirá la página de Backstage para que entres con tu cuenta y confirmes.")
                 .font(.bsBody(14))
                 .multilineTextAlignment(.center)
@@ -168,6 +205,7 @@ struct MainTabs: View {
     @Environment(AppModel.self) private var model
     /// The keyboard's commands; nil in a test.
     @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let me: Me
     @State private var showingProfile = false
     /// «Avisos» (N-N1 D8), from the bell on every tab's top bar.
@@ -271,26 +309,21 @@ struct MainTabs: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .animation(.easeOut(duration: 0.25), value: model.connection)
+        .animation(Motion.move, value: model.connection)
         .sheet(isPresented: $showingProfile) {
             ProfileSheet(me: me)
         }
         .sheet(isPresented: $showingNotices) {
-            NoticesSheet { openNotice($0) }
+            NoticesSheet(wide: sizeClass == .regular) { openNotice($0) }
         }
         .onChange(of: model.pushTargetTick) { _, _ in routePush() }
-        // «Publicado» / «Despublicado» (A-W3 D7), over whichever tab is showing.
-        .overlay(alignment: .top) {
-            if let toast = model.toast {
-                PublicationToast(text: toast)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .animation(.easeOut(duration: 0.25), value: model.toast)
+        // «Despublicado», «Setlist guardado»… (A-W3 D7): each tab draws it over its own bar (`toastLine`), this keeps
+        // its time.
         .task(id: model.toast) {
-            guard model.toast != nil else { return }
-            // Two lines need longer to read than «Publicado».
-            try? await Task.sleep(for: .seconds((model.toast?.count ?? 0) > 40 ? 4.5 : 2.5))
+            guard let toast = model.toast else { return }
+            // It leaves by itself, so VoiceOver has to be told.
+            AccessibilityNotification.Announcement(toast.text).post()
+            try? await Task.sleep(for: .seconds(AppToast.seconds))
             if !Task.isCancelled { model.toast = nil }
         }
     }
@@ -367,7 +400,7 @@ extension MainTabs {
     fileprivate func openNotice(_ notice: MemberNotice) {
         showingNotices = false
         Task { await model.notices.markRead(notice.id) }
-        model.pushTapped(path: notice.path, ministry: notice.ministry)
+        model.pushTapped(path: notice.path, ministry: notice.ministry, kind: notice.kind, title: notice.title)
     }
 
     /// One ministry's screens: its tabs, or its one screen with no tab bar. Only the page showing takes the profile's
@@ -387,13 +420,16 @@ extension MainTabs {
             JovenesTab(me: me, controller: jovenes, opensAvailability: showing) { showingProfile = true }
                 .miniPlayer()
                 .readableColumn()
+                .toastLine()
         } else if set.first == .kids {
             KidsTab(me: me, controller: kids, opensAvailability: showing) { showingProfile = true }
                 .miniPlayer()
                 .readableColumn()
+                .toastLine()
         } else {
             HomeView(me: me) { showingProfile = true }
                 .readableColumn(AdaptiveLayout.wide)
+                .toastLine()
         }
     }
 
@@ -405,7 +441,7 @@ extension MainTabs {
             TabView(selection: tab(page)) {
                 ForEach(set, id: \.self) { destination in
                     Tab(value: destination) {
-                        tabContent(destination, in: set, showing: showing)
+                        tabContent(destination, in: set, showing: showing).toastLine()
                     } label: {
                         Label(destination.title, systemImage: destination.systemImage)
                     }
@@ -413,10 +449,12 @@ extension MainTabs {
                 }
             }
             .tabViewStyle(.sidebarAdaptable)
+            // On a regular width these tabs are a bar at the top: the pages draw no other.
+            .environment(\.pageTools, sizeClass == .regular ? PageTools(me: me) { showingProfile = true } : nil)
         } else {
             TabView(selection: tab(page)) {
                 ForEach(set, id: \.self) { destination in
-                    tabContent(destination, in: set, showing: showing)
+                    tabContent(destination, in: set, showing: showing).toastLine()
                         .tabItem { Label(destination.title, systemImage: destination.systemImage) }
                         .badge(destination == .admin ? model.pendingProposalCount : 0)
                         .tag(destination)
@@ -425,8 +463,8 @@ extension MainTabs {
         }
     }
 
-    /// A tab's screens. On a regular width each keeps a centred column (`readableColumn`), Inicio a wider one for its
-    /// grid; the Biblioteca uses the whole width for its list and song side by side.
+    /// A tab's screens. On a regular width each keeps a centred column (`readableColumn`), Inicio and the Calendario a
+    /// wider one for their two sides; the Biblioteca uses the whole width for its list and song.
     @ViewBuilder
     fileprivate func tabContent(_ destination: MainTab, in set: [MainTab], showing: Bool) -> some View {
         let owner = MainDestinations.availabilityTab(in: set)
@@ -438,7 +476,7 @@ extension MainTabs {
             CalendarTab(me: me, controller: calendar, ownsAvailability: owner == .calendar) {
                 showingProfile = true
             }
-                .readableColumn()
+                .readableColumn(AdaptiveLayout.wide)
         case .jovenes:
             JovenesTab(me: me, controller: jovenes, opensAvailability: showing && owner == .jovenes) {
                 showingProfile = true
@@ -500,7 +538,6 @@ struct HomeView: View {
     let profile: () -> Void
     @State private var onlyMine = false
     @State private var path: [Route] = []
-    @State private var refreshes = 0
     @State private var calendarEvent: CalendarDraft?
     @Namespace private var zoom
 
@@ -528,11 +565,6 @@ struct HomeView: View {
             }
             .refreshable {
                 await model.reload()
-                refreshes += 1
-            }
-            .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
-            .sensoryFeedback(trigger: path) { old, new in
-                new.count > old.count ? .impact(weight: .light) : nil
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Route.self) { route in
@@ -567,9 +599,15 @@ struct HomeView: View {
         // 2026-12-23).
         guard ministryShowing, let target = model.pushTarget, !target.isAdmin, !target.isJovenes,
               let taken = model.consumePushTarget() else { return }
-        if path.contains(where: { if case .proposal = $0 { return true } else { return false } }) { return }
+        if path.contains(where: { if case .proposal = $0 { return true } else { return false } }) {
+            model.forgetArrival()
+            return
+        }
         switch taken {
-        case .service(let service): path = [.service(service)]
+        case .service(let service):
+            // Already on that page: it stays, and only marks what changed.
+            if path.count == 1, case .service(let open)? = path.first, open.id == service.id { return }
+            path = [.service(service)]
         case .proposal(let service): path = [.service(service), .proposal(service)]
         case .home, .admin, .adminAvailability, .jovenesMeeting: path = []
         }
@@ -646,10 +684,11 @@ extension EnvironmentValues {
 }
 
 /// The web's navbar: the mark, «BACKSTAGE» in small caps (or the ministry switch), the bell (N-N1 D8) and the avatar
-/// that opens the profile.
+/// that opens the profile. Where the system's own tabs are at the top there is no second bar: `PageTools`.
 struct TopBar: View {
     @Environment(\.ministrySwitch) private var ministrySwitch
     @Environment(\.noticesBell) private var noticesBell
+    @Environment(\.pageTools) private var pageTools
     let me: Me
     let profile: () -> Void
 
@@ -657,6 +696,21 @@ struct TopBar: View {
     private static let titleInset: CGFloat = 92
 
     var body: some View {
+        if pageTools == nil {
+            bar.background(veil)
+        } else {
+            // Under the system's tabs: only the veil the page slides behind, from the edge of the screen to its own top.
+            Color.clear.frame(height: 0).background(veil)
+        }
+    }
+
+    /// The page shows through, blurred, as it slides under the bar; the navy veil keeps the
+    /// material from turning the system's grey.
+    private var veil: some View {
+        BS.base.opacity(0.45).background(.ultraThinMaterial).ignoresSafeArea(edges: .top)
+    }
+
+    private var bar: some View {
         VStack(spacing: 0) {
             ZStack {
                 HStack(spacing: 4) {
@@ -670,10 +724,7 @@ struct TopBar: View {
                     if let noticesBell {
                         NoticesBellButton(bell: noticesBell)
                     }
-                    Button(action: profile) {
-                        FaceView(name: me.displayName, photo: me.photoUrl, size: 36)
-                    }
-                    .accessibilityLabel("Tu perfil")
+                    ProfileButton(me: me, action: profile)
                 }
                 Group {
                     if let ministrySwitch {
@@ -695,13 +746,10 @@ struct TopBar: View {
             .padding(.vertical, 10)
             Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
         }
-        // The page shows through, blurred, as it slides under the bar; the navy veil keeps the
-        // material from turning the system's grey.
-        .background(BS.base.opacity(0.45).background(.ultraThinMaterial).ignoresSafeArea(edges: .top))
     }
 }
 
-/// The ministry showing as the bar's title, «ALABANZA ⌄»; a tap lists the person's ministries, the one showing
+/// The ministry showing as the bar's title, «Alabanza ⌄»; a tap lists the person's ministries, the one showing
 /// ticked and each other with what waits there. A dot by the title when something waits in another one.
 struct MinistryMenu: View {
     let control: MinistrySwitch
@@ -743,9 +791,8 @@ struct MinistryMenuLabel: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(current.label.uppercased())
-                .font(.bsLabel(15))
-                .tracking(3)
+            Text(current.label)
+                .font(.bsLabel(17))
                 .foregroundStyle(BS.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -814,15 +861,11 @@ struct HomeScreen: View {
             case .notInWorship:
                 greetingBlock(HomeGreeting(hello: helloLine, lead: "Bienvenido", day: "", sub: nil, serviceID: nil), hideLead: false)
                 availabilityRow
-                quiet("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.")
+                QuietState("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.", .closed)
             case .failed(let message):
                 greetingBlock(HomeGreeting(hello: helloLine, lead: "Hola", day: "", sub: nil, serviceID: nil), hideLead: true)
                 availabilityRow
-                VStack(alignment: .leading, spacing: 16) {
-                    quiet(message)
-                    Button("Intentar de nuevo", action: retry)
-                        .buttonStyle(BrandButtonStyle())
-                }
+                QuietState(message, .failed, run: retry)
             case .loaded(let today, let list):
                 loaded(today: today, list: list)
             }
@@ -854,69 +897,78 @@ struct HomeScreen: View {
         greetingBlock(greeting, hideLead: false, showSub: greeting.serviceID != list.first?.id)
         availabilityRow
         if let next = list.first {
-            SheetTitle(text: "Próximo servicio", hairline: true)
-                .padding(.top, 28)
-                .padding(.bottom, 12)
-            ServiceFullCard(service: next, today: today)
-                // MA1 D4: the next service shown whole counts as opened, as the web's hero card.
-                .recordsServiceOpen(next.id)
-                .contextMenu {
-                    if let addToCalendar, ServiceEvent.make(next) != nil {
-                        Button { addToCalendar(next) } label: { Label("Agregar al calendario", systemImage: "calendar.badge.plus") }
+            // One under another on a phone; on a wide screen what comes after sits beside the next one.
+            PageColumns(gap: 40, lead: 28) {
+                VStack(alignment: .leading, spacing: 0) {
+                    SheetTitle(text: "Próximo servicio", hairline: true)
+                        .padding(.top, 28)
+                        .padding(.bottom, 12)
+                    ServiceFullCard(service: next, today: today)
+                        // MA1 D4: the next service shown whole counts as opened, as the web's hero card.
+                        .recordsServiceOpen(next.id)
+                        .contextMenu {
+                            if let addToCalendar, ServiceEvent.make(next) != nil {
+                                Button { addToCalendar(next) } label: { Label("Agregar al calendario", systemImage: "calendar.badge.plus") }
+                            }
+                        }
+                        // Never wider than a page.
+                        .columnWide()
+                    if adminActions, let openProposal {
+                        // A lead's proposal for this service that waits on the admin (Frank, 2026-12-16).
+                        NextServicePendingProposal(service: next, open: openProposal)
+                            .columnWide()
+                    }
+                    if adminActions {
+                        // This card opens no page, so its admin rows live here (the same as on its page),
+                        // folded behind «Opciones del servicio»; keyed on the service so a new one starts closed.
+                        NextServiceAdminFold(service: next, today: today)
+                            .id(next.id)
+                            .columnWide()
                     }
                 }
-                // A wide screen keeps the whole card at a page's width; the later services use the room.
-                .columnWide()
-            if adminActions, let openProposal {
-                // A lead's proposal for this service that waits on the admin (Frank, 2026-12-16).
-                NextServicePendingProposal(service: next, open: openProposal)
-                    .columnWide()
-            }
-            if adminActions {
-                // This card opens no page, so its admin rows live here (the same as on its page),
-                // folded behind «Opciones del servicio»; keyed on the service so a new one starts closed.
-                NextServiceAdminFold(service: next, today: today)
-                    .id(next.id)
-                    .columnWide()
-            }
-            let rest = Array(list.dropFirst()).filter { !onlyMine || $0.isMine }
-            // One line; at the biggest text the filter goes under the name, which stays whole.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    SheetTitle(text: "Después")
-                    Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1)
-                    MineFilter(onlyMine: $onlyMine)
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    SheetTitle(text: "Después", hairline: true)
-                    MineFilter(onlyMine: $onlyMine)
-                }
-            }
-            .padding(.top, 40)
-            .padding(.bottom, 4)
-            if rest.isEmpty {
-                quiet(onlyMine
-                    ? "No tienes más servicios asignados en los próximos tres meses."
-                    : "No hay más servicios publicados en los próximos tres meses.")
-            }
-            ForEach(ServiceMonth.group(rest)) { month in
-                SheetTitle(text: month.title, count: month.services.count)
-                    .padding(.top, 20)
-                    .padding(.bottom, 10)
-                // One under another on a phone; a grid of phone-width cards on a wide screen.
-                AdaptiveCardStack {
-                    ForEach(month.services) { service in
-                        Button { open(service) } label: {
-                            ServiceFoldedCard(service: service, today: today)
+                VStack(alignment: .leading, spacing: 0) {
+                    let rest = Array(list.dropFirst()).filter { !onlyMine || $0.isMine }
+                    // One line; at the biggest text the filter goes under the name, which stays whole.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) {
+                            SheetTitle(text: "Después")
+                            Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1)
+                            MineFilter(onlyMine: $onlyMine)
                         }
-                        .buttonStyle(CardPressStyle())
-                        .serviceMenu(service, today: today, open: { open(service) }, addToCalendar: addToCalendar)
-                        .zoomSource(id: service.id, in: zoom)
+                        VStack(alignment: .leading, spacing: 10) {
+                            SheetTitle(text: "Después", hairline: true)
+                            MineFilter(onlyMine: $onlyMine)
+                        }
+                    }
+                    .padding(.bottom, 4)
+                    if rest.isEmpty {
+                        QuietState(
+                            onlyMine
+                                ? "No tienes más servicios asignados en los próximos tres meses."
+                                : "No hay más servicios publicados en los próximos tres meses.",
+                            .icon("calendar")
+                        )
+                    }
+                    ForEach(ServiceMonth.group(rest)) { month in
+                        SheetTitle(text: month.title, count: month.services.count)
+                            .padding(.top, 20)
+                            .padding(.bottom, 10)
+                        // One under another on a phone; a grid of phone-width cards on a wide screen.
+                        AdaptiveCardStack {
+                            ForEach(month.services) { service in
+                                Button { open(service) } label: {
+                                    ServiceFoldedCard(service: service, today: today)
+                                }
+                                .buttonStyle(CardPressStyle())
+                                .serviceMenu(service, today: today, open: { open(service) }, addToCalendar: addToCalendar)
+                                .zoomSource(id: service.id, in: zoom)
+                            }
+                        }
                     }
                 }
             }
         } else {
-            quiet("Todavía no hay servicios publicados para los próximos tres meses.")
+            QuietState("Todavía no hay servicios publicados para los próximos tres meses.", .icon("calendar"))
         }
     }
 
@@ -942,20 +994,13 @@ struct HomeScreen: View {
                     .padding(.top, 4)
             }
         }
-        .padding(.top, 28)
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        .besidePageTools()
+        .padding(.top, 28)
     }
 }
 
-/// «Todos / Los míos» as two small-caps pills.
+/// «Todos / Los míos» as two small pills.
 private struct MineFilter: View {
     @Binding var onlyMine: Bool
 
@@ -965,33 +1010,23 @@ private struct MineFilter: View {
             pill("Los míos", selected: onlyMine) { onlyMine = true }
         }
         .fixedSize()
-        .sensoryFeedback(.selection, trigger: onlyMine)
+        .haptic(.pick, trigger: onlyMine)
     }
 
     private func pill(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button {
-            withAnimation(.easeOut(duration: 0.2)) { action() }
+            withAnimation(Motion.slide) { action() }
         } label: {
-            Text(title.uppercased())
-                .font(.bsLabel(10))
-                .tracking(1)
-                .foregroundStyle(selected ? BS.accent : BS.inkDim)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(selected ? BS.accent.opacity(0.12) : .clear))
-                .overlay(Capsule().strokeBorder(selected ? BS.accent.opacity(0.35) : BS.ink.opacity(0.12), lineWidth: 1))
+            Text(title)
+                .font(.bsBody(13, selected ? .semibold : .regular))
+                .padding(.horizontal, 12)
+                .frame(minHeight: 28)
+                .chosen(selected, in: Capsule())
+                // Drawn small beside the title, touched at 44: 8 above and below, and only half the gap to its neighbour.
+                .reach(8, sides: 2)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-/// A card that sinks a little under the finger.
-struct CardPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.985 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
 }
 
@@ -1017,9 +1052,43 @@ extension View {
     }
 }
 
-// MARK: A pushed page's close
+// MARK: A pushed page's way back
 
-/// A pushed page (a service, a song) has no system bar: an X floats over its top corner and
+/// A round glyph over a page's top corner: back, close, or the Biblioteca's «whole screen».
+struct PageCornerButton: View {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+
+    init(_ symbol: String, label: String, action: @escaping () -> Void) {
+        self.symbol = symbol
+        self.label = label
+        self.action = action
+    }
+
+    /// A page that was pushed goes back with the arrow; the ✕ is for what covers a screen (a sheet, Atril) and for a
+    /// choice shown beside its list.
+    static func back(_ action: @escaping () -> Void) -> PageCornerButton {
+        PageCornerButton("chevron.left", label: "Atrás", action: action)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(BS.ink)
+                .frame(width: 36, height: 36)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(label)
+    }
+}
+
+/// A pushed page (a service, a song) has no system bar: an arrow floats over its top corner and
 /// the page scrolls beneath it. No page in the stack shows the system's navigation bar, so
 /// there is no bar to bring in and take out with each push — the one that stayed behind,
 /// back button and title, when a page was opened and closed quickly through the zoom.
@@ -1027,45 +1096,35 @@ private struct ClosablePage: ViewModifier {
     @Environment(\.dismiss) private var dismiss
     /// Set only on the Biblioteca's chosen song on an iPad, which sits on no stack to pop.
     @Environment(\.closePage) private var closePage
-    /// A word beside the X («Editar» on a song, for managers; N-S1 D1).
+    @Environment(\.pageBesideList) private var besideList
+    /// A word at the other end («Editar» on a song, for managers; N-S1 D1).
     var action: PageAction?
     /// The Biblioteca's song on an iPad: a button to put the list away, and the same one to bring it back.
     var songAlone: SongAlone?
-    @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
-    @Environment(\.ministryShowing) private var ministryShowing
-    /// This page among the ones ⌘[ may close.
-    @State private var page = UUID()
-    @State private var onScreen = false
-
-    private func close() { if let closePage { closePage() } else { dismiss() } }
 
     func body(content: Content) -> some View {
+        if besideList {
+            content
+        } else {
+            page(content)
+        }
+    }
+
+    private func page(_ content: Content) -> some View {
         content
             .toolbar(.hidden, for: .navigationBar)
-            .onAppear { onScreen = true }
-            .onDisappear { onScreen = false }
-            // Another ministry's page stays built behind the one showing: it is not on screen.
-            .onChange(of: onScreen && ministryShowing, initial: true) { _, showing in
-                if showing { shortcuts?.pageShown(page) } else { shortcuts?.pageGone(page) }
-            }
-            .onChange(of: shortcuts?.closes) { _, _ in
-                if shortcuts?.topPage == page { close() }
-            }
+            .answersBack { if let closePage { closePage() } else { dismiss() } }
             .safeAreaInset(edge: .top, spacing: 0) {
                 HStack(spacing: 8) {
+                    if closePage == nil {
+                        PageCornerButton.back { dismiss() }
+                    }
                     if let songAlone {
-                        Button(action: songAlone.toggle) {
-                            Image(systemName: songAlone.on ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(BS.ink)
-                                .frame(width: 36, height: 36)
-                                .background(.ultraThinMaterial, in: Circle())
-                                .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(songAlone.on ? "Mostrar la lista" : "Ver la canción a pantalla completa")
+                        PageCornerButton(
+                            songAlone.on ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                            label: songAlone.on ? "Mostrar la lista" : "Ver la canción a pantalla completa",
+                            action: songAlone.toggle
+                        )
                     }
                     Spacer()
                     if let action {
@@ -1080,20 +1139,11 @@ private struct ClosablePage: ViewModifier {
                                 .frame(minHeight: 44)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                     }
-                    Button { close() } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(BS.ink)
-                            .frame(width: 36, height: 36)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
+                    if let closePage {
+                        PageCornerButton("xmark", label: "Cerrar", action: closePage)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Cerrar")
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, 2)
@@ -1101,7 +1151,32 @@ private struct ClosablePage: ViewModifier {
     }
 }
 
-/// A pushed page's one action beside its X.
+/// The keyboard's commands about the page on screen, on every page that draws its own way back: the one on top answers
+/// «Volver» (⌘[), no other, and what it holds knows by `pageID` whether it is the one asked.
+private struct BackCommand: ViewModifier {
+    @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
+    @Environment(\.ministryShowing) private var ministryShowing
+    let back: () -> Void
+    /// This page among the ones ⌘[ may leave.
+    @State private var page = UUID()
+    @State private var onScreen = false
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.pageID, page)
+            .onAppear { onScreen = true }
+            .onDisappear { onScreen = false }
+            // Another ministry's page stays built behind the one showing: it is not on screen.
+            .onChange(of: onScreen && ministryShowing, initial: true) { _, showing in
+                if showing { shortcuts?.pageShown(page) } else { shortcuts?.pageGone(page) }
+            }
+            .onChange(of: shortcuts?.closes) { _, _ in
+                if shortcuts?.topPage == page { back() }
+            }
+    }
+}
+
+/// A pushed page's one action.
 struct PageAction {
     let label: String
     let perform: () -> Void
@@ -1111,6 +1186,9 @@ extension View {
     func closablePage(action: PageAction? = nil, songAlone: SongAlone? = nil) -> some View {
         modifier(ClosablePage(action: action, songAlone: songAlone))
     }
+
+    /// `back` is what the page's own arrow does, its question about unsaved work included.
+    func answersBack(_ back: @escaping () -> Void) -> some View { modifier(BackCommand(back: back)) }
 }
 
 // MARK: Leaving a sheet with changes
@@ -1133,61 +1211,142 @@ extension EnvironmentValues {
 
 // MARK: Loading
 
-/// The list's shape while it loads: the next service's card and two folded ones as quiet
-/// blocks that breathe (the web's `Skeleton`), so the page doesn't jump when the data lands.
+/// The list's shape while it loads: the next service's card and two folded ones as quiet blocks (the web's `Skeleton`),
+/// so the page doesn't jump when the data lands.
 struct ServicesSkeleton: View {
     /// The first section's title («Próxima reunión» on Jóvenes).
     var title = "Próximo servicio"
+    /// The first card comes whole, with its songs, as on Inicio; a list of days starts folded.
+    var whole = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SheetTitle(text: title, hairline: true)
-                .padding(.top, 28)
-                .padding(.bottom, 12)
-            card(lines: 5)
-            SkeletonBlock(width: 120, height: 12)
-                .padding(.top, 40)
-                .padding(.bottom, 14)
-            VStack(spacing: 12) {
-                card(lines: 2)
-                card(lines: 2)
+        Group {
+            if whole {
+                // In Inicio's own two blocks, so the page stays put when it lands.
+                PageColumns(gap: 40, lead: 28) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        heading
+                        full
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        SkeletonBlock(width: 120, height: 12)
+                            .padding(.bottom, 14)
+                        cards(2)
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    heading
+                    cards(4)
+                }
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Cargando servicios")
     }
 
-    private func card(lines: Int) -> some View {
+    private var heading: some View {
+        SheetTitle(text: title, hairline: true)
+            .padding(.top, 28)
+            .padding(.bottom, 12)
+    }
+
+    private func cards(_ count: Int) -> some View {
+        VStack(spacing: 12) {
+            ForEach(0..<count, id: \.self) { _ in folded }
+        }
+    }
+
+    /// `ServiceHead`'s: the leaf, the day, the hour and the chips.
+    private var head: some View {
         HStack(alignment: .top, spacing: 14) {
-            SkeletonBlock(width: 58, height: 76, radius: 12)
+            SkeletonBlock(width: 58, height: 80, radius: 12)
             VStack(alignment: .leading, spacing: 10) {
-                SkeletonBlock(width: 140, height: 20)
-                SkeletonBlock(width: 70, height: 12)
-                ForEach(0..<lines, id: \.self) { line in
-                    SkeletonBlock(width: line.isMultiple(of: 2) ? 200 : 150, height: 12)
+                SkeletonBlock(width: 140, height: 22)
+                SkeletonBlock(width: 70, height: 14)
+                SkeletonBlock(width: 110, height: 20, radius: 10)
+            }
+            .padding(.top, 2)
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// `ServiceFullCard`'s first screen: the head, a line, and the setlist's rows.
+    private var full: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            head.padding(16)
+            Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
+            VStack(alignment: .leading, spacing: 16) {
+                SkeletonBlock(width: 80, height: 12)
+                ForEach(0..<4, id: \.self) { row in
+                    HStack(spacing: 14) {
+                        SkeletonBlock(width: 52, height: 52, radius: 10)
+                        VStack(alignment: .leading, spacing: 8) {
+                            SkeletonBlock(width: row.isMultiple(of: 2) ? 170 : 130, height: 15)
+                            SkeletonBlock(width: 100, height: 12)
+                        }
+                        Spacer(minLength: 0)
+                        SkeletonBlock(width: 38, height: 24, radius: 12)
+                    }
                 }
             }
+            .padding(16)
+        }
+        .cardSurface()
+    }
+
+    /// `ServiceFoldedCard`'s: the head, then who leads and the covers under the day.
+    private var folded: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            head
+            VStack(alignment: .leading, spacing: 8) {
+                SkeletonBlock(width: 150, height: 22, radius: 11)
+                SkeletonBlock(width: 180, height: 28)
+            }
+            .padding(.leading, 72)
         }
         .padding(16)
         .cardSurface()
     }
 }
 
+/// A grey block where something will be, with the web's light passing over it (`.brand-skeleton`). Every block reads the
+/// same clock, so the light crosses a whole screen of them at once. Under Reduce Motion it stays still.
 struct SkeletonBlock: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var width: CGFloat?
     var height: CGFloat
     var radius: CGFloat = 6
-    @State private var lit = false
 
     var body: some View {
         RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(BS.ink.opacity(lit ? 0.12 : 0.06))
+            .fill(BS.skeleton)
             .frame(width: width, height: height)
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { lit = true }
+            .overlay { if !reduceMotion { SkeletonLight() } }
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+}
+
+private struct SkeletonLight: View {
+    var body: some View {
+        // Half the screen's own rate is plenty for something this soft.
+        TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+            let turn = context.date.timeIntervalSinceReferenceDate / Motion.shimmer
+            let along = CGFloat(turn - turn.rounded(.down))
+            GeometryReader { geo in
+                LinearGradient(
+                    stops: [
+                        .init(color: BS.skeletonLight.opacity(0), location: 0.2),
+                        .init(color: BS.skeletonLight, location: 0.5),
+                        .init(color: BS.skeletonLight.opacity(0), location: 0.8),
+                    ],
+                    startPoint: UnitPoint(x: 0, y: 0.4), endPoint: UnitPoint(x: 1, y: 0.6)
+                )
+                .offset(x: geo.size.width * (along * 2 - 1))
             }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -1199,25 +1358,8 @@ struct OfflineView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "wifi.slash")
-                .font(.system(size: 32))
-                .foregroundStyle(BS.inkDim)
-            Text("SIN CONEXIÓN")
-                .font(.bsLabel(13))
-                .tracking(13 * 0.22)
-                .foregroundStyle(BS.sheetTitle)
-            Text(model.banner ?? "No pudimos conectar con Backstage.")
-                .font(.bsBody(17))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(BS.inkMuted)
-            Button("Intentar de nuevo") { Task { await model.reconnect() } }
-                .buttonStyle(BrandButtonStyle())
-                .padding(.top, 8)
-        }
-        .padding(32)
-        .frame(maxWidth: 480)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(BS.base.ignoresSafeArea())
+        QuietState(model.banner ?? "No pudimos conectar con Backstage.", .offline) { Task { await model.reconnect() } }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(BS.base.ignoresSafeArea())
     }
 }

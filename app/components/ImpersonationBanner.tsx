@@ -165,7 +165,7 @@ export default function ImpersonationBanner() {
           <line x1="12" y1="9" x2="12" y2="13" />
           <line x1="12" y1="17" x2="12.01" y2="17" />
         </svg>
-        <span className="font-label text-xs uppercase tracking-widest">
+        <span className="font-body text-sm font-semibold">
           {error
             ? error
             : <>Viendo como <strong>{impersonatedName}</strong> — sesión de prueba de {adminName}</>}
@@ -174,7 +174,7 @@ export default function ImpersonationBanner() {
           type="button"
           onClick={stopImpersonating}
           disabled={leaving}
-          className="ml-2 px-3 py-0.5 rounded-md border border-scrim/30 font-body font-semibold leading-tight text-xs hover:bg-scrim/10 transition-colors disabled:opacity-60"
+          className="ml-2 px-3 py-0.5 rounded-md border border-scrim/30 font-body font-semibold leading-tight text-xs hover:bg-scrim/10 transition-colors disabled:opacity-50"
         >
           {leaving ? "Saliendo…" : "Salir"}
         </button>

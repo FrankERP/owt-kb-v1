@@ -56,7 +56,7 @@ describe("songSections", () => {
     expect(ids({}, 0)).toEqual([]);
   });
 
-  it("keeps page order regardless of which are present", () => {
+  it("keeps page order, the words first, regardless of which are present", () => {
     const all = ids(
       {
         audioTracks: [{}],
@@ -66,7 +66,7 @@ describe("songSections", () => {
       },
       1,
     );
-    expect(all).toEqual(["audio", "tutoriales", "referencia", "letra", "historial"]);
+    expect(all).toEqual(["letra", "audio", "tutoriales", "referencia", "historial"]);
   });
 
   it("gives SectionNav its more-than-one test something to be false about", () => {
@@ -74,7 +74,7 @@ describe("songSections", () => {
     expect(songSections({ body: [{}] }, 0)).toHaveLength(1);
   });
 
-  it("shows Ensayo first when the song has rehearsal mixes, and not for an empty array", () => {
+  it("shows Ensayo before Audio when the song has rehearsal mixes, and not for an empty array", () => {
     expect(ids({ rehearsalMixes: [{}], audioTracks: [{}] })).toEqual(["ensayo", "audio"]);
     expect(ids({ rehearsalMixes: [] })).toEqual([]);
     expect(songSections({ rehearsalMixes: [{}] }, 0)[0].label).toBe("Ensayo");

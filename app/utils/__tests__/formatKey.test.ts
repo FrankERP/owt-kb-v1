@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatKey, formatKeys } from "../formatKey";
+import { formatChord, formatKey, formatKeys } from "../formatKey";
 
 describe("formatKey", () => {
   it("turns the accidental after the root into a symbol", () => {
@@ -52,5 +52,37 @@ describe("formatKeys", () => {
     expect(formatKeys(["Bb", "Ab"])).toBe("B♭ · A♭");
     expect(formatKeys([])).toBe("");
     expect(formatKeys(["F#m", "G"], ", ")).toBe("F♯m, G");
+  });
+});
+
+describe("formatChord", () => {
+  it("spells the root, the bass and the altered notes with real symbols", () => {
+    expect(formatChord("Bbmaj7")).toBe("B♭maj7");
+    expect(formatChord("Ab/C")).toBe("A♭/C");
+    expect(formatChord("D/F#")).toBe("D/F♯");
+    expect(formatChord("C#m7b5")).toBe("C♯m7♭5");
+    expect(formatChord("E7#9")).toBe("E7♯9");
+    expect(formatChord("G7(b9)")).toBe("G7(♭9)");
+  });
+
+  it("leaves what is not a chord as it was typed", () => {
+    expect(formatChord("N.C.")).toBe("N.C.");
+    expect(formatChord("x2")).toBe("x2");
+    expect(formatChord("Break")).toBe("Break");
+    expect(formatChord("")).toBe("");
+  });
+});
+
+describe("a key by the name it goes by", () => {
+  it.each([
+    ["C#", "D♭"], ["Abm", "G♯m"], ["Gb", "F♯"], ["D#m", "E♭m"], ["Dbm", "C♯m"], ["G#", "A♭"], ["A#", "B♭"], ["C♯", "D♭"],
+    // What already had it, and what is more than a key.
+    ["F#m", "F♯m"], ["Bb", "B♭"], ["C#m7", "C♯m7"], ["Gb/Bb", "G♭/B♭"],
+  ])("%s reads %s", (stored, shown) => {
+    expect(formatKey(stored)).toBe(shown);
+  });
+
+  it("says a key stored under two names once", () => {
+    expect(formatKeys(["C#", "Db", "A"])).toBe("D♭ · A");
   });
 });

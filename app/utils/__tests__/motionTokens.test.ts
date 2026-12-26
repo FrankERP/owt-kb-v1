@@ -31,7 +31,6 @@ export const MOTION_TOKENS = {
   "--ease-in": "cubic-bezier(0.4, 0, 1, 1)",
   "--ease-in-out": "cubic-bezier(0.65, 0, 0.35, 1)",
   "--motion-rise": "8px",
-  "--motion-sink": "1px",
 } as const;
 
 describe("motion tokens — brand.css :root", () => {

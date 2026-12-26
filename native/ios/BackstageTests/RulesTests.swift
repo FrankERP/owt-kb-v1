@@ -155,7 +155,7 @@ final class RulesTests: XCTestCase {
     func testDecodesUnchangedRefusalsAndSaves() throws {
         XCTAssertEqual(
             RulesCheckOutcome.from(status: 200, data: try data(try object("unchangedAnswer"))),
-            .unchanged(rev: "rev-1", noops: ["Tony Ruiz ya estaba en la lista líder sábado."], notes: [], existing: [])
+            .unchanged(rev: "rev-1", noops: ["Iker Ruiz ya estaba en la lista líder sábado."], notes: [], existing: [])
         )
         XCTAssertEqual(
             RulesCheckOutcome.from(status: 422, data: try data(try object("refusalAnswer"))),
@@ -400,7 +400,7 @@ final class RulesTests: XCTestCase {
         let closed = await controller.save()
         XCTAssertTrue(closed)
         XCTAssertTrue(controller.draft.isEmpty)
-        XCTAssertEqual(controller.toast, RulesCopy.savedStale)
+        XCTAssertEqual(controller.toast, .info(RulesCopy.savedStale))
     }
 
     private func pkey(_ name: String, in v: RulesView, orKey: String) throws -> String {
@@ -487,7 +487,7 @@ final class RulesTests: XCTestCase {
         await controller.verifyUnknown()
         XCTAssertTrue(controller.draft.isEmpty)
         XCTAssertFalse(controller.unknownSave)
-        XCTAssertEqual(controller.toast, RulesCopy.verified)
+        XCTAssertEqual(controller.toast, .good(RulesCopy.verified))
     }
 
     @MainActor
@@ -501,7 +501,7 @@ final class RulesTests: XCTestCase {
         let closed = await controller.save()
         XCTAssertTrue(closed)
         XCTAssertTrue(controller.draft.isEmpty)
-        XCTAssertEqual(controller.toast, RulesCopy.saved)
+        XCTAssertEqual(controller.toast, .good(RulesCopy.saved))
         XCTAssertEqual(controller.rev, "rev-2")
     }
 }

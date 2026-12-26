@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -48,8 +47,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -135,7 +132,6 @@ fun TeamEditEntry(
 fun TeamEditSheet(controller: TeamEditController, runner: AdminRunner, close: () -> Unit) {
     val state by controller.state.collectAsState()
     val edit = state.edit
-    val haptics = LocalHapticFeedback.current
     var person by remember(controller) { mutableStateOf<Pair<TeamCheckAnswer.Seat, TeamCheckAnswer.Member>?>(null) }
     var confirming by remember(controller) { mutableStateOf(false) }
     val closedAtOpen = remember(controller) { controller.state.value.closed }
@@ -143,15 +139,15 @@ fun TeamEditSheet(controller: TeamEditController, runner: AdminRunner, close: ()
     LaunchedEffect(controller) { runner.act { controller.open() } }
     LaunchedEffect(state.closed) { if (state.closed > closedAtOpen) close() }
     // A light tap when an edit goes out; a warning when the server sends one back.
-    AdminHapticOn(state.taps) { haptics.performHapticFeedback(HapticFeedbackType.VirtualKey) }
-    AdminHapticOn(edit.sentBack) { haptics.performHapticFeedback(HapticFeedbackType.Reject) }
+    HapticOn(state.taps, Haptic.Toggle)
+    HapticOn(edit.sentBack, Haptic.Warn)
 
     val savingNow by rememberUpdatedState(edit.saving)
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden || !savingNow },
     )
-    ModalBottomSheet(onDismissRequest = { if (!savingNow) close() }, sheetState = sheetState, containerColor = BS.base) {
+    BrandSheet(onDismissRequest = { if (!savingNow) close() }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             TeamEditHeader(state.context, canClose = !edit.saving, close = close)
             Column(
@@ -233,10 +229,10 @@ private fun TeamSheetFrame(onDismiss: () -> Unit, dismissible: Boolean = true, c
         skipPartiallyExpanded = !dismissible,
         confirmValueChange = { dismissible || it != SheetValue.Hidden },
     )
-    ModalBottomSheet(
+    BrandSheet(
         onDismissRequest = { if (dismissible) onDismiss() },
         sheetState = sheetState,
-        containerColor = if (dismissible) BS.base else BS.card,
+        container = if (dismissible) BS.sheet else BS.card,
     ) {
         Box(Modifier.fillMaxWidth().navigationBarsPadding()) { content() }
     }
@@ -266,8 +262,8 @@ class TeamEditHandlers(
 @Composable
 fun TeamEditContent(edit: TeamEditState, photos: Map<String, String>, canEdit: Boolean, handlers: TeamEditHandlers) {
     when {
-        edit.gone -> TeamQuiet(TeamEditCopy.GONE)
-        edit.forbidden -> TeamQuiet(TeamEditCopy.FORBIDDEN)
+        edit.gone -> QuietState(TeamEditCopy.GONE)
+        edit.forbidden -> QuietState(TeamEditCopy.FORBIDDEN, QuietIcon.Closed)
         edit.board != null -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             TeamSaveResult(edit, handlers)
             // Touch waits for the check without greying the board (one check at a time, D8).
@@ -282,10 +278,7 @@ fun TeamEditContent(edit: TeamEditState, photos: Map<String, String>, canEdit: B
                 open = { seat, member -> if (canEdit) handlers.open(seat, member) },
             )
         }
-        edit.openFailed -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            TeamQuiet(edit.notice ?: TeamEditCopy.CHECK_FAILED)
-            BrandButton(TeamEditCopy.TRY_AGAIN, handlers.retry, Modifier.padding(horizontal = 40.dp))
-        }
+        edit.openFailed -> QuietState(edit.notice ?: TeamEditCopy.CHECK_FAILED, QuietIcon.Failed, run = handlers.retry)
         // Re-opened over a save whose answer was lost: only the same body again settles it.
         edit.pending != null -> TeamSaveResult(edit, handlers)
         else -> TeamEditSkeleton()
@@ -318,17 +311,6 @@ private fun TeamSaveResult(edit: TeamEditState, handlers: TeamEditHandlers) {
             is TeamEditState.SaveResult.Done, TeamEditState.SaveResult.Forbidden -> Unit
         }
     }
-}
-
-@Composable
-private fun TeamQuiet(text: String) {
-    Text(
-        text,
-        style = bsBody(16),
-        color = BS.inkMuted,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(32.dp),
-    )
 }
 
 // MARK: Pieces
@@ -392,12 +374,12 @@ internal fun TeamCapsuleButton(text: String, onClick: () -> Unit, enabled: Boole
         style = bsBody(15, BodyWeight.Semibold),
         color = BS.ink,
         modifier = Modifier
-            .alpha(if (enabled) 1f else 0.4f)
+            .enabledLook(enabled)
             .defaultMinSize(minHeight = 44.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(BS.raised)
             .border(1.dp, BS.ink.copy(alpha = 0.12f), CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 11.dp),
     )
 }
@@ -444,7 +426,7 @@ fun TeamBoardView(
     Column(
         Modifier
             .fillMaxWidth()
-            .animateContentSize()
+            .animateContentSize(Motion.enter())
             // A check with no preview to draw (the opening one, an edit it cannot draw): the rows say so.
             .alpha(if (checking && shown.revising.isEmpty()) 0.6f else 1f),
         verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -567,7 +549,7 @@ private fun TeamVoiceRow(
             Spacer(Modifier.weight(1f))
             Row(
                 Modifier
-                    .alpha(if (enabled) 1f else 0.4f)
+                    .enabledLook(enabled)
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(enabled = enabled, role = Role.Button, onClick = add)
                     .clearAndSetSemantics { contentDescription = "${TeamEditCopy.PICKER_ADD} ${seat.label}" }
@@ -652,7 +634,7 @@ private fun TeamEmptyCell(label: String, enabled: Boolean, add: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.5f)
+            .enabledLook(enabled)
             .clip(RoundedCornerShape(12.dp))
             .clickable(enabled = enabled, role = Role.Button, onClick = add)
             .clearAndSetSemantics { contentDescription = "${TeamEditCopy.PICKER_ADD} $label, vacío" }
@@ -685,7 +667,7 @@ fun TeamSaveBar(edit: TeamEditState, undo: () -> Unit, save: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(BS.card)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.10f)))
         Column(
-            Modifier.fillMaxWidth().animateContentSize().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
+            Modifier.fillMaxWidth().animateContentSize(Motion.enter()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (warnings.isNotEmpty()) {
@@ -717,30 +699,17 @@ fun TeamSaveBar(edit: TeamEditState, undo: () -> Unit, save: () -> Unit) {
                 if (edit.edits.isNotEmpty()) {
                     Box(
                         Modifier
-                            .alpha(if (canUndo) 1f else 0.4f)
+                            .enabledLook(canUndo)
                             .size(48.dp)
+                            .clickable(enabled = canUndo, role = Role.Button, onClick = undo)
                             .clip(CircleShape)
                             .background(BS.raised)
                             .border(1.dp, BS.ink.copy(alpha = 0.12f), CircleShape)
-                            .clickable(enabled = canUndo, role = Role.Button, onClick = undo)
                             .semantics { contentDescription = TeamEditCopy.UNDO },
                         contentAlignment = Alignment.Center,
                     ) { LineIcon(LineIcons.undo, 16.dp, BS.ink) }
                 }
-                Text(
-                    TeamEditCopy.SAVE,
-                    style = bsBody(17, BodyWeight.Semibold),
-                    color = BS.base,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .alpha(if (edit.canSave) 1f else 0.4f)
-                        .defaultMinSize(minHeight = 50.dp)
-                        .clip(CircleShape)
-                        .background(BS.accent)
-                        .clickable(enabled = edit.canSave, role = Role.Button, onClick = save)
-                        .padding(horizontal = 24.dp, vertical = 14.dp),
-                )
+                BrandButton(TeamEditCopy.SAVE, save, enabled = edit.canSave, wide = false)
             }
         }
     }
@@ -752,9 +721,9 @@ private fun WarningStrip(warnings: List<String>, showsAll: Boolean, toggle: () -
     Column(
         Modifier
             .fillMaxWidth()
+            .clickable(role = Role.Button, onClickLabel = if (showsAll) "Toca para cerrar" else "Toca para ver todos", onClick = toggle)
             .clip(RoundedCornerShape(12.dp))
             .background(BS.warning.copy(alpha = 0.12f))
-            .clickable(role = Role.Button, onClickLabel = if (showsAll) "Toca para cerrar" else "Toca para ver todos", onClick = toggle)
             .clearAndSetSemantics { contentDescription = warnings.joinToString(". ") }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -806,10 +775,10 @@ fun TeamPersonContent(
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 60.dp)
+                .clickable(role = Role.Button) { act(TeamEditController.PersonAction.Change(seat, member)) }
                 .clip(card)
                 .background(BS.card)
                 .border(1.dp, BS.ink.copy(alpha = 0.08f), card)
-                .clickable(role = Role.Button) { act(TeamEditController.PersonAction.Change(seat, member)) }
                 .semantics(mergeDescendants = true) {}
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -856,10 +825,10 @@ fun TeamPersonContent(
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 50.dp)
+                .clickable(role = Role.Button) { act(TeamEditController.PersonAction.Remove(seat.row, member.token)) }
                 .clip(danger)
                 .background(BS.negative.copy(alpha = 0.10f))
                 .border(1.dp, BS.negative.copy(alpha = 0.35f), danger)
-                .clickable(role = Role.Button) { act(TeamEditController.PersonAction.Remove(seat.row, member.token)) }
                 .padding(vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -945,9 +914,9 @@ fun TeamRuleContent(prompt: TeamEditController.RulePrompt, answer: (assign: Bool
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 50.dp)
+                .clickable(role = Role.Button) { answer(true) }
                 .clip(CircleShape)
                 .border(1.dp, BS.warning.copy(alpha = 0.6f), CircleShape)
-                .clickable(role = Role.Button) { answer(true) }
                 .padding(vertical = 14.dp),
         )
     }
@@ -1046,11 +1015,11 @@ private fun CandidateLine(candidate: TeamCheckAnswer.Candidate, kind: TeamCandid
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.alpha(if (blocked) 0.5f else 1f)) {
+        Box(Modifier.enabledLook(!blocked)) {
             TeamFace(candidate.name, candidate.photo, 44.dp, unavailable = kind == TeamCandidateKind.Warned)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(candidate.name, style = bsBody(17, BodyWeight.Semibold), color = if (blocked) BS.inkDim else BS.ink)
+            Text(candidate.name, style = bsBody(17, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.enabledLook(!blocked))
             notes.forEach { note ->
                 val tone = if (note.tone == TeamCandidateKind.Note.Tone.Warning) BS.warning else BS.inkDim
                 val icon = when {
@@ -1065,7 +1034,7 @@ private fun CandidateLine(candidate: TeamCheckAnswer.Candidate, kind: TeamCandid
             }
             if (candidate.rule != null && !blocked) Text(TeamEditCopy.PICKER_ASKS, style = bsBody(13), color = BS.inkDim)
         }
-        Text("${candidate.load}", style = bsDisplay(22), color = if (blocked) BS.inkDim else BS.ink)
+        Text("${candidate.load}", style = bsDisplay(22), color = BS.ink, modifier = Modifier.enabledLook(!blocked))
     }
 }
 
@@ -1185,7 +1154,7 @@ fun EditConfirmContent(
             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
         ) {
             AdminTextButton(cancel, onCancel, strong = false)
-            AdminTextButton(confirm, onConfirm, color = if (destructive) BS.negative else BS.accent)
+            AdminTextButton(confirm, if (destructive) felt(Haptic.Warn, onConfirm) else onConfirm, color = if (destructive) BS.negative else BS.accent)
         }
     }
 }

@@ -77,6 +77,9 @@ struct AppService: Decodable, Hashable, Identifiable, Sendable {
 
     var isMine: Bool { seated }
 
+    /// The pastor's message or the team's.
+    var hasNotes: Bool { pastorMessage != nil || teamNotes != nil }
+
     var mayPropose: Bool { canPropose == true }
 
     var proposal: ProposalStatus? { proposalStatus.flatMap(ProposalStatus.init(rawValue:)) }
@@ -281,6 +284,68 @@ extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 
+// MARK: The day of the service
+
+/// The countdown's words on the service's own day: how long until it starts, «En curso» while it lasts, then «Hoy»
+/// again. Any other day, and a service with no time, keep `ServiceDay.countdown`'s words.
+enum ServiceCountdown {
+    /// Whether the words change by the minute. `today` is the server's; the phone's clock must agree on the day, so a
+    /// phone set to another date says «Hoy» and never an invented hour.
+    static func ticks(today: String, date: String, time: String?, now: Date) -> Bool {
+        guard ServiceDay.daysBetween(today, date) == 0, DayMath.cdmxToday(now) == today else { return false }
+        return ServiceEvent.start(date: date, time: time)?.timed == true
+    }
+
+    static func words(today: String, date: String, time: String?, now: Date) -> String? {
+        guard ticks(today: today, date: date, time: time, now: now),
+              let start = ServiceEvent.start(date: date, time: time)?.date
+        else { return ServiceDay.countdown(from: today, to: date) }
+        let seconds = start.timeIntervalSince(now)
+        // Up, so the last minute still says 1 and «En curso» starts exactly at the hour.
+        let minutes = Int((seconds / 60).rounded(.up))
+        switch minutes {
+        case 120...: return "Empieza en \(minutes / 60) h"
+        case 60: return "Empieza en 1 h"
+        case 61...: return "Empieza en 1 h \(minutes - 60) min"
+        case 1...: return "Empieza en \(minutes) min"
+        default: return -seconds < ServiceEvent.length ? "En curso" : "Hoy"
+        }
+    }
+
+    /// How loud the chip is: the last hour and while it lasts stand out, any other moment is quiet.
+    enum Look: Equatable {
+        case quiet, soon, running
+    }
+
+    static func look(today: String, date: String, time: String?, now: Date) -> Look {
+        guard ticks(today: today, date: date, time: time, now: now),
+              let start = ServiceEvent.start(date: date, time: time)?.date
+        else { return .quiet }
+        let seconds = start.timeIntervalSince(now)
+        // As the words round: «Empieza en 1 h» is still quiet, «59 min» is not.
+        if seconds > 0 { return Int((seconds / 60).rounded(.up)) < 60 ? .soon : .quiet }
+        return -seconds < ServiceEvent.length ? .running : .quiet
+    }
+
+    /// Inside a sentence: «11:00 · empieza en 2 h».
+    static func inline(_ words: String) -> String { words.prefix(1).lowercased() + words.dropFirst() }
+}
+
+// MARK: Which team sections start open
+
+/// The page of a service opens on the reader's own section, the rest folded to their faces; an admin looks at everyone.
+/// A section with somebody in it twice always opens, as on the web: folded, the second seat would not show.
+enum TeamOpening {
+    static func startsOpen(_ section: AppSection, admin: Bool) -> Bool {
+        admin || section.people.contains(where: \.mine) || repeats(section)
+    }
+
+    private static func repeats(_ section: AppSection) -> Bool {
+        let names = section.people.map { $0.name.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
+        return Set(names).count < names.count
+    }
+}
+
 // MARK: A service on the phone's calendar (app/utils/calendarFeed.ts)
 
 /// What «Agregar al calendario» writes: the web feed's title, hour and length for the same
@@ -288,6 +353,8 @@ extension String {
 struct ServiceEvent: Equatable {
     /// The team's wall clock, wherever the phone is.
     static let zone = TimeZone(identifier: "America/Mexico_City")!
+    /// Two hours, the web feed's length.
+    static let length: TimeInterval = 2 * 60 * 60
 
     let title: String
     let notes: String
@@ -307,13 +374,14 @@ struct ServiceEvent: Equatable {
         return phone.date(from: parts) ?? start
     }
 
-    /// Nil for a date that is not a real day.
-    static func make(_ service: AppService) -> ServiceEvent? {
-        let day = service.date.prefix(10).split(separator: "-").compactMap { Int($0) }
+    /// The instant a service starts, in the team's zone; midnight and `timed: false` without a time of its own. Nil for
+    /// a date that is not a real day.
+    static func start(date: String, time: String?) -> (date: Date, timed: Bool)? {
+        let day = date.prefix(10).split(separator: "-").compactMap { Int($0) }
         guard day.count == 3 else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
-        let clock = (service.time ?? "").split(separator: ":").compactMap { Int($0) }
+        let clock = (time ?? "").split(separator: ":").compactMap { Int($0) }
         let timed = clock.count == 2 && (0...23).contains(clock[0]) && (0...59).contains(clock[1])
         var parts = DateComponents(year: day[0], month: day[1], day: day[2])
         if timed {
@@ -324,8 +392,14 @@ struct ServiceEvent: Equatable {
               calendar.component(.day, from: start) == day[2],
               calendar.component(.month, from: start) == day[1]
         else { return nil }
-        // Two hours, the feed's length; an all-day event ends the day it starts.
-        let end = timed ? start.addingTimeInterval(2 * 60 * 60) : start
+        return (start, timed)
+    }
+
+    /// Nil for a date that is not a real day.
+    static func make(_ service: AppService) -> ServiceEvent? {
+        guard let (start, timed) = Self.start(date: service.date, time: service.time) else { return nil }
+        // An all-day event ends the day it starts.
+        let end = timed ? start.addingTimeInterval(length) : start
 
         let seat = service.mySeats.joined(separator: ", ")
         let title = service.seated
@@ -336,7 +410,7 @@ struct ServiceEvent: Equatable {
         notes.append("Canciones")
         notes += service.songs.isEmpty
             ? ["Setlist pendiente"]
-            : service.songs.map { song in (song.key ?? song.songKey).map { "\(song.title) (\($0))" } ?? song.title }
+            : service.songs.map { song in (song.key ?? song.songKey).map { "\(song.title) (\(Transpose.shown($0)))" } ?? song.title }
         return ServiceEvent(title: title, notes: notes.joined(separator: "\n"), start: start, end: end, allDay: !timed)
     }
 }

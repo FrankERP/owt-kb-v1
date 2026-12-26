@@ -22,3 +22,8 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(kotlin("test-junit"))
 }
+
+tasks.test {
+    // `GrammarTest` reads the screens as text: a change there runs it again.
+    inputs.dir("../app/src/main/kotlin").withPathSensitivity(PathSensitivity.RELATIVE)
+}

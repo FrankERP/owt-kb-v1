@@ -2659,10 +2659,10 @@ describe("POST /api/admin/roles/publish", () => {
 });
 
 describe("seat-clash guard on create and PATCH (ADR-0078)", () => {
-  // Tony sings in Coro and is unmarked; Frank is marked «Canta y toca a la vez».
+  // Iker sings in Coro and is unmarked; Frank is marked «Canta y toca a la vez».
   beforeEach(() => {
     store.members.push(
-      { _id: "mem-tony", member_name: "Antonio", alias: "Tony" },
+      { _id: "mem-iker", member_name: "Isidro", alias: "Iker" },
       { _id: "mem-frank", member_name: "Frank", singsAndPlays: true },
     );
   });
@@ -2681,7 +2681,7 @@ describe("seat-clash guard on create and PATCH (ADR-0078)", () => {
 
   it("refuses a create that seats an unmarked member in Coro and on Drums, before any read past members", async () => {
     const res = await createPOST(
-      req(createBody({ chorus: ["mem-tony"], instruments: [{ instrument: "Drums", personId: "mem-tony" }] })),
+      req(createBody({ chorus: ["mem-iker"], instruments: [{ instrument: "Drums", personId: "mem-iker" }] })),
     );
     expect(res.status).toBe(400);
     const body = await res.json();
@@ -2689,10 +2689,10 @@ describe("seat-clash guard on create and PATCH (ADR-0078)", () => {
       error: "invalid_request",
       details: {
         issues: ["seat_clash"],
-        seatClashes: [{ memberId: "mem-tony", name: "Tony", seats: ["Coro", "Drums"] }],
+        seatClashes: [{ memberId: "mem-iker", name: "Iker", seats: ["Coro", "Drums"] }],
       },
     });
-    expect(body.details.seatClashes[0].sentence).toContain("Tony quedaría en Coro y Drums");
+    expect(body.details.seatClashes[0].sentence).toContain("Iker quedaría en Coro y Drums");
     expect(transactions).toHaveLength(0);
     const queries = operationalFetch.mock.calls.map(([query]) => query as string);
     expect(queries.some((query) => query.includes("week == $week"))).toBe(false);
@@ -2713,7 +2713,7 @@ describe("seat-clash guard on create and PATCH (ADR-0078)", () => {
   });
 
   it("never re-judges an exact receipt replay, even of a roster the rule would now refuse", async () => {
-    const clashing = createBody({ chorus: ["mem-tony"], instruments: [{ instrument: "Drums", personId: "mem-tony" }] });
+    const clashing = createBody({ chorus: ["mem-iker"], instruments: [{ instrument: "Drums", personId: "mem-iker" }] });
     store.receipts.push(receipt({ fingerprint: payloadFingerprint(clashing) }));
     store.roles.push(role());
     const res = await createPOST(req(clashing));
@@ -2723,9 +2723,9 @@ describe("seat-clash guard on create and PATCH (ADR-0078)", () => {
   });
 
   it("refuses a PATCH that adds a clash, before the legacy bootstrap or any transaction", async () => {
-    store.roles.push(role({ Chorus: [{ _key: "c1", _type: "reference", _ref: "mem-tony" }] }));
+    store.roles.push(role({ Chorus: [{ _key: "c1", _type: "reference", _ref: "mem-iker" }] }));
     const res = await rolePATCH(
-      req(patchBody({ chorus: ["mem-tony"], instruments: [{ instrument: "Drums", personId: "mem-tony" }] })),
+      req(patchBody({ chorus: ["mem-iker"], instruments: [{ instrument: "Drums", personId: "mem-iker" }] })),
       ctx("role-1"),
     );
     expect(res.status).toBe(400);
@@ -2737,16 +2737,16 @@ describe("seat-clash guard on create and PATCH (ADR-0078)", () => {
   it("allows an unrelated PATCH to a roster that already holds a clash", async () => {
     store.roles.push(
       role({
-        Chorus: [{ _key: "c1", _type: "reference", _ref: "mem-tony" }],
-        instruments: [{ _key: "i1", _type: "instrument_slot", instrument: "Drums", person: { _type: "reference", _ref: "mem-tony" } }],
+        Chorus: [{ _key: "c1", _type: "reference", _ref: "mem-iker" }],
+        instruments: [{ _key: "i1", _type: "instrument_slot", instrument: "Drums", person: { _type: "reference", _ref: "mem-iker" } }],
       }),
     );
     store.locks.push(lock());
     const res = await rolePATCH(
       req(
         patchBody({
-          chorus: ["mem-tony"],
-          instruments: [{ instrument: "Drums", personId: "mem-tony" }],
+          chorus: ["mem-iker"],
+          instruments: [{ instrument: "Drums", personId: "mem-iker" }],
           foh: [{ role: "Console", personId: "mem-5" }],
         }),
       ),

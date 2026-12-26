@@ -34,7 +34,6 @@ struct ActivityScreen: View {
     @State private var scope: ActivityScope = .all
     @State private var opened: ActivityPerson?
     @State private var clock = ActivityClock()
-    @State private var refreshes = 0
 
     var body: some View {
         ScrollView {
@@ -47,9 +46,8 @@ struct ActivityScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .refreshable {
-            if await reload() { refreshes += 1 }
+            _ = await reload()
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
         .task {
             if load == nil { _ = await reload() }
         }
@@ -66,14 +64,9 @@ struct ActivityScreen: View {
             case .none:
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             case .forbidden:
-                quiet(ActivityCopy.forbidden)
+                QuietState(ActivityCopy.forbidden, .closed)
             case .failed:
-                VStack(spacing: 12) {
-                    quiet(ActivityCopy.failed)
-                    Button(ActivityCopy.retry) { Task { _ = await reload() } }
-                        .buttonStyle(BrandButtonStyle())
-                        .padding(.horizontal, 40)
-                }
+                QuietState(ActivityCopy.failed, .failed, action: ActivityCopy.retry) { Task { _ = await reload() } }
             case .loaded(let read):
                 let summary = ActivitySummary(read.people, clock: clock)
                 BrandSegments(
@@ -84,7 +77,7 @@ struct ActivityScreen: View {
                 )
                 let shown = ActivitySummary.filter(read.people, scope: scope, clock: clock)
                 if shown.isEmpty {
-                    quiet(ActivityCopy.empty)
+                    QuietState(ActivityCopy.empty, .noMatch)
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(shown.enumerated()), id: \.element.id) { index, person in
@@ -131,7 +124,7 @@ struct ActivityScreen: View {
     private func reload() async -> Bool {
         let answer = await model.activity()
         if case .loaded = answer {
-            withAnimation(.snappy) {
+            withAnimation(Motion.slide) {
                 clock = ActivityClock()
                 load = answer
             }
@@ -143,15 +136,6 @@ struct ActivityScreen: View {
         }
         load = answer
         return false
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
     }
 }
 
@@ -165,7 +149,7 @@ struct ActivityRow: View {
     var body: some View {
         if person.hasDetail {
             Button(action: open) { line(chevron: true) }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .accessibilityHint("Abre el detalle")
         } else {
             line(chevron: false)
@@ -301,11 +285,11 @@ struct ActivityDetailSheet: View {
                         .cardSurface()
                         if !showAll, person.events.count > ActivityCopy.preview {
                             Button(ActivityCopy.showAll(shown: person.events.count, total: person.loginCount)) {
-                                withAnimation(.snappy) { showAll = true }
+                                withAnimation(Motion.slide) { showAll = true }
                             }
                             .font(.bsBody(15, .semibold))
                             .foregroundStyle(BS.accent)
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressStyle())
                         }
                     }
                 }
@@ -412,11 +396,11 @@ struct ActivityDetailSheet: View {
             .cardSurface()
             if !showAllMoves, moves.count > ActivityCopy.movesPreview {
                 Button(ActivityCopy.movesShowAll) {
-                    withAnimation(.snappy) { showAllMoves = true }
+                    withAnimation(Motion.slide) { showAllMoves = true }
                 }
                 .font(.bsBody(15, .semibold))
                 .foregroundStyle(BS.accent)
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
             }
         }
     }
@@ -487,11 +471,11 @@ struct ActivityDetailSheet: View {
                 .cardSurface()
                 if !showAllNotices, items.count > ActivityCopy.noticesPreview {
                     Button(ActivityCopy.movesShowAll) {
-                        withAnimation(.snappy) { showAllNotices = true }
+                        withAnimation(Motion.slide) { showAllNotices = true }
                     }
                     .font(.bsBody(15, .semibold))
                     .foregroundStyle(BS.accent)
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                 }
             }
         }

@@ -24,6 +24,12 @@ final class AppModel {
         case notInWorship
         /// The first load failed; a later failure keeps the last list and shows the banner.
         case failed(String)
+
+        /// The services read, empty while there are none to look at.
+        var list: [AppService] {
+            guard case .loaded(_, let services) = self else { return [] }
+            return services
+        }
     }
 
     /// The Biblioteca's catalogue.
@@ -66,6 +72,8 @@ final class AppModel {
     /// list only when this is newer than the one it applied last: a read that failed, or was
     /// superseded, leaves the old list in place and must not land on the detail again (spec D4).
     private(set) var adminProposalsLanded = 0
+    /// When that list was read.
+    private(set) var adminProposalsReadAt: Date?
     private(set) var catalogue: Catalogue = .idle
     /// Songs already opened in this run: a song reopens at once, and offline.
     private var openedSongs: [String: SongDetail] = [:]
@@ -74,7 +82,7 @@ final class AppModel {
     private(set) var songCatalog: SongCatalogRead?
     private(set) var services: Services = .loading
     /// When the list last loaded, so coming back to the app refreshes a list left from another day.
-    private var servicesLoadedAt: Date?
+    private(set) var servicesLoadedAt: Date?
     private var catalogueLoadedAt: Date?
     /// The last `today` the server sent, so a service page left open keeps its countdown while
     /// the list reloads or fails.
@@ -98,6 +106,8 @@ final class AppModel {
     private let launchCache: LaunchCaching
     /// The phone's copy of the next services' songs; nil keeps none (a test that does not ask for one).
     private let songCache: SongCaching?
+    /// What the Home Screen's widget draws; nothing in a test.
+    private let nextService: NextServiceShare
     /// The songs being read ahead, one at a time (`keepSongs`).
     @ObservationIgnored private(set) var songKeeping: Task<Void, Never>?
     /// Bumped by every round and every sign-out: an older round stops after the song it is on.
@@ -141,6 +151,12 @@ final class AppModel {
     /// The ministry the held tap belongs to: every push today is Alabanza's; an aviso says its own (N-N1 D8). nil: an
     /// aviso of a ministry this build does not know, which opens in the ministry showing.
     private var pendingPushMinistry: AppMinistry? = .worship
+    /// The held tap's push category, when it came with one.
+    private var pendingPushKind: String?
+    /// The held tap's title: an aviso's, or a push's own.
+    private var pendingPushTitle: String?
+    /// The part of the service just opened that the notice is about, until its screen takes it (`takeArrival`).
+    @ObservationIgnored private var arrival: (part: ArrivalPart, serviceId: String, at: Date)?
     /// The ministry of the last resolved tap, which the tabs bring forward when the person has it.
     private(set) var pushMinistry: AppMinistry? = .worship
     private let authority: SessionAuthority
@@ -163,11 +179,13 @@ final class AppModel {
         connectivity: ConnectivityWatching = SilentConnectivity(),
         deleteMark: DeleteMarkStoring = MemoryDeleteMark(),
         backgroundGrace: BackgroundGrace = .inert,
+        nextService: NextServiceShare = .none,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.config = config
         self.launchCache = launchCache
         self.songCache = songCache
+        self.nextService = nextService
         self.connectivity = connectivity
         self.deleteMark = deleteMark
         authority = SessionAuthority(
@@ -202,7 +220,8 @@ final class AppModel {
             songCache: FileSongCache(),
             connectivity: NetworkConnectivity(),
             deleteMark: KeychainDeleteMark(),
-            backgroundGrace: .live
+            backgroundGrace: .live,
+            nextService: .live
         )
     }
 
@@ -336,6 +355,7 @@ final class AppModel {
             if let readFor, readFor == signedInMemberId {
                 launchCache.saveServices(bytes, memberId: readFor, at: now)
                 keepSongs(of: answer.services, memberId: readFor)
+                nextService.show(NextServicePlan.make(answer.services, now: now))
             }
         } catch APIError.forbidden {
             guard generation == sessionGeneration else { return }
@@ -344,6 +364,7 @@ final class AppModel {
             if let readFor, readFor == signedInMemberId { launchCache.saveNotInWorship(memberId: readFor, at: Date()) }
             // Someone who left Alabanza keeps none of its songs.
             songCache?.clear()
+            nextService.show(NextServicePlan.make([], now: Date()))
         } catch {
             guard generation == sessionGeneration else { return }
             let cause = Self.sessionError(from: error)
@@ -375,17 +396,22 @@ final class AppModel {
     /// shows no notices, so such a tap can only be stale. Otherwise it is held and the services
     /// read again, so a service published since the list loaded can open.
     /// `ministry`: the aviso's, for a row tapped in «Avisos» (N-N1 D8); a tapped push is Alabanza's.
-    func pushTapped(path: String?, ministry: AppMinistry? = .worship) {
+    /// `kind` and `title`: its push category and its words, which say what part of the screen changed (`ArrivalPart`).
+    func pushTapped(path: String?, ministry: AppMinistry? = .worship, kind: String? = nil, title: String? = nil) {
         switch phase {
         case .signedOut, .signingIn:
             return
         case .starting, .offline:
             pendingPushRoute = PushRoute.from(path)
             pendingPushMinistry = ministry
+            pendingPushKind = kind
+            pendingPushTitle = title
         case .signedIn:
             let route = PushRoute.from(path)
             pendingPushRoute = route
             pendingPushMinistry = ministry
+            pendingPushKind = kind
+            pendingPushTitle = title
             // Fable review 2026-12-23: a tap opened at once when the list already answers it (Inicio, Admin, a
             // Jóvenes meeting, a service already listed); the services are read again only for a service id the
             // list does not hold yet (one published since it loaded).
@@ -393,6 +419,9 @@ final class AppModel {
                 Task { await loadServices() }
             } else {
                 resolvePendingPushRoute()
+                // The screen opens at once and goes to what changed, so the list behind it is read again: the one in
+                // hand may be from before the change.
+                if let part = arrival?.part, part != .review { Task { await loadServices() } }
             }
         }
     }
@@ -426,6 +455,11 @@ final class AppModel {
         // A Jóvenes meeting opens in Jóvenes whatever ministry the push named (an older payload names none).
         pushMinistry = target.isJovenes ? .jovenes : pendingPushMinistry
         pushTarget = target
+        arrival = ArrivalPart.of(kind: pendingPushKind, title: pendingPushTitle, target: target).flatMap { part in
+            target.serviceId.map { (part: part, serviceId: $0, at: Date()) }
+        }
+        pendingPushKind = nil
+        pendingPushTitle = nil
         pushOpensAdmin = target.isAdmin
         pushTargetTick += 1
     }
@@ -435,6 +469,17 @@ final class AppModel {
         defer { pushTarget = nil }
         return pushTarget
     }
+
+    /// The screen of the part that changed takes the arrival, once: coming back to it later marks nothing. `showing`: the
+    /// parts it can go to now. A part that never came (a message deleted since) stops being waited for after a while.
+    func takeArrival(among showing: [ArrivalPart], serviceId: String) -> ArrivalPart? {
+        guard let arrival, showing.contains(arrival.part), arrival.serviceId == serviceId else { return nil }
+        self.arrival = nil
+        return Date().timeIntervalSince(arrival.at) < 60 ? arrival.part : nil
+    }
+
+    /// The tap opened nothing (an open proposal kept the screen): its part is not marked later.
+    func forgetArrival() { arrival = nil }
 
     func registerPushDevice(token: String) async -> Bool {
         do {
@@ -709,6 +754,7 @@ final class AppModel {
             let answer = try await api.adminProposals()
             guard read == adminProposalsRead else { return }
             adminProposalsLanded = read
+            adminProposalsReadAt = Date()
             adminProposals = .loaded(answer.proposals)
         } catch APIError.forbidden {
             guard read == adminProposalsRead else { return }
@@ -920,8 +966,8 @@ final class AppModel {
     /// Bumped after a publish or unpublish landed: the Admin tab's «Servicios sin publicar» reads
     /// again when it changes (spec D7).
     private(set) var publicationChanges = 0
-    /// A short confirmation over the tabs («Publicado», «Despublicado»); it clears itself.
-    var toast: String?
+    /// The toast: a short line just over the tab bar («Publicado», «Ya no puedes planear Jóvenes.»), with its tone; it clears itself.
+    var toast: AppToast?
     /// «Copiar la banda» pairs (ids + revisions) the server refused as `stuck` or `blocked` (N-SV1 A3): kept
     /// for the session so reopening the sheet does not offer them again until a read shows new revisions.
     var bandCopyRefused: Set<String> = []
@@ -954,9 +1000,10 @@ final class AppModel {
         await publicationWrite { try await self.api.unpublish(roleId: roleId, body: body) }
     }
 
-    /// After a landed publish or unpublish: both lists read again, and the toast says so (D7).
-    func publicationLanded(_ write: PublicationWrite) async {
-        toast = write == .unpublish ? "Despublicado" : "Publicado"
+    /// After a landed publish or unpublish: both lists read again, and the toast says so (D7) unless the sheet that
+    /// asked is already saying it (`PublishedEndView`).
+    func publicationLanded(_ write: PublicationWrite, toasts: Bool = true) async {
+        if toasts { toast = .good(write == .unpublish ? "Despublicado" : "Publicado") }
         await publicationChanged()
     }
 
@@ -1041,7 +1088,7 @@ final class AppModel {
             outcome = .unknown
         }
         if case .saved(let answer) = outcome, monthPlan?.proposalEdited(answer, sentFor: handle) == true {
-            toast = ProposalEditCopy.saved
+            toast = .good(ProposalEditCopy.saved)
         }
         return outcome
     }
@@ -1069,12 +1116,12 @@ final class AppModel {
             outcome = .unknown
         }
         monthPlan?.confirmEditLanded(outcome, for: sent)
-        if case .saved = outcome, let now = monthPlan?.edited, now != before { toast = ProposalEditCopy.saved }
+        if case .saved = outcome, let now = monthPlan?.edited, now != before { toast = .good(ProposalEditCopy.saved) }
     }
 
     /// After a save landed: the services read again (the team changed), with a toast.
     func teamSaved(noticesUnconfirmed: Bool) async {
-        toast = noticesUnconfirmed ? TeamEditCopy.savedNoticesUnconfirmed : TeamEditCopy.saved
+        toast = noticesUnconfirmed ? .info(TeamEditCopy.savedNoticesUnconfirmed) : .good(TeamEditCopy.saved)
         await publicationChanged()
     }
 
@@ -1135,7 +1182,7 @@ final class AppModel {
 
     /// After a write to a month landed (a save, a create, a swap, a delete): the app's lists read
     /// again, with the toast the screen chose.
-    func monthChanged(toast line: String?) async {
+    func monthChanged(toast line: AppToast?) async {
         if let line { toast = line }
         await publicationChanged()
     }
@@ -1282,7 +1329,7 @@ final class AppModel {
             }
             handle = monthPlan?.createLanded(outcome)
         }
-        if monthPlan?.create?.end == .done { toast = MonthPlanCopy.done(monthPlan?.create?.createdCount ?? 0) }
+        if monthPlan?.create?.end == .done { toast = .good(MonthPlanCopy.done(monthPlan?.create?.createdCount ?? 0)) }
         await publicationChanged()
     }
 
@@ -1331,7 +1378,7 @@ final class AppModel {
 
     /// After a save known stored: the services read again (the songs changed), with a toast.
     func setlistSaved() async {
-        toast = SetlistEditCopy.saved
+        toast = .good(SetlistEditCopy.saved)
         await publicationChanged()
     }
 
@@ -1437,6 +1484,7 @@ final class AppModel {
         toast = nil
         services = .loading
         servicesLoadedAt = nil
+        adminProposalsReadAt = nil
         catalogueLoadedAt = nil
         lastToday = ""
         adminProposals = .idle
@@ -1465,6 +1513,7 @@ final class AppModel {
         // Nothing of this person's is kept for the next launch, nor shown as offline.
         launchCache.clear()
         songCache?.clear()
+        nextService.show(nil)
         songKeepingRound += 1
         connection = .online
         servicesShownSince = nil
@@ -1474,6 +1523,9 @@ final class AppModel {
         notices.reset()
         pendingPushRoute = nil
         pendingPushMinistry = .worship
+        pendingPushKind = nil
+        pendingPushTitle = nil
+        arrival = nil
         pushTarget = nil
         // The next person's activity is their own (MA1 D4, D8).
         activityThrottle = MemberActivityThrottle()
@@ -1875,9 +1927,9 @@ extension AppModel {
     }
 
     /// After a save, a create or a delete landed: the song's page and the Biblioteca read again.
-    func songChanged(oldSlug: String?, toast text: String) async {
+    func songChanged(oldSlug: String?, toast line: AppToast) async {
         if let oldSlug { forgetSong(slug: oldSlug) }
-        toast = text
+        toast = line
         await loadCatalogue(force: true)
         if songCatalog != nil { await loadSongCatalog() }
     }
@@ -1910,7 +1962,7 @@ extension AppModel {
 
     /// After a copy known stored: the services read again (a band changed), with a toast.
     func bandCopied() async {
-        toast = BandCopyCopy.copied
+        toast = .good(BandCopyCopy.copied)
         await publicationChanged()
     }
 

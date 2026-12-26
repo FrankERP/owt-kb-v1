@@ -1,4 +1,6 @@
 import Button from "../components/ui/Button";
+import QuietState from "@/app/components/ui/QuietState";
+import { WarningIcon } from "@/app/components/ui/icons";
 import { revealProps } from "../utils/reveal";
 
 // Group-level fallback for every notFound() outside /posts (author and tag
@@ -6,27 +8,10 @@ import { revealProps } from "../utils/reveal";
 // outside the app shell. Mirrors posts/not-found.tsx.
 export default function PageNotFound() {
   return (
-    <div className="min-h-[70svh] flex flex-col items-center justify-center gap-6 px-6 text-center" {...revealProps(0)}>
-      <svg
-        width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-        strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"
-        className="text-accent/70" aria-hidden
-      >
-        <circle cx="11" cy="11" r="8" />
-        <line x1="21" y1="21" x2="16.65" y2="16.65" />
-        <line x1="8" y1="11" x2="14" y2="11" />
-      </svg>
-
-      <div className="space-y-2">
-        <h1 className="font-display text-2xl md:text-3xl font-bold">Página no encontrada</h1>
-        <p className="font-body text-sm text-mono-400 max-w-sm mx-auto">
-          Esta página no existe o su enlace cambió. Puede que haya sido movida o eliminada.
-        </p>
-      </div>
-
-      <Button variant="primary" size="lg" href="/">
-        Ir al inicio
-      </Button>
+    <div className="flex min-h-[70svh] flex-col items-center justify-center" {...revealProps(0)}>
+      <QuietState as="h1" text="Esta página no existe o su enlace cambió." icon={<WarningIcon size={24} />}>
+        <Button variant="primary" href="/">Ir al inicio</Button>
+      </QuietState>
     </div>
   );
 }

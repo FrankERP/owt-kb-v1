@@ -35,7 +35,7 @@ describe("Checkbox", () => {
     render(<Checkbox checked onChange={() => {}}>Sí</Checkbox>);
     const box = document.querySelector("[data-checkbox-box]")!;
     const mark = document.querySelector("[data-checkbox-mark]")!;
-    expect(box.className.split(/\s+/)).toContain("peer-checked:text-on-fill");
+    expect(box.className.split(/\s+/)).toContain("peer-checked:text-on-brand");
     expect(mark.getAttribute("class")!.split(/\s+/).some((t) => t.startsWith("text-"))).toBe(false);
   });
 

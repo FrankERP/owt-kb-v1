@@ -68,6 +68,23 @@ export function orderedMessages<T extends ThreadMessage>(
 }
 
 /**
+ * What the reviewer asked for: the admins' newest message in the PROPOSAL's own thread since its last
+ * review, or `null`. Hand it the proposal's messages only: what admins write on the service carries the
+ * same `kind` and is about something else. `reviewed_at` is the review's own instant, so a reopen that
+ * said nothing answers `null` instead of bringing back what an earlier review asked.
+ */
+export function reviewComment<T extends ThreadMessage & { kind?: string; body?: string }>(
+  proposalMessages: readonly T[] | null | undefined,
+  reviewedAt: string | null | undefined,
+): T | null {
+  const since = Date.parse(reviewedAt ?? "");
+  const asked = orderedMessages(proposalMessages).filter(
+    (m) => m.kind === "admin_change_request" && !!m.body?.trim() && !(Date.parse(m.at ?? "") < since),
+  );
+  return asked[asked.length - 1] ?? null;
+}
+
+/**
  * Is the conversation still open for posts?
  *
  * The gate is the SERVICE DATE, not the review status: the thread stays open

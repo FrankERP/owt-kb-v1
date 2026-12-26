@@ -9,6 +9,8 @@
 import Button from "./ui/Button";
 import JovenesMeetingBody from "./jovenes/MeetingBody";
 import { SHEET_TITLE } from "../utils/homeHero";
+import { meetingPath } from "../utils/jovenesPartView";
+import CopyLinkButton from "./service/CopyLinkButton";
 import type { JovenesDayEntry } from "./CalendarView";
 
 /** `time` is shown when the sheet holds more than one entry: its own line then carries no clock
@@ -21,9 +23,13 @@ export default function JovenesDayCard({ title, entry, time }: { title: string; 
         {[time, entry.audience, entry.arrival ? `llegada ${entry.arrival}` : null, entry.place].filter(Boolean).join(" · ")}
       </p>
       <JovenesMeetingBody entry={entry} />
-      <Button href="/jovenes" variant="secondary" size="sm" className="mt-5">
-        Ver Jóvenes
-      </Button>
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <Button href="/jovenes" variant="secondary" size="sm">
+          Ver Jóvenes
+        </Button>
+        {/* A past meeting's page no longer opens, so there is nothing to send. */}
+        {entry.partLinks !== false && <CopyLinkButton path={meetingPath(entry.id)} />}
+      </div>
     </section>
   );
 }

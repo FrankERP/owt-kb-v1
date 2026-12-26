@@ -63,6 +63,8 @@ import type { ServiceSourceStates } from "./serviceReadiness";
 import type { RevealProps } from "@/app/utils/reveal";
 import { themeColour } from "@/app/utils/themeColour";
 import { plural } from "@/app/utils/plural";
+import { formatKey } from "@/app/utils/formatKey";
+import { sameKey } from "@/app/utils/transpose";
 
 /** The medley spine's token: neutral, as on the member-facing `DayCard` (ADR-0059). */
 const NEUTRAL = "--ink-dim-rgb";
@@ -277,7 +279,7 @@ export default function ServiceReadinessCard(props: ServiceReadinessCardProps) {
               </Button>
             ) : copyMode ? (
               isCopySource ? (
-                <span className="ml-auto shrink-0 rounded-lg border border-surface-lift/40 bg-surface-lift/20 px-2.5 py-1.5 font-label text-[11px] uppercase tracking-widest text-ink max-sm:order-1">
+                <span className="ml-auto shrink-0 rounded-lg border border-surface-lift/40 bg-surface-lift/20 px-2.5 py-1.5 font-label text-[12px] text-ink max-sm:order-1">
                   Origen
                 </span>
               ) : (
@@ -345,7 +347,7 @@ export default function ServiceReadinessCard(props: ServiceReadinessCardProps) {
                       >
                         Copiar instrumentos a otro día
                         {!gates.copyInstruments.enabled && gates.copyInstruments.reason && (
-                          <span className="block text-[11px] normal-case tracking-normal text-warning-fg">
+                          <span className="block text-[11px] text-warning-fg">
                             {gates.copyInstruments.reason}
                           </span>
                         )}
@@ -361,7 +363,7 @@ export default function ServiceReadinessCard(props: ServiceReadinessCardProps) {
                       {isDraft ? "Publicar" : "Ocultar"}
                       {!(isDraft ? gates.publish.enabled : gates.unpublish.enabled) &&
                         (isDraft ? gates.publish.reason : gates.unpublish.reason) && (
-                          <span className="block text-[11px] normal-case tracking-normal text-warning-fg">
+                          <span className="block text-[11px] text-warning-fg">
                             {isDraft ? gates.publish.reason : gates.unpublish.reason}
                           </span>
                         )}
@@ -370,7 +372,7 @@ export default function ServiceReadinessCard(props: ServiceReadinessCardProps) {
                     <MenuItem icon={<TrashIcon />} danger disabled={!gates.deleteService.enabled} onSelect={props.onDelete}>
                       Eliminar servicio
                       {!gates.deleteService.enabled && gates.deleteService.reason && (
-                        <span className="block text-[11px] normal-case tracking-normal text-warning-fg">
+                        <span className="block text-[11px] text-warning-fg">
                           {gates.deleteService.reason}
                         </span>
                       )}
@@ -501,7 +503,7 @@ export default function ServiceReadinessCard(props: ServiceReadinessCardProps) {
                   )}
                   {(instrPills.length > 0 || fohPills.length > 0) && (
                     // Instruments and FOH share one running line («Bajo Mau ·
-                    // Batería Seba · Consola Vega»): the seat's label already says
+                    // Batería Seba · Consola Omar»): the seat's label already says
                     // which is which, and a line of text costs a third of the
                     // height a band of chips did (phase 5 of the «millones» pass).
                     <p className={`font-body text-sm leading-relaxed text-ink-dim ${CARD_STYLE.longText}`} data-card-band="">
@@ -666,7 +668,7 @@ function SectionHead({ label }: { label: string }) {
  */
 function SongRow({ entry, n }: { entry: SetlistSong; n: number }) {
   const key = entry.play_key || entry.song.key;
-  const transposed = !!entry.play_key && !!entry.song.key && entry.play_key !== entry.song.key;
+  const transposed = !!entry.play_key && !!entry.song.key && !sameKey(entry.play_key, entry.song.key);
   return (
     <div className="flex min-w-0 items-baseline gap-2">
       <span className="w-4 shrink-0 text-right font-label text-[11px] tabular-nums text-ink-dim">{n}</span>
@@ -676,10 +678,10 @@ function SongRow({ entry, n }: { entry: SetlistSong; n: number }) {
       </span>
       {key && (
         <span className="flex shrink-0 items-center gap-1 font-label text-xs font-semibold text-ink">
-          {key}
+          {formatKey(key)}
           {transposed && (
             <span className="rounded border border-mono-700 bg-mono-800/60 px-1.5 py-0.5 font-label text-[10px] font-normal leading-tight text-mono-500">
-              orig. {entry.song.key}
+              orig. {formatKey(entry.song.key)}
             </span>
           )}
         </span>
@@ -816,7 +818,7 @@ function IconAction({
       disabled={disabled}
       aria-label={label}
       title={disabled ? (gate.reason ?? label) : label}
-      className={`${CARD_STYLE.menuTrigger} flex items-center justify-center rounded-lg text-ink-muted/70 transition-colors hover:bg-surface-lift/15 hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
+      className={`${CARD_STYLE.menuTrigger} flex items-center justify-center rounded-lg text-ink-muted/70 transition-colors hover:bg-surface-lift/15 hover:text-ink disabled:opacity-50 disabled:hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
     >
       {icon}
     </button>
