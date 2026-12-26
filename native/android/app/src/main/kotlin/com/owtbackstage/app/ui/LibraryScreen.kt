@@ -279,8 +279,8 @@ private fun FiltersPill(count: Int, onClick: () -> Unit) {
             Text(
                 "$count",
                 style = bsBody(12, BodyWeight.Semibold),
-                color = BS.base,
-                modifier = Modifier.clip(CircleShape).background(BS.accent).padding(horizontal = 6.dp, vertical = 1.dp),
+                color = BS.onBrand,
+                modifier = Modifier.brandFill(CircleShape).padding(horizontal = 6.dp, vertical = 1.dp),
             )
         }
     }
@@ -371,16 +371,14 @@ private fun SongChip(text: String, count: Int, selected: Boolean, onClick: () ->
     Row(
         Modifier
             .clickable(role = Role.Checkbox, onClick = felt(Haptic.Pick, onClick))
-            .clip(CircleShape)
-            .background(if (selected) BS.accent.copy(alpha = 0.12f) else BS.ink.copy(alpha = 0.04f))
-            .border(1.dp, if (selected) BS.accent.copy(alpha = 0.4f) else BS.ink.copy(alpha = 0.12f), CircleShape)
+            .chosen(selected)
             .semantics { contentDescription = "$text, $count" + if (selected) ", elegido" else "" }
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(text, style = bsBody(14, if (selected) BodyWeight.Semibold else BodyWeight.Regular), color = if (selected) BS.accent else BS.ink)
-        Text("$count", style = bsLabel(11), color = if (selected) BS.accent else BS.inkDim)
+        Text(text, style = bsBody(14, if (selected) BodyWeight.Semibold else BodyWeight.Regular), color = chosenInk(selected))
+        Text("$count", style = bsLabel(11), color = if (selected) BS.onBrand.copy(alpha = 0.75f) else BS.inkDim)
     }
 }
 

@@ -791,23 +791,21 @@ private fun MonthSeatChip(label: String, missing: Int, on: Boolean, onClick: () 
     Row(
         Modifier
             .defaultMinSize(minHeight = 34.dp)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .clip(CircleShape)
-            .background(if (on) BS.ink else BS.ink.copy(alpha = 0.05f))
-            .border(1.dp, BS.ink.copy(alpha = if (on) 0f else 0.10f), CircleShape)
+            .clickable(role = Role.Tab, onClick = felt(Haptic.Pick, onClick))
+            .chosen(on)
             .semantics { selected = on }
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(label, style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = if (on) BS.base else BS.inkMuted)
+        Text(label, style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = chosenInk(on))
         if (missing > 0) {
             Text(
                 "$missing",
                 style = bsBody(12, BodyWeight.Semibold),
-                color = BS.warning,
+                color = if (on) BS.onBrand else BS.warning,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.defaultMinSize(minWidth = 20.dp, minHeight = 20.dp).clip(CircleShape).background(BS.warning.copy(alpha = 0.16f)).padding(horizontal = 6.dp, vertical = 1.dp),
+                modifier = Modifier.defaultMinSize(minWidth = 20.dp, minHeight = 20.dp).clip(CircleShape).background(if (on) BS.onBrand.copy(alpha = 0.14f) else BS.warning.copy(alpha = 0.16f)).padding(horizontal = 6.dp, vertical = 1.dp),
             )
         }
     }
@@ -1223,7 +1221,7 @@ fun MonthEditBar(edit: MonthEditState, undo: () -> Unit, discard: () -> Unit, sa
                         }
                     }
                 }
-                PlanPillButton(MonthEditViews.SAVE, enabled = edit.canSave, onClick = save)
+                BrandButton(MonthEditViews.SAVE, save, enabled = edit.canSave, wide = false)
             }
         }
     }
@@ -1598,25 +1596,6 @@ private fun MonthSmallButton(text: String, description: String? = null, onClick:
     )
 }
 
-/** A choice capsule (a type, what a swap moves): the accent when on. */
-@Composable
-private fun MonthChoiceChip(text: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    Text(
-        text,
-        style = bsBody(15, if (on) BodyWeight.Semibold else BodyWeight.Regular),
-        color = if (on) BS.base else BS.inkMuted,
-        maxLines = 1,
-        modifier = Modifier
-            .alpha(if (enabled) 1f else 0.5f)
-            .defaultMinSize(minHeight = 38.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = felt(Haptic.Pick, onClick))
-            .clip(CircleShape)
-            .background(if (on) BS.accent else BS.ink.copy(alpha = 0.05f))
-            .semantics { selected = on }
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-    )
-}
-
 @Composable
 private fun MonthBusyLine(text: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
@@ -1933,9 +1912,7 @@ fun MonthCreateContent(
         Box(Modifier.weight(1f)) { MonthSheetHeading(monthLabel, MonthCreateSheet.TITLE) }
         if (st.locked) TeamCapsuleButton(MonthCreateSheet.CLOSE, closeAndReload)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MonthCreateType.entries.forEach { type -> MonthChoiceChip(type.title, form.type == type, free) { setType(type) } }
-    }
+    Segments(MonthCreateType.entries.map { Segment(it, it.title) }, form.type, setType, enabled = free)
     if (form.type == MonthCreateType.Special) {
         MonthSwitchRow(MonthCreateSheet.WORSHIP_NIGHT, MonthCreateSheet.WORSHIP_NIGHT_DETAIL, form.worshipNight, setWorshipNight, enabled = free)
     }
@@ -1971,9 +1948,7 @@ fun MonthCreateContent(
 @Composable
 fun MonthSwapContent(monthLabel: String, sheet: MonthSwapSheet, st: MonthSwapSheet.State, swap: () -> Unit, reload: () -> Unit) {
     MonthSheetHeading(monthLabel, MonthSwapSheet.TITLE)
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MonthSwapKind.entries.forEach { kind -> MonthChoiceChip(kind.title, kind == st.kind, !st.settled) { sheet.setKind(kind) } }
-    }
+    Segments(MonthSwapKind.entries.map { Segment(it, it.title) }, st.kind, { sheet.setKind(it) }, enabled = !st.settled)
     SheetTitle(MonthSwapSheet.TWO_SERVICES, hairline = true)
     sheet.services.forEach { service ->
         MonthPickRow(
@@ -2035,7 +2010,7 @@ fun MonthDeletesContent(
                 color = if (st.includePublished) BS.warning else BS.inkDim,
             )
         }
-        MonthSwitchRowSwitch(st.includePublished, setInclude, enabled = !st.sending && st.unsettled == null, tone = BS.negative)
+        BrandSwitch(st.includePublished, setInclude, enabled = !st.sending && st.unsettled == null, tone = BS.negative)
     }
     val check = st.check
     when {
@@ -2066,23 +2041,6 @@ fun MonthDeletesContent(
         }
     }
     if (st.touched && !st.sending) AdminTextButton(MonthDeletesSheet.BACK, back, size = 15, fill = true)
-}
-
-/** The switch alone, in the house colours. */
-@Composable
-private fun MonthSwitchRowSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean, tone: Color) {
-    androidx.compose.material3.Switch(
-        checked = checked,
-        onCheckedChange = onChange,
-        enabled = enabled,
-        colors = androidx.compose.material3.SwitchDefaults.colors(
-            checkedThumbColor = BS.base,
-            checkedTrackColor = tone,
-            uncheckedThumbColor = BS.inkMuted,
-            uncheckedTrackColor = BS.ink.copy(alpha = 0.08f),
-            uncheckedBorderColor = BS.ink.copy(alpha = 0.2f),
-        ),
-    )
 }
 
 /**

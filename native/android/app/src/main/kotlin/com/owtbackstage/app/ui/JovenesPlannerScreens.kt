@@ -35,8 +35,6 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -494,8 +492,8 @@ internal fun PlannerDateField(label: String, date: String, onPick: (String) -> U
         val state = rememberDatePickerState(initialSelectedDateMillis = isoMillis(date), initialDisplayedMonthMillis = isoMillis(date))
         val colors = DatePickerDefaults.colors(
             containerColor = BS.base,
-            selectedDayContainerColor = BS.accent,
-            selectedDayContentColor = BS.base,
+            selectedDayContainerColor = BS.brand,
+            selectedDayContentColor = BS.onBrand,
             todayDateBorderColor = BS.accent,
             todayContentColor = BS.accent,
         )
@@ -570,8 +568,8 @@ internal fun PlannerClockField(label: String, value: String, fallback: String, o
                     state = state,
                     colors = TimePickerDefaults.colors(
                         clockDialColor = BS.ink.copy(alpha = 0.06f),
-                        selectorColor = BS.accent,
-                        clockDialSelectedContentColor = BS.base,
+                        selectorColor = BS.brand,
+                        clockDialSelectedContentColor = BS.onBrand,
                         timeSelectorSelectedContainerColor = BS.accent.copy(alpha = 0.18f),
                         timeSelectorSelectedContentColor = BS.ink,
                     ),
@@ -598,18 +596,7 @@ internal fun PlannerPublishedRow(published: Boolean, onChange: (Boolean) -> Unit
                 Text("Publicada", style = bsBody(17), color = BS.ink)
                 Text(note, style = bsBody(13), color = BS.inkMuted)
             }
-            Switch(
-                checked = published,
-                onCheckedChange = onChange,
-                enabled = !disabled,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = BS.base,
-                    checkedTrackColor = BS.accent,
-                    uncheckedThumbColor = BS.inkMuted,
-                    uncheckedTrackColor = BS.ink.copy(alpha = 0.08f),
-                    uncheckedBorderColor = BS.ink.copy(alpha = 0.2f),
-                ),
-            )
+            BrandSwitch(published, onChange, enabled = !disabled)
         }
     }
 }

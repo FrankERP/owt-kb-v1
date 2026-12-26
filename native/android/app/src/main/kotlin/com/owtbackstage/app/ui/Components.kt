@@ -17,11 +17,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +43,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -95,30 +97,84 @@ fun SheetTitle(text: String, modifier: Modifier = Modifier, hairline: Boolean = 
     }
 }
 
+/** The brand's cyan behind this, with the edge that keeps it apart from a light page. Its words are [BackstageColors.onBrand]. */
+@Composable
+fun Modifier.brandFill(shape: Shape, strength: Float = 1f): Modifier =
+    clip(shape).background(BS.brand.copy(alpha = strength)).border(1.dp, BS.brandEdge.copy(alpha = strength), shape)
+
+/** One value among several, chosen or not: the same look for every segment, chip and pill of the app. Its words are [chosenInk]. */
+@Composable
+fun Modifier.chosen(on: Boolean, shape: Shape = CircleShape): Modifier =
+    if (on) brandFill(shape) else clip(shape).background(BS.ink.copy(alpha = 0.05f)).border(1.dp, BS.ink.copy(alpha = 0.10f), shape)
+
+@Composable
+fun chosenInk(on: Boolean): Color = if (on) BS.onBrand else BS.inkMuted
+
 /**
- * The brand's one button: an accent capsule, full width, the base colour for its words. [busy]: what it asked for is on
- * its way. [done]: the server said yes, in the button itself («Guardado», [rememberJustLanded]) instead of a toast.
- * [wide] false: beside other words, as wide as its own and never less than 150dp, so «✓ Guardado» fits in larger letters.
+ * The brand's one button: a cyan capsule with dark words in both themes, full width. [busy]: what it asked for is on its
+ * way ([busyText] says it beside the spinner). [done]: the server said yes, in the button itself («Guardado»,
+ * [rememberJustLanded]) instead of a toast. [wide] false: beside other words, as wide as its own.
  */
 @Composable
-fun BrandButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, busy: Boolean = false, enabled: Boolean = true, done: String? = null, wide: Boolean = true) {
+fun BrandButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+    enabled: Boolean = true,
+    done: String? = null,
+    wide: Boolean = true,
+    icon: ImageVector? = null,
+    busyText: String? = null,
+) {
     val active = enabled && !busy && done == null
-    Box(
+    Row(
         modifier
-            .then(if (wide) Modifier.fillMaxWidth() else Modifier.widthIn(min = 150.dp))
+            .then(if (wide) Modifier.fillMaxWidth() else Modifier)
             .defaultMinSize(minHeight = 50.dp)
             .clickable(enabled = active, role = Role.Button, onClick = onClick)
-            .clip(CircleShape)
-            .background(BS.accent.copy(alpha = if (active || busy || done != null) 1f else 0.5f))
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center,
+            .brandFill(CircleShape, if (active || busy || done != null) 1f else 0.5f)
+            .padding(horizontal = if (wide) 20.dp else 24.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-        when {
-            done != null -> DoneWords(done, BS.base)
-            busy -> CircularProgressIndicator(Modifier.size(22.dp), color = BS.base, strokeWidth = 2.dp)
-            else -> Text(text, style = bsBody(17, BodyWeight.Semibold), color = BS.base)
+        if (done != null) {
+            DoneWords(done, BS.onBrand)
+            return@Row
+        }
+        if (busy) CircularProgressIndicator(Modifier.size(if (busyText != null) 18.dp else 22.dp), color = BS.onBrand, strokeWidth = 2.dp)
+        else if (icon != null) LineIcon(icon, 15.dp, BS.onBrand)
+        (if (busy) busyText else text)?.let {
+            Text(it, style = bsBody(17, BodyWeight.Semibold), color = BS.onBrand, textAlign = TextAlign.Center, maxLines = if (wide) Int.MAX_VALUE else 1, softWrap = wide)
         }
     }
+}
+
+/**
+ * The brand's one switch: the system's own, on in the cyan with the same edge ([tone]: in red, for what deletes). A row
+ * that is pressed whole passes [onChange] null and says [Haptic.Toggle] itself.
+ */
+@Composable
+fun BrandSwitch(checked: Boolean, onChange: ((Boolean) -> Unit)?, enabled: Boolean = true, tone: Color? = null) {
+    val say = rememberHaptics()
+    Switch(
+        checked = checked,
+        onCheckedChange = onChange?.let { change ->
+            { on ->
+                say(Haptic.Toggle)
+                change(on)
+            }
+        },
+        enabled = enabled,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = Color.White,
+            checkedTrackColor = tone ?: BS.brand,
+            checkedBorderColor = if (tone == null) BS.brandEdge else Color.Transparent,
+            uncheckedThumbColor = BS.inkMuted,
+            uncheckedTrackColor = BS.ink.copy(alpha = 0.08f),
+            uncheckedBorderColor = BS.ink.copy(alpha = 0.2f),
+        ),
+    )
 }
 
 /** «✓ Guardado» in the button that was pressed; TalkBack says it, since nothing else on screen does. */

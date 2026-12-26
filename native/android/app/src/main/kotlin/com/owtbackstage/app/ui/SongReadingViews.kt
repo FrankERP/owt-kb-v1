@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -151,20 +149,20 @@ internal fun ReadingHeader(text: String, icon: ImageVector, reading: SongReading
                 SizeSteps(SongTextScale, reading.textScale, reading::resize)
                 Spacer(Modifier.weight(1f))
                 if (chords) {
+                    val say = rememberHaptics()
                     Row(
                         Modifier
                             .heightIn(min = 48.dp)
-                            .toggleable(value = reading.chordsOn, role = Role.Switch, onValueChange = reading::turnChords)
+                            .toggleable(value = reading.chordsOn, role = Role.Switch, onValueChange = { on ->
+                                say(Haptic.Toggle)
+                                reading.turnChords(on)
+                            })
                             .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text("Acordes", style = bsBody(15, BodyWeight.Semibold), color = BS.ink)
-                        Switch(
-                            checked = reading.chordsOn,
-                            onCheckedChange = null,
-                            colors = SwitchDefaults.colors(checkedTrackColor = BS.accent, checkedThumbColor = BS.base),
-                        )
+                        BrandSwitch(reading.chordsOn, null)
                     }
                 }
             }

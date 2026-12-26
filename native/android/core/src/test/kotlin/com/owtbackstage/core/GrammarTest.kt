@@ -1,6 +1,7 @@
 package com.owtbackstage.core
 
 import java.io.File
+import kotlin.math.pow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,6 +43,26 @@ class GrammarTest {
     )
 
     @Test fun noScreenWritesItsOwnHaptic() = assertNone("""performHapticFeedback|LocalHapticFeedback""", setOf("Haptics.kt"), "use Haptic")
+
+    @Test fun thereIsOneSwitch() = assertNone("""(?<!\w)Switch\(""", setOf("Components.kt"), "use BrandSwitch")
+
+    /** Words on the brand's cyan at 4.5:1 or more, and its edge at 3:1 or more against the page and a card, in both themes. */
+    @Test fun theBrandsFillCanBeReadAndSeen() {
+        val theme = files.single { it.name == "Theme.kt" }.readText()
+        for (palette in listOf("DarkColors", "LightColors")) {
+            val block = theme.substringAfter("val $palette = BackstageColors(").substringBefore("\n)")
+            fun light(role: String): Double {
+                val value = Regex("""\b$role = (Color\.White|rgb\((\d+), (\d+), (\d+)\))""").find(block) ?: error("$palette $role")
+                val parts = if (value.groupValues[1] == "Color.White") listOf(255, 255, 255) else value.groupValues.drop(2).map { it.toInt() }
+                val (r, g, b) = parts.map { it / 255.0 }.map { if (it <= 0.03928) it / 12.92 else ((it + 0.055) / 1.055).pow(2.4) }
+                return 0.2126 * r + 0.7152 * g + 0.0722 * b
+            }
+            fun contrast(a: String, b: String) = (maxOf(light(a), light(b)) + 0.05) / (minOf(light(a), light(b)) + 0.05)
+            assertTrue("$palette words", contrast("onBrand", "brand") >= 4.5)
+            assertTrue("$palette edge on the page", contrast("brandEdge", "base") >= 3)
+            assertTrue("$palette edge on a card", contrast("brandEdge", "card") >= 3)
+        }
+    }
 
     /** The press moves what is written after `clickable`: with the card before it, only its words would sink. */
     @Test fun everyPressMovesTheWholeControl() {

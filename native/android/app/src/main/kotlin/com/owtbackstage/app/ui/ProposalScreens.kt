@@ -660,27 +660,16 @@ fun ProposalActionBar(draft: ProposalDraftState, saved: ProposalStatus?, canSend
                     }
                 }
                 val sending = saving == ProposalStatus.Pending
-                val sent = saved == ProposalStatus.Pending
-                val maySend = canSend && enabled
-                Row(
-                    Modifier
-                        .weight(1f)
-                        .alpha(if (maySend || sending || sent) 1f else 0.5f)
-                        .defaultMinSize(minHeight = 50.dp)
-                        .clickable(enabled = maySend, role = Role.Button, onClick = send)
-                        .clip(CircleShape)
-                        .background(BS.accent)
-                        .padding(vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                ) {
-                    if (sent) {
-                        DoneWords(ProposalCopy.SENT_NOTE, BS.base)
-                    } else {
-                        if (sending) CircularProgressIndicator(Modifier.size(16.dp), color = BS.base, strokeWidth = 2.dp) else LineIcon(AdminIcons.send, 15.dp, BS.base)
-                        Text(if (sending) ProposalCopy.SENDING else ProposalCopy.SEND, style = bsBody(17, BodyWeight.Semibold), color = BS.base)
-                    }
-                }
+                BrandButton(
+                    ProposalCopy.SEND,
+                    send,
+                    Modifier.weight(1f),
+                    busy = sending,
+                    enabled = canSend && enabled,
+                    done = if (saved == ProposalStatus.Pending) ProposalCopy.SENT_NOTE else null,
+                    icon = AdminIcons.send,
+                    busyText = ProposalCopy.SENDING,
+                )
             }
         }
     }

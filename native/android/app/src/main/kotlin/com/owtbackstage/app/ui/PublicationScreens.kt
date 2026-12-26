@@ -467,12 +467,9 @@ fun PublicationConfirmContent(
             when (phase) {
                 PublicationState.Phase.Idle, is PublicationState.Phase.Writing, is PublicationState.Phase.Checking -> {
                     val busy = phase != PublicationState.Phase.Idle
-                    PublicationActionButton(
-                        if (busy) PublicationCopy.busyLabel(phase) else PublicationCopy.actionLabel(write),
-                        destructive = write == PublicationWrite.Unpublish,
-                        busy = busy,
-                        onClick = confirm,
-                    )
+                    val words = if (busy) PublicationCopy.busyLabel(phase) else PublicationCopy.actionLabel(write)
+                    if (write == PublicationWrite.Unpublish) UnpublishButton(words, busy, confirm)
+                    else BrandButton(words, confirm, busy = busy, busyText = words)
                     // Its place stays while the write runs, so the button does not move under the finger.
                     AdminTextButton(PublicationCopy.CANCEL, cancel, fill = true, enabled = !busy)
                 }
@@ -486,16 +483,16 @@ fun PublicationConfirmContent(
     }
 }
 
-/** The confirmation's button: the house button, or the warning fill for «Despublicar». [busy]: its words say how it goes. */
+/** «Despublicar»: [BrandButton] in the warning's colour. */
 @Composable
-private fun PublicationActionButton(text: String, destructive: Boolean, busy: Boolean, onClick: () -> Unit) {
+private fun UnpublishButton(text: String, busy: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 50.dp)
             .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
-            .background(if (destructive) BS.warning else BS.accent)
+            .background(BS.warning)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),

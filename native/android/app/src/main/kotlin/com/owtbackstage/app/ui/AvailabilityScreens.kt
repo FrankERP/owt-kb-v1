@@ -650,25 +650,8 @@ private fun TeamAvailabilityStatePill(published: Boolean) {
 /** A write button: its own spinner and «Guardando…» while it runs; every other write dims meanwhile. */
 @Composable
 private fun TeamAvailabilityWriteButton(title: String, primary: Boolean = false, busy: Boolean, enabled: Boolean, modifier: Modifier = Modifier, action: () -> Unit) {
-    val text = if (busy) AvailabilityCopy.SAVING else title
-    if (primary) {
-        Row(
-            modifier
-                .defaultMinSize(minHeight = 46.dp)
-                .alpha(if (enabled || busy) 1f else 0.4f)
-                .clickable(enabled = enabled && !busy, role = Role.Button, onClick = action)
-                .clip(CircleShape)
-                .background(BS.accent)
-                .padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        ) {
-            if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = BS.base, strokeWidth = 2.dp)
-            Text(text, style = bsBody(16, BodyWeight.Semibold), color = BS.base, maxLines = 1)
-        }
-    } else {
-        RulesQuiet(text, action, modifier, enabled = enabled && !busy, busy = busy)
-    }
+    if (primary) BrandButton(title, action, modifier, busy = busy, enabled = enabled, busyText = AvailabilityCopy.SAVING)
+    else RulesQuiet(if (busy) AvailabilityCopy.SAVING else title, action, modifier, enabled = enabled && !busy, busy = busy)
 }
 
 /** A mark of the matrix (UX §6): a shape and a tone per state, so colour is never the only signal. */

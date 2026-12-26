@@ -724,20 +724,7 @@ fun TeamSaveBar(edit: TeamEditState, undo: () -> Unit, save: () -> Unit) {
                         contentAlignment = Alignment.Center,
                     ) { LineIcon(LineIcons.undo, 16.dp, BS.ink) }
                 }
-                Text(
-                    TeamEditCopy.SAVE,
-                    style = bsBody(17, BodyWeight.Semibold),
-                    color = BS.base,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .alpha(if (edit.canSave) 1f else 0.4f)
-                        .defaultMinSize(minHeight = 50.dp)
-                        .clickable(enabled = edit.canSave, role = Role.Button, onClick = save)
-                        .clip(CircleShape)
-                        .background(BS.accent)
-                        .padding(horizontal = 24.dp, vertical = 14.dp),
-                )
+                BrandButton(TeamEditCopy.SAVE, save, enabled = edit.canSave, wide = false)
             }
         }
     }

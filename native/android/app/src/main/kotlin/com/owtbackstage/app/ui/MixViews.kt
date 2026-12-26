@@ -257,13 +257,13 @@ private fun clock(now: MixPlayer.State) =
 @Composable
 private fun PlayGlyph(status: MixPlayer.Status?, size: Dp = 44.dp) {
     Box(
-        Modifier.size(size).clip(CircleShape).background(if (status == null) BS.ink.copy(alpha = 0.08f) else BS.accent),
+        if (status == null) Modifier.size(size).clip(CircleShape).background(BS.ink.copy(alpha = 0.08f)) else Modifier.size(size).brandFill(CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         when (status) {
-            MixPlayer.Status.Loading -> CircularProgressIndicator(Modifier.size(size * 0.42f), color = BS.base, strokeWidth = 2.dp)
-            MixPlayer.Status.Playing -> PauseMark(size * 0.36f, BS.base)
-            else -> PlayMark(size * 0.36f, if (status == null) BS.ink else BS.base)
+            MixPlayer.Status.Loading -> CircularProgressIndicator(Modifier.size(size * 0.42f), color = BS.onBrand, strokeWidth = 2.dp)
+            MixPlayer.Status.Playing -> PauseMark(size * 0.36f, BS.onBrand)
+            else -> PlayMark(size * 0.36f, if (status == null) BS.ink else BS.onBrand)
         }
     }
 }
