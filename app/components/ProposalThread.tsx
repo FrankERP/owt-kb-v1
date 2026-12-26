@@ -16,7 +16,7 @@
 // revision-asserted document, which 409s every open lead editor and trips the
 // admin's fail-closed review lock.
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { serviceTodayIso } from "@/app/components/admin/serviceReadiness";
 import { orderedMessages, isThreadOpen } from "@/app/utils/proposalThread";
 import { PROPOSAL_NOTES_MAX } from "@/app/utils/proposalNotesLimit";
@@ -63,12 +63,6 @@ interface Props {
   title?: string;
   /** Shown instead of the composer when `onPost` is absent. */
   readOnlyHint?: string;
-  /**
-   * The lead opened a proposal with changes requested («Los momentos» E): on mount the thread
-   * scrolls to the admins' newest message and gives it the focus, so the reason is what the page
-   * opens on and what a screen reader says first. It wears the state's amber edge.
-   */
-  landOnReview?: boolean;
 }
 
 const SERVICE_TIME_ZONE = "America/Mexico_City";
@@ -135,7 +129,6 @@ export default function ProposalThread({
   canModify,
   onEdit,
   onDelete,
-  landOnReview = false,
 }: Props) {
   const [draft, setDraft] = useState("");
   const [posting, setPosting] = useState(false);
@@ -154,19 +147,6 @@ export default function ProposalThread({
   // day after it. One clock, one place to pin it.
   const today = serviceTodayIso();
   const ordered = orderedMessages(messages ?? []);
-  // The admins' newest message on the PROPOSAL (every one of them is stored with this kind); what
-  // they wrote on the service before it existed is not the review.
-  const review = landOnReview ? ordered.map((m) => m.kind).lastIndexOf("admin_change_request") : -1;
-  const reviewRef = useRef<HTMLLIElement>(null);
-  useEffect(() => {
-    const el = reviewRef.current;
-    if (!landOnReview || !el) return;
-    // `scrollIntoView` is optional: jsdom has none.
-    el.scrollIntoView?.({ block: "center" });
-    el.focus({ preventScroll: true });
-    // On arrival only: a message that lands later never moves the reader.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   // The same predicate the two routes enforce server-side. A hidden composer is
   // not a guard; this is the courtesy half of it.
   const open = isThreadOpen({ serviceDate, today });
@@ -239,15 +219,11 @@ export default function ProposalThread({
             return (
               <li
                 key={m._key ?? `m${i}`}
-                ref={i === review ? reviewRef : undefined}
-                tabIndex={i === review ? -1 : undefined}
-                className={`flex flex-col focus:outline-none ${mine ? "items-end" : "items-start"}`}
+                className={`flex flex-col ${mine ? "items-end" : "items-start"}`}
               >
                 <div
                   className={`max-w-[85%] rounded-lg border px-3 py-2 ${
-                    i === review
-                      ? "border-warning-fg/60 bg-warning-fg/10 text-ink"
-                    : fromPastor
+                    fromPastor
                       ? "border-accent/40 bg-accent/10 text-ink"
                       : fromAdmin
                         ? "border-negative-strong/30 bg-negative-strong/10 text-negative-muted"

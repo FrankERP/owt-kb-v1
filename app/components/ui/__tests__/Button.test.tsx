@@ -8,19 +8,33 @@ import Button, { buttonClass } from "../Button";
 afterEach(cleanup);
 
 describe("Button", () => {
-  it("ends the press it was given: «Guardado», still focused, and deaf to a second one", () => {
+  it("ends the press it was given: the focus never leaves it, and it is deaf until it is back", () => {
     const onClick = vi.fn();
-    const { rerender } = render(<Button onClick={onClick} disabled busy busyLabel="Guardando…">Guardar</Button>);
-    rerender(<Button onClick={onClick} disabled done>Guardar</Button>);
-    const b = screen.getByRole("button", { name: "Guardado" });
-    expect(b.querySelector("svg")).toBeTruthy();
-    expect((b as HTMLButtonElement).disabled).toBe(false);
-    expect(b.getAttribute("aria-disabled")).toBe("true");
+    const label = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+    const { rerender } = render(<Button onClick={onClick} done={false}>Guardar</Button>);
+    const b = label("Guardar");
     b.focus();
     fireEvent.click(b);
-    expect(onClick).not.toHaveBeenCalled();
-    rerender(<Button onClick={onClick}>Guardar</Button>);
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Guardar" }));
+    // As the callers pass it: `disabled` too while the save is in flight.
+    rerender(<Button onClick={onClick} disabled busy busyLabel="Guardando…" done={false}>Guardar</Button>);
+    expect(label("Guardando…").disabled).toBe(false); // jsdom keeps a disabled control's focus; a browser does not
+    expect(b.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(b);
+    rerender(<Button onClick={onClick} disabled done>Guardar</Button>);
+    expect(label("Guardado").querySelector("svg")).toBeTruthy();
+    expect(b.disabled).toBe(false);
+    fireEvent.click(b);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    rerender(<Button onClick={onClick} done={false}>Guardar</Button>);
+    expect(document.activeElement).toBe(label("Guardar"));
+    expect(b.hasAttribute("aria-disabled")).toBe(false);
+  });
+
+  it("while it works it submits no form", () => {
+    const onSubmit = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
+    render(<form onSubmit={onSubmit}><Button type="submit" busy done={false}>Guardar</Button></form>);
+    fireEvent.click(screen.getByRole("button"));
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it("defaults to a secondary, medium, type=button control with a visible focus ring", () => {

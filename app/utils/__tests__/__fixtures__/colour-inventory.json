@@ -8,12 +8,12 @@
     "An unrecognised disposition is an error, not a silent inclusion."
   ],
   "summary": {
-    "literalRows": 333,
+    "literalRows": 335,
     "filesScanned": 952,
     "filesWithColour": 74,
     "byCategory": {
       "2": 2,
-      "4": 68,
+      "4": 70,
       "5": 2,
       "8": 83,
       "9": 10,
@@ -24,7 +24,7 @@
       "exempt": 60,
       "B": 120,
       "keep": 247,
-      "C": 5,
+      "C": 7,
       "D": 13
     },
     "compositingClasses": 22,
@@ -32,8 +32,8 @@
     "compositingClassNameOccurrences": 42,
     "compositingRuleBodies": 52,
     "lightCounterpartClasses": 13,
-    "pairs": 2,
-    "pairsDifferingInAlpha": 0
+    "pairs": 3,
+    "pairsDifferingInAlpha": 1
   },
   "literalRows": [
     {
@@ -128,7 +128,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 181,
+      "line": 179,
       "disposition": "B",
       "reason": null
     },
@@ -188,7 +188,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 444,
+      "line": 436,
       "disposition": "B",
       "reason": null
     },
@@ -200,7 +200,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 574,
+      "line": 579,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -212,7 +212,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 1027,
+      "line": 1048,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -224,7 +224,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 1122,
+      "line": 1143,
       "disposition": "B",
       "reason": null
     },
@@ -236,7 +236,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 1131,
+      "line": 1152,
       "disposition": "B",
       "reason": null
     },
@@ -2564,7 +2564,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 2765,
+      "line": 2771,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2576,7 +2576,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 3656,
+      "line": 3662,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2588,7 +2588,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 3496,
+      "line": 3502,
       "disposition": "B",
       "reason": null
     },
@@ -2768,7 +2768,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 1437,
+      "line": 1436,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2780,7 +2780,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 2056,
+      "line": 2055,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2872,11 +2872,23 @@
       "file": "app/components/ApprovedStamp.tsx",
       "category": 4,
       "categoryName": "colour-keyword",
+      "value": "via-white/40",
+      "alpha": "40",
+      "utility": "dark:via",
+      "carrier": null,
+      "line": 51,
+      "disposition": "C",
+      "reason": null
+    },
+    {
+      "file": "app/components/ApprovedStamp.tsx",
+      "category": 4,
+      "categoryName": "colour-keyword",
       "value": "from-transparent",
       "alpha": null,
       "utility": "from",
       "carrier": null,
-      "line": 32,
+      "line": 51,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2888,9 +2900,21 @@
       "alpha": null,
       "utility": "to",
       "carrier": null,
-      "line": 32,
+      "line": 51,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
+    },
+    {
+      "file": "app/components/ApprovedStamp.tsx",
+      "category": 4,
+      "categoryName": "colour-keyword",
+      "value": "via-white/60",
+      "alpha": "60",
+      "utility": "via",
+      "carrier": null,
+      "line": 51,
+      "disposition": "C",
+      "reason": null
     },
     {
       "file": "app/components/assistant/AssistantBubble.tsx",
@@ -3140,7 +3164,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 512,
+      "line": 510,
       "disposition": "B",
       "reason": null
     },
@@ -3152,7 +3176,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 865,
+      "line": 862,
       "disposition": "B",
       "reason": null
     },
@@ -3164,7 +3188,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 874,
+      "line": 871,
       "disposition": "B",
       "reason": null
     },
@@ -3320,7 +3344,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 52,
+      "line": 49,
       "disposition": "B",
       "reason": null
     },
@@ -3332,7 +3356,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 100,
+      "line": 97,
       "disposition": "B",
       "reason": null
     },
@@ -3344,7 +3368,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 84,
+      "line": 80,
       "disposition": "B",
       "reason": null
     },
@@ -3548,7 +3572,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 263,
+      "line": 239,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3560,7 +3584,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 355,
+      "line": 331,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -5043,6 +5067,15 @@
     }
   ],
   "pairs": [
+    {
+      "file": "app/components/ApprovedStamp.tsx",
+      "utility": "via",
+      "light": "white",
+      "lightAlpha": "60",
+      "dark": "white",
+      "darkAlpha": "40",
+      "alphaDiffers": true
+    },
     {
       "file": "app/components/SectionNav.tsx",
       "utility": "text",
