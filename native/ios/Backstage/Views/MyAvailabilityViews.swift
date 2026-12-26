@@ -101,6 +101,8 @@ struct MyAvailabilityScreen: View {
     @State private var confirmDiscard = false
     @State private var visibleMonth: String?
     @State private var marks = 0
+    /// A day taken off with no «Deshacer» to say so, until the server has it.
+    @State private var removed: String?
 
     private var store: MyAvailabilityStore { model.myAvailability }
 
@@ -157,7 +159,11 @@ struct MyAvailabilityScreen: View {
                 if saving { editsUndo = nil }
             }
             .onChange(of: store.savedCount) { _, _ in
-                if !store.tapUndo.isEmpty, !store.tapUndoWaits {
+                if let removed, store.base[removed] == nil {
+                    // No «Deshacer» on screen says it: a VoiceOver reader still hears that the day came off.
+                    AccessibilityNotification.Announcement(MyAvailabilityCopy.taps([MyAvailabilityTap(date: removed, was: nil, marked: false)], saving: false)).post()
+                    self.removed = nil
+                } else if !store.tapUndo.isEmpty, !store.tapUndoWaits {
                     AccessibilityNotification.Announcement(MyAvailabilityCopy.taps(store.tapUndo, saving: false)).post()
                 }
             }
@@ -605,7 +611,8 @@ struct MyAvailabilityScreen: View {
             marks += 1
             editsUndo = nil
             // A day that asked before marking: putting it back would tell the admins again.
-            store.tapRemove(dates[0], offersUndo: !asks(dates[0]))
+            let offers = !asks(dates[0])
+            if store.tapRemove(dates[0], offersUndo: offers), !offers { removed = dates[0] }
         } else {
             marks += 1
             offer(dates.count == 1 ? "1 día quitado" : "\(dates.count) días quitados", store.unmark(dates))
