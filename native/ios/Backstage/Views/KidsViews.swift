@@ -109,8 +109,9 @@ struct KidsHomeScreen: View {
                 .font(.bsDisplay(52, relativeTo: .largeTitle))
                 .bigTitle()
                 .foregroundStyle(BS.ink)
-                .padding(.top, 28)
                 .accessibilityAddTraits(.isHeader)
+                .besidePageTools()
+                .padding(.top, 28)
             if case .loaded(let body) = phase, let lede = Self.lede(body) {
                 lede.font(.bsBody(17)).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
             }

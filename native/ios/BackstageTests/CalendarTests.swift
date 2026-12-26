@@ -56,6 +56,64 @@ final class CalendarTests: XCTestCase {
         )
     }
 
+    // MARK: Beside the list (a wide screen)
+
+    func testWhatShowsBesideTheListIsTheChoiceElseTheNextDay() throws {
+        let entries = try window().entries(.all)
+        func beside(_ pick: CalendarPick?, _ list: [CalendarEntry], today: String = "2026-12-10") -> [String] {
+            CalendarMath.beside(pick, in: list, today: today).map(\.id)
+        }
+        XCTAssertEqual(beside(nil, entries), ["j-t1"], "the next day with something, never a past one")
+        XCTAssertEqual(beside(.day("2026-12-24"), entries), ["s-esp24a", "s-esp24b"])
+        XCTAssertEqual(beside(.entry("s-sat5"), entries), ["s-sat5"], "a past one, when it was chosen")
+        // Filtered out, or in another window: the list does not hold it, so neither does the other side.
+        XCTAssertEqual(beside(.entry("j-t1"), try window().entries(.worship)), ["s-sun13"])
+        XCTAssertEqual(beside(.day("2026-12-11"), entries), ["j-t1"], "an empty day")
+        XCTAssertEqual(beside(nil, entries, today: "2027-01-01"), ["s-esp24a", "s-esp24b"], "past the last day, that day")
+        XCTAssertEqual(beside(.entry("s-sat5"), []), [])
+    }
+
+    func testAChoiceMovesWithTheWidthAndBack() throws {
+        let entries = try window().entries(.all)
+        let sunday = service("sun13", .sunday, "2026-12-13", time: "11:00", mine: true)
+        let song = Route.song(SongSeed(slug: "santo", title: "Santo"))
+
+        // A service with a song over it: the song stays on top, both ways.
+        let beside = CalendarNavigation(path: [song], pick: .entry("s-sun13"))
+        let stacked = beside.narrow(entries: entries)
+        XCTAssertEqual(stacked, CalendarNavigation(path: [.service(sunday), song]))
+        XCTAssertEqual(stacked.wide, beside)
+
+        let target = CalendarMeetingTarget(try meeting("t1", "2026-12-12", time: "18:00"))
+        let meetingBeside = CalendarNavigation(pick: .entry("j-t1"))
+        XCTAssertEqual(meetingBeside.narrow(entries: entries), CalendarNavigation(meeting: target))
+        XCTAssertEqual(CalendarNavigation(meeting: target).wide, meetingBeside)
+
+        // A day is a sheet on a narrow screen, unless something it opened covers it.
+        let day = CalendarNavigation(pick: .day("2026-12-24"))
+        XCTAssertEqual(day.narrow(entries: entries), CalendarNavigation(day: CalendarDay(date: "2026-12-24")))
+        XCTAssertEqual(day.narrow(entries: entries).wide, day)
+        XCTAssertEqual(CalendarNavigation(path: [song], pick: .day("2026-12-24")).narrow(entries: entries), CalendarNavigation(path: [song]))
+
+        // Nothing chosen opens nothing; a page of another kind stays where it was.
+        XCTAssertEqual(CalendarNavigation().narrow(entries: entries), CalendarNavigation())
+        XCTAssertEqual(CalendarNavigation(path: [.myAvailability]).wide, CalendarNavigation(path: [.myAvailability]))
+        XCTAssertEqual(CalendarNavigation(pick: .entry("s-gone")).narrow(entries: entries), CalendarNavigation())
+    }
+
+    /// Side by side only when each side gets a phone's width.
+    func testTheTwoSidesOfAPage() throws {
+        XCTAssertNil(PageColumns.widths(353), "a phone")
+        XCTAssertNil(PageColumns.widths(704), "an iPad mini standing up")
+        for room: CGFloat in [760, 794, 992, 1_080] {
+            let widths = try XCTUnwrap(PageColumns.widths(room))
+            XCTAssertEqual(widths.first + widths.second + PageColumns.gutter, room, accuracy: 0.01)
+            XCTAssertGreaterThanOrEqual(widths.second, AdaptiveLayout.gridCardMinimum)
+            XCTAssertGreaterThanOrEqual(widths.first, widths.second)
+            XCTAssertLessThanOrEqual(widths.first, AdaptiveLayout.column)
+        }
+    }
+
     func testEntriesRunByDateThenTimeAndADraftMeetingNeverShows() throws {
         let all = try window().entries(.all)
         XCTAssertEqual(all.map(\.id), ["s-sat5", "j-t1", "s-sun13", "k-2026-12-13", "s-esp24a", "s-esp24b"])

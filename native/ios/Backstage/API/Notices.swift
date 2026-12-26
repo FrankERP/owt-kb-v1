@@ -263,6 +263,17 @@ enum NoticesCopy {
     /// The title over avisos whose time could not be read, with no day before them.
     static let undated = "Sin fecha"
 
+    /// The button that opens what an aviso is about, by where its path leads.
+    static func open(_ path: String?) -> String {
+        switch PushRoute.from(path) {
+        case .service: "Abrir el servicio"
+        case .proposal: "Abrir la propuesta"
+        case .jovenesMeeting: "Abrir la reunión"
+        case .admin, .adminAvailability: "Abrir en Admin"
+        case .home: "Abrir"
+        }
+    }
+
     /// The bell's badge: none at 0, «9+» past 9.
     static func badge(_ total: Int) -> String? {
         switch total {

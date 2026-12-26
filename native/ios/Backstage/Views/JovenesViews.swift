@@ -755,8 +755,9 @@ struct JovenesHomeScreen: View {
                 .font(.bsDisplay(52, relativeTo: .largeTitle))
                 .bigTitle()
                 .foregroundStyle(BS.ink)
-                .padding(.top, 28)
                 .accessibilityAddTraits(.isHeader)
+                .besidePageTools()
+                .padding(.top, 28)
             if case .loaded(let answer) = phase, answer.home.next != nil {
                 lede(answer.lede).padding(.top, 8)
             }
@@ -1061,6 +1062,8 @@ struct JovenesCalendarScreen: View {
 struct JovenesMeetingScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    /// Beside the Calendario on an iPad it sits on no stack.
+    @Environment(\.closePage) private var closePage
     let controller: JovenesController
     let route: JovenesMeetingRoute
     let addPhoto: () -> Void
@@ -1111,7 +1114,7 @@ struct JovenesMeetingScreen: View {
             // The planner's by-token read (J2a D3b) says the meeting is gone: back, saying so.
             if phase == .gone, lastSeen != nil {
                 model.toast = .bad(JovenesCopy.gone)
-                dismiss()
+                leave()
             }
         }
         .onChange(of: controller.body) { _, answer in
@@ -1121,10 +1124,12 @@ struct JovenesMeetingScreen: View {
             } else {
                 // Unpublished or moved out of the reader's groups (D8): back to the list, saying so.
                 model.toast = .bad(JovenesCopy.gone)
-                dismiss()
+                leave()
             }
         }
     }
+
+    private func leave() { if let closePage { closePage() } else { dismiss() } }
 
     /// «Llenar mi parte →» on a card: the page opens with that part's form.
     private func openRequestedPart() {

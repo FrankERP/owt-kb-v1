@@ -33,28 +33,50 @@ struct NoticesBellButton: View {
     }
 }
 
-/// The sheet: reads the list each time it opens and on pull to refresh; «Marcar todo como leído» in its toolbar.
+/// The sheet: reads the list each time it opens and on pull to refresh; «Marcar todo como leído» in its toolbar. On an
+/// iPad and the Mac a tap shows the aviso whole beside the list, and what it is about opens from there.
 struct NoticesSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    /// The window's width, not the sheet's own: a sheet on an iPad reads as compact.
+    let wide: Bool
     let open: (MemberNotice) -> Void
+    @State private var chosen: String?
 
     private var store: NoticesStore { model.notices }
+    private var shown: MemberNotice? { store.items.first { $0.id == chosen } }
+
+    /// The window got narrow with an aviso shown beside the list: it stays, as a page over it.
+    private var carried: Binding<String?> {
+        Binding(get: { wide ? nil : shown?.id }, set: { if $0 == nil, !wide { chosen = nil } })
+    }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                NoticesScreen(
-                    items: store.items,
-                    loaded: store.loaded,
-                    line: store.line,
-                    markLine: store.markLine,
-                    open: open,
-                    retry: { Task { await store.load() } }
-                )
+            Group {
+                if wide {
+                    HStack(spacing: 0) {
+                        list.frame(maxWidth: 340)
+                        Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
+                        Group {
+                            if let shown {
+                                detail(shown)
+                            } else {
+                                QuietState("Elige un aviso para leerlo aquí.", .icon("bell"))
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                } else {
+                    list
+                }
             }
-            .refreshable { await store.load() }
             .background(BS.base.ignoresSafeArea())
+            .navigationDestination(item: carried) { _ in
+                if let shown {
+                    detail(shown).background(BS.base.ignoresSafeArea())
+                }
+            }
             .navigationTitle(NoticesCopy.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(BS.base, for: .navigationBar)
@@ -73,6 +95,111 @@ struct NoticesSheet: View {
             }
         }
         .task { await store.load() }
+        .modifier(WideSheet(on: wide))
+    }
+
+    private var list: some View {
+        ScrollView {
+            NoticesScreen(
+                items: store.items,
+                loaded: store.loaded,
+                line: store.line,
+                markLine: store.markLine,
+                chosen: wide ? chosen : nil,
+                open: { if wide { choose($0) } else { open($0) } },
+                retry: { Task { await store.load() } }
+            )
+        }
+        .refreshable { await store.load() }
+    }
+
+    private func detail(_ notice: MemberNotice) -> some View {
+        ScrollView {
+            NoticeDetail(notice: notice, service: service(notice), today: model.lastToday) { open(notice) }
+        }
+        .id(notice.id)
+    }
+
+    /// Reading it here is reading it, as opening it is on a phone.
+    private func choose(_ notice: MemberNotice) {
+        chosen = notice.id
+        Task { await store.markRead(notice.id) }
+    }
+
+    /// The service it opens, when it is one this person's own list holds.
+    private func service(_ notice: MemberNotice) -> AppService? {
+        guard case .service(let id) = PushRoute.from(notice.path) else { return nil }
+        return model.services.list.first { $0.id == id }
+    }
+}
+
+/// Room for two sides: a page's size instead of a form's (iPadOS 18; before, a sheet already takes a page).
+private struct WideSheet: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *), on {
+            content.presentationSizing(.page)
+        } else {
+            content
+        }
+    }
+}
+
+/// One aviso, whole, beside the list: its words and what it is about.
+struct NoticeDetail: View {
+    let notice: MemberNotice
+    let service: AppService?
+    let today: String
+    var clock = NoticesClock()
+    let open: () -> Void
+
+    var body: some View {
+        let tint = NoticeTone.of(title: notice.title, body: notice.body).color
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 12) {
+                Image(systemName: NoticeKind(notice.kind).symbol)
+                    .font(.system(size: 18))
+                    .foregroundStyle(tint)
+                    .frame(width: 44, height: 44)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint.opacity(0.14)))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    if let ministry = notice.ministry {
+                        Text(ministry.label)
+                            .font(.bsLabel(12))
+                            .foregroundStyle(BS.accent)
+                    }
+                    Text(clock.label(notice.createdAt))
+                        .font(.bsBody(13))
+                        .foregroundStyle(BS.inkDim)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(notice.title)
+                    .font(.bsDisplay(28))
+                    .foregroundStyle(BS.ink)
+                    .accessibilityAddTraits(.isHeader)
+                if !notice.body.isEmpty {
+                    Text(notice.body)
+                        .font(.bsBody(17))
+                        .foregroundStyle(BS.inkMuted)
+                        .textSelection(.enabled)
+                }
+            }
+            .frame(maxWidth: AdaptiveLayout.reading, alignment: .leading)
+            if let service {
+                Button(action: open) { ServiceFoldedCard(service: service, today: today) }
+                    .buttonStyle(CardPressStyle())
+                    .accessibilityHint("Abre el servicio")
+            } else {
+                Button(NoticesCopy.open(notice.path), action: open)
+                    .buttonStyle(BrandButtonStyle(hugs: true))
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -84,6 +211,8 @@ struct NoticesScreen: View {
     /// «No se pudieron cargar los avisos», over the last list.
     let line: String?
     var markLine: String?
+    /// The aviso shown beside the list.
+    var chosen: String?
     var clock = NoticesClock()
     let open: (MemberNotice) -> Void
     let retry: () -> Void
@@ -117,13 +246,14 @@ struct NoticesScreen: View {
                 ForEach(day.items) { notice in
                     Button { open(notice) } label: {
                         NoticeRow(notice: notice, time: clock.timeInDay(notice.createdAt))
+                            .shownBeside(notice.id == chosen)
                     }
                     .buttonStyle(CardPressStyle())
                     .accessibilityElement(children: .ignore)
                     // The day too: a row is also reached without passing its day's title.
                     .accessibilityLabel(NoticeRow.spoken(notice, time: clock.label(notice.createdAt)))
                     .accessibilityHint("Abrir")
-                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAddTraits(notice.id == chosen ? [.isButton, .isSelected] : .isButton)
                 }
             }
         }

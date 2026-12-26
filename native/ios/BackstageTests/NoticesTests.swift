@@ -171,6 +171,15 @@ final class NoticesContractTests: XCTestCase {
         XCTAssertEqual(NoticesCopy.bellValue(12), "12 sin leer")
     }
 
+    /// What an iPad's button beside the list says, by where the aviso leads.
+    func testTheButtonNamesWhatAnAvisoOpens() {
+        XCTAssertEqual(NoticesCopy.open("/?service=r1"), "Abrir el servicio")
+        XCTAssertEqual(NoticesCopy.open("/me/propose/r1"), "Abrir la propuesta")
+        XCTAssertEqual(NoticesCopy.open("/jovenes/reunion/t1"), "Abrir la reunión")
+        XCTAssertEqual(NoticesCopy.open("/admin?panel=disponibilidad"), "Abrir en Admin")
+        for path in [nil, "/", "/algo-nuevo"] as [String?] { XCTAssertEqual(NoticesCopy.open(path), "Abrir") }
+    }
+
     /// D8: the switch's dot shows for another ministry with unread avisos OR (Alabanza, admin) proposals to review.
     func testTheSwitchsDotFromBothSources() {
         let options: [AppMinistry] = [.worship, .jovenes, .kids]

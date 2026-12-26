@@ -517,6 +517,7 @@ struct NoteBox: View {
                     .foregroundStyle(BS.inkMuted)
                     .lineLimit(expanded ? nil : 3)
                     .textSelection(.enabled)
+                    .frame(maxWidth: AdaptiveLayout.reading, alignment: .leading)
                     .onTapGesture { withAnimation(Motion.move) { expanded.toggle() } }
             }
         }

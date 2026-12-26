@@ -3,8 +3,9 @@
 The native app over `/api/app/v1/*` (plan: Frank's «apps nativas» doc; sign-in:
 [ADR-0091](../../docs/adr/0091-native-apps-sign-in-through-their-own-first-party-oauth-door.md),
 runbook: [`docs/MOBILE.md`](../../docs/MOBILE.md)). iOS/iPadOS 17.4+ (iPhone XS/XR or newer). On an iPad's regular
-width the screens keep a column, Inicio shows a grid and the Biblioteca a list beside the song (IP1,
-`Backstage/Views/AdaptiveLayout.swift`, MOBILE.md «Native apps — iPad»). The Mac app is the same target
+width the screens keep a column, and Inicio, the Calendario, «Avisos» and the Biblioteca use two sides, under the
+system's tabs as the only bar (IP1, `Backstage/Views/AdaptiveLayout.swift`, `PageToolsViews.swift`, MOBILE.md «Native
+apps — iPad»). The Mac app is the same target
 built for Mac Catalyst (IP2, macOS 14.4+), «Scaled to match iPad», under the same bundle id; its entitlements
 are the committed `Support/Backstage-macOS.entitlements`.
 

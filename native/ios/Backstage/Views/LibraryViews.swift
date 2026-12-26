@@ -240,6 +240,7 @@ struct LibraryView: View {
 
     private var list: some View {
         ScrollView {
+            PageToolsRow()
             LibraryScreen(
                 catalogue: model.catalogue,
                 query: $query,
