@@ -1,7 +1,7 @@
 import SwiftUI
 
 // How a song's words and chords are read on the page (2026-12-23): the person's own letter size on this device
-// («A−», «A+»), whether the chords show, and two columns where the screen has room for them.
+// («A−», «A+»), whether the chords show, the key and its half steps, and two columns where the screen has room.
 
 /// The letter size of a song, on top of the system's text setting. The same steps on the three platforms.
 enum SongTextSize {
@@ -9,21 +9,22 @@ enum SongTextSize {
     static let steps: [Double] = [0.9, 1, 1.15, 1.3, 1.5, 1.75]
 
     /// The step a stored number stands for: the nearest, so one written by another build never leaves the ladder.
-    static func scale(_ stored: Double) -> Double { steps[position(stored)] }
+    /// `ladder` is Atril's own where it is Atril that asks (`StageTextSize`).
+    static func scale(_ stored: Double, on ladder: [Double] = SongTextSize.steps) -> Double { ladder[position(stored, ladder)] }
 
     /// The step below or above; nil at the ends.
-    static func smaller(than stored: Double) -> Double? {
-        let at = position(stored)
-        return at > 0 ? steps[at - 1] : nil
+    static func smaller(than stored: Double, on ladder: [Double] = SongTextSize.steps) -> Double? {
+        let at = position(stored, ladder)
+        return at > 0 ? ladder[at - 1] : nil
     }
 
-    static func larger(than stored: Double) -> Double? {
-        let at = position(stored)
-        return at < steps.count - 1 ? steps[at + 1] : nil
+    static func larger(than stored: Double, on ladder: [Double] = SongTextSize.steps) -> Double? {
+        let at = position(stored, ladder)
+        return at < ladder.count - 1 ? ladder[at + 1] : nil
     }
 
-    private static func position(_ stored: Double) -> Int {
-        steps.indices.min { abs(steps[$0] - stored) < abs(steps[$1] - stored) } ?? 1
+    private static func position(_ stored: Double, _ ladder: [Double]) -> Int {
+        ladder.indices.min { abs(ladder[$0] - stored) < abs(ladder[$1] - stored) } ?? 0
     }
 }
 
@@ -32,16 +33,26 @@ enum SongChordsSwitch {
     static let storageKey = "song.showChords"
 }
 
-/// «A−» and «A+» beside the section's title: the letter of the lyric and its chords.
+/// «A−» and «A+»: the letter of the lyric and its chords, on the song's page or in Atril, each with its own.
 struct SongTextSizeControl: View {
-    @AppStorage(SongTextSize.storageKey) private var stored = 1.0
+    /// Nil until the person chooses.
+    @AppStorage private var stored: Double?
+    private let ladder: [Double]
+    private let standard: Double
+
+    init(ladder: [Double] = SongTextSize.steps, standard: Double = 1, key: String = SongTextSize.storageKey) {
+        self.ladder = ladder
+        self.standard = standard
+        _stored = AppStorage(key)
+    }
 
     var body: some View {
+        let now = stored ?? standard
         HStack(spacing: 6) {
-            step("A−", size: 14, label: "Letra más chica", to: SongTextSize.smaller(than: stored))
-            step("A+", size: 17, label: "Letra más grande", to: SongTextSize.larger(than: stored))
+            step("A−", size: 14, label: "Letra más chica", to: SongTextSize.smaller(than: now, on: ladder))
+            step("A+", size: 17, label: "Letra más grande", to: SongTextSize.larger(than: now, on: ladder))
         }
-        .sensoryFeedback(.selection, trigger: stored)
+        .haptic(.pick, trigger: stored)
     }
 
     private func step(_ text: String, size: CGFloat, label: String, to next: Double?) -> some View {
@@ -55,9 +66,155 @@ struct SongTextSizeControl: View {
                 .overlay(Capsule().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1))
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(next == nil)
-        .opacity(next == nil ? 0.4 : 1)
+        .accessibilityLabel(label)
+    }
+}
+
+/// The head of a song's words: what they are, «Aa», which opens what a person sets once (the letter's size and whether
+/// the chords show), and what a player reaches for every time (`tools`). What «Aa» holds stays on the device, so neither
+/// takes a row of its own over the first chord.
+struct SongReadingHeader<Tools: View>: View {
+    private let title: String
+    private let symbol: String
+    /// The song has a chart whose chords can be hidden.
+    private let chords: Bool
+    private let tools: Tools
+    @State private var open = false
+    @AppStorage(SongChordsSwitch.storageKey) private var showChords = true
+
+    init(title: String, symbol: String, chords: Bool = false, @ViewBuilder tools: () -> Tools) {
+        self.title = title
+        self.symbol = symbol
+        self.chords = chords
+        self.tools = tools()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                SongSectionTitle(text: title, symbol: symbol)
+                Button {
+                    withAnimation(Motion.move) { open.toggle() }
+                } label: {
+                    Text("Aa")
+                        .font(.bsBody(17, .semibold))
+                        .foregroundStyle(open ? BS.accent : BS.ink)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .overlay(Circle().strokeBorder(open ? BS.accent.opacity(0.45) : BS.ink.opacity(0.16), lineWidth: 1))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel(chords ? "Tamaño de letra y acordes" : "Tamaño de letra")
+                .accessibilityValue(open ? "Abierto" : "Cerrado")
+                tools
+            }
+            if open {
+                HStack(spacing: 16) {
+                    SongTextSizeControl()
+                    Spacer(minLength: 0)
+                    if chords {
+                        Toggle("Acordes", isOn: $showChords.animation(Motion.move))
+                            .font(.bsBody(15, .semibold))
+                            .foregroundStyle(BS.ink)
+                            .toggleStyle(BrandToggleStyle())
+                            .fixedSize()
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.ink.opacity(0.04)))
+                .transition(.opacity)
+            }
+        }
+    }
+}
+
+/// «Acordes ocultos · Mostrar», where the key stood: a switch left off weeks ago looks like a song with no chords.
+struct HiddenChords: View {
+    @AppStorage(SongChordsSwitch.storageKey) private var showChords = true
+
+    init() {}
+
+    var body: some View {
+        Button {
+            withAnimation(Motion.move) { showChords = true }
+        } label: {
+            HStack(spacing: 4) {
+                Text("Acordes ocultos ·")
+                    .font(.bsBody(15))
+                    .foregroundStyle(BS.inkMuted)
+                Text("Mostrar")
+                    .font(.bsBody(15, .semibold))
+                    .foregroundStyle(BS.accent)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel("Acordes ocultos. Mostrar")
+    }
+}
+
+/// The key a chart is read in and its two half steps: − B♭ +. Under the key, always the capo that plays it with open
+/// chords; once moved, an arrow back beside its name, and a tap goes back to the key it was written in. Which key that
+/// was is said in the page's head («orig. A»): nothing here changes size when the key does.
+struct KeyStepper: View {
+    let written: String
+    let semitones: Int
+    let step: (Int) -> Void
+    let reset: () -> Void
+
+    private var moved: Bool { semitones % 12 != 0 }
+    private var sounding: String { Transpose.key(written, by: semitones) }
+
+    private var capo: (fret: Int, shape: String)? {
+        Transpose.rootIndex(written).flatMap { Transpose.capo(sounding: $0 + semitones) }
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            half("minus", label: "Bajar medio tono") { step(-1) }
+            Button(action: reset) {
+                VStack(spacing: 2) {
+                    ZStack {
+                        // The widest it gets, at any text size: the + stays under the finger.
+                        KeyPill(key: "G#m", large: true, back: true).hidden()
+                        KeyPill(key: sounding, large: true, back: moved)
+                    }
+                    Text(capo.map { $0.fret == 0 ? "sin capo" : "capo \($0.fret) · \(Transpose.shown($0.shape))" } ?? " ")
+                        .font(.bsBody(12))
+                        .foregroundStyle(BS.inkMuted)
+                        .lineLimit(1)
+                }
+                .frame(minHeight: 52)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .disabled(!moved)
+            .staysBright()
+            .accessibilityLabel(["Tono \(Transpose.spoken(sounding))", spokenCapo].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityHint(moved ? "Toca para volver al tono original, \(Transpose.spoken(written))" : "")
+            half("plus", label: "Subir medio tono") { step(1) }
+        }
+        .haptic(.pick, trigger: semitones)
+    }
+
+    private var spokenCapo: String? {
+        capo.map { $0.fret == 0 ? "sin capo" : "capo en el traste \($0.fret), con formas de \($0.shape)" }
+    }
+
+    private func half(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(BS.ink)
+                .frame(width: 44, height: 44)
+                .overlay(Circle().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressStyle())
         .accessibilityLabel(label)
     }
 }
@@ -130,12 +287,20 @@ struct SongColumns<Column: View>: View {
                     column(Array(lines[cut...]))
                         .frame(minWidth: width, idealWidth: width, maxWidth: .infinity, alignment: .leading)
                 }
+                .preference(key: SongInTwoColumns.self, value: true)
                 column(lines)
             }
         } else {
             column(lines)
         }
     }
+}
+
+/// The words are being drawn in two columns, for whoever moves them.
+struct SongInTwoColumns: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 // MARK: The song on its own (the Biblioteca on an iPad)

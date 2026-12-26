@@ -11,8 +11,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,7 +44,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -68,21 +71,24 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.owtbackstage.core.MonthBoard
-import com.owtbackstage.core.MonthCalendar
 import com.owtbackstage.core.MonthCheckAnswer
 import com.owtbackstage.core.MonthCopyOpen
 import com.owtbackstage.core.MonthCreateSheet
@@ -111,10 +117,7 @@ import com.owtbackstage.core.MonthSheet
 import com.owtbackstage.core.MonthSwapKind
 import com.owtbackstage.core.MonthSwapSheet
 import com.owtbackstage.core.MonthTap
-import com.owtbackstage.core.ServiceDay
-import com.owtbackstage.core.ServiceKind
 import com.owtbackstage.core.TeamEditController
-import com.owtbackstage.core.TeamEditCopy
 import com.owtbackstage.core.TeamSection
 import com.owtbackstage.core.capitalizedFirst
 import kotlinx.coroutines.delay
@@ -180,10 +183,10 @@ fun MonthEditOption(onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
             .clip(shape)
             .background(BS.card)
             .border(1.dp, BS.ink.copy(alpha = 0.08f), shape)
-            .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -233,7 +236,6 @@ fun MonthEditScreen(
 ) {
     val st by controller.state.collectAsState()
     val edit = st.edit
-    val haptics = LocalHapticFeedback.current
     var lens by rememberSaveable(controller) { mutableStateOf(MonthLens.Servicios) }
     var askMonth by remember(controller) { mutableStateOf<String?>(null) }
     var askLeave by remember(controller) { mutableStateOf(false) }
@@ -242,8 +244,9 @@ fun MonthEditScreen(
         val now = controller.state.value.edit
         if (now.board == null && !now.checking) runner.act { controller.check(emptyList()) }
     }
-    AdminHapticOn(st.taps) { haptics.performHapticFeedback(HapticFeedbackType.VirtualKey) }
-    AdminHapticOn(edit.sentBack) { haptics.performHapticFeedback(HapticFeedbackType.Reject) }
+    HapticOn(st.taps, Haptic.Toggle)
+    HapticOn(st.landed, Haptic.Done)
+    HapticOn(edit.sentBack, Haptic.Warn)
 
     val latest by rememberUpdatedState(st)
     fun back() {
@@ -320,7 +323,7 @@ fun MonthEditScreen(
             }
         }
         if (st.showsBar) {
-            Box(Modifier.navigationBarsPadding()) {
+            Box(Modifier.footBar().navigationBarsPadding()) {
                 MonthEditBar(
                     edit = edit,
                     undo = { runner.act { controller.undo() } },
@@ -386,9 +389,9 @@ fun MonthEditHeader(
                 Row(
                     Modifier
                         .defaultMinSize(minHeight = 32.dp)
+                        .clickable(role = Role.Button, onClick = clearHighlight)
                         .clip(CircleShape)
                         .background(BS.accent.copy(alpha = 0.12f))
-                        .clickable(role = Role.Button, onClick = clearHighlight)
                         .clearAndSetSemantics { contentDescription = "Dejar de resaltar a $highlight" }
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -408,7 +411,7 @@ fun MonthEditHeader(
 @Composable
 private fun MonthLensControl(lens: MonthLens, onLens: (MonthLens) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(BS.ink.copy(alpha = 0.06f)).padding(3.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(BS.ink.copy(alpha = 0.06f)).padding(horizontal = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         MonthLens.entries.forEach { item ->
@@ -416,14 +419,15 @@ private fun MonthLensControl(lens: MonthLens, onLens: (MonthLens) -> Unit) {
             Box(
                 Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = 34.dp)
+                    .defaultMinSize(minHeight = 44.dp)
+                    .clickable(role = Role.Tab, onClick = felt(Haptic.Pick) { onLens(item) })
+                    .padding(vertical = 3.dp)
                     .clip(RoundedCornerShape(9.dp))
-                    .background(if (on) BS.raised else Color.Transparent)
-                    .clickable(role = Role.Tab) { onLens(item) }
+                    .background(settling(if (on) BS.raised else BS.raised.copy(alpha = 0f)))
                     .semantics { selected = on },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(item.title, style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = if (on) BS.ink else BS.inkDim)
+                Text(item.title, style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = settling(if (on) BS.ink else BS.inkDim))
             }
         }
     }
@@ -434,11 +438,11 @@ private fun MonthLensControl(lens: MonthLens, onLens: (MonthLens) -> Unit) {
 private fun MonthRoundButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .alpha(if (enabled) 1f else 0.4f)
+            .enabledLook(enabled)
             .size(36.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(BS.raised)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { LineIcon(icon, 16.dp, BS.ink) }
@@ -499,14 +503,12 @@ fun MonthEditBody(
     val edit = st.edit
     val board = edit.shown?.board
     when {
-        edit.forbidden -> MonthQuiet(MonthEditCopy.FORBIDDEN)
+        edit.forbidden -> QuietState(MonthEditCopy.FORBIDDEN, QuietIcon.Closed)
         board != null && board.services.isEmpty() -> Column(
-            Modifier.fillMaxWidth().padding(top = 24.dp),
+            Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(MonthEditViews.empty(monthLabel), style = bsBody(16), color = BS.inkMuted, textAlign = TextAlign.Center)
-            BrandButton(MonthEditViews.NEW_SERVICE, { handlers.present(MonthSheet.Create) }, Modifier.padding(horizontal = 40.dp))
+            QuietState(MonthEditViews.empty(monthLabel), LineIcons.calendar, action = MonthEditViews.NEW_SERVICE) { handlers.present(MonthSheet.Create) }
             Text(MonthEditViews.EMPTY_HINT, style = bsBody(13), color = BS.inkDim, textAlign = TextAlign.Center)
         }
         board != null -> when (lens) {
@@ -514,20 +516,12 @@ fun MonthEditBody(
             MonthLens.Lugares -> MonthPlacesLens(st, today, photos, handlers)
             MonthLens.Personas -> MonthPeopleLens(st, photos, handlers)
         }
-        edit.openFailed -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            MonthQuiet(edit.notice ?: MonthEditCopy.LOAD_FAILED)
-            BrandButton(MonthEditViews.TRY_AGAIN, handlers.retry, Modifier.padding(horizontal = 40.dp))
-        }
+        edit.openFailed -> QuietState(edit.notice ?: MonthEditCopy.LOAD_FAILED, QuietIcon.Failed, run = handlers.retry)
         else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(MonthEditViews.loading(monthLabel), style = bsBody(14), color = BS.inkDim)
             repeat(5) { SkeletonBlock(null, 84.dp, PanelRadius) }
         }
     }
-}
-
-@Composable
-private fun MonthQuiet(text: String) {
-    Text(text, style = bsBody(16), color = BS.inkMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(32.dp))
 }
 
 // MARK: Lens «Servicios»
@@ -546,21 +540,21 @@ private fun MonthServicesLens(st: MonthEditController.State, today: String, phot
     val rules = MonthEditViews.ruleCount(edit)
     val changed = edit.changedServices
     Column(
-        Modifier.fillMaxWidth().alpha(if (edit.checking && shown.revising.isEmpty()) 0.7f else 1f).animateContentSize(),
+        Modifier.fillMaxWidth().alpha(if (edit.checking && shown.revising.isEmpty()) 0.7f else 1f).animateContentSize(Motion.enter()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MonthFilterChip(MonthEditViews.totalChip(services.size), BS.inkMuted, filter == MonthServicesFilter.All) { filter = MonthServicesFilter.All }
+            MonthFilterChip(MonthEditViews.totalChip(services.size), BS.inkMuted, filter == MonthServicesFilter.All, felt(Haptic.Pick) { filter = MonthServicesFilter.All })
             if (uncoveredCount > 0) {
-                MonthFilterChip(MonthEditViews.uncoveredChip(uncoveredCount), BS.warning, filter == MonthServicesFilter.Uncovered) {
+                MonthFilterChip(MonthEditViews.uncoveredChip(uncoveredCount), BS.warning, filter == MonthServicesFilter.Uncovered, felt(Haptic.Pick) {
                     filter = if (filter == MonthServicesFilter.Uncovered) MonthServicesFilter.All else MonthServicesFilter.Uncovered
-                }
+                })
             }
             if (rules > 0) MonthFilterChip(MonthEditViews.rulesChip(rules), BS.warning, false) { handlers.present(MonthSheet.Rules) }
             if (changed.isNotEmpty()) {
-                MonthFilterChip(MonthEditViews.changedChip(changed.size), BS.accent, filter == MonthServicesFilter.Changed) {
+                MonthFilterChip(MonthEditViews.changedChip(changed.size), BS.accent, filter == MonthServicesFilter.Changed, felt(Haptic.Pick) {
                     filter = if (filter == MonthServicesFilter.Changed) MonthServicesFilter.All else MonthServicesFilter.Changed
-                }
+                })
             }
         }
         if (upcoming.isEmpty()) TeamStrip(MonthEditCopy.ALL_PAST, BS.warning)
@@ -569,9 +563,9 @@ private fun MonthServicesLens(st: MonthEditController.State, today: String, phot
                 Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 40.dp)
+                    .clickable(role = Role.Button) { showsPast = !showsPast }
                     .clip(RoundedCornerShape(12.dp))
                     .background(BS.ink.copy(alpha = 0.05f))
-                    .clickable(role = Role.Button) { showsPast = !showsPast }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -614,20 +608,23 @@ private fun MonthServicesLens(st: MonthEditController.State, today: String, phot
 
 @Composable
 private fun MonthFilterChip(text: String, tone: Color, on: Boolean, onClick: () -> Unit) {
-    Text(
-        text,
-        style = bsBody(14, BodyWeight.Semibold),
-        color = tone,
-        maxLines = 1,
-        modifier = Modifier
-            .defaultMinSize(minHeight = 34.dp)
-            .clip(CircleShape)
-            .background(tone.copy(alpha = if (on) 0.20f else 0.08f))
-            .border(1.dp, tone.copy(alpha = if (on) 0.6f else 0.25f), CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { selected = on }
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-    )
+    Box(
+        Modifier.defaultMinSize(minHeight = 44.dp).clickable(role = Role.Button, onClick = onClick).semantics { selected = on },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            style = bsBody(14, BodyWeight.Semibold),
+            color = tone,
+            maxLines = 1,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 34.dp)
+                .clip(CircleShape)
+                .background(settling(tone.copy(alpha = if (on) 0.20f else 0.08f)))
+                .border(1.dp, settling(tone.copy(alpha = if (on) 0.6f else 0.25f)), CircleShape)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+        )
+    }
 }
 
 /** One empty place in the «Sin cubrir» queue. */
@@ -635,9 +632,9 @@ private fun MonthFilterChip(text: String, tone: Color, on: Boolean, onClick: () 
 private fun MonthUncoveredRow(service: MonthBoard.Service, seat: MonthBoard.Seat, enabled: Boolean, add: () -> Unit) {
     Row(
         Modifier
-            .alpha(if (enabled) 1f else 0.5f)
-            .cardSurface(service.tone)
+            .enabledLook(enabled)
             .clickable(enabled = enabled, role = Role.Button, onClick = add)
+            .cardSurface(service.tone)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -668,8 +665,8 @@ fun MonthServiceCard(
     Row(
         Modifier
             .alpha(if (MonthEditViews.dims(service, highlight)) 0.45f else 1f)
-            .cardSurface(service.tone)
             .clickable(role = Role.Button, onClickLabel = "Abre el servicio", onClick = open)
+            .cardSurface(service.tone)
             .padding(12.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -764,11 +761,11 @@ private fun MonthPlacesLens(st: MonthEditController.State, today: String, photos
             }
             Row(
                 Modifier
-                    .alpha(if (edit.canEdit) 1f else 0.45f)
+                    .enabledLook(edit.canEdit)
                     .defaultMinSize(minHeight = 34.dp)
+                    .clickable(enabled = edit.canEdit, role = Role.Button) { handlers.present(MonthSheet.NewRow) }
                     .clip(CircleShape)
                     .dashedBorder(BS.accent.copy(alpha = 0.4f), 17.dp)
-                    .clickable(enabled = edit.canEdit, role = Role.Button) { handlers.present(MonthSheet.NewRow) }
                     .semantics { contentDescription = MonthEditViews.NEW_ROW_TITLE }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -784,27 +781,26 @@ private fun MonthPlacesLens(st: MonthEditController.State, today: String, photos
 
 @Composable
 private fun MonthSeatChip(label: String, missing: Int, on: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .defaultMinSize(minHeight = 34.dp)
-            .clip(CircleShape)
-            .background(if (on) BS.ink else BS.ink.copy(alpha = 0.05f))
-            .border(1.dp, BS.ink.copy(alpha = if (on) 0f else 0.10f), CircleShape)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .semantics { selected = on }
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(label, style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = if (on) BS.base else BS.inkMuted)
-        if (missing > 0) {
-            Text(
-                "$missing",
-                style = bsBody(12, BodyWeight.Semibold),
-                color = BS.warning,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.defaultMinSize(minWidth = 20.dp, minHeight = 20.dp).clip(CircleShape).background(BS.warning.copy(alpha = 0.16f)).padding(horizontal = 6.dp, vertical = 1.dp),
-            )
+    SegmentSpot(on, onClick) {
+        Row(
+            Modifier.defaultMinSize(minHeight = 34.dp).chosen(on).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(label, style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = chosenInk(on))
+            if (missing > 0) {
+                Text(
+                    "$missing",
+                    style = bsBody(12, BodyWeight.Semibold),
+                    color = settling(if (on) BS.onBrand else BS.warning),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
+                        .clip(CircleShape)
+                        .background(settling(if (on) BS.onBrand.copy(alpha = 0.14f) else BS.warning.copy(alpha = 0.16f)))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+            }
         }
     }
 }
@@ -821,7 +817,7 @@ private fun MonthRowBody(item: MonthEditViews.RowItem, services: List<MonthBoard
             }
             if (item.section != TeamSection.Voces) {
                 Box {
-                    TextAction(MonthEditViews.COPY_ALL, { if (edit.canEdit) menu = true }, icon = LineIcons.copy, color = BS.accent.copy(alpha = if (edit.canEdit) 1f else 0.45f))
+                    TextAction(MonthEditViews.COPY_ALL, { menu = true }, icon = LineIcons.copy, enabled = edit.canEdit)
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = BS.raised) {
                         Text(MonthEditViews.COPY_FROM, style = bsLabel(11, 0.16f), color = BS.sheetTitle, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                         MonthEditViews.copySources(services, item.row).forEach { service ->
@@ -836,7 +832,7 @@ private fun MonthRowBody(item: MonthEditViews.RowItem, services: List<MonthBoard
                         if (item.row in edit.addedRows) {
                             val can = MonthEditViews.canRemoveRow(edit, services, item.row)
                             DropdownMenuItem(
-                                text = { Text(MonthEditViews.removeRow(item.label), style = bsBody(15), color = BS.negative.copy(alpha = if (can) 1f else 0.45f)) },
+                                text = { Text(MonthEditViews.removeRow(item.label), style = bsBody(15), color = BS.negative, modifier = Modifier.enabledLook(can)) },
                                 enabled = can,
                                 onClick = {
                                     menu = false
@@ -906,8 +902,9 @@ private fun MonthPlaceRow(
             Text(
                 MonthEditViews.ADD,
                 style = bsBody(15, BodyWeight.Semibold),
-                color = BS.accent.copy(alpha = if (enabled) 1f else 0.45f),
+                color = BS.accent,
                 modifier = Modifier
+                    .enabledLook(enabled)
                     .defaultMinSize(minHeight = 40.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(enabled = enabled, role = Role.Button, onClick = add)
@@ -1003,7 +1000,7 @@ private fun MonthLoadRow(row: MonthEditViews.LoadRow, group: MonthPeopleGroup, t
     }
     val spoken = "${row.person.name}, ${row.value}: " + row.parts.filter { it.second > 0 }.joinToString(", ") { "${it.first} ${it.second}" }
     Row(
-        Modifier.cardSurface().clickable(role = Role.Button, onClick = open).clearAndSetSemantics { contentDescription = spoken }.padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.clickable(role = Role.Button, onClick = open).cardSurface().clearAndSetSemantics { contentDescription = spoken }.padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -1033,7 +1030,7 @@ fun MonthServicePage(st: MonthEditController.State, serviceId: String, today: St
     val edit = st.edit
     val service = edit.shown?.board?.service(serviceId)
     if (service == null) {
-        if (edit.board != null) MonthQuiet(MonthEditViews.SERVICE_GONE) else AdminSpinner(24)
+        if (edit.board != null) QuietState(MonthEditViews.SERVICE_GONE) else AdminSpinner(24)
         return
     }
     val past = service.past(today)
@@ -1069,7 +1066,7 @@ fun MonthServicePage(st: MonthEditController.State, serviceId: String, today: St
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text(MonthEditViews.SWAP_WITH, style = bsBody(15), color = BS.ink.copy(alpha = if (edit.canWriteNow) 1f else 0.45f)) },
+                            text = { Text(MonthEditViews.SWAP_WITH, style = bsBody(15), color = BS.ink, modifier = Modifier.enabledLook(edit.canWriteNow)) },
                             enabled = edit.canWriteNow,
                             onClick = {
                                 menu = false
@@ -1139,16 +1136,16 @@ fun MonthEditBar(edit: MonthEditState, undo: () -> Unit, discard: () -> Unit, sa
     Column(Modifier.fillMaxWidth().background(BS.card)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.10f)))
         Column(
-            Modifier.fillMaxWidth().animateContentSize().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
+            Modifier.fillMaxWidth().animateContentSize(Motion.enter()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (warnings.isNotEmpty()) {
                 Column(
                     Modifier
                         .fillMaxWidth()
+                        .clickable(role = Role.Button) { showsAll = !showsAll }
                         .clip(RoundedCornerShape(12.dp))
                         .background(BS.warning.copy(alpha = 0.12f))
-                        .clickable(role = Role.Button) { showsAll = !showsAll }
                         .clearAndSetSemantics { contentDescription = warnings.joinToString(". ") }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1192,12 +1189,12 @@ fun MonthEditBar(edit: MonthEditState, undo: () -> Unit, discard: () -> Unit, sa
                     Box {
                         Box(
                             Modifier
-                                .alpha(if (canUndo) 1f else 0.4f)
+                                .enabledLook(canUndo)
                                 .size(48.dp)
+                                .combinedClickable(enabled = canUndo, role = Role.Button, onLongClickLabel = MonthEditViews.DISCARD_ALL, onLongClick = { menu = true }, onClick = undo)
                                 .clip(CircleShape)
                                 .background(BS.raised)
                                 .border(1.dp, BS.ink.copy(alpha = 0.12f), CircleShape)
-                                .combinedClickable(enabled = canUndo, role = Role.Button, onLongClickLabel = MonthEditViews.DISCARD_ALL, onLongClick = { menu = true }, onClick = undo)
                                 .semantics { contentDescription = "Deshacer" },
                             contentAlignment = Alignment.Center,
                         ) { LineIcon(LineIcons.undo, 16.dp, BS.ink) }
@@ -1219,7 +1216,7 @@ fun MonthEditBar(edit: MonthEditState, undo: () -> Unit, discard: () -> Unit, sa
                         }
                     }
                 }
-                PlanPillButton(MonthEditViews.SAVE, enabled = edit.canSave, onClick = save)
+                BrandButton(MonthEditViews.SAVE, save, enabled = edit.canSave, wide = false)
             }
         }
     }
@@ -1234,12 +1231,12 @@ private fun MonthSheetFrame(
     dismissible: Boolean,
     onDismiss: () -> Unit,
     scrolls: Boolean = true,
-    container: Color = BS.base,
+    container: Color = BS.sheet,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val hide by rememberUpdatedState(dismissible)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || hide })
-    ModalBottomSheet(onDismissRequest = { if (hide) onDismiss() }, sheetState = sheetState, containerColor = container) {
+    BrandSheet(onDismissRequest = { if (hide) onDismiss() }, sheetState = sheetState, container = container) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             if (scrolls) {
                 Column(
@@ -1552,12 +1549,12 @@ private fun MonthActionRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.5f)
+            .enabledLook(enabled)
             .defaultMinSize(minHeight = 60.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(shape)
             .background(BS.card)
             .border(1.dp, BS.ink.copy(alpha = 0.08f), shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1585,31 +1582,12 @@ private fun MonthSmallButton(text: String, description: String? = null, onClick:
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .defaultMinSize(minHeight = 40.dp)
+            .clickable(role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(BS.accent.copy(alpha = 0.10f))
             .border(1.dp, BS.accent.copy(alpha = 0.35f), CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
             .semantics { if (description != null) contentDescription = description }
             .padding(horizontal = 12.dp, vertical = 10.dp),
-    )
-}
-
-/** A choice capsule (a type, what a swap moves): the accent when on. */
-@Composable
-private fun MonthChoiceChip(text: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    Text(
-        text,
-        style = bsBody(15, if (on) BodyWeight.Semibold else BodyWeight.Regular),
-        color = if (on) BS.base else BS.inkMuted,
-        maxLines = 1,
-        modifier = Modifier
-            .alpha(if (enabled) 1f else 0.5f)
-            .defaultMinSize(minHeight = 38.dp)
-            .clip(CircleShape)
-            .background(if (on) BS.accent else BS.ink.copy(alpha = 0.05f))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { selected = on }
-            .padding(horizontal = 14.dp, vertical = 9.dp),
     )
 }
 
@@ -1626,9 +1604,9 @@ private fun MonthBusyLine(text: String) {
 private fun MonthPickRow(service: MonthBoard.Service, title: String, line: String, lineTone: Color, chosen: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
-            .alpha(if (enabled) 1f else 0.5f)
+            .enabledLook(enabled)
+            .clickable(enabled = enabled, role = Role.Checkbox, onClick = felt(Haptic.Pick, onClick))
             .cardSurface(service.tone)
-            .clickable(enabled = enabled, role = Role.Checkbox, onClick = onClick)
             .semantics { selected = chosen }
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1711,10 +1689,10 @@ fun MonthPersonContent(
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 50.dp)
+            .clickable(role = Role.Button, onClick = remove)
             .clip(shape)
             .background(BS.negative.copy(alpha = 0.10f))
-            .border(1.dp, BS.negative.copy(alpha = 0.35f), shape)
-            .clickable(role = Role.Button, onClick = remove),
+            .border(1.dp, BS.negative.copy(alpha = 0.35f), shape),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
@@ -1739,10 +1717,10 @@ fun MonthTargetsContent(
         else -> {
             rows.forEach { (target, row) ->
                 Column(
-                    Modifier.alpha(if (row.blocked == null) 1f else 0.55f).cardSurface(row.service?.tone).padding(12.dp),
+                    Modifier.cardSurface(row.service?.tone).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.enabledLook(row.blocked == null), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.service?.let { MonthMiniLeaf(it.date, it.tone) }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(row.title, style = bsBody(16, BodyWeight.Semibold), color = BS.ink)
@@ -1801,9 +1779,9 @@ fun MonthAskContent(title: String, lead: String, rules: List<String>, yes: Strin
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 50.dp)
+                .clickable(role = Role.Button) { answer(true) }
                 .clip(CircleShape)
                 .border(1.dp, BS.warning.copy(alpha = 0.6f), CircleShape)
-                .clickable(role = Role.Button) { answer(true) }
                 .padding(vertical = 14.dp),
         )
     }
@@ -1929,9 +1907,7 @@ fun MonthCreateContent(
         Box(Modifier.weight(1f)) { MonthSheetHeading(monthLabel, MonthCreateSheet.TITLE) }
         if (st.locked) TeamCapsuleButton(MonthCreateSheet.CLOSE, closeAndReload)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MonthCreateType.entries.forEach { type -> MonthChoiceChip(type.title, form.type == type, free) { setType(type) } }
-    }
+    Segments(MonthCreateType.entries.map { Segment(it, it.title) }, form.type, setType, enabled = free)
     if (form.type == MonthCreateType.Special) {
         MonthSwitchRow(MonthCreateSheet.WORSHIP_NIGHT, MonthCreateSheet.WORSHIP_NIGHT_DETAIL, form.worshipNight, setWorshipNight, enabled = free)
     }
@@ -1939,7 +1915,7 @@ fun MonthCreateContent(
         SheetTitle(MonthCreateSheet.DATE, hairline = true)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             days.forEach { day ->
-                Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = free, role = Role.Button) { setDate(day) }) {
+                Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = free, role = Role.Button, onClick = felt(Haptic.Pick) { setDate(day) })) {
                     MonthMiniLeaf(day, form.type.tone, selected = form.date == day)
                 }
             }
@@ -1967,9 +1943,7 @@ fun MonthCreateContent(
 @Composable
 fun MonthSwapContent(monthLabel: String, sheet: MonthSwapSheet, st: MonthSwapSheet.State, swap: () -> Unit, reload: () -> Unit) {
     MonthSheetHeading(monthLabel, MonthSwapSheet.TITLE)
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MonthSwapKind.entries.forEach { kind -> MonthChoiceChip(kind.title, kind == st.kind, !st.settled) { sheet.setKind(kind) } }
-    }
+    Segments(MonthSwapKind.entries.map { Segment(it, it.title) }, st.kind, { sheet.setKind(it) }, enabled = !st.settled)
     SheetTitle(MonthSwapSheet.TWO_SERVICES, hairline = true)
     sheet.services.forEach { service ->
         MonthPickRow(
@@ -2031,7 +2005,7 @@ fun MonthDeletesContent(
                 color = if (st.includePublished) BS.warning else BS.inkDim,
             )
         }
-        MonthSwitchRowSwitch(st.includePublished, setInclude, enabled = !st.sending && st.unsettled == null, tone = BS.negative)
+        BrandSwitch(st.includePublished, setInclude, enabled = !st.sending && st.unsettled == null, tone = BS.negative)
     }
     val check = st.check
     when {
@@ -2052,7 +2026,7 @@ fun MonthDeletesContent(
                 MonthDeletesSheet.Action.Sending -> MonthBusyLine(MonthDeletesSheet.DELETING)
                 MonthDeletesSheet.Action.DeleteAgain -> BrandButton(MonthDeletesSheet.DELETE_AGAIN, deleteAgain)
                 MonthDeletesSheet.Action.CheckAgain -> BrandButton(MonthDeletesSheet.CHECK_AGAIN, checkAgain)
-                is MonthDeletesSheet.Action.Hold -> MonthHoldButton(action.label, delete)
+                is MonthDeletesSheet.Action.Hold -> MonthHoldButton(action.label, action.plain, delete)
                 null -> Unit
             }
         }
@@ -2064,63 +2038,61 @@ fun MonthDeletesContent(
     if (st.touched && !st.sending) AdminTextButton(MonthDeletesSheet.BACK, back, size = 15, fill = true)
 }
 
-/** The switch alone, in the house colours. */
+/**
+ * «Mantén para …»: fires after a 1 s hold, filling as it goes (UX §8). A hold is only for a finger: with TalkBack, a switch
+ * or a keyboard it is [plain] («Borrar 4 servicios»), and that asks before it deletes. The hold itself only warns; how it
+ * ended is said once the server answers.
+ */
 @Composable
-private fun MonthSwitchRowSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean, tone: Color) {
-    androidx.compose.material3.Switch(
-        checked = checked,
-        onCheckedChange = onChange,
-        enabled = enabled,
-        colors = androidx.compose.material3.SwitchDefaults.colors(
-            checkedThumbColor = BS.base,
-            checkedTrackColor = tone,
-            uncheckedThumbColor = BS.inkMuted,
-            uncheckedTrackColor = BS.ink.copy(alpha = 0.08f),
-            uncheckedBorderColor = BS.ink.copy(alpha = 0.2f),
-        ),
-    )
-}
-
-/** «Mantén para …»: fires after a 1 s hold, filling as it goes (UX §8). TalkBack's double tap fires it too. */
-@Composable
-private fun MonthHoldButton(title: String, action: () -> Unit) {
+private fun MonthHoldButton(title: String, plain: String, action: () -> Unit) {
     var pressing by remember { mutableStateOf(false) }
-    val haptics = LocalHapticFeedback.current
+    var asking by remember { mutableStateOf(false) }
+    val say = rememberHaptics()
+    val interactions = remember { MutableInteractionSource() }
     val latestAction by rememberUpdatedState(action)
     val progress by animateFloatAsState(
         targetValue = if (pressing) 1f else 0f,
-        animationSpec = tween(durationMillis = if (pressing) 1000 else 200, easing = LinearEasing),
+        animationSpec = if (pressing) tween(Motion.HOLD, easing = LinearEasing) else Motion.enter(),
         label = "hold",
     )
     LaunchedEffect(pressing) {
         if (!pressing) return@LaunchedEffect
-        delay(1000)
-        if (pressing) {
-            pressing = false
-            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            latestAction()
-        }
+        delay(Motion.HOLD.toLong())
+        pressing = false
+        say(Haptic.Warn)
+        latestAction()
     }
     val negative = BS.negative
     Box(
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
+            .onKeyEvent { event ->
+                val presses = event.key in holdKeys
+                if (presses && event.type == KeyEventType.KeyUp) asking = true
+                presses
+            }
+            .focusable(interactionSource = interactions)
+            .indication(interactions, PressIndication)
             .clip(CircleShape)
             .background(negative.copy(alpha = 0.10f))
             .drawBehind { drawRect(negative.copy(alpha = 0.28f), size = Size(size.width * progress, size.height)) }
             .border(1.dp, negative.copy(alpha = 0.45f), CircleShape)
             .pointerInput(Unit) {
-                detectTapGestures(onPress = {
+                detectTapGestures(onPress = { at ->
+                    val press = PressInteraction.Press(at)
+                    interactions.emit(press)
                     pressing = true
                     tryAwaitRelease()
                     pressing = false
+                    interactions.emit(PressInteraction.Release(press))
                 })
             }
-            .semantics {
-                contentDescription = title
-                onClick {
-                    latestAction()
+            .clearAndSetSemantics {
+                contentDescription = plain
+                role = Role.Button
+                onClick(label = MonthDeletesSheet.ASK_HINT) {
+                    asking = true
                     true
                 }
             },
@@ -2128,7 +2100,21 @@ private fun MonthHoldButton(title: String, action: () -> Unit) {
     ) {
         Text(title, style = bsBody(17, BodyWeight.Semibold), color = negative, modifier = Modifier.padding(vertical = 14.dp))
     }
+    if (asking) {
+        EditConfirmDialog(
+            title = "¿$plain?",
+            message = MonthDeletesSheet.FOR_GOOD,
+            confirm = plain,
+            cancel = "Cancelar",
+            destructive = true,
+            onConfirm = { latestAction() },
+            onDismiss = { asking = false },
+        )
+    }
 }
+
+/** What presses a button on a keyboard or a remote. */
+private val holdKeys = setOf(Key.Enter, Key.NumPadEnter, Key.Spacebar, Key.DirectionCenter)
 
 // MARK: «Equidad» (D11)
 
@@ -2145,11 +2131,8 @@ fun MonthFairnessContent(
     MonthSheetHeading(MonthFairnessSheet.EYEBROW, sheet.title)
     when (st.load) {
         null -> repeat(6) { SkeletonBlock(null, 52.dp, 12.dp) }
-        MonthFairnessOutcome.Forbidden -> Text(MonthEditCopy.FORBIDDEN, style = bsBody(15), color = BS.inkMuted)
-        MonthFairnessOutcome.Failed -> {
-            TeamStrip(MonthFairnessSheet.READ_FAILED, BS.warning)
-            BrandButton(MonthFairnessSheet.TRY_AGAIN, retry)
-        }
+        MonthFairnessOutcome.Forbidden -> QuietState(MonthEditCopy.FORBIDDEN, QuietIcon.Closed)
+        MonthFairnessOutcome.Failed -> QuietState(MonthFairnessSheet.READ_FAILED, QuietIcon.Failed, run = retry)
         is MonthFairnessOutcome.Loaded -> {
             val f = st.fairness ?: return
             sheet.registerLead?.let { lead ->
@@ -2298,7 +2281,7 @@ fun MonthRulesContent(edit: MonthEditState, monthLabel: String, openService: (St
 private fun MonthFindingRow(edit: MonthEditState, finding: MonthCheckAnswer.SeatFinding, openService: (String) -> Unit) {
     val service = edit.board?.service(finding.service)
     Row(
-        Modifier.cardSurface(service?.tone).clickable(role = Role.Button) { openService(finding.service) }.padding(10.dp),
+        Modifier.clickable(role = Role.Button) { openService(finding.service) }.cardSurface(service?.tone).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -2333,7 +2316,7 @@ fun MonthPersonMonthContent(
     if (places.isEmpty()) Text(MonthEditViews.PERSON_NONE, style = bsBody(15), color = BS.inkDim)
     places.forEach { (service, seat) ->
         Row(
-            Modifier.cardSurface(service.tone).clickable(role = Role.Button) { openService(service.service) }.padding(10.dp),
+            Modifier.clickable(role = Role.Button) { openService(service.service) }.cardSurface(service.tone).padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {

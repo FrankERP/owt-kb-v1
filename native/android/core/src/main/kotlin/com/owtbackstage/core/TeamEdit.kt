@@ -1246,7 +1246,7 @@ class TeamEditController(
                 check = { id, body -> adminGuarded(app, TeamCheckOutcome.Failed) { api.teamEditCheck(id, body) } },
                 save = { id, body -> adminGuarded(app, TeamSaveOutcome.Unknown) { api.teamEditSave(id, body) } },
                 saved = { unconfirmed ->
-                    drafts.edited(if (unconfirmed) TeamEditCopy.SAVED_NOTICES_UNCONFIRMED else TeamEditCopy.SAVED)
+                    drafts.edited(if (unconfirmed) AppToast.info(TeamEditCopy.SAVED_NOTICES_UNCONFIRMED) else AppToast.good(TeamEditCopy.SAVED))
                 },
             )
 

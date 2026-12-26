@@ -65,7 +65,7 @@ import com.owtbackstage.core.MinistryState
 import com.owtbackstage.core.NoticeUnread
 import com.owtbackstage.core.PartFormState
 import com.owtbackstage.core.ServiceDay
-import com.owtbackstage.core.jovenesCountdown
+import com.owtbackstage.core.Transpose
 
 // Part 5: the ministry switch, Oasis Kids and Jóvenes for a member (the iPhone's RootView ministry menu, KidsViews.swift
 // and JovenesViews.swift). The pages read their store's state; the actions run on the app's worker.
@@ -98,7 +98,7 @@ fun MinistryMenu(options: List<AppMinistry>, showing: AppMinistry, unread: Notic
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(showing.label.uppercase(), style = bsLabel(15, 0.2f), color = BS.ink)
+            Text(showing.label, style = bsLabel(17, 0f), color = BS.ink)
             LineIcon(LineIcons.chevronDown, 13.dp, BS.inkMuted)
             if (othersPending) Box(Modifier.size(8.dp).clip(CircleShape).background(BS.accent))
         }
@@ -142,26 +142,6 @@ private fun ReloadFailedLine(text: String) {
     }
 }
 
-@Composable
-private fun EmptyPanel(text: String) {
-    Column(
-        Modifier.fillMaxWidth().dashedBorder(BS.ink.copy(alpha = 0.16f), PanelRadius).padding(vertical = 44.dp, horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        LineIcon(LineIcons.calendar, 26.dp, BS.inkDim)
-        Text(text, style = bsBody(16), color = BS.inkMuted)
-    }
-}
-
-@Composable
-private fun FailedWithRetry(text: String, retry: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Quiet(text)
-        BrandButton("Intentar de nuevo", retry)
-    }
-}
-
 // Oasis Kids
 
 /** A volunteer's Oasis Kids: the published Sundays, read only («Planear Kids» is the admins', later). */
@@ -200,13 +180,13 @@ fun KidsScreen(
         }
         when (val phase = state.phase) {
             MinistryPhase.Loading -> ServicesSkeleton()
-            MinistryPhase.Unavailable -> Quiet(KidsPageCopy.UNAVAILABLE)
-            MinistryPhase.Failed -> FailedWithRetry(KidsPageCopy.FAILED, retry)
+            MinistryPhase.Unavailable -> QuietState(KidsPageCopy.UNAVAILABLE, QuietIcon.Closed)
+            MinistryPhase.Failed -> QuietState(KidsPageCopy.FAILED, QuietIcon.Failed, run = retry)
             is MinistryPhase.Loaded -> {
                 val body = phase.body
                 SheetTitle("Próximos domingos", Modifier.padding(top = 28.dp, bottom = 12.dp), hairline = true, count = body.sundays.size.takeIf { it > 0 })
                 if (body.sundays.isEmpty()) {
-                    EmptyPanel(KidsPageCopy.NO_SUNDAYS)
+                    QuietState(KidsPageCopy.NO_SUNDAYS, LineIcons.calendar)
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         body.sundays.forEach { KidsSundayCard(it, body.today) }
@@ -261,8 +241,8 @@ fun JovenesHomeScreen(
         }
         when (val phase = state.phase) {
             MinistryPhase.Loading -> ServicesSkeleton()
-            MinistryPhase.Unavailable -> Quiet(JovenesCopy.UNAVAILABLE)
-            MinistryPhase.Failed -> FailedWithRetry(JovenesCopy.FAILED, handlers.retry)
+            MinistryPhase.Unavailable -> QuietState(JovenesCopy.UNAVAILABLE, QuietIcon.Closed)
+            MinistryPhase.Failed -> QuietState(JovenesCopy.FAILED, QuietIcon.Failed, run = handlers.retry)
             is MinistryPhase.Loaded -> JovenesHomeLoaded(phase.body, handlers)
         }
     }
@@ -276,7 +256,7 @@ private fun JovenesHomeLoaded(body: JovenesBody, handlers: JovenesHandlers) {
     if (next != null) {
         MeetingFullCard(next, body, handlers)
     } else {
-        EmptyPanel(if (home.previous != null) JovenesCopy.NONE_COMING else JovenesCopy.NONE_YET)
+        QuietState(if (home.previous != null) JovenesCopy.NONE_COMING else JovenesCopy.NONE_YET, LineIcons.calendar)
     }
     val turns = home.turns.mapNotNull(body::meeting)
     if (turns.isNotEmpty()) {
@@ -318,7 +298,7 @@ private fun TurnsCard(turns: List<JovenesMeeting>, today: String, open: (String)
                 ToneLeaf(m.date, BS.positive)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(m.heading, style = bsBody(16, BodyWeight.Semibold), color = BS.ink)
-                    Text(listOfNotNull(jovenesCountdown(today, m.date), m.time).joinToString(" · "), style = bsBody(14), color = BS.inkDim)
+                    Text(listOfNotNull(rememberMeetingCountdown(m, today)?.text, m.time).joinToString(" · "), style = bsBody(14), color = BS.inkDim)
                     if (m.isMine) MineChip(m.mine)
                 }
                 LineIcon(LineIcons.chevronRight, 13.dp, BS.inkDim)
@@ -338,9 +318,10 @@ private fun MeetingHeader(meeting: JovenesMeeting, today: String) {
             Text(meeting.heading.uppercase(), style = bsDisplay(24), color = BS.ink)
             Text(ServiceDay.longLabel(meeting.date), style = bsBody(15), color = BS.inkMuted)
             meetingMeta(meeting)?.let { Text(it, style = bsBody(15), color = BS.inkMuted) }
+            val countdown = rememberMeetingCountdown(meeting, today)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 meeting.audience.forEach { AudienceChip(it.label) }
-                jovenesCountdown(today, meeting.date)?.let { CountdownChip(it) }
+                countdown?.let { CountdownChip(it) }
                 if (meeting.isMine) MineChip(meeting.mine)
             }
         }
@@ -395,7 +376,7 @@ private fun MeetingBody(meeting: JovenesMeeting, body: JovenesBody, fill: ((Jove
         }
         meeting.notes?.let { notes ->
             Text("NOTAS", style = bsLabel(11, 0.13f), color = BS.inkDim)
-            Text(notes, style = bsBody(15), color = BS.inkMuted)
+            Text(notes, style = bsBody(15), color = BS.inkMuted, modifier = Modifier.readable())
         }
     }
 }
@@ -432,7 +413,7 @@ private fun StepRow(index: Int, step: JovenesStep, fill: (() -> Unit)?) {
                         songs.forEach { song ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(song.title, style = bsBody(15), color = BS.ink)
-                                song.key?.let { Text(it, style = bsLabel(11), color = BS.key) }
+                                song.key?.let { Text(Transpose.shown(it), style = bsLabel(11), color = BS.key) }
                             }
                         }
                     } else {
@@ -548,7 +529,7 @@ fun JovenesListScreen(body: JovenesBody, filter: String, setFilter: (String) -> 
             )
         }
         if (kept.isEmpty()) {
-            Box(Modifier.padding(top = 24.dp)) { EmptyPanel(JovenesCopy.NONE_YET) }
+            QuietState(JovenesCopy.NONE_YET, LineIcons.calendar)
         }
         val firstYear = kept.firstOrNull()?.date?.take(4)
         kept.groupBy { it.date.take(7) }.forEach { (month, meetings) ->

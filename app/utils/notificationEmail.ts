@@ -5,6 +5,7 @@
 // rest. Dark table-and-inline-style shell shared with the assignment emails.
 
 import { escapeHtml, appBaseUrl } from "./assignmentEmail";
+import { formatKey } from "./formatKey";
 import { serviceLabel } from "./emailServiceLabel";
 import { C, td, tr, shell } from "./emailShell";
 import type { Line, LineKind } from "./outboxClassify";
@@ -74,9 +75,10 @@ function songCell(title: string, gone: boolean, leaderText = ""): string {
 }
 
 function keyCell(row: TableRow): string {
-  const cur = `<span style="color:${C.ink}">${escapeHtml(row.key)}</span>`;
-  if (!row.previousKey) return cur;
-  return `<s style="color:${C.muted}">${escapeHtml(row.previousKey)}</s> ${cur}`;
+  const cur = `<span style="color:${C.ink}">${escapeHtml(formatKey(row.key))}</span>`;
+  // «C#» changed to «Db» is one key: nothing to strike out.
+  if (!row.previousKey || formatKey(row.previousKey) === formatKey(row.key)) return cur;
+  return `<s style="color:${C.muted}">${escapeHtml(formatKey(row.previousKey))}</s> ${cur}`;
 }
 
 function movementCell(row: TableRow): string {

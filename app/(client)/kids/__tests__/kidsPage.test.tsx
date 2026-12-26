@@ -59,7 +59,7 @@ import KidsPage from "../page";
 /** Runs the page and reports where it sent the visitor, or null for "rendered". */
 async function visit(): Promise<string | null> {
   try {
-    await KidsPage();
+    await KidsPage({});
     return null;
   } catch (e) {
     if (e instanceof RedirectSignal) return e.target;
@@ -213,6 +213,16 @@ describe("/kids page render", () => {
     expect(teTocaMatch?.[1]).toContain("animate-pop");
   });
 
+  it("a link to a Sunday it does not list says so, in the same words whatever the reason", async () => {
+    getMemberAccess.mockResolvedValue(memberAccess);
+    sanityFetch.mockResolvedValue([sunday]);
+    const NOT_LISTED = "Ese domingo no está entre los próximos publicados.";
+    expect(await renderPage({ d: "2026-09-13" })).toContain(NOT_LISTED);
+    expect(await renderPage({ d: "2026-08-30" })).toContain(NOT_LISTED);
+    expect(await renderPage({ d: "2026-09-06" })).not.toContain(NOT_LISTED);
+    expect(await renderPage()).not.toContain(NOT_LISTED);
+  });
+
   it("links to the planner through a Button", async () => {
     sanityFetch.mockResolvedValue([]);
     getMemberAccess.mockResolvedValue({ ...memberAccess, managesMinistries: ["kids"] });
@@ -224,7 +234,7 @@ describe("/kids page render", () => {
 });
 
 /** Renders the page to static markup so copy and highlighting are assertable. */
-async function renderPage(): Promise<string> {
+async function renderPage(params: { d?: string } = {}): Promise<string> {
   const { renderToStaticMarkup } = await import("react-dom/server");
-  return renderToStaticMarkup(await KidsPage());
+  return renderToStaticMarkup(await KidsPage({ searchParams: Promise.resolve(params) }));
 }

@@ -1,5 +1,6 @@
 package com.owtbackstage.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,7 +26,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -47,8 +47,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -59,7 +57,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.owtbackstage.core.AdminFilter
+import com.owtbackstage.core.AdminNextStep
 import com.owtbackstage.core.AdminProposal
 import com.owtbackstage.core.AdminProposalCopy
 import com.owtbackstage.core.AdminProposalReview
@@ -67,8 +67,10 @@ import com.owtbackstage.core.AdminProposalsLoad
 import com.owtbackstage.core.AdminProposalsState
 import com.owtbackstage.core.AdminProposalsStore
 import com.owtbackstage.core.AdminRead
+import com.owtbackstage.core.AppService
 import com.owtbackstage.core.ApprovedHistory
 import com.owtbackstage.core.Catalogue
+import com.owtbackstage.core.DayMath
 import com.owtbackstage.core.DecisionNext
 import com.owtbackstage.core.DecisionSheet
 import com.owtbackstage.core.DraftServicesStore
@@ -80,6 +82,7 @@ import com.owtbackstage.core.ProposalMessageOutcome
 import com.owtbackstage.core.ProposalReviewState
 import com.owtbackstage.core.ProposalStatus
 import com.owtbackstage.core.ThreadMessage
+import com.owtbackstage.core.Transpose
 
 // «Admin» → «Propuestas» (the iPhone's AdminViews.swift, ADR-0091 A-W1): the queue with its filters, «Aprobadas» with
 // the past months, a proposal's detail with its decision sheet, and the pieces the other admin screens share. The rules
@@ -128,10 +131,10 @@ internal fun AdminTintRow(
     Row(
         modifier
             .fillMaxWidth()
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(shape)
             .background(tint.copy(alpha = wash))
             .border(1.dp, tint.copy(alpha = edge), shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -161,20 +164,8 @@ internal fun AdminTitleBlock(eyebrow: String, title: String, lede: String? = nul
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(eyebrow, style = bsLabel(11, 0.22f), color = BS.sheetTitle)
         Text(title, style = bsDisplay(28, tracking = 0.02.em), color = BS.ink, modifier = Modifier.semantics { heading() })
-        lede?.let { Text(it, style = bsBody(14), color = BS.inkMuted) }
+        lede?.let { Text(it, style = bsBody(14), color = BS.inkMuted, modifier = Modifier.readable()) }
     }
-}
-
-/** A quiet line, centred, with room around it (an empty list, a refusal). */
-@Composable
-internal fun AdminQuiet(text: String) {
-    Text(
-        text,
-        style = bsBody(15),
-        color = BS.inkMuted,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
-    )
 }
 
 /** A spinner, centred, for a first read. */
@@ -182,15 +173,6 @@ internal fun AdminQuiet(text: String) {
 internal fun AdminSpinner(top: Int = 40) {
     Box(Modifier.fillMaxWidth().padding(top = top.dp), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(Modifier.size(28.dp), color = BS.accent, strokeWidth = 2.dp)
-    }
-}
-
-/** A quiet line and «Intentar de nuevo». */
-@Composable
-internal fun AdminFailed(text: String, retryLabel: String, retry: () -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        AdminQuiet(text)
-        BrandButton(retryLabel, retry, Modifier.padding(horizontal = 40.dp))
     }
 }
 
@@ -206,10 +188,10 @@ internal fun AdminTextButton(
     color: Color = BS.accent,
     fill: Boolean = false,
 ) {
-    val tint = if (strong) color else BS.inkMuted
     Box(
         modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier)
+            .enabledLook(enabled)
             .clip(RoundedCornerShape(10.dp))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
@@ -219,7 +201,7 @@ internal fun AdminTextButton(
         Text(
             text,
             style = bsBody(size, if (strong) BodyWeight.Semibold else BodyWeight.Regular),
-            color = tint.copy(alpha = if (enabled) 1f else 0.45f),
+            color = if (strong) color else BS.inkMuted,
         )
     }
 }
@@ -249,16 +231,6 @@ internal fun AdminTintBox(tint: Color, modifier: Modifier = Modifier, wash: Floa
     )
 }
 
-/** Runs [effect] each time [count] goes up (a haptic for a landed decision, a sent message). */
-@Composable
-internal fun AdminHapticOn(count: Int, effect: () -> Unit) {
-    val seen = remember { mutableStateOf(count) }
-    LaunchedEffect(count) {
-        if (count > seen.value) effect()
-        seen.value = count
-    }
-}
-
 /** A runner for screens that never write (a past proposal): nothing it is handed runs. */
 private object IdleRunner : AdminRunner {
     override fun <T> perform(work: suspend () -> T, then: (T) -> Unit) = Unit
@@ -271,11 +243,13 @@ fun adminCovers(catalogue: Catalogue): Map<String, String> =
 // MARK: The tab
 
 /**
- * The Admin tab's content under the app's top bar: «ADMIN / PROPUESTAS», «Servicios sin publicar», the folded
+ * The Admin tab's content under the app's top bar: «ADMIN / PROPUESTAS», the next step, «Servicios sin publicar», the folded
  * «Opciones de servicios» (only when [options] is given: the options come in later parts), the queue with its four
  * filters and, under «Aprobadas», the past months. A pull reads the list, the drafts and the history again.
  *
- * [open] pushes a proposal's detail (by id), [openArchived] a past one's, [openDrafts] «Servicios sin publicar».
+ * [open] pushes a proposal's detail (by id), [openArchived] a past one's, [openDrafts] «Servicios sin publicar», [plan]
+ * «Generar mes» on a month. For the next step: [services], the published ones and when they were read (null while they are
+ * not); [clear], whether nothing in the options waits for a look; and [readOthers], those two again if they are old.
  */
 @Composable
 fun AdminTab(
@@ -287,21 +261,45 @@ fun AdminTab(
     openDrafts: () -> Unit,
     options: (@Composable () -> Unit)? = null,
     optionsAttention: String? = null,
+    services: List<AppService>? = null,
+    servicesReadAt: Long? = null,
+    clear: (now: Long) -> Boolean = { true },
+    readOthers: () -> Unit = {},
+    plan: (month: String) -> Unit = {},
+    today: String = DayMath.cdmxToday(System.currentTimeMillis()),
 ) {
     val state by store.state.collectAsState()
     val draftsState by drafts.state.collectAsState()
+    // The clock moves only with the tab in front, and at once when it comes back: what got old meanwhile says nothing.
+    val now = rememberMinuteClock()
+    val step = AdminNextStep.from(now, today, draftsState, state, services, servicesReadAt, clear(now))
+    var lastStep by remember { mutableStateOf(step) }
+    step?.let { lastStep = it }
     var filterName by rememberSaveable { mutableStateOf(AdminFilter.Pending.name) }
     val filter = AdminFilter.entries.firstOrNull { it.name == filterName } ?: AdminFilter.Pending
     var optionsOpen by rememberSaveable { mutableStateOf(false) }
     val history = remember(store) { ApprovedHistoryModel(store, runner) }
 
-    LaunchedEffect(store) { runner.act { store.loadIfIdle() } }
-    // Each visit: a first read that failed is tried again, and a publish or unpublish anywhere reads the list again.
-    LaunchedEffect(drafts, draftsState.publicationChanges) { runner.act { drafts.loadIfNeeded() } }
+    val readOld = {
+        runner.act { store.loadIfStale() }
+        runner.act { drafts.loadIfStale() }
+        readOthers()
+    }
+    // Each visit, and each time the app comes back to it: whatever is not from the last ten minutes, once.
+    LifecycleStartEffect(store, drafts) {
+        readOld()
+        onStopOrDispose { }
+    }
+    // Ten minutes in front without leaving. Without a signal it waits for the next visit, or a pull.
+    val old = !AdminNextStep.fresh(state.readAt, now) || !AdminNextStep.fresh(draftsState.readAt, now)
+    LaunchedEffect(old) { if (old) readOld() }
+    // A publish or unpublish anywhere reads the list again.
+    LaunchedEffect(drafts, draftsState.publicationChanges) { runner.act { drafts.loadIfStale() } }
     // «Aprobadas»'s past months, read when that filter is first shown; a history read on another day starts over.
     LaunchedEffect(filter) { if (filter == AdminFilter.Approved) history.start() }
 
     AdminPullToRefresh({ done ->
+        readOthers()
         runner.perform({
             store.clearNotice()
             drafts.clearBanner()
@@ -327,13 +325,43 @@ fun AdminTab(
                     loadOlder = { history.loadOlder() },
                     openArchived = openArchived,
                 ) {
-                    DraftServicesEntry(draftsState.load, openDrafts)
+                    AnimatedVisibility(step != null, enter = Motion.Unfold, exit = Motion.Fold) {
+                        // Kept while it folds away.
+                        lastStep?.let { next ->
+                            AdminNextStepCard(next) {
+                                when (next) {
+                                    is AdminNextStep.Publish -> openDrafts()
+                                    is AdminNextStep.Review -> open(next.first)
+                                    is AdminNextStep.Plan -> plan(next.month)
+                                    AdminNextStep.Done -> Unit
+                                }
+                            }
+                        }
+                    }
+                    // The card already counts them, and its button is this row's.
+                    AnimatedVisibility(step !is AdminNextStep.Publish, enter = Motion.Unfold, exit = Motion.Fold) {
+                        DraftServicesEntry(draftsState.load, openDrafts)
+                    }
                     if (options != null) {
                         AdminOptionsFold(optionsOpen, { optionsOpen = !optionsOpen }, optionsAttention) { options() }
                     }
                 }
             }
         }
+    }
+}
+
+/** [AdminNextStep] at the top of the tab: its sentence and its button, or a quiet «Todo al día». */
+@Composable
+fun AdminNextStepCard(step: AdminNextStep, act: () -> Unit) {
+    val action = step.action
+    if (action == null) {
+        AdminLine(step.sentence, LineIcons.check, BS.inkMuted)
+        return
+    }
+    Column(Modifier.cardSurface().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(step.sentence, style = bsBody(19, BodyWeight.Semibold), color = BS.ink)
+        BrandButton(action, act, wide = false)
     }
 }
 
@@ -426,8 +454,8 @@ fun AdminProposalList(
         accessory()
         when (val load = state.load) {
             AdminProposalsLoad.Idle, AdminProposalsLoad.Loading -> AdminSpinner()
-            AdminProposalsLoad.Forbidden -> AdminQuiet(AdminProposalCopy.FORBIDDEN)
-            is AdminProposalsLoad.Failed -> AdminFailed(load.message, AdminProposalCopy.RETRY, retry)
+            AdminProposalsLoad.Forbidden -> QuietState(AdminProposalCopy.FORBIDDEN, QuietIcon.Closed)
+            is AdminProposalsLoad.Failed -> QuietState(load.message, QuietIcon.Failed, run = retry)
             is AdminProposalsLoad.Loaded -> {
                 val list = load.proposals
                 Segments(
@@ -438,7 +466,7 @@ fun AdminProposalList(
                 )
                 val shown = filter.shown(list)
                 if (shown.isEmpty()) {
-                    AdminQuiet(filter.empty)
+                    QuietState(filter.empty)
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         shown.forEach { proposal -> AdminProposalRow(proposal) { open(proposal) } }
@@ -458,8 +486,8 @@ fun AdminProposalList(
 fun AdminProposalRow(proposal: AdminProposal, onClick: () -> Unit) {
     Row(
         Modifier
-            .cardSurface(proposal.service.kind)
             .clickable(role = Role.Button, onClickLabel = "Abrir la propuesta", onClick = onClick)
+            .cardSurface(proposal.service.kind)
             .semantics(mergeDescendants = true) {}
             .padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -604,12 +632,11 @@ fun AdminProposalDetail(
     val list by store.state.collectAsState()
     var tried by remember(review) { mutableStateOf(false) }
     var sheet by remember(review) { mutableStateOf<DecisionSheet?>(null) }
-    val haptics = LocalHapticFeedback.current
 
     LaunchedEffect(review) { runner.perform({ review.open() }) { tried = true } }
     // Every list read lands here, whatever started it: the state decides whether the content changed under the admin.
     LaunchedEffect(review, list) { runner.act { review.land() } }
-    AdminHapticOn(state.decisions) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
+    HapticOn(state.decisions, Haptic.Done)
 
     AdminPullToRefresh({ done -> runner.perform({ review.reload() }) { done() } }) {
         ReadingColumn {
@@ -645,7 +672,7 @@ fun AdminProposalDetail(
             skipPartiallyExpanded = true,
             confirmValueChange = { it != SheetValue.Hidden || !sendingNow },
         )
-        ModalBottomSheet(onDismissRequest = { if (!sending) sheet = null }, sheetState = sheetState, containerColor = BS.base) {
+        BrandSheet(onDismissRequest = { if (!sending) sheet = null }, sheetState = sheetState) {
             DecisionSheetContent(
                 action = open.action,
                 proposal = state.review?.proposal,
@@ -859,7 +886,7 @@ fun ProposalSongCard(number: Int, song: AdminProposal.Song, cover: String?) {
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             val key = BS.key
             Text(
-                song.playKey.ifEmpty { "Tono" },
+                Transpose.shown(song.playKey).ifEmpty { "Tono" },
                 style = bsLabel(14, 0f),
                 color = key,
                 textAlign = TextAlign.Center,
@@ -871,8 +898,8 @@ fun ProposalSongCard(number: Int, song: AdminProposal.Song, cover: String?) {
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             )
             val original = song.key
-            if (!original.isNullOrEmpty() && original != song.playKey) {
-                Text("orig. $original", style = bsLabel(10, 0f), color = BS.inkDim)
+            if (!original.isNullOrEmpty() && !Transpose.same(original, song.playKey)) {
+                Text("orig. ${Transpose.shown(original)}", style = bsLabel(10, 0f), color = BS.inkDim)
             }
         }
     }

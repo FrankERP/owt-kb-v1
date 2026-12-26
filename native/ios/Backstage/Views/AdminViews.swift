@@ -15,7 +15,6 @@ struct AdminTab: View {
     let profile: () -> Void
     @State private var path: [String] = []
     @State private var filter: AdminFilter = .pending
-    @State private var refreshes = 0
     /// «Servicios sin publicar» (A-W2 amendment A11): nil until the first read lands.
     @State private var drafts: AppModel.DraftServicesLoad?
     @State private var showDrafts = false
@@ -29,7 +28,7 @@ struct AdminTab: View {
     /// «Disponibilidad» (A-M5): a new screen (and a fresh read) per visit.
     @State private var showAvailability = false
     /// «Datos de servicios» (N-SV1 D11): nil until the first read lands; read when the tab appears, at
-    /// most once per five minutes (the read covers every stored service).
+    /// most once per ten minutes (the read covers every stored service).
     @State private var integrity: IntegrityLoad?
     @State private var integrityReadAt: Date?
     /// The last read failed after an earlier one landed: the list stays, the subtitle says it failed.
@@ -45,6 +44,9 @@ struct AdminTab: View {
     @State private var optionsOpen = false
     /// The `publicationChanges` the drafts list was last read after.
     @State private var draftsSeen = 0
+    @State private var draftsReadAt: Date?
+    /// Reads of what the next step says, on their way: nothing is said meanwhile.
+    @State private var stepReads = 0
     /// «Aprobadas»'s past months, loaded when that filter is first shown (Frank, 2026-12-01).
     @State private var history = ApprovedHistory(day: ApprovedHistory.currentDay())
     @State private var archived: ArchivedOpen?
@@ -61,10 +63,17 @@ struct AdminTab: View {
                     loadOlder: { Task { await loadOlderMonth() } },
                     openArchived: { archived = ArchivedOpen(proposal: $0) }
                 ) {
+                    let step = nextStep(at: Date())
+                    if let step {
+                        AdminNextStepCard(step: step) { take(step) }
+                    }
                     // The drafts stay in view; the other options fold under one row, closed on
                     // each new tab (Frank, 2026-12-10: eight open rows pushed the drafts and the
                     // queue off the screen, «parece como que no hay dónde revisarlos»).
-                    DraftServicesEntry(drafts: drafts) { showDrafts = true }
+                    // While the sentence is about them, its button opens the same list.
+                    if step?.publishes != true {
+                        DraftServicesEntry(drafts: drafts) { showDrafts = true }
+                    }
                     AdminOptionsFold(
                         open: $optionsOpen,
                         attention: AdminOptionsCopy.attention(
@@ -103,9 +112,7 @@ struct AdminTab: View {
                 // Whatever the filter: the history is read again with the list it sits under.
                 history.restart(day: ApprovedHistory.currentDay())
                 if filter == .approved { await startHistory() }
-                refreshes += 1
             }
-            .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { id in
                 AdminProposalDetail(proposalId: id)
@@ -161,10 +168,24 @@ struct AdminTab: View {
             if case .idle = model.adminProposals { await model.loadAdminProposals() }
         }
         .task {
-            // D11: one read when the tab appears, at most once per five minutes; a failed read is tried
-            // again on the next visit. No polling.
-            if case .loaded = integrity, !integrityStale, let at = integrityReadAt, Date().timeIntervalSince(at) < 300 { return }
+            // D11: one read when the tab first appears; a failed one is tried again on the next visit. Once read, it is
+            // read again when it is old, with the rest of the next step.
+            if integrityReadAt != nil, !integrityStale { return }
             _ = await loadIntegrity()
+        }
+        .task(id: scenePhase) {
+            // Each visit to the tab, each return of the app, and again when what was read gets old with the tab open.
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                await readStepAgain()
+                if stepIsOld {
+                    // It failed, or the app's own read on its return overtook it: a minute later it is known, and what
+                    // failed waits for the next visit.
+                    try? await Task.sleep(for: .seconds(60))
+                    if Task.isCancelled || stepIsOld { return }
+                }
+                try? await Task.sleep(for: .seconds(stepHolds))
+            }
         }
         .task(id: model.publicationChanges) {
             // Each visit to the tab: a first read that failed (or found the caller not an admin
@@ -176,12 +197,76 @@ struct AdminTab: View {
         }
     }
 
+    /// Nil until the drafts and the proposals are read, and again once either is old.
+    private func nextStep(at now: Date) -> AdminNextStep? {
+        guard stepReads == 0,
+              case .loaded(let unpublished) = drafts, AdminNextStep.isFresh(draftsReadAt, now: now),
+              case .loaded(let proposals) = model.adminProposals, AdminNextStep.isFresh(model.adminProposalsReadAt, now: now)
+        else { return nil }
+        var published: [AppService]?
+        if case .loaded(_, let list) = model.services, AdminNextStep.isFresh(model.servicesLoadedAt, now: now) { published = list }
+        var clear = false
+        if case .loaded(let answer) = integrity, !integrityStale, AdminNextStep.isFresh(integrityReadAt, now: now) {
+            clear = answer.clean && model.monthPlan?.pending == nil
+        }
+        return .of(
+            today: CalendarController.cdmxToday(now), drafts: unpublished, proposals: proposals, services: published, allClear: clear
+        )
+    }
+
+    /// When each thing the next step says was read; nil while its first read is on its way (or, for the integrity, being
+    /// tried again), which is not `readStepAgain`'s.
+    private var stepReadAt: [Date?] {
+        [draftsReadAt, model.adminProposalsReadAt, model.servicesLoadedAt, integrityStale ? nil : integrityReadAt]
+    }
+
+    private var stepIsOld: Bool {
+        let now = Date()
+        return stepReadAt.contains { $0 != nil && !AdminNextStep.isFresh($0, now: now) }
+    }
+
+    /// Seconds until the oldest of those reads is too old; a minute at most while one is missing.
+    private var stepHolds: TimeInterval {
+        let known = stepReadAt.compactMap { $0 }
+        let left = known.min().map { AdminNextStep.trusted - Date().timeIntervalSince($0) } ?? 60
+        return max(1, known.count == stepReadAt.count ? left : min(left, 60))
+    }
+
+    /// Reads again whatever of the next step is old; `all`, whatever its age: a push may bring what the last read did not
+    /// have.
+    private func readStepAgain(all: Bool = false) async {
+        let now = Date()
+        let wanted = stepReadAt.map { $0 != nil && (all || !AdminNextStep.isFresh($0, now: now)) }
+        guard wanted.contains(true) else { return }
+        stepReads += 1
+        // Their own tasks: leaving the tab half way must not read as «sin conexión».
+        let unpublished = Task { if wanted[0] { _ = await loadDrafts() } }
+        let proposals = Task { if wanted[1] { await model.loadAdminProposals() } }
+        let services = Task { if wanted[2] { await model.loadServices() } }
+        let checked = Task { if wanted[3] { _ = await loadIntegrity() } }
+        _ = await unpublished.value
+        _ = await proposals.value
+        _ = await services.value
+        _ = await checked.value
+        stepReads -= 1
+    }
+
+    private func take(_ step: AdminNextStep) {
+        switch step {
+        case .publish: showDrafts = true
+        case .review(_, let first): path.append(first)
+        case .plan: showGenerate = true
+        case .done: break
+        }
+    }
+
     /// «Disponibilidad» for a conflict notice, the list for any other admin notice. A screen holding
     /// unsaved work («Reglas del planeador», «Editar mes») stays open: the tap only brings the tab
     /// forward, and nothing the admin was writing is thrown away. «Personas» too: its form sheets hold typing. The rest keep their state elsewhere
     /// (the month plan lives on the model), so they close.
     private func openPushTarget() {
         guard ministryShowing, let target = model.pushTarget, target.isAdmin, let taken = model.consumePushTarget() else { return }
+        Task { await readStepAgain(all: true) }
         guard !showRules, !showEditMonth, !showPeople else { return }
         path = []
         archived = nil
@@ -273,6 +358,7 @@ struct AdminTab: View {
             return false
         }
         drafts = answer
+        draftsReadAt = Date()
         return true
     }
 }
@@ -309,6 +395,34 @@ enum AdminFilter: String, CaseIterable, Identifiable {
     }
 }
 
+// MARK: The next step
+
+/// `AdminNextStep` at the top of the tab: its sentence and its button, or a quiet «Todo al día».
+struct AdminNextStepCard: View {
+    let step: AdminNextStep
+    let act: () -> Void
+
+    var body: some View {
+        if let action = step.action {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(step.sentence)
+                    .font(.bsBody(19, .semibold))
+                    .foregroundStyle(BS.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(action, action: act)
+                    .buttonStyle(BrandButtonStyle(hugs: true))
+            }
+            .padding(16)
+            .cardSurface()
+        } else {
+            Label(step.sentence, systemImage: "checkmark.circle")
+                .font(.bsBody(15, .semibold))
+                .foregroundStyle(BS.inkMuted)
+                .padding(.vertical, 2)
+        }
+    }
+}
+
 // MARK: «Opciones de servicios»
 
 /// The words of the fold's row. Pure, so the tests read them without drawing anything.
@@ -338,7 +452,7 @@ struct AdminOptionsFold<Content: View>: View {
     var body: some View {
         VStack(spacing: 12) {
             Button {
-                withAnimation(.snappy(duration: 0.25)) { open.toggle() }
+                withAnimation(Motion.slide) { open.toggle() }
             } label: {
                 header
             }
@@ -407,18 +521,16 @@ struct AdminProposalList<Accessory: View>: View {
                     .tracking(0.56)
                     .foregroundStyle(BS.ink)
             }
+            .besidePageTools()
             .padding(.top, 8)
             accessory()
             switch proposals {
             case .idle, .loading:
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             case .forbidden:
-                quiet("Revisar propuestas es para los admins.")
+                QuietState("Revisar propuestas es para los admins.", .closed)
             case .failed(let message):
-                VStack(spacing: 12) {
-                    quiet(message)
-                    Button("Intentar de nuevo", action: retry).buttonStyle(BrandButtonStyle()).padding(.horizontal, 40)
-                }
+                QuietState(message, .failed, run: retry)
             case .loaded(let list):
                 BrandSegments(
                     segments: AdminFilter.allCases.map { f in
@@ -428,7 +540,7 @@ struct AdminProposalList<Accessory: View>: View {
                 )
                 let shown = list.filter { $0.status == filter.status.rawValue }
                 if shown.isEmpty {
-                    quiet(filter.empty)
+                    QuietState(filter.empty)
                 } else {
                     VStack(spacing: 12) {
                         ForEach(shown) { proposal in
@@ -444,22 +556,13 @@ struct AdminProposalList<Accessory: View>: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 32)
-        .animation(.snappy(duration: 0.25), value: filter)
+        .animation(Motion.slide, value: filter)
     }
 
     /// The queue's counts only: an approved or draft count would read as work to do.
     private func queueCount(_ f: AdminFilter, _ list: [AdminProposal]) -> Int? {
         guard f == .pending || f == .changesRequested else { return nil }
         return list.filter { $0.status == f.status.rawValue }.count
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
     }
 }
 
@@ -561,7 +664,7 @@ struct AdminProposalDetail: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .refreshable { await reload() }
-        .sensoryFeedback(.success, trigger: decisions)
+        .haptic(.done, trigger: decisions)
         .task {
             if state == nil, case .loaded(let list) = model.adminProposals,
                let row = list.first(where: { $0.id == proposalId }) {
@@ -793,8 +896,9 @@ struct AdminProposalContent: View {
             Text("Revisa las canciones y notas antes de decidir.")
                 .font(.bsBody(14))
             Button("Ya la revisé") {
-                withAnimation(.snappy(duration: 0.2)) { state.acknowledgeChange() }
+                withAnimation(Motion.move) { state.acknowledgeChange() }
             }
+            .buttonStyle(WordButtonStyle())
             .font(.bsBody(15, .semibold))
         }
         .foregroundStyle(BS.warning)
@@ -814,8 +918,10 @@ struct AdminProposalContent: View {
                  : "Cambió mientras la revisabas. Recarga y vuelve a revisar.")
                 .font(.bsBody(14))
             Button(reloading ? "Recargando…" : "Recargar", action: reload)
+                .buttonStyle(WordButtonStyle())
                 .font(.bsBody(15, .semibold))
                 .disabled(reloading || !state.canApply)
+                .staysBright(reloading)
         }
         .foregroundStyle(BS.warning)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -892,16 +998,18 @@ struct AdminProposalContent: View {
         case .pending, .changesRequested:
             VStack(spacing: 10) {
                 Button { decide(.approve) } label: {
-                    if state.deciding { ProgressView().tint(BS.base) } else { Text("Aprobar") }
+                    if state.deciding { ProgressView().tint(BS.onBrand) } else { Text("Aprobar") }
                 }
                 .buttonStyle(BrandButtonStyle())
                 .disabled(reloading || !state.canDecide(.approve))
+                .staysBright(state.deciding)
                 if proposal.songs.isEmpty {
                     Text("Sin canciones no se puede aprobar.")
                         .font(.bsBody(12))
                         .foregroundStyle(BS.inkDim)
                 }
                 Button("Pedir cambios") { decide(.requestChanges) }
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(16, .semibold))
                     .foregroundStyle(BS.accent)
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -914,6 +1022,7 @@ struct AdminProposalContent: View {
                     .foregroundStyle(published == false ? BS.warning : BS.positive)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Reabrir para ajustes") { decide(.reopen) }
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(16, .semibold))
                     .foregroundStyle(BS.accent)
                     .frame(minHeight: 44)
@@ -1007,7 +1116,7 @@ struct DecisionSheetView: View {
                                         .foregroundStyle(BS.ink)
                                         .lineLimit(1)
                                     Spacer(minLength: 6)
-                                    Text(song.playKey.isEmpty ? "—" : song.playKey)
+                                    Text(song.playKey.isEmpty ? "—" : Transpose.shown(song.playKey))
                                         .font(.bsLabel(14))
                                         .foregroundStyle(BS.key)
                                 }
@@ -1056,10 +1165,11 @@ struct DecisionSheetView: View {
                             }
                         }
                     } label: {
-                        if sending { ProgressView().tint(BS.base) } else { Text(confirmLabel) }
+                        if sending { ProgressView().tint(BS.onBrand) } else { Text(confirmLabel) }
                     }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(!canConfirm)
+                    .staysBright(sending)
                 }
                 .padding(20)
             }
@@ -1124,6 +1234,7 @@ struct ApprovedHistorySection: View {
                         .foregroundStyle(BS.inkMuted)
                         .multilineTextAlignment(.center)
                     Button("Intentar de nuevo", action: loadOlder)
+                        .buttonStyle(WordButtonStyle())
                         .font(.bsBody(15, .semibold))
                         .foregroundStyle(BS.accent)
                 }
@@ -1135,7 +1246,7 @@ struct ApprovedHistorySection: View {
                         .foregroundStyle(BS.accent)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
             }
         }
     }

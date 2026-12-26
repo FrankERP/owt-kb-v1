@@ -17,6 +17,7 @@
 // NEUTRAL — no hooks — so either side of the boundary can render it.
 import Link from "next/link";
 import { meetingPath } from "../../utils/jovenesPartView";
+import { formatKey } from "../../utils/formatKey";
 import { SHEET_TITLE } from "../../utils/homeHero";
 import { NoteIcon } from "../ui/icons";
 import type { JovenesDayEntry, JovenesDayPerson } from "../CalendarView";
@@ -57,7 +58,7 @@ function Seat({ person }: { person: JovenesDayPerson }) {
   );
 }
 
-const CHIP = "rounded-full border border-ink/[0.16] px-2 py-0.5 font-label text-[10px] uppercase tracking-widest text-ink-muted";
+const CHIP = "rounded-full border border-ink/[0.16] px-2 py-0.5 font-label text-[12px] text-ink-muted";
 
 /** A step's people as faces and names that wrap: a part's one or two, a free line's several. */
 function PeopleList({ people }: { people: NonNullable<JovenesDayEntry["program"][number]["people"]> }) {
@@ -93,7 +94,7 @@ function PartDetail({ line, href }: { line: JovenesDayEntry["program"][number]; 
               <li key={`${i}-${s.title}`} className="flex items-baseline gap-2 font-body text-[15px] leading-snug text-ink-muted">
                 <span className="min-w-0 break-words">{s.title}</span>
                 {/* Rose is the musical key, here as everywhere (ADR-0071). */}
-                {s.key && <span className="shrink-0 font-label text-[11px] font-semibold text-key-fg">{s.key}</span>}
+                {s.key && <span className="shrink-0 font-label text-[11px] font-semibold text-key-fg">{formatKey(s.key)}</span>}
               </li>
             ))}
           </ol>

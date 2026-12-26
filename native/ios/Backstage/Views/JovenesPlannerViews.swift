@@ -114,7 +114,6 @@ private struct PlannerCardButton: View {
         Button(action: action) { Text(title).frame(maxWidth: .infinity) }
             .buttonStyle(JovenesQuietStyle())
             .disabled(!enabled)
-            .opacity(enabled ? 1 : 0.45)
             .accessibilityLabel(accessibility ?? title)
     }
 }
@@ -452,7 +451,7 @@ struct JovenesPlannerScreen: View {
     private func leave() {
         guard !left else { return }
         left = true
-        model.toast = "Ya no puedes planear Jóvenes."
+        model.toast = .bad("Ya no puedes planear Jóvenes.")
         lostAccess()
         dismiss()
     }
@@ -475,7 +474,7 @@ struct JovenesPlannerScreen: View {
             break
         case .copy:
             UIPasteboard.general.string = body.whatsapp
-            model.toast = PlannerCopy.copied
+            model.toast = .good(PlannerCopy.copied)
         case .newSaturday(let date):
             var form = body.newSaturday
             if let date { form.date = date }
@@ -553,15 +552,12 @@ struct JovenesPlannerContent: View {
                     .bigTitle()
                     .foregroundStyle(BS.ink)
                     .padding(.top, 8)
-                ServicesSkeleton(title: "Rol del sábado").accessibilityLabel("Cargando el mes")
+                ServicesSkeleton(title: "Rol del sábado", whole: false).accessibilityLabel("Cargando el mes")
             case .unavailable:
-                quiet(JovenesCopy.unavailable)
+                QuietState(JovenesCopy.unavailable, .closed)
             case .failed:
-                VStack(alignment: .leading, spacing: 16) {
-                    quiet(PlannerCopy.failed)
-                    Button("Intentar de nuevo") { act(.retry) }.buttonStyle(BrandButtonStyle())
-                }
-                .padding(.top, 24)
+                QuietState(PlannerCopy.failed, .failed) { act(.retry) }
+                    .padding(.top, 24)
             case .loaded(let body):
                 loaded(body)
             }
@@ -627,7 +623,7 @@ struct JovenesPlannerContent: View {
                 .overlay(Circle().strokeBorder(BS.ink.opacity(0.14), lineWidth: 1))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(moving)
         .accessibilityLabel(label)
         .padding(.bottom, 4)
@@ -691,17 +687,7 @@ struct JovenesPlannerContent: View {
                 .padding(.top, 14)
         }
         if body.groupMeetings.isEmpty {
-            VStack(spacing: 12) {
-                Image(systemName: "calendar.badge.exclamationmark").font(.system(size: 24)).foregroundStyle(BS.inkDim)
-                Text(PlannerCopy.noGroupMeetings).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
-            }
-            .padding(.vertical, 40)
-            .frame(maxWidth: .infinity)
-            .overlay(
-                RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
-                    .strokeBorder(BS.ink.opacity(0.16), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-            )
-            .padding(.top, 16)
+            QuietState(PlannerCopy.noGroupMeetings, .icon("calendar"))
         } else {
             VStack(spacing: 12) {
                 ForEach(body.groupMeetings) { card in
@@ -711,14 +697,6 @@ struct JovenesPlannerContent: View {
             .padding(.top, 16)
         }
         PlannerMonthMap(body).padding(.top, 24)
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -764,7 +742,7 @@ struct PersonPickRow: View {
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(0.14), lineWidth: 1))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .disabled(disabled)
             .accessibilityLabel("\(label): \(spoken)")
             .accessibilityHint("Elegir a alguien")
@@ -868,7 +846,7 @@ struct PersonPickerSheet: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .accessibilityLabel(away ? "\(p.name), no disponible ese día" : p.name)
                     .accessibilityAddTraits(current == .member(p.token) ? .isSelected : [])
                 }
@@ -898,7 +876,7 @@ struct PersonPickerSheet: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -983,6 +961,7 @@ struct PlannerClockField: View {
             Spacer()
             if value.isEmpty {
                 Button("Agregar") { value = fallback }
+                    .buttonStyle(WordButtonStyle(tone: BS.accent))
                     .font(.bsBody(15, .semibold))
                     .disabled(disabled)
                     .accessibilityLabel("Agregar \(label.lowercased())")
@@ -1007,7 +986,7 @@ struct PlannerClockField: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(BS.inkDim)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .disabled(disabled)
                 .accessibilityLabel("Sin \(label.lowercased())")
             }
@@ -1027,7 +1006,7 @@ struct PlannerPublishedRow: View {
                 Text(note).font(.bsBody(13)).foregroundStyle(BS.inkMuted)
             }
         }
-        .tint(BS.accent)
+        .toggleStyle(BrandToggleStyle())
         .disabled(disabled)
         .padding(.top, 12)
         .overlay(alignment: .top) { Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1) }
@@ -1049,7 +1028,7 @@ func plannerLine(_ text: String, tone: Color) -> some View {
 /// What one save or delete of a meeting sheet ended as, for the sheet to act on.
 enum PlannerSheetEnd: Equatable {
     /// Close, toast, read the month (or move to the meeting's month).
-    case close(toast: String, month: String?)
+    case close(toast: AppToast, month: String?)
     /// Stay open with a message.
     case stay(String)
     /// Stay open, frozen: an unknown create offers «Intentar de nuevo» with the same token and form.
@@ -1064,14 +1043,14 @@ enum PlannerSheetEnd: Equatable {
     static func of(_ write: PlannerWrite, created: Bool, deleting: Bool, published: Bool = true, date: String, month: String) -> PlannerSheetEnd {
         switch write {
         case .saved:
-            if deleting { return .close(toast: "Reunión borrada", month: nil) }
+            if deleting { return .close(toast: .good("Reunión borrada"), month: nil) }
             let elsewhere = !date.hasPrefix(month)
-            return .close(toast: PlannerCopy.savedToast(created: created, published: published, date: date, month: month), month: elsewhere ? String(date.prefix(7)) : nil)
+            return .close(toast: .good(PlannerCopy.savedToast(created: created, published: published, date: date, month: month)), month: elsewhere ? String(date.prefix(7)) : nil)
         case .alreadyCreated:
             // A repeat of a create that landed: show the meeting's month, as a fresh «saved» would.
-            return .close(toast: PlannerCopy.alreadyCreated, month: date.hasPrefix(month) ? nil : String(date.prefix(7)))
-        case .stale: return .close(toast: PlannerCopy.stale, month: nil)
-        case .gone: return .close(toast: PlannerCopy.gone, month: nil)
+            return .close(toast: .info(PlannerCopy.alreadyCreated), month: date.hasPrefix(month) ? nil : String(date.prefix(7)))
+        case .stale: return .close(toast: .bad(PlannerCopy.stale), month: nil)
+        case .gone: return .close(toast: .bad(PlannerCopy.gone), month: nil)
         case .notAllowed(let text), .refused(let text): return .stay(text)
         case .notRun: return .stay(PlannerCopy.notRun)
         case .noAccess: return .lost
@@ -1100,7 +1079,7 @@ final class PlannerSheetState {
         published: Bool = true,
         date: String,
         controller: JovenesPlannerController,
-        toast: (String) -> Void
+        toast: (AppToast) -> Void
     ) async -> Bool {
         guard !saving, let month = controller.body?.month else { return false }
         saving = true
@@ -1108,8 +1087,8 @@ final class PlannerSheetState {
         defer { saving = false }
         let end = PlannerSheetEnd.of(await controller.write(request), created: created, deleting: deleting, published: published, date: date, month: month)
         switch end {
-        case .close(let text, let moveTo):
-            toast(text)
+        case .close(let line, let moveTo):
+            toast(line)
             Task {
                 if let moveTo { await controller.show(month: moveTo) } else { await controller.reload() }
             }
@@ -1142,6 +1121,8 @@ struct PlannerSaturdaySheet: View {
     @State private var opened: PlannerSaturdayForm
     @State private var state = PlannerSheetState()
     @State private var confirmDiscard = false
+    /// The meeting this save published, until «Listo».
+    @State private var end: PublishedEnd?
 
     init(controller: JovenesPlannerController, body: PlannerBody, form: PlannerSaturdayForm, stored: PlannerCard?, token: String) {
         self.controller = controller
@@ -1156,6 +1137,10 @@ struct PlannerSaturdaySheet: View {
     private var dirty: Bool { form != opened }
 
     var body: some View {
+        if let end { PublishedEndView(end: end) { dismiss() } } else { editor }
+    }
+
+    private var editor: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -1229,11 +1214,11 @@ struct PlannerSaturdaySheet: View {
         Button {
             Task { await save() }
         } label: {
-            if state.saving { ProgressView().tint(BS.base) } else { Text(state.frozen ? "Intentar de nuevo" : "Guardar") }
+            SaveButtonLabel(title: state.frozen ? "Intentar de nuevo" : "Guardar", stage: state.saving ? .working : .idle)
         }
         .buttonStyle(BrandButtonStyle())
         .disabled(state.saving || state.settled)
-        .opacity(state.settled ? 0.45 : 1)
+        .staysBright(state.saving)
         if let stored, !state.frozen {
             if state.confirmDelete {
                 Button(role: .destructive) {
@@ -1245,6 +1230,7 @@ struct PlannerSaturdaySheet: View {
                 .disabled(locked)
             } else {
                 Button("Borrar reunión") { state.confirmDelete = true }
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(15, .semibold))
                     .foregroundStyle(BS.negative)
                     .frame(maxWidth: .infinity)
@@ -1269,8 +1255,19 @@ struct PlannerSaturdaySheet: View {
         } else {
             request = .create(PlannerCreateBody(token: token, form: .saturday(trimmed)))
         }
-        let closes = await state.run(request, created: stored == nil, deleting: false, published: form.published, date: form.date, controller: controller) { model.toast = $0 }
-        if closes { dismiss() }
+        // A save that publishes it says so here, as in Alabanza and Kids; any other end keeps its toast.
+        let published = PublishedEnd.meeting(
+            date: form.date, time: form.time, title: form.title,
+            publishes: form.published, wasPublished: stored?.published == true
+        )
+        var line: AppToast?
+        let closes = await state.run(request, created: stored == nil, deleting: false, published: form.published, date: form.date, controller: controller) { line = $0 }
+        if closes, let published, line?.tone == .good {
+            end = published
+        } else {
+            if let line { model.toast = line }
+            if closes { dismiss() }
+        }
     }
 
     private func remove(_ stored: PlannerCard) async {
@@ -1304,6 +1301,8 @@ struct PlannerGroupSheet: View {
     @State private var opened: PlannerGroupForm
     @State private var state = PlannerSheetState()
     @State private var confirmDiscard = false
+    /// The meeting this save published, until «Listo».
+    @State private var end: PublishedEnd?
 
     init(controller: JovenesPlannerController, body: PlannerBody, form: PlannerGroupForm, stored: PlannerCard?, token: String) {
         self.controller = controller
@@ -1324,6 +1323,10 @@ struct PlannerGroupSheet: View {
     }
 
     var body: some View {
+        if let end { PublishedEndView(end: end) { dismiss() } } else { editor }
+    }
+
+    private var editor: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -1380,18 +1383,18 @@ struct PlannerGroupSheet: View {
                         }
                         .foregroundStyle(on ? BS.ink : BS.inkMuted)
                         .padding(.horizontal, 12)
-                        .frame(minHeight: 40)
+                        .frame(minHeight: 44)
                         .background(Capsule().fill(on ? tone.opacity(0.18) : BS.ink.opacity(0.04)))
                         .overlay(Capsule().strokeBorder(on ? tone : BS.ink.opacity(0.14), lineWidth: on ? 1.5 : 1))
                         .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .disabled(locked)
                     .accessibilityLabel(g.name)
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            .sensoryFeedback(.selection, trigger: form.groups)
+            .haptic(.pick, trigger: form.groups)
             if form.groups.count > 1 {
                 Text(PlannerCopy.sharedNote).font(.bsBody(13)).foregroundStyle(BS.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
@@ -1403,11 +1406,11 @@ struct PlannerGroupSheet: View {
         Button {
             Task { await save() }
         } label: {
-            if state.saving { ProgressView().tint(BS.base) } else { Text(state.frozen ? "Intentar de nuevo" : "Guardar") }
+            SaveButtonLabel(title: state.frozen ? "Intentar de nuevo" : "Guardar", stage: state.saving ? .working : .idle)
         }
         .buttonStyle(BrandButtonStyle())
         .disabled(state.saving || state.settled)
-        .opacity(state.settled ? 0.45 : 1)
+        .staysBright(state.saving)
         if let stored, !state.frozen {
             if state.confirmDelete {
                 Button(role: .destructive) {
@@ -1419,6 +1422,7 @@ struct PlannerGroupSheet: View {
                 .disabled(locked)
             } else {
                 Button("Borrar reunión") { state.confirmDelete = true }
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(15, .semibold))
                     .foregroundStyle(BS.negative)
                     .frame(maxWidth: .infinity)
@@ -1444,8 +1448,19 @@ struct PlannerGroupSheet: View {
         } else {
             request = .create(PlannerCreateBody(token: token, form: .group(sent)))
         }
-        let closes = await state.run(request, created: stored == nil, deleting: false, published: form.published, date: form.date, controller: controller) { model.toast = $0 }
-        if closes { dismiss() }
+        // A save that publishes it says so here, as in Alabanza and Kids; any other end keeps its toast.
+        let published = PublishedEnd.meeting(
+            date: form.date, time: form.time, title: form.title,
+            publishes: form.published, wasPublished: stored?.published == true
+        )
+        var line: AppToast?
+        let closes = await state.run(request, created: stored == nil, deleting: false, published: form.published, date: form.date, controller: controller) { line = $0 }
+        if closes, let published, line?.tone == .good {
+            end = published
+        } else {
+            if let line { model.toast = line }
+            if closes { dismiss() }
+        }
     }
 
     private func remove(_ stored: PlannerCard) async {
@@ -1525,8 +1540,7 @@ struct ProgramEditorSheet: View {
                     case .loading:
                         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
                     case .failed(let text):
-                        plannerLine(text, tone: BS.negative)
-                        Button("Intentar de nuevo") { Task { await load() } }.buttonStyle(BrandButtonStyle())
+                        QuietState(text, .failed) { Task { await load() } }
                     case .loaded:
                         if let program { editor(program) }
                     }
@@ -1564,7 +1578,7 @@ struct ProgramEditorSheet: View {
             opened = answer.lines
             phase = .loaded
         case .gone:
-            model.toast = PlannerCopy.gone
+            model.toast = .bad(PlannerCopy.gone)
             await calls.after()
             dismiss()
         case .notAllowed(let text):
@@ -1600,7 +1614,7 @@ struct ProgramEditorSheet: View {
                         .font(.bsBody(15, .semibold))
                         .foregroundStyle(BS.accent)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .disabled(saving)
                 }
             }
@@ -1631,11 +1645,11 @@ struct ProgramEditorSheet: View {
         Button {
             Task { await save(program) }
         } label: {
-            if saving { ProgressView().tint(BS.base) } else { Text("Guardar programa") }
+            if saving { ProgressView().tint(BS.onBrand) } else { Text("Guardar programa") }
         }
         .buttonStyle(BrandButtonStyle())
         .disabled(saving || settled)
-        .opacity(settled ? 0.45 : 1)
+        .staysBright(saving)
     }
 
     /// The line at `i`, or nil once it has gone (a row can draw once more after its line is removed).
@@ -1745,16 +1759,15 @@ struct ProgramEditorSheet: View {
     }
 
     private func icon(_ name: String, label: String, disabled: Bool, tone: Color = BS.inkMuted, action: @escaping () -> Void) -> some View {
-        Button(action: { withAnimation(.snappy(duration: 0.25)) { action() } }) {
+        Button(action: { withAnimation(Motion.slide) { action() } }) {
             Image(systemName: name)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(tone)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(disabled)
-        .opacity(disabled ? 0.35 : 1)
         .accessibilityLabel(label)
     }
 
@@ -1779,15 +1792,15 @@ struct ProgramEditorSheet: View {
         let write = await calls.write(.program(token: token, body: PlannerProgramBody(rev: rev, seenDate: program.date, lines: lines)))
         switch write {
         case .saved:
-            model.toast = "Programa guardado"
+            model.toast = .good("Programa guardado")
             dismiss()
             Task { await calls.after() }
         case .stale, .alreadyCreated:
-            model.toast = PlannerCopy.stale
+            model.toast = .bad(PlannerCopy.stale)
             dismiss()
             Task { await calls.after() }
         case .gone:
-            model.toast = PlannerCopy.gone
+            model.toast = .bad(PlannerCopy.gone)
             dismiss()
             Task { await calls.after() }
         case .notAllowed(let text), .refused(let text):

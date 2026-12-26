@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -55,6 +56,7 @@ import com.owtbackstage.core.Library
 import com.owtbackstage.core.LibraryFilters
 import com.owtbackstage.core.LibrarySong
 import com.owtbackstage.core.SongSeed
+import com.owtbackstage.core.Transpose
 
 // The Biblioteca, as the iPhone draws it (LibraryViews.swift): the title and how many songs, the search and
 // «Filtros», then «Recién agregadas» on a shelf and every song by letter. Filters apply first, then the search.
@@ -95,11 +97,8 @@ fun LibraryScreen(
                     }
                 }
             }
-            Catalogue.NotInWorship -> LibraryQuiet("La Biblioteca aparece aquí cuando formas parte del equipo de Alabanza.")
-            is Catalogue.Failed -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                LibraryQuiet(catalogue.message)
-                BrandButton("Intentar de nuevo", retry)
-            }
+            Catalogue.NotInWorship -> QuietState("La Biblioteca aparece aquí cuando formas parte del equipo de Alabanza.", QuietIcon.Closed)
+            is Catalogue.Failed -> QuietState(catalogue.message, QuietIcon.Failed, run = retry)
             is Catalogue.Loaded -> Loaded(catalogue.songs, query, setQuery, filters, editFilters, open, withoutLyrics)
         }
     }
@@ -125,13 +124,13 @@ private fun Loaded(
     when {
         !filters.isEmpty && typed.isEmpty() -> {
             SheetTitle("Filtradas", Modifier.padding(top = 28.dp, bottom = 6.dp), hairline = true, count = songs.size)
-            if (songs.isEmpty()) LibraryQuiet("Ninguna canción tiene esos filtros.")
+            if (songs.isEmpty()) QuietState("Ninguna canción tiene esos filtros.", QuietIcon.NoMatch)
             Rows(songs.sortedWith(Library.byTitle), open)
         }
         typed.isNotEmpty() -> {
             val found = Library.search(songs, query)
             SheetTitle("Resultados", Modifier.padding(top = 28.dp, bottom = 6.dp), hairline = true, count = found.size)
-            if (found.isEmpty()) LibraryQuiet("Ninguna canción coincide con «$typed».")
+            if (found.isEmpty()) QuietState("Ninguna canción coincide con «$typed».", QuietIcon.NoMatch)
             Rows(found, open)
         }
         else -> {
@@ -167,7 +166,8 @@ private fun Rows(songs: List<LibrarySong>, open: (SongSeed) -> Unit) {
 /** A song in the list: its cover, its title, who it is by, its tempo and its key in rose. */
 @Composable
 fun LibraryRow(song: LibrarySong, onClick: () -> Unit) {
-    val words = listOfNotNull(song.title, song.byline, song.key?.let { "tono $it" }).joinToString(", ")
+    val chosen = LocalChosenRow.current == song.slug
+    val words = listOfNotNull(song.title, song.byline, song.key?.let { "tono ${Transpose.spoken(it)}" }).joinToString(", ")
     Row(
         Modifier
             .fillMaxWidth()
@@ -175,6 +175,7 @@ fun LibraryRow(song: LibrarySong, onClick: () -> Unit) {
             .clearAndSetSemantics {
                 contentDescription = words
                 role = Role.Button
+                if (chosen) selected = true
             }
             .padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -182,7 +183,7 @@ fun LibraryRow(song: LibrarySong, onClick: () -> Unit) {
     ) {
         Cover(song.cover, 48.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(song.title, style = bsBody(17, BodyWeight.Semibold), color = BS.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.title, style = bsBody(17, BodyWeight.Semibold), color = if (chosen) BS.accent else BS.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             song.byline?.let { Text(it, style = bsBody(14), color = BS.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         song.bpm?.let { Text("$it", style = bsLabel(12), color = BS.inkDim) }
@@ -194,7 +195,7 @@ fun LibraryRow(song: LibrarySong, onClick: () -> Unit) {
 @Composable
 fun KeyPill(key: String, large: Boolean = false) {
     Text(
-        key,
+        Transpose.shown(key),
         style = bsLabel(if (large) 16 else 13),
         color = BS.key,
         maxLines = 1,
@@ -263,10 +264,10 @@ private fun FiltersPill(count: Int, onClick: () -> Unit) {
     val on = count > 0
     Row(
         Modifier
+            .clickable(role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(if (on) BS.accent.copy(alpha = 0.12f) else BS.ink.copy(alpha = 0.06f))
             .border(1.dp, if (on) BS.accent.copy(alpha = 0.4f) else BS.ink.copy(alpha = 0.12f), CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = if (on) "Filtros, $count activos" else "Filtros" }
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -278,16 +279,11 @@ private fun FiltersPill(count: Int, onClick: () -> Unit) {
             Text(
                 "$count",
                 style = bsBody(12, BodyWeight.Semibold),
-                color = BS.base,
-                modifier = Modifier.clip(CircleShape).background(BS.accent).padding(horizontal = 6.dp, vertical = 1.dp),
+                color = BS.onBrand,
+                modifier = Modifier.brandFill(CircleShape).padding(horizontal = 6.dp, vertical = 1.dp),
             )
         }
     }
-}
-
-@Composable
-private fun LibraryQuiet(text: String) {
-    Text(text, style = bsBody(15), color = BS.inkMuted, modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp))
 }
 
 /** «Filtros» (the iPhone's LibraryFiltersSheet): Tipo, Temas, Artista and Tonalidad. */
@@ -369,17 +365,15 @@ fun LibraryFiltersSheet(
 private fun SongChip(text: String, count: Int, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
-            .clip(CircleShape)
-            .background(if (selected) BS.accent.copy(alpha = 0.12f) else BS.ink.copy(alpha = 0.04f))
-            .border(1.dp, if (selected) BS.accent.copy(alpha = 0.4f) else BS.ink.copy(alpha = 0.12f), CircleShape)
-            .clickable(role = Role.Checkbox, onClick = onClick)
+            .clickable(role = Role.Checkbox, onClick = felt(Haptic.Pick, onClick))
+            .chosen(selected)
             .semantics { contentDescription = "$text, $count" + if (selected) ", elegido" else "" }
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(text, style = bsBody(14, if (selected) BodyWeight.Semibold else BodyWeight.Regular), color = if (selected) BS.accent else BS.ink)
-        Text("$count", style = bsLabel(11), color = if (selected) BS.accent else BS.inkDim)
+        Text(text, style = bsBody(14, if (selected) BodyWeight.Semibold else BodyWeight.Regular), color = chosenInk(selected))
+        Text("$count", style = bsLabel(11), color = if (selected) BS.onBrand.copy(alpha = 0.75f) else BS.inkDim)
     }
 }
 
@@ -391,22 +385,22 @@ private fun KeyMenu(keys: List<String>, chosen: String?, pick: (String?) -> Unit
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
+                .clickable(role = Role.DropdownList) { open = true }
                 .clip(RoundedCornerShape(12.dp))
                 .background(BS.card)
                 .border(1.dp, BS.ink.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
-                .clickable(role = Role.DropdownList) { open = true }
-                .semantics { contentDescription = "Tonalidad, ${chosen ?: "cualquiera"}" }
+                .semantics { contentDescription = "Tonalidad, ${chosen?.let(Transpose::spoken) ?: "cualquiera"}" }
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(chosen ?: "Cualquiera", style = bsLabel(16), color = if (chosen == null) BS.inkMuted else BS.key)
+            Text(chosen?.let(Transpose::shown) ?: "Cualquiera", style = bsLabel(16), color = if (chosen == null) BS.inkMuted else BS.key)
             Spacer(Modifier.weight(1f))
             LineIcon(LineIcons.chevronDown, 14.dp, BS.inkDim)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = BS.raised) {
-            DropdownMenuItem(text = { Text("Cualquiera", style = bsBody(16), color = BS.ink) }, onClick = { pick(null); open = false })
+            DropdownMenuItem(text = { Text("Cualquiera", style = bsBody(16), color = BS.ink) }, onClick = felt(Haptic.Pick) { pick(null); open = false })
             keys.forEach { k ->
-                DropdownMenuItem(text = { Text(k, style = bsLabel(16), color = BS.key) }, onClick = { pick(k); open = false })
+                DropdownMenuItem(text = { Text(Transpose.shown(k), style = bsLabel(16), color = BS.key) }, onClick = felt(Haptic.Pick) { pick(k); open = false })
             }
         }
     }
@@ -414,14 +408,5 @@ private fun KeyMenu(keys: List<String>, chosen: String?, pick: (String?) -> Unit
 
 /** What the Biblioteca's right side shows on a tablet before a song is chosen. */
 @Composable
-fun LibraryEmptyDetail(modifier: Modifier = Modifier) {
-    Column(
-        modifier.padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
-    ) {
-        LineIcon(LineIcons.list, 34.dp, BS.inkDim)
-        Text("Elige una canción", style = bsBody(17, BodyWeight.Semibold), color = BS.ink)
-        Text("Su letra y sus acordes aparecen aquí.", style = bsBody(15), color = BS.inkDim)
-    }
-}
+fun LibraryEmptyDetail(modifier: Modifier = Modifier) =
+    QuietState("Elige una canción para ver aquí su letra, acordes y mezclas.", LineIcons.list, modifier)

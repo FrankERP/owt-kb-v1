@@ -11,7 +11,7 @@
 
 import { useId, type KeyboardEvent } from "react";
 import * as m from "motion/react-m";
-import { SPRINGS } from "@/app/utils/motionPresets";
+import { EASE_OUT, MS } from "@/app/utils/motionPresets";
 
 export type SegmentedOption<V extends string> = {
   value: V;
@@ -40,7 +40,7 @@ export type SegmentedControlProps<V extends string> = {
   onChange: (value: V) => void;
   options: ReadonlyArray<SegmentedOption<V>>;
   size?: "sm" | "md";
-  /** `outline`: tinted thumb, bordered pills (default). `filled`: solid accent thumb, joined bar. */
+  /** `outline`: separate pills that wrap (default). `filled`: one joined bar. The chosen one wears the brand fill in both. */
   tone?: "outline" | "filled";
   /** Additive utilities on the group element only. */
   className?: string;
@@ -67,14 +67,16 @@ const GROUP = {
     "[&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]",
 } as const;
 
+// A finger gets 44 px. A pill does it with `brand-hit` (36 px and the 8 px gap, so two areas never
+// overlap); a joined bar scrolls, which would clip that area, so its options are simply that tall.
 const OPTION = {
-  outline: "rounded-full border border-surface-accent-l25-d20 text-mono-500 hover:border-accent/50 hover:text-accent aria-checked:border-accent aria-checked:text-accent",
-  filled: "shrink-0 whitespace-nowrap text-mono-500 hover:text-ink-muted aria-checked:text-on-fill border-l border-surface-accent-30 first:border-l-0",
+  outline: "brand-hit min-h-9 min-w-9 rounded-full border border-surface-accent-l25-d20 text-mono-500 hover:border-accent/50 hover:text-accent aria-checked:border-brand-edge aria-checked:text-on-brand",
+  filled: "[@media(pointer:coarse)]:min-h-[44px] shrink-0 whitespace-nowrap text-mono-500 hover:text-ink-muted aria-checked:text-on-brand border-l border-surface-accent-30 first:border-l-0",
 } as const;
 
 const THUMB = {
-  outline: "rounded-full bg-accent/10",
-  filled: "bg-surface-accent-solid",
+  outline: "rounded-full bg-brand",
+  filled: "border border-brand-edge bg-brand",
 } as const;
 
 export default function SegmentedControl<V extends string>({
@@ -155,17 +157,17 @@ export default function SegmentedControl<V extends string>({
                 aria-hidden
                 layoutId={layoutId}
                 initial={false}
-                transition={SPRINGS.settle}
+                transition={{ duration: MS.slow / 1000, ease: EASE_OUT }}
                 className={`absolute inset-0 -z-10 ${THUMB[tone]}`}
               />
             )}
             <span className="relative">{o.label}</span>
             {o.mark && (
-              <span aria-hidden className="absolute bottom-[3px] left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-accent" />
+              <span aria-hidden className={`absolute bottom-[3px] left-1/2 h-1 w-1 -translate-x-1/2 rounded-full ${checked ? "bg-on-brand" : "bg-accent"}`} />
             )}
             {o.busy && <span className="sr-only"> — guardando</span>}
             {typeof o.badge === "number" && o.badge > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-recency-fg text-[10px] font-bold text-scrim">
+              <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-recency-fg text-[10px] font-extrabold text-scrim">
                 {o.badge}
               </span>
             )}

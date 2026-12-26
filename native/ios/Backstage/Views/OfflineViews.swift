@@ -55,6 +55,7 @@ struct OfflineStrip: View {
                         Text(OfflineCopy.retry).font(.bsBody(14, .semibold))
                     }
                 }
+                .buttonStyle(WordButtonStyle())
                 .disabled(trying)
                 .frame(minWidth: 44, minHeight: 44)
                 .accessibilityLabel(trying ? "Intentando conectar" : OfflineCopy.retry)

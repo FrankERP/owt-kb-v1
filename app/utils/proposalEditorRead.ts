@@ -34,6 +34,8 @@ export interface SharedProposalRow {
   lead_notes?: string | null;
   team_notes?: string | null;
   admin_notes?: string | null;
+  /** When the last review landed (a change request or a reopen); its message, when it wrote one, carries the same instant. */
+  reviewed_at?: string | null;
   pastor_message?: string | null;
   messages?: ThreadMessageRow[] | null;
   createdById?: string | null;
@@ -86,7 +88,7 @@ async function getRoleDoc(roleId: string, leadId: string): Promise<ProposalRoleD
 async function getSharedProposal(roleId: string): Promise<SharedProposalRow | null> {
   return operationalClient.fetch<SharedProposalRow | null>(
     `*[_type == "setlistProposal" && service_ref._ref == $roleId] | order(_createdAt asc)[0] {
-      _id, _rev, status, lead_notes, team_notes, admin_notes,
+      _id, _rev, status, lead_notes, team_notes, admin_notes, reviewed_at,
       // ADR-0087: the editor re-sends this on every save, so the read MUST carry it.
       pastor_message,
       ${THREAD_MESSAGES},

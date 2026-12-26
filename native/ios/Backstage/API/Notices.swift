@@ -13,7 +13,8 @@ struct MemberNotice: Equatable, Sendable, Identifiable {
     let id: String
     /// nil: a ministry this build does not know (no tag; a tap stays in the ministry showing).
     let ministry: AppMinistry?
-    /// The push category (`assignments`, `setlist`, `proposals`, `reminders`; more in N-N2). Shown nowhere.
+    /// The push category (`assignments`, `setlist`, `proposals`, `reminders`; more in N-N2), shown as the row's icon
+    /// (`NoticeKind`).
     let kind: String
     let title: String
     let body: String
@@ -151,6 +152,103 @@ struct NoticesClock {
         if seconds < Double(Self.relativeHours * 3600) { return "Hace \(Int(seconds / 3600)) h" }
         return ActivityClock(now: now, calendar: calendar).short(iso)
     }
+
+    /// The time on a row that already sits under its day: «Hace 2 h», then the hour alone, «9:14».
+    func timeInDay(_ iso: String) -> String {
+        guard let date = ActivityClock.parse(iso) else { return "" }
+        if now.timeIntervalSince(date) < Double(Self.relativeHours * 3600) { return label(iso) }
+        return formatter("H:mm").string(from: date)
+    }
+
+    /// The avisos under their days, in the order they came: «Hoy», «Ayer», then the date, with its year when it is
+    /// another one. An aviso whose time cannot be read stays where the list put it, under the day before it.
+    func days(_ items: [MemberNotice]) -> [NoticeDay] {
+        let clock = ActivityClock(now: now, calendar: calendar)
+        var out: [NoticeDay] = []
+        for notice in items {
+            let ago = clock.daysAgo(notice.createdAt)
+            // A server clock a little ahead of the phone's, just past midnight, still reads «Hoy».
+            let title = ago.map { $0 <= 0 ? "Hoy" : $0 == 1 ? "Ayer" : dayTitle(notice.createdAt) }
+            if let last = out.last, title == nil || last.title == title {
+                out[out.count - 1] = NoticeDay(title: last.title, items: last.items + [notice])
+            } else {
+                out.append(NoticeDay(title: title ?? NoticesCopy.undated, items: [notice]))
+            }
+        }
+        return out
+    }
+
+    /// «Viernes 12 de diciembre».
+    private func dayTitle(_ iso: String) -> String {
+        guard let date = ActivityClock.parse(iso) else { return "" }
+        let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+        return formatter(sameYear ? "EEEE d 'de' MMMM" : "EEEE d 'de' MMMM 'de' yyyy").string(from: date).capitalizedFirst
+    }
+
+    private func formatter(_ format: String) -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "es_MX")
+        f.calendar = calendar
+        f.timeZone = calendar.timeZone
+        f.dateFormat = format
+        return f
+    }
+}
+
+/// One day of «Avisos».
+struct NoticeDay: Equatable, Identifiable {
+    let title: String
+    let items: [MemberNotice]
+
+    /// The first aviso's: two days never share one, and a day's title alone could repeat around an undated row.
+    var id: String { items.first?.id ?? title }
+}
+
+/// What an aviso means to its reader, from its words: the row's colour. One category holds good and bad news («Te toca»
+/// and «Ya no te toca»), so the category cannot say it.
+enum NoticeTone: Equatable {
+    case plain, good, attention
+
+    /// Titles that ask for something or take something away, besides the two patterns below.
+    private static let attentions: Set<String> = [
+        "Cambios solicitados", "Propuesta reabierta", "Conflicto de disponibilidad", "Un lugar quedó libre",
+    ]
+
+    static func of(title: String, body: String) -> NoticeTone {
+        if title == "Propuesta aprobada" { return .good }
+        if attentions.contains(title) || title.hasPrefix("Cambió") { return .attention }
+        return title.contains("Ya no ") || body.contains("Ya no ") ? .attention : .plain
+    }
+}
+
+/// What an aviso is about, from its push category: the row's icon. It says the subject and never the outcome
+/// (`NoticeTone` does), so no kind wears a check.
+enum NoticeKind: Equatable {
+    case assignment, setlist, proposal, reminder, dates, classes, other
+
+    init(_ category: String) {
+        switch category {
+        case "assignments", "jovenesAssigned", "kidsAssigned": self = .assignment
+        case "setlist", "jovenesMusic": self = .setlist
+        case "proposals": self = .proposal
+        case "reminders", "jovenesReminders": self = .reminder
+        case "jovenesDates": self = .dates
+        case "jovenesClasses": self = .classes
+        default: self = .other
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .assignment: "person.2.fill"
+        case .setlist: "music.note.list"
+        case .proposal: "square.and.pencil"
+        case .reminder: "clock.fill"
+        case .dates: "calendar"
+        case .classes: "book.fill"
+        case .other: "bell.fill"
+        }
+    }
 }
 
 enum NoticesCopy {
@@ -162,6 +260,19 @@ enum NoticesCopy {
     static let markFailed = "No se pudo marcar como leído. Intenta de nuevo."
     static let retry = "Intentar de nuevo"
     static let unreadPrefix = "Sin leer"
+    /// The title over avisos whose time could not be read, with no day before them.
+    static let undated = "Sin fecha"
+
+    /// The button that opens what an aviso is about, by where its path leads.
+    static func open(_ path: String?) -> String {
+        switch PushRoute.from(path) {
+        case .service: "Abrir el servicio"
+        case .proposal: "Abrir la propuesta"
+        case .jovenesMeeting: "Abrir la reunión"
+        case .admin, .adminAvailability: "Abrir en Admin"
+        case .home: "Abrir"
+        }
+    }
 
     /// The bell's badge: none at 0, «9+» past 9.
     static func badge(_ total: Int) -> String? {

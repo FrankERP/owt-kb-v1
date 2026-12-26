@@ -26,9 +26,9 @@ import Menu, { MenuItem, MenuSeparator } from "../ui/Menu";
 import Skeleton, { SkeletonGroup } from "../ui/Skeleton";
 import Select from "@/app/components/ui/Select";
 import EmailPrefToggles, { resolveEmailPrefs, type EmailPrefValues } from "../ui/EmailPrefToggles";
-import { useToast } from "../ui/Toast";
+import { useToast, type ToastTone } from "../ui/Toast";
 import SegmentedControl from "../ui/SegmentedControl";
-import { PlusIcon } from "../ui/icons";
+import { PlusIcon, UsersIcon } from "../ui/icons";
 import {
   ALL_MINISTRY_IDS,
   ASSIGNABLE_MINISTRY_IDS,
@@ -51,6 +51,7 @@ import { accessMessage, lastEntryWords } from "./adminRowCopy";
 
 import { ROLE_LABEL, type OWTRole } from "@/app/utils/roleLabel";
 import { withoutDeletedAccounts } from "@/app/utils/accountDeleted";
+import QuietState from "@/app/components/ui/QuietState";
 
 interface Member {
   _id: string;
@@ -235,7 +236,7 @@ export function MinistryScopeBar({
         label: (
           <>
             {MINISTRY_SCOPE_LABEL(s)}
-            <span className="ml-1.5 opacity-60">{s === "all" ? total : counts[s]}</span>
+            <span className="ml-1.5 font-normal">{s === "all" ? total : counts[s]}</span>
           </>
         ),
       }))}
@@ -801,7 +802,7 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
   const [confirmOpen, setConfirmOpen]     = useState(false);
   const [confirmError, setConfirmError]   = useState<string | null>(null);
   const { toast } = useToast();
-  const showToast = useCallback((msg: string) => toast({ message: msg }), [toast]);
+  const showToast = useCallback((message: string, tone: ToastTone = "ok") => toast({ message, tone }), [toast]);
   const [query, setQuery]           = useState("");
   // Tipo and Rol filter together now (the Admin pass): both live in the
   // «Filtros» sheet, so a key picker choosing ONE of them is gone.
@@ -823,13 +824,13 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
     try {
       const next = await update({ impersonating: memberId });
       if (!next?.user?.isImpersonating) {
-        showToast("No se pudo suplantar a este miembro.");
+        showToast("No se pudo suplantar a este miembro.", "error");
         return;
       }
       router.push("/me");
       router.refresh();
     } catch {
-      showToast("No se pudo suplantar a este miembro.");
+      showToast("No se pudo suplantar a este miembro.", "error");
     }
   };
 
@@ -1053,10 +1054,10 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
         return true;
       }
       const body = await res.json().catch(() => ({})) as { error?: string };
-      showToast(body.error ?? "Error al cambiar acceso.");
+      showToast(body.error ?? "Error al cambiar acceso.", "error");
       return false;
     } catch {
-      showToast("Error de conexión.");
+      showToast("Error de conexión.", "error");
       return false;
     } finally {
       setSubmitting(false);
@@ -1076,7 +1077,7 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
-        showToast(body.error ?? "No se pudo cerrar; intenta de nuevo.");
+        showToast(body.error ?? "No se pudo cerrar; intenta de nuevo.", "error");
         return;
       }
       const body = (await res.json().catch(() => ({}))) as { revoked?: number };
@@ -1087,9 +1088,10 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
           : n === 1
             ? `Se cerró 1 sesión de la app de ${displayName(member)}.`
             : `Se cerraron ${n} sesiones de la app de ${displayName(member)}.`,
+        n === 0 ? "info" : "ok",
       );
     } catch {
-      showToast("Error de conexión.");
+      showToast("Error de conexión.", "error");
     } finally {
       setSubmitting(false);
     }
@@ -1137,10 +1139,10 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
         setMembers(prev => prev.map(m => m._id === photoTarget ? { ...m, photoUrl } : m));
         showToast("Foto actualizada.");
       } else {
-        showToast("Error al subir foto.");
+        showToast("Error al subir foto.", "error");
       }
     } catch {
-      showToast("Error al subir foto.");
+      showToast("Error al subir foto.", "error");
     }
     setUploadingPhoto(null);
     setPhotoTarget(null);
@@ -1268,7 +1270,7 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
           </section>
           <div className="flex items-center justify-between gap-3 border-t border-ink/[0.10] pt-5">
             <Button variant="ghost" onClick={() => { setTypeFilter(""); setRoleFilter(""); setSortDir("asc"); }}>Limpiar filtros</Button>
-            <Button variant="cta" onClick={() => setFiltersOpen(false)}>
+            <Button variant="primary" onClick={() => setFiltersOpen(false)}>
               {/* What the FILTERS show — without the search box's own narrowing, which
                   the sheet does not touch. */}
               {`Ver ${plural(categoryFiltered.length, "miembro", "miembros")}`}
@@ -1287,7 +1289,9 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
       )}
 
       {error && (
-        <p className="text-sm text-negative-fg bg-negative-surface-deep/20 border border-negative-surface rounded-xl px-4 py-3">{error}</p>
+        <QuietState failed role="alert" text={error}>
+          <Button size="lg" onClick={() => { void fetchMembers(); }}>Intentar de nuevo</Button>
+        </QuietState>
       )}
 
       {/* Members list: letter sections over hairline rows (ADR-0070, the Admin
@@ -1297,12 +1301,10 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
       {!loading && !error && (
         <div>
           {members.length === 0 && (
-            <p className="font-body text-[15px] text-ink-dim py-12">No hay miembros todavía.</p>
+            <QuietState text="No hay miembros todavía." icon={<UsersIcon size={24} />} />
           )}
           {members.length > 0 && filteredMembers.length === 0 && (
-            <p className="font-body text-[15px] text-ink-dim py-12">
-              {query.trim() ? <>Sin resultados para &ldquo;{query}&rdquo;</> : "Sin resultados"}
-            </p>
+            <QuietState text={query.trim() ? `Nadie para «${query.trim()}».` : "Nadie con estos filtros."} icon={<UsersIcon size={24} />} />
           )}
           {groups.map((g) => (
             <section key={g.letter || "resultados"} aria-label={g.letter ? `Letra ${g.letter}` : "Resultados"}>

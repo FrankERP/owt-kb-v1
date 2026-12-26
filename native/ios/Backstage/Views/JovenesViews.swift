@@ -108,7 +108,7 @@ extension View {
     }
 }
 
-/// A small-caps capsule chip.
+/// A capsule chip.
 struct JovenesChip: View {
     let text: String
     var color: Color = BS.inkMuted
@@ -120,9 +120,7 @@ struct JovenesChip: View {
             if let dot {
                 Circle().fill(dot).frame(width: 7, height: 7)
             }
-            Text(text.uppercased())
-                .font(.bsLabel(10))
-                .tracking(1)
+            Text(text).font(.bsLabel(12))
         }
         .foregroundStyle(mine ? BS.positive : color)
         .padding(.horizontal, 10)
@@ -207,17 +205,21 @@ private struct MeetingHead: View {
                             .foregroundStyle(BS.inkMuted)
                             .frame(width: 34, height: 34)
                             .overlay(Circle().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
+                            .reach(5)
                             .offset(x: 4, y: -4)
                     }
                 }
                 MeetingMeta(meeting: meeting)
-                ChipRow {
-                    AudienceChips(audience: meeting.audience)
-                    if countdown, let words = JovenesCalendar.countdown(today: today, date: meeting.date) {
-                        JovenesChip(text: words)
-                    }
-                    if meeting.isMine {
-                        JovenesChip(text: "Tú · \(meeting.mine.joined(separator: " · "))", mine: true)
+                CountdownReader(
+                    today: today, date: meeting.date, time: meeting.time,
+                    other: JovenesCalendar.countdown(today: today, date: meeting.date)
+                ) { words, look in
+                    ChipRow {
+                        AudienceChips(audience: meeting.audience)
+                        if countdown, let words { CountdownChip(text: words, look: look) }
+                        if meeting.isMine {
+                            JovenesChip(text: "Tú · \(meeting.mine.joined(separator: " · "))", mine: true)
+                        }
                     }
                 }
             }
@@ -311,7 +313,7 @@ private struct MeetingBodyView: View {
                             .frame(minHeight: 24, alignment: .leading)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .accessibilityLabel("Agregar tu foto")
                 }
             }
@@ -411,7 +413,7 @@ private struct StepView: View {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Text(song.title).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
                                 // Rose is the musical key, here as everywhere (ADR-0071).
-                                if let key = song.key { Text(key).font(.bsLabel(11)).foregroundStyle(BS.key) }
+                                if let key = song.key { Text(Transpose.shown(key)).font(.bsLabel(11)).foregroundStyle(BS.key) }
                             }
                         }
                     }
@@ -436,9 +438,9 @@ private struct StepView: View {
                         .font(.bsBody(14, .semibold))
                         .foregroundStyle(BS.accent)
                         .frame(minHeight: 32)
-                        .contentShape(Rectangle())
+                        .reach(6)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
             }
         }
     }
@@ -534,9 +536,14 @@ private struct TurnsCard: View {
                                 .tracking(0.4)
                                 .foregroundStyle(BS.ink)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Text([JovenesCalendar.countdown(today: today, date: m.date), m.time].compactMap { $0 }.joined(separator: " · "))
-                                .font(.bsBody(14))
-                                .foregroundStyle(BS.inkDim)
+                            CountdownReader(
+                                today: today, date: m.date, time: m.time,
+                                other: JovenesCalendar.countdown(today: today, date: m.date)
+                            ) { words, _ in
+                                Text([words, m.time].compactMap { $0 }.joined(separator: " · "))
+                                    .font(.bsBody(14))
+                                    .foregroundStyle(BS.inkDim)
+                            }
                             ChipRow {
                                 ForEach(m.mine, id: \.self) { label in JovenesChip(text: label, mine: true) }
                             }
@@ -592,7 +599,7 @@ struct JovenesQuietStyle: ButtonStyle {
             .background(Capsule().fill(BS.ink.opacity(0.05)))
             .overlay(Capsule().strokeBorder(BS.ink.opacity(0.14), lineWidth: 1))
             .contentShape(Capsule())
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .pressFeel(configuration.isPressed)
     }
 }
 
@@ -608,7 +615,6 @@ struct JovenesTab: View {
     let opensAvailability: Bool
     let profile: () -> Void
     @State private var path: [JovenesRoute] = []
-    @State private var refreshes = 0
     /// A tapped meeting taken while the list was still loading: opened once it lands (Fable review 2026-12-23).
     @State private var pushedMeeting: String?
     @Namespace private var zoom
@@ -637,10 +643,7 @@ struct JovenesTab: View {
             .safeAreaInset(edge: .top, spacing: 0) { TopBar(me: me, profile: profile) }
             .refreshable {
                 await controller.reload()
-                refreshes += 1
             }
-            .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
-            .sensoryFeedback(trigger: path) { old, new in new.count > old.count ? .impact(weight: .light) : nil }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: JovenesRoute.self) { route in
                 switch route {
@@ -752,8 +755,9 @@ struct JovenesHomeScreen: View {
                 .font(.bsDisplay(52, relativeTo: .largeTitle))
                 .bigTitle()
                 .foregroundStyle(BS.ink)
-                .padding(.top, 28)
                 .accessibilityAddTraits(.isHeader)
+                .besidePageTools()
+                .padding(.top, 28)
             if case .loaded(let answer) = phase, answer.home.next != nil {
                 lede(answer.lede).padding(.top, 8)
             }
@@ -768,16 +772,13 @@ struct JovenesHomeScreen: View {
             .padding(.top, 18)
             switch phase {
             case .loading:
-                ServicesSkeleton(title: "Próxima reunión").accessibilityLabel("Cargando reuniones")
+                ServicesSkeleton(title: "Próxima reunión", whole: false).accessibilityLabel("Cargando reuniones")
             case .unavailable:
-                quiet(JovenesCopy.unavailable)
+                QuietState(JovenesCopy.unavailable, .closed)
             case .gone:
-                quiet(JovenesCopy.gone)
+                QuietState(JovenesCopy.gone)
             case .failed:
-                VStack(alignment: .leading, spacing: 16) {
-                    quiet(JovenesCopy.failed)
-                    Button("Intentar de nuevo", action: retry).buttonStyle(BrandButtonStyle())
-                }
+                QuietState(JovenesCopy.failed, .failed, run: retry)
             case .loaded(let answer):
                 loaded(answer)
             }
@@ -813,20 +814,7 @@ struct JovenesHomeScreen: View {
                 addPhoto: addPhoto
             )
         } else {
-            VStack(spacing: 12) {
-                Image(systemName: "calendar.badge.exclamationmark").font(.system(size: 26)).foregroundStyle(BS.inkDim)
-                Text(home.previous != nil ? "No hay próximas reuniones publicadas." : "Aún no hay reuniones publicadas.")
-                    .font(.bsBody(16))
-                    .foregroundStyle(BS.inkMuted)
-                    .multilineTextAlignment(.center)
-            }
-            .padding(.vertical, 44)
-            .padding(.horizontal, 24)
-            .frame(maxWidth: .infinity)
-            .overlay(
-                RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
-                    .strokeBorder(BS.ink.opacity(0.16), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-            )
+            QuietState(home.previous != nil ? "No hay próximas reuniones publicadas." : "Aún no hay reuniones publicadas.", .icon("calendar"))
         }
         let turns = home.turns.compactMap { body.meeting($0) }
         if !turns.isEmpty {
@@ -864,14 +852,6 @@ struct JovenesHomeScreen: View {
                 .zoomSource(id: origin, in: zoom)
         }
     }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
 }
 
 // MARK: Calendario (D7)
@@ -898,7 +878,7 @@ struct JovenesCalendarScreen: View {
                 if let answer = controller.body {
                     content(answer)
                 } else {
-                    ServicesSkeleton(title: "Próxima reunión")
+                    ServicesSkeleton(title: "Próxima reunión", whole: false)
                 }
             }
             .padding(.horizontal, 20)
@@ -935,38 +915,15 @@ struct JovenesCalendarScreen: View {
     }
 
     private func filterRow(_ filters: [JovenesFilter], active: String) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(filters, id: \.value) { f in
-                    let on = f.value == active
-                    Button {
-                        withAnimation(.snappy(duration: 0.25)) { filter = f.value; picked = nil }
-                    } label: {
-                        HStack(spacing: 6) {
-                            if f.value != "all", f.value != "mine" {
-                                Circle().fill(JovenesTone.color(f.value)).frame(width: 8, height: 8)
-                            } else if f.value == "mine" {
-                                Circle().fill(BS.positive).frame(width: 8, height: 8)
-                            }
-                            Text(f.label).font(.bsBody(14, on ? .semibold : .regular))
-                            Text("\(f.count)").font(.bsBody(12, .semibold)).monospacedDigit().foregroundStyle(on ? BS.ink : BS.inkDim)
-                        }
-                        .foregroundStyle(on ? BS.ink : BS.inkMuted)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 34)
-                        .background(Capsule().fill(on ? BS.accent.opacity(0.14) : BS.ink.opacity(0.04)))
-                        .overlay(Capsule().strokeBorder(on ? BS.accent.opacity(0.45) : BS.ink.opacity(0.12), lineWidth: 1))
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                    .accessibilityLabel("\(f.label), \(f.count)")
-                }
-            }
-            .padding(.vertical, 2)
-        }
-        .scrollClipDisabled()
-        .sensoryFeedback(.selection, trigger: filter)
+        BrandSegments<String>(
+            segments: filters.map { f in
+                .init(
+                    value: f.value, label: f.label, count: f.count,
+                    dot: f.value == "all" ? nil : f.value == "mine" ? BS.positive : JovenesTone.color(f.value)
+                )
+            },
+            selection: Binding(get: { active }, set: { filter = $0; picked = nil })
+        )
     }
 
     @ViewBuilder
@@ -996,6 +953,7 @@ struct JovenesCalendarScreen: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Button { step(months, index - 1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
+                    .buttonStyle(PressStyle())
                     .disabled(index == 0)
                     .accessibilityLabel("Mes anterior")
                 Spacer()
@@ -1005,6 +963,7 @@ struct JovenesCalendarScreen: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button { step(months, index + 1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
+                    .buttonStyle(PressStyle())
                     .disabled(index >= months.count - 1)
                     .accessibilityLabel("Mes siguiente")
             }
@@ -1031,7 +990,7 @@ struct JovenesCalendarScreen: View {
 
     private func step(_ months: [String], _ to: Int) {
         guard months.indices.contains(to) else { return }
-        withAnimation(.snappy(duration: 0.25)) {
+        withAnimation(Motion.slide) {
             month = months[to]
             picked = nil
         }
@@ -1058,7 +1017,7 @@ struct JovenesCalendarScreen: View {
         let on = picked == cell.date
         return Button {
             guard mark != nil else { return }
-            withAnimation(.snappy(duration: 0.2)) { picked = on ? nil : cell.date }
+            withAnimation(Motion.move) { picked = on ? nil : cell.date }
         } label: {
             VStack(spacing: 4) {
                 Text("\(cell.day)")
@@ -1081,7 +1040,7 @@ struct JovenesCalendarScreen: View {
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel(cellName(cell, mark: mark, isToday: isToday))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -1103,6 +1062,8 @@ struct JovenesCalendarScreen: View {
 struct JovenesMeetingScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    /// Beside the Calendario on an iPad it sits on no stack.
+    @Environment(\.closePage) private var closePage
     let controller: JovenesController
     let route: JovenesMeetingRoute
     let addPhoto: () -> Void
@@ -1124,17 +1085,13 @@ struct JovenesMeetingScreen: View {
                 switch controller.phase {
                 case .failed:
                     // The planner's by-token read (J2a D3b) could not be read: say so, never a skeleton forever.
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text(JovenesCopy.failed).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
-                        Button("Intentar de nuevo") { Task { await controller.retry() } }.buttonStyle(BrandButtonStyle())
-                    }
-                    .padding(20)
+                    QuietState(JovenesCopy.failed, .failed) { Task { await controller.retry() } }
                 case .unavailable:
-                    Text(JovenesCopy.unavailable).font(.bsBody(15)).foregroundStyle(BS.inkMuted).padding(20)
+                    QuietState(JovenesCopy.unavailable, .closed)
                 case .gone:
-                    Text(JovenesCopy.gone).font(.bsBody(15)).foregroundStyle(BS.inkMuted).padding(20)
+                    QuietState(JovenesCopy.gone)
                 default:
-                    ServicesSkeleton(title: "Próxima reunión").padding(.horizontal, 20)
+                    ServicesSkeleton(title: "Próxima reunión", whole: false).padding(.horizontal, 20)
                 }
             }
         }
@@ -1156,8 +1113,8 @@ struct JovenesMeetingScreen: View {
         .onChange(of: controller.phase) { _, phase in
             // The planner's by-token read (J2a D3b) says the meeting is gone: back, saying so.
             if phase == .gone, lastSeen != nil {
-                model.toast = JovenesCopy.gone
-                dismiss()
+                model.toast = .bad(JovenesCopy.gone)
+                leave()
             }
         }
         .onChange(of: controller.body) { _, answer in
@@ -1166,11 +1123,13 @@ struct JovenesMeetingScreen: View {
                 lastSeen = now
             } else {
                 // Unpublished or moved out of the reader's groups (D8): back to the list, saying so.
-                model.toast = JovenesCopy.gone
-                dismiss()
+                model.toast = .bad(JovenesCopy.gone)
+                leave()
             }
         }
     }
+
+    private func leave() { if let closePage { closePage() } else { dismiss() } }
 
     /// «Llenar mi parte →» on a card: the page opens with that part's form.
     private func openRequestedPart() {
@@ -1230,13 +1189,16 @@ struct JovenesMeetingScreen: View {
                 }
             }
             MeetingMeta(meeting: meeting)
-            ChipRow {
-                AudienceChips(audience: meeting.audience)
-                // As the web's page: how soon, only for a meeting still to come.
-                if meeting.date >= today, let words = JovenesCalendar.countdown(today: today, date: meeting.date) {
-                    JovenesChip(text: words)
+            // As the web's page: how soon, only for a meeting still to come.
+            CountdownReader(
+                today: today, date: meeting.date, time: meeting.time,
+                other: meeting.date >= today ? JovenesCalendar.countdown(today: today, date: meeting.date) : nil
+            ) { words, look in
+                ChipRow {
+                    AudienceChips(audience: meeting.audience)
+                    if let words { CountdownChip(text: words, look: look) }
+                    if meeting.isMine { JovenesChip(text: "Tú · \(meeting.mine.joined(separator: " · "))", mine: true) }
                 }
-                if meeting.isMine { JovenesChip(text: "Tú · \(meeting.mine.joined(separator: " · "))", mine: true) }
             }
         }
         .padding(.top, 8)
@@ -1370,11 +1332,11 @@ struct PartFormSheet: View {
                     Button {
                         Task { await save() }
                     } label: {
-                        if saving { ProgressView().tint(BS.base) } else { Text(form.mine ? "Guardar mi parte" : "Guardar") }
+                        if saving { ProgressView().tint(BS.onBrand) } else { Text(form.mine ? "Guardar mi parte" : "Guardar") }
                     }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(!canSave)
-                    .opacity(canSave || saving ? 1 : 0.45)
+                    .staysBright(saving)
                 }
                 .padding(20)
             }
@@ -1419,25 +1381,23 @@ struct PartFormSheet: View {
                 ForEach(choices, id: \.value) { choice in
                     let on = typed.music == choice.value
                     Button {
-                        withAnimation(.snappy(duration: 0.25)) { typed.music = choice.value }
+                        withAnimation(Motion.slide) { typed.music = choice.value }
                         message = nil
                     } label: {
                         Text(choice.short)
                             .font(.bsBody(15, on ? .semibold : .regular))
-                            .foregroundStyle(on ? BS.base : BS.inkMuted)
                             .padding(.horizontal, 14)
-                            .frame(maxWidth: .infinity, minHeight: 40)
-                            .background(Capsule().fill(on ? BS.accent : BS.ink.opacity(0.05)))
-                            .overlay(Capsule().strokeBorder(on ? .clear : BS.ink.opacity(0.10), lineWidth: 1))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .chosen(on, in: Capsule())
                             .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .disabled(partLost || saving)
                     .accessibilityLabel(choice.option)
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            .sensoryFeedback(.selection, trigger: typed.music)
+            .haptic(.pick, trigger: typed.music)
             if typed.music == "alabanza" {
                 Text(JovenesCopy.alabanzaNotice)
                     .font(.bsBody(14))
@@ -1531,7 +1491,7 @@ struct PartFormSheet: View {
             controller.applySaved(token: token, part: form.part, values: sent, rev: answered)
             base = sent
             self.rev = answered ?? rev
-            model.toast = JovenesCopy.savedToast(mine: form.mine, label: words.label)
+            model.toast = .good(JovenesCopy.savedToast(mine: form.mine, label: words.label))
             noteFocused = false
             dismiss()
             Task { await controller.reload() }

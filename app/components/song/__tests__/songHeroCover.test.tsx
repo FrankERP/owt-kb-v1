@@ -25,11 +25,11 @@ describe("SongHeroCover", () => {
     expect(img?.getAttribute("alt")).toBe("");
     expect(container.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
     // Nothing is playing: no equalizer badge.
-    expect(container.querySelector(".absolute.bottom-2")).toBeNull();
+    expect(container.querySelector(".absolute.animate-fade-in")).toBeNull();
   });
 
   it("wears the equalizer only while one of this song's tracks plays", () => {
-    const badge = (c: HTMLElement) => c.querySelector(".absolute.bottom-2");
+    const badge = (c: HTMLElement) => c.querySelector(".absolute.animate-fade-in");
 
     player = { isPlaying: true, track: { songSlug: "nadie" } };
     const playing = render(<SongHeroCover src={SRC} songSlug="nadie" />);

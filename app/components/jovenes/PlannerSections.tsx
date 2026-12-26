@@ -17,7 +17,7 @@ export type PlannerSection = "saturday" | "classes" | "groups";
 type Section = PlannerSection;
 
 /** The month map stays under the navbar while the sections scroll, from `lg`; the banner's height joins in. */
-const PLANNER_STICKY = "lg:sticky lg:top-[calc(6.5rem+env(safe-area-inset-top)+var(--impersonation-offset))]";
+const PLANNER_STICKY = "lg:sticky lg:top-[calc(4.5rem+env(safe-area-inset-top)+var(--impersonation-offset))]";
 
 const OPTIONS: ReadonlyArray<{ value: Section; label: string }> = [
   { value: "saturday", label: "Sábados" },

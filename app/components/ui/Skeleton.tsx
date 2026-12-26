@@ -30,7 +30,7 @@ export function NavbarSkeleton() {
   return (
     <div aria-hidden="true" className="pt-[env(safe-area-inset-top)]">
       <div className={`mx-auto max-w-7xl ${NAVBAR_H_CLASS} flex items-center gap-3 sm:gap-5 ps-[max(1.25rem,env(safe-area-inset-left))] pe-[max(1.25rem,env(safe-area-inset-right))] border-b border-surface-accent-20`}>
-        <Skeleton className="h-12 w-12 lg:h-16 lg:w-16 shrink-0" rounded="lg" />
+        <Skeleton className="h-12 w-12 lg:h-10 lg:w-10 shrink-0" rounded="lg" />
         <Skeleton className="mx-auto h-4 w-24 sm:w-32" />
         <Skeleton className="h-9 w-9 shrink-0 ml-auto" rounded="full" />
       </div>

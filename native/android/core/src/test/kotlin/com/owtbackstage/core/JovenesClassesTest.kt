@@ -147,20 +147,20 @@ class JovenesClassesTest {
     }
 
     @Test fun sheetEnds() {
-        assertEquals(PlannerSheetEnd.Close("Clase creada", null), ClassesEnd.sheet(PlannerWrite.Saved("r"), true, false))
-        assertEquals(PlannerSheetEnd.Close("Clase guardada", null), ClassesEnd.sheet(PlannerWrite.Saved("r"), false, false))
-        assertEquals(PlannerSheetEnd.Close("Clase borrada", null), ClassesEnd.sheet(PlannerWrite.Saved(null), false, true))
-        assertEquals(PlannerSheetEnd.Close(ClassesCopy.STALE, null), ClassesEnd.sheet(PlannerWrite.Stale, false, false))
+        assertEquals(PlannerSheetEnd.Close(AppToast.good("Clase creada"), null), ClassesEnd.sheet(PlannerWrite.Saved("r"), true, false))
+        assertEquals(PlannerSheetEnd.Close(AppToast.good("Clase guardada"), null), ClassesEnd.sheet(PlannerWrite.Saved("r"), false, false))
+        assertEquals(PlannerSheetEnd.Close(AppToast.good("Clase borrada"), null), ClassesEnd.sheet(PlannerWrite.Saved(null), false, true))
+        assertEquals(PlannerSheetEnd.Close(AppToast.bad(ClassesCopy.STALE), null), ClassesEnd.sheet(PlannerWrite.Stale, false, false))
         assertEquals(PlannerSheetEnd.Stay("x"), ClassesEnd.sheet(PlannerWrite.Refused("x"), true, false))
         assertEquals(PlannerSheetEnd.Frozen(PlannerCopy.UNKNOWN_CREATE), ClassesEnd.sheet(PlannerWrite.Unknown, true, false))
         assertEquals(PlannerSheetEnd.Settled(PlannerCopy.UNKNOWN_EDIT), ClassesEnd.sheet(PlannerWrite.Unknown, false, false))
         assertEquals(PlannerSheetEnd.Settled(PlannerCopy.UNKNOWN_EDIT), ClassesEnd.sheet(PlannerWrite.Unknown, false, true))
         assertEquals(PlannerSheetEnd.Lost, ClassesEnd.sheet(PlannerWrite.NoAccess, true, false))
         // «Recorrer» / «Cambiar con…»: words stay; a changed roster or a lost answer closes and reads, never repeats.
-        assertEquals(PlannerSheetEnd.Close("Rol recorrido una semana", null), ClassesEnd.action(PlannerWrite.Saved(null), ClassesCopy.SHIFTED))
+        assertEquals(PlannerSheetEnd.Close(AppToast.good("Rol recorrido una semana"), null), ClassesEnd.action(PlannerWrite.Saved(null), ClassesCopy.SHIFTED))
         assertEquals(PlannerSheetEnd.Stay(ClassesCopy.SHIFT_DONE), ClassesEnd.action(PlannerWrite.Refused(ClassesCopy.SHIFT_DONE), ""))
-        assertEquals(PlannerSheetEnd.Close(ClassesCopy.SHIFT_CHANGED, null), ClassesEnd.action(PlannerWrite.Stale, ""))
-        assertEquals(PlannerSheetEnd.Close(ClassesCopy.UNKNOWN_WRITE, null), ClassesEnd.action(PlannerWrite.Unknown, ""))
+        assertEquals(PlannerSheetEnd.Close(AppToast.bad(ClassesCopy.SHIFT_CHANGED), null), ClassesEnd.action(PlannerWrite.Stale, ""))
+        assertEquals(PlannerSheetEnd.Close(AppToast.bad(ClassesCopy.UNKNOWN_WRITE), null), ClassesEnd.action(PlannerWrite.Unknown, ""))
         assertEquals(PlannerSheetEnd.Stay(PlannerCopy.NOT_RUN), ClassesEnd.action(PlannerWrite.NotRun, ""))
         assertEquals(PlannerSheetEnd.Lost, ClassesEnd.action(PlannerWrite.NoAccess, ""))
     }
@@ -318,7 +318,7 @@ class JovenesClassesControllerTest {
         val asked = mutableListOf<String?>()
         val writes = mutableListOf<ClassWriteRequest>()
         val chunks = mutableListOf<BookChunkBody>()
-        val toasts = mutableListOf<String>()
+        val toasts = mutableListOf<AppToast>()
         val launched = mutableListOf<suspend () -> Unit>()
         var refreshed = 0
         val controller = JovenesClassesController(
@@ -360,7 +360,7 @@ class JovenesClassesControllerTest {
         val sent = r.writes.single() as ClassWriteRequest.Done
         assertEquals(card.rev, sent.body.rev)
         assertEquals(!card.done, sent.body.done)
-        assertEquals(listOf(ClassesCopy.UNKNOWN_WRITE), r.toasts)
+        assertEquals(listOf(AppToast.bad(ClassesCopy.UNKNOWN_WRITE)), r.toasts)
         assertEquals("the roster is read instead of repeating", 2, r.asked.size)
         assertNull(r.controller.state.value.ticking)
         val gap = r.controller.body!!.rosters.first().months.first().classes[1]
@@ -383,7 +383,7 @@ class JovenesClassesControllerTest {
         val sent = (r.writes.single() as ClassWriteRequest.Create).body
         assertEquals(open.token, sent.token)
         assertEquals("11:40", sent.form.time)
-        assertEquals(listOf(ClassesCopy.CREATED), r.toasts)
+        assertEquals(listOf(AppToast.good(ClassesCopy.CREATED)), r.toasts)
         assertEquals("Hechos", r.controller.state.value.picked)
         assertTrue(sheet.state.value.status.closed)
         assertEquals(1, r.launched.size)
@@ -421,7 +421,7 @@ class JovenesClassesControllerTest {
         assertEquals(listOf(0, 0, 10), r.chunks.map { it.from })
         assertTrue("every chunk names the same rows", r.chunks.all { it.tokens == r.chunks.first().tokens })
         assertEquals(12, minted)
-        assertEquals(listOf(ClassesCopy.booked(12)), r.toasts)
+        assertEquals(listOf(AppToast.good(ClassesCopy.booked(12))), r.toasts)
         assertTrue(sheet.state.value.closed)
         assertEquals("Romanos", r.controller.state.value.picked)
     }
@@ -468,7 +468,7 @@ class JovenesClassesControllerTest {
         swap.confirm()
         val trade = (r.writes.last() as ClassWriteRequest.Swap).body
         assertEquals(open.candidates.first().token, trade.with.token)
-        assertEquals(listOf(ClassesCopy.SWAPPED), r.toasts)
+        assertEquals(listOf(AppToast.good(ClassesCopy.SWAPPED)), r.toasts)
         assertTrue(swap.state.value.closed)
     }
 }

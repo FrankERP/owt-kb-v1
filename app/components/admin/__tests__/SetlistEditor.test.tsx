@@ -316,9 +316,7 @@ describe("SetlistEditor — «Nueva canción» offers the existing artists", () 
 
 // Bloque 6 (diseño para admins): the weekly dialog on a phone. Reordering no
 // longer depends on drag (which a touch screen never starts): every row carries
-// 44 px «Subir / Bajar / Quitar» buttons, and the drag handle plus `draggable`
-// exist only on a fine pointer. jsdom has no `matchMedia`, so the default run
-// is the coarse (phone) path; a stub answers the desktop one.
+// 44 px «Subir / Bajar / Quitar» buttons, beside the grip (`useReorder`).
 describe("SetlistEditor — reorder and remove on a phone (bloque 6)", () => {
   const PUT_SONGS = (puts: unknown[]) => (puts[0] as { songs: { songId: string }[] }).songs.map((s) => s.songId);
 
@@ -384,51 +382,21 @@ describe("SetlistEditor — reorder and remove on a phone (bloque 6)", () => {
     expect(tono).toContain("text-[16px]");
     expect(tono).toContain("select-text");
     expect(screen.getByPlaceholderText("Buscar por título...").className).toContain("text-[16px]");
-    // The medley toggle keeps its small pill but gains a phone-only hit area.
-    expect(screen.getByRole("button", { name: /Agrupar en medley/ }).className).toContain("before:-inset-y-3");
+    // The medley toggle keeps its small pill; a finger still gets 44 px.
+    expect(screen.getByRole("button", { name: /Agrupar en medley/ }).className).toContain("brand-hit");
     expect(screen.getByRole("button", { name: "Guardar setlist" }).className).toContain("min-h-[44px]");
   });
 
-  it("draws no drag handle and no `draggable` row on a coarse pointer", async () => {
+  it("draws the grip for a finger too, and never the browser's own drag", async () => {
     stubFetch(singleRead({ format: null, leadRoster: [] }));
     mount();
-    const title = await screen.findByText("Canción 1");
-    const rowEl = title.closest("[class*='rounded-lg border']") as HTMLElement;
-    expect(rowEl.getAttribute("draggable")).not.toBe("true");
-    expect(rowEl.querySelector(".cursor-grab")).toBeNull();
-  });
-
-  function stubPointer(matching: string[]) {
-    vi.stubGlobal("matchMedia", (q: string) => ({
-      matches: matching.includes(q),
-      media: q,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-  }
-  const FINE = "(hover: hover) and (pointer: fine)";
-  const ANY_COARSE = "(any-pointer: coarse)";
-
-  it("keeps drag, and its handle, on a fine pointer with no touch screen", async () => {
-    stubPointer([FINE]);
-    stubFetch(singleRead({ format: null, leadRoster: [] }));
-    mount();
-    const title = await screen.findByText("Canción 1");
-    const rowEl = title.closest("[class*='rounded-lg border']") as HTMLElement;
-    expect(rowEl.getAttribute("draggable")).toBe("true");
-    expect(rowEl.querySelector(".cursor-grab")).not.toBeNull();
-    // The buttons stay: a trackpad user may still prefer them.
+    const row = (await screen.findByText("Canción 1")).closest("[data-reorder-row]") as HTMLElement;
+    expect(row.hasAttribute("draggable")).toBe(false);
+    const grip = row.querySelector(".cursor-grab") as HTMLElement;
+    // Only the grip keeps the finger from scrolling; the rest of the row scrolls the list.
+    expect(grip.style.touchAction).toBe("none");
+    expect(row.style.touchAction).toBe("");
     expect(screen.getByRole("button", { name: "Bajar Canción 1" })).not.toBeNull();
-  });
-
-  it("keeps drag off on an iPad with a trackpad (fine pointer, but a touch screen too)", async () => {
-    stubPointer([FINE, ANY_COARSE]);
-    stubFetch(singleRead({ format: null, leadRoster: [] }));
-    mount();
-    const title = await screen.findByText("Canción 1");
-    const rowEl = title.closest("[class*='rounded-lg border']") as HTMLElement;
-    expect(rowEl.getAttribute("draggable")).not.toBe("true");
-    expect(rowEl.querySelector(".cursor-grab")).toBeNull();
   });
 
   it("gives the «Dirige» pickers 16 px on a phone too", async () => {

@@ -103,6 +103,13 @@ data class KidsPlannerBody(
 ) {
     fun pair(id: String): KidsWirePair? = pairs.firstOrNull { it.id == id }
     fun person(token: String): KidsPerson? = people.firstOrNull { it.token == token }
+
+    /**
+     * How many people publishing [date] tells (`kidsSundayPush.ts`): everyone in its pairs, once each, and nobody for a
+     * day that has gone.
+     */
+    fun told(date: String, seats: KidsSeats): Int =
+        if (date < today) 0 else seats.values.mapNotNull(::pair).flatMap { it.members }.filterNotNull().distinct().size
 }
 
 @Serializable
@@ -309,7 +316,7 @@ object KidsCopy {
     /** «Diciembre 2026». */
     fun monthTitle(month: String): String = ServiceDay.monthHeader("$month-01")
 
-    fun published(next: Boolean): String = if (next) "Domingo publicado: ya lo ven los voluntarios." else "Domingo vuelto a borrador."
+    const val BACK_TO_DRAFT = "Domingo vuelto a borrador."
 
     fun saved(count: Int): String = "Borradores guardados ($count domingo(s))."
 

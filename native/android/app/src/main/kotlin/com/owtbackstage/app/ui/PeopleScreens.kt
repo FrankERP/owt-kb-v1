@@ -2,7 +2,6 @@
 
 package com.owtbackstage.app.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,10 +33,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -59,8 +55,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -76,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.PeopleChoice
 import com.owtbackstage.core.PeopleController
 import com.owtbackstage.core.PeopleCopy
@@ -174,7 +169,7 @@ internal fun AdminSheet(
 ) {
     val hide by rememberUpdatedState(canHide)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = full, confirmValueChange = { it != SheetValue.Hidden || hide })
-    ModalBottomSheet(onDismissRequest = { if (hide) onDismiss() }, sheetState = sheetState, containerColor = BS.base) {
+    BrandSheet(onDismissRequest = { if (hide) onDismiss() }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().then(if (full) Modifier.fillMaxHeight() else Modifier).navigationBarsPadding().imePadding()) {
             bar()
             val body = Modifier.fillMaxWidth().weight(1f, fill = full)
@@ -281,16 +276,14 @@ internal fun AdminField(
     }
 }
 
-/** A chip (the iPhone's `SongChip`): a tag, an artist, a Tipo. Filled in the accent when chosen; [removable] adds «×». */
+/** A chip (the iPhone's `SongChip`): a tag, an artist, a Tipo; [removable] adds «×». */
 @Composable
 internal fun AdminChip(text: String, selected: Boolean, onClick: () -> Unit, removable: Boolean = false, enabled: Boolean = true) {
     Row(
         Modifier
-            .alpha(if (enabled) 1f else 0.5f)
-            .clip(CircleShape)
-            .background(if (selected) BS.accent else BS.ink.copy(alpha = 0.06f))
-            .border(1.dp, if (selected) Color.Transparent else BS.ink.copy(alpha = 0.12f), CircleShape)
-            .clickable(enabled = enabled, role = if (removable) Role.Button else Role.Checkbox, onClick = onClick)
+            .enabledLook(enabled)
+            .clickable(enabled = enabled, role = if (removable) Role.Button else Role.Checkbox, onClick = felt(Haptic.Pick, onClick))
+            .chosen(selected)
             .semantics(mergeDescendants = true) {
                 contentDescription = if (removable) "Quitar $text" else text
                 if (!removable) stateDescription = if (selected) "elegido" else "sin elegir"
@@ -299,7 +292,7 @@ internal fun AdminChip(text: String, selected: Boolean, onClick: () -> Unit, rem
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        val ink = if (selected) BS.base else BS.ink
+        val ink = chosenInk(selected)
         Text(text, style = bsBody(14, if (selected) BodyWeight.Semibold else BodyWeight.Regular), color = ink)
         if (removable) LineIcon(LineIcons.close, 11.dp, ink)
     }
@@ -323,7 +316,7 @@ internal fun AdminSwitchRow(title: String, on: Boolean, onChange: (Boolean) -> U
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .clickable(enabled = enabled, role = Role.Switch) { onChange(!on) }
+            .clickable(enabled = enabled, role = Role.Switch, onClick = felt(Haptic.Toggle) { onChange(!on) })
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -332,17 +325,7 @@ internal fun AdminSwitchRow(title: String, on: Boolean, onChange: (Boolean) -> U
             Text(title, style = bsBody(16, if (detail != null) BodyWeight.Semibold else BodyWeight.Regular), color = BS.ink)
             if (detail != null) Text(detail, style = bsBody(13), color = BS.inkDim)
         }
-        Switch(
-            checked = on,
-            onCheckedChange = null,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = BS.base,
-                checkedTrackColor = BS.accent,
-                uncheckedThumbColor = BS.inkMuted,
-                uncheckedTrackColor = BS.ink.copy(alpha = 0.08f),
-            ),
-        )
+        BrandSwitch(on, null, enabled)
     }
 }
 
@@ -352,7 +335,7 @@ internal fun AdminOutcomeLine(text: String, good: Boolean) {
     AdminLine(text, if (good) LineIcons.check else LineIcons.warning, if (good) BS.positive else BS.warning, size = 14)
 }
 
-/** The accent «+» circle at the end of a title row («Agregar miembro», «Nueva canción»). */
+/** The cyan «+» circle at the end of a title row («Agregar miembro», «Nueva canción»). */
 @Composable
 internal fun AccentPlusButton(description: String, onClick: () -> Unit) {
     Box(
@@ -363,8 +346,8 @@ internal fun AccentPlusButton(description: String, onClick: () -> Unit) {
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(BS.accent), contentAlignment = Alignment.Center) {
-            LineIcon(LineIcons.plus, 18.dp, BS.base)
+        Box(Modifier.size(40.dp).brandFill(CircleShape), contentAlignment = Alignment.Center) {
+            LineIcon(LineIcons.plus, 18.dp, BS.onBrand)
         }
     }
 }
@@ -375,10 +358,10 @@ internal fun AdminFiltersPill(count: Int, onClick: () -> Unit) {
     val on = count > 0
     Row(
         Modifier
+            .clickable(role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(if (on) BS.accent.copy(alpha = 0.12f) else BS.ink.copy(alpha = 0.06f))
             .border(1.dp, if (on) BS.accent.copy(alpha = 0.4f) else BS.ink.copy(alpha = 0.12f), CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = if (on) "Filtros, $count activos" else "Filtros" }
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -390,8 +373,8 @@ internal fun AdminFiltersPill(count: Int, onClick: () -> Unit) {
             Text(
                 "$count",
                 style = bsBody(12, BodyWeight.Semibold),
-                color = BS.base,
-                modifier = Modifier.clip(CircleShape).background(BS.accent).padding(horizontal = 6.dp, vertical = 1.dp),
+                color = BS.onBrand,
+                modifier = Modifier.brandFill(CircleShape).padding(horizontal = 6.dp, vertical = 1.dp),
             )
         }
     }
@@ -429,19 +412,17 @@ private enum class PersonAsk { Disable, Delete, Revoke }
  * Toasts («Miembro agregado.», «Miembro eliminado.», «Esta persona ya no existe.») go out through [toast]. [pickPhoto]
  * opens the phone's photo picker and hands back the square JPEG (PhotoPrep.squareJpeg), as the profile's photo does;
  * nothing is called when the person cancels or the photo cannot be read. [reenter] is the profile's «Volver a entrar»
- * (`AppActions.reenter`), for a change the server asks a recent sign-in for. The system back runs [leave].
+ * (`AppActions.reenter`), for a change the server asks a recent sign-in for.
  */
 @Composable
 fun PeopleScreen(
     controller: PeopleController,
     runner: AdminRunner,
-    toast: (String) -> Unit,
+    toast: (AppToast) -> Unit,
     pickPhoto: ((ByteArray) -> Unit) -> Unit,
-    leave: () -> Unit,
     reenter: ((ReauthOutcome) -> Unit) -> Unit = { it(ReauthOutcome.NotCompleted) },
 ) {
     val state by controller.state.collectAsState()
-    val haptics = LocalHapticFeedback.current
     var filtersOpen by remember(controller) { mutableStateOf(false) }
 
     LaunchedEffect(controller) { if (controller.state.value.load == null) runner.act { controller.reload() } }
@@ -450,8 +431,6 @@ fun PeopleScreen(
         toast(line)
         controller.consumeToast()
     }
-    AdminHapticOn(state.refreshes) { haptics.performHapticFeedback(HapticFeedbackType.VirtualKey) }
-    BackHandler { leave() }
 
     AdminPullToRefresh(start = { done -> runner.perform({ controller.refresh() }) { done() } }) {
         ReadingColumn {
@@ -503,8 +482,8 @@ fun PeopleContent(
         }
         when (val load = state.load) {
             null -> AdminSpinner()
-            PeopleLoad.Forbidden -> AdminQuiet(PeopleCopy.FORBIDDEN)
-            PeopleLoad.Failed -> AdminFailed(PeopleCopy.FAILED, PeopleCopy.RETRY, retry)
+            PeopleLoad.Forbidden -> QuietState(PeopleCopy.FORBIDDEN, QuietIcon.Closed)
+            PeopleLoad.Failed -> QuietState(PeopleCopy.FAILED, QuietIcon.Failed, action = PeopleCopy.RETRY, run = retry)
             is PeopleLoad.Loaded -> {
                 val options = load.read.options
                 Segments(state.scopes.map { Segment(it.scope, it.label, it.count) }, state.scope, onScope)
@@ -514,7 +493,7 @@ fun PeopleContent(
                 }
                 val shown = state.shown
                 when {
-                    shown.isEmpty() -> AdminQuiet(state.emptyLine)
+                    shown.isEmpty() -> QuietState(state.emptyLine, QuietIcon.NoMatch)
                     state.searching -> PeopleRows(shown, options, open)
                     else -> state.letters.forEach { group ->
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -735,7 +714,7 @@ fun PersonSheetContent(
 ) {
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         if (person == null) {
-            AdminQuiet(PeopleCopy.GONE)
+            QuietState(PeopleCopy.GONE)
             return@Column
         }
         val idle = panel.busy == null
@@ -808,10 +787,10 @@ private fun PersonHead(person: TeamPerson, options: PeopleOptions, photoBusy: Bo
                     .offset(2.dp, 2.dp)
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(BS.accent)
+                    .background(BS.brand)
                     .border(2.dp, BS.base, CircleShape),
                 contentAlignment = Alignment.Center,
-            ) { LineIcon(PeopleIcons.camera, 13.dp, BS.base) }
+            ) { LineIcon(PeopleIcons.camera, 13.dp, BS.onBrand) }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(person.shownName, style = bsDisplay(26), color = BS.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -843,7 +822,7 @@ private fun PersonAction(icon: ImageVector, title: String, tint: Color = BS.ink,
             .fillMaxWidth()
             .defaultMinSize(minHeight = 50.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .alpha(if (enabled || running) 1f else 0.5f)
+            .enabledLook(enabled || running)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -976,10 +955,10 @@ private fun RoleMenu(role: String, options: PeopleOptions, enabled: Boolean, pic
                 Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
+                    .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
                     .clip(shape)
                     .background(BS.card)
                     .border(1.dp, BS.ink.copy(alpha = 0.12f), shape)
-                    .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
                     .semantics { contentDescription = "${PeopleCopy.FIELD_ROLE}, $label" }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,

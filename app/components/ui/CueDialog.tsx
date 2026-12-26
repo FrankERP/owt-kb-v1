@@ -146,7 +146,8 @@ export default function CueDialog({
   onDismiss: (reason: DismissReason) => void;
   restoreFocusRef?: React.RefObject<HTMLElement | null>;
   fallbackFocusRef?: React.RefObject<HTMLElement | null>;
-  mode?: "modal" | "sheet";
+  /** `page` covers the whole screen and brings its own head (Atril): no backdrop to tap, no grip, no card. */
+  mode?: "modal" | "sheet" | "page";
   size?: "sm" | "md" | "lg";
 }) {
   const id = useId();
@@ -422,8 +423,8 @@ export default function CueDialog({
           data-cue-layer={id}
           aria-hidden={isLowerLayer ? "true" : undefined}
           inert={isLowerLayer ? true : undefined}
-          className="fixed inset-0 z-[90] flex items-start justify-center px-4 py-4 sm:items-center"
-          style={{ paddingTop: "max(1rem, env(safe-area-inset-top))", paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
+          className={`fixed inset-0 z-[90] flex justify-center ${mode === "page" ? "" : "items-start px-4 py-4 sm:items-center"}`}
+          style={mode === "page" ? undefined : { paddingTop: "max(1rem, env(safe-area-inset-top))", paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
         >
           <m.button
             data-cue-backdrop=""
@@ -431,7 +432,7 @@ export default function CueDialog({
             aria-label="Cerrar"
             tabIndex={-1}
             onClick={() => top && open && onDismiss("backdrop")}
-            className="absolute inset-0 cursor-default bg-scrim/[0.68] backdrop-blur-md"
+            className="press-none absolute inset-0 cursor-default bg-scrim/[0.68] backdrop-blur-md"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, transition: { duration: MS.base / 1000, ease: EASE_OUT } }}
             exit={{ opacity: 0, transition: { duration: EXIT_MS / 1000, ease: EASE_IN } }}
@@ -459,8 +460,12 @@ export default function CueDialog({
                 ? { y: "100%", transition: { duration: EXIT_MS / 1000, ease: EASE_IN } }
                 : { scale: 0.98, opacity: 0, transition: { duration: EXIT_MS / 1000, ease: EASE_IN } }
             }
-            className={`brand-facet-panel brand-surface relative z-10 flex w-full ${sizeClass} flex-col overflow-hidden border-accent/25 shadow-2xl focus:outline-none ${
-              mode === "sheet"
+            className={`relative z-10 flex w-full flex-col overflow-hidden focus:outline-none ${
+              mode === "page" ? "" : `brand-facet-panel brand-surface border-accent/25 shadow-2xl ${sizeClass}`
+            } ${
+              mode === "page"
+                ? "h-[100dvh] bg-surface-base pt-[env(safe-area-inset-top)] text-ink"
+                : mode === "sheet"
                 ? "mt-auto max-h-[92svh] rounded-t-2xl sm:mt-0 sm:max-h-[min(86svh,52rem)] sm:rounded-2xl"
                 : "max-h-[min(92svh,54rem)] rounded-2xl"
             }`}

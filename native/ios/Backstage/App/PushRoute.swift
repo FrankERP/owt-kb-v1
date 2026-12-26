@@ -87,6 +87,14 @@ enum PushTarget: Equatable {
     /// Opened by the Jóvenes screen: the meeting when its list holds the token, else Jóvenes' first page.
     case jovenesMeeting(token: String)
 
+    /// The service it opens, for the two targets that open one.
+    var serviceId: String? {
+        switch self {
+        case .service(let service), .proposal(let service): return service.id
+        case .home, .admin, .adminAvailability, .jovenesMeeting: return nil
+        }
+    }
+
     /// Opened from the Admin tab (the others from Inicio).
     var isAdmin: Bool { self == .admin || self == .adminAvailability }
 
@@ -94,6 +102,36 @@ enum PushTarget: Equatable {
     var isJovenes: Bool {
         if case .jovenesMeeting = self { return true }
         return false
+    }
+}
+
+/// The part of a screen a notice is about, when it says so: its push category (`kind`) and its title, read together with
+/// the screen it opens. `assignments` alone names nothing (a new team, a message or a moved date): its title does.
+enum ArrivalPart: Hashable, Sendable {
+    /// The service itself: its date, its hour or its name.
+    case head
+    /// The pastor's message and the team's.
+    case notes
+    /// A service's setlist changed.
+    case setlist
+    /// The answer to a setlist proposal.
+    case review
+
+    static func of(kind: String?, title: String?, target: PushTarget) -> ArrivalPart? {
+        switch target {
+        case .service:
+            switch title {
+            case "Mensaje del pastor", "Mensaje para el equipo": return .notes
+            case "Cambió tu servicio": return .head
+            default: return kind == "setlist" ? .setlist : nil
+            }
+        case .proposal:
+            // A reopen may come with no note, and the push does not say: the last comment may be an old one. With a note,
+            // it is at the top of the page anyway.
+            return kind == "proposals" && title != "Propuesta reabierta" ? .review : nil
+        case .home, .admin, .adminAvailability, .jovenesMeeting:
+            return nil
+        }
     }
 }
 

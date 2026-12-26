@@ -71,9 +71,16 @@ struct ServiceSeenSection: View {
 
 // MARK: «Abrió el servicio» (D4)
 
+extension EnvironmentValues {
+    /// Off where a service shows only because the screen had to show something (another month beside the Calendario's
+    /// list): nobody opened it.
+    @Entry var countsAsOpened = true
+}
+
 extension View {
-    /// Records that the person saw this service whole (its page, Inicio's next service, the Calendario's day).
-    /// Throttled per service in the model; never on a long-press preview.
+    /// Records that the person saw this service whole (its page, Inicio's next service, the Calendario's day, an
+    /// aviso's on an iPad).
+    /// Throttled per service in the model; never on a long-press preview, nor where `countsAsOpened` is off.
     func recordsServiceOpen(_ roleId: String) -> some View {
         modifier(RecordsServiceOpen(roleId: roleId))
     }
@@ -82,13 +89,20 @@ extension View {
 private struct RecordsServiceOpen: ViewModifier {
     /// Optional: a test draws Inicio's screen with no model (`SnapshotTests`), and then nothing is recorded.
     @Environment(AppModel.self) private var model: AppModel?
+    @Environment(\.countsAsOpened) private var counts
     let roleId: String
+
+    private var opened: String? { counts ? roleId : nil }
 
     func body(content: Content) -> some View {
         content
-            .onAppear { model?.recordServiceOpened(roleId: roleId) }
-            // The same spot can show another service (Inicio's next one after a refresh).
-            .onChange(of: roleId) { _, now in model?.recordServiceOpened(roleId: now) }
+            .onAppear { record(opened) }
+            // The same spot can show another service (Inicio's next one after a refresh), or the one it shows be chosen.
+            .onChange(of: opened) { _, now in record(now) }
+    }
+
+    private func record(_ id: String?) {
+        if let id { model?.recordServiceOpened(roleId: id) }
     }
 }
 

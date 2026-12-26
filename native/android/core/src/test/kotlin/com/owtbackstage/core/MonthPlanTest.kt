@@ -415,7 +415,7 @@ class MonthPlanTest {
         val applyReplies = ArrayDeque<MonthApplyOutcome>()
         val saves = mutableListOf<String>()
         val saveReplies = ArrayDeque<MonthProposalSaveOutcome>()
-        val changed = mutableListOf<String?>()
+        val changed = mutableListOf<AppToast?>()
         var month = current
         val controller = MonthPlanController(
             MonthPlanController.Calls(
@@ -427,6 +427,52 @@ class MonthPlanTest {
             currentMonth = { month },
         )
         val s get() = controller.state.value
+    }
+
+    @Test fun theSolvesClockStartsWithItAndEndsWithIt() = runBlocking {
+        var clock = 1_000L
+        var during: Long? = null
+        lateinit var controller: MonthPlanController
+        controller = MonthPlanController(
+            MonthPlanController.Calls(
+                solve = { during = controller.state.value.solvingSince; clock = 90_000L; MonthSolveOutcome.Failed },
+                apply = { MonthApplyOutcome.Unknown },
+                proposalSave = { MonthProposalSaveOutcome.Unknown },
+                changed = {},
+            ),
+            now = { clock },
+            currentMonth = { "2026-12" },
+        )
+        controller.open()
+        controller.generate()
+        assertEquals(1_000L, during)
+        assertNull(controller.state.value.solvingSince)
+        assertEquals("0:00", MonthPlanScreen.elapsed(1_000L, 900L))
+        assertEquals("0:09", MonthPlanScreen.elapsed(1_000L, 10_900L))
+        assertEquals("1:05", MonthPlanScreen.elapsed(0L, 65_000L))
+        assertEquals(MonthPlanCopy.WAIT, MonthPlanScreen.waitLine(0L, 59_999L))
+        assertEquals(MonthPlanCopy.LONG_WAIT, MonthPlanScreen.waitLine(0L, 60_000L))
+    }
+
+    @Test fun theSeatsFillInOrderInsideOneSequence() {
+        for (count in listOf(1, 7, 90)) {
+            assertEquals(0f, MonthPlanScreen.fill(count - 1, count, 0f), 0f)
+            assertEquals("all of them by its end", 1f, MonthPlanScreen.fill(count - 1, count, 1f), 0.0001f)
+            for (i in 1 until count) assertTrue(MonthPlanScreen.fill(i, count, 0.4f) <= MonthPlanScreen.fill(i - 1, count, 0.4f))
+        }
+    }
+
+    /** «Planear enero» opens on January, whatever month was picked last; a plan already solved stays as it is. */
+    @Test fun openingOnAMonthMovesOnlyTheForm() = runBlocking {
+        val r = Rig()
+        r.controller.open()
+        r.controller.chooseMonth("2027-02")
+        r.controller.openOn("2027-01")
+        assertEquals("2027-01", r.s.plan?.form?.first)
+        r.solveReplies.add(MonthPlanJson.solved("solveStored"))
+        r.controller.generate()
+        r.controller.openOn("2027-02")
+        assertEquals("2027-01", r.s.plan?.form?.first)
     }
 
     @Test fun theControllerGeneratesCreatesAndContinuesByItself() = runBlocking {
@@ -444,7 +490,7 @@ class MonthPlanTest {
         assertEquals("the automatic continue", 2, r.applies.size)
         assertEquals("{\"proposal\":\"0123456789abcdefghjkmnpqrs\"}", r.applies[0])
         assertEquals(MonthPlanState.CreateEnd.Done, r.s.plan?.create?.end)
-        assertEquals(listOf<String?>("Listo: 2 borradores creados."), r.changed)
+        assertEquals(listOf<AppToast?>(AppToast.good("Listo: 2 borradores creados.")), r.changed)
         assertEquals(1, r.s.done)
         assertFalse(r.s.pending)
         r.controller.finish()
@@ -459,7 +505,7 @@ class MonthPlanTest {
         r.controller.create()
         assertTrue("«Creación sin terminar»", r.s.pending)
         assertEquals("Creación sin terminar", AdminOptionsCopy.attention(r.s.pending, null))
-        assertEquals(listOf<String?>(null), r.changed)
+        assertEquals(listOf<AppToast?>(null), r.changed)
         // A new CDMX month does not drop a create that may continue.
         r.month = "2027-01"
         r.controller.open()
@@ -491,7 +537,7 @@ class MonthPlanTest {
         // It landed: the version replaces the cards, and «Crear» is back.
         assertNull(r.s.plan?.unsettledEdit)
         assertEquals("1123456789abcdefghjkmnpqrs", r.s.plan?.currentHandle)
-        assertEquals(ProposalEditCopy.SAVED, r.s.toast)
+        assertEquals(AppToast.good(ProposalEditCopy.SAVED), r.s.toast)
         r.controller.proposalEnded(ProposalEditCopy.SUPERSEDED, "1123456789abcdefghjkmnpqrs")
         assertEquals(MonthPlanScreen.Bar.Plan(listOf(ProposalEditCopy.SUPERSEDED), MonthPlanScreen.Primary.Generate), MonthPlanScreen.bar(r.s.plan!!))
     }

@@ -140,3 +140,34 @@ jobs:
           path: ${{ runner.temp }}/snapshots
           if-no-files-found: warn
           retention-days: 7
+
+  # The widget is written and switched off (native/ios/WIDGET.md): this compiles it, so it does not rot. Its own job and
+  # `continue-on-error`, because nothing of the app that ships depends on it.
+  widget:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the newest Xcode 27
+        run: |
+          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1)
+          sudo xcode-select -s "${xcode:?No Xcode 27 on this runner}"
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Turn the widget on and generate the project
+        working-directory: native/ios
+        run: |
+          sed -i '' 's/^# include: \[widget.yml\]/include: [widget.yml]/' project.yml
+          grep -q '^include: \[widget.yml\]' project.yml
+          xcodegen generate
+      - name: Build the app with the widget inside (no signing)
+        working-directory: native/ios
+        run: |
+          set +e
+          xcodebuild build -project Backstage.xcodeproj -scheme Backstage -configuration Release \
+            -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO > widget.log 2>&1
+          status=$?
+          grep -E "error:|BackstageWidget.appex|\*\* " widget.log | head -40
+          if [ "$status" -ne 0 ]; then tail -n 80 widget.log; fi
+          exit "$status"

@@ -63,6 +63,8 @@ data class ProposalEditorResponse(
         val teamNotes: String = "",
         val pastorMessage: String = "",
         val adminNotes: String? = null,
+        /** When the last review landed; its message, when it wrote one, carries the same instant. */
+        val reviewedAt: String? = null,
         val messages: List<ThreadMessage> = emptyList(),
     ) {
         val proposalStatus: ProposalStatus? get() = ProposalStatus.from(status)
@@ -464,7 +466,6 @@ object ProposalCopy {
     const val LEADS_THIS = "Diriges este servicio"
     const val UNAVAILABLE = "Ya no puedes proponer para este servicio."
     const val LOAD_FAILED = "No se pudo abrir la propuesta."
-    const val RETRY = "Intentar de nuevo"
     const val CLOSE = "Cerrar"
     const val SEND_TITLE = "¿Enviar la propuesta?"
     const val SEND_CONFIRM = "Enviar a revisión"
@@ -481,8 +482,9 @@ object ProposalCopy {
     const val SAVING = "Guardando…"
     const val SEND = "Enviar"
     const val SENDING = "Enviando…"
-    const val SENT_NOTE = "Propuesta enviada"
-    const val DRAFT_NOTE = "Borrador guardado"
+    const val SENT_NOTE = "Enviada"
+    const val DRAFT_NOTE = "Guardado"
+    const val REQUESTED_TITLE = "Te pidieron cambios"
     const val HEAD_EYEBROW = "PROPUESTA DE SETLIST"
     const val APPROVED_READ_ONLY = "Ya está aprobada: se ve aquí, sin cambios."
     const val UPDATED = "Propuesta actualizada"
@@ -496,8 +498,7 @@ object ProposalCopy {
     const val MOVE_DOWN = "Bajar"
     const val REMOVE_SONG = "Quitar de la propuesta"
     const val NO_SONGS_APPROVED = "Esta propuesta no tiene canciones."
-    const val NO_SONGS_YET = "Todavía no hay canciones"
-    const val NO_SONGS_HINT = "Elige de la Biblioteca las que propones para este servicio."
+    const val NO_SONGS_HINT = "Elige de la Biblioteca las canciones que propones para este servicio."
     const val ADD_SONGS = "Agregar canciones"
     const val NOTES_TITLE = "Notas"
     const val TEAM_NOTES_TITLE = "Notas para el equipo"
@@ -513,18 +514,23 @@ object ProposalCopy {
     /** The song picker (the iPhone's `SongPicker`). */
     const val PICKER_TITLE = "Agregar canciones"
     const val PICKER_SEARCH = "Buscar canción"
-    const val PICKER_IN_LIST = "En lista"
+    const val PICKER_IN_LIST = "En la lista"
+    const val PICKER_ADD = "Agregar"
     const val PICKER_DONE = "Listo"
     const val PICKER_NOT_WORSHIP = "La Biblioteca es del equipo de Alabanza."
 
+    /** The picker's counter: how many songs the set holds by now. */
+    fun pickerCount(n: Int): String = "$n en la lista"
+
     fun coLeads(names: List<String>): String = "También la editan ${joinNames(names)}"
 
-    fun original(key: String): String = "orig. $key"
+    fun original(key: String): String = "orig. ${Transpose.shown(key)}"
 
     /** The entry row's title on a service the caller leads. */
     fun entryTitle(status: ProposalStatus?): String = when (status) {
         null -> "Proponer setlist"
         ProposalStatus.Approved -> "Ver propuesta"
+        ProposalStatus.ChangesRequested -> "Ver qué cambiar"
         else -> "Editar propuesta"
     }
 
@@ -552,13 +558,40 @@ object ProposalCopy {
     /** The key picker's choices (the iPhone's `ProposalSongRow.keys`). */
     val keys: List<String> = listOf(
         "A", "Am", "Bb", "Bbm", "B", "Bm", "C", "Cm",
-        "C#", "C#m", "D", "Dm", "Eb", "Ebm", "E", "Em",
-        "F", "Fm", "F#", "F#m", "G", "Gm", "Ab", "Abm",
+        "Db", "C#m", "D", "Dm", "Eb", "Ebm", "E", "Em",
+        "F", "Fm", "F#", "F#m", "G", "Gm", "Ab", "G#m",
     )
 
     /** Song id → its album cover, from the Biblioteca (empty until it loads: the rows show notes). */
     fun covers(catalogue: Catalogue): Map<String, String> =
         (catalogue as? Catalogue.Loaded)?.songs.orEmpty().mapNotNull { song -> song.cover?.let { song.id to it } }.toMap()
+}
+
+/**
+ * The approvals this phone has already shown: «Aprobada» shines the first time only (package «Los momentos», E). A
+ * proposal seen open again is forgotten, so its next approval is news. The phone's, like the letter size.
+ */
+class ApprovalSeen(private val store: KeyValueStore) {
+    /** True once per approval; asking marks it seen. */
+    fun firstTime(roleId: String): Boolean {
+        val seen = ids()
+        if (roleId in seen) return false
+        store[KEY] = (seen + roleId).takeLast(KEPT).joinToString(",")
+        return true
+    }
+
+    fun reopened(roleId: String) {
+        val seen = ids()
+        if (roleId in seen) store[KEY] = (seen - roleId).joinToString(",")
+    }
+
+    private fun ids(): List<String> = store[KEY].orEmpty().split(",").filter { it.isNotEmpty() }
+
+    private companion object {
+        const val KEY = "proposals.approvalsSeen"
+        /** A few months of one lead's services: older ones are past and no longer open. */
+        const val KEPT = 60
+    }
 }
 
 // MARK: The editor's controller
@@ -621,8 +654,8 @@ class ProposalComposer(private val roleId: String, private val calls: Calls) {
         val editor: ProposalEditorResponse? = null,
         val draft: ProposalDraftState? = null,
         val reloading: Boolean = false,
-        /** «Propuesta enviada» / «Borrador guardado» for a moment after a save; the screen clears it ([clearSavedNote]). */
-        val savedNote: String? = null,
+        /** The save that just landed, for a moment: its own button says so, and the screen clears it ([clearSaved]). */
+        val saved: ProposalStatus? = null,
         /** Bumped by each save that landed (the success haptic). */
         val saves: Int = 0,
         /** The proposal's thread as the last save or message answered it, until the next load or reload. */
@@ -651,6 +684,20 @@ class ProposalComposer(private val roleId: String, private val calls: Calls) {
         /** The others who also edit it («También la editan …»). */
         val coLeads: List<String> get() = editor?.proposal?.contributors.orEmpty().filter { !it.mine }.map { it.name }
 
+        /**
+         * What the reviewer asked for, while «Cambios solicitados» waits on the lead: their latest request in the
+         * PROPOSAL's own thread since its last review (what admins write on the service carries the same kind and is
+         * about something else). A proposal reopened without a word has none, rather than what an earlier review asked.
+         * An old proposal's comments are drawn apart ([ProposalEditorResponse.Proposal.adminNotes]).
+         */
+        val requestedChange: ThreadMessage?
+            get() {
+                if (draft?.status != ProposalStatus.ChangesRequested) return null
+                val messages = savedMessages ?: editor?.proposal?.messages.orEmpty()
+                val since = parseInstant(editor?.proposal?.reviewedAt)
+                return messages.filter { it.kind == CHANGE_REQUEST && (since == null || parseInstant(it.at)?.isBefore(since) != true) }.maxByOrNull { it.at ?: "" }
+            }
+
         /** The composer shows only through the service day (CDMX). */
         fun threadOpen(nowMillis: Long = System.currentTimeMillis()): Boolean =
             editor?.let { ProposalThreadRule.isOpen(it.role.date, nowMillis) } ?: false
@@ -675,7 +722,7 @@ class ProposalComposer(private val roleId: String, private val calls: Calls) {
 
     fun dismissNotice() = edit { it.dismissNotice() }
 
-    fun clearSavedNote() = publish { it.copy(savedNote = null) }
+    fun clearSaved() = publish { it.copy(saved = null) }
 
     suspend fun load() {
         publish { it.copy(phase = Phase.Loading) }
@@ -715,7 +762,7 @@ class ProposalComposer(private val roleId: String, private val calls: Calls) {
     /** «Guardar borrador» ([ProposalStatus.Draft]) or the confirmed «Enviar» ([ProposalStatus.Pending]). */
     suspend fun save(target: ProposalStatus): ProposalSaveOutcome? {
         val body = draft?.beginSave(target) ?: return null
-        publish()
+        publish { it.copy(saved = null) }
         val outcome = calls.save(body)
         draft?.finishSave(outcome)
         publish()
@@ -725,7 +772,7 @@ class ProposalComposer(private val roleId: String, private val calls: Calls) {
                 it.copy(
                     savedMessages = messages ?: it.savedMessages,
                     saves = it.saves + 1,
-                    savedNote = if (target == ProposalStatus.Pending) ProposalCopy.SENT_NOTE else ProposalCopy.DRAFT_NOTE,
+                    saved = target,
                 )
             }
         }
@@ -781,6 +828,9 @@ class ProposalComposer(private val roleId: String, private val calls: Calls) {
     }
 
     companion object {
+        /** The thread message a request for changes leaves (`app/utils/proposalReviewCommit.ts`). */
+        const val CHANGE_REQUEST = "admin_change_request"
+
         /** Deduplicated by key, oldest first by the ISO instant's text (the iPhone's order). */
         fun merged(service: List<ThreadMessage>, proposal: List<ThreadMessage>): List<ThreadMessage> {
             val seen = HashSet<String>()

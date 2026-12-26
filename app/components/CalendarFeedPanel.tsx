@@ -57,9 +57,9 @@ export default function CalendarFeedPanel({ initial }: { initial: CalendarFeedSt
   async function copy(url: string) {
     try {
       await navigator.clipboard.writeText(url);
-      toast({ message: "Enlace copiado", tone: "ok", duration: 2500 });
+      toast({ message: "Enlace copiado", tone: "ok" });
     } catch {
-      toast({ message: "No se pudo copiar. Mantén presionado el enlace para copiarlo.", tone: "error", duration: 3500 });
+      toast({ message: "No se pudo copiar. Mantén presionado el enlace para copiarlo.", tone: "error" });
     }
   }
 
@@ -72,10 +72,10 @@ export default function CalendarFeedPanel({ initial }: { initial: CalendarFeedSt
       if (!body?.urls?.all) throw new Error("respuesta sin enlace");
       setState((prev) => ({ kind: "ready", urls: body.urls!, preview: prev.kind === "ready" ? prev.preview : undefined }));
       setConfirmOpen(false);
-      toast({ message: "Listo. Suscríbete otra vez con el enlace nuevo.", tone: "ok", duration: 4000 });
+      toast({ message: "Listo. Suscríbete otra vez con el enlace nuevo.", tone: "ok" });
     } catch {
       // Stay open: the old link still works when the change did not happen.
-      toast({ message: "No se pudo generar el enlace nuevo. Intenta otra vez.", tone: "error", duration: 4000 });
+      toast({ message: "No se pudo generar el enlace nuevo. Intenta otra vez.", tone: "error" });
     } finally {
       setRotating(false);
     }

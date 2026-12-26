@@ -193,10 +193,12 @@ data class PlannerSheetStatus(
     val frozen: Boolean = false,
     /** An unknown edit or delete: «Guardar» stays off until the sheet is closed. */
     val settled: Boolean = false,
+    /** This save published the meeting: the sheet says so in the form's place, and «Listo» closes it. */
+    val published: PublishedResult? = null,
     /** The write ended in a way that closes the sheet (its toast already went). */
     val closed: Boolean = false,
 ) {
-    val locked: Boolean get() = saving || frozen || settled
+    val locked: Boolean get() = saving || frozen || settled || published != null
 }
 
 /** What «Cancelar» on a sheet does. */
@@ -216,7 +218,7 @@ abstract class PlannerMeetingSheet<F>(
     form: F,
     val stored: PlannerCard?,
     val token: String,
-    private val toast: (String) -> Unit,
+    private val toast: (AppToast) -> Unit,
     private val launch: (suspend () -> Unit) -> Unit,
 ) {
     data class State<F>(val form: F, val opened: F, val status: PlannerSheetStatus = PlannerSheetStatus()) {
@@ -236,27 +238,29 @@ abstract class PlannerMeetingSheet<F>(
     /** «Cancelar»: a create we could not confirm may have landed, so the month is read before closing. */
     fun close(): SheetClose {
         val s = _state.value
-        if (s.dirty && !s.status.frozen && !s.status.settled) return SheetClose.AskDiscard
+        if (s.dirty && !s.status.frozen && !s.status.settled && s.status.published == null) return SheetClose.AskDiscard
         if (s.status.frozen) launch { controller.reload() }
         return SheetClose.Close
     }
 
     protected fun refuse(line: String) = _state.update { it.copy(status = it.status.copy(message = line)) }
 
-    /** Sends, then acts on D5's table. */
-    protected suspend fun run(request: PlannerWriteRequest, created: Boolean, deleting: Boolean, date: String) {
+    /** Sends, then acts on D5's table. [publishes]: what the sheet says when this save makes the meeting public. */
+    protected suspend fun run(request: PlannerWriteRequest, created: Boolean, deleting: Boolean, date: String, publishes: PublishedResult? = null) {
         val s = _state.value.status
         val month = controller.body?.month ?: return
         if (s.saving) return
         _state.update { it.copy(status = it.status.copy(saving = true, message = null)) }
-        val end = PlannerSheetEnd.of(controller.write(request), created, deleting, date, month)
+        val write = controller.write(request)
+        val end = PlannerSheetEnd.of(write, created, deleting, date, month)
+        val published = publishes?.takeIf { write is PlannerWrite.Saved }
         _state.update { it.copy(status = it.status.copy(saving = false)) }
         when (end) {
             is PlannerSheetEnd.Close -> {
-                toast(end.toast)
+                if (published == null) toast(end.toast)
                 val moveTo = end.month
                 launch { if (moveTo != null) controller.show(moveTo) else controller.reload() }
-                _state.update { it.copy(status = it.status.copy(closed = true)) }
+                _state.update { it.copy(status = it.status.copy(published = published, closed = published == null)) }
             }
             is PlannerSheetEnd.Stay -> refuse(end.line)
             is PlannerSheetEnd.Frozen -> _state.update { it.copy(status = it.status.copy(frozen = true, message = end.line)) }
@@ -288,7 +292,7 @@ class PlannerSaturdaySheet(
     form: PlannerSaturdayForm,
     stored: PlannerCard?,
     token: String,
-    toast: (String) -> Unit,
+    toast: (AppToast) -> Unit,
     launch: (suspend () -> Unit) -> Unit,
 ) : PlannerMeetingSheet<PlannerSaturdayForm>(controller, body, form, stored, token, toast, launch) {
     /** «Ya hay una reunión ese día» under a new meeting's date. */
@@ -314,7 +318,9 @@ class PlannerSaturdaySheet(
         } else {
             PlannerWriteRequest.Create(PlannerCreateBody(token, PlannerForm.Saturday(trimmed)))
         }
-        run(request, created = stored == null, deleting = false, date = form.date)
+        // The program is not in this sheet, and one that asks Alabanza for music tells its admins too: no number.
+        val publishes = if (form.published && stored?.published != true) PublishedResult.meeting("Reunión publicada", form.title, "Reunión", form.date, told = null) else null
+        run(request, created = stored == null, deleting = false, date = form.date, publishes)
     }
 }
 
@@ -325,7 +331,7 @@ class PlannerGroupSheet(
     form: PlannerGroupForm,
     stored: PlannerCard?,
     token: String,
-    toast: (String) -> Unit,
+    toast: (AppToast) -> Unit,
     launch: (suspend () -> Unit) -> Unit,
 ) : PlannerMeetingSheet<PlannerGroupForm>(controller, body, form, stored, token, toast, launch) {
     /** [PlannerCopy.LOSES_ACCESS] shows while this is true. */
@@ -354,7 +360,9 @@ class PlannerGroupSheet(
         } else {
             PlannerWriteRequest.Create(PlannerCreateBody(token, PlannerForm.Group(sent)))
         }
-        run(request, created = stored == null, deleting = false, date = form.date)
+        // A group's meeting tells nobody (`ministryEventNotices.ts`).
+        val publishes = if (form.published && stored?.published != true) PublishedResult.meeting("Reunión publicada", form.title, "Reunión de grupo", form.date, told = 0) else null
+        run(request, created = stored == null, deleting = false, date = form.date, publishes)
     }
 }
 
@@ -366,7 +374,7 @@ class ProgramEditor(
     private val calls: Calls,
     private val token: String,
     private val date: String,
-    private val toast: (String) -> Unit,
+    private val toast: (AppToast) -> Unit,
     private val launch: (suspend () -> Unit) -> Unit,
 ) {
     /** Where the editor reads and writes, and what it reads again after. */
@@ -439,7 +447,7 @@ class ProgramEditor(
                 it.copy(phase = Phase.Loaded, program = answer.body, lines = answer.body.lines, opened = answer.body.lines)
             }
             PlannerRead.Gone -> {
-                toast(PlannerCopy.GONE)
+                toast(AppToast.bad(PlannerCopy.GONE))
                 calls.after()
                 _state.update { it.copy(closed = true) }
             }
@@ -500,15 +508,15 @@ class ProgramEditor(
         _state.update { it.copy(saving = true, message = null) }
         val write = calls.write(PlannerWriteRequest.Program(token, PlannerProgramBody(rev, program.date, s.lines)))
         _state.update { it.copy(saving = false) }
-        fun closeWith(line: String) {
+        fun closeWith(line: AppToast) {
             toast(line)
             _state.update { it.copy(closed = true) }
             launch { calls.after() }
         }
         when (write) {
-            is PlannerWrite.Saved -> closeWith(PlannerCopy.PROGRAM_SAVED)
-            PlannerWrite.Stale, PlannerWrite.AlreadyCreated -> closeWith(PlannerCopy.STALE)
-            PlannerWrite.Gone -> closeWith(PlannerCopy.GONE)
+            is PlannerWrite.Saved -> closeWith(AppToast.good(PlannerCopy.PROGRAM_SAVED))
+            PlannerWrite.Stale, PlannerWrite.AlreadyCreated -> closeWith(AppToast.bad(PlannerCopy.STALE))
+            PlannerWrite.Gone -> closeWith(AppToast.bad(PlannerCopy.GONE))
             is PlannerWrite.NotAllowed -> _state.update { it.copy(message = write.line) }
             is PlannerWrite.Refused -> _state.update { it.copy(message = write.line) }
             PlannerWrite.NotRun -> _state.update { it.copy(message = PlannerCopy.NOT_RUN) }

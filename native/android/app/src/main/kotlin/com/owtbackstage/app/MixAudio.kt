@@ -14,6 +14,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import com.owtbackstage.core.MixPlayer
 
@@ -39,7 +40,18 @@ class MixAudio(private val context: Context, private val events: () -> MixPlayer
     /** A mix is in the player: what it reports belongs to the player's [MixPlayer]. */
     private var loaded = false
 
+    /** Kept here too: it can be picked while the first mix is still being asked for, before there is a player. */
+    private var speed = 1f
+
     private fun player(): ExoPlayer = player ?: ExoPlayer.Builder(context)
+        .setLoadControl(
+            DefaultLoadControl.Builder()
+                // What already sounded stays: a part repeated for ten minutes is downloaded once, not on every pass.
+                .setBackBuffer(BACK_BUFFER_MS, true)
+                // By time and not by size, or two minutes of a heavy file would leave no room for what comes next.
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .build(),
+        )
         // Music, with focus: another app's sound or a call pauses the mix.
         .setAudioAttributes(
             AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
@@ -55,6 +67,7 @@ class MixAudio(private val context: Context, private val events: () -> MixPlayer
         .build()
         .also {
             it.addListener(listener)
+            it.setPlaybackSpeed(speed)
             player = it
         }
 
@@ -99,6 +112,14 @@ class MixAudio(private val context: Context, private val events: () -> MixPlayer
         report()
     }
 
+    /** ExoPlayer stretches the sound and leaves its pitch alone, and keeps the speed for the next mix. */
+    override fun setRate(rate: Float) {
+        speed = rate
+        player?.setPlaybackSpeed(rate)
+    }
+
+    override fun position(): Double? = if (loaded) player?.let { it.currentPosition / 1000.0 } else null
+
     override fun clear() {
         loaded = false
         main.removeCallbacks(tick)
@@ -123,6 +144,14 @@ class MixAudio(private val context: Context, private val events: () -> MixPlayer
     }
 
     private val listener = object : Player.Listener {
+        /**
+         * The lock screen, the headphones and the car move this player without asking [MixPlayer]: their ±15 s and
+         * «anterior» leave a repeated part by the same rule as the app's. Runs before [onEvents] reports the new place.
+         */
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            if (loaded && reason == Player.DISCONTINUITY_REASON_SEEK) events().sought(newPosition.positionMs / 1000.0)
+        }
+
         override fun onEvents(player: Player, changes: Player.Events) {
             if (!loaded || player.playerError != null) return
             if (changes.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) && player.playbackState == Player.STATE_ENDED) {
@@ -164,6 +193,7 @@ class MixAudio(private val context: Context, private val events: () -> MixPlayer
     private companion object {
         const val TAG = "MixAudio"
         const val JUMP_MS = 15_000L
+        const val BACK_BUFFER_MS = 120_000
         const val TICK_MS = 250L
     }
 }

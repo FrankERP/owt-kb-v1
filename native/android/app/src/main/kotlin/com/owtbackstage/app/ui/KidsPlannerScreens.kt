@@ -28,7 +28,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -42,7 +41,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -54,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.DayMath
 import com.owtbackstage.core.KidsAvailability
 import com.owtbackstage.core.KidsBoard
@@ -73,7 +72,6 @@ import com.owtbackstage.core.KidsSeat
 import com.owtbackstage.core.KidsSeatView
 import com.owtbackstage.core.KidsSection
 import com.owtbackstage.core.KidsWirePair
-import com.owtbackstage.core.PlannerCopy
 import com.owtbackstage.core.ServiceDay
 import com.owtbackstage.core.ServiceKind
 
@@ -113,7 +111,7 @@ fun KidsPlanEntry(onClick: () -> Unit) {
 fun KidsPlannerScreen(
     controller: KidsPlannerController,
     runner: AdminRunner,
-    toast: (String) -> Unit,
+    toast: (AppToast) -> Unit,
     lostAccess: () -> Unit,
     leave: (() -> Unit)?,
     leaveRequests: Int = 0,
@@ -144,7 +142,7 @@ fun KidsPlannerScreen(
             left = true
             picking = null
             pairSheet = null
-            toast(KidsCopy.LOST_ACCESS)
+            toast(AppToast.bad(KidsCopy.LOST_ACCESS))
             lostAccess()
             leave?.invoke()
         }
@@ -226,6 +224,8 @@ fun KidsPlannerScreen(
         }
     }
 
+    state.published?.let { PublishedSheet(it) { controller.resultSeen() } }
+
     val pick = picking
     if (pick != null && board != null && view != null) {
         view.seat(pick.date, pick.seat)?.let { seatView ->
@@ -273,7 +273,7 @@ fun KidsPlannerScreen(
 /** «Guardar (2)» at the foot while Sundays have unsaved seats. */
 @Composable
 fun KidsSaveBar(count: Int, saving: Boolean, enabled: Boolean, save: () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(BS.base).navigationBarsPadding()) {
+    Column(Modifier.footBar().fillMaxWidth().background(BS.base).navigationBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.08f)))
         BrandButton("Guardar ($count)", save, Modifier.padding(horizontal = 20.dp, vertical = 10.dp), busy = saving, enabled = enabled)
     }
@@ -295,11 +295,10 @@ fun KidsPlannerContent(
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
         when (state.phase) {
             KidsPlannerPhase.Loading -> PlannerSkeleton("Planear Kids")
-            KidsPlannerPhase.NoAccess -> QuietLine(KidsCopy.LOST_ACCESS)
-            KidsPlannerPhase.Failed -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            KidsPlannerPhase.NoAccess -> QuietState(KidsCopy.LOST_ACCESS, QuietIcon.Closed)
+            KidsPlannerPhase.Failed -> {
                 Text("Planear Kids", style = bsDisplay(46), color = BS.ink, modifier = Modifier.padding(top = 8.dp))
-                QuietLine(KidsCopy.MONTH_FAILED)
-                BrandButton("Reintentar", { act(KidsPlannerAction.Retry) })
+                QuietState(KidsCopy.MONTH_FAILED, QuietIcon.Failed) { act(KidsPlannerAction.Retry) }
             }
             KidsPlannerPhase.Loaded -> {
                 val board = state.board
@@ -352,7 +351,7 @@ private fun KidsLoaded(
 @Composable
 private fun KidsSundays(board: KidsBoard, view: KidsPlannerView, state: KidsPlannerState, act: (KidsPlannerAction) -> Unit) {
     if (board.sundays.isEmpty()) {
-        QuietLine(KidsCopy.NO_MONTH_SUNDAYS, Modifier.padding(top = 12.dp))
+        QuietState(KidsCopy.NO_MONTH_SUNDAYS, LineIcons.calendar)
         return
     }
     Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -364,7 +363,7 @@ private fun KidsSundays(board: KidsBoard, view: KidsPlannerView, state: KidsPlan
     }
     Text(KidsCopy.EXPLAIN, style = bsBody(13), color = BS.inkDim, modifier = Modifier.padding(top = 10.dp))
     if (board.isDirty && !state.saving) {
-        Text(KidsCopy.UNSAVED.uppercase(), style = bsLabel(11, 0.14f), color = BS.warning, modifier = Modifier.padding(top = 14.dp))
+        Text(KidsCopy.UNSAVED, style = bsBody(14, BodyWeight.Semibold), color = BS.warning, modifier = Modifier.padding(top = 14.dp))
     }
     state.message?.let { PlannerMessage(it, BS.negative, Modifier.padding(top = 12.dp)) }
     KidsBench(view)
@@ -430,9 +429,9 @@ fun KidsBenchChip(name: String, wait: String, note: String?, blocked: Boolean = 
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(name, style = bsBody(14, BodyWeight.Semibold), color = if (blocked) BS.inkDim else BS.ink)
-            if (nextUp) Text("LE TOCA", style = bsLabel(10, 0.12f), color = BS.accent)
+            if (nextUp) Text("Le toca", style = bsLabel(12, 0f), color = BS.accent)
         }
-        Text(wait.uppercase(), style = bsLabel(10, 0.1f), color = BS.inkDim)
+        Text(wait, style = bsLabel(12, 0f), color = BS.inkDim)
         if (note != null) Text(note, style = bsBody(12), color = if (blocked) BS.negative else BS.inkDim)
     }
 }
@@ -490,10 +489,10 @@ private fun KidsSeatRow(date: String, seat: KidsSeat, board: KidsBoard, view: Ki
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
+            .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
             .clip(shape)
             .background(BS.ink.copy(alpha = 0.04f))
             .border(1.dp, BS.ink.copy(alpha = 0.10f), shape)
-            .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = "${seat.label}: ${assigned?.let(board::pairName) ?: "sin asignar"}. Cambiar" }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -505,7 +504,7 @@ private fun KidsSeatRow(date: String, seat: KidsSeat, board: KidsBoard, view: Ki
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (option?.worshipOverlap?.isNotEmpty() == true) Text("♪", style = bsBody(16), color = BS.warning)
                     Text(option?.name ?: board.pairName(assigned), style = bsBody(16, BodyWeight.Semibold), color = BS.ink)
-                    option?.weeksSinceLabel?.let { Text(it.uppercase(), style = bsLabel(10, 0.1f), color = BS.inkDim) }
+                    option?.weeksSinceLabel?.let { Text(it, style = bsLabel(12, 0f), color = BS.inkDim) }
                 }
                 option?.let { KidsLabels.overlap(it.worshipOverlap) }?.let { Text(it, style = bsBody(12), color = BS.warning) }
                 val block = option?.block
@@ -536,7 +535,7 @@ fun KidsSeatPickerSheet(
     close: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    ModalBottomSheet(onDismissRequest = close, sheetState = sheetState, containerColor = BS.base) {
+    BrandSheet(onDismissRequest = close, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             PlannerSheetHeader("${seatView.seat.label} · $dateLabel", onCancel = close)
             Column(
@@ -562,9 +561,9 @@ fun ColumnScope.KidsSeatPickerContent(seatView: KidsSeatView, monthLoad: Map<Str
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 44.dp)
+                .clickable(role = Role.Button) { choose(null) }
                 .clip(shape)
                 .border(1.dp, BS.ink.copy(alpha = 0.12f), shape)
-                .clickable(role = Role.Button) { choose(null) }
                 .padding(horizontal = 12.dp, vertical = 12.dp),
         )
     }
@@ -580,24 +579,23 @@ fun ColumnScope.KidsSeatPickerContent(seatView: KidsSeatView, monthLoad: Map<Str
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 44.dp)
-                .alpha(if (blocked) 0.75f else 1f)
+                .clickable(enabled = !blocked, role = Role.Button) { choose(option.pairId) }
                 .clip(shape)
                 .background(if (blocked) BS.ink.copy(alpha = 0.03f) else if (assigned) BS.accent.copy(alpha = 0.12f) else BS.card)
                 .border(1.dp, if (assigned) BS.accent.copy(alpha = 0.5f) else BS.ink.copy(alpha = 0.12f), shape)
-                .clickable(enabled = !blocked, role = Role.Button) { choose(option.pairId) }
                 .semantics(mergeDescendants = true) { selected = assigned }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text((if (assigned) "✓ " else "") + option.name, style = bsBody(16, BodyWeight.Semibold), color = if (blocked) BS.inkDim else BS.ink)
+                Text((if (assigned) "✓ " else "") + option.name, style = bsBody(16, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.enabledLook(!blocked))
                 option.block?.let { Text(KidsLabels.block(it), style = bsBody(13), color = BS.negative) }
                 if (!blocked) KidsLabels.overlap(option.worshipOverlap)?.let { Text(it, style = bsBody(13), color = BS.warning) }
                 if (!blocked) KidsLabels.load(monthLoad[option.pairId] ?: 0)?.let { Text(it, style = bsBody(13), color = BS.inkDim) }
             }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(option.weeksSinceLabel.uppercase(), style = bsLabel(10, 0.12f), color = BS.inkDim)
-                if (option.pairId == nextUp) Text("LE TOCA", style = bsLabel(10, 0.12f), color = BS.accent)
+            Column(Modifier.enabledLook(!blocked), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(option.weeksSinceLabel, style = bsLabel(12, 0f), color = BS.inkDim)
+                if (option.pairId == nextUp) Text("Le toca", style = bsLabel(12, 0f), color = BS.accent)
             }
         }
     }
@@ -631,10 +629,10 @@ private fun KidsPairRow(pair: KidsWirePair, body: KidsPlannerBody, onClick: () -
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
             .clip(shape)
             .background(if (pair.active) BS.card else BS.ink.copy(alpha = 0.03f))
             .border(1.dp, BS.ink.copy(alpha = 0.10f), shape)
-            .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -643,7 +641,7 @@ private fun KidsPairRow(pair: KidsWirePair, body: KidsPlannerBody, onClick: () -
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(pair.name, style = bsBody(16, BodyWeight.Semibold), color = if (pair.active) BS.ink else BS.inkDim)
-                if (!pair.active) Text("RETIRADA", style = bsLabel(10, 0.12f), color = BS.inkDim)
+                if (!pair.active) Text("Retirada", style = bsLabel(12, 0f), color = BS.inkDim)
             }
             Text(pair.members.joinToString(" · ") { token -> token?.let { body.person(it)?.name } ?: "—" }, style = bsBody(14), color = BS.inkMuted)
         }
@@ -666,10 +664,10 @@ fun <T> KidsMenuField(label: String, current: String, options: List<KidsMenuOpti
                 Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
+                    .clickable(enabled = !disabled, role = Role.DropdownList) { open = true }
                     .clip(shape)
                     .background(BS.card)
                     .border(1.dp, BS.ink.copy(alpha = 0.14f), shape)
-                    .clickable(enabled = !disabled, role = Role.DropdownList) { open = true }
                     .semantics(mergeDescendants = true) { contentDescription = "$label: $current" }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -680,7 +678,7 @@ fun <T> KidsMenuField(label: String, current: String, options: List<KidsMenuOpti
             DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = BS.raised) {
                 options.forEach { option ->
                     DropdownMenuItem(
-                        text = { Text(option.label, style = bsBody(16), color = if (option.enabled) BS.ink else BS.inkDim) },
+                        text = { Text(option.label, style = bsBody(16), color = BS.ink, modifier = Modifier.enabledLook(option.enabled)) },
                         enabled = option.enabled,
                         onClick = {
                             open = false
@@ -851,10 +849,10 @@ private fun AwayDay(date: String, away: Boolean, today: String, saving: Boolean,
         Modifier
             .fillMaxWidth()
             .height(40.dp)
+            .clickable(enabled = !saving, role = Role.Checkbox, onClick = onClick)
             .clip(shape)
             .background(if (away) BS.availability else BS.ink.copy(alpha = 0.04f))
             .border(1.5.dp, if (date == today) BS.accent else Color.Transparent, shape)
-            .clickable(enabled = !saving, role = Role.Checkbox, onClick = onClick)
             .semantics {
                 selected = away
                 contentDescription = "${ServiceDay.longLabel(date)}${if (away) ", no disponible" else ""}"

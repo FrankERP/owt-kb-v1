@@ -604,7 +604,9 @@ object MonthPlanCopy {
     const val SEE_DRAFTS = "Ver borradores"
     const val CHANGE_DATES = "Cambiar fechas"
     const val TRY_AGAIN = "Intentar de nuevo"
-    const val GENERATING = "Generando… puede tardar hasta un minuto"
+    const val GENERATING = "Generando…"
+    const val WAIT = "Puede tardar hasta un minuto"
+    const val LONG_WAIT = "Está tardando más de lo normal"
     const val GENERATING_A11Y = "Generando el mes"
     const val CREATING = "Creando borradores…"
     const val CONFIRMING = "Confirmando…"
@@ -1191,6 +1193,28 @@ object MonthPlanScreen {
 
     fun detailLines(plan: MonthPlanAnswer): List<String> = (listOf(plan.runLine) + plan.stages + plan.notices).filter { it.isNotEmpty() }
 
+    /** «0:23», «1:05»: how long a solve has been running. Real time, never a percentage nobody knows. */
+    fun elapsed(since: Long, now: Long): String {
+        val seconds = maxOf(0, now - since) / 1000
+        return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+    }
+
+    /** Under it: what to expect, and after a minute that this one is slow. */
+    fun waitLine(since: Long, now: Long): String = if (now - since < 60_000) MonthPlanCopy.WAIT else MonthPlanCopy.LONG_WAIT
+
+    /**
+     * How visible the seat row [index] of [count] is once a plan lands, from the sequence's [progress] (0 to 1): each
+     * row starts after the one before it, all within the same whole, however long the month.
+     */
+    fun fill(index: Int, count: Int, progress: Float): Float {
+        if (count <= 0) return 1f
+        val start = (1f - FILL_ROW) * index / count
+        return ((progress - start) / FILL_ROW).coerceIn(0f, 1f)
+    }
+
+    /** The part of the sequence one row takes to appear. */
+    private const val FILL_ROW = 0.35f
+
     /** One planned row, read aloud. */
     fun accessibility(row: PlannedRoles.Row): String {
         val parts = row.people.toMutableList()
@@ -1221,6 +1245,8 @@ object MonthPlanPhotos {
  */
 class MonthPlanController(
     private val calls: Calls,
+    /** The phone's clock, for how long a solve has been running. */
+    private val now: () -> Long = System::currentTimeMillis,
     /** The current CDMX month (`YYYY-MM`): the server's last `today`, else the phone's clock read in CDMX. */
     private val currentMonth: () -> String,
 ) {
@@ -1232,7 +1258,7 @@ class MonthPlanController(
         /** «Confirmar cambio»: the unsettled proposal save again. A lost answer is `Unknown`. */
         val proposalSave: suspend (body: String) -> MonthProposalSaveOutcome,
         /** After a create settled: the drafts read again, with the toast when every draft exists. */
-        val changed: suspend (toast: String?) -> Unit,
+        val changed: suspend (toast: AppToast?) -> Unit,
     ) {
         companion object {
             fun live(api: ApiClient, app: AppController, drafts: DraftServicesStore): Calls = Calls(
@@ -1247,8 +1273,10 @@ class MonthPlanController(
     data class State(
         /** null until the screen first opens. */
         val plan: MonthPlanState? = null,
+        /** When the solve on its way started (kept here, so leaving the page and coming back does not restart the count). */
+        val solvingSince: Long? = null,
         /** «Cambio guardado en la propuesta» for a moment; the screen clears it. */
-        val toast: String? = null,
+        val toast: AppToast? = null,
         /** Bumped when every draft was created: the success haptic. */
         val done: Int = 0,
     ) {
@@ -1271,6 +1299,12 @@ class MonthPlanController(
         if (existing != null && (existing.form.current == current || existing.pending != null || !existing.canEdit)) return
         plan = MonthPlanState(current)
         publish()
+    }
+
+    /** «Planear enero»: its form on that month. A plan already solved or being created is left as it is. */
+    fun openOn(month: String) {
+        open()
+        if (plan?.let { it.plan == null && it.create == null && it.canEdit } == true) chooseMonth(month)
     }
 
     // The form
@@ -1302,10 +1336,11 @@ class MonthPlanController(
     }
 
     private suspend fun solve(started: MonthPlanState.SolveTicket) {
-        publish()
+        val since = now()
+        publish { it.copy(solvingSince = since) }
         val outcome = calls.solve(started.request.encoded())
         plan?.solveLanded(outcome, started.ticket)
-        publish()
+        publish { if (plan?.solving == true) it else it.copy(solvingSince = null) }
     }
 
     /** «Cambiar fechas». */
@@ -1352,7 +1387,7 @@ class MonthPlanController(
         val create = plan?.create
         val done = create?.end == MonthPlanState.CreateEnd.Done
         publish { if (done) it.copy(done = it.done + 1) else it }
-        calls.changed(if (done) MonthPlanCopy.done(create?.createdCount ?: 0) else null)
+        calls.changed(if (done) AppToast.good(MonthPlanCopy.done(create?.createdCount ?: 0)) else null)
     }
 
     // The proposal's edits (A-M2)
@@ -1369,7 +1404,7 @@ class MonthPlanController(
     /** A sheet's save answered for [handle]: a landed version replaces the cards at once (only if still the plan's, D6). */
     fun proposalSaved(outcome: MonthProposalSaveOutcome, handle: String) {
         if (outcome is MonthProposalSaveOutcome.Saved && plan?.proposalEdited(outcome.answer, handle) == true) {
-            publish { it.copy(toast = ProposalEditCopy.SAVED) }
+            publish { it.copy(toast = AppToast.good(ProposalEditCopy.SAVED)) }
         }
     }
 
@@ -1393,7 +1428,7 @@ class MonthPlanController(
         val outcome = calls.proposalSave(sent.body)
         plan?.confirmEditLanded(outcome, sent)
         val now = plan?.edited
-        publish { if (outcome is MonthProposalSaveOutcome.Saved && now != null && now != before) it.copy(toast = ProposalEditCopy.SAVED) else it }
+        publish { if (outcome is MonthProposalSaveOutcome.Saved && now != null && now != before) it.copy(toast = AppToast.good(ProposalEditCopy.SAVED)) else it }
     }
 
     fun clearToast() {

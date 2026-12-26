@@ -14,7 +14,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const redirect = vi.fn();
-vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), redirect: (url: string) => redirect(url) }));
 
 const requireActiveSession = vi.fn();
 vi.mock("@/app/utils/authGuards", () => ({

@@ -2,6 +2,9 @@
 Backstage.xcodeproj/
 Support/Info.plist
 Support/Backstage.entitlements
+# The widget's, once it is turned on (widget.yml)
+Support/BackstageWidget-Info.plist
+Support/BackstageWidget.entitlements
 # Xcode user state and build output
 xcuserdata/
 DerivedData/

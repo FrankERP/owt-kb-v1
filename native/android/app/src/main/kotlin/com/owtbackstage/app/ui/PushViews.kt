@@ -1,8 +1,6 @@
 package com.owtbackstage.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.owtbackstage.core.PushAuthorization
 import com.owtbackstage.core.PushCopy
 import com.owtbackstage.core.PushState
+import com.owtbackstage.core.PushTestOutcome
 
 /**
  * Inicio's «Activa las notificaciones» (the iPhone's `PushInviteRow`): only while the phone has never asked and
@@ -35,7 +34,7 @@ import com.owtbackstage.core.PushState
  */
 @Composable
 fun PushInviteRow(state: PushState, now: Long, enable: () -> Unit, notNow: () -> Unit, modifier: Modifier = Modifier) {
-    AnimatedVisibility(state.showsInvite(now), modifier, enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(state.showsInvite(now), modifier, enter = Motion.Appear, exit = Motion.Vanish) {
         val shape = RoundedCornerShape(PanelRadius)
         Column(
             Modifier
@@ -91,6 +90,7 @@ fun PushProfileRows(state: PushState, enable: () -> Unit, openSettings: () -> Un
                     Text(outcome.line, style = bsBody(14, BodyWeight.Semibold), color = if (outcome.delivered) BS.positive else BS.warning)
                     outcome.detail?.takeIf { it.isNotEmpty() }?.let { Text(it, style = bsBody(12), color = BS.inkDim) }
                 }
+                if (outcome is PushTestOutcome.Silenced) TextAction(PushCopy.OPEN_SETTINGS, openSettings)
             }
         }
     }
@@ -109,10 +109,10 @@ private fun PushRow(
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
             .clip(shape)
             .background(BS.accent.copy(alpha = 0.05f))
             .border(1.dp, BS.accent.copy(alpha = 0.25f), shape)
-            .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -143,4 +143,4 @@ private fun PushIcon(icon: ImageVector) {
 internal val NoPush = kotlinx.coroutines.flow.MutableStateFlow(PushState())
 
 /** What a tapped push's path reads when there is no app around (a drawing test). */
-internal val NoPushPath = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+internal val NoPushOpen = kotlinx.coroutines.flow.MutableStateFlow<com.owtbackstage.core.PushOpen?>(null)

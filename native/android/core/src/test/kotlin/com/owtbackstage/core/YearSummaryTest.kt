@@ -79,7 +79,6 @@ class YearSummaryTest {
         answer = YearSummaryLoad.Failed
         controller.refresh()
         assertEquals(YearSummaryCopy.FAILED, controller.state.value.banner)
-        assertEquals(0, controller.state.value.refreshes)
         assertTrue(controller.state.value.summary != null)
         // A refusal replaces it.
         answer = YearSummaryLoad.NotOpen

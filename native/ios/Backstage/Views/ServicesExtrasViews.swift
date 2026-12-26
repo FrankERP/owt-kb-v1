@@ -108,8 +108,8 @@ struct BandCopySheet: View {
             if state.read == nil, state.problem == nil { await read() }
         }
         .onChange(of: state.refused) { _, refused in model.bandCopyRefused.formUnion(refused) }
-        .sensoryFeedback(.success, trigger: copies)
-        .sensoryFeedback(.warning, trigger: state.message)
+        .haptic(.done, trigger: copies)
+        .haptic(.warn, trigger: state.message) { _, now in now != nil }
         .alert(
             confirming.map { BandCopyCopy.confirmTitle(from: $0.source, to: $0.target) } ?? "",
             isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
@@ -143,27 +143,17 @@ struct BandCopySheet: View {
             }
             .refreshable { if !state.busy { await self.read(clearing: true) } }
         } else if let problem = state.problem {
-            VStack(spacing: 16) {
-                quiet(line(for: problem))
+            Group {
                 if problem == .failed {
-                    Button(BandCopyCopy.retry) { Task { await read(clearing: true) } }
-                        .buttonStyle(BrandButtonStyle())
-                        .padding(.horizontal, 40)
+                    QuietState(line(for: problem), .failed) { Task { await read(clearing: true) } }
+                } else {
+                    QuietState(line(for: problem))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ProgressView().tint(BS.accent).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(16))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .padding(32)
-            .frame(maxWidth: .infinity)
     }
 
     private func line(for problem: BandCopyState.Problem) -> String {
@@ -298,11 +288,7 @@ struct BandCopyContent: View {
         VStack(alignment: .leading, spacing: 10) {
             SheetTitle(text: state.direction == .take ? "Copiar a" : "Copiar de", hairline: true, count: rows.count)
             if rows.isEmpty {
-                Text(state.direction == .take ? BandCopyCopy.noneTake : BandCopyCopy.noneBring)
-                    .font(.bsBody(15))
-                    .foregroundStyle(BS.inkMuted)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
+                QuietState(state.direction == .take ? BandCopyCopy.noneTake : BandCopyCopy.noneBring, .icon("calendar"))
             } else {
                 ForEach(BandCopyWeeks.group(rows)) { week in
                     Text(week.label)
@@ -318,6 +304,7 @@ struct BandCopyContent: View {
                         }
                         .buttonStyle(CardPressStyle())
                         .disabled(!state.choosable(row, in: read))
+                        .staysBright(sending)
                     }
                 }
             }
@@ -350,9 +337,8 @@ struct BandSeatLine: View {
 
 struct DraftBadge: View {
     var body: some View {
-        Text(BandCopyCopy.draft.uppercased())
-            .font(.bsLabel(10))
-            .tracking(10 * 0.16)
+        Text(BandCopyCopy.draft)
+            .font(.bsLabel(12))
             .foregroundStyle(BS.warning)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
@@ -408,7 +394,6 @@ struct BandCopyRow: View {
         .padding(.trailing, 14)
         .background(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).fill(BS.card))
         .overlay(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).strokeBorder(BS.ink.opacity(0.08), lineWidth: 1))
-        .opacity(reason == nil ? 1 : 0.6)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -431,6 +416,7 @@ struct BandCopyBanner: View {
             }
             if let retry {
                 Button(BandCopyCopy.retry, action: retry)
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(14, .semibold))
                     .foregroundStyle(BS.accent)
             }
@@ -486,7 +472,6 @@ struct ServiceIntegrityScreen: View {
     let load: IntegrityLoad?
     /// True when a read landed.
     let reload: () async -> Bool
-    @State private var refreshes = 0
 
     var body: some View {
         ScrollView {
@@ -497,9 +482,8 @@ struct ServiceIntegrityScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .refreshable {
-            if await reload() { refreshes += 1 }
+            _ = await reload()
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
     }
 }
 
@@ -533,12 +517,9 @@ struct ServiceIntegrityList: View {
             case .none:
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             case .forbidden:
-                quiet(IntegrityCopy.forbidden)
+                QuietState(IntegrityCopy.forbidden, .closed)
             case .failed:
-                VStack(spacing: 12) {
-                    quiet(IntegrityCopy.failed)
-                    Button(IntegrityCopy.retry, action: retry).buttonStyle(BrandButtonStyle()).padding(.horizontal, 40)
-                }
+                QuietState(IntegrityCopy.failed, .failed, action: IntegrityCopy.retry, run: retry)
             case .loaded(let answer):
                 if answer.incomplete {
                     VStack(alignment: .leading, spacing: 10) {
@@ -547,6 +528,7 @@ struct ServiceIntegrityList: View {
                             .foregroundStyle(BS.ink)
                             .fixedSize(horizontal: false, vertical: true)
                         Button(IntegrityCopy.retry, action: retry)
+                            .buttonStyle(WordButtonStyle())
                             .font(.bsBody(14, .semibold))
                             .foregroundStyle(BS.accent)
                     }
@@ -591,16 +573,7 @@ struct ServiceIntegrityList: View {
 
     private func copy(_ ids: [String]) {
         UIPasteboard.general.string = ids.joined(separator: "\n")
-        model.toast = IntegrityCopy.copied
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
+        model.toast = .good(IntegrityCopy.copied)
     }
 }
 
@@ -651,7 +624,7 @@ struct IntegrityEntryCard: View {
                         .font(.bsBody(14, .semibold))
                         .foregroundStyle(BS.accent)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
             }
         }
         .padding(14)

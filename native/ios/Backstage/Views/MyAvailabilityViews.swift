@@ -2,9 +2,11 @@ import SwiftUI
 
 // «Mi disponibilidad» (ADR-0091 M-D1; screens in `2026-12-08-native-my-availability-ux.md`, rules in the spec
 // beside it): the days the signed-in person cannot serve. Sliding only scrolls (Frank 2026-12-08: a drag
-// that marked days marked them by accident): a tap opens the day's sheet, and «Marcar fechas» marks one
-// date or a range from a start date to an end date. Every edit stays local until «Guardar»; the
-// state lives in `MyAvailabilityStore` on the app model, so the Calendario's row (Inicio's for someone without one) and the profile's say the same.
+// that marked days marked them by accident). A tap on an unmarked day marks it and saves it at once, with
+// «Deshacer» for a few seconds; on a day the person serves (`MyAvailabilityTapRule`) it opens the sheet, whose button
+// does the same. A tap on a marked one opens its sheet, for the reason or to take it off; «Quitar» on one saved day saves
+// at once too. «Marcar fechas» marks one date or a range from a start date to an end date, and «Repetir» a series: those,
+// a reason and several days at once stay local until «Guardar». The state lives in `MyAvailabilityStore` on the app model, so the Calendario's row (Inicio's for someone without one) and the profile's say the same.
 
 // MARK: Entry rows (the Calendario or Inicio, «Tu perfil»)
 
@@ -79,7 +81,8 @@ enum MyAvailabilitySheet: Identifiable, Equatable {
     }
 }
 
-/// «49 días marcados · Deshacer», for six seconds.
+/// «49 días marcados · Deshacer», for six seconds: edits not saved yet, put back as they were. The taps, saved by
+/// themselves, are the store's (`tapUndo`).
 struct MyAvailabilityUndoToast: Equatable, Identifiable {
     let id = UUID()
     let text: String
@@ -93,7 +96,7 @@ struct MyAvailabilityScreen: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var lens: MyAvailabilityLens = .calendar
     @State private var sheet: MyAvailabilitySheet?
-    @State private var undoToast: MyAvailabilityUndoToast?
+    @State private var editsUndo: MyAvailabilityUndoToast?
     @State private var leaving = false
     @State private var confirmDiscard = false
     @State private var visibleMonth: String?
@@ -105,10 +108,12 @@ struct MyAvailabilityScreen: View {
         content
             .background(BS.base.ignoresSafeArea())
             .safeAreaInset(edge: .top, spacing: 0) { topBar }
+            .answersBack { leave() }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 8) {
-                    if let toast = undoToast { undoView(toast) }
+                VStack(spacing: 0) {
+                    undoLine
                     MyAvailabilitySaveBar(store: store, save: { Task { await store.save() } }, retry: { Task { await store.retry() } })
+                        .liftsToast()
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -123,7 +128,10 @@ struct MyAvailabilityScreen: View {
                     Task {
                         await store.save()
                         // Leaves only after a good answer (UX §9); a refused or unsent save stays.
-                        if store.pendingCount == 0, store.saveLine == nil, !store.saving { dismiss() }
+                        guard store.pendingCount == 0, store.saveLine == nil, !store.saving else { return }
+                        // Long enough to read «Guardado» in the button.
+                        try? await Task.sleep(for: SaveMoment.hold)
+                        if store.pendingCount == 0 { dismiss() }
                     }
                 }
                 Button("Descartar cambios", role: .destructive) {
@@ -143,23 +151,33 @@ struct MyAvailabilityScreen: View {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await store.refreshIfStale() } }
             }
-            .onChange(of: store.toast) { _, line in
-                guard let line else { return }
-                model.toast = line
-                store.toast = nil
-            }
             .onChange(of: store.saving) { _, saving in
-                // An undo offered before a save would restore nothing after it (review LOW 5).
-                if saving { undoToast = nil }
+                // An undo of edits offered before a save would restore nothing after it (review LOW 5). A tap's own
+                // save keeps its «Deshacer».
+                if saving { editsUndo = nil }
             }
-            .task(id: undoToast?.id) {
-                guard undoToast != nil else { return }
-                try? await Task.sleep(nanoseconds: 6_000_000_000)
-                if !Task.isCancelled { undoToast = nil }
+            .onChange(of: store.savedCount) { _, _ in
+                if !store.tapUndo.isEmpty, !store.tapUndoWaits {
+                    AccessibilityNotification.Announcement(MyAvailabilityCopy.taps(store.tapUndo, saving: false)).post()
+                }
             }
-            .sensoryFeedback(.success, trigger: store.savedCount)
-            .sensoryFeedback(.error, trigger: store.failedCount)
-            .sensoryFeedback(.impact(weight: .light), trigger: marks)
+            .task(id: editsUndo?.id) {
+                guard let editsUndo else { return }
+                AccessibilityNotification.Announcement(editsUndo.text).post()
+                try? await Task.sleep(for: .seconds(AppToast.secondsWithAction))
+                if !Task.isCancelled { self.editsUndo = nil }
+            }
+            // From the answer, not from the tap: a slow save must not spend the time to take it back.
+            .task(id: TapUndoClock(taps: store.tapUndo, waits: store.tapUndoWaits)) {
+                guard !store.tapUndo.isEmpty, !store.tapUndoWaits else { return }
+                try? await Task.sleep(for: .seconds(AppToast.secondsWithAction))
+                if !Task.isCancelled { store.dropTapUndo() }
+            }
+            .onDisappear { store.dropTapUndo() }
+            // Success only once the server has it; the tap itself is the light impact below.
+            .haptic(.done, trigger: store.savedCount)
+            .haptic(.warn, trigger: store.failedCount)
+            .haptic(.toggle, trigger: marks)
     }
 
     private var leavingTitle: String {
@@ -167,19 +185,22 @@ struct MyAvailabilityScreen: View {
         return n == 1 ? "Tienes 1 cambio sin guardar" : "Tienes \(n) cambios sin guardar"
     }
 
+    private func leave() {
+        if store.pendingCount > 0 { leaving = true } else { dismiss() }
+    }
+
     // MARK: Frame
 
     private var topBar: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Button {
-                    if store.pendingCount > 0 { leaving = true } else { dismiss() }
-                } label: {
+                Button(action: leave) {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(BS.accent)
                         .frame(width: 44, height: 44)
                 }
+                .buttonStyle(PressStyle())
                 .accessibilityLabel("Atrás")
                 Spacer()
                 Text(MyAvailabilityCopy.title.uppercased())
@@ -196,7 +217,7 @@ struct MyAvailabilityScreen: View {
                         .disabled(store.phase != .ready)
                     Button { sheet = .legend } label: { Label("Qué significa cada marca", systemImage: "questionmark.circle") }
                     Button(role: .destructive) { confirmDiscard = true } label: { Label("Descartar cambios", systemImage: "arrow.uturn.backward") }
-                        .disabled(store.pending.isEmpty)
+                        .disabled(store.pendingCount == 0)
                     Button { Task { await store.reread() } } label: { Label("Volver a cargar", systemImage: "arrow.clockwise") }
                         .disabled(store.saving)
                 } label: {
@@ -229,7 +250,7 @@ struct MyAvailabilityScreen: View {
                     MyAvailabilityListLens(
                         store: store,
                         open: { sheet = .days($0, nil) },
-                        removed: { text, undo in undoToast = MyAvailabilityUndoToast(text: text, undo: undo) },
+                        remove: { remove($0) },
                         toCalendar: { lens = .calendar }
                     )
                 }
@@ -251,19 +272,8 @@ struct MyAvailabilityScreen: View {
     }
 
     private var failedView: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("SIN DATOS")
-                .font(.bsDisplay(30))
-                .foregroundStyle(BS.negative)
-            Text(MyAvailabilityCopy.readFailed)
-                .font(.bsBody(16))
-                .foregroundStyle(BS.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
-            Button("Reintentar") { Task { await store.reread() } }
-                .buttonStyle(BrandButtonStyle())
-        }
-        .padding(24)
-        .frame(maxHeight: .infinity, alignment: .top)
+        QuietState(MyAvailabilityCopy.readFailed, .failed) { Task { await store.reread() } }
+            .frame(maxHeight: .infinity)
     }
 
     // MARK: Header (lede, segments, strips)
@@ -338,6 +348,7 @@ struct MyAvailabilityScreen: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             Button(action, action: perform)
+                .buttonStyle(WordButtonStyle())
                 .font(.bsBody(14, .semibold))
                 .foregroundStyle(tone)
                 .frame(minHeight: 32)
@@ -359,7 +370,7 @@ struct MyAvailabilityScreen: View {
                 .frame(minHeight: 44)
                 .background(Capsule().fill(BS.accent.opacity(0.10)))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(store.phase != .ready)
     }
 
@@ -401,7 +412,7 @@ struct MyAvailabilityScreen: View {
                     let hasDays = store.markedDays.contains { $0.hasPrefix(month) && $0 >= store.today }
                     Button {
                         // Always scrolls, also back to the top of the month already on screen.
-                        withAnimation(.snappy) { calendarProxy.scrollTo(month, anchor: .top) }
+                        withAnimation(Motion.slide) { calendarProxy.scrollTo(month, anchor: .top) }
                         visibleMonth = month
                     } label: {
                         VStack(spacing: 3) {
@@ -411,12 +422,13 @@ struct MyAvailabilityScreen: View {
                             Circle().fill(hasDays ? BS.availability : .clear).frame(width: 4, height: 4)
                         }
                         .padding(.horizontal, 8)
-                        .frame(minHeight: 36)
+                        .frame(minWidth: 44, minHeight: 44)
                         .overlay(alignment: .bottom) {
                             if on { Rectangle().fill(BS.ink).frame(height: 1.5) }
                         }
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .accessibilityLabel(Self.monthName(month))
                     .id(month)
                 }
@@ -426,7 +438,7 @@ struct MyAvailabilityScreen: View {
         // The chip of the month on screen stays in view as the calendar scrolls.
         .onChange(of: visibleMonth) { _, month in
             guard let month else { return }
-            withAnimation(.snappy) { strip.scrollTo(month, anchor: .center) }
+            withAnimation(Motion.slide) { strip.scrollTo(month, anchor: .center) }
         }
         .onAppear {
             // Back from «Lista»: the strip is rebuilt at its start, so bring the current chip into view.
@@ -533,12 +545,13 @@ struct MyAvailabilityScreen: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.accessibilityLabel(iso, shown: shown, tones: tones, unsaved: unsaved, today: today))
         .accessibilityAddTraits(.isButton)
+        .accessibilityHint(!editable ? "" : shown == nil && !asks(iso) ? "Lo marca como no disponible y lo guarda" : "Abre el día")
         .accessibilityActions {
             if editable {
                 if shown == nil {
-                    Button("Marcar como no disponible") { store.mark([iso]); marks += 1 }
+                    Button("Marcar como no disponible") { tap(iso) }
                 } else {
-                    Button("Quitar esta fecha") { store.unmark([iso]); marks += 1 }
+                    Button("Quitar esta fecha") { remove([iso]) }
                     Button("Escribir la razón") { sheet = .days([iso], nil) }
                 }
                 Button("Marcar varios días") { sheet = .days([iso], nil) }
@@ -558,12 +571,59 @@ struct MyAvailabilityScreen: View {
         return parts.joined(separator: ", ")
     }
 
+    /// An unmarked day is marked and saved at once, unless the person serves that day; a marked one opens its sheet (the
+    /// reason, or taking it off).
     private func tap(_ iso: String) {
-        if store.canEdit(iso) {
+        if store.canEdit(iso), !store.isMarked(iso), !asks(iso) {
+            mark(iso)
+        } else if store.canEdit(iso) {
             sheet = .days([iso], nil)
         } else if iso < store.today, store.isMarked(iso) {
             sheet = .days([iso], nil)
         }
+    }
+
+    private func asks(_ iso: String) -> Bool {
+        MyAvailabilityTapRule.asks(iso, tones: store.services[iso] ?? [], services: model.services.list)
+    }
+
+    /// Marked and saved at once. False when there is no signal: nothing changed.
+    @discardableResult
+    private func mark(_ iso: String) -> Bool {
+        guard hasSignal() else { return false }
+        marks += 1
+        editsUndo = nil
+        store.tapMark(iso)
+        return true
+    }
+
+    /// «Quitar»: one saved day comes off on the server at once; several, or a day still waiting for «Guardar», here only.
+    @discardableResult
+    private func remove(_ dates: [String]) -> Bool {
+        if dates.count == 1, store.base[dates[0]] != nil || store.taps.contains(dates[0]) {
+            guard hasSignal() else { return false }
+            marks += 1
+            editsUndo = nil
+            // A day that asked before marking: putting it back would tell the admins again.
+            store.tapRemove(dates[0], offersUndo: !asks(dates[0]))
+        } else {
+            marks += 1
+            offer(dates.count == 1 ? "1 día quitado" : "\(dates.count) días quitados", store.unmark(dates))
+        }
+        return true
+    }
+
+    /// The «Deshacer» of edits still on the phone takes the place of the taps'.
+    private func offer(_ text: String, _ undo: MyAvailabilityUndo) {
+        store.dropTapUndo()
+        editsUndo = MyAvailabilityUndoToast(text: text, undo: undo)
+    }
+
+    /// With no signal a tap changes nothing and says so: it would look saved until its answer never came.
+    private func hasSignal() -> Bool {
+        guard case .offline = model.connection else { return true }
+        model.toast = .bad(MyAvailabilityCopy.tapOffline)
+        return false
     }
 
     // MARK: Sheets and toasts
@@ -572,15 +632,11 @@ struct MyAvailabilityScreen: View {
     private func sheetView(_ which: MyAvailabilitySheet) -> some View {
         switch which {
         case .days(let dates, let undo):
-            MyAvailabilityDaySheet(store: store, dates: dates, undo: undo)
+            MyAvailabilityDaySheet(store: store, dates: dates, undo: undo, mark: { mark($0) }, remove: { remove($0) })
         case .repeatSeries:
-            MyAvailabilityRepeatSheet(store: store) { text, undo in
-                undoToast = MyAvailabilityUndoToast(text: text, undo: undo)
-            }
+            MyAvailabilityRepeatSheet(store: store) { offer($0, $1) }
         case .range:
-            MyAvailabilityRangeSheet(store: store) { text, undo in
-                undoToast = MyAvailabilityUndoToast(text: text, undo: undo)
-            }
+            MyAvailabilityRangeSheet(store: store) { offer($0, $1) }
         case .legend:
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -593,32 +649,38 @@ struct MyAvailabilityScreen: View {
         }
     }
 
-    private func undoView(_ toast: MyAvailabilityUndoToast) -> some View {
-        HStack(spacing: 12) {
-            Text(toast.text)
-                .font(.bsBody(15, .semibold))
-                .foregroundStyle(BS.ink)
-            Spacer(minLength: 4)
-            Button("Deshacer") {
-                store.restore(toast.undo)
-                undoToast = nil
-            }
-            .font(.bsBody(15, .semibold))
-            .foregroundStyle(BS.accent)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
-        .padding(.horizontal, 16)
-        .accessibilityElement(children: .combine)
+    /// The app's toast with its one action, over the save bar. It waits its turn while the app says something else there.
+    private var undoLine: some View {
+        let offer = undoOffer
+        return ToastSlot(toast: offer?.toast, action: offer?.action)
     }
+
+    private var undoOffer: (toast: AppToast, action: ToastAction)? {
+        guard model.toast == nil else { return nil }
+        if let editsUndo {
+            return (AppToast.info(editsUndo.text), ToastAction(title: "Deshacer") {
+                store.restore(editsUndo.undo)
+                self.editsUndo = nil
+            })
+        }
+        guard !store.tapUndo.isEmpty else { return nil }
+        let waits = store.tapUndoWaits
+        let text = MyAvailabilityCopy.taps(store.tapUndo, saving: waits)
+        return (waits ? AppToast.info(text) : AppToast.good(text), ToastAction(title: "Deshacer") {
+            if hasSignal() { store.undoTaps() }
+        })
+    }
+}
+
+/// Restarts the six seconds when a tap joins the others, and starts them when the last answer lands.
+private struct TapUndoClock: Equatable {
+    let taps: [MyAvailabilityTap]
+    let waits: Bool
 }
 
 // MARK: A day cell
 
 private struct MyDayCell: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let day: Int
     let marked: Bool
     let hasReason: Bool
@@ -643,7 +705,7 @@ private struct MyDayCell: View {
                         if pulse { Circle().strokeBorder(BS.accent.opacity(0.5), lineWidth: 2).padding(-3) }
                     }
                     .frame(width: 38, height: 38)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: marked)
+                    .animation(Motion.move, value: marked)
                 Text("\(day)")
                     .font(.bsBody(16, isToday ? .semibold : .regular))
                     .monospacedDigit()
@@ -737,6 +799,12 @@ struct MyAvailabilitySaveBar: View {
     let store: MyAvailabilityStore
     let save: () -> Void
     let retry: () -> Void
+    /// The save the button is saying «Guardado» for (`savedDrafts`), for a moment.
+    @State private var said: Int?
+
+    /// «Guardar»'s own save; a tap's shows on its day and its line instead.
+    private var working: Bool { store.saving && !store.savingTaps }
+    private var done: Bool { said != nil && store.pendingCount == 0 }
 
     var body: some View {
         VStack(spacing: 6) {
@@ -751,23 +819,27 @@ struct MyAvailabilitySaveBar: View {
         .padding(.horizontal, 16)
         .padding(.vertical, hasContent ? 10 : 0)
         .background(hasContent ? AnyShapeStyle(BS.base.opacity(0.97)) : AnyShapeStyle(Color.clear))
-        .animation(.easeOut(duration: 0.2), value: store.pendingCount)
+        .animation(Motion.move, value: store.pendingCount)
+        .animation(Motion.move, value: said)
+        .onChange(of: store.savedDrafts) { _, now in
+            said = now
+            Task {
+                try? await Task.sleep(for: SaveMoment.hold)
+                if said == now { said = nil }
+            }
+        }
     }
 
     private var hasContent: Bool {
-        store.saving || store.saveLine != nil || store.pendingCount > 0 || store.locked || !store.notes.isEmpty
+        working || done || store.saveLine != nil || store.pendingCount > 0 || holdsBack || !store.notes.isEmpty
     }
+
+    /// An unconfirmed save keeps something waiting: an edit, or a day just tapped.
+    private var holdsBack: Bool { store.locked && !store.saving && (store.pendingCount > 0 || !store.taps.isEmpty) }
 
     @ViewBuilder
     private var bar: some View {
-        if store.saving {
-            HStack(spacing: 10) {
-                ProgressView()
-                Text("Guardando…").font(.bsBody(16)).foregroundStyle(BS.inkMuted)
-                Spacer()
-            }
-            .frame(minHeight: 50)
-        } else if let line = store.saveLine {
+        if let line = store.saveLine {
             HStack(spacing: 12) {
                 Text(Self.text(line))
                     .font(.bsBody(15, .semibold))
@@ -780,24 +852,38 @@ struct MyAvailabilitySaveBar: View {
                         .frame(maxWidth: 150)
                 }
             }
-        } else if store.locked, store.pendingCount > 0 {
+        } else if holdsBack {
             HStack(spacing: 10) {
                 ProgressView()
                 Text(MyAvailabilityCopy.confirming).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
                 Spacer()
             }
             .frame(minHeight: 50)
-        } else if store.pendingCount > 0 {
-            HStack(spacing: 12) {
-                Text(MyAvailabilityCopy.changes(store.pendingCount))
+        } else if let stage {
+            changes(working ? store.sent.count : store.pendingCount, stage: stage)
+        }
+    }
+
+    /// One row for the three moments, so the button stays the same one from the press to «Guardado».
+    private var stage: SaveStage? {
+        if working { return .working }
+        if store.pendingCount > 0 { return .idle }
+        return done ? .done : nil
+    }
+
+    private func changes(_ count: Int, stage: SaveStage) -> some View {
+        HStack(spacing: 12) {
+            if count > 0 {
+                Text(MyAvailabilityCopy.changes(count))
                     .font(.bsBody(16, .semibold))
                     .foregroundStyle(BS.ink)
-                Spacer(minLength: 4)
-                Button("Guardar", action: save)
-                    .buttonStyle(BrandButtonStyle())
-                    .frame(maxWidth: 150)
-                    .disabled(!store.canSave)
             }
+            Spacer(minLength: 4)
+            Button(action: save) { SaveButtonLabel(title: "Guardar", stage: stage) }
+                .buttonStyle(BrandButtonStyle())
+                .frame(maxWidth: 170)
+                .allowsHitTesting(stage == .idle)
+                .disabled(stage == .idle && !store.canSave)
         }
     }
 
@@ -815,17 +901,27 @@ struct MyAvailabilitySaveBar: View {
 struct MyAvailabilityDaySheet: View {
     let store: MyAvailabilityStore
     let undo: MyAvailabilityUndo?
+    /// The screen's own: one day marked, or taken off, saves at once with its «Deshacer» there. False with no signal.
+    let mark: (String) -> Bool
+    let remove: ([String]) -> Bool
     @Environment(\.dismiss) private var dismiss
     @State private var dates: [String]
     @State private var reason: String
     @State private var mixed: Bool
+    /// The button found no signal: the toast is behind this sheet, so it is said here too.
+    @State private var offline = false
     @State private var extending = false
     @State private var through: Date
 
     @MainActor
-    init(store: MyAvailabilityStore, dates: [String], undo: MyAvailabilityUndo?) {
+    init(
+        store: MyAvailabilityStore, dates: [String], undo: MyAvailabilityUndo?,
+        mark: @escaping (String) -> Bool, remove: @escaping ([String]) -> Bool
+    ) {
         self.store = store
         self.undo = undo
+        self.mark = mark
+        self.remove = remove
         _dates = State(initialValue: dates)
         let reasons = Set(dates.compactMap { store.shown($0) })
         _reason = State(initialValue: reasons.count == 1 ? (reasons.first ?? "") : "")
@@ -881,6 +977,9 @@ struct MyAvailabilityDaySheet: View {
                 if let fact {
                     Text(fact).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
                 }
+                if offline {
+                    Text(MyAvailabilityCopy.tapOffline).font(.bsBody(15, .semibold)).foregroundStyle(BS.negative)
+                }
                 if readOnly {
                     readOnlyBody
                 } else if !allMarked {
@@ -909,22 +1008,29 @@ struct MyAvailabilityDaySheet: View {
     private var unmarkedBody: some View {
         VStack(alignment: .leading, spacing: 14) {
             Button(single ? "No puedo este día" : "No puedo estos \(dates.count) días") {
+                if single {
+                    if mark(dates[0]) { dismiss() } else { offline = true }
+                    return
+                }
                 store.mark(dates)
                 let reasons = Set(dates.compactMap { store.shown($0) })
                 if reasons.count == 1, let only = reasons.first, only != reason { reason = only }
                 mixed = reasons.count > 1
             }
             .buttonStyle(BrandButtonStyle())
+            if !single {
+                Text("Nada se guarda hasta «Guardar».").font(.bsBody(13)).foregroundStyle(BS.inkDim)
+            }
             if single || extending {
                 Button {
-                    withAnimation(.snappy) { extending.toggle() }
+                    withAnimation(Motion.slide) { extending.toggle() }
                 } label: {
                     Label("Varios días seguidos", systemImage: "calendar.day.timeline.left")
                         .font(.bsBody(15, .semibold))
                         .foregroundStyle(BS.accent)
                         .frame(minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
             }
             if extending, let start = dates.first, let first = DayMath.date(start), let last = DayMath.date(store.until.isEmpty ? start : store.until) {
                 DatePicker("Hasta el", selection: $through, in: first...max(first, last), displayedComponents: .date)
@@ -966,8 +1072,7 @@ struct MyAvailabilityDaySheet: View {
                 }
             }
             Button {
-                store.unmark(dates)
-                dismiss()
+                if remove(dates) { dismiss() } else { offline = true }
             } label: {
                 Text(single ? "Quitar esta fecha" : "Quitar estas fechas")
                     .font(.bsBody(17, .semibold))
@@ -975,7 +1080,7 @@ struct MyAvailabilityDaySheet: View {
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .overlay(Capsule().strokeBorder(BS.negative.opacity(0.4), lineWidth: 1))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             if let undo, undo.count > 0 {
                 Button {
                     store.restore(undo)
@@ -986,12 +1091,11 @@ struct MyAvailabilityDaySheet: View {
                         .foregroundStyle(BS.accent)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
             }
             Button("Listo") { dismiss() }
                 .buttonStyle(BrandButtonStyle())
                 .disabled(tooLong)
-                .opacity(tooLong ? 0.5 : 1)
         }
     }
 }
@@ -1086,7 +1190,6 @@ struct MyAvailabilityRangeSheet: View {
                 }
                 .buttonStyle(BrandButtonStyle())
                 .disabled(adds == 0 || tooLong)
-                .opacity(adds == 0 || tooLong ? 0.5 : 1)
                 Text("Nada se guarda hasta «Guardar».")
                     .font(.bsBody(13))
                     .foregroundStyle(BS.inkDim)
@@ -1141,11 +1244,10 @@ struct MyAvailabilityRepeatSheet: View {
                             } label: {
                                 Text(Self.letters[i])
                                     .font(.bsBody(15, .semibold))
-                                    .foregroundStyle(weekday == i ? BS.base : BS.inkMuted)
-                                    .frame(maxWidth: .infinity, minHeight: 40)
-                                    .background(Capsule().fill(weekday == i ? BS.accent : BS.ink.opacity(0.06)))
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .chosen(weekday == i, in: Capsule())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressStyle())
                             .accessibilityLabel(DayMath.weekdayNames[i])
                             .accessibilityAddTraits(weekday == i ? .isSelected : [])
                         }
@@ -1164,12 +1266,13 @@ struct MyAvailabilityRepeatSheet: View {
                                 Button { startIndex = item.offset } label: {
                                     Text(DayMath.chipLabel(item.element))
                                         .font(.bsBody(14, .semibold))
-                                        .foregroundStyle(startIndex == item.offset ? BS.base : BS.inkMuted)
                                         .padding(.horizontal, 12)
                                         .frame(minHeight: 36)
-                                        .background(Capsule().fill(startIndex == item.offset ? BS.accent : BS.ink.opacity(0.06)))
+                                        .chosen(startIndex == item.offset, in: Capsule())
+                                        .frame(minHeight: 44)
+                                        .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(PressStyle())
                             }
                         }
                     }
@@ -1193,7 +1296,6 @@ struct MyAvailabilityRepeatSheet: View {
                 }
                 .buttonStyle(BrandButtonStyle())
                 .disabled(adds == 0 || tooLong)
-                .opacity(adds == 0 || tooLong ? 0.5 : 1)
                 Button {
                     let undo = store.unmark(series)
                     dismiss()
@@ -1205,9 +1307,8 @@ struct MyAvailabilityRepeatSheet: View {
                         .frame(maxWidth: .infinity, minHeight: 50)
                         .overlay(Capsule().strokeBorder(BS.negative.opacity(0.4), lineWidth: 1))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .disabled(already == 0)
-                .opacity(already == 0 ? 0.5 : 1)
                 Text("Puedes ajustar días sueltos después. Nada se guarda hasta «Guardar».")
                     .font(.bsBody(13))
                     .foregroundStyle(BS.inkDim)
@@ -1276,7 +1377,7 @@ struct MyAvailabilityRun: Identifiable, Equatable {
 struct MyAvailabilityListLens: View {
     let store: MyAvailabilityStore
     let open: ([String]) -> Void
-    let removed: (String, MyAvailabilityUndo) -> Void
+    let remove: ([String]) -> Void
     let toCalendar: () -> Void
 
     private struct MonthGroup: Identifiable {
@@ -1307,12 +1408,8 @@ struct MyAvailabilityListLens: View {
 
     var body: some View {
         if store.upcomingMarked.isEmpty {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("No tienes días marcados.").font(.bsBody(16)).foregroundStyle(BS.inkMuted)
-                Button("Ir al calendario", action: toCalendar).buttonStyle(BrandButtonStyle())
-            }
-            .padding(20)
-            .frame(maxHeight: .infinity, alignment: .top)
+            QuietState("No tienes días marcados.", .icon("calendar"), action: "Ir al calendario", run: toCalendar)
+                .frame(maxHeight: .infinity, alignment: .top)
         } else {
             List {
                 ForEach(groups) { group in
@@ -1326,16 +1423,12 @@ struct MyAvailabilityListLens: View {
                                 .onTapGesture { open(run.dates) }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button(role: .destructive) {
-                                        let undo = store.unmark(run.dates)
-                                        removed("Quitado", undo)
+                                        remove(run.dates)
                                     } label: {
                                         Label("Quitar", systemImage: "trash")
                                     }
                                 }
-                                .accessibilityAction(named: "Quitar") {
-                                    let undo = store.unmark(run.dates)
-                                    removed("Quitado", undo)
-                                }
+                                .accessibilityAction(named: "Quitar") { remove(run.dates) }
                         }
                     } header: {
                         SheetTitle(text: MyAvailabilityScreen.monthName(group.month), hairline: true)

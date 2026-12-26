@@ -21,6 +21,8 @@ import { anyProgramEditor, jovenesMeetingItems } from "@/app/components/jovenes/
 import { CalendarIcon, CalendarOffIcon } from "@/app/components/ui/icons";
 import { JOVENES_AVAILABILITY_HREF } from "@/app/components/navSections";
 import { revealProps } from "@/app/utils/reveal";
+import QuietState from "@/app/components/ui/QuietState";
+import RetryRead from "@/app/components/RetryRead";
 
 export const metadata: Metadata = {
   title: "Calendario de Jóvenes — Backstage",
@@ -117,21 +119,9 @@ export default async function JovenesCalendarPage() {
         </header>
 
         {unavailable ? (
-          <p
-            role="alert"
-            className="mt-10 border-l-2 border-negative-strong/60 py-1 pl-4 font-body text-[15px] leading-snug text-negative-fg"
-            {...revealProps(1)}
-          >
-            No pudimos leer las reuniones en este momento. Intenta de nuevo más tarde.
-          </p>
+          <QuietState failed role="alert" text="No pudimos leer las reuniones." {...revealProps(1)}><RetryRead /></QuietState>
         ) : meetings.length === 0 ? (
-          <div
-            className="mt-10 flex flex-col items-center gap-3 rounded-[var(--brand-radius-panel)] border border-dashed border-ink/[0.16] px-6 py-14 text-center"
-            {...revealProps(1)}
-          >
-            <CalendarOffIcon size={28} className="text-ink-dim" />
-            <p className="font-body text-base text-ink-muted">Aún no hay reuniones publicadas.</p>
-          </div>
+          <QuietState text="Aún no hay reuniones publicadas." icon={<CalendarOffIcon size={24} />} {...revealProps(1)} />
         ) : (
           <div className="mt-9">
             <JovenesMeetingList items={meetings} today={today} />

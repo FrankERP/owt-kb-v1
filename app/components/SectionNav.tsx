@@ -20,11 +20,15 @@ function Item({ id, label, active }: { id: string; label: string; active: boolea
       ref={ref}
       href={`#${id}`}
       aria-current={active ? "location" : undefined}
-      className={`relative font-label text-xs uppercase tracking-widest px-4 py-3 transition-colors whitespace-nowrap shrink-0 ${
-        active ? "text-accent" : "text-mono-500 dark:text-mono-400 hover:text-accent dark:hover:text-accent"
+      className={`relative font-body text-[15px] px-4 py-3 transition-colors whitespace-nowrap shrink-0 ${
+        active ? "font-semibold text-accent" : "font-normal text-mono-500 dark:text-mono-400 hover:text-accent dark:hover:text-accent"
       }`}
     >
-      {label}
+      {/* As wide as in semibold whether it is or not: the section changes while the page scrolls, and the
+          labels after it must not shift. */}
+      <span data-label={label} className="flex flex-col after:invisible after:h-0 after:overflow-hidden after:font-semibold after:content-[attr(data-label)]">
+        {label}
+      </span>
       {active && <SlidingIndicator id="section-nav" variant="underline" />}
     </a>
   );
@@ -86,7 +90,7 @@ export default function SectionNav({ sections, practice }: { sections: Section[]
   }, [sections]);
 
   return (
-    <div ref={barRef} className="sticky top-[calc(5rem+env(safe-area-inset-top)+var(--impersonation-offset))] lg:top-[calc(6rem+env(safe-area-inset-top)+var(--impersonation-offset))] z-40 bg-surface-base/90 backdrop-blur-sm border-b border-edge-accent-subtle">
+    <div ref={barRef} className="sticky top-[calc(5rem+env(safe-area-inset-top)+var(--impersonation-offset))] lg:top-[calc(4rem+env(safe-area-inset-top)+var(--impersonation-offset))] z-40 bg-surface-base/90 backdrop-blur-sm border-b border-edge-accent-subtle">
       <div className="max-w-7xl mx-auto px-6 flex items-center">
         <div
           ref={stripRef}

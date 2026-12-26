@@ -22,11 +22,11 @@ export interface Cue {
 const noon = (dateKey: string) => new Date(dateKey.slice(0, 10) + "T12:00:00");
 
 /**
- * `"DOM 13 · EN 5 DÍAS"` — the weekday abbreviation, the day of the month, and
- * the countdown, all upper-case.
+ * `"Dom 13 · En 5 días"`: the weekday abbreviation, the day of the month, and
+ * the countdown, in sentence case («Nunca grites»).
  *
  * The abbreviation comes from the DATE, not from the kind: a `special_role` lands
- * on a weekday and must say so ("MIÉ 16"). `es-MX` renders it with a trailing dot
+ * on a weekday and must say so ("Mié 16"). `es-MX` renders it with a trailing dot
  * in some ICU builds ("sáb.") and without in others, so the dot is stripped before
  * the three letters are taken — the accent is kept, because the app is Spanish.
  *
@@ -40,10 +40,9 @@ export function cueLabel(cue: Cue, now: Date = new Date()): string {
   const abbr = date
     .toLocaleDateString("es-MX", { weekday: "short" })
     .replace(/\.$/, "")
-    .slice(0, 3)
-    .toUpperCase();
-  const countdown = formatCountdown(daysUntil(cue.dateKey, now)).toUpperCase();
-  return `${abbr} ${date.getDate()} · ${countdown}`;
+    .slice(0, 3);
+  const countdown = formatCountdown(daysUntil(cue.dateKey, now));
+  return `${abbr.charAt(0).toUpperCase()}${abbr.slice(1)} ${date.getDate()} · ${countdown}`;
 }
 
 /** The full Spanish weekday, capitalised: `"Sábado"`. */

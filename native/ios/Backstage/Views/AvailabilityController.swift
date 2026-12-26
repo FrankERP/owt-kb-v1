@@ -136,7 +136,7 @@ final class AvailabilityController {
     var lens: AvailabilityLens = .conflicts
     var sheet: AvailabilitySheet?
     /// A toast the screen hands to the app once.
-    var toast: String?
+    var toast: AppToast?
 
     // Haptics
     private(set) var successes = 0
@@ -240,7 +240,7 @@ final class AvailabilityController {
         switch outcome {
         case .done:
             successes += 1
-            toast = success
+            toast = .good(success)
         case .changed(let line), .refused(let line):
             refusals += 1
             strips[id] = .refused(line)
@@ -284,13 +284,13 @@ final class AvailabilityController {
             if !inOpen { strips[Self.top] = .settled(AvailabilityCopy.settled) }
         case .keep:
             if inKept {
-                toast = AvailabilityCopy.keptToast
+                toast = .good(AvailabilityCopy.keptToast)
             } else if !inOpen {
                 strips[Self.top] = .settled(AvailabilityCopy.settled)
             }
         case .undo:
             if inOpen && !inKept {
-                toast = AvailabilityCopy.undoneToast
+                toast = .good(AvailabilityCopy.undoneToast)
             } else if !inOpen && !inKept {
                 strips[Self.top] = .settled(AvailabilityCopy.settled)
             }
@@ -308,7 +308,7 @@ final class AvailabilityController {
         switch outcome {
         case .done(let line):
             successes += 1
-            toast = line
+            toast = .good(line)
         case .failed(let line):
             failures += 1
             sweepLine = line

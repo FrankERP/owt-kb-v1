@@ -1,6 +1,6 @@
 "use client";
 
-import { useToast } from "@/app/components/ui/Toast";
+import { useToast, type ToastTone } from "@/app/components/ui/Toast";
 import Collapse from "@/app/components/ui/Collapse";
 
 import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from "react";
@@ -53,6 +53,7 @@ import {
   type ServiceSourceRecords,
 } from "./serviceSourceState";
 import { integrityQueueFor } from "./monthPreflight";
+import { integrityQueueTone } from "./serviceIntegrityQueue";
 import {
   CARD_STYLE,
   SERVICE_LABEL,
@@ -82,21 +83,25 @@ import ServiceReadinessCard, {
   type CardGates,
 } from "./ServiceReadinessCard";
 import { overrideAcknowledgement, type PublishWorkflowBlocker } from "./publishSelection";
-import { deleteNoticeLine, publishNoticeLine, saveNoticeLine, seatsOfRole } from "./noticeForecast";
+import { deleteNoticeLine, publishNoticeLine, publishTold, saveNoticeLine, seatsOfRole } from "./noticeForecast";
+import { dayTitle } from "@/app/utils/agenda";
+import PublishResult, { type PublishOutcome } from "@/app/components/ui/PublishResult";
 import { buildProposalHandoff } from "./proposalHandoff";
 import { useServiceHandoff } from "./serviceHandoffContext";
+import { adminNextStep, READ_MAX_AGE_MS } from "@/app/utils/adminNextStep";
+import { useExpired, useTabVisible } from "@/app/utils/useExpired";
 import type {
   ProposalDomainSummary,
   RoleDomainSummary,
   SetlistDomainSummary,
 } from "@/app/utils/serviceReadSummary";
 import { BOARD_STICKY, ParticipationSidebar } from "@/app/components/admin/ParticipationSidebar";
-import { CalendarIcon, ExpandIcon } from "@/app/components/ui/icons";
+import { CalendarIcon, CheckIcon, ExpandIcon } from "@/app/components/ui/icons";
 import type { ParticipantRole } from "@/app/utils/computeParticipation";
 import CueDialog from "../ui/CueDialog";
 import CueDialogStatus from "../ui/CueDialogStatus";
 import ServiceMessagesDialog from "./ServiceMessagesDialog";
-import Button from "../ui/Button";
+import Button, { BRAND_FILL } from "../ui/Button";
 import Menu, { MenuItem } from "../ui/Menu";
 import Skeleton, { SkeletonGroup } from "../ui/Skeleton";
 import { revealProps } from "@/app/utils/reveal";
@@ -114,6 +119,7 @@ import { PAGE_LEDE, PAGE_TITLE } from "@/app/utils/homeHero";
 import { SetlistEditor } from "./SetlistEditor";
 import { confirmLeaveIfUnsaved } from "@/app/utils/useUnsavedGuard";
 import type { SolverEngine } from "./solverEngine";
+import QuietState from "@/app/components/ui/QuietState";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -231,6 +237,8 @@ export default function ServicesPanel({
   // The five read domains are tracked INDEPENDENTLY: a failure in one never
   // clears another's data and never reads as a clean value (Plan B item 5).
   const [sourceRecords, setSourceRecords] = useState<ServiceSourceRecords>(initialSourceRecords);
+  /** When each source was last asked for and answered. */
+  const [readAt, setReadAt] = useState<Partial<Record<ServiceSourceKey, number>>>({});
   const [submitting, setSubmitting] = useState(false);
   const [selectedMonths, setSelectedMonths] = useState<Set<string>>(new Set());
   const [showPastMonths, setShowPastMonths] = useState(false);
@@ -238,7 +246,10 @@ export default function ServicesPanel({
   const [overviewOpen, setOverviewOpen] = useState(false);
   const closeOverview = useCallback(() => setOverviewOpen(false), []);
   const { toast } = useToast();
-  const showToast = useCallback((msg: string) => toast({ message: msg }), [toast]);
+  const showToast = useCallback((message: string, tone: ToastTone = "ok") => toast({ message, tone }), [toast]);
+  /** What was done; with a list that did not reload behind it, that, and not as good news. */
+  const announce = (...outcome: Parameters<typeof mutationOutcomeMessage>) =>
+    showToast(mutationOutcomeMessage(...outcome), outcome[1].length > 0 ? "error" : "ok");
   // «Limpiar mes» outcome with at least one refused delete. A toast is too
   // short for a list of reasons, so it PERSISTS as a banner until dismissed.
   const [clearReport, setClearReport] = useState<ClearMonthSummary | null>(null);
@@ -269,6 +280,8 @@ export default function ServicesPanel({
 
   // Month generator
   const [showGenerator, setShowGenerator] = useState(false);
+  /** The month «Planear enero» opens the generator on; absent, it opens on the current one. */
+  const [generatorMonth, setGeneratorMonth] = useState<string | undefined>(undefined);
   const [monthEditor, setMonthEditor] = useState<{
     month: string;
     focusRoleId?: string;
@@ -334,6 +347,10 @@ export default function ServicesPanel({
   const [setlistSaving, setSetlistSaving] = useState(false);
 
   const copyMode = copySource !== null;
+  // The question «Pegar aquí» asks; kept while its dialog leaves.
+  const [copyAsk, setCopyAsk] = useState<{ source: ServiceRole; target: ServiceRole; words: string } | null>(null);
+  const [copyAskOpen, setCopyAskOpen] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
 
   // The three A1 integrity summaries, kept beside the roles/members arrays. A
   // failed domain is `null` = unproven; it is NEVER an empty inventory.
@@ -350,6 +367,8 @@ export default function ServicesPanel({
   const [unpublishCard, setUnpublishCard] = useState<ServiceCardModel | null>(null);
   const [unpublishOpen, setUnpublishOpen] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
+  /** What the server confirmed, drawn in the dialog that asked, until «Listo». Cleared by the next open. */
+  const [publishResult, setPublishResult] = useState<PublishOutcome | null>(null);
   /**
    * A lost/timed-out publish or unpublish response. Repeat submission is disabled
    * until the read-only `recover` mode says what actually committed.
@@ -367,7 +386,7 @@ export default function ServicesPanel({
 
 
   // Transient proposal / integrity handoff, owned by `AdminPanel`.
-  const { openReviewTarget, openIntegrityIssue } = useServiceHandoff();
+  const { openReviewTarget, openIntegrityIssue, openProposals } = useServiceHandoff();
 
   // ── Independent source loading + per-control capability ───────────────────
 
@@ -445,7 +464,7 @@ export default function ServicesPanel({
     const control = editModalControl("delete");
     // Re-checked at handler entry, not only at render.
     const guard = guardControl(sources, control);
-    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     setEditError(null);
     openSnapshot("delete", control, [next.role]);
     setEditModal(next);
@@ -468,6 +487,7 @@ export default function ServicesPanel({
   const loadSources = useCallback(
     async (keys: readonly ServiceSourceKey[] = SERVICE_SOURCE_KEYS): Promise<ServiceSourceKey[]> => {
       setSourceRecords(prev => reduceSourceRecords(prev, { type: "load_start", sources: keys }));
+      const startedAt = Date.now();
       const results = await Promise.all(
         keys.map(async (key) => {
           try {
@@ -505,6 +525,8 @@ export default function ServicesPanel({
           prev,
         ),
       );
+      const landed = results.filter(r => r.ok).map(r => [r.key, startedAt] as const);
+      if (landed.length) setReadAt(prev => ({ ...prev, ...Object.fromEntries(landed) }));
       return results.filter(r => !r.ok).map(r => r.key);
     },
     [],
@@ -515,6 +537,20 @@ export default function ServicesPanel({
   }, [loadSources, sourceRecords]);
 
   useEffect(() => { void loadSources(); }, [loadSources]);
+
+  // The sentence over the board (`adminNextStep`) never speaks from a read older than ten minutes: it goes, and
+  // the board is read again while someone is looking at it, or as soon as the tab comes back (a tapped notice
+  // brings it back too). Never under something open: a read then would mark what is open as out of date.
+  const reads = Object.values(readAt);
+  const oldestRead = reads.length ? Math.min(...reads) : null;
+  const boardExpired = useExpired(oldestRead, READ_MAX_AGE_MS);
+  const tabVisible = useTabVisible();
+  const boardBusy =
+    submitting || setlistSaving || !!copySource || showGenerator || !!monthEditor || overviewOpen || editModalOpen || copyAskOpen ||
+    setlistOpen || messagesOpen || publishPlanOpen || overrideOpen || unpublishOpen;
+  useEffect(() => {
+    if (boardExpired && tabVisible && !boardBusy) void loadSources();
+  }, [boardExpired, tabVisible, boardBusy, loadSources]);
 
   // ── Delete ────────────────────────────────────────────────────────────────
 
@@ -535,9 +571,7 @@ export default function ServicesPanel({
       });
       if (res.ok) {
         closeEditModal();
-        showToast(
-          mutationOutcomeMessage("Eliminado.", await loadSources(), "Eliminado, pero no se pudo actualizar"),
-        );
+        announce("Eliminado.", await loadSources(), "Eliminado, pero no se pudo actualizar");
       } else {
         setEditError(await describeMutationError(res, "Error al eliminar."));
         if (res.status === 409) void loadSources();
@@ -563,28 +597,23 @@ export default function ServicesPanel({
 
   function startCopyInstruments(roleId: string) {
     const guard = guardControl(sources, "copyInstruments");
-    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     const source = roles.find(r => r._id === roleId);
-    if (!source) { showToast("Este servicio ya no existe. Recarga la lista."); return; }
+    if (!source) { showToast("Este servicio ya no existe. Recarga la lista.", "error"); return; }
     openSnapshot("copy", "copyInstruments", [source]);
     setCopySource(roleId);
   }
 
-  async function copyInstrumentsTo(targetId: string) {
+  /** «Pegar aquí»: asks, naming both days and who hears it. `confirmCopy` sends. */
+  function copyInstrumentsTo(targetId: string) {
     if (!copySource || copySource === targetId) return;
-    // The only direct mutation here that consulted no in-flight flag, while its
-    // button is gated on capability alone. On a slow network the admin clicked,
-    // confirmed, saw nothing, and clicked again — and the second POST carried
-    // the now-stale target `_rev`, so a 409 reported "Alguien más cambió este
-    // servicio" immediately after their OWN successful copy.
-    if (submitting) return;
     const stale = staleModes.copy;
-    if (stale) { showToast(stale.message); return; }
+    if (stale) { showToast(stale.message, "error"); return; }
     const guard = guardControl(sources, "copyInstruments");
-    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     const source = roles.find(r => r._id === copySource);
     const target = roles.find(r => r._id === targetId);
-    if (!source || !target) { showToast("Este servicio ya no existe. Recarga la lista."); return; }
+    if (!source || !target) { showToast("Este servicio ya no existe. Recarga la lista.", "error"); return; }
     const count = (source.instruments ?? []).filter(s => s.person).length;
     const fmt = (r: ServiceRole) =>
       new Date(r.date.slice(0, 10) + "T12:00:00").toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" });
@@ -599,7 +628,25 @@ export default function ServicesPanel({
       memberName,
       serviceTodayIso(),
     );
-    if (!confirm(`¿Copiar ${count} instrumento(s) de ${fmt(source)} a ${fmt(target)}? Reemplazará los instrumentos del destino.${notice ? ` ${notice}` : ""}`)) return;
+    setCopyError(null);
+    setCopyAsk({
+      source,
+      target,
+      words: `Se copian ${count === 1 ? "1 instrumento" : `${count} instrumentos`} del ${fmt(source)} al ${fmt(target)}, y reemplazan los que tenga.${notice ? ` ${notice}` : ""}`,
+    });
+    setCopyAskOpen(true);
+  }
+
+  async function confirmCopy() {
+    if (!copyAsk) return;
+    // The only direct mutation here that consulted no in-flight flag, while its
+    // button is gated on capability alone. On a slow network the admin clicked,
+    // confirmed, saw nothing, and clicked again — and the second POST carried
+    // the now-stale target `_rev`, so a 409 reported "Alguien más cambió este
+    // servicio" immediately after their OWN successful copy.
+    if (submitting) return;
+    const { source, target } = copyAsk;
+    setCopyError(null);
     const abort = mutationSignal();
     setSubmitting(true);
     try {
@@ -615,15 +662,16 @@ export default function ServicesPanel({
         }),
       });
       if (res.ok) {
+        setCopyAskOpen(false);
         exitCopyMode();
-        showToast(mutationOutcomeMessage("Instrumentos copiados.", await loadSources()));
+        announce("Instrumentos copiados.", await loadSources());
       } else {
-        // Copy mode stays open; a 409 refresh invalidates the stale selection.
-        showToast(await describeMutationError(res, "Error al copiar."));
+        // The question stays, with why; a 409 refresh invalidates the stale selection.
+        setCopyError(await describeMutationError(res, "Error al copiar."));
         if (res.status === 409) void loadSources();
       }
     } catch {
-      showToast("Error de conexión.");
+      setCopyError("Error de conexión.");
     } finally {
       abort.done();
       setSubmitting(false);
@@ -648,6 +696,8 @@ export default function ServicesPanel({
     success: string;
     fallback: string;
     onDone: () => void;
+    /** A publish ends in its own dialog; an unpublish closes with a toast. */
+    result?: PublishOutcome;
   }): Promise<void> {
     if (pendingOutcome) {
       setPublishError("El resultado anterior es desconocido. Verifícalo antes de reintentar.");
@@ -663,9 +713,13 @@ export default function ServicesPanel({
         signal: abort.signal,
         body: JSON.stringify(input.body),
       });
-      if (res.ok) {
+      if (res.ok && input.result) {
+        setPublishResult(input.result);
+        // Not awaited: the result never waits for the board behind it.
+        void refreshAfterPublish();
+      } else if (res.ok) {
         input.onDone();
-        showToast(mutationOutcomeMessage(input.success, await loadSources()));
+        announce(input.success, await loadSources());
       } else {
         // Never close as success. A 409 refreshes so the operator can reload.
         setPublishError(await describeMutationError(res, input.fallback));
@@ -684,6 +738,12 @@ export default function ServicesPanel({
       abort.done();
       setSubmitting(false);
     }
+  }
+
+  /** Reload the board after a confirmed publish; only a failed reload has something to say. */
+  async function refreshAfterPublish() {
+    const failed = await loadSources();
+    if (failed.length > 0) announce("", failed);
   }
 
   /** Read-only outcome verification. An observed commit is recovered success. */
@@ -709,10 +769,17 @@ export default function ServicesPanel({
       if (res.ok) {
         setPendingOutcome(null);
         setPublishError(null);
+        // Verified from the dialog that published: it ends there, with no word on who was told, which
+        // a lost answer never said. From any other dialog, as before.
+        if (pending.kind === "publish" && (publishPlanOpen || overrideOpen)) {
+          setPublishResult({ ...published(pending.ids), told: null });
+          void refreshAfterPublish();
+          return;
+        }
         setPublishPlanOpen(false);
         setOverrideOpen(false);
         setUnpublishOpen(false);
-        showToast(mutationOutcomeMessage("Cambio confirmado.", await loadSources()));
+        announce("Cambio confirmado.", await loadSources());
       } else {
         // Not in the requested state, or the refetch itself failed: stay unknown
         // and require an explicit retry over a wholly new observed bundle.
@@ -747,6 +814,7 @@ export default function ServicesPanel({
       success: entries.length === 1 ? "Servicio publicado." : `${entries.length} servicios publicados.`,
       fallback: "Error al publicar.",
       onDone: () => { setPublishPlanOpen(false); setOverrideOpen(false); },
+      result: publishOutcome(entries.map(e => e.id)),
     });
   }
 
@@ -774,6 +842,7 @@ export default function ServicesPanel({
       success: entries.length === 1 ? "Servicio publicado." : `${entries.length} servicios publicados.`,
       fallback: "Error al publicar.",
       onDone: () => { setPublishPlanOpen(false); setOverrideOpen(false); },
+      result: publishOutcome(entries.map(e => e.id)),
     });
   }
 
@@ -791,6 +860,7 @@ export default function ServicesPanel({
       success: "Servicio publicado.",
       fallback: "Error al publicar.",
       onDone: () => { setOverrideOpen(false); setPublishPlanOpen(false); },
+      result: publishOutcome([card.role._id]),
     });
   }
 
@@ -814,8 +884,9 @@ export default function ServicesPanel({
 
   function openPublishPlan(cards: readonly ServiceCardModel[]) {
     const guard = guardControl(sources, "publishReady");
-    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     setPublishError(null);
+    setPublishResult(null);
     setPublishPlan(buildPublishConfirmation(cards));
     openDialog();
     setPublishPlanOpen(true);
@@ -823,8 +894,9 @@ export default function ServicesPanel({
 
   function openOverride(card: ServiceCardModel) {
     const guard = guardControl(sources, "publishReady");
-    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     setPublishError(null);
+    setPublishResult(null);
     setOverrideCard(card);
     openDialog();
     setOverrideOpen(true);
@@ -833,7 +905,7 @@ export default function ServicesPanel({
   function openUnpublish(card: ServiceCardModel) {
     // Re-checked here AND at confirmation.
     const guard = guardControl(sources, "unpublish");
-    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     setPublishError(null);
     setUnpublishCard(card);
     openDialog();
@@ -844,17 +916,18 @@ export default function ServicesPanel({
 
   function openSetlist(role: ServiceRole) {
     const guard = guardControl(sources, "editSetlist");
-    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     setSetlistRole(role);
     openDialog();
     setSetlistOpen(true);
   }
 
-  function openGenerator(opener: "toolbar" | "menu" = "toolbar") {
+  function openGenerator(opener: "toolbar" | "menu" = "toolbar", month?: string) {
     const guard = guardControl(sources, "generateMonth");
-    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     generatorOpenerRef.current = opener;
     setMonthEditor(null);
+    setGeneratorMonth(month);
     setShowGenerator(true);
   }
 
@@ -866,7 +939,7 @@ export default function ServicesPanel({
   ) {
     if (openComposerInitially) {
       const guard = guardControl(sources, "createService");
-      if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+      if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     }
     monthEditorOpenerRef.current = opener;
     setShowGenerator(false);
@@ -930,18 +1003,28 @@ export default function ServicesPanel({
     [cards, selectedMonths],
   );
   const visibleRoles = useMemo(() => visibleCards.map(c => c.role), [visibleCards]);
-  /** What publishing these cards tells, and to how many (`noticeForecast.ts`). */
-  function publishNotice(ids: readonly string[]): string {
-    const chosen = cards.filter(c => ids.includes(c.role._id));
-    return publishNoticeLine(
-      chosen.map(c => ({
-        seats: seatsOfRole(c.role),
-        date: c.role.date,
-        hasSongs: c.readiness.setlistStatus === "ready" ? true : c.readiness.setlistStatus === "none" ? false : null,
-      })),
-      today,
-    );
+  /** The services a publish of these cards would tell people about (`noticeForecast.ts`). */
+  function publishForecast(ids: readonly string[]) {
+    return cards.filter(c => ids.includes(c.role._id)).map(c => ({
+      seats: seatsOfRole(c.role),
+      date: c.role.date,
+      hasSongs: c.readiness.setlistStatus === "ready" ? true : c.readiness.setlistStatus === "none" ? false : null,
+    }));
   }
+  const publishNotice = (ids: readonly string[]) => publishNoticeLine(publishForecast(ids), today);
+  /** «Servicio publicado / Domingo 4 de abril», «3 servicios publicados». A special also says its name. */
+  function published(ids: readonly string[]): Pick<PublishOutcome, "title" | "what"> {
+    if (ids.length !== 1) return { title: `${ids.length} servicios publicados` };
+    const role = cards.find((c) => c.role._id === ids[0])?.role;
+    const day = role && dayTitle(role.date.slice(0, 10));
+    return { title: "Servicio publicado", what: role?.service_name?.trim() ? `${role.service_name.trim()} · ${day}` : day };
+  }
+
+  /** What a publish of these says once it lands: read now, from the revision it sends. */
+  function publishOutcome(ids: readonly string[]): PublishOutcome {
+    return { ...published(ids), told: publishTold(publishForecast(ids), today) };
+  }
+
   // MA1 D7: «Lo vieron N de M» on the PUBLISHED cards shown (a draft is not visible to members).
   const seenRoleIds = useMemo(
     () => visibleCards.filter((c) => c.readiness.publishState !== "draft").map((c) => c.role._id),
@@ -959,6 +1042,29 @@ export default function ServicesPanel({
   const toolbarPublishCards = useMemo(() => visibleCards.filter((c) => !c.isPast), [visibleCards]);
   const toolbarPlan = useMemo(() => buildPublishConfirmation(toolbarPublishCards), [toolbarPublishCards]);
   const summarySegments = commandSummarySegments(counters);
+  // What else this screen shows as pending, over every service to come whatever months are picked. The last
+  // answer stands while the board reads again, so «Todo al día» does not blink on every save.
+  const settled = SERVICE_SOURCE_KEYS.every((k) => sourceRecords[k].status !== "loading");
+  const pendingNow = useMemo(() => {
+    const c = commandSummaryCounters({ all: cards, visible: cards.filter((card) => !card.isPast) });
+    return c.conflicts + c.pendingProposals + c.integrityIssues > 0 || integrityQueueTone(queue) !== "clean";
+  }, [cards, queue]);
+  const [otherPending, setOtherPending] = useState<boolean | null>(null);
+  if (settled && otherPending !== pendingNow) setOtherPending(pendingNow);
+  // The one sentence over the board, from the reads it already made: a failed or an old one says nothing.
+  const nextStep = boardExpired ? null : adminNextStep({
+    today,
+    // A refresh keeps the last good list, so the sentence does not blink on every save.
+    services: sourceRecords.roles.loaded && sourceRecords.roles.status !== "error" ? roles : null,
+    pendingProposals: summaries.proposals ? summaries.proposals.records.filter((p) => p.status === "pending").length : null,
+    otherPending,
+  });
+  /** What its button does, or null when there is nothing to press (up to date, or already on those months). */
+  const takeNextStep =
+    nextStep?.kind === "publish" ? (selectedMonths.size === nextStep.months.length && nextStep.months.every((m) => selectedMonths.has(m)) ? null : () => setSelectedMonths(new Set(nextStep.months)))
+    : nextStep?.kind === "proposals" ? openProposals
+    : nextStep?.kind === "plan" ? () => openGenerator("toolbar", nextStep.month)
+    : null;
   /** The toolbar's «Editar mes»: the one selected month, else the current one. */
   const openMonthEditor1 = (opener: "toolbar" | "menu" = "toolbar") =>
     openMonthEditor(selectedMonths.size === 1 ? [...selectedMonths][0] : currentYM, undefined, false, { kind: opener });
@@ -1008,9 +1114,9 @@ export default function ServicesPanel({
         return;
       case "proposal_handoff": {
         const guard = guardControl(sources, "proposalHandoff");
-        if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+        if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
         const target = buildProposalHandoff(proposalHandoffInput(card));
-        if (!target) { showToast("No hay una propuesta que abrir para este servicio."); return; }
+        if (!target) { showToast("No hay una propuesta que abrir para este servicio.", "error"); return; }
         openReviewTarget(target);
         return;
       }
@@ -1029,7 +1135,7 @@ export default function ServicesPanel({
   function openIntegrityDetails(card: ServiceCardModel) {
     const target = integrityTargetForCard(card);
     if (!target) {
-      showToast("No se pudo verificar este servicio. Reintenta la carga.");
+      showToast("No se pudo verificar este servicio. Reintenta la carga.", "error");
       retryLoad();
       return;
     }
@@ -1150,10 +1256,10 @@ export default function ServicesPanel({
               // the deleted services next to a message saying they are gone.
               const failed = await loadSources();
               if (summary.failures.length === 0) {
-                showToast(mutationOutcomeMessage(summary.message, failed, "Eliminados, pero no se pudo actualizar"));
+                announce(summary.message, failed, "Eliminados, pero no se pudo actualizar");
               } else {
                 setClearReport(summary);
-                if (failed.length > 0) showToast(mutationOutcomeMessage("", failed, "No se pudo actualizar la lista"));
+                if (failed.length > 0) announce("", failed, "No se pudo actualizar la lista");
               }
             }}
             storedSource={{
@@ -1180,6 +1286,7 @@ export default function ServicesPanel({
         <PanelBoundary>
           <MonthGenerator
             engine={engine}
+            initialMonth={generatorMonth}
             showCadencePoolWarning={engine === "v3"}
             members={members}
             existingRoles={roles}
@@ -1211,7 +1318,7 @@ export default function ServicesPanel({
             }}
             onClose={() => setShowGenerator(false)}
             onCreated={async () => {
-              showToast(mutationOutcomeMessage("Servicios generados.", await loadSources()));
+              announce("Servicios generados.", await loadSources());
             }}
           />
         </PanelBoundary>
@@ -1343,6 +1450,19 @@ export default function ServicesPanel({
         </div>
       </div>
 
+      {/* The admin's next step: one sentence, one button (`adminNextStep.ts`). */}
+      {nextStep && (
+        <div data-next-step={nextStep.kind} className="flex max-w-[70ch] flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-ink/[0.10] bg-ink/[0.03] py-2 pl-4 pr-2">
+          <p className={`flex min-h-[44px] min-w-0 items-center gap-2 font-body text-[17px] leading-snug ${nextStep.kind === "done" ? "text-ink-muted" : "text-ink"}`}>
+            {nextStep.kind === "done" && <CheckIcon size={16} className="shrink-0 text-positive-fg" />}
+            {nextStep.text}
+          </p>
+          {nextStep.kind !== "done" && takeNextStep && (
+            <Button variant="secondary" size="lg" onClick={takeNextStep}>{nextStep.action}</Button>
+          )}
+        </div>
+      )}
+
       {/* «Integridad de datos»: one quiet line when clean, the full panel when it has something to say. */}
       {integritySlot}
 
@@ -1350,7 +1470,7 @@ export default function ServicesPanel({
       {view !== "loading" && unreadySummary && (
         <div className="rounded-lg border border-warning-fg/40 bg-warning-fg/10 px-4 py-3 flex items-start justify-between gap-3 flex-wrap">
           <div>
-            <p className="font-label text-xs uppercase tracking-widest text-warning-strong">Datos incompletos</p>
+            <p className="font-body text-sm font-semibold text-warning-strong">Datos incompletos</p>
             <p className="font-body text-xs text-mono-300 mt-0.5">{unreadySummary}</p>
             {availabilityUnverified && (
               <p className="font-body text-xs text-mono-400 mt-0.5">
@@ -1368,7 +1488,7 @@ export default function ServicesPanel({
       {clearReport && (
         <div role="status" className="rounded-lg border border-negative-border/50 bg-negative-surface/20 px-4 py-3 flex items-start justify-between gap-3 flex-wrap">
           <div className="min-w-0">
-            <p className="font-label text-xs uppercase tracking-widest text-negative-fg">{clearReport.message}</p>
+            <p className="font-body text-sm font-semibold text-negative-fg">{clearReport.message}</p>
             <ul className="mt-1 space-y-0.5 font-body text-xs text-mono-300">
               {clearReport.failures.map((line) => <li key={line}>{line}</li>)}
             </ul>
@@ -1448,7 +1568,7 @@ export default function ServicesPanel({
       {/* Availability conflict summary */}
       {view !== "loading" && conflictNotices.length > 0 && (
         <div className="rounded-lg border border-negative-strong/50 bg-negative-strong/10 px-4 py-3">
-          <p className="font-label text-xs uppercase tracking-widest text-negative-fg flex items-center gap-1.5">
+          <p className="font-body text-sm font-semibold text-negative-fg flex items-center gap-1.5">
             ⚠ {conflictNotices.length} conflicto{conflictNotices.length !== 1 ? "s" : ""} de disponibilidad
           </p>
           <ul className="mt-1.5 space-y-0.5">
@@ -1509,13 +1629,9 @@ export default function ServicesPanel({
 
       {/* A roles failure prevents card rendering and shows retry instead */}
       {view === "error" && (
-        <div className="rounded-lg border border-negative-strong/50 bg-negative-strong/10 px-4 py-6 text-center space-y-3">
-          <p className="font-label text-xs uppercase tracking-widest text-negative-fg">No se pudieron cargar los servicios</p>
-          <p className="font-body text-sm text-mono-300">
-            No se pueden mostrar los servicios sin esa fuente. Reintenta la carga.
-          </p>
-          <Button variant="secondary" onClick={retryLoad}>Reintentar carga</Button>
-        </div>
+        <QuietState failed text="No se pudieron cargar los servicios.">
+          <Button size="lg" onClick={retryLoad}>Intentar de nuevo</Button>
+        </QuietState>
       )}
 
       {/* Board */}
@@ -1574,12 +1690,10 @@ export default function ServicesPanel({
           */}
           <div className={BOARD_CARDS}>
           {counters.upcoming === 0 && selectedMonths.size === 0 && (
-            <p className="col-span-full font-body text-sm text-mono-500 text-center py-12">No hay servicios próximos.</p>
+            <QuietState className="col-span-full" text="No hay servicios próximos." icon={<CalendarIcon size={24} />} />
           )}
           {selectedMonths.size === 1 && visibleCards.length === 0 && (
-            <p className="col-span-full font-body text-sm text-mono-500 text-center py-12">
-              No hay servicios en {monthLabel}. «+ Nuevo» crea el primero en este mes.
-            </p>
+            <QuietState className="col-span-full" text={`No hay servicios en ${monthLabel}. «+ Nuevo» crea el primero.`} icon={<CalendarIcon size={24} />} />
           )}
           {visibleCards.map((card, i) => (
             <ServiceReadinessCard
@@ -1664,19 +1778,21 @@ export default function ServicesPanel({
       {/* `Publicar listos` — the readiness-aware bulk confirmation */}
       <Modal
         open={publishPlanOpen && !!publishPlan}
-        title="Publicar listos"
+        title={publishResult ? "Publicado" : "Publicar listos"}
         onClose={() => { setPublishPlanOpen(false); setPublishError(null); }}
         status={publishError}
         busy={submitting}
       >
-        {publishPlan && (
+        {publishResult ? (
+          <PublishResult {...publishResult} onClose={() => setPublishPlanOpen(false)} />
+        ) : publishPlan && (
           <div key={`publish-${dialogSeq}`} className={CARD_STYLE.dialog}>
             <p className="font-body text-sm text-mono-400">
               «Publicar {publishPlan.selected.length}» envía solo los servicios que pasaron toda
               la verificación. Los demás se muestran abajo con su motivo.
             </p>
             <section>
-              <p className="font-label text-[11px] uppercase tracking-widest text-accent">
+              <p className="font-body text-sm font-semibold text-accent">
                 Se publicarán ({publishPlan.selected.length})
               </p>
               {publishPlan.selected.length === 0 ? (
@@ -1695,7 +1811,7 @@ export default function ServicesPanel({
             </section>
             {publishPlan.overrideAdds.length > 0 && (
               <section>
-                <p className="font-label text-[11px] uppercase tracking-widest text-warning-strong">
+                <p className="font-body text-sm font-semibold text-warning-strong">
                   Solo con «Publicar todos» ({publishPlan.overrideAdds.length})
                 </p>
                 <p className="mt-0.5 font-body text-xs text-mono-500">
@@ -1713,7 +1829,7 @@ export default function ServicesPanel({
             )}
             {publishPlan.overrideBlocked.length > 0 && (
               <section>
-                <p className="font-label text-[11px] uppercase tracking-widest text-warning-strong">
+                <p className="font-body text-sm font-semibold text-warning-strong">
                   Se omiten ({publishPlan.overrideBlocked.length})
                 </p>
                 <ul className="mt-1 space-y-0.5">
@@ -1767,19 +1883,21 @@ export default function ServicesPanel({
         return (
           <Modal
             open={overrideOpen && !!overrideCard}
-            title="Publicar de todos modos"
+            title={publishResult ? "Publicado" : "Publicar de todos modos"}
             onClose={() => { setOverrideOpen(false); setPublishError(null); }}
             status={publishError}
             busy={submitting}
           >
-            {overrideCard && (
+            {publishResult ? (
+              <PublishResult {...publishResult} onClose={() => setOverrideOpen(false)} />
+            ) : overrideCard && (
             <div key={`override-${dialogSeq}`} className={CARD_STYLE.dialog}>
               <p className={`font-body text-sm text-mono-400 ${CARD_STYLE.longText}`}>
                 {serviceCardLabel(overrideCard.role)}
               </p>
               {acknowledgement ? (
                 <>
-                  <p className="font-label text-[11px] uppercase tracking-widest text-warning-strong">
+                  <p className="font-body text-sm font-semibold text-warning-strong">
                     Vas a publicar aunque:
                   </p>
                   <ul className="space-y-0.5">
@@ -1819,6 +1937,14 @@ export default function ServicesPanel({
         );
       })()}
 
+      <Modal open={copyAskOpen} title="Copiar instrumentos" onClose={() => setCopyAskOpen(false)} status={copyError} busy={submitting}>
+        <p className="font-body text-[15px] leading-snug text-ink">{copyAsk?.words}</p>
+        <div className="flex gap-3">
+          <Button size="lg" className="flex-1" onClick={() => setCopyAskOpen(false)} disabled={submitting}>Cancelar</Button>
+          <Button size="lg" variant="primary" className="flex-1" onClick={confirmCopy} busy={submitting} busyLabel="Copiando…">Copiar</Button>
+        </div>
+      </Modal>
+
       {/* Safe unpublish — never routed through publish readiness or override */}
       <Modal
         open={unpublishOpen && !!unpublishCard}
@@ -1842,6 +1968,7 @@ export default function ServicesPanel({
               onConfirm={() => unpublishService(unpublishCard)}
               onVerify={verifyPendingOutcome}
               confirmLabel="Ocultar"
+              progressLabel="Ocultando…"
               loading={submitting}
               disabled={!cardGates.unpublish.enabled}
               unknownOutcome={!!pendingOutcome}
@@ -1872,7 +1999,7 @@ export default function ServicesPanel({
                 onClose={() => setSetlistOpen(false)}
                 onSaved={async () => {
                   setSetlistOpen(false);
-                  showToast(mutationOutcomeMessage("Setlist guardado.", await loadSources()));
+                  announce("Setlist guardado.", await loadSources());
                 }}
               />
             )}
@@ -1894,6 +2021,7 @@ function PublicationFooter({
   onConfirm,
   onVerify,
   confirmLabel,
+  progressLabel = "Publicando…",
   loading,
   disabled,
   unknownOutcome,
@@ -1904,6 +2032,7 @@ function PublicationFooter({
   onConfirm: () => void;
   onVerify: () => void;
   confirmLabel: string;
+  progressLabel?: string;
   loading: boolean;
   disabled?: boolean;
   unknownOutcome?: boolean;
@@ -1916,6 +2045,8 @@ function PublicationFooter({
    */
   secondary?: { label: string; onClick: () => void; disabled?: boolean };
 }) {
+  // The press advances inside the button that was pressed; the other one only waits.
+  const [pressed, setPressed] = useState<"confirm" | "secondary" | null>(null);
   return (
     <div className="flex flex-wrap gap-3">
       {/*
@@ -1946,25 +2077,27 @@ function PublicationFooter({
       ) : (
         <button
           type="button"
-          onClick={onConfirm}
+          onClick={() => { setPressed("confirm"); onConfirm(); }}
           disabled={loading || disabled}
+          aria-busy={(loading && pressed === "confirm") || undefined}
           className={`min-h-[44px] flex-1 rounded-lg px-3 font-body font-semibold leading-tight text-sm transition-colors disabled:opacity-50 ${
             danger
               ? "bg-availability-deep/70 hover:bg-availability-deep"
-              : "bg-surface-accent-solid text-on-fill hover:bg-accent-deep/80 dark:hover:bg-accent/30"
+              : BRAND_FILL
           }`}
         >
-          {loading ? "Guardando..." : confirmLabel}
+          {loading && pressed === "confirm" ? progressLabel : confirmLabel}
         </button>
       )}
       {secondary && !unknownOutcome && (
         <button
           type="button"
-          onClick={secondary.onClick}
+          onClick={() => { setPressed("secondary"); secondary.onClick(); }}
           disabled={loading || secondary.disabled}
+          aria-busy={(loading && pressed === "secondary") || undefined}
           className="min-h-[44px] flex-1 rounded-lg border border-warning-fg/50 bg-warning-fg/10 px-3 font-body font-semibold leading-tight text-sm text-warning-faint transition-colors hover:bg-warning-fg/20 disabled:opacity-50"
         >
-          {loading ? "Guardando..." : secondary.label}
+          {loading && pressed === "secondary" ? progressLabel : secondary.label}
         </button>
       )}
     </div>

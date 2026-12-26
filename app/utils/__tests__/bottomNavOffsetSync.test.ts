@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -32,7 +32,6 @@ describe("bottom nav offset sync", () => {
   });
 
   it.each([
-    ["app/components/ui/Toast.tsx"],
     ["app/components/AudioPlayer.tsx"],
     ["app/components/EditSongButton.tsx"],
     ["app/components/assistant/AssistantBubble.tsx"],
@@ -42,9 +41,25 @@ describe("bottom nav offset sync", () => {
     ["app/components/admin/MonthGenerator.tsx"],
     // `/me/disponibilidad`'s sticky save bar (N cambios sin guardar · Guardar).
     ["app/components/availability/MyAvailabilityPanel.tsx"],
+    // The setlist proposal's save bar (Guardar borrador · Enviar propuesta).
+    ["app/(client)/me/propose/[roleId]/ProposalEditor.tsx"],
   ])("%s offsets its fixed bottom by the variable", (rel) => {
     // `,0px` without the space too: a Tailwind arbitrary value cannot hold one.
     expect(read(rel)).toMatch(/var\(--bottom-nav-h(, ?0px)?\)/);
+  });
+
+  // The toasts measure what is at the foot of the screen instead (`clearOfFoot`), so each bar and floating
+  // button there has to say that it is one.
+  it("whatever is held at the foot of the screen says so to the toasts", () => {
+    expect(read("app/components/ui/Toast.tsx")).toContain('const FOOT = "[data-screen-foot]"');
+    const silent = (readdirSync(path.join(ROOT, "app"), { recursive: true }) as string[])
+      .filter((rel) => rel.endsWith(".tsx") && !rel.includes("__tests__") && !rel.endsWith(path.join("ui", "Toast.tsx")))
+      .filter((rel) => {
+        const src = read(path.join("app", rel));
+        const held = /className=[^>]*?\b(?:sticky|fixed)\b[^"`]*\bbottom-(?:0|\[var)/.test(src) || /bottom: ["`](?:calc\(|var\(--bottom-nav-h)/.test(src);
+        return held && !src.includes("data-screen-foot");
+      });
+    expect(silent).toEqual([]);
   });
 
   // The assistant bubble sits above the audio transport too, and the song FAB steps aside for it.

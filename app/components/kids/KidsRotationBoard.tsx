@@ -183,7 +183,7 @@ export function KidsRotationBoard({
                     </p>
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <span
-                        className={`rounded-full px-2 py-0.5 font-label text-[11px] uppercase tracking-widest ${
+                        className={`rounded-full px-2 py-0.5 font-label text-[12px] ${
                           sunday.published
                             ? "bg-positive-deep/10 text-positive-strong"
                             : "bg-surface-sunken text-mono-500"
@@ -239,7 +239,7 @@ export function KidsRotationBoard({
                         aria-label={`${KIDS_SEAT_LABELS[seat]}, ${sunday.label}: ${
                           assignedId ? pairName(assignedId) : "sin asignar"
                         }`}
-                        className={`flex min-h-[76px] w-full flex-col items-start gap-1 rounded-xl border px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 ${
+                        className={`flex min-h-[76px] w-full flex-col items-start gap-1 rounded-xl border px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 ${
                           isOver && dropOk
                             ? "border-accent bg-accent/10"
                             : drag !== null && dropOk

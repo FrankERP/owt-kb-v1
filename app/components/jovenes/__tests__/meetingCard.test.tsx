@@ -3,7 +3,7 @@
 // real disclosure (a button with `aria-expanded`, the closed half inert), and that only the next
 // meeting wears the light pass.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installMotionTestEnv } from "@/app/components/ui/__tests__/motionTestSetup";
 import type { MinistryEventView } from "@/app/utils/ministryEventReads";
 import { jovenesDayEntry } from "@/app/utils/calendarMinistry";
@@ -11,7 +11,15 @@ import { MINISTRIES } from "@/app/ministries";
 import JovenesMeetingCard from "../MeetingCard";
 
 installMotionTestEnv();
-afterEach(cleanup);
+// The countdown chip reads the clock itself: Thursday 2026-11-12, 10:00 in CDMX.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-12T16:00:00Z"));
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const [G1, G2] = MINISTRIES.jovenes.groups;
 
@@ -175,7 +183,7 @@ describe("JovenesMeetingCard", () => {
     const cls = screen.getByRole("button").className;
     expect(cls).toContain("after:absolute");
     expect(cls).toContain("after:inset-0");
-    expect(cls).toContain("active:!transform-none");
+    expect(cls).toContain("press-none");
   });
 
   it("names every group of a shared meeting, monogram and name, and draws a rail segment each", () => {
@@ -198,9 +206,17 @@ describe("JovenesMeetingCard", () => {
     expect(button.getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("on its day the chip says how long is left, and the card's name keeps the day", () => {
+    vi.setSystemTime(new Date("2026-11-14T22:45:00Z")); // 16:45; the meeting is at 18:10
+    card(ev(), { featured: true, countdown: "Hoy" });
+    expect(screen.getByText("Empieza en 1 h 25 min")).toBeTruthy();
+    expect(screen.getByRole("article").getAttribute("aria-label")).toMatch(/, hoy$/);
+  });
+
   it("a meeting already held says how long ago, folded", () => {
     // «Reunión anterior» on Inicio. A later meeting in a list carries no chip: its month label
     // and its date leaf already place it.
+    vi.setSystemTime(new Date("2026-11-17T16:00:00Z"));
     const { container } = card(ev(), { held: true, countdown: "Hace 3 días" });
     expect(container.textContent).toContain("Hace 3 días");
     expect(halves().button.getAttribute("aria-expanded")).toBe("false");

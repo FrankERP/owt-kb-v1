@@ -3,6 +3,7 @@ import {
   createPublishNoticeLine,
   deleteNoticeLine,
   publishNoticeLine,
+  publishTold,
   saveNoticeLine,
   seatsOfRole,
   serviceMoved,
@@ -39,6 +40,19 @@ describe("publishNoticeLine", () => {
     expect(publishNoticeLine([{ seats: FULL, date: "2026-12-20", hasSongs: true }], TODAY)).not.toContain("Alabanza");
     expect(publishNoticeLine([{ seats: seats(), date: "2026-12-27", hasSongs: false }], TODAY)).toBe("No hay nadie asignado ni setlist: no se avisa a nadie.");
     expect(publishNoticeLine([{ seats: seats(), date: "2026-12-27", hasSongs: true }], TODAY)).toBe("No hay nadie asignado. Ya tiene setlist: eso también se avisa a todo Alabanza.");
+  });
+});
+
+describe("publishTold", () => {
+  const told = (hasSongs: boolean | null, date = "2026-12-27", s = FULL) => publishTold([{ seats: s, date, hasSongs }], TODAY);
+  it("counts the people seated when they are the only ones told", () => {
+    expect(told(false)).toBe(4);
+    expect(told(false, "2026-12-27", seats())).toBe(0);
+  });
+  it("gives no number when a setlist also tells all of Alabanza, or may", () => {
+    expect(told(true)).toBeNull();
+    expect(told(null)).toBeNull();
+    expect(told(true, "2026-12-20")).toBe(4); // a past day never announces its setlist
   });
 });
 

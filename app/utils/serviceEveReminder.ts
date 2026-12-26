@@ -21,6 +21,7 @@ import { operationalClient } from "@/sanity/lib/operationalClient";
 import { SEND_CONCURRENCY, SEND_TIMEOUT_MS, sendEmail } from "./email";
 import { appBaseUrl, escapeHtml, getAllowlist, isEmailAllowed, rolesForMember, type ServiceBody } from "./assignmentEmail";
 import { C, td, tr, shell } from "./emailShell";
+import { formatKey } from "./formatKey";
 import { serviceIdentity, serviceLabel } from "./emailServiceLabel";
 import { wantsNotification } from "./notifyPrefs";
 import { memberFields, priv } from "./memberPrivateGroq";
@@ -185,7 +186,7 @@ export function buildServiceEveEmail(o: {
         `<ol style="margin:0;padding:0 0 0 20px;font:14px system-ui,sans-serif;color:${C.ink}">` +
         it.songs.map((s) =>
           `<li style="margin:0 0 4px">${escapeHtml(s.title)}` +
-          (s.key ? ` <span style="color:${C.muted}">· ${escapeHtml(s.key)}</span>` : "") +
+          (s.key ? ` <span style="color:${C.muted}">· ${escapeHtml(formatKey(s.key))}</span>` : "") +
           `</li>`,
         ).join("") +
         `</ol>`

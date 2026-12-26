@@ -19,10 +19,12 @@
 // the fetch (or the cached read) is in flight.
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import Presence from "@/app/components/ui/Presence";
 import { cueLabel, type Cue } from "@/app/utils/cue";
+import { calendarDayPath, kidsSundayPath } from "@/app/utils/serviceLink";
 
 /**
  * Same shape as `NavMenu`'s badge cache, plus `id` (the signed-in member's
@@ -32,6 +34,7 @@ import { cueLabel, type Cue } from "@/app/utils/cue";
  */
 export const CUE_KEY = "owt_cue";
 const CUE_TTL = 60 * 1000;
+const NOTHING = { label: "", href: "" };
 
 /** The routes whose own header already shows the countdown. */
 const SILENT_ROUTES = new Set(["/", "/me"]);
@@ -53,7 +56,12 @@ function loadCue(id: string): Promise<Cue | null> {
   return inflight;
 }
 
-export default function CueStrip() {
+/** Where the strip's service is: its day in the calendar, or its Sunday in Oasis Kids. */
+const cueHref = (cue: Cue) => (cue.kind === "kids" ? kidsSundayPath(cue.dateKey) : calendarDayPath(cue.dateKey));
+
+/** `align="end"`: the desktop bar's right side, a size larger and a link to that day. The phone's centred line
+ *  is only text: it sits under the title, where a 44 px target would cover it, and the tab bar has the calendar. */
+export default function CueStrip({ align = "center" }: { align?: "center" | "end" }) {
   const pathname = usePathname();
   const { data: session } = useSession();
   const id = session?.user?.sanityId ?? null;
@@ -65,14 +73,14 @@ export default function CueStrip() {
   const reserved = authed && !silent;
   // The LABEL is the state, not the cue: it is built from "today", and computing
   // a clock value during render is impure.
-  const [label, setLabel] = useState("");
+  const [{ label, href }, setShown] = useState(NOTHING);
 
   useEffect(() => {
-    if (!id || silent) { setLabel(""); return; }
+    if (!id || silent) { setShown(NOTHING); return; }
     let cancelled = false;
     const paint = (cue: Cue | null) => {
       if (cancelled) return;
-      setLabel(cue ? cueLabel(cue, new Date()) : "");
+      setShown(cue ? { label: cueLabel(cue, new Date()), href: cueHref(cue) } : NOTHING);
     };
 
     try {
@@ -93,20 +101,27 @@ export default function CueStrip() {
   // wrapper sizes to the nowrap label's full width and `truncate` never engages —
   // a long label would clip at BOTH ends with no ellipsis.
   return (
-    <div className="w-full min-w-0 min-h-[15px] lg:min-h-[16.5px]">
+    <div className={`w-full min-w-0 ${align === "end" ? "min-h-[44px]" : "min-h-[1.2rem]"}`}>
       <Presence show={!!label} variant="fade">
         {/* `aria-live="off"`: it is ambient context, never an announcement.
             One line, always: `truncate`/`whitespace-nowrap` like the navbar's own
-            title siblings, so a long cue ("SÁBADO · EN 11 DÍAS") clips instead of
-            wrapping to a second line the reserved height does not cover. The phone
-            tracking is tighter for the same reason — 0.22em at 10px spent the width
-            on letter spacing; the desktop line has room and keeps it. */}
-        <p
-          aria-live="off"
-          className="w-full truncate whitespace-nowrap text-center font-label text-[10px] lg:text-[11px] uppercase tracking-[0.12em] lg:tracking-[0.22em] text-ink-dim"
-        >
-          {label}
-        </p>
+            title siblings, so a long cue («Sábado · En 11 días») clips instead of
+            wrapping to a second line the reserved height does not cover. */}
+        {align === "end" ? (
+          <Link
+            href={href}
+            // The ministry's next service, whoever serves in it: never «tu».
+            title="Próximo servicio"
+            aria-label={`Próximo servicio: ${label}`}
+            className="flex min-h-[44px] w-full items-center justify-end rounded-lg font-body text-sm text-ink-muted transition-colors duration-fast ease-out-brand hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          >
+            <span className="truncate">{label}</span>
+          </Link>
+        ) : (
+          <p aria-live="off" className="w-full truncate whitespace-nowrap text-center font-body text-xs text-ink-dim">
+            {label}
+          </p>
+        )}
       </Presence>
     </div>
   );

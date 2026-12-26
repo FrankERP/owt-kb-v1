@@ -179,6 +179,49 @@ final class PublicationTests: XCTestCase {
         XCTAssertTrue(PublicationRules.notifyLine(assignees: 4).hasPrefix("Se avisa a las 4 personas asignadas"))
     }
 
+    /// What the sheet says at the end: a number only when the server itself answered the publish.
+    func testTheEndCountsPeopleOnlyWhenItKnows() throws {
+        let read = try decode(Self.draftReadyJSON)
+        let day = read.service.date
+        XCTAssertEqual(PublishedEnd.service(read, answered: true, today: day).told, read.assignees)
+        XCTAssertNil(PublishedEnd.service(read, answered: false, today: day).told, "found published by a later read")
+        XCTAssertNil(PublishedEnd.service(read, answered: true, today: "2999-01-01").told, "a day already past")
+        XCTAssertTrue(PublishedEnd.service(read, answered: true, today: day).what.hasPrefix(ServiceDay.longLabel(day).capitalizedFirst))
+
+        func line(_ told: Int?) -> String? { PublishedEnd(title: "", what: "", told: told).toldLine }
+        XCTAssertEqual(line(12), "Se avisa a 12 personas")
+        XCTAssertEqual(line(1), "Se avisa a 1 persona")
+        XCTAssertEqual(line(0), "No se avisa a nadie")
+        XCTAssertNil(line(nil))
+        XCTAssertNil(PublishedEnd(title: "", what: "", told: nil).toldNote)
+        XCTAssertNil(PublishedEnd(title: "", what: "", told: 0).toldNote, "nobody is told, so nobody's switches matter")
+        XCTAssertNotNil(PublishedEnd(title: "", what: "", told: 1).toldNote)
+    }
+
+    /// Only the save that makes a meeting visible ends in «publicada».
+    func testAMeetingIsPublishedOnce() {
+        func end(_ publishes: Bool, _ was: Bool) -> PublishedEnd? {
+            PublishedEnd.meeting(date: "2026-12-19", time: "18:10", title: " Posada ", publishes: publishes, wasPublished: was)
+        }
+        XCTAssertEqual(end(true, false)?.what, "Posada · Sábado 19 de diciembre · 18:10")
+        XCTAssertNil(end(true, false)?.told)
+        XCTAssertNil(end(true, true), "an edit of a published meeting is only saved")
+        XCTAssertNil(end(false, false), "a draft")
+    }
+
+    func testAClassIsPublishedOnceAndADayWithNoClassNever() {
+        func end(_ published: Bool, was: Bool = false, track: ClassTrack = .libro) -> PublishedEnd? {
+            PublishedEnd.lesson(ClassForm(
+                group: "g", series: "Libro", date: "2026-12-20", time: "11:40", place: "", title: "Cap 5", track: track, done: false,
+                responsable: ClassResponsable(member: nil, name: nil, storedName: nil), notes: "", published: published
+            ), wasPublished: was)
+        }
+        XCTAssertEqual(end(true), PublishedEnd(title: "Clase publicada", what: "Cap 5 · Domingo 20 de diciembre · 11:40", told: nil))
+        XCTAssertNil(end(true, was: true))
+        XCTAssertNil(end(false))
+        XCTAssertNil(end(true, track: .sinClase))
+    }
+
     func testRefusalLinesByCode() {
         XCTAssertTrue(PublicationRules.refusalCopy("stale_revision").hasPrefix("El servicio cambió"))
         XCTAssertTrue(PublicationRules.refusalCopy("ambiguous_target").contains("Revísalo en la web"))

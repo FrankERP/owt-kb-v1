@@ -89,7 +89,7 @@ final class SnapshotTests: XCTestCase {
             )
             // The full player the bar opens: the waveform to drag, and fifteen seconds either way.
             try render(
-                MixPlayerSheet(player: playing).frame(height: 300).background(BS.card),
+                MixPlayerSheet(player: playing).frame(height: 360).background(BS.card),
                 scheme: scheme, to: "\(dir)/9-reproductor-\(suffix).png"
             )
             // A Lead's proposal: covers with their places, keys in rose, a medley, the notes and
@@ -108,6 +108,28 @@ final class SnapshotTests: XCTestCase {
                 )
                 .padding(16),
                 scheme: scheme, to: "\(dir)/10-propuesta-\(suffix).png"
+            )
+            // The same one with changes asked: the reviewer's words right under the head, and the end of a publish.
+            let asked = try JSONDecoder().decode(
+                ProposalEditorResponse.self,
+                from: Data(Fixture.proposalJSON.replacingOccurrences(of: #""status": "draft""#, with: #""status": "changes_requested""#).utf8)
+            )
+            try render(
+                ProposalEditorContent(
+                    service: services[1],
+                    editor: asked,
+                    draft: .constant(ProposalDraftState(loaded: asked)),
+                    covers: [:],
+                    messages: asked.proposal?.messages ?? [],
+                    showsPastorField: false,
+                    threadOpen: true
+                )
+                .padding(16),
+                scheme: scheme, to: "\(dir)/10b-propuesta-cambios-\(suffix).png"
+            )
+            try render(
+                PublishedEndContent(end: PublishedEnd(title: "Servicio publicado", what: "Domingo 13 de diciembre · 11:00", told: 12)),
+                scheme: scheme, to: "\(dir)/10c-publicado-\(suffix).png"
             )
             // An admin's «Propuestas» (A-W1): the queue, then one proposal with its songs, notes,
             // conversation and the decisions; and the same one after a lead changed it.
@@ -179,14 +201,16 @@ final class SnapshotTests: XCTestCase {
                 },
                 scheme: scheme, to: "\(dir)/19-admin-sin-publicar-entrada-\(suffix).png"
             )
-            // The Admin tab as it opens: the drafts, the folded options, the queue (Frank,
+            // The Admin tab as it opens: the next step, the folded options, the queue (Frank,
             // 2026-12-10); then the fold opened, with its rows.
             for (open, name) in [(false, "19b-admin-opciones-plegadas"), (true, "19c-admin-opciones-abiertas")] {
                 try render(
                     VStack(spacing: 0) {
                         TopBar(me: me) {}
                         AdminProposalList(proposals: .loaded(reviewList), filter: .constant(.pending), open: { _ in }, retry: {}) {
-                            DraftServicesEntry(drafts: .loaded(drafts)) {}
+                            AdminNextStepCard(step: open ? .done : .publish(count: 3, months: ["enero"])) {}
+                            // The sentence stands for this row while it is about it.
+                            if open { DraftServicesEntry(drafts: .loaded([])) {} }
                             AdminOptionsFold(open: .constant(open), attention: nil) {
                                 GenerateMonthEntry(pending: false) {}
                                 EditMonthEntry {}
@@ -445,7 +469,7 @@ final class SnapshotTests: XCTestCase {
                 try render(
                     VStack(spacing: 0) {
                         TopBar(me: me) {}
-                        CalendarScreen(controller: calendar, zoom: nil, lens: lens, open: { _ in }, openMeeting: { _ in })
+                        CalendarScreen(controller: calendar, zoom: nil, lens: .constant(lens), open: { _ in }, openMeeting: { _ in })
                     },
                     scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
                 )
@@ -529,40 +553,75 @@ final class SnapshotTests: XCTestCase {
                 AccountDeletionContent(state: AccountDeletionState(), ask: {}) { EmptyView() }.padding(20),
                 scheme: scheme, to: "\(dir)/55-eliminar-cuenta-\(suffix).png"
             )
-            // iPad (a regular width): Inicio in its wider screen with the later services in a grid, and the
-            // Biblioteca's list beside the chosen song, as `LibraryView`'s split view lays them out.
+            // iPad (a regular width): Inicio's two sides, and the Biblioteca's list beside the chosen song, as
+            // `LibraryView`'s split view lays them out. No bar of the app's own: the system's tabs are the one at the top.
             try render(
                 VStack(spacing: 0) {
-                    TopBar(me: me) {}
                     HomeScreen(me: me, banner: nil, services: .loaded(today: "2026-11-25", services: services), onlyMine: .constant(false), open: { _ in }, retry: {})
                 }
-                .readableColumn(AdaptiveLayout.wide),
+                .readableColumn(AdaptiveLayout.wide)
+                .environment(\.pageTools, PageTools(me: me) {})
+                .environment(\.ministrySwitch, MinistrySwitch(current: .worship, options: switchOptions) { _ in })
+                .environment(\.noticesBell, NoticesBell(unread: 2) {}),
                 scheme: scheme, width: 1_180, regular: true, to: "\(dir)/60-ipad-inicio-\(suffix).png"
             )
             try render(
-                HStack(alignment: .top, spacing: 0) {
-                    VStack(spacing: 0) {
-                        TopBar(me: me) {}
+                VStack(spacing: 0) {
+                    PageToolsRow()
+                    HStack(alignment: .top, spacing: 0) {
                         LibraryScreen(catalogue: .loaded(Fixture.catalogue), query: .constant(""), open: { _ in }, retry: {})
+                            .frame(width: 380)
+                        Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
+                        SongPage(seed: SongSeed(Fixture.detail.song), load: .loaded(Fixture.detail), retry: {})
+                            .frame(maxWidth: .infinity)
                     }
-                    .frame(width: 380)
-                    Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
-                    SongPage(seed: SongSeed(Fixture.detail.song), load: .loaded(Fixture.detail), retry: {})
-                        .frame(maxWidth: .infinity)
-                },
+                }
+                .environment(\.pageTools, PageTools(me: me) {})
+                .environment(\.noticesBell, NoticesBell(unread: 2) {}),
                 scheme: scheme, width: 1_180, regular: true, to: "\(dir)/61-ipad-biblioteca-\(suffix).png"
             )
             try render(
-                HStack(spacing: 0) {
-                    VStack(spacing: 0) {
-                        TopBar(me: me) {}
+                VStack(spacing: 0) {
+                    PageToolsRow()
+                    HStack(spacing: 0) {
                         LibraryScreen(catalogue: .loaded(Fixture.catalogue), query: .constant(""), open: { _ in }, retry: {})
+                            .frame(width: 380)
+                        Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
+                        LibraryEmptyDetail().frame(height: 700)
                     }
-                    .frame(width: 380)
-                    Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
-                    LibraryEmptyDetail().frame(height: 700)
-                },
+                }
+                .environment(\.pageTools, PageTools(me: me) {})
+                .environment(\.noticesBell, NoticesBell(unread: 2) {}),
                 scheme: scheme, width: 1_180, regular: true, to: "\(dir)/62-ipad-biblioteca-vacia-\(suffix).png"
+            )
+            // The Calendario beside the day chosen on it, and «Avisos» beside the one being read.
+            let both: [CalendarEntry] = [.service(Fixture.services[1]), .kids(kidsMember.sundays[0])]
+            try render(
+                VStack(spacing: 0) {
+                    PageToolsRow()
+                    HStack(alignment: .top, spacing: 0) {
+                        CalendarScreen(
+                            controller: calendar, zoom: nil, lens: .constant(.month), open: { _ in }, openMeeting: { _ in },
+                            pick: .constant(.day(kidsMember.sundays[0].date)), wide: true
+                        )
+                        .frame(width: 440)
+                        Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
+                        CalendarBesideContent(entries: both, today: "2026-12-10", pick: { _ in }, addPhoto: {})
+                    }
+                }
+                .readableColumn(AdaptiveLayout.wide)
+                .environment(\.pageTools, PageTools(me: me) {})
+                .environment(\.noticesBell, NoticesBell(unread: 2) {}),
+                scheme: scheme, width: 1_180, regular: true, to: "\(dir)/79-ipad-calendario-\(suffix).png"
+            )
+            try render(
+                HStack(alignment: .top, spacing: 0) {
+                    NoticesScreen(items: avisos, loaded: true, line: nil, chosen: avisos[0].id, open: { _ in }, retry: {})
+                        .frame(width: 340)
+                    Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
+                    NoticeDetail(notice: avisos[0], service: services[1], today: "2026-11-25") {}
+                },
+                scheme: scheme, width: 760, regular: true, to: "\(dir)/80-ipad-avisos-\(suffix).png"
             )
             try render(
                 ServiceFullCard(service: services[1], today: "2026-11-25").padding(16).readableColumn(),
@@ -575,11 +634,68 @@ final class SnapshotTests: XCTestCase {
                 SongPage(seed: inG, load: .loaded(Fixture.played), retry: {}),
                 scheme: scheme, to: "\(dir)/64-cancion-del-setlist-\(suffix).png"
             )
+            // Opened from its set: «Sigue» after the words. Then Atril over the same set, and on a song that did not load.
+            let set = SetRun(Fixture.playedSet)
+            let inSet = try XCTUnwrap(set.song(at: 3))
+            try render(
+                SongPage(seed: inSet, load: .loaded(Fixture.played), openNext: { _ in }, retry: {}),
+                scheme: scheme, to: "\(dir)/71-cancion-sigue-\(suffix).png"
+            )
+            for (index, name) in [(3, "72-atril"), (4, "73-atril-sin-cargar")] {
+                try render(
+                    StageScreen(
+                        place: SetPlace(run: set, index: index),
+                        loads: [inSet.slug: .loaded(Fixture.played), set.songs[4].slug: .failed("No hay conexión. Intenta de nuevo.")],
+                        keys: SongKeyMemory(),
+                        retry: { _ in }
+                    )
+                    .frame(height: 852),
+                    scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
+                )
+            }
+            // The first two times: where to tap. And an iPad's width, which opens in a bigger letter.
+            try render(
+                StageScreen(
+                    place: SetPlace(run: set, index: 3), loads: [inSet.slug: .loaded(Fixture.played)], keys: SongKeyMemory(),
+                    hinting: true, retry: { _ in }
+                )
+                .frame(height: 852),
+                scheme: scheme, to: "\(dir)/75-atril-donde-tocar-\(suffix).png"
+            )
+            try render(
+                StageScreen(
+                    place: SetPlace(run: set, index: 3), loads: [inSet.slug: .loaded(Fixture.played)], keys: SongKeyMemory(), retry: { _ in }
+                )
+                .frame(height: 834),
+                scheme: scheme, width: 1_194, regular: true, to: "\(dir)/76-ipad-atril-\(suffix).png"
+            )
+            // A mix slowed down, with a part marked to repeat.
+            let practising = MixPlayer.fixture(
+                track: Fixture.playingTrack, status: .playing, elapsed: 42, duration: 251, speed: 0.75, loop: MixLoop(start: 36, end: 58)
+            )
+            try render(
+                MixPlayerSheet(player: practising).frame(height: 360).background(BS.card),
+                scheme: scheme, to: "\(dir)/74-reproductor-repetir-\(suffix).png"
+            )
             // The same song on an iPad's whole width: the chart in two columns.
             try render(
                 SongPage(seed: inG, load: .loaded(Fixture.played), retry: {}).readableColumn(AdaptiveLayout.wide),
                 scheme: scheme, width: 1_180, regular: true, to: "\(dir)/65-ipad-cancion-\(suffix).png"
             )
+            // On its side the iPad is short: the cover goes beside the title.
+            try render(
+                SongPage(seed: inG, load: .loaded(Fixture.played), room: 760, retry: {}).readableColumn(AdaptiveLayout.wide),
+                scheme: scheme, width: 1_180, regular: true, to: "\(dir)/77-ipad-cancion-acostado-\(suffix).png"
+            )
+            // The chords switched off: the row where the key was says so.
+            do {
+                UserDefaults.standard.set(false, forKey: SongChordsSwitch.storageKey)
+                defer { UserDefaults.standard.removeObject(forKey: SongChordsSwitch.storageKey) }
+                try render(
+                    SongPage(seed: inG, load: .loaded(Fixture.played), retry: {}),
+                    scheme: scheme, to: "\(dir)/78-cancion-sin-acordes-\(suffix).png"
+                )
+            }
             // «Set completo», what a tap on a play opens (Frank 2026-12-24); then the plays and the set at the biggest text.
             let play = Fixture.played.history[0]
             try render(

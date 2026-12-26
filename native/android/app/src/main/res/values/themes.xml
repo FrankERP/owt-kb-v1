@@ -3,7 +3,7 @@
     <!-- Compose draws everything; this theme only colours the window and the launch splash. -->
     <style name="Theme.Backstage" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/base_light</item>
-        <item name="android:windowSplashScreenBackground">@color/ic_launcher_background</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenBackground">@color/base_light</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_mark</item>
     </style>
 </resources>

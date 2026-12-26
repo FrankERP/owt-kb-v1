@@ -52,6 +52,8 @@ export type AppProposalEditor = {
     teamNotes: string;
     pastorMessage: string;
     adminNotes: string | null;
+    /** When it was last reviewed: a request older than this belongs to an earlier review. */
+    reviewedAt: string | null;
     messages: AppThreadMessage[];
   };
   serviceThread: { messages: AppThreadMessage[]; pastorMessage: string | null };
@@ -140,6 +142,7 @@ export function buildAppProposalEditor(
       teamNotes: typeof proposal.team_notes === "string" ? proposal.team_notes : "",
       pastorMessage: typeof proposal.pastor_message === "string" ? proposal.pastor_message : "",
       adminNotes: text(proposal.admin_notes),
+      reviewedAt: text(proposal.reviewed_at),
       messages: messagesOf(proposal.messages, me, "p"),
     },
     serviceThread,

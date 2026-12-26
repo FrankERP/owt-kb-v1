@@ -157,7 +157,7 @@ function AssistantDock({ pathname }: { pathname: string }) {
     <>
       {/* The wrapper is what is fixed: a primary Button's sheen sets `position: relative` in
           brand.css, which beats a `fixed` utility on the button itself and left it in the flow. */}
-      <div className={`fixed right-4 sm:right-6 z-40 ${open ? "max-sm:hidden" : ""}`} style={{ bottom: BOTTOM }}>
+      <div data-screen-foot="" className={`fixed right-4 sm:right-6 z-40 ${open ? "max-sm:hidden" : ""}`} style={{ bottom: BOTTOM }}>
         <Button
           ref={bubbleRef}
           variant="primary"

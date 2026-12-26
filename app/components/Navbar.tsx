@@ -30,7 +30,7 @@ const Navbar = ({ title = "", author = "", cue = true }: Props) => {
         <Link
           href="/"
           aria-label="Ir a Backstage"
-          className="flex shrink-0 items-center gap-3 lg:gap-4 active:scale-[0.985] transition-transform duration-fast ease-out-brand"
+          className="flex shrink-0 items-center gap-3"
         >
           <Image
             src="/icons/backstage-v2-192.png"
@@ -40,42 +40,41 @@ const Navbar = ({ title = "", author = "", cue = true }: Props) => {
             // The first thing on every page. `priority` = eager + fetchpriority=high,
             // so it never paints as an empty rounded square first (spec Part III #3).
             priority
-            className="brand-lockup-mark h-12 w-12 rounded-[14px] lg:h-16 lg:w-16 lg:rounded-[18px]"
+            className="brand-lockup-mark h-12 w-12 rounded-[14px] lg:h-10 lg:w-10 lg:rounded-[12px]"
           />
           <div className="hidden leading-none sm:block">
-            <p className="font-display text-base sm:text-lg lg:text-2xl uppercase tracking-[0.12em] text-ink">
+            <p className="font-display text-base sm:text-lg lg:text-xl uppercase tracking-[0.12em] text-ink">
               Backstage
             </p>
-            <p className="mt-1 hidden font-label text-[10px] uppercase tracking-[0.22em] text-ink-dim sm:block lg:text-[11px]">
+            <p className="mt-1 hidden font-label text-[10px] uppercase tracking-[0.22em] text-ink-dim sm:block lg:hidden">
               Oasis
             </p>
           </div>
         </Link>
-        {/* Centered block: on desktop the link row takes the centre and the
-            page's own heading carries the title; on phones the bar keeps the
+        {/* Centered block: on desktop the link row takes the centre, alone on its line,
+            and the page's own heading carries the title; on phones the bar keeps the
             title and the tab bar carries navigation. */}
         <div className="pointer-events-none absolute left-1/2 top-1/2 flex w-1/3 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center lg:w-auto lg:max-w-[60%]">
           <div className="lg:hidden w-full min-w-0 flex flex-col items-center overflow-hidden">
-            <p className="font-display text-sm sm:text-lg lg:text-xl uppercase tracking-[0.1em] text-ink truncate w-full text-center">
+            <p className="font-display text-lg font-semibold leading-tight text-ink truncate w-full text-center">
               {title}
             </p>
             {author && (
-              <p className="font-label text-[10px] lg:text-[11px] text-ink-dim uppercase tracking-widest truncate w-full text-center">
+              <p className="font-body text-xs text-ink-dim truncate w-full text-center">
                 {author}
               </p>
             )}
             {cue && <CueStrip />}
           </div>
           <NavLinks />
-          {/* Desktop: a second line under the link row, where the phone layout
-              puts it under the title. */}
-          {cue && <div className="hidden lg:block">
-            <CueStrip />
-          </div>}
         </div>
 
-        {/* Right: single avatar/menu */}
-        <div className="ml-auto shrink-0">
+        {/* Right: the next service (desktop: a slim bar has one line, so it sits beside the
+            avatar instead of under the links) and the single avatar/menu. */}
+        <div className="ml-auto flex min-w-0 shrink-0 items-center gap-4">
+          {cue && <div className="hidden w-44 lg:block">
+            <CueStrip align="end" />
+          </div>}
           <NavMenu />
         </div>
 

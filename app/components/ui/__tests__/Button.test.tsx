@@ -8,13 +8,41 @@ import Button, { buttonClass } from "../Button";
 afterEach(cleanup);
 
 describe("Button", () => {
+  it("ends the press it was given: the focus never leaves it, and it is deaf until it is back", () => {
+    const onClick = vi.fn();
+    const label = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+    const { rerender } = render(<Button onClick={onClick} done={false}>Guardar</Button>);
+    const b = label("Guardar");
+    b.focus();
+    fireEvent.click(b);
+    // As the callers pass it: `disabled` too while the save is in flight.
+    rerender(<Button onClick={onClick} disabled busy busyLabel="Guardando…" done={false}>Guardar</Button>);
+    expect(label("Guardando…").disabled).toBe(false); // jsdom keeps a disabled control's focus; a browser does not
+    expect(b.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(b);
+    rerender(<Button onClick={onClick} disabled done>Guardar</Button>);
+    expect(label("Guardado").querySelector("svg")).toBeTruthy();
+    expect(b.disabled).toBe(false);
+    fireEvent.click(b);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    rerender(<Button onClick={onClick} done={false}>Guardar</Button>);
+    expect(document.activeElement).toBe(label("Guardar"));
+    expect(b.hasAttribute("aria-disabled")).toBe(false);
+  });
+
+  it("while it works it submits no form", () => {
+    const onSubmit = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
+    render(<form onSubmit={onSubmit}><Button type="submit" busy done={false}>Guardar</Button></form>);
+    fireEvent.click(screen.getByRole("button"));
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("defaults to a secondary, medium, type=button control with a visible focus ring", () => {
     render(<Button>Guardar</Button>);
     const b = screen.getByRole("button", { name: "Guardar" });
     expect(b.getAttribute("type")).toBe("button");
     expect(b.className).toContain("focus-visible:ring-2");
     expect(b.className).toContain("border-surface-accent-30");
-    expect(b.className).toContain("active:translate-y-px");
   });
 
   it("is sentence case in the body face, never a label-styled control (2026-10-27)", () => {
@@ -36,7 +64,7 @@ describe("Button", () => {
   });
 
   it.each([
-    ["primary", "bg-surface-accent-solid"],
+    ["primary", "bg-brand"],
     ["ghost", "text-mono-500"],
     ["danger", "bg-negative-surface/60"],
     ["icon", "w-9 h-9"],
@@ -61,9 +89,9 @@ describe("Button", () => {
         expect(cls).not.toMatch(/\bpx-\d/);
       }
     }
-    expect(buttonClass("roundCta", "lg")).toContain("bg-accent");
+    expect(buttonClass("roundCta", "lg")).toContain("bg-brand");
     expect(buttonClass("round", "lg")).toContain("border-ink/[0.28]");
-    expect(buttonClass("round", "lg")).not.toContain("bg-accent");
+    expect(buttonClass("round", "lg")).not.toContain("bg-brand");
   });
 
   it("disclosure is a round ink pill that arms through data-active, never aria-pressed", () => {
@@ -85,6 +113,12 @@ describe("Button", () => {
     expect(screen.getByRole("button").hasAttribute("data-active")).toBe(false);
   });
 
+  it("a full-width one sinks like a card, a narrow one like a button", () => {
+    render(<><Button className="w-full">Ancho</Button><Button className="max-w-full">Angosto</Button></>);
+    expect(screen.getByRole("button", { name: "Ancho" }).className).toContain("press-wide");
+    expect(screen.getByRole("button", { name: "Angosto" }).className).not.toContain("press-wide");
+  });
+
   it("size lg is the 44 px touch target", () => {
     render(<Button size="lg">Publicar</Button>);
     expect(screen.getByRole("button").className).toContain("min-h-[44px]");
@@ -102,7 +136,7 @@ describe("Button", () => {
     render(<Button href="/" variant="primary">Ir al inicio</Button>);
     const a = screen.getByRole("link", { name: "Ir al inicio" });
     expect(a.getAttribute("href")).toBe("/");
-    expect(a.className).toContain("bg-surface-accent-solid");
+    expect(a.className).toContain("bg-brand");
     expect(a.getAttribute("aria-pressed")).toBeNull();
   });
 
