@@ -31,8 +31,9 @@ hidden item's `filename`). Songs ingested before that moved with the *Mix audio 
 
 ## How members find it
 
-The «Ensayo» section is the first thing on the song page — before the chord chart — and in
-the song sheet's section nav. A song with no `rehearsalMixes` shows no «Ensayo» heading and
+The «Ensayo» section follows the words on the song page since 2026-12-26 (ADR-0102), on the web
+and in both apps; play stands in the hero. Under the loaded mix: 1×, 0.75× or 0.5× without moving
+the pitch, and «Repetir una parte» (two taps on the music, where it starts and where it ends). A song with no `rehearsalMixes` shows no «Ensayo» heading and
 no player at all: the section only renders once a batch has ingested that song.
 
 «Ensayar el setlist» (Inicio's run sheet and every service card, 2026-10-22) plays the whole
