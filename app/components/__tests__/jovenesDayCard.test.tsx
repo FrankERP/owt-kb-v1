@@ -1,8 +1,9 @@
 // JovenesDayCard (PR D): the meeting in the Calendario's day sheet. Review finding: on a Saturday
 // that holds both the worship service and the Jóvenes meeting, the sheet's own line carries no
 // clock, so the card must show the meeting's time itself.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+vi.mock("../ui/Toast", () => ({ useToast: () => ({ toast: vi.fn() }) })); // «Copiar enlace»
 import JovenesDayCard from "../JovenesDayCard";
 import type { JovenesDayEntry } from "../CalendarView";
 
@@ -33,6 +34,10 @@ describe("JovenesDayCard", () => {
     expect(html).toContain("10 min");
     expect(html).toContain("Traer Biblia");
     expect(html).toContain('href="/jovenes"');
+  });
+  it("offers the meeting's link, and none once its page no longer opens", () => {
+    expect(renderToStaticMarkup(<JovenesDayCard title="Sábado de Jóvenes" entry={entry} />)).toContain("Copiar enlace");
+    expect(renderToStaticMarkup(<JovenesDayCard title="Sábado de Jóvenes" entry={{ ...entry, partLinks: false }} />)).not.toContain("Copiar enlace");
   });
   it("draws a person's profile photo, and asks only the reader with none for one", () => {
     const withMine = renderToStaticMarkup(<JovenesDayCard title="Sábado de Jóvenes" entry={entry} />);

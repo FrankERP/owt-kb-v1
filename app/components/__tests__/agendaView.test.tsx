@@ -84,8 +84,8 @@ const ACTIVE: Record<string, ActiveDay[]> = {
   "2026-10-04": [sunday("2026-10-04")],
 };
 
-/** The agenda's rows — the only buttons that carry a date. */
-const rows = () => screen.queryAllByRole("button").filter((b) => b.hasAttribute("data-date"));
+/** The agenda's rows — the only links that carry a date. */
+const rows = () => screen.queryAllByRole("link").filter((b) => b.hasAttribute("data-date"));
 
 function mountAgenda(activeDays: Record<string, ActiveDay[]> = ACTIVE, onSelect = vi.fn()) {
   render(
@@ -105,6 +105,17 @@ describe("AgendaView", () => {
     expect(titles.map((h) => h.firstChild?.textContent)).toEqual(["Septiembre 2026", "Octubre 2026"]);
     expect(titles.map((h) => h.lastElementChild?.textContent)).toEqual(["2", "1"]);
     expect(titles.every((h) => h.lastElementChild?.getAttribute("aria-hidden") === "true")).toBe(true);
+  });
+
+  it("each row is the service's own link: a plain press stays here, a new-tab press is the browser's", () => {
+    const onSelect = mountAgenda({ "2026-09-13": [sunday("2026-09-13", { serviceId: "role-1" })], "2026-09-20": [special("2026-09-20")] });
+    expect(rows().map((r) => r.getAttribute("href"))).toEqual(["/?service=role-1", "/?service=sp1"]);
+    // jsdom does not navigate, so what is asserted is who took the press.
+    expect(fireEvent.click(rows()[0], { ctrlKey: true })).toBe(true);
+    expect(fireEvent.click(rows()[0], { metaKey: true })).toBe(true);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(fireEvent.click(rows()[0])).toBe(false);
+    expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
   it("is a card (ADR-0088): the date as a leaf, the day as the title, the clock, and the facts as faces and pictures", () => {
@@ -536,7 +547,7 @@ describe("CalendarView — ministry filter", () => {
       "RG MedianosSin asignar",
       "RG GrandesMau y Caro",
     ]);
-    expect(within(kids).getByRole("link", { name: "Ver Oasis Kids" }).getAttribute("href")).toBe("/kids");
+    expect(within(kids).getByRole("link", { name: "Ver Oasis Kids" }).getAttribute("href")).toBe("/kids?d=2026-09-13");
   });
 
   it("names Oasis Kids in the Mes legend only while a Kids Sunday is shown", () => {

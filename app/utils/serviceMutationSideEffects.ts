@@ -74,6 +74,7 @@ import { revalidatePath } from "next/cache";
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { writeClient } from "@/sanity/lib/serverClient";
 import { revalidateServiceViews } from "./revalidate";
+import { servicePath } from "./serviceLink";
 import { setlistNoticeEligible } from "./setlistNoticeEligibility";
 import { sendPush } from "./push";
 import {
@@ -590,7 +591,7 @@ export function serviceMovedPush(input: {
   const before = new Set(input.beforeAssignees);
   const recipients = [...new Set(input.afterAssignees)].filter((id) => before.has(id) && id !== input.actorId);
   if (!recipients.length) return null;
-  return { recipients, payload: { title: "Cambió tu servicio", body, path: `/?service=${input.roleId}` } };
+  return { recipients, payload: { title: "Cambió tu servicio", body, path: servicePath(input.roleId) } };
 }
 
 /** Register the move's push, bounded like every assignment push, after the response. */
@@ -1512,12 +1513,12 @@ export function setlistPushPayload(
   if (kind === "ready") {
     return count > 1
       ? { title: "Setlist de la semana", body: `Ya están las canciones de ${count} servicios.`, path: "/" }
-      : { title: "Setlist de la semana", body: `Ya están las canciones del servicio del ${pushDate(serviceDate)}.`, path: `/?service=${roleId}` };
+      : { title: "Setlist de la semana", body: `Ya están las canciones del servicio del ${pushDate(serviceDate)}.`, path: servicePath(roleId) };
   }
   return {
     title: "El setlist cambió",
     body: `Cambiaron las canciones del servicio del ${pushDate(serviceDate)}.`,
-    path: `/?service=${roleId}`,
+    path: servicePath(roleId),
   };
 }
 
