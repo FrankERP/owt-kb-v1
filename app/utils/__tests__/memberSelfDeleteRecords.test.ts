@@ -96,6 +96,8 @@ const CLASSIFICATION: Record<string, Kind> = {
   passwordAttempts: personal("deletePasswordAttempts", "app/utils/memberPasswordCommit.ts"),
   // A song's mix audio references (ADR-0097): a weak reference to the post, no member.
   rehearsalMixAudio: NONE,
+  // A production error (ADR-0099): `redact` takes emails and ids out before it is stored.
+  serverError: NONE,
   appPushDevice: personal("forgetMemberDevices", "app/utils/appPushDeviceCommit.ts"),
   memberNoticeState: personal("deleteMemberNoticeState", "app/utils/memberNoticeCommit.ts"),
 

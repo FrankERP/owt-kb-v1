@@ -29,7 +29,9 @@ import { HIDDEN_MIX_AUDIO_KEYS, MIX_AUDIO_FILE } from "./mixAudioPrivate";
 import { POST_COVER_GROQ, songCoverUrl } from "./songCover";
 import { splitSongTitle } from "./songTitle";
 import { isChordPro } from "./transpose";
-import { priv } from "./memberPrivateGroq";
+import { MEMBER_PHOTO_VALUE, priv } from "./memberPrivateGroq";
+import { resolveMemberPhotos } from "./memberPhotoUrl";
+import { APP_SETLIST_SONG, appAvatarUrl, appSetlistSongs, type AppPerson, type AppSetlistSongRow, type AppSong } from "./appServices";
 import { canonicalizePlayHistory, playHistoryTargetKey, serviceDayKey } from "./serviceReadSelect";
 
 const LIST_FIELDS = `_id, _createdAt, title, author, "slug": slug.current, key, bpm, timeSig,
@@ -64,7 +66,8 @@ export const APP_SONG_QUERY = `*[_type == "post" && slug.current == $slug] | ord
         _type == select(^._type == "featuredSongs" => "sunday_role", "saturday_role")
         && week == ^.week
         && published != false
-      ][0].Lead[]->{ "name": coalesce(${priv("alias")}, ${priv("member_name")}) }.name
+      ][0].Lead[]->{ "name": coalesce(${priv("alias")}, ${priv("member_name")}), "photo": ${MEMBER_PHOTO_VALUE} },
+      "setlist": songs[]{ ${APP_SETLIST_SONG} }
     }
   }`;
 
@@ -110,7 +113,7 @@ export type AppSongDetailRow = AppSongRow & {
   /** The mixes whose audio moved to the hidden document (ADR-0097): playable though `hasAudio` is false. */
   hiddenAudioKeys?: Array<string | null> | null;
   instruments?: Array<string | null> | null;
-  history?: Array<{ week?: string | null; _type?: string | null; play_key?: string | null; leaders?: Array<string | null> | null } | null> | null;
+  history?: Array<{ week?: string | null; _type?: string | null; play_key?: string | null; leaders?: Array<{ name?: string | null; photo?: string | null } | null> | null; setlist?: AppSetlistSongRow[] | null } | null> | null;
 };
 
 // ─── The wire shape (the app decodes exactly this) ──────────────────────────────
@@ -163,6 +166,14 @@ export type AppSongPlay = {
   key: string | null;
   /** Who led that service, as the cards name them. Empty when no published role document says. */
   leaders: string[];
+  /** The same people as faces, for the card's `FaceStack`. */
+  leads: AppPerson[];
+  /**
+   * The whole set that day, this song included, in the setlist's order: a tap on the play opens it, as the
+   * web sheet's «Set completo» does. The setlist document alone says it, so an old Sunday with no
+   * service document still has one; empty = nothing to open.
+   */
+  songs: AppSong[];
 };
 export type AppSongDetail = AppLibrarySong & {
   /** The lyric in the editor's plain format: `# Coro` a section heading, a blank line a stanza. */
@@ -319,14 +330,23 @@ export function buildAppSong(row: AppSongDetailRow | null | undefined): AppSongD
   const preferredFamily = firstSeat && Object.hasOwn(SEAT_TO_FAMILY, firstSeat) ? SEAT_TO_FAMILY[firstSeat] : null;
 
   const rows = (Array.isArray(row.history) ? row.history : []).filter((h) => !!h && serviceDayKey(h.week) !== null);
-  const history = canonicalizePlayHistory(rows, playHistoryTargetKey)
-    .slice(0, HISTORY_ROWS)
-    .map((h): AppSongPlay => ({
-      date: serviceDayKey(h!.week)!,
-      day: h!._type === "featuredSongs" ? "sunday" : "saturday",
-      key: text(h!.play_key),
-      leaders: (Array.isArray(h!.leaders) ? h!.leaders : []).map(text).filter((n, i, all): n is string => !!n && all.indexOf(n) === i),
-    }));
+  const history = resolveMemberPhotos(canonicalizePlayHistory(rows, playHistoryTargetKey).slice(0, HISTORY_ROWS))
+    .map((h): AppSongPlay => {
+      const leads: AppPerson[] = [];
+      for (const lead of Array.isArray(h!.leaders) ? h!.leaders : []) {
+        const name = text(lead?.name);
+        if (!name || leads.some((p) => p.name === name)) continue;
+        leads.push({ name, seat: "Lead", photo: appAvatarUrl(lead!.photo), mine: false });
+      }
+      return {
+        date: serviceDayKey(h!.week)!,
+        day: h!._type === "featuredSongs" ? "sunday" : "saturday",
+        key: text(h!.play_key),
+        leaders: leads.map((p) => p.name),
+        leads,
+        songs: appSetlistSongs(h!.setlist),
+      };
+    });
 
   const lyrics = bodyToLyrics(row.body ?? undefined).replace(/\n{3,}/g, "\n\n").trim();
   return { ...base, lyrics: lyrics === "" ? null : lyrics, charts, links, mixes, preferredFamily, history };

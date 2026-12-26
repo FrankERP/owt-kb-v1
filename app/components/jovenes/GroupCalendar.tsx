@@ -74,7 +74,7 @@ export default function GroupCalendar({
   useUnsavedGuard(dirty && !saving);
   /** The backdrop, Escape, a pull on the sheet and «Cancelar»: all ask before losing the form. */
   function dismiss() {
-    if (saving || (dirty && !confirmLeaveIfUnsaved())) return;
+    if (saving || !confirmLeaveIfUnsaved(dirty)) return;
     setEditing(null);
   }
 

@@ -33,7 +33,7 @@ next-auth's own `jose@4.15.9` into a nested copy under `node_modules` rather tha
 `auth.ts` never imported this app's `jose`, so nothing about NextAuth's token handling changed;
 `npm ls jose` shows the two versions coexisting, deduped and harmless. The same install also
 deduped `firebase-admin`'s transitive `jwks-rsa` copy up to `jose@6.2.12`, which was already
-compatible.
+compatible. (Versions as of this decision; raised together on 2026-12-26, ADR-0001.)
 
 ## Decision
 

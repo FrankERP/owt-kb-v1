@@ -618,13 +618,20 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         tab == MainTab.Library -> librarySong
         else -> ministrySong
     }
-    fun closeSong() {
+    // The songs under the one showing, per tab: a song opened from another song's «Set completo» goes back to it.
+    var songTrails by remember { mutableStateOf<Map<String, List<SongSeed>>>(emptyMap()) }
+    fun showSong(seed: SongSeed?) {
         when (tab) {
-            MainTab.Home -> homeSong = null
-            MainTab.Calendar -> calendarSong = null
-            MainTab.Library -> librarySong = null
-            MainTab.Admin, MainTab.Jovenes, MainTab.Kids -> ministrySong = null
+            MainTab.Home -> homeSong = seed
+            MainTab.Calendar -> calendarSong = seed
+            MainTab.Library -> librarySong = seed
+            MainTab.Admin, MainTab.Jovenes, MainTab.Kids -> ministrySong = seed
         }
+    }
+    fun closeSong() {
+        val trail = songTrails[tab.name].orEmpty()
+        songTrails = songTrails + (tab.name to trail.dropLast(1))
+        showSong(trail.lastOrNull())
     }
     fun closeService() {
         if (tab == MainTab.Home) homeOpenId = null else calendarOpenId = null
@@ -680,12 +687,13 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         else -> closeService()
     }
     val songOpener: (SongSeed) -> Unit = { seed ->
-        when (tab) {
-            MainTab.Home -> homeSong = seed
-            MainTab.Calendar -> calendarSong = seed
-            MainTab.Library -> librarySong = seed
-            MainTab.Admin, MainTab.Jovenes, MainTab.Kids -> ministrySong = seed
-        }
+        songTrails = songTrails - tab.name
+        showSong(seed)
+    }
+    /** From a song's page to another: the first one waits under it. */
+    val songFromSong: (SongSeed) -> Unit = { seed ->
+        openSong?.let { songTrails = songTrails + (tab.name to songTrails[tab.name].orEmpty() + it) }
+        showSong(seed)
     }
     fun select(t: MainTab) {
         if (t == tab) {
@@ -866,7 +874,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 Page(tab, false, null, admin = "drafts").key,
                 // Under a meeting opened from Jóvenes' «Planear».
                 Page(tab, false, null, planner = if (tab == MainTab.Jovenes && jovenesPlanOn) "jplan" else null).key,
-            )
+            ) + songTrails[tab.name].orEmpty().map { Page(tab, false, openService, it).key }
             pageStates.landed(current.key, "${tab.name}|", under)
         }
         Row(Modifier.fillMaxSize()) {
@@ -927,7 +935,9 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                 MyAvailabilityScreen(availabilityState, actions, back = { availabilityOn = false })
                             }
                             page.song != null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-                                ReadingColumn { SongScreen(page.song, actions, close = { closeSong() }) }
+                                CompositionLocalProvider(LocalOpenSong provides songFromSong) {
+                                    ReadingColumn { SongScreen(page.song, actions, close = { closeSong() }) }
+                                }
                             }
                             page.service != null -> CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
                                 ServicePage(
@@ -1247,7 +1257,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                     }
                                 }
                                 if (librarySplit) {
-                                    LibrarySplit(screenWidth, list, librarySong, actions)
+                                    LibrarySplit(screenWidth, list, librarySong, actions, songFromSong)
                                 } else {
                                     list()
                                 }
@@ -1532,7 +1542,7 @@ private fun MainTab.icon() = when (this) {
 
 /** The tablet's Biblioteca: the list on the left (320 to 460 wide), the chosen song on the right. */
 @Composable
-private fun LibrarySplit(width: Dp, list: @Composable () -> Unit, chosen: SongSeed?, actions: AppActions) {
+private fun LibrarySplit(width: Dp, list: @Composable () -> Unit, chosen: SongSeed?, actions: AppActions, open: (SongSeed) -> Unit) {
     val listWidth = (width * 0.4f).coerceIn(320.dp, 460.dp)
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.width(listWidth).fillMaxHeight()) { list() }
@@ -1543,7 +1553,7 @@ private fun LibrarySplit(width: Dp, list: @Composable () -> Unit, chosen: SongSe
                     LibraryEmptyDetail(Modifier.fillMaxSize())
                 } else {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-                        ReadingColumn { SongScreen(seed, actions) }
+                        CompositionLocalProvider(LocalOpenSong provides open) { ReadingColumn { SongScreen(seed, actions) } }
                     }
                 }
             }
