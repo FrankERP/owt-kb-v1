@@ -1,4 +1,4 @@
-// How a musical key is SHOWN. Neutral module — no "use client", no imports — so
+// How a musical key is SHOWN. Neutral module — no "use client" — so
 // Server Components (the song page's history) and client rows share it.
 //
 // The catalogue stores keys as typed in Studio: "Bb", "F#m", "Db". That spelling
@@ -15,6 +15,14 @@
 // key ("Gb/Bb") is two roots and both are spelled the same way. Anything that is
 // not a key ("—", "Modal", "") is returned untouched, apart from trimming.
 
+//
+// A key is also shown by the name it goes by, whatever spelling was stored (2026-12-26, ADR-0101's own
+// table): «C#» reads «D♭», «Abm» reads «G♯m», «Gb» reads «F♯». The transposer already named them so, and a
+// service stored as «C#» read one way on its row and another over its chart. A CHORD keeps its author's
+// spelling (`formatChord`): what it is called depends on the chart around it.
+
+import { isMinorKey, keyRootAt, plainKey, rootIndex } from "./transpose";
+
 const SYMBOL: Record<string, string> = { b: "♭", "#": "♯" };
 const KEY_RE = /^([A-Ga-g])([b#])?(.*)$/;
 
@@ -25,9 +33,17 @@ function formatRoot(part: string): string {
   return `${root.toUpperCase()}${accidental ? SYMBOL[accidental] : ""}${rest}`;
 }
 
+/** A plain major or minor key by the name it goes by; a slash or a longer suffix is not renamed. */
+function byItsName(key: string): string {
+  if (!/^[A-Ga-g][b#]?m?$/.test(key)) return key;
+  const upper = key[0].toUpperCase() + key.slice(1);
+  const minor = isMinorKey(upper);
+  return keyRootAt(rootIndex(upper), minor) + (minor ? "m" : "");
+}
+
 export function formatKey(key: string | null | undefined): string {
   if (!key) return "";
-  return key.trim().split("/").map(formatRoot).join("/");
+  return byItsName(plainKey(key.trim())).split("/").map(formatRoot).join("/");
 }
 
 /**
@@ -36,7 +52,9 @@ export function formatKey(key: string | null | undefined): string {
  * or «#» in what an author typed is left alone. For the screen only; the chart keeps what was typed.
  */
 export function formatChord(chord: string): string {
-  return chord
+  // «[G Bb]» is two chords over one word.
+  if (/\s/.test(chord)) return chord.split(/(\s+)/).map((p) => (/\s/.test(p) ? p : formatChord(p))).join("");
+  return plainKey(chord)
     .split("/")
     .map((part) => {
       const m = /^([A-G])([b#])?(.*)$/.exec(part);
@@ -47,7 +65,8 @@ export function formatChord(chord: string): string {
     .join("/");
 }
 
-/** Several keys on one line, as a history reads: «B♭ · A♭». One separator, everywhere. */
+/** Several keys on one line, as a history reads: «B♭ · A♭». One separator, everywhere, and a key stored
+ *  under two names once. */
 export function formatKeys(keys: ReadonlyArray<string>, separator = " · "): string {
-  return keys.map(formatKey).join(separator);
+  return [...new Set(keys.map(formatKey))].join(separator);
 }

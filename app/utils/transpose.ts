@@ -23,8 +23,11 @@ export const NOTE_INDEX: Record<string, number> = {
   B: 11, Cb: 11,
 };
 
+/** What an author typed, with the accidentals of a keyboard: «B♭» is «Bb» to every function here. */
+export const plainKey = (key: string): string => key.replace(/♭/g, "b").replace(/♯/g, "#");
+
 export function rootIndex(key: string): number {
-  const m = key.match(/^([A-G][b#]?)/);
+  const m = plainKey(key).match(/^([A-G][b#]?)/);
   if (!m) return -1;
   return NOTE_INDEX[m[1]] ?? -1;
 }
@@ -84,7 +87,8 @@ function named(letter: number, pitch: number): string | null {
 }
 
 /** Where the key's major scale starts: its own tonic, or the relative major's for a minor key. */
-function scaleOf(key: string): { letter: number; pitch: number } | null {
+function scaleOf(typed: string): { letter: number; pitch: number } | null {
+  const key = plainKey(typed);
   const pitch = rootIndex(key);
   if (pitch < 0) return null;
   const minor = MINOR_RE.test(key.slice(key.match(/^[A-G][b#]?/)![0].length));
@@ -117,13 +121,13 @@ export function keyRootAt(index: number, minor = false): string {
 }
 
 export function isMinorKey(key: string): boolean {
-  const m = key.match(TOKEN_RE);
+  const m = plainKey(key).match(TOKEN_RE);
   return !!m && MINOR_RE.test(m[2]);
 }
 
 /** One key under two names: «C#» and «Db» are, «A» and «Am» are not. A word that is no key compares as written. */
 export function sameKey(a: string, b: string): boolean {
-  const [x, y] = [a.trim(), b.trim()];
+  const [x, y] = [plainKey(a.trim()), plainKey(b.trim())];
   const [i, j] = [rootIndex(x), rootIndex(y)];
   if (i < 0 || j < 0) return x === y;
   return i === j && x.replace(TOKEN_RE, "$2") === y.replace(TOKEN_RE, "$2");
@@ -132,7 +136,7 @@ export function sameKey(a: string, b: string): boolean {
 export function transposeKey(key: string, semitones: number): string {
   // At rest the key keeps the spelling the song was written in.
   if (mod12(semitones) === 0) return key;
-  const m = key.match(TOKEN_RE);
+  const m = plainKey(key).match(TOKEN_RE);
   if (!m) return key;
   const [, root, quality] = m;
   const idx = NOTE_INDEX[root];
@@ -150,7 +154,7 @@ export function transposeChord(chord: string, semitones: number, soundingKey?: s
   const scale = soundingKey ? scaleOf(soundingKey) : null;
   let above: { root: string; quality: string } | null = null;
   // Each side of a slash chord moves on its own («G/B» → «A/C#»), so the bass goes with the root.
-  return chord
+  return plainKey(chord)
     .split("/")
     .map((part, i) => {
       const m = part.match(TOKEN_RE);
@@ -181,8 +185,36 @@ export function capoSuggestion(soundingIdx: number): { fret: number; shapeKey: N
   return null;
 }
 
-export const CHORD_RE = /\[[^\]]+\]/;
+// ─── Brackets ────────────────────────────────────────────────────────────────
 
+/** Any bracket of a chart: what stands over the words, chord or not. */
+export const BRACKET_RE = /\[[^\]]+\]/;
+
+// One chord and nothing else: a root, what a chord may carry, and a bass. A word that only starts like a
+// chord («Coro», «Final», «Bridge», «Estribillo») breaks on its second letter.
+const NOTE = "[A-G][b#]?";
+const QUALITY = "maj|min|mi|ma|m|M|dim|aug|sus|add|omit|no|alt|o(?=7)|[°ºøΔ△+\\-()*,]|/?[b#]?\\d+";
+const ONE_CHORD_RE = new RegExp(`^${NOTE}(?:${QUALITY})*(?:/${NOTE})?$`);
+/** What stands between two chords of one bracket: «[Am - G]». */
+const BETWEEN_RE = /^[-–]$/;
+
+/**
+ * The text of a bracket is chords only when every piece of it is one: «G», «G D», «Am - G». «Coro», «x2»
+ * and «N.C.» are the author's words: they stand where they were typed and never move with the key. The
+ * three apps share this rule and its table of cases.
+ */
+export function isChordBracket(text: string): boolean {
+  const pieces = plainKey(text).trim().split(/\s+/);
+  return pieces.some((p) => ONE_CHORD_RE.test(p)) && pieces.every((p) => ONE_CHORD_RE.test(p) || BETWEEN_RE.test(p));
+}
+
+/** A whole bracket moved: each of its chords, or none when it is no chord. */
+export function transposeBracket(text: string, semitones: number, soundingKey?: string | null): string {
+  if (mod12(semitones) === 0 || !isChordBracket(text)) return text;
+  return text.split(/(\s+)/).map((p) => (ONE_CHORD_RE.test(plainKey(p)) ? transposeChord(p, semitones, soundingKey) : p)).join("");
+}
+
+/** A chart that can be moved: one of its brackets, at least, is chords. */
 export function isChordPro(content: string): boolean {
-  return CHORD_RE.test(content);
+  return (content.match(/\[[^\]]+\]/g) ?? []).some((b) => isChordBracket(b.slice(1, -1)));
 }

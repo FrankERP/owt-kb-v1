@@ -60,6 +60,11 @@ export function ArrowLeftIcon(props: IconProps) {
   return <Icon name="arrow-left" {...props}><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></Icon>;
 }
 
+/** Back to how it was written: beside a key that was moved. */
+export function UndoIcon(props: IconProps) {
+  return <Icon name="undo" {...props}><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></Icon>;
+}
+
 /** A link that leaves the current surface (a PDF, the full song page). */
 export function ExternalLinkIcon(props: IconProps) {
   return (

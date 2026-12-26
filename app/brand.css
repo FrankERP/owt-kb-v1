@@ -106,6 +106,12 @@
      desperdiciar el cyan, pero tampoco monocromático». */
   --key-fg-rgb: 227 155 198;
 
+  /* ---- The chords of a chart (2026-12-26) --------------------------------
+     A colour of their own, used by nothing else (`ChartLines`). In dark it is the
+     accent they always wore; in light the accent is navy, a shade from the words'
+     own ink, and a chart read as one block. The apps use the same two values. */
+  --chord-fg-rgb: 0 191 255;
+
   /* ---- Five roles the vocabulary did not name, added in B3 ---------------
      Found by sweeping ALL 1,628 B rows for hex values with no role, rather than
      discovering them one batch at a time — the same closure-by-construction rule
@@ -559,6 +565,7 @@
   --positive-fg-rgb: 15 107 52;           /* #0f6b34  <- dark 55 245 138 */
   --negative-fg-rgb: 161 27 27;           /* #a11b1b  <- dark 248 113 113 */
   --key-fg-rgb: 163 63 117;               /* #a33f75  <- dark 227 155 198 (5.6:1 on the light page) */
+  --chord-fg-rgb: 0 110 170;              /* #006eaa  <- dark 0 191 255 (see lightContrast.test.ts for every ground a chart sits on) */
   --warning-surface-deep-rgb: 252 231 191;/* #fce7bf  <- dark 28 8 0 */
   --info-surface-deep-rgb: 225 213 250;   /* #e1d5fa  <- dark 30 10 60 */
   --surface-overlay-rgb: 255 255 255;     /* #ffffff  <- dark 0 22 46 */
