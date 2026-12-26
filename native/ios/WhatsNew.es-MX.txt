@@ -1,6 +1,7 @@
-• Las canciones de un setlist se abren en el tono del servicio, y las de los próximos servicios funcionan sin señal.
-• Cada canción muestra cuándo se tocó por última vez y quién la dirigió; al tocar una fecha ves el set completo de ese servicio.
-• Puedes agrandar o achicar los acordes con A− y A+.
-• Antes de publicar o borrar, la app te dice a quién le llega el aviso.
-• Si tienes cambios sin guardar, la app te pregunta antes de salir.
-• Mejoras en iPad y arreglos varios.
+• Atril: la canción a pantalla completa para el ensayo o el servicio. Avanza con un toque o con pedal, y al terminar sigue con la próxima del setlist.
+• Metrónomo con el tempo y el compás de cada canción.
+• Al cambiar de tono solo se mueven los acordes, escritos como se leen en ese tono, y con un toque vuelves al del servicio.
+• «Sigue» abre la próxima canción del setlist sin regresar al servicio.
+• Marca los días en que no puedes con un solo toque; se guardan al momento y los puedes deshacer.
+• Pantallas más claras en iPhone, iPad y Mac, con botones más fáciles de tocar.
+• Arreglos varios.

@@ -240,6 +240,28 @@ describe("what stands in a bracket", () => {
     ["C6/9", true, "D6/9"],
     ["D7(b9)", true, "E7(b9)"],
     ["Co7", true, "Do7"],
+    ["GMaj7", true, "AMaj7"],
+    ["G.", true, "A."],
+    ["G*", true, "A*"],
+    ["Em7/", true, "F#m7/"],
+    ["G///", true, "A///"],
+    ["Em7 / D", true, "F#m7 / E"],
+    ["G | D", true, "A | E"],
+    ["G|D", true, "A|E"],
+    ["Am-G", true, "Bm-A"],
+    ["G-7", true, "A-7"],
+    ["G D x2", true, "A E x2"],
+    ["G D 2x", true, "A E 2x"],
+    ["G x 2", true, "A x 2"],
+    ["G (x3)", true, "A (x3)"],
+    ["G (D)", true, "A (E)"],
+    ["D (add9)", true, "E (add9)"],
+    ["D no3", true, "E no3"],
+    ["G Coro", false, "G Coro"],
+    ["A tempo", false, "A tempo"],
+    ["D.C.", false, "D.C."],
+    ["2x", false, "2x"],
+    ["//", false, "//"],
     ["N.C.", false, "N.C."],
     ["Coro", false, "Coro"],
     ["Estribillo", false, "Estribillo"],
@@ -258,6 +280,11 @@ describe("what stands in a bracket", () => {
   it("a chart whose brackets are only words has nothing to move", () => {
     expect(isChordPro("[Coro]\nG    D\nSanto [x2]")).toBe(false);
     expect(isChordPro("[Coro]\n[G]Santo")).toBe(true);
+  });
+
+  it("a chart saved with no content has nothing to move, and takes nothing down", () => {
+    expect(isChordPro(null)).toBe(false);
+    expect(isChordPro(undefined)).toBe(false);
   });
 
   it("reads the accidentals a phone types as the keyboard's", () => {

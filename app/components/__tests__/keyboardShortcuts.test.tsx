@@ -28,7 +28,7 @@ afterEach(() => { cleanup(); window.matchMedia = none; });
 
 const mount = (children?: React.ReactNode) =>
   render(<MotionProvider><CueDialogProvider>{children}<KeyboardShortcuts /></CueDialogProvider></MotionProvider>);
-const stepper = <KeyStepper soundingKey="G" writtenKey="G" capo={null} onStep={step} onReset={() => {}} />;
+const stepper = <KeyStepper soundingKey="G" home={{ key: "G", service: false }} capo={null} onStep={step} onReset={() => {}} />;
 const key = (k: string, target: Element = document.body) => fireEvent.keyDown(target, { key: k });
 
 describe("KeyboardShortcuts", () => {

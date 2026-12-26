@@ -27,7 +27,7 @@ export default function ChordChart({
   /** What else stands on the chart's one row of controls, at its end («Atril»). */
   toolbarEnd?: ReactNode;
 }) {
-  const { charts, index, chart, chordPro, movable, semitones, soundingKey, step, setSemitones, openChart } = useOpenChart({
+  const { charts, index, chart, chordPro, movable, semitones, soundingKey, step, home, setSemitones, openChart } = useOpenChart({
     charts: stored,
     playKey: defaultKey,
     songKey,
@@ -65,10 +65,10 @@ export default function ChordChart({
           {steps ? (
             <KeyStepper
               soundingKey={soundingKey}
-              writtenKey={chart.key}
+              home={home}
               capo={capoSuggestion(rootIndex(soundingKey))}
               onStep={(by) => setSemitones(semitones + by)}
-              onReset={() => setSemitones(0)}
+              onReset={() => setSemitones(home.semitones)}
             />
           ) : hidden ? (
             <ChordsHidden />

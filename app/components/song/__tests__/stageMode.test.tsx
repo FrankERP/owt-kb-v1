@@ -115,15 +115,16 @@ describe("Atril", () => {
     expect(head()).toBe("1 de 2 · E");
   });
 
-  it("moves the key of the song on the stand and brings it back to the written one", async () => {
+  it("moves the key of the song on the stand and brings it back to the one the service plays it in", async () => {
     mount();
     fireEvent.click(screen.getByText("abrir"));
     await waitFor(() => expect(chords()).toEqual(["E", "G♯m"]));
     fireEvent.click(screen.getByRole("button", { name: "Subir medio tono" }));
     expect(chords()).toEqual(["F", "Am"]);
     expect(head()).toBe("1 de 2 · F");
-    fireEvent.click(screen.getByRole("button", { name: /Volver al original, G/ }));
-    expect(chords()).toEqual(["G", "Bm"]);
+    fireEvent.click(screen.getByRole("button", { name: /Volver al tono del servicio, E/ }));
+    expect(chords()).toEqual(["E", "G♯m"]);
+    expect(screen.queryByRole("button", { name: /Volver al/ })).toBeNull();
   });
 
   it("remembers its own letter size", async () => {

@@ -158,15 +158,20 @@ struct HiddenChords: View {
 }
 
 /// The key a chart is read in and its two half steps: − B♭ +. Under the key, always the capo that plays it with open
-/// chords; once moved, an arrow back beside its name, and a tap goes back to the key it was written in. Which key that
-/// was is said in the page's head («orig. A»): nothing here changes size when the key does.
+/// chords; once moved, an arrow back beside its name, and a tap goes back: to the key the service plays the song in, or to
+/// the one it was written in when it was not opened from a service. Nothing here changes size when the key does.
 struct KeyStepper: View {
     let written: String
     let semitones: Int
+    /// The service's key; nil from the Biblioteca.
+    let playKey: String?
     let step: (Int) -> Void
-    let reset: () -> Void
+    /// How far to move the chart to be back.
+    let reset: (Int) -> Void
 
-    private var moved: Bool { semitones % 12 != 0 }
+    private var home: Int { ChartOpening.home(written: written, playKey: playKey) }
+    private var service: Bool { playKey.flatMap(Transpose.rootIndex) != nil }
+    private var moved: Bool { (semitones - home) % 12 != 0 }
     private var sounding: String { Transpose.key(written, by: semitones) }
 
     private var capo: (fret: Int, shape: String)? {
@@ -176,7 +181,7 @@ struct KeyStepper: View {
     var body: some View {
         HStack(spacing: 4) {
             half("minus", label: "Bajar medio tono") { step(-1) }
-            Button(action: reset) {
+            Button { reset(home) } label: {
                 VStack(spacing: 2) {
                     ZStack {
                         // The widest it gets, at any text size: the + stays under the finger.
@@ -195,7 +200,7 @@ struct KeyStepper: View {
             .disabled(!moved)
             .staysBright()
             .accessibilityLabel(["Tono \(Transpose.spoken(sounding))", spokenCapo].compactMap { $0 }.joined(separator: ", "))
-            .accessibilityHint(moved ? "Toca para volver al tono original, \(Transpose.spoken(written))" : "")
+            .accessibilityHint(moved ? "Toca para volver al tono \(service ? "del servicio" : "original"), \(Transpose.spoken(Transpose.key(written, by: home)))" : "")
             half("plus", label: "Subir medio tono") { step(1) }
         }
         .haptic(.pick, trigger: semitones)

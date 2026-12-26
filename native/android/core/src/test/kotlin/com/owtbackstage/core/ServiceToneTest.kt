@@ -34,6 +34,14 @@ class ServiceToneTest {
         assertEquals("Am", Transpose.key("F#m", ServiceTone.opening(listOf(chords("F#m")), "F#m", "Am").semitones))
     }
 
+    @Test fun theWayBackIsTheServicesKeyAndOutsideOfOneTheWrittenKey() {
+        assertEquals(9, ServiceTone.home("G", "E"))
+        assertEquals("E", Transpose.key("G", ServiceTone.home("G", "E")))
+        assertEquals(0, ServiceTone.home("C#", "Db"))
+        assertEquals(0, ServiceTone.home("G", null))
+        assertEquals(0, ServiceTone.home(null, "E"))
+    }
+
     @Test fun plainTextIsShownAsWritten() {
         assertEquals(ServiceTone.Opening(0, 0), ServiceTone.opening(listOf(plain("A"), plain("D")), "A", "G"))
         assertEquals(ServiceTone.Opening(0, 0), ServiceTone.opening(emptyList(), "A", "G"))

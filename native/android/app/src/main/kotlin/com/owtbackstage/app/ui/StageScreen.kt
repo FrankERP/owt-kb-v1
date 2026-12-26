@@ -240,7 +240,7 @@ internal fun StageView(stage: Stage, load: SongLoad?, retry: () -> Unit, go: (In
                 val screen = constraints.maxHeight
                 Box(Modifier.widthIn(max = 900.dp).fillMaxSize().verticalScroll(scroll)) {
                     when {
-                        detail != null -> StageWords(detail, opening, reading, letters, pager, screen) {
+                        detail != null -> StageWords(detail, song.key, opening, reading, letters, pager, screen) {
                             reading.picks = reading.picks.with(slug, song.key, detail.charts, detail.song.key, ServiceTone.Opening(opening.chart, it))
                         }
                         load == null -> StageNote("Cargando la canción…")
@@ -361,6 +361,7 @@ private fun StageLines(pager: StagePager, screen: Int, gap: Dp, modifier: Modifi
 @Composable
 private fun StageWords(
     detail: SongDetail,
+    serviceKey: String?,
     opening: ServiceTone.Opening,
     reading: SongReadingState,
     size: Float,
@@ -379,7 +380,7 @@ private fun StageWords(
             StageLines(pager, screen, 8.dp, Modifier.fillMaxWidth()) {
                 if (showChords && written != null && Transpose.rootIndex(written) != null) {
                     // Its own touches: a tap on the key at rest is not a turn of the page.
-                    Box(Modifier.pointerInput(Unit) { detectTapGestures { } }) { KeyStepper(written, semitones, move) }
+                    Box(Modifier.pointerInput(Unit) { detectTapGestures { } }) { KeyStepper(written, semitones, serviceKey, move) }
                 }
                 if (hidden) HiddenChords({ reading.turnChords(true) })
                 ChartLines(chart.content, semitones, written?.let { Transpose.key(it, semitones) }, showChords, size)

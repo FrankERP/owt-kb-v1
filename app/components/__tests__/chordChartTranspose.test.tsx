@@ -87,7 +87,17 @@ describe("ChordChart transposition", () => {
     cleanup();
     const moved = render(<MotionProvider><ChordChart charts={CHARTS} defaultKey="A" /></MotionProvider>);
     expect(chords(moved.container)).toEqual(["A", "E"]);
-    expect(moved.getByRole("button", { name: BACK })).toBeTruthy();
+    // It is in the service's key already: ↺ shows once it leaves it, and goes back to it.
+    expect(moved.queryByRole("button", { name: /Volver al/ })).toBeNull();
+    fireEvent.click(moved.getByRole("button", { name: "Subir medio tono" }));
+    fireEvent.click(moved.getByRole("button", { name: "Tono B♭. Volver al tono del servicio, A" }));
+    expect(chords(moved.container)).toEqual(["A", "E"]);
+  });
+
+  it("a chart saved with no content leaves the page standing", () => {
+    const broken = [{ key: "G", content: null as unknown as string }, ...CHARTS];
+    const { container } = render(<MotionProvider><ChordChart charts={broken} defaultKey="A" /></MotionProvider>);
+    expect(chords(container)).toEqual(["A", "E"]);
   });
 
   it("changing version moves the page's one key with it, so the hero and the chart agree", () => {

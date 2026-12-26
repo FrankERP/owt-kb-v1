@@ -328,7 +328,7 @@ const Page = async ({ params, searchParams }: PageProps) => {
   // paragraph wraps to several), accepted because the speed is clamped to a
   // readable band either way.
   const lyricLines      = hasInlineChords
-    ? (post.chords ?? []).reduce((n, c) => n + countLyricLines(c.content), 0)
+    ? (post.chords ?? []).reduce((n, c) => n + countLyricLines(c.content ?? ""), 0)
     : (post?.body?.length ?? 0);
   const hasHistory      = shows("historial");
   const hasRefLinks     = shows("referencia");

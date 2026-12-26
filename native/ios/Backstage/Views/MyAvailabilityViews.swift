@@ -626,10 +626,12 @@ struct MyAvailabilityScreen: View {
         editsUndo = MyAvailabilityUndoToast(text: text, undo: undo)
     }
 
-    /// With no signal a tap changes nothing and says so: it would look saved until its answer never came.
+    /// With no signal a tap changes nothing and says so: it would look saved until its answer never came. It also looks for
+    /// the signal again, so one answer that came late does not refuse every tap after it.
     private func hasSignal() -> Bool {
         guard case .offline = model.connection else { return true }
         model.toast = .bad(MyAvailabilityCopy.tapOffline)
+        Task { await model.reconnect() }
         return false
     }
 
