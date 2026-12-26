@@ -36,6 +36,21 @@ Simulator, on every change under `native/ios/`.
 The app icon (`Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png`, 1024×1024, opaque) is the
 Backstage «B» mark, resized from `public/backstage-mark-v2.png`, the same mark as the web's icons.
 
+## A song's page and Atril ([ADR-0102](../../docs/adr/0102-atril-is-a-reading-mode-over-the-whole-set.md))
+
+- **The words first.** On a compact width the head is a small cover beside the title, then the pills with play at
+  their end; the words come before the mixes, under one row of controls: `KeyStepper` (− key +, the capo under it) and
+  «Atril». «Aa» holds the letter's size and the chords' switch. A regular width keeps the big cover and the two columns.
+- **Only the chords move** when the key changes (`ChordName`), by the shorter way round (`Transpose.rises`).
+- **The set travels inside the seed** (`SongSeed.set`, a `SetRun`, `API/Stage.swift`): it lives as long as the page.
+  «Sigue» swaps the song inside `SongView`, so the stack keeps one page and Back returns to the service.
+- **Atril** (`Views/StageViews.swift`) measures every line it draws and `StagePages` cuts the pages on whole lines,
+  leaving blank under the last one so its page starts on a line too. Going back past a song's first page opens the one
+  before on its last. Pedals arrive as key presses of a view that holds the keyboard (`KeyCatcher`), once per press.
+  The key moved there and the page's are one (`SongKeyMemory`).
+- **Practising** (`Views/SongPracticeViews.swift`): the tempo pill starts the click; the autoscroll moves the page's
+  own `UIScrollView` (`ScrollHandle`, iOS 17 has no way to scroll by the point) and waits while a finger is on it.
+
 ## TestFlight
 
 Actions → «iOS TestFlight» → Run workflow on `main` (`.github/workflows/ios-testflight.yml`,

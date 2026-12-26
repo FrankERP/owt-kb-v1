@@ -176,7 +176,8 @@ iPad half; Catalyst follows in its own change.
   the song being read moves across: the phone stack's first song becomes the choice and the rest stays on top of it,
   and back (`LibraryNavigation`, `LibraryNavigationTests`). iPhones are portrait-only, so they never change width.
 - **Seen in CI:** `SnapshotTests` draws `60-ipad-inicio`, `61-ipad-biblioteca`, `62-ipad-biblioteca-vacia` and
-  `63-ipad-servicio` at 1 180 pt with the regular size class, and `65-ipad-cancion` (the chart in two columns).
+  `63-ipad-servicio` at 1 180 pt with the regular size class, and `65-ipad-cancion` (the chart in two columns). Atril is
+  `72-atril` (a phone's width).
 
 ## Native apps — Mac (IP2, Mac Catalyst, 2026-12-13)
 
@@ -193,6 +194,8 @@ running on the Mac.
   ⌘F searches the Biblioteca, ⌘1 to ⌘4 the tabs, ⌘[ closes the song or service on top, ⌘R reads the tab again,
   ⌥⌘P plays or pauses the loaded mix (not the space bar: it writes in a text field and presses a focused button),
   ⌘↩ sends the message being written. Under an open sheet only the mix and the message answer.
+  In Atril (ADR-0102) the arrows, page up/down, the space bar and Return turn the page and Escape closes it: a pedal is
+  a keyboard, on the iPhone and iPad too.
 - **Entitlements:** the committed `Support/Backstage-macOS.entitlements` (`CODE_SIGN_ENTITLEMENTS[sdk=macosx*]`):
   App Sandbox, outgoing network, the camera («Tomar foto» works on a Mac with one), calendars, associated
   domains, and push as `com.apple.developer.aps-environment`. `ios.yml` checks the Catalyst slice reads this file.

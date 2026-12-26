@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// `GET /api/app/v1/songs` (app/utils/appSongs.ts): the whole catalogue, by title.
 struct SongsResponse: Decodable, Equatable, Sendable {
@@ -550,6 +551,10 @@ enum Transpose {
         return (isMinor(parts.rest) ? minorKeys : majorKeys)[mod(i + semitones, 12)] + parts.rest
     }
 
+    /// Whether going from one shift to another is heard as going up, by the shorter way round: from ten half tones to
+    /// none (a chart in A opened in G, taken back to A) is up two.
+    static func rises(from: Int, to: Int) -> Bool { (1...5).contains(mod(to - from, 12)) }
+
     /// The smallest capo that lets a guitar play the sounding key with open shapes (C, A, G, E,
     /// D): fret 0 when the key is already one of them. The web's `capoSuggestion`.
     static func capo(sounding index: Int) -> (fret: Int, shape: String)? {
@@ -664,8 +669,10 @@ enum ChartOpening {
 
 /// The chart and key a person picked on a song, remembered while the app stays open. Filed by the song AND the key it
 /// was opened to be played in: the same song in another service, in another key, or from the Biblioteca (no service
-/// key) opens in its own, never in what was picked for this one.
+/// key) opens in its own, never in what was picked for this one. The song's page and Atril both read it, so a key moved
+/// in one shows in the other.
 @MainActor
+@Observable
 final class SongKeyMemory {
     private struct Place: Hashable {
         let slug: String
