@@ -1,21 +1,28 @@
 // The house button (spec §4, §19.3). NEUTRAL module — no hooks — so Server
 // Components render it as JSX and client components pass it handlers.
 //
-// Seven variants (six replace the ~6 inline spellings the inventory counted across 305
-// <button>s; `cta` came later). Physics live in utilities so the 300 adopters carry no JS: press is
-// `active:translate-y-px active:scale-[0.985]` over --motion-fast; the primary sheen
-// is a brand.css class gated on (hover: hover); focus is always visible.
+// The variants replace the ~6 inline spellings the inventory counted across 305
+// <button>s. The press is not here: brand.css sinks every button and link the same way
+// («The press»). The primary sheen is a brand.css class gated on (hover: hover); focus is
+// always visible.
 //
-// `cta` is the page's ONE call to action, filled in the accent itself rather than
-// `primary`'s deep tint — the hero card's «Ensayar el setlist» (2026-10-21). A
-// screen with two of them has no call to action; use `primary` for the rest.
+// `primary` is filled in the brand's cyan with dark ink, the same in both themes and on the three apps
+// (2026-12-26, «Una sola Backstage»). Until then it was a navy tint, and a separate `cta` carried the cyan.
 //
 // `tone` is the one exception to "pick a variant": the pill's pressed colour and the
 // icon variant's destructive hover both live in this file, never in a caller's
 // `className`, so two `hover:`/`aria-pressed:` sets can never race on one element.
 //
 // `busy` is the ONLY loading affordance: aria-busy + disabled + a label swap. Never
-// a spinner beside a label that says nothing.
+// a spinner beside a label that says nothing. A button that can end in `done` is not
+// `disabled` while it works, only deaf (`aria-disabled`): a browser drops the focus of
+// a control that becomes disabled, and «Guardado» would land on a button nobody is on.
+//
+// `done` is the end of the same press («Los momentos» D): the button that was pressed says «Guardado» with a
+// check, for as long as the caller holds it (`useTransientValue`, `DONE_MS`), and only after the server
+// confirmed. It takes no press while it says so, and it is not `disabled`: the focus stays where it was
+// and the words read at full strength. Who draws it also keeps a live region with the words, because a
+// button's name that changes is not announced everywhere.
 //
 // `className` is for additive utilities only — never to override padding, radius, or
 // colour. Pick a variant or size instead.
@@ -42,8 +49,12 @@
 
 import Link from "next/link";
 import type { ComponentPropsWithoutRef, ReactNode, Ref } from "react";
+import { CheckIcon } from "./icons";
 
-export type ButtonVariant = "primary" | "cta" | "secondary" | "ghost" | "danger" | "icon" | "pill" | "round" | "roundCta" | "disclosure";
+/** How long a button says `doneLabel` before it goes back or its surface closes. */
+export const DONE_MS = 1500;
+
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "icon" | "pill" | "round" | "roundCta" | "disclosure";
 export type ButtonSize = "sm" | "md" | "lg";
 /** The pill's pressed colour — `accent` (the default) or the availability tone. */
 export type PillTone = "accent" | "availability";
@@ -51,18 +62,19 @@ export type PillTone = "accent" | "availability";
 export type IconTone = "danger";
 
 const BASE =
-  "inline-flex items-center justify-center gap-2 select-none font-body font-semibold leading-tight " +
+  "brand-hit inline-flex items-center justify-center gap-2 select-none font-body font-semibold leading-tight " +
   "transition-[color,background-color,border-color,transform,box-shadow] duration-fast ease-out-brand " +
-  "active:translate-y-px active:scale-[0.985] " +
   "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base " +
   "disabled:opacity-50";
 /** Off a titled button, so the title (the reason it is disabled) can show. */
 const DISABLED_NO_POINTER = "disabled:pointer-events-none";
 
+/** The one filled look, for a bare control that cannot be a `Button`: cyan with dark ink in both themes. */
+export const BRAND_FILL = "border border-brand-edge bg-brand text-on-brand hover:bg-brand/85";
+
 const VARIANT: Record<ButtonVariant, string> = {
   primary:
-    "brand-btn-sheen rounded-lg bg-surface-accent-solid text-on-fill hover:bg-accent-deep/80 dark:hover:bg-accent/30",
-  cta: "rounded-xl bg-accent text-surface-base shadow-lg shadow-accent/20 hover:bg-accent/85",
+    `brand-btn-sheen rounded-lg ${BRAND_FILL}`,
   secondary:
     "rounded-lg border border-surface-accent-30 text-ink hover:border-accent dark:hover:border-surface-accent-30",
   ghost: "rounded-lg text-mono-500 hover:text-accent",
@@ -73,7 +85,7 @@ const VARIANT: Record<ButtonVariant, string> = {
   // `round` is an idle row's ring, `roundCta` the LOADED row's fill — the one row
   // that differs. Fixed size and no padding, so they take no `size` classes.
   round: "rounded-full h-11 w-11 shrink-0 p-0 border border-ink/[0.28] text-ink hover:border-accent hover:text-accent",
-  roundCta: "rounded-full h-11 w-11 shrink-0 p-0 bg-accent text-surface-base shadow-lg shadow-accent/20 hover:bg-accent/85",
+  roundCta: `rounded-full h-11 w-11 shrink-0 p-0 ${BRAND_FILL}`,
   // A round ink pill that OPENS something (Biblioteca's «Filtros · 2» sheet) and
   // can look ARMED. Not `pill`: that one is a toggle and carries `aria-pressed`,
   // which on a control with `aria-haspopup`/`aria-expanded` reads «pressed,
@@ -132,7 +144,9 @@ export function buttonClass(
         ? ICON_TONE[tone]
         : "";
   const p = titled ? "" : DISABLED_NO_POINTER;
-  return `${BASE} ${p} ${VARIANT[variant]} ${t} ${s} ${extra}`.replace(/\s+/g, " ").trim();
+  // 3 % of a full-width button is a lurch: it sinks like a card (brand.css, «The press»).
+  const w = /(^|\s)w-full(\s|$)/.test(extra) ? "press-wide" : "";
+  return `${BASE} ${p} ${VARIANT[variant]} ${t} ${s} ${w} ${extra}`.replace(/\s+/g, " ").trim();
 }
 
 type Common = {
@@ -140,6 +154,9 @@ type Common = {
   size?: ButtonSize;
   busy?: boolean;
   busyLabel?: string;
+  /** The write landed: a check and `doneLabel`, inert while it shows. */
+  done?: boolean;
+  doneLabel?: string;
   active?: boolean;
   /** The pill's pressed colour, or `"danger"` for the icon variant's destructive hover. */
   tone?: PillTone | IconTone;
@@ -154,6 +171,8 @@ type LinkOnlyProps = Common &
     href: string;
     busy?: never;
     busyLabel?: never;
+    done?: never;
+    doneLabel?: never;
     ref?: Ref<HTMLAnchorElement>;
   };
 
@@ -162,9 +181,14 @@ export type ButtonProps = ButtonOnlyProps | LinkOnlyProps;
 // React 19 delivers `ref` as an ordinary prop to function components — no
 // `forwardRef` wrapper needed to accept and pass it on.
 export default function Button(props: ButtonProps) {
-  const { variant = "secondary", size = "md", busy = false, busyLabel, active, tone = "accent", className = "", children } = props;
+  const { variant = "secondary", size = "md", busy = false, busyLabel, done = false, doneLabel = "Guardado", active, tone = "accent", className = "", children } = props;
   const cls = buttonClass(variant, size, className, tone, typeof props.title === "string" && props.title.length > 0);
-  const label = busy && busyLabel ? busyLabel : children;
+  const label = done ? (
+    <>
+      <CheckIcon size={16} className="shrink-0 animate-pop" />
+      {doneLabel}
+    </>
+  ) : busy && busyLabel ? busyLabel : children;
 
   if ("href" in props && typeof props.href === "string") {
     const { href, variant: _v, size: _s, active: _a, tone: _t, className: _c, children: _ch, ref, ...rest } =
@@ -181,6 +205,8 @@ export default function Button(props: ButtonProps) {
     size: _s,
     busy: _b,
     busyLabel: _bl,
+    done: _d,
+    doneLabel: _dl,
     active: _a,
     tone: _t,
     className: _c,
@@ -188,17 +214,22 @@ export default function Button(props: ButtonProps) {
     ref,
     type = "button",
     disabled,
+    onClick,
     ...rest
   } = props as ButtonOnlyProps;
+  const working = busy && props.done !== undefined;
+  const deaf = done || working;
   return (
     <button
       ref={ref}
       type={type}
-      className={cls}
+      className={deaf ? `${cls} pointer-events-none${done ? "" : " opacity-50"}` : cls}
+      onClick={deaf ? (e) => e.preventDefault() : onClick}
       aria-busy={busy || undefined}
+      aria-disabled={deaf || undefined}
       aria-pressed={variant === "pill" ? active : undefined}
       data-active={variant === "disclosure" && active ? "true" : undefined}
-      disabled={disabled || busy}
+      disabled={!deaf && (disabled || busy)}
       {...rest}
     >
       {label}

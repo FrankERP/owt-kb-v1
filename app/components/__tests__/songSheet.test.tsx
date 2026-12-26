@@ -6,16 +6,23 @@
 // (`[data-cue-head]`) carries it, and that the dialog's accessible name
 // resolves to it.
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import SongSheet from "../SongSheet";
 import { CueDialogProvider } from "@/app/components/ui/CueDialogProvider";
+import { MotionProvider } from "@/app/components/ui/MotionProvider";
+import { installMotionTestEnv } from "@/app/components/ui/__tests__/motionTestSetup";
+import { StageProvider } from "@/app/context/StageContext";
+import { forgetPicked } from "@/app/utils/songKeys";
+import { saveRun } from "@/app/utils/stage";
+import StageMode from "../song/StageMode";
 
 const closeSheet = vi.fn();
 const openSheet = vi.fn();
 const closePlayer = vi.fn();
 const playTrack = vi.fn();
 const togglePlay = vi.fn();
+const retrySheet = vi.fn();
 const seek = vi.fn();
 const getAudio = vi.fn(() => null);
 
@@ -29,6 +36,7 @@ type Sheet = {
   timeSig?: string;
   cover?: string | null;
   rehearsalMixes?: unknown[];
+  chords?: { key: string; content: string }[];
   history?: unknown[];
 };
 
@@ -44,6 +52,8 @@ const BASE: Sheet = {
 // sheet it needs (and `null` is the CLOSED sheet, which is how the sheet shuts).
 let sheet: Sheet | null = BASE;
 let sheetPlayKey: string | null = null;
+let sheetPlace: number | null = null;
+let sheetError = false;
 
 // jsdom ships no Web Audio API and the meta row now holds a real `TempoPill`.
 // Same fake as `tempoPill.test.tsx` — the smallest context the scheduler touches.
@@ -79,8 +89,12 @@ vi.mock("@/app/context/PlayerContext", () => ({
   usePlayer: () => ({
     sheet,
     sheetLoading: false,
-    sheetError: false,
+    sheetError,
     sheetPlayKey,
+    sheetPlace,
+    retrySheet,
+    rate: 1,
+    loop: null,
     closeSheet,
     openSheet,
     playTrack,
@@ -96,6 +110,9 @@ vi.mock("@/app/context/PlayerContext", () => ({
 beforeEach(() => {
   sheet = BASE;
   sheetPlayKey = null;
+  sheetPlace = null;
+  sheetError = false;
+  forgetPicked();
   contexts.length = 0;
   vi.stubGlobal("AudioContext", FakeAudioContext);
 });
@@ -166,6 +183,78 @@ describe("SongSheet from a service", () => {
   });
 });
 
+describe("SongSheet's chart", () => {
+  installMotionTestEnv();
+  const charted: Sheet = { ...BASE, chords: [{ key: "G", content: "[G]Santo" }] };
+  const set = [
+    { id: "song-1", slug: "cancion-de-prueba", title: "Canción de Prueba", key: "A" },
+    { id: "song-2", slug: "dos", title: "Dos (Two)", key: null },
+  ];
+  const tree = () => (
+    <StageProvider><CueDialogProvider><MotionProvider><SongSheet /><StageMode /></MotionProvider></CueDialogProvider></StageProvider>
+  );
+  const pill = () => screen.getByText(/^orig\./).parentElement!.textContent;
+
+  it("the key pill moves with the chart, and says the key it was moved from only while it is another", () => {
+    sheet = charted;
+    render(tree());
+    expect(screen.queryByText(/^orig\./)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Subir medio tono" }));
+    expect(pill()).toBe("A♭orig. G");
+    fireEvent.click(screen.getByRole("button", { name: /Volver al original/ }));
+    expect(screen.queryByText(/^orig\./)).toBeNull();
+    cleanup();
+    sheetPlayKey = "A";
+    render(tree());
+    expect(pill()).toBe("Aorig. G");
+    fireEvent.click(screen.getByRole("button", { name: "Subir medio tono" }));
+    expect(pill()).toBe("B♭orig. G");
+  });
+
+  it("«Sigue» opens the next song at its place and the focus lands on its title", () => {
+    saveRun({ songs: set });
+    sheet = charted;
+    sheetPlayKey = "A";
+    sheetPlace = 0;
+    const view = render(tree());
+    fireEvent.click(screen.getByRole("button", { name: /Sigue:\s*Dos/ }));
+    expect(openSheet).toHaveBeenLastCalledWith("song-2", undefined, 1);
+    sheet = { ...charted, _id: "song-2", title: "Dos (Two)", slug: "dos" };
+    sheetPlayKey = null;
+    sheetPlace = 1;
+    view.rerender(tree());
+    expect(document.activeElement?.textContent).toBe("Dos");
+    expect(document.activeElement?.closest("h2")).toBeTruthy();
+    // Back in the Biblioteca the same song, with no key either, has nothing after it.
+    cleanup();
+    saveRun({ songs: [set[1], set[0]] });
+    sheetPlace = null;
+    render(tree());
+    expect(screen.queryByText(/Sigue/)).toBeNull();
+  });
+
+  it("closing Atril gives the focus back to its button on the sheet", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => charted })));
+    Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;
+    sheet = charted;
+    render(tree());
+    const button = screen.getByRole("button", { name: "Atril" });
+    fireEvent.click(button);
+    const close = await screen.findByRole("button", { name: "Cerrar Atril" });
+    await act(async () => { fireEvent.click(close); });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Cerrar Atril" })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  it("a song that did not load can be asked for again", () => {
+    sheet = null;
+    sheetError = true;
+    render(tree());
+    fireEvent.click(screen.getByRole("button", { name: "Intentar de nuevo" }));
+    expect(retrySheet).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("SongSheet history", () => {
   it("says who led each past service, and only the date when nobody is recorded", () => {
     sheet = {
@@ -226,14 +315,14 @@ describe("SongSheet tempo", () => {
       </CueDialogProvider>,
     );
 
-    const pill = screen.getByRole("button", { name: "Marcar tempo con clic, 120 BPM" });
+    const pill = screen.getByRole("button", { name: "Marcar tempo con clic, 120 BPM, compás 4/4" });
     expect(pill.className).toContain("brand-tempo-pill");
     expect(pill.className).toContain("rounded-full");
     expect(pill.style.getPropertyValue("--tempo-period")).toBe("500ms");
 
     fireEvent.click(pill);
     expect(pill.getAttribute("aria-pressed")).toBe("true");
-    expect(pill.getAttribute("aria-label")).toBe("Detener el clic, 120 BPM");
+    expect(pill.getAttribute("aria-label")).toBe("Detener el clic, 120 BPM, compás 4/4");
   });
 
   it("keeps the static span for a tempo nobody can beat", () => {
@@ -262,7 +351,7 @@ describe("SongSheet tempo", () => {
     // The open dialog keeps timers of its own (its reveal), so what is pinned is
     // the DELTA: the click adds a loop, and closing the sheet must give it back.
     const baseline = vi.getTimerCount();
-    fireEvent.click(screen.getByRole("button", { name: "Marcar tempo con clic, 120 BPM" }));
+    fireEvent.click(screen.getByRole("button", { name: "Marcar tempo con clic, 120 BPM, compás 4/4" }));
     expect(vi.getTimerCount()).toBe(baseline + 1);
 
     // The sheet shuts: `usePlayer` hands back no song at all.

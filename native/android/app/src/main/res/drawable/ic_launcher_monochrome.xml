@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The launcher's mark in one colour, for «Iconos con tema» (Android 13+): the system keeps its shape and paints it itself.
+  Traced from ic_launcher_foreground, on the same 108dp and in the same place, with a thin gap where the mark changes
+  colour, so its two parts still read apart. A new mark needs both files.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M34.36,26.4L64.12,26.40L66.88,26.54L68.62,27.06L70.12,27.77L72.27,29.38L74.23,31.62L75.22,33.38L75.43,34.38L74.62,35.16L55.88,47.04L54.38,48.93L53.88,48.50L53.44,47.62L52.88,47.06L34.63,34.62L34.37,34.12L34.36,27.12z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M77.26,67.38L77.38,67.18L77.88,67.22L77.98,67.38L78.01,68.62L77.73,71.12L77.16,73.12L75.46,76.38L73.38,78.67L70.62,80.48L67.62,81.43L61.5,81.57L60.57,76.38L60.57,76.12L61.03,75.62L65.88,74.70L68.38,73.93L71.12,72.72L72.88,71.69L74.88,70.18L76.17,68.88z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M75.71,36.12L75.88,36L76.12,36.25L76.24,36.88L76.39,39.12L76.19,41.38L75.47,43.88L73.73,46.88L72.62,48.12L71.12,49.44L69.12,50.67L65.88,51.95L61.93,52.88L62.12,53.06L66.38,53.30L68.38,53.76L70.88,54.79L73.12,56.30L74.93,58.12L76.69,60.88L77.71,63.88L77.95,65.38L77.90,66.12L76.38,66.33L74.88,68.25L72.71,70.12L71.12,71.19L68.62,72.43L65.88,73.43L62.62,74.24L60.38,74.50L60.04,73.38L55.82,50.12L55.88,49.50L56.31,48.62L56.88,48.06z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M34.36,36.38L34.88,36.56L40.12,40.06L51.96,48.12L52.44,48.62L52.92,49.62L47.12,81.54L34.62,81.60L34.38,81.59L34.23,81.38L34.23,67.62L34.80,66.12L37.05,62.88L39.62,60.32L43.62,57.52L47.78,55.62L47.12,55.52L38.38,56.91L34.44,57.12z" />
+</vector>

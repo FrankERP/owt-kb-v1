@@ -24,10 +24,13 @@
     <!--
       allowBackup off: the tokens and the launch copy are this phone's alone (MOBILE.md), and a
       restored token on another phone would be a stolen session.
+      enableOnBackInvokedCallback: the back gesture shows where it leads before it is let go. From target 36 on Android 16
+      it is on by itself; this asks for it from Android 13.
     -->
     <application
         android:name=".BackstageApplication"
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:networkSecurityConfig="@xml/network_security_config"
         android:icon="@mipmap/ic_launcher"
@@ -71,7 +74,8 @@
         <!--
           Push: Firebase makes a token only when the app asks (signed in, notifications allowed), never at
           launch, so a signed-out phone has none. A push that arrives while the app is closed is drawn by
-          the system with this icon, colour and channel.
+          the system with this icon and colour, on the channel the server names by its ministry or, on a phone that
+          does not have it yet, on this one (`PushChannel`).
         -->
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
         <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
@@ -84,6 +88,19 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="avisos" />
+
+        <!-- The home screen's «Tu próximo servicio». -->
+        <receiver
+            android:name=".NextServiceWidget"
+            android:exported="false"
+            android:label="@string/next_service_widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_service_widget" />
+        </receiver>
 
         <service
             android:name=".PushService"

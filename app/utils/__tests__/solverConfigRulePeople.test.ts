@@ -208,7 +208,7 @@ describe("rulePeopleToIds", () => {
 describe("the round trip", () => {
   // Production-shaped (2026-11-20, §1.6): 11 restrictions, 7 conflicts (one stored twice), 1 presence,
   // 13 people; plus a gone member, an outside-Alabanza member and a repeated person.
-  const NAMES = ["Frank", "Mau", "Gali", "Rox", "Tito", "Ange", "Vane 𑣲", "Tavo", "Lia", "Lilí", "Naye", "Hans", "Jaime"];
+  const NAMES = ["Frank", "Mau", "Gali", "Rox", "Iker", "Ange", "Vane 𑣲", "Tavo", "Lia", "Lilí", "Naye", "Hans", "Jaime"];
   const people: RulePeopleRosterMember[] = NAMES.map((n, i) => ({
     _id: i % 2 ? `m${String(i).padStart(21, "0")}` : `${String(i).padStart(8, "0")}-0000-4000-8000-000000000000`,
     member_name: `${n} Apellido`,
@@ -219,8 +219,8 @@ describe("the round trip", () => {
   const roster = [...people, twin, { _id: KIDS_ANEL, member_name: "Anel", ministries: ["kids"] }];
   const idOf = (n: string) => people[NAMES.indexOf(n)]._id;
   const prod = config({
-    r: ["Frank", "Mau", "Gali", "Rox", "Tito", "Ange", "Vane 𑣲", "Lia", "Lilí", "Naye", "Hans"].map(idOf),
-    c: [["Lilí", "Naye"], ["Jaime", "Hans"], ["Jaime", "Hans"], ["Frank", "Mau"], ["Rox", "Tito"], ["Ange", "Lia"], ["Gali", "Vane 𑣲"]].map(
+    r: ["Frank", "Mau", "Gali", "Rox", "Iker", "Ange", "Vane 𑣲", "Lia", "Lilí", "Naye", "Hans"].map(idOf),
+    c: [["Lilí", "Naye"], ["Jaime", "Hans"], ["Jaime", "Hans"], ["Frank", "Mau"], ["Rox", "Iker"], ["Ange", "Lia"], ["Gali", "Vane 𑣲"]].map(
       ([a, b]) => [idOf(a), idOf(b)] as [string, string],
     ),
     p: [[idOf("Hans"), idOf("Jaime"), GONE, KIDS_ANEL, twin._id, idOf("Tavo")]],

@@ -20,14 +20,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -127,11 +125,8 @@ fun CalendarScreen(
         )
         when (val phase = state.phase) {
             CalendarController.Phase.Loading -> CalendarSkeleton()
-            CalendarController.Phase.Unavailable -> QuietLine("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.")
-            CalendarController.Phase.Failed -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                QuietLine("No pudimos cargar el calendario. Revisa tu conexión.")
-                BrandButton("Intentar de nuevo", { actions.act { actions.calendar.retry() } })
-            }
+            CalendarController.Phase.Unavailable -> QuietState("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.", QuietIcon.Closed)
+            CalendarController.Phase.Failed -> QuietState("No pudimos cargar el calendario. Revisa tu conexión.", QuietIcon.Failed) { actions.act { actions.calendar.retry() } }
             is CalendarController.Phase.Loaded -> {
                 val window = phase.window
                 Column(Modifier.alpha(if (state.switching != null) 0.55f else 1f)) {
@@ -155,7 +150,7 @@ fun CalendarScreen(
     val window = state.window
     val picked = day
     if (picked != null && window != null) {
-        ModalBottomSheet(onDismissRequest = { day = null }, containerColor = BS.base) {
+        BrandSheet(onDismissRequest = { day = null }) {
             CalendarDaySheet(
                 picked,
                 window.entries(filter).filter { it.date == picked },
@@ -173,7 +168,7 @@ fun CalendarScreen(
         }
     }
     if (picking) {
-        ModalBottomSheet(onDismissRequest = { picking = false }, containerColor = BS.base, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        BrandSheet(onDismissRequest = { picking = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             CalendarMonthSheet(anchor, today) { month ->
                 picking = false
                 actions.act { actions.calendar.show(month) }
@@ -248,13 +243,14 @@ private fun MonthArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, la
     Box(
         Modifier
             .size(44.dp)
+            .enabledLook(enabled)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button) { move(target) }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(36.dp).border(1.dp, BS.ink.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
-            LineIcon(icon, 16.dp, BS.ink.copy(alpha = if (enabled) 1f else 0.3f))
+            LineIcon(icon, 16.dp, BS.ink)
         }
     }
 }
@@ -267,19 +263,19 @@ private fun MinistryRow(options: List<CalendarMinistry>, active: CalendarMinistr
     ) {
         options.forEach { option ->
             val on = option == active
-            Text(
-                option.label,
-                style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular),
-                color = if (on) BS.ink else BS.inkMuted,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(if (on) BS.accent.copy(alpha = 0.14f) else BS.ink.copy(alpha = 0.04f))
-                    .border(1.dp, if (on) BS.accent.copy(alpha = 0.45f) else BS.ink.copy(alpha = 0.12f), CircleShape)
-                    .clickable(role = Role.Tab) { pick(option) }
-                    .semantics { selected = on }
-                    .defaultMinSize(minHeight = 34.dp)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            )
+            SegmentSpot(on, { pick(option) }) {
+                Text(
+                    option.label,
+                    style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular),
+                    color = settling(if (on) BS.ink else BS.inkMuted),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(settling(if (on) BS.accent.copy(alpha = 0.14f) else BS.ink.copy(alpha = 0.04f)))
+                        .border(1.dp, settling(if (on) BS.accent.copy(alpha = 0.45f) else BS.ink.copy(alpha = 0.12f)), CircleShape)
+                        .defaultMinSize(minHeight = 34.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
         }
     }
 }
@@ -288,7 +284,7 @@ private fun MinistryRow(options: List<CalendarMinistry>, active: CalendarMinistr
 private fun CalendarSkeleton() {
     Column(Modifier.padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SkeletonBlock(120.dp, 12.dp)
-        repeat(3) { SkeletonBlock(null, 96.dp, 16.dp) }
+        repeat(3) { SkeletonCard(2) }
     }
 }
 
@@ -308,7 +304,7 @@ private fun Agenda(entries: List<CalendarEntry>, window: CalendarWindow, showPas
             color = BS.inkMuted,
         )
     }
-    if (agenda.months.isEmpty()) QuietLine(emptyLine(window))
+    if (agenda.months.isEmpty()) QuietState(emptyLine(window), LineIcons.calendar)
     agenda.months.forEach { month ->
         SheetTitle(month.title, Modifier.padding(top = 28.dp, bottom = 12.dp), hairline = true, count = month.entries.size)
         AdaptiveCards(month.entries) { entry ->
@@ -329,7 +325,7 @@ private fun EntryCard(entry: CalendarEntry, today: String, open: (AppService) ->
 @Composable
 private fun Months(entries: List<CalendarEntry>, window: CalendarWindow, pick: (String) -> Unit) {
     if (entries.isEmpty()) {
-        QuietLine(emptyLine(window))
+        QuietState(emptyLine(window), LineIcons.calendar)
         return
     }
     val marks = CalendarMath.dayMarks(entries)
@@ -450,7 +446,9 @@ fun CalendarDaySheet(
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(ServiceDay.longLabel(date).capitalizedFirst(), style = bsDisplay(28), color = BS.ink, modifier = Modifier.semantics { heading() })
             if (entries.size == 1) {
-                val parts = listOfNotNull(entries[0].time, if (date >= today) ServiceDay.countdown(today, date) else null)
+                val time = entries[0].time
+                val countdown = rememberCountdown(today, date, time) { ServiceDay.countdown(today, date, time, it) }
+                val parts = listOfNotNull(time, if (time == null) countdown?.text else countdown?.inline)
                 if (parts.isNotEmpty()) Text(parts.joinToString(" · "), style = bsBody(17), color = BS.inkMuted)
             }
         }
@@ -494,10 +492,10 @@ fun CalendarMonthSheet(current: String, today: String, pick: (String) -> Unit) {
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .weight(1f)
+                            .clickable(role = Role.Button) { pick(month) }
                             .clip(shape)
                             .background(if (on) BS.accent.copy(alpha = 0.16f) else BS.ink.copy(alpha = 0.04f))
                             .border(if (now) 1.5.dp else 1.dp, if (now) BS.accent else BS.ink.copy(alpha = 0.10f), shape)
-                            .clickable(role = Role.Button) { pick(month) }
                             .semantics {
                                 selected = on
                                 contentDescription = "${CalendarMath.monthName(month)} $year"
@@ -516,9 +514,15 @@ private fun YearArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
     Box(
         Modifier
             .size(44.dp)
+            .enabledLook(enabled)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { LineIcon(icon, 18.dp, BS.ink.copy(alpha = if (enabled) 1f else 0.3f)) }
+    ) { LineIcon(icon, 18.dp, BS.ink) }
 }
+
+/** What the Calendario's right side shows on a tablet before a service is chosen. */
+@Composable
+fun CalendarEmptyDetail(modifier: Modifier = Modifier) =
+    QuietState("Elige un servicio para ver aquí su setlist y su equipo.", LineIcons.calendar, modifier)

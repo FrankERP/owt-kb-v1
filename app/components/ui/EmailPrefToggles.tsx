@@ -92,22 +92,23 @@ export default function EmailPrefToggles({
         // by `wantsNotification` before it ever reaches this component.
         const on = values[row.field];
         return (
-          <div key={row.field} className={`flex items-center justify-between gap-4${list ? " py-4" : ""}`}>
-            <div className="min-w-0">
-              <p className={list ? "font-body text-[17px] font-semibold text-ink" : "font-body text-sm"}>{row.label}</p>
+          // A label around it all: the words answer the finger too, not only the switch.
+          <label key={row.field} className={`flex cursor-pointer items-center justify-between gap-4${list ? " py-4" : ""}`}>
+            <span className="min-w-0">
+              <span className={list ? "block font-body text-[17px] font-semibold text-ink" : "block font-body text-sm"}>{row.label}</span>
               {showHints && (
-                <p className={list ? "font-body text-sm leading-snug text-ink-muted" : "font-body text-xs text-mono-500 mt-0.5"}>
+                <span className={list ? "block font-body text-sm leading-snug text-ink-muted" : "mt-0.5 block font-body text-xs text-mono-500"}>
                   {row.hint}
-                </p>
+                </span>
               )}
-            </div>
+            </span>
             <Switch
               aria-label={row.label}
               checked={on}
               disabled={disabled || busyField === row.field}
               onChange={(next) => onToggle(row.field, next)}
             />
-          </div>
+          </label>
         );
       })}
     </div>

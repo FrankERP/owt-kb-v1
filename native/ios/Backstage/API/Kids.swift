@@ -348,9 +348,8 @@ enum KidsCopy {
     /// «Diciembre 2026».
     static func monthTitle(_ month: String) -> String { ServiceDay.monthHeader("\(month)-01") }
 
-    static func published(_ next: Bool) -> String {
-        next ? "Domingo publicado: ya lo ven los voluntarios." : "Domingo vuelto a borrador."
-    }
+    /// A publish says it in its own sheet (`PublishedEnd`).
+    static let takenBack = "Domingo vuelto a borrador."
 
     /// `published`: some of them were already published, so they are not drafts.
     static func saved(_ count: Int, published: Bool = false) -> String {
@@ -736,6 +735,23 @@ struct KidsBoard: Equatable, Sendable {
 
     func seats(_ date: String) -> KidsSeats { screen[date] ?? [:] }
     func published(_ date: String) -> Bool { saved[date]?.published ?? false }
+
+    /// How many people publishing this Sunday tells: everyone in its pairs, once each. Nobody for a day already past
+    /// (the server skips it). Nil when it cannot be known here: it was already published, so only who changed hears
+    /// about it, or a pair has someone this month's list no longer names.
+    func told(_ date: String, today: String) -> Int? {
+        guard !published(date) else { return nil }
+        guard date >= today else { return 0 }
+        var people = Set<String>()
+        for id in Set(seats(date).values) {
+            guard let pair = body.pair(id) else { return nil }
+            for member in pair.members {
+                guard let member else { return nil }
+                people.insert(member)
+            }
+        }
+        return people.count
+    }
 
     /// A Sunday whose screen differs from its stored state. An empty never-saved Sunday is not dirty (A9).
     func isDirty(_ date: String) -> Bool {

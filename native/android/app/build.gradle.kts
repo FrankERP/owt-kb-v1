@@ -56,7 +56,7 @@ android {
         minSdk = 31
         targetSdk = 36
         versionCode = (System.getenv("BACKSTAGE_ANDROID_VERSION_CODE") ?: "1").toInt()
-        versionName = "0.1.0"
+        versionName = "1.1.0"
         // Empty without google-services.json: PushPlatform then leaves Firebase off.
         buildConfigField("String", "FIREBASE_APP_ID", "\"${firebaseClient?.appId.orEmpty()}\"")
         buildConfigField("String", "FIREBASE_API_KEY", "\"${firebaseClient?.apiKey.orEmpty()}\"")

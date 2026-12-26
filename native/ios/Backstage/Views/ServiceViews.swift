@@ -92,18 +92,56 @@ struct LineIcon: View {
     }
 }
 
-/// «En 4 días»: a quiet outlined chip (`COUNTDOWN_CHIP`).
+/// «En 4 días»: a quiet outlined chip (`COUNTDOWN_CHIP`). The last hour before it starts is in the accent, and «En
+/// curso» in the green of «tú» with its dot. Nothing moves: the words already say it.
 struct CountdownChip: View {
     let text: String
+    var look: ServiceCountdown.Look = .quiet
 
     var body: some View {
-        Text(text.uppercased())
-            .font(.bsLabel(10))
-            .tracking(1)
-            .foregroundStyle(BS.inkMuted)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 3)
-            .overlay(Capsule().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1))
+        HStack(spacing: 5) {
+            if look == .running {
+                Circle().fill(BS.positive).frame(width: 6, height: 6)
+            }
+            Text(text).font(.bsLabel(12))
+        }
+        .foregroundStyle(ink)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(look == .running ? BS.positive.opacity(0.15) : .clear))
+        .overlay(Capsule().strokeBorder(look == .quiet ? BS.ink.opacity(0.16) : ink.opacity(0.40), lineWidth: 1))
+    }
+
+    private var ink: Color {
+        switch look {
+        case .quiet: BS.inkMuted
+        case .soon: BS.accent
+        case .running: BS.positive
+        }
+    }
+}
+
+/// How soon a day is, handed to whatever draws it. On its own day, with a known hour, the words move by the minute, only
+/// while they show; VoiceOver reads the new ones when it comes back to them and is never interrupted.
+struct CountdownReader<Content: View>: View {
+    let today: String
+    let date: String
+    let time: String?
+    /// The words of any other day, nil for none.
+    let other: String?
+    @ViewBuilder let content: (String?, ServiceCountdown.Look) -> Content
+
+    var body: some View {
+        if ServiceCountdown.ticks(today: today, date: date, time: time, now: Date()) {
+            TimelineView(.everyMinute) { context in
+                content(
+                    ServiceCountdown.words(today: today, date: date, time: time, now: context.date),
+                    ServiceCountdown.look(today: today, date: date, time: time, now: context.date)
+                )
+            }
+        } else {
+            content(other, .quiet)
+        }
     }
 }
 
@@ -115,9 +153,8 @@ struct MineChip: View {
     var body: some View {
         HStack(spacing: 6) {
             LineIcon(name: SeatGlyph.asset(for: seats.first ?? ""), size: 11)
-            Text((seats.isEmpty ? "Te toca" : "Tú · \(seats.joined(separator: ", "))").uppercased())
-                .font(.bsLabel(10))
-                .tracking(1)
+            Text(seats.isEmpty ? "Te toca" : "Tú · \(seats.joined(separator: ", "))")
+                .font(.bsLabel(12))
         }
         .foregroundStyle(BS.positive)
         .padding(.horizontal, 10)
@@ -321,16 +358,25 @@ struct ServiceHead: View {
                     }
                     .foregroundStyle(BS.inkMuted)
                 }
-                let countdown = ServiceDay.countdown(from: today, to: service.date)
-                if countdown != nil || service.isMine {
-                    ChipRow {
-                        if let countdown { CountdownChip(text: countdown) }
-                        if service.isMine { MineChip(seats: service.mySeats) }
-                    }
+                CountdownReader(
+                    today: today, date: service.date, time: service.time,
+                    other: ServiceDay.countdown(from: today, to: service.date)
+                ) { words, look in
+                    chips(words, look)
                 }
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func chips(_ countdown: String?, _ look: ServiceCountdown.Look) -> some View {
+        if countdown != nil || service.isMine {
+            ChipRow {
+                if let countdown { CountdownChip(text: countdown, look: look) }
+                if service.isMine { MineChip(seats: service.mySeats) }
+            }
+        }
     }
 }
 
@@ -379,6 +425,8 @@ struct ServiceFoldedCard: View {
 /// The service as a card: the head, then the setlist, the pastor's message, the team notes and
 /// the team by section (`DayCard`, framed).
 struct ServiceFullCard: View {
+    /// Optional so the snapshots draw the card without a model: a member's card.
+    @Environment(AppModel.self) private var model: AppModel?
     let service: AppService
     let today: String
     /// «Proponer setlist» (W1); off where no navigation stack can take the link (the Calendario's day sheet).
@@ -387,6 +435,7 @@ struct ServiceFullCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ServiceHead(service: service, today: today)
+                .arrivalPart(.head)
                 .padding(.vertical, 16)
                 .padding(.leading, 20)
                 .padding(.trailing, 16)
@@ -397,16 +446,23 @@ struct ServiceFullCard: View {
                 }
             Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
             VStack(alignment: .leading, spacing: 24) {
-                if let message = service.pastorMessage {
-                    NoteBox(title: "Mensaje del pastor", text: message, symbol: "megaphone", pastor: true)
-                }
-                if let notes = service.teamNotes {
-                    NoteBox(title: "Notas para el equipo", text: notes, symbol: "text.bubble", pastor: false)
+                if service.hasNotes {
+                    VStack(alignment: .leading, spacing: 24) {
+                        if let message = service.pastorMessage {
+                            NoteBox(title: "Mensaje del pastor", text: message, symbol: "megaphone", pastor: true)
+                        }
+                        if let notes = service.teamNotes {
+                            NoteBox(title: "Notas para el equipo", text: notes, symbol: "text.bubble", pastor: false)
+                        }
+                    }
+                    .arrivalPart(.notes)
                 }
                 // A Lead proposes the setlist from here (W1); nothing shows for anyone else.
                 if proposes { ProposeEntry(service: service) }
                 SetlistSection(songs: service.songs)
+                    .arrivalPart(.setlist)
                 if !service.sections.isEmpty {
+                    let admin = model.map { ServiceAdminActions.shown($0) } ?? false
                     VStack(alignment: .leading, spacing: 4) {
                         SheetTitle(text: "Equipo")
                             .padding(.bottom, 4)
@@ -414,9 +470,11 @@ struct ServiceFullCard: View {
                             if index > 0 {
                                 Rectangle().fill(BS.ink.opacity(0.06)).frame(height: 1)
                             }
-                            TeamSectionView(section: section)
+                            TeamSectionView(section: section, startsOpen: TeamOpening.startsOpen(section, admin: admin))
                         }
                     }
+                    // Another service under this spot (Inicio's next one) starts from its own sections.
+                    .id(service.id)
                 }
             }
             .padding(.vertical, 20)
@@ -459,7 +517,8 @@ struct NoteBox: View {
                     .foregroundStyle(BS.inkMuted)
                     .lineLimit(expanded ? nil : 3)
                     .textSelection(.enabled)
-                    .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } }
+                    .frame(maxWidth: AdaptiveLayout.reading, alignment: .leading)
+                    .onTapGesture { withAnimation(Motion.move) { expanded.toggle() } }
             }
         }
         .padding(.horizontal, 14)
@@ -493,9 +552,19 @@ struct SongRun: Identifiable {
 }
 
 struct SetlistSection: View {
+    @Environment(\.openSong) private var openSong
     let songs: [AppSong]
+    /// A service's own set, whose songs open with the rest behind them («Sigue», «Atril»). A past day's is only looked
+    /// at: a song picked in it opens in that day's key, alone, and «Sigue» never leads through a set nobody is playing.
+    let live: Bool
+
+    init(songs: [AppSong], live: Bool = true) {
+        self.songs = songs
+        self.live = live
+    }
 
     var body: some View {
+        let set = live ? SetRun(songs) : nil
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 0) {
                 Text("SETLIST")
@@ -506,6 +575,12 @@ struct SetlistSection: View {
                     Text(" · \(songs.count)")
                         .font(.bsLabel(12))
                         .foregroundStyle(BS.inkDim)
+                }
+                // The whole set on a stand, from its first song. Not where the set is only looked at (a preview, the
+                // Calendario's day).
+                if openSong != nil, let set, !set.songs.isEmpty {
+                    Spacer(minLength: 8)
+                    StageButton(place: SetPlace(run: set, index: 0))
                 }
             }
             if songs.isEmpty {
@@ -541,7 +616,7 @@ struct SetlistSection: View {
                                 .padding(.leading, 6)
                                 .padding(.bottom, 2)
                                 ForEach(run.songs, id: \.number) { entry in
-                                    SongRowView(number: entry.number, song: entry.song)
+                                    row(entry, in: set)
                                 }
                             }
                             .padding(.horizontal, 8)
@@ -550,12 +625,16 @@ struct SetlistSection: View {
                             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.ink.opacity(0.03)))
                             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.ink.opacity(0.08), lineWidth: 1))
                         } else if let entry = run.songs.first {
-                            SongRowView(number: entry.number, song: entry.song)
+                            row(entry, in: set)
                         }
                     }
                 }
             }
         }
+    }
+
+    private func row(_ entry: (number: Int, song: AppSong), in set: SetRun?) -> some View {
+        SongRowView(number: entry.number, song: entry.song, set: set, spot: SetRun.spot(ofRow: entry.number - 1, in: songs))
     }
 }
 
@@ -567,6 +646,10 @@ struct SongRowView: View {
     @Environment(\.currentSongSlug) private var currentSlug
     let number: Int
     let song: AppSong
+    /// The set it is in, which its page keeps for «Sigue» and Atril; nil in a past day's.
+    let set: SetRun?
+    /// Its place there: a set may sing one song twice.
+    let spot: Int
 
     /// The song whose page this set was opened from: marked, and not a way to itself.
     private var isCurrent: Bool { currentSlug != nil && song.slug == currentSlug }
@@ -574,9 +657,9 @@ struct SongRowView: View {
     /// A row opens its song where something navigates and the setlist still points at one.
     var body: some View {
         let origin = "setlist-\(number)-\(song.slug ?? "")"
-        if !isCurrent, let openSong, let seed = SongSeed(song, origin: zoom == nil ? nil : origin) {
+        if !isCurrent, let openSong, let seed = SongSeed(song, origin: zoom == nil ? nil : origin, set: set, spot: spot) {
             Button { openSong(seed) } label: { row.contentShape(Rectangle()) }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .zoomSource(id: origin, in: zoom)
                 .accessibilityHint("Abre la canción")
         } else {
@@ -603,6 +686,10 @@ struct SongRowView: View {
                         }
                         .foregroundStyle(BS.inkDim)
                     }
+                    // Here and not beside the key: on a phone it cut a title as short as «Fuego nuevo».
+                    if let original = song.songKey, let key = song.key, !Transpose.same(original, key) {
+                        Text("orig. \(Transpose.shown(original))").lineLimit(1).fixedSize().foregroundStyle(BS.inkDim)
+                    }
                 }
                 .font(.bsBody(14))
                 .foregroundStyle(BS.inkMuted)
@@ -619,23 +706,13 @@ struct SongRowView: View {
                 }
             }
             Spacer(minLength: 4)
-            HStack(spacing: 6) {
-                if let original = song.songKey, let key = song.key, original != key {
-                    Text("orig. \(original)")
-                        .font(.bsLabel(11))
-                        .foregroundStyle(BS.inkDim)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(BS.ink.opacity(0.14), lineWidth: 1))
-                }
-                if let key = song.key ?? song.songKey {
-                    Text(key)
-                        .font(.bsLabel(14))
-                        .foregroundStyle(BS.ink)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .overlay(Capsule().strokeBorder(BS.ink.opacity(0.18), lineWidth: 1))
-                }
+            if let key = song.key ?? song.songKey {
+                Text(Transpose.shown(key))
+                    .font(.bsLabel(14))
+                    .foregroundStyle(BS.ink)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .overlay(Capsule().strokeBorder(BS.ink.opacity(0.18), lineWidth: 1))
             }
         }
         .padding(.vertical, 6)
@@ -648,8 +725,13 @@ struct SongRowView: View {
 /// A section (Voces, Banda, Cabina): an icon tile, «Voces · 8», then each seat as a group of
 /// faces with names (`TeamSections`). Folds on a tap.
 private struct TeamSectionView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let section: AppSection
-    @State private var isOpen = true
+    /// `TeamOpening`'s answer, followed until the reader chooses: a list read again never folds what they opened.
+    let startsOpen: Bool
+    @State private var choice: Bool?
+
+    private var isOpen: Bool { choice ?? startsOpen }
 
     /// The section's people grouped by seat, in the order the seats first appear.
     private var groups: [(seat: String, people: [AppPerson])] {
@@ -666,7 +748,7 @@ private struct TeamSectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
-                withAnimation(.easeOut(duration: 0.25)) { isOpen.toggle() }
+                withAnimation(Motion.slide) { choice = !isOpen }
             } label: {
                 HStack(spacing: 12) {
                     LineIcon(name: SeatGlyph.section(section.id), size: 16)
@@ -682,7 +764,8 @@ private struct TeamSectionView: View {
                             .foregroundStyle(BS.inkDim)
                     }
                     Spacer()
-                    if !isOpen {
+                    // With the largest letters the faces broke the section's own name in two.
+                    if !isOpen, !typeSize.isAccessibilitySize {
                         FaceStack(people: section.people, max: 4, size: 24)
                     }
                     Image(systemName: "chevron.down")
@@ -695,8 +778,7 @@ private struct TeamSectionView: View {
                 .padding(.vertical, 8)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .sensoryFeedback(.selection, trigger: isOpen)
+            .buttonStyle(PressStyle())
             .accessibilityLabel({
                 let n = FaceStack.unique(section.people).count
                 return "\(section.label), \(n) \(n == 1 ? "persona" : "personas")"
@@ -921,7 +1003,7 @@ struct ServiceOptionsToggle: View {
 
     var body: some View {
         Button {
-            withAnimation(.snappy(duration: 0.25)) { open.toggle() }
+            withAnimation(Motion.slide) { open.toggle() }
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "ellipsis.circle")
@@ -958,15 +1040,22 @@ struct ServiceDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                ServiceFullCard(service: current, today: today)
-                ServiceAdminActions(service: current, today: today)
-                // MA1 D6: who in its seats has opened it (admins; nothing on any failure).
-                ServiceSeenSection(roleId: current.id)
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(spacing: 14) {
+                    ServiceFullCard(service: current, today: today)
+                    ServiceAdminActions(service: current, today: today)
+                    // MA1 D6: who in its seats has opened it (admins; nothing on any failure).
+                    ServiceSeenSection(roleId: current.id)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            // «Cambió el setlist», «Mensaje del pastor», «Cambió tu servicio»: the page goes to that part, back to the top
+            // too when it was already open further down, and marks it once.
+            .landsOnArrival(current.hasNotes ? [.head, .notes, .setlist] : [.head, .setlist], serviceId: service.id) { part in
+                reader.scrollTo(part, anchor: ArrivalPart.anchor)
+            }
         }
         .background(BS.base.ignoresSafeArea())
         .closablePage()

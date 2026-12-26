@@ -10,7 +10,7 @@
 // `/admin` with it. This boundary keeps that failure inside the panel's own
 // column, where the rail, the other tabs and the page still work.
 //
-// «REINTENTAR» RELOADS THE PAGE, and the copy says so. `React.lazy` CACHES the
+// «RECARGAR LA PÁGINA» DOES WHAT IT SAYS. `React.lazy` CACHES the
 // rejected promise, so re-rendering the same dynamic component re-throws without
 // ever re-running the import: a local retry would be a button that cannot work.
 // Rebuilding the `dynamic()` instance per render is the alternative, and it is
@@ -21,6 +21,7 @@
 import React from "react";
 
 import Button from "@/app/components/ui/Button";
+import QuietState from "@/app/components/ui/QuietState";
 
 export default class PanelBoundary extends React.Component<
   { children: React.ReactNode; onRetry?: () => void },
@@ -35,10 +36,9 @@ export default class PanelBoundary extends React.Component<
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <div className="space-y-3 py-10 text-center">
-        <p className="font-body text-sm text-mono-400">No se pudo cargar esta sección.</p>
+      <QuietState failed text="No se pudo cargar esta sección.">
         <Button
-          variant="ghost"
+          size="lg"
           onClick={() => {
             // Resetting before a reload would re-render the cached rejection and
             // throw again while the navigation is still in flight.
@@ -50,10 +50,9 @@ export default class PanelBoundary extends React.Component<
             this.props.onRetry();
           }}
         >
-          Reintentar
+          Recargar la página
         </Button>
-        <p className="font-body text-xs text-mono-500">Se recargará la página.</p>
-      </div>
+      </QuietState>
     );
   }
 }

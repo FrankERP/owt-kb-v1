@@ -10,8 +10,10 @@ import java.time.ZoneId
 
 /** Where the app stands: which screen the root shows. */
 sealed interface Phase {
-    /** Reading the stored session; nothing to show yet. */
+    /** Finding out whether there is a session: the phone's own launch screen is still up. */
     data object Starting : Phase
+    /** There is one and nothing kept to show: its first read is on the way, over the page's skeleton. */
+    data object Entering : Phase
     data class SignedOut(val notice: String?) : Phase
     data object SigningIn : Phase
     data class SignedIn(val me: Me) : Phase
@@ -39,6 +41,8 @@ data class AppState(
     val services: ServicesState = ServicesState.Loading,
     val banner: String? = null,
     val connection: Connection = Connection.Online,
+    /** When the server last gave [services]; null while they are the phone's kept copy. */
+    val servicesReadAt: Long? = null,
 )
 
 /** What the activity needs to open the sign-in page: the URL to load and the callback it waits for. */
@@ -65,7 +69,6 @@ class AppController(
 
     /** Bumped by every sign-out: a read that lands for an older generation is dropped. */
     private var generation = 0
-    private var servicesLoadedAt: Long? = null
     private var servicesShownSince: Long? = null
     private var reconnecting = false
 
@@ -90,7 +93,8 @@ class AppController(
             return
         }
         // Open at once with what the phone kept: the launch never waits on the network when there is something to show.
-        cache.load()?.let { showKept(it) }
+        val kept = cache.load()
+        if (kept != null) showKept(kept) else _state.update { it.copy(phase = Phase.Entering) }
         reload()
     }
 
@@ -136,9 +140,8 @@ class AppController(
             val (answer, bytes) = api.servicesForLaunch()
             if (started != generation) return
             val at = now()
-            servicesLoadedAt = at
             servicesShownSince = at
-            _state.update { it.copy(services = ServicesState.Loaded(answer.today, answer.services), connection = Connection.Online) }
+            _state.update { it.copy(services = ServicesState.Loaded(answer.today, answer.services), connection = Connection.Online, servicesReadAt = at) }
             if (readFor != null && readFor == memberId) {
                 cache.saveServices(bytes, readFor, at)
                 onServices(answer.today, answer.services)
@@ -178,15 +181,15 @@ class AppController(
         loadServices()
     }
 
-    /** The app came back to the foreground: try again when offline, and reload a list older than ten minutes. */
+    /** The app or the Admin tab came back: try again when offline, and reload a list older than ten minutes. */
     suspend fun refreshIfStale() {
         val current = _state.value
         if (current.phase is Phase.Offline || (current.phase is Phase.SignedIn && current.connection is Connection.Offline)) {
             reconnect()
             return
         }
-        val loadedAt = servicesLoadedAt ?: return
-        if (current.phase is Phase.SignedIn && now() - loadedAt > STALE_AFTER_MILLIS) reload()
+        val loadedAt = current.servicesReadAt ?: return
+        if (current.phase is Phase.SignedIn && now() - loadedAt > STALE_AFTER_MILLIS) reconnect()
     }
 
     /** The phone's connection changed. */
@@ -304,7 +307,7 @@ class AppController(
         try {
             authority.exchange(code, verifier)
             // Signed in from here on: a failure loading the profile is «try again», never the sign-in screen.
-            _state.update { it.copy(phase = Phase.Starting) }
+            _state.update { it.copy(phase = Phase.Entering) }
             reload(freshSignIn = true)
         } catch (e: CancellationException) {
             throw e
@@ -382,7 +385,6 @@ class AppController(
         generation += 1
         cache.clear()
         songs?.clear()
-        servicesLoadedAt = null
         servicesShownSince = null
         _state.value = AppState(phase = Phase.SignedOut(shown))
     }

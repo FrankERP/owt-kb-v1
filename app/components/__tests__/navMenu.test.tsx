@@ -53,6 +53,21 @@ describe("NavMenu — account menu", () => {
     expect(screen.getByRole("menuitem", { name: "Super admin" }).getAttribute("href")).toBe("/super-admin");
   });
 
+  it("offers the keyboard's sheet on a computer, and only to someone in Alabanza: every key in it is a song's or its calendar's", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: fine)", media: q, addEventListener: () => {}, removeEventListener: () => {} }));
+    const shown = async (ministries: string[]) => {
+      session = { user: { ...adminUser, role: "member", ministries } };
+      mount();
+      await act(async () => {});
+      fireEvent.click(screen.getByRole("button", { name: /Menú de usuario/ }));
+      const item = screen.queryByRole("menuitem", { name: "Atajos de teclado" });
+      cleanup();
+      return !!item;
+    };
+    expect(await shown(["worship"])).toBe(true);
+    expect(await shown(["kids"])).toBe(false);
+  });
+
   it("once opened, shows Mi semana, Disponibilidad, Ajustes, Cerrar sesión and none of the retired destinations", async () => {
     mount();
     await act(async () => {});

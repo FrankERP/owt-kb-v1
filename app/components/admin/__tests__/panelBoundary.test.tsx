@@ -1,12 +1,12 @@
 /** @vitest-environment jsdom */
 //
-// A failed panel chunk stays INSIDE its panel, and «Reintentar» recovers.
+// A failed panel chunk stays INSIDE its panel, and «Recargar la página» recovers.
 //
 // The bug this pins: `next/dynamic` in the App Router renders its `loading`
 // component only as a Suspense fallback (`{ isLoading, pastDelay, error: null }`
 // — it never passes `error` or `retry`), so a rejected `import()` throws through
 // `React.lazy` to `app/(client)/error.tsx` and takes the whole of `/admin` down
-// for one bad chunk. `PanelBoundary` catches it. Its «Reintentar» reloads the
+// for one bad chunk. `PanelBoundary` catches it. Its «Recargar la página» reloads the
 // page by default — a rejected lazy is CACHED, so a local re-render cannot
 // re-run the import — and takes an `onRetry` for a caller that can recover in
 // place, which is the third case here: the child fails once, then succeeds.
@@ -41,17 +41,17 @@ describe("PanelBoundary", () => {
     expect(screen.getByText("Contenido del panel")).toBeTruthy();
   });
 
-  it("renders the failure message and «Reintentar» when the child throws", () => {
+  it("renders the failure message and «Recargar la página» when the child throws", () => {
     render(
       <PanelBoundary>
         <Boom />
       </PanelBoundary>,
     );
     expect(screen.getByText("No se pudo cargar esta sección.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Recargar la página" })).toBeTruthy();
   });
 
-  it("re-mounts the panel on «Reintentar» — a child that now succeeds renders", () => {
+  it("re-mounts the panel on «Recargar la página» — a child that now succeeds renders", () => {
     // `onRetry`'s contract: the boundary clears its own failure and the caller
     // supplies a child that can render this time.
     function Host() {
@@ -65,7 +65,7 @@ describe("PanelBoundary", () => {
     render(<Host />);
     expect(screen.queryByText("Contenido del panel")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Recargar la página" }));
 
     expect(screen.getByText("Contenido del panel")).toBeTruthy();
     expect(screen.queryByText("No se pudo cargar esta sección.")).toBeNull();

@@ -1,10 +1,8 @@
 package com.owtbackstage.app.ui
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import android.animation.ValueAnimator
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,9 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,11 +22,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -40,21 +45,30 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import coil3.compose.AsyncImage
 import com.owtbackstage.core.OfflineCopy
 import com.owtbackstage.core.ServiceDay
 import com.owtbackstage.core.ServiceKind
 import com.owtbackstage.core.AppPerson
 import com.owtbackstage.core.uniqueFaces
+import kotlinx.coroutines.delay
 
 /** A card with an edge: the card colour, the day's 3dp rail on the left, a hairline and a soft shadow. */
 @Composable
@@ -85,26 +99,151 @@ fun SheetTitle(text: String, modifier: Modifier = Modifier, hairline: Boolean = 
     }
 }
 
-/** The brand's one button: an accent capsule, full width, the base colour for its words. */
+/** The brand's cyan behind this, with the edge that keeps it apart from a light page. Its words are [BackstageColors.onBrand]. */
 @Composable
-fun BrandButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, busy: Boolean = false, enabled: Boolean = true) {
-    val active = enabled && !busy
-    Box(
+fun Modifier.brandFill(shape: Shape): Modifier = clip(shape).background(BS.brand).border(1.dp, BS.brandEdge, shape)
+
+/**
+ * One value among several, chosen or not: the same look for every segment, chip and pill of the app, and it fades from one
+ * to the other ([settling]). Its words are [chosenInk].
+ */
+@Composable
+fun Modifier.chosen(on: Boolean, shape: Shape = CircleShape): Modifier =
+    clip(shape)
+        .background(settling(if (on) BS.brand else BS.ink.copy(alpha = 0.05f)))
+        .border(1.dp, settling(if (on) BS.brandEdge else BS.ink.copy(alpha = 0.10f)), shape)
+
+@Composable
+fun chosenInk(on: Boolean): Color = settling(if (on) BS.onBrand else BS.inkMuted)
+
+/** A colour of what is chosen among several: it goes to [to] with the panels' time, never at once. */
+@Composable
+fun settling(to: Color): Color = animateColorAsState(to, Motion.enter(Motion.SLOW), label = "chosen").value
+
+/**
+ * A control that cannot be pressed now: all of it at half, the same everywhere (`GrammarTest`). A row that says why keeps
+ * that line whole, since it is what is left to read there: the look goes on its other parts.
+ */
+fun Modifier.enabledLook(enabled: Boolean): Modifier = if (enabled) this else alpha(0.5f)
+
+/**
+ * The brand's one button: a cyan capsule with dark words in both themes, full width. [busy]: what it asked for is on its
+ * way ([busyText] says it beside the spinner). [done]: the server said yes, in the button itself («Guardado»,
+ * [rememberJustLanded]) instead of a toast. [wide] false: beside other words, as wide as its own.
+ */
+@Composable
+fun BrandButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+    enabled: Boolean = true,
+    done: String? = null,
+    wide: Boolean = true,
+    icon: ImageVector? = null,
+    busyText: String? = null,
+) {
+    val active = enabled && !busy && done == null
+    Row(
         modifier
-            .fillMaxWidth()
+            .then(if (wide) Modifier.fillMaxWidth() else Modifier)
             .defaultMinSize(minHeight = 50.dp)
-            .clip(CircleShape)
-            .background(BS.accent.copy(alpha = if (active || busy) 1f else 0.5f))
+            .enabledLook(enabled || busy || done != null)
             .clickable(enabled = active, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center,
+            .brandFill(RoundedCornerShape(25.dp))
+            .padding(horizontal = if (wide) 20.dp else 24.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-        if (busy) {
-            CircularProgressIndicator(Modifier.size(22.dp), color = BS.base, strokeWidth = 2.dp)
-        } else {
-            Text(text, style = bsBody(17, BodyWeight.Semibold), color = BS.base)
+        if (done != null) {
+            DoneWords(done, BS.onBrand)
+            return@Row
+        }
+        if (busy) CircularProgressIndicator(Modifier.size(if (busyText != null) 18.dp else 22.dp), color = BS.onBrand, strokeWidth = 2.dp)
+        else if (icon != null) LineIcon(icon, 15.dp, BS.onBrand)
+        (if (busy) busyText else text)?.let {
+            Text(it, style = bsBody(17, BodyWeight.Semibold), color = BS.onBrand, textAlign = TextAlign.Center)
         }
     }
+}
+
+/**
+ * The quiet one, for the thing to do where there is nothing to show ([QuietState]): the outline of a chip that is not
+ * chosen, as wide as its words. It never competes with a screen's own [BrandButton].
+ */
+@Composable
+fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .defaultMinSize(minHeight = 44.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .chosen(false, RoundedCornerShape(22.dp))
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = bsBody(15, BodyWeight.Semibold), color = BS.ink, textAlign = TextAlign.Center) }
+}
+
+/**
+ * The brand's one switch: the system's own, on in the cyan with the same edge ([tone]: in red, for what deletes). A row
+ * that is pressed whole passes [onChange] null and says [Haptic.Toggle] itself.
+ */
+@Composable
+fun BrandSwitch(checked: Boolean, onChange: ((Boolean) -> Unit)?, enabled: Boolean = true, tone: Color? = null) {
+    val say = rememberHaptics()
+    Switch(
+        checked = checked,
+        onCheckedChange = onChange?.let { change ->
+            { on ->
+                say(Haptic.Toggle)
+                change(on)
+            }
+        },
+        modifier = Modifier.enabledLook(enabled),
+        enabled = enabled,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = Color.White,
+            checkedTrackColor = tone ?: BS.brand,
+            checkedBorderColor = if (tone == null) BS.brandEdge else Color.Transparent,
+            uncheckedThumbColor = BS.inkMuted,
+            uncheckedTrackColor = BS.ink.copy(alpha = 0.08f),
+            uncheckedBorderColor = BS.ink.copy(alpha = 0.2f),
+            // Its own colours when it is off limits too: [enabledLook] is what dims it.
+            disabledCheckedThumbColor = Color.White,
+            disabledCheckedTrackColor = tone ?: BS.brand,
+            disabledCheckedBorderColor = if (tone == null) BS.brandEdge else Color.Transparent,
+            disabledUncheckedThumbColor = BS.inkMuted,
+            disabledUncheckedTrackColor = BS.ink.copy(alpha = 0.08f),
+            disabledUncheckedBorderColor = BS.ink.copy(alpha = 0.2f),
+        ),
+    )
+}
+
+/** «✓ Guardado» in the button that was pressed; TalkBack says it, since nothing else on screen does. */
+@Composable
+fun DoneWords(text: String, tint: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LineIcon(LineIcons.check, 17.dp, tint)
+        Text(text, style = bsBody(17, BodyWeight.Semibold), color = tint, textAlign = TextAlign.Center, modifier = Modifier.announced())
+    }
+}
+
+/** How long a button carries its result before it goes back to its words. */
+const val DONE_MILLIS = 1_500L
+
+/**
+ * True for [DONE_MILLIS] each time [count] (the saves that landed) moves past the value it had when the screen opened.
+ * Read in the same frame as the count, so nothing flickers between the progress and its result.
+ */
+@Composable
+fun rememberJustLanded(count: Int): Boolean {
+    var seen by remember { mutableIntStateOf(count) }
+    LaunchedEffect(count) {
+        if (count != seen) {
+            delay(DONE_MILLIS)
+            seen = count
+        }
+    }
+    return count != seen
 }
 
 @Composable
@@ -141,16 +280,70 @@ fun ToneLeaf(date: String, tone: Color, wash: Color = tone.copy(alpha = 0.14f)) 
     }
 }
 
-/** «En 4 días»: a quiet outlined chip. */
+/**
+ * «En 4 días»: a quiet outlined chip. The last hour before it starts is in the accent, and «En curso» in the green of
+ * «tú» with its dot. Nothing moves: the words already say it.
+ */
 @Composable
-fun CountdownChip(text: String) {
-    Text(
-        text.uppercase(),
-        style = bsLabel(10, 0.1f),
-        color = BS.inkMuted,
-        modifier = Modifier.border(1.dp, BS.ink.copy(alpha = 0.16f), CircleShape).padding(horizontal = 10.dp, vertical = 3.dp),
-    )
+fun CountdownChip(countdown: ServiceDay.Countdown) {
+    val tint = when (countdown.look) {
+        ServiceDay.Look.Quiet -> BS.inkMuted
+        ServiceDay.Look.Soon -> BS.accent
+        ServiceDay.Look.Running -> BS.positive
+    }
+    val quiet = countdown.look == ServiceDay.Look.Quiet
+    val running = countdown.look == ServiceDay.Look.Running
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(if (running) tint.copy(alpha = 0.15f) else Color.Transparent)
+            .border(1.dp, if (quiet) BS.ink.copy(alpha = 0.16f) else tint.copy(alpha = 0.40f), CircleShape)
+            .clearAndSetSemantics { contentDescription = countdown.spoken }
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (running) Box(Modifier.size(6.dp).clip(CircleShape).background(tint))
+        Text(countdown.text, style = bsLabel(12, 0f), color = tint)
+    }
 }
+
+/**
+ * «0:12» with every digit in a cell as wide as the widest, so nothing beside it moves while it counts: the brand's letters
+ * have no figures of one width.
+ */
+@Composable
+fun SteadyDigits(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    val cell = with(LocalDensity.current) { (style.fontSize * 0.61f).toDp() }
+    Row(modifier.clearAndSetSemantics { contentDescription = text }) {
+        text.forEach { char ->
+            Text("$char", style = style, color = color, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, modifier = if (char.isDigit()) Modifier.width(cell) else Modifier)
+        }
+    }
+}
+
+/**
+ * The clock for something that counts down on screen: it moves at each full minute, only while the screen is in front,
+ * and at once when it comes back. No live region: TalkBack reads it when asked, never by itself.
+ */
+@Composable
+fun rememberMinuteClock(): Long {
+    val lifecycle = LocalLifecycleOwner.current
+    val now by produceState(System.currentTimeMillis(), lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = System.currentTimeMillis()
+                delay(60_000 - value % 60_000)
+            }
+        }
+    }
+    return now
+}
+
+/** [countdown] followed by a clock only on its own day, when its words count the hours; null [time]: an unknown hour. */
+@Composable
+fun rememberCountdown(today: String, date: String, time: String?, countdown: (now: Long) -> ServiceDay.Countdown?): ServiceDay.Countdown? =
+    countdown(if (time != null && ServiceDay.daysBetween(today, date) == 0) rememberMinuteClock() else 0L)
 
 /** «Tú · EG» with the seat's glyph in the app's one green; a seat with no name says «Te toca». */
 @Composable
@@ -166,7 +359,7 @@ fun MineChip(seats: List<String>) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         LineIcon(SeatGlyph.forSeat(seats.firstOrNull().orEmpty()), 11.dp, green)
-        Text((if (seats.isEmpty()) "Te toca" else "Tú · ${seats.joinToString(", ")}").uppercase(), style = bsLabel(10, 0.1f), color = green)
+        Text(if (seats.isEmpty()) "Te toca" else "Tú · ${seats.joinToString(", ")}", style = bsLabel(12, 0f), color = green)
     }
 }
 
@@ -267,14 +460,37 @@ fun Cover(url: String?, size: Dp = 52.dp, number: Int? = null) {
     }
 }
 
-/** A grey block that breathes while something loads. */
+/**
+ * A block where something will be, with the web's light passing over it (`.brand-skeleton`). Every block reads the same
+ * clock, the frame's own, so the light crosses a whole screen of them at once. With the phone's animations off it is still.
+ */
 @Composable
 fun SkeletonBlock(width: Dp?, height: Dp, radius: Dp = 6.dp) {
-    val transition = rememberInfiniteTransition(label = "skeleton")
-    val alpha by transition.animateFloat(0.06f, 0.12f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "lit")
+    val along = remember { mutableFloatStateOf(STILL) }
+    LaunchedEffect(Unit) {
+        if (!ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
+        while (true) withInfiniteAnimationFrameMillis { along.floatValue = (it % Motion.SHIMMER) / Motion.SHIMMER.toFloat() }
+    }
+    val light = BS.skeletonLight
+    val clear = light.copy(alpha = 0f)
     val base = if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()
-    Box(base.height(height).clip(RoundedCornerShape(radius)).background(BS.ink.copy(alpha = alpha)))
+    Box(
+        base.height(height).clip(RoundedCornerShape(radius)).background(BS.skeleton).drawBehind {
+            // Read here, so a frame of the light only draws.
+            if (along.floatValue == STILL) return@drawBehind
+            val x = size.width * (along.floatValue * 2 - 1)
+            drawRect(
+                Brush.linearGradient(
+                    0.2f to clear, 0.5f to light, 0.8f to clear,
+                    start = Offset(x, size.height * 0.4f), end = Offset(x + size.width, size.height * 0.6f),
+                ),
+            )
+        },
+    )
 }
+
+/** No light at all. */
+private const val STILL = -1f
 
 /** A warning line with a 2dp rule on its left: Backstage answered with an error. */
 @Composable

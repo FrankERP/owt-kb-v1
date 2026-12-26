@@ -23,7 +23,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         _id, _createdAt, title, author, key, bpm, timeSig,
         "slug": slug.current,
         "cover": ${POST_COVER_GROQ},
-        body,
+        body[]{ ..., _type == "image" => { "url": asset->url } },
         chords[]{ key, content },
         "lyricsURL": lyrics.asset->url,
         audioTracks[] { _key, title, tone, "audioFileURL": audioFile.asset->url },

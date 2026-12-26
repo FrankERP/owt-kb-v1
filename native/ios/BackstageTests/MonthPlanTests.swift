@@ -191,6 +191,32 @@ final class MonthPlanTests: XCTestCase {
         XCTAssertNotNil(state.plan)
     }
 
+    func testTheWaitCountsFromTheSolvesOwnStart() throws {
+        var state = MonthPlanState(current: "2026-12")
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let first = try XCTUnwrap(state.beginSolve(now: start))
+        XCTAssertEqual(state.solveStarted, start)
+        func words(_ after: TimeInterval) -> String {
+            MonthPlanCopy.solving(MonthPlanCopy.elapsed(since: state.solveStarted, now: start.addingTimeInterval(after)))
+        }
+        XCTAssertEqual(words(-0.4), "Generando… 0:00", "a tick drawn just before the start")
+        XCTAssertEqual(words(12.9), "Generando… 0:12")
+        XCTAssertEqual(words(65), "Generando… 1:05")
+        XCTAssertNotEqual(MonthPlanCopy.solvingHint(59), MonthPlanCopy.solvingHint(60))
+        state.solveLanded(.failed, ticket: first.ticket)
+        XCTAssertNil(state.solveStarted)
+    }
+
+    func testTheSeatsFillInOrderAndInUnderSixTenths() {
+        for rows in [1, 2, 9, 40] {
+            let delays = (0..<rows).map { SeatFill.delay(row: $0, of: rows) }
+            XCTAssertEqual(delays, delays.sorted())
+            XCTAssertEqual(delays.first, 0)
+            XCTAssertLessThanOrEqual((delays.last ?? 0) + SeatFill.fade, 0.6)
+        }
+        XCTAssertEqual(SeatFill.delay(row: 0, of: 0), 0)
+    }
+
     func testEverySolveAnswerHasItsScreen() {
         func settle(_ outcome: MonthSolveOutcome) -> MonthPlanState.SolveProblem? {
             var state = MonthPlanState(current: "2026-12")

@@ -62,7 +62,7 @@ struct SongEditorSheet: View {
         }
         .interactiveDismissDisabled(state.isDirty || state.saving || deleting)
         .task { if phase == .loading { await load() } }
-        .sensoryFeedback(.success, trigger: saves)
+        .haptic(.done, trigger: saves)
         .confirmationDialog("¿Descartar los cambios?", isPresented: $confirmLeave, titleVisibility: .visible) {
             Button("Descartar", role: .destructive) { dismiss() }
             Button("Seguir editando", role: .cancel) {}
@@ -110,15 +110,11 @@ struct SongEditorSheet: View {
         case .loading:
             ProgressView().tint(BS.accent).frame(maxWidth: .infinity, maxHeight: .infinity)
         case .forbidden:
-            quiet("Solo quienes administran canciones pueden editarlas.")
+            QuietState("Solo quienes administran canciones pueden editarlas.", .closed)
+                .frame(maxHeight: .infinity)
         case .failed(let text):
-            VStack(spacing: 16) {
-                quiet(text)
-                Button("Intentar de nuevo") { Task { phase = .loading; await load() } }
-                    .buttonStyle(BrandButtonStyle())
-                    .padding(.horizontal, 40)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            QuietState(text, .failed) { Task { phase = .loading; await load() } }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .ready:
             ScrollView {
                 form
@@ -229,7 +225,7 @@ struct SongEditorSheet: View {
                         .font(.bsBody(15, .semibold))
                         .foregroundStyle(BS.accent)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
             }
         }
     }
@@ -275,7 +271,7 @@ struct SongEditorSheet: View {
                 ForEach(state.form.charts) { row in
                     Button { editingChart = row } label: {
                         HStack(spacing: 12) {
-                            KeyPill(key: row.key.isEmpty ? "—" : row.key)
+                            KeyPill(key: row.key.isEmpty ? "—" : row.key, typed: true)
                             Text(row.content.split(separator: "\n").first.map(String.init) ?? "Sin contenido")
                                 .font(.system(size: 14, design: .monospaced))
                                 .foregroundStyle(BS.inkMuted)
@@ -295,7 +291,7 @@ struct SongEditorSheet: View {
                         .font(.bsBody(15, .semibold))
                         .foregroundStyle(BS.accent)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 if !state.form.charts.isEmpty, !state.form.lyrics.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     hint(SongEditCopy.chartsHideLyrics)
                 }
@@ -315,8 +311,9 @@ struct SongEditorSheet: View {
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .overlay(Capsule().strokeBorder((state.usedBy > 0 ? BS.inkDim : BS.negative).opacity(0.5), lineWidth: 1))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .disabled(state.usedBy > 0 || deleting || state.saving || state.isDirty)
+                    .staysBright(deleting)
             if state.usedBy > 0 {
                 hint(SongEditCopy.usedBy(state.usedBy))
             } else if state.isDirty {
@@ -376,15 +373,6 @@ struct SongEditorSheet: View {
         if value.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("http://") {
             hint(SongEditCopy.httpsOnly)
         }
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(16))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .padding(32)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: Work
@@ -449,12 +437,12 @@ struct SongEditorSheet: View {
         switch outcome {
         case .created(_, let slug):
             saves += 1
-            await model.songChanged(oldSlug: nil, toast: SongEditCopy.created)
+            await model.songChanged(oldSlug: nil, toast: .good(SongEditCopy.created))
             finish(.created(slug: slug, title: state.form.title))
             dismiss()
         case .already(_, let slug):
             saves += 1
-            await model.songChanged(oldSlug: nil, toast: SongEditCopy.already)
+            await model.songChanged(oldSlug: nil, toast: .info(SongEditCopy.already))
             finish(.created(slug: slug, title: state.form.title))
             dismiss()
         case .catalogChanged(let message):
@@ -479,11 +467,11 @@ struct SongEditorSheet: View {
         switch outcome {
         case .saved(_, let slug):
             saves += 1
-            await model.songChanged(oldSlug: state.slug, toast: SongEditCopy.saved)
+            await model.songChanged(oldSlug: state.slug, toast: .good(SongEditCopy.saved))
             finish(.saved(slug: slug.isEmpty ? state.slug : slug))
             dismiss()
         case .unchanged(_, let slug):
-            await model.songChanged(oldSlug: state.slug, toast: SongEditCopy.nothingToSave)
+            await model.songChanged(oldSlug: state.slug, toast: .info(SongEditCopy.nothingToSave))
             finish(.saved(slug: slug.isEmpty ? state.slug : slug))
             dismiss()
         case .stale:
@@ -493,7 +481,7 @@ struct SongEditorSheet: View {
         case .unknown:
             await rebase(songId: songId, lead: SongEditCopy.unknown, unknown: true)
         case .missing:
-            await model.songChanged(oldSlug: state.slug, toast: SongEditCopy.missing)
+            await model.songChanged(oldSlug: state.slug, toast: .bad(SongEditCopy.missing))
             finish(.missing)
             dismiss()
         case .refused(let message), .inUse(let message):
@@ -515,12 +503,12 @@ struct SongEditorSheet: View {
         case .loaded(let read):
             let settled = state.rebase(onto: read, catalog: fresh, notice: lead)
             if settled, unknown {
-                await model.songChanged(oldSlug: state.slug, toast: SongEditCopy.alreadySaved)
+                await model.songChanged(oldSlug: state.slug, toast: .good(SongEditCopy.alreadySaved))
                 finish(.saved(slug: read.song.slug))
                 dismiss()
             }
         case .missing:
-            await model.songChanged(oldSlug: state.slug, toast: SongEditCopy.missing)
+            await model.songChanged(oldSlug: state.slug, toast: .bad(SongEditCopy.missing))
             finish(.missing)
             dismiss()
         case .forbidden:
@@ -539,7 +527,7 @@ struct SongEditorSheet: View {
         switch outcome {
         case .deleted:
             saves += 1
-            await model.songChanged(oldSlug: state.slug, toast: SongEditCopy.deleted)
+            await model.songChanged(oldSlug: state.slug, toast: .good(SongEditCopy.deleted))
             finish(.deleted)
             dismiss()
         case .inUse(let message), .refused(let message):
@@ -551,13 +539,13 @@ struct SongEditorSheet: View {
                 confirmDelete = true
             }
         case .missing:
-            await model.songChanged(oldSlug: state.slug, toast: SongEditCopy.deleted)
+            await model.songChanged(oldSlug: state.slug, toast: .good(SongEditCopy.deleted))
             finish(.deleted)
             dismiss()
         case .unknown:
             // Only a read settles it: gone means it was deleted.
             if case .missing = await model.loadSongEditor(songId: songId) {
-                await model.songChanged(oldSlug: state.slug, toast: SongEditCopy.deleted)
+                await model.songChanged(oldSlug: state.slug, toast: .good(SongEditCopy.deleted))
                 finish(.deleted)
                 dismiss()
             } else {
@@ -611,24 +599,24 @@ struct SongChip: View {
                     Text("\(count)")
                         .font(.bsBody(12))
                         .monospacedDigit()
-                        .foregroundStyle(selected ? BS.base.opacity(0.7) : BS.inkDim)
+                        .foregroundStyle(selected ? BS.onBrand.opacity(0.75) : BS.inkDim)
                 }
                 if let trailing {
                     Image(systemName: trailing).font(.system(size: 10, weight: .bold))
                 }
             }
-            .foregroundStyle(selected ? BS.base : BS.ink)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .background(Capsule().fill(selected ? BS.accent : BS.ink.opacity(0.06)))
-            .overlay(Capsule().strokeBorder(selected ? Color.clear : BS.ink.opacity(0.12), lineWidth: 1))
+            .chosen(selected, in: Capsule())
+            .reach(6)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
-/// The key picker (D9): every spelling in Mayor and Menor, the stored odd key, «Sin tono», «Otro…».
+/// The key picker (D9): every spelling in Mayor and Menor, the stored odd key, «Sin tono», «Otro…». Here the spelling is
+/// what is being chosen, so each shows as typed.
 struct SongKeyMenu: View {
     @Binding var key: String
     /// The key the song had: offered even when it is none of the menu's («E-A»).
@@ -640,13 +628,13 @@ struct SongKeyMenu: View {
     var body: some View {
         Menu {
             Menu("Mayor") {
-                ForEach(SongKeys.roots, id: \.self) { root in Button(root) { key = root } }
+                ForEach(SongKeys.roots, id: \.self) { root in Button(Transpose.typed(root)) { key = root } }
             }
             Menu("Menor") {
-                ForEach(SongKeys.roots, id: \.self) { root in Button(root + "m") { key = root + "m" } }
+                ForEach(SongKeys.roots, id: \.self) { root in Button(Transpose.typed(root + "m")) { key = root + "m" } }
             }
             if !stored.isEmpty, !SongKeys.menu.contains(stored) {
-                Button(stored) { key = stored }
+                Button(Transpose.typed(stored)) { key = stored }
             }
             if allowNone {
                 Button("Sin tono") { key = "" }
@@ -657,7 +645,7 @@ struct SongKeyMenu: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Text(key.isEmpty ? "Tono" : key)
+                Text(key.isEmpty ? "Tono" : Transpose.typed(key))
                     .font(.bsLabel(16))
                     .foregroundStyle(key.isEmpty ? BS.inkDim : BS.key)
                 Image(systemName: "chevron.up.chevron.down")
@@ -669,7 +657,7 @@ struct SongKeyMenu: View {
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.card))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
         }
-        .accessibilityLabel(key.isEmpty ? "Tono: sin tono" : "Tono: \(key)")
+        .accessibilityLabel(key.isEmpty ? "Tono: sin tono" : "Tono: \(Transpose.spoken(key))")
         .alert("Otro tono", isPresented: $typing) {
             TextField("Por ejemplo F#m7", text: $typed)
                 .textInputAutocapitalization(.never)
@@ -747,7 +735,7 @@ struct SongLinkRows: View {
                             .foregroundStyle(BS.negative)
                             .frame(width: 44, height: 48)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .accessibilityLabel("Quitar")
                 }
                 if row.url.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("http://") {
@@ -761,7 +749,7 @@ struct SongLinkRows: View {
                     .font(.bsBody(15, .semibold))
                     .foregroundStyle(BS.accent)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
         }
     }
 }
@@ -812,8 +800,9 @@ struct SongTagPicker: View {
                     }
                     .foregroundStyle(BS.accent)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .disabled(creating)
+                .staysBright(creating)
             }
         }
     }
@@ -875,7 +864,7 @@ struct SongArtistPicker: View {
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .overlay(alignment: .bottom) { Rectangle().fill(BS.ink.opacity(0.06)).frame(height: 1) }
     }
 }
@@ -1009,17 +998,17 @@ struct SongLyricsEditor: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .background(Capsule().fill(BS.ink.opacity(0.08)))
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressStyle())
                     }
-                    Button { handle.wrap("**") } label: { Text("B").bold().frame(width: 36, height: 34) }
+                    Button { handle.wrap("**") } label: { Text("B").bold().frame(width: 36, height: 34).reach(5) }
                         .foregroundStyle(BS.ink)
                         .background(Capsule().fill(BS.ink.opacity(0.08)))
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                         .accessibilityLabel("Negrita")
-                    Button { handle.wrap("*") } label: { Text("I").italic().frame(width: 36, height: 34) }
+                    Button { handle.wrap("*") } label: { Text("I").italic().frame(width: 36, height: 34).reach(5) }
                         .foregroundStyle(BS.ink)
                         .background(Capsule().fill(BS.ink.opacity(0.08)))
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                         .accessibilityLabel("Cursiva")
                 }
                 .padding(.horizontal, 16)
@@ -1082,7 +1071,7 @@ struct SongChartEditor: View {
                         .foregroundStyle(BS.negative)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .confirmationDialog("¿Quitar este acorde?", isPresented: $confirmRemove, titleVisibility: .visible) {
                     Button("Quitar acorde", role: .destructive) {
                         remove()

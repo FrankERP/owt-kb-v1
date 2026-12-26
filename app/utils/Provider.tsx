@@ -4,6 +4,7 @@ import React from "react"
 import { ThemeProvider } from "next-themes"
 import { SessionProvider } from "next-auth/react"
 import { PlayerProvider } from "@/app/context/PlayerContext"
+import { StageProvider } from "@/app/context/StageContext"
 import { CueDialogProvider } from "@/app/components/ui/CueDialogProvider"
 import { ThemeBootstrap } from "@/app/components/ThemeBootstrap"
 import { MotionProvider } from "@/app/components/ui/MotionProvider"
@@ -42,11 +43,13 @@ export const Provider = ({ children }: Props) => {
       <ThemeProvider attribute="class" defaultTheme="system" enableSystem={true}>
         <ThemeBootstrap>
           <PlayerProvider>
+            <StageProvider>
             <CueDialogProvider>
               <MotionProvider>
                 <ToastProvider>{children}</ToastProvider>
               </MotionProvider>
             </CueDialogProvider>
+            </StageProvider>
           </PlayerProvider>
         </ThemeBootstrap>
       </ThemeProvider>

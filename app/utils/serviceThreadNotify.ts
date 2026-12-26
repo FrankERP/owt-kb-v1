@@ -14,6 +14,7 @@
 
 import { operationalClient } from "@/sanity/lib/operationalClient";
 import { sendPush } from "./push";
+import { servicePath } from "./serviceLink";
 import { sendEmail } from "./email";
 import { getAllowlist, isEmailAllowed, appBaseUrl, escapeHtml } from "./assignmentEmail";
 import { wantsNotification } from "./notifyPrefs";
@@ -167,7 +168,7 @@ export function teamMessagePayload(
   serviceDate: string,
 ): { title: string; body: string; path: string } {
   const d = pushDate(serviceDate);
-  const path = `/?service=${roleId}`;
+  const path = servicePath(roleId);
   const pastor = kinds.includes("pastor");
   const team = kinds.includes("team");
   if (pastor && team) {

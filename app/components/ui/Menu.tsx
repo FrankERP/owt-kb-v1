@@ -305,8 +305,8 @@ export default function Menu({
 }
 
 const ITEM =
-  "flex w-full items-center gap-3 px-4 py-2.5 text-left font-label text-xs uppercase tracking-widest transition-colors duration-fast " +
-  "text-mono-500 hover:bg-accent/10 hover:text-accent focus:outline-none focus-visible:bg-accent/10 focus-visible:text-accent aria-disabled:opacity-40 aria-disabled:pointer-events-none";
+  "flex w-full items-center gap-3 px-4 py-2.5 text-left font-body text-[15px] font-normal transition-colors duration-fast " +
+  "text-mono-500 hover:bg-accent/10 hover:text-accent focus:outline-none focus-visible:bg-accent/10 focus-visible:text-accent aria-disabled:opacity-50 aria-disabled:pointer-events-none";
 
 export function MenuItem({ onSelect, href, icon, danger = false, disabled = false, selected = false, children }: {
   onSelect?: () => void; href?: string; icon?: React.ReactNode; danger?: boolean; disabled?: boolean;

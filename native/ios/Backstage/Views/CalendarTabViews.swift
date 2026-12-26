@@ -5,7 +5,8 @@ import SwiftUI
 // back; «Mi disponibilidad» (the days you can't serve, moved here from Inicio, Frank 2026-12-10); then «Ministerio»
 // (only for someone in Kids or Jóvenes too), Agenda · Mes, and the window's three months.
 // A service opens its page as on Inicio; a Jóvenes meeting opens its page here; a day on «Mes» opens the
-// day's sheet with everything on it.
+// day's sheet with everything on it. On a wide screen what is chosen shows beside the list instead (2026-12-26), and
+// moves to the stack or the sheet, and back, when the width changes (`followsWidth`, `CalendarNavigation`).
 
 struct CalendarTab: View {
     @Environment(AppModel.self) private var model
@@ -16,40 +17,62 @@ struct CalendarTab: View {
     /// «Mi disponibilidad»'s row and the profile's way to it land here (`MainDestinations.availabilityTab`).
     var ownsAvailability = true
     let profile: () -> Void
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var path: [Route] = []
     /// A Jóvenes meeting opened from here: its page on this tab's own stack, over the by-token door (any date).
     @State private var meeting: CalendarMeetingTarget?
-    @State private var refreshes = 0
+    /// The day whose sheet is up, on a narrow screen.
+    @State private var day: CalendarDay?
+    /// What shows beside the list, on a wide one.
+    @State private var pick: CalendarPick?
+    /// The way it is drawn, which waits for unsaved work before it follows the width (`followsWidth`).
+    @State private var drawnWide: Bool?
+    @State private var onScreen = false
+    @State private var lens: CalendarTabLens = .agenda
     @Namespace private var zoom
+
+    private var wide: Bool { drawnWide ?? (sizeClass == .regular) }
+    private var today: String { controller.window?.today ?? CalendarController.cdmxToday(Date()) }
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
-                CalendarScreen(
-                    controller: controller,
-                    zoom: zoom,
-                    open: { path.append(.service($0)) },
-                    openMeeting: { meeting = $0 },
-                    myAvailability: ownsAvailability ? { openMyAvailability() } : nil
-                )
+            Group {
+                if wide {
+                    VStack(spacing: 0) {
+                        // Over both sides, so it ends where every tab's does.
+                        PageToolsRow()
+                        HStack(spacing: 0) {
+                            list.frame(minWidth: 340, maxWidth: 440)
+                            Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1).ignoresSafeArea(edges: .bottom)
+                            CalendarBeside(
+                                controller: controller, pick: $pick, addPhoto: profile
+                            )
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                    }
+                } else {
+                    list
+                }
             }
             .background(BS.base.ignoresSafeArea())
             .safeAreaInset(edge: .top, spacing: 0) { TopBar(me: me, profile: profile) }
-            .refreshable {
-                await controller.reload()
-                refreshes += 1
-            }
-            .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
-            .sensoryFeedback(trigger: path) { old, new in new.count > old.count ? .impact(weight: .light) : nil }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Route.self) { route in
-                RouteDestination(route: route, today: controller.window?.today ?? CalendarController.cdmxToday(Date()), zoom: zoom)
+                RouteDestination(route: route, today: today, zoom: zoom)
             }
             // J2a's by-token page (D3b): it reads the meeting itself, so a month far from the Jóvenes tab's own
             // window opens too, and «Mi parte» saves as on that tab.
             .navigationDestination(item: $meeting) { target in
                 PlannedMeetingScreen(token: target.token, date: target.date, addPhoto: profile)
+                    .readableColumn()
             }
+        }
+        .onAppear { onScreen = true }
+        .onDisappear { onScreen = false }
+        .followsWidth($drawnWide, unsaved: { proposing }, move: { carry(toWide: $0) })
+        // A service unpublished on its page is no longer on the list behind or beside it.
+        .onChange(of: model.publicationChanges) { _, _ in
+            if controller.window != nil { Task { await controller.reload() } }
         }
         .environment(\.openSong) { path.append(.song($0)) }
         .environment(\.songZoom, zoom)
@@ -70,6 +93,43 @@ struct CalendarTab: View {
         }
     }
 
+    private var list: some View {
+        ScrollView {
+            CalendarScreen(
+                controller: controller,
+                // What opens beside the list grows from nothing.
+                zoom: wide ? nil : zoom,
+                lens: $lens,
+                open: { if wide { pick = .entry(CalendarEntry.service($0).id) } else { path.append(.service($0)) } },
+                openMeeting: { if wide { pick = .entry($0.entryId) } else { meeting = $0 } },
+                myAvailability: ownsAvailability ? { openMyAvailability() } : nil,
+                day: $day,
+                pick: $pick,
+                wide: wide
+            )
+        }
+        .refreshable {
+            await controller.reload()
+        }
+    }
+
+    /// «Proponer setlist» is open and may hold a set nobody saved: moved to another stack it would start over.
+    private var proposing: Bool {
+        path.contains { if case .proposal = $0 { return true } else { return false } }
+    }
+
+    /// The width changed with the Calendario open: what was being looked at moves to the other way of showing it. No day's
+    /// sheet is up then (`followsWidth` waits for it).
+    private func carry(toWide: Bool) {
+        let shown = CalendarNavigation(path: path, meeting: meeting, pick: pick)
+        let next = toWide ? shown.wide : shown.narrow(entries: controller.window?.entries(.all) ?? [])
+        path = next.path
+        meeting = next.meeting
+        // A sheet never comes up from a tab nobody is looking at.
+        day = onScreen && ministryShowing ? next.day : nil
+        pick = next.pick
+    }
+
     /// One «Mi disponibilidad» on the stack: a second request while it shows changes nothing.
     private func openMyAvailability() {
         guard path.last != .myAvailability else { return }
@@ -86,6 +146,48 @@ struct CalendarMeetingTarget: Hashable, Identifiable {
     init(_ meeting: JovenesMeeting) {
         token = meeting.token
         date = meeting.date
+    }
+
+    /// `CalendarEntry.id` of the same meeting.
+    var entryId: String { "j-\(token)" }
+}
+
+/// What the Calendario has open, each way of showing it: pushed pages and a day's sheet on a narrow screen, one choice
+/// beside the list on a wide one. When the width changes, the choice becomes the page under whatever it had opened (a day,
+/// its sheet), and a page becomes the choice. A choice nobody made (the next day, shown by itself) opens nothing.
+struct CalendarNavigation: Equatable {
+    var path: [Route] = []
+    var meeting: CalendarMeetingTarget?
+    var day: CalendarDay?
+    var pick: CalendarPick?
+
+    var wide: CalendarNavigation {
+        if case .service(let service)? = path.first {
+            return CalendarNavigation(path: Array(path.dropFirst()), meeting: meeting, pick: .entry(CalendarEntry.service(service).id))
+        }
+        if path.isEmpty, let meeting { return CalendarNavigation(pick: .entry(meeting.entryId)) }
+        return CalendarNavigation(path: path, meeting: meeting)
+    }
+
+    func narrow(entries: [CalendarEntry]) -> CalendarNavigation {
+        let bare = path.isEmpty && meeting == nil
+        switch pick {
+        case .day(let date)? where bare:
+            return CalendarNavigation(day: CalendarDay(date: date))
+        case .entry(let id)?:
+            switch entries.first(where: { $0.id == id }) {
+            case .service(let service)?:
+                return CalendarNavigation(path: [.service(service)] + path, meeting: meeting)
+            case .jovenes(let chosen)? where bare:
+                return CalendarNavigation(meeting: CalendarMeetingTarget(chosen))
+            default:
+                break
+            }
+        default:
+            break
+        }
+        // Nothing chosen, or what it opened covers it: that stays.
+        return CalendarNavigation(path: path, meeting: meeting)
     }
 }
 
@@ -108,22 +210,31 @@ struct CalendarScreen: View {
     let myAvailability: (() -> Void)?
     /// The remembered «Ministerio» (the web keeps it in a cookie).
     @AppStorage("calendar.ministry") private var ministryRaw = CalendarMinistry.all.rawValue
-    @State private var lens: CalendarTabLens
+    @Binding private var lens: CalendarTabLens
+    /// The day whose sheet is up; never on a wide screen.
+    @Binding private var day: CalendarDay?
+    /// What shows beside this on a wide screen.
+    @Binding private var pick: CalendarPick?
+    /// What is chosen shows beside this, marked on the list, and nothing opens over it.
+    private let wide: Bool
 
     init(
-        controller: CalendarController, zoom: Namespace.ID?, lens: CalendarTabLens = .agenda,
+        controller: CalendarController, zoom: Namespace.ID?, lens: Binding<CalendarTabLens> = .constant(.agenda),
         open: @escaping (AppService) -> Void, openMeeting: @escaping (CalendarMeetingTarget) -> Void,
-        myAvailability: (() -> Void)? = nil
+        myAvailability: (() -> Void)? = nil, day: Binding<CalendarDay?> = .constant(nil),
+        pick: Binding<CalendarPick?> = .constant(nil), wide: Bool = false
     ) {
         self.controller = controller
         self.zoom = zoom
         self.open = open
         self.openMeeting = openMeeting
         self.myAvailability = myAvailability
-        _lens = State(initialValue: lens)
+        _lens = lens
+        _day = day
+        _pick = pick
+        self.wide = wide
     }
     @State private var showPast = false
-    @State private var day: CalendarDay?
     @State private var picking = false
 
     var body: some View {
@@ -172,7 +283,11 @@ struct CalendarScreen: View {
             .presentationDetents([.height(420)])
             .presentationDragIndicator(.visible)
         }
-        .sensoryFeedback(.selection, trigger: lens)
+    }
+
+    /// What shows beside the list, marked on it.
+    private func beside(_ entries: [CalendarEntry], today: String) -> [CalendarEntry] {
+        wide ? CalendarMath.beside(pick, in: entries, today: today) : []
     }
 
     private var filter: CalendarMinistry { CalendarMinistry.valid(ministryRaw, in: controller.ministries) }
@@ -196,7 +311,7 @@ struct CalendarScreen: View {
                             .foregroundStyle(BS.inkMuted)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .accessibilityLabel("\(CalendarMath.monthName(anchor)) \(anchor.prefix(4)), elegir otro mes")
                 .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
@@ -231,10 +346,9 @@ struct CalendarScreen: View {
                 .overlay(Circle().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1).padding(4))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(!CalendarMath.isValid(target))
         .accessibilityLabel(label)
-        .sensoryFeedback(.selection, trigger: anchor)
     }
 
     @ViewBuilder
@@ -253,33 +367,11 @@ struct CalendarScreen: View {
     // MARK: Ministerio
 
     private func ministryRow(_ options: [CalendarMinistry]) -> some View {
-        let active = filter
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(options, id: \.self) { option in
-                    let on = option == active
-                    Button {
-                        withAnimation(.snappy(duration: 0.25)) { ministryRaw = option.rawValue }
-                    } label: {
-                        Text(option.label)
-                            .font(.bsBody(14, on ? .semibold : .regular))
-                            .foregroundStyle(on ? BS.ink : BS.inkMuted)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 34)
-                            .background(Capsule().fill(on ? BS.accent.opacity(0.14) : BS.ink.opacity(0.04)))
-                            .overlay(Capsule().strokeBorder(on ? BS.accent.opacity(0.45) : BS.ink.opacity(0.12), lineWidth: 1))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-            .padding(.vertical, 2)
-        }
-        .scrollClipDisabled()
-        .accessibilityElement(children: .contain)
+        BrandSegments<CalendarMinistry>(
+            segments: options.map { .init(value: $0, label: $0.label) },
+            selection: Binding(get: { filter }, set: { ministryRaw = $0.rawValue })
+        )
         .accessibilityLabel("Ministerio")
-        .sensoryFeedback(.selection, trigger: ministryRaw)
     }
 
     // MARK: Content
@@ -288,19 +380,15 @@ struct CalendarScreen: View {
     private var content: some View {
         switch controller.phase {
         case .loading:
-            ServicesSkeleton(title: "Agenda")
+            ServicesSkeleton(title: "Agenda", whole: false)
         case .unavailable:
-            quiet("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.")
+            QuietState("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.", .closed)
         case .failed:
-            VStack(alignment: .leading, spacing: 16) {
-                quiet("No pudimos cargar el calendario. Revisa tu conexión.")
-                Button("Intentar de nuevo") { Task { await controller.retry() } }
-                    .buttonStyle(BrandButtonStyle())
-            }
+            QuietState("No pudimos cargar el calendario. Revisa tu conexión.", .failed) { Task { await controller.retry() } }
         case .loaded(let window):
             VStack(alignment: .leading, spacing: 0) {
                 if controller.reloadFailed {
-                    quiet("No se pudo actualizar. Lo que ves puede no estar al día.")
+                    note("No se pudo actualizar. Lo que ves puede no estar al día.")
                 }
                 let entries = window.entries(filter)
                 switch lens {
@@ -308,14 +396,14 @@ struct CalendarScreen: View {
                 case .month: months(entries, window: window)
                 }
                 if window.kidsFailed, filter == .all || filter == .kids {
-                    quiet("No pudimos leer los domingos de Kids en este momento.")
+                    note("No pudimos leer los domingos de Kids en este momento.")
                 }
                 if window.jovenesFailed, filter == .all || filter == .jovenes {
-                    quiet("No pudimos leer las reuniones de Jóvenes en este momento.")
+                    note("No pudimos leer las reuniones de Jóvenes en este momento.")
                 }
             }
             .opacity(controller.switching != nil ? 0.55 : 1)
-            .animation(.easeOut(duration: 0.2), value: controller.switching)
+            .animation(Motion.fade, value: controller.switching)
         }
     }
 
@@ -337,7 +425,7 @@ struct CalendarScreen: View {
         let (months, past) = CalendarMath.agenda(entries, today: window.today, showPast: !current || showPast)
         if current, past > 0 {
             Button {
-                withAnimation(.snappy(duration: 0.25)) { showPast.toggle() }
+                withAnimation(Motion.slide) { showPast.toggle() }
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: showPast ? "chevron.up" : "clock.arrow.circlepath")
@@ -347,12 +435,13 @@ struct CalendarScreen: View {
                 .foregroundStyle(BS.inkMuted)
                 .frame(minHeight: 44)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .padding(.top, 12)
         }
         if months.isEmpty {
-            quiet(emptyLine(window))
+            QuietState(emptyLine(window), .icon("calendar"))
         }
+        let shown = Set(beside(entries, today: window.today).map(\.id))
         ForEach(months) { month in
             SheetTitle(text: month.title, hairline: true, count: month.entries.count)
                 .padding(.top, 28)
@@ -361,6 +450,7 @@ struct CalendarScreen: View {
                 ForEach(month.entries) { entry in
                     row(entry, today: window.today)
                         .opacity(entry.date < window.today ? 0.6 : 1)
+                        .shownBeside(shown.contains(entry.id))
                 }
             }
         }
@@ -387,12 +477,15 @@ struct CalendarScreen: View {
     @ViewBuilder
     private func months(_ entries: [CalendarEntry], window: CalendarWindow) -> some View {
         if entries.isEmpty {
-            quiet(emptyLine(window))
+            QuietState(emptyLine(window), .icon("calendar"))
         } else {
             let marks = CalendarMath.dayMarks(entries)
+            let chosen = beside(entries, today: window.today).first?.date
             VStack(alignment: .leading, spacing: 28) {
                 ForEach(CalendarMath.months(from: window.month), id: \.self) { month in
-                    CalendarMonthGrid(month: month, marks: marks, today: window.today) { day = CalendarDay(date: $0) }
+                    CalendarMonthGrid(month: month, marks: marks, today: window.today, chosen: chosen) {
+                        if wide { pick = .day($0) } else { day = CalendarDay(date: $0) }
+                    }
                 }
                 CalendarLegend(entries: entries)
             }
@@ -400,7 +493,8 @@ struct CalendarScreen: View {
         }
     }
 
-    private func quiet(_ text: String) -> some View {
+    /// A line inside a screen that does show something.
+    private func note(_ text: String) -> some View {
         Text(text)
             .font(.bsBody(15))
             .foregroundStyle(BS.inkMuted)
@@ -415,6 +509,8 @@ struct CalendarMonthGrid: View {
     let month: String
     let marks: [String: CalendarMath.DayMark]
     let today: String
+    /// The day shown beside the grid, on a wide screen.
+    var chosen: String?
     let pick: (String) -> Void
 
     var body: some View {
@@ -469,12 +565,15 @@ struct CalendarMonthGrid: View {
                 .frame(height: 5)
             }
             .frame(maxWidth: .infinity, minHeight: 48)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BS.accent.opacity(cell.date == chosen ? 0.16 : 0)))
             .opacity(past && !isToday ? 0.5 : 1)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(!lit)
+        .staysBright()
         .accessibilityLabel(spoken(cell, mark: mark, isToday: isToday))
+        .accessibilityAddTraits(cell.date == chosen ? .isSelected : [])
     }
 
     private func spoken(_ cell: JovenesCalendar.Cell, mark: CalendarMath.DayMark?, isToday: Bool) -> String {
@@ -522,30 +621,8 @@ struct CalendarDaySheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    if let line = subline {
-                        Text(line).font(.bsBody(17)).foregroundStyle(BS.inkMuted)
-                    }
-                    ForEach(entries) { entry in
-                        switch entry {
-                        case .service(let service):
-                            VStack(alignment: .leading, spacing: 10) {
-                                // «Proponer setlist» lives on the service's page: a link here would have no stack.
-                                ServiceFullCard(service: service, today: today, proposes: false)
-                                    // MA1 D4: the day's service shown whole counts as opened.
-                                    .recordsServiceOpen(service.id)
-                                Button("Abrir el servicio") { open(service) }
-                                    .buttonStyle(JovenesQuietStyle())
-                            }
-                        case .kids(let sunday):
-                            KidsMemberSundayCard(sunday: sunday, today: today)
-                        case .jovenes(let meeting):
-                            VStack(alignment: .leading, spacing: 10) {
-                                MeetingFoldedCard(meeting: meeting, today: today, held: true)
-                                Button("Abrir la reunión") { openMeeting(CalendarMeetingTarget(meeting)) }
-                                    .buttonStyle(JovenesQuietStyle())
-                            }
-                        }
-                    }
+                    subline
+                    CalendarDayEntries(entries: entries, today: today, open: open, openMeeting: openMeeting)
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)
@@ -563,11 +640,116 @@ struct CalendarDaySheet: View {
         .presentationDragIndicator(.visible)
     }
 
-    /// One entry: its time and how far away it is (the web's `serviceClock` · countdown).
-    private var subline: String? {
-        guard entries.count == 1 else { return nil }
-        let parts = [entries[0].time, date >= today ? ServiceDay.countdown(from: today, to: date) : nil].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    /// One entry: its time and how far away it is (the web's `serviceClock` · countdown), «11:00 · empieza en 2 h».
+    @ViewBuilder
+    private var subline: some View {
+        if entries.count == 1, let entry = entries.first {
+            CountdownReader(today: today, date: date, time: entry.time, other: ServiceDay.countdown(from: today, to: date)) { words, _ in
+                let parts = [entry.time, words.map { entry.time == nil ? $0 : ServiceCountdown.inline($0) }].compactMap { $0 }
+                if !parts.isEmpty {
+                    Text(parts.joined(separator: " · ")).font(.bsBody(17)).foregroundStyle(BS.inkMuted)
+                }
+            }
+        }
+    }
+}
+
+/// Everything on one day, whole, each with the way to its page.
+struct CalendarDayEntries: View {
+    let entries: [CalendarEntry]
+    let today: String
+    let open: (AppService) -> Void
+    let openMeeting: (CalendarMeetingTarget) -> Void
+
+    var body: some View {
+        ForEach(entries) { entry in
+            switch entry {
+            case .service(let service):
+                VStack(alignment: .leading, spacing: 10) {
+                    // «Proponer setlist» lives on the service's own page.
+                    ServiceFullCard(service: service, today: today, proposes: false)
+                        // MA1 D4: the day's service shown whole counts as opened.
+                        .recordsServiceOpen(service.id)
+                    Button("Abrir el servicio") { open(service) }
+                        .buttonStyle(JovenesQuietStyle())
+                }
+            case .kids(let sunday):
+                KidsMemberSundayCard(sunday: sunday, today: today)
+            case .jovenes(let meeting):
+                VStack(alignment: .leading, spacing: 10) {
+                    MeetingFoldedCard(meeting: meeting, today: today, held: true)
+                    Button("Abrir la reunión") { openMeeting(CalendarMeetingTarget(meeting)) }
+                        .buttonStyle(JovenesQuietStyle())
+                }
+            }
+        }
+    }
+}
+
+// MARK: Beside the list
+
+/// The other side of a wide Calendario: a service's own page, a meeting's, or a day that has several things on it. The
+/// same pages a phone pushes, without a way back: the list is beside them.
+struct CalendarBeside: View {
+    let controller: CalendarController
+    @Binding var pick: CalendarPick?
+    let addPhoto: () -> Void
+    @AppStorage("calendar.ministry") private var ministryRaw = CalendarMinistry.all.rawValue
+
+    var body: some View {
+        if let window = controller.window {
+            let filter = CalendarMinistry.valid(ministryRaw, in: controller.ministries)
+            let shown = CalendarMath.beside(pick, in: window.entries(filter), today: window.today)
+            CalendarBesideContent(
+                entries: shown,
+                today: window.today,
+                pick: { pick = $0 },
+                addPhoto: addPhoto
+            )
+            .environment(\.pageBesideList, true)
+            .environment(\.countsAsOpened, CalendarMath.opened(pick, shown: shown, window: window))
+            // A meeting that is gone: the next day takes its place, and the list is read again.
+            .environment(\.closePage) {
+                pick = nil
+                Task { await controller.reload() }
+            }
+        } else {
+            // The list says what is going on: loading, failed or closed.
+            BS.base
+        }
+    }
+}
+
+struct CalendarBesideContent: View {
+    let entries: [CalendarEntry]
+    let today: String
+    let pick: (CalendarPick) -> Void
+    let addPhoto: () -> Void
+
+    var body: some View {
+        if entries.count == 1, case .service(let service)? = entries.first {
+            ServiceDetailView(service: service, today: today).id(service.id)
+        } else if entries.count == 1, case .jovenes(let meeting)? = entries.first {
+            PlannedMeetingScreen(token: meeting.token, date: meeting.date, addPhoto: addPhoto).id(meeting.token)
+        } else if let first = entries.first {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text(ServiceDay.longLabel(first.date).capitalizedFirst)
+                        .font(.bsDisplay(28))
+                        .foregroundStyle(BS.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    CalendarDayEntries(
+                        entries: entries, today: today,
+                        open: { pick(.entry(CalendarEntry.service($0).id)) },
+                        openMeeting: { pick(.entry($0.entryId)) }
+                    )
+                }
+                .padding(20)
+            }
+            .id(first.date)
+        } else {
+            QuietState("Elige un día para verlo aquí.", .icon("calendar"))
+        }
     }
 }
 
@@ -591,6 +773,7 @@ struct CalendarMonthSheet: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
                 Button { year -= 1 } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
+                    .buttonStyle(PressStyle())
                     .disabled(year <= CalendarMath.minYear)
                     .accessibilityLabel("Año anterior")
                 Spacer()
@@ -600,6 +783,7 @@ struct CalendarMonthSheet: View {
                     .foregroundStyle(BS.ink)
                 Spacer()
                 Button { year += 1 } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
+                    .buttonStyle(PressStyle())
                     .disabled(year >= CalendarMath.maxYear)
                     .accessibilityLabel("Año siguiente")
             }
@@ -621,7 +805,7 @@ struct CalendarMonthSheet: View {
                                     .strokeBorder(now ? BS.accent : BS.ink.opacity(0.10), lineWidth: now ? 1.5 : 1)
                             )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .accessibilityLabel(CalendarMath.monthName(month) + " " + String(year))
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }

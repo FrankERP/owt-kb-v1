@@ -8,9 +8,14 @@ import { ChainLinkIcon } from "@/app/components/ChainLinkIcon";
 import { useToast } from "@/app/components/ui/Toast";
 import ProposalThread, { type ThreadMessage } from "@/app/components/ProposalThread";
 import CueDialog from "@/app/components/ui/CueDialog";
-import Button from "@/app/components/ui/Button";
-import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, MusicNoteIcon, PlusIcon } from "@/app/components/ui/icons";
+import Button, { DONE_MS } from "@/app/components/ui/Button";
+import ApprovedStamp from "@/app/components/ApprovedStamp";
+import { useTransientValue } from "@/app/utils/useTransientValue";
+import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, MusicNoteIcon, PlusIcon, UndoIcon } from "@/app/components/ui/icons";
 import { formatKey, formatKeys } from "@/app/utils/formatKey";
+import { pageLinkOf } from "@/app/utils/useUnsavedGuard";
+import { useReorder } from "@/app/components/ui/useReorder";
+import { reviewComment } from "@/app/utils/proposalThread";
 import { PROPOSAL_NOTES_MAX } from "@/app/utils/proposalNotesLimit";
 
 // Design pass (2026-10-22, item 12 of «Diseño para miembros»): the oldest screen
@@ -21,7 +26,7 @@ import { PROPOSAL_NOTES_MAX } from "@/app/utils/proposalNotesLimit";
 // search, which was a 256 px box floating over the list with its results
 // clipped inside, is a `CueDialog` sheet: the results get the screen, and the
 // sheet stays open after an add so a lead can pick the whole set in one go —
-// the row the lead just added reads «En lista».
+// the + of the row the lead just added becomes a ✓ in its place.
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -53,6 +58,7 @@ interface SharedProposal {
   /** The lead's copy of the pastor's message (ADR-0087). */
   pastor_message?: string;
   admin_notes?: string;
+  reviewed_at?: string | null;
   messages?: ThreadMessage[] | null;
   createdById?: string;
   contributors?: Array<{ id: string; name: string }>;
@@ -91,15 +97,17 @@ interface Props {
 
 // ─── Key options ─────────────────────────────────────────────────────────────
 
+// The names the transposer gives each key (`keyRootAt`, ADR-0101), so a key picked here and the chart
+// it moves read the same. A proposal saved with another spelling keeps it (`keyOptionsFor`).
 const KEY_OPTIONS = [
   "A", "Am", "Bb", "Bbm", "B", "Bm", "C", "Cm",
-  "C#", "C#m", "D", "Dm", "Eb", "Ebm", "E", "Em",
-  "F", "Fm", "F#", "F#m", "G", "Gm", "Ab", "Abm",
+  "Db", "C#m", "D", "Dm", "Eb", "Ebm", "E", "Em",
+  "F", "Fm", "F#", "F#m", "G", "Gm", "Ab", "G#m",
 ];
 
 /**
  * The picker's options for one row: the list above, plus the song's own
- * spellings when the catalogue stores one the list lacks («Db», «G#»). Without
+ * spellings when the catalogue stores one the list lacks («C#», «Abm»). Without
  * them the row's key would press no pill, and a lead who changed it by mistake
  * could not get back to the song's own key short of removing and re-adding it.
  */
@@ -112,16 +120,17 @@ function keyOptionsFor(song: Pick<ProposalSong, "key" | "play_key">): string[] {
 
 const STATUS_LABEL: Record<ProposalStatus, string> = {
   draft: "Borrador",
-  pending: "Pendiente de revisión",
+  pending: "En revisión",
   approved: "Aprobada",
   changes_requested: "Cambios solicitados",
 };
 
-const STATUS_STYLE: Record<ProposalStatus, string> = {
+// Three hues a glance tells apart («Los momentos» E): amber is the one that waits on the lead, the accent the
+// one that waits on the admins (violet means setlist). «Aprobada» is `ApprovedStamp`. The same on the three apps.
+const STATUS_STYLE: Record<Exclude<ProposalStatus, "approved">, string> = {
   draft: "bg-mono-500/15 text-mono-400 border border-mono-500/30",
-  pending: "bg-recency-fg/15 text-recency-strong border border-recency-fg/30",
-  approved: "bg-positive-deep/15 text-positive-strong border border-positive-deep/30",
-  changes_requested: "bg-negative-strong/15 text-negative-fg border border-negative-strong/30",
+  pending: "bg-accent/15 text-accent border border-accent/30",
+  changes_requested: "bg-warning-fg/15 text-warning-strong border border-warning-fg/40",
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -177,6 +186,9 @@ export function proposalSnapshot(
   });
 }
 
+/** Marks, in the browser's history, the extra entry an unsaved change puts on top of this page. */
+const SPARE = "owtSpare";
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function ProposalEditor({ roleDoc, proposal, currentUserId, earlierMessages, pastorMessage }: Props) {
@@ -189,9 +201,16 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
   const [teamNotes, setTeamNotes] = useState(proposal?.team_notes ?? "");
   const [pastorDraft, setPastorDraft] = useState(proposal?.pastor_message ?? "");
   const [status, setStatus]       = useState<ProposalStatus>(proposal?.status ?? "draft");
+  // Opened with changes requested, the page opens on what the reviewer wrote. The focus is given once: a
+  // proposal that changes under an open editor never moves the reader.
+  const review = status === "changes_requested" ? reviewComment(messages, proposal?.reviewed_at) : null;
+  const reviewRef = useRef<HTMLElement>(null);
+  useEffect(() => { reviewRef.current?.focus(); }, []);
   // Which save is in flight — the bar's two buttons each swap their own label.
   const [savingAs, setSavingAs]   = useState<"draft" | "pending" | null>(null);
   const saving = savingAs !== null;
+  // The save the server just confirmed: its button says so for `DONE_MS`.
+  const [savedAs, flashSavedAs] = useTransientValue<"draft" | "pending" | null>(null, DONE_MS);
   const { toast } = useToast();
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [staleReload, setStaleReload] = useState(false);
@@ -214,6 +233,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
   // to the opener on close, and closes on Escape/backdrop) — see Step 3 of
   // the M0b-1 overlays task for why the hand-rolled version it replaced
   // needed a trap in the first place.
+  const reviewTitleId = useId();
   const teamNotesId = useId();
   const leadNotesId = useId();
   const pastorMessageId = useId();
@@ -237,29 +257,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
     .map(c => c.name)
     .filter(Boolean);
 
-  // Drag-and-drop
-  const dragIdx    = useRef<number | null>(null);
-  const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
-  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
-
-  const onDragStart = (idx: number) => { dragIdx.current = idx; setDraggingIdx(idx); };
-  const onDragOver  = (e: React.DragEvent, idx: number) => { e.preventDefault(); setDragOverIdx(idx); };
-  const onDrop      = (targetIdx: number) => {
-    const from = dragIdx.current;
-    if (from === null || from === targetIdx) { setDragOverIdx(null); return; }
-    setSongs(prev => {
-      const next = [...prev];
-      const [item] = next.splice(from, 1);
-      next.splice(targetIdx, 0, item);
-      // Reordering can break a medley apart or interleave two — re-derive tags.
-      return normalizeMedleyTags(next, uid);
-    });
-    dragIdx.current = null;
-    setDraggingIdx(null);
-    setDragOverIdx(null);
-  };
-  const onDragEnd = () => { dragIdx.current = null; setDraggingIdx(null); setDragOverIdx(null); };
-
+  // Reordering can break a medley apart or interleave two, so the tags are re-derived.
   const moveSong = (from: number, to: number) => {
     setSongs(prev => {
       if (to < 0 || to >= prev.length) return prev;
@@ -269,6 +267,9 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
       return normalizeMedleyTags(next, uid);
     });
   };
+
+  // The grip drags with a mouse or a finger; the arrows stay for who cannot drag.
+  const { list: rowsRef, handle: grip } = useReorder(moveSong);
 
   // Precondition: idxB === idxA + 1 (the toggle sits between consecutive rows).
   const toggleMedleyLink = (idxA: number, idxB: number) => {
@@ -311,19 +312,20 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
   };
 
   // Key picker
-  const [keyPickerIdx, setKeyPickerIdx] = useState<number | null>(null);
+  // Whose picker is open. By song, not by place: a drag moves the row and the picker goes with it.
+  const [keyPickerFor, setKeyPickerFor] = useState<string | null>(null);
   const keyPickerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (keyPickerIdx === null) return;
+    if (keyPickerFor === null) return;
     const handler = (e: MouseEvent) => {
       if (keyPickerRef.current && !keyPickerRef.current.contains(e.target as Node)) {
-        setKeyPickerIdx(null);
+        setKeyPickerFor(null);
       }
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
-  }, [keyPickerIdx]);
+  }, [keyPickerFor]);
 
   // Song search
   const [searchQuery, setSearchQuery]   = useState("");
@@ -331,6 +333,8 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
   const [searching, setSearching]       = useState(false);
   const [searchFailed, setSearchFailed] = useState(false);
   const [sheetOpen, setSheetOpen]       = useState(false);
+  // The one row whose ✓ pops: the rows already in the set are drawn at rest.
+  const [lastAdded, setLastAdded]       = useState<string | null>(null);
   const debounceRef  = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The newest request wins: a slower, earlier answer must not replace the
   // list the lead is looking at, nor flip `searching` off while the newer
@@ -380,11 +384,12 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
   // The catalogue is fetched on mount by the effect above (an empty query), so
   // the sheet opens on songs, not on «Buscando…». Closing resets the query,
   // which fetches the full list again for the next opening.
-  const openSheet = () => { setKeyPickerIdx(null); setSheetOpen(true); };
+  const openSheet = () => { setKeyPickerFor(null); setLastAdded(null); setSheetOpen(true); };
   const closeSheet = () => { setSheetOpen(false); setSearchQuery(""); };
 
   const addSong = (song: SongResult) => {
     if (songs.some(s => s.songId === song._id)) return;
+    setLastAdded(song._id);
     setSongs(prev => [...prev, {
       songId: song._id,
       title: song.title,
@@ -400,7 +405,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
 
   const setPlayKey = (idx: number, play_key: string) => {
     setSongs(prev => prev.map((s, i) => i === idx ? { ...s, play_key } : s));
-    setKeyPickerIdx(null);
+    setKeyPickerFor(null);
   };
 
   const save = async (submitStatus: "draft" | "pending") => {
@@ -469,7 +474,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
       // instead of "Aún no hay mensajes." — `null` means the read-back failed,
       // so keep what is on screen.
       if (data.messages) setMessages(data.messages);
-      showToast(submitStatus === "pending" ? "Propuesta enviada" : "Borrador guardado");
+      flashSavedAs(submitStatus);
       router.refresh();
     } catch {
       showToast("Error al guardar", false);
@@ -535,19 +540,64 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
     !isApproved &&
     proposalSnapshot(songs, teamNotes, leadNotes, proposalId, pastorDraft) !== initialSnap;
 
-  // Tab close / refresh / navigation out of the app. Client-side navigation
-  // inside the app does not fire this — "Volver" is guarded below, and the
-  // navbar links are a known gap the App Router gives no clean hook for.
+  // Leaving with unsaved work asks first, in the page's own dialog: «Volver», any link of the app
+  // (cancelled before the router sees it, and opened from the dialog) or the browser's Back (below).
+  // Closing the tab or reloading only allows the browser's own question.
+  const [leave, setLeave] = useState({ open: false, to: "/me" });
   useEffect(() => {
     if (!dirty) return;
-    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
-    window.addEventListener("beforeunload", h);
-    return () => window.removeEventListener("beforeunload", h);
+    const onUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    const onClick = (e: MouseEvent) => {
+      const to = pageLinkOf(e);
+      if (to === null) return;
+      // Only that: the press still reaches whatever closes on it (the avatar's menu).
+      e.preventDefault();
+      setLeave({ open: true, to });
+    };
+    window.addEventListener("beforeunload", onUnload);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", onUnload);
+      document.removeEventListener("click", onClick, true);
+    };
   }, [dirty]);
 
+  // Back cannot be cancelled, so the first unsaved change puts one more history entry for this same page on
+  // top, and Back lands on the page instead of leaving it. There it asks, and «Salir» goes where «Volver»
+  // goes. The entry stays after a save (taking it out is a `back()` that would race the next change): Back
+  // steps over it, and leaving from here replaces it.
+  const spare = useRef(false);
+  // Opened ON that entry (Back from another page, a reload): it is still a spare one, to be stepped over.
+  useEffect(() => { if (window.history.state?.[SPARE]) spare.current = true; }, []);
+  const dirtyNow = useRef(dirty);
+  useEffect(() => {
+    dirtyNow.current = dirty;
+    if (!dirty || spare.current) return;
+    spare.current = true;
+    // The router's own state goes with it, or Next reloads the page on the way back.
+    window.history.pushState({ ...window.history.state, [SPARE]: true }, "");
+  }, [dirty]);
+  useEffect(() => {
+    const here = window.location.pathname;
+    const onPop = () => {
+      // Another page (a jump of several entries): it is already gone.
+      if (!spare.current || window.location.pathname !== here) return;
+      if (dirtyNow.current) {
+        window.history.pushState({ ...window.history.state, [SPARE]: true }, "");
+        setLeave({ open: true, to: "/me" });
+      } else {
+        spare.current = false;
+        window.history.back();
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const goTo = (to: string) => (spare.current ? router.replace(to) : router.push(to));
   const leaveEditor = () => {
-    if (dirty && !window.confirm("Tienes cambios sin guardar en esta propuesta. ¿Salir y descartarlos?")) return;
-    router.push("/me");
+    if (dirty) setLeave({ open: true, to: "/me" });
+    else goTo("/me");
   };
 
   const serviceLabel =
@@ -572,14 +622,19 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
 
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
-            <h1 className="font-display text-2xl md:text-3xl font-bold">Propuesta de Setlist</h1>
+            <h1 className="font-display text-2xl md:text-3xl font-semibold">Propuesta de Setlist</h1>
             <p className="font-body text-sm text-mono-400 mt-1">
-              {serviceLabel} · {capitalize(formatServiceDate(roleDoc.service_date))}
+              {/* The date already opens with the weekday: only a special has a name to add. */}
+              {roleDoc.service_type === "special" && `${serviceLabel} · `}{capitalize(formatServiceDate(roleDoc.service_date))}
             </p>
           </div>
-          <span className={`font-label text-xs uppercase tracking-widest px-3 py-1.5 rounded-full shrink-0 ${STATUS_STYLE[status]}`}>
-            {STATUS_LABEL[status]}
-          </span>
+          {status === "approved" ? (
+            <ApprovedStamp proposalId={proposalId} label={STATUS_LABEL.approved} />
+          ) : (
+            <span className={`font-label text-[12px] px-3 py-1.5 rounded-full shrink-0 ${STATUS_STYLE[status]}`}>
+              {STATUS_LABEL[status]}
+            </span>
+          )}
         </div>
       </div>
 
@@ -591,6 +646,23 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
             Propuesta compartida · editada también por {otherContributors.join(", ")}
           </p>
         </div>
+      )}
+
+      {/* The one thing that waits on the lead, above everything else. It stays in the conversation below too. */}
+      {review && (
+        <section
+          ref={reviewRef}
+          tabIndex={-1}
+          aria-labelledby={reviewTitleId}
+          className="space-y-1.5 rounded-xl border border-warning-fg/40 bg-warning-fg/10 p-4 focus:outline-none"
+        >
+          <h2 id={reviewTitleId} className="flex items-center gap-1.5 font-label text-xs uppercase tracking-widest text-warning-strong">
+            <UndoIcon size={12} />
+            Te pidieron cambios
+          </h2>
+          <p className="whitespace-pre-wrap font-body text-[16px] leading-snug text-ink">{review.body}</p>
+          <p className="font-body text-[13px] text-ink-muted">{review.author_name || "Admin"}</p>
+        </section>
       )}
 
       {/* The pastor's message, pinned above everything the lead decides: it is
@@ -606,7 +678,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
           was approved). Non-destructive — the editor keeps the lead's unsaved work. */}
       {staleReload && (
         <div className="rounded-xl border border-recency-fg/40 bg-recency-fg/10 p-4 space-y-2">
-          <p className="font-label text-xs uppercase tracking-widest text-recency-strong">Propuesta actualizada</p>
+          <p className="font-body text-sm font-semibold text-recency-strong">Propuesta actualizada</p>
           <p className="font-body text-sm text-recency-faint/90">
             Otro líder actualizó esta propuesta compartida (o ya fue aprobada). Recarga para ver
             los cambios antes de volver a guardar.
@@ -667,7 +739,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
         )}
 
         {songs.length > 0 && (
-        <div>
+        <div ref={rowsRef}>
         {songs.map((song, idx) => {
           const nextSong = songs[idx + 1];
           const linked = !!song.medley_tag && !!nextSong?.medley_tag && song.medley_tag === nextSong.medley_tag;
@@ -676,36 +748,27 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
           return (
           <Fragment key={song.songId}>
           <div
-            draggable={!isApproved}
-            onDragStart={() => onDragStart(idx)}
-            onDragOver={e => onDragOver(e, idx)}
-            onDrop={() => onDrop(idx)}
-            onDragEnd={onDragEnd}
-            className={`flex items-center gap-2 pl-3 pr-2 py-2.5 md:gap-3 md:px-4 md:py-3 rounded-xl border transition-all ${idx > 0 ? "mt-1.5" : ""} ${
-              dragOverIdx === idx && draggingIdx !== idx
-                ? "border-accent/60 bg-accent/10 scale-[1.01]"
-                : draggingIdx === idx
-                ? "opacity-30"
-                : inMedley
-                ? "border-accent/30 bg-accent/[0.07]"
-                : "border-edge-accent-subtle bg-accent/5"
-            } ${!isApproved ? "cursor-grab active:cursor-grabbing" : ""}`}
+            data-reorder-row=""
+            className={`flex items-center gap-2 pl-1 pr-2 py-2.5 md:gap-3 md:pr-4 md:py-3 rounded-xl border data-[reorder-held]:border-accent/40 data-[reorder-held]:bg-surface-raised data-[reorder-held]:shadow-xl ${idx > 0 ? "mt-1.5" : ""} ${
+              inMedley ? "border-accent/30 bg-accent/[0.07]" : "border-edge-accent-subtle bg-accent/5"
+            }`}
           >
-            {/* Drag handle (desktop) */}
-            {!isApproved && (
-              <span className="text-mono-400 shrink-0 select-none hidden md:inline-flex">
-                <GripIcon />
-              </span>
-            )}
+            {/* The position, and under it the grip that drags the row: one column for both. */}
+            <div
+              {...(isApproved ? {} : grip(idx))}
+              className={`-my-2.5 flex w-9 shrink-0 select-none flex-col items-center justify-center gap-0.5 self-stretch text-mono-400 ${isApproved ? "" : "cursor-grab active:cursor-grabbing"}`}
+            >
+              <span className="font-label text-xs text-mono-500 tabular-nums">{idx + 1}</span>
+              {!isApproved && <GripIcon />}
+            </div>
 
-            {/* Up / down (the phone's reorder — drag needs a pointer). Icon
-                buttons keep a 36 px target each; the pair overlaps the row's
-                padding so the row stays as tall as its three lines of text. */}
+            {/* Up / down, for who cannot drag. Icon buttons keep a 36 px target each; the
+                pair overlaps the row's padding so the row stays as tall as its three lines of text. */}
             {!isApproved && (
-              <div className="flex flex-col -my-2 shrink-0 md:hidden">
+              <div className="flex flex-col -my-2 shrink-0">
                 <Button
                   variant="icon"
-                  onClick={(e) => { e.stopPropagation(); moveSong(idx, idx - 1); }}
+                  onClick={() => moveSong(idx, idx - 1)}
                   disabled={idx === 0}
                   aria-label={`Mover arriba: ${song.title}`}
                 >
@@ -713,7 +776,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
                 </Button>
                 <Button
                   variant="icon"
-                  onClick={(e) => { e.stopPropagation(); moveSong(idx, idx + 1); }}
+                  onClick={() => moveSong(idx, idx + 1)}
                   disabled={idx === songs.length - 1}
                   aria-label={`Mover abajo: ${song.title}`}
                 >
@@ -721,9 +784,6 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
                 </Button>
               </div>
             )}
-
-            {/* Position */}
-            <span className="font-label text-xs text-mono-500 w-5 text-center shrink-0 tabular-nums">{idx + 1}</span>
 
             {/* Song info */}
             <div className="flex-1 min-w-0">
@@ -740,26 +800,26 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
             {!isApproved && (
               <div
                 className="relative shrink-0"
-                ref={keyPickerIdx === idx ? keyPickerRef : undefined}
+                ref={keyPickerFor === song.songId ? keyPickerRef : undefined}
               >
                 <Button
                   variant="secondary"
                   size="sm"
-                  aria-expanded={keyPickerIdx === idx}
+                  aria-expanded={keyPickerFor === song.songId}
                   aria-label={`Tono de ${song.title}: ${shownKey}`}
-                  onClick={(e) => { e.stopPropagation(); setKeyPickerIdx(keyPickerIdx === idx ? null : idx); }}
+                  onClick={(e) => { e.stopPropagation(); setKeyPickerFor(keyPickerFor === song.songId ? null : song.songId); }}
                   onMouseDown={e => e.stopPropagation()}
                   className="min-w-[2.75rem]"
                 >
                   {shownKey}
                 </Button>
-                {keyPickerIdx === idx && (
+                {keyPickerFor === song.songId && (
                   // 17rem: four `sm` pills of «C♯m» at 13 px semibold (about 28 px
                   // of glyphs, 24 px padding, 2 px border — 54 px) in 1fr tracks of
-                  // 58 px after the grid's gaps and the popover's padding, with slack
-                  // for «G♭m». 15.5rem fitted the old 11 px tracked uppercase pills.
+                  // 56 px after the grid's gaps and the popover's padding. 36 px pills
+                  // 8 px apart: under a finger each answers 44 and none reaches its neighbour.
                   <div className="absolute right-0 top-full mt-1.5 z-30 bg-surface-overlay-deepest border border-accent/20 rounded-xl shadow-2xl p-2.5 w-[17rem]">
-                    <div className="grid grid-cols-4 gap-1" role="group" aria-label={`Elegir tono de ${song.title}`}>
+                    <div className="grid grid-cols-4 gap-2" role="group" aria-label={`Elegir tono de ${song.title}`}>
                       {keyOptionsFor(song).map(k => (
                         <Button
                           key={k}
@@ -767,6 +827,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
                           size="sm"
                           active={k === song.play_key}
                           onClick={() => setPlayKey(idx, k)}
+                          className="min-h-9"
                         >
                           {formatKey(k)}
                         </Button>
@@ -800,20 +861,20 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
 
           {/* Medley link toggle between consecutive songs */}
           {idx < songs.length - 1 && !isApproved && (
-            <div className="-my-0.5 flex items-center justify-center relative z-10">
+            <div data-reorder-gap="" className="-my-0.5 flex items-center justify-center relative z-10">
               <button
                 type="button"
                 onClick={() => toggleMedleyLink(idx, idx + 1)}
                 title={linked ? "Desagrupar medley" : "Agrupar en medley"}
                 aria-label={linked ? "Desagrupar medley" : "Agrupar en medley"}
-                className={`flex items-center gap-1 px-2 py-0.5 rounded-full border transition-all ${
+                className={`brand-hit flex items-center gap-1 px-2.5 py-1 rounded-full border transition-colors duration-fast ${
                   linked
                     ? "border-accent/30 bg-surface-base text-accent/70"
                     : "border-dashed border-mono-700/40 bg-surface-base text-mono-600/50 hover:border-accent/30 hover:text-accent/50"
                 }`}
               >
                 <ChainLinkIcon strokeWidth={linked ? 2.5 : 1.5} />
-                {linked && <span className="font-label text-[10px] uppercase tracking-widest ml-0.5">medley</span>}
+                {linked && <span className="ml-0.5 font-label text-[12px]">Medley</span>}
               </button>
             </div>
           )}
@@ -823,7 +884,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
             <div className="-my-0.5 flex items-center justify-center relative z-10">
               <span className="flex items-center gap-1 px-2 py-0.5 rounded-full border border-accent/30 bg-surface-base text-accent/70">
                 <ChainLinkIcon strokeWidth={2.5} />
-                <span className="font-label text-[10px] uppercase tracking-widest ml-0.5">medley</span>
+                <span className="ml-0.5 font-label text-[12px]">Medley</span>
               </span>
             </div>
           )}
@@ -940,7 +1001,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
       {isApproved && (
         <div className="flex items-center gap-2 px-4 py-3 rounded-xl border border-positive-deep/20 bg-positive-deep/5 text-positive-strong">
           <CheckIcon size={16} className="shrink-0" />
-          <p className="font-label text-xs uppercase tracking-widest">
+          <p className="font-body text-sm font-semibold">
             Propuesta aprobada — el setlist ha sido publicado
           </p>
         </div>
@@ -948,12 +1009,16 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
 
       {/* Sticky action bar */}
       {!isApproved && (
-        <div className="sticky bottom-0 -mx-6 px-6 py-4 bg-surface-base/95 backdrop-blur-sm border-t border-surface-accent-faint z-10">
+        <div data-screen-foot="" className="sticky bottom-[var(--bottom-nav-h,0px)] -mx-6 px-6 py-4 bg-surface-base/95 backdrop-blur-sm border-t border-surface-accent-faint z-10">
           {dirty && !saving && (
-            <p className="mb-2 font-label text-[11px] uppercase tracking-widest text-warning-strong">
+            <p className="mb-2 font-body text-sm font-semibold text-warning-strong">
               Cambios sin guardar
             </p>
           )}
+          {/* The pressed button says it to the eye; this region, to a screen reader. */}
+          <p role="status" className="sr-only">
+            {savedAs === "pending" ? "Propuesta enviada" : savedAs === "draft" ? "Borrador guardado" : ""}
+          </p>
           <div className="flex gap-3">
             <Button
               variant="secondary"
@@ -962,6 +1027,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
               disabled={saving}
               busy={savingAs === "draft"}
               busyLabel="Guardando…"
+              done={savedAs === "draft" && !dirty}
               onClick={() => save("draft")}
             >
               Guardar borrador
@@ -973,6 +1039,8 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
               disabled={saving || songs.length === 0}
               busy={savingAs === "pending"}
               busyLabel="Enviando…"
+              done={savedAs === "pending" && !dirty}
+              doneLabel="Enviada"
               onClick={() => setConfirmSubmit(true)}
             >
               Enviar propuesta
@@ -984,7 +1052,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
       {/* Song search sheet. A sheet on a phone and a modal from `sm` up, so the
           results get the whole screen instead of a 256 px box over the list. It
           stays open after an add: picking four songs is one trip, and the row
-          just added reads «En lista». */}
+          just added turns its + into a ✓. */}
       <CueDialog open={sheetOpen} mode="sheet" size="md" title="Agregar canción" label="Agregar canción" onDismiss={closeSheet}>
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="px-5 pt-5 pb-3">
@@ -1024,10 +1092,11 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
                       <button
                         type="button"
                         onClick={() => !already && addSong(song)}
-                        disabled={already}
+                        // Not `disabled`: the row that was just pressed keeps the focus, and says «en lista».
+                        aria-disabled={already || undefined}
                         aria-label={already ? `${song.title} — en lista` : `Agregar ${song.title}`}
                         className={`w-full flex items-center gap-3 px-2 py-3 text-left rounded-lg transition-colors duration-fast ease-out-brand ${
-                          already ? "opacity-40 cursor-not-allowed" : "hover:bg-accent/5"
+                          already ? "cursor-default" : "hover:bg-accent/5"
                         }`}
                       >
                         <div className="flex-1 min-w-0">
@@ -1040,9 +1109,12 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
                           </p>
                         </div>
                         <span className="font-label text-xs text-mono-500 shrink-0">{formatKey(song.key)}</span>
-                        {already
-                          ? <span className="font-label text-[11px] uppercase tracking-widest text-mono-500 shrink-0">En lista</span>
-                          : <span className="text-accent shrink-0" aria-hidden="true"><PlusIcon /></span>}
+                        {/* One box for both glyphs, so the row holds still when the + becomes the ✓. */}
+                        <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center">
+                          {already
+                            ? <span className={`flex h-6 w-6 items-center justify-center rounded-full bg-positive-fg/15 text-positive-strong ${lastAdded === song._id ? "animate-pop" : ""}`}><CheckIcon size={14} /></span>
+                            : <span className="text-accent"><PlusIcon /></span>}
+                        </span>
                       </button>
                     </li>
                   );
@@ -1050,9 +1122,9 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
               </ul>
             )}
           </div>
-          <div className="flex items-center justify-between gap-3 border-t border-surface-accent-faint px-5 py-3">
-            <p className="font-label text-xs text-mono-500 tabular-nums">
-              {songs.length} en la lista
+          <div data-screen-foot="" className="flex items-center justify-between gap-3 border-t border-surface-accent-faint px-5 py-3">
+            <p role="status" className="font-body text-[15px] font-semibold text-ink tabular-nums">
+              {songs.length > 0 && `${songs.length} en la lista`}
             </p>
             <Button variant="primary" onClick={closeSheet}>Listo</Button>
           </div>
@@ -1079,6 +1151,16 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
             <Button className="flex-1" variant="primary" disabled={saving} onClick={() => { setConfirmSubmit(false); save("pending"); }}>
               Confirmar
             </Button>
+          </div>
+        </div>
+      </CueDialog>
+
+      <CueDialog open={leave.open} title="¿Salir sin guardar?" size="sm" onDismiss={() => setLeave((l) => ({ ...l, open: false }))}>
+        <div className="space-y-5 p-6">
+          <p className="font-body text-[15px] leading-snug text-ink">Se pierden los cambios que hiciste en esta propuesta.</p>
+          <div className="flex gap-3">
+            <Button size="lg" variant="primary" className="flex-1" onClick={() => setLeave((l) => ({ ...l, open: false }))}>Seguir editando</Button>
+            <Button size="lg" variant="danger" className="flex-1" onClick={() => goTo(leave.to)}>Salir</Button>
           </div>
         </div>
       </CueDialog>

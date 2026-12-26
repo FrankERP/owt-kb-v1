@@ -1,8 +1,11 @@
 package com.owtbackstage.app.ui
 
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -32,11 +35,19 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.BackstageJson
 import com.owtbackstage.core.Catalogue
 import com.owtbackstage.core.LibraryFilters
 import androidx.compose.runtime.collectAsState
+import com.owtbackstage.core.Panes
+import com.owtbackstage.core.PushOpen
+import com.owtbackstage.core.ServicePart
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,7 +68,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
@@ -75,6 +85,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -82,6 +93,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -146,12 +158,16 @@ import kotlinx.coroutines.flow.StateFlow
 import com.owtbackstage.core.NoticesState
 import com.owtbackstage.core.NoticesStore
 import com.owtbackstage.core.SongSeed
+import com.owtbackstage.core.Stage
+import com.owtbackstage.core.following
 import com.owtbackstage.core.Connection
 import com.owtbackstage.core.HomeGreeting
 import com.owtbackstage.core.Me
 import com.owtbackstage.core.Phase
 import com.owtbackstage.core.ServiceMonth
 import com.owtbackstage.core.ServicesState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.filterNotNull
 
 /** What the screens can ask for. The activity wires it to the controller; a test passes no-ops. */
 interface AppActions {
@@ -179,8 +195,8 @@ interface AppActions {
     /** Push: this install's registration; none in a drawing test, where no push row shows. */
     val push: PushRegistrar? get() = null
 
-    /** A tapped push's path, waiting to open; none in a drawing test. */
-    val pushOpens: StateFlow<String?>? get() = null
+    /** A tapped push, waiting to open; none in a drawing test. */
+    val pushOpens: StateFlow<PushOpen?>? get() = null
 
     /** The tapped push has opened. */
     fun pushOpened() {}
@@ -202,6 +218,10 @@ interface AppActions {
 
     /** «Volver a entrar»: a second sign-in while signed in; [done] gets how it ended. */
     fun reenter(done: (ReauthOutcome) -> Unit) = done(ReauthOutcome.NotCompleted)
+
+    /** How a «Volver a entrar» ended when the card that asked was gone; [reentrySaid] once it is shown. */
+    val lateReentry: StateFlow<ReauthOutcome?>? get() = null
+    fun reentrySaid() {}
 
     /** «Cambiar foto»: the phone's photo picker; the photo goes to the profile store. */
     fun pickPhoto() {}
@@ -238,7 +258,7 @@ interface AppActions {
     val planners: Boolean get() = false
 
     /** The Kids planner (a Kids manager or a planner); [toast] may be called off the main thread. */
-    fun kidsPlanner(toast: (String) -> Unit): KidsPlannerController? = null
+    fun kidsPlanner(toast: (AppToast) -> Unit): KidsPlannerController? = null
 
     /** «Planear» for Jóvenes: meetings, and the groups' classes. */
     fun jovenesPlanner(): JovenesPlannerController? = null
@@ -248,7 +268,7 @@ interface AppActions {
     fun plannedMeeting(token: String, date: String): PlannedMeeting? = null
 
     /** «Editar el programa» from a member's meeting page. */
-    fun programEditor(token: String, date: String, toast: (String) -> Unit, launch: (suspend () -> Unit) -> Unit): ProgramEditor? = null
+    fun programEditor(token: String, date: String, toast: (AppToast) -> Unit, launch: (suspend () -> Unit) -> Unit): ProgramEditor? = null
 
     /** «Mi parte» over a planned meeting's own store. */
     fun partFormOver(store: MinistryStore<JovenesBody>, token: String, form: JovenesForm, words: JovenesPartWords, rev: String?): PartForm? = null
@@ -293,6 +313,9 @@ interface AppActions {
     /** A service's page (or Inicio's next service) showed: «abrió el servicio» for the admins' activity view. */
     fun serviceOpened(id: String) {}
 
+    /** Inicio's services read again if they are more than ten minutes old. */
+    fun refreshIfStale() {}
+
     /** Runs [work] where the controllers live (the app's worker), then [then] on the main thread with its answer. */
     fun <T> perform(work: suspend () -> T, then: (T) -> Unit = {})
 }
@@ -332,11 +355,40 @@ fun BackstageApp(state: AppState, now: Long, actions: AppActions, initialTab: Ma
             UpgradeScreen(line)
         } else {
             when (val phase = state.phase) {
+                // Under the phone's own launch screen (MainActivity holds it), or a frame of the page's background.
                 Phase.Starting -> Unit
+                Phase.Entering -> BoxWithConstraints { LaunchSkeleton(Panes.two(maxWidth.value, maxHeight.value)) }
                 is Phase.SignedOut -> SignInScreen(phase.notice, busy = false, onSignIn = actions::signIn)
                 Phase.SigningIn -> SignInScreen(null, busy = true, onSignIn = {})
                 Phase.Offline -> OfflineScreen(state.banner, actions::reconnect)
                 is Phase.SignedIn -> SignedIn(phase.me, state, now, actions, initialTab, initialSong)
+            }
+        }
+    }
+}
+
+/** Inicio before anything is known: its bar, its greeting and its cards as blocks, where they will be ([two]: a tablet's). */
+@Composable
+fun LaunchSkeleton(two: Boolean = false) {
+    Column(Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = "Abriendo Backstage" }) {
+        Column(Modifier.background(BS.base).statusBarsPadding()) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+                Image(
+                    painterResource(R.drawable.backstage_mark),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)),
+                )
+                Text("BACKSTAGE", style = bsLabel(15, 0.2f), color = BS.ink, modifier = Modifier.align(Alignment.Center))
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.08f)))
+        }
+        ReadingColumn(max = if (two) 1200.dp else 1000.dp) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 28.dp)) {
+                SkeletonBlock(110.dp, 16.dp)
+                Spacer(Modifier.height(12.dp))
+                SkeletonBlock(260.dp, 40.dp, 10.dp)
+                ServicesSkeleton(two)
             }
         }
     }
@@ -399,20 +451,8 @@ fun UpgradeScreen(message: String) {
 }
 
 @Composable
-fun OfflineScreen(banner: String?, reconnect: () -> Unit) {
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.widthIn(max = 480.dp).padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            LineIcon(LineIcons.wifiOff, 32.dp, BS.inkDim)
-            Text("SIN CONEXIÓN", style = bsLabel(13, 0.22f), color = BS.sheetTitle)
-            Text(banner ?: "No pudimos conectar con Backstage.", style = bsBody(17), color = BS.inkMuted, textAlign = TextAlign.Center)
-            BrandButton("Intentar de nuevo", reconnect, Modifier.padding(top = 8.dp))
-        }
-    }
-}
+fun OfflineScreen(banner: String?, reconnect: () -> Unit) =
+    QuietState(banner ?: "No pudimos conectar con Backstage.", QuietIcon.Offline, Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), run = reconnect)
 
 /** The tabs, as on the iPhone: Inicio, and Calendario and Biblioteca for the worship team. */
 enum class MainTab(val label: String) { Home("Inicio"), Calendar("Calendario"), Library("Biblioteca"), Admin("Admin"), Jovenes("Jóvenes"), Kids("Kids") }
@@ -430,6 +470,12 @@ private fun Destination.tab(): MainTab = when (this) {
 private val SeedSaver = Saver<MutableState<SongSeed?>, String>(
     save = { state -> state.value?.let { BackstageJson.encodeToString(SongSeed.serializer(), it) } ?: "" },
     restore = { saved -> mutableStateOf(saved.takeIf { it.isNotEmpty() }?.let { runCatching { BackstageJson.decodeFromString(SongSeed.serializer(), it) }.getOrNull() }) },
+)
+
+/** Atril kept across a theme change: the set on the stand and the song it shows. */
+private val StageSaver = Saver<MutableState<Stage?>, String>(
+    save = { state -> state.value?.let { BackstageJson.encodeToString(Stage.serializer(), it) } ?: "" },
+    restore = { saved -> mutableStateOf(saved.takeIf { it.isNotEmpty() }?.let { runCatching { BackstageJson.decodeFromString(Stage.serializer(), it) }.getOrNull() }) },
 )
 
 private val FiltersSaver = Saver<MutableState<LibraryFilters>, String>(
@@ -511,6 +557,11 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var calendarSong by rememberSaveable(saver = SeedSaver) { mutableStateOf<SongSeed?>(null) }
     var librarySong by rememberSaveable(saver = SeedSaver) { mutableStateOf(if (initialTab == MainTab.Library) initialSong else null) }
     var ministrySong by rememberSaveable(saver = SeedSaver) { mutableStateOf<SongSeed?>(null) }
+    /** Atril, over everything while it is open. */
+    var stage by rememberSaveable(saver = StageSaver) { mutableStateOf<Stage?>(null) }
+    val stageOpener: (Stage) -> Unit = remember { { opened: Stage -> stage = opened } }
+    // How songs are read here, and the key each one was moved to: the pages' and Atril's alike.
+    val songReading = rememberSongReading()
     var libraryQuery by rememberSaveable { mutableStateOf("") }
     var libraryFilters by rememberSaveable(saver = FiltersSaver) { mutableStateOf(LibraryFilters()) }
     var editingFilters by rememberSaveable { mutableStateOf(false) }
@@ -520,9 +571,10 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     val libraryBanner by actions.library.banner.collectAsState()
     var showingProfile by rememberSaveable { mutableStateOf(false) }
     var onlyMine by rememberSaveable { mutableStateOf(false) }
-    var appToast by remember { mutableStateOf<String?>(null) }
+    var appToast by remember { mutableStateOf<AppToast?>(null) }
+    val footBars = remember { FootBars() }
     val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
-    val postToast: (String) -> Unit = remember { { text: String -> mainHandler.post { appToast = text } } }
+    val postToast: (AppToast) -> Unit = remember { { said -> mainHandler.post { appToast = said } } }
     val calendarState by actions.calendar.state.collectAsState()
     val availabilityState by actions.availability.state.collectAsState()
     val loaded = state.services as? ServicesState.Loaded
@@ -536,7 +588,9 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var showingNotices by rememberSaveable { mutableStateOf(false) }
     val pushStore = actions.push
     val push by (pushStore?.state ?: NoPush).collectAsState()
-    val pushPath by (actions.pushOpens ?: NoPushPath).collectAsState()
+    val pushOpen by (actions.pushOpens ?: NoPushOpen).collectAsState()
+    // The part of a service a tapped push or aviso is about, for the one page it opened.
+    var landing by remember { mutableStateOf<ServiceLanding?>(null) }
     val profileStore = actions.profile
     val profileState by (profileStore?.state ?: NoProfile).collectAsState()
     // «Activa las notificaciones» on Inicio (only for the people the app asks), under «Mi disponibilidad».
@@ -576,7 +630,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     LaunchedEffect(meetingToken, jovenesState.body) {
         if (meetingToken != null && jovenesState.body != null && openMeeting == null) {
             meetingToken = null
-            appToast = JovenesCopy.GONE
+            appToast = AppToast.bad(JovenesCopy.GONE)
         }
     }
     // The Biblioteca reads its list when it is opened, and again after ten minutes away.
@@ -589,11 +643,16 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             actions.act { actions.availability.consumeToast() }
         }
     }
-    LaunchedEffect(appToast) {
-        if (appToast != null) {
-            delay(2_500)
-            appToast = null
+    LaunchedEffect(actions.lateReentry) {
+        actions.lateReentry?.filterNotNull()?.collect { outcome ->
+            appToast = outcome.toast
+            actions.reentrySaid()
         }
+    }
+    LaunchedEffect(appToast) {
+        if (appToast == null) return@LaunchedEffect
+        delay(AppToast.MILLIS)
+        appToast = null
     }
 
     val showingAvailability = availabilityOn && tab == availabilityTab
@@ -636,13 +695,21 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     fun closeService() {
         if (tab == MainTab.Home) homeOpenId = null else calendarOpenId = null
     }
-    val adminKey: String? = when (tab) {
-        MainTab.Admin -> adminDraft?.let { "draft:${it.id}" } ?: adminProposalId?.let { "p:$it" }
-            ?: adminArchived?.let { "a:${it.id}" } ?: if (adminDraftsOn) "drafts" else if (adminIntegrityOn) "integrity"
-            else if (rulesOverPlan) "rules" else adminSection
-        MainTab.Home -> homeProposalId?.takeIf { homeService == null && homeSong == null }?.let { "p:$it" }
-        else -> null
+    // The admin's pages one over another, the one on top first.
+    val adminPages: List<String> = when (tab) {
+        MainTab.Admin -> listOfNotNull(
+            adminDraft?.let { "draft:${it.id}" },
+            adminProposalId?.let { "p:$it" },
+            adminArchived?.let { "a:${it.id}" },
+            "drafts".takeIf { adminDraftsOn },
+            "integrity".takeIf { adminIntegrityOn },
+            "rules".takeIf { rulesOverPlan },
+            adminSection,
+        )
+        MainTab.Home -> listOfNotNull(homeProposalId?.takeIf { homeService == null }?.let { "p:$it" })
+        else -> emptyList()
     }
+    val adminKey: String? = adminPages.firstOrNull()
     fun closeAdmin() {
         if (tab == MainTab.Home) { homeProposalId = null; return }
         when {
@@ -651,8 +718,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             adminArchived != null -> adminArchived = null
             adminDraftsOn -> adminDraftsOn = false
             adminIntegrityOn -> adminIntegrityOn = false
-            adminSection in setOf("availability", "activity", "year", "people") && !rulesOverPlan -> adminSection = null
-            else -> adminLeaveAsks++
+            adminKey in ADMIN_ASKS -> adminLeaveAsks++
+            else -> adminSection = null
         }
     }
     val proposingService = proposingId?.takeIf { proposingTab == tab.name }?.let { id ->
@@ -695,6 +762,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         openSong?.let { songTrails = songTrails + (tab.name to songTrails[tab.name].orEmpty() + it) }
         showSong(seed)
     }
+    /** «Sigue»: the set's next song takes this one's place, so Back still returns to the service. */
+    val songNext: (SongSeed) -> Unit = { seed -> showSong(seed) }
     fun select(t: MainTab) {
         if (t == tab) {
             // The tab already on screen: back to its root, as on the iPhone.
@@ -722,14 +791,23 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         actions.ministryChoice?.keep(me.id, ministry)
         availabilityOn = false
     }
+    /** What brought someone to Admin is newer than what it holds: it says what to do next only once it has read again. */
+    fun readAdminAgain() {
+        actions.reconnect()
+        actions.serviceIntegrity?.let { store -> actions.act { store.load() } }
+        actions.adminProposals?.let { store -> actions.act { store.loadAgain() } }
+        actions.draftServices?.let { store -> actions.act { store.loadAgain() } }
+    }
     /**
      * A tapped push or aviso opens what it is about: its ministry first (when the person has it), then its service on
      * Inicio, its Jóvenes meeting, or that ministry's page.
      */
-    fun openRoute(route: NoticeRoute, fallback: AppMinistry?) {
+    fun openRoute(route: NoticeRoute, fallback: AppMinistry?, part: ServicePart? = null) {
+        landing = null
         showingNotices = false
         showingProfile = false
         showingPlayer = false
+        stage = null
         availabilityOn = false
         val ministry = route.ministry ?: fallback ?: AppMinistry.Worship
         if (ministry in ministries) chooseMinistry(ministry)
@@ -754,6 +832,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 rulesOverPlan = false
                 adminSection = "availability"
                 tabName = MainTab.Admin.name
+                readAdminAgain()
             } else {
                 tabName = MainTab.Home.name
             }
@@ -763,6 +842,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 adminArchived = null
                 adminDraftsOn = false
                 tabName = MainTab.Admin.name
+                readAdminAgain()
             } else {
                 tabName = MainTab.Home.name
             }
@@ -773,6 +853,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                     homeOpenId = null
                     proposingTab = MainTab.Home.name
                     proposingId = service.id
+                    if (part == ServicePart.Review) landing = ServiceLanding(service.id, part)
                 } else {
                     homeOpenId = route.serviceId(loaded?.services.orEmpty())
                 }
@@ -784,28 +865,40 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 AppMinistry.Worship -> {
                     homeSong = null
                     homeOpenId = route.serviceId(loaded?.services.orEmpty())
+                    val opened = homeOpenId
+                    if (opened != null && part != null) landing = ServiceLanding(opened, part)
                     tabName = MainTab.Home.name
                 }
             }
         }
     }
-    BackHandler(enabled = openService != null && openSong == null) { closeService() }
-    BackHandler(enabled = openSong != null) { closeSong() }
-    BackHandler(enabled = showingAvailability) { availabilityOn = false }
-    BackHandler(enabled = adminKey != null && openSong == null && adminDraft == null) { closeAdmin() }
-    BackHandler(enabled = inMeeting && openSong == null) { meetingToken = null }
-    BackHandler(enabled = !inMeeting && openSong == null && plannerKey != null && plannerKey != "kplan") { closePlanner() }
-    BackHandler(enabled = inMeetingList && openSong == null) { meetingListOn = false }
-    BackHandler(enabled = !showingAvailability && openService == null && openSong == null && !inMeeting && !inMeetingList && adminKey == null && plannerKey == null && tab != tabs.first()) {
-        tabName = tabs.first().name
+    // The system's back does what the top bar's arrow does, and the finger sees it coming: the page follows it, over the
+    // one it uncovers. A page with something to lose has a handler of its own inside, which goes first while it is on.
+    // How many pages are open over the tab's root, a song's apart.
+    val pagesUp = adminPages.size + listOf(
+        openService != null, inMeeting, tab == MainTab.Jovenes && meetingListOn, proposingService != null,
+        tab == MainTab.Jovenes && jovenesPlanOn, tab == MainTab.Jovenes && plannedToken != null, plannerKey == "kplan",
+    ).count { it }
+    val overRoot = openService != null || inMeeting || inMeetingList || proposingService != null || plannerKey != null || adminKey != null
+    var pull by remember { mutableStateOf<PagePull?>(null) }
+    BackHandler(enabled = !showingAvailability && openSong == null && !overRoot && tab != tabs.first()) { tabName = tabs.first().name }
+    PredictiveBackHandler(enabled = showingAvailability || openSong != null || overRoot) { finger ->
+        try {
+            finger.collect { pull = PagePull(it.progress, fromLeft = it.swipeEdge != BackEventCompat.EDGE_RIGHT) }
+            pull = null
+            if (showingAvailability) availabilityOn = false else back()
+        } catch (e: CancellationException) {
+            // Let go without leaving.
+            pull = null
+        }
     }
 
     // A tapped push opens what it is about, like a tapped notice: its service on Inicio when it is listed, else
     // Inicio. It waits while the services are still loading, so a push that launched the app still finds its service.
-    LaunchedEffect(pushPath, state.services is ServicesState.Loading) {
-        val path = pushPath ?: return@LaunchedEffect
+    LaunchedEffect(pushOpen, state.services is ServicesState.Loading) {
+        val open = pushOpen ?: return@LaunchedEffect
         if (state.services is ServicesState.Loading) return@LaunchedEffect
-        openRoute(NoticeRoute.from(path), null)
+        openRoute(NoticeRoute.from(open.path), null, ServicePart.of(open.kind, open.title))
         actions.pushOpened()
     }
 
@@ -842,29 +935,56 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         LocalServiceOpened provides actions::serviceOpened,
         LocalServiceAdmin provides adminHost,
         LocalPropose provides proposeOpener,
+        LocalOpenStage provides stageOpener,
+        LocalSongReading provides songReading,
+        LocalFootBars provides footBars,
     ) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // Under Atril the app is still there and out of reach: TalkBack reads only the stand.
+    BoxWithConstraints(Modifier.fillMaxSize().then(if (stage != null) Modifier.clearAndSetSemantics { } else Modifier)) {
         val screenWidth = maxWidth
-        val wide = screenWidth >= 600.dp
+        val wide = Panes.rail(maxWidth.value)
+        val two = Panes.two(maxWidth.value, maxHeight.value)
         val bar = tabs.size > 1 && !showingAvailability
-        // A tablet's Biblioteca keeps the list on the left and the chosen song on the right (the iPad's split).
-        val librarySplit = wide && tab == MainTab.Library
+        // A tablet's Biblioteca and Calendario keep the list on the left and what was chosen in it on the right.
+        val libraryTwo = Panes.library(maxWidth.value)
+        val librarySplit = tab == MainTab.Library && libraryTwo
+        val calendarSplit = tab == MainTab.Calendar && two
         val pageSong = if (librarySplit) null else openSong
-        val current = Page(
+        val trail = songTrails[tab.name].orEmpty()
+        /** The page with [song] on it, or with what is under every song. */
+        fun page(song: SongSeed?, songsUnder: Int) = Page(
             tab,
             showingAvailability,
-            openService,
-            pageSong,
+            // Beside its list it is no page of its own, unless another one covers them both.
+            openService.takeUnless { calendarSplit && song == null && proposingService == null },
+            song,
             meeting = if (showingAvailability || !inMeeting) null else meetingToken,
             meetingList = !showingAvailability && inMeetingList,
-            admin = if (showingAvailability || pageSong != null) null else adminKey,
-            propose = if (showingAvailability || pageSong != null) null else proposingService?.id,
-            planner = if (showingAvailability || pageSong != null || inMeeting) null else plannerKey,
+            admin = if (showingAvailability || song != null) null else adminKey,
+            propose = if (showingAvailability || song != null) null else proposingService?.id,
+            planner = if (showingAvailability || song != null || inMeeting) null else plannerKey,
+            // «Mi disponibilidad» covers whatever its tab had open.
+            depth = if (showingAvailability) 9 else pagesUp + if (song != null) 1 + songsUnder else 0,
         )
+        val current = page(pageSong, if (pageSong != null) trail.size else 0)
+        // What [back] uncovers, for the finger to see while it pulls. Null where there is nothing to show first: Back asks
+        // («¿Salir sin guardar?»), it closes one side of the tablet, or the bars come back with the page.
+        val under: Page? = when {
+            showingAvailability -> null
+            pageSong != null -> page(trail.lastOrNull(), maxOf(0, trail.size - 1))
+            inMeeting -> current.copy(meeting = null, meetingList = meetingListOn, planner = plannerKey, depth = current.depth - 1)
+            inMeetingList -> current.copy(meetingList = false, depth = current.depth - 1)
+            proposingService != null || plannerKey == "kplan" || adminKey in ADMIN_ASKS -> null
+            plannerKey != null -> current.copy(planner = "jplan".takeIf { plannedToken != null && jovenesPlanOn }, depth = current.depth - 1)
+            adminKey != null -> current.copy(admin = adminPages.getOrNull(1), depth = current.depth - 1)
+            current.service != null -> current.copy(service = null, depth = current.depth - 1)
+            else -> null
+        }
+        val moving = rememberPageTransition(current, under, pull)
         LaunchedEffect(current.key) {
             // «Mi disponibilidad» and the tablet's split cover pages that are still open: nothing closed.
             if (showingAvailability || librarySplit) return@LaunchedEffect
-            val under = setOf(
+            val open = setOf(
                 Page(tab, false, null).key,
                 Page(tab, false, openService).key,
                 Page(tab, false, null, meeting = if (inMeeting) meetingToken else null).key,
@@ -874,8 +994,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 Page(tab, false, null, admin = "drafts").key,
                 // Under a meeting opened from Jóvenes' «Planear».
                 Page(tab, false, null, planner = if (tab == MainTab.Jovenes && jovenesPlanOn) "jplan" else null).key,
-            ) + songTrails[tab.name].orEmpty().map { Page(tab, false, openService, it).key }
-            pageStates.landed(current.key, "${tab.name}|", under)
+            ) + trail.map { Page(tab, false, openService, it).key }
+            pageStates.landed(current.key, "${tab.name}|", open)
         }
         Row(Modifier.fillMaxSize()) {
             if (bar && wide) {
@@ -901,7 +1021,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 if (!showingAvailability) {
                     TopBar(
                         me,
-                        back = if (openService != null || pageSong != null || inMeeting || inMeetingList || adminKey != null || proposingService != null || plannerKey != null) ({ back() }) else null,
+                        back = if (current.key != Page(tab, false, null).key) ({ back() }) else null,
                         title = if (ministries.size > 1) ({ MinistryMenu(ministries, showing, notices.unread, ::chooseMinistry) }) else null,
                         profile = { showingProfile = true },
                         bell = if (noticesStore != null) ({ NoticesBell(notices.totalUnread) { showingNotices = true } }) else null,
@@ -913,38 +1033,33 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 // A loaded mix keeps its bar on every page; the page ends above it, so nothing hides behind.
                 val playerBar = mixes != null && mix.track != null && !showingAvailability
                 Box(Modifier.weight(1f).fillMaxWidth().then(insets)) {
-                    AnimatedContent(
+                    moving.AnimatedContent(
                         // The page ends above the bar, and the bar above the phone's own buttons.
                         modifier = Modifier.fillMaxSize().then(if (playerBar) Modifier.navigationBarsPadding().padding(bottom = 76.dp) else Modifier),
-                        targetState = current,
                         transitionSpec = {
-                            if (targetState.tab != initialState.tab) {
-                                fadeIn() togetherWith fadeOut()
-                            } else if (targetState.depth > initialState.depth) {
-                                (slideInHorizontally { it / 3 } + fadeIn()) togetherWith fadeOut()
+                            val way = if (targetState.tab != initialState.tab) {
+                                Motion.Appear togetherWith Motion.Vanish
+                            } else if (targetState.depth > initialState.depth || targetState.follows(initialState)) {
+                                (slideInHorizontally(Motion.enter(Motion.SLOW)) { it / 3 } + Motion.Appear) togetherWith Motion.Vanish
                             } else {
-                                fadeIn() togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
+                                val finger = pull
+                                if (finger != null) EnterTransition.None togetherWith Motion.pulledAway(toRight = finger.fromLeft)
+                                else Motion.Appear togetherWith (slideOutHorizontally(Motion.enter()) { it / 3 } + fadeOut(Motion.enter()))
                             }
+                            // The deeper page stands over the other one, whichever of the two is leaving.
+                            way.apply { targetContentZIndex = targetState.depth.toFloat() }
                         },
                         contentKey = { it.key },
-                        label = "page",
                     ) { page ->
-                        pageStates.Keep(page.key) {
+                        // A page hides the one under it; the one the finger holds has an edge of its own.
+                        val held = pull != null && under != null && page.key == current.key
+                        PageSurface(held) { pageStates.Keep(page.key) {
                         when {
                             page.availability -> Box(Modifier.statusBarsPadding()) {
-                                MyAvailabilityScreen(availabilityState, actions, back = { availabilityOn = false })
+                                MyAvailabilityScreen(availabilityState, actions, back = { availabilityOn = false }, services = loaded?.services.orEmpty())
                             }
-                            page.song != null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-                                CompositionLocalProvider(LocalOpenSong provides songFromSong) {
-                                    ReadingColumn { SongScreen(page.song, actions, close = { closeSong() }) }
-                                }
-                            }
-                            page.service != null -> CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
-                                ServicePage(
-                                    page.service,
-                                    if (page.tab == MainTab.Calendar) calendarState.window?.today ?: loaded?.today.orEmpty() else loaded?.today.orEmpty(),
-                                    leave = { closeService() },
-                                )
+                            page.song != null -> CompositionLocalProvider(LocalOpenSong provides songFromSong) {
+                                SongScreen(page.song, actions, close = { closeSong() }, next = songNext)
                             }
                             page.propose != null -> {
                                 val service = proposingService
@@ -959,8 +1074,17 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                         leave = { proposingId = null; proposingTab = null; actions.act { actions.refresh() } },
                                         showsClose = false,
                                         leaveRequests = proposeLeaveAsks,
+                                        landing = landing?.takeIf { it.part == ServicePart.Review && it.roleId == service.id },
                                     )
                                 }
+                            }
+                            page.service != null -> CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
+                                ServicePage(
+                                    page.service,
+                                    if (page.tab == MainTab.Calendar) calendarState.window?.today ?: loaded?.today.orEmpty() else loaded?.today.orEmpty(),
+                                    leave = { closeService() },
+                                    landing = landing?.takeIf { page.tab == MainTab.Home && it.roleId == page.service.id },
+                                )
                             }
                             page.admin == "plan" -> actions.monthPlan?.let { plan ->
                                 val runner = remember(actions) { actions.adminRunner() }
@@ -1032,7 +1156,6 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                         runner,
                                         postToast,
                                         pickPhoto = { done -> actions.pickPersonPhoto(done) },
-                                        leave = { adminSection = null },
                                         reenter = actions::reenter,
                                     )
                                 }
@@ -1054,10 +1177,11 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                             AdminProposalDetail(review, proposals, runner, covers)
                                         }
                                     }
-                                    page.admin.startsWith("a:") -> adminArchived?.let { ArchivedProposalDetail(it, covers) }
+                                    // Kept with its page: closed, it is still drawn while the page leaves.
+                                    page.admin.startsWith("a:") -> remember(id) { adminArchived }?.let { ArchivedProposalDetail(it, covers) }
                                     page.admin == "drafts" && drafts != null -> DraftServicesScreen(drafts, runner) { adminDraft = it }
                                     page.admin.startsWith("draft:") -> {
-                                        val row = adminDraft
+                                        val row = remember(id) { adminDraft }
                                         val controller = row?.let { r -> remember(r.id) { actions.draftPublication(r.id) } }
                                         val tools = actions.serviceAdminTools
                                         if (row != null && controller != null) {
@@ -1108,6 +1232,18 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                             }
                                         },
                                         optionsAttention = AdminOptionsCopy.attention(monthPlanState.pending, integrityState.entry),
+                                        services = loaded?.services,
+                                        servicesReadAt = state.servicesReadAt,
+                                        clear = { at -> actions.serviceIntegrity == null || AdminOptionsCopy.clear(monthPlanState.pending, integrityState, at) },
+                                        integrityReadAt = integrityState.readAt,
+                                        readOthers = { now ->
+                                            if (now) actions.reconnect() else actions.refreshIfStale()
+                                            actions.serviceIntegrity?.let { store -> actions.act { if (now) store.load() else store.loadIfNeeded() } }
+                                        },
+                                        plan = { month ->
+                                            actions.monthPlan?.let { plan -> actions.act { plan.openOn(month) } }
+                                            adminSection = "plan"
+                                        },
                                     )
                                 }
                             }
@@ -1227,21 +1363,39 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                     }
                                 }
                             }
-                            page.tab == MainTab.Calendar -> Refreshable({ done -> actions.perform({ actions.calendar.reload() }) { done() } }) {
-                                ReadingColumn(max = 1100.dp) {
-                                    CalendarScreen(
-                                        calendarState, actions, open = { calendarOpenId = it.id }, availabilityEntry = entry,
-                                        // Its page lives in Jóvenes, so the way there is a tapped aviso's.
-                                        openMeeting = if (AppMinistry.Jovenes in ministries) {
-                                            { token: String -> openRoute(NoticeRoute.JovenesMeeting(token), AppMinistry.Jovenes) }
-                                        } else {
-                                            null
-                                        },
-                                    )
+                            page.tab == MainTab.Calendar -> ListAndDetail(
+                                two,
+                                screenWidth,
+                                calendarService,
+                                { it.id },
+                                nothing = { CalendarEmptyDetail(Modifier.fillMaxSize()) },
+                                list = {
+                                    Refreshable({ done -> actions.perform({ actions.calendar.reload() }) { done() } }) {
+                                        ReadingColumn(max = 1100.dp) {
+                                            CalendarScreen(
+                                                calendarState, actions, open = { calendarOpenId = it.id }, availabilityEntry = entry,
+                                                // Its page lives in Jóvenes, so the way there is a tapped aviso's.
+                                                openMeeting = if (AppMinistry.Jovenes in ministries) {
+                                                    { token: String -> openRoute(NoticeRoute.JovenesMeeting(token), AppMinistry.Jovenes) }
+                                                } else {
+                                                    null
+                                                },
+                                            )
+                                        }
+                                    }
+                                },
+                            ) { service ->
+                                CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
+                                    ServicePage(service, calendarState.window?.today ?: loaded?.today.orEmpty(), leave = { closeService() })
                                 }
                             }
-                            page.tab == MainTab.Library -> {
-                                val list: @Composable () -> Unit = {
+                            page.tab == MainTab.Library -> ListAndDetail(
+                                libraryTwo,
+                                screenWidth,
+                                librarySong,
+                                { it.slug },
+                                nothing = { LibraryEmptyDetail(Modifier.fillMaxSize()) },
+                                list = {
                                     Refreshable({ done -> actions.perform({ actions.library.loadCatalogue(force = true) }) { done() } }, libraryScroll) {
                                         ReadingColumn {
                                             LibraryScreen(
@@ -1255,15 +1409,10 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                             )
                                         }
                                     }
-                                }
-                                if (librarySplit) {
-                                    LibrarySplit(screenWidth, list, librarySong, actions, songFromSong)
-                                } else {
-                                    list()
-                                }
-                            }
+                                },
+                            ) { song -> CompositionLocalProvider(LocalOpenSong provides songFromSong) { SongScreen(song, actions) } }
                             else -> Refreshable({ done -> actions.perform({ actions.refresh() }) { done() } }) {
-                                ReadingColumn(max = 1000.dp) {
+                                ReadingColumn(max = if (two) 1200.dp else 1000.dp) {
                                     CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
                                     HomeScreen(
                                         me, state.banner, state.services, onlyMine, { onlyMine = it },
@@ -1271,16 +1420,15 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                         retry = actions::retryServices,
                                         availabilityEntry = if (availabilityTab == MainTab.Home) entry else null,
                                         pushInvite = pushInvite,
+                                        two = two,
                                     )
                                     }
                                 }
                             }
                         }
-                        }
+                        } }
                     }
-                    appToast?.let { line ->
-                        ToastPill(line, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (playerBar) 92.dp else 16.dp))
-                    }
+                    PageToast(appToast, footBars, playerBar, Modifier.align(Alignment.BottomCenter))
                     if (playerBar && mixes != null) {
                         Box(
                             Modifier
@@ -1315,13 +1463,24 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
 
     }
 
+    // Atril rises into place and fades away, over the set it had when it closed. With the phone's animations off it is simply there.
+    val stageRise = with(LocalDensity.current) { 8.dp.roundToPx() }
+    var lastStage by remember { mutableStateOf(stage) }
+    stage?.let { lastStage = it }
+    CompositionLocalProvider(LocalSongReading provides songReading) {
+        AnimatedVisibility(stage != null, enter = Motion.rise(stageRise), exit = Motion.Vanish) {
+            // A pedal pressed while it fades turns nothing.
+            lastStage?.let { open -> StageScreen(open, actions, go = { if (stage != null) stage = open.copy(index = it) }, close = { stage = null }) }
+        }
+    }
+
     if (showingPlayer && mixes != null && mix.track != null) {
-        ModalBottomSheet(onDismissRequest = { showingPlayer = false }, containerColor = BS.base) { MixPlayerSheet(mix, mixes) }
+        BrandSheet(onDismissRequest = { showingPlayer = false }) { MixPlayerSheet(mix, mixes) }
     }
 
     val filtering = catalogue as? Catalogue.Loaded
     if (editingFilters && filtering != null) {
-        ModalBottomSheet(onDismissRequest = { editingFilters = false }, containerColor = BS.base) {
+        BrandSheet(onDismissRequest = { editingFilters = false }) {
             LibraryFiltersSheet(
                 filtering.songs,
                 libraryFilters,
@@ -1335,14 +1494,14 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     if (showingNotices && noticesStore != null) {
         // Read again each time it opens, as on the iPhone: what changed while it was closed shows at once.
         LaunchedEffect(Unit) { actions.act { noticesStore.load() } }
-        ModalBottomSheet(onDismissRequest = { showingNotices = false }, containerColor = BS.base) {
+        BrandSheet(onDismissRequest = { showingNotices = false }) {
             NoticesSheet(
                 notices,
                 open = { notice ->
                     // Read at once (the dot goes, back if the door does not answer), then open what it is about,
                     // as a tapped push does: its service on Inicio when it is listed, else Inicio itself.
                     actions.act { noticesStore.markRead(notice.id) }
-                    openRoute(NoticeRoute.from(notice.path), notice.ministry)
+                    openRoute(NoticeRoute.from(notice.path), notice.ministry, ServicePart.of(notice.kind, notice.title))
                 },
                 retry = { actions.act { noticesStore.load() } },
                 markAll = { actions.act { noticesStore.markAllRead() } },
@@ -1397,14 +1556,14 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         // A 200: the toast, and the form closes (the reload already runs).
         LaunchedEffect(formState.closed) {
             if (formState.closed) {
-                appToast = JovenesCopy.savedToast(form.mine, words.label)
+                appToast = AppToast.good(JovenesCopy.savedToast(form.mine, words.label))
                 openForm(null)
             }
         }
         // A swipe never throws away what was typed: the form's own «Cerrar» asks first.
         val dirty by androidx.compose.runtime.rememberUpdatedState(formState.changed && !formState.landed || formState.saving)
         val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !dirty })
-        ModalBottomSheet(onDismissRequest = { if (!dirty) openForm(null) }, sheetState = sheet, containerColor = BS.base) {
+        BrandSheet(onDismissRequest = { if (!dirty) openForm(null) }, sheetState = sheet) {
             PartFormSheet(form, words, formState, type = part::type, save = { actions.act { part.save() } }, close = { openForm(null) })
         }
     }
@@ -1412,37 +1571,55 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     if (showingProfile) {
         // Read again each time it opens, as on the iPhone: the devices, the calendar, whether the last sign-in is recent.
         if (profileStore != null) LaunchedEffect(Unit) { actions.act { profileStore.load() } }
-        ModalBottomSheet(onDismissRequest = { showingProfile = false }, containerColor = BS.base) {
-            ProfileSheet(
-                me,
-                profileState,
-                profileHandlers(actions, profileStore),
-                privacyUrl = actions.origin + "/privacidad",
-                supportUrl = actions.origin + "/soporte",
-                availabilityEntry = {
-                    MyAvailabilityEntry(availabilityState.summary, {
-                        showingProfile = false
-                        openAvailability()
-                    })
-                },
-                notifications = if (pushStore != null && me.asksForNotifications) {
-                    {
-                        PushProfileRows(
-                            push,
-                            enable = actions::enablePush,
-                            openSettings = actions::openPushSettings,
-                            test = { actions.act { pushStore.test() } },
-                        )
-                    }
-                } else {
-                    null
-                },
-            ) {
-                showingProfile = false
-                actions.signOut()
+        // Opened whole: half open, its foot and the toast on it would be under the screen's edge.
+        BrandSheet(onDismissRequest = { showingProfile = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            Box {
+                ProfileSheet(
+                    me,
+                    profileState,
+                    profileHandlers(actions, profileStore),
+                    privacyUrl = actions.origin + "/privacidad",
+                    supportUrl = actions.origin + "/soporte",
+                    availabilityEntry = {
+                        MyAvailabilityEntry(availabilityState.summary, {
+                            showingProfile = false
+                            openAvailability()
+                        })
+                    },
+                    notifications = if (pushStore != null && me.asksForNotifications) {
+                        {
+                            PushProfileRows(
+                                push,
+                                enable = actions::enablePush,
+                                openSettings = actions::openPushSettings,
+                                test = { actions.act { pushStore.test() } },
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                ) {
+                    showingProfile = false
+                    actions.signOut()
+                }
+                // The sheet covers the page and its toast: an answer that comes while it is open shows here.
+                ToastHost(appToast, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp))
             }
         }
     }
+}
+
+/** The app's toast 16 dp above whatever is at the foot: the page's own bar, the mix's ([playerBar]), or the phone's buttons. */
+@Composable
+private fun PageToast(toast: AppToast?, bars: FootBars, playerBar: Boolean, modifier: Modifier) {
+    val bar = with(LocalDensity.current) { bars.height.toDp() }
+    ToastHost(
+        toast,
+        modifier
+            // A page's bar already makes room for the phone's buttons, unless the mix's bar stands under it and does.
+            .then(if (bar == 0.dp || playerBar) Modifier.navigationBarsPadding() else Modifier)
+            .padding(bottom = bar + if (playerBar) 92.dp else 16.dp),
+    )
 }
 
 /** «Mi parte»'s form for one part, or null when this build has no store (a drawing test). */
@@ -1507,6 +1684,16 @@ private fun profileHandlers(actions: AppActions, store: ProfileStore?): ProfileH
     )
 }
 
+/** The admin's pages that may ask before they close: Back tells the page, and the page leaves by itself. */
+private val ADMIN_ASKS = setOf("plan", "month", "rules")
+
+/** A page's own ground, so it hides the one under it. [held] by the finger it is a card, with corners and an edge. */
+@Composable
+private fun PageSurface(held: Boolean, content: @Composable () -> Unit) {
+    val card = RoundedCornerShape(24.dp)
+    Box(Modifier.fillMaxSize().then(if (held) Modifier.clip(card).border(1.dp, BS.ink.copy(alpha = 0.12f), card) else Modifier).background(BS.base)) { content() }
+}
+
 /** What the signed-in area shows: a tab's root, a service on it, a song on either, or «Mi disponibilidad». */
 private data class Page(
     val tab: MainTab,
@@ -1522,13 +1709,12 @@ private data class Page(
     val propose: String? = null,
     /** A planner: Kids' («kplan»), Jóvenes' («jplan») or a meeting opened from it («pm:token»). */
     val planner: String? = null,
+    /** How many pages stand under this one: the deeper of two is the one on top. */
+    val depth: Int = 0,
 ) {
-    val depth: Int
-        get() = (if (availability || service != null) 1 else 0) + (if (song != null) 1 else 0) +
-            (if (meetingList) 1 else 0) + (if (meeting != null) 1 else 0) +
-            (if (admin == null) 0 else if (admin.startsWith("draft:")) 2 else 1) + (if (propose != null) 1 else 0) +
-            (if (planner == null) 0 else if (planner.startsWith("pm:")) 2 else 1)
-    val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}|${song?.serviceKey}|$meeting|$meetingList|$admin|$propose|$planner"
+    /** The set's next song, opened by «Sigue» in the place of [other]: a step forward at the same depth. */
+    fun follows(other: Page): Boolean = song != null && other.song?.following == song
+    val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}|${song?.serviceKey}|${song?.setIndex}|$meeting|$meetingList|$admin|$propose|$planner"
 }
 
 private fun MainTab.icon() = when (this) {
@@ -1540,23 +1726,52 @@ private fun MainTab.icon() = when (this) {
     MainTab.Kids -> LineIcons.baby
 }
 
-/** The tablet's Biblioteca: the list on the left (320 to 460 wide), the chosen song on the right. */
+/**
+ * A list, and beside it on a tablet ([split]) the page of what was [chosen] in it. The list is the same one either way, so
+ * its scroll and its filters stay when the tablet turns; what was chosen is the caller's to keep. [key] tells one choice
+ * from another.
+ */
 @Composable
-private fun LibrarySplit(width: Dp, list: @Composable () -> Unit, chosen: SongSeed?, actions: AppActions, open: (SongSeed) -> Unit) {
-    val listWidth = (width * 0.4f).coerceIn(320.dp, 460.dp)
+private fun <T : Any> ListAndDetail(
+    split: Boolean,
+    width: Dp,
+    chosen: T?,
+    key: (T) -> String,
+    nothing: @Composable () -> Unit,
+    list: @Composable () -> Unit,
+    detail: @Composable (T) -> Unit,
+) {
     Row(Modifier.fillMaxSize()) {
-        Box(Modifier.width(listWidth).fillMaxHeight()) { list() }
-        Box(Modifier.fillMaxHeight().width(1.dp).background(BS.ink.copy(alpha = 0.08f)))
-        Box(Modifier.weight(1f).fillMaxHeight()) {
-            AnimatedContent(chosen, transitionSpec = { fadeIn() togetherWith fadeOut() }, contentKey = { it?.slug }, label = "song") { seed ->
-                if (seed == null) {
-                    LibraryEmptyDetail(Modifier.fillMaxSize())
-                } else {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-                        CompositionLocalProvider(LocalOpenSong provides open) { ReadingColumn { SongScreen(seed, actions) } }
-                    }
+        Box((if (split) Modifier.width(Panes.list(width.value).dp) else Modifier.weight(1f)).fillMaxHeight()) {
+            CompositionLocalProvider(LocalChosenRow provides chosen?.takeIf { split }?.let(key)) { list() }
+        }
+        if (split) {
+            Box(Modifier.fillMaxHeight().width(1.dp).background(BS.ink.copy(alpha = 0.08f)))
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                AnimatedContent(chosen, transitionSpec = { Motion.Appear togetherWith Motion.Vanish }, contentKey = { it?.let(key) }, label = "detail") { one ->
+                    if (one == null) nothing() else detail(one)
                 }
             }
+        }
+    }
+}
+
+/**
+ * [first] and [second] side by side on a tablet ([two]), one under the other on a phone. Always the same two in the same
+ * place for Compose, so what was opened inside them stays open when the tablet turns.
+ */
+@Composable
+private fun TwoColumns(two: Boolean, first: @Composable () -> Unit, second: @Composable () -> Unit) {
+    Layout({
+        Column { first() }
+        Column { second() }
+    }) { columns, room ->
+        val gap = if (two) 28.dp.roundToPx() else 0
+        val width = if (two) (room.maxWidth - gap) / 2 else room.maxWidth
+        val (a, b) = columns.map { it.measure(Constraints(minWidth = width, maxWidth = width)) }
+        layout(room.maxWidth, if (two) maxOf(a.height, b.height) else a.height + b.height) {
+            a.placeRelative(0, 0)
+            if (two) b.placeRelative(width + gap, 0) else b.placeRelative(0, a.height)
         }
     }
 }
@@ -1588,9 +1803,9 @@ fun TopBar(me: Me, back: (() -> Unit)?, profile: () -> Unit, bell: (@Composable 
                     Box(
                         Modifier
                             .size(36.dp)
+                            .clickable(role = Role.Button, onClick = back)
                             .clip(CircleShape)
                             .border(1.dp, BS.ink.copy(alpha = 0.12f), CircleShape)
-                            .clickable(role = Role.Button, onClick = back)
                             .semantics { contentDescription = "Volver" },
                         contentAlignment = Alignment.Center,
                     ) { LineIcon(LineIcons.arrowLeft, 16.dp, BS.ink) }
@@ -1631,6 +1846,8 @@ fun HomeScreen(
     retry: () -> Unit,
     availabilityEntry: (@Composable () -> Unit)? = null,
     pushInvite: (@Composable () -> Unit)? = null,
+    /** A tablet: the next service on one side and the ones after it on the other. */
+    two: Boolean = false,
 ) {
     val hello = me.displayName.split(Regex("\\s+")).firstOrNull()?.takeIf { it.isNotEmpty() }?.let { "Hola, $it" }
     Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
@@ -1638,22 +1855,19 @@ fun HomeScreen(
         when (services) {
             ServicesState.Loading -> {
                 Greeting(HomeGreeting(hello, "Hola", "", null, null), hideLead = true)
-                ServicesSkeleton()
+                ServicesSkeleton(two)
             }
             ServicesState.NotInWorship -> {
                 Greeting(HomeGreeting(hello, "Bienvenido", "", null, null), hideLead = false)
                 availabilityEntry?.let { Box(Modifier.padding(top = 20.dp)) { it() } }
                 pushInvite?.let { Box(Modifier.padding(top = if (availabilityEntry == null) 20.dp else 10.dp)) { it() } }
-                Quiet("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.")
+                QuietState("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.", QuietIcon.Closed)
             }
             is ServicesState.Failed -> {
                 Greeting(HomeGreeting(hello, "Hola", "", null, null), hideLead = true)
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Quiet(services.message)
-                    BrandButton("Intentar de nuevo", retry)
-                }
+                QuietState(services.message, QuietIcon.Failed, run = retry)
             }
-            is ServicesState.Loaded -> Loaded(me, services.today, services.services, onlyMine, setOnlyMine, open, availabilityEntry, pushInvite)
+            is ServicesState.Loaded -> Loaded(me, services.today, services.services, onlyMine, setOnlyMine, open, availabilityEntry, pushInvite, two)
         }
     }
 }
@@ -1668,6 +1882,7 @@ private fun Loaded(
     open: (AppService) -> Unit,
     availabilityEntry: (@Composable () -> Unit)?,
     pushInvite: (@Composable () -> Unit)?,
+    two: Boolean,
 ) {
     val greeting = HomeGreeting.make(me.displayName, today, list)
     Greeting(greeting, hideLead = false, showSub = greeting.serviceId != list.firstOrNull()?.id)
@@ -1675,33 +1890,37 @@ private fun Loaded(
     pushInvite?.let { Box(Modifier.padding(top = if (availabilityEntry == null) 20.dp else 10.dp)) { it() } }
     val next = list.firstOrNull()
     if (next == null) {
-        Quiet("Todavía no hay servicios publicados para los próximos tres meses.")
+        QuietState("Todavía no hay servicios publicados para los próximos tres meses.", LineIcons.calendar)
         return
     }
-    SheetTitle("Próximo servicio", Modifier.padding(top = 28.dp, bottom = 12.dp), hairline = true)
-    val opened = LocalServiceOpened.current
-    LaunchedEffect(next.id) { opened(next.id) }
-    ServiceFullCard(next, today)
-    LocalServiceAdmin.current?.let { host ->
-        host.proposals?.let { store -> NextServicePendingProposal(store, next.id, host.openProposal) }
-        Box(Modifier.padding(top = 10.dp)) { NextServiceAdminFold(next, host.tools) }
-    }
-    val rest = list.drop(1).filter { !onlyMine || it.isMine }
-    Row(Modifier.padding(top = 40.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        SheetTitle("Después")
-        Box(Modifier.weight(1f).height(1.dp).background(BS.ink.copy(alpha = 0.10f)))
-        MineFilter(onlyMine, setOnlyMine)
-    }
-    if (rest.isEmpty()) {
-        Quiet(
-            if (onlyMine) "No tienes más servicios asignados en los próximos tres meses."
-            else "No hay más servicios publicados en los próximos tres meses.",
-        )
-    }
-    ServiceMonth.group(rest).forEach { month ->
-        SheetTitle(month.title, Modifier.padding(top = 20.dp, bottom = 10.dp), count = month.services.size)
-        AdaptiveCards(month.services) { service -> ServiceFoldedCard(service, today) { open(service) } }
-    }
+    TwoColumns(two, first = {
+        SheetTitle("Próximo servicio", Modifier.padding(top = 28.dp, bottom = 12.dp), hairline = true)
+        val opened = LocalServiceOpened.current
+        LaunchedEffect(next.id) { opened(next.id) }
+        ServiceFullCard(next, today)
+        LocalServiceAdmin.current?.let { host ->
+            host.proposals?.let { store -> NextServicePendingProposal(store, next.id, host.openProposal) }
+            Box(Modifier.padding(top = 10.dp)) { NextServiceAdminFold(next, host.tools) }
+        }
+    }, second = {
+        val rest = list.drop(1).filter { !onlyMine || it.isMine }
+        Row(Modifier.padding(top = if (two) 28.dp else 40.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SheetTitle("Después")
+            Box(Modifier.weight(1f).height(1.dp).background(BS.ink.copy(alpha = 0.10f)))
+            MineFilter(onlyMine, setOnlyMine)
+        }
+        if (rest.isEmpty()) {
+            QuietState(
+                if (onlyMine) "No tienes más servicios asignados en los próximos tres meses."
+                else "No hay más servicios publicados en los próximos tres meses.",
+                LineIcons.calendar,
+            )
+        }
+        ServiceMonth.group(rest).forEach { month ->
+            SheetTitle(month.title, Modifier.padding(top = 20.dp, bottom = 10.dp), count = month.services.size)
+            AdaptiveCards(month.services) { service -> ServiceFoldedCard(service, today) { open(service) } }
+        }
+    })
 }
 
 @Composable
@@ -1724,12 +1943,7 @@ private fun Greeting(greeting: HomeGreeting, hideLead: Boolean, showSub: Boolean
     }
 }
 
-@Composable
-internal fun Quiet(text: String) {
-    Text(text, style = bsBody(15), color = BS.inkMuted, modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp))
-}
-
-/** «Todos / Los míos» as two small-caps pills. */
+/** «Todos / Los míos». */
 @Composable
 private fun MineFilter(onlyMine: Boolean, set: (Boolean) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1740,37 +1954,36 @@ private fun MineFilter(onlyMine: Boolean, set: (Boolean) -> Unit) {
 
 @Composable
 private fun Pill(title: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        title.uppercase(),
-        style = bsLabel(10, 0.1f),
-        color = if (selected) BS.accent else BS.inkDim,
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(if (selected) BS.accent.copy(alpha = 0.12f) else BS.base.copy(alpha = 0f))
-            .border(1.dp, if (selected) BS.accent.copy(alpha = 0.35f) else BS.ink.copy(alpha = 0.12f), CircleShape)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-    )
-}
-
-@Composable
-internal fun ServicesSkeleton() {
-    Column(Modifier.padding(top = 28.dp)) {
-        SkeletonBlock(140.dp, 12.dp)
-        Spacer(Modifier.height(14.dp))
-        SkeletonCard(5)
-        Spacer(Modifier.height(40.dp))
-        SkeletonBlock(120.dp, 12.dp)
-        Spacer(Modifier.height(14.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SkeletonCard(2)
-            SkeletonCard(2)
-        }
+    SegmentSpot(selected, onClick) {
+        Text(
+            title,
+            style = bsBody(13, if (selected) BodyWeight.Semibold else BodyWeight.Regular),
+            color = chosenInk(selected),
+            modifier = Modifier.chosen(selected).padding(horizontal = 12.dp, vertical = 6.dp),
+        )
     }
 }
 
 @Composable
-private fun SkeletonCard(lines: Int) {
+internal fun ServicesSkeleton(two: Boolean = false) {
+    TwoColumns(two, first = {
+        Spacer(Modifier.height(28.dp))
+        SkeletonBlock(140.dp, 12.dp)
+        Spacer(Modifier.height(14.dp))
+        SkeletonCard(5)
+    }, second = {
+        Spacer(Modifier.height(if (two) 28.dp else 40.dp))
+        SkeletonBlock(120.dp, 12.dp)
+        Spacer(Modifier.height(14.dp))
+        SkeletonCard(2)
+        Spacer(Modifier.height(12.dp))
+        SkeletonCard(2)
+    })
+}
+
+/** A card to come: its leaf, its title, and [lines] of words. */
+@Composable
+internal fun SkeletonCard(lines: Int) {
     Row(Modifier.cardSurface().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         SkeletonBlock(58.dp, 76.dp, 12.dp)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1781,21 +1994,24 @@ private fun SkeletonCard(lines: Int) {
     }
 }
 
-/** A service's own page: the full card. */
+/** A service's own page: the full card. [landing]: what the push or aviso that opened it is about. */
 @Composable
-fun ServicePage(service: AppService, today: String, leave: () -> Unit = {}) {
+fun ServicePage(service: AppService, today: String, leave: () -> Unit = {}, landing: ServiceLanding? = null) {
     val opened = LocalServiceOpened.current
     LaunchedEffect(service.id) { opened(service.id) }
+    val scroll = rememberScrollState()
+    LandOn(landing, scroll)
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
+            .onGloballyPositioned { landing?.content = it }
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         ReadingColumn {
             Column {
-                ServiceFullCard(service, today)
+                CompositionLocalProvider(LocalServiceLanding provides landing) { ServiceFullCard(service, today) }
                 LocalServiceAdmin.current?.let { host -> Box(Modifier.padding(top = 18.dp)) { ServicePageAdmin(service, host.tools, leave) } }
             }
         }
@@ -1821,7 +2037,8 @@ fun ProfileSheet(
         Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, bottom = 32.dp)
+            // Room under «Cerrar sesión» for the toast.
+            .padding(start = 20.dp, end = 20.dp, bottom = 88.dp)
             .navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(26.dp),
     ) {
@@ -1854,9 +2071,9 @@ fun ProfileSheet(
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = signOut)
                 .clip(CircleShape)
                 .border(1.dp, BS.warning.copy(alpha = 0.4f), CircleShape)
-                .clickable(role = Role.Button, onClick = signOut)
                 .padding(vertical = 14.dp),
         )
     }

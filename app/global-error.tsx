@@ -7,7 +7,7 @@
 
 import { useEffect } from "react";
 
-export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function GlobalError({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   useEffect(() => {
     console.error("[global] layout error:", error);
   }, [error]);
@@ -36,7 +36,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
         <div style={{ display: "flex", gap: 12 }}>
           <button
             type="button"
-            onClick={reset}
+            onClick={retry}
             style={{ padding: "10px 18px", borderRadius: 10, border: "1px solid currentColor", background: "transparent", color: "inherit", font: "inherit", cursor: "pointer" }}
           >
             Intentar de nuevo

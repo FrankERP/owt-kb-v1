@@ -73,17 +73,18 @@ export default function JovenesMeetingList({
         />
         {options.length > 0 && (
           // One line that scrolls sideways on a phone (it bleeds to the screen's edge, so a cut
-          // chip says «there is more»); it wraps from `sm`, where there is room.
+          // chip says «there is more»); it wraps from `sm`, where there is room. The 8 px over and under
+          // hold the area a finger gets: this box clips it, or scrolls by it.
           <div
             role="group"
             aria-label="Filtrar reuniones"
-            className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:order-1 sm:mx-0 sm:min-w-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden"
+            className="-mx-5 -mt-2 flex gap-2 overflow-x-auto px-5 py-2 [scrollbar-width:none] sm:order-1 sm:mx-0 sm:mt-0 sm:min-w-0 sm:flex-wrap sm:overflow-visible sm:p-0 [&::-webkit-scrollbar]:hidden"
           >
             {options.map((o) => (
               <Button key={o.value} variant="pill" size="sm" active={active === o.value} onClick={() => setPicked(o.value)} className="shrink-0 whitespace-nowrap py-1.5">
                 {o.tone && o.value !== "ministry" && <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${o.tone.solid}`} />}
                 {o.label}
-                <span className="tabular-nums opacity-70">{o.count}</span>
+                <span className="font-normal tabular-nums">{o.count}</span>
               </Button>
             ))}
           </div>

@@ -3,8 +3,9 @@
 The native app over `/api/app/v1/*` (plan: Frank's «apps nativas» doc; sign-in:
 [ADR-0091](../../docs/adr/0091-native-apps-sign-in-through-their-own-first-party-oauth-door.md),
 runbook: [`docs/MOBILE.md`](../../docs/MOBILE.md)). iOS/iPadOS 17.4+ (iPhone XS/XR or newer). On an iPad's regular
-width the screens keep a column, Inicio shows a grid and the Biblioteca a list beside the song (IP1,
-`Backstage/Views/AdaptiveLayout.swift`, MOBILE.md «Native apps — iPad»). The Mac app is the same target
+width the screens keep a column, and Inicio, the Calendario, «Avisos» and the Biblioteca use two sides, under the
+system's tabs as the only bar (IP1, `Backstage/Views/AdaptiveLayout.swift`, `PageToolsViews.swift`, MOBILE.md «Native
+apps — iPad»). The Mac app is the same target
 built for Mac Catalyst (IP2, macOS 14.4+), «Scaled to match iPad», under the same bundle id; its entitlements
 are the committed `Support/Backstage-macOS.entitlements`.
 
@@ -16,8 +17,9 @@ are the committed `Support/Backstage-macOS.entitlements`.
 | `Backstage/App` | `BackstageApp`, `AppModel` (the one state: signed out / in), `AppConfig` (origin, client id, redirect), `AppShortcuts` (the keyboard's commands). |
 | `Backstage/Auth` | PKCE, the callback check (state + issuer), the token endpoint's answers, the Keychain store, and `SessionAuthority`: the one owner of the tokens, an actor so refreshes are single-flight. |
 | `Backstage/API` | `APIClient` (bearer, one refresh on `401 invalid_token`) and the models. |
-| `Backstage/Audio` | `MixPlayer`: the one audio player, app-wide. A rehearsal mix keeps sounding with the screen locked (`UIBackgroundModes: audio` in `project.yml`), with the lock screen's controls; it asks the server where a mix lives every time it plays one. |
+| `Backstage/Audio` | `MixPlayer`: the one audio player, app-wide. A rehearsal mix keeps sounding with the screen locked (`UIBackgroundModes: audio` in `project.yml`), with the lock screen's controls; it asks the server where a mix lives every time it plays one. It also slows a mix down in its own key and repeats a part of it. `Metronome`: the click, one for the whole app, worked out sample by sample inside the audio engine (`ClickTrack`). Both share `SoundSession`, which closes the audio session only when neither sounds. |
 | `Backstage/Views` | The screens. |
+| `Widget`, `widget.yml` | The Home and Lock Screen widget, **switched off** until the Apple account has what it needs: [`WIDGET.md`](WIDGET.md). |
 | `BackstageTests` | Unit tests of everything above that is logic. |
 
 ## Build
@@ -35,6 +37,91 @@ Simulator, on every change under `native/ios/`.
 
 The app icon (`Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png`, 1024×1024, opaque) is the
 Backstage «B» mark, resized from `public/backstage-mark-v2.png`, the same mark as the web's icons.
+
+## A song's page and Atril ([ADR-0102](../../docs/adr/0102-atril-is-a-reading-mode-over-the-whole-set.md))
+
+- **The words first.** On a compact width the head is a small cover beside the title, then the pills with play on the
+  trailing edge; the words come before the mixes, under one row of controls: `KeyStepper` (− key +, always the capo under
+  it, an arrow back once moved: it never changes size) and «Atril». «Aa» holds the letter's size and the chords' switch;
+  with the chords off that row says «Acordes ocultos · Mostrar». A regular width keeps the big cover and the two columns,
+  or a middling cover beside the title when the page is under 900 pt tall (an iPad on its side).
+- **One key.** The head's pill, the stepper and Atril's head all ask `ChartOpening`: the key that sounds from the chart on
+  screen, «orig.» in the head only. Keys are shown by their usual name (`Transpose.shown`: a stored `C#` reads «D♭»);
+  the song's editor alone shows the spelling (`Transpose.typed`). Chords have a colour of their own (`BS.chord`).
+- **What a bracket holds** (`Transpose.isChords`): one of its pieces is a chord and every other is one too or stands
+  beside one («[G D x2]», «[G | D]», «[D (add9)]» move whole); «[Coro]», «[G Coro]» or «[x2]» never move.
+- **↺ goes back to the service's key** (`ChartOpening.home`), or to the written one when the song was not opened from a
+  service.
+- **Only the chords move** when the key changes (`ChordName`), by the shorter way round (`Transpose.rises`).
+- **The set travels inside the seed** (`SongSeed.set`, a `SetRun`, `API/Stage.swift`): it lives as long as the page.
+  «Sigue» swaps the song inside `SongView`, so the stack keeps one page and Back returns to the service. The seed also
+  keeps its place there (`spot`), for a set that sings a song twice. A past day's «Set completo» gives its songs no set.
+- **Atril** (`Views/StageViews.swift`) measures every line it draws and `StagePages` cuts the pages on whole lines,
+  leaving blank under the last one so its page starts on a line too. Going back past a song's first page opens the one
+  before on its last. Pedals arrive as key presses of a view that holds the keyboard (`KeyCatcher`), once per press.
+  The key moved there and the page's are one (`SongKeyMemory`). The set is frozen when it opens, whatever the services
+  read underneath; a letter size or a turn of the screen keeps the line on top. It opens at 1.75 from 600 pt wide and at
+  1.3 below, until the person chooses, and shows where to tap the first two times on a device (`StageHint`). Opening it
+  stops the click and the autoscroll.
+- **Practising** (`Views/SongPracticeViews.swift`): the tempo pill starts the click; the autoscroll moves the page's
+  own `UIScrollView` (`ScrollHandle`, iOS 17 has no way to scroll by the point) and waits while a finger is on it. It is not
+  offered in two columns. The click sounds over another app's music unless a mix is being heard (`SoundSession`).
+
+## How the app answers
+
+The web, the iPhone and Android answer the same way (the web's side is in [`docs/MOTION.md`](../../docs/MOTION.md)):
+
+| What | How | What it means |
+|---|---|---|
+| A press | sinks to 0.97, a card, a wide row or a wide button to 0.985; 120 ms in, seen whole even in a quick tap, 200 out; no fade | it was touched |
+| Disabled | the whole control at 0.5, from its style, never from the call; `.staysBright` where it is working (its progress is in it) or is something to read | it cannot be pressed now |
+| A pointer over it (iPad, Mac) | the system's highlight on the iPad, a light wash on the Mac, in the shape of what it is over; it comes with the press (`Views/Press.swift`), so a new button style does nothing | it can be pressed |
+| A colour, a swap of words | 200 ms (120 for a focus) | the same thing, in another state |
+| A row that makes room, a small reveal | 200 ms | something came, went or moved over |
+| A toast | rises 8 with a fade, 200 ms; goes with a fade, 120 | it happened, or it did not |
+| A song held to be moved | the system's own lift, as wide as its row | it is in your hand |
+| A panel, a fold, a segment's highlight | 320 ms | another part of the same screen |
+| A light tick (`.pick`) | one per value | one value among several |
+| A light tap (`.toggle`) | one | switched on or off, or lifted |
+| Success (`.done`) | after the server's answer, never on the press | it is done |
+| Warning (`.warn`) | one | refused, failed, or about to delete |
+| The light over a grey block | one pass every 1.6 s, one clock for all | loading |
+
+All with the curve (0.22, 1, 0.36, 1). Under Reduce Motion a press dims a little, whatever would move is simply there, and
+the light stands still. Navigating, scrolling and reading again never vibrate. `Views/Motion.swift`, `Views/Haptics.swift`
+and `Views/Press.swift` are the only places that write any of it, and `MotionTests` reads the sources to keep it so.
+
+One way for each, so a new screen reuses it:
+
+- **A primary button, a chosen value, a switch that is on** are filled with the brand's cyan in both themes (`BS.brand`,
+  words in `BS.onBrand`, `BS.brandEdge` around it, which is what shows it on a light page): `BrandButtonStyle`,
+  `BrandSegments`, `.chosen(_:in:)`, `BrandToggleStyle`. `BS.accent` is for words and icons: in light it is a navy.
+- **A button that is only words** is a `WordButtonStyle`: 44 pt to touch. A small drawing in a tight place takes `.reach`.
+- **A pushed page** goes back with the arrow at its top left (`closablePage()`, `PageCornerButton.back`), and ⌘[ does the
+  same (`answersBack`). The ✕ is for what covers a screen (a sheet, Atril, the player) and for the Biblioteca's song shown
+  beside its list.
+- **A toast** (`ToastView`) is an `AppToast`, and whoever says it names its tone: only `.good` wears the check. Bad news
+  is `.bad`; «ya estaba así» or a part still unknown is `.info`. 4 s, 6 with something to press. It is drawn only by
+  `ToastSlot`, 16 over whatever is at the bottom of that screen: a page of a tab that fixes a bar there (`safeAreaInset`)
+  says so with `.liftsToast()` on it.
+- **Nothing to show** (nothing yet, a failed read, no connection, no permission) is a `QuietState`: a small icon, one
+  sentence, one action in the quiet outline (never the filled button). A line inside a screen that does show something
+  stays a line.
+- **Loading** a list is `ServicesSkeleton` or `SkeletonBlock`s in the shape of what comes.
+- **«Mantén para borrar»** (`HoldButton`) is only for a finger: VoiceOver and a keyboard get «Borrar …», which asks first.
+- **A save** is told by the button that was pressed (`SaveButtonLabel`): progress, then «Guardado» for
+  `SaveMoment.hold`, only after the server's answer. Such a save has no toast. The success haptic waits for the answer too.
+- **A publish** ends in the sheet that asked for it (`PublishedEndView`), the same in Alabanza, Kids and Jóvenes (a
+  meeting or a class): the check comes in on its circle, once. «Se avisa a N personas» only when `PublishedEnd.told` is
+  known: not after a lost answer, not for Jóvenes (the server works out its groups).
+- **A tapped notice** lands on what changed (`landsOnArrival`, `arrivalPart`), outlined once, on the page showing.
+- **The day of a service or a meeting** counts to its hour (`CountdownReader`), on the team's clock.
+- **An aviso** takes its icon from its category and its colour from its words (`NoticeTone`).
+- **Reduced motion** keeps every state and drops the movement: no shine on «Aprobada», no seats coming in, a still
+  outline instead of a pulse.
+- **Opening**: the launch screen (`UILaunchScreen` in `project.yml`) is `LaunchBackground` with `LaunchMark` in the
+  middle, and `LaunchView` draws the same two. `LaunchBackground` repeats `BS.base` by hand: change both. The system picks
+  its light or dark, so someone who pinned the other theme in «Tu perfil» sees the system's for that moment.
 
 ## TestFlight
 

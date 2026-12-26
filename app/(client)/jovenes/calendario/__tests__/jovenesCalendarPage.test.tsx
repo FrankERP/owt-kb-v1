@@ -11,6 +11,7 @@ class NavSignal extends Error {
   }
 }
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => {} }),
   redirect: (t: string) => {
     throw new NavSignal(t);
   },

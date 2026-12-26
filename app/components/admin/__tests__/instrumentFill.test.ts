@@ -74,13 +74,13 @@ describe("fillInstruments — balance and alternation", () => {
     expect(occupantsOf(out.cells, COLS[0].columnId, KEYS)).toEqual(["a"]);
   });
 
-  it("never seats an unmarked member already in a voice seat on an instrument (Tito, 2026-11-29)", () => {
-    // The solver put Tito in Coro, then this filler gave him Drums the same Sunday.
+  it("never seats an unmarked member already in a voice seat on an instrument (Iker, 2026-11-29)", () => {
+    // The solver put Iker in Coro, then this filler gave him Drums the same Sunday.
     const coro = cell(COLS[0].columnId, "coro", ["t"]);
-    const tito = { ...p("t", "Tito", ["Drums"]), memberType: ["voz", "instrumento"] };
-    const out = run([tito, p("s", "Seba", ["Drums"])], [coro]);
+    const iker = { ...p("t", "Iker", ["Drums"]), memberType: ["voz", "instrumento"] };
+    const out = run([iker, p("s", "Seba", ["Drums"])], [coro]);
     expect(occupantsOf(out.cells, COLS[0].columnId, DRUMS)).toEqual(["s"]);
-    const alone = run([tito], [coro]);
+    const alone = run([iker], [coro]);
     expect(occupantsOf(alone.cells, COLS[0].columnId, DRUMS)).toEqual([]);
     expect(alone.unfilled).toContainEqual({ columnId: COLS[0].columnId, rowId: DRUMS });
   });

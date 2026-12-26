@@ -1,8 +1,6 @@
 package com.owtbackstage.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -63,6 +60,7 @@ import com.owtbackstage.core.Mixes
 import com.owtbackstage.core.ServiceTone
 import com.owtbackstage.core.SongDetail
 import com.owtbackstage.core.SongMix
+import com.owtbackstage.core.Transpose
 
 // The rehearsal mixes on a song's page (the web's `RehearsalPlayer`, the iPhone's MixViews.swift): the whole
 // band and each instrument on its own, in the server's order. What the phone adds: the person's own
@@ -101,15 +99,7 @@ fun MixSection(detail: SongDetail, serviceKey: String? = null) {
     val featured = groups.filter { it.family == "full" || it.family == detail.preferredFamily }
     val folded = if (featured.isEmpty()) emptyList() else groups.filter { it !in featured }
     val foldedCount = folded.sumOf { it.mixes.size }
-    fun track(mix: SongMix) = MixPlayer.Track(
-        slug = detail.song.slug,
-        mixKey = mix.key,
-        title = detail.song.title,
-        label = mix.label,
-        artist = detail.song.artist,
-        cover = detail.song.coverLarge ?: detail.song.cover,
-        bars = mix.bars,
-    )
+    fun track(mix: SongMix) = MixPlayer.Track.of(detail, mix)
     // A mix playing from the folded part opens it: its row must be on screen.
     val playingFolded = folded.any { group -> group.mixes.any { track(it).isSameMix(now.track) } }
     val open = showingAll || playingFolded
@@ -122,7 +112,7 @@ fun MixSection(detail: SongDetail, serviceKey: String? = null) {
             TonePicker(tones, tone, missing = if (selection.exact) null else (pickedTone ?: songTone)) { pickedTone = it }
         } else if (!selection.exact && tone != null && songTone != null) {
             // One key only, and not the song's: say so, there is nothing to pick.
-            Text("No hay mezcla en $songTone. Se muestra $tone.", style = bsBody(14), color = BS.inkMuted)
+            Text("No hay mezcla en ${Transpose.shown(songTone)}. Se muestra ${Transpose.shown(tone)}.", style = bsBody(14), color = BS.inkMuted)
         }
         shown.forEach { group ->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -161,20 +151,40 @@ fun MixSection(detail: SongDetail, serviceKey: String? = null) {
     }
 }
 
+/**
+ * Play in the page's head, so the sound is one tap away with the words first: [mix] ([Mixes.first]), or the pause of
+ * whatever of this song is already loaded.
+ */
+@Composable
+internal fun SongPlayButton(detail: SongDetail, mix: SongMix) {
+    val player = LocalMixPlayer.current
+    val now = player.watch()
+    val loaded = now.track?.takeIf { it.slug == detail.song.slug }
+    val track = loaded ?: MixPlayer.Track.of(detail, mix)
+    val status = if (loaded == null) null else now.status
+    val busy = status == MixPlayer.Status.Playing || status == MixPlayer.Status.Loading
+    Box(
+        Modifier
+            .clip(CircleShape)
+            .clickable(onClick = felt(Haptic.Toggle) { player?.toggle(track) })
+            .clearAndSetSemantics { contentDescription = "${if (busy) "Pausar" else "Reproducir"} ${track.label}" },
+    ) { PlayGlyph(status, 48.dp) }
+}
+
 /** The keys the song has mixes in. Rose, because it is a musical key (ADR-0071). */
 @Composable
 private fun TonePicker(tones: List<String>, tone: String, missing: String?, pick: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(missing?.let { "No hay mezcla en $it. Se muestra $tone." } ?: "Mezclas en", style = bsBody(14), color = BS.inkMuted)
+        Text(missing?.let { "No hay mezcla en ${Transpose.shown(it)}. Se muestra ${Transpose.shown(tone)}." } ?: "Mezclas en", style = bsBody(14), color = BS.inkMuted)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             tones.forEach { option ->
                 val on = option == tone
                 Box(
                     Modifier
                         .heightIn(min = 44.dp)
-                        .clickable { pick(option) }
+                        .clickable(onClick = felt(Haptic.Pick) { pick(option) })
                         .semantics {
-                            contentDescription = "Tono $option"
+                            contentDescription = "Tono ${Transpose.spoken(option)}"
                             selected = on
                         },
                     contentAlignment = Alignment.Center,
@@ -183,11 +193,11 @@ private fun TonePicker(tones: List<String>, tone: String, missing: String?, pick
                         Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
                             .clip(CircleShape)
-                            .background(if (on) BS.key.copy(alpha = 0.14f) else Color.Transparent)
-                            .border(1.dp, if (on) BS.key.copy(alpha = 0.45f) else BS.ink.copy(alpha = 0.16f), CircleShape)
+                            .background(settling(BS.key.copy(alpha = if (on) 0.14f else 0f)))
+                            .border(1.dp, settling(if (on) BS.key.copy(alpha = 0.45f) else BS.ink.copy(alpha = 0.16f)), CircleShape)
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(option, style = bsLabel(15, 0.02f), color = if (on) BS.key else BS.inkMuted) }
+                    ) { Text(Transpose.shown(option), style = bsLabel(15, 0.02f), color = settling(if (on) BS.key else BS.inkMuted)) }
                 }
             }
         }
@@ -206,7 +216,7 @@ private fun MixRow(mix: SongMix, track: MixPlayer.Track, mine: Boolean, player: 
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .clickable { player?.toggle(track) }
+                .clickable(onClick = felt(Haptic.Toggle) { player?.toggle(track) })
                 .clearAndSetSemantics { contentDescription = "${if (busy) "Pausar" else "Reproducir"} ${mix.label}" },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -222,13 +232,18 @@ private fun MixRow(mix: SongMix, track: MixPlayer.Track, mine: Boolean, player: 
                 )
                 when {
                     status is MixPlayer.Status.Failed -> Text(status.message, style = bsBody(14), color = BS.warning)
-                    status != null -> Text(listOfNotNull(mix.tone, clock(now)).joinToString(" · "), style = bsBody(14), color = BS.inkMuted)
-                    mix.tone != null -> Text(mix.tone.orEmpty(), style = bsBody(14), color = BS.inkMuted)
+                    status != null -> Text(listOfNotNull(mix.tone?.let(Transpose::shown), clock(now)).joinToString(" · "), style = bsBody(14), color = BS.inkMuted)
+                    mix.tone != null -> Text(Transpose.shown(mix.tone.orEmpty()), style = bsBody(14), color = BS.inkMuted)
                 }
             }
         }
-        AnimatedVisibility(player != null && status != null && status !is MixPlayer.Status.Failed, enter = fadeIn(), exit = fadeOut()) {
-            if (player != null) MixScrubber(mix.bars, now, player)
+        AnimatedVisibility(player != null && status != null && status !is MixPlayer.Status.Failed, enter = Motion.Appear, exit = Motion.Vanish) {
+            if (player != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MixScrubber(mix.bars, now, player)
+                    MixPractice(now, player)
+                }
+            }
         }
     }
 }
@@ -241,20 +256,20 @@ private fun clock(now: MixPlayer.State) =
 @Composable
 private fun PlayGlyph(status: MixPlayer.Status?, size: Dp = 44.dp) {
     Box(
-        Modifier.size(size).clip(CircleShape).background(if (status == null) BS.ink.copy(alpha = 0.08f) else BS.accent),
+        if (status == null) Modifier.size(size).clip(CircleShape).background(BS.ink.copy(alpha = 0.08f)) else Modifier.size(size).brandFill(CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         when (status) {
-            MixPlayer.Status.Loading -> CircularProgressIndicator(Modifier.size(size * 0.42f), color = BS.base, strokeWidth = 2.dp)
-            MixPlayer.Status.Playing -> PauseMark(size * 0.36f, BS.base)
-            else -> PlayMark(size * 0.36f, if (status == null) BS.ink else BS.base)
+            MixPlayer.Status.Loading -> CircularProgressIndicator(Modifier.size(size * 0.42f), color = BS.onBrand, strokeWidth = 2.dp)
+            MixPlayer.Status.Playing -> PauseMark(size * 0.36f, BS.onBrand)
+            else -> PlayMark(size * 0.36f, if (status == null) BS.ink else BS.onBrand)
         }
     }
 }
 
 /** A filled triangle, nudged right so it sits in the circle's visual centre. */
 @Composable
-private fun PlayMark(size: Dp, color: Color) {
+internal fun PlayMark(size: Dp, color: Color) {
     Canvas(Modifier.size(size).padding(start = size * 0.08f)) {
         val path = Path().apply {
             moveTo(this@Canvas.size.width * 0.12f, 0f)
@@ -267,7 +282,7 @@ private fun PlayMark(size: Dp, color: Color) {
 }
 
 @Composable
-private fun PauseMark(size: Dp, color: Color) {
+internal fun PauseMark(size: Dp, color: Color) {
     Canvas(Modifier.size(size)) {
         val bar = this.size.width * 0.32f
         val radius = CornerRadius(bar / 3)
@@ -319,7 +334,21 @@ fun MixScrubber(bars: List<Int>, now: MixPlayer.State, player: MixPlayer, height
                     }
                 }
             },
-    ) { drawWave(bars, progress, played, rest) }
+    ) {
+        drawWave(bars, progress, played, rest)
+        now.loop?.let { drawPart(it, now.duration, played) }
+    }
+}
+
+/** The part being repeated, over the wave: its two ends, and a wash between them. */
+private fun DrawScope.drawPart(part: MixPlayer.Loop, duration: Double, color: Color) {
+    if (duration <= 0) return
+    val line = 2.dp.toPx()
+    fun x(seconds: Double) = (seconds / duration).toFloat().coerceIn(0f, 1f) * (size.width - line)
+    val start = x(part.start)
+    val end = part.end?.let(::x)
+    if (end != null) drawRect(color.copy(alpha = 0.10f), Offset(start, 0f), Size(end - start, size.height))
+    listOfNotNull(start, end).forEach { drawRect(color, Offset(it, 0f), Size(line, size.height)) }
 }
 
 private fun DrawScope.drawWave(bars: List<Int>, progress: Double, played: Color, rest: Color) {
@@ -389,7 +418,7 @@ fun MiniPlayerBar(now: MixPlayer.State, player: MixPlayer, expand: (() -> Unit)?
             Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .clickable { player.toggle(track) }
+                .clickable(onClick = felt(Haptic.Toggle) { player.toggle(track) })
                 .clearAndSetSemantics { contentDescription = if (busy) "Pausar" else "Reproducir" },
             contentAlignment = Alignment.Center,
         ) { MiniToggle(now) }
@@ -460,7 +489,7 @@ fun MixPlayerSheet(now: MixPlayer.State, player: MixPlayer) {
             }
         }
         // A mix that failed has nothing to move through.
-        Column(Modifier.alpha(if (failure != null) 0.4f else 1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.enabledLook(failure == null), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             MixScrubber(track.bars, now, player, height = 56.dp, enabled = failure == null)
             Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) {
                 Text(Mixes.clock(now.elapsed), style = bsBody(13), color = BS.inkMuted)
@@ -474,11 +503,12 @@ fun MixPlayerSheet(now: MixPlayer.State, player: MixPlayer) {
             Box(
                 Modifier
                     .clip(CircleShape)
-                    .clickable { player.toggle(track) }
+                    .clickable(onClick = felt(Haptic.Toggle) { player.toggle(track) })
                     .clearAndSetSemantics { contentDescription = if (busy) "Pausar" else "Reproducir" },
             ) { PlayGlyph(now.status, 64.dp) }
             Jump(15, "Adelantar 15 segundos", canJump) { player.seekTo(now.elapsed + 15) }
         }
+        if (failure == null) MixPractice(now, player)
     }
 }
 
@@ -489,7 +519,7 @@ private fun Jump(seconds: Int, label: String, enabled: Boolean, act: () -> Unit)
         Modifier
             .size(52.dp)
             .clip(CircleShape)
-            .alpha(if (enabled) 1f else 0.35f)
+            .enabledLook(enabled)
             .clickable(enabled = enabled, onClick = act)
             .clearAndSetSemantics { contentDescription = label },
         contentAlignment = Alignment.Center,

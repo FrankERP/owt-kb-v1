@@ -38,14 +38,18 @@ describe("fallback pages", () => {
     expect(action?.className).toMatch(/rounded-lg/);
   });
 
-  it("reveals the error boundary and keeps both of its Buttons", () => {
-    const { container } = render(<ClientError error={new Error("x")} reset={() => {}} />);
+  it("reveals the error boundary, which reads the page again or goes home", () => {
+    const retry = vi.fn();
+    const { container } = render(<ClientError error={new Error("x")} retry={retry} />);
     const block = revealed(container);
     expect(block).not.toBeNull();
     expect(block!.style.getPropertyValue("--reveal-i")).toBe("0");
 
     const actions = [...container.querySelectorAll("button, a")];
-    expect(actions.map((el) => el.textContent?.trim())).toEqual(["Reintentar", "Ir al inicio"]);
+    expect(actions.map((el) => el.textContent?.trim())).toEqual(["Intentar de nuevo", "Ir al inicio"]);
+    expect(actions[1].getAttribute("href")).toBe("/");
+    (actions[0] as HTMLButtonElement).click();
+    expect(retry).toHaveBeenCalledTimes(1);
     for (const el of actions) expect(el.className).toMatch(/rounded-lg/);
   });
 
@@ -68,8 +72,8 @@ describe("fallback pages", () => {
     expect(block!.style.getPropertyValue("--reveal-i")).toBe("0");
 
     const link = container.querySelector("a");
-    expect(link?.getAttribute("href")).toBe("/");
-    expect(link?.textContent).toContain("Ver todas las canciones");
+    expect(link?.getAttribute("href")).toBe("/biblioteca");
+    expect(link?.textContent).toContain("Ir a la biblioteca");
     expect(link?.className).toMatch(/rounded-lg/);
   });
 });

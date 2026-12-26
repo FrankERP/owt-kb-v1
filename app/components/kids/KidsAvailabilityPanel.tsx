@@ -7,6 +7,8 @@ import DateField from "@/app/components/ui/DateField";
 import { useToast } from "@/app/components/ui/Toast";
 import { useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
 import { kidsErrorText, requireOk } from "./kidsWrite";
+import QuietState from "@/app/components/ui/QuietState";
+import { UsersIcon } from "@/app/components/ui/icons";
 
 export interface AvailabilityMember {
   _id: string;
@@ -217,9 +219,7 @@ export default function KidsAvailabilityPanel({ initialMembers }: Props) {
 
   if (members.length === 0) {
     return (
-      <p className="font-body text-sm text-mono-500">
-        Todavía no hay miembros de Oasis Kids.
-      </p>
+      <QuietState text="Todavía no hay miembros de Oasis Kids." icon={<UsersIcon size={24} />} />
     );
   }
 
@@ -259,7 +259,7 @@ export default function KidsAvailabilityPanel({ initialMembers }: Props) {
       </div>
 
       {dirty && !saving && (
-        <p className="font-label text-[11px] uppercase tracking-widest text-warning-strong">
+        <p className="font-body text-sm font-semibold text-warning-strong">
           Cambios sin guardar
         </p>
       )}

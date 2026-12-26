@@ -60,6 +60,11 @@ export function ArrowLeftIcon(props: IconProps) {
   return <Icon name="arrow-left" {...props}><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></Icon>;
 }
 
+/** Back to how it was written: beside a key that was moved. */
+export function UndoIcon(props: IconProps) {
+  return <Icon name="undo" {...props}><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></Icon>;
+}
+
 /** A link that leaves the current surface (a PDF, the full song page). */
 export function ExternalLinkIcon(props: IconProps) {
   return (
@@ -78,6 +83,10 @@ export function WarningIcon(props: IconProps) {
       <path d="M12 9v4" /><path d="M12 17h.01" />
     </Icon>
   );
+}
+
+export function InfoIcon(props: IconProps) {
+  return <Icon name="info" {...props}><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 8h.01" /></Icon>;
 }
 
 export function CheckIcon(props: IconProps) {
@@ -311,6 +320,16 @@ export function GearIcon(props: IconProps) {
     <Icon name="gear" {...props}>
       <circle cx="12" cy="12" r="3" />
       <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
+    </Icon>
+  );
+}
+
+/** Who hears about it: the notice line of a publish's result. */
+export function BellIcon(props: IconProps) {
+  return (
+    <Icon name="bell" {...props}>
+      <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9" />
+      <path d="M10 20a2.2 2.2 0 0 0 4 0" />
     </Icon>
   );
 }

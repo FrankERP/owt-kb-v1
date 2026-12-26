@@ -97,7 +97,7 @@ final class KidsPlannerController {
         let editPair: @MainActor (_ id: String, KidsPairPatchBody) async -> KidsWrite<Bool>
         let saveAway: @MainActor (_ token: String, KidsAbsencesBody) async -> KidsWrite<[String]>
         let refreshMe: @MainActor () async -> Void
-        let toast: @MainActor (String) -> Void
+        let toast: @MainActor (AppToast) -> Void
 
         @MainActor
         static func live(_ model: AppModel) -> Calls {
@@ -205,7 +205,7 @@ final class KidsPlannerController {
         case .loaded(let proposal):
             let adopted = current.adopt(proposal, fresh: fresh)
             self.board = current
-            calls.toast(adopted ? (fresh ? KidsCopy.proposed : KidsCopy.another) : KidsCopy.exhausted)
+            calls.toast(adopted ? .good(fresh ? KidsCopy.proposed : KidsCopy.another) : .info(KidsCopy.exhausted))
         case .noAccess:
             await lose(calls)
         case .failed:
@@ -269,7 +269,7 @@ final class KidsPlannerController {
             failed = failed.filter { board?.isDirty($0) ?? true }
         }
         if failed.isEmpty {
-            calls.toast(KidsCopy.saved(savedCount, published: !start.dirtyPublished.isEmpty))
+            calls.toast(.good(KidsCopy.saved(savedCount, published: !start.dirtyPublished.isEmpty)))
         } else {
             var lines = [KidsCopy.notSavedSundays(failed)]
             for w in words where !lines.contains(w) { lines.append(w) }
@@ -277,19 +277,29 @@ final class KidsPlannerController {
         }
     }
 
+    /// What a «Publicar» or «Despublicar» came to, for the sheet that asked.
+    enum PublishAnswer: Equatable {
+        /// It is so on the server now. `told`: who a publish tells, when it is known.
+        case landed(told: Int?)
+        /// It is not, or nobody knows: the line under the board, here too.
+        case stays(String)
+    }
+
     /// «Publicar» / «Despublicar»: one PUT with that Sunday's on-screen seats and the flag (the web's).
-    func publish(date: String, next: Bool) async {
-        guard let calls, let current = board, !busy else { return }
+    func publish(date: String, next: Bool, today: String = JovenesController.cdmxDay(Date())) async -> PublishAnswer {
+        guard let calls, let current = board, !busy else { return .stays(KidsCopy.notSaved) }
+        let told = next ? current.told(date, today: today) : nil
         publishing = date
         defer { publishing = nil }
         message = nil
         let answer = await calls.saveSunday(date, current.request(date, published: next))
-        guard var board else { return }
+        guard var board else { return .stays(KidsCopy.notSaved) }
         switch answer {
         case .done(let state):
             board.landed(date, state)
             self.board = board
-            calls.toast(KidsCopy.published(state.published))
+            if state.published == next { return .landed(told: told) }
+            message = KidsCopy.unknown
         case .changed(let fresh):
             board.changed(date, fresh)
             self.board = board
@@ -299,14 +309,17 @@ final class KidsPlannerController {
         case .notRun:
             message = KidsCopy.notSaved
         case .unknown:
-            message = KidsCopy.unknown
+            // One read decides. If it landed, who was told is not known: the answer that said so is the one lost.
             if case .loaded(let body) = await calls.planner(board.month), var fresh = self.board, fresh.month == body.month {
                 fresh.reread(body, keepScreen: true)
                 self.board = fresh
+                if fresh.published(date) == next { return .landed(told: nil) }
             }
+            message = KidsCopy.unknown
         case .noAccess:
             await lose(calls)
         }
+        return .stays(message ?? KidsCopy.notSaved)
     }
 
     // MARK: Parejas and Disponibilidad
@@ -332,7 +345,7 @@ final class KidsPlannerController {
         switch answer {
         case .done:
             await rereadRoster()
-            calls.toast(done)
+            calls.toast(.good(done))
             return nil
         case .refused(let text), .busy(let text):
             return text
@@ -342,7 +355,7 @@ final class KidsPlannerController {
             // A lost answer may have landed: the list is read again and shown, never repeated blind (D4b).
             await rereadRoster()
             if closeOnUnknown {
-                calls.toast(KidsCopy.unknownCreate)
+                calls.toast(.bad(KidsCopy.unknownCreate))
                 return nil
             }
             return KidsCopy.unknown
@@ -381,7 +394,7 @@ final class KidsPlannerController {
         switch await calls.saveAway(edit.token, KidsAbsencesBody(changes: changes)) {
         case .done(let away):
             await rereadRoster()
-            calls.toast(KidsCopy.awaySaved(name))
+            calls.toast(.good(KidsCopy.awaySaved(name)))
             return (away, nil)
         case .busy(let text):
             await rereadRoster()

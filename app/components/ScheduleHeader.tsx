@@ -129,7 +129,7 @@ export default function ScheduleHeader({
             <Button type="button" variant="icon" aria-label="Año anterior" disabled={year <= MIN_YEAR} onClick={() => setYear((y) => Math.max(MIN_YEAR, y - 1))}>
               <ChevronLeftIcon size={16} />
             </Button>
-            <span className="font-display text-lg font-bold tabular-nums">{year}</span>
+            <span className="font-display text-lg font-semibold tabular-nums">{year}</span>
             <Button type="button" variant="icon" aria-label="Año siguiente" disabled={year >= MAX_YEAR} onClick={() => setYear((y) => Math.min(MAX_YEAR, y + 1))}>
               <ChevronRightIcon size={16} />
             </Button>
@@ -140,11 +140,11 @@ export default function ScheduleHeader({
                 press on it only closes the sheet — there is nowhere to go. */}
             {yearMonths(year).map((ym) =>
               ym === anchorMonth ? (
-                <Button key={ym} type="button" variant="pill" size="sm" active aria-label={monthLabel(ym)} onClick={close}>
+                <Button key={ym} type="button" variant="pill" size="lg" active aria-label={monthLabel(ym)} onClick={close}>
                   {shortMonthLabel(ym)}
                 </Button>
               ) : (
-                <Button key={ym} href={scheduleHref(ym)} variant="pill" size="sm" aria-label={monthLabel(ym)} onClick={close}>
+                <Button key={ym} href={scheduleHref(ym)} variant="pill" size="lg" aria-label={monthLabel(ym)} onClick={close}>
                   {shortMonthLabel(ym)}
                 </Button>
               ),

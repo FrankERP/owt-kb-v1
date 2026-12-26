@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Theme.kt's dark palette, for what Android draws by itself: the home screen's widget. -->
+<resources>
+    <color name="widget_card">#0A1929</color>
+    <color name="widget_leaf">#0D2234</color>
+    <color name="widget_ink">#D7E7F6</color>
+    <color name="widget_muted">#A3B8CC</color>
+    <color name="widget_accent">#00BFFF</color>
+    <color name="widget_mine">#37F58A</color>
+</resources>

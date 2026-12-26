@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// `GET /api/app/v1/songs` (app/utils/appSongs.ts): the whole catalogue, by title.
 struct SongsResponse: Decodable, Equatable, Sendable {
@@ -438,7 +439,7 @@ extension Library {
 // MARK: Transposing (app/utils/transpose.ts)
 
 enum Transpose {
-    /// One spelling per pitch, the web's `DISPLAY_NOTES`.
+    /// One name per pitch, for a note with no key to be read in (the web's `DISPLAY_NOTES`).
     static let notes = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
 
     private static let index: [String: Int] = [
@@ -446,15 +447,84 @@ enum Transpose {
         "F#": 6, "Gb": 6, "G": 7, "G#": 8, "Ab": 8, "A": 9, "A#": 10, "Bb": 10, "B": 11, "Cb": 11,
     ]
 
-    /// `^([A-G][b#]?)(.*)`: the root and whatever follows it (quality, extensions).
+    /// `^([A-G][b#]?)(.*)`: the root and whatever follows it (quality, extensions). A real ♭ or ♯ typed in the source
+    /// reads as its letter.
     private static func split(_ token: String) -> (root: String, rest: String)? {
         guard let first = token.first, ("A"..."G").contains(first) else { return nil }
-        let afterFirst = token.index(after: token.startIndex)
-        if afterFirst < token.endIndex, token[afterFirst] == "b" || token[afterFirst] == "#" {
-            let end = token.index(after: afterFirst)
-            return (String(token[..<end]), String(token[end...]))
+        let rest = token.dropFirst()
+        switch rest.first {
+        case "b"?, "♭"?: return (String(first) + "b", String(rest.dropFirst()))
+        case "#"?, "♯"?: return (String(first) + "#", String(rest.dropFirst()))
+        default: return (String(first), String(rest))
         }
-        return (String(first), String(token[afterFirst...]))
+    }
+
+    // What a bracket holds. People also write «[Coro]», «[Final]» or «[x2]» over a line, and half of those words start
+    // with a note's letter: only what reads as a chord to its last character is one, so no word is ever transposed.
+    // The same rule and the same test table on the three apps.
+
+    private static let qualityWords = [
+        "maj", "Maj", "min", "dim", "aug", "sus", "add", "omit", "alt", "no", "ma", "mi", "m", "M",
+    ]
+
+    private static func isDigit(_ c: Character?) -> Bool { c.map { ("0"..."9").contains($0) } ?? false }
+
+    /// Whatever follows a chord's root: its words, its numbers and any mark that is no letter («m7(b5)», «sus4», «*»).
+    private static func isQuality(_ rest: Substring) -> Bool {
+        guard let next = rest.first else { return true }
+        if qualityWords.contains(where: { rest.hasPrefix($0) && isQuality(rest.dropFirst($0.count)) }) { return true }
+        let after = rest.dropFirst()
+        switch next {
+        // «Co7» is diminished; «Do» and «Coro» are words.
+        case "o": return after.first == "7" && isQuality(after)
+        case "b": return isDigit(after.first) && isQuality(after)
+        default: return ("°ºøΔ△".contains(next) || !(next.isLetter || next.isWhitespace || next == "/")) && isQuality(after)
+        }
+    }
+
+    private static func isChord(_ piece: String) -> Bool {
+        let sides = piece.components(separatedBy: "/")
+        func named(_ side: String) -> Bool { split(side).map { isQuality(Substring($0.rest)) } ?? false }
+        // «C6/9»: a number after the slash is no bass, and «G/» leaves it empty.
+        return named(sides[0]) && sides.dropFirst().allSatisfy { side in named(side) || !side.contains(where: \.isLetter) }
+    }
+
+    /// What may stand beside a chord: marks («-», «//»), how many times («x2», «2x», «x 2») and the end of the chord
+    /// before it, typed apart («D (add9)», «D no3»).
+    private static func isMark(_ piece: String) -> Bool {
+        if !piece.contains(where: \.isLetter) { return true }
+        let times = piece.lowercased().replacingOccurrences(of: "×", with: "x")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "()"))
+        if times.filter({ $0 == "x" }).count == 1, times.hasPrefix("x") || times.hasSuffix("x"),
+           times.allSatisfy({ $0 == "x" || isDigit($0) }) { return true }
+        return piece.contains(where: isDigit) && isQuality(Substring(piece))
+    }
+
+    /// A bracket cut into its pieces and what stands between them: a space, a bar, and a dash, a comma or a parenthesis
+    /// right before a chord. Joined again they are the bracket, letter by letter.
+    private static func pieces(_ bracket: String) -> [String] {
+        let typed = Array(bracket)
+        func cuts(_ at: Int) -> Bool {
+            if typed[at].isWhitespace || typed[at] == "|" { return true }
+            var i = at
+            while i < typed.count, "-–—,(".contains(typed[i]) { i += 1 }
+            return i > at && i < typed.count && "ABCDEFG".contains(typed[i])
+        }
+        var out: [String] = []
+        var between: Bool?
+        for i in typed.indices {
+            let cut = cuts(i)
+            if cut == between { out[out.count - 1].append(typed[i]) } else { out.append(String(typed[i])) }
+            between = cut
+        }
+        return out
+    }
+
+    /// A bracket is chords only when one of its pieces is a chord and every other is one too or stands beside one: «G»,
+    /// «G D x2», «Am - G», «G | D», and never «Coro», «G Coro», «N.C.» or «x2».
+    static func isChords(_ bracket: String) -> Bool {
+        let typed = pieces(bracket).filter { !$0.allSatisfy(\.isWhitespace) }
+        return typed.contains(where: isChord) && typed.allSatisfy { isChord($0) || isMark($0) }
     }
 
     static func rootIndex(_ key: String) -> Int? {
@@ -472,15 +542,88 @@ enum Transpose {
         return i == j && x.rest == y.rest
     }
 
-    private static func token(_ token: String, by semitones: Int) -> String {
-        guard let parts = split(token), let i = index[parts.root] else { return token }
-        return note(at: i + semitones) + parts.rest
+    // Spelling (ADR-0101). A pitch has two names and the key says which is right: the same black key is G♯ in E and
+    // A♭ in E♭. A moved chord is named by what it does in the key that sounds: its root by its degree, its bass by
+    // the chord above it (the third of A is C♯, in F too). A chart at rest keeps what its author typed.
+
+    /// The name each key goes by, by pitch: the one with fewer accidentals.
+    private static let majorKeys = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+    private static let minorKeys = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B"]
+
+    private static let letters = ["C", "D", "E", "F", "G", "A", "B"]
+    private static let letterPitch = [0, 2, 4, 5, 7, 9, 11]
+    /// Semitones above the tonic, as letters above it: for a chord's root.
+    private static let degree = [0, 0, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6]
+    /// The same for a diminished chord: a leading note, so the raised degree and never the lowered one.
+    private static let diminishedDegree = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6]
+    private static let diatonic: Set<Int> = [0, 2, 4, 5, 7, 9, 11]
+    private static let plainOutsideTheScale: Set<String> = ["Cb", "Fb", "E#", "B#"]
+
+    private struct Scale {
+        let letter: Int
+        let pitch: Int
     }
 
-    /// At rest a key keeps the spelling it was written in (`Db` stays `Db`).
-    static func key(_ key: String, by semitones: Int) -> String {
-        semitones % 12 == 0 ? key : token(key, by: semitones)
+    private static func mod(_ n: Int, _ size: Int) -> Int { ((n % size) + size) % size }
+
+    private static func isMinor(_ quality: String) -> Bool { quality.hasPrefix("m") && !quality.hasPrefix("maj") }
+
+    private static func isDiminished(_ written: String) -> Bool {
+        let quality = written.replacingOccurrences(of: "♭", with: "b")
+        if ["dim", "°", "º", "ø", "o7"].contains(where: { quality.hasPrefix($0) }) || quality == "o" { return true }
+        return ["mb5", "m7b5", "m(b5", "m7(b5", "m-5", "m7-5"].contains { quality.hasPrefix($0) }
     }
+
+    /// The pitch written with this letter; nil when it would take a double accidental.
+    private static func named(letter: Int, pitch: Int) -> String? {
+        let l = mod(letter, 7)
+        switch mod(pitch - letterPitch[l], 12) {
+        case 0: return letters[l]
+        case 1: return letters[l] + "#"
+        case 11: return letters[l] + "b"
+        default: return nil
+        }
+    }
+
+    private static func letter(of name: String) -> Int { letters.firstIndex(of: String(name.prefix(1))) ?? 0 }
+
+    /// Where the key's major scale starts: its own tonic, or the relative major's for a minor key.
+    private static func scale(of key: String) -> Scale? {
+        guard let parts = split(key), let pitch = index[parts.root] else { return nil }
+        let start = letter(of: parts.root)
+        return isMinor(parts.rest) ? Scale(letter: start + 2, pitch: mod(pitch + 3, 12)) : Scale(letter: start, pitch: pitch)
+    }
+
+    private static func inKey(_ pitch: Int, _ scale: Scale, leading: Bool = false) -> String {
+        let interval = mod(pitch - scale.pitch, 12)
+        let steps = (leading ? diminishedDegree : degree)[interval]
+        guard let name = named(letter: scale.letter + steps, pitch: pitch) else { return note(at: pitch) }
+        // Outside the scale a white key keeps its plain name: «E» in a chart in D♭, never «F♭».
+        return !diatonic.contains(interval) && plainOutsideTheScale.contains(name) ? note(at: pitch) : name
+    }
+
+    /// The bass of a slash chord: a note of the chord is spelled from its root, any other from the key.
+    private static func bass(_ pitch: Int, under root: String, _ quality: String, _ scale: Scale) -> String {
+        let third = isMinor(quality) || isDiminished(quality) ? 3 : 4
+        let above: Int
+        switch mod(pitch - (index[root] ?? 0), 12) {
+        case third: above = 2
+        case 7: above = 4
+        case 10, 11: above = 6
+        default: return inKey(pitch, scale)
+        }
+        return named(letter: letter(of: root) + above, pitch: pitch) ?? note(at: pitch)
+    }
+
+    /// At rest a key keeps the spelling it was written in (`Db` stays `Db`); moved, it takes the name that key goes by.
+    static func key(_ key: String, by semitones: Int) -> String {
+        guard semitones % 12 != 0, let parts = split(key), let i = index[parts.root] else { return key }
+        return (isMinor(parts.rest) ? minorKeys : majorKeys)[mod(i + semitones, 12)] + parts.rest
+    }
+
+    /// Whether going from one shift to another is heard as going up, by the shorter way round: from ten half tones to
+    /// none (a chart in A opened in G, taken back to A) is up two.
+    static func rises(from: Int, to: Int) -> Bool { (1...5).contains(mod(to - from, 12)) }
 
     /// The smallest capo that lets a guitar play the sounding key with open shapes (C, A, G, E,
     /// D): fret 0 when the key is already one of them. The web's `capoSuggestion`.
@@ -493,10 +636,91 @@ enum Transpose {
         return nil
     }
 
+    /// What a bracket holds, moved by `semitones` and written as `sounding`, the key that then sounds (`key`'s answer),
+    /// writes it. Several chords in one bracket all move; words stay as they were typed. With no key to go by, one name
+    /// per pitch.
+    static func chord(_ bracket: String, by semitones: Int, sounding: String?) -> String {
+        guard semitones % 12 != 0, isChords(bracket) else { return bracket }
+        let scale = sounding.flatMap { Self.scale(of: $0) }
+        return pieces(bracket).map { isChord($0) ? moved($0, by: semitones, in: scale) : $0 }.joined()
+    }
+
     /// Each side of a slash chord moves on its own: `G/B` up two is `A/C#`.
-    static func chord(_ chord: String, by semitones: Int) -> String {
-        if semitones % 12 == 0 { return chord }
-        return chord.components(separatedBy: "/").map { token($0, by: semitones) }.joined(separator: "/")
+    private static func moved(_ chord: String, by semitones: Int, in scale: Scale?) -> String {
+        var above: (root: String, quality: String)?
+        return chord.components(separatedBy: "/").enumerated().map { place, part in
+            guard let parts = split(part), let i = index[parts.root] else { return part }
+            let pitch = mod(i + semitones, 12)
+            let name: String
+            if let scale {
+                if let above {
+                    name = bass(pitch, under: above.root, above.quality, scale)
+                } else {
+                    name = inKey(pitch, scale, leading: isDiminished(parts.rest))
+                }
+            } else {
+                name = note(at: pitch)
+            }
+            if place == 0 { above = (name, parts.rest) }
+            return name + parts.rest
+        }.joined(separator: "/")
+    }
+
+    // How a key and a chord are SHOWN (app/utils/formatKey.ts): «B♭» and «F♯m», real symbols (Frank, 2026-10-22:
+    // «Prefiero B♭»). The stored spelling stays the identity everywhere a key is compared or sent.
+
+    /// The name a key goes by, however it was stored: `C#` is «Db», `Abm` is «G#m», `Gb` is «F#» (ADR-0101), so one key
+    /// never reads two ways on two screens. What is no single key («Modal», `D/F#`) stays as written.
+    private static func usual(_ key: String) -> String {
+        let key = key.trimmingCharacters(in: .whitespaces)
+        guard let parts = split(key.prefix(1).uppercased() + key.dropFirst()), let i = index[parts.root],
+              isQuality(Substring(parts.rest))
+        else { return key }
+        return (isMinor(parts.rest) ? minorKeys : majorKeys)[i] + parts.rest
+    }
+
+    /// A key for the screen: `Bb` is «B♭», `C#` is «D♭», `D/F#` is «D/F♯».
+    static func shown(_ key: String) -> String { typed(usual(key)) }
+
+    /// A key in the very spelling it was typed in, for the one place that is chosen: the song's editor.
+    static func typed(_ key: String) -> String {
+        key.trimmingCharacters(in: .whitespaces).components(separatedBy: "/").map { part in
+            guard let parts = split(part.prefix(1).uppercased() + part.dropFirst()) else { return part }
+            return symbols(parts.root) + parts.rest
+        }.joined(separator: "/")
+    }
+
+    /// What a bracket holds, for the screen: each chord with its root, its bass and its altered notes (`C#m7b5` is
+    /// «C♯m7♭5»). Words stay as typed.
+    static func shownChord(_ bracket: String) -> String {
+        guard isChords(bracket) else { return bracket }
+        return pieces(bracket).map { isChord($0) ? symbolled($0) : $0 }.joined()
+    }
+
+    private static func symbolled(_ chord: String) -> String {
+        chord.components(separatedBy: "/").map { part in
+            guard let parts = split(part) else { return part }
+            var out = symbols(parts.root)
+            let rest = Array(parts.rest)
+            for (i, character) in rest.enumerated() {
+                let alters = (character == "b" || character == "#") && i + 1 < rest.count && ("0"..."9").contains(rest[i + 1])
+                out += alters ? symbols(String(character)) : String(character)
+            }
+            return out
+        }.joined(separator: "/")
+    }
+
+    /// A key for VoiceOver, under the same name it is shown: «B bemol», «F sostenido menor».
+    static func spoken(_ key: String) -> String {
+        usual(key).components(separatedBy: "/").map { part in
+            guard let parts = split(part), index[parts.root] != nil else { return part }
+            let accidental = parts.root.hasSuffix("b") ? " bemol" : parts.root.hasSuffix("#") ? " sostenido" : ""
+            return String(parts.root.prefix(1)) + accidental + (parts.rest == "m" ? " menor" : parts.rest)
+        }.joined(separator: " sobre ")
+    }
+
+    private static func symbols(_ root: String) -> String {
+        root.replacingOccurrences(of: "b", with: "♭").replacingOccurrences(of: "#", with: "♯")
     }
 }
 
@@ -532,16 +756,52 @@ enum ChartOpening {
         return asWritten
     }
 
+    /// How far this chart is moved to be back where ↺ takes it: the service's key, or the written one outside of a service.
+    static func home(written: String?, playKey: String?) -> Int {
+        guard let from = written.flatMap(Transpose.rootIndex), let to = playKey.flatMap(Transpose.rootIndex) else { return 0 }
+        return ((to - from) % 12 + 12) % 12
+    }
+
     /// A choice made earlier still names the same chart: the song may have been edited, or read again, since.
     static func fits(_ choice: ChartChoice, charts: [SongChart], songKey: String?) -> Bool {
         charts.indices.contains(choice.chart) && written(charts[choice.chart], songKey: songKey) == choice.written
+    }
+
+    /// The chart and key on screen: what was picked, while it still fits, else what the song opens on. The page, its
+    /// head and Atril all ask here, so the three always name one key.
+    static func shown(charts: [SongChart], songKey: String?, playKey: String?, picked: ChartChoice?) -> ChartChoice {
+        if let picked, fits(picked, charts: charts, songKey: songKey) { return picked }
+        return choice(charts: charts, songKey: songKey, playKey: playKey)
+    }
+
+    /// The key a player reads in, from the chart on screen: moved with it, and its written one when it is plain text,
+    /// which cannot be moved. Nil with no chart, or one nobody wrote a key on.
+    static func sounding(_ detail: SongDetail, playKey: String?, picked: ChartChoice?) -> String? {
+        guard !detail.charts.isEmpty else { return nil }
+        let now = shown(charts: detail.charts, songKey: detail.song.key, playKey: playKey, picked: picked)
+        return now.written.map { Transpose.key($0, by: now.semitones) }
+    }
+
+    /// The key pill in a song's head: the one that sounds, moving with the chart's, and for «orig.» the song's own when
+    /// it was opened in a service's key, else the one its chart is written in, which the stepper goes back to. With no
+    /// chart that moves it is the key the team plays the song in, which nothing else on the page would say.
+    static func head(_ detail: SongDetail, playKey: String?, picked: ChartChoice?) -> (key: String?, original: String?) {
+        let own = detail.song.key
+        guard !detail.charts.isEmpty else { return (playKey ?? own, own) }
+        let now = shown(charts: detail.charts, songKey: own, playKey: playKey, picked: picked)
+        guard detail.charts[now.chart].chordPro, let written = now.written, Transpose.rootIndex(written) != nil else {
+            return (playKey ?? own, own)
+        }
+        return (Transpose.key(written, by: now.semitones), playKey == nil ? written : own ?? written)
     }
 }
 
 /// The chart and key a person picked on a song, remembered while the app stays open. Filed by the song AND the key it
 /// was opened to be played in: the same song in another service, in another key, or from the Biblioteca (no service
-/// key) opens in its own, never in what was picked for this one.
+/// key) opens in its own, never in what was picked for this one. The song's page and Atril both read it, so a key moved
+/// in one shows in the other.
 @MainActor
+@Observable
 final class SongKeyMemory {
     private struct Place: Hashable {
         let slug: String
@@ -600,6 +860,14 @@ enum ChordPro {
         guard case .chords(let segments) = line else { return line }
         let words = segments.map(\.lyric).joined()
         return words.trimmingCharacters(in: .whitespaces).isEmpty ? nil : .text(words)
+    }
+
+    /// There are chords to hide: a chart whose brackets only name its sections has none.
+    static func hasChords(_ content: String) -> Bool {
+        lines(content).contains { line in
+            guard case .chords(let segments) = line else { return false }
+            return segments.contains { $0.chord.map(Transpose.isChords) ?? false }
+        }
     }
 
     /// The chart's lines as they are drawn: whole, or without their chords.

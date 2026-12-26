@@ -21,31 +21,31 @@ function seats(over: Partial<NormalizedSeats> = {}): NormalizedSeats {
   return { leads: [], bgvs: [], chorus: [], instruments: [], foh: [], ...over };
 }
 
-const titoCoroDrums = seats({ chorus: ["tito"], instruments: [{ instrument: "Drums", personId: "tito" }] });
+const ikerCoroDrums = seats({ chorus: ["iker"], instruments: [{ instrument: "Drums", personId: "iker" }] });
 
 describe("addedSeatClashes", () => {
   it("refuses Coro + Drums on a create for an unmarked member, and allows it for a marked one", () => {
-    const added = addedSeatClashes(null, titoCoroDrums, NONE);
+    const added = addedSeatClashes(null, ikerCoroDrums, NONE);
     expect(added).toHaveLength(1);
-    expect(added[0].memberId).toBe("tito");
+    expect(added[0].memberId).toBe("iker");
     expect(added[0].seats.map((s) => s.label)).toEqual(["Coro", "Drums"]);
-    expect(addedSeatClashes(null, titoCoroDrums, new Set(["tito"]))).toEqual([]);
+    expect(addedSeatClashes(null, ikerCoroDrums, new Set(["iker"]))).toEqual([]);
   });
 
   it("adds nothing when an edit keeps an old pair and changes something else", () => {
-    const after = { ...titoCoroDrums, foh: [{ role: "Console", personId: "anel" }] };
-    expect(addedSeatClashes(titoCoroDrums, after, NONE)).toEqual([]);
+    const after = { ...ikerCoroDrums, foh: [{ role: "Console", personId: "anel" }] };
+    expect(addedSeatClashes(ikerCoroDrums, after, NONE)).toEqual([]);
   });
 
   it("adds both new pairs when Bass joins an old Coro + Drums", () => {
     const after = seats({
-      chorus: ["tito"],
+      chorus: ["iker"],
       instruments: [
-        { instrument: "Drums", personId: "tito" },
-        { instrument: "Bass", personId: "tito" },
+        { instrument: "Drums", personId: "iker" },
+        { instrument: "Bass", personId: "iker" },
       ],
     });
-    const added = addedSeatClashes(titoCoroDrums, after, NONE);
+    const added = addedSeatClashes(ikerCoroDrums, after, NONE);
     expect(added.map((c) => c.seats.map((s) => s.label))).toEqual([
       ["Coro", "Bass"],
       ["Bass", "Drums"],
@@ -64,14 +64,14 @@ describe("addedSeatClashes", () => {
   });
 
   it("adds nothing when one side of an old pair is removed", () => {
-    expect(addedSeatClashes(titoCoroDrums, seats({ chorus: ["tito"] }), NONE)).toEqual([]);
+    expect(addedSeatClashes(ikerCoroDrums, seats({ chorus: ["iker"] }), NONE)).toEqual([]);
   });
 
   it("reads a stored «drums» and a requested «Drums» as one seat", () => {
-    const stored = seats({ chorus: ["tito"], instruments: [{ instrument: "drums", personId: "tito" }] });
-    expect(addedSeatClashes(stored, titoCoroDrums, NONE)).toEqual([]);
-    const oddStored = seats({ chorus: ["tito"], instruments: [{ instrument: "cajón", personId: "tito" }] });
-    const oddAfter = seats({ chorus: ["tito"], instruments: [{ instrument: "Cajón", personId: "tito" }] });
+    const stored = seats({ chorus: ["iker"], instruments: [{ instrument: "drums", personId: "iker" }] });
+    expect(addedSeatClashes(stored, ikerCoroDrums, NONE)).toEqual([]);
+    const oddStored = seats({ chorus: ["iker"], instruments: [{ instrument: "cajón", personId: "iker" }] });
+    const oddAfter = seats({ chorus: ["iker"], instruments: [{ instrument: "Cajón", personId: "iker" }] });
     expect(addedSeatClashes(oddStored, oddAfter, NONE)).toEqual([]);
   });
 
@@ -102,11 +102,11 @@ describe("addedSeatClashes", () => {
 });
 
 describe("seatClashSentence", () => {
-  const [coroDrums] = addedSeatClashes(null, titoCoroDrums, NONE);
+  const [coroDrums] = addedSeatClashes(null, ikerCoroDrums, NONE);
 
   it("names the person, both seats and, for voz + instrumento, the Miembros checkbox", () => {
-    expect(seatClashSentence("Tito", coroDrums)).toBe(
-      `Tito quedaría en Coro y Drums en el mismo servicio; ${SINGS_AND_PLAYS_HINT}.`,
+    expect(seatClashSentence("Iker", coroDrums)).toBe(
+      `Iker quedaría en Coro y Drums en el mismo servicio; ${SINGS_AND_PLAYS_HINT}.`,
     );
   });
 
@@ -126,17 +126,17 @@ describe("seatClashSentence", () => {
 
 describe("seatClashDetails / seatClashSentencesOf", () => {
   it("round-trips the sentence through a refusal body, and never needs the id to render", () => {
-    const details = seatClashDetails(addedSeatClashes(null, titoCoroDrums, NONE), new Map([["tito", "Tito"]]));
+    const details = seatClashDetails(addedSeatClashes(null, ikerCoroDrums, NONE), new Map([["iker", "Iker"]]));
     expect(details).toEqual([
-      expect.objectContaining({ memberId: "tito", name: "Tito", seats: ["Coro", "Drums"] }),
+      expect.objectContaining({ memberId: "iker", name: "Iker", seats: ["Coro", "Drums"] }),
     ]);
     const sentences = seatClashSentencesOf({ error: "invalid_request", details: { issues: ["seat_clash"], seatClashes: details } });
     expect(sentences).toEqual([details[0].sentence]);
-    expect(sentences.join(" ")).not.toContain("tito");
+    expect(sentences.join(" ")).not.toContain("iker");
   });
 
   it("names an unread member with the fallback", () => {
-    const [detail] = seatClashDetails(addedSeatClashes(null, titoCoroDrums, NONE), new Map());
+    const [detail] = seatClashDetails(addedSeatClashes(null, ikerCoroDrums, NONE), new Map());
     expect(detail.name).toBe(UNKNOWN_MEMBER_NAME);
   });
 

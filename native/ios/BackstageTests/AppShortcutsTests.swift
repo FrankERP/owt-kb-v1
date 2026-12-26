@@ -22,6 +22,21 @@ final class AppShortcutsTests: XCTestCase {
         XCTAssertNil(shortcuts.topPage)
     }
 
+    func testTheKeyMovesOnTheSongOnScreenAndNeverUnderAtril() {
+        let shortcuts = AppShortcuts(sheetIsUp: { false })
+        shortcuts.moveKey(by: 1)
+        XCTAssertEqual(shortcuts.keyMoves, 0, "no page on screen")
+        shortcuts.pageShown(UUID())
+        shortcuts.moveKey(by: -1)
+        shortcuts.moveKey(by: -1)
+        XCTAssertEqual(shortcuts.keyMoves, 2, "twice is two half steps")
+        XCTAssertEqual(shortcuts.keyMove, -1)
+        let covered = AppShortcuts(sheetIsUp: { true })
+        covered.pageShown(UUID())
+        covered.moveKey(by: 1)
+        XCTAssertEqual(covered.keyMoves, 0)
+    }
+
     func testUnderASheetTheScreenBehindDoesNotMove() {
         let shortcuts = AppShortcuts(sheetIsUp: { true })
         shortcuts.pageShown(UUID())

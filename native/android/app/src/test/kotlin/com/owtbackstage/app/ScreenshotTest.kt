@@ -6,21 +6,37 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.owtbackstage.app.ui.AppActions
 import com.owtbackstage.app.ui.BS
 import com.owtbackstage.app.ui.BackstageApp
 import com.owtbackstage.app.ui.BackstageTheme
+import com.owtbackstage.app.ui.BrandButton
 import com.owtbackstage.app.ui.HomeScreen
+import com.owtbackstage.app.ui.QuietIcon
+import com.owtbackstage.app.ui.QuietState
+import com.owtbackstage.app.ui.Segment
+import com.owtbackstage.app.ui.Segments
 import com.owtbackstage.app.ui.ServicePage
 import com.owtbackstage.app.ui.AvailabilityLens
 import com.owtbackstage.app.ui.CalendarLens
@@ -38,6 +54,7 @@ import com.owtbackstage.core.MyAvailabilityStore
 import com.owtbackstage.core.LibraryRead
 import com.owtbackstage.core.LibraryStore
 import com.owtbackstage.core.LibraryFilters
+import com.owtbackstage.core.SongChart
 import com.owtbackstage.core.SongLoad
 import com.owtbackstage.core.SongSeed
 import com.owtbackstage.core.SongReading
@@ -57,7 +74,13 @@ import kotlinx.coroutines.MainScope
 import com.owtbackstage.app.ui.LibraryFiltersSheet
 import com.owtbackstage.app.ui.LocalOpenSong
 import com.owtbackstage.app.ui.PlayedSet
+import com.owtbackstage.app.ui.LocalOpenStage
+import com.owtbackstage.app.ui.LocalSongReading
+import com.owtbackstage.app.ui.rememberSongReading
 import com.owtbackstage.app.ui.SongPage
+import com.owtbackstage.app.ui.StageView
+import com.owtbackstage.core.Stage
+import com.owtbackstage.core.following
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.owtbackstage.core.AppState
@@ -191,6 +214,13 @@ class ScreenshotTest {
         BackstageApp(AppState(phase = Phase.SignedOut(AppController.ACCOUNT_DISABLED)), SampleData.NOW, NoActions)
     }
 
+    /** Signed in with nothing kept on the phone yet: the first frame. */
+    @Test fun launchSkeleton() = shot("145-abriendo") { BackstageApp(AppState(phase = Phase.Entering), SampleData.NOW, NoActions) }
+
+    /** A tablet's blocks stand where its two columns will. */
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun tabletLaunchSkeleton() = shot("156-tablet-abriendo") { BackstageApp(AppState(phase = Phase.Entering), SampleData.NOW, NoActions) }
+
     @Test fun home() = shot("03-inicio") { BackstageApp(signedIn, SampleData.NOW, NoActions) }
 
     @Test fun homeLight() = shot("04-inicio-claro", dark = false) { BackstageApp(signedIn, SampleData.NOW, NoActions) }
@@ -255,6 +285,41 @@ class ScreenshotTest {
     }
 
     @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun tabletHomeAcross() = shot("150-tablet-inicio-horizontal") { BackstageApp(everywhere, SampleData.NOW, NoActions) }
+
+    /** On a tablet the service chosen stands beside the list, and still does in a new activity. */
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun tabletCalendarKeepsTheServiceBesideTheList() {
+        val restoring = StateRestorationTester(compose)
+        restoring.setContent {
+            BackstageTheme(dark = true) { BackstageApp(everywhere, SampleData.NOW, NoActions, initialTab = MainTab.Calendar) }
+        }
+        compose.onNodeWithText("Elige un servicio para ver aquí su setlist y su equipo.").assertExists()
+        compose.onNodeWithText("NOCHEBUENA").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("EQUIPO").assertExists()
+        compose.onNode(hasContentDescription("Agenda")).assertExists()
+        restoring.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        compose.onNodeWithText("EQUIPO").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/151-tablet-calendario-servicio.png")
+    }
+
+    /** On a phone the same tap opens the service's page over the list. */
+    @Test fun phoneCalendarOpensThePage() {
+        compose.setContent {
+            BackstageTheme(dark = true) { BackstageApp(everywhere, SampleData.NOW, NoActions, initialTab = MainTab.Calendar) }
+        }
+        compose.onNodeWithText("NOCHEBUENA").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("EQUIPO").assertExists()
+        compose.onNode(hasContentDescription("Agenda")).assertDoesNotExist()
+        compose.onNode(hasContentDescription("Volver")).performClick()
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Agenda")).assertExists()
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
     @Test fun tabletAvailability() = shot("18-tablet-disponibilidad-horizontal") { Availability(AvailabilityLens.Calendar) }
 
     @Test fun availabilityEntry() = shot("19-entrada-disponibilidad") {
@@ -269,6 +334,18 @@ class ScreenshotTest {
         val actions = remember { FakeActions().also { it.availability.mark(listOf("2026-12-31")) } }
         val state by actions.availability.state.collectAsState()
         MyAvailabilityScreen(state, actions, back = {}, initialLens = lens)
+    }
+
+    /** The largest text: the buttons wrap instead of being cut, and one that is off is dimmed whole. */
+    @Test fun buttonsAtTheLargestText() = shot("155-botones-letra-grande") {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+            Column(Modifier.fillMaxWidth().background(BS.base).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                QuietState("No pudimos cargar las canciones de esta semana.", QuietIcon.Failed, action = "Intentar de nuevo en un momento") {}
+                BrandButton("Generar otra vez los servicios", {}, wide = false)
+                BrandButton("Generar otra vez los servicios", {}, wide = false, enabled = false)
+                Segments(listOf(Segment(0, "Todas", 3), Segment(1, "Pendientes")), 0, {})
+            }
+        }
     }
 
     // Part 2: the Biblioteca.
@@ -349,6 +426,15 @@ class ScreenshotTest {
                 SongPage(SongSeed.of(SampleData.mixed.song), SongLoad.Loaded(SampleData.mixed), retry = {})
             }
         }
+    }
+
+    /** A part slowed down and repeating, with its two ends on the wave. */
+    @Test fun playerPractice() = shot("144-reproductor-practica") {
+        val mixes = remember {
+            MixPlayer.fixture(MainScope(), SampleData.mixState(MixPlayer.Status.Playing).let { it.copy(rate = 0.75f, loop = MixPlayer.Loop(it.duration * 0.2, it.duration * 0.4)) })
+        }
+        val state by mixes.state.collectAsState()
+        Column(Modifier.fillMaxWidth().background(BS.base).padding(top = 24.dp)) { MixPlayerSheet(state, mixes) }
     }
 
     @Test fun miniPlayerAlone() = shot("31-barra-sola") {
@@ -438,6 +524,7 @@ class ScreenshotTest {
                 push(PushAuthorization.Denied),
                 push(PushAuthorization.Authorized),
                 push(PushAuthorization.Authorized, PushTestOutcome.Sent(1)),
+                push(PushAuthorization.Authorized, PushTestOutcome.Silenced("Alabanza")),
                 push(PushAuthorization.Authorized, PushTestOutcome.NotSent("no_device", emptyList())),
                 push(PushAuthorization.Authorized, PushTestOutcome.NotSent(null, listOf("messaging/registration-token-not-registered"))),
             ).map { it.state.value }
@@ -591,7 +678,9 @@ class ScreenshotTest {
     @Config(qualifiers = "+h2100dp")
     @Test fun songFromSetlist() = shot("54-cancion-desde-setlist") {
         Column(Modifier.fillMaxWidth().background(BS.base)) {
-            SongPage(SongSeed.of(SampleData.next.songs[0])!!, SongLoad.Loaded(SampleData.played), retry = {})
+            CompositionLocalProvider(LocalOpenStage provides {}) {
+                SongPage(SongSeed.of(SampleData.next.songs[0], SampleData.next.songs)!!, SongLoad.Loaded(SampleData.played), retry = {}, next = {})
+            }
         }
     }
 
@@ -658,5 +747,163 @@ class ScreenshotTest {
         val actions = remember { FakeActions(kids = MinistryStore<KidsMemberBody>({ CalendarRead.Loaded(body) }, { it.today })) }
         val me = SampleData.me.copy(ministries = listOf("kids"))
         BackstageApp(AppState(phase = Phase.SignedIn(me), services = ServicesState.NotInWorship), SampleData.NOW, actions, initialTab = MainTab.Kids)
+    }
+
+    // Atril (ADR-0102).
+
+    /** [hint]: a phone that has not opened Atril yet, which is told where to tap. */
+    @Composable
+    private fun Stand(stage: Stage, load: SongLoad?, hint: Boolean = false, go: (Int) -> Unit = {}) {
+        val context = LocalContext.current
+        remember { SongReading(PrefsKeyValueStore(context, "song")).also { reading -> if (!hint) while (reading.stageOpens()) Unit } }
+        StageView(stage, load, retry = {}, go = go, close = {})
+    }
+
+    /** A song of thirty lines, which no phone holds on one page. */
+    private val long = SampleData.played.copy(
+        charts = listOf(SampleData.played.charts[0].copy(content = (1..30).joinToString("\n") { "[G]Línea $it" })),
+    )
+    private fun line(number: Int) = compose.onNode(hasContentDescription("Línea $number"))
+
+    /** A tap [across] the screen, over the words. */
+    private fun tapWords(across: Float) {
+        compose.onRoot().performTouchInput { click(Offset(width * across, height * 0.6f)) }
+        compose.waitForIdle()
+    }
+
+    @Test fun atril() = shot("140-atril") { Stand(Stage(SampleData.next.songs), SongLoad.Loaded(SampleData.played)) }
+
+    @Test fun atrilLyricsLight() = shot("141-atril-letra-claro", dark = false) {
+        Stand(Stage(SampleData.next.songs, 1), SongLoad.Loaded(SampleData.lyrics))
+    }
+
+    /** One song that cannot be read: the words say so, and the way on stays. */
+    @Test fun atrilFailed() = shot("142-atril-sin-cargar") {
+        Stand(Stage(SampleData.next.songs, 2), SongLoad.Failed(AppController.NO_CONNECTION))
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun atrilTablet() = shot("143-atril-tablet") { Stand(Stage(SampleData.next.songs), SongLoad.Loaded(SampleData.played)) }
+
+    /** The first times: the two zones over the words, and what each one does. */
+    @Test fun atrilFirstTime() = shot("148-atril-primera-vez") { Stand(Stage(SampleData.next.songs), SongLoad.Loaded(long), hint = true) }
+
+    /** «Acordes» off: the words say there are chords, and the way to them. */
+    @Test fun atrilHiddenChords() = shot("149-atril-acordes-ocultos") {
+        val context = LocalContext.current
+        remember { SongReading(PrefsKeyValueStore(context, "song")).apply { showChords = false } }
+        Stand(Stage(SampleData.next.songs), SongLoad.Loaded(SampleData.played))
+    }
+
+    /** The right of the screen turns pages and then the song; the left, from the song's top, goes back to the last page of the one before. */
+    @Test fun aTapTurnsThePageAndThenTheSong() {
+        var stage by mutableStateOf(Stage(SampleData.next.songs))
+        compose.setContent {
+            BackstageTheme(dark = true) { Stand(stage, SongLoad.Loaded(long)) { stage = stage.copy(index = it) } }
+        }
+        line(1).assertIsDisplayed()
+        line(30).assertIsNotDisplayed()
+        tapWords(0.8f)
+        assertEquals("the first tap turns the page, not the song", 0, stage.index)
+        line(1).assertIsNotDisplayed()
+        var taps = 1
+        while (stage.index == 0 && taps < 20) { tapWords(0.8f); taps += 1 }
+        assertEquals(1, stage.index)
+        line(1).assertIsDisplayed()
+        tapWords(0.1f)
+        assertEquals(0, stage.index)
+        line(30).assertIsDisplayed()
+        line(1).assertIsNotDisplayed()
+    }
+
+    /** The first tap puts the zones away AND does what its zone says. */
+    @Test fun theFirstTapOnTheZonesAlreadyTurnsThePage() {
+        compose.setContent {
+            BackstageTheme(dark = true) { Stand(Stage(SampleData.next.songs), SongLoad.Loaded(long), hint = true) }
+        }
+        line(1).assertIsDisplayed()
+        tapWords(0.8f)
+        line(1).assertIsNotDisplayed()
+    }
+
+    /** The phone goes dark at sunset: the activity is made again, and the page and the key moved by hand stay. */
+    @Test fun aNewActivityKeepsThePageAndTheKey() {
+        val restoring = StateRestorationTester(compose)
+        restoring.setContent {
+            BackstageTheme(dark = true) { Stand(Stage(SampleData.next.songs), SongLoad.Loaded(long)) }
+        }
+        compose.onNode(hasContentDescription("Subir medio tono")).performClick()
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Canción 1 de 4, Tono A bemol")).assertExists()
+        tapWords(0.8f)
+        line(1).assertIsNotDisplayed()
+        restoring.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Canción 1 de 4, Tono A bemol")).assertExists()
+        line(1).assertIsNotDisplayed()
+    }
+
+    /** The key moved in Atril is the one the song's page shows when it closes, on the dial and in the head. */
+    @Config(qualifiers = "+h2400dp")
+    @Test fun aKeyMovedInAtrilStaysOnThePage() {
+        var standing by mutableStateOf(true)
+        val songs = SampleData.next.songs
+        compose.setContent {
+            BackstageTheme(dark = true) {
+                CompositionLocalProvider(LocalSongReading provides rememberSongReading()) {
+                    if (standing) {
+                        Stand(Stage(songs), SongLoad.Loaded(SampleData.played))
+                    } else {
+                        Column(Modifier.fillMaxWidth().background(BS.base)) {
+                            SongPage(SongSeed.of(songs[0], songs, 0)!!, SongLoad.Loaded(SampleData.played), retry = {})
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNode(hasContentDescription("Subir medio tono")).performClick()
+        standing = false
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Tono A bemol", substring = true)).assertExists()
+        compose.onNodeWithText("orig. A").assertExists()
+    }
+
+    /** Larger letters in the middle of a song: the same words stay at the top. */
+    @Test fun aNewLetterSizeKeepsTheTopLine() {
+        compose.setContent {
+            BackstageTheme(dark = true) { Stand(Stage(SampleData.next.songs), SongLoad.Loaded(long)) }
+        }
+        tapWords(0.8f)
+        val first = (1..30).first { number -> runCatching { line(number).assertIsDisplayed() }.isSuccess }
+        compose.onNode(hasContentDescription("Letra más grande")).performClick()
+        compose.waitForIdle()
+        line(first).assertIsDisplayed()
+        line(first - 1).assertIsNotDisplayed()
+    }
+
+    /** A chart in plain text cannot be moved to the service's G: Atril's head says the A it is written in. */
+    @Test fun theHeadSaysTheKeyOfAPlainChart() {
+        val plain = SampleData.played.copy(charts = listOf(SongChart(key = "A", content = "A   D\nSanto", chordPro = false)))
+        compose.setContent {
+            BackstageTheme(dark = true) { Stand(Stage(SampleData.next.songs), SongLoad.Loaded(plain)) }
+        }
+        compose.onNode(hasContentDescription("Canción 1 de 4, Tono A")).assertExists()
+    }
+
+    /** «Sigue» at the end of a song opened from the set, in that song's own key; never from the Biblioteca. */
+    @Config(qualifiers = "+h2400dp")
+    @Test fun sigueOpensTheNextSongOfTheSet() {
+        var opened: SongSeed? = null
+        val songs = SampleData.next.songs
+        compose.setContent {
+            BackstageTheme(dark = true) {
+                Column(Modifier.fillMaxWidth().background(BS.base)) {
+                    SongPage(SongSeed.of(songs[0], songs)!!, SongLoad.Loaded(SampleData.played), retry = {}, next = { opened = it })
+                }
+            }
+        }
+        compose.onNode(hasContentDescription("Sigue: Ven a reinar, tono D")).performClick()
+        assertEquals("ven-a-reinar", opened?.slug)
+        assertEquals("fuego-nuevo", opened?.following?.slug)
     }
 }

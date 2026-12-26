@@ -139,7 +139,7 @@ class PlannerScreenshotTest {
     @Test
     @Config(qualifiers = "+h1100dp")
     fun kidsPair() = shot("82-kids-pareja") {
-        // «Vane y Anel» with its second member changed to Luis: the warning for published Sundays shows.
+        // «Vero y Anel» with its second member changed to Luis: the warning for published Sundays shows.
         val pair = kidsBody.pairs.first { it.id == "aB2" }
         val draft = KidsPairDraft.edit(pair).copy(second = "oTkoUkjNaMpeb-3zxCKfDw")
         Sheet("Editar pareja") {

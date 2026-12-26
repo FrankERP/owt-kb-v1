@@ -88,6 +88,51 @@ class NoticesWireTest {
         assertEquals("Hace 3 días", clock.label("2026-12-10T15:30:00Z"))
         assertEquals("12 nov 2026", clock.label("2026-11-12T18:00:00Z"))
         assertEquals("", clock.label("no es fecha"))
+        // Under the day's header, the hour alone.
+        assertEquals("Hace 2 h", clock.time("2026-12-13T15:30:00Z"))
+        assertEquals("6:00", clock.time("2026-12-13T12:00:00Z"))
+        assertEquals("9:30", clock.time("2026-12-12T15:30:00Z"))
+        assertEquals("", clock.time("no es fecha"))
+    }
+
+    private fun aviso(createdAt: String, kind: String = "", title: String = "", body: String = "") =
+        MemberNotice(createdAt, AppMinistry.Worship, kind, title, body, null, createdAt, false)
+
+    @Test fun theListGoesByCalendarDayInItsOwnOrder() {
+        val clock = NoticesClock(now = { Instant.parse(NOW_ISO) }, zone = { CDMX })
+        val days = clock.days(
+            listOf(
+                aviso("2026-12-13T18:00:20Z"),
+                aviso("2026-12-13T06:30:00Z"),
+                aviso("2026-12-13T05:30:00Z"), // 23:30 of the 12th in Mexico City
+                aviso("2026-11-12T18:00:00Z"),
+                                aviso("no es fecha"),
+            ),
+        )
+        assertEquals(listOf("Hoy", "Ayer", "Jueves 12 de noviembre", "Sin fecha"), days.map { it.title })
+        assertEquals(2, days.first().items.size)
+    }
+
+    @Test fun badNewsNeverLooksGood() {
+        fun look(kind: String, title: String, body: String = "") = NoticeLook.of(aviso("x", kind, title, body))
+        assertEquals(NoticeLook(NoticeGlyph.Proposal, NoticeTone.Good), look("proposals", "Propuesta aprobada"))
+        assertEquals(NoticeLook(NoticeGlyph.Proposal, NoticeTone.Attention), look("proposals", "Cambios solicitados"))
+        assertEquals(NoticeLook(NoticeGlyph.Person, NoticeTone.Attention), look("assignments", "Cambió tu participación", "Ya no estás en el servicio del domingo 9 ago."))
+        assertEquals(NoticeLook(NoticeGlyph.Kids, NoticeTone.Attention), look("kidsAssigned", "Ya no te toca en Kids"))
+        assertEquals(NoticeLook(NoticeGlyph.Kids, NoticeTone.Plain), look("kidsAssigned", "Te toca en Kids"))
+        assertEquals(NoticeLook(NoticeGlyph.Clock, NoticeTone.Plain), look("reminders", "Recordatorio de servicio"))
+        assertEquals("a kind this build does not know", NoticeLook(NoticeGlyph.Bell, NoticeTone.Plain), look("nuevo", "Algo"))
+    }
+
+    @Test fun thePartOfTheServiceItIsAbout() {
+        assertEquals(ServicePart.Setlist, ServicePart.of("setlist", null))
+        assertEquals(ServicePart.Setlist, ServicePart.of("setlist", "Un título nuevo"))
+        assertEquals(ServicePart.Head, ServicePart.of("assignments", "Cambió tu servicio"))
+        assertEquals(ServicePart.Messages, ServicePart.of("assignments", "Mensaje para el equipo"))
+        assertEquals(ServicePart.Review, ServicePart.of("proposals", "Propuesta reabierta"))
+        assertNull(ServicePart.of("proposals", "Propuesta aprobada"))
+        assertNull("one kind, several parts: it does not say which", ServicePart.of("assignments", null))
+        assertNull(ServicePart.of(null, null))
     }
 
     @Test fun theBadgeAndWhatTalkBackSays() {

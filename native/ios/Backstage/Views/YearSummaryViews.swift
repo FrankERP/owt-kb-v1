@@ -31,7 +31,6 @@ struct YearSummaryScreen: View {
     @Environment(AppModel.self) private var model
     /// nil while the first read is in flight.
     @State private var load: YearSummaryLoad?
-    @State private var refreshes = 0
 
     var body: some View {
         ScrollView {
@@ -44,9 +43,8 @@ struct YearSummaryScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .refreshable {
-            if await reload() { refreshes += 1 }
+            _ = await reload()
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
         .task {
             if load == nil { _ = await reload() }
         }
@@ -61,18 +59,13 @@ struct YearSummaryScreen: View {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             case .forbidden:
                 header(nil)
-                quiet(YearSummaryCopy.forbidden)
+                QuietState(YearSummaryCopy.forbidden, .closed)
             case .notOpen:
                 header(nil)
-                quiet(YearSummaryCopy.notOpen)
+                QuietState(YearSummaryCopy.notOpen, .closed)
             case .failed:
                 header(nil)
-                VStack(spacing: 12) {
-                    quiet(YearSummaryCopy.failed)
-                    Button(YearSummaryCopy.retry) { Task { _ = await reload() } }
-                        .buttonStyle(BrandButtonStyle())
-                        .padding(.horizontal, 40)
-                }
+                QuietState(YearSummaryCopy.failed, .failed, action: YearSummaryCopy.retry) { Task { _ = await reload() } }
             case .loaded(let year):
                 header(year)
                 YearStats(year: year)
@@ -103,7 +96,7 @@ struct YearSummaryScreen: View {
     private func reload() async -> Bool {
         let answer = await model.yearSummary()
         if case .loaded = answer {
-            withAnimation(.snappy) { load = answer }
+            withAnimation(Motion.fade) { load = answer }
             return true
         }
         // Only a failed read keeps the summary on screen; a refusal (no longer admin, closed) replaces it.
@@ -113,15 +106,6 @@ struct YearSummaryScreen: View {
         }
         load = answer
         return false
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
     }
 }
 
@@ -213,8 +197,9 @@ private struct YearSongsCard: View {
                 }
                 if songs.count > 5 {
                     Button(all ? YearSummaryCopy.showLess : YearSummaryCopy.showAll(songs.count)) {
-                        withAnimation(.snappy) { all.toggle() }
+                        withAnimation(Motion.slide) { all.toggle() }
                     }
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(15, .semibold))
                     .foregroundStyle(BS.accent)
                 }
@@ -237,12 +222,13 @@ private struct YearSeatsCard: View {
             ForEach(seats) { group in
                 VStack(alignment: .leading, spacing: 8) {
                     Button {
-                        withAnimation(.snappy) { opened = opened == group.seat ? nil : group.seat }
+                        withAnimation(Motion.slide) { opened = opened == group.seat ? nil : group.seat }
                     } label: {
                         seatLine(group, most: most)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .disabled(group.people.isEmpty)
+                    .staysBright()
                     .accessibilityHint(group.people.isEmpty ? "" : "Muestra a cada quien")
                     if opened == group.seat {
                         VStack(spacing: 8) {

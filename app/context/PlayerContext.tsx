@@ -54,6 +54,20 @@ export interface PlayerQueue {
   index: number;
 }
 
+/** A part played over and over, in seconds. `b` is null while only its start is marked. */
+export interface PlayerLoop {
+  a: number;
+  b: number | null;
+}
+
+/** The speeds of a mix. Below half, a stretched voice stops being one. */
+export const PLAYER_RATES = [1, 0.75, 0.5] as const;
+export const nextRate = (rate: number): number =>
+  PLAYER_RATES[((PLAYER_RATES as readonly number[]).indexOf(rate) + 1) % PLAYER_RATES.length];
+
+/** Shorter than this a part is a double tap, not a phrase. */
+const MIN_LOOP_S = 1;
+
 interface PlayerContextValue {
   player: PlayerState;
   /** Counts the tracks that failed with nothing left to move on to. `AudioPlayer` says so in a
@@ -71,12 +85,23 @@ interface PlayerContextValue {
   closePlayer: (fallback?: HTMLElement | null) => void;
   seek: (fraction: number) => void;
   getAudio: () => HTMLAudioElement | null;
+  /** The speed, kept between the mixes of ONE song: the next song starts at its own. */
+  rate: number;
+  setRate: (rate: number) => void;
+  loop: PlayerLoop | null;
+  /** The first call marks where the part starts, the second where it ends (and starts repeating it). */
+  markLoop: () => void;
+  clearLoop: () => void;
   audioReady: boolean;
   sheet: SongSheetData | null;
   sheetLoading: boolean;
   sheetError: boolean;
   sheetPlayKey: string | null;
-  openSheet: (songId: string, playKey?: string) => void;
+  /** The song's place in the set it was opened from (`placeInRun`); null when it was not opened from one. */
+  sheetPlace: number | null;
+  openSheet: (songId: string, playKey?: string, at?: number) => void;
+  /** Reads again the song that did not load. */
+  retrySheet: () => void;
   closeSheet: () => void;
 }
 
@@ -97,25 +122,49 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // Whether anything is loaded, for the element's `error` listener (registered once): emptying the
   // src on close raises one too, and that is nobody's failure.
   const loadedRef = useRef(false);
+  // The song the speed was chosen for. Its slug, not its track: the band's mix and the bass's are one song.
+  const songRef = useRef<string | null>(null);
   const [queue, setQueue] = useState<PlayerQueue | null>(null);
   // The `ended` listener is registered once, so it reads the run through a ref.
   const queueRef = useRef<PlayerQueue | null>(null);
   const [audioReady, setAudioReady] = useState(false);
+  const [rate, setRateState] = useState(1);
+  const [loop, setLoopState] = useState<PlayerLoop | null>(null);
+  // Read by the `timeupdate` listener, registered once.
+  const loopRef = useRef<PlayerLoop | null>(null);
+  const setLoop = useCallback((next: PlayerLoop | null) => {
+    loopRef.current = next;
+    setLoopState(next);
+  }, []);
   const [sheet, setSheet] = useState<SongSheetData | null>(null);
   const [sheetLoading, setSheetLoading] = useState(false);
   const [sheetError, setSheetError] = useState(false);
   const [sheetPlayKey, setSheetPlayKey] = useState<string | null>(null);
+  const [sheetPlace, setSheetPlace] = useState<number | null>(null);
+  const askedRef = useRef<{ songId: string; playKey?: string; at?: number } | null>(null);
+
+  const setRate = useCallback((next: number) => {
+    const el = audioRef.current;
+    // Both: loading the next mix resets the speed to the element's default.
+    if (el) { el.defaultPlaybackRate = next; el.playbackRate = next; }
+    setRateState(next);
+  }, []);
 
   // Load and start one track. A refused `play()` (iOS outside a user gesture, a
   // failed load) leaves the transport showing ▶, never a ‖ over silence.
   const load = useCallback((track: AudioTrack) => {
     const el = audioRef.current;
     if (!el) return;
+    // A part belongs to the song it was marked in.
+    setLoop(null);
+    // So does a slow speed: a run at 0.5× went on at 0.5× through the whole set.
+    if (songRef.current !== track.songSlug) setRate(1);
+    songRef.current = track.songSlug;
     el.src = track.url;
     loadedRef.current = true;
     setPlayer({ track, isPlaying: true, loading: true });
     startPlayback(el, () => setPlayer(p => (p.track === track ? { ...p, isPlaying: false, loading: false } : p)));
-  }, []);
+  }, [setLoop, setRate]);
 
   const setRun = useCallback((next: PlayerQueue | null) => {
     queueRef.current = next;
@@ -139,6 +188,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     audioRef.current = el;
     setAudioReady(true);
     const onEnd = () => {
+      // A part marked up to the very end never reaches the check in `onTime`.
+      const part = loopRef.current;
+      if (part && part.b !== null) {
+        el.currentTime = part.a;
+        startPlayback(el, () => setPlayer(p => ({ ...p, isPlaying: false, loading: false })));
+        return;
+      }
       if (!advance(1)) setPlayer(p => ({ ...p, isPlaying: false, loading: false }));
     };
     // A mix that fails to load mid-run (a 404, a session that expired) moves on to
@@ -153,12 +209,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     };
     const onWaiting = () => setPlayer(p => (p.isPlaying && !p.loading ? { ...p, loading: true } : p));
     const onSound = () => setPlayer(p => (p.loading ? { ...p, loading: false } : p));
+    // About four times a second: a phrase comes back within a quarter of a beat or so, close enough
+    // to play along with, and a timer of its own would drain a phone on a music stand.
+    const onTime = () => {
+      const part = loopRef.current;
+      if (part && part.b !== null && el.currentTime >= part.b) el.currentTime = part.a;
+    };
+    el.addEventListener("timeupdate", onTime);
     el.addEventListener("ended", onEnd);
     el.addEventListener("error", onError);
     el.addEventListener("waiting", onWaiting);
     el.addEventListener("playing", onSound);
     el.addEventListener("canplay", onSound);
     return () => {
+      el.removeEventListener("timeupdate", onTime);
       el.removeEventListener("ended", onEnd);
       el.removeEventListener("error", onError);
       el.removeEventListener("waiting", onWaiting);
@@ -193,11 +257,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const skip = useCallback((delta: 1 | -1) => {
     const el = audioRef.current;
     if (delta === -1 && el && el.currentTime > 3) {
+      // Back to the top leaves the part being repeated; one with only its start marked is still being marked.
+      if (loopRef.current?.b != null) setLoop(null);
       el.currentTime = 0;
       return;
     }
     advance(delta);
-  }, [advance]);
+  }, [advance, setLoop]);
 
   // Lock-screen and headphone controls for a run: ⏭/⏮ move through the set while
   // the phone is in a pocket. Absent APIs (older WebViews, jsdom) are a no-op.
@@ -245,9 +311,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const closePlayer = useCallback((fallback?: HTMLElement | null) => {
     setRun(null);
+    setLoop(null);
+    setRateState(1);
     loadedRef.current = false;
     const el = audioRef.current;
-    if (el) { el.pause(); el.src = ""; }
+    if (el) { el.pause(); el.src = ""; el.defaultPlaybackRate = 1; el.playbackRate = 1; }
     setPlayer({ track: null, isPlaying: false, loading: false });
     if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
       try { navigator.mediaSession.metadata = null; } catch { /* unsupported */ }
@@ -259,15 +327,39 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       focusableTarget(fallback) ??
       focusableTarget(document.querySelector<HTMLElement>("main[data-route-main]"));
     target?.focus?.({ preventScroll: true });
-  }, [setRun]);
+  }, [setRun, setLoop]);
 
   const seek = useCallback((fraction: number) => {
     const el = audioRef.current;
     if (!el || !el.duration) return;
-    el.currentTime = fraction * el.duration;
-  }, []);
+    const to = fraction * el.duration;
+    // Going somewhere else on purpose ends the part; staying inside it does not. With only one end marked
+    // there is no part to leave yet, and the other end may be earlier.
+    const part = loopRef.current;
+    if (part && part.b !== null && (to < part.a - 0.5 || to >= part.b)) setLoop(null);
+    el.currentTime = to;
+  }, [setLoop]);
 
-  const openSheet = useCallback(async (songId: string, playKey?: string) => {
+  const markLoop = useCallback(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    const now = el.currentTime;
+    const part = loopRef.current;
+    if (!part || part.b !== null) {
+      setLoop({ a: now, b: null });
+      return;
+    }
+    // Marked backwards, the two ends change places: what was heard between them is the part.
+    const [a, b] = now < part.a ? [now, part.a] : [part.a, now];
+    if (b - a < MIN_LOOP_S) return;
+    setLoop({ a, b });
+    el.currentTime = a;
+  }, [setLoop]);
+
+  const clearLoop = useCallback(() => setLoop(null), [setLoop]);
+
+  const openSheet = useCallback(async (songId: string, playKey?: string, at?: number) => {
+    askedRef.current = { songId, playKey, at };
     sheetRequestRef.current.controller?.abort();
     const controller = new AbortController();
     const id = sheetRequestRef.current.id + 1;
@@ -276,6 +368,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setSheetError(false);
     setSheetLoading(true);
     setSheetPlayKey(playKey ?? null);
+    setSheetPlace(at ?? null);
     try {
       const res = await fetch(`/api/song/${encodeURIComponent(songId)}`, { signal: controller.signal });
       if (sheetRequestRef.current.id !== id) return;
@@ -292,6 +385,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const retrySheet = useCallback(() => {
+    const asked = askedRef.current;
+    if (asked) void openSheet(asked.songId, asked.playKey, asked.at);
+  }, [openSheet]);
+
   const closeSheet = useCallback(() => {
     sheetRequestRef.current.controller?.abort();
     sheetRequestRef.current = { id: sheetRequestRef.current.id + 1, controller: null };
@@ -299,6 +397,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setSheetLoading(false);
     setSheetError(false);
     setSheetPlayKey(null);
+    setSheetPlace(null);
   }, []);
 
   // Memoize the context value so a new identity is produced only when actual
@@ -306,8 +405,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // every consumer (all ~140 song cards) re-renders on any parent render. The
   // callbacks are already stable (useCallback), so only the state values matter.
   const value = useMemo(
-    () => ({ player, loadFailures, playTrack, queue, playQueue, skip, togglePlay, closePlayer, seek, getAudio, audioReady, sheet, sheetLoading, sheetError, sheetPlayKey, openSheet, closeSheet }),
-    [player, loadFailures, playTrack, queue, playQueue, skip, togglePlay, closePlayer, seek, getAudio, audioReady, sheet, sheetLoading, sheetError, sheetPlayKey, openSheet, closeSheet],
+    () => ({ player, loadFailures, playTrack, queue, playQueue, skip, togglePlay, closePlayer, seek, getAudio, audioReady, rate, setRate, loop, markLoop, clearLoop, sheet, sheetLoading, sheetError, sheetPlayKey, sheetPlace, openSheet, retrySheet, closeSheet }),
+    [player, loadFailures, playTrack, queue, playQueue, skip, togglePlay, closePlayer, seek, getAudio, audioReady, rate, setRate, loop, markLoop, clearLoop, sheet, sheetLoading, sheetError, sheetPlayKey, sheetPlace, openSheet, retrySheet, closeSheet],
   );
 
   return (

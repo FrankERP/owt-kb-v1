@@ -23,8 +23,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -301,7 +299,7 @@ private fun FormDialog(title: String, saving: Boolean, canSave: Boolean, save: (
         confirmButton = {
             TextButton(onClick = save, enabled = canSave && !saving) {
                 if (saving) CircularProgressIndicator(Modifier.size(16.dp), color = BS.accent, strokeWidth = 2.dp)
-                else Text("Guardar", style = bsBody(16, BodyWeight.Semibold), color = if (canSave) BS.accent else BS.inkDim)
+                else Text("Guardar", style = bsBody(16, BodyWeight.Semibold), color = BS.accent, modifier = Modifier.enabledLook(canSave))
             }
         },
         dismissButton = { TextButton(onClick = close, enabled = !saving) { Text("Cancelar", style = bsBody(16), color = BS.inkMuted) } },
@@ -506,20 +504,9 @@ private fun SwitchesBlock(
                             ProfileRow(
                                 row.label,
                                 detail = row.hint,
-                                onClick = if (saving) null else ({ set(row.field, !on) }),
+                                onClick = if (saving) null else felt(Haptic.Toggle) { set(row.field, !on) },
                                 trailing = {
-                                    Switch(
-                                        checked = on,
-                                        onCheckedChange = { set(row.field, it) },
-                                        enabled = !saving,
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = BS.base,
-                                            checkedTrackColor = BS.accent,
-                                            uncheckedThumbColor = BS.inkMuted,
-                                            uncheckedTrackColor = BS.ink.copy(alpha = 0.08f),
-                                            uncheckedBorderColor = BS.ink.copy(alpha = 0.2f),
-                                        ),
-                                    )
+                                    BrandSwitch(on, { set(row.field, it) }, enabled = !saving)
                                 },
                             )
                         }
@@ -610,7 +597,7 @@ fun CalendarBlock(state: ProfileState, handlers: ProfileHandlers) {
             if (copied) ProfileCopy.FEED_COPIED else "Copiar enlace",
             "Para cualquier otro calendario",
             icon = if (copied) LineIcons.check else LineIcons.copy,
-            onClick = {
+            onClick = felt(Haptic.Toggle) {
                 copyText(context, if (mine) feed.urls.mine else feed.urls.all)
                 copied = true
             },

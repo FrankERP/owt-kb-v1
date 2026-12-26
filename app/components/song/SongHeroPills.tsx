@@ -18,7 +18,7 @@ import { useId, useState } from "react";
 import { revealProps } from "@/app/utils/reveal";
 import Collapse from "../ui/Collapse";
 import SegmentedControl from "../ui/SegmentedControl";
-import { DISPLAY_NOTES, noteAt, rootIndex, semitonesBetween } from "@/app/utils/transpose";
+import { isMinorKey, keyRootAt, rootIndex, semitonesBetween } from "@/app/utils/transpose";
 import KeyDial from "./KeyDial";
 import TempoPill from "./TempoPill";
 import { useTransposeOptional } from "./TransposeProvider";
@@ -40,10 +40,11 @@ export default function SongHeroPills({
   transposable,
   mixTones = [],
   revealIndex,
+  trailing,
 }: {
   keyLabel: string | null;
-  /** The song's own key, for a song opened in a service's: said beside the sounding key while the
-   * two differ, the sheet's own wording («orig. A»). */
+  /** The key to say beside the sounding one while the two differ, the sheet's own wording («orig. A»): the
+   * song's own when it was opened in a service's, else the one its chart is written in. */
   originalKey?: string | null;
   bpm: number | null;
   /** A stored BPM that is not a usable number ("~120", "variable"): shown, never tapped. */
@@ -59,6 +60,8 @@ export default function SongHeroPills({
    * `revealProps` is neutral and legal to call from a client module too, but the wrapper it
    * spreads onto is this component's own root. */
   revealIndex?: number;
+  /** What stands at the end of the row: play. */
+  trailing?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   // Per INSTANCE, not a module constant: the gallery fixture and any future page
@@ -76,35 +79,41 @@ export default function SongHeroPills({
   // The ROOT of the sounding key, which is what the 12 pills are: `soundingKey`
   // carries the quality too ("Gm"), and a minor song would then match no option
   // and show no checked pill.
+  const minor = nativeKey ? isMinorKey(nativeKey) : false;
   const soundingRoot =
-    canTranspose && nativeKey ? noteAt(rootIndex(nativeKey) + (shared?.semitones ?? 0)) : null;
+    canTranspose && nativeKey ? keyRootAt(rootIndex(nativeKey) + (shared?.semitones ?? 0), minor) : null;
 
   return (
     <>
-      <div {...(revealIndex !== undefined ? revealProps(revealIndex) : {})} className="flex flex-wrap items-center gap-2.5">
-        {keyLabel &&
-          (canTranspose ? (
-            <KeyDial
-              open={open}
-              onToggle={() => setOpen((v) => !v)}
-              controls={drawerId}
-              keyLabel={keyLabel}
-              originalKey={original}
-            />
-          ) : (
-            <span className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-ink/[0.28] px-[18px] font-display text-2xl font-semibold text-key-fg">
-              {/* The sounding key, not the label: a service's key moves the seat even where nothing
-                  here can be transposed by hand. */}
-              {formatKey(soundingKey)}
-              {original && <span className="font-body text-[13px] font-normal text-ink-dim">orig. {formatKey(original)}</span>}
-            </span>
-          ))}
-        {bpm ? (
-          <TempoPill bpm={bpm} timeSig={timeSig} />
-        ) : bpmText ? (
-          <span className={STATIC_PILL}>{bpmText} BPM</span>
-        ) : null}
-        {timeSig && <span className={STATIC_PILL}>{timeSig}</span>}
+      {/* Play keeps the trailing edge of a phone's row and the pills wrap beside it: a second row of them used
+          to take it along. A wide screen has them all in one line, and play right after. */}
+      <div {...(revealIndex !== undefined ? revealProps(revealIndex) : {})} className="flex items-start justify-between gap-2.5 md:justify-start">
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+          {keyLabel &&
+            (canTranspose ? (
+              <KeyDial
+                open={open}
+                onToggle={() => setOpen((v) => !v)}
+                controls={drawerId}
+                keyLabel={keyLabel}
+                originalKey={original}
+              />
+            ) : (
+              <span className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-ink/[0.28] px-[18px] font-display text-2xl font-semibold text-key-fg">
+                {/* The sounding key, not the label: a service's key moves the seat even where nothing
+                    here can be transposed by hand. */}
+                {formatKey(soundingKey)}
+                {original && <span className="font-body text-[13px] font-normal text-ink-dim">orig. {formatKey(original)}</span>}
+              </span>
+            ))}
+          {bpm ? (
+            <TempoPill bpm={bpm} timeSig={timeSig} />
+          ) : bpmText ? (
+            <span className={STATIC_PILL}>{bpmText} BPM</span>
+          ) : null}
+          {timeSig && !bpm && <span className={STATIC_PILL}>{timeSig}</span>}
+        </div>
+        {trailing && <div className="shrink-0">{trailing}</div>}
       </div>
 
       {canTranspose && (
@@ -116,7 +125,9 @@ export default function SongHeroPills({
             label="Transponer a"
             value={soundingRoot}
             onChange={(k) => shared?.setSemitones(semitonesBetween(nativeKey!, k))}
-            options={DISPLAY_NOTES.map((n) => ({
+            // Each pitch by the name that key goes by, so the pill pressed and the key read out above are
+            // one word: D♭ for a major song, C♯ for a minor one (ADR-0101).
+            options={Array.from({ length: 12 }, (_, i) => keyRootAt(i, minor)).map((n) => ({
               value: n,
               // `normal-case` on the label, as a guard: `SegmentedControl` is
               // sentence case since 2026-10-27, but an uppercased option turns a

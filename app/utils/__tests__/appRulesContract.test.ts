@@ -32,7 +32,7 @@ const ROSTER: Row[] = [
   m("m-mau", "Marco Kuri", ["voz", "sunday_lead"], { alias: "Mau", photoUrl: "https://cdn.sanity.io/images/p/d/mau.jpg" }),
   m("m-gali", "Galatea Soto", ["voz", "support"], { alias: "Gali" }),
   m("m-lia", "Lia Chen", ["voz", "support"]),
-  m("m-tito", "Tito Ruiz", ["voz", "saturday_lead"]),
+  m("m-iker", "Iker Ruiz", ["voz", "saturday_lead"]),
   m("m-anel", "Anel Paz", ["voz", "support"]),
   m("m-drum", "Diego Bat", ["instrumento"]),
 ];
@@ -86,15 +86,15 @@ const sorted = (...ids: string[]) => ids.map((id) => ({ id, k: key(id) })).sort(
 
 function buildContract() {
   const view = rulesView({ config: BASE, roster: ROSTER, back: new Map(), existing: [], key: KEY });
-  const nameOf: Record<string, string> = { "m-mau": "Mau", "m-gali": "Gali", "m-lia": "Lia Chen", "m-tito": "Tito Ruiz", "m-anel": "Anel Paz" };
-  const pair = sorted("m-anel", "m-tito");
-  const group = sorted("m-anel", "m-gali", "m-tito");
+  const nameOf: Record<string, string> = { "m-mau": "Mau", "m-gali": "Gali", "m-lia": "Lia Chen", "m-iker": "Iker Ruiz", "m-anel": "Anel Paz" };
+  const pair = sorted("m-anel", "m-iker");
+  const group = sorted("m-anel", "m-gali", "m-iker");
 
   // The draft: one key per clause the admin touched, and the value they want.
   const draft = [
     // A key equal to its base (Mau already in Líder Domingo): derives nothing.
     { key: { kind: "pool", list: "líder domingo", pkey: key("m-mau") }, value: { on: true } },
-    { key: { kind: "pool", list: "líder sábado", pkey: key("m-tito") }, value: { on: true } },
+    { key: { kind: "pool", list: "líder sábado", pkey: key("m-iker") }, value: { on: true } },
     { key: { kind: "pool", list: "soporte", pkey: key("m-anel") }, value: { on: true } },
     { key: { kind: "pool", list: "soporte", pkey: key("m-lia") }, value: { on: false } },
     { key: { kind: "never", pkey: key("m-gali"), pattern: P.satAll }, value: { on: false } },
@@ -136,7 +136,7 @@ function buildContract() {
     { op: "weekOn", person: "Gali", week: 3, pattern: P.allAll },
     { op: "removeCount", person: "Gali", pattern: P.satLead, limit: "como máximo" },
     { op: "removePerson", person: "Lia Chen" },
-    { op: "pool", pool: "líder sábado", add: ["Tito Ruiz"] },
+    { op: "pool", pool: "líder sábado", add: ["Iker Ruiz"] },
     { op: "pool", pool: "soporte", add: ["Anel Paz"], remove: ["Lia Chen"] },
     { op: "never", person: "Gali", pattern: P.sunLead },
     { op: "weekOff", person: "Gali", week: 2, pattern: P.sunBGV },
@@ -170,7 +170,7 @@ function buildContract() {
     checkBody: { edits },
     lines: applied.lines,
     checkAnswer,
-    unchangedAnswer: unchangedCheckBody({ rev: "rev-1", noops: ["Tito Ruiz ya estaba en la lista líder sábado."], notes: [], existing: [] }),
+    unchangedAnswer: unchangedCheckBody({ rev: "rev-1", noops: ["Iker Ruiz ya estaba en la lista líder sábado."], notes: [], existing: [] }),
     refusalAnswer: refusalAnswer({ status: 422, code: "edit", message: "Diego Bat no canta en Alabanza." }).body,
     saveBody: SAVE_RULE_EDITS_INPUT.parse({ edits, token: "1765000000.sample-token" }),
     saveAnswer: saveBody({ unchanged: false, items: applied.items }),
@@ -198,6 +198,6 @@ describe("the contract fixture native/contract/rules-bodies.json", () => {
       ]),
     );
     expect(built.lines.length).toBeGreaterThan(0);
-    expect(JSON.stringify(built)).not.toMatch(/m-(mau|gali|lia|tito|anel|drum)/);
+    expect(JSON.stringify(built)).not.toMatch(/m-(mau|gali|lia|iker|anel|drum)/);
   });
 });

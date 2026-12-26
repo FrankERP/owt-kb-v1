@@ -12,36 +12,40 @@ afterEach(() => cleanup());
 const CHARTS = [{ key: "G", content: "[G]Santo [D]Dios" }];
 
 const chords = (root: HTMLElement) =>
-  Array.from(root.querySelectorAll(".font-mono")).map((n) => n.textContent?.trim());
-const readout = (root: HTMLElement) => root.querySelector(".brand-key-dial")?.textContent?.trim();
-const chart = (root: HTMLElement) => root.querySelector(".animate-fade-in") as HTMLElement;
+  Array.from(root.querySelectorAll("[data-chord]")).map((n) => n.textContent?.trim());
+const readout = (root: HTMLElement) => root.querySelector("[data-key-readout] .font-display")?.textContent?.trim();
+const chart = (root: HTMLElement) => root.querySelector("[data-chart]") as HTMLElement;
+const BACK = /Volver al original/;
 
 describe("ChordChart transposition", () => {
-  it("steps the chart up and back with the ± pair and the «Original» reset", () => {
+  it("steps the chart up and back with the ± pair, and the key itself is the way back", () => {
     const { container, getByRole, queryByRole } = render(
       <MotionProvider><ChordChart charts={CHARTS} /></MotionProvider>,
     );
 
     expect(chords(container)).toEqual(["G", "D"]);
     expect(readout(container)).toBe("G");
-    expect(queryByRole("button", { name: "Original" })).toBeNull();
+    expect(queryByRole("button", { name: BACK })).toBeNull();
 
+    // Nothing animates on arrival; after a step the CHORDS do, upwards, and the chart and its words
+    // are the same nodes they were.
     const before = chart(container);
-    expect(before.className).toContain("animate-fade-in");
+    const words = container.querySelector("[data-line]")!.querySelectorAll(".whitespace-pre")[0];
+    expect(container.querySelector(".animate-chord-up, .animate-chord-down")).toBeNull();
 
     fireEvent.click(getByRole("button", { name: "Subir medio tono" }));
 
-    expect(chords(container)).toEqual(["Ab", "Eb"]);
+    expect(chords(container)).toEqual(["A♭", "E♭"]);
     expect(readout(container)).toBe("A♭");
-    // The keyed container remounts, so the old node is detached rather than reused.
-    expect(before.isConnected).toBe(false);
-    expect(chart(container).className).toContain("animate-fade-in");
+    expect(chart(container)).toBe(before);
+    expect(words.isConnected).toBe(true);
+    expect(container.querySelectorAll(".animate-chord-up")).toHaveLength(2);
 
-    fireEvent.click(getByRole("button", { name: "Original" }));
+    fireEvent.click(getByRole("button", { name: BACK }));
 
     expect(chords(container)).toEqual(["G", "D"]);
     expect(readout(container)).toBe("G");
-    expect(queryByRole("button", { name: "Original" })).toBeNull();
+    expect(queryByRole("button", { name: BACK })).toBeNull();
   });
 
   it("steps the chart down with the minus button", () => {
@@ -50,8 +54,9 @@ describe("ChordChart transposition", () => {
     );
 
     fireEvent.click(getByRole("button", { name: "Bajar medio tono" }));
-    expect(chords(container)).toEqual(["F#", "C#"]);
+    expect(chords(container)).toEqual(["F♯", "C♯"]);
     expect(readout(container)).toBe("F♯");
+    expect(container.querySelectorAll(".animate-chord-down")).toHaveLength(2);
   });
 
   it("takes its transposition from the provider when one is present", () => {
@@ -78,11 +83,21 @@ describe("ChordChart transposition", () => {
     const two = [...CHARTS, { key: "A", content: "[A]Santo [E]Dios" }];
     const written = render(<MotionProvider><ChordChart charts={two} defaultKey="A" /></MotionProvider>);
     expect(chords(written.container)).toEqual(["A", "E"]);
-    expect(written.queryByRole("button", { name: "Original" })).toBeNull();
+    expect(written.queryByRole("button", { name: BACK })).toBeNull();
     cleanup();
     const moved = render(<MotionProvider><ChordChart charts={CHARTS} defaultKey="A" /></MotionProvider>);
     expect(chords(moved.container)).toEqual(["A", "E"]);
-    expect(moved.getByRole("button", { name: "Original" })).toBeTruthy();
+    // It is in the service's key already: ↺ shows once it leaves it, and goes back to it.
+    expect(moved.queryByRole("button", { name: /Volver al/ })).toBeNull();
+    fireEvent.click(moved.getByRole("button", { name: "Subir medio tono" }));
+    fireEvent.click(moved.getByRole("button", { name: "Tono B♭. Volver al tono del servicio, A" }));
+    expect(chords(moved.container)).toEqual(["A", "E"]);
+  });
+
+  it("a chart saved with no content leaves the page standing", () => {
+    const broken = [{ key: "G", content: null as unknown as string }, ...CHARTS];
+    const { container } = render(<MotionProvider><ChordChart charts={broken} defaultKey="A" /></MotionProvider>);
+    expect(chords(container)).toEqual(["A", "E"]);
   });
 
   it("changing version moves the page's one key with it, so the hero and the chart agree", () => {
@@ -103,6 +118,6 @@ describe("ChordChart transposition", () => {
     expect(readout(container)).toBe("G");
     fireEvent.click(getByRole("button", { name: "Subir medio tono" }));
     expect(getByTestId("hero").textContent).toBe("Ab");
-    expect(chords(container)).toEqual(["Ab", "Eb"]);
+    expect(chords(container)).toEqual(["A♭", "E♭"]);
   });
 });

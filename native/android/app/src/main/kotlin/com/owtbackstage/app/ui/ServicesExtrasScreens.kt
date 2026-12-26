@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -32,17 +31,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -101,17 +96,17 @@ fun BandCopyEntry(roleId: String, controllerFor: (String) -> BandCopyController,
 fun BandCopySheet(controller: BandCopyController, runner: AdminRunner, close: () -> Unit) {
     val state by controller.state.collectAsState()
     val band = state.band
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberHaptics()
     val copiesAtOpen = remember(controller) { controller.state.value.copies }
 
     LaunchedEffect(controller) { runner.act { controller.open() } }
     LaunchedEffect(state.copies) {
         if (state.copies > copiesAtOpen) {
-            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            haptics(Haptic.Done)
             close()
         }
     }
-    LaunchedEffect(band.message) { if (band.message != null) haptics.performHapticFeedback(HapticFeedbackType.Reject) }
+    LaunchedEffect(band.message) { if (band.message != null) haptics(Haptic.Warn) }
 
     val lockedNow by rememberUpdatedState(band.busy)
     val canCloseNow by rememberUpdatedState(state.canClose)
@@ -119,7 +114,7 @@ fun BandCopySheet(controller: BandCopyController, runner: AdminRunner, close: ()
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden || !lockedNow },
     )
-    ModalBottomSheet(onDismissRequest = { if (!lockedNow) close() }, sheetState = sheetState, containerColor = BS.base) {
+    BrandSheet(onDismissRequest = { if (!lockedNow) close() }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(BandCopyCopy.TITLE, style = bsBody(18, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.weight(1f).semantics { heading() })
@@ -142,11 +137,10 @@ fun BandCopySheet(controller: BandCopyController, runner: AdminRunner, close: ()
                         choose = { row -> runner.act { controller.choose(row) } },
                         retry = { runner.act { controller.read(clearing = true) } },
                     )
-                    problem != null -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        AdminQuiet(BandCopyCopy.problem(problem))
-                        if (problem == BandCopyState.Problem.Failed) {
-                            BrandButton(BandCopyCopy.RETRY, { runner.act { controller.read(clearing = true) } }, Modifier.padding(horizontal = 40.dp))
-                        }
+                    problem != null -> if (problem == BandCopyState.Problem.Failed) {
+                        QuietState(BandCopyCopy.problem(problem), QuietIcon.Failed) { runner.act { controller.read(clearing = true) } }
+                    } else {
+                        QuietState(BandCopyCopy.problem(problem))
                     }
                     else -> AdminSpinner(top = 60)
                 }
@@ -178,17 +172,16 @@ fun BandCopyContent(
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Text(BandCopyCopy.LEDE, style = bsBody(14), color = BS.inkMuted)
-        Box(Modifier.alpha(if (band.busy) 0.5f else 1f)) {
-            Segments(
-                listOf(
-                    Segment(BandCopyState.Direction.Take, BandCopyCopy.TAKE),
-                    Segment(BandCopyState.Direction.Bring, BandCopyCopy.BRING),
-                ),
-                selected = band.direction,
-                onSelect = { if (!band.busy) setDirection(it) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        Segments(
+            listOf(
+                Segment(BandCopyState.Direction.Take, BandCopyCopy.TAKE),
+                Segment(BandCopyState.Direction.Bring, BandCopyCopy.BRING),
+            ),
+            selected = band.direction,
+            onSelect = setDirection,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !band.busy,
+        )
         band.message?.let { BandCopyBanner(it, retry.takeIf { band.unsettled }) }
         BandHereCard(band.direction, read.here)
         band.hereProblem(read)?.let { BandCopyBanner(BandCopyState.Message(it, BandCopyState.Tone.Warning), null) }
@@ -197,13 +190,7 @@ fun BandCopyContent(
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SheetTitle(BandCopyCopy.listTitle(band.direction), hairline = true, count = rows.size)
             if (rows.isEmpty()) {
-                Text(
-                    BandCopyCopy.none(band.direction),
-                    style = bsBody(15),
-                    color = BS.inkMuted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                )
+                QuietState(BandCopyCopy.none(band.direction), LineIcons.calendar)
             } else {
                 BandCopyWeeks.group(rows).forEach { week ->
                     Text(week.label.uppercase(), style = bsLabel(12, 0.12f), color = BS.inkDim, modifier = Modifier.padding(top = 6.dp))
@@ -265,12 +252,12 @@ fun BandSeatLine(seat: BandSeat) {
     }
 }
 
-/** «BORRADOR»: an unpublished service. */
+/** «Borrador»: an unpublished service. */
 @Composable
 fun DraftBadge() {
     Text(
-        BandCopyCopy.DRAFT.uppercase(),
-        style = bsLabel(10, 0.16f),
+        BandCopyCopy.DRAFT,
+        style = bsLabel(12, 0f),
         color = BS.warning,
         modifier = Modifier.clip(CircleShape).background(BS.warning.copy(alpha = 0.14f)).padding(horizontal = 7.dp, vertical = 3.dp),
     )
@@ -283,28 +270,29 @@ fun BandCopyRow(row: BandSide, reason: String?, sending: Boolean, enabled: Boole
     Row(
         Modifier
             .fillMaxWidth()
-            .alpha(if (reason == null) 1f else 0.6f)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(shape)
             .background(BS.card)
             .border(1.dp, BS.ink.copy(alpha = 0.08f), shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(start = 12.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        DateLeaf(row.date, row.kind)
+        Box(Modifier.enabledLook(reason == null)) { DateLeaf(row.date, row.kind) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(row.title.uppercase(), style = bsDisplay(17, tracking = 0.02.em), color = BS.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (!row.published) DraftBadge()
-            }
-            row.time?.let { time ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    LineIcon(LineIcons.clock, 11.dp, BS.inkDim)
-                    Text(time, style = bsLabel(12, 0f), color = BS.inkDim)
+            Column(Modifier.enabledLook(reason == null), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(row.title.uppercase(), style = bsDisplay(17, tracking = 0.02.em), color = BS.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (!row.published) DraftBadge()
                 }
+                row.time?.let { time ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        LineIcon(LineIcons.clock, 11.dp, BS.inkDim)
+                        Text(time, style = bsLabel(12, 0f), color = BS.inkDim)
+                    }
+                }
+                Text(row.bandLine, style = bsBody(14), color = BS.inkMuted)
             }
-            Text(row.bandLine, style = bsBody(14), color = BS.inkMuted)
             reason?.let { Text(it, style = bsBody(13), color = BS.inkDim) }
         }
         when {
@@ -367,16 +355,12 @@ fun ServiceIntegrityOption(store: ServiceIntegrityStore, runner: AdminRunner, op
 @Composable
 fun ServiceIntegrityScreen(store: ServiceIntegrityStore, runner: AdminRunner) {
     val state by store.state.collectAsState()
-    val haptics = LocalHapticFeedback.current
     LaunchedEffect(store) { runner.act { store.loadIfNeeded() } }
     AdminPullToRefresh({ done ->
         runner.perform({
             store.clearBanner()
             store.load()
-        }) { landed ->
-            if (landed) haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
-            done()
-        }
+        }) { done() }
     }) {
         ReadingColumn {
             Column {
@@ -412,8 +396,8 @@ fun ServiceIntegrityList(load: IntegrityLoad?, shown: IntegrityLoad? = load, ret
         }
         when (shown) {
             null -> AdminSpinner()
-            IntegrityLoad.Forbidden -> AdminQuiet(IntegrityCopy.FORBIDDEN)
-            IntegrityLoad.Failed -> AdminFailed(IntegrityCopy.FAILED, IntegrityCopy.RETRY, retry)
+            IntegrityLoad.Forbidden -> QuietState(IntegrityCopy.FORBIDDEN, QuietIcon.Closed)
+            IntegrityLoad.Failed -> QuietState(IntegrityCopy.FAILED, QuietIcon.Failed, action = IntegrityCopy.RETRY, run = retry)
             is IntegrityLoad.Loaded -> {
                 val answer = shown.answer
                 if (answer.incomplete) {

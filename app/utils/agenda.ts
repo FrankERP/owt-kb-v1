@@ -151,6 +151,28 @@ export function agendaRows(activeDays: Record<string, ActiveDay[]>): AgendaRow[]
   });
 }
 
+/** The row a key moves to from row `at` of `total`, or null when the key is not the list's (or no row has
+ *  the focus). The ends stay put: the list does not wrap, it has a first and a last date. */
+export function rowAfter(key: string, at: number, total: number): number | null {
+  if (at < 0 || total === 0) return null;
+  if (key === "ArrowDown") return Math.min(at + 1, total - 1);
+  if (key === "ArrowUp") return Math.max(at - 1, 0);
+  if (key === "Home") return 0;
+  if (key === "End") return total - 1;
+  return null;
+}
+
+/** The row drawn beside the list on a wide window: the one asked for (its key, or its day's first), else
+ *  the next service, else the list's last (a month that has gone by). */
+export function chosenRow(rows: readonly AgendaRow[], chosen: { date: string; key: string | null } | null, todayStr: string): AgendaRow | null {
+  return (
+    (chosen && (rows.find((r) => r.key === chosen.key) ?? rows.find((r) => r.date === chosen.date))) ||
+    rows.find((r) => r.date >= todayStr) ||
+    rows[rows.length - 1] ||
+    null
+  );
+}
+
 /** `tones` is one per service in `activeDays` order, for the dot row — a Sunday that
  *  also hosts a special shows two dots, not a "several" mark; `lit` (any service) is
  *  what makes the cell pressable. No single "winning" tone: since ADR-0067 nothing

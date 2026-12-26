@@ -9,16 +9,18 @@
 // `rgb(var(--accent-rgb) / a)` is invalid as a `fillStyle`, the context keeps
 // its default black, and the wave shipped black (2026-10-23). The triplets are
 // resolved from the canvas's computed style on every draw, so a theme change
-// repaints with the next tick. Seeking is a click (fraction of width) or ←/→ (5 %).
+// repaints with the next tick. Seeking is a drag or a tap (`useScrub`), or ←/→ (5 %).
 import { useCallback, useEffect, useRef } from "react";
 import { isActiveAt, seekFractionAt, seekStep, waveformBars } from "@/app/utils/rehearsalMixes";
 import { resolvedThemeColour } from "@/app/utils/themeColour";
+import ScrubMarks from "./ScrubMarks";
+import { useScrub } from "./useScrub";
 
 const BAR_W = 2;
 const GAP = 1;
 
 export default function Waveform({
-  peaks, active, duration, progress, label, onSeek, className = "",
+  peaks, active, duration, progress: heard, label, onSeek, loop, className = "",
 }: {
   peaks: number[];
   active?: { s: number; e: number }[];
@@ -26,8 +28,13 @@ export default function Waveform({
   progress: number;
   label: string;
   onSeek?: (fraction: number) => void;
+  /** The part being repeated, in seconds. */
+  loop?: { a: number; b: number | null } | null;
   className?: string;
 }) {
+  const { scrub, handlers, swallowClick } = useScrub(onSeek);
+  // Under a finger the wave paints up to the finger; the sound moves when it lifts.
+  const progress = scrub ?? heard;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const draw = useCallback(() => {
@@ -96,7 +103,7 @@ export default function Waveform({
   // The seek maths is `rehearsalMixes.ts`'s, shared with `SeekBar` (Enter/Space's
   // synthetic click never seeks to 0; ←/→ step 5 %).
   const seekFromEvent = (e: React.MouseEvent<HTMLElement>) => {
-    if (!onSeek) return;
+    if (!onSeek || swallowClick()) return;
     const f = seekFractionAt(e.clientX, e.detail, e.currentTarget.getBoundingClientRect());
     if (f !== null) onSeek(f);
   };
@@ -120,11 +127,13 @@ export default function Waveform({
     <button
       type="button"
       aria-label={label}
+      {...handlers}
       onClick={seekFromEvent}
       onKeyDown={seekFromKey}
-      className={`block w-full cursor-pointer rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${className}`}
+      className={`relative block w-full cursor-pointer touch-pan-y rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${className}`}
     >
       <canvas ref={canvasRef} aria-hidden="true" className="block h-10 w-full" />
+      <ScrubMarks scrub={scrub} duration={duration} loop={loop} />
     </button>
   );
 }

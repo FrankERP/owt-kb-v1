@@ -74,7 +74,7 @@ export function ServiceReviewFlag({
       data-action-kind={action.kind}
       data-action-rule={action.rule}
       data-action-route={action.route}
-      className={`${CARD_STYLE.menuTrigger} flex items-center justify-center rounded-lg transition-colors hover:bg-surface-lift/15 disabled:opacity-40 disabled:hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
+      className={`${CARD_STYLE.menuTrigger} flex items-center justify-center rounded-lg transition-colors hover:bg-surface-lift/15 disabled:opacity-50 disabled:hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
     >
       <span
         aria-hidden="true"

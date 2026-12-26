@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.BookForm
 import com.owtbackstage.core.BookSheet
 import com.owtbackstage.core.ClassCard
@@ -102,7 +103,7 @@ sealed interface ClassesAction {
  * [toast] may be called from the runner's worker.
  */
 @Composable
-fun JovenesClassesSection(controller: JovenesClassesController, runner: AdminRunner, toast: (String) -> Unit) {
+fun JovenesClassesSection(controller: JovenesClassesController, runner: AdminRunner, toast: (AppToast) -> Unit) {
     val state by controller.state.collectAsState()
     var sheet by remember(controller) { mutableStateOf<ClassesSheet?>(null) }
     LaunchedEffect(controller) { runner.act { controller.loadIfNeeded() } }
@@ -159,13 +160,10 @@ fun JovenesClassesContent(state: JovenesClassesState, act: (ClassesAction) -> Un
             JovenesClassesPhase.Loading -> Column(
                 Modifier.padding(top = 16.dp).semantics { contentDescription = "Cargando las clases" },
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) { repeat(3) { SkeletonBlock(null, 132.dp, PanelRadius) } }
-            JovenesClassesPhase.Failed -> Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                QuietLine(ClassesCopy.FAILED)
-                BrandButton("Intentar de nuevo", { act(ClassesAction.Retry) })
-            }
-            is JovenesClassesPhase.NotAllowed -> QuietLine(phase.line)
-            JovenesClassesPhase.Unavailable -> QuietLine(JovenesCopy.UNAVAILABLE)
+            ) { repeat(3) { SkeletonCard(2) } }
+            JovenesClassesPhase.Failed -> QuietState(ClassesCopy.FAILED, QuietIcon.Failed) { act(ClassesAction.Retry) }
+            is JovenesClassesPhase.NotAllowed -> QuietState(phase.line, QuietIcon.Closed)
+            JovenesClassesPhase.Unavailable -> QuietState(JovenesCopy.UNAVAILABLE, QuietIcon.Closed)
             is JovenesClassesPhase.Loaded -> ClassesLoaded(phase.body, state, act)
         }
     }
@@ -194,7 +192,7 @@ private fun ClassesLoaded(body: ClassesBody, state: JovenesClassesState, act: (C
                 val tone = PlannerTone.color(g.id)
                 PlannerPickPill(on, tone, enabled = state.ticking == null && !state.moving, onClick = { act(ClassesAction.Group(g.id)) }, description = g.name) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(tone))
-                    Text(g.name, style = bsBody(15, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = if (on) BS.ink else BS.inkMuted)
+                    Text(g.name, style = bsBody(15, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = settling(if (on) BS.ink else BS.inkMuted))
                 }
             }
             if (state.moving) CircularProgressIndicator(Modifier.padding(start = 4.dp).size(18.dp), color = BS.inkMuted, strokeWidth = 2.dp)
@@ -204,7 +202,7 @@ private fun ClassesLoaded(body: ClassesBody, state: JovenesClassesState, act: (C
     if (roster != null) {
         RosterView(roster, body, state, act)
     } else {
-        PlannerEmptyPanel(ClassesCopy.empty(body.groupName), Modifier.padding(top = 16.dp))
+        QuietState(ClassesCopy.empty(body.groupName), LineIcons.calendar)
     }
 }
 
@@ -254,7 +252,7 @@ private fun RosterView(roster: ClassRoster, body: ClassesBody, state: JovenesCla
         if (state.showPast) ClassCards(roster.past, roster, state, act)
     }
     if (roster.months.isEmpty()) {
-        Text(ClassesCopy.NOTHING_AHEAD, style = bsBody(15), color = BS.inkMuted, modifier = Modifier.padding(top = 16.dp))
+        QuietState(ClassesCopy.NOTHING_AHEAD, LineIcons.calendar)
     } else {
         roster.months.forEach { m ->
             Text(
@@ -272,13 +270,16 @@ private fun RosterView(roster: ClassRoster, body: ClassesBody, state: JovenesCla
 private fun ClassCards(list: List<ClassCard>, roster: ClassRoster, state: JovenesClassesState, act: (ClassesAction) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         list.forEach { card ->
-            ClassCardView(
-                card = card,
-                canSwap = ClassesChecks.swapCandidates(roster, card).isNotEmpty(),
-                ticking = state.ticking != null,
-                running = state.ticking == card.token,
-                act = act,
-            )
+            // Its own memory: another group's card in the same place is not this one turning «Hecho», which taps.
+            key(card.token) {
+                ClassCardView(
+                    card = card,
+                    canSwap = ClassesChecks.swapCandidates(roster, card).isNotEmpty(),
+                    ticking = state.ticking != null,
+                    running = state.ticking == card.token,
+                    act = act,
+                )
+            }
         }
     }
 }
@@ -387,9 +388,10 @@ private fun TrackChip(track: ClassTrack, tone: Color) {
 /** The card's «Hecho»: a round check with 44dp of room, a spinner while its door runs. */
 @Composable
 private fun DoneButton(card: ClassCard, enabled: Boolean, running: Boolean, onClick: () -> Unit) {
+    HapticOn(if (card.done) 1 else 0, Haptic.Done)
     Row(
         Modifier
-            .alpha(if (enabled || running) 1f else 0.5f)
+            .enabledLook(enabled || running)
             .clip(RoundedCornerShape(10.dp))
             .clickable(enabled = enabled, role = Role.Checkbox, onClick = onClick)
             .semantics(mergeDescendants = true) {
@@ -447,24 +449,30 @@ fun ClassSheetHost(sheet: ClassSheet, runner: AdminRunner, close: () -> Unit) {
     PlannerSheetFrame(
         title = if (sheet.stored == null) "Nueva clase · ${sheet.body.groupName}" else "Editar clase",
         onClose = tryClose,
-        canHide = !state.dirty && !state.status.saving && !state.status.frozen,
+        canHide = state.status.published != null || !state.dirty && !state.status.saving && !state.status.frozen,
+        cancel = if (state.status.published != null) "Cerrar" else "Cancelar",
         cancelEnabled = !state.status.saving,
     ) {
-        ClassSheetContent(
-            form = state.form,
-            status = state.status,
-            stored = sheet.stored != null,
-            suggestions = sheet.suggestions,
-            people = sheet.body.pickerPeople,
-            handlers = ClassSheetHandlers(
-                edit = sheet::edit,
-                pick = sheet::pick,
-                type = sheet::type,
-                save = { runner.act { sheet.save() } },
-                askDelete = sheet::askDelete,
-                remove = { runner.act { sheet.remove() } },
-            ),
-        )
+        val published = state.status.published
+        if (published != null) {
+            PublishedContent(published, close)
+        } else {
+            ClassSheetContent(
+                form = state.form,
+                status = state.status,
+                stored = sheet.stored != null,
+                suggestions = sheet.suggestions,
+                people = sheet.body.pickerPeople,
+                handlers = ClassSheetHandlers(
+                    edit = sheet::edit,
+                    pick = sheet::pick,
+                    type = sheet::type,
+                    save = { runner.act { sheet.save() } },
+                    askDelete = sheet::askDelete,
+                    remove = { runner.act { sheet.remove() } },
+                ),
+            )
+        }
     }
     if (confirmDiscard) PlannerDiscardDialog(onDiscard = close, onDismiss = { confirmDiscard = false })
 }
@@ -513,7 +521,7 @@ fun ColumnScope.ClassSheetContent(
             ClassTrack.entries.forEach { t ->
                 val on = t == form.track
                 PlannerPickPill(on, tone, enabled = !locked, onClick = { handlers.edit { it.copy(track = t) } }) {
-                    Text(t.label, style = bsBody(15, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = if (on) BS.ink else BS.inkMuted)
+                    Text(t.label, style = bsBody(15, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = settling(if (on) BS.ink else BS.inkMuted))
                 }
             }
         }
@@ -573,24 +581,29 @@ fun BookSheetHost(sheet: BookSheet, runner: AdminRunner, close: () -> Unit) {
     PlannerSheetFrame(
         title = "Nuevo libro · ${sheet.body.groupName}",
         onClose = tryClose,
-        canHide = !state.dirty && !state.sending && !state.frozen,
+        canHide = state.published != null || !state.dirty && !state.sending && !state.frozen,
         cancel = if (state.frozen) "Cerrar" else "Cancelar",
         cancelEnabled = !state.sending,
     ) {
-        BookFormContent(
-            state = state,
-            people = sheet.body.pickerPeople,
-            peopleNames = sheet.peopleNames,
-            handlers = BookHandlers(
-                edit = sheet::edit,
-                pick = sheet::pick,
-                type = sheet::type,
-                moveUp = sheet::moveUp,
-                remove = sheet::remove,
-                add = sheet::addResponsable,
-                create = { runner.act { sheet.create() } },
-            ),
-        )
+        val published = state.published
+        if (published != null) {
+            PublishedContent(published, close)
+        } else {
+            BookFormContent(
+                state = state,
+                people = sheet.body.pickerPeople,
+                peopleNames = sheet.peopleNames,
+                handlers = BookHandlers(
+                    edit = sheet::edit,
+                    pick = sheet::pick,
+                    type = sheet::type,
+                    moveUp = sheet::moveUp,
+                    remove = sheet::remove,
+                    add = sheet::addResponsable,
+                    create = { runner.act { sheet.create() } },
+                ),
+            )
+        }
     }
     if (confirmDiscard) PlannerDiscardDialog(onDiscard = close, onDismiss = { confirmDiscard = false })
 }
@@ -774,10 +787,10 @@ fun ColumnScope.SwapContent(card: ClassCard, candidates: List<ClassCard>, state:
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .clickable(enabled = !state.sending, role = Role.RadioButton, onClick = felt(Haptic.Pick) { choose(c) })
                     .clip(shape)
                     .background(if (on) BS.accent.copy(alpha = 0.08f) else BS.card)
                     .border(if (on) 1.5.dp else 1.dp, if (on) BS.accent else BS.ink.copy(alpha = 0.12f), shape)
-                    .clickable(enabled = !state.sending, role = Role.RadioButton) { choose(c) }
                     .semantics(mergeDescendants = true) {
                         selected = on
                         contentDescription = "${ServiceDay.longLabel(c.date)}, ${c.heading}, ${c.responsable?.name ?: "sin responsable"}"
@@ -792,7 +805,7 @@ fun ColumnScope.SwapContent(card: ClassCard, candidates: List<ClassCard>, state:
                     Text(c.responsable?.name ?: "Sin responsable", style = bsBody(14), color = BS.inkMuted)
                 }
                 if (on) {
-                    Box(Modifier.size(22.dp).clip(CircleShape).background(BS.accent), contentAlignment = Alignment.Center) { LineIcon(LineIcons.check, 12.dp, BS.base) }
+                    Box(Modifier.size(22.dp).brandFill(CircleShape), contentAlignment = Alignment.Center) { LineIcon(LineIcons.check, 12.dp, BS.onBrand) }
                 } else {
                     Box(Modifier.size(22.dp).border(1.5.dp, BS.inkDim, CircleShape))
                 }

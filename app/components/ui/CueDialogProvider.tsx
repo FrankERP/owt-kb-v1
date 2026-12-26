@@ -163,6 +163,14 @@ export function CueDialogProvider({ children }: { children: React.ReactNode }) {
         if (layersRef.current.length === 0) releaseLocks();
 
         if (parent) {
+          // A control of the parent the consumer named (Atril's button on the song sheet) before the
+          // parent's own fallback, which only says «somewhere in here».
+          const named = closing.restoreFocusRef?.current ?? null;
+          // As with the app root above: this frame may run before React lifts the parent's own `inert`,
+          // and a browser ignores a `focus()` inside it.
+          const layer = parent.shellRef?.current?.closest<HTMLElement>("[data-cue-layer]");
+          if (layer && layersRef.current[layersRef.current.length - 1]?.id === parent.id) layer.inert = false;
+          if (named && parent.shellRef?.current?.contains(named) && focusTarget(named)) return;
           const parentFallback = parent.fallbackRef?.current ?? parent.shellRef?.current ?? null;
           if (focusTarget(parentFallback)) return;
           if (parent.shellRef?.current) focusTarget(findFirstFocusable(parent.shellRef.current) ?? parent.shellRef.current);

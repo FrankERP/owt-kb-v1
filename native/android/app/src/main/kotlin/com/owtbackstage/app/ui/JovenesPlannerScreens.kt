@@ -33,10 +33,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -82,6 +79,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.LifecycleStartEffect
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.DayMath
 import com.owtbackstage.core.JovenesAudience
 import com.owtbackstage.core.JovenesBody
@@ -227,7 +225,7 @@ internal fun PlannerNotes(text: String) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         LineIcon(LineIcons.noteLines, 14.dp, BS.inkDim, Modifier.padding(top = 2.dp))
-        Text(text, style = bsBody(15), color = BS.inkMuted)
+        Text(text, style = bsBody(15), color = BS.inkMuted, modifier = Modifier.readable())
     }
 }
 
@@ -285,11 +283,11 @@ internal fun PlannerQuiet(
         modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier)
             .defaultMinSize(minHeight = 44.dp)
-            .alpha(if (enabled || busy) 1f else 0.45f)
+            .enabledLook(enabled || busy)
+            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(BS.ink.copy(alpha = 0.05f))
             .border(1.dp, BS.ink.copy(alpha = 0.14f), CircleShape)
-            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
             .semantics { if (description != null) contentDescription = description }
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -311,13 +309,14 @@ internal fun PlannerRoundButton(icon: ImageVector, label: String, enabled: Boole
     Box(
         modifier
             .size(size)
+            .enabledLook(enabled)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(BS.ink.copy(alpha = 0.05f))
             .border(1.dp, BS.ink.copy(alpha = 0.14f), CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { LineIcon(icon, 16.dp, BS.ink.copy(alpha = if (enabled) 1f else 0.4f)) }
+    ) { LineIcon(icon, 16.dp, BS.ink) }
 }
 
 /** «Diciembre 2026» with ‹ › (and a spinner while a month is on its way). */
@@ -352,19 +351,19 @@ internal fun PlannerReloadFailed(text: String, retry: (() -> Unit)? = null) {
     }
 }
 
-/** A planner's first read: the title and cards breathing. */
+/** A planner's first read: the title and the cards to come. */
 @Composable
 internal fun PlannerSkeleton(title: String) {
     Column {
         Text(title, style = bsDisplay(46), color = BS.ink, modifier = Modifier.padding(top = 8.dp))
         Column(Modifier.padding(top = 28.dp).semantics { contentDescription = "Cargando el mes" }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SkeletonBlock(140.dp, 12.dp)
-            repeat(3) { SkeletonBlock(null, 120.dp, PanelRadius) }
+            repeat(3) { SkeletonCard(3) }
         }
     }
 }
 
-/** A small-caps capsule chip, with a dot in a group's colour («ON · OTRO NIVEL»). */
+/** A capsule chip, with a dot in a group's colour («ON · Otro Nivel»). */
 @Composable
 internal fun PlannerChip(text: String, dot: Color? = null, modifier: Modifier = Modifier) {
     Row(
@@ -373,7 +372,7 @@ internal fun PlannerChip(text: String, dot: Color? = null, modifier: Modifier = 
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         if (dot != null) Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
-        Text(text.uppercase(), style = bsLabel(10, 0.1f), color = BS.inkMuted)
+        Text(text, style = bsLabel(12, 0f), color = BS.inkMuted)
     }
 }
 
@@ -390,11 +389,11 @@ internal fun PlannerAudienceChips(audience: List<JovenesAudience>) {
 internal fun PlannerPickPill(on: Boolean, tone: Color, enabled: Boolean, onClick: () -> Unit, description: String? = null, content: @Composable () -> Unit) {
     Row(
         Modifier
-            .defaultMinSize(minHeight = 40.dp)
+            .defaultMinSize(minHeight = 44.dp)
+            .clickable(enabled = enabled, role = Role.Checkbox, onClick = felt(Haptic.Pick, onClick))
             .clip(CircleShape)
-            .background(if (on) tone.copy(alpha = 0.16f) else BS.ink.copy(alpha = 0.04f))
-            .border(if (on) 1.5.dp else 1.dp, if (on) tone else BS.ink.copy(alpha = 0.14f), CircleShape)
-            .clickable(enabled = enabled, role = Role.Checkbox, onClick = onClick)
+            .background(settling(if (on) tone.copy(alpha = 0.16f) else BS.ink.copy(alpha = 0.04f)))
+            .border(if (on) 1.5.dp else 1.dp, settling(if (on) tone else BS.ink.copy(alpha = 0.14f)), CircleShape)
             .semantics {
                 selected = on
                 if (description != null) contentDescription = description
@@ -477,9 +476,9 @@ internal fun PlannerDateField(label: String, date: String, onPick: (String) -> U
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable(enabled = !disabled, role = Role.Button) { open = true }
             .clip(shape)
             .border(1.dp, BS.ink.copy(alpha = 0.12f), shape)
-            .clickable(enabled = !disabled, role = Role.Button) { open = true }
             .semantics { contentDescription = "$label, ${if (PlannerChecks.isIsoDay(date)) ServiceDay.longLabel(date) else "sin elegir"}" }
             .defaultMinSize(minHeight = 50.dp)
             .padding(horizontal = 14.dp),
@@ -493,9 +492,9 @@ internal fun PlannerDateField(label: String, date: String, onPick: (String) -> U
     if (open) {
         val state = rememberDatePickerState(initialSelectedDateMillis = isoMillis(date), initialDisplayedMonthMillis = isoMillis(date))
         val colors = DatePickerDefaults.colors(
-            containerColor = BS.base,
-            selectedDayContainerColor = BS.accent,
-            selectedDayContentColor = BS.base,
+            containerColor = BS.raised,
+            selectedDayContainerColor = BS.brand,
+            selectedDayContentColor = BS.onBrand,
             todayDateBorderColor = BS.accent,
             todayContentColor = BS.accent,
         )
@@ -526,8 +525,9 @@ internal fun PlannerClockField(label: String, value: String, fallback: String, o
             Text(
                 "Agregar",
                 style = bsBody(15, BodyWeight.Semibold),
-                color = BS.accent.copy(alpha = if (disabled) 0.45f else 1f),
+                color = BS.accent,
                 modifier = Modifier
+                    .enabledLook(!disabled)
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(enabled = !disabled, role = Role.Button) { onChange(fallback) }
                     .semantics { contentDescription = "Agregar ${label.lowercase()}" }
@@ -540,9 +540,9 @@ internal fun PlannerClockField(label: String, value: String, fallback: String, o
                 style = bsBody(17, BodyWeight.Semibold),
                 color = if (disabled) BS.inkMuted else BS.ink,
                 modifier = Modifier
+                    .clickable(enabled = !disabled, role = Role.Button) { open = true }
                     .clip(RoundedCornerShape(10.dp))
                     .background(BS.ink.copy(alpha = 0.06f))
-                    .clickable(enabled = !disabled, role = Role.Button) { open = true }
                     .semantics { contentDescription = "$label, $value" }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )
@@ -570,8 +570,8 @@ internal fun PlannerClockField(label: String, value: String, fallback: String, o
                     state = state,
                     colors = TimePickerDefaults.colors(
                         clockDialColor = BS.ink.copy(alpha = 0.06f),
-                        selectorColor = BS.accent,
-                        clockDialSelectedContentColor = BS.base,
+                        selectorColor = BS.brand,
+                        clockDialSelectedContentColor = BS.onBrand,
                         timeSelectorSelectedContainerColor = BS.accent.copy(alpha = 0.18f),
                         timeSelectorSelectedContentColor = BS.ink,
                     ),
@@ -598,18 +598,7 @@ internal fun PlannerPublishedRow(published: Boolean, onChange: (Boolean) -> Unit
                 Text("Publicada", style = bsBody(17), color = BS.ink)
                 Text(note, style = bsBody(13), color = BS.inkMuted)
             }
-            Switch(
-                checked = published,
-                onCheckedChange = onChange,
-                enabled = !disabled,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = BS.base,
-                    checkedTrackColor = BS.accent,
-                    uncheckedThumbColor = BS.inkMuted,
-                    uncheckedTrackColor = BS.ink.copy(alpha = 0.08f),
-                    uncheckedBorderColor = BS.ink.copy(alpha = 0.2f),
-                ),
-            )
+            BrandSwitch(published, onChange, enabled = !disabled)
         }
     }
 }
@@ -657,7 +646,7 @@ internal fun PlannerSheetFrame(
 ) {
     val hide by rememberUpdatedState(canHide)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || hide })
-    ModalBottomSheet(onDismissRequest = { if (hide) onClose() }, sheetState = sheetState, containerColor = BS.base) {
+    BrandSheet(onDismissRequest = { if (hide) onClose() }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             PlannerSheetHeader(title, cancel, cancelEnabled, onClose)
             Column(
@@ -721,10 +710,10 @@ internal fun PersonPickRow(
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
+                .clickable(enabled = !disabled, role = Role.Button, onClickLabel = "Elegir a alguien") { picking = true }
                 .clip(shape)
                 .background(BS.card)
                 .border(1.dp, BS.ink.copy(alpha = 0.14f), shape)
-                .clickable(enabled = !disabled, role = Role.Button, onClickLabel = "Elegir a alguien") { picking = true }
                 .semantics(mergeDescendants = true) { contentDescription = "$label: $spoken" }
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -785,7 +774,7 @@ internal fun PersonPickerSheet(
 ) {
     var query by remember { mutableStateOf("") }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = close, sheetState = sheetState, containerColor = BS.base) {
+    BrandSheet(onDismissRequest = close, sheetState = sheetState) {
         PersonPickerContent(title, people, date, current, unknownName, allowsTyped, query, { query = it }, choose, close)
     }
 }
@@ -883,7 +872,7 @@ fun JovenesPlannerScreen(
     planner: JovenesPlannerController,
     classes: JovenesClassesController,
     runner: AdminRunner,
-    toast: (String) -> Unit,
+    toast: (AppToast) -> Unit,
     openMeeting: (token: String, date: String) -> Unit,
     lostAccess: () -> Unit,
     leave: () -> Unit,
@@ -908,7 +897,7 @@ fun JovenesPlannerScreen(
         if (left) return
         left = true
         sheet = null
-        toast(PlannerCopy.LOST_PLANNING)
+        toast(AppToast.bad(PlannerCopy.LOST_PLANNING))
         lostAccess()
         leave()
     }
@@ -933,7 +922,7 @@ fun JovenesPlannerScreen(
         when (action) {
             PlannerAction.Copy -> {
                 clipboard.setText(AnnotatedString(body.whatsapp))
-                toast(PlannerCopy.COPIED)
+                toast(AppToast.good(PlannerCopy.COPIED))
             }
             is PlannerAction.NewSaturday -> sheet = PlannerSheet.newSaturday(body, action.date)
             PlannerAction.NewGroup -> sheet = PlannerSheet.newGroup(body)
@@ -1002,11 +991,8 @@ fun JovenesPlannerContent(
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
         when (val phase = state.phase) {
             JovenesPlannerPhase.Loading -> PlannerSkeleton("Planear")
-            JovenesPlannerPhase.Unavailable -> QuietLine(JovenesCopy.UNAVAILABLE)
-            JovenesPlannerPhase.Failed -> Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                QuietLine(PlannerCopy.FAILED)
-                BrandButton("Intentar de nuevo", { act(PlannerAction.Retry) })
-            }
+            JovenesPlannerPhase.Unavailable -> QuietState(JovenesCopy.UNAVAILABLE, QuietIcon.Closed)
+            JovenesPlannerPhase.Failed -> QuietState(PlannerCopy.FAILED, QuietIcon.Failed) { act(PlannerAction.Retry) }
             is JovenesPlannerPhase.Loaded -> PlannerLoaded(phase.body, state, section, onSection, classes, act)
         }
     }
@@ -1097,7 +1083,7 @@ private fun GroupsSection(body: PlannerBody, act: (PlannerAction) -> Unit) {
         )
     }
     if (body.groupMeetings.isEmpty()) {
-        PlannerEmptyPanel(PlannerCopy.NO_GROUP_MEETINGS, Modifier.padding(top = 16.dp))
+        QuietState(PlannerCopy.NO_GROUP_MEETINGS, LineIcons.calendar)
     } else {
         Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             body.groupMeetings.forEach { card -> PlannerGroupCard(card, body.badges(card.audience)) { act(PlannerAction.Edit(card)) } }
@@ -1107,18 +1093,6 @@ private fun GroupsSection(body: PlannerBody, act: (PlannerAction) -> Unit) {
 }
 
 /** An empty list in a dashed outline. */
-@Composable
-internal fun PlannerEmptyPanel(text: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier.fillMaxWidth().dashedBorder(BS.ink.copy(alpha = 0.16f), PanelRadius).padding(vertical = 40.dp, horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        LineIcon(LineIcons.calendar, 24.dp, BS.inkDim)
-        Text(text, style = bsBody(15), color = BS.inkMuted, textAlign = TextAlign.Center)
-    }
-}
-
 // MARK: The month map (the web's `MonthMap`)
 
 /** The month, Monday first: a dot per meeting in its audience's colour (hollow for a draft), and the legend. */
@@ -1327,24 +1301,30 @@ fun PlannerSaturdaySheetHost(sheet: PlannerSaturdaySheet, people: List<PlannerPe
     PlannerSheetFrame(
         title = if (sheet.stored == null) "Nueva reunión" else "Editar reunión",
         onClose = tryClose,
-        canHide = !state.dirty && !state.status.saving && !state.status.frozen,
+        canHide = state.status.published != null || !state.dirty && !state.status.saving && !state.status.frozen,
+        cancel = if (state.status.published != null) "Cerrar" else "Cancelar",
         cancelEnabled = !state.status.saving,
     ) {
-        SaturdayMeetingContent(
-            form = state.form,
-            status = state.status,
-            stored = sheet.stored,
-            people = people,
-            sameDay = sheet.sameDay,
-            handlers = MeetingSheetHandlers(
-                edit = sheet::edit,
-                save = { runner.act { sheet.save() } },
-                askDelete = sheet::askDelete,
-                remove = { runner.act { sheet.remove() } },
-                pick = sheet::pick,
-                type = sheet::type,
-            ),
-        )
+        val published = state.status.published
+        if (published != null) {
+            PublishedContent(published, close)
+        } else {
+            SaturdayMeetingContent(
+                form = state.form,
+                status = state.status,
+                stored = sheet.stored,
+                people = people,
+                sameDay = sheet.sameDay,
+                handlers = MeetingSheetHandlers(
+                    edit = sheet::edit,
+                    save = { runner.act { sheet.save() } },
+                    askDelete = sheet::askDelete,
+                    remove = { runner.act { sheet.remove() } },
+                    pick = sheet::pick,
+                    type = sheet::type,
+                ),
+            )
+        }
     }
     if (confirmDiscard) PlannerDiscardDialog(onDiscard = close, onDismiss = { confirmDiscard = false })
 }
@@ -1391,7 +1371,7 @@ fun ColumnScope.SaturdayMeetingContent(
         )
     }
     PlannerField("Notas", "", form.notes, { t -> handlers.edit { it.copy(notes = t) } }, 2000, oneLine = false, disabled = locked)
-    PlannerPublishedRow(form.published, { p -> handlers.edit { it.copy(published = p) } }, "La ven todos los pastores", disabled = locked)
+    PlannerPublishedRow(form.published, { p -> handlers.edit { it.copy(published = p) } }, PlannerCopy.SEEN_BY_ALL, disabled = locked)
     status.message?.let { PlannerMessage(it, BS.negative) }
     SheetActions(status, stored != null, "Borrar reunión", handlers)
 }
@@ -1427,23 +1407,29 @@ fun PlannerGroupSheetHost(sheet: PlannerGroupSheet, groups: List<PlannerGroupNam
     PlannerSheetFrame(
         title = if (sheet.stored == null) "Nueva reunión de grupo" else "Editar reunión de grupo",
         onClose = tryClose,
-        canHide = !state.dirty && !state.status.saving && !state.status.frozen,
+        canHide = state.status.published != null || !state.dirty && !state.status.saving && !state.status.frozen,
+        cancel = if (state.status.published != null) "Cerrar" else "Cancelar",
         cancelEnabled = !state.status.saving,
     ) {
-        GroupMeetingContent(
-            form = state.form,
-            status = state.status,
-            stored = sheet.stored,
-            groups = groups,
-            losing = sheet.losing,
-            handlers = MeetingSheetHandlers(
-                edit = sheet::edit,
-                save = { runner.act { sheet.save() } },
-                askDelete = sheet::askDelete,
-                remove = { runner.act { sheet.remove() } },
-                toggleGroup = sheet::toggleGroup,
-            ),
-        )
+        val published = state.status.published
+        if (published != null) {
+            PublishedContent(published, close)
+        } else {
+            GroupMeetingContent(
+                form = state.form,
+                status = state.status,
+                stored = sheet.stored,
+                groups = groups,
+                losing = sheet.losing,
+                handlers = MeetingSheetHandlers(
+                    edit = sheet::edit,
+                    save = { runner.act { sheet.save() } },
+                    askDelete = sheet::askDelete,
+                    remove = { runner.act { sheet.remove() } },
+                    toggleGroup = sheet::toggleGroup,
+                ),
+            )
+        }
     }
     if (confirmDiscard) PlannerDiscardDialog(onDiscard = close, onDismiss = { confirmDiscard = false })
 }
@@ -1469,15 +1455,15 @@ fun ColumnScope.GroupMeetingContent(
             groups.forEach { g ->
                 val on = g.id in form.groups
                 PlannerPickPill(on, PlannerTone.color(g.id), enabled = !locked, onClick = { handlers.toggleGroup(g.id) }, description = g.name) {
-                    Text(g.monogram, style = bsLabel(11, 0.1f), color = if (on) BS.ink else BS.inkMuted)
-                    Text(g.name, style = bsBody(15, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = if (on) BS.ink else BS.inkMuted)
+                    Text(g.monogram, style = bsLabel(11, 0.1f), color = settling(if (on) BS.ink else BS.inkMuted))
+                    Text(g.name, style = bsBody(15, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = settling(if (on) BS.ink else BS.inkMuted))
                 }
             }
         }
         if (form.groups.size > 1) Text(PlannerCopy.SHARED_NOTE, style = bsBody(13), color = BS.inkMuted)
     }
     PlannerField("Notas", "", form.notes, { t -> handlers.edit { it.copy(notes = t) } }, 2000, oneLine = false, disabled = locked)
-    PlannerPublishedRow(form.published, { p -> handlers.edit { it.copy(published = p) } }, "La ven sus grupos", disabled = locked)
+    PlannerPublishedRow(form.published, { p -> handlers.edit { it.copy(published = p) } }, PlannerCopy.SEEN_BY_GROUPS, disabled = locked)
     if (losing) PlannerMessage(PlannerCopy.LOSES_ACCESS, BS.warning)
     status.message?.let { PlannerMessage(it, BS.negative) }
     SheetActions(status, stored != null, "Borrar reunión", handlers)
@@ -1555,10 +1541,7 @@ fun ColumnScope.ProgramEditorContent(
 ) {
     when (val phase = state.phase) {
         ProgramEditor.Phase.Loading -> AdminSpinner()
-        is ProgramEditor.Phase.Failed -> {
-            PlannerMessage(phase.line, BS.negative)
-            BrandButton("Intentar de nuevo", handlers.retry)
-        }
+        is ProgramEditor.Phase.Failed -> QuietState(phase.line, QuietIcon.Failed, run = handlers.retry)
         ProgramEditor.Phase.Loaded -> state.program?.let { ProgramEditorBody(it, state, handlers, fillForOthers, plannerPeople) }
     }
 }
@@ -1728,7 +1711,7 @@ internal fun LineButton(icon: ImageVector, label: String, enabled: Boolean, tone
     Box(
         Modifier
             .size(44.dp)
-            .alpha(if (enabled) 1f else 0.35f)
+            .enabledLook(enabled)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
@@ -1744,7 +1727,7 @@ internal fun LineButton(icon: ImageVector, label: String, enabled: Boolean, tone
  * store is `meeting.store`); when the meeting is not there for this reader any more the page says so and [gone]s back.
  */
 @Composable
-fun PlannedMeetingPage(meeting: PlannedMeeting, token: String, runner: AdminRunner, toast: (String) -> Unit, fill: (JovenesForm, JovenesBody) -> Unit, gone: () -> Unit) {
+fun PlannedMeetingPage(meeting: PlannedMeeting, token: String, runner: AdminRunner, toast: (AppToast) -> Unit, fill: (JovenesForm, JovenesBody) -> Unit, gone: () -> Unit) {
     val state by meeting.store.state.collectAsState()
     val isGone by meeting.gone.collectAsState()
     var seen by remember(meeting) { mutableStateOf(false) }
@@ -1755,18 +1738,15 @@ fun PlannedMeetingPage(meeting: PlannedMeeting, token: String, runner: AdminRunn
         if (shown != null) seen = true
         // The by-token read says the meeting is gone, or a re-read no longer has it: back, saying so.
         if (seen && (isGone || (body != null && shown == null))) {
-            toast(JovenesCopy.GONE)
+            toast(AppToast.bad(JovenesCopy.GONE))
             gone()
         }
     }
     when {
         shown != null -> JovenesMeetingPage(shown, body) { form -> fill(form, body) }
-        state.phase == MinistryPhase.Unavailable -> Box(Modifier.padding(20.dp)) { QuietLine(JovenesCopy.UNAVAILABLE) }
-        isGone -> Box(Modifier.padding(20.dp)) { QuietLine(JovenesCopy.GONE) }
-        state.phase == MinistryPhase.Failed -> Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            QuietLine(JovenesCopy.FAILED)
-            BrandButton("Intentar de nuevo", { runner.act { meeting.store.retry() } })
-        }
+        state.phase == MinistryPhase.Unavailable -> QuietState(JovenesCopy.UNAVAILABLE, QuietIcon.Closed)
+        isGone -> QuietState(JovenesCopy.GONE)
+        state.phase == MinistryPhase.Failed -> QuietState(JovenesCopy.FAILED, QuietIcon.Failed) { runner.act { meeting.store.retry() } }
         else -> Box(Modifier.padding(horizontal = 20.dp)) { PlannerSkeleton("") }
     }
 }

@@ -18,9 +18,10 @@
 // replaces the local arrays, so the date a popover is pinned to can be gone.
 // `onAdopt` closes it in the SAME update the adoption lands in.
 //
-// `saved` is no longer rendered anywhere — a successful save is a toast, fired
-// from the hook's `onSaved`, so nothing in the panel has to infer success from a
-// flag that is also false while saving.
+// A successful save is said by the button that was pressed («Los momentos» D): «Guardar» →
+// «Guardando…» → «✓ Guardado» for `DONE_MS`, then the bar goes. `saved` is set by the 200 alone
+// and falls with the next edit, so the bar never claims more than the server confirmed. It was a
+// toast in another corner of the screen.
 //
 // Design pass C (2026-10-22) moved two things here from where they were:
 //
@@ -53,7 +54,6 @@ import MarkDaysButton from "./MarkDaysButton";
 import Button from "@/app/components/ui/Button";
 import Collapse from "@/app/components/ui/Collapse";
 import Select from "@/app/components/ui/Select";
-import { useToast } from "@/app/components/ui/Toast";
 import NotePopover, { popoverPosition, type NoteAnchor } from "./NotePopover";
 import { useAvailability } from "./useAvailability";
 import type { Tone } from "@/app/utils/agenda";
@@ -77,8 +77,6 @@ interface Props {
 const WEEKDAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 
 export default function MyAvailabilityPanel({ initialRev, initialDates, services = {}, initialNotes = [], rehearsal = true, seenByJovenesPlanners = false }: Props) {
-  const { toast } = useToast();
-
   const [popover, setPopover] = useState<NoteAnchor | null>(null);
   // The control the open popover belongs to, so its position can be recomputed
   // rather than frozen at click time.
@@ -94,9 +92,8 @@ export default function MyAvailabilityPanel({ initialRev, initialDates, services
     // A conflict drops the pending edits, so the popover can be pinned to a date
     // that is gone — it closes in the same update the adoption lands in.
     onAdopt: () => setPopover(null),
-    onSaved: () => toast({ message: "Guardado", tone: "ok", duration: 2500 }),
   });
-  const { notes, setNote, remove, applyRecurring, save, saving, dirty, changeCount, saveError, conflict, upcomingCount } = state;
+  const { notes, setNote, remove, applyRecurring, save, saving, saved, dirty, changeCount, saveError, conflict, upcomingCount } = state;
 
   // «Marcar días» ⇄ «Listo»: the popover is anchored to a cell whose style the
   // flip changes, so it closes in the SAME update, not a render later. The grid
@@ -233,9 +230,10 @@ export default function MyAvailabilityPanel({ initialRev, initialDates, services
           px-6` runs it edge to edge across the page's gutters; the right
           padding steps aside for the admin assistant's bubble, which would
           otherwise sit on «Guardar» (`--assistant-fab-w`). */}
-      {(dirty || saving || conflict) && (
+      {(dirty || saving || saved || conflict) && (
         <div
           data-availability-save-bar=""
+          data-screen-foot=""
           className="sticky bottom-[var(--bottom-nav-h,0px)] z-20 -mx-6 mt-8 flex items-center gap-3 border-t border-ink/[0.10] bg-surface-base px-6 py-3 pr-[calc(1.5rem+var(--assistant-fab-w,0px))]"
         >
           <p role="status" className="min-w-0 flex-1 font-body text-[15px] text-ink-muted">
@@ -243,20 +241,25 @@ export default function MyAvailabilityPanel({ initialRev, initialDates, services
               <span className="text-negative-fg">{conflict}</span>
             ) : saveError ? (
               <span className="text-negative-fg">No se pudo guardar — {saveError}</span>
+            ) : saved ? (
+              // The button says it to the eye; this region, to a screen reader.
+              <span className="sr-only">Guardado</span>
             ) : (
               <>
                 <span className="font-semibold text-ink">{changeCount} cambio{changeCount === 1 ? "" : "s"}</span> sin guardar
               </>
             )}
           </p>
-          {(dirty || saving) && (
+          {(dirty || saving || saved) && (
             <Button
               variant="primary"
               size="lg"
               onClick={save}
               busy={saving}
               busyLabel="Guardando…"
-              className="shrink-0"
+              done={saved}
+              // One width for its three labels, so the count beside it never moves.
+              className="min-w-[8.5rem] shrink-0"
             >
               Guardar
             </Button>

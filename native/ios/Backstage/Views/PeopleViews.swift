@@ -42,7 +42,7 @@ final class PeopleController {
     func reload(_ model: AppModel) async -> Bool {
         let answer = await model.people()
         if case .loaded = answer {
-            withAnimation(.snappy) { load = answer }
+            withAnimation(Motion.fade) { load = answer }
             return true
         }
         if read != nil {
@@ -83,7 +83,6 @@ struct PeopleScreen: View {
     @State private var opened: OpenedPerson?
     @State private var adding = false
     @State private var showFilters = false
-    @State private var refreshes = 0
 
     var body: some View {
         ScrollView {
@@ -105,9 +104,8 @@ struct PeopleScreen: View {
             }
         }
         .refreshable {
-            if await controller.reload(model) { refreshes += 1 }
+            _ = await controller.reload(model)
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
         .task {
             if controller.load == nil { await controller.reload(model) }
         }
@@ -118,7 +116,7 @@ struct PeopleScreen: View {
         }
         .sheet(isPresented: $adding) {
             if let options = controller.read?.options {
-                PersonFormSheet(original: nil, options: options, controller: controller) { model.toast = $0 }
+                PersonFormSheet(original: nil, options: options, controller: controller) { model.toast = .good($0) }
             }
         }
         .sheet(isPresented: $showFilters) {
@@ -138,14 +136,9 @@ struct PeopleScreen: View {
             case .none:
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             case .forbidden:
-                quiet(PeopleCopy.forbidden)
+                QuietState(PeopleCopy.forbidden, .closed)
             case .failed:
-                VStack(spacing: 12) {
-                    quiet(PeopleCopy.failed)
-                    Button(PeopleCopy.retry) { Task { await controller.reload(model) } }
-                        .buttonStyle(BrandButtonStyle())
-                        .padding(.horizontal, 40)
-                }
+                QuietState(PeopleCopy.failed, .failed, action: PeopleCopy.retry) { Task { await controller.reload(model) } }
             case .loaded(let read):
                 list(read)
             }
@@ -187,7 +180,7 @@ struct PeopleScreen: View {
         let shown = PeopleList.shown(read.people, scope: scope, filters: filters, query: query)
         let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if shown.isEmpty {
-            quiet(searching ? PeopleCopy.emptyFor(query.trimmingCharacters(in: .whitespacesAndNewlines)) : PeopleCopy.empty)
+            QuietState(searching ? PeopleCopy.emptyFor(query.trimmingCharacters(in: .whitespacesAndNewlines)) : PeopleCopy.empty, .noMatch)
         } else if searching {
             rows(shown, options: read.options)
         } else {
@@ -225,15 +218,6 @@ struct PeopleScreen: View {
         .padding(.top, 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Punto verde: con contraseña. Punto gris: solo SSO.")
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
     }
 }
 
@@ -298,7 +282,7 @@ struct PersonRow: View {
             .frame(minHeight: 64)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityElement(children: .combine)
         .accessibilityValue(person.hasPassword ? PeopleCopy.withPassword : PeopleCopy.ssoOnly)
         .accessibilityHint("Abre la persona")
@@ -348,6 +332,7 @@ struct PeopleFiltersSheet: View {
                         .buttonStyle(BrandButtonStyle())
                     if !filters.isEmpty {
                         Button("Limpiar filtros") { filters = PeopleFilters() }
+                            .buttonStyle(WordButtonStyle())
                             .font(.bsBody(15, .semibold))
                             .foregroundStyle(BS.accent)
                     }
@@ -363,7 +348,7 @@ struct PeopleFiltersSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .sensoryFeedback(.selection, trigger: filters)
+        .haptic(.pick, trigger: filters)
     }
 
     private func choices(_ list: [PeopleChoice]) -> [BrandSegments<String?>.Segment] {
@@ -521,14 +506,15 @@ struct PersonSheet: View {
                         }
                     Image(systemName: "camera.fill")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(BS.base)
+                        .foregroundStyle(BS.onBrand)
                         .frame(width: 28, height: 28)
-                        .background(Circle().fill(BS.accent))
+                        .background(Circle().fill(BS.brand))
                         .overlay(Circle().strokeBorder(BS.base, lineWidth: 2))
                         .offset(x: 2, y: 2)
                 }
             }
             .buttonStyle(CardPressStyle())
+            .staysBright(busy == "photo")
             .accessibilityLabel("Cambiar foto")
             VStack(alignment: .leading, spacing: 4) {
                 Text(person.shownName)
@@ -642,7 +628,8 @@ struct PersonSheet: View {
             .frame(minHeight: 50)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
+        .staysBright(running)
     }
 
     @ViewBuilder
@@ -667,7 +654,7 @@ struct PersonSheet: View {
             needsReauth = true
             line = .init(text: PeopleCopy.reauth, good: false)
         case .gone:
-            model.toast = PeopleCopy.gone
+            model.toast = .bad(PeopleCopy.gone)
             await controller.reload(model)
             dismiss()
             return true
@@ -722,7 +709,7 @@ struct PersonSheet: View {
         let outcome = await model.deletePerson(token)
         switch outcome {
         case .saved, .gone:
-            model.toast = PeopleCopy.deleted
+            model.toast = .good(PeopleCopy.deleted)
             controller.drop(token)
             await controller.reload(model)
             dismiss()
@@ -858,7 +845,7 @@ struct PersonFormSheet: View {
                         .font(.bsBody(16, .semibold))
                         .foregroundStyle(BS.ink)
                 }
-                .tint(BS.accent)
+                .toggleStyle(BrandToggleStyle())
                 hint("Sin marcar, nunca tiene una voz y un instrumento en el mismo servicio.")
             }
         }
@@ -884,7 +871,7 @@ struct PersonFormSheet: View {
                             .font(.bsBody(16))
                             .foregroundStyle(BS.ink)
                     }
-                    .tint(BS.accent)
+                    .toggleStyle(BrandToggleStyle())
                 }
             }
         }
@@ -1009,7 +996,7 @@ struct PersonFormSheet: View {
             line = .init(text: PeopleCopy.reauth, good: false)
         case .gone:
             // The person no longer exists: nothing here can be saved. The sheet below says so.
-            model.toast = PeopleCopy.gone
+            model.toast = .bad(PeopleCopy.gone)
             dismiss()
             await controller.reload(model)
         case .refused(let r):

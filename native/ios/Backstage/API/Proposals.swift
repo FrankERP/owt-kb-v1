@@ -63,6 +63,54 @@ enum ProposalStatus: String, Codable, Sendable {
     }
 }
 
+/// What the reviewer asked for, shown at the top of a proposal in «Cambios solicitados»: their last request in the
+/// proposal's own thread since its last review, or the note an older review left.
+struct ReviewComment: Equatable, Sendable {
+    let text: String
+    /// Who wrote it; nil when the thread does not say.
+    let author: String?
+
+    private static let request = "admin_change_request"
+
+    /// `conversation` is the one on screen, the service's own messages among them: those carry the same `kind` and are
+    /// not about the proposal. `reviewedAt` is the review's own instant: a proposal reopened without a word has no
+    /// comment, rather than what an earlier review asked. Nil (a server that does not say) counts every request.
+    static func of(
+        status: ProposalStatus?, conversation: [ThreadMessage], service: [ThreadMessage], reviewedAt: String?, adminNotes: String?
+    ) -> ReviewComment? {
+        guard status == .changesRequested else { return nil }
+        let elsewhere = Set(service.map(\.key))
+        let since = ActivityClock.parse(reviewedAt)
+        func written(_ text: String) -> Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        func ofThisReview(_ message: ThreadMessage) -> Bool {
+            guard let since, let at = ActivityClock.parse(message.at) else { return true }
+            return at >= since
+        }
+        if let last = conversation
+            .filter({ $0.kind == request && !elsewhere.contains($0.key) && written($0.body) && ofThisReview($0) })
+            .max(by: { ($0.at ?? "") < ($1.at ?? "") }) {
+            return ReviewComment(text: last.body, author: last.authorName)
+        }
+        guard since == nil, let adminNotes, written(adminNotes) else { return nil }
+        return ReviewComment(text: adminNotes, author: nil)
+    }
+}
+
+/// «Aprobada» shines once per service on this phone, the first time its lead sees it.
+enum ApprovalShine {
+    static let key = "approvals-seen"
+    /// Enough for the services on screen several times over; the oldest go first.
+    static let kept = 40
+
+    /// True the first time only.
+    static func firstSight(_ serviceId: String, defaults: UserDefaults = .standard) -> Bool {
+        let seen = defaults.stringArray(forKey: key) ?? []
+        guard !seen.contains(serviceId) else { return false }
+        defaults.set(Array((seen + [serviceId]).suffix(kept)), forKey: key)
+        return true
+    }
+}
+
 /// `GET /api/app/v1/proposals/{roleId}`.
 struct ProposalEditorResponse: Decodable, Equatable, Sendable {
     struct Role: Decodable, Equatable, Sendable {
@@ -94,6 +142,8 @@ struct ProposalEditorResponse: Decodable, Equatable, Sendable {
         let teamNotes: String
         let pastorMessage: String
         let adminNotes: String?
+        /// When it was last reviewed; a request older than this belongs to an earlier review.
+        let reviewedAt: String?
         let messages: [ThreadMessage]
     }
 

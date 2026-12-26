@@ -8,7 +8,7 @@
 //   2. Otherwise the first ChordPro chart, transposed to it.
 //      A chart with no key of its own is written in the song's.
 //   3. A plain-text chart is never transposed: it opens as written.
-import { isChordPro, rootIndex, semitonesBetween } from "./transpose";
+import { isChordPro, plainKey, rootIndex, semitonesBetween } from "./transpose";
 
 type ChartShape = { key?: string | null; content: string };
 
@@ -59,8 +59,18 @@ export function parseKeyParam(raw: unknown): string | null {
   return typeof raw === "string" && KEY_PARAM.test(raw) && rootIndex(raw) >= 0 ? raw : null;
 }
 
-/** A song's page, in the key of the service it was opened from when there is one. */
-export function songPageHref(slug: string, serviceKey?: string | null): string {
-  const key = parseKeyParam(serviceKey?.trim());
-  return `/posts/${slug}${key ? `?tono=${encodeURIComponent(key)}` : ""}`;
+/** `?lugar=2` as a 0-based place in the set, or null: it is typed into a URL. */
+export function parsePlaceParam(raw: unknown): number | null {
+  return typeof raw === "string" && /^[1-9]\d?$/.test(raw) ? Number(raw) - 1 : null;
+}
+
+/**
+ * A song's page, in the key of the service it was opened from when there is one. `at` is its place in that
+ * set, for «Sigue» and Atril: a number and no more (ADR-0102 keeps the set itself in the tab), so on another
+ * device it means nothing.
+ */
+export function songPageHref(slug: string, serviceKey?: string | null, at?: number | null): string {
+  const key = parseKeyParam(serviceKey ? plainKey(serviceKey.trim()) : null);
+  const query = [key && `tono=${encodeURIComponent(key)}`, at != null && at >= 0 && `lugar=${at + 1}`].filter(Boolean).join("&");
+  return `/posts/${slug}${query ? `?${query}` : ""}`;
 }

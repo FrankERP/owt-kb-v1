@@ -579,6 +579,10 @@ member's device; `prunePushDevices` deletes pinned to the `_rev` read at send ti
 `POST|DELETE /api/app/v1/me/push-device` and `POST /api/app/v1/me/push-test` («Probar notificación», the
 acceptance tool: one push to the caller's own native devices, no preference filter).
 
+**Android channels (2026-12-26):** a push names its ministry's channel (`ANDROID_CHANNELS` in `push.ts`):
+`avisos` (Alabanza), `avisos_kids`, `avisos_jovenes`, so a phone can silence one ministry alone. A build that
+never made the last two shows them on the manifest's default channel, `avisos`.
+
 **Who receives a native push** (`push.ts`, per member already opted in by `notifPrefs.<category>`):
 - the member is ACTIVE (`disabled != true`);
 - the device's grant is LIVE (`appGrantLive`: not revoked, this deployment's origin, refreshed within the
@@ -625,7 +629,7 @@ too, is separate and read by `wantsNotification` — independent on purpose):
 | Jóvenes music request or withdrawal (after its email) | the email's subject | the super-admins who are people, minus the actor | `/jovenes/reunion/<token>` | jovenesMusic |
 | A Jóvenes group's class change (after its email) | the email's subject | the holder, while in that group | the class, or `/jovenes/calendario` | jovenesClasses |
 | Jóvenes reminders, 14/7 days before a meeting and 7/2 before a class (daily cron's push step, D10) | the email's subject | whoever owes the part or gives the class | the meeting or class | jovenesReminders |
-| A Kids Sunday published, or changed while published (`kidsSundayPush.ts`, 2026-12-21; no email) | «Te toca en Kids» / «Ya no te toca en Kids» / «Cambió tu lugar en Kids» | the people of its pairs (added, removed, or moved to another room the same day); never a draft or a past Sunday | `/kids` | kidsAssigned |
+| A Kids Sunday published, or changed while published (`kidsSundayPush.ts`, 2026-12-21; no email) | «Te toca en Kids» / «Ya no te toca en Kids» / «Cambió tu lugar en Kids» | the people of its pairs (added, removed, or moved to another room the same day); never a draft or a past Sunday | `/kids?d=<day>` (a build that does not read `d` opens Kids) | kidsAssigned |
 | A published service moves day, or a special's time or name changes (`editRole`, 2026-12-21) | «Cambió tu servicio» | who was seated and still is, minus the actor; never a draft or a past service | `/?service=<roleId>` | assignments |
 | Someone deletes their own account and held upcoming seats (AD1 D4 follow-up, 2026-12-21) | «Un lugar quedó libre» (never names the person) | worship admins (`ADMIN_RECIPIENTS_QUERY`) | `/admin` | proposals |
 | A publish of a service that already carries a pastor message or team note (A13, 2026-12-21) | «Mensaje del pastor» / «Mensaje para el equipo» | as when the message appears (pastor: minus the leads) | `/?service=<roleId>` | assignments |
@@ -639,8 +643,9 @@ became an aviso. Each one now ALSO goes through `sendPush` (`ministryEventPush.t
 cron's ONE push step. The aviso is kept with `ministry: "jovenes"` (`categoryMinistry`), so it counts on the
 iPhone's Jóvenes dot and shows tagged JÓVENES in «Avisos». The push audience is the email's minus what only an email
 needs (`pushRecipient`: an active member of Jóvenes, read now): a person with no address, or with the email switch
-off, is still pushed. The FCM `data` now carries `ministry` beside `path`, for a build that opens that ministry's
-screens on a tap (an older build opens Alabanza). A phone only buzzes where the app was asked for push: the iPhone and Android ask everyone in a ministry
+off, is still pushed. The FCM `data` carries, beside `path`: `ministry`, for a build that opens that ministry's
+screens on a tap (an older build opens Alabanza); `kind`, the push category, and `title`, the notice's own title, so
+the tap lands on the part that changed even when the app was closed. The test push carries no `kind`. A phone only buzzes where the app was asked for push: the iPhone and Android ask everyone in a ministry
 from the build after 1.0 (`asksForNotifications`); on 1.0 a Jóvenes-only person gets the aviso but no buzz.
 
 A move sends no email (Frank 2026-12-21: «solo push y aviso»); the outbox still classifies seat changes only.

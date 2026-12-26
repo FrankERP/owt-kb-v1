@@ -93,7 +93,7 @@ export function SeatPicker({
               onClick={() => onChoose(option.pairId)}
               className={`flex min-h-[44px] w-full items-start justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 blocked
-                  ? "cursor-not-allowed border-edge-accent-subtle bg-surface-sunken/60 opacity-70"
+                  ? "cursor-not-allowed border-edge-accent-subtle bg-surface-sunken/60 opacity-50"
                   : assigned
                     ? "border-accent/50 bg-accent/10"
                     : "border-edge-accent-subtle hover:border-accent/40 hover:bg-accent/5"
@@ -101,7 +101,7 @@ export function SeatPicker({
             >
               <span className="min-w-0 flex-1">
                 <span
-                  className={`block truncate font-body text-sm ${blocked ? "text-ink-dim" : "text-ink"}`}
+                  className={`block truncate font-body text-sm text-ink`}
                 >
                   {assigned && <span aria-hidden="true">✓ </span>}
                   {option.name}
