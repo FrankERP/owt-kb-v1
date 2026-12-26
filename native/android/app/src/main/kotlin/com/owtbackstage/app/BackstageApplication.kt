@@ -84,10 +84,12 @@ class BackstageApplication : Application() {
     /** The next setlists' songs, kept beside the launch copy for a rehearsal with no signal. */
     private val keptSongs by lazy { KeptSongs(FileSongFiles(File(noBackupFilesDir, "launch/songs"))) }
 
+    /** The copy the app opens with when there is no signal, and all the home screen's widget reads. */
+    val launchCache by lazy { LaunchCache(FileLaunchStorage(File(noBackupFilesDir, "launch/snapshot.json"))) }
+
     val controller: AppController by lazy {
-        val cache = LaunchCache(FileLaunchStorage(File(noBackupFilesDir, "launch/snapshot.json")))
         AppController(
-            config, authority, api, cache,
+            config, authority, api, launchCache,
             songs = keptSongs,
             // Its own coroutine: Inicio never waits for the songs.
             onServices = { today, services -> scope.launch { library.keepForServices(today, services) } },
@@ -255,6 +257,13 @@ class BackstageApplication : Application() {
             controller.state.map { (it.phase as? Phase.SignedIn)?.me?.let(PushChannel::of) }
                 .distinctUntilChanged()
                 .collect { channels -> channels?.let { PushPlatform.setChannels(this@BackstageApplication, it) } }
+        }
+        // The home screen's widget follows the copy it reads. The controller writes (or clears) that copy in the same step
+        // as it changes these two, on this one worker, so by the time this runs the file already says it.
+        scope.launch {
+            controller.state.map { (it.phase as? Phase.SignedIn)?.me?.id to it.services }
+                .distinctUntilChanged()
+                .collect { NextServiceWidget.refresh(this@BackstageApplication) }
         }
         // Push follows the session: registered for the person signed in (only those the app asks, as on the
         // iPhone), forgotten when the session ends, so a signed-out phone gets nothing.

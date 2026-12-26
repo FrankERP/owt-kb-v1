@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the phone shows while the widget is being chosen: the same card with invented words. next_service_widget.xml is the real one. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    style="@style/NextService">
+
+    <LinearLayout
+        style="@style/NextService.Row">
+
+        <LinearLayout style="@style/NextService.Leaf">
+
+            <TextView
+                style="@style/NextService.Leaf.Weekday"
+                android:text="Dom" />
+
+            <TextView
+                style="@style/NextService.Leaf.Day"
+                android:text="14" />
+
+            <TextView
+                style="@style/NextService.Leaf.Month"
+                android:text="jun" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/NextService.Words">
+
+            <TextView
+                style="@style/NextService.Title"
+                android:text="Domingo" />
+
+            <TextView
+                style="@style/NextService.Time"
+                android:text="En 3 días · 11:00" />
+
+            <TextView
+                style="@style/NextService.Seat"
+                android:text="Teclado" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

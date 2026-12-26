@@ -116,6 +116,8 @@ which signs them out without that line (ADR-0096, P10).
   (`avisos`, `avisos_kids`, `avisos_jovenes`; the server names it, a phone without it falls back to `avisos`), and a tablet
   with a list and its detail side by side. `native/android/README.md`, «Going back», «Push» and «A tablet, an unfolded phone,
   half a screen».
+- Android, the home screen's «Tu próximo servicio» widget (2026-12-26): reads the launch copy and nothing else, so the
+  launch copy's rules are its own. `native/android/README.md`, «The widget».
 - Both: ignore any callback without a matching pending `state` and verifier; never retry the token
   POST automatically (OkHttp `retryOnConnectionFailure` off for that call; URLSession without
   automatic retry) — a silent retry of a refresh is a reuse, and a reuse revokes the session.

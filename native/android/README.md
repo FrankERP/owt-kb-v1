@@ -247,6 +247,17 @@ Firebase Cloud Messaging, through the same Firebase project and server code as t
   and the profile's rows: «Activar notificaciones», «Notificaciones apagadas» with «Abrir ajustes», and
   «Probar notificación» with the server's answer, then the per-moment push and email switches.
 
+## The widget
+
+«Tu próximo servicio» (`NextServiceWidget.kt`; what it says is `core/NextUp.kt`): the day, «Mañana · 11:00» and the seat, and
+a tap opens that service, by the path a push for it carries. Android's own `RemoteViews`, no library.
+
+- **What it reads** is the launch copy, so it keeps nothing of its own and asks the network nothing. It is redrawn when the
+  app reads the services, when the session changes (signed out, it says so) and every half hour, the least Android allows:
+  that is why it counts days and never hours. A copy a week old says «Actualizado hace 7 días».
+- **Whose:** the person signed in, their own seat in Alabanza. Kids and Jóvenes are not kept on the phone, so not here either.
+- **Its colours** follow the phone's light or dark (`values/colors.xml`, `values-night`), not «Apariencia».
+
 ## Build number and «Actualiza Backstage»
 
 Every API call sends `X-App-Build` with the APK's `versionCode` (the release workflow's run number). When
