@@ -73,8 +73,22 @@ through the verified App Link `https://owt-backstage.vercel.app/app/callback/and
 - **Whose:** one person's. A sign-out, an ended session, a disabled account, a 403 or another person's sign-in
   clears them, in the same places as the launch copy (`AppController`).
 
-A song opened from a setlist opens in the service's key (`core/ServiceTone.kt`). The letter size («A−» / «A+»)
-and the «Acordes» switch are the phone's (`core/SongReading.kt`), so they outlive a sign-out.
+## A song's page and Atril
+
+ADR-0102, the same on the three apps. `ui/SongPage.kt` and `ui/StageScreen.kt` draw it; the rules are in
+`core/Stage.kt`, tested there.
+
+- **The words come first**, under one row of controls (− key + with the capo under it, «Atril»); the mixes follow, and
+  play stands in the head. The letter size and the «Acordes» switch fold into «Aa» and are the phone's
+  (`core/SongReading.kt`), so they outlive a sign-out. When the key changes only the chords move.
+- **The set travels with the song:** a song opened from a service's setlist opens in the service's key
+  (`core/ServiceTone.kt`) and its `SongSeed` keeps the whole set, so «Sigue» and Atril survive a rotation and a process
+  death. It is that set's song only with the same key. «Sigue» replaces the page, so Back returns to the service. A past
+  day's «Set completo» is only read: its songs carry no set.
+- **Atril** covers the app in the activity's own window (not a dialog: the system's bars and the pedal's keys belong to
+  that window). It reads the whole set when it opens. The right two thirds, or a pedal's Page Down, arrows, Space or
+  Enter, turn the page; the left third goes back. A page starts on a whole line (`StagePages`), and the song before opens
+  on its last page. Its letter size is its own.
 
 ## Push
 

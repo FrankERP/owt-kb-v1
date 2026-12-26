@@ -102,15 +102,7 @@ fun MixSection(detail: SongDetail, serviceKey: String? = null) {
     val featured = groups.filter { it.family == "full" || it.family == detail.preferredFamily }
     val folded = if (featured.isEmpty()) emptyList() else groups.filter { it !in featured }
     val foldedCount = folded.sumOf { it.mixes.size }
-    fun track(mix: SongMix) = MixPlayer.Track(
-        slug = detail.song.slug,
-        mixKey = mix.key,
-        title = detail.song.title,
-        label = mix.label,
-        artist = detail.song.artist,
-        cover = detail.song.coverLarge ?: detail.song.cover,
-        bars = mix.bars,
-    )
+    fun track(mix: SongMix) = MixPlayer.Track.of(detail, mix)
     // A mix playing from the folded part opens it: its row must be on screen.
     val playingFolded = folded.any { group -> group.mixes.any { track(it).isSameMix(now.track) } }
     val open = showingAll || playingFolded
@@ -160,6 +152,26 @@ fun MixSection(detail: SongDetail, serviceKey: String? = null) {
             }
         }
     }
+}
+
+/**
+ * Play in the page's head, so the sound is one tap away with the words first: [mix] ([Mixes.first]), or the pause of
+ * whatever of this song is already loaded.
+ */
+@Composable
+internal fun SongPlayButton(detail: SongDetail, mix: SongMix) {
+    val player = LocalMixPlayer.current
+    val now = player.watch()
+    val loaded = now.track?.takeIf { it.slug == detail.song.slug }
+    val track = loaded ?: MixPlayer.Track.of(detail, mix)
+    val status = if (loaded == null) null else now.status
+    val busy = status == MixPlayer.Status.Playing || status == MixPlayer.Status.Loading
+    Box(
+        Modifier
+            .clip(CircleShape)
+            .clickable { player?.toggle(track) }
+            .clearAndSetSemantics { contentDescription = "${if (busy) "Pausar" else "Reproducir"} ${track.label}" },
+    ) { PlayGlyph(status, 48.dp) }
 }
 
 /** The keys the song has mixes in. Rose, because it is a musical key (ADR-0071). */

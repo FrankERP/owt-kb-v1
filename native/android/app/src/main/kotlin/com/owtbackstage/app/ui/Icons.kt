@@ -90,6 +90,7 @@ object LineIcons {
     val arrowUpRight = icon("arrow-up-right", "M7 7h10v10", "M7 17 17 7")
     val waveform = icon("waveform", "M2 10v3", "M6 6v11", "M10 3v18", "M14 8v7", "M18 5v13", "M22 10v3")
     val rewind = icon("rewind", "M3 12a9 9 0 1 0 3-6.7L3 8", "M3 3v5h5")
+    val expand = icon("expand", "M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3")
     val lyrics = icon("lyrics", "M15 12H3", "M17 18H3", "M21 6H3")
 
     // The seats (the iPhone's SeatDrum… assets).
