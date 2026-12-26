@@ -43,12 +43,18 @@ export const useStage = () => useContext(StageContext);
 const ENTRY = "owtStage";
 const onStageEntry = (): boolean => !!(window.history.state as Record<string, unknown> | null)?.[ENTRY];
 
+/** The part of the Navigation API read here (TypeScript has no types for it, an older browser has none of it). */
+type Entries = EventTarget & { currentEntry: { index: number } | null; canGoForward: boolean };
+const entries = (): Entries | undefined => (window as unknown as { navigation?: Entries }).navigation;
+
 export function StageProvider({ children }: { children: React.ReactNode }) {
   // The server has no tab to read: it paints without «Sigue», and so does the first client frame.
   const stored = useSyncExternalStore(subscribeRun, readStoredRun, () => null);
   const run = useMemo(() => parseRun(stored), [stored]);
   const [stage, setStage] = useState<StageValue["stage"]>(null);
   const isOpen = useRef(false);
+  /** Its entry is on the way out: `back()` was called and has not landed. */
+  const stepping = useRef(false);
   const openerRef = useRef<HTMLElement | null>(null);
 
   const leave = useCallback(() => {
@@ -61,8 +67,9 @@ export function StageProvider({ children }: { children: React.ReactNode }) {
     if (!isOpen.current) {
       isOpen.current = true;
       openerRef.current = opener;
+      // Reloaded with Atril open, the page is already on that entry: a second one would take two Backs to close.
       // The router's own state goes with it, or Next reloads the page on the way back.
-      window.history.pushState({ ...window.history.state, [ENTRY]: true }, "");
+      if (!onStageEntry() || stepping.current) window.history.pushState({ ...window.history.state, [ENTRY]: true }, "");
     }
     setStage({ run: next, index: Math.min(Math.max(0, index), next.songs.length - 1) });
   }, []);
@@ -71,18 +78,37 @@ export function StageProvider({ children }: { children: React.ReactNode }) {
     [],
   );
   const closeStage = useCallback(() => {
-    if (isOpen.current && onStageEntry()) window.history.back();
+    if (isOpen.current && onStageEntry()) {
+      stepping.current = true;
+      window.history.back();
+    }
     leave();
   }, [leave]);
 
   useEffect(() => {
-    const onPop = () => {
-      if (isOpen.current && !onStageEntry()) leave();
-      // Its entry with Atril closed (a page opened from under it, then Back) is the same page twice: step over it.
-      else if (!isOpen.current && onStageEntry()) window.history.back();
+    // Which way the last step went. `popstate` does not say; this event comes just before it.
+    let forward = false;
+    const onStep = (e: Event) => {
+      const from = (e as Event & { from?: { index: number } }).from?.index ?? 0;
+      forward = (entries()?.currentEntry?.index ?? 0) > from;
     };
+    const onPop = () => {
+      stepping.current = false;
+      if (isOpen.current && !onStageEntry()) leave();
+      // Its entry with Atril closed (a page opened from under it, then Back) is the same page twice: step over it,
+      // the way the person was going. Without the API, or with nothing further on, that is back.
+      else if (!isOpen.current && onStageEntry()) {
+        if (forward && entries()?.canGoForward) window.history.forward();
+        else window.history.back();
+      }
+    };
+    const nav = entries();
+    nav?.addEventListener("currententrychange", onStep);
     window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    return () => {
+      nav?.removeEventListener("currententrychange", onStep);
+      window.removeEventListener("popstate", onPop);
+    };
   }, [leave]);
 
   // Another page opened under it (a notification's link): Atril belongs to the one it was opened on.

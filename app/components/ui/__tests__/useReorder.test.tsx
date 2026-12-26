@@ -108,6 +108,35 @@ describe("the gesture", () => {
     expect(onMove.mock.calls).toEqual([[0, 1]]);
   });
 
+  it("a press near the edge that never moves neither scrolls nor moves anything", () => {
+    render(<List />);
+    const page = document.documentElement;
+    page.scrollTop = 0;
+    fireEvent.pointerDown(screen.getByText("grip a"), { button: 0, clientY: 760 });
+    act(() => { vi.advanceTimersByTime(400); });
+    drag(763); // a finger is never quite still
+    drop();
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(page.scrollTop).toBe(0);
+    expect(onMove).not.toHaveBeenCalled();
+  });
+
+  it("scrolls at the edge by the clock, and only until the row is over the last place", () => {
+    render(<List />);
+    const page = document.documentElement;
+    page.scrollTop = 0;
+    fireEvent.pointerDown(screen.getByText("grip a"), { button: 0, clientY: 740 });
+    fireEvent.pointerMove(screen.getByText("grip a"), { clientY: 750 });
+    act(() => { vi.advanceTimersByTime(100); });
+    expect(page.scrollTop).toBeGreaterThan(35); // 0.48 px a ms
+    expect(page.scrollTop).toBeLessThan(55);
+    act(() => { vi.advanceTimersByTime(5000); });
+    // The last row's foot is 160 px under the first's: the row stops there, and so does the scroll.
+    expect(screen.getByTestId("a").style.translate).toBe("0 160px");
+    expect(page.scrollTop).toBeLessThan(165);
+    page.scrollTop = 0;
+  });
+
   it("a right button drags nothing", () => {
     render(<List />);
     fireEvent.pointerDown(screen.getByText("grip a"), { button: 2, clientY: 300 });

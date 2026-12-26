@@ -12,10 +12,11 @@ import { revealProps } from "../utils/reveal";
 
 export default function Error({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  /** Reads the page again from the server; `reset` would only draw the same failure. */
+  retry: () => void;
 }) {
   useEffect(() => {
     console.error("[client] page error:", error);
@@ -24,7 +25,10 @@ export default function Error({
   return (
     <div className="flex min-h-[70svh] flex-col items-center justify-center" {...revealProps(0)}>
       <QuietState as="h1" failed text="No pudimos cargar esta página.">
-        <Button variant="primary" onClick={reset}>Intentar de nuevo</Button>
+        <div className="flex flex-col items-center gap-2">
+          <Button variant="primary" onClick={retry}>Intentar de nuevo</Button>
+          <Button variant="ghost" size="lg" href="/">Ir al inicio</Button>
+        </div>
       </QuietState>
     </div>
   );

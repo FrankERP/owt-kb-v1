@@ -199,6 +199,20 @@ describe("proposal editor — design pass (item 12)", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it("an open key picker stays with its song when the song moves", () => {
+    mockSongs();
+    renderEditor({ ...proposal, songs: [
+      { song_id: "song-8", title: "Primera", author: "Uno", key: "G", play_key: "G" },
+      { song_id: "song-9", title: "Segunda", author: "Dos", key: "D", play_key: "D" },
+    ] });
+    fireEvent.click(screen.getByRole("button", { name: "Tono de Primera: G" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mover abajo: Primera" }));
+    expect(screen.getByRole("group", { name: "Elegir tono de Primera" })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("group", { name: /elegir tono/i })).getByRole("button", { name: "A" }));
+    expect(screen.getByRole("button", { name: "Tono de Primera: A" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tono de Segunda: D" })).toBeTruthy();
+  });
+
   it("offers the song's own stored spelling in the picker when the list lacks it", () => {
     mockSongs();
     renderEditor({
