@@ -6,6 +6,8 @@
 // small ↺ beside it says so. The row keeps its size through all of it: a press that moved what is under the
 // finger would send the next one somewhere else. What the song's own key was reads in the hero («orig. G»).
 
+// `data-key-step` is what the keyboard's − and + press (`KeyboardShortcuts`).
+
 import Button from "@/app/components/ui/Button";
 import NumberRoll from "@/app/components/ui/NumberRoll";
 import { UndoIcon } from "@/app/components/ui/icons";
@@ -29,7 +31,7 @@ export default function KeyStepper({
   const capoText = !capo ? null : capo.fret === 0 ? "sin capo" : `capo ${capo.fret} · ${formatKey(capo.shapeKey)}`;
   return (
     <div className="flex items-center gap-1">
-      <Button variant="icon" size="lg" aria-label="Bajar medio tono" onClick={() => onStep(-1)}>
+      <Button variant="icon" size="lg" aria-label="Bajar medio tono" data-key-step="-1" onClick={() => onStep(-1)}>
         <Sign />
       </Button>
       <button
@@ -47,7 +49,7 @@ export default function KeyStepper({
         </span>
         <span className="mt-1 whitespace-nowrap font-body text-xs leading-none text-ink-muted">{capoText}</span>
       </button>
-      <Button variant="icon" size="lg" aria-label="Subir medio tono" onClick={() => onStep(1)}>
+      <Button variant="icon" size="lg" aria-label="Subir medio tono" data-key-step="1" onClick={() => onStep(1)}>
         <Sign plus />
       </Button>
       <span className="sr-only" aria-live="polite">{moved ? `Tono ${formatKey(soundingKey)}` : ""}</span>

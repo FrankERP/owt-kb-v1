@@ -19,6 +19,7 @@ import {
   serializeLibraryParams,
   type LibraryFilters as LibraryFiltersState,
 } from "@/app/utils/libraryIndex";
+import { LIBRARY_SEARCH_ID } from "@/app/utils/shortcuts";
 import { plural } from "@/app/utils/plural";
 import AnimatedList from "./ui/AnimatedList";
 import Button from "./ui/Button";
@@ -66,6 +67,13 @@ export default function LibraryIndex(props: LibraryIndexProps) {
   // typing pushes a bare /biblioteca while this list keeps its query (R1 ruling:
   // a reload resyncs; not worth a server round-trip per keystroke).
   const first = useRef(true);
+  // «/» or ⌘K on another page lands here with the field ready to type in (`KeyboardShortcuts`). The hash goes, so
+  // coming Back later does not jump to the field again.
+  useEffect(() => {
+    if (window.location.hash !== `#${LIBRARY_SEARCH_ID}`) return;
+    document.getElementById(LIBRARY_SEARCH_ID)?.focus();
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  }, []);
   useEffect(() => {
     if (first.current) {
       first.current = false;
@@ -234,6 +242,7 @@ export default function LibraryIndex(props: LibraryIndexProps) {
             <line x1="20" y1="20" x2="16.5" y2="16.5" />
           </svg>
           <input
+            id={LIBRARY_SEARCH_ID}
             type="search"
             size={1}
             value={filters.q}
