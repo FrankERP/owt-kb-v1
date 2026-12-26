@@ -50,32 +50,6 @@ function renderThread(over: Partial<React.ComponentProps<typeof ProposalThread>>
   return { onPost, ...utils };
 }
 
-describe("ProposalThread — landing on the review", () => {
-  const thread = [
-    msg({ _key: "a", author_role: "admin", kind: "admin_change_request", body: "Cambia la primera", at: "2026-08-20T15:00:00.000Z" }),
-    msg({ _key: "b", author_role: "admin", kind: "admin_change_request", body: "Sube el final", at: "2026-08-21T15:00:00.000Z" }),
-    msg({ _key: "c", body: "Va", at: "2026-08-22T15:00:00.000Z" }),
-  ];
-
-  it("opens on the newest thing the reviewer wrote, and never moves again", () => {
-    const { rerender, onPost } = renderThread({ messages: thread, landOnReview: true });
-    const row = screen.getByText("Sube el final").closest("li");
-    expect(document.activeElement).toBe(row);
-    (row as HTMLElement).blur();
-    const later = msg({ _key: "d", author_role: "admin", kind: "admin_change_request", body: "Listo así", at: "2026-08-23T15:00:00.000Z" });
-    rerender(<ProposalThread messages={[...thread, later]} viewerId="mem-1" viewerRole="lead" serviceDate={OPEN_DATE} onPost={onPost} landOnReview />);
-    expect(document.activeElement).toBe(document.body);
-  });
-
-  it("stays where the page is otherwise, and when nobody asked for changes", () => {
-    renderThread({ messages: thread });
-    expect(document.activeElement).toBe(document.body);
-    cleanup();
-    renderThread({ messages: [thread[2]], landOnReview: true });
-    expect(document.activeElement).toBe(document.body);
-  });
-});
-
 describe("ProposalThread — read-only (ADR-0065)", () => {
   it("shows the messages and the hint, and no composer, when there is no onPost", () => {
     renderThread({

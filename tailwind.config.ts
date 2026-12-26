@@ -245,6 +245,11 @@ const config: Config = {
 					from: { opacity: "0", transform: "translate3d(0, -0.4em, 0)" },
 					to: { opacity: "1", transform: "none" },
 				},
+				// «Aprobada»'s light: a band 60 % of the stamp wide, so it leaves by 100 / 0.6 of its own width.
+				"stamp-shine": {
+					from: { transform: "translate3d(-100%, 0, 0)" },
+					to: { transform: "translate3d(167%, 0, 0)" },
+				},
 				pop: {
 					"0%": { opacity: "0", transform: "scale(0.92)" },
 					"60%": { opacity: "1", transform: "scale(1.04)" },
@@ -257,8 +262,8 @@ const config: Config = {
 				"scale-in": "scale-in var(--motion-slow) var(--ease-out) both",
 				shimmer: "shimmer var(--motion-shimmer) linear infinite",
 				pop: "pop var(--motion-slow) var(--ease-out) both",
-				// «Aprobada», once per device (`ApprovedStamp`): the skeleton's sweep, a single pass.
-				"stamp-shine": "shimmer var(--motion-reveal) var(--ease-in-out) both",
+				// Once per proposal and device (`ApprovedStamp`); 600 ms on the three apps.
+				"stamp-shine": "stamp-shine 600ms var(--ease-in-out) both",
 				"chord-up": "chord-up var(--motion-base) var(--ease-out) both",
 				"chord-down": "chord-down var(--motion-base) var(--ease-out) both",
 				"rail-draw": "rail-draw var(--motion-reveal) var(--ease-out) both",

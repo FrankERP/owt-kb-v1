@@ -11,8 +11,9 @@ import CueDialog from "@/app/components/ui/CueDialog";
 import Button, { DONE_MS } from "@/app/components/ui/Button";
 import ApprovedStamp from "@/app/components/ApprovedStamp";
 import { useTransientValue } from "@/app/utils/useTransientValue";
-import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, MusicNoteIcon, PlusIcon } from "@/app/components/ui/icons";
+import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, MusicNoteIcon, PlusIcon, UndoIcon } from "@/app/components/ui/icons";
 import { formatKey, formatKeys } from "@/app/utils/formatKey";
+import { reviewComment } from "@/app/utils/proposalThread";
 import { PROPOSAL_NOTES_MAX } from "@/app/utils/proposalNotesLimit";
 
 // Design pass (2026-10-22, item 12 of «Diseño para miembros»): the oldest screen
@@ -55,6 +56,7 @@ interface SharedProposal {
   /** The lead's copy of the pastor's message (ADR-0087). */
   pastor_message?: string;
   admin_notes?: string;
+  reviewed_at?: string | null;
   messages?: ThreadMessage[] | null;
   createdById?: string;
   contributors?: Array<{ id: string; name: string }>;
@@ -116,16 +118,16 @@ function keyOptionsFor(song: Pick<ProposalSong, "key" | "play_key">): string[] {
 
 const STATUS_LABEL: Record<ProposalStatus, string> = {
   draft: "Borrador",
-  pending: "Pendiente de revisión",
+  pending: "En revisión",
   approved: "Aprobada",
   changes_requested: "Cambios solicitados",
 };
 
-// Three hues a glance tells apart («Los momentos» E): amber is the one that waits on the lead, violet the
-// one that waits on the admins (it was a yellow, one step from this amber). «Aprobada» is `ApprovedStamp`.
+// Three hues a glance tells apart («Los momentos» E): amber is the one that waits on the lead, the accent the
+// one that waits on the admins (violet means setlist). «Aprobada» is `ApprovedStamp`. The same on the three apps.
 const STATUS_STYLE: Record<Exclude<ProposalStatus, "approved">, string> = {
   draft: "bg-mono-500/15 text-mono-400 border border-mono-500/30",
-  pending: "bg-info-fg/15 text-info-fg border border-info-fg/30",
+  pending: "bg-accent/15 text-accent border border-accent/30",
   changes_requested: "bg-warning-fg/15 text-warning-strong border border-warning-fg/40",
 };
 
@@ -194,9 +196,11 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
   const [teamNotes, setTeamNotes] = useState(proposal?.team_notes ?? "");
   const [pastorDraft, setPastorDraft] = useState(proposal?.pastor_message ?? "");
   const [status, setStatus]       = useState<ProposalStatus>(proposal?.status ?? "draft");
-  // Opened with changes requested, the page lands on what the reviewer wrote. Read once: a
-  // proposal that changes under an open editor never moves the page.
-  const [landOnReview] = useState(proposal?.status === "changes_requested");
+  // Opened with changes requested, the page opens on what the reviewer wrote. The focus is given once: a
+  // proposal that changes under an open editor never moves the reader.
+  const review = status === "changes_requested" ? reviewComment(messages, proposal?.reviewed_at) : null;
+  const reviewRef = useRef<HTMLElement>(null);
+  useEffect(() => { reviewRef.current?.focus(); }, []);
   // Which save is in flight — the bar's two buttons each swap their own label.
   const [savingAs, setSavingAs]   = useState<"draft" | "pending" | null>(null);
   const saving = savingAs !== null;
@@ -224,6 +228,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
   // to the opener on close, and closes on Escape/backdrop) — see Step 3 of
   // the M0b-1 overlays task for why the hand-rolled version it replaced
   // needed a trap in the first place.
+  const reviewTitleId = useId();
   const teamNotesId = useId();
   const leadNotesId = useId();
   const pastorMessageId = useId();
@@ -610,6 +615,23 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
         </div>
       )}
 
+      {/* The one thing that waits on the lead, above everything else. It stays in the conversation below too. */}
+      {review && (
+        <section
+          ref={reviewRef}
+          tabIndex={-1}
+          aria-labelledby={reviewTitleId}
+          className="space-y-1.5 rounded-xl border border-warning-fg/40 bg-warning-fg/10 p-4 focus:outline-none"
+        >
+          <h2 id={reviewTitleId} className="flex items-center gap-1.5 font-label text-xs uppercase tracking-widest text-warning-strong">
+            <UndoIcon size={12} />
+            Te pidieron cambios
+          </h2>
+          <p className="whitespace-pre-wrap font-body text-[16px] leading-snug text-ink">{review.body}</p>
+          <p className="font-body text-[13px] text-ink-muted">{review.author_name || "Admin"}</p>
+        </section>
+      )}
+
       {/* The pastor's message, pinned above everything the lead decides: it is
           what the set is built around. Admins edit it from the service card. */}
       {pastorMessage && (
@@ -652,7 +674,6 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
           viewerRole="lead"
           serviceDate={roleDoc.service_date}
           onPost={postMessage}
-          landOnReview={landOnReview && status === "changes_requested"}
         />
       )}
 
@@ -1080,8 +1101,8 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
             )}
           </div>
           <div className="flex items-center justify-between gap-3 border-t border-surface-accent-faint px-5 py-3">
-            <p role="status" className="font-label text-xs text-mono-500 tabular-nums">
-              {songs.length} en la lista
+            <p role="status" className="font-body text-[15px] font-semibold text-ink tabular-nums">
+              {songs.length > 0 && `${songs.length} en la lista`}
             </p>
             <Button variant="primary" onClick={closeSheet}>Listo</Button>
           </div>

@@ -163,19 +163,40 @@ describe("proposal editor — design pass (item 12)", () => {
     await screen.findByRole("button", { name: /guardar borrador/i }, { timeout: 3000 });
   });
 
-  it("«Cambios solicitados» wears its own colour and opens on the reviewer's comment; «Aprobada» is a stamp", () => {
+  it("«Cambios solicitados» wears its own colour and opens on what the reviewer wrote", () => {
     mockSongs();
     const message = { _key: "m1", author_role: "admin", author_name: "Rosa", kind: "admin_change_request", body: "Cambia la primera", at: "2026-08-20T15:00:00.000Z" };
-    renderEditor({ ...proposal, status: "changes_requested", messages: [message] });
+    renderEditor({ ...proposal, status: "changes_requested", messages: [message], reviewed_at: message.at });
     expect(screen.getByText("Cambios solicitados").className).toContain("text-warning-strong");
-    expect(document.activeElement?.textContent).toContain("Cambia la primera");
+    const box = screen.getByRole("region", { name: "Te pidieron cambios" });
+    expect(within(box).getByText("Cambia la primera")).toBeTruthy();
+    expect(within(box).getByText("Rosa")).toBeTruthy();
+    expect(document.activeElement).toBe(box);
     cleanup();
-    renderEditor({ ...proposal, status: "pending", messages: [message] });
-    expect(screen.getByText("Pendiente de revisión").className).not.toContain("warning");
+    renderEditor({ ...proposal, status: "pending", messages: [message], reviewed_at: message.at });
+    expect(screen.getByText("En revisión").className).toContain("text-accent");
+    expect(screen.queryByRole("region", { name: "Te pidieron cambios" })).toBeNull();
     expect(document.activeElement).toBe(document.body);
-    cleanup();
-    renderEditor({ ...proposal, status: "approved" });
-    expect(screen.getByText("Aprobada").querySelector("[data-shine]")).not.toBeNull();
+  });
+
+  it("a reopen that said nothing opens nowhere, and a message about the service is not the review", () => {
+    mockSongs();
+    const old = { _key: "m1", author_role: "admin", author_name: "Rosa", kind: "admin_change_request", body: "Cambia la primera", at: "2026-08-20T15:00:00.000Z" };
+    const onService = { ...old, _key: "s1", body: "El pastor habla de la gracia", at: "2026-08-25T15:00:00.000Z" };
+    render(
+      <ToastProvider>
+        <CueDialogProvider>
+          <ProposalEditor
+            roleDoc={roleDoc}
+            proposal={{ ...proposal, status: "changes_requested", messages: [old], reviewed_at: "2026-08-22T15:00:00.000Z" }}
+            earlierMessages={[onService]}
+            currentUserId="member-1"
+          />
+        </CueDialogProvider>
+      </ToastProvider>,
+    );
+    expect(screen.queryByRole("region", { name: "Te pidieron cambios" })).toBeNull();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("offers the song's own stored spelling in the picker when the list lacks it", () => {

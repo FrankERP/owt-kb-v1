@@ -12,7 +12,7 @@ import ApprovedStamp from "@/app/components/ApprovedStamp";
 import Button from "@/app/components/ui/Button";
 import AccountList, { AccountLinkRow } from "@/app/components/account/AccountList";
 import DownloadCalendarRow from "@/app/components/account/DownloadCalendarRow";
-import { ArrowRightIcon, CalendarIcon, CalendarOffIcon, ClockIcon, GearIcon, MessageIcon, MusicNoteIcon, PlusIcon, WarningIcon } from "@/app/components/ui/icons";
+import { ArrowRightIcon, CalendarIcon, CalendarOffIcon, ClockIcon, GearIcon, MusicNoteIcon, NoteIcon, PlusIcon, UndoIcon } from "@/app/components/ui/icons";
 import { rolloutAllows } from "@/app/utils/rollout";
 import { SHEET_TITLE } from "@/app/utils/homeHero";
 import { SONG_COVER_GROQ } from "@/app/utils/songCover";
@@ -41,21 +41,13 @@ export const metadata: Metadata = {
 
 export const revalidate = 60;
 
-const STATUS_LABEL: Record<ProposalStatus, string> = {
-  draft: "Continuar propuesta",
-  pending: "Propuesta pendiente",
-  approved: "Setlist aprobada",
-  changes_requested: "Ver comentarios",
-};
-
-// One glyph per state, after the label (design pass C, 2026-10-22): the CTA is
-// the house `Button` now, so the state is said by its icon and its words, not by
-// a border colour of its own — the four hand-coloured borders this replaced were
-// the only buttons on the member pages that did not look like the rest.
-const STATUS_ICON: Record<Exclude<ProposalStatus, "approved">, React.ReactNode> = {
-  draft: <ArrowRightIcon size={12} />,
-  pending: <ClockIcon size={12} />,
-  changes_requested: <MessageIcon size={12} />,
+// What a proposal's state says over the way in, and in which colour, the same on the three apps («Los momentos»
+// E): the accent waits on the admins, amber waits on this member, and approved is a stamp. The button is the house
+// one and says only what it does.
+const PROPOSAL_STATE: Record<Exclude<ProposalStatus, "approved">, { label: string; tone: string; icon: React.ReactNode; action: string }> = {
+  draft: { label: "Borrador", tone: "text-ink-muted", icon: <NoteIcon size={12} />, action: "Editar propuesta" },
+  pending: { label: "En revisión", tone: "text-accent", icon: <ClockIcon size={12} />, action: "Editar propuesta" },
+  changes_requested: { label: "Cambios solicitados", tone: "text-warning-strong", icon: <UndoIcon size={12} />, action: "Ver qué cambiar" },
 };
 
 /**
@@ -469,27 +461,24 @@ export default async function MePage() {
       return (
         <>
           <p className="mt-4 text-center">
-            <ApprovedStamp proposalId={proposal._id} label={STATUS_LABEL.approved} />
+            <ApprovedStamp proposalId={proposal._id} label="Aprobada" />
           </p>
           {contributorHint(proposal.hint)}
         </>
       );
     }
 
-    // The one state that waits on this member says so in its own colour; its editor opens on the
-    // reviewer's comment.
-    const waitsOnYou = proposal.status === "changes_requested";
+    // One that asks for changes opens on what the reviewer wrote.
+    const state = PROPOSAL_STATE[proposal.status];
     return (
       <>
-        {waitsOnYou && (
-          <p className="mt-4 flex items-center gap-1.5 font-label text-xs uppercase tracking-widest text-warning-strong">
-            <WarningIcon size={12} />
-            Cambios solicitados
-          </p>
-        )}
-        <Button href={`/me/propose/${doc._id}`} variant="secondary" size="sm" className={`${waitsOnYou ? "mt-2" : "mt-4"} w-full md:max-w-md`}>
-          {STATUS_LABEL[proposal.status]}
-          {STATUS_ICON[proposal.status]}
+        <p className={`mt-4 flex items-center gap-1.5 font-label text-xs uppercase tracking-widest ${state.tone}`}>
+          {state.icon}
+          {state.label}
+        </p>
+        <Button href={`/me/propose/${doc._id}`} variant="secondary" size="sm" className="mt-2 w-full md:max-w-md">
+          {state.action}
+          <ArrowRightIcon size={12} />
         </Button>
         {contributorHint(proposal.hint)}
       </>

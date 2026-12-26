@@ -15,7 +15,9 @@
 // `className`, so two `hover:`/`aria-pressed:` sets can never race on one element.
 //
 // `busy` is the ONLY loading affordance: aria-busy + disabled + a label swap. Never
-// a spinner beside a label that says nothing.
+// a spinner beside a label that says nothing. A button that can end in `done` is not
+// `disabled` while it works, only deaf (`aria-disabled`): a browser drops the focus of
+// a control that becomes disabled, and «Guardado» would land on a button nobody is on.
 //
 // `done` is the end of the same press («Los momentos» D): the button that was pressed says «Guardado» with a
 // check, for as long as the caller holds it (`useTransientValue`, `DONE_MS`), and only after the server
@@ -213,17 +215,19 @@ export default function Button(props: ButtonProps) {
     onClick,
     ...rest
   } = props as ButtonOnlyProps;
+  const working = busy && props.done !== undefined;
+  const deaf = done || working;
   return (
     <button
       ref={ref}
       type={type}
-      className={done ? `${cls} pointer-events-none` : cls}
-      onClick={done ? undefined : onClick}
+      className={deaf ? `${cls} pointer-events-none${done ? "" : " opacity-50"}` : cls}
+      onClick={deaf ? (e) => e.preventDefault() : onClick}
       aria-busy={busy || undefined}
-      aria-disabled={done || undefined}
+      aria-disabled={deaf || undefined}
       aria-pressed={variant === "pill" ? active : undefined}
       data-active={variant === "disclosure" && active ? "true" : undefined}
-      disabled={!done && (disabled || busy)}
+      disabled={!deaf && (disabled || busy)}
       {...rest}
     >
       {label}
