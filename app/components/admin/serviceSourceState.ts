@@ -41,14 +41,16 @@ export interface SourceRecord {
   loaded: boolean;
   /** Bumped on every successful load — the observation generation for snapshots. */
   generation: number;
+  /** What it said before a read nobody asked for; gone once that read ends. */
+  held?: SourceState;
 }
 
 export type ServiceSourceRecords = Record<ServiceSourceKey, SourceRecord>;
 
 export type SourceEvent =
-  | { type: "load_start"; sources: readonly ServiceSourceKey[] }
+  | { type: "load_start"; sources: readonly ServiceSourceKey[]; background?: boolean }
   | { type: "load_ok"; source: ServiceSourceKey }
-  | { type: "load_error"; source: ServiceSourceKey };
+  | { type: "load_error"; source: ServiceSourceKey; background?: boolean };
 
 export function initialSourceRecords(): ServiceSourceRecords {
   const out = {} as ServiceSourceRecords;
@@ -62,7 +64,9 @@ export function initialSourceRecords(): ServiceSourceRecords {
  * Apply one load event. A start marks only the named sources loading (their data
  * stays); a success bumps the generation; a failure keeps whatever was last
  * loaded so unrelated cards remain rendered — the `error` status is what disables
- * the controls that need it.
+ * the controls that need it. A BACKGROUND read is one the panel makes by itself:
+ * when it fails (a laptop waking before its wifi) the source goes back to what it
+ * said before, since nothing it holds became less true.
  */
 export function reduceSourceRecords(
   records: ServiceSourceRecords,
@@ -71,15 +75,23 @@ export function reduceSourceRecords(
   const next = { ...records };
   if (event.type === "load_start") {
     for (const source of event.sources) {
-      next[source] = { ...records[source], status: "loading" };
+      const { held, ...record } = records[source];
+      next[source] = event.background
+        ? { ...record, status: "loading", held: held ?? record.status }
+        : { ...record, status: "loading" };
     }
     return next;
   }
   const current = records[event.source];
-  next[event.source] =
-    event.type === "load_ok"
-      ? { status: "ready", loaded: true, generation: current.generation + 1 }
-      : { ...current, status: "error" };
+  const { held, ...record } = current;
+  if (event.type === "load_ok") {
+    next[event.source] = { status: "ready", loaded: true, generation: current.generation + 1 };
+  } else if (!event.background) {
+    next[event.source] = { ...record, status: "error" };
+  } else if (held) {
+    // `held` is gone when a read the admin asked for started meanwhile: that one answers.
+    next[event.source] = { ...record, status: held };
+  }
   return next;
 }
 

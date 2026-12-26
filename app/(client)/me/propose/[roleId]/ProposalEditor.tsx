@@ -186,6 +186,9 @@ export function proposalSnapshot(
   });
 }
 
+/** Marks, in the browser's history, the extra entry an unsaved change puts on top of this page. */
+const SPARE = "owtSpare";
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function ProposalEditor({ roleDoc, proposal, currentUserId, earlierMessages, pastorMessage }: Props) {
@@ -564,13 +567,15 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
   // goes. The entry stays after a save (taking it out is a `back()` that would race the next change): Back
   // steps over it, and leaving from here replaces it.
   const spare = useRef(false);
+  // Opened ON that entry (Back from another page, a reload): it is still a spare one, to be stepped over.
+  useEffect(() => { if (window.history.state?.[SPARE]) spare.current = true; }, []);
   const dirtyNow = useRef(dirty);
   useEffect(() => {
     dirtyNow.current = dirty;
     if (!dirty || spare.current) return;
     spare.current = true;
     // The router's own state goes with it, or Next reloads the page on the way back.
-    window.history.pushState({ ...window.history.state }, "");
+    window.history.pushState({ ...window.history.state, [SPARE]: true }, "");
   }, [dirty]);
   useEffect(() => {
     const here = window.location.pathname;
@@ -578,7 +583,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
       // Another page (a jump of several entries): it is already gone.
       if (!spare.current || window.location.pathname !== here) return;
       if (dirtyNow.current) {
-        window.history.pushState({ ...window.history.state }, "");
+        window.history.pushState({ ...window.history.state, [SPARE]: true }, "");
         setLeave({ open: true, to: "/me" });
       } else {
         spare.current = false;

@@ -615,7 +615,7 @@ describe("the admin's next step", () => {
     };
     const fetchMock = vi.fn(async (url: string) => ({ ok: true, json: async () => answers[url] ?? {} }));
     vi.stubGlobal("fetch", fetchMock);
-    return { answers, reads: () => fetchMock.mock.calls.filter(([url]) => url === SOURCE_ENDPOINTS.roles).length };
+    return { answers, fetchMock, reads: () => fetchMock.mock.calls.filter(([url]) => url === SOURCE_ENDPOINTS.roles).length };
   };
 
   it("«Todo al día» only while nothing else on the screen waits", async () => {
@@ -644,6 +644,23 @@ describe("the admin's next step", () => {
     expect(board.reads()).toBe(2);
     await waitFor(() => expect(step(container)).toBeTruthy());
     hidden.mockRestore();
+  });
+
+  it("a read it makes by itself without a signal leaves the board as it was, and tries again when there is one", async () => {
+    const board = stubPublished();
+    const { container } = mount();
+    await waitFor(() => expect(step(container)).toBeTruthy());
+    const answer = board.fetchMock.getMockImplementation()!;
+    board.fetchMock.mockRejectedValue(new Error("offline"));
+    vi.setSystemTime(Date.now() + 11 * 60_000);
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    await waitFor(() => expect(board.reads()).toBe(2));
+    await act(async () => { await Promise.resolve(); });
+    expect(container.textContent).not.toContain("No se pudieron cargar los servicios");
+    expect(step(container)).toBeNull();
+    board.fetchMock.mockImplementation(answer);
+    act(() => { window.dispatchEvent(new Event("online")); });
+    await waitFor(() => expect(step(container)).toBeTruthy());
   });
 });
 
