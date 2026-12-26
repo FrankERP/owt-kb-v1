@@ -263,8 +263,8 @@ class TeamEditHandlers(
 @Composable
 fun TeamEditContent(edit: TeamEditState, photos: Map<String, String>, canEdit: Boolean, handlers: TeamEditHandlers) {
     when {
-        edit.gone -> TeamQuiet(TeamEditCopy.GONE)
-        edit.forbidden -> TeamQuiet(TeamEditCopy.FORBIDDEN)
+        edit.gone -> QuietState(TeamEditCopy.GONE)
+        edit.forbidden -> QuietState(TeamEditCopy.FORBIDDEN, QuietIcon.Closed)
         edit.board != null -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             TeamSaveResult(edit, handlers)
             // Touch waits for the check without greying the board (one check at a time, D8).
@@ -279,10 +279,7 @@ fun TeamEditContent(edit: TeamEditState, photos: Map<String, String>, canEdit: B
                 open = { seat, member -> if (canEdit) handlers.open(seat, member) },
             )
         }
-        edit.openFailed -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            TeamQuiet(edit.notice ?: TeamEditCopy.CHECK_FAILED)
-            BrandButton(TeamEditCopy.TRY_AGAIN, handlers.retry, Modifier.padding(horizontal = 40.dp))
-        }
+        edit.openFailed -> QuietState(edit.notice ?: TeamEditCopy.CHECK_FAILED, QuietIcon.Failed, run = handlers.retry)
         // Re-opened over a save whose answer was lost: only the same body again settles it.
         edit.pending != null -> TeamSaveResult(edit, handlers)
         else -> TeamEditSkeleton()
@@ -315,17 +312,6 @@ private fun TeamSaveResult(edit: TeamEditState, handlers: TeamEditHandlers) {
             is TeamEditState.SaveResult.Done, TeamEditState.SaveResult.Forbidden -> Unit
         }
     }
-}
-
-@Composable
-private fun TeamQuiet(text: String) {
-    Text(
-        text,
-        style = bsBody(16),
-        color = BS.inkMuted,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(32.dp),
-    )
 }
 
 // MARK: Pieces

@@ -213,8 +213,8 @@ fun RulesScreen(controller: RulesController, runner: AdminRunner, toast: (AppToa
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (state.phase) {
                 RulesController.Phase.Loading -> RulesLoading(RulesCopy.LOADING)
-                RulesController.Phase.Failed -> RulesMessage(state.readOnly ?: RulesCopy.LOAD_FAILED, null, RulesCopy.RETRY) { act(RulesAction.Load) }
-                RulesController.Phase.Absent -> RulesMessage(RulesCopy.ABSENT, RulesCopy.ABSENT_HINT, null) {}
+                RulesController.Phase.Failed -> QuietState(state.readOnly ?: RulesCopy.LOAD_FAILED, QuietIcon.Failed, Modifier.fillMaxSize()) { act(RulesAction.Load) }
+                RulesController.Phase.Absent -> QuietState(RulesCopy.ABSENT, modifier = Modifier.fillMaxSize())
                 RulesController.Phase.Ready -> if (base != null) {
                     if (list != null) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -359,20 +359,6 @@ private fun RulesLoading(text: String) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         CircularProgressIndicator(Modifier.size(28.dp), color = BS.accent, strokeWidth = 2.dp)
         Text(text, style = bsBody(15), color = BS.inkDim, modifier = Modifier.padding(top = 12.dp))
-    }
-}
-
-/** A centred message: the failed read («Intentar de nuevo»), no rules yet. */
-@Composable
-internal fun RulesMessage(title: String, detail: String?, action: String?, run: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(title, style = bsBody(17, BodyWeight.Semibold), color = BS.ink, textAlign = TextAlign.Center)
-        detail?.let { Text(it, style = bsBody(15), color = BS.inkDim, textAlign = TextAlign.Center) }
-        action?.let { RulesQuiet(it, run) }
     }
 }
 

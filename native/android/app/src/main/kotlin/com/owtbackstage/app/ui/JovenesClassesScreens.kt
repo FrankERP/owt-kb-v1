@@ -160,13 +160,10 @@ fun JovenesClassesContent(state: JovenesClassesState, act: (ClassesAction) -> Un
             JovenesClassesPhase.Loading -> Column(
                 Modifier.padding(top = 16.dp).semantics { contentDescription = "Cargando las clases" },
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) { repeat(3) { SkeletonBlock(null, 132.dp, PanelRadius) } }
-            JovenesClassesPhase.Failed -> Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                QuietLine(ClassesCopy.FAILED)
-                BrandButton("Intentar de nuevo", { act(ClassesAction.Retry) })
-            }
-            is JovenesClassesPhase.NotAllowed -> QuietLine(phase.line)
-            JovenesClassesPhase.Unavailable -> QuietLine(JovenesCopy.UNAVAILABLE)
+            ) { repeat(3) { SkeletonCard(2) } }
+            JovenesClassesPhase.Failed -> QuietState(ClassesCopy.FAILED, QuietIcon.Failed) { act(ClassesAction.Retry) }
+            is JovenesClassesPhase.NotAllowed -> QuietState(phase.line, QuietIcon.Closed)
+            JovenesClassesPhase.Unavailable -> QuietState(JovenesCopy.UNAVAILABLE, QuietIcon.Closed)
             is JovenesClassesPhase.Loaded -> ClassesLoaded(phase.body, state, act)
         }
     }
@@ -205,7 +202,7 @@ private fun ClassesLoaded(body: ClassesBody, state: JovenesClassesState, act: (C
     if (roster != null) {
         RosterView(roster, body, state, act)
     } else {
-        PlannerEmptyPanel(ClassesCopy.empty(body.groupName), Modifier.padding(top = 16.dp))
+        QuietState(ClassesCopy.empty(body.groupName), LineIcons.calendar)
     }
 }
 
@@ -255,7 +252,7 @@ private fun RosterView(roster: ClassRoster, body: ClassesBody, state: JovenesCla
         if (state.showPast) ClassCards(roster.past, roster, state, act)
     }
     if (roster.months.isEmpty()) {
-        Text(ClassesCopy.NOTHING_AHEAD, style = bsBody(15), color = BS.inkMuted, modifier = Modifier.padding(top = 16.dp))
+        QuietState(ClassesCopy.NOTHING_AHEAD, LineIcons.calendar)
     } else {
         roster.months.forEach { m ->
             Text(

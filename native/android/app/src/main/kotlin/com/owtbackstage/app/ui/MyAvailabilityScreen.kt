@@ -256,7 +256,7 @@ fun MyAvailabilityScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (state.phase) {
                 AvailabilityPhase.Idle, AvailabilityPhase.Loading -> AvailabilitySkeleton()
-                AvailabilityPhase.Failed -> AvailabilityFailed { actions.act { store.reread() } }
+                AvailabilityPhase.Failed -> QuietState(MyAvailabilityCopy.READ_FAILED, QuietIcon.Failed) { actions.act { store.reread() } }
                 AvailabilityPhase.Ready -> BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     val wide = maxWidth >= 640.dp
                     Column(Modifier.widthIn(max = if (wide) 1000.dp else Dp.Unspecified).fillMaxSize()) {
@@ -474,15 +474,6 @@ private fun AvailabilitySkeleton() {
         SkeletonBlock(160.dp, 16.dp)
         SkeletonBlock(null, 260.dp, 16.dp)
         SkeletonBlock(null, 260.dp, 16.dp)
-    }
-}
-
-@Composable
-private fun AvailabilityFailed(retry: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("SIN DATOS", style = bsDisplay(30), color = BS.negative)
-        Text(MyAvailabilityCopy.READ_FAILED, style = bsBody(16), color = BS.inkMuted)
-        BrandButton("Reintentar", retry)
     }
 }
 
@@ -1262,10 +1253,7 @@ data class AvailabilityRun(val dates: List<String>, val reason: String) {
 @Composable
 private fun AvailabilityList(state: MyAvailabilityState, open: (List<String>) -> Unit, remove: (List<String>) -> Unit, toCalendar: () -> Unit) {
     if (state.upcomingMarked.isEmpty()) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("No tienes días marcados.", style = bsBody(16), color = BS.inkMuted)
-            BrandButton("Ir al calendario", toCalendar)
-        }
+        QuietState("No tienes días marcados.", LineIcons.calendar, action = "Ir al calendario", run = toCalendar)
         return
     }
     val runs = AvailabilityRun.runs(state.upcomingMarked) { state.shown(it).orEmpty() }

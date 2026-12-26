@@ -44,7 +44,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.owtbackstage.core.MessageOutbox
@@ -170,17 +169,10 @@ fun ServiceMessagesSheet(controller: ServiceMessagesController, runner: AdminRun
             ) {
                 when (val phase = state.phase) {
                     ServiceMessagesController.Phase.Loading -> AdminSpinner(top = 48)
-                    ServiceMessagesController.Phase.Missing -> SheetNotice(ServiceMessagesCopy.MISSING)
-                    ServiceMessagesController.Phase.Forbidden -> SheetNotice(ServiceMessagesCopy.FORBIDDEN)
-                    is ServiceMessagesController.Phase.Failed -> Column(
-                        Modifier.fillMaxWidth().padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Text(ServiceMessagesCopy.LOAD_FAILED, style = bsBody(16), color = BS.inkMuted, textAlign = TextAlign.Center)
-                        if (phase.message.isNotEmpty()) Text(phase.message, style = bsBody(13), color = BS.inkDim, textAlign = TextAlign.Center)
-                        BrandButton(ServiceMessagesCopy.RETRY, { runner.act { controller.reload(explicit = true) } })
-                    }
+                    ServiceMessagesController.Phase.Missing -> QuietState(ServiceMessagesCopy.MISSING)
+                    ServiceMessagesController.Phase.Forbidden -> QuietState(ServiceMessagesCopy.FORBIDDEN, QuietIcon.Closed)
+                    is ServiceMessagesController.Phase.Failed ->
+                        QuietState(phase.message.ifEmpty { ServiceMessagesCopy.LOAD_FAILED }, QuietIcon.Failed) { runner.act { controller.reload(explicit = true) } }
                     ServiceMessagesController.Phase.Ready -> state.sheet?.let { sheet ->
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (unsettled) {
@@ -210,17 +202,6 @@ fun ServiceMessagesSheet(controller: ServiceMessagesController, runner: AdminRun
             ),
         ) { deleting = null }
     }
-}
-
-@Composable
-private fun SheetNotice(text: String) {
-    Text(
-        text,
-        style = bsBody(16),
-        color = BS.inkMuted,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(32.dp),
-    )
 }
 
 // MARK: The content
@@ -367,7 +348,7 @@ private fun PastorMessageSection(
             }
             message != null -> {
                 NoteBox(ServiceMessagesCopy.PASTOR_TITLE, message.body, LineIcons.megaphone, pastor = true)
-                Text(ServiceMessagesCopy.byline(message), style = bsLabel(11, 0.07f), color = BS.inkDim)
+                Text(ServiceMessagesCopy.byline(message), style = bsLabel(12, 0f), color = BS.inkDim)
                 ActionsRow {
                     SectionAction(ServiceMessagesCopy.REMOVE, enabled = canWrite && !saving) { confirmClear = true }
                     SectionAction(ServiceMessagesCopy.EDIT, strong = true, enabled = canWrite && !saving) {
@@ -394,7 +375,7 @@ private fun PastorMessageSection(
                 Modifier.fillMaxWidth().border(1.dp, BS.ink.copy(alpha = 0.10f), shape).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(ServiceMessagesCopy.OFFERED_TITLE, style = bsLabel(11, 0.07f), color = BS.inkDim)
+                Text(ServiceMessagesCopy.OFFERED_TITLE, style = bsBody(13, BodyWeight.Semibold), color = BS.inkDim)
                 Text(offered, style = bsBody(15), color = BS.inkMuted)
                 ActionsRow {
                     SectionAction(

@@ -654,7 +654,6 @@ object SongEditCopy {
 
     // The sheet's own words (Views/SongEditViews.swift)
     const val FORBIDDEN = "Solo quienes administran canciones pueden editarlas."
-    const val RETRY = "Intentar de nuevo"
     const val OPEN_FAILED = "No se pudo abrir la canción."
     const val TAG_FAILED = "No se pudo crear la etiqueta. Intenta de nuevo."
     const val CREATE_AGAIN = " Toca «Crear» otra vez: no se duplica."

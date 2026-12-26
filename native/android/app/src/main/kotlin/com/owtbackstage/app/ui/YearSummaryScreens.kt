@@ -80,9 +80,9 @@ fun YearSummaryContent(state: YearSummaryController.State, toggleSongs: () -> Un
         AdminPageHead(eyebrow = YearSummaryCopy.EYEBROW, title = state.heading)
         when (val load = state.load) {
             null -> AdminSpinner()
-            YearSummaryLoad.Forbidden -> AdminQuiet(YearSummaryCopy.FORBIDDEN)
-            YearSummaryLoad.NotOpen -> AdminQuiet(YearSummaryCopy.NOT_OPEN)
-            YearSummaryLoad.Failed -> AdminFailed(YearSummaryCopy.FAILED, YearSummaryCopy.RETRY, retry)
+            YearSummaryLoad.Forbidden -> QuietState(YearSummaryCopy.FORBIDDEN, QuietIcon.Closed)
+            YearSummaryLoad.NotOpen -> QuietState(YearSummaryCopy.NOT_OPEN, QuietIcon.Closed)
+            YearSummaryLoad.Failed -> QuietState(YearSummaryCopy.FAILED, QuietIcon.Failed, action = YearSummaryCopy.RETRY, run = retry)
             is YearSummaryLoad.Loaded -> {
                 val year = load.summary
                 YearStats(year)

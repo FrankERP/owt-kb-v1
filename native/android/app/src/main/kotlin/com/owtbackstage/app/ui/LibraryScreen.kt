@@ -96,11 +96,8 @@ fun LibraryScreen(
                     }
                 }
             }
-            Catalogue.NotInWorship -> LibraryQuiet("La Biblioteca aparece aquí cuando formas parte del equipo de Alabanza.")
-            is Catalogue.Failed -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                LibraryQuiet(catalogue.message)
-                BrandButton("Intentar de nuevo", retry)
-            }
+            Catalogue.NotInWorship -> QuietState("La Biblioteca aparece aquí cuando formas parte del equipo de Alabanza.", QuietIcon.Closed)
+            is Catalogue.Failed -> QuietState(catalogue.message, QuietIcon.Failed, run = retry)
             is Catalogue.Loaded -> Loaded(catalogue.songs, query, setQuery, filters, editFilters, open, withoutLyrics)
         }
     }
@@ -126,13 +123,13 @@ private fun Loaded(
     when {
         !filters.isEmpty && typed.isEmpty() -> {
             SheetTitle("Filtradas", Modifier.padding(top = 28.dp, bottom = 6.dp), hairline = true, count = songs.size)
-            if (songs.isEmpty()) LibraryQuiet("Ninguna canción tiene esos filtros.")
+            if (songs.isEmpty()) QuietState("Ninguna canción tiene esos filtros.", QuietIcon.NoMatch)
             Rows(songs.sortedWith(Library.byTitle), open)
         }
         typed.isNotEmpty() -> {
             val found = Library.search(songs, query)
             SheetTitle("Resultados", Modifier.padding(top = 28.dp, bottom = 6.dp), hairline = true, count = found.size)
-            if (found.isEmpty()) LibraryQuiet("Ninguna canción coincide con «$typed».")
+            if (found.isEmpty()) QuietState("Ninguna canción coincide con «$typed».", QuietIcon.NoMatch)
             Rows(found, open)
         }
         else -> {
@@ -286,11 +283,6 @@ private fun FiltersPill(count: Int, onClick: () -> Unit) {
     }
 }
 
-@Composable
-private fun LibraryQuiet(text: String) {
-    Text(text, style = bsBody(15), color = BS.inkMuted, modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp))
-}
-
 /** «Filtros» (the iPhone's LibraryFiltersSheet): Tipo, Temas, Artista and Tonalidad. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -413,14 +405,5 @@ private fun KeyMenu(keys: List<String>, chosen: String?, pick: (String?) -> Unit
 
 /** What the Biblioteca's right side shows on a tablet before a song is chosen. */
 @Composable
-fun LibraryEmptyDetail(modifier: Modifier = Modifier) {
-    Column(
-        modifier.padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
-    ) {
-        LineIcon(LineIcons.list, 34.dp, BS.inkDim)
-        Text("Elige una canción", style = bsBody(17, BodyWeight.Semibold), color = BS.ink)
-        Text("Su letra y sus acordes aparecen aquí.", style = bsBody(15), color = BS.inkDim)
-    }
-}
+fun LibraryEmptyDetail(modifier: Modifier = Modifier) =
+    QuietState("Elige una canción para ver aquí su letra, acordes y mezclas.", LineIcons.list, modifier)

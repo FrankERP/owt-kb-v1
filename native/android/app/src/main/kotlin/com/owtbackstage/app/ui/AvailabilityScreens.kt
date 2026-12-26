@@ -201,7 +201,8 @@ fun TeamAvailabilityScreen(
                 CircularProgressIndicator(Modifier.size(28.dp), color = BS.accent, strokeWidth = 2.dp)
                 Text(AvailabilityCopy.LOADING, style = bsBody(15), color = BS.inkDim, modifier = Modifier.padding(top = 12.dp))
             }
-            is AvailabilityController.Phase.Failed -> TeamAvailabilityNoData(TeamLogic.failedDetail(phase.line)) { act(TeamAvailabilityAction.Load) }
+            // Level 1 of UX §9: nothing below the header, never «sin conflictos».
+            is AvailabilityController.Phase.Failed -> QuietState(TeamLogic.failedDetail(phase.line) ?: AvailabilityCopy.LOAD_FAILED, QuietIcon.Failed) { act(TeamAvailabilityAction.Load) }
             AvailabilityController.Phase.Ready -> if (answer != null) {
                 TeamAvailabilityHeader(state, answer, ::act)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -282,21 +283,6 @@ fun TeamAvailabilityScreen(
             TeamAvailabilityLegend()
         }
         null -> Unit
-    }
-}
-
-/** Level 1 of UX §9: nothing below the header, never «sin conflictos». */
-@Composable
-internal fun TeamAvailabilityNoData(detail: String?, retry: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        Modifier.fillMaxWidth().padding(16.dp).clip(shape).background(BS.card).border(1.dp, BS.negative.copy(alpha = 0.5f), shape).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(AvailabilityCopy.NO_DATA, style = bsDisplay(26), color = BS.negative)
-        Text(AvailabilityCopy.LOAD_FAILED, style = bsBody(16), color = BS.ink)
-        detail?.let { Text(it, style = bsBody(14), color = BS.inkDim) }
-        BrandButton(AvailabilityCopy.RETRY, retry, Modifier.padding(top = 4.dp))
     }
 }
 
@@ -716,7 +702,7 @@ internal fun ColumnScope.TeamAvailabilityDates(
     act: (TeamAvailabilityAction) -> Unit,
 ) {
     if (answer.overview.services.isEmpty()) {
-        Text(AvailabilityCopy.NO_SERVICES, style = bsBody(15), color = BS.inkMuted)
+        QuietState(AvailabilityCopy.NO_SERVICES, LineIcons.calendar)
         return
     }
     Segments(TeamLogic.datesFilters(answer).map { (value, label, count) -> Segment(value, label, count) }, filter, onFilter)

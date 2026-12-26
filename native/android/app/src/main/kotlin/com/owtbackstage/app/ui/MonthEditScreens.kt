@@ -503,14 +503,12 @@ fun MonthEditBody(
     val edit = st.edit
     val board = edit.shown?.board
     when {
-        edit.forbidden -> MonthQuiet(MonthEditCopy.FORBIDDEN)
+        edit.forbidden -> QuietState(MonthEditCopy.FORBIDDEN, QuietIcon.Closed)
         board != null && board.services.isEmpty() -> Column(
-            Modifier.fillMaxWidth().padding(top = 24.dp),
+            Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(MonthEditViews.empty(monthLabel), style = bsBody(16), color = BS.inkMuted, textAlign = TextAlign.Center)
-            BrandButton(MonthEditViews.NEW_SERVICE, { handlers.present(MonthSheet.Create) }, Modifier.padding(horizontal = 40.dp))
+            QuietState(MonthEditViews.empty(monthLabel), LineIcons.calendar, action = MonthEditViews.NEW_SERVICE) { handlers.present(MonthSheet.Create) }
             Text(MonthEditViews.EMPTY_HINT, style = bsBody(13), color = BS.inkDim, textAlign = TextAlign.Center)
         }
         board != null -> when (lens) {
@@ -518,20 +516,12 @@ fun MonthEditBody(
             MonthLens.Lugares -> MonthPlacesLens(st, today, photos, handlers)
             MonthLens.Personas -> MonthPeopleLens(st, photos, handlers)
         }
-        edit.openFailed -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            MonthQuiet(edit.notice ?: MonthEditCopy.LOAD_FAILED)
-            BrandButton(MonthEditViews.TRY_AGAIN, handlers.retry, Modifier.padding(horizontal = 40.dp))
-        }
+        edit.openFailed -> QuietState(edit.notice ?: MonthEditCopy.LOAD_FAILED, QuietIcon.Failed, run = handlers.retry)
         else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(MonthEditViews.loading(monthLabel), style = bsBody(14), color = BS.inkDim)
             repeat(5) { SkeletonBlock(null, 84.dp, PanelRadius) }
         }
     }
-}
-
-@Composable
-private fun MonthQuiet(text: String) {
-    Text(text, style = bsBody(16), color = BS.inkMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(32.dp))
 }
 
 // MARK: Lens «Servicios»
@@ -1035,7 +1025,7 @@ fun MonthServicePage(st: MonthEditController.State, serviceId: String, today: St
     val edit = st.edit
     val service = edit.shown?.board?.service(serviceId)
     if (service == null) {
-        if (edit.board != null) MonthQuiet(MonthEditViews.SERVICE_GONE) else AdminSpinner(24)
+        if (edit.board != null) QuietState(MonthEditViews.SERVICE_GONE) else AdminSpinner(24)
         return
     }
     val past = service.past(today)
@@ -2136,11 +2126,8 @@ fun MonthFairnessContent(
     MonthSheetHeading(MonthFairnessSheet.EYEBROW, sheet.title)
     when (st.load) {
         null -> repeat(6) { SkeletonBlock(null, 52.dp, 12.dp) }
-        MonthFairnessOutcome.Forbidden -> Text(MonthEditCopy.FORBIDDEN, style = bsBody(15), color = BS.inkMuted)
-        MonthFairnessOutcome.Failed -> {
-            TeamStrip(MonthFairnessSheet.READ_FAILED, BS.warning)
-            BrandButton(MonthFairnessSheet.TRY_AGAIN, retry)
-        }
+        MonthFairnessOutcome.Forbidden -> QuietState(MonthEditCopy.FORBIDDEN, QuietIcon.Closed)
+        MonthFairnessOutcome.Failed -> QuietState(MonthFairnessSheet.READ_FAILED, QuietIcon.Failed, run = retry)
         is MonthFairnessOutcome.Loaded -> {
             val f = st.fairness ?: return
             sheet.registerLead?.let { lead ->

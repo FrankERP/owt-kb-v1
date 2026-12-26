@@ -99,14 +99,14 @@ fun ActivityContent(state: ActivityController.State, onScope: (ActivityScope) ->
         }
         when (state.load) {
             null -> AdminSpinner()
-            ActivityLoad.Forbidden -> AdminQuiet(ActivityCopy.FORBIDDEN)
-            ActivityLoad.Failed -> AdminFailed(ActivityCopy.FAILED, ActivityCopy.RETRY, retry)
+            ActivityLoad.Forbidden -> QuietState(ActivityCopy.FORBIDDEN, QuietIcon.Closed)
+            ActivityLoad.Failed -> QuietState(ActivityCopy.FAILED, QuietIcon.Failed, action = ActivityCopy.RETRY, run = retry)
             is ActivityLoad.Loaded -> {
                 val counts = summary ?: ActivitySummary(0, 0, 0, 0)
                 Segments(ActivityScope.entries.map { Segment(it, ActivityCopy.scope(it), counts.count(it)) }, state.scope, onScope)
                 val shown = state.shown
                 if (shown.isEmpty()) {
-                    AdminQuiet(ActivityCopy.EMPTY)
+                    QuietState(ActivityCopy.EMPTY, QuietIcon.NoMatch)
                 } else {
                     Column(Modifier.cardSurface()) {
                         shown.forEachIndexed { index, person ->

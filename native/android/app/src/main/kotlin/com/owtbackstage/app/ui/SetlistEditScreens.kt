@@ -150,9 +150,9 @@ fun SetlistEditSheet(controller: SetlistEditController, library: LibraryStore?, 
             ) {
                 when (val phase = state.phase) {
                     SetlistEditController.Phase.Loading -> AdminSpinner(top = 60)
-                    SetlistEditController.Phase.Forbidden -> AdminQuiet(SetlistEditCopy.line(SetlistEditState.Notice.Forbidden))
-                    SetlistEditController.Phase.Missing -> AdminQuiet(SetlistEditCopy.line(SetlistEditState.Notice.NotFound))
-                    is SetlistEditController.Phase.Failed -> AdminFailed(phase.message, SetlistEditCopy.TRY_AGAIN) { runner.act { controller.load() } }
+                    SetlistEditController.Phase.Forbidden -> QuietState(SetlistEditCopy.line(SetlistEditState.Notice.Forbidden), QuietIcon.Closed)
+                    SetlistEditController.Phase.Missing -> QuietState(SetlistEditCopy.line(SetlistEditState.Notice.NotFound))
+                    is SetlistEditController.Phase.Failed -> QuietState(phase.message, QuietIcon.Failed) { runner.act { controller.load() } }
                     SetlistEditController.Phase.Ready -> edit?.let { current ->
                         SetlistEditContent(
                             edit = current,
@@ -316,13 +316,7 @@ private fun SetlistSongs(edit: SetlistEditState, covers: Map<String, String>, ha
             if (enabled && rows.size > 1) Text(SetlistEditCopy.REORDER_HINT, style = bsBody(12), color = BS.inkDim)
         }
         if (rows.isEmpty()) {
-            Text(
-                SetlistEditCopy.NO_SONGS,
-                style = bsBody(15),
-                color = BS.inkMuted,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
-            )
+            QuietState(SetlistEditCopy.NO_SONGS, LineIcons.list)
         }
         ReorderColumn(
             ids = rows.map { it.id },

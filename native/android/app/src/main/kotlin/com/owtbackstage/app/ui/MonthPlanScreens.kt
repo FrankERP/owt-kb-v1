@@ -673,8 +673,8 @@ private fun planTone(tone: PlanView.Tone): Color = when (tone) {
 @Composable
 private fun PlanPill(text: String, color: Color) {
     Text(
-        text.uppercase(),
-        style = bsLabel(11),
+        text,
+        style = bsLabel(12, 0f),
         color = color,
         maxLines = 1,
         softWrap = false,

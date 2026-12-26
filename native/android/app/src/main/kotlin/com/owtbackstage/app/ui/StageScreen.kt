@@ -245,11 +245,8 @@ internal fun StageView(stage: Stage, load: SongLoad?, retry: () -> Unit, go: (In
                             reading.picks = reading.picks.with(slug, song.key, detail.charts, detail.song.key, ServiceTone.Opening(opening.chart, it))
                         }
                         load == null -> StageNote("Cargando la canción…")
-                        load is SongLoad.Failed -> Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            StageNote(load.message.ifEmpty { "No se pudo cargar la canción." })
-                            BrandButton("Intentar de nuevo", retry)
-                        }
-                        else -> StageNote("Esta canción ya no está en la Biblioteca.")
+                        load is SongLoad.Failed -> QuietState(load.message.ifEmpty { "No se pudo cargar la canción." }, QuietIcon.Failed, run = retry)
+                        else -> QuietState("Esta canción ya no está en la Biblioteca.")
                     }
                 }
             }
@@ -396,7 +393,7 @@ private fun StageWords(
             }
         }
         lyrics != null -> StageLines(pager, screen, 6.dp, Modifier.fillMaxWidth()) { LyricLines(lyrics, size) }
-        else -> StageNote("Esta canción todavía no tiene letra ni acordes.")
+        else -> QuietState("Esta canción todavía no tiene letra ni acordes.", LineIcons.note)
     }
 }
 

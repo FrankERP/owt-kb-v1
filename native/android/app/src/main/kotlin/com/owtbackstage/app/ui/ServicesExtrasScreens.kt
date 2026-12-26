@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -140,11 +139,10 @@ fun BandCopySheet(controller: BandCopyController, runner: AdminRunner, close: ()
                         choose = { row -> runner.act { controller.choose(row) } },
                         retry = { runner.act { controller.read(clearing = true) } },
                     )
-                    problem != null -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        AdminQuiet(BandCopyCopy.problem(problem))
-                        if (problem == BandCopyState.Problem.Failed) {
-                            BrandButton(BandCopyCopy.RETRY, { runner.act { controller.read(clearing = true) } }, Modifier.padding(horizontal = 40.dp))
-                        }
+                    problem != null -> if (problem == BandCopyState.Problem.Failed) {
+                        QuietState(BandCopyCopy.problem(problem), QuietIcon.Failed) { runner.act { controller.read(clearing = true) } }
+                    } else {
+                        QuietState(BandCopyCopy.problem(problem))
                     }
                     else -> AdminSpinner(top = 60)
                 }
@@ -195,13 +193,7 @@ fun BandCopyContent(
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SheetTitle(BandCopyCopy.listTitle(band.direction), hairline = true, count = rows.size)
             if (rows.isEmpty()) {
-                Text(
-                    BandCopyCopy.none(band.direction),
-                    style = bsBody(15),
-                    color = BS.inkMuted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                )
+                QuietState(BandCopyCopy.none(band.direction), LineIcons.calendar)
             } else {
                 BandCopyWeeks.group(rows).forEach { week ->
                     Text(week.label.uppercase(), style = bsLabel(12, 0.12f), color = BS.inkDim, modifier = Modifier.padding(top = 6.dp))
@@ -263,12 +255,12 @@ fun BandSeatLine(seat: BandSeat) {
     }
 }
 
-/** «BORRADOR»: an unpublished service. */
+/** «Borrador»: an unpublished service. */
 @Composable
 fun DraftBadge() {
     Text(
-        BandCopyCopy.DRAFT.uppercase(),
-        style = bsLabel(10, 0.16f),
+        BandCopyCopy.DRAFT,
+        style = bsLabel(12, 0f),
         color = BS.warning,
         modifier = Modifier.clip(CircleShape).background(BS.warning.copy(alpha = 0.14f)).padding(horizontal = 7.dp, vertical = 3.dp),
     )
@@ -406,8 +398,8 @@ fun ServiceIntegrityList(load: IntegrityLoad?, shown: IntegrityLoad? = load, ret
         }
         when (shown) {
             null -> AdminSpinner()
-            IntegrityLoad.Forbidden -> AdminQuiet(IntegrityCopy.FORBIDDEN)
-            IntegrityLoad.Failed -> AdminFailed(IntegrityCopy.FAILED, IntegrityCopy.RETRY, retry)
+            IntegrityLoad.Forbidden -> QuietState(IntegrityCopy.FORBIDDEN, QuietIcon.Closed)
+            IntegrityLoad.Failed -> QuietState(IntegrityCopy.FAILED, QuietIcon.Failed, action = IntegrityCopy.RETRY, run = retry)
             is IntegrityLoad.Loaded -> {
                 val answer = shown.answer
                 if (answer.incomplete) {

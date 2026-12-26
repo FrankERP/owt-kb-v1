@@ -359,7 +359,6 @@ object ServiceMessagesCopy {
     const val MISSING = "Este servicio ya no existe."
     const val FORBIDDEN = "Ya no puedes ver los mensajes de este servicio."
     const val LOAD_FAILED = "No se pudo cargar la conversación."
-    const val RETRY = "Reintentar"
     const val WAIT_TO_CLOSE = "Espera a que se confirme el mensaje para cerrar."
     const val WAIT = "Espera a que termine lo que se está enviando."
     const val WAIT_DELETE = "Espera a que termine lo que se está enviando y vuelve a intentarlo."
@@ -395,12 +394,12 @@ object ServiceMessagesCopy {
     const val SAVE = "Guardar"
     const val SAVING = "Guardando…"
     const val NEW_PASTOR_HINT = "Les llega a los líderes por correo."
-    const val OFFERED_TITLE = "LOS LÍDERES MANDARON ESTE MENSAJE DEL PASTOR CON SU PROPUESTA"
+    const val OFFERED_TITLE = "Los líderes mandaron este mensaje del pastor con su propuesta"
     const val USE_AS_PASTOR = "Usar como mensaje del pastor"
-    /** «LO GUARDÓ FRANK · EDITADO». */
+    /** «Lo guardó Frank · Editado». */
     fun byline(message: ServiceMessages.PastorMessage): String {
-        val who = message.authorName?.let { "LO GUARDÓ ${it.uppercase()}" } ?: "GUARDADO"
-        return if (message.editedAt == null) who else "$who · EDITADO"
+        val who = message.authorName?.let { "Lo guardó $it" } ?: "Guardado"
+        return if (message.editedAt == null) who else "$who · Editado"
     }
     const val TEAM_TITLE = "Mensaje para el equipo"
     fun moveQuestion(published: Boolean): String =
@@ -449,7 +448,6 @@ object DraftServicesCopy {
     const val LEDE = "Los líderes aún no ven estos servicios ni reciben avisos. Revisa cada uno, deja sus mensajes listos y publícalo cuando esté."
     const val FORBIDDEN = "Los servicios sin publicar son para los admins."
     const val LOAD_FAILED = "No se pudo cargar."
-    const val RETRY = "Intentar de nuevo"
     const val ALL_PUBLISHED = "Todos los servicios de los próximos meses ya están publicados."
     const val ROW_ACTION = "Revisar y publicar"
     const val NO_LEAD = "Sin líder"

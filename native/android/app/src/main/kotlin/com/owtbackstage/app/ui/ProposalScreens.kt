@@ -221,11 +221,8 @@ fun ProposalComposerPage(
         }
         when (val phase = state.phase) {
             ProposalComposer.Phase.Loading -> AdminSpinner(top = 80)
-            ProposalComposer.Phase.Unavailable -> EditQuietLine(ProposalCopy.UNAVAILABLE)
-            is ProposalComposer.Phase.Failed -> Column(Modifier.fillMaxWidth().padding(top = 40.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                EditQuietLine(phase.message)
-                BrandButton(ProposalCopy.RETRY, { runner.act { composer.load() } }, Modifier.padding(horizontal = 40.dp))
-            }
+            ProposalComposer.Phase.Unavailable -> QuietState(ProposalCopy.UNAVAILABLE, QuietIcon.Closed)
+            is ProposalComposer.Phase.Failed -> QuietState(phase.message, QuietIcon.Failed) { runner.act { composer.load() } }
             ProposalComposer.Phase.Ready -> if (draft != null) {
                 val scroll = rememberScrollState()
                 LandOn(landing, scroll)
@@ -307,11 +304,6 @@ fun ProposalComposerPage(
             onDismiss = { confirmLeave = false },
         )
     }
-}
-
-@Composable
-private fun EditQuietLine(text: String) {
-    Text(text, style = bsBody(16), color = BS.inkMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(32.dp))
 }
 
 /** What [ProposalComposerContent] asks of its page. Every edit goes through [edit], on the runner's worker. */
@@ -554,23 +546,8 @@ private fun LayoutCoordinates.isWholeInWindow(): Boolean {
 
 @Composable
 private fun EmptySongs(approved: Boolean, addSongs: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .dashedBorder(BS.ink.copy(alpha = 0.14f), PanelRadius)
-            .padding(horizontal = 16.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(BS.accent.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-            LineIcon(LineIcons.list, 22.dp, BS.accent)
-        }
-        Text(if (approved) ProposalCopy.NO_SONGS_APPROVED else ProposalCopy.NO_SONGS_YET, style = bsBody(16, BodyWeight.Semibold), color = BS.ink)
-        if (!approved) {
-            Text(ProposalCopy.NO_SONGS_HINT, style = bsBody(14), color = BS.inkMuted, textAlign = TextAlign.Center)
-            BrandButton(ProposalCopy.ADD_SONGS, addSongs, Modifier.padding(horizontal = 24.dp).padding(top = 4.dp))
-        }
-    }
+    if (approved) QuietState(ProposalCopy.NO_SONGS_APPROVED, LineIcons.list)
+    else QuietState(ProposalCopy.NO_SONGS_HINT, LineIcons.list, action = ProposalCopy.ADD_SONGS, run = addSongs)
 }
 
 /** A note the lead writes: an icon, a small-caps title, the field in a soft well, a count near the limit. */
@@ -807,7 +784,7 @@ fun MedleyLink(linked: Boolean, editable: Boolean, toggle: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 LineIcon(if (linked) LineIcons.link else LineIcons.plus, 10.dp, tint)
-                Text((if (linked) ProposalCopy.MEDLEY else ProposalCopy.JOIN_MEDLEY).uppercase(), style = bsLabel(10, 0.08f), color = tint)
+                Text(if (linked) ProposalCopy.MEDLEY else ProposalCopy.JOIN_MEDLEY, style = bsLabel(12, 0f), color = tint)
             }
         }
     }
@@ -1007,11 +984,8 @@ fun SongPickerContent(catalogue: Catalogue, chosen: Set<String>, pick: (LibraryS
         }
         when (catalogue) {
             Catalogue.Idle, Catalogue.Loading -> AdminSpinner(top = 48)
-            Catalogue.NotInWorship -> EditQuietLine(ProposalCopy.PICKER_NOT_WORSHIP)
-            is Catalogue.Failed -> Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(catalogue.message, style = bsBody(15), color = BS.inkDim, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                AdminTextButton(ProposalCopy.RETRY, retry, fill = true)
-            }
+            Catalogue.NotInWorship -> QuietState(ProposalCopy.PICKER_NOT_WORSHIP, QuietIcon.Closed)
+            is Catalogue.Failed -> QuietState(catalogue.message, QuietIcon.Failed, run = retry)
             is Catalogue.Loaded -> Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
             ) {

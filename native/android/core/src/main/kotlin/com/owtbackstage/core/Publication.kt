@@ -426,7 +426,6 @@ object PublicationCopy {
     const val CANCEL = "Cancelar"
     /** Closes what a publish says once it landed. */
     const val DONE = "Listo"
-    const val RETRY = "Intentar de nuevo"
     const val NOBODY = "Nadie asignado todavía."
     const val NO_LEAD = "Sin líder"
     const val ROW_SUBTITLE = "Ocultarlo del equipo"

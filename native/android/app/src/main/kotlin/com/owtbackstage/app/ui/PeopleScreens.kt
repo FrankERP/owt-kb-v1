@@ -486,8 +486,8 @@ fun PeopleContent(
         }
         when (val load = state.load) {
             null -> AdminSpinner()
-            PeopleLoad.Forbidden -> AdminQuiet(PeopleCopy.FORBIDDEN)
-            PeopleLoad.Failed -> AdminFailed(PeopleCopy.FAILED, PeopleCopy.RETRY, retry)
+            PeopleLoad.Forbidden -> QuietState(PeopleCopy.FORBIDDEN, QuietIcon.Closed)
+            PeopleLoad.Failed -> QuietState(PeopleCopy.FAILED, QuietIcon.Failed, action = PeopleCopy.RETRY, run = retry)
             is PeopleLoad.Loaded -> {
                 val options = load.read.options
                 Segments(state.scopes.map { Segment(it.scope, it.label, it.count) }, state.scope, onScope)
@@ -497,7 +497,7 @@ fun PeopleContent(
                 }
                 val shown = state.shown
                 when {
-                    shown.isEmpty() -> AdminQuiet(state.emptyLine)
+                    shown.isEmpty() -> QuietState(state.emptyLine, QuietIcon.NoMatch)
                     state.searching -> PeopleRows(shown, options, open)
                     else -> state.letters.forEach { group ->
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -718,7 +718,7 @@ fun PersonSheetContent(
 ) {
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         if (person == null) {
-            AdminQuiet(PeopleCopy.GONE)
+            QuietState(PeopleCopy.GONE)
             return@Column
         }
         val idle = panel.busy == null

@@ -297,11 +297,10 @@ fun KidsPlannerContent(
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
         when (state.phase) {
             KidsPlannerPhase.Loading -> PlannerSkeleton("Planear Kids")
-            KidsPlannerPhase.NoAccess -> QuietLine(KidsCopy.LOST_ACCESS)
-            KidsPlannerPhase.Failed -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            KidsPlannerPhase.NoAccess -> QuietState(KidsCopy.LOST_ACCESS, QuietIcon.Closed)
+            KidsPlannerPhase.Failed -> {
                 Text("Planear Kids", style = bsDisplay(46), color = BS.ink, modifier = Modifier.padding(top = 8.dp))
-                QuietLine(KidsCopy.MONTH_FAILED)
-                BrandButton("Reintentar", { act(KidsPlannerAction.Retry) })
+                QuietState(KidsCopy.MONTH_FAILED, QuietIcon.Failed) { act(KidsPlannerAction.Retry) }
             }
             KidsPlannerPhase.Loaded -> {
                 val board = state.board
@@ -354,7 +353,7 @@ private fun KidsLoaded(
 @Composable
 private fun KidsSundays(board: KidsBoard, view: KidsPlannerView, state: KidsPlannerState, act: (KidsPlannerAction) -> Unit) {
     if (board.sundays.isEmpty()) {
-        QuietLine(KidsCopy.NO_MONTH_SUNDAYS, Modifier.padding(top = 12.dp))
+        QuietState(KidsCopy.NO_MONTH_SUNDAYS, LineIcons.calendar)
         return
     }
     Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -366,7 +365,7 @@ private fun KidsSundays(board: KidsBoard, view: KidsPlannerView, state: KidsPlan
     }
     Text(KidsCopy.EXPLAIN, style = bsBody(13), color = BS.inkDim, modifier = Modifier.padding(top = 10.dp))
     if (board.isDirty && !state.saving) {
-        Text(KidsCopy.UNSAVED.uppercase(), style = bsLabel(11, 0.14f), color = BS.warning, modifier = Modifier.padding(top = 14.dp))
+        Text(KidsCopy.UNSAVED, style = bsBody(14, BodyWeight.Semibold), color = BS.warning, modifier = Modifier.padding(top = 14.dp))
     }
     state.message?.let { PlannerMessage(it, BS.negative, Modifier.padding(top = 12.dp)) }
     KidsBench(view)
@@ -432,9 +431,9 @@ fun KidsBenchChip(name: String, wait: String, note: String?, blocked: Boolean = 
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(name, style = bsBody(14, BodyWeight.Semibold), color = if (blocked) BS.inkDim else BS.ink)
-            if (nextUp) Text("LE TOCA", style = bsLabel(10, 0.12f), color = BS.accent)
+            if (nextUp) Text("Le toca", style = bsLabel(12, 0f), color = BS.accent)
         }
-        Text(wait.uppercase(), style = bsLabel(10, 0.1f), color = BS.inkDim)
+        Text(wait, style = bsLabel(12, 0f), color = BS.inkDim)
         if (note != null) Text(note, style = bsBody(12), color = if (blocked) BS.negative else BS.inkDim)
     }
 }
@@ -507,7 +506,7 @@ private fun KidsSeatRow(date: String, seat: KidsSeat, board: KidsBoard, view: Ki
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (option?.worshipOverlap?.isNotEmpty() == true) Text("♪", style = bsBody(16), color = BS.warning)
                     Text(option?.name ?: board.pairName(assigned), style = bsBody(16, BodyWeight.Semibold), color = BS.ink)
-                    option?.weeksSinceLabel?.let { Text(it.uppercase(), style = bsLabel(10, 0.1f), color = BS.inkDim) }
+                    option?.weeksSinceLabel?.let { Text(it, style = bsLabel(12, 0f), color = BS.inkDim) }
                 }
                 option?.let { KidsLabels.overlap(it.worshipOverlap) }?.let { Text(it, style = bsBody(12), color = BS.warning) }
                 val block = option?.block
@@ -598,8 +597,8 @@ fun ColumnScope.KidsSeatPickerContent(seatView: KidsSeatView, monthLoad: Map<Str
                 if (!blocked) KidsLabels.load(monthLoad[option.pairId] ?: 0)?.let { Text(it, style = bsBody(13), color = BS.inkDim) }
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(option.weeksSinceLabel.uppercase(), style = bsLabel(10, 0.12f), color = BS.inkDim)
-                if (option.pairId == nextUp) Text("LE TOCA", style = bsLabel(10, 0.12f), color = BS.accent)
+                Text(option.weeksSinceLabel, style = bsLabel(12, 0f), color = BS.inkDim)
+                if (option.pairId == nextUp) Text("Le toca", style = bsLabel(12, 0f), color = BS.accent)
             }
         }
     }
@@ -645,7 +644,7 @@ private fun KidsPairRow(pair: KidsWirePair, body: KidsPlannerBody, onClick: () -
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(pair.name, style = bsBody(16, BodyWeight.Semibold), color = if (pair.active) BS.ink else BS.inkDim)
-                if (!pair.active) Text("RETIRADA", style = bsLabel(10, 0.12f), color = BS.inkDim)
+                if (!pair.active) Text("Retirada", style = bsLabel(12, 0f), color = BS.inkDim)
             }
             Text(pair.members.joinToString(" · ") { token -> token?.let { body.person(it)?.name } ?: "—" }, style = bsBody(14), color = BS.inkMuted)
         }
