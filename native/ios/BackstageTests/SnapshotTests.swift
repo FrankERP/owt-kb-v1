@@ -109,6 +109,28 @@ final class SnapshotTests: XCTestCase {
                 .padding(16),
                 scheme: scheme, to: "\(dir)/10-propuesta-\(suffix).png"
             )
+            // The same one with changes asked: the reviewer's words right under the head, and the end of a publish.
+            let asked = try JSONDecoder().decode(
+                ProposalEditorResponse.self,
+                from: Data(Fixture.proposalJSON.replacingOccurrences(of: #""status": "draft""#, with: #""status": "changes_requested""#).utf8)
+            )
+            try render(
+                ProposalEditorContent(
+                    service: services[1],
+                    editor: asked,
+                    draft: .constant(ProposalDraftState(loaded: asked)),
+                    covers: [:],
+                    messages: asked.proposal?.messages ?? [],
+                    showsPastorField: false,
+                    threadOpen: true
+                )
+                .padding(16),
+                scheme: scheme, to: "\(dir)/10b-propuesta-cambios-\(suffix).png"
+            )
+            try render(
+                PublishedEndContent(end: PublishedEnd(title: "Servicio publicado", what: "Domingo 13 de diciembre · 11:00", told: 12)),
+                scheme: scheme, to: "\(dir)/10c-publicado-\(suffix).png"
+            )
             // An admin's «Propuestas» (A-W1): the queue, then one proposal with its songs, notes,
             // conversation and the decisions; and the same one after a lead changed it.
             let reviewList = try JSONDecoder().decode(AdminProposalsResponse.self, from: Data(Fixture.adminProposalsJSON.utf8)).proposals

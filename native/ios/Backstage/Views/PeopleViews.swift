@@ -118,7 +118,7 @@ struct PeopleScreen: View {
         }
         .sheet(isPresented: $adding) {
             if let options = controller.read?.options {
-                PersonFormSheet(original: nil, options: options, controller: controller) { model.toast = $0 }
+                PersonFormSheet(original: nil, options: options, controller: controller) { model.toast = .good($0) }
             }
         }
         .sheet(isPresented: $showFilters) {
@@ -667,7 +667,7 @@ struct PersonSheet: View {
             needsReauth = true
             line = .init(text: PeopleCopy.reauth, good: false)
         case .gone:
-            model.toast = PeopleCopy.gone
+            model.toast = .bad(PeopleCopy.gone)
             await controller.reload(model)
             dismiss()
             return true
@@ -722,7 +722,7 @@ struct PersonSheet: View {
         let outcome = await model.deletePerson(token)
         switch outcome {
         case .saved, .gone:
-            model.toast = PeopleCopy.deleted
+            model.toast = .good(PeopleCopy.deleted)
             controller.drop(token)
             await controller.reload(model)
             dismiss()
@@ -1009,7 +1009,7 @@ struct PersonFormSheet: View {
             line = .init(text: PeopleCopy.reauth, good: false)
         case .gone:
             // The person no longer exists: nothing here can be saved. The sheet below says so.
-            model.toast = PeopleCopy.gone
+            model.toast = .bad(PeopleCopy.gone)
             dismiss()
             await controller.reload(model)
         case .refused(let r):

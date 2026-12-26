@@ -240,7 +240,7 @@ final class KidsTests: XCTestCase {
     func testTheSaveLoopContinuesAndKeepsTheScreen() async throws {
         let planner = try Self.golden(KidsPlannerBody.self, "planner")
         var sent: [String] = []
-        var toasts: [String] = []
+        var toasts: [AppToast] = []
         let controller = KidsPlannerController(month: "2026-12")
         controller.attach(.init(
             planner: { _ in .loaded(planner) },
@@ -264,6 +264,59 @@ final class KidsTests: XCTestCase {
         XCTAssertEqual(controller.board?.seats("2026-12-20"), ["chiquitos": "aB2"], "the re-read kept the seats on screen")
         XCTAssertTrue(controller.message?.hasPrefix("No se guardaron 1 domingo(s)") ?? false)
         XCTAssertTrue(toasts.isEmpty)
+    }
+
+    // MARK: Publishing
+
+    /// The answer says who was told only for a publish the server confirmed itself.
+    func testAPublishSaysWhatItCameTo() async throws {
+        let planner = try Self.golden(KidsPlannerBody.self, "planner")
+        var answers: [KidsWrite<KidsSavedState>] = []
+        var toasts: [AppToast] = []
+        let controller = KidsPlannerController(month: "2026-12")
+        controller.attach(.init(
+            planner: { _ in .loaded(planner) },
+            generate: { _ in .failed },
+            saveSunday: { _, _ in answers.removeFirst() },
+            createPair: { _ in .unknown },
+            editPair: { _, _ in .unknown },
+            saveAway: { _, _ in .unknown },
+            refreshMe: {},
+            toast: { toasts.append($0) }
+        ))
+        await controller.loadIfNeeded()
+        let day = "2026-12-20"
+        controller.choose(date: day, seat: .chiquitos, pairId: "aB2")
+        let told = try XCTUnwrap(controller.board).told(day, today: "2026-12-10")
+
+        answers = [.busy("Espera")]
+        var answer = await controller.publish(date: day, next: true, today: "2026-12-10")
+        XCTAssertEqual(answer, .stays("Espera"))
+        XCTAssertNil(controller.publishing)
+        // Lost, and the read that follows does not show it published.
+        answers = [.unknown]
+        answer = await controller.publish(date: day, next: true, today: "2026-12-10")
+        XCTAssertEqual(answer, .stays(KidsCopy.unknown))
+        answers = [.done(KidsSavedState(seats: ["chiquitos": "aB2"], published: true))]
+        answer = await controller.publish(date: day, next: true, today: "2026-12-10")
+        XCTAssertEqual(answer, .landed(told: told))
+        answers = [.done(KidsSavedState(seats: ["chiquitos": "aB2"], published: false))]
+        answer = await controller.publish(date: day, next: false, today: "2026-12-10")
+        XCTAssertEqual(answer, .landed(told: nil))
+        XCTAssertTrue(toasts.isEmpty, "the screen that asked says it")
+    }
+
+    func testWhoAPublishTells() throws {
+        func board(_ members: String, published: Bool = false, seats: String = #"{"chiquitos":"p1","grandes":"p2"}"#) throws -> KidsBoard {
+            let json = #"{"month":"2026-12","today":"2026-12-10","sundays":["2026-12-20"],"saved":[{"date":"2026-12-20","published":\#(published),"seats":\#(seats)}],"history":[],"people":[],"pairs":[{"id":"p1","name":"Ana y Beto","room":"chiquitos","active":true,"order":0,"members":["a","b"]},{"id":"p2","name":"Ceci y Ana","room":"grandes","active":true,"order":1,"members":\#(members)}]}"#
+            return KidsBoard(try JSONDecoder().decode(KidsPlannerBody.self, from: Data(json.utf8)))
+        }
+        let day = "2026-12-20"
+        XCTAssertEqual(try board(#"["c","a"]"#).told(day, today: "2026-12-10"), 3, "someone in two pairs counts once")
+        XCTAssertEqual(try board(#"["c","a"]"#).told(day, today: "2026-12-21"), 0, "a day already past tells nobody")
+        XCTAssertNil(try board(#"["c",null]"#).told(day, today: "2026-12-10"), "someone who left: not known here")
+        XCTAssertNil(try board(#"["c","a"]"#, published: true).told(day, today: "2026-12-10"))
+        XCTAssertNil(try board(#"["c","a"]"#, seats: #"{"chiquitos":"p9"}"#).told(day, today: "2026-12-10"), "a pair the list lacks")
     }
 
     func testANoAccessAnswerClosesThePlanner() async throws {

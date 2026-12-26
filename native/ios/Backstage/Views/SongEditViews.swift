@@ -449,12 +449,12 @@ struct SongEditorSheet: View {
         switch outcome {
         case .created(_, let slug):
             saves += 1
-            await model.songChanged(oldSlug: nil, toast: SongEditCopy.created)
+            await model.songChanged(oldSlug: nil, toast: .good(SongEditCopy.created))
             finish(.created(slug: slug, title: state.form.title))
             dismiss()
         case .already(_, let slug):
             saves += 1
-            await model.songChanged(oldSlug: nil, toast: SongEditCopy.already)
+            await model.songChanged(oldSlug: nil, toast: .info(SongEditCopy.already))
             finish(.created(slug: slug, title: state.form.title))
             dismiss()
         case .catalogChanged(let message):
@@ -479,11 +479,11 @@ struct SongEditorSheet: View {
         switch outcome {
         case .saved(_, let slug):
             saves += 1
-            await model.songChanged(oldSlug: state.slug, toast: SongEditCopy.saved)
+            await model.songChanged(oldSlug: state.slug, toast: .good(SongEditCopy.saved))
             finish(.saved(slug: slug.isEmpty ? state.slug : slug))
             dismiss()
         case .unchanged(_, let slug):
-            await model.songChanged(oldSlug: state.slug, toast: SongEditCopy.nothingToSave)
+            await model.songChanged(oldSlug: state.slug, toast: .info(SongEditCopy.nothingToSave))
             finish(.saved(slug: slug.isEmpty ? state.slug : slug))
             dismiss()
         case .stale:
@@ -493,7 +493,7 @@ struct SongEditorSheet: View {
         case .unknown:
             await rebase(songId: songId, lead: SongEditCopy.unknown, unknown: true)
         case .missing:
-            await model.songChanged(oldSlug: state.slug, toast: SongEditCopy.missing)
+            await model.songChanged(oldSlug: state.slug, toast: .bad(SongEditCopy.missing))
             finish(.missing)
             dismiss()
         case .refused(let message), .inUse(let message):
@@ -515,12 +515,12 @@ struct SongEditorSheet: View {
         case .loaded(let read):
             let settled = state.rebase(onto: read, catalog: fresh, notice: lead)
             if settled, unknown {
-                await model.songChanged(oldSlug: state.slug, toast: SongEditCopy.alreadySaved)
+                await model.songChanged(oldSlug: state.slug, toast: .good(SongEditCopy.alreadySaved))
                 finish(.saved(slug: read.song.slug))
                 dismiss()
             }
         case .missing:
-            await model.songChanged(oldSlug: state.slug, toast: SongEditCopy.missing)
+            await model.songChanged(oldSlug: state.slug, toast: .bad(SongEditCopy.missing))
             finish(.missing)
             dismiss()
         case .forbidden:
@@ -539,7 +539,7 @@ struct SongEditorSheet: View {
         switch outcome {
         case .deleted:
             saves += 1
-            await model.songChanged(oldSlug: state.slug, toast: SongEditCopy.deleted)
+            await model.songChanged(oldSlug: state.slug, toast: .good(SongEditCopy.deleted))
             finish(.deleted)
             dismiss()
         case .inUse(let message), .refused(let message):
@@ -551,13 +551,13 @@ struct SongEditorSheet: View {
                 confirmDelete = true
             }
         case .missing:
-            await model.songChanged(oldSlug: state.slug, toast: SongEditCopy.deleted)
+            await model.songChanged(oldSlug: state.slug, toast: .good(SongEditCopy.deleted))
             finish(.deleted)
             dismiss()
         case .unknown:
             // Only a read settles it: gone means it was deleted.
             if case .missing = await model.loadSongEditor(songId: songId) {
-                await model.songChanged(oldSlug: state.slug, toast: SongEditCopy.deleted)
+                await model.songChanged(oldSlug: state.slug, toast: .good(SongEditCopy.deleted))
                 finish(.deleted)
                 dismiss()
             } else {

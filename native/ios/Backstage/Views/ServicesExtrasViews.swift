@@ -591,7 +591,7 @@ struct ServiceIntegrityList: View {
 
     private func copy(_ ids: [String]) {
         UIPasteboard.general.string = ids.joined(separator: "\n")
-        model.toast = IntegrityCopy.copied
+        model.toast = .good(IntegrityCopy.copied)
     }
 
     private func quiet(_ text: String) -> some View {

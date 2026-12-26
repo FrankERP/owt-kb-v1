@@ -1178,7 +1178,7 @@ struct MonthCreateSheet: View {
         case .created(let service, let already):
             unsettled = nil
             controller.close {
-                Task { await controller.written(toast: already ? "Ese servicio ya estaba creado" : "Servicio creado", open: service) }
+                Task { await controller.written(toast: already ? .info("Ese servicio ya estaba creado") : .good("Servicio creado"), open: service) }
             }
         case .unknown:
             unsettled = body
@@ -1340,7 +1340,7 @@ struct MonthSwapSheet: View {
         sending = false
         switch outcome {
         case .done:
-            controller.close { Task { await controller.written(toast: "Intercambiado") } }
+            controller.close { Task { await controller.written(toast: .good("Intercambiado")) } }
         case .unknown:
             settled = true
             line = MonthEditCopy.swapUnknown
@@ -1477,7 +1477,7 @@ struct MonthDeletesSheet: View {
         if case .done = outcome {} else { touched = true }
         switch outcome {
         case .done(let count):
-            controller.close { Task { await controller.written(toast: count == 1 ? "Se borró 1 servicio" : "Se borraron \(count) servicios") } }
+            controller.close { Task { await controller.written(toast: .good(count == 1 ? "Se borró 1 servicio" : "Se borraron \(count) servicios")) } }
         case .repeatSame:
             unsettled = body
             line = MonthEditCopy.deleteUnknown
@@ -2043,12 +2043,12 @@ struct MonthMoveSheet: View {
         dest = state
         if case .done = state.saveResult {
             let month = MonthCalendar.label(String(date.prefix(7)), current: String(controller.today.prefix(7)))
-            finish(toast: "\(controller.label(of: serviceId).capitalizedFirst) pasó al \(ServiceDay.longLabel(date)). Míralo en \(month.lowercased()).")
+            finish(toast: .good("\(controller.label(of: serviceId).capitalizedFirst) pasó al \(ServiceDay.longLabel(date)). Míralo en \(month.lowercased())."))
         }
     }
 
     /// The source month re-opens from stored: it shows whether the service left.
-    private func finish(toast: String?) {
+    private func finish(toast: AppToast?) {
         controller.close { Task { await controller.written(toast: toast) } }
     }
 }

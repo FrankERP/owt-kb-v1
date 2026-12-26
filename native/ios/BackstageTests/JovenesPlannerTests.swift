@@ -163,24 +163,24 @@ final class JovenesPlannerTests: XCTestCase {
     func testSheetEnds() {
         XCTAssertEqual(
             PlannerSheetEnd.of(.saved(rev: "r"), created: true, deleting: false, date: "2026-12-19", month: "2026-12"),
-            .close(toast: "Reunión creada", month: nil)
+            .close(toast: .good("Reunión creada"), month: nil)
         )
         XCTAssertEqual(
             PlannerSheetEnd.of(.saved(rev: "r"), created: false, deleting: false, date: "2027-01-02", month: "2026-12"),
-            .close(toast: "Reunión guardada para el sábado 2 de enero", month: "2027-01")
+            .close(toast: .good("Reunión guardada para el sábado 2 de enero"), month: "2027-01")
         )
         // A draft says nobody sees it yet.
         XCTAssertEqual(
             PlannerSheetEnd.of(.saved(rev: "r"), created: true, deleting: false, published: false, date: "2026-12-19", month: "2026-12"),
-            .close(toast: "Reunión guardada como borrador: todavía no la ve nadie", month: nil)
+            .close(toast: .good("Reunión guardada como borrador: todavía no la ve nadie"), month: nil)
         )
         XCTAssertEqual(
             PlannerSheetEnd.of(.saved(rev: "r"), created: false, deleting: false, published: false, date: "2027-01-02", month: "2026-12"),
-            .close(toast: "Reunión guardada como borrador para el sábado 2 de enero: todavía no la ve nadie", month: "2027-01")
+            .close(toast: .good("Reunión guardada como borrador para el sábado 2 de enero: todavía no la ve nadie"), month: "2027-01")
         )
-        XCTAssertEqual(PlannerSheetEnd.of(.saved(rev: nil), created: false, deleting: true, date: "2026-12-19", month: "2026-12"), .close(toast: "Reunión borrada", month: nil))
-        XCTAssertEqual(PlannerSheetEnd.of(.alreadyCreated, created: true, deleting: false, date: "2026-12-19", month: "2026-12"), .close(toast: PlannerCopy.alreadyCreated, month: nil))
-        XCTAssertEqual(PlannerSheetEnd.of(.alreadyCreated, created: true, deleting: false, date: "2027-01-09", month: "2026-12"), .close(toast: PlannerCopy.alreadyCreated, month: "2027-01"))
+        XCTAssertEqual(PlannerSheetEnd.of(.saved(rev: nil), created: false, deleting: true, date: "2026-12-19", month: "2026-12"), .close(toast: .good("Reunión borrada"), month: nil))
+        XCTAssertEqual(PlannerSheetEnd.of(.alreadyCreated, created: true, deleting: false, date: "2026-12-19", month: "2026-12"), .close(toast: .info(PlannerCopy.alreadyCreated), month: nil))
+        XCTAssertEqual(PlannerSheetEnd.of(.alreadyCreated, created: true, deleting: false, date: "2027-01-09", month: "2026-12"), .close(toast: .info(PlannerCopy.alreadyCreated), month: "2027-01"))
         XCTAssertEqual(PlannerSheetEnd.of(.unknown, created: true, deleting: false, date: "2026-12-19", month: "2026-12"), .frozen(PlannerCopy.unknownCreate))
         XCTAssertEqual(PlannerSheetEnd.of(.unknown, created: false, deleting: false, date: "2026-12-19", month: "2026-12"), .settled(PlannerCopy.unknownEdit))
         XCTAssertEqual(PlannerSheetEnd.of(.unknown, created: false, deleting: true, date: "2026-12-19", month: "2026-12"), .settled(PlannerCopy.unknownEdit))

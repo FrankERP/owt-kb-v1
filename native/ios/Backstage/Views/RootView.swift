@@ -279,18 +279,19 @@ struct MainTabs: View {
             NoticesSheet { openNotice($0) }
         }
         .onChange(of: model.pushTargetTick) { _, _ in routePush() }
-        // «Publicado» / «Despublicado» (A-W3 D7), over whichever tab is showing.
+        // «Despublicado», «Setlist guardado»… (A-W3 D7), over whichever tab is showing.
         .overlay(alignment: .top) {
             if let toast = model.toast {
-                PublicationToast(text: toast)
+                ToastView(toast: toast)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .animation(.easeOut(duration: 0.25), value: model.toast)
         .task(id: model.toast) {
-            guard model.toast != nil else { return }
-            // Two lines need longer to read than «Publicado».
-            try? await Task.sleep(for: .seconds((model.toast?.count ?? 0) > 40 ? 4.5 : 2.5))
+            guard let toast = model.toast else { return }
+            // It leaves by itself, so VoiceOver has to be told.
+            AccessibilityNotification.Announcement(toast.text).post()
+            try? await Task.sleep(for: .seconds(toast.seconds))
             if !Task.isCancelled { model.toast = nil }
         }
     }

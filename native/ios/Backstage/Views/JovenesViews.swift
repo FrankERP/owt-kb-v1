@@ -1156,7 +1156,7 @@ struct JovenesMeetingScreen: View {
         .onChange(of: controller.phase) { _, phase in
             // The planner's by-token read (J2a D3b) says the meeting is gone: back, saying so.
             if phase == .gone, lastSeen != nil {
-                model.toast = JovenesCopy.gone
+                model.toast = .bad(JovenesCopy.gone)
                 dismiss()
             }
         }
@@ -1166,7 +1166,7 @@ struct JovenesMeetingScreen: View {
                 lastSeen = now
             } else {
                 // Unpublished or moved out of the reader's groups (D8): back to the list, saying so.
-                model.toast = JovenesCopy.gone
+                model.toast = .bad(JovenesCopy.gone)
                 dismiss()
             }
         }
@@ -1531,7 +1531,7 @@ struct PartFormSheet: View {
             controller.applySaved(token: token, part: form.part, values: sent, rev: answered)
             base = sent
             self.rev = answered ?? rev
-            model.toast = JovenesCopy.savedToast(mine: form.mine, label: words.label)
+            model.toast = .good(JovenesCopy.savedToast(mine: form.mine, label: words.label))
             noteFocused = false
             dismiss()
             Task { await controller.reload() }

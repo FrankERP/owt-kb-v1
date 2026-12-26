@@ -61,7 +61,7 @@ struct ProfileSheet: View {
             }
             .overlay(alignment: .top) {
                 if let notice {
-                    PublicationToast(text: notice)
+                    ToastView(toast: .good(notice))
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }

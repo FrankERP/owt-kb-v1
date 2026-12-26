@@ -109,16 +109,21 @@ struct NoticesScreen: View {
             } else if !loaded, line == nil {
                 skeleton
             }
-            ForEach(items) { notice in
-                let time = clock.label(notice.createdAt)
-                Button { open(notice) } label: {
-                    NoticeRow(notice: notice, time: time)
+            let days = clock.days(items)
+            ForEach(days) { day in
+                SheetTitle(text: day.title, hairline: true)
+                    .padding(.top, day.id == days.first?.id ? 0 : 14)
+                ForEach(day.items) { notice in
+                    Button { open(notice) } label: {
+                        NoticeRow(notice: notice, time: clock.timeInDay(notice.createdAt))
+                    }
+                    .buttonStyle(CardPressStyle())
+                    .accessibilityElement(children: .ignore)
+                    // The day too: a row is also reached without passing its day's title.
+                    .accessibilityLabel(NoticeRow.spoken(notice, time: clock.label(notice.createdAt)))
+                    .accessibilityHint("Abrir")
+                    .accessibilityAddTraits(.isButton)
                 }
-                .buttonStyle(CardPressStyle())
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(NoticeRow.spoken(notice, time: time))
-                .accessibilityHint("Abrir")
-                .accessibilityAddTraits(.isButton)
             }
         }
         .padding(20)
@@ -157,17 +162,28 @@ struct NoticesScreen: View {
     }
 }
 
-/// One aviso: the ministry's tag, its time, title and body, and a dot while unread.
+/// One aviso: its kind's icon with a dot while unread, the ministry's tag, its time, title and body.
 struct NoticeRow: View {
     let notice: MemberNotice
     let time: String
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Circle()
-                .fill(notice.unread ? BS.accent : Color.clear)
-                .frame(width: 8, height: 8)
-                .padding(.top, 6)
+            let kind = NoticeKind(notice.kind)
+            Image(systemName: kind.symbol)
+                .font(.system(size: 15))
+                .foregroundStyle(kind.color)
+                .frame(width: 36, height: 36)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(kind.color.opacity(0.14)))
+                .overlay(alignment: .topTrailing) {
+                    if notice.unread {
+                        Circle()
+                            .fill(BS.accent)
+                            .frame(width: 10, height: 10)
+                            .overlay(Circle().strokeBorder(BS.card, lineWidth: 1.5))
+                            .offset(x: 4, y: -4)
+                    }
+                }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     if let ministry = notice.ministry {
@@ -211,5 +227,18 @@ struct NoticeRow: View {
             time.isEmpty ? nil : time,
         ]
         return parts.compactMap { $0 }.joined(separator: ". ")
+    }
+}
+
+extension NoticeKind {
+    /// Never green (it is «tú») nor rose (the key): the house colours that already name these things. Amber is for a
+    /// proposal, the one kind that may be waiting on the reader.
+    var color: Color {
+        switch self {
+        case .assignment, .dates: BS.accent
+        case .setlist: BS.info
+        case .proposal: BS.warning
+        case .reminder, .classes, .other: BS.inkMuted
+        }
     }
 }

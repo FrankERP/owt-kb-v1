@@ -12,11 +12,11 @@ enum ClassesEnd {
     static func sheet(_ write: PlannerWrite, created: Bool, deleting: Bool, published: Bool = true) -> PlannerSheetEnd {
         switch write {
         case .saved:
-            if !deleting, !published { return .close(toast: ClassesCopy.savedDraft, month: nil) }
-            return .close(toast: deleting ? ClassesCopy.deleted : created ? ClassesCopy.created : ClassesCopy.saved, month: nil)
-        case .alreadyCreated: return .close(toast: ClassesCopy.alreadyCreated, month: nil)
-        case .stale: return .close(toast: ClassesCopy.stale, month: nil)
-        case .gone: return .close(toast: ClassesCopy.gone, month: nil)
+            if !deleting, !published { return .close(toast: .good(ClassesCopy.savedDraft), month: nil) }
+            return .close(toast: .good(deleting ? ClassesCopy.deleted : created ? ClassesCopy.created : ClassesCopy.saved), month: nil)
+        case .alreadyCreated: return .close(toast: .info(ClassesCopy.alreadyCreated), month: nil)
+        case .stale: return .close(toast: .bad(ClassesCopy.stale), month: nil)
+        case .gone: return .close(toast: .bad(ClassesCopy.gone), month: nil)
         case .notAllowed(let text), .refused(let text): return .stay(text)
         case .notRun: return .stay(PlannerCopy.notRun)
         case .noAccess: return .lost
@@ -29,13 +29,13 @@ enum ClassesEnd {
     /// answers 409, a repeated swap would trade back): it closes and reads.
     static func action(_ write: PlannerWrite, success: String) -> PlannerSheetEnd {
         switch write {
-        case .saved: return .close(toast: success, month: nil)
-        case .alreadyCreated, .stale: return .close(toast: ClassesCopy.shiftChanged, month: nil)
-        case .gone: return .close(toast: ClassesCopy.gone, month: nil)
+        case .saved: return .close(toast: .good(success), month: nil)
+        case .alreadyCreated, .stale: return .close(toast: .bad(ClassesCopy.shiftChanged), month: nil)
+        case .gone: return .close(toast: .bad(ClassesCopy.gone), month: nil)
         case .notAllowed(let text), .refused(let text): return .stay(text)
         case .notRun: return .stay(PlannerCopy.notRun)
         case .noAccess: return .lost
-        case .unknown: return .close(toast: ClassesCopy.unknownWrite, month: nil)
+        case .unknown: return .close(toast: .bad(ClassesCopy.unknownWrite), month: nil)
         }
     }
 }
@@ -525,10 +525,10 @@ final class ClassSheetState {
     var settled = false
 
     /// True when the sheet should close.
-    func apply(_ end: PlannerSheetEnd, controller: JovenesClassesController, toast: (String) -> Void) async -> Bool {
+    func apply(_ end: PlannerSheetEnd, controller: JovenesClassesController, toast: (AppToast) -> Void) async -> Bool {
         switch end {
-        case .close(let text, _):
-            toast(text)
+        case .close(let line, _):
+            toast(line)
             Task { await controller.reload() }
             return true
         case .stay(let text):
@@ -1017,7 +1017,7 @@ struct BookSheet: View {
             case .next(let next):
                 from = next
             case .finished(let n):
-                model.toast = ClassesCopy.booked(n)
+                model.toast = .good(ClassesCopy.booked(n))
                 controller.picked = JovenesText.trim(form.series)
                 Task { await controller.reload() }
                 dismiss()
@@ -1138,8 +1138,8 @@ struct ShiftSheet: View {
         let write = await controller.write(.shift(token: card.token, body: body))
         sending = false
         switch ClassesEnd.action(write, success: ClassesCopy.shifted) {
-        case .close(let text, _):
-            model.toast = text
+        case .close(let line, _):
+            model.toast = line
             Task { await controller.reload() }
             dismiss()
         case .stay(let text), .frozen(let text), .settled(let text):
@@ -1236,8 +1236,8 @@ struct SwapSheet: View {
         let write = await controller.write(.swap(token: card.token, body: body))
         sending = false
         switch ClassesEnd.action(write, success: ClassesCopy.swapped) {
-        case .close(let text, _):
-            model.toast = text
+        case .close(let line, _):
+            model.toast = line
             Task { await controller.reload() }
             dismiss()
         case .stay(let text), .frozen(let text), .settled(let text):
