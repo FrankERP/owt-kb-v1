@@ -57,6 +57,7 @@ Mounting hierarchy:
 AdminPanel.tsx  (services tab)
 └─ ServiceHandoffProvider
    └─ ServicesPanel
+      ├─ the next step          ← one sentence, one button (`app/utils/adminNextStep.ts`), from the board's own three reads
       ├─ IntegrityQueuePanel     ← `integritySlot` under the board heading (board only); `useIntegrityQueue` (in AdminPanel) does the fetching
       └─ ServiceReadinessCard    ← one per visible card
          ├─ ServiceIssueList
