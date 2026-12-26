@@ -231,7 +231,7 @@ describe("the Servicios board", () => {
     expect(classes).toContain("lg:flex");
     expect(classes).toContain("lg:flex-col");
     expect(classes).toContain("lg:overflow-y-auto");
-    // The planner's offset would park it under the lg:h-24 navbar.
+    // The planner's offset would park it under the lg:h-16 navbar.
     expect(classes).not.toContain("lg:top-4");
 
     // The rows list is the ONE scroller, a direct child filling what the header

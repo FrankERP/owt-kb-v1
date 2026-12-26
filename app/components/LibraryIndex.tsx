@@ -33,19 +33,19 @@ import { MusicNoteIcon } from "@/app/components/ui/icons";
 
 export type LibraryIndexProps = { posts: Post[]; tags: Tag[]; authors: Author[]; initial: LibraryFiltersState };
 
-// The navbar is `sticky top-0` with a fixed h-20/lg:h-24 body under the safe-area
+// The navbar is `sticky top-0` with a fixed h-20/lg:h-16 body under the safe-area
 // inset, and publishes no `--navbar-h`; this is the same offset SectionNav uses,
 // plus `--impersonation-offset` (0 unless the banner pushes the navbar down).
 const UNDER_NAVBAR =
-  "top-[calc(5rem+env(safe-area-inset-top)+var(--impersonation-offset))] lg:top-[calc(6rem+env(safe-area-inset-top)+var(--impersonation-offset))] " +
+  "top-[calc(5rem+env(safe-area-inset-top)+var(--impersonation-offset))] lg:top-[calc(4rem+env(safe-area-inset-top)+var(--impersonation-offset))] " +
   UNDER_NAVBAR_SCROLL_MT;
 
 // Where the "which letter is in view" band starts, in px from the top of the
-// viewport. Deliberately ABOVE the sticky offset above (80 px on a phone, 96 on
+// viewport. Deliberately ABOVE the sticky offset above (80 px on a phone, 64 on
 // a desktop, plus the inset, plus the banner while impersonating — which only
 // ever widens the gap) — `rootMargin` takes no `env()`, and a band that
 // began exactly at the offset would leave the pinned heading on its edge.
-const BAND_TOP_PX = 64;
+const BAND_TOP_PX = 48;
 
 export default function LibraryIndex(props: LibraryIndexProps) {
   const { posts, tags, authors, initial } = props;

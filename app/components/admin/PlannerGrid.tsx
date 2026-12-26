@@ -2185,7 +2185,7 @@ export default function PlannerGrid(props: PlannerGridProps) {
   // row is `xl:items-start`, so this column is exactly as tall as its contents
   // and an `<aside>` sticky inside it has nowhere to travel (which is what the
   // old `lg:sticky lg:top-4` on the aside quietly did — nothing). The top is the
-  // admin rail's own sticky top, the same calc as `BOARD_STICKY` (the lg:h-24
+  // admin rail's own sticky top, the same calc as `BOARD_STICKY` (the lg:h-16
   // navbar plus the impersonation banner), so the chart stays beside the rows
   // being edited while the page scrolls; the sidebar caps its own height against
   // the same offset.
@@ -2194,7 +2194,7 @@ export default function PlannerGrid(props: PlannerGridProps) {
       <div
         data-participation-rail="panel"
         data-rail-placement="column"
-        className="min-w-0 xl:order-1 xl:w-[300px] xl:shrink-0 xl:sticky xl:top-[calc(6rem+env(safe-area-inset-top)+var(--impersonation-offset))]"
+        className="min-w-0 xl:order-1 xl:w-[300px] xl:shrink-0 xl:sticky xl:top-[calc(4rem+env(safe-area-inset-top)+var(--impersonation-offset))]"
       >
         {participation}
       </div>

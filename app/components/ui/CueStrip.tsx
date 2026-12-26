@@ -53,7 +53,8 @@ function loadCue(id: string): Promise<Cue | null> {
   return inflight;
 }
 
-export default function CueStrip() {
+/** `align="end"`: the desktop bar's right side, a size larger; the phone's centred line otherwise. */
+export default function CueStrip({ align = "center" }: { align?: "center" | "end" }) {
   const pathname = usePathname();
   const { data: session } = useSession();
   const id = session?.user?.sanityId ?? null;
@@ -101,7 +102,7 @@ export default function CueStrip() {
             wrapping to a second line the reserved height does not cover. */}
         <p
           aria-live="off"
-          className="w-full truncate whitespace-nowrap text-center font-body text-xs text-ink-dim"
+          className={`w-full truncate whitespace-nowrap font-body ${align === "end" ? "text-right text-sm text-ink-muted" : "text-center text-xs text-ink-dim"}`}
         >
           {label}
         </p>
