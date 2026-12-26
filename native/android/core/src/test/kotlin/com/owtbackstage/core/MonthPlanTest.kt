@@ -462,6 +462,19 @@ class MonthPlanTest {
         }
     }
 
+    /** «Planear enero» opens on January, whatever month was picked last; a plan already solved stays as it is. */
+    @Test fun openingOnAMonthMovesOnlyTheForm() = runBlocking {
+        val r = Rig()
+        r.controller.open()
+        r.controller.chooseMonth("2027-02")
+        r.controller.openOn("2027-01")
+        assertEquals("2027-01", r.s.plan?.form?.first)
+        r.solveReplies.add(MonthPlanJson.solved("solveStored"))
+        r.controller.generate()
+        r.controller.openOn("2027-02")
+        assertEquals("2027-01", r.s.plan?.form?.first)
+    }
+
     @Test fun theControllerGeneratesCreatesAndContinuesByItself() = runBlocking {
         val r = Rig()
         assertNull(r.s.plan)

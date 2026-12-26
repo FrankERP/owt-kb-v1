@@ -218,7 +218,10 @@ The rules are in `core`, tested there; the screens only draw them.
 - **The month's solver** counts its time (`MonthPlanScreen.elapsed`) and its seats then fill the cards of the wait in order
   (`MonthPlanScreen.fill`); with the phone's animations off they are simply there.
 - **Admin** opens with one sentence and one button: what to do next (`AdminNextStep`, the same rule on the three apps), from
-  the drafts, the proposals and the services already read. Nothing is said until those reads have landed.
+  the drafts, the proposals and the services already read. A draft in the next two weeks makes it speak, and it counts every
+  draft of that month. «Todo al día» needs no draft of any date and nothing flagged in the options, checked too; in between
+  there is no sentence. Nothing is said from a read more than ten minutes old: the tab reads again when it or the app comes
+  back, and always when a push opens it.
 - **Avisos** are grouped by day, with an icon and tone by what they say (`NoticeLook`): only good news is green.
 - **From a push or an aviso** the service, or the proposal's review, opens on the part it is about and outlines it once
   (`ServicePart`, `ui/Landing.kt`). The part comes from the notice's kind and title; a push brings both in its `data`

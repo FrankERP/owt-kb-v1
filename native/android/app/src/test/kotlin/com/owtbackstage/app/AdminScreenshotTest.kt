@@ -292,7 +292,7 @@ class AdminScreenshotTest {
 
     @Test fun adminNextStep() = shot("152-admin-lo-que-sigue") {
         Column(Modifier.fillMaxWidth().background(BS.base).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            listOf(AdminNextStep.Publish(3, listOf("enero")), AdminNextStep.Review(2, "p1"), AdminNextStep.Plan("Enero"), AdminNextStep.Done)
+            listOf(AdminNextStep.Publish(3, listOf("enero")), AdminNextStep.Review(2, "p1"), AdminNextStep.Plan("2027-01"), AdminNextStep.Done)
                 .forEach { AdminNextStepCard(it) {} }
         }
     }

@@ -627,6 +627,8 @@ data class AdminProposalsState(
     val landed: Int = 0,
     /** A refresh failed while a list was shown: the list stays, this line says so (the iPhone's banner). */
     val notice: String? = null,
+    /** When the list was read; null too while a push that opened Admin waits for a newer one. */
+    val readAt: Long? = null,
 ) {
     val proposals: List<AdminProposal>? get() = (load as? AdminProposalsLoad.Loaded)?.proposals
 
@@ -641,7 +643,7 @@ data class AdminProposalsState(
  * The admin's proposals list (the iPhone's AppModel `adminProposals`): only the newest read's answer lands, and every
  * landed read is numbered so an open detail never applies the same list twice.
  */
-class AdminProposalsStore(private val calls: Calls) {
+class AdminProposalsStore(private val calls: Calls, private val now: () -> Long = System::currentTimeMillis) {
     class Calls(
         val list: suspend () -> AdminRead<List<AdminProposal>>,
         val history: suspend (month: String) -> AdminRead<List<AdminProposal>>,
@@ -661,15 +663,21 @@ class AdminProposalsStore(private val calls: Calls) {
     private val _state = kotlinx.coroutines.flow.MutableStateFlow(AdminProposalsState())
     val state: kotlinx.coroutines.flow.StateFlow<AdminProposalsState> = _state
     private var reads = 0
+    private var reading = 0
 
     /** Reads the list. Call it for an admin only ([Me.reviewsProposals]); [reset] for anyone else. */
     suspend fun load() {
         val read = ++reads
         _state.value.load.let { if (it is AdminProposalsLoad.Idle || it is AdminProposalsLoad.Failed) _state.value = _state.value.copy(load = AdminProposalsLoad.Loading) }
-        val answer = calls.list()
+        reading++
+        val answer = try {
+            calls.list()
+        } finally {
+            reading--
+        }
         if (read != reads) return
         _state.value = when (answer) {
-            is AdminRead.Loaded -> AdminProposalsState(AdminProposalsLoad.Loaded(answer.value), landed = read)
+            is AdminRead.Loaded -> AdminProposalsState(AdminProposalsLoad.Loaded(answer.value), landed = read, readAt = now())
             AdminRead.Forbidden -> _state.value.copy(load = AdminProposalsLoad.Forbidden)
             AdminRead.Missing -> failed(AppController.UNAVAILABLE)
             is AdminRead.Failed -> if (answer.message.isEmpty() && _state.value.load is AdminProposalsLoad.Loaded) _state.value else failed(answer.message)
@@ -683,6 +691,19 @@ class AdminProposalsStore(private val calls: Calls) {
     /** Loads the list once, when nothing has been read yet (the tab's first appearance). */
     suspend fun loadIfIdle() {
         if (_state.value.load is AdminProposalsLoad.Idle) load()
+    }
+
+    /** The Admin tab came back: a read unless one of the last ten minutes is shown, or one is on its way. */
+    suspend fun loadIfStale() {
+        val st = _state.value
+        if (reading > 0 || st.load is AdminProposalsLoad.Forbidden || (st.proposals != null && AdminNextStep.fresh(st.readAt, now()))) return
+        load()
+    }
+
+    /** A push opened Admin: whatever is shown is from before it. */
+    suspend fun loadAgain() {
+        _state.value = _state.value.copy(readAt = null)
+        load()
     }
 
     fun clearNotice() {
