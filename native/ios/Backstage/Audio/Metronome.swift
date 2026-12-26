@@ -1,4 +1,6 @@
 import AVFoundation
+// Named for the Mac: there `AVFoundation` does not bring `UnsafeMutableAudioBufferListPointer` along.
+import CoreAudio
 import Observation
 
 /// Who is using the phone's one audio session: a rehearsal mix, the click, or both at once (they sound together). The
