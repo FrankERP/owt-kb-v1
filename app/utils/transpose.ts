@@ -190,31 +190,36 @@ export function capoSuggestion(soundingIdx: number): { fret: number; shapeKey: N
 /** Any bracket of a chart: what stands over the words, chord or not. */
 export const BRACKET_RE = /\[[^\]]+\]/;
 
-// One chord and nothing else: a root, what a chord may carry, and a bass. A word that only starts like a
-// chord («Coro», «Final», «Bridge», «Estribillo») breaks on its second letter.
-const NOTE = "[A-G][b#]?";
-const QUALITY = "maj|min|mi|ma|m|M|dim|aug|sus|add|omit|no|alt|o(?=7)|[°ºøΔ△+\\-()*,]|/?[b#]?\\d+";
-const ONE_CHORD_RE = new RegExp(`^${NOTE}(?:${QUALITY})*(?:/${NOTE})?$`);
-/** What stands between two chords of one bracket: «[Am - G]». */
-const BETWEEN_RE = /^[-–]$/;
+// One chord and nothing else: a root, what a chord may carry (its words, its numbers and any mark that is no
+// letter: «G.», «G*», «D7(b9)») and what follows a slash: a bass, a number, or nothing («G/»). A word that only
+// starts like a chord («Coro», «Final», «Bridge», «Estribillo») breaks on its second letter.
+const QUALITY = "[Mm]aj|min|mi|ma|m|M|dim|aug|sus|add|omit|no|alt|o(?=7)|b(?=\\d)|[°ºøΔ△]|[^\\p{L}\\s/]";
+const SIDE = `[A-G][b#]?(?:${QUALITY})*`;
+const ONE_CHORD_RE = new RegExp(`^${SIDE}(?:/(?:${SIDE}|[^\\p{L}\\s/]*))*$`, "u");
+/** What may stand beside a chord: marks («-», «//»), how many times («x2», «2x», «x 2») and the end of the chord
+ *  before it, typed apart («D (add9)», «D no3»). */
+const BESIDE_RE = new RegExp(`^(?:[^\\p{L}]+|\\(?(?:[xX×]\\d*|\\d+[xX×])\\)?|(?=.*\\d)(?:${QUALITY})+)$`, "u");
+/** Where a bracket is cut into pieces: a space, a bar, and a dash, a comma or a parenthesis right before a chord. */
+const CUT_RE = /([\s|]+|[-–—,(]+(?=[A-G]))/;
 
 /**
- * The text of a bracket is chords only when every piece of it is one: «G», «G D», «Am - G». «Coro», «x2»
- * and «N.C.» are the author's words: they stand where they were typed and never move with the key. The
- * three apps share this rule and its table of cases.
+ * The text of a bracket is chords only when one of its pieces is a chord and every other one is a chord too or
+ * stands beside one: «G», «G D x2», «Am - G», «G | D». «Coro», «x2», «G Coro» and «N.C.» are the author's words:
+ * they stand where they were typed and never move with the key. The three apps share this rule and its table of
+ * cases.
  */
 export function isChordBracket(text: string): boolean {
-  const pieces = plainKey(text).trim().split(/\s+/);
-  return pieces.some((p) => ONE_CHORD_RE.test(p)) && pieces.every((p) => ONE_CHORD_RE.test(p) || BETWEEN_RE.test(p));
+  const pieces = plainKey(text).split(CUT_RE).filter((p) => p.trim() !== "");
+  return pieces.some((p) => ONE_CHORD_RE.test(p)) && pieces.every((p) => ONE_CHORD_RE.test(p) || BESIDE_RE.test(p));
 }
 
 /** A whole bracket moved: each of its chords, or none when it is no chord. */
 export function transposeBracket(text: string, semitones: number, soundingKey?: string | null): string {
   if (mod12(semitones) === 0 || !isChordBracket(text)) return text;
-  return text.split(/(\s+)/).map((p) => (ONE_CHORD_RE.test(plainKey(p)) ? transposeChord(p, semitones, soundingKey) : p)).join("");
+  return plainKey(text).split(CUT_RE).map((p) => (ONE_CHORD_RE.test(p) ? transposeChord(p, semitones, soundingKey) : p)).join("");
 }
 
 /** A chart that can be moved: one of its brackets, at least, is chords. */
-export function isChordPro(content: string): boolean {
-  return (content.match(/\[[^\]]+\]/g) ?? []).some((b) => isChordBracket(b.slice(1, -1)));
+export function isChordPro(content: string | null | undefined): boolean {
+  return ((content ?? "").match(/\[[^\]]+\]/g) ?? []).some((b) => isChordBracket(b.slice(1, -1)));
 }

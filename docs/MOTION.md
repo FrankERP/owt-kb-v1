@@ -1204,7 +1204,7 @@ a practice surface. See spec Part XIV for the full ledger; the motion-relevant p
 - **The hero drawer is the page's ONE 12-key picker.** `SongHeroPills` discloses a
   `SegmentedControl` of the twelve notes inside a `Collapse`; `ChordChart`'s old 12-button
   strip is now `KeyStepper` (− key +, the capo under the key, the key itself the way back to the
-  written one). Two 12-key
+  service's key, or to the written one). Two 12-key
   strips on one page is the "too many buttons" smell R3 F3 removed. The radiogroup's value
   is the sounding ROOT (a "Gm" song sounds "Am", which matches no option), and each option's
   visible label carries `normal-case`, a guard from when the control wrote its options in capitals

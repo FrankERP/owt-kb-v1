@@ -1,9 +1,9 @@
 "use client";
 
 // The key a chart is read in, and the two half steps: − B♭ +. The capo that plays it with open shapes
-// reads under the key, where a guitarist looks for it. Once moved, the key itself is the way back to
-// the written one (the iPhone's and Android's own gesture), so «Original» needs no button of its own: a
-// small ↺ beside it says so. The row keeps its size through all of it: a press that moved what is under the
+// reads under the key, where a guitarist looks for it. Once moved, the key itself is the way back (the
+// iPhone's and Android's own gesture), so «Original» needs no button of its own: a small ↺ beside it says so.
+// Back is the key the service plays the song in; opened outside of one, the key the chart is written in. The row keeps its size through all of it: a press that moved what is under the
 // finger would send the next one somewhere else. What the song's own key was reads in the hero («orig. G»).
 
 // `data-key-step` is what the keyboard's − and + press (`KeyboardShortcuts`).
@@ -16,18 +16,19 @@ import { sameKey } from "@/app/utils/transpose";
 
 export default function KeyStepper({
   soundingKey,
-  writtenKey,
+  home,
   capo,
   onStep,
   onReset,
 }: {
   soundingKey: string;
-  writtenKey: string;
+  /** Where ↺ goes back to, and whether it is a service's key. */
+  home: { key: string; service: boolean };
   capo: { fret: number; shapeKey: string } | null;
   onStep: (by: 1 | -1) => void;
   onReset: () => void;
 }) {
-  const moved = !sameKey(soundingKey, writtenKey);
+  const moved = !sameKey(soundingKey, home.key);
   const capoText = !capo ? null : capo.fret === 0 ? "sin capo" : `capo ${capo.fret} · ${formatKey(capo.shapeKey)}`;
   return (
     <div className="flex items-center gap-1">
@@ -39,7 +40,11 @@ export default function KeyStepper({
         data-key-readout=""
         disabled={!moved}
         onClick={onReset}
-        aria-label={moved ? `Tono ${formatKey(soundingKey)}. Volver al original, ${formatKey(writtenKey)}` : `Tono ${formatKey(soundingKey)}, el original`}
+        aria-label={
+          moved
+            ? `Tono ${formatKey(soundingKey)}. Volver al ${home.service ? "tono del servicio" : "original"}, ${formatKey(home.key)}`
+            : `Tono ${formatKey(soundingKey)}, el ${home.service ? "del servicio" : "original"}`
+        }
         className="flex min-h-[44px] min-w-[5.5rem] select-none flex-col items-center justify-center rounded-xl px-2 text-key-fg transition-transform duration-fast ease-out-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
       >
         <span className="relative font-display text-xl font-semibold leading-none">

@@ -375,8 +375,9 @@ private struct StageSong: View {
                     KeyStepper(
                         written: written,
                         semitones: shown.semitones,
+                        playKey: song.playKey,
                         step: { move(shown, to: shown.semitones + $0) },
-                        reset: { move(shown, to: 0) }
+                        reset: { move(shown, to: $0) }
                     )
                     // A tap between its buttons is a missed button, not a page turned.
                     .contentShape(Rectangle())

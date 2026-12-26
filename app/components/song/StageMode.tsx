@@ -410,7 +410,7 @@ function TapHint() {
 
 function StandSong({ song, playKey, place }: { song: SongSheetData; playKey: string | null; place: string }) {
   const showChords = useSongChords();
-  const { chart, chordPro, movable, semitones, soundingKey, step, setSemitones } = useOpenChart({
+  const { chart, chordPro, movable, semitones, soundingKey, step, home, setSemitones } = useOpenChart({
     charts: song.chords ?? [],
     playKey,
     songKey: song.key,
@@ -443,10 +443,10 @@ function StandSong({ song, playKey, place }: { song: SongSheetData; playKey: str
         <div className="mb-2">
           <KeyStepper
             soundingKey={soundingKey}
-            writtenKey={chart.key}
+            home={home}
             capo={capoSuggestion(rootIndex(soundingKey))}
             onStep={(by) => setSemitones(semitones + by)}
-            onReset={() => setSemitones(0)}
+            onReset={() => setSemitones(home.semitones)}
           />
         </div>
       )}
