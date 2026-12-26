@@ -70,7 +70,7 @@ private struct ClassesGroupChip: View {
             }
             .foregroundStyle(on ? BS.ink : BS.inkMuted)
             .padding(.horizontal, 14)
-            .frame(minHeight: 40)
+            .frame(minHeight: 44)
             .background(Capsule().fill(on ? tone.opacity(0.16) : BS.ink.opacity(0.04)))
             .overlay(Capsule().strokeBorder(on ? tone : BS.ink.opacity(0.14), lineWidth: on ? 1.5 : 1))
             .contentShape(Capsule())
@@ -538,7 +538,7 @@ private struct ClassTrackPicker: View {
                             .font(.bsBody(15, on ? .semibold : .regular))
                             .foregroundStyle(on ? BS.ink : BS.inkMuted)
                             .padding(.horizontal, 14)
-                            .frame(minHeight: 40)
+                            .frame(minHeight: 44)
                             .background(Capsule().fill(on ? tone.opacity(0.16) : BS.ink.opacity(0.04)))
                             .overlay(Capsule().strokeBorder(on ? tone : BS.ink.opacity(0.14), lineWidth: on ? 1.5 : 1))
                             .contentShape(Capsule())
@@ -886,7 +886,7 @@ struct BookFormContent: View {
 
     private var list: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(ClassesCopy.willCreate(rows.count).uppercased()).font(.bsLabel(11)).tracking(1.4).foregroundStyle(BS.inkDim)
+            Text(ClassesCopy.willCreate(rows.count)).font(.bsBody(14, .semibold)).foregroundStyle(BS.inkDim)
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                     let done = i < created

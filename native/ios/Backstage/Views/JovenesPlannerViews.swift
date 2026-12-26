@@ -1384,7 +1384,7 @@ struct PlannerGroupSheet: View {
                         }
                         .foregroundStyle(on ? BS.ink : BS.inkMuted)
                         .padding(.horizontal, 12)
-                        .frame(minHeight: 40)
+                        .frame(minHeight: 44)
                         .background(Capsule().fill(on ? tone.opacity(0.18) : BS.ink.opacity(0.04)))
                         .overlay(Capsule().strokeBorder(on ? tone : BS.ink.opacity(0.14), lineWidth: on ? 1.5 : 1))
                         .contentShape(Capsule())

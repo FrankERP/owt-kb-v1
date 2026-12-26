@@ -112,6 +112,7 @@ struct EditMonthScreen: View {
                         .font(.system(size: 16, weight: .semibold))
                         .frame(width: 36, height: 36)
                         .background(Circle().fill(BS.raised))
+                        .reach(4)
                 }
                 .disabled(state.board == nil || state.saving)
                 .accessibilityLabel("Acciones del mes")
@@ -237,6 +238,7 @@ private struct HighlightChip: View {
             .padding(.horizontal, 12)
             .frame(minHeight: 32)
             .background(Capsule().fill(BS.accent.opacity(0.12)))
+            .reach(6)
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel("Dejar de resaltar a \(name)")
@@ -265,6 +267,7 @@ struct MonthResultBanner: View {
                             Button { controller.state.dismissBanner() } label: {
                                 Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(BS.inkDim)
                                     .frame(width: 32, height: 32)
+                                    .reach(6)
                             }
                             .buttonStyle(PressStyle())
                             .accessibilityLabel("Cerrar")
@@ -454,6 +457,8 @@ private struct MonthServicesLens: View {
                 .frame(minHeight: 34)
                 .background(Capsule().fill(tone.opacity(on ? 0.20 : 0.08)))
                 .overlay(Capsule().strokeBorder(tone.opacity(on ? 0.6 : 0.25), lineWidth: 1))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -500,7 +505,7 @@ private struct MonthServicesLens: View {
                 }
                 .foregroundStyle(BS.inkDim)
                 .padding(.horizontal, 12)
-                .frame(minHeight: 40)
+                .frame(minHeight: 44)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.ink.opacity(0.05)))
             }
             .buttonStyle(PressStyle())
@@ -713,6 +718,8 @@ private struct MonthPlacesLens: View {
                                 .padding(.horizontal, 12)
                                 .frame(minHeight: 34)
                                 .overlay(Capsule().strokeBorder(BS.accent.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(PressStyle())
                         .disabled(!state.canEdit)
@@ -860,7 +867,7 @@ private struct PlaceRow: View {
                             }
                             Spacer(minLength: 0)
                         }
-                        .frame(minHeight: 40)
+                        .frame(minHeight: 44)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(CardPressStyle())
@@ -871,7 +878,7 @@ private struct PlaceRow: View {
             Spacer(minLength: 4)
             if seat.missing > 0 || seat.target == nil {
                 Button(action: add) {
-                    Text("Añadir").font(.bsBody(15, .semibold)).foregroundStyle(BS.accent).frame(minHeight: 40)
+                    Text("Añadir").font(.bsBody(15, .semibold)).foregroundStyle(BS.accent).frame(minHeight: 44)
                 }
                 .buttonStyle(PressStyle())
                 .disabled(!enabled)
@@ -950,6 +957,7 @@ private struct MonthPeopleLens: View {
                             .foregroundStyle(BS.inkMuted)
                             .frame(width: 36, height: 36)
                             .background(Circle().fill(BS.raised))
+                            .reach(4)
                     }
                     .accessibilityLabel("Ordenar")
                 }

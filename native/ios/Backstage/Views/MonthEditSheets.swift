@@ -380,6 +380,7 @@ struct MonthServicePage: View {
                             .font(.system(size: 16, weight: .semibold))
                             .frame(width: 36, height: 36)
                             .background(Circle().fill(BS.raised))
+                            .reach(4)
                     }
                     .accessibilityLabel("Acciones del servicio")
                 }
@@ -717,7 +718,7 @@ struct MonthTargetsSheet: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, 12)
-                .frame(minHeight: 40)
+                .frame(minHeight: 44)
                 .background(Capsule().fill(BS.accent.opacity(0.10)))
                 .overlay(Capsule().strokeBorder(BS.accent.opacity(0.35), lineWidth: 1))
         }
