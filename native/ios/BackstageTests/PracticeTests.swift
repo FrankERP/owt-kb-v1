@@ -115,7 +115,7 @@ final class MixLoopTests: XCTestCase {
         XCTAssertFalse(part.survives(seekTo: 29))
         XCTAssertFalse(part.survives(seekTo: 42))
         XCTAssertTrue(MixLoop(start: 30).survives(seekTo: 90), "looking for where it ends")
-        XCTAssertFalse(MixLoop(start: 30).survives(seekTo: 10))
+        XCTAssertTrue(MixLoop(start: 30).survives(seekTo: 10), "or for where it starts: the two ends come in either order")
     }
 
     func testItGoesBackAtItsEnd() {
@@ -144,6 +144,21 @@ final class MixLoopTests: XCTestCase {
         XCTAssertNil(player.loop, "nothing loaded, nothing to mark")
     }
 
+    /// The end marked first and the start looked for with the person's own seek, which used to throw the mark away.
+    @MainActor
+    func testAPartMarkedBackwardsThroughASeek() {
+        let track = MixPlayer.Track(slug: "santo", mixKey: "k1", title: "Santo", label: "Bajo", artist: nil, cover: nil)
+        let player = MixPlayer.fixture(track: track, status: .playing, elapsed: 42, duration: 120)
+        player.markLoop()
+        player.seek(toSeconds: 30)
+        XCTAssertEqual(player.elapsed, 30)
+        XCTAssertEqual(player.loop, MixLoop(start: 42))
+        player.markLoop()
+        XCTAssertEqual(player.loop, MixLoop(start: 30, end: 42))
+        player.seek(toSeconds: 0)
+        XCTAssertNil(player.loop, "back to the beginning is out of the part")
+    }
+
     @MainActor
     func testAnotherMixDropsThePartAndKeepsTheSpeed() {
         let track = MixPlayer.Track(slug: "santo", mixKey: "k1", title: "Santo", label: "Bajo", artist: nil, cover: nil)
@@ -152,5 +167,14 @@ final class MixLoopTests: XCTestCase {
         player.toggle(MixPlayer.Track(slug: "santo", mixKey: "k2", title: "Santo", label: "Teclado", artist: nil, cover: nil))
         XCTAssertNil(player.loop)
         XCTAssertEqual(player.speed, 0.75)
+    }
+}
+
+/// What the click does to the sound of another app.
+final class SoundSessionTests: XCTestCase {
+    func testTheClickLeavesAnotherAppsMusicAloneUnlessAMixIsHeard() {
+        XCTAssertEqual(SoundSession.options(for: .click, mixSounds: false), .mixWithOthers, "a mix left paused included")
+        XCTAssertEqual(SoundSession.options(for: .click, mixSounds: true), [])
+        XCTAssertEqual(SoundSession.options(for: .mix, mixSounds: false), [], "about to sound")
     }
 }

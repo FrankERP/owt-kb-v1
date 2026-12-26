@@ -122,11 +122,11 @@ struct MixLoop: Equatable, Sendable {
         return end - start < shortest ? loop : MixLoop(start: start, end: end)
     }
 
-    /// Going somewhere else on purpose ends the part; staying inside it does not.
+    /// Going somewhere else on purpose ends a whole part; staying inside it does not. With one end marked every move is
+    /// the search for the other, and it may well be earlier.
     func survives(seekTo seconds: Double) -> Bool {
-        if seconds < start - 0.5 { return false }
         guard let end else { return true }
-        return seconds < end
+        return seconds >= start - 0.5 && seconds < end
     }
 
     /// The mix reached the part's end and goes back to where it starts.
