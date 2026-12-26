@@ -62,7 +62,7 @@ describe("the (public) pages load nothing", () => {
   });
 
   it("both pages show the contact address", () => {
-    expect(PUBLIC_CONTACT_EMAIL).toBe("contacto@example.org");
+    expect(PUBLIC_CONTACT_EMAIL).toBe("contacto@oasis.mx");
     for (const Page of [PrivacyPage, SupportPage]) {
       const html = renderToStaticMarkup(createElement(Page));
       expect(html).toContain(`mailto:${PUBLIC_CONTACT_EMAIL}`);

@@ -1,6 +1,6 @@
-// The one contact address the public pages show (Frank, 2026-12-15: «el de contacto@example.org»).
+// The one contact address the public pages show (Frank, 2026-12-15: «el de contacto@oasis.mx»).
 // Change it here and both pages follow.
-export const PUBLIC_CONTACT_EMAIL = "contacto@example.org";
+export const PUBLIC_CONTACT_EMAIL = "contacto@oasis.mx";
 
 // The responsible party of the privacy notice (LFPDPPP asks for its name and address). Frank, 2026-12-17:
 // the legal name in oasis.mx's footer, with the Tepepan campus address («Sí, con Tepepan»).
