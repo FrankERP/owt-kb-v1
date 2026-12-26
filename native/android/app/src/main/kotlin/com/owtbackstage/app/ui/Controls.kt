@@ -37,6 +37,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -382,6 +383,15 @@ fun ReadingColumn(modifier: Modifier = Modifier, max: Dp = 760.dp, content: @Com
         Box(Modifier.widthIn(max = max).fillMaxWidth()) { content() }
     }
 }
+
+/** Words read in full stop at some 70 characters, however wide the screen: past that the eye loses the next line. */
+fun Modifier.readable(): Modifier = widthIn(max = 540.dp)
+
+/**
+ * The row whose page stands beside the list (a tablet's Calendario and Biblioteca): a service's id or a song's slug. Null
+ * where a row opens a page of its own.
+ */
+val LocalChosenRow = compositionLocalOf<String?> { null }
 
 /** TalkBack reads these words when they appear, without moving the focus: a toast, a line that says something failed. */
 fun Modifier.announced(): Modifier = semantics { liveRegion = LiveRegionMode.Polite }

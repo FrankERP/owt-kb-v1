@@ -367,6 +367,7 @@ fun MessageBubble(message: ThreadMessage, sent: Boolean = false, actions: List<M
                     style = bsBody(15),
                     color = BS.inkMuted,
                     textAlign = if (mine) TextAlign.End else TextAlign.Start,
+                    modifier = Modifier.readable(),
                 )
                 if (sent && mine) SentMark()
             }
@@ -436,6 +437,7 @@ private fun OutgoingBubble(item: MessageOutbox.Item, canWrite: Boolean, act: (Co
                 style = bsBody(15),
                 color = BS.inkMuted.copy(alpha = if (ConversationCopy.onItsWay(item.state)) 0.75f else 1f),
                 textAlign = TextAlign.End,
+                modifier = Modifier.readable(),
             )
             OutgoingStatus(item.state)
             val offered = ConversationCopy.actions(item.state, canWrite)

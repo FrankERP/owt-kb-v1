@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -165,6 +166,7 @@ private fun Rows(songs: List<LibrarySong>, open: (SongSeed) -> Unit) {
 /** A song in the list: its cover, its title, who it is by, its tempo and its key in rose. */
 @Composable
 fun LibraryRow(song: LibrarySong, onClick: () -> Unit) {
+    val chosen = LocalChosenRow.current == song.slug
     val words = listOfNotNull(song.title, song.byline, song.key?.let { "tono ${Transpose.spoken(it)}" }).joinToString(", ")
     Row(
         Modifier
@@ -173,6 +175,7 @@ fun LibraryRow(song: LibrarySong, onClick: () -> Unit) {
             .clearAndSetSemantics {
                 contentDescription = words
                 role = Role.Button
+                if (chosen) selected = true
             }
             .padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -180,7 +183,7 @@ fun LibraryRow(song: LibrarySong, onClick: () -> Unit) {
     ) {
         Cover(song.cover, 48.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(song.title, style = bsBody(17, BodyWeight.Semibold), color = BS.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.title, style = bsBody(17, BodyWeight.Semibold), color = if (chosen) BS.accent else BS.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             song.byline?.let { Text(it, style = bsBody(14), color = BS.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         song.bpm?.let { Text("$it", style = bsLabel(12), color = BS.inkDim) }

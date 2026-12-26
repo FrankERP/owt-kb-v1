@@ -519,3 +519,8 @@ private fun YearArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
         contentAlignment = Alignment.Center,
     ) { LineIcon(icon, 18.dp, BS.ink.copy(alpha = if (enabled) 1f else 0.3f)) }
 }
+
+/** What the Calendario's right side shows on a tablet before a service is chosen. */
+@Composable
+fun CalendarEmptyDetail(modifier: Modifier = Modifier) =
+    QuietState("Elige un servicio para ver aquí su setlist y su equipo.", LineIcons.calendar, modifier)

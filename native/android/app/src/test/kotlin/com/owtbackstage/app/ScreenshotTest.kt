@@ -21,6 +21,7 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -270,6 +271,41 @@ class ScreenshotTest {
     @Config(qualifiers = "w800dp-h1280dp-mdpi")
     @Test fun tabletCalendar() = shot("17-tablet-calendario") {
         BackstageApp(everywhere, SampleData.NOW, NoActions, initialTab = MainTab.Calendar)
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun tabletHomeAcross() = shot("150-tablet-inicio-horizontal") { BackstageApp(everywhere, SampleData.NOW, NoActions) }
+
+    /** On a tablet the service chosen stands beside the list, and still does in a new activity. */
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun tabletCalendarKeepsTheServiceBesideTheList() {
+        val restoring = StateRestorationTester(compose)
+        restoring.setContent {
+            BackstageTheme(dark = true) { BackstageApp(everywhere, SampleData.NOW, NoActions, initialTab = MainTab.Calendar) }
+        }
+        compose.onNodeWithText("Elige un servicio para ver aquí su setlist y su equipo.").assertExists()
+        compose.onNodeWithText("NOCHEBUENA").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("EQUIPO").assertExists()
+        compose.onNode(hasContentDescription("Agenda")).assertExists()
+        restoring.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        compose.onNodeWithText("EQUIPO").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/151-tablet-calendario-servicio.png")
+    }
+
+    /** On a phone the same tap opens the service's page over the list. */
+    @Test fun phoneCalendarOpensThePage() {
+        compose.setContent {
+            BackstageTheme(dark = true) { BackstageApp(everywhere, SampleData.NOW, NoActions, initialTab = MainTab.Calendar) }
+        }
+        compose.onNodeWithText("NOCHEBUENA").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("EQUIPO").assertExists()
+        compose.onNode(hasContentDescription("Agenda")).assertDoesNotExist()
+        compose.onNode(hasContentDescription("Volver")).performClick()
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Agenda")).assertExists()
     }
 
     @Config(qualifiers = "w1280dp-h800dp-mdpi")

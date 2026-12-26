@@ -159,7 +159,7 @@ internal fun AdminTitleBlock(eyebrow: String, title: String, lede: String? = nul
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(eyebrow, style = bsLabel(11, 0.22f), color = BS.sheetTitle)
         Text(title, style = bsDisplay(28, tracking = 0.02.em), color = BS.ink, modifier = Modifier.semantics { heading() })
-        lede?.let { Text(it, style = bsBody(14), color = BS.inkMuted) }
+        lede?.let { Text(it, style = bsBody(14), color = BS.inkMuted, modifier = Modifier.readable()) }
     }
 }
 

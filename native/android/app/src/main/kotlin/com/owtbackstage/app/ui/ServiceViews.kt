@@ -37,6 +37,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -134,10 +136,12 @@ fun ServiceFacts(service: AppService, modifier: Modifier = Modifier) {
 /** A service in the list; tapping it opens the service's page. */
 @Composable
 fun ServiceFoldedCard(service: AppService, today: String, onClick: () -> Unit) {
+    val chosen = LocalChosenRow.current == service.id
     Column(
         Modifier
             .clickable(role = Role.Button, onClickLabel = "Abrir el servicio", onClick = onClick)
             .cardSurface(service.kind)
+            .then(if (chosen) Modifier.border(2.dp, BS.accent, RoundedCornerShape(PanelRadius)).semantics { selected = true } else Modifier)
             .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -215,6 +219,7 @@ fun NoteBox(title: String, text: String, icon: androidx.compose.ui.graphics.vect
                 color = BS.inkMuted,
                 maxLines = if (expanded) Int.MAX_VALUE else 3,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.readable(),
             )
         }
     }

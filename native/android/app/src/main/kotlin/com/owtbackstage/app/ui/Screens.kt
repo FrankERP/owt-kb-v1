@@ -36,14 +36,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.BackstageJson
 import com.owtbackstage.core.Catalogue
 import com.owtbackstage.core.LibraryFilters
 import androidx.compose.runtime.collectAsState
+import com.owtbackstage.core.Panes
 import com.owtbackstage.core.PushOpen
 import com.owtbackstage.core.ServicePart
 import kotlinx.coroutines.delay
@@ -700,7 +703,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             "rules".takeIf { rulesOverPlan },
             adminSection,
         )
-        MainTab.Home -> listOfNotNull(homeProposalId?.takeIf { homeService == null && homeSong == null }?.let { "p:$it" })
+        MainTab.Home -> listOfNotNull(homeProposalId?.takeIf { homeService == null }?.let { "p:$it" })
         else -> emptyList()
     }
     val adminKey: String? = adminPages.firstOrNull()
@@ -926,17 +929,21 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     // Under Atril the app is still there and out of reach: TalkBack reads only the stand.
     BoxWithConstraints(Modifier.fillMaxSize().then(if (stage != null) Modifier.clearAndSetSemantics { } else Modifier)) {
         val screenWidth = maxWidth
-        val wide = screenWidth >= 600.dp
+        val wide = Panes.rail(maxWidth.value)
+        val two = Panes.two(maxWidth.value, maxHeight.value)
         val bar = tabs.size > 1 && !showingAvailability
-        // A tablet's Biblioteca keeps the list on the left and the chosen song on the right (the iPad's split).
-        val librarySplit = wide && tab == MainTab.Library
+        // A tablet's Biblioteca and Calendario keep the list on the left and what was chosen in it on the right.
+        val libraryTwo = Panes.library(maxWidth.value, maxHeight.value)
+        val librarySplit = tab == MainTab.Library && libraryTwo
+        val calendarSplit = tab == MainTab.Calendar && two
         val pageSong = if (librarySplit) null else openSong
         val trail = songTrails[tab.name].orEmpty()
         /** The page with [song] on it, or with what is under every song. */
         fun page(song: SongSeed?, songsUnder: Int) = Page(
             tab,
             showingAvailability,
-            openService,
+            // Beside its list it is no page of its own, unless another one covers them both.
+            openService.takeUnless { calendarSplit && song == null && proposingService == null },
             song,
             meeting = if (showingAvailability || !inMeeting) null else meetingToken,
             meetingList = !showingAvailability && inMeetingList,
@@ -964,7 +971,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         LaunchedEffect(current.key) {
             // «Mi disponibilidad» and the tablet's split cover pages that are still open: nothing closed.
             if (showingAvailability || librarySplit) return@LaunchedEffect
-            val under = setOf(
+            val open = setOf(
                 Page(tab, false, null).key,
                 Page(tab, false, openService).key,
                 Page(tab, false, null, meeting = if (inMeeting) meetingToken else null).key,
@@ -975,7 +982,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 // Under a meeting opened from Jóvenes' «Planear».
                 Page(tab, false, null, planner = if (tab == MainTab.Jovenes && jovenesPlanOn) "jplan" else null).key,
             ) + trail.map { Page(tab, false, openService, it).key }
-            pageStates.landed(current.key, "${tab.name}|", under)
+            pageStates.landed(current.key, "${tab.name}|", open)
         }
         Row(Modifier.fillMaxSize()) {
             if (bar && wide) {
@@ -1001,7 +1008,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 if (!showingAvailability) {
                     TopBar(
                         me,
-                        back = if (pageSong != null || overRoot) ({ back() }) else null,
+                        back = if (current.key != Page(tab, false, null).key) ({ back() }) else null,
                         title = if (ministries.size > 1) ({ MinistryMenu(ministries, showing, notices.unread, ::chooseMinistry) }) else null,
                         profile = { showingProfile = true },
                         bell = if (noticesStore != null) ({ NoticesBell(notices.totalUnread) { showingNotices = true } }) else null,
@@ -1332,21 +1339,39 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                     }
                                 }
                             }
-                            page.tab == MainTab.Calendar -> Refreshable({ done -> actions.perform({ actions.calendar.reload() }) { done() } }) {
-                                ReadingColumn(max = 1100.dp) {
-                                    CalendarScreen(
-                                        calendarState, actions, open = { calendarOpenId = it.id }, availabilityEntry = entry,
-                                        // Its page lives in Jóvenes, so the way there is a tapped aviso's.
-                                        openMeeting = if (AppMinistry.Jovenes in ministries) {
-                                            { token: String -> openRoute(NoticeRoute.JovenesMeeting(token), AppMinistry.Jovenes) }
-                                        } else {
-                                            null
-                                        },
-                                    )
+                            page.tab == MainTab.Calendar -> ListAndDetail(
+                                two,
+                                screenWidth,
+                                calendarService,
+                                { it.id },
+                                nothing = { CalendarEmptyDetail(Modifier.fillMaxSize()) },
+                                list = {
+                                    Refreshable({ done -> actions.perform({ actions.calendar.reload() }) { done() } }) {
+                                        ReadingColumn(max = 1100.dp) {
+                                            CalendarScreen(
+                                                calendarState, actions, open = { calendarOpenId = it.id }, availabilityEntry = entry,
+                                                // Its page lives in Jóvenes, so the way there is a tapped aviso's.
+                                                openMeeting = if (AppMinistry.Jovenes in ministries) {
+                                                    { token: String -> openRoute(NoticeRoute.JovenesMeeting(token), AppMinistry.Jovenes) }
+                                                } else {
+                                                    null
+                                                },
+                                            )
+                                        }
+                                    }
+                                },
+                            ) { service ->
+                                CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
+                                    ServicePage(service, calendarState.window?.today ?: loaded?.today.orEmpty(), leave = { closeService() })
                                 }
                             }
-                            page.tab == MainTab.Library -> {
-                                val list: @Composable () -> Unit = {
+                            page.tab == MainTab.Library -> ListAndDetail(
+                                libraryTwo,
+                                screenWidth,
+                                librarySong,
+                                { it.slug },
+                                nothing = { LibraryEmptyDetail(Modifier.fillMaxSize()) },
+                                list = {
                                     Refreshable({ done -> actions.perform({ actions.library.loadCatalogue(force = true) }) { done() } }, libraryScroll) {
                                         ReadingColumn {
                                             LibraryScreen(
@@ -1360,15 +1385,10 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                             )
                                         }
                                     }
-                                }
-                                if (librarySplit) {
-                                    LibrarySplit(screenWidth, list, librarySong, actions, songFromSong)
-                                } else {
-                                    list()
-                                }
-                            }
+                                },
+                            ) { song -> CompositionLocalProvider(LocalOpenSong provides songFromSong) { SongScreen(song, actions) } }
                             else -> Refreshable({ done -> actions.perform({ actions.refresh() }) { done() } }) {
-                                ReadingColumn(max = 1000.dp) {
+                                ReadingColumn(max = if (two) 1200.dp else 1000.dp) {
                                     CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
                                     HomeScreen(
                                         me, state.banner, state.services, onlyMine, { onlyMine = it },
@@ -1376,6 +1396,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                         retry = actions::retryServices,
                                         availabilityEntry = if (availabilityTab == MainTab.Home) entry else null,
                                         pushInvite = pushInvite,
+                                        two = two,
                                     )
                                     }
                                 }
@@ -1667,21 +1688,52 @@ private fun MainTab.icon() = when (this) {
     MainTab.Kids -> LineIcons.baby
 }
 
-/** The tablet's Biblioteca: the list on the left (320 to 460 wide), the chosen song on the right. */
+/**
+ * A list, and beside it on a tablet ([split]) the page of what was [chosen] in it. The list is the same one either way, so
+ * its scroll and its filters stay when the tablet turns; what was chosen is the caller's to keep. [key] tells one choice
+ * from another.
+ */
 @Composable
-private fun LibrarySplit(width: Dp, list: @Composable () -> Unit, chosen: SongSeed?, actions: AppActions, open: (SongSeed) -> Unit) {
-    val listWidth = (width * 0.4f).coerceIn(320.dp, 460.dp)
+private fun <T : Any> ListAndDetail(
+    split: Boolean,
+    width: Dp,
+    chosen: T?,
+    key: (T) -> String,
+    nothing: @Composable () -> Unit,
+    list: @Composable () -> Unit,
+    detail: @Composable (T) -> Unit,
+) {
     Row(Modifier.fillMaxSize()) {
-        Box(Modifier.width(listWidth).fillMaxHeight()) { list() }
-        Box(Modifier.fillMaxHeight().width(1.dp).background(BS.ink.copy(alpha = 0.08f)))
-        Box(Modifier.weight(1f).fillMaxHeight()) {
-            AnimatedContent(chosen, transitionSpec = { Motion.Appear togetherWith Motion.Vanish }, contentKey = { it?.slug }, label = "song") { seed ->
-                if (seed == null) {
-                    LibraryEmptyDetail(Modifier.fillMaxSize())
-                } else {
-                    CompositionLocalProvider(LocalOpenSong provides open) { SongScreen(seed, actions) }
+        Box((if (split) Modifier.width(Panes.list(width.value).dp) else Modifier.weight(1f)).fillMaxHeight()) {
+            CompositionLocalProvider(LocalChosenRow provides chosen?.takeIf { split }?.let(key)) { list() }
+        }
+        if (split) {
+            Box(Modifier.fillMaxHeight().width(1.dp).background(BS.ink.copy(alpha = 0.08f)))
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                AnimatedContent(chosen, transitionSpec = { Motion.Appear togetherWith Motion.Vanish }, contentKey = { it?.let(key) }, label = "detail") { one ->
+                    if (one == null) nothing() else detail(one)
                 }
             }
+        }
+    }
+}
+
+/**
+ * [first] and [second] side by side on a tablet ([two]), one under the other on a phone. Always the same two in the same
+ * place for Compose, so what was opened inside them stays open when the tablet turns.
+ */
+@Composable
+private fun TwoColumns(two: Boolean, first: @Composable () -> Unit, second: @Composable () -> Unit) {
+    Layout({
+        Column { first() }
+        Column { second() }
+    }) { columns, room ->
+        val gap = if (two) 28.dp.roundToPx() else 0
+        val width = if (two) (room.maxWidth - gap) / 2 else room.maxWidth
+        val (a, b) = columns.map { it.measure(Constraints(minWidth = width, maxWidth = width)) }
+        layout(room.maxWidth, if (two) maxOf(a.height, b.height) else a.height + b.height) {
+            a.placeRelative(0, 0)
+            if (two) b.placeRelative(width + gap, 0) else b.placeRelative(0, a.height)
         }
     }
 }
@@ -1756,6 +1808,8 @@ fun HomeScreen(
     retry: () -> Unit,
     availabilityEntry: (@Composable () -> Unit)? = null,
     pushInvite: (@Composable () -> Unit)? = null,
+    /** A tablet: the next service on one side and the ones after it on the other. */
+    two: Boolean = false,
 ) {
     val hello = me.displayName.split(Regex("\\s+")).firstOrNull()?.takeIf { it.isNotEmpty() }?.let { "Hola, $it" }
     Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
@@ -1763,7 +1817,7 @@ fun HomeScreen(
         when (services) {
             ServicesState.Loading -> {
                 Greeting(HomeGreeting(hello, "Hola", "", null, null), hideLead = true)
-                ServicesSkeleton()
+                ServicesSkeleton(two)
             }
             ServicesState.NotInWorship -> {
                 Greeting(HomeGreeting(hello, "Bienvenido", "", null, null), hideLead = false)
@@ -1775,7 +1829,7 @@ fun HomeScreen(
                 Greeting(HomeGreeting(hello, "Hola", "", null, null), hideLead = true)
                 QuietState(services.message, QuietIcon.Failed, run = retry)
             }
-            is ServicesState.Loaded -> Loaded(me, services.today, services.services, onlyMine, setOnlyMine, open, availabilityEntry, pushInvite)
+            is ServicesState.Loaded -> Loaded(me, services.today, services.services, onlyMine, setOnlyMine, open, availabilityEntry, pushInvite, two)
         }
     }
 }
@@ -1790,6 +1844,7 @@ private fun Loaded(
     open: (AppService) -> Unit,
     availabilityEntry: (@Composable () -> Unit)?,
     pushInvite: (@Composable () -> Unit)?,
+    two: Boolean,
 ) {
     val greeting = HomeGreeting.make(me.displayName, today, list)
     Greeting(greeting, hideLead = false, showSub = greeting.serviceId != list.firstOrNull()?.id)
@@ -1800,31 +1855,34 @@ private fun Loaded(
         QuietState("Todavía no hay servicios publicados para los próximos tres meses.", LineIcons.calendar)
         return
     }
-    SheetTitle("Próximo servicio", Modifier.padding(top = 28.dp, bottom = 12.dp), hairline = true)
-    val opened = LocalServiceOpened.current
-    LaunchedEffect(next.id) { opened(next.id) }
-    ServiceFullCard(next, today)
-    LocalServiceAdmin.current?.let { host ->
-        host.proposals?.let { store -> NextServicePendingProposal(store, next.id, host.openProposal) }
-        Box(Modifier.padding(top = 10.dp)) { NextServiceAdminFold(next, host.tools) }
-    }
-    val rest = list.drop(1).filter { !onlyMine || it.isMine }
-    Row(Modifier.padding(top = 40.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        SheetTitle("Después")
-        Box(Modifier.weight(1f).height(1.dp).background(BS.ink.copy(alpha = 0.10f)))
-        MineFilter(onlyMine, setOnlyMine)
-    }
-    if (rest.isEmpty()) {
-        QuietState(
-            if (onlyMine) "No tienes más servicios asignados en los próximos tres meses."
-            else "No hay más servicios publicados en los próximos tres meses.",
-            LineIcons.calendar,
-        )
-    }
-    ServiceMonth.group(rest).forEach { month ->
-        SheetTitle(month.title, Modifier.padding(top = 20.dp, bottom = 10.dp), count = month.services.size)
-        AdaptiveCards(month.services) { service -> ServiceFoldedCard(service, today) { open(service) } }
-    }
+    TwoColumns(two, first = {
+        SheetTitle("Próximo servicio", Modifier.padding(top = 28.dp, bottom = 12.dp), hairline = true)
+        val opened = LocalServiceOpened.current
+        LaunchedEffect(next.id) { opened(next.id) }
+        ServiceFullCard(next, today)
+        LocalServiceAdmin.current?.let { host ->
+            host.proposals?.let { store -> NextServicePendingProposal(store, next.id, host.openProposal) }
+            Box(Modifier.padding(top = 10.dp)) { NextServiceAdminFold(next, host.tools) }
+        }
+    }, second = {
+        val rest = list.drop(1).filter { !onlyMine || it.isMine }
+        Row(Modifier.padding(top = if (two) 28.dp else 40.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SheetTitle("Después")
+            Box(Modifier.weight(1f).height(1.dp).background(BS.ink.copy(alpha = 0.10f)))
+            MineFilter(onlyMine, setOnlyMine)
+        }
+        if (rest.isEmpty()) {
+            QuietState(
+                if (onlyMine) "No tienes más servicios asignados en los próximos tres meses."
+                else "No hay más servicios publicados en los próximos tres meses.",
+                LineIcons.calendar,
+            )
+        }
+        ServiceMonth.group(rest).forEach { month ->
+            SheetTitle(month.title, Modifier.padding(top = 20.dp, bottom = 10.dp), count = month.services.size)
+            AdaptiveCards(month.services) { service -> ServiceFoldedCard(service, today) { open(service) } }
+        }
+    })
 }
 
 @Composable
@@ -1871,19 +1929,20 @@ private fun Pill(title: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun ServicesSkeleton() {
-    Column(Modifier.padding(top = 28.dp)) {
+internal fun ServicesSkeleton(two: Boolean = false) {
+    TwoColumns(two, first = {
+        Spacer(Modifier.height(28.dp))
         SkeletonBlock(140.dp, 12.dp)
         Spacer(Modifier.height(14.dp))
         SkeletonCard(5)
-        Spacer(Modifier.height(40.dp))
+    }, second = {
+        Spacer(Modifier.height(if (two) 28.dp else 40.dp))
         SkeletonBlock(120.dp, 12.dp)
         Spacer(Modifier.height(14.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SkeletonCard(2)
-            SkeletonCard(2)
-        }
-    }
+        SkeletonCard(2)
+        Spacer(Modifier.height(12.dp))
+        SkeletonCard(2)
+    })
 }
 
 /** A card to come: its leaf, its title, and [lines] of words. */

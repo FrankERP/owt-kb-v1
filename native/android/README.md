@@ -160,6 +160,19 @@ One way for each, so a new screen reuses it:
 - **Sentence case** for anything read as words (menus, chips, tabs, toasts). Spaced capitals are only for the small section
   titles.
 
+## A tablet, an unfolded phone, half a screen
+
+`core/Panes.kt` says what fits by the window's size, so nothing asks what device it is; a phone upright never gets any of it.
+
+- **From 600 dp wide** the tabs stand on a rail at the left.
+- **From about 780 dp, and 480 tall** (a tablet both ways up, not a phone on its side) Calendario and Biblioteca keep their
+  list and show what was chosen beside it (`ListAndDetail`), and Inicio has the next service on one side and the ones after
+  it on the other (`TwoColumns`). The Biblioteca also has its two sides on a phone lying down, as before.
+- **What was chosen stays** when the window turns, when it stops fitting (it is then the page over the list) and after
+  Android ends the app. The list and the columns are the same composables either way, so their scroll and what was opened
+  in them stay too. Back closes the right side first.
+- **Words read in full** stop at some 70 characters (`Modifier.readable()`).
+
 ## Going back
 
 The system's back and the top bar's arrow do the same thing (`SignedIn.back()`, in `ui/Screens.kt`), one page at a time.
