@@ -176,12 +176,15 @@ struct GenerateMonthContent: View {
     let act: (GenerateMonthAction) -> Void
     /// False for the snapshots, which cannot size a scroll view: the content, then the bar.
     var scrolls = true
+    /// The solve was seen here, so its plan fills in; a plan found on coming back is simply there.
+    @State private var watched = false
 
     var body: some View {
         if scrolls {
             ScrollView { content }
                 .safeAreaInset(edge: .bottom, spacing: 0) { bar }
                 .animation(.snappy(duration: 0.25), value: state)
+                .onChange(of: state.solving, initial: true) { _, now in if now { watched = true } }
         } else {
             VStack(spacing: 0) {
                 content
@@ -197,7 +200,7 @@ struct GenerateMonthContent: View {
                     SolvingView(dates: state.form.weekendDates.filter(state.form.isIncluded))
                 } else if let plan = state.plan {
                     if let problem = state.problem { ProblemBox(problem: problem, retry: { act(.generate) }) }
-                    PlanView(plan: plan, state: state, photos: photos, act: act)
+                    PlanView(plan: plan, state: state, photos: photos, fills: watched, act: act)
                 } else {
                     if let problem = state.problem { ProblemBox(problem: problem, retry: { act(.generate) }) }
                     MonthForm(form: state.form, storedDates: storedDates, act: act)
@@ -236,7 +239,7 @@ struct GenerateMonthContent: View {
     @ViewBuilder
     private var bar: some View {
         if state.solving {
-            BottomBar { waiting("Generando… puede tardar hasta un minuto") }
+            BottomBar { solvingLine }
         } else if let plan = state.plan {
             planBar(plan)
         } else {
@@ -358,6 +361,30 @@ struct GenerateMonthContent: View {
     }
 
     private func createLabel(_ n: Int) -> String { n == 1 ? "Crear 1 borrador" : "Crear \(n) borradores" }
+
+    /// The seconds so far, never a percentage: the solver does not say how far along it is. The clock is only looked
+    /// at; VoiceOver hears one line and is not interrupted by it.
+    private var solvingLine: some View {
+        HStack(spacing: 10) {
+            ProgressView().tint(BS.accent)
+            TimelineView(.periodic(from: state.solveStarted ?? Date(), by: 1)) { context in
+                let seconds = MonthPlanCopy.elapsed(since: state.solveStarted, now: context.date)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(MonthPlanCopy.solving(seconds))
+                        .font(.bsBody(15, .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(BS.ink)
+                    Text(MonthPlanCopy.solvingHint(seconds))
+                        .font(.bsBody(13))
+                        .foregroundStyle(BS.inkMuted)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: 50)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Generando el mes. Puede tardar hasta un minuto.")
+    }
 
     private func waiting(_ text: String) -> some View {
         HStack(spacing: 10) {
@@ -587,6 +614,7 @@ private struct PlanView: View {
     let plan: MonthPlanAnswer
     let state: MonthPlanState
     let photos: [String: String]
+    var fills = false
     let act: (GenerateMonthAction) -> Void
     @State private var showFairness = false
     @State private var showDetails = false
@@ -608,7 +636,8 @@ private struct PlanView: View {
                         row: create?.rows.first(where: { $0.date == service.date && $0.service == service.service }),
                         creating: create?.inFlight == true && service.planned,
                         fohLabels: fohLabels,
-                        edit: state.canEdit(service) ? { act(.edit(service)) } : nil
+                        edit: state.canEdit(service) ? { act(.edit(service)) } : nil,
+                        fills: fills
                     )
                 }
             }
@@ -699,8 +728,14 @@ struct PlannedCard: View {
     var fohLabels: Set<String> = []
     /// «Editar» (A-M2): offered only while the proposal can still change.
     var edit: (() -> Void)? = nil
+    /// The solve just landed: the people come in seat by seat over the names of the seats (`SeatFill`).
+    var fills = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var filled = false
 
     var body: some View {
+        let sections = sections
+        let rows = sections.reduce(0) { $0 + $1.rows.count }
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 12) {
                 DateLeaf(date: service.date, tone: service.tone)
@@ -721,8 +756,12 @@ struct PlannedCard: View {
             }
             // A service that will not be created still shows the team the solver gave it, dimmed.
             VStack(alignment: .leading, spacing: 12) {
-                ForEach(sections, id: \.id) { section in
-                    RoleSectionView(section: section, photos: photos)
+                ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
+                    RoleSectionView(
+                        section: section, photos: photos,
+                        first: sections.prefix(index).reduce(0) { $0 + $1.rows.count }, rows: rows,
+                        shown: !fills || filled || reduceMotion
+                    )
                 }
             }
             if let clash = row?.clash {
@@ -734,6 +773,7 @@ struct PlannedCard: View {
         .padding(.trailing, 14)
         .cardSurface(tone: service.tone)
         .opacity(service.planned ? 1 : 0.55)
+        .onAppear { filled = true }
         // With «Editar» the card keeps its button reachable on its own.
         .accessibilityElement(children: edit == nil ? .combine : .contain)
     }
@@ -800,6 +840,10 @@ struct PlannedCard: View {
 private struct RoleSectionView: View {
     let section: PlannedRoles.Section
     let photos: [String: String]
+    /// Its first row's place among the card's `rows`.
+    let first: Int
+    let rows: Int
+    let shown: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -812,8 +856,8 @@ private struct RoleSectionView: View {
                     .foregroundStyle(BS.inkDim)
                 Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
             }
-            ForEach(Array(section.rows.enumerated()), id: \.offset) { _, row in
-                RoleLine(row: row, section: section.id, photos: photos)
+            ForEach(Array(section.rows.enumerated()), id: \.offset) { index, row in
+                RoleLine(row: row, section: section.id, photos: photos, shown: shown, delay: SeatFill.delay(row: first + index, of: rows))
             }
         }
     }
@@ -823,6 +867,8 @@ private struct RoleLine: View {
     let row: PlannedRoles.Row
     let section: String
     let photos: [String: String]
+    let shown: Bool
+    let delay: Double
     /// The seat column grows with Dynamic Type; a longer name truncates instead of covering a face.
     @ScaledMetric(relativeTo: .body) private var labelWidth: CGFloat = 62
 
@@ -862,6 +908,9 @@ private struct RoleLine: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            // Only the opacity: the row already has its size, so nothing moves as it fills.
+            .opacity(shown ? 1 : 0)
+            .animation(.easeOut(duration: SeatFill.fade).delay(delay), value: shown)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibility)
