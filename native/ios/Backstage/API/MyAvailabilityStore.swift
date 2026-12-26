@@ -6,8 +6,8 @@ import Observation
 // `base`; a save sends them as changes; the server applies them to a fresh read (D4), so nothing here ever
 // discards the person's edits.
 //
-// A tap on a day is the exception: it saves by itself (`tapMark`, and `undoTap` for its «Deshacer»). A tap is a
-// pending end like any other, named in `taps` so the save bar does not count it, and sent through the same `send`,
+// A tap on a day is the exception, and so is «Quitar» on one saved day: they save by themselves (`tapMark`, `tapRemove`,
+// and `undoTaps` for their one «Deshacer», `tapUndo`). A tap is a pending end like any other, named in `taps` so the save bar does not count it, and sent through the same `send`,
 // one body at a time: a tap made during a flight waits for it and goes in the next one. So taps never overtake one
 // another, and every rule below holds for them too. One that fails goes back to how the day was, and says so.
 //
@@ -63,6 +63,13 @@ struct MyAvailabilityUndo: Equatable {
     let count: Int
 }
 
+/// How a day was just before its last tap, for the one «Deshacer» of every tap still on offer.
+struct MyAvailabilityTap: Equatable {
+    let date: String
+    /// The reason it had (`""` = none); nil = it was not marked.
+    let was: String?
+}
+
 @MainActor
 @Observable
 final class MyAvailabilityStore {
@@ -114,6 +121,10 @@ final class MyAvailabilityStore {
     private(set) var taps: Set<String> = []
     /// The save in flight is a tap's, not «Guardar»'s.
     private(set) var savingTaps = false
+    /// The taps «Deshacer» would take back, in the order made. The screen drops it six seconds after the answer.
+    private(set) var tapUndo: [MyAvailabilityTap] = []
+    /// Days whose mark was undone: a reason found there is somebody else's, so the day stays (`nextTaps`).
+    @ObservationIgnored private var undone: Set<String> = []
     /// Sends the taps one body after another; nil while there is nothing to send.
     @ObservationIgnored private(set) var tapFlight: Task<Void, Never>?
     private(set) var saveLine: Line?
@@ -214,7 +225,8 @@ final class MyAvailabilityStore {
 
     /// A different body may be sent only when nothing is unconfirmed.
     var canSave: Bool {
-        guard !saving, pendingCount > 0 || (!pending.isEmpty && locked) else { return false }
+        // A tap on its way does not stop «Guardar»: `save()` waits for it.
+        guard !saving || savingTaps, pendingCount > 0 || (!pending.isEmpty && locked) else { return false }
         if locked { return MyAvailabilityBody.of(pending) == lastBody }
         return true
     }
@@ -301,19 +313,64 @@ final class MyAvailabilityStore {
     @discardableResult
     func tapMark(_ date: String) -> Bool {
         guard canEdit(date), !isMarked(date) else { return false }
-        return tapped(date, markValue(date))
+        return offerUndo(date, was: nil, tapped(date, markValue(date)))
     }
 
-    /// A tap's «Deshacer»: the day unmarked again, on the server too when the mark already reached it.
+    /// «Quitar» on one saved day: off, and on its way to the server. False when the server has nothing to take off (a
+    /// mark that never left the phone, or one waiting for «Guardar», which `unmark` takes back).
+    @discardableResult
+    func tapRemove(_ date: String) -> Bool {
+        guard canEdit(date), let reason = shown(date), base[date] != nil || taps.contains(date) else { return false }
+        return offerUndo(date, was: reason, tapped(date, .cleared))
+    }
+
+    private func offerUndo(_ date: String, was: String?, _ sent: Bool) -> Bool {
+        tapUndo.removeAll { $0.date == date }
+        if sent { tapUndo.append(MyAvailabilityTap(date: date, was: was)) }
+        return sent
+    }
+
+    /// «Deshacer»: every tap still on offer, each day back to how it was before, on the server too.
+    func undoTaps() {
+        let taps = tapUndo
+        tapUndo = []
+        for tap in taps {
+            if let reason = tap.was { undoRemoval(tap.date, reason) } else { undoTap(tap.date) }
+        }
+    }
+
+    func dropTapUndo() { tapUndo = [] }
+
+    /// Whether an offered tap still waits for its answer: its six seconds have not begun.
+    var tapUndoWaits: Bool { tapUndo.contains { taps.contains($0.date) } }
+
+    /// A mark taken back: unmarked again, on the server too when the mark already reached it.
     @discardableResult
     func undoTap(_ date: String) -> Bool {
         guard canEdit(date), isMarked(date) else { return false }
-        return tapped(date, .cleared)
+        let sent = tapped(date, .cleared)
+        if sent { undone.insert(date) }
+        return sent
+    }
+
+    private func undoRemoval(_ date: String, _ reason: String) {
+        guard canEdit(date), !isMarked(date) else { return }
+        _ = tapped(date, reason.isEmpty ? .marked(.keep) : .marked(.set(reason)))
+    }
+
+    /// «Deshacer» stays only while each day is still as its tap left it. A mark with a reason in it got it from another
+    /// device (or from «Guardar» since), and taking the day off would erase it.
+    private func settleTapUndo() {
+        tapUndo.removeAll { tap in
+            guard !taps.contains(tap.date) else { return false }
+            return base[tap.date] != (tap.was == nil ? "" : nil)
+        }
     }
 
     private func tapped(_ date: String, _ end: DayEnd) -> Bool {
         put(date, end)
         clearLineAfterEdit()
+        undone.remove(date)
         guard pending[date] != nil else {
             taps.remove(date)
             return false
@@ -342,13 +399,17 @@ final class MyAvailabilityStore {
         let t = today
         var ends: [String: DayEnd] = [:]
         for date in taps {
-            if let end = pending[date], date >= t, !isStored(end, date) {
+            let othersReason = undone.contains(date) && !(base[date] ?? "").isEmpty
+            if let end = pending[date], date >= t, !isStored(end, date), !othersReason {
                 ends[date] = end
             } else {
                 pending[date] = nil
                 taps.remove(date)
+                undone.remove(date)
             }
         }
+        clearSettledLine()
+        settleTapUndo()
         return ends.isEmpty ? nil : ends
     }
 
@@ -366,9 +427,17 @@ final class MyAvailabilityStore {
         for (date, end) in ends where pending[date] == end {
             pending[date] = nil
             taps.remove(date)
+            undone.remove(date)
         }
+        clearSettledLine()
+        settleTapUndo()
         failedCount += 1
         calls.say(.bad(MyAvailabilityCopy.tapFailed(ends.count)))
+    }
+
+    /// «No se pudo guardar» with nothing left to save: what it spoke of is saved, or gone.
+    private func clearSettledLine() {
+        if pending.isEmpty, !locked, saveLine == .notSaved { saveLine = nil }
     }
 
     /// «Descartar cambios» (A3): the pending edits only — never `sent`, never the lock, never a tap on its way.
@@ -456,7 +525,9 @@ final class MyAvailabilityStore {
                 pending[date] = nil
             }
             // A failed repeat of a request that had landed: nothing is left unsaved, so no failure line (review MEDIUM 1).
-            if pending.isEmpty, saveLine == .notSaved { saveLine = nil }
+            clearSettledLine()
+            for date in taps where pending[date] == nil { taps.remove(date) }
+            settleTapUndo()
             // The taps an unconfirmed save held back.
             startTaps()
         }
@@ -539,6 +610,7 @@ final class MyAvailabilityStore {
             saving = false
             savingTaps = false
             saveLine = .unconfirmed
+            dropSentUndo()
             failedCount += 1
         // Nothing was written, and no lock is waiting to be confirmed: the tap goes back.
         case _ where fromTaps && !locked:
@@ -551,10 +623,16 @@ final class MyAvailabilityStore {
         afterSave()
     }
 
+    /// An unconfirmed save says so under the calendar; its days are no longer offered back.
+    private func dropSentUndo() {
+        tapUndo.removeAll { sent[$0.date] != nil }
+    }
+
     private func failed(_ line: Line) {
         saving = false
         savingTaps = false
         saveLine = line
+        if locked { dropSentUndo() }
         if !locked { sent = [:] }
         failedCount += 1
     }
@@ -576,6 +654,10 @@ final class MyAvailabilityStore {
             for (date, end) in pending where Self.drawn(end) == base[date] {
                 pending[date] = nil
             }
+            for date in taps where pending[date] == nil { taps.remove(date) }
+            settleTapUndo()
+        } else {
+            dropSentUndo()
         }
         // What the phone expected: its last read plus what it sent, minus what the server dropped.
         let t = today
@@ -584,8 +666,9 @@ final class MyAvailabilityStore {
             expected[date] = Self.drawn(end)
         }
         let differing = Set(expected.keys).union(base.keys).filter { $0 >= t && expected[$0] != base[$0] }.sorted()
+        // A tap leaves an earlier notice where it is until it has something newer to say: nobody pressed to clear it.
         if differing.isEmpty {
-            mergeNotice = nil
+            if !fromTaps { mergeNotice = nil }
         } else {
             mergeNotice = MyAvailabilityCopy.merged(differing, afterSave: true)
             mergePulse = Set(differing)
@@ -593,7 +676,7 @@ final class MyAvailabilityStore {
         var lines: [String] = []
         if !answer.droppedPast.isEmpty { lines.append(MyAvailabilityCopy.droppedPast(answer.droppedPast.count)) }
         if !answer.droppedOutside.isEmpty { lines.append(MyAvailabilityCopy.droppedOutside(answer.droppedOutside.count)) }
-        notes = lines
+        if !fromTaps || !lines.isEmpty { notes = lines }
         if !locked {
             sent = [:]
             lastBody = nil
@@ -601,6 +684,7 @@ final class MyAvailabilityStore {
         saving = false
         savingTaps = false
         if !fromTaps { saveLine = nil }
+        clearSettledLine()
         savedCount += 1
         if !fromTaps { savedDrafts += 1 }
     }
@@ -649,6 +733,8 @@ final class MyAvailabilityStore {
         expiry = nil
         saving = false
         taps = []
+        tapUndo = []
+        undone = []
         savingTaps = false
         tapFlight = nil
         saveLine = nil
