@@ -14,10 +14,10 @@
 // their one-line summary: another ministry's day, described in its own words.
 // Later months are section titles (`SHEET_TITLE`) with a hairline and their count.
 //
-// Every row is a plain `<button>`, not the `Button` primitive — the recorded
-// row/cell exemption (the R2 rubric ruling, same as `LibraryRow`, `DayStrip`'s cells
-// and `DayCard`'s setlist rows): the row IS the affordance, so it carries no eyebrow
-// and no "Ver", and a variant's padding/radius would fight the tone rail.
+// Every row is a LINK with the service's own address (`serviceLink.ts`): ⌘/Ctrl + click or the
+// middle button opens it in a new tab, the browser's own menu copies it. A plain press stays here
+// and opens it in place. No `prefetch`: thirty rows would ask the server for thirty pages. The row
+// IS the affordance, so it carries no eyebrow and no "Ver".
 //
 // All the arithmetic — ordering, month breaks, the summary line, the conflict count,
 // the clock — lives in `app/utils/agenda.ts` (`agendaRows`, `serviceClock`), so this
@@ -28,6 +28,7 @@
 // positive glow on its tone rail, the same «you» signal `DayCard` gives a seat
 // (`mySeats`/`myNameFromSession`, `app/utils/agenda.ts`) — the agenda had dropped it
 // when it replaced the stacked `DayCard`s the old «Lista» mode rendered.
+import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { ClockIcon, WarningIcon, CalendarIcon } from "./ui/icons";
 import { agendaRows, conflictLabel, mySeats, myNameFromSession, seatSectionOf, serviceClock, TONE_RAIL } from "../utils/agenda";
@@ -39,6 +40,7 @@ import SeatIcon from "./service/SeatIcon";
 import type { ActiveDay } from "./CalendarView";
 import { daysUntil, formatCountdown } from "../utils/daysUntil";
 import { monthLabel } from "../utils/scheduleMonths";
+import { entryPath, isPlainPress } from "../utils/serviceLink";
 import { SHEET_TITLE } from "../utils/homeHero";
 import QuietState from "@/app/components/ui/QuietState";
 
@@ -114,13 +116,16 @@ export default function AgendaView({
                 <span aria-hidden="true" className="tabular-nums tracking-normal">{perMonth.get(row.monthStart)}</span>
               </h3>
             )}
-            <button
-              type="button"
+            <Link
+              href={entryPath(row.entry)}
+              prefetch={false}
               // `data-date` is the hook `CalendarView`'s `onWeekChange` scrolls by
               // (the first row on or after the swiped-to Monday). Nothing else
               // connects the two, so they move together.
               data-date={row.date}
-              onClick={() => {
+              onClick={(e) => {
+                if (!isPlainPress(e)) return;
+                e.preventDefault();
                 onSelect(row.date);
               }}
               // The label carries what the eye sees, in the same order: the day
@@ -178,7 +183,7 @@ export default function AgendaView({
                   <span className="block font-body text-sm leading-snug text-ink-muted">{row.summary}</span>
                 )}
               </span>
-            </button>
+            </Link>
           </div>
         );
       })}

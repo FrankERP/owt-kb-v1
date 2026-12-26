@@ -33,6 +33,7 @@ import { recordServiceView } from "./recordServiceView";
 import TeamSections from "./TeamSections";
 import { formatKey } from "@/app/utils/formatKey";
 import { sameKey } from "@/app/utils/transpose";
+import { servicePath } from "@/app/utils/serviceLink";
 import { songPageHref } from "@/app/utils/songOpening";
 // The sheet's one small-caps title lives in a NEUTRAL module (ADR-0028): the home
 // page is a Server Component and reads it as a string, which an export from this
@@ -41,6 +42,7 @@ import { SHEET_TITLE } from "@/app/utils/homeHero";
 import { MINE_CHIP, SERVICE_TONE } from "@/app/utils/serviceToneStyle";
 import { songCoverUrl } from "@/app/utils/songCover";
 import DateTile from "./jovenes/DateTile";
+import CopyLinkButton from "./service/CopyLinkButton";
 import SongCover from "./service/SongCover";
 import SeatIcon from "./service/SeatIcon";
 import Link from "next/link";
@@ -391,11 +393,13 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
   // «Mensajes» belong to ANY sheet, or an open «Después» card loses both — and keeps a
   // mounted messages dialog with nothing to open it.
   const heroPractice = hero && hasSetlist;
-  const hasActions = heroPractice || canMessage || !!myLeadSongs?.length;
+  // «Copiar enlace»: every sheet is one service with one address, whoever reads it.
+  const linkId = sheet ? serviceId || roleId || null : null;
+  const hasActions = heroPractice || canMessage || !!linkId || !!myLeadSongs?.length;
   const heroActions = hasActions ? (
     <div className="space-y-3">
       {myLeadSongs && myLeadSongs.length > 0 && <p className="font-body text-sm text-accent">Diriges: {myLeadSongs.join(", ")}</p>}
-      {(heroPractice || canMessage) && (
+      {(heroPractice || canMessage || linkId) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {/* Capped from `md`: full width on a phone is the thumb's target, but the
               same button across a 56rem desktop page read as a banner (D). */}
@@ -410,6 +414,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
               Mensajes
             </Button>
           )}
+          {linkId && <CopyLinkButton path={servicePath(linkId)} />}
         </div>
       )}
     </div>

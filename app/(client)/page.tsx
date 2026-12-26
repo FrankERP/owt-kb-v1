@@ -15,9 +15,12 @@ import { greetingService, homeGreeting } from "../utils/homeGreeting";
 import { HOME_NEXT_SEATS_GROQ, homeNextSeat, homeNextSeatWords, type HomeNextSeatRow } from "../utils/homeNextSeat";
 import { ChevronRightIcon, CalendarIcon } from "../components/ui/icons";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { seatPhotos } from "../utils/teamSections";
 import { heroPhotoPosition, heroPhotoSrc, SHEET_TITLE, type HomeHero } from "../utils/homeHero";
 import { pastorMessageBodyOf } from "../utils/serviceThread";
+import { calendarDayPath, parseServiceParam, servicePath } from "../utils/serviceLink";
+import { readServiceDay } from "../utils/serviceLinkRead";
 import { SONG_COVER_GROQ } from "../utils/songCover";
 import { memberFields, priv, MEMBER_PHOTO_VALUE } from "../utils/memberPrivateGroq";
 import { resolveMemberPhotos } from "../utils/memberPhotoUrl";
@@ -97,8 +100,15 @@ export const revalidate = 60;
 
 // ─── Page ────────────────────────────────────────────────────────────────────
 
-export default async function Home() {
-  const session = await requireWorshipPage("/");
+export default async function Home({ searchParams }: { searchParams?: Promise<{ service?: string | string[] }> }) {
+  // `/?service=` is a service's one address (`serviceLink.ts`), the one its push carries: the calendar,
+  // open on it. A service that is not published reads like one that does not exist, and Inicio says so.
+  const linked = parseServiceParam((await searchParams)?.service);
+  const session = await requireWorshipPage(linked ? servicePath(linked) : "/");
+  if (linked) {
+    const day = await readServiceDay(linked);
+    if (day) redirect(calendarDayPath(day, linked));
+  }
   // Admins (super-admin or admin) read the whole team and, since 2026-12-16, whether the next
   // service has a setlist proposal waiting on them. Decided once, before the read, so a member's
   // query never asks for the proposals at all.
@@ -351,6 +361,11 @@ export default async function Home() {
       </section>
 
       <div className="mx-auto mb-16 max-w-7xl px-6 pt-6">
+        {linked && (
+          <p role="status" className="mb-6 rounded-2xl border border-ink/[0.10] bg-ink/[0.03] px-4 py-3 font-body text-[15px] text-ink-muted">
+            Ese servicio ya no está en el calendario.
+          </p>
+        )}
         {/* No hero means no painting service at all — the quiet-week state. */}
         {!hero ? (
           <QuietState text="Todavía no hay servicios publicados." icon={<CalendarIcon size={24} />}>

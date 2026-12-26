@@ -343,7 +343,7 @@ export default function CalendarView({ activeDays: allDays, viewMonth, openDay =
           <div className="max-h-[78svh] space-y-10 overflow-y-auto px-5 pb-8 pt-1 scrollbar-hide">
             {selectedLine && <p className="font-body text-[17px] leading-snug text-ink-dim">{selectedLine}</p>}
             {selectedEntries.map((d, i) => d.kids ? (
-              <KidsDayCard key={i} seats={d.kids.seats} />
+              <KidsDayCard key={i} seats={d.kids.seats} day={d.date} />
             ) : d.jovenes ? (
               <JovenesDayCard key={i} title={d.day} entry={d.jovenes} time={selectedEntries.length > 1 ? d.time : null} />
             ) : (

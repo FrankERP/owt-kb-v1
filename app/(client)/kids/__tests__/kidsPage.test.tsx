@@ -59,7 +59,7 @@ import KidsPage from "../page";
 /** Runs the page and reports where it sent the visitor, or null for "rendered". */
 async function visit(): Promise<string | null> {
   try {
-    await KidsPage();
+    await KidsPage({});
     return null;
   } catch (e) {
     if (e instanceof RedirectSignal) return e.target;
@@ -226,5 +226,5 @@ describe("/kids page render", () => {
 /** Renders the page to static markup so copy and highlighting are assertable. */
 async function renderPage(): Promise<string> {
   const { renderToStaticMarkup } = await import("react-dom/server");
-  return renderToStaticMarkup(await KidsPage());
+  return renderToStaticMarkup(await KidsPage({}));
 }

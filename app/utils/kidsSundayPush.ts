@@ -15,6 +15,7 @@ import "server-only";
 import { after } from "next/server";
 import { serverClient } from "@/sanity/lib/serverClient";
 import { PUBLISHED_PERSPECTIVE } from "./kidsScheduleReads";
+import { kidsSundayPath } from "./serviceLink";
 import { KIDS_SEATS, KIDS_SEAT_LABELS, type KidsSeat } from "./kidsTypes";
 import { formatServiceDate } from "./emailServiceLabel";
 
@@ -63,14 +64,14 @@ export function kidsSundayPushes(input: {
   }
   const out: KidsPush[] = [...added].map(([label, memberIds]) => ({
     memberIds,
-    payload: { title: "Te toca en Kids", body: `Te toca ${label} el ${day}.`, path: "/kids" },
+    payload: { title: "Te toca en Kids", body: `Te toca ${label} el ${day}.`, path: kidsSundayPath(input.date) },
   }));
   for (const [label, memberIds] of moved) {
-    out.push({ memberIds, payload: { title: "Cambió tu lugar en Kids", body: `Ahora te toca ${label} el ${day}.`, path: "/kids" } });
+    out.push({ memberIds, payload: { title: "Cambió tu lugar en Kids", body: `Ahora te toca ${label} el ${day}.`, path: kidsSundayPath(input.date) } });
   }
   const removed = [...was.keys()].filter((id) => !now.has(id));
   if (removed.length) {
-    out.push({ memberIds: removed, payload: { title: "Ya no te toca en Kids", body: `Ya no tienes lugar el ${day}.`, path: "/kids" } });
+    out.push({ memberIds: removed, payload: { title: "Ya no te toca en Kids", body: `Ya no tienes lugar el ${day}.`, path: kidsSundayPath(input.date) } });
   }
   return out;
 }
@@ -147,8 +148,8 @@ export function kidsPairSwapPushes(input: {
     if (!seats.length) continue;
     const day = pushDate(sunday.date);
     const label = seats.map((s) => KIDS_SEAT_LABELS[s]).join(" y ");
-    if (joined.length) out.push({ memberIds: joined, payload: { title: "Te toca en Kids", body: `Te toca ${label} el ${day}.`, path: "/kids" } });
-    if (left.length) out.push({ memberIds: left, payload: { title: "Ya no te toca en Kids", body: `Ya no tienes lugar el ${day}.`, path: "/kids" } });
+    if (joined.length) out.push({ memberIds: joined, payload: { title: "Te toca en Kids", body: `Te toca ${label} el ${day}.`, path: kidsSundayPath(sunday.date) } });
+    if (left.length) out.push({ memberIds: left, payload: { title: "Ya no te toca en Kids", body: `Ya no tienes lugar el ${day}.`, path: kidsSundayPath(sunday.date) } });
   }
   return out;
 }

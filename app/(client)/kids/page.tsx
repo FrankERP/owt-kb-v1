@@ -8,6 +8,9 @@ import Navbar from "@/app/components/Navbar";
 import Button from "@/app/components/ui/Button";
 import { revealProps } from "@/app/utils/reveal";
 import { KIDS_SEATS, KIDS_SEAT_LABELS, type KidsSeat } from "@/app/utils/kidsTypes";
+import ScrollToCurrent from "@/app/components/ScrollToCurrent";
+import { UNDER_NAVBAR_SCROLL_MT } from "@/app/utils/navbarHeight";
+import { kidsSundayPath } from "@/app/utils/serviceLink";
 import { serviceDayKey } from "@/app/utils/serviceReadSelect";
 import { KIDS_MEMBER_SUNDAYS_QUERY } from "@/app/utils/kidsMemberSundays";
 import QuietState from "@/app/components/ui/QuietState";
@@ -48,14 +51,16 @@ function seatsFor(row: KidsScheduleRow, memberId: string): KidsSeat[] {
   });
 }
 
-export default async function KidsPage() {
+export default async function KidsPage({ searchParams }: { searchParams?: Promise<{ d?: string | string[] }> }) {
+  // `?d=` is one Sunday's address (`kidsSundayPath`): the page opens on it.
+  const linkedDay = serviceDayKey((await searchParams)?.d);
   // THE TWO FAILURE CASES ARE SPLIT, and they must stay split. A visitor with no
   // ACTIVE session (no token, or a disabled/deleted member still holding a live
   // cookie — `proxy.ts:26` only proves a token EXISTS) goes to sign-in. Sending
   // them to `/` instead would bounce off `requireWorshipPage`, which sends a
   // kids member straight back here: an infinite `/` ⇄ `/kids` loop.
   const session = await requireActiveSession();
-  if (!session) redirect("/auth/signin?callbackUrl=/kids");
+  if (!session) redirect(`/auth/signin?callbackUrl=${linkedDay ? encodeURIComponent(kidsSundayPath(linkedDay)) : "/kids"}`);
   // Active, but not a kids member: `/` is the worship landing and its own gate
   // routes them onward (worship page, or `/me` for a member of neither), so this
   // hop always terminates.
@@ -102,10 +107,12 @@ export default async function KidsPage() {
           <QuietState text="Aún no hay domingos publicados." icon={<CalendarIcon size={24} />} {...revealProps(1)} />
         ) : (
           <div className="space-y-5">
+            {linkedDay && <ScrollToCurrent />}
             {sundays.map(({ day, row, mine }, i) => (
               <article
                 key={day}
-                className={`rounded-2xl border p-5 ${
+                aria-current={day === linkedDay ? "true" : undefined}
+                className={`${UNDER_NAVBAR_SCROLL_MT} rounded-2xl border p-5 ${day === linkedDay ? "ring-2 ring-accent/60 " : ""}${
                   mine.length > 0
                     ? "border-accent bg-surface-accent-faint"
                     : "border-edge-accent-subtle bg-surface-raised"
