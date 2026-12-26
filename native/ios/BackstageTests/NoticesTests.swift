@@ -215,6 +215,67 @@ final class NoticesContractTests: XCTestCase {
         XCTAssertEqual(clock.label("2026-12-08T17:00:00Z"), "Hace 3 días")
         XCTAssertTrue(clock.label("2026-11-12T17:00:00Z").hasPrefix("12 nov"))
         XCTAssertEqual(clock.label("not a date"), "")
+        // Under its day, the hour says it: the day is the title above.
+        XCTAssertEqual(clock.timeInDay("2026-12-11T16:00:00Z"), "Hace 2 h")
+        XCTAssertEqual(clock.timeInDay("2026-12-11T09:14:00Z"), "3:14")
+        XCTAssertEqual(clock.timeInDay("2026-12-08T17:05:00Z"), "11:05")
+        XCTAssertEqual(clock.timeInDay("not a date"), "")
+    }
+
+    func testTheAvisosGoUnderTheirDay() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Mexico_City")!
+        // 12:00 in Mexico City on Friday 2026-12-11.
+        let clock = NoticesClock(now: instant("2026-12-11T18:00:00Z"), calendar: calendar)
+        let days = clock.days([
+            notice("ahead", at: "2026-12-11T18:00:20Z"),
+            notice("today", at: "2026-12-11T06:30:00Z"),
+            // 23:30 on the 10th there, though already the 11th in UTC.
+            notice("late", at: "2026-12-11T05:30:00Z"),
+            notice("broken", at: "not a date"),
+            notice("older", at: "2026-12-08T17:00:00Z"),
+            notice("lastYear", at: "2025-12-30T17:00:00Z"),
+        ])
+        XCTAssertEqual(days.map(\.title), ["Hoy", "Ayer", "Martes 8 de diciembre", "Martes 30 de diciembre de 2025"])
+        XCTAssertEqual(days.map { $0.items.map(\.id) }, [["ahead", "today"], ["late", "broken"], ["older"], ["lastYear"]])
+        XCTAssertEqual(clock.days([notice("broken", at: "")]).map(\.title), [NoticesCopy.undated])
+        XCTAssertTrue(clock.days([]).isEmpty)
+    }
+
+    /// Every category the server sends (`PUSH_PREF_FIELDS`, app/utils/pushPrefs.ts) has its icon, and none is a check:
+    /// one category holds «Te toca» and «Ya no te toca».
+    func testEveryCategoryHasAnIconAndNoneIsACheck() {
+        let categories = [
+            "assignments", "proposals", "reminders", "setlist",
+            "jovenesAssigned", "jovenesDates", "jovenesClasses", "jovenesReminders", "jovenesMusic", "kidsAssigned",
+        ]
+        for category in categories {
+            XCTAssertNotEqual(NoticeKind(category), .other, category)
+        }
+        XCTAssertEqual(NoticeKind("newThing"), .other)
+        for kind in categories.map(NoticeKind.init) + [.other] {
+            XCTAssertFalse(kind.symbol.contains("checkmark"), kind.symbol)
+        }
+    }
+
+    // MARK: A line's tone
+
+    func testOnlyGoodNewsWearsTheCheck() {
+        XCTAssertTrue(AppToast.good("Publicado").symbol.contains("checkmark"))
+        for toast in [AppToast.bad("Ya no puedes planear Jóvenes."), .info("Ya estaba así")] {
+            XCTAssertFalse(toast.symbol.contains("checkmark"), toast.text)
+        }
+    }
+
+    /// A class or a meeting someone else changed or deleted is not saved: its line never reads as done.
+    func testAWriteThatDidNotLandNeverEndsInGoodNews() {
+        for write in [PlannerWrite.stale, .gone] {
+            guard case .close(let sheet, _) = ClassesEnd.sheet(write, created: false, deleting: false),
+                  case .close(let action, _) = ClassesEnd.action(write, success: "Listo"),
+                  case .close(let meeting, _) = PlannerSheetEnd.of(write, created: false, deleting: false, date: "2026-12-19", month: "2026-12")
+            else { return XCTFail("a changed or deleted row closes its sheet") }
+            XCTAssertEqual([sheet.tone, action.tone, meeting.tone], [.bad, .bad, .bad])
+        }
     }
 }
 

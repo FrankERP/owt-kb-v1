@@ -25,6 +25,9 @@ struct DraftServiceDetail: View {
     @State private var gone = false
     /// The last confirmation shown, so the sheet keeps its content while it animates out.
     @State private var lastConfirmation: PublicationState.Confirmation?
+    /// What was published, in the sheet that asked: it stays there until «Listo», and the page leaves with it.
+    @State private var end: PublishedEnd?
+    @State private var endShown = false
 
     var body: some View {
         ScrollView {
@@ -92,7 +95,9 @@ struct DraftServiceDetail: View {
         .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
         .task { await read() }
         .sheet(isPresented: confirmationShown, onDismiss: { if leaving { dismiss() } }) {
-            if let open = state.confirming ?? lastConfirmation {
+            if let end {
+                PublishedEndView(end: end) { endShown = false }
+            } else if let open = state.confirming ?? lastConfirmation {
                 PublicationConfirmView(
                     confirmation: open, phase: state.phase, notice: state.notice,
                     confirm: { Task { await run() } },
@@ -106,7 +111,13 @@ struct DraftServiceDetail: View {
     }
 
     private var confirmationShown: Binding<Bool> {
-        Binding(get: { state.confirming != nil }, set: { if !$0 { state.cancelConfirmation() } })
+        Binding(
+            get: { state.confirming != nil || endShown },
+            set: { shows in
+                guard !shows else { return }
+                if endShown { endShown = false } else { state.cancelConfirmation() }
+            }
+        )
     }
 
     private func remember(_ confirmation: PublicationState.Confirmation?) {
@@ -138,6 +149,7 @@ struct DraftServiceDetail: View {
 
     private func run() async {
         let asked = state.confirming?.write
+        let confirmed = state.confirming?.read
         guard let request = state.beginWrite() else { return }
         let outcome: PublicationWriteOutcome
         switch request {
@@ -146,14 +158,14 @@ struct DraftServiceDetail: View {
         }
         let sheetOpen = state.confirming != nil
         switch state.answered(outcome) {
-        case .landed(let write): await leave(after: write, sheetOpen: sheetOpen)
+        case .landed(let write): await leave(after: write, sheetOpen: sheetOpen, published: confirmed, answered: true)
         case .check: await check(again: false)
         // A refusal: the fresh verdict, under the refusal's line. If that read shows the state
         // asked for (the first try landed late, or another admin did it), it is a landing.
         case .stays:
             if await read(), let write = asked, let now = state.shown, PublicationRules.landed(write, in: now) {
                 state.notice = nil
-                await leave(after: write, sheetOpen: false)
+                await leave(after: write, sheetOpen: false, published: nil, answered: false)
             }
         }
     }
@@ -171,15 +183,22 @@ struct DraftServiceDetail: View {
         var read: Publication?
         if case .loaded(let publication) = answer { read = publication }
         let sheetOpen = state.confirming != nil
-        if case .landed(let write) = state.settleCheck(read) { await leave(after: write, sheetOpen: sheetOpen) }
+        if case .landed(let write) = state.settleCheck(read) {
+            await leave(after: write, sheetOpen: sheetOpen, published: read, answered: false)
+        }
     }
 
-    /// A landed write: the open sheet closes with it and `onDismiss` pops the page; with no sheet
-    /// (a check from the page after «Cerrar»), the page leaves now.
-    private func leave(after write: PublicationWrite, sheetOpen: Bool) async {
+    /// A landed write: the open sheet says what was published until «Listo», and `onDismiss` pops the page; with no
+    /// sheet (a check from the page after «Cerrar»), the page leaves now and the toast says it.
+    private func leave(after write: PublicationWrite, sheetOpen: Bool, published: Publication?, answered: Bool) async {
         leaving = true
-        if !sheetOpen { dismiss() }
-        await model.publicationLanded(write)
+        if sheetOpen, let published {
+            end = .service(published, answered: answered, today: ApprovedHistory.currentDay())
+            endShown = true
+        } else {
+            dismiss()
+        }
+        await model.publicationLanded(write, toasts: !endShown)
     }
 
     private func quiet(_ text: String) -> some View {
@@ -445,24 +464,29 @@ struct PublicationConfirmContent: View {
         }
     }
 
+    private var workingLabel: String {
+        if case .checking = phase { return "Comprobando…" }
+        return confirmation.write == .unpublish ? "Despublicando…" : "Publicando…"
+    }
+
     @ViewBuilder
     private var buttons: some View {
         switch phase {
-        case .idle:
-            Button(actionLabel, action: confirm)
-                .buttonStyle(PublicationActionStyle(destructive: confirmation.write == .unpublish))
+        case .idle, .writing, .checking:
+            // The press goes on inside the button; «Cancelar» keeps its place so nothing moves under the finger.
+            let waits = phase != .idle
+            Button(action: confirm) {
+                SaveButtonLabel(title: actionLabel, working: workingLabel, stage: waits ? .working : .idle)
+            }
+            .buttonStyle(PublicationActionStyle(destructive: confirmation.write == .unpublish))
+            .allowsHitTesting(!waits)
             Button("Cancelar", action: cancel)
                 .font(.bsBody(16, .semibold))
                 .foregroundStyle(BS.accent)
                 .frame(maxWidth: .infinity, minHeight: 44)
-        case .writing, .checking:
-            HStack(spacing: 10) {
-                ProgressView()
-                Text(phase == .checking(confirmation.write) ? "Comprobando…" : (confirmation.write == .unpublish ? "Despublicando…" : "Publicando…"))
-                    .font(.bsBody(16))
-                    .foregroundStyle(BS.inkMuted)
-            }
-            .frame(maxWidth: .infinity, minHeight: 50)
+                .opacity(waits ? 0 : 1)
+                .disabled(waits)
+                .accessibilityHidden(waits)
         case .unknown:
             Label(notice ?? PublicationRules.unknownCopy, systemImage: "questionmark.circle")
                 .font(.bsBody(15))
@@ -646,19 +670,32 @@ struct UnpublishRow: View {
 
 // MARK: The toast
 
-/// «Publicado» / «Despublicado» over the tabs for a moment (D7).
-struct PublicationToast: View {
-    let text: String
+/// A line over the tabs for a moment (D7): its icon and edge follow what it means (`AppToast.Tone`).
+struct ToastView: View {
+    let toast: AppToast
+
+    private var tint: Color {
+        switch toast.tone {
+        case .good: BS.positive
+        case .info: BS.accent
+        case .bad: BS.warning
+        }
+    }
 
     var body: some View {
-        Label(text, systemImage: "checkmark.circle.fill")
-            .font(.bsBody(15, .semibold))
-            .foregroundStyle(BS.ink)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(BS.positive.opacity(0.4), lineWidth: 1))
-            .padding(.top, 8)
-            .accessibilityAddTraits(.isStaticText)
+        Label {
+            Text(toast.text).foregroundStyle(BS.ink)
+        } icon: {
+            Image(systemName: toast.symbol).foregroundStyle(tint)
+        }
+        .font(.bsBody(15, .semibold))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(tint.opacity(0.4), lineWidth: 1))
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isStaticText)
     }
 }

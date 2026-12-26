@@ -145,7 +145,7 @@ struct MyAvailabilityScreen: View {
             }
             .onChange(of: store.toast) { _, line in
                 guard let line else { return }
-                model.toast = line
+                model.toast = .good(line)
                 store.toast = nil
             }
             .onChange(of: store.saving) { _, saving in

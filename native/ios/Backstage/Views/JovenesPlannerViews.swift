@@ -452,7 +452,7 @@ struct JovenesPlannerScreen: View {
     private func leave() {
         guard !left else { return }
         left = true
-        model.toast = "Ya no puedes planear Jóvenes."
+        model.toast = .bad("Ya no puedes planear Jóvenes.")
         lostAccess()
         dismiss()
     }
@@ -475,7 +475,7 @@ struct JovenesPlannerScreen: View {
             break
         case .copy:
             UIPasteboard.general.string = body.whatsapp
-            model.toast = PlannerCopy.copied
+            model.toast = .good(PlannerCopy.copied)
         case .newSaturday(let date):
             var form = body.newSaturday
             if let date { form.date = date }
@@ -1049,7 +1049,7 @@ func plannerLine(_ text: String, tone: Color) -> some View {
 /// What one save or delete of a meeting sheet ended as, for the sheet to act on.
 enum PlannerSheetEnd: Equatable {
     /// Close, toast, read the month (or move to the meeting's month).
-    case close(toast: String, month: String?)
+    case close(toast: AppToast, month: String?)
     /// Stay open with a message.
     case stay(String)
     /// Stay open, frozen: an unknown create offers «Intentar de nuevo» with the same token and form.
@@ -1064,14 +1064,14 @@ enum PlannerSheetEnd: Equatable {
     static func of(_ write: PlannerWrite, created: Bool, deleting: Bool, published: Bool = true, date: String, month: String) -> PlannerSheetEnd {
         switch write {
         case .saved:
-            if deleting { return .close(toast: "Reunión borrada", month: nil) }
+            if deleting { return .close(toast: .good("Reunión borrada"), month: nil) }
             let elsewhere = !date.hasPrefix(month)
-            return .close(toast: PlannerCopy.savedToast(created: created, published: published, date: date, month: month), month: elsewhere ? String(date.prefix(7)) : nil)
+            return .close(toast: .good(PlannerCopy.savedToast(created: created, published: published, date: date, month: month)), month: elsewhere ? String(date.prefix(7)) : nil)
         case .alreadyCreated:
             // A repeat of a create that landed: show the meeting's month, as a fresh «saved» would.
-            return .close(toast: PlannerCopy.alreadyCreated, month: date.hasPrefix(month) ? nil : String(date.prefix(7)))
-        case .stale: return .close(toast: PlannerCopy.stale, month: nil)
-        case .gone: return .close(toast: PlannerCopy.gone, month: nil)
+            return .close(toast: .info(PlannerCopy.alreadyCreated), month: date.hasPrefix(month) ? nil : String(date.prefix(7)))
+        case .stale: return .close(toast: .bad(PlannerCopy.stale), month: nil)
+        case .gone: return .close(toast: .bad(PlannerCopy.gone), month: nil)
         case .notAllowed(let text), .refused(let text): return .stay(text)
         case .notRun: return .stay(PlannerCopy.notRun)
         case .noAccess: return .lost
@@ -1100,7 +1100,7 @@ final class PlannerSheetState {
         published: Bool = true,
         date: String,
         controller: JovenesPlannerController,
-        toast: (String) -> Void
+        toast: (AppToast) -> Void
     ) async -> Bool {
         guard !saving, let month = controller.body?.month else { return false }
         saving = true
@@ -1108,8 +1108,8 @@ final class PlannerSheetState {
         defer { saving = false }
         let end = PlannerSheetEnd.of(await controller.write(request), created: created, deleting: deleting, published: published, date: date, month: month)
         switch end {
-        case .close(let text, let moveTo):
-            toast(text)
+        case .close(let line, let moveTo):
+            toast(line)
             Task {
                 if let moveTo { await controller.show(month: moveTo) } else { await controller.reload() }
             }
@@ -1142,6 +1142,8 @@ struct PlannerSaturdaySheet: View {
     @State private var opened: PlannerSaturdayForm
     @State private var state = PlannerSheetState()
     @State private var confirmDiscard = false
+    /// The meeting this save published, until «Listo».
+    @State private var end: PublishedEnd?
 
     init(controller: JovenesPlannerController, body: PlannerBody, form: PlannerSaturdayForm, stored: PlannerCard?, token: String) {
         self.controller = controller
@@ -1156,6 +1158,10 @@ struct PlannerSaturdaySheet: View {
     private var dirty: Bool { form != opened }
 
     var body: some View {
+        if let end { PublishedEndView(end: end) { dismiss() } } else { editor }
+    }
+
+    private var editor: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -1229,7 +1235,7 @@ struct PlannerSaturdaySheet: View {
         Button {
             Task { await save() }
         } label: {
-            if state.saving { ProgressView().tint(BS.base) } else { Text(state.frozen ? "Intentar de nuevo" : "Guardar") }
+            SaveButtonLabel(title: state.frozen ? "Intentar de nuevo" : "Guardar", stage: state.saving ? .working : .idle)
         }
         .buttonStyle(BrandButtonStyle())
         .disabled(state.saving || state.settled)
@@ -1269,8 +1275,19 @@ struct PlannerSaturdaySheet: View {
         } else {
             request = .create(PlannerCreateBody(token: token, form: .saturday(trimmed)))
         }
-        let closes = await state.run(request, created: stored == nil, deleting: false, published: form.published, date: form.date, controller: controller) { model.toast = $0 }
-        if closes { dismiss() }
+        // A save that publishes it says so here, as in Alabanza and Kids; any other end keeps its toast.
+        let published = PublishedEnd.meeting(
+            date: form.date, time: form.time, title: form.title,
+            publishes: form.published, wasPublished: stored?.published == true
+        )
+        var line: AppToast?
+        let closes = await state.run(request, created: stored == nil, deleting: false, published: form.published, date: form.date, controller: controller) { line = $0 }
+        if closes, let published, line?.tone == .good {
+            end = published
+        } else {
+            if let line { model.toast = line }
+            if closes { dismiss() }
+        }
     }
 
     private func remove(_ stored: PlannerCard) async {
@@ -1304,6 +1321,8 @@ struct PlannerGroupSheet: View {
     @State private var opened: PlannerGroupForm
     @State private var state = PlannerSheetState()
     @State private var confirmDiscard = false
+    /// The meeting this save published, until «Listo».
+    @State private var end: PublishedEnd?
 
     init(controller: JovenesPlannerController, body: PlannerBody, form: PlannerGroupForm, stored: PlannerCard?, token: String) {
         self.controller = controller
@@ -1324,6 +1343,10 @@ struct PlannerGroupSheet: View {
     }
 
     var body: some View {
+        if let end { PublishedEndView(end: end) { dismiss() } } else { editor }
+    }
+
+    private var editor: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -1403,7 +1426,7 @@ struct PlannerGroupSheet: View {
         Button {
             Task { await save() }
         } label: {
-            if state.saving { ProgressView().tint(BS.base) } else { Text(state.frozen ? "Intentar de nuevo" : "Guardar") }
+            SaveButtonLabel(title: state.frozen ? "Intentar de nuevo" : "Guardar", stage: state.saving ? .working : .idle)
         }
         .buttonStyle(BrandButtonStyle())
         .disabled(state.saving || state.settled)
@@ -1444,8 +1467,19 @@ struct PlannerGroupSheet: View {
         } else {
             request = .create(PlannerCreateBody(token: token, form: .group(sent)))
         }
-        let closes = await state.run(request, created: stored == nil, deleting: false, published: form.published, date: form.date, controller: controller) { model.toast = $0 }
-        if closes { dismiss() }
+        // A save that publishes it says so here, as in Alabanza and Kids; any other end keeps its toast.
+        let published = PublishedEnd.meeting(
+            date: form.date, time: form.time, title: form.title,
+            publishes: form.published, wasPublished: stored?.published == true
+        )
+        var line: AppToast?
+        let closes = await state.run(request, created: stored == nil, deleting: false, published: form.published, date: form.date, controller: controller) { line = $0 }
+        if closes, let published, line?.tone == .good {
+            end = published
+        } else {
+            if let line { model.toast = line }
+            if closes { dismiss() }
+        }
     }
 
     private func remove(_ stored: PlannerCard) async {
@@ -1564,7 +1598,7 @@ struct ProgramEditorSheet: View {
             opened = answer.lines
             phase = .loaded
         case .gone:
-            model.toast = PlannerCopy.gone
+            model.toast = .bad(PlannerCopy.gone)
             await calls.after()
             dismiss()
         case .notAllowed(let text):
@@ -1779,15 +1813,15 @@ struct ProgramEditorSheet: View {
         let write = await calls.write(.program(token: token, body: PlannerProgramBody(rev: rev, seenDate: program.date, lines: lines)))
         switch write {
         case .saved:
-            model.toast = "Programa guardado"
+            model.toast = .good("Programa guardado")
             dismiss()
             Task { await calls.after() }
         case .stale, .alreadyCreated:
-            model.toast = PlannerCopy.stale
+            model.toast = .bad(PlannerCopy.stale)
             dismiss()
             Task { await calls.after() }
         case .gone:
-            model.toast = PlannerCopy.gone
+            model.toast = .bad(PlannerCopy.gone)
             dismiss()
             Task { await calls.after() }
         case .notAllowed(let text), .refused(let text):

@@ -479,7 +479,11 @@ final class MonthEditController {
         if sheet == .confirmSave { close() }
         switch state.saveResult {
         case .done(let count, let unconfirmed):
-            await reopenAfterWrite(toast: MonthEditCopy.saved(count) + (unconfirmed ? ". " + MonthEditCopy.noticesUnconfirmed : ""))
+            await reopenAfterWrite(
+                toast: unconfirmed
+                    ? .info(MonthEditCopy.saved(count) + ". " + MonthEditCopy.noticesUnconfirmed)
+                    : .good(MonthEditCopy.saved(count))
+            )
         case .dropped:
             await reopenAfterWrite(toast: nil)
         case .partial(_, _, let later):
@@ -501,7 +505,7 @@ final class MonthEditController {
     }
 
     /// The month changed by a write: read it again, keep the result line, and tell the app.
-    private func reopenAfterWrite(toast: String?) async {
+    private func reopenAfterWrite(toast: AppToast?) async {
         await reopenKeepingResult()
         await model.monthChanged(toast: toast)
     }
@@ -514,7 +518,7 @@ final class MonthEditController {
     // MARK: Immediate writes (D7)
 
     /// After «Nuevo servicio», «Intercambiar», «Limpiar mes» or a move to another month landed.
-    func written(toast: String?, open service: String? = nil) async {
+    func written(toast: AppToast?, open service: String? = nil) async {
         await reopenAfterWrite(toast: toast)
         if let service, state.board?.service(service) != nil { openService = MonthServiceOpen(id: service) }
     }

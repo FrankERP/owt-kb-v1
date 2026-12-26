@@ -920,8 +920,8 @@ final class AppModel {
     /// Bumped after a publish or unpublish landed: the Admin tab's «Servicios sin publicar» reads
     /// again when it changes (spec D7).
     private(set) var publicationChanges = 0
-    /// A short confirmation over the tabs («Publicado», «Despublicado»); it clears itself.
-    var toast: String?
+    /// A short line over the tabs («Publicado», «Ya no puedes planear Jóvenes.»), with its tone; it clears itself.
+    var toast: AppToast?
     /// «Copiar la banda» pairs (ids + revisions) the server refused as `stuck` or `blocked` (N-SV1 A3): kept
     /// for the session so reopening the sheet does not offer them again until a read shows new revisions.
     var bandCopyRefused: Set<String> = []
@@ -954,9 +954,10 @@ final class AppModel {
         await publicationWrite { try await self.api.unpublish(roleId: roleId, body: body) }
     }
 
-    /// After a landed publish or unpublish: both lists read again, and the toast says so (D7).
-    func publicationLanded(_ write: PublicationWrite) async {
-        toast = write == .unpublish ? "Despublicado" : "Publicado"
+    /// After a landed publish or unpublish: both lists read again, and the toast says so (D7) unless the sheet that
+    /// asked is already saying it (`PublishedEndView`).
+    func publicationLanded(_ write: PublicationWrite, toasts: Bool = true) async {
+        if toasts { toast = .good(write == .unpublish ? "Despublicado" : "Publicado") }
         await publicationChanged()
     }
 
@@ -1041,7 +1042,7 @@ final class AppModel {
             outcome = .unknown
         }
         if case .saved(let answer) = outcome, monthPlan?.proposalEdited(answer, sentFor: handle) == true {
-            toast = ProposalEditCopy.saved
+            toast = .good(ProposalEditCopy.saved)
         }
         return outcome
     }
@@ -1069,12 +1070,12 @@ final class AppModel {
             outcome = .unknown
         }
         monthPlan?.confirmEditLanded(outcome, for: sent)
-        if case .saved = outcome, let now = monthPlan?.edited, now != before { toast = ProposalEditCopy.saved }
+        if case .saved = outcome, let now = monthPlan?.edited, now != before { toast = .good(ProposalEditCopy.saved) }
     }
 
     /// After a save landed: the services read again (the team changed), with a toast.
     func teamSaved(noticesUnconfirmed: Bool) async {
-        toast = noticesUnconfirmed ? TeamEditCopy.savedNoticesUnconfirmed : TeamEditCopy.saved
+        toast = noticesUnconfirmed ? .info(TeamEditCopy.savedNoticesUnconfirmed) : .good(TeamEditCopy.saved)
         await publicationChanged()
     }
 
@@ -1135,7 +1136,7 @@ final class AppModel {
 
     /// After a write to a month landed (a save, a create, a swap, a delete): the app's lists read
     /// again, with the toast the screen chose.
-    func monthChanged(toast line: String?) async {
+    func monthChanged(toast line: AppToast?) async {
         if let line { toast = line }
         await publicationChanged()
     }
@@ -1282,7 +1283,7 @@ final class AppModel {
             }
             handle = monthPlan?.createLanded(outcome)
         }
-        if monthPlan?.create?.end == .done { toast = MonthPlanCopy.done(monthPlan?.create?.createdCount ?? 0) }
+        if monthPlan?.create?.end == .done { toast = .good(MonthPlanCopy.done(monthPlan?.create?.createdCount ?? 0)) }
         await publicationChanged()
     }
 
@@ -1331,7 +1332,7 @@ final class AppModel {
 
     /// After a save known stored: the services read again (the songs changed), with a toast.
     func setlistSaved() async {
-        toast = SetlistEditCopy.saved
+        toast = .good(SetlistEditCopy.saved)
         await publicationChanged()
     }
 
@@ -1875,9 +1876,9 @@ extension AppModel {
     }
 
     /// After a save, a create or a delete landed: the song's page and the Biblioteca read again.
-    func songChanged(oldSlug: String?, toast text: String) async {
+    func songChanged(oldSlug: String?, toast line: AppToast) async {
         if let oldSlug { forgetSong(slug: oldSlug) }
-        toast = text
+        toast = line
         await loadCatalogue(force: true)
         if songCatalog != nil { await loadSongCatalog() }
     }
@@ -1910,7 +1911,7 @@ extension AppModel {
 
     /// After a copy known stored: the services read again (a band changed), with a toast.
     func bandCopied() async {
-        toast = BandCopyCopy.copied
+        toast = .good(BandCopyCopy.copied)
         await publicationChanged()
     }
 
