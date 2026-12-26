@@ -694,6 +694,15 @@ and `kidsPair`.
 
 ---
 
+## `serverError` — a production error, counted (ADR-0099)
+
+`serverError.<fingerprint>` (dotted: private), one per distinct error: `message` (emails, ids and URL
+queries already removed), `route` (empty for a logged one), `count`, `firstAt`, `lastAt`, `notifiedAt` and
+`countAtNotice` (the last mail). Written only by `app/utils/serverErrorCapture.ts` and
+`serverErrorSweep.ts`, which deletes it 60 days after `lastAt`. Hidden and read-only in the Studio.
+
+---
+
 ## Inline object types (get a `_type` when written)
 
 | `_type` | Shape | Used in |

@@ -56,6 +56,8 @@
 // it reads anything, and answers 404 otherwise. Prefix-anchored because the
 // handler owns everything under it; `/api/calendarx` stays gated. The rotate
 // route lives under `/api/me/calendar-feed` precisely so it stays session-gated.
+// `api/health(?:/|$)` is what an outside uptime monitor calls (ADR-0100): it has no session, and a gate
+// would answer it a sign-in redirect that looks healthy. Both routes answer yes or no and nothing else.
 // `\.well-known(?:/|$)` opens the public `/.well-known/*` request path that
 // `proxy.ts` sees before `next.config.mjs`'s `beforeFiles` rewrites run —
 // discovery (RFC 8414 / RFC 9728) must be reachable before any login exists.
@@ -73,7 +75,7 @@
 // nothing from the query, and a signed-out browser must not be bounced through
 // sign-in carrying the code in `callbackUrl`.
 export const MIDDLEWARE_MATCHER =
-  "/((?!auth(?:/|$)|api/auth(?:/|$)|api/cron(?:/|$)|api/calendar(?:/|$)|api/member-photo/[^/]+$|theme-gallery(?:/|$)|api/service-readiness-verification/identity$|api/mcp(?:/|$)|api/oauth/register$|api/oauth/token$|api/app/v1(?:/|$)|app/callback/(?:ios|android)$|privacidad$|soporte$|\\.well-known(?:/|$)|_next/static(?:/|$)|_next/image(?:/|$)|favicon\\.ico$|LogoOasis\\.png$|icons(?:/|$)|manifest\\.webmanifest$).*)";
+  "/((?!auth(?:/|$)|api/auth(?:/|$)|api/cron(?:/|$)|api/calendar(?:/|$)|api/health(?:/|$)|api/member-photo/[^/]+$|theme-gallery(?:/|$)|api/service-readiness-verification/identity$|api/mcp(?:/|$)|api/oauth/register$|api/oauth/token$|api/app/v1(?:/|$)|app/callback/(?:ios|android)$|privacidad$|soporte$|\\.well-known(?:/|$)|_next/static(?:/|$)|_next/image(?:/|$)|favicon\\.ico$|LogoOasis\\.png$|icons(?:/|$)|manifest\\.webmanifest$).*)";
 
 // Mirrors Next.js matcher semantics (full-path match) so the exclusion logic
 // can be unit-tested without importing the middleware runtime.

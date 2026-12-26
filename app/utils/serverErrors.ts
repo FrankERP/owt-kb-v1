@@ -1,0 +1,112 @@
+// Production errors, turned into something that reaches a person (ADR-0099).
+//
+// WHY: Vercel Hobby keeps runtime logs about an hour and alerts nobody, so a route that fails for one
+// member was only ever found when the member said so. Two sources feed this file:
+//   · `onRequestError` (instrumentation.ts): what Next caught because nobody else did;
+//   · every `console.error` of the server: most of this app's routes catch, log and answer a 500, so
+//     the first source alone would miss nearly everything.
+// Each distinct error becomes ONE hidden `serverError.<fingerprint>` document that counts repeats, and
+// the five-minute flush cron mails the new ones, grouped (`serverErrorSweep.ts`).
+//
+// This half is pure: what an error is called, what is stripped from it, and what is not worth a mail.
+
+import { createHash } from "node:crypto";
+
+import { SERVER_ERROR_ID_PREFIX } from "./serverErrorType";
+
+const MAX_MESSAGE = 300;
+
+export interface ServerErrorRecord {
+  id: string;
+  message: string;
+  /** The route pattern, `/api/admin/roles/[id]`; empty for a logged error, whose tag names it. */
+  route: string;
+}
+
+/**
+ * Take people and secrets out of a message: it is stored and mailed. Emails, long opaque strings
+ * (member ids, tokens, hashes) and URL queries go; words and short numbers stay.
+ */
+export function redact(text: string): string {
+  return text
+    .replace(/[^\s"'<>(),;:]+@[^\s"'<>(),;:]+\.[^\s"'<>(),;:]+/g, "«correo»")
+    .replace(/(https?:\/\/[^\s?"']+)\?[^\s"']*/g, "$1?…")
+    .replace(/\b(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{16,}\b/g, "«id»");
+}
+
+const oneLine = (s: string): string => s.replace(/\s+/g, " ").trim();
+
+function errorText(err: { name?: unknown; message?: unknown }): string {
+  const name = typeof err.name === "string" && err.name ? err.name : "Error";
+  const message = typeof err.message === "string" ? err.message : "";
+  return message ? `${name}: ${message}` : name;
+}
+
+/** The same failure said with other numbers is the same failure. */
+export function fingerprint(route: string, message: string): string {
+  return createHash("sha256").update(`${route}\n${message.replace(/\d+/g, "#")}`).digest("hex").slice(0, 20);
+}
+
+export function makeRecord(route: string, text: string): ServerErrorRecord {
+  const message = redact(oneLine(text)).slice(0, MAX_MESSAGE);
+  return { id: SERVER_ERROR_ID_PREFIX + fingerprint(route, message), message, route };
+}
+
+/**
+ * Logged as errors, and not one: each is either normal or already has its own alarm. Matched as the
+ * start of the message. Keep the reason beside every entry; anything without one stays an alert.
+ */
+export const QUIET_PREFIXES: readonly string[] = [
+  // The person pressed «Cancelar», or came back to an old sign-in tab.
+  "[next-auth][error][OAUTH_CALLBACK_ERROR]",
+  // Two flush callers met (ADR-0032); the other one sends the notice.
+  "notify_sweep_claim_lost",
+  // A member with no usable address: an expected state (docs/NOTIFICATIONS.md, destroyed-mail alarm).
+  "notify_sweep_recipient_skipped",
+  // These mail the super-admins themselves.
+  "notify_outbox_stale",
+  "notify_sweep_destroyed",
+  "daily_reminders_failed",
+];
+
+const isQuiet = (text: string): boolean => QUIET_PREFIXES.some((p) => text === p || text.startsWith(p + " ") || text.startsWith(p + ":"));
+
+/** A structured line, `{"event":"…"}`: its name and reason only. Other fields can carry member ids. */
+function eventText(line: string): string | null {
+  if (!line.startsWith("{")) return null;
+  try {
+    const o: unknown = JSON.parse(line);
+    if (typeof o !== "object" || o === null) return null;
+    const { event, reason } = o as { event?: unknown; reason?: unknown };
+    if (typeof event !== "string") return null;
+    return typeof reason === "string" ? `${event} ${reason}` : event;
+  } catch {
+    return null;
+  }
+}
+
+/** What one `console.error(...)` says, or null when it is not to be reported. */
+export function fromConsole(args: readonly unknown[]): ServerErrorRecord | null {
+  const parts: string[] = [];
+  for (const a of args) {
+    if (typeof a === "string") {
+      // Next's own print of an uncaught error; `onRequestError` already reports it, with its route.
+      if (a.includes("⨯")) return null;
+      if (a) parts.push(eventText(a) ?? a);
+    } else if (a instanceof Error) {
+      if ("digest" in a) return null;
+      parts.push(errorText(a));
+    } else if (typeof a === "number") parts.push(String(a));
+    // An object may hold a member's data: its presence is not worth its content.
+  }
+  const text = oneLine(parts.join(" "));
+  if (!text || isQuiet(text)) return null;
+  return makeRecord("", text);
+}
+
+/** What Next caught. A visitor who left mid-answer is not an error. */
+export function fromRequestError(err: unknown, routePath: string): ServerErrorRecord | null {
+  const e = typeof err === "object" && err !== null ? (err as { name?: unknown; message?: unknown }) : { message: String(err) };
+  if (e.name === "AbortError" || e.name === "ResponseAborted") return null;
+  return makeRecord(routePath, errorText(e));
+}

@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   description: "Qué datos guarda Backstage, para qué y cómo pedir que se borren.",
 };
 
-const UPDATED = "17 de diciembre de 2026";
+const UPDATED = "26 de diciembre de 2026";
 
 export default function PrivacyPage() {
   return (
@@ -105,6 +105,10 @@ export default function PrivacyPage() {
           Mientras exista tu cuenta (abajo dice qué pasa cuando la borras). Los avisos se borran solos después de
           400 días. Los servicios en los que participaste forman parte del historial del equipo.
         </p>
+        <p>
+          Cada noche se guarda una copia de respaldo privada de la base de datos en Vercel, por si algo se pierde o se
+          borra por error. Cada copia se borra sola a los 30 días.
+        </p>
       </section>
 
       <section className="space-y-2">
@@ -124,7 +128,8 @@ export default function PrivacyPage() {
           pasados y en los que ya tenías asignados tu lugar aparece como «Exmiembro», los mensajes y las
           propuestas de canciones que escribiste siguen ahí, se guarda a qué ministerio pertenecías, y los días
           que marcaste como no disponible siguen en los registros del reparto de servicios de cada mes. Los textos de los avisos que te mandamos se borran solos después de 400 días, y
-          la base de datos guarda un historial de cambios que se borra solo después de un tiempo.
+          la base de datos guarda un historial de cambios que se borra solo después de un tiempo. En las copias de respaldo
+          tus datos siguen hasta que esas copias se borran, a los 30 días.
         </p>
         <p>
           Si eres superadministrador, primero otro superadministrador tiene que quitarte ese papel; así el equipo
