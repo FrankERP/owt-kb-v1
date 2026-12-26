@@ -6,7 +6,10 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
+import android.view.View
+import android.view.ViewTreeObserver
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
@@ -14,6 +17,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.browser.auth.AuthTabIntent
 import androidx.browser.customtabs.CustomTabsClient
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -24,6 +28,7 @@ import com.owtbackstage.app.ui.OpenPartForm
 import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
+import com.owtbackstage.core.PushOpen
 import com.owtbackstage.core.ThemePref
 import com.owtbackstage.core.ReauthOutcome
 import com.owtbackstage.core.JovenesForm
@@ -282,6 +287,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val state by controller.state.collectAsStateWithLifecycle()
+            SideEffect { if (state.phase != Phase.Starting) firstPageReady = true }
             // The offline strip's «hace 5 min» moves on by itself.
             val now by produceState(System.currentTimeMillis()) {
                 while (true) {
@@ -304,6 +310,29 @@ class MainActivity : ComponentActivity() {
             }
             BackstageTheme(dark) { BackstageApp(state, now, actions) }
         }
+        holdLaunchScreen()
+    }
+
+    /** The screens have something to draw: the kept copy, the skeleton, or «Entrar». Main thread only. */
+    private var firstPageReady = false
+
+    /**
+     * The phone's launch screen (the brand's navy and the mark, `themes.xml`) stays until the app's first page is
+     * composed, so the two follow each other with no empty frame between them. That is a read of the phone's own
+     * storage; if it ever hangs, the app shows itself after [LAUNCH_HOLD_MILLIS] anyway.
+     */
+    private fun holdLaunchScreen() {
+        val content = findViewById<View>(android.R.id.content)
+        val until = SystemClock.uptimeMillis() + LAUNCH_HOLD_MILLIS
+        content.viewTreeObserver.addOnPreDrawListener(
+            object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    val ready = firstPageReady || SystemClock.uptimeMillis() > until
+                    if (ready) content.viewTreeObserver.removeOnPreDrawListener(this)
+                    return ready
+                }
+            },
+        )
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -353,8 +382,9 @@ class MainActivity : ComponentActivity() {
      */
     private fun handlePushTap(intent: Intent?) {
         val path = intent?.getStringExtra(PushPlatform.PATH_EXTRA) ?: return
+        val open = PushOpen(path, intent.getStringExtra(PushPlatform.KIND_EXTRA), intent.getStringExtra(PushPlatform.TITLE_EXTRA))
         intent.removeExtra(PushPlatform.PATH_EXTRA)
-        app.pushOpens.value = path
+        app.pushOpens.value = open
         app.scope.launch {
             if (controller.state.value.phase is Phase.SignedIn) app.notices.pushArrived()
         }
@@ -438,6 +468,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val CHROME = "com.android.chrome"
+        const val LAUNCH_HOLD_MILLIS = 2_000L
         const val KEPT_VERIFIER = "backstage.signIn.verifier"
         const val KEPT_STATE = "backstage.signIn.state"
         const val KEPT_REENTRY = "backstage.reentry.pending"

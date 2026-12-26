@@ -11,7 +11,10 @@ import java.time.ZoneId
 /** Where the app stands: which screen the root shows. */
 sealed interface Phase {
     /** Reading the stored session; nothing to show yet. */
+    /** Finding out whether there is a session: the phone's own launch screen is still up. */
     data object Starting : Phase
+    /** There is one and nothing kept to show: its first read is on the way, over the page's skeleton. */
+    data object Entering : Phase
     data class SignedOut(val notice: String?) : Phase
     data object SigningIn : Phase
     data class SignedIn(val me: Me) : Phase
@@ -90,7 +93,8 @@ class AppController(
             return
         }
         // Open at once with what the phone kept: the launch never waits on the network when there is something to show.
-        cache.load()?.let { showKept(it) }
+        val kept = cache.load()
+        if (kept != null) showKept(kept) else _state.update { it.copy(phase = Phase.Entering) }
         reload()
     }
 
@@ -304,7 +308,7 @@ class AppController(
         try {
             authority.exchange(code, verifier)
             // Signed in from here on: a failure loading the profile is «try again», never the sign-in screen.
-            _state.update { it.copy(phase = Phase.Starting) }
+            _state.update { it.copy(phase = Phase.Entering) }
             reload(freshSignIn = true)
         } catch (e: CancellationException) {
             throw e

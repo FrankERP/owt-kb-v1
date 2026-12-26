@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,6 +36,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +47,7 @@ import com.owtbackstage.core.AppPerson
 import com.owtbackstage.core.AppSection
 import com.owtbackstage.core.AppService
 import com.owtbackstage.core.AppSong
+import com.owtbackstage.core.ServicePart
 import com.owtbackstage.core.SongSeed
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.owtbackstage.core.ServiceDay
@@ -89,10 +92,12 @@ fun ServiceHead(service: AppService, today: String, trailing: (@Composable () ->
                     Text("Noche de alabanza", style = bsBody(15), color = BS.inkMuted)
                 }
             }
-            val countdown = ServiceDay.countdown(today, service.date)
+            // On its own day the chip counts the hours, so only then does it follow a clock.
+            val clock = if (service.time != null && ServiceDay.daysBetween(today, service.date) == 0) rememberMinuteClock() else 0L
+            val countdown = ServiceDay.countdown(today, service.date, service.time, clock)
             if (countdown != null || service.isMine) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    countdown?.let { CountdownChip(it) }
+                    countdown?.let { CountdownChip(it.text, it.spoken) }
                     if (service.isMine) MineChip(service.mySeats)
                 }
             }
@@ -156,21 +161,26 @@ val LocalPropose = androidx.compose.runtime.compositionLocalOf<((AppService) -> 
 fun ServiceFullCard(service: AppService, today: String) {
     Column(Modifier.cardSurface(service.kind)) {
         val wash = Brush.verticalGradient(listOf(BS.ink.copy(alpha = 0.06f), Color.Transparent), endY = 144 * 3f)
-        Box(Modifier.fillMaxWidth().background(wash).padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) {
+        Box(Modifier.fillMaxWidth().landing(ServicePart.Head, PanelRadius).background(wash).padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) {
             ServiceHead(service, today)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.08f)))
         Column(Modifier.padding(start = 20.dp, end = 16.dp, top = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            service.pastorMessage?.let { NoteBox("Mensaje del pastor", it, LineIcons.megaphone, pastor = true) }
-            service.teamNotes?.let { NoteBox("Notas para el equipo", it, LineIcons.message, pastor = false) }
+            if (service.pastorMessage != null || service.teamNotes != null) {
+                Column(Modifier.landing(ServicePart.Messages, 16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                    service.pastorMessage?.let { NoteBox("Mensaje del pastor", it, LineIcons.megaphone, pastor = true) }
+                    service.teamNotes?.let { NoteBox("Notas para el equipo", it, LineIcons.message, pastor = false) }
+                }
+            }
             LocalPropose.current?.let { open -> ProposeEntry(service) { open(service) } }
-            Setlist(service.songs, live = true)
+            Box(Modifier.landing(ServicePart.Setlist, 16.dp, room = 8.dp)) { Setlist(service.songs, live = true) }
             if (service.sections.isNotEmpty()) {
+                val starting = service.openSections(all = LocalServiceAdmin.current != null)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SheetTitle("Equipo", Modifier.padding(bottom = 4.dp))
                     service.sections.forEachIndexed { index, section ->
                         if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.06f)))
-                        TeamSection(section)
+                        key(service.id, section.id) { TeamSection(section, startsOpen = section.id in starting) }
                     }
                 }
             }
@@ -339,16 +349,22 @@ fun SongRow(number: Int, song: AppSong, set: List<AppSong> = emptyList()) {
     }
 }
 
-/** A section (Voces, Banda, Cabina): an icon tile, «Voces · 8», then the people. Folds on a tap. */
+/**
+ * A section (Voces, Banda, Cabina): an icon tile, «Voces · 8», then the people. Folds on a tap, and a tap wins over
+ * [startsOpen] for as long as the page is open, a reload of the services included. Closed, it still names its people
+ * (the web's `TeamSections`), so who plays bass needs no tap.
+ */
 @Composable
-private fun TeamSection(section: AppSection) {
-    var open by rememberSaveable(section.id) { mutableStateOf(true) }
-    val count = uniqueFaces(section.people).size
+private fun TeamSection(section: AppSection, startsOpen: Boolean) {
+    var chosen by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val open = chosen ?: startsOpen
+    val faces = uniqueFaces(section.people)
+    val count = faces.size
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(role = Role.Button, onClickLabel = if (open) "Cerrar" else "Abrir") { open = !open }
+                .clickable(role = Role.Button, onClickLabel = if (open) "Cerrar" else "Abrir") { chosen = !open }
                 .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -356,15 +372,17 @@ private fun TeamSection(section: AppSection) {
             Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(BS.ink.copy(alpha = 0.07f)), contentAlignment = Alignment.Center) {
                 LineIcon(SeatGlyph.forSection(section.id), 16.dp, BS.inkMuted)
             }
-            Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(fontFamily = BackstageFonts.bodySemibold, color = BS.ink)) { append(section.label) }
-                    withStyle(SpanStyle(color = BS.inkDim)) { append(" · $count") }
-                },
-                style = bsBody(17),
-                modifier = Modifier.weight(1f),
-            )
-            if (!open) FaceStack(section.people, max = 4, size = 24.dp)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(fontFamily = BackstageFonts.bodySemibold, color = BS.ink)) { append(section.label) }
+                        withStyle(SpanStyle(color = BS.inkDim)) { append(" · $count") }
+                    },
+                    style = bsBody(17),
+                )
+                if (!open) Text(joinNames(faces.map { it.name }), style = bsBody(13), color = BS.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (!open) Box(Modifier.clearAndSetSemantics { }) { FaceStack(section.people, max = 4, size = 24.dp) }
             Box(Modifier.size(28.dp).border(1.dp, BS.ink.copy(alpha = 0.10f), CircleShape), contentAlignment = Alignment.Center) {
                 LineIcon(LineIcons.chevronDown, 13.dp, BS.inkDim, Modifier.rotate(if (open) 180f else 0f))
             }
