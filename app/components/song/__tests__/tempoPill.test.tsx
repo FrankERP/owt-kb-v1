@@ -56,12 +56,12 @@ describe("TempoPill", () => {
     // idle pill carrying the attribute at all reads like a state that exists.
     expect(pill.dataset.active).toBeUndefined();
     expect(pill.style.getPropertyValue("--tempo-period")).toBe("500ms");
-    expect(pill.getAttribute("aria-label")).toBe("Marcar tempo con clic, 120 BPM");
+    expect(pill.getAttribute("aria-label")).toBe("Marcar tempo con clic, 120 BPM, compás 4/4");
 
     fireEvent.click(pill);
     expect(pill.getAttribute("aria-pressed")).toBe("true");
     expect(pill.dataset.active).toBe("true");
-    expect(pill.getAttribute("aria-label")).toBe("Detener el clic, 120 BPM");
+    expect(pill.getAttribute("aria-label")).toBe("Detener el clic, 120 BPM, compás 4/4");
 
     fireEvent.click(pill);
     expect(pill.getAttribute("aria-pressed")).toBe("false");
