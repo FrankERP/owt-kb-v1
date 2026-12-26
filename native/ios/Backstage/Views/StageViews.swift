@@ -12,15 +12,20 @@ import UIKit
 
 // MARK: The ways in
 
-/// «Atril»: this song, and the rest of its set behind it, on the whole screen.
+/// «Atril»: this song, and the rest of its set behind it, on the whole screen. One pill everywhere it stands.
 struct StageButton: View {
     let place: SetPlace
-    /// Beside a setlist's title: words alone, no pill.
-    var quiet = false
+    /// What else has to stop first: the page's autoscroll.
+    var opening: () -> Void = {}
     @State private var open = false
 
     var body: some View {
-        Button { open = true } label: {
+        Button {
+            // Atril covers the page without closing it, and with it the only way to stop either of them.
+            Metronome.shared.stop()
+            opening()
+            open = true
+        } label: {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 11, weight: .semibold))
@@ -28,11 +33,11 @@ struct StageButton: View {
                 Text("Atril")
                     .font(.bsBody(15, .semibold))
             }
-            .foregroundStyle(quiet ? BS.accent : BS.ink)
-            .padding(.horizontal, quiet ? 0 : 14)
-            .frame(minWidth: 44, minHeight: 44)
-            .overlay { if !quiet { Capsule().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1) } }
-            .contentShape(Rectangle())
+            .foregroundStyle(BS.ink)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .overlay(Capsule().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1))
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityHint("Letra y acordes en grande, a pantalla completa")
@@ -86,15 +91,30 @@ struct StageView: View {
     let place: SetPlace
     /// Each song once, by its address: a set may sing one twice.
     @State private var loads: [String: AppModel.SongLoad] = [:]
+    /// How many times this device has been shown where to tap.
+    @AppStorage(StageHint.storageKey) private var hintsSeen = 0
+    @State private var hinting = false
 
     var body: some View {
-        StageScreen(place: place, loads: loads, keys: model.songKeys) { slug in
+        StageScreen(place: place, loads: loads, keys: model.songKeys, hinting: hinting, endHint: { hinting = false }) { slug in
             loads[slug] = nil
             Task { await read(slug) }
         }
-        .onAppear { ScreenAwake.hold() }
+        .onAppear {
+            ScreenAwake.hold()
+            // VoiceOver turns the pages with its own actions: where to tap would say nothing to it.
+            if StageHint.isDue(seen: hintsSeen), !UIAccessibility.isVoiceOverRunning {
+                hintsSeen += 1
+                hinting = true
+            }
+        }
         .onDisappear { ScreenAwake.release() }
         .task { readAll() }
+        .task(id: hinting) {
+            guard hinting else { return }
+            try? await Task.sleep(for: .seconds(StageHint.seconds))
+            if !Task.isCancelled { hinting = false }
+        }
     }
 
     /// The copies the phone has at once, then what the server says now of each, the song on screen first.
@@ -124,34 +144,57 @@ struct StageView: View {
 /// Atril itself, apart from the model so a test can draw it.
 struct StageScreen: View {
     @Environment(\.dismiss) private var dismiss
-    private let run: SetRun
+    /// The set as it was when Atril opened. Under it the services are read again, and a list that came back shorter or in
+    /// another order would leave `index` on another song, or on none: what is on the stand does not change by itself.
+    @State private var run: SetRun
     private let loads: [String: AppModel.SongLoad]
     private let keys: SongKeyMemory
+    private let hinting: Bool
+    private let endHint: () -> Void
     private let retry: (String) -> Void
     @State private var index: Int
     /// The song was reached backwards: it opens on its last page.
     @State private var fromItsEnd = false
 
-    init(place: SetPlace, loads: [String: AppModel.SongLoad], keys: SongKeyMemory, retry: @escaping (String) -> Void) {
-        run = place.run
+    init(
+        place: SetPlace,
+        loads: [String: AppModel.SongLoad],
+        keys: SongKeyMemory,
+        hinting: Bool = false,
+        endHint: @escaping () -> Void = {},
+        retry: @escaping (String) -> Void
+    ) {
+        _run = State(initialValue: place.run)
+        _index = State(initialValue: place.index)
         self.loads = loads
         self.keys = keys
+        self.hinting = hinting
+        self.endHint = endHint
         self.retry = retry
-        _index = State(initialValue: place.index)
     }
 
     var body: some View {
+        // Its width decides the letter it opens in.
+        GeometryReader { room in stand(letter: StageTextSize.standard(width: room.size.width)) }
+            .background(BS.base.ignoresSafeArea())
+            .statusBarHidden()
+            .persistentSystemOverlays(.hidden)
+    }
+
+    private func stand(letter: Double) -> some View {
         let song = run.songs[index]
         let load = loads[song.slug]
-        VStack(spacing: 0) {
-            head(song, load)
+        return VStack(spacing: 0) {
+            head(song, load, letter: letter)
             edge
             StagePage(
                 startsAtEnd: fromItsEnd,
+                hinting: hinting,
+                endHint: endHint,
                 leave: { by in go(to: index + by, itsEnd: by < 0) },
                 close: { dismiss() }
             ) {
-                StageSong(song: song, load: load, keys: keys) { retry(song.slug) }
+                StageSong(song: song, load: load, keys: keys, letter: letter) { retry(song.slug) }
             }
             // Each song is a page of its own: its lines, its scroll and where it stands start over.
             .id(index)
@@ -160,22 +203,26 @@ struct StageScreen: View {
                 foot
             }
         }
-        .background(BS.base.ignoresSafeArea())
-        .statusBarHidden()
-        .persistentSystemOverlays(.hidden)
     }
 
     private var edge: some View { Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1) }
 
     private func go(to place: Int, itsEnd: Bool = false) {
         guard run.songs.indices.contains(place) else { return }
+        if hinting { endHint() }
         fromItsEnd = itsEnd
         index = place
-        UIAccessibility.post(notification: .screenChanged, argument: nil)
+        // Said when VoiceOver has finished its sentence, leaving its cursor where the person put it.
+        UIAccessibility.post(notification: .announcement, argument: NSAttributedString(
+            string: "\(run.songs[place].shortTitle), canción \(place + 1) de \(run.songs.count)",
+            attributes: [.accessibilitySpeechQueueAnnouncement: true]
+        ))
     }
 
-    private func head(_ song: SongSeed, _ load: AppModel.SongLoad?) -> some View {
-        HStack(spacing: 8) {
+    private func head(_ song: SongSeed, _ load: AppModel.SongLoad?, letter: Double) -> some View {
+        let key = StageSong.soundingKey(song, load, keys)
+        let position = run.songs.count > 1 ? "\(index + 1) de \(run.songs.count)" : nil
+        return HStack(spacing: 8) {
             Button { dismiss() } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 15, weight: .bold))
@@ -192,22 +239,20 @@ struct StageScreen: View {
                     .foregroundStyle(BS.ink)
                     .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
-                HStack(spacing: 6) {
-                    if run.songs.count > 1 {
-                        Text("\(index + 1) de \(run.songs.count)")
-                            .foregroundStyle(BS.inkMuted)
-                            .accessibilityLabel("Canción \(index + 1) de \(run.songs.count)")
-                    }
-                    if let key = StageSong.soundingKey(song, load, keys) {
-                        Text(Transpose.shown(key))
-                            .foregroundStyle(BS.key)
-                            .accessibilityLabel("Tono \(Transpose.spoken(key))")
-                    }
+                HStack(spacing: 4) {
+                    if let position { Text(position).foregroundStyle(BS.inkMuted) }
+                    if position != nil, key != nil { Text("·").foregroundStyle(BS.inkMuted) }
+                    if let key { Text(Transpose.shown(key)).foregroundStyle(BS.key) }
                 }
                 .font(.bsBody(13, .semibold))
+                .lineLimit(1)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(
+                    [position.map { "Canción \($0)" }, key.map { "tono \(Transpose.spoken($0))" }].compactMap { $0 }.joined(separator: ", ")
+                )
             }
             Spacer(minLength: 4)
-            SongTextSizeControl(stage: true)
+            SongTextSizeControl(ladder: StageTextSize.steps, standard: letter, key: StageTextSize.storageKey)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -270,29 +315,32 @@ private struct StageSong: View {
     let song: SongSeed
     let load: AppModel.SongLoad?
     let keys: SongKeyMemory
+    /// The letter before the person chooses one.
+    let letter: Double
     let retry: () -> Void
     @AppStorage(SongChordsSwitch.storageKey) private var showChords = true
-    @AppStorage(StageTextSize.storageKey) private var textScale = StageTextSize.standard
+    @AppStorage(StageTextSize.storageKey) private var textScale: Double?
     @ScaledMetric(relativeTo: .body) private var plainSize: CGFloat = 14
     @State private var rising = true
 
     /// The chart and key shown: what was picked on this song in this set's key, else what it opens on.
     private static func choice(_ detail: SongDetail, _ song: SongSeed, _ keys: SongKeyMemory) -> ChartChoice {
-        if let picked = keys.choice(slug: song.slug, playKey: song.playKey),
-           ChartOpening.fits(picked, charts: detail.charts, songKey: detail.song.key) { return picked }
-        return ChartOpening.choice(charts: detail.charts, songKey: detail.song.key, playKey: song.playKey)
+        ChartOpening.shown(
+            charts: detail.charts, songKey: detail.song.key, playKey: song.playKey,
+            picked: keys.choice(slug: song.slug, playKey: song.playKey)
+        )
     }
 
     /// The key a player reads in: the chart's, once it is here.
     static func soundingKey(_ song: SongSeed, _ load: AppModel.SongLoad?, _ keys: SongKeyMemory) -> String? {
-        if case .loaded(let detail) = load, !detail.charts.isEmpty {
-            let shown = choice(detail, song, keys)
-            if let written = shown.written { return Transpose.key(written, by: shown.semitones) }
-        }
+        if case .loaded(let detail) = load,
+           let sounding = ChartOpening.sounding(
+               detail, playKey: song.playKey, picked: keys.choice(slug: song.slug, playKey: song.playKey)
+           ) { return sounding }
         return song.playKey ?? song.key
     }
 
-    private var scale: Double { SongTextSize.scale(textScale, on: StageTextSize.steps) }
+    private var scale: Double { SongTextSize.scale(textScale ?? letter, on: StageTextSize.steps) }
 
     var body: some View {
         switch load {
@@ -318,11 +366,12 @@ private struct StageSong: View {
         let chart = detail.charts[shown.chart]
         return VStack(alignment: .leading, spacing: 14) {
             if chart.chordPro {
-                if showChords, let written = shown.written, Transpose.rootIndex(written) != nil {
+                if !showChords {
+                    if ChordPro.hasChords(chart.content) { HiddenChords() }
+                } else if let written = shown.written, Transpose.rootIndex(written) != nil {
                     KeyStepper(
                         written: written,
                         semitones: shown.semitones,
-                        songKey: song.playKey == nil ? nil : detail.song.key,
                         step: { move(shown, to: shown.semitones + $0) },
                         reset: { move(shown, to: 0) }
                     )
@@ -400,10 +449,30 @@ private struct PageLayout: Equatable {
     let height: CGFloat
 }
 
+private struct ScrollSpot: Equatable, Sendable {
+    let top: CGFloat
+    let height: CGFloat
+}
+
+/// How much of the song is above the screen. A song that has just become shorter drags the scroll with it: that move is
+/// nobody's, so one that comes with another height does not count.
+private final class ReadingSpot {
+    private(set) var top: CGFloat = 0
+    private var height: CGFloat = 0
+
+    func follow(_ now: ScrollSpot) {
+        if now.height == height { top = now.top }
+        height = now.height
+    }
+}
+
 /// One song, read a screen at a time.
 private struct StagePage<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let startsAtEnd: Bool
+    /// The two zones are being shown over the words.
+    let hinting: Bool
+    let endHint: () -> Void
     /// Past the last page (1) or before the first (-1).
     let leave: (Int) -> Void
     let close: () -> Void
@@ -412,6 +481,9 @@ private struct StagePage<Content: View>: View {
     @State private var size: CGSize = .zero
     @State private var scroller = ScrollHandle()
     @State private var turning: PageTurn?
+    @State private var reading = ReadingSpot()
+    /// The line on top before the lines moved (the letter, the screen, the key): the page starts on it again.
+    @State private var held: Int?
     /// It has gone to the page it opens on.
     @State private var landed = false
 
@@ -425,9 +497,20 @@ private struct StagePage<Content: View>: View {
                 .coordinateSpace(.named(StageLinesKey.space))
                 .padding(.bottom, StagePages.blank(lines, height: size.height, atLeast: stageMargin))
                 .background(ScrollAnchor(handle: scroller))
+                .onGeometryChange(for: ScrollSpot.self) { proxy in
+                    ScrollSpot(top: -proxy.frame(in: .scrollView).minY, height: proxy.size.height)
+                } action: { reading.follow($0) }
         }
         .environment(\.measuresLines, true)
         .onPreferenceChange(StageLinesKey.self) { [measured = $lines] value in measured.wrappedValue = value }
+        .onChange(of: lines) { old, new in
+            // A turn of the screen lays the song out more than once: the first line held is the one that was read.
+            if old.count != new.count {
+                held = nil
+            } else if held == nil {
+                held = StagePages.line(at: goingTo ?? reading.top, in: old)
+            }
+        }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         // A song opened on its last page is not seen on its first one before.
         .opacity(startsAtEnd && !landed && !lines.isEmpty ? 0 : 1)
@@ -440,6 +523,12 @@ private struct StagePage<Content: View>: View {
             case .close: close()
             }
         })
+        .overlay {
+            ZStack {
+                if hinting { StageZones(turn: { turn($0) }, end: endHint).transition(.opacity) }
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hinting)
+        }
         .accessibilityAction(named: "Página siguiente") { turn(1) }
         .accessibilityAction(named: "Página anterior") { turn(-1) }
         .task(id: PageLayout(lines: lines, height: size.height)) { await land() }
@@ -448,17 +537,29 @@ private struct StagePage<Content: View>: View {
     private func land() async {
         // The arrows and the space bar are page turns here, never the scroll view's own small steps.
         scroller.scroll?.allowsKeyboardScrolling = false
-        guard startsAtEnd, !landed, !lines.isEmpty, size.height > 0 else { return }
+        guard !lines.isEmpty, size.height > 0 else { return }
         // The blank under the last line is laid out first: until then the scroll cannot reach the last page.
         try? await Task.sleep(for: .milliseconds(30))
         if Task.isCancelled { return }
-        scroller.move(to: StagePages.last(lines, height: size.height), animated: false)
-        landed = true
+        if startsAtEnd, !landed {
+            scroller.move(to: StagePages.last(lines, height: size.height), animated: false)
+            landed = true
+        } else if let held, lines.indices.contains(held) {
+            turning = nil
+            scroller.move(to: lines[held].top, animated: false)
+        }
+        held = nil
+    }
+
+    /// Where a turn still under way will stop.
+    private var goingTo: CGFloat? {
+        turning.flatMap { $0.until > Date() ? $0.top : nil }
     }
 
     private func turn(_ by: Int) {
+        if hinting { endHint() }
         let now = Date()
-        let top = turning.flatMap { $0.until > now ? $0.top : nil } ?? scroller.offset
+        let top = goingTo ?? scroller.offset
         let wanted = by > 0
             ? StagePages.next(lines, from: top, height: size.height)
             : StagePages.previous(lines, from: top, height: size.height)
@@ -468,6 +569,48 @@ private struct StagePage<Content: View>: View {
         }
         turning = PageTurn(top: wanted, until: now.addingTimeInterval(0.45))
         scroller.move(to: wanted, animated: !reduceMotion)
+    }
+}
+
+/// Where a tap goes, over the words, the first two times Atril opens on a device. A tap does what its zone says; a drag
+/// only takes them away. Not there for a screen reader, which turns the pages with its own actions.
+private struct StageZones: View {
+    let turn: (Int) -> Void
+    let end: () -> Void
+
+    var body: some View {
+        GeometryReader { room in
+            HStack(spacing: 0) {
+                zone("Atrás", nil, tint: 0.08, by: -1)
+                    .frame(width: room.size.width / 3)
+                zone("Toca para avanzar", "También con pedal o teclado", tint: 0.18, by: 1)
+            }
+        }
+        .gesture(DragGesture(minimumDistance: 12).onChanged { _ in end() })
+        .accessibilityHidden(true)
+    }
+
+    private func zone(_ words: String, _ more: String?, tint: Double, by: Int) -> some View {
+        VStack(spacing: 2) {
+            Text(words)
+                .font(.bsBody(17, .semibold))
+                .foregroundStyle(BS.ink)
+            if let more {
+                Text(more)
+                    .font(.bsBody(13))
+                    .foregroundStyle(BS.inkMuted)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        // Its own card: the words of the song go on underneath.
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.card))
+        .padding(8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(BS.accent.opacity(tint))
+        .contentShape(Rectangle())
+        .onTapGesture { turn(by) }
     }
 }
 

@@ -36,6 +36,22 @@ final class SetRunTests: XCTestCase {
         XCTAssertEqual(SetRun([song("Santo", key: nil)]).place(slug: "santo", key: nil), 0, "a set that names no key")
     }
 
+    /// The same song in the same key, twice: only the row that was tapped tells one from the other.
+    func testASongSungTwiceGoesOnFromTheRowThatWasTapped() throws {
+        let rows = [song("Santo", key: "G"), song("Perdida", key: "D", slug: nil), song("Casa de luz", key: "Db"), song("Santo", key: "G"), song("Digno", key: "D")]
+        let run = SetRun(rows)
+        XCTAssertEqual(SetRun.spot(ofRow: 3, in: rows), 2, "a row that points nowhere has no place in the set")
+        let second = try XCTUnwrap(SongSeed(rows[3], set: run, spot: SetRun.spot(ofRow: 3, in: rows)))
+        XCTAssertEqual(second.place?.index, 2)
+        XCTAssertEqual(second.next?.slug, "digno")
+        XCTAssertEqual(second.rooted.place?.index, 2, "kept when an iPad's width changes")
+        XCTAssertEqual(run.song(at: 0)?.next?.next?.next?.slug, "digno", "«Sigue» never walks in a circle")
+        XCTAssertNotEqual(run.song(at: 0), run.song(at: 2), "two pages, not one")
+        // The place is only believed while that song is still there.
+        XCTAssertEqual(run.place(slug: "casa-de-luz", key: "Db", spot: 0), 1)
+        XCTAssertEqual(run.place(slug: "santo", key: "G", spot: 9), 0)
+    }
+
     func testASongThatPointsNowhereIsLeftOut() {
         let run = SetRun([song("Santo", key: "G"), song("Perdida", key: "D", slug: nil), song("Casa de luz", key: "Db")])
         XCTAssertEqual(run.song(at: 0)?.next?.slug, "casa-de-luz")
@@ -116,6 +132,49 @@ final class StagePagesTests: XCTestCase {
         XCTAssertNil(StagePages.next([], from: 0, height: height))
         XCTAssertNil(StagePages.previous([], from: 0, height: height))
     }
+
+    /// The letter grows, the screen turns: every line moves and the page starts again on the one it started on.
+    func testTheTopLineStaysWhenTheLinesMove() throws {
+        let bigger = lines.map { StageLine(top: $0.top * 1.6, bottom: $0.bottom * 1.6, heading: $0.heading) }
+        let held = try XCTUnwrap(StagePages.line(at: 150, in: lines))
+        XCTAssertEqual(held, 5)
+        XCTAssertEqual(bigger[held].top, 240)
+        XCTAssertEqual(StagePages.line(at: 170, in: lines), 5, "the line the edge cuts is the one being read")
+        XCTAssertNil(StagePages.line(at: 0, in: lines), "the top stays the top")
+        XCTAssertNil(StagePages.line(at: 150, in: []))
+    }
+}
+
+/// Atril over a page whose services are read again underneath.
+@MainActor
+final class StageOverARefreshTests: XCTestCase {
+    private func sung(_ titles: [String]) -> SetRun {
+        SetRun(titles.map {
+            AppSong(
+                id: $0, slug: $0.lowercased(), title: $0, author: nil, key: "G", songKey: "G", bpm: nil, timeSig: nil,
+                cover: nil, coverLarge: nil, medley: nil, leads: []
+            )
+        })
+    }
+
+    private func screen(_ place: SetPlace) -> StageScreen {
+        StageScreen(place: place, loads: [:], keys: SongKeyMemory(), retry: { _ in })
+    }
+
+    /// The set came back with one song while the third was on the stand: this crashed (index out of range).
+    func testASetThatComesBackShorterDoesNotTouchTheStand() {
+        let host = UIHostingController(rootView: screen(SetPlace(run: sung(["Santo", "Digno", "Gracia"]), index: 2)))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        host.view.layoutIfNeeded()
+        host.rootView = screen(SetPlace(run: sung(["Santo"]), index: 0))
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertNotNil(host.view.window)
+        window.isHidden = true
+    }
 }
 
 /// The pedals and the letter.
@@ -136,7 +195,19 @@ final class StageControlsTests: XCTestCase {
         XCTAssertEqual(SongTextSize.larger(than: 1.75, on: StageTextSize.steps), 2.1)
         XCTAssertNil(SongTextSize.larger(than: 2.5, on: StageTextSize.steps))
         XCTAssertNil(SongTextSize.smaller(than: 1, on: StageTextSize.steps))
-        XCTAssertEqual(SongTextSize.scale(StageTextSize.standard, on: StageTextSize.steps), 1.3)
+    }
+
+    func testAtrilOpensInABiggerLetterOnATablet() {
+        XCTAssertEqual(StageTextSize.standard(width: 393), 1.3)
+        XCTAssertEqual(StageTextSize.standard(width: 599), 1.3)
+        XCTAssertEqual(StageTextSize.standard(width: 600), 1.75)
+        for width: CGFloat in [393, 1_180] { XCTAssertTrue(StageTextSize.steps.contains(StageTextSize.standard(width: width))) }
+    }
+
+    func testWhereToTapIsShownTwice() {
+        XCTAssertTrue(StageHint.isDue(seen: 0))
+        XCTAssertTrue(StageHint.isDue(seen: 1))
+        XCTAssertFalse(StageHint.isDue(seen: 2))
     }
 
     /// The way the chords step in: the shorter way round the circle.

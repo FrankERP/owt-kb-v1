@@ -178,3 +178,20 @@ final class SoundSessionTests: XCTestCase {
         XCTAssertEqual(SoundSession.options(for: .mix, mixSounds: false), [], "about to sound")
     }
 }
+
+/// Where the words can scroll by themselves.
+@MainActor
+final class AutoscrollOfferTests: XCTestCase {
+    func testNotInTwoColumns() {
+        let autoscroll = Autoscroll()
+        autoscroll.roomHeight = 800
+        autoscroll.wordsHeight = 2_000
+        XCTAssertTrue(autoscroll.isOffered)
+        autoscroll.drawn(inTwoColumns: true)
+        XCTAssertFalse(autoscroll.isOffered, "one column would go by and the other be left behind")
+        autoscroll.drawn(inTwoColumns: false)
+        XCTAssertTrue(autoscroll.isOffered)
+        autoscroll.wordsHeight = 700
+        XCTAssertFalse(autoscroll.isOffered, "the words already fit")
+    }
+}
