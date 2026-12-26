@@ -105,7 +105,7 @@ export default function TempoPill({
         setActive(true);
       }}
       aria-pressed={active}
-      aria-label={active ? `Detener el clic, ${bpm} BPM` : `Marcar tempo con clic, ${bpm} BPM`}
+      aria-label={`${active ? "Detener el clic" : "Marcar tempo con clic"}, ${bpm} BPM${timeSig ? `, compás ${timeSig}` : ""}`}
       // Absent while idle rather than "false": the ring rule keys on
       // [data-active="true"], and the attribute is the state.
       data-active={active || undefined}
@@ -115,6 +115,8 @@ export default function TempoPill({
       {/* The dot says «this one ticks». */}
       <span aria-hidden="true" className="h-2 w-2 rounded-full bg-accent" />
       {bpm} BPM
+      {/* The compás in here and not in a pill of its own: that one was alone on a phone's second row. */}
+      {timeSig && <span className="font-normal text-ink-dim">{timeSig}</span>}
     </button>
   );
 }
