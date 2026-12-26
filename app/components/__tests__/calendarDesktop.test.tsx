@@ -43,7 +43,10 @@ const page = (props: Props = {}) => (
     <CalendarView activeDays={ACTIVE} earlierDays={EARLIER} todayStr="2026-09-16" {...props} />
   </ToastProvider></CueDialogProvider></MotionProvider>
 );
-const mount = (props: Props = {}) => render(page(props));
+const mount = (props: Props = {}) => {
+  if (props.openDay) window.history.replaceState(null, "", `/schedule?d=${props.openDay}`);
+  return render(page(props));
+};
 /** A window whose width can change while the page is open. */
 function resizable() {
   let wide = true;
@@ -94,6 +97,13 @@ describe("the list and the service", () => {
   it("a link to one service of a day opens that one", () => {
     mount({ openDay: "2026-09-20", openService: "sp-20" });
     expect(pane().getAttribute("aria-label")).toContain("Noche de alabanza");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("coming back to a page Next kept does not open again the day whose link was let go", () => {
+    window.history.replaceState(null, "", "/schedule");
+    render(page({ openDay: "2026-09-27" }));
+    expect(pane().getAttribute("aria-label")).toContain("20 de septiembre");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

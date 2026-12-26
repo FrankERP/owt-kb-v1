@@ -264,7 +264,8 @@ fun AdminTab(
     services: List<AppService>? = null,
     servicesReadAt: Long? = null,
     clear: (now: Long) -> Boolean = { true },
-    readOthers: () -> Unit = {},
+    integrityReadAt: Long? = null,
+    readOthers: (now: Boolean) -> Unit = {},
     plan: (month: String) -> Unit = {},
     today: String = DayMath.cdmxToday(System.currentTimeMillis()),
 ) {
@@ -283,7 +284,7 @@ fun AdminTab(
     val readOld = {
         runner.act { store.loadIfStale() }
         runner.act { drafts.loadIfStale() }
-        readOthers()
+        readOthers(false)
     }
     // Each visit, and each time the app comes back to it: whatever is not from the last ten minutes, once.
     LifecycleStartEffect(store, drafts) {
@@ -291,7 +292,8 @@ fun AdminTab(
         onStopOrDispose { }
     }
     // Ten minutes in front without leaving. Without a signal it waits for the next visit, or a pull.
-    val old = !AdminNextStep.fresh(state.readAt, now) || !AdminNextStep.fresh(draftsState.readAt, now)
+    val old = !AdminNextStep.fresh(state.readAt, now) || !AdminNextStep.fresh(draftsState.readAt, now) ||
+        listOfNotNull(servicesReadAt, integrityReadAt).any { !AdminNextStep.fresh(it, now) }
     LaunchedEffect(old) { if (old) readOld() }
     // A publish or unpublish anywhere reads the list again.
     LaunchedEffect(drafts, draftsState.publicationChanges) { runner.act { drafts.loadIfStale() } }
@@ -299,7 +301,8 @@ fun AdminTab(
     LaunchedEffect(filter) { if (filter == AdminFilter.Approved) history.start() }
 
     AdminPullToRefresh({ done ->
-        readOthers()
+        // All of it, or the sentence would join a read of now with one of minutes ago.
+        readOthers(true)
         runner.perform({
             store.clearNotice()
             drafts.clearBanner()

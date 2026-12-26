@@ -130,7 +130,8 @@ private struct NextServiceView: View {
                 .foregroundStyle(WidgetInk.dim)
             }
             if service.ownTitle != nil || service.time != nil {
-                Text([service.ownTitle, service.time].compactMap { $0 }.joined(separator: " · "))
+                // The hour first: one line, and it is the name that can go without its end.
+                Text([service.time, service.ownTitle].compactMap { $0 }.joined(separator: " · "))
                     .font(.custom("Urbanist-SemiBold", size: 15, relativeTo: .subheadline))
                     .foregroundStyle(WidgetInk.ink)
             }

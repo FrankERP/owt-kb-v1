@@ -803,6 +803,7 @@ function SongRow({ song, n, onOpen, onQuickActions, dense = false, sheet = false
 }) {
   const longPress = useLongPress(() => onQuickActions?.(song));
   const leadNames = formatLeadNames(song.leads);
+  const original = song.play_key && song.key && !sameKey(song.play_key, song.key) ? formatKey(song.key) : null;
   if (sheet) {
     return (
       <button
@@ -817,7 +818,7 @@ function SongRow({ song, n, onOpen, onQuickActions, dense = false, sheet = false
               title. */}
           <span className="sr-only">Canción {n}: </span>
           <span className="block truncate font-body text-[17px] font-semibold leading-snug transition-colors group-hover:text-accent">{song.title}</span>
-          {(song.author || song.bpm) && (
+          {(song.author || song.bpm || original) && (
             <span className="flex min-w-0 items-center gap-2 font-body text-sm text-ink-muted">
               {song.author && <span className="truncate">{song.author}</span>}
               {song.bpm && (
@@ -826,16 +827,13 @@ function SongRow({ song, n, onOpen, onQuickActions, dense = false, sheet = false
                   {song.bpm}
                 </span>
               )}
+              {/* In this line and not beside the key: on a phone it cut a title as short as «Fuego nuevo». */}
+              {original && <span className="shrink-0 text-ink-dim">orig. {original}</span>}
             </span>
           )}
           {leadNames && <span className="block truncate font-body text-sm text-ink-muted">Dirige: {leadNames}</span>}
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {song.play_key && song.key && !sameKey(song.play_key, song.key) && (
-            <span className="font-label text-[11px] px-1.5 py-0.5 rounded border border-mono-700 bg-mono-800/50 text-mono-500 leading-tight">orig. {formatKey(song.key)}</span>
-          )}
-          <span className="rounded-full border border-ink/[0.18] px-2.5 py-1 font-label text-sm font-semibold text-ink">{formatKey(song.play_key || song.key)}</span>
-        </div>
+        <span className="shrink-0 rounded-full border border-ink/[0.18] px-2.5 py-1 font-label text-sm font-semibold text-ink">{formatKey(song.play_key || song.key)}</span>
       </button>
     );
   }
@@ -854,8 +852,8 @@ function SongRow({ song, n, onOpen, onQuickActions, dense = false, sheet = false
         {leadNames && <span className="block truncate font-label text-[11px] text-mono-500">Dirige: {leadNames}</span>}
       </div>
       <div className="flex items-center gap-1.5 shrink-0">
-        {song.play_key && song.key && !sameKey(song.play_key, song.key) && (
-          <span className="font-label text-[11px] px-1.5 py-0.5 rounded border border-mono-700 bg-mono-800/50 text-mono-500 leading-tight">orig. {formatKey(song.key)}</span>
+        {original && (
+          <span className="font-label text-[11px] px-1.5 py-0.5 rounded border border-mono-700 bg-mono-800/50 text-mono-500 leading-tight">orig. {original}</span>
         )}
         <span className="font-label text-xs font-semibold text-ink">{formatKey(song.play_key || song.key)}</span>
         {song.bpm && <span className="hidden w-10 text-right font-label text-[11px] text-mono-500 tabular-nums sm:inline">{song.bpm}</span>}

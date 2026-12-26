@@ -43,6 +43,7 @@ object PushPlatform {
 
     private const val PREFS = "push"
     private const val ASKED_KEY = "push.asked"
+    private const val SPLIT_KEY = "push.channels.split"
 
     /** This build was made with `google-services.json`. */
     val configured: Boolean get() = BuildConfig.FIREBASE_APP_ID.isNotEmpty()
@@ -74,17 +75,20 @@ object PushPlatform {
 
     /**
      * The channels of whoever is signed in. Made again it only takes a new name and description: the sound, the silence and
-     * the importance a person chose are theirs and stay. A new one starts no louder than the first ([PushChannel.startsAt]).
-     * One of a ministry they do not have goes from the phone's settings; should they join it later, Android brings it back
+     * the importance a person chose are theirs and stay. The first time, a new one starts no louder than the only one there
+     * was ([PushChannel.startsAt]); after that [PushChannel.MAIN] is Alabanza's, and turning it off says nothing about
+     * a ministry someone joins later. One of a ministry they do not have goes from the phone's settings; should they join it later, Android brings it back
      * as they left it.
      */
     fun setChannels(context: Context, channels: List<PushChannel>) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val split = prefs(context).getBoolean(SPLIT_KEY, false)
         channels.forEach { channel ->
             // Only a new one: Android also turns down a channel that is there, if the person never touched it.
-            val first = if (manager.getNotificationChannel(channel.id) == null) manager.getNotificationChannel(PushChannel.MAIN) else null
+            val first = if (!split && manager.getNotificationChannel(channel.id) == null) manager.getNotificationChannel(PushChannel.MAIN) else null
             manager.createNotificationChannel(made(channel, PushChannel.startsAt(first?.importance, NotificationManager.IMPORTANCE_DEFAULT)))
         }
+        if (!split) prefs(context).edit().putBoolean(SPLIT_KEY, true).apply()
         (PushChannel.IDS - channels.map { it.id }.toSet()).forEach { manager.deleteNotificationChannel(it) }
     }
 

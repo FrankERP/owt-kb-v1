@@ -482,11 +482,12 @@ export default function ServicesPanel({
    * Load the given sources independently. Each one reports its own success or
    * failure; a non-OK response or an unusable payload is an error, never an empty
    * array. Returns the sources that did NOT load, so a caller that just mutated
-   * can be honest about an incomplete refresh.
+   * can be honest about an incomplete refresh. In the background a failed source
+   * keeps what it had, its integrity summary included.
    */
   const loadSources = useCallback(
-    async (keys: readonly ServiceSourceKey[] = SERVICE_SOURCE_KEYS): Promise<ServiceSourceKey[]> => {
-      setSourceRecords(prev => reduceSourceRecords(prev, { type: "load_start", sources: keys }));
+    async (keys: readonly ServiceSourceKey[] = SERVICE_SOURCE_KEYS, background = false): Promise<ServiceSourceKey[]> => {
+      setSourceRecords(prev => reduceSourceRecords(prev, { type: "load_start", sources: keys, background }));
       const startedAt = Date.now();
       const results = await Promise.all(
         keys.map(async (key) => {
@@ -503,6 +504,7 @@ export default function ServicesPanel({
       for (const result of results) {
         if (result.key === "roles" && result.ok) setRoles(result.body as ServiceRole[]);
         if (result.key === "members" && result.ok) setMembers(result.body as MemberOption[]);
+        if (background && !result.ok) continue;
         // A failed integrity domain drops back to `null` (unproven) rather than
         // keeping a stale inventory that would read as proof.
         if (result.key === "roleTargets") {
@@ -520,7 +522,7 @@ export default function ServicesPanel({
           (acc, result) =>
             reduceSourceRecords(
               acc,
-              result.ok ? { type: "load_ok", source: result.key } : { type: "load_error", source: result.key },
+              result.ok ? { type: "load_ok", source: result.key } : { type: "load_error", source: result.key, background },
             ),
           prev,
         ),
@@ -549,7 +551,12 @@ export default function ServicesPanel({
     submitting || setlistSaving || !!copySource || showGenerator || !!monthEditor || overviewOpen || editModalOpen || copyAskOpen ||
     setlistOpen || messagesOpen || publishPlanOpen || overrideOpen || unpublishOpen;
   useEffect(() => {
-    if (boardExpired && tabVisible && !boardBusy) void loadSources();
+    if (!boardExpired || !tabVisible || boardBusy) return;
+    const readAgain = () => void loadSources(SERVICE_SOURCE_KEYS, true);
+    readAgain();
+    // Without a signal the read fails and the board stays as it was, until there is one.
+    window.addEventListener("online", readAgain);
+    return () => window.removeEventListener("online", readAgain);
   }, [boardExpired, tabVisible, boardBusy, loadSources]);
 
   // ── Delete ────────────────────────────────────────────────────────────────
