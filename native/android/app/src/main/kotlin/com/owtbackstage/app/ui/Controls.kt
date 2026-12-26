@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
@@ -58,20 +59,18 @@ import java.time.ZoneOffset
 /** One choice of [Segments]: its value, its words and an optional count. */
 data class Segment<T>(val value: T, val label: String, val count: Int? = null)
 
-/** The brand's segments (the iPhone's `BrandSegments`): accent capsules in a row that scrolls when it must. */
+/** The brand's one segmented control (the iPhone's `BrandSegments`): capsules in a row that scrolls when it must, the chosen one in the cyan. */
 @Composable
-fun <T> Segments(segments: List<Segment<T>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+fun <T> Segments(segments: List<Segment<T>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         segments.forEach { segment ->
             val on = segment.value == selected
-            val shape = CircleShape
             Row(
                 Modifier
+                    .alpha(if (enabled) 1f else 0.5f)
                     .defaultMinSize(minHeight = 36.dp)
-                    .clickable(role = Role.Tab, onClick = felt(Haptic.Pick) { onSelect(segment.value) })
-                    .clip(shape)
-                    .background(if (on) BS.accent else BS.ink.copy(alpha = 0.05f))
-                    .border(1.dp, if (on) Color.Transparent else BS.ink.copy(alpha = 0.10f), shape)
+                    .clickable(enabled = enabled, role = Role.Tab, onClick = felt(Haptic.Pick) { onSelect(segment.value) })
+                    .chosen(on)
                     .semantics {
                         this.selected = on
                         val count = segment.count
@@ -81,7 +80,7 @@ fun <T> Segments(segments: List<Segment<T>>, selected: T, onSelect: (T) -> Unit,
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                val ink = if (on) BS.base else BS.inkMuted
+                val ink = chosenInk(on)
                 Text(segment.label, style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = ink)
                 val count = segment.count
                 if (count != null && count > 0) {
@@ -93,7 +92,7 @@ fun <T> Segments(segments: List<Segment<T>>, selected: T, onSelect: (T) -> Unit,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
                             .clip(CircleShape)
-                            .background(if (on) BS.base.copy(alpha = 0.22f) else BS.accent.copy(alpha = 0.14f))
+                            .background(if (on) BS.onBrand.copy(alpha = 0.14f) else BS.accent.copy(alpha = 0.14f))
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
@@ -251,8 +250,8 @@ fun DateField(label: String, value: String, from: String, through: String, onPic
         )
         val colors = DatePickerDefaults.colors(
             containerColor = BS.base,
-            selectedDayContainerColor = BS.accent,
-            selectedDayContentColor = BS.base,
+            selectedDayContainerColor = BS.brand,
+            selectedDayContentColor = BS.onBrand,
             todayDateBorderColor = BS.accent,
             todayContentColor = BS.accent,
         )

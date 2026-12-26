@@ -36,8 +36,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -279,16 +277,14 @@ internal fun AdminField(
     }
 }
 
-/** A chip (the iPhone's `SongChip`): a tag, an artist, a Tipo. Filled in the accent when chosen; [removable] adds «×». */
+/** A chip (the iPhone's `SongChip`): a tag, an artist, a Tipo; [removable] adds «×». */
 @Composable
 internal fun AdminChip(text: String, selected: Boolean, onClick: () -> Unit, removable: Boolean = false, enabled: Boolean = true) {
     Row(
         Modifier
             .alpha(if (enabled) 1f else 0.5f)
             .clickable(enabled = enabled, role = if (removable) Role.Button else Role.Checkbox, onClick = felt(Haptic.Pick, onClick))
-            .clip(CircleShape)
-            .background(if (selected) BS.accent else BS.ink.copy(alpha = 0.06f))
-            .border(1.dp, if (selected) Color.Transparent else BS.ink.copy(alpha = 0.12f), CircleShape)
+            .chosen(selected)
             .semantics(mergeDescendants = true) {
                 contentDescription = if (removable) "Quitar $text" else text
                 if (!removable) stateDescription = if (selected) "elegido" else "sin elegir"
@@ -297,7 +293,7 @@ internal fun AdminChip(text: String, selected: Boolean, onClick: () -> Unit, rem
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        val ink = if (selected) BS.base else BS.ink
+        val ink = chosenInk(selected)
         Text(text, style = bsBody(14, if (selected) BodyWeight.Semibold else BodyWeight.Regular), color = ink)
         if (removable) LineIcon(LineIcons.close, 11.dp, ink)
     }
@@ -330,17 +326,7 @@ internal fun AdminSwitchRow(title: String, on: Boolean, onChange: (Boolean) -> U
             Text(title, style = bsBody(16, if (detail != null) BodyWeight.Semibold else BodyWeight.Regular), color = BS.ink)
             if (detail != null) Text(detail, style = bsBody(13), color = BS.inkDim)
         }
-        Switch(
-            checked = on,
-            onCheckedChange = null,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = BS.base,
-                checkedTrackColor = BS.accent,
-                uncheckedThumbColor = BS.inkMuted,
-                uncheckedTrackColor = BS.ink.copy(alpha = 0.08f),
-            ),
-        )
+        BrandSwitch(on, null, enabled)
     }
 }
 
@@ -350,7 +336,7 @@ internal fun AdminOutcomeLine(text: String, good: Boolean) {
     AdminLine(text, if (good) LineIcons.check else LineIcons.warning, if (good) BS.positive else BS.warning, size = 14)
 }
 
-/** The accent «+» circle at the end of a title row («Agregar miembro», «Nueva canción»). */
+/** The cyan «+» circle at the end of a title row («Agregar miembro», «Nueva canción»). */
 @Composable
 internal fun AccentPlusButton(description: String, onClick: () -> Unit) {
     Box(
@@ -361,8 +347,8 @@ internal fun AccentPlusButton(description: String, onClick: () -> Unit) {
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(BS.accent), contentAlignment = Alignment.Center) {
-            LineIcon(LineIcons.plus, 18.dp, BS.base)
+        Box(Modifier.size(40.dp).brandFill(CircleShape), contentAlignment = Alignment.Center) {
+            LineIcon(LineIcons.plus, 18.dp, BS.onBrand)
         }
     }
 }
@@ -388,8 +374,8 @@ internal fun AdminFiltersPill(count: Int, onClick: () -> Unit) {
             Text(
                 "$count",
                 style = bsBody(12, BodyWeight.Semibold),
-                color = BS.base,
-                modifier = Modifier.clip(CircleShape).background(BS.accent).padding(horizontal = 6.dp, vertical = 1.dp),
+                color = BS.onBrand,
+                modifier = Modifier.brandFill(CircleShape).padding(horizontal = 6.dp, vertical = 1.dp),
             )
         }
     }
@@ -804,10 +790,10 @@ private fun PersonHead(person: TeamPerson, options: PeopleOptions, photoBusy: Bo
                     .offset(2.dp, 2.dp)
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(BS.accent)
+                    .background(BS.brand)
                     .border(2.dp, BS.base, CircleShape),
                 contentAlignment = Alignment.Center,
-            ) { LineIcon(PeopleIcons.camera, 13.dp, BS.base) }
+            ) { LineIcon(PeopleIcons.camera, 13.dp, BS.onBrand) }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(person.shownName, style = bsDisplay(26), color = BS.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)

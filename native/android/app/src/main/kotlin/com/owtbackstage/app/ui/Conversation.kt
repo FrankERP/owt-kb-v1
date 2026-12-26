@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -307,11 +306,10 @@ private fun Composer(
                 Modifier
                     .size(38.dp)
                     .clickable(enabled = canSend, role = Role.Button, onClick = send)
-                    .clip(CircleShape)
-                    .background(if (canSend) BS.accent else BS.ink.copy(alpha = 0.15f))
+                    .chosen(canSend)
                     .semantics { contentDescription = "Enviar mensaje" },
                 contentAlignment = Alignment.Center,
-            ) { LineIcon(AdminIcons.arrowUp, 17.dp, BS.base) }
+            ) { LineIcon(AdminIcons.arrowUp, 17.dp, if (canSend) BS.onBrand else BS.inkDim) }
         }
         Text(
             ConversationCopy.composerHint(text, hint),

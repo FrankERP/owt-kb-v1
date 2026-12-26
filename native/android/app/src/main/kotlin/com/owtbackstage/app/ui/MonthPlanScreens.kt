@@ -30,8 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -748,12 +746,12 @@ fun MonthPlanBar(state: MonthPlanState, solvingSince: Long? = null, act: (MonthP
                 PlanView.Bar.Solving -> PlanWaiting(MonthPlanCopy.GENERATING, solvingSince)
                 is PlanView.Bar.Form -> Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(bar.countLine, style = bsBody(15, BodyWeight.Semibold), color = BS.ink, maxLines = 1, modifier = Modifier.weight(1f))
-                    PlanPillButton(MonthPlanCopy.GENERATE, enabled = bar.canGenerate) { act(MonthPlanAction.Generate) }
+                    BrandButton(MonthPlanCopy.GENERATE, { act(MonthPlanAction.Generate) }, enabled = bar.canGenerate, wide = false)
                 }
                 PlanView.Bar.Creating -> PlanWaiting(MonthPlanCopy.CREATING)
                 is PlanView.Bar.Done -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(bar.line, style = bsBody(15, BodyWeight.Semibold), color = BS.positive, maxLines = 2, modifier = Modifier.weight(1f))
-                    PlanPillButton(MonthPlanCopy.SEE_DRAFTS) { act(MonthPlanAction.OpenDrafts) }
+                    BrandButton(MonthPlanCopy.SEE_DRAFTS, { act(MonthPlanAction.OpenDrafts) }, wide = false)
                 }
                 is PlanView.Bar.Again -> PlanTwoButtons(listOf(bar.line), MonthPlanCopy.GENERATE_AGAIN to MonthPlanAction.Regenerate, MonthPlanCopy.CONTINUE to MonthPlanAction.ContinueCreate, act)
                 is PlanView.Bar.Regenerate -> PlanTwoButtons(listOf(bar.line), MonthPlanCopy.SEE_DRAFTS to MonthPlanAction.OpenDrafts, MonthPlanCopy.GENERATE_AGAIN to MonthPlanAction.Regenerate, act)
@@ -769,10 +767,10 @@ fun MonthPlanBar(state: MonthPlanState, solvingSince: Long? = null, act: (MonthP
                         PlanQuietButton(MonthPlanCopy.CHANGE_DATES) { act(MonthPlanAction.BackToForm) }
                         Spacer(Modifier.weight(1f).width(8.dp))
                         when (val primary = bar.primary) {
-                            PlanView.Primary.Generate -> PlanPillButton(MonthPlanCopy.GENERATE_AGAIN) { act(MonthPlanAction.Generate) }
+                            PlanView.Primary.Generate -> BrandButton(MonthPlanCopy.GENERATE_AGAIN, { act(MonthPlanAction.Generate) }, wide = false)
                             PlanView.Primary.Confirming -> PlanWaiting(MonthPlanCopy.CONFIRMING)
-                            PlanView.Primary.ConfirmEdit -> PlanPillButton(ProposalEditCopy.CONFIRM_UNSETTLED) { act(MonthPlanAction.ConfirmEdit) }
-                            is PlanView.Primary.Create -> PlanPillButton(primary.label) { act(MonthPlanAction.Create) }
+                            PlanView.Primary.ConfirmEdit -> BrandButton(ProposalEditCopy.CONFIRM_UNSETTLED, { act(MonthPlanAction.ConfirmEdit) }, wide = false)
+                            is PlanView.Primary.Create -> BrandButton(primary.label, { act(MonthPlanAction.Create) }, wide = false)
                             null -> Unit
                         }
                     }
@@ -793,7 +791,7 @@ private fun PlanTwoButtons(
     Row(verticalAlignment = Alignment.CenterVertically) {
         PlanQuietButton(quiet.first) { act(quiet.second) }
         Spacer(Modifier.weight(1f).width(8.dp))
-        PlanPillButton(pill.first) { act(pill.second) }
+        BrandButton(pill.first, { act(pill.second) }, wide = false)
     }
 }
 
@@ -820,26 +818,6 @@ private fun PlanWaiting(text: String, since: Long? = null) {
             }
         }
     }
-}
-
-/** The bar's main action: an accent capsule, 50dp tall. */
-@Composable
-internal fun PlanPillButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Text(
-        text,
-        style = bsBody(17, BodyWeight.Semibold),
-        color = BS.base,
-        maxLines = 1,
-        softWrap = false,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-            .alpha(if (enabled) 1f else 0.4f)
-            .defaultMinSize(minHeight = 50.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .clip(CircleShape)
-            .background(BS.accent)
-            .padding(horizontal = 24.dp, vertical = 14.dp),
-    )
 }
 
 /** The bar's second action: an accent outline, 44dp tall. */
@@ -922,23 +900,12 @@ internal fun MonthDayStrip(
 
 /** A switch with its title and an optional line under it («Cuenta para equidad»). */
 @Composable
-internal fun MonthSwitchRow(title: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true, tone: Color = BS.accent) {
+internal fun MonthSwitchRow(title: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = bsBody(16, BodyWeight.Semibold), color = BS.ink)
             detail?.let { Text(it, style = bsBody(13), color = BS.inkDim) }
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = BS.base,
-                checkedTrackColor = tone,
-                uncheckedThumbColor = BS.inkMuted,
-                uncheckedTrackColor = BS.ink.copy(alpha = 0.08f),
-                uncheckedBorderColor = BS.ink.copy(alpha = 0.2f),
-            ),
-        )
+        BrandSwitch(checked, onChange, enabled)
     }
 }

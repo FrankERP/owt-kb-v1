@@ -23,8 +23,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -506,20 +504,9 @@ private fun SwitchesBlock(
                             ProfileRow(
                                 row.label,
                                 detail = row.hint,
-                                onClick = if (saving) null else ({ set(row.field, !on) }),
+                                onClick = if (saving) null else felt(Haptic.Toggle) { set(row.field, !on) },
                                 trailing = {
-                                    Switch(
-                                        checked = on,
-                                        onCheckedChange = { set(row.field, it) },
-                                        enabled = !saving,
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = BS.base,
-                                            checkedTrackColor = BS.accent,
-                                            uncheckedThumbColor = BS.inkMuted,
-                                            uncheckedTrackColor = BS.ink.copy(alpha = 0.08f),
-                                            uncheckedBorderColor = BS.ink.copy(alpha = 0.2f),
-                                        ),
-                                    )
+                                    BrandSwitch(on, { set(row.field, it) }, enabled = !saving)
                                 },
                             )
                         }

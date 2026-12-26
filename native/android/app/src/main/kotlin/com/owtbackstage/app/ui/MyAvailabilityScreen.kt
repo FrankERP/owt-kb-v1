@@ -882,7 +882,7 @@ private fun SaveBar(state: MyAvailabilityState, busy: Boolean, justSaved: Boolea
 private fun SaveRow(text: String, save: () -> Unit, enabled: Boolean = true, busy: Boolean = false, done: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(text, style = bsBody(16, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.weight(1f))
-        BrandButton("Guardar", save, wide = false, busy = busy, enabled = enabled, done = done)
+        BrandButton("Guardar", save, Modifier.widthIn(min = 150.dp), wide = false, busy = busy, enabled = enabled, done = done)
     }
 }
 
@@ -1188,13 +1188,12 @@ private fun PickPill(text: String, on: Boolean, spoken: String, modifier: Modifi
     Text(
         text,
         style = bsBody(15, BodyWeight.Semibold),
-        color = if (on) BS.base else BS.inkMuted,
+        color = chosenInk(on),
         textAlign = TextAlign.Center,
         modifier = modifier
             .defaultMinSize(minHeight = 40.dp)
             .clickable(role = Role.Button, onClick = felt(Haptic.Pick, onClick))
-            .clip(CircleShape)
-            .background(if (on) BS.accent else BS.ink.copy(alpha = 0.06f))
+            .chosen(on)
             .semantics {
                 contentDescription = spoken
                 selected = on

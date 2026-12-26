@@ -804,7 +804,7 @@ fun ColumnScope.SwapContent(card: ClassCard, candidates: List<ClassCard>, state:
                     Text(c.responsable?.name ?: "Sin responsable", style = bsBody(14), color = BS.inkMuted)
                 }
                 if (on) {
-                    Box(Modifier.size(22.dp).clip(CircleShape).background(BS.accent), contentAlignment = Alignment.Center) { LineIcon(LineIcons.check, 12.dp, BS.base) }
+                    Box(Modifier.size(22.dp).brandFill(CircleShape), contentAlignment = Alignment.Center) { LineIcon(LineIcons.check, 12.dp, BS.onBrand) }
                 } else {
                     Box(Modifier.size(22.dp).border(1.5.dp, BS.inkDim, CircleShape))
                 }

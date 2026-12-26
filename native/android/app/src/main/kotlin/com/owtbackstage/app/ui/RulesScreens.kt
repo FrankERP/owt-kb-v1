@@ -35,8 +35,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -422,17 +420,16 @@ private fun RulesRebased(canSave: Boolean, review: () -> Unit, discard: () -> Un
     }
 }
 
-/** «Con cambios»: an accent capsule, filled while on. */
+/** «Con cambios», filled while on. */
 @Composable
 private fun RulesToggleChip(text: String, on: Boolean, toggle: () -> Unit) {
     Text(
         text,
         style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular),
-        color = if (on) BS.base else BS.accent,
+        color = chosenInk(on),
         modifier = Modifier
             .clickable(role = Role.Button, onClick = felt(Haptic.Pick, toggle))
-            .clip(CircleShape)
-            .background(if (on) BS.accent else BS.accent.copy(alpha = 0.12f))
+            .chosen(on)
             .semantics { selected = on }
             .defaultMinSize(minHeight = 36.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -902,11 +899,9 @@ private fun RulesCheckBox(on: Boolean) {
     Box(
         Modifier
             .size(24.dp)
-            .clip(shape)
-            .background(if (on) BS.accent else Color.Transparent)
-            .border(1.5.dp, if (on) BS.accent else BS.inkDim, shape),
+            .then(if (on) Modifier.brandFill(shape) else Modifier.border(1.5.dp, BS.inkDim, shape)),
         contentAlignment = Alignment.Center,
-    ) { if (on) LineIcon(LineIcons.check, 16.dp, BS.base) }
+    ) { if (on) LineIcon(LineIcons.check, 16.dp, BS.onBrand) }
 }
 
 /** A switch row with a title and a line under it. */
@@ -921,18 +916,7 @@ private fun RulesSwitchRow(title: String, detail: String, checked: Boolean, enab
             Text(title, style = bsBody(16, BodyWeight.Semibold), color = BS.ink)
             Text(detail, style = bsBody(13), color = BS.inkDim)
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = BS.base,
-                checkedTrackColor = BS.accent,
-                uncheckedThumbColor = BS.inkMuted,
-                uncheckedTrackColor = BS.ink.copy(alpha = 0.08f),
-                uncheckedBorderColor = BS.ink.copy(alpha = 0.2f),
-            ),
-        )
+        BrandSwitch(checked, onChange, enabled)
     }
 }
 
@@ -952,24 +936,21 @@ private fun <T> RulesGrid(items: List<T>, min: Dp, spacing: Dp = 8.dp, cell: @Co
     }
 }
 
-/** A place tile: filled in the tone while chosen. */
+/** A place tile: the brand's fill while chosen, or a [wash] of a tone for one that is taken off («Nunca le toca»). */
 @Composable
-private fun RulesPlaceTile(label: String, code: String?, on: Boolean, enabled: Boolean, onTone: Color, filled: Boolean, size: Int, onClick: () -> Unit) {
+private fun RulesPlaceTile(label: String, code: String?, on: Boolean, enabled: Boolean, wash: Color?, size: Int, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
-    val ink = when {
-        on && filled -> BS.base
-        on -> onTone
-        else -> BS.ink
-    }
+    val ink = if (wash == null) chosenInk(on) else if (on) wash else BS.ink
     Column(
         Modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.5f)
             .defaultMinSize(minHeight = 46.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = felt(if (filled) Haptic.Pick else Haptic.Toggle, onClick))
-            .clip(shape)
-            .background(if (on) (if (filled) onTone else onTone.copy(alpha = 0.16f)) else BS.ink.copy(alpha = 0.05f))
-            .border(1.dp, if (on) (if (filled) Color.Transparent else onTone.copy(alpha = 0.5f)) else BS.ink.copy(alpha = 0.10f), shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = felt(if (wash == null) Haptic.Pick else Haptic.Toggle, onClick))
+            .then(
+                if (wash != null && on) Modifier.clip(shape).background(wash.copy(alpha = 0.16f)).border(1.dp, wash.copy(alpha = 0.5f), shape)
+                else Modifier.chosen(on, shape),
+            )
             .semantics { selected = on }
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.Center,
@@ -1001,8 +982,7 @@ private fun RulesPlaceChoice(
                         code = if (notation) pattern.code else null,
                         on = pattern.wire == selection,
                         enabled = enabled,
-                        onTone = BS.accent,
-                        filled = true,
+                        wash = null,
                         size = 14,
                     ) { onSelect(pattern.wire) }
                 }
@@ -1496,8 +1476,7 @@ internal fun ColumnScope.RulesPersonContent(
                         code = if (state.showNotation) pattern.code else null,
                         on = on,
                         enabled = model.canToggleNever(state, base, pattern.wire),
-                        onTone = BS.negative,
-                        filled = false,
+                        wash = BS.negative,
                         size = 13,
                     ) { onEdit(edit.toggleNever(pattern.wire)) }
                 }
@@ -1639,14 +1618,13 @@ internal fun ColumnScope.RulesWeekContent(base: RulesView, editor: RulesWeekEdit
                     .size(48.dp)
                     .alpha(if (canAdd) 1f else 0.5f)
                     .clickable(enabled = canAdd, role = Role.Button, onClick = felt(Haptic.Pick) { onEditor(editor.copy(week = n)) })
-                    .clip(CircleShape)
-                    .background(if (on) BS.accent else BS.ink.copy(alpha = 0.06f))
+                    .chosen(on)
                     .semantics {
                         contentDescription = "Semana $n"
                         selected = on
                     },
                 contentAlignment = Alignment.Center,
-            ) { Text("$n", style = bsBody(18, BodyWeight.Semibold), color = if (on) BS.base else BS.ink) }
+            ) { Text("$n", style = bsBody(18, BodyWeight.Semibold), color = chosenInk(on)) }
         }
     }
     SheetTitle("Qué no le toca esa semana")

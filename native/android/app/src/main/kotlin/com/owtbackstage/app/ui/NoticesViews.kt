@@ -66,11 +66,10 @@ fun NoticesBell(unread: Int, open: () -> Unit) {
                     .align(Alignment.TopEnd)
                     .offset(x = (-3).dp, y = 5.dp)
                     .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
-                    .clip(CircleShape)
-                    .background(BS.accent)
+                    .brandFill(CircleShape)
                     .padding(horizontal = 5.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(badge, style = bsBody(11, BodyWeight.Extrabold), color = BS.base) }
+            ) { Text(badge, style = bsBody(11, BodyWeight.Extrabold), color = BS.onBrand) }
         }
     }
 }
