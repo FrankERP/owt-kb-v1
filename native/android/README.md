@@ -127,6 +127,7 @@ The web, the iPhone and Android answer the same way (the web's side is in [`docs
 | A colour, a focus | 120 ms | the same thing, in another state |
 | A small reveal, a toast, a row that makes room | 200 ms | something came, went or moved over |
 | A panel, a sheet, a fold | 320 ms | another part of the same screen |
+| Going back by the gesture | the page shrinks to 0.9 with the finger over the one it uncovers, and fades once let go | this is where it leads |
 | A song held to be moved | grows to 1.02 with a shadow, leans 2° at most, settles in 200 ms with no bounce | it is in your hand |
 | A light tick (`Haptic.Pick`) | one per value, or per row passed | one value among several |
 | A light tap (`Haptic.Toggle`) | one | switched on or off, or lifted |
@@ -158,6 +159,19 @@ One way for each, so a new screen reuses it:
 - **«Mantén para borrar»** is only for a finger: TalkBack and a keyboard get «Borrar …», which asks first.
 - **Sentence case** for anything read as words (menus, chips, tabs, toasts). Spaced capitals are only for the small section
   titles.
+
+## Going back
+
+The system's back and the top bar's arrow do the same thing (`SignedIn.back()`, in `ui/Screens.kt`), one page at a time.
+
+- **The page follows the finger** (`ui/PagePull.kt`): `under` is the page Back uncovers, drawn behind while the finger pulls.
+  It is null, and nothing moves until it is let go, where there is nothing to show first: a page that may ask before it
+  closes (`ADMIN_ASKS`, the composer, the Kids planner), «Mi disponibilidad» (the bars come back with the page) and a change
+  of tab. A new page needs its line there and in `back()`, and counts in `pagesUp`.
+- **A page with something to lose** has its own `BackHandler` inside, on only while there is something to lose, and it goes
+  first. Atril has its own too: its Back closes it at once.
+- **Sheets, dialogs and leaving the app** are the system's and Material's own. `enableOnBackInvokedCallback` in the manifest
+  turns all of it on from Android 13; the preview shows from Android 14, on some phones only with the gesture navigation.
 
 ## The moments that say how it went
 
