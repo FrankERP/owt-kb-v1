@@ -281,6 +281,10 @@ class LibraryTest {
         assertEquals("Elevation", LibraryFilters.artists(songs).first().name)
         assertEquals(listOf("fe", "gozo"), LibraryFilters.themes(songs).map { it.tag.slug })
         assertEquals(listOf("D", "G"), LibraryFilters.keys(songs))
+        // `C#` and `Db` read the same on the screen: one choice, which finds both.
+        val twice = listOf(tagged("x", "Db", emptyList(), null), tagged("y", "C#", emptyList(), null))
+        assertEquals(listOf("Db"), LibraryFilters.keys(twice))
+        assertEquals(listOf("x", "y"), LibraryFilters(key = "Db").apply(twice).map { it.id })
     }
 
     @Test fun aSetlistSongOpensItsPage() {
@@ -374,8 +378,9 @@ class TransposeTest {
     @Test fun keysAndChordsAreShownWithRealSymbols() {
         assertEquals("B♭", Transpose.shown("Bb"))
         assertEquals("F♯m", Transpose.shown(" F#m "))
-        assertEquals("G♭/B♭", Transpose.shown("Gb/Bb"))
+        assertEquals("F♯/B♭", Transpose.shown("Gb/Bb"))
         assertEquals("B♭", Transpose.shown("bb"))
+        assertEquals("B♭", Transpose.shown("B♭"))
         assertEquals("Modal", Transpose.shown("Modal"))
         assertEquals("", Transpose.shown(""))
         assertEquals("C♯m7♭5", Transpose.shownChord("C#m7b5"))
@@ -385,6 +390,36 @@ class TransposeTest {
         assertEquals("F sostenido menor", Transpose.spoken("F#m"))
         assertEquals("A menor", Transpose.spoken("Am"))
         assertEquals("Modal", Transpose.spoken("Modal"))
+    }
+
+    @Test fun aKeyIsShownByTheOneNameItGoesBy() {
+        assertEquals("D♭", Transpose.shown("C#"))
+        assertEquals("G♯m", Transpose.shown("Abm"))
+        assertEquals("F♯", Transpose.shown("Gb"))
+        assertEquals("D bemol", Transpose.spoken("C#"))
+        assertEquals("C♯m", Transpose.shown("C#m"))
+        // Where the spelling is what is chosen it stays, and a chord keeps its author's.
+        assertEquals("C♯", Transpose.asWritten("C#"))
+        assertEquals("C♯", Transpose.shownChord("C#"))
+    }
+
+    // The same table on the three apps: what a bracket holds, moved two up from G to A.
+    @Test fun onlyChordsAreMoved() {
+        val moved = mapOf(
+            "G" to "A", "G D" to "A E", "C#m7/G#" to "D#m7/A#", "Bb" to "C", "B♭" to "C", "Am - G" to "Bm - A",
+            "Gsus4" to "Asus4", "Cmaj7" to "Dmaj7", "Cadd9" to "Dadd9", "Dm7♭5" to "Em7♭5", "C6/9" to "D6/9", "D | G" to "E | A",
+        )
+        for ((typed, expected) in moved) {
+            assertTrue(typed, Transpose.isChords(typed))
+            assertEquals(typed, expected, Transpose.chord(typed, 2, "A"))
+        }
+        for (words in listOf("N.C.", "Coro", "Estribillo", "Final", "Bridge", "x2", "Fade out", "Do", "G Coro", "-", "")) {
+            assertFalse(words, Transpose.isChords(words))
+            assertEquals(words, Transpose.chord(words, 2, "A"))
+            assertEquals(words, Transpose.shownChord(words))
+        }
+        assertEquals("«Abre» is no A flat", "Abre", Transpose.shownChord("Abre"))
+        assertEquals("B♭ E♭", Transpose.shownChord("Bb Eb"))
     }
 
     @Test fun rootIndex() {
@@ -404,6 +439,8 @@ class ChordProTest {
         assertNull(ChordPro.wordsOnly(ChartLine.Chords(ChordPro.segments("[G] [D] [Em]"))))
         assertEquals(listOf(ChartLine.Text("Santo")), ChordPro.lines("[G] [D]\n[G]Santo", chords = false))
         assertEquals(ChartLine.Heading("Coro"), ChordPro.wordsOnly(ChartLine.Heading("Coro")))
+        assertTrue(ChordPro.hasChords("# Coro\n[G]Santo"))
+        assertFalse(ChordPro.hasChords("[Coro]\nSanto"))
     }
 
     @Test fun splitsALineIntoChordsOverTheirWords() {

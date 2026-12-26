@@ -479,7 +479,8 @@ object SongKeys {
      */
     fun accepts(raw: String): Boolean {
         val key = raw.trim()
-        if (Transpose.rootIndex(key) == null) return false
+        // Stored with plain letters, as every key is; the screen puts the symbols.
+        if (Transpose.rootIndex(key) == null || '♭' in key || '♯' in key) return false
         var rest = key.drop(1)
         // «Db» and «Do»: the second letter is an accidental only when it is «b» or «#».
         if (rest.firstOrNull() == 'b' || rest.firstOrNull() == '#') rest = rest.drop(1)

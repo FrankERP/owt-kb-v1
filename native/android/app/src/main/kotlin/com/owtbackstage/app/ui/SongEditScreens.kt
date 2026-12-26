@@ -475,7 +475,8 @@ fun SongKeyField(key: String, stored: String, allowNone: Boolean = true, enabled
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(Transpose.shown(key).ifEmpty { "Tono" }, style = bsLabel(16), color = if (key.isEmpty()) BS.inkDim else BS.key)
+        // In its own spelling: here it is the spelling that is being picked.
+        Text(Transpose.asWritten(key).ifEmpty { "Tono" }, style = bsLabel(16), color = if (key.isEmpty()) BS.inkDim else BS.key)
         LineIcon(PeopleIcons.updown, 12.dp, BS.inkDim)
     }
     if (picking) {

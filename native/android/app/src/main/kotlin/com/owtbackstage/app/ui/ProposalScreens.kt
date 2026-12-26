@@ -765,12 +765,12 @@ private fun SongKeyControl(song: DraftSong, approved: Boolean, setKey: (String) 
             if (!approved) LineIcon(EditIcons.updown, 9.dp, tint)
         }
         if (!approved) {
-            val own = listOf(song.playKey, song.key.orEmpty()).filter { it.isNotEmpty() && it !in ProposalCopy.keys }.distinct()
+            val own = listOf(song.playKey, song.key.orEmpty()).filter { mine -> mine.isNotEmpty() && ProposalCopy.keys.none { Transpose.same(it, mine) } }.distinct()
             DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = BS.raised) {
                 (own + ProposalCopy.keys).forEach { key ->
                     DropdownMenuItem(
-                        text = { Text(if (key == song.key) "${Transpose.shown(key)} (original)" else Transpose.shown(key), style = bsBody(16), color = BS.ink) },
-                        leadingIcon = if (key == song.playKey) ({ LineIcon(LineIcons.check, 14.dp, BS.accent) }) else null,
+                        text = { Text(if (Transpose.same(key, song.key.orEmpty())) "${Transpose.shown(key)} (original)" else Transpose.shown(key), style = bsBody(16), color = BS.ink) },
+                        leadingIcon = if (Transpose.same(key, song.playKey)) ({ LineIcon(LineIcons.check, 14.dp, BS.accent) }) else null,
                         onClick = {
                             open = false
                             setKey(key)
