@@ -436,7 +436,7 @@ function Row({ r, max, average, view, includeSpecials, saturdays, selected, onSe
     ? <span style={{ display: "inline-block", height: 8, width: Math.round(n * u), background: c }} /> : null;
   const nameClass = board
     ? "block max-w-full truncate text-left font-body text-[15px] font-semibold text-ink"
-    : "block max-w-full truncate text-left text-[13px] font-medium text-ink-muted";
+    : "block max-w-full truncate text-left text-[13px] font-normal text-ink-muted";
 
   return (
     <div
@@ -477,7 +477,7 @@ function Row({ r, max, average, view, includeSpecials, saturdays, selected, onSe
           )}
         </div>
       </div>
-      <div className={`${board ? "font-display text-[22px] font-semibold" : "text-xl font-medium"} text-ink-muted min-w-[24px] text-right`}>
+      <div className={`${board ? "font-display text-[22px] font-semibold" : "text-xl font-normal"} text-ink-muted min-w-[24px] text-right`}>
         <NumberRoll value={value} />
       </div>
     </div>

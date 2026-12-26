@@ -180,16 +180,19 @@ describe("SegmentedControl", () => {
           options={[
             { value: "G", label: "G", mark: true },
             { value: "A", label: "A" },
+            { value: "D", label: "D", mark: true },
           ]}
         />
       </MotionProvider>,
     );
     const g = screen.getByRole("radio", { name: "G" });
-    const dot = g.querySelector(".rounded-full.bg-accent") as HTMLElement;
-    expect(dot).not.toBeNull();
+    const dot = g.querySelector(".h-1.w-1") as HTMLElement;
+    // The chosen pill is filled with the accent's own cyan: there the dot takes the fill's dark ink.
+    expect(dot.className).toContain("bg-on-brand");
     expect(dot.className).toContain("bottom-[3px]");
     expect(dot.parentElement).toBe(g);
-    expect(screen.getByRole("radio", { name: "A" }).querySelector(".bg-accent")).toBeNull();
+    expect(screen.getByRole("radio", { name: "A" }).querySelector(".h-1.w-1")).toBeNull();
+    expect(screen.getByRole("radio", { name: "D" }).querySelector(".h-1.w-1")!.className).toContain("bg-accent");
   });
 
   // Five Propuestas filters at 390px measured 563px, and the PAGE scrolled

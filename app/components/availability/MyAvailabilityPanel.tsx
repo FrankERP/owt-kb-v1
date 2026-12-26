@@ -233,6 +233,7 @@ export default function MyAvailabilityPanel({ initialRev, initialDates, services
       {(dirty || saving || saved || conflict) && (
         <div
           data-availability-save-bar=""
+          data-screen-foot=""
           className="sticky bottom-[var(--bottom-nav-h,0px)] z-20 -mx-6 mt-8 flex items-center gap-3 border-t border-ink/[0.10] bg-surface-base px-6 py-3 pr-[calc(1.5rem+var(--assistant-fab-w,0px))]"
         >
           <p role="status" className="min-w-0 flex-1 font-body text-[15px] text-ink-muted">

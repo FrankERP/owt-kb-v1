@@ -369,7 +369,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
         {/* No hero means no painting service at all — the quiet-week state. */}
         {!hero ? (
           <QuietState text="Todavía no hay servicios publicados." icon={<CalendarIcon size={24} />}>
-            <Button variant="primary" href="/schedule">Ver calendario</Button>
+            <Button size="lg" href="/schedule">Ver calendario</Button>
           </QuietState>
         ) : (
           <>

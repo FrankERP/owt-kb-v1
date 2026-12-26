@@ -113,6 +113,12 @@ describe("Button", () => {
     expect(screen.getByRole("button").hasAttribute("data-active")).toBe(false);
   });
 
+  it("a full-width one sinks like a card, a narrow one like a button", () => {
+    render(<><Button className="w-full">Ancho</Button><Button className="max-w-full">Angosto</Button></>);
+    expect(screen.getByRole("button", { name: "Ancho" }).className).toContain("press-wide");
+    expect(screen.getByRole("button", { name: "Angosto" }).className).not.toContain("press-wide");
+  });
+
   it("size lg is the 44 px touch target", () => {
     render(<Button size="lg">Publicar</Button>);
     expect(screen.getByRole("button").className).toContain("min-h-[44px]");

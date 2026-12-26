@@ -35,7 +35,7 @@ const IDLE: PracticeState = { kind: "idle" };
 // `variant` is chrome only — the menu, the popup reservation and every failure
 // state are shared. `inline` is the accent pill that sits on the Setlist rail;
 // `hero` is the run sheet's one primary action (spec §12.1): the house Button's
-// `cta` variant at `lg`, the card's full width under its header (2026-10-21).
+// `primary` variant at `lg`, the card's full width under its header (2026-10-21).
 // Only the IDLE label differs: "Practicar" reads as one affordance among several,
 // "Ensayar el setlist" as the thing you came to do.
 export default function PracticePlaylistButton({

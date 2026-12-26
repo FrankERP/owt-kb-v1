@@ -18,7 +18,7 @@ export default function AudienceChips({ audience, className = "" }: { audience: 
           {b.monogram ? (
             <span
               aria-hidden="true"
-              className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1 font-label text-[9px] font-bold tracking-[0.04em] text-surface-base ${b.tone.solid}`}
+              className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1 font-label text-[9px] font-semibold tracking-[0.04em] text-surface-base ${b.tone.solid}`}
             >
               {b.monogram}
             </span>

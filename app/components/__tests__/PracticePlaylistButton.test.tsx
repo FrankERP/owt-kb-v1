@@ -198,7 +198,7 @@ describe("PracticePlaylistButton", () => {
     await act(async () => {});
 
     const trigger = getByRole("button", { name: /Ensayar/i });
-    // The `cta` button, full width (the Inicio redesign, 2026-10-21), not the
+    // The `primary` button, full width (the Inicio redesign, 2026-10-21), not the
     // accent pill: the variant is chrome only, so the menu behind it must be the
     // same one.
     expect(trigger.className).toContain("bg-brand");

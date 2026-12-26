@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installMotionTestEnv } from "./motionTestSetup";
 import { MotionProvider } from "../MotionProvider";
-import { TOAST_ACTION_MS, TOAST_MS, ToastProvider, useToast } from "../Toast";
+import { clearOfFoot, TOAST_ACTION_MS, TOAST_MS, ToastProvider, useToast } from "../Toast";
 
 installMotionTestEnv();
 afterEach(() => { cleanup(); document.body.innerHTML = ""; vi.useRealTimers(); });
@@ -14,6 +14,28 @@ function Trigger({ opts }: { opts: Parameters<ReturnType<typeof useToast>["toast
   return <button onClick={() => toast(opts)}>go</button>;
 }
 const wrap = (ui: React.ReactNode) => render(<MotionProvider><ToastProvider>{ui}</ToastProvider></MotionProvider>);
+
+describe("where it stands", () => {
+  const phone = { width: 390, height: 800 };
+  const stack = { left: 16, right: 374, height: 48 };
+  const foot = (top: number, height: number, left = 0, right = 390) => ({ top, height, bottom: top + height, left, right });
+
+  it("over the tab bar, and over the bar that stands on it", () => {
+    expect(clearOfFoot([], phone, stack)).toBe(0);
+    expect(clearOfFoot([foot(736, 64)], phone, stack)).toBe(64);
+    expect(clearOfFoot([foot(660, 76), foot(736, 64)], phone, stack)).toBe(140);
+  });
+
+  it("not over what it does not touch: a bar at rest up the page, one hidden, a button to one side", () => {
+    expect(clearOfFoot([foot(300, 76)], phone, stack)).toBe(0);
+    expect(clearOfFoot([foot(0, 0)], phone, stack)).toBe(0);
+    expect(clearOfFoot([foot(720, 56, 1360, 1416)], { width: 1440, height: 800 }, { left: 496, right: 944, height: 48 })).toBe(0);
+  });
+
+  it("over a floating button in its way", () => {
+    expect(clearOfFoot([foot(720, 56, 318, 374)], phone, stack)).toBe(80);
+  });
+});
 
 describe("Toast", () => {
   it("shows a status toast and removes it after its duration", () => {

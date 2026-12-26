@@ -194,7 +194,7 @@ export default function AvailabilityPanel() {
           <h1 className={PAGE_TITLE}>Disponibilidad</h1>
         </div>
         <QuietState failed role="alert" text={error}>
-          <Button variant="primary" onClick={() => { void fetchData(); }}>Intentar de nuevo</Button>
+          <Button size="lg" onClick={() => { void fetchData(); }}>Intentar de nuevo</Button>
         </QuietState>
       </div>
     );
@@ -404,7 +404,7 @@ function MatrixCell({ status, note }: { status: CellStatus; note?: string }) {
     const t = note ? `Asignado y no disponible — "${note}"` : "Asignado y no disponible";
     return (
       <span title={t} className="inline-flex items-center justify-center w-6 h-6 rounded-sm bg-negative-strong/20 border border-negative-strong/50">
-        <span className="text-negative-fg font-bold text-xs leading-none">!</span>
+        <span className="text-negative-fg font-extrabold text-xs leading-none">!</span>
       </span>
     );
   }

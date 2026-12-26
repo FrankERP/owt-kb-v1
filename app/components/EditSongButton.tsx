@@ -256,6 +256,7 @@ export default function EditSongButton({ post, inline }: { post: Post; inline?: 
           ref={triggerRef}
           type="button"
           onClick={handleOpen}
+          data-screen-foot=""
           className={`fixed z-40 flex items-center gap-2 rounded-full px-4 py-2.5 font-body font-semibold leading-tight text-sm shadow-lg transition-colors ${BRAND_FILL}`}
           // Steps left of the assistant bubble when it is on screen (`--assistant-fab-w`).
           style={{ bottom: "calc(1.5rem + var(--bottom-nav-h, 0px))", right: "calc(1.5rem + var(--assistant-fab-w, 0px))" }}
@@ -340,7 +341,7 @@ export default function EditSongButton({ post, inline }: { post: Post; inline?: 
                 ))}
                 <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-accent/20" />
                 <button type="button" aria-label="Aplicar negrita" onPointerDown={(e) => e.preventDefault()} onClick={() => wrapSelection("**")}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-accent/15 font-body text-sm font-bold text-mono-500 transition-colors hover:border-accent/40 hover:text-accent">
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-accent/15 font-body text-sm font-extrabold text-mono-500 transition-colors hover:border-accent/40 hover:text-accent">
                   B
                 </button>
                 <button type="button" aria-label="Aplicar cursiva" onPointerDown={(e) => e.preventDefault()} onClick={() => wrapSelection("*")}

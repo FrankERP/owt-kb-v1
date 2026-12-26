@@ -144,7 +144,9 @@ export function buttonClass(
         ? ICON_TONE[tone]
         : "";
   const p = titled ? "" : DISABLED_NO_POINTER;
-  return `${BASE} ${p} ${VARIANT[variant]} ${t} ${s} ${extra}`.replace(/\s+/g, " ").trim();
+  // 3 % of a full-width button is a lurch: it sinks like a card (brand.css, «The press»).
+  const w = /(^|\s)w-full(\s|$)/.test(extra) ? "press-wide" : "";
+  return `${BASE} ${p} ${VARIANT[variant]} ${t} ${s} ${w} ${extra}`.replace(/\s+/g, " ").trim();
 }
 
 type Common = {

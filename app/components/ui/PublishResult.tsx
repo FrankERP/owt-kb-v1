@@ -37,7 +37,7 @@ export default function PublishResult({ title, what, told, onClose }: PublishOut
   return (
     <div data-publish-result="" className="space-y-6 text-center">
       <div id={id} className="flex flex-col items-center gap-2">
-        <span aria-hidden="true" className="mb-1 flex h-14 w-14 animate-pop items-center justify-center rounded-full bg-positive-fg/15 text-positive-strong">
+        <span aria-hidden="true" className="mb-1 flex h-14 w-14 animate-scale-in items-center justify-center rounded-full bg-positive-fg/[0.14] text-positive-strong">
           <CheckIcon size={28} />
         </span>
         <p className="font-display text-2xl font-semibold leading-tight text-ink">{title}</p>
@@ -50,7 +50,7 @@ export default function PublishResult({ title, what, told, onClose }: PublishOut
         )}
         {/* A count is of people assigned, never of people reached. */}
         {told !== null && told > 0 && (
-          <p className="font-body text-[13px] leading-snug text-ink-muted">Según los avisos que tenga prendidos cada quien.</p>
+          <p className="font-body text-[13px] leading-snug text-ink-dim">Según los avisos que tenga prendidos cada quien.</p>
         )}
       </div>
       <Button autoFocus variant="primary" size="lg" className="w-full" aria-describedby={id} onClick={onClose}>

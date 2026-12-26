@@ -129,7 +129,7 @@ export default function ScheduleHeader({
             <Button type="button" variant="icon" aria-label="Año anterior" disabled={year <= MIN_YEAR} onClick={() => setYear((y) => Math.max(MIN_YEAR, y - 1))}>
               <ChevronLeftIcon size={16} />
             </Button>
-            <span className="font-display text-lg font-bold tabular-nums">{year}</span>
+            <span className="font-display text-lg font-semibold tabular-nums">{year}</span>
             <Button type="button" variant="icon" aria-label="Año siguiente" disabled={year >= MAX_YEAR} onClick={() => setYear((y) => Math.min(MAX_YEAR, y + 1))}>
               <ChevronRightIcon size={16} />
             </Button>

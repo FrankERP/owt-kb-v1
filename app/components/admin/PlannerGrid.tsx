@@ -3169,7 +3169,7 @@ function GridCellView({
       data-active={active ? "true" : undefined}
       className={`relative min-h-[44px] ${minWClass} rounded-lg border px-2 py-1.5 ${DENSE_CELL} transition-colors ${
         overflow ? "border-warning-fg/40 bg-warning-fg/5" : "border-accent/15 hover:border-accent/40"
-      } ${mutationLocked ? "cursor-not-allowed opacity-60" : "cursor-pointer"} ${active ? "ring-2 ring-accent ring-offset-2 ring-offset-surface-base" : ""} ${
+      } ${mutationLocked ? "cursor-not-allowed opacity-50" : "cursor-pointer"} ${active ? "ring-2 ring-accent ring-offset-2 ring-offset-surface-base" : ""} ${
         isDropTarget ? "border-accent bg-accent/10" : ""
       }`}
     >
@@ -3199,7 +3199,7 @@ function GridCellView({
         // Still emitted ONLY where it says something — `aria-expanded={active}`
         // once printed "collapsed" on all ~60 cells of a ten-column month.
         aria-expanded={active ? true : undefined}
-        className="absolute inset-0 rounded-lg disabled:cursor-not-allowed"
+        className="press-none absolute inset-0 rounded-lg disabled:cursor-not-allowed"
       />
       {/*
         `relative` is load-bearing: the overlay above is positioned, so without

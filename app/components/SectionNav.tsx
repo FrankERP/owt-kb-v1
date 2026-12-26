@@ -20,11 +20,15 @@ function Item({ id, label, active }: { id: string; label: string; active: boolea
       ref={ref}
       href={`#${id}`}
       aria-current={active ? "location" : undefined}
-      className={`relative font-body text-[15px] font-medium px-4 py-3 transition-colors whitespace-nowrap shrink-0 ${
-        active ? "text-accent" : "text-mono-500 dark:text-mono-400 hover:text-accent dark:hover:text-accent"
+      className={`relative font-body text-[15px] px-4 py-3 transition-colors whitespace-nowrap shrink-0 ${
+        active ? "font-semibold text-accent" : "font-normal text-mono-500 dark:text-mono-400 hover:text-accent dark:hover:text-accent"
       }`}
     >
-      {label}
+      {/* As wide as in semibold whether it is or not: the section changes while the page scrolls, and the
+          labels after it must not shift. */}
+      <span data-label={label} className="flex flex-col after:invisible after:h-0 after:overflow-hidden after:font-semibold after:content-[attr(data-label)]">
+        {label}
+      </span>
       {active && <SlidingIndicator id="section-nav" variant="underline" />}
     </a>
   );

@@ -175,8 +175,7 @@ export default function RehearsalPlayer({
                 >
                   <div className="flex items-center gap-3">
                     {/* Both controls keep the 44px hit box every playback control
-                        has; the loaded row's play is FILLED (the house `cta`
-                        fill, `roundCta`), an idle row's is a ring (`round`). */}
+                        has; the loaded row's play is FILLED (`roundCta`), an idle row's is a ring (`round`). */}
                     {current ? (
                       <Button
                         variant="roundCta"

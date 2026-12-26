@@ -38,7 +38,7 @@ export default class PanelBoundary extends React.Component<
     return (
       <QuietState failed text="No se pudo cargar esta sección.">
         <Button
-          variant="primary"
+          size="lg"
           onClick={() => {
             // Resetting before a reload would re-render the cached rejection and
             // throw again while the navigation is still in flight.

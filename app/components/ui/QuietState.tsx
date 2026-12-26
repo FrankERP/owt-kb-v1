@@ -16,7 +16,7 @@ type Props = Omit<ComponentPropsWithoutRef<"div">, "children"> & {
   icon?: ReactNode;
   /** `h1` where this is the whole page (`error.tsx`, `not-found.tsx`). */
   as?: "p" | "h1";
-  /** The one action. */
+  /** The one action, and a quiet one: the outlined `Button`, `size="lg"`. Only a whole-page error fills it. */
   children?: ReactNode;
 };
 

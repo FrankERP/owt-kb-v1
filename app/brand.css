@@ -1183,9 +1183,9 @@ html.has-bottom-nav .audio-player { padding-bottom: 0; }
    `scale`, never `transform`: it composes with a control's own translate, and with the inline
    transforms `motion` writes. `!important` because a control's own `transition-colors
    duration-fast` would otherwise drop the way back; the list holds everything those name.
-   A left-aligned control is a row; `.press-wide` says so of any other wide one. `.press-none` is for a
-   control whose `::after` covers its card: scaled, it would become that area's own box and the area
-   would shrink under the finger.
+   A left-aligned control is a row; `.press-wide` says so of any other wide one, and `Button` of its own
+   full-width ones. `.press-none` is for a control that covers what it sits on, itself (a dialog's
+   backdrop) or with its `::after` (a card's): scaled, that area would shrink under the finger.
    With reduced motion nothing sinks: a slight dim answers instead. */
 .press-wide,
 :is(button, a, [role="button"]).text-left {
@@ -1194,8 +1194,8 @@ html.has-bottom-nav .audio-player { padding-bottom: 0; }
 
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-motion="off"]) :is(button, a, summary, [role="button"]) {
-    transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, scale !important;
-    transition-duration: var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-base) !important;
+    transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, scale !important;
+    transition-duration: var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-base) !important;
     transition-timing-function: var(--ease-out) !important;
   }
   html:not([data-motion="off"]) :is(button, a, summary, [role="button"]):active:not(:disabled, [aria-disabled="true"], .press-none) {
@@ -1229,25 +1229,27 @@ html.has-bottom-nav .audio-player { padding-bottom: 0; }
    Pointer devices only: a narrow highlight crosses the fill ONCE on hover, never on
    tap, never repeated while hovered (the animation runs on :hover entry and holds
    at its end state because of `both`). Transform on a pseudo-element; the button
-   itself never repaints. */
+   itself never repaints. All of it inside (hover: hover): the clip it needs would also cut the
+   44 px area `.brand-hit` gives a finger. */
 .brand-btn-sheen {
   position: relative;
-  overflow: hidden;
-  isolation: isolate;
-}
-
-.brand-btn-sheen::after {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  content: "";
-  pointer-events: none;
-  opacity: 0;
-  background: linear-gradient(100deg, transparent 30%, var(--sheen-highlight) 50%, transparent 70%);
-  transform: translate3d(-100%, 0, 0);
 }
 
 @media (hover: hover) {
+  .brand-btn-sheen {
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .brand-btn-sheen::after {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    content: "";
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(100deg, transparent 30%, var(--sheen-highlight) 50%, transparent 70%);
+    transform: translate3d(-100%, 0, 0);
+  }
   .brand-btn-sheen:hover::after {
     opacity: 1;
     animation: shimmer 600ms var(--ease-out) both;
@@ -1339,7 +1341,7 @@ html.has-bottom-nav .audio-player { padding-bottom: 0; }
   }
 
   /* The press without movement. */
-  :is(button, a, summary, [role="button"]):active:not(:disabled, [aria-disabled="true"]) {
+  :is(button, a, summary, [role="button"]):active:not(:disabled, [aria-disabled="true"], .press-none) {
     opacity: 0.8;
   }
 }

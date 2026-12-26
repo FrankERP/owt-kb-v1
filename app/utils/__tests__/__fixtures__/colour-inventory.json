@@ -21,16 +21,16 @@
       "12": 154
     },
     "byDisposition": {
-      "exempt": 62,
-      "keep": 267,
+      "exempt": 63,
+      "keep": 269,
       "B": 123,
       "C": 7,
       "D": 13
     },
     "compositingClasses": 23,
-    "compositingSelectorOccurrences": 61,
-    "compositingClassNameOccurrences": 61,
-    "compositingRuleBodies": 53,
+    "compositingSelectorOccurrences": 62,
+    "compositingClassNameOccurrences": 63,
+    "compositingRuleBodies": 54,
     "lightCounterpartClasses": 13,
     "pairs": 3,
     "pairsDifferingInAlpha": 1
@@ -188,7 +188,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 574,
+      "line": 606,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -200,7 +200,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 1031,
+      "line": 1064,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -212,7 +212,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 1136,
+      "line": 1169,
       "disposition": "B",
       "reason": null
     },
@@ -224,7 +224,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 1145,
+      "line": 1178,
       "disposition": "B",
       "reason": null
     },
@@ -2240,7 +2240,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 1246,
+      "line": 1250,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2252,7 +2252,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 1246,
+      "line": 1250,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2264,7 +2264,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 1273,
+      "line": 1275,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2276,7 +2276,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 1273,
+      "line": 1275,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2288,7 +2288,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 1412,
+      "line": 1414,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2300,7 +2300,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 1412,
+      "line": 1414,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3056,18 +3056,6 @@
       "alpha": null,
       "utility": null,
       "carrier": "fill",
-      "line": 160,
-      "disposition": "B",
-      "reason": null
-    },
-    {
-      "file": "app/components/BottomNavBar.tsx",
-      "category": 8,
-      "categoryName": "svg-attribute",
-      "value": "fill=\"currentColor\"",
-      "alpha": null,
-      "utility": null,
-      "carrier": "fill",
       "line": 161,
       "disposition": "B",
       "reason": null
@@ -3088,11 +3076,11 @@
       "file": "app/components/BottomNavBar.tsx",
       "category": 8,
       "categoryName": "svg-attribute",
-      "value": "stroke=\"currentColor\"",
+      "value": "fill=\"currentColor\"",
       "alpha": null,
       "utility": null,
-      "carrier": "stroke",
-      "line": 101,
+      "carrier": "fill",
+      "line": 163,
       "disposition": "B",
       "reason": null
     },
@@ -3104,7 +3092,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 110,
+      "line": 102,
       "disposition": "B",
       "reason": null
     },
@@ -3116,7 +3104,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 121,
+      "line": 111,
       "disposition": "B",
       "reason": null
     },
@@ -3128,7 +3116,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 131,
+      "line": 122,
       "disposition": "B",
       "reason": null
     },
@@ -3140,7 +3128,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 141,
+      "line": 132,
       "disposition": "B",
       "reason": null
     },
@@ -3152,7 +3140,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 151,
+      "line": 142,
       "disposition": "B",
       "reason": null
     },
@@ -3164,7 +3152,19 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 159,
+      "line": 152,
+      "disposition": "B",
+      "reason": null
+    },
+    {
+      "file": "app/components/BottomNavBar.tsx",
+      "category": 8,
+      "categoryName": "svg-attribute",
+      "value": "stroke=\"currentColor\"",
+      "alpha": null,
+      "utility": null,
+      "carrier": "stroke",
+      "line": 160,
       "disposition": "B",
       "reason": null
     },
@@ -3296,19 +3296,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 354,
-      "disposition": "keep",
-      "reason": "Already theme-agnostic"
-    },
-    {
-      "file": "app/components/EditSongButton.tsx",
-      "category": 4,
-      "categoryName": "colour-keyword",
-      "value": "bg-transparent",
-      "alpha": null,
-      "utility": "bg",
-      "carrier": null,
-      "line": 522,
+      "line": 355,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3326,13 +3314,25 @@
     },
     {
       "file": "app/components/EditSongButton.tsx",
+      "category": 4,
+      "categoryName": "colour-keyword",
+      "value": "bg-transparent",
+      "alpha": null,
+      "utility": "bg",
+      "carrier": null,
+      "line": 524,
+      "disposition": "keep",
+      "reason": "Already theme-agnostic"
+    },
+    {
+      "file": "app/components/EditSongButton.tsx",
       "category": 8,
       "categoryName": "svg-attribute",
       "value": "stroke=\"currentColor\"",
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 537,
+      "line": 538,
       "disposition": "B",
       "reason": null
     },
@@ -3656,7 +3656,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 437,
+      "line": 438,
       "disposition": "B",
       "reason": null
     },
@@ -3668,7 +3668,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 445,
+      "line": 446,
       "disposition": "B",
       "reason": null
     },
@@ -3680,7 +3680,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 547,
+      "line": 548,
       "disposition": "B",
       "reason": null
     },
@@ -3692,7 +3692,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 555,
+      "line": 556,
       "disposition": "B",
       "reason": null
     },
@@ -3704,7 +3704,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 564,
+      "line": 565,
       "disposition": "B",
       "reason": null
     },
@@ -4178,7 +4178,7 @@
       "file": "app/brand.css",
       "kind": "selector",
       "class": "btn-sheen",
-      "count": 3,
+      "count": 4,
       "disposition": "exempt",
       "reason": "No colour in any rule body — needs no light counterpart"
     },
@@ -4711,6 +4711,14 @@
       "reason": "Usage site of a compositing class"
     },
     {
+      "file": "app/components/ui/SegmentedControl.tsx",
+      "kind": "className",
+      "class": "hit",
+      "count": 1,
+      "disposition": "keep",
+      "reason": "Usage site of a compositing class"
+    },
+    {
       "file": "app/components/ui/Skeleton.tsx",
       "kind": "className",
       "class": "skeleton",
@@ -4728,6 +4736,14 @@
     },
     {
       "file": "app/components/ui/Switch.tsx",
+      "kind": "className",
+      "class": "hit",
+      "count": 1,
+      "disposition": "keep",
+      "reason": "Usage site of a compositing class"
+    },
+    {
+      "file": "app/components/ui/Toast.tsx",
       "kind": "className",
       "class": "hit",
       "count": 1,
@@ -5189,7 +5205,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "skeleton"
+        "btn-sheen"
       ],
       "ordinal": 42,
       "disposition": "exempt",
@@ -5209,7 +5225,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "stage-hero"
+        "skeleton"
       ],
       "ordinal": 44,
       "disposition": "exempt",
@@ -5229,7 +5245,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "lit-card"
+        "stage-hero"
       ],
       "ordinal": 46,
       "disposition": "exempt",
@@ -5269,7 +5285,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "service-card"
+        "lit-card"
       ],
       "ordinal": 50,
       "disposition": "exempt",
@@ -5279,7 +5295,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "service-card-body"
+        "service-card"
       ],
       "ordinal": 51,
       "disposition": "exempt",
@@ -5292,6 +5308,16 @@
         "service-card-body"
       ],
       "ordinal": 52,
+      "disposition": "exempt",
+      "reason": "Rule body declares no colour"
+    },
+    {
+      "file": "app/brand.css",
+      "kind": "rule-body",
+      "classes": [
+        "service-card-body"
+      ],
+      "ordinal": 53,
       "disposition": "exempt",
       "reason": "Rule body declares no colour"
     }
