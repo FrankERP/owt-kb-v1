@@ -82,7 +82,8 @@ import ServiceReadinessCard, {
   type CardGates,
 } from "./ServiceReadinessCard";
 import { overrideAcknowledgement, type PublishWorkflowBlocker } from "./publishSelection";
-import { deleteNoticeLine, publishedNoticeLine, publishNoticeLine, saveNoticeLine, seatsOfRole } from "./noticeForecast";
+import { deleteNoticeLine, publishNoticeLine, publishTold, saveNoticeLine, seatsOfRole } from "./noticeForecast";
+import { dayTitle } from "@/app/utils/agenda";
 import PublishResult, { type PublishOutcome } from "@/app/components/ui/PublishResult";
 import { buildProposalHandoff } from "./proposalHandoff";
 import { useServiceHandoff } from "./serviceHandoffContext";
@@ -727,7 +728,7 @@ export default function ServicesPanel({
         // Verified from the dialog that published: it ends there, with no word on who was told, which
         // a lost answer never said. From any other dialog, as before.
         if (pending.kind === "publish" && (publishPlanOpen || overrideOpen)) {
-          setPublishResult({ ...published(pending.ids), detail: "Se confirmó que sí quedó publicado." });
+          setPublishResult({ ...published(pending.ids), told: null });
           void refreshAfterPublish();
           return;
         }
@@ -957,28 +958,26 @@ export default function ServicesPanel({
     [cards, selectedMonths],
   );
   const visibleRoles = useMemo(() => visibleCards.map(c => c.role), [visibleCards]);
-  /** What publishing these cards tells, and to how many (`noticeForecast.ts`). */
-  function publishNotice(ids: readonly string[]): string {
-    const chosen = cards.filter(c => ids.includes(c.role._id));
-    return publishNoticeLine(
-      chosen.map(c => ({
-        seats: seatsOfRole(c.role),
-        date: c.role.date,
-        hasSongs: c.readiness.setlistStatus === "ready" ? true : c.readiness.setlistStatus === "none" ? false : null,
-      })),
-      today,
-    );
+  /** The services a publish of these cards would tell people about (`noticeForecast.ts`). */
+  function publishForecast(ids: readonly string[]) {
+    return cards.filter(c => ids.includes(c.role._id)).map(c => ({
+      seats: seatsOfRole(c.role),
+      date: c.role.date,
+      hasSongs: c.readiness.setlistStatus === "ready" ? true : c.readiness.setlistStatus === "none" ? false : null,
+    }));
   }
-  /** «Servicio publicado / Domingo · dom 4 abr», «3 servicios publicados». */
+  const publishNotice = (ids: readonly string[]) => publishNoticeLine(publishForecast(ids), today);
+  /** «Servicio publicado / Domingo 4 de abril», «3 servicios publicados». A special also says its name. */
   function published(ids: readonly string[]): Pick<PublishOutcome, "title" | "what"> {
     if (ids.length !== 1) return { title: `${ids.length} servicios publicados` };
-    const card = cards.find((c) => c.role._id === ids[0]);
-    return { title: "Servicio publicado", what: card && serviceCardLabel(card.role) };
+    const role = cards.find((c) => c.role._id === ids[0])?.role;
+    const day = role && dayTitle(role.date.slice(0, 10));
+    return { title: "Servicio publicado", what: role?.service_name?.trim() ? `${role.service_name.trim()} · ${day}` : day };
   }
 
   /** What a publish of these says once it lands: read now, from the revision it sends. */
   function publishOutcome(ids: readonly string[]): PublishOutcome {
-    return { ...published(ids), detail: publishedNoticeLine(publishNotice(ids)) };
+    return { ...published(ids), told: publishTold(publishForecast(ids), today) };
   }
 
   // MA1 D7: «Lo vieron N de M» on the PUBLISHED cards shown (a draft is not visible to members).

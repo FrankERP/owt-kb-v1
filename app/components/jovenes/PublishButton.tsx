@@ -13,8 +13,8 @@ import { useToast } from "@/app/components/ui/Toast";
 import type { MinistryEventView } from "@/app/utils/ministryEventReads";
 import { dayTitle } from "@/app/utils/agenda";
 import { eventUrl, sendEventWrite } from "./eventWrite";
-import { publishAsk, publishedNotice, savedWords, todayInMexico } from "./publishWords";
-import PublishResult, { type PublishOutcome } from "@/app/components/ui/PublishResult";
+import { publishAsk, publishedTold, savedWords, todayInMexico } from "./publishWords";
+import PublishResult, { PUBLISH_LOST, type PublishOutcome } from "@/app/components/ui/PublishResult";
 
 export default function PublishButton({ event, name }: { event: MinistryEventView; name: string }) {
   const router = useRouter();
@@ -25,12 +25,14 @@ export default function PublishButton({ event, name }: { event: MinistryEventVie
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PublishOutcome | null>(null);
+  // No answer came: closing reads the list again, which says whether it was published.
+  const [lost, setLost] = useState(false);
   const noun = event.lesson ? "Clase" : "Reunión";
   const heading = `${name} · ${dayTitle(event.date)}`;
 
   function close() {
     setOpen(false);
-    if (result) router.refresh();
+    if (result || lost) router.refresh();
   }
 
   async function publish() {
@@ -38,19 +40,24 @@ export default function PublishButton({ event, name }: { event: MinistryEventVie
     if (!event.rev) return setError("Recarga la página para publicarla.");
     setBusy(true);
     setError(null);
+    setLost(false);
     try {
       const r = await sendEventWrite("PATCH", eventUrl(event.ministry, event._id), { _rev: event.rev, published: true });
-      if (!r.ok && !r.stale) return setError(r.message);
+      if (!r.ok && r.lost) {
+        setLost(true);
+        return setError(PUBLISH_LOST);
+      }
+      if (!r.ok && !r.stale) return setError(`No se publicó. ${r.message}`);
       if (r.ok) {
         // The board behind is refreshed on «Listo»: this button leaves with the draft it was on.
-        setResult({ title: savedWords(noun, { published: true, before: event }), what: heading, detail: publishedNotice(event, todayInMexico()) });
+        setResult({ title: savedWords(noun, { published: true, before: event }), what: heading, told: publishedTold(event, todayInMexico()) });
         return;
       }
       setOpen(false);
       toast({ message: `${r.message} Revisa los cambios antes de publicarla.`, tone: "error" });
       router.refresh();
     } catch {
-      setError("No se pudo publicar. Intenta de nuevo.");
+      setError(PUBLISH_LOST);
     } finally {
       setBusy(false);
     }
@@ -62,7 +69,7 @@ export default function PublishButton({ event, name }: { event: MinistryEventVie
         variant="primary"
         size="sm"
         aria-label={`Publicar ${name}, ${dayTitle(event.date)}`}
-        onClick={() => { setError(null); setResult(null); setAsk(publishAsk(event, todayInMexico())); setOpen(true); }}
+        onClick={() => { setError(null); setLost(false); setResult(null); setAsk(publishAsk(event, todayInMexico())); setOpen(true); }}
       >
         Publicar
       </Button>
@@ -82,7 +89,7 @@ export default function PublishButton({ event, name }: { event: MinistryEventVie
           <p className="font-body text-[15px] leading-snug text-ink-muted">{ask}</p>
           {error && <CueDialogStatus tone="error">{error}</CueDialogStatus>}
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" size="lg" onClick={() => setOpen(false)} disabled={busy}>Cancelar</Button>
+            <Button variant="ghost" size="lg" onClick={close} disabled={busy}>Cancelar</Button>
             <Button variant="primary" size="lg" onClick={publish} busy={busy} busyLabel="Publicando…">Publicar</Button>
           </div>
         </div>
