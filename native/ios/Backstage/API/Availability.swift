@@ -334,9 +334,18 @@ enum AvailabilityCopy {
     static let title = "Disponibilidad del equipo"
     static let entrySubtitle = "Quién no puede y quién lo cubre"
     static let loading = "Cargando disponibilidad"
-    static let loadFailed = "No se pudo cargar la disponibilidad. No podemos confirmar si hay conflictos."
+    static let unsure = "No podemos confirmar si hay conflictos."
+    static let loadFailed = "No se pudo cargar la disponibilidad. \(unsure)"
     static let retry = "Reintentar"
     static let forbidden = "Ya no tienes acceso de administrador."
+
+    /// What the screen says with nothing read: why, when the server said why, and always that no conflict shown is not
+    /// the same as none. Someone who lost the access has nothing to confirm.
+    static func failed(_ detail: String?) -> String {
+        guard let detail, !detail.isEmpty else { return loadFailed }
+        return detail == forbidden || detail.hasSuffix(unsure) ? detail : "\(detail) \(unsure)"
+    }
+
     static let nobody = "alguien que ya no está en la lista"
     static let lede = "No cambio ningún servicio por mi cuenta: tú decides. «Aplicar» guarda el cambio como si lo hicieras en Servicios."
     static let emptyConflicts = "Nadie asignado tiene marcada una fecha en la que le toca servir."

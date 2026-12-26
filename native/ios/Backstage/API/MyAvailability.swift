@@ -384,11 +384,11 @@ enum MyAvailabilityCopy {
         guard taps.count != 1 else {
             let day = DayMath.shortLabel(taps[0].date)
             if saving { return "Guardando el \(day)…" }
-            return taps[0].was == nil ? "Marcaste el \(day)" : "Quitaste el \(day)"
+            return taps[0].marked ? "Marcaste el \(day)" : "Quitaste el \(day)"
         }
         if saving { return "Guardando \(taps.count) días…" }
-        if taps.allSatisfy({ $0.was == nil }) { return "\(taps.count) días marcados" }
-        return taps.allSatisfy { $0.was != nil } ? "\(taps.count) días quitados" : "\(taps.count) días cambiados"
+        if taps.allSatisfy(\.marked) { return "\(taps.count) días marcados" }
+        return taps.allSatisfy { !$0.marked } ? "\(taps.count) días quitados" : "\(taps.count) días cambiados"
     }
 
     static func days(_ n: Int) -> String { n == 1 ? "1 día marcado" : "\(n) días marcados" }

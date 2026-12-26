@@ -602,7 +602,8 @@ struct MyAvailabilityScreen: View {
             guard hasSignal() else { return false }
             marks += 1
             editsUndo = nil
-            store.tapRemove(dates[0])
+            // A day that asked before marking: putting it back would tell the admins again.
+            store.tapRemove(dates[0], offersUndo: !asks(dates[0]))
         } else {
             marks += 1
             offer(dates.count == 1 ? "1 día quitado" : "\(dates.count) días quitados", store.unmark(dates))

@@ -116,7 +116,7 @@ struct AvailabilityScreen: View {
             .accessibilityElement(children: .combine)
         case .failed(let line):
             // Level 1 of UX §9: nothing below the header, never «sin conflictos».
-            QuietState(line.flatMap { $0.isEmpty ? nil : $0 } ?? AvailabilityCopy.loadFailed, .failed) {
+            QuietState(AvailabilityCopy.failed(line), .failed) {
                 Task { await controller.load() }
             }
             .frame(maxHeight: .infinity)
