@@ -360,6 +360,15 @@ class ScreenshotTest {
         }
     }
 
+    /** A part slowed down and repeating, with its two ends on the wave. */
+    @Test fun playerPractice() = shot("144-reproductor-practica") {
+        val mixes = remember {
+            MixPlayer.fixture(MainScope(), SampleData.mixState(MixPlayer.Status.Playing).let { it.copy(rate = 0.75f, loop = MixPlayer.Loop(it.duration * 0.2, it.duration * 0.4)) })
+        }
+        val state by mixes.state.collectAsState()
+        Column(Modifier.fillMaxWidth().background(BS.base).padding(top = 24.dp)) { MixPlayerSheet(state, mixes) }
+    }
+
     @Test fun miniPlayerAlone() = shot("31-barra-sola") {
         val mixes = remember { player() }
         val state by mixes.state.collectAsState()

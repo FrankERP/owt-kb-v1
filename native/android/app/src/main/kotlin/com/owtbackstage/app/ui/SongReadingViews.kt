@@ -77,9 +77,10 @@ internal fun TextStyle.scaled(by: Float): TextStyle =
 /**
  * «Acordes» or «Letra», and «Aa» at its end: what a person sets once and forgets (the letter size, whether the chords
  * show) opens under it instead of standing in a row each above the first chord. [chords]: there are chords to hide.
+ * [auto]: the page can move by itself.
  */
 @Composable
-internal fun ReadingHeader(text: String, icon: ImageVector, reading: SongReadingState, chords: Boolean) {
+internal fun ReadingHeader(text: String, icon: ImageVector, reading: SongReadingState, chords: Boolean, auto: Autoscroll? = null) {
     var open by rememberSaveable { mutableStateOf(false) }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -95,6 +96,7 @@ internal fun ReadingHeader(text: String, icon: ImageVector, reading: SongReading
                     },
                 contentAlignment = Alignment.Center,
             ) { RoundLabel("Aa", if (open) BS.accent else BS.ink) }
+            auto?.let { AutoscrollPill(it) }
         }
         AnimatedVisibility(open) {
             Row(

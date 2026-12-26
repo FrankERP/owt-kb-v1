@@ -241,7 +241,12 @@ private fun MixRow(mix: SongMix, track: MixPlayer.Track, mine: Boolean, player: 
             }
         }
         AnimatedVisibility(player != null && status != null && status !is MixPlayer.Status.Failed, enter = fadeIn(), exit = fadeOut()) {
-            if (player != null) MixScrubber(mix.bars, now, player)
+            if (player != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MixScrubber(mix.bars, now, player)
+                    MixPractice(now, player)
+                }
+            }
         }
     }
 }
@@ -267,7 +272,7 @@ private fun PlayGlyph(status: MixPlayer.Status?, size: Dp = 44.dp) {
 
 /** A filled triangle, nudged right so it sits in the circle's visual centre. */
 @Composable
-private fun PlayMark(size: Dp, color: Color) {
+internal fun PlayMark(size: Dp, color: Color) {
     Canvas(Modifier.size(size).padding(start = size * 0.08f)) {
         val path = Path().apply {
             moveTo(this@Canvas.size.width * 0.12f, 0f)
@@ -280,7 +285,7 @@ private fun PlayMark(size: Dp, color: Color) {
 }
 
 @Composable
-private fun PauseMark(size: Dp, color: Color) {
+internal fun PauseMark(size: Dp, color: Color) {
     Canvas(Modifier.size(size)) {
         val bar = this.size.width * 0.32f
         val radius = CornerRadius(bar / 3)
@@ -332,7 +337,21 @@ fun MixScrubber(bars: List<Int>, now: MixPlayer.State, player: MixPlayer, height
                     }
                 }
             },
-    ) { drawWave(bars, progress, played, rest) }
+    ) {
+        drawWave(bars, progress, played, rest)
+        now.loop?.let { drawPart(it, now.duration, played) }
+    }
+}
+
+/** The part being repeated, over the wave: its two ends, and a wash between them. */
+private fun DrawScope.drawPart(part: MixPlayer.Loop, duration: Double, color: Color) {
+    if (duration <= 0) return
+    val line = 2.dp.toPx()
+    fun x(seconds: Double) = (seconds / duration).toFloat().coerceIn(0f, 1f) * (size.width - line)
+    val start = x(part.start)
+    val end = part.end?.let(::x)
+    if (end != null) drawRect(color.copy(alpha = 0.10f), Offset(start, 0f), Size(end - start, size.height))
+    listOfNotNull(start, end).forEach { drawRect(color, Offset(it, 0f), Size(line, size.height)) }
 }
 
 private fun DrawScope.drawWave(bars: List<Int>, progress: Double, played: Color, rest: Color) {
@@ -492,6 +511,7 @@ fun MixPlayerSheet(now: MixPlayer.State, player: MixPlayer) {
             ) { PlayGlyph(now.status, 64.dp) }
             Jump(15, "Adelantar 15 segundos", canJump) { player.seekTo(now.elapsed + 15) }
         }
+        if (failure == null) MixPractice(now, player)
     }
 }
 
