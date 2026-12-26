@@ -27,7 +27,7 @@
 // jsdom applies no CSS, so these are class/attribute assertions by design: the
 // breakpoint behaviour is Tailwind's, the contract is that the classes are there.
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readFileSync } from "node:fs";
@@ -99,6 +99,42 @@ function stubFetch() {
     vi.fn(async (url: string) => ({
       ok: true,
       json: async () => PAYLOAD[url] ?? {},
+    })),
+  );
+}
+
+/** Two drafts with a team and no setlist: only «Publicar todos» can send them. `post` answers a publish. */
+function stubStaffedFetch(post: (body: { mode: string }) => Promise<Response> = async () => new Response("{}", { status: 200 })) {
+  const ana = { _id: "m1", member_name: "Ana", _key: "k1" };
+  const staffed = ROLES.map((r) => ({ ...r, leads: [ana] }));
+  // A proven single canonical target per role: without its integrity record a
+  // draft is «Revisar datos», a HARD blocker no override may acknowledge.
+  const targets = staffed.map((r) => ({
+    targetKey: `${r._type}:${r.date}`,
+    type: r._type,
+    canonicalCount: 1,
+    canonicalIds: [r._id],
+    canonicalState: "single",
+    publicState: "single",
+    memberVisibleCount: 0,
+    draftIds: [],
+    records: [{
+      id: r._id, rev: r._rev, type: r._type, serviceDate: r.date, published: false,
+      assignedRefs: ["m1"], members: [], danglingRefs: [],
+    }],
+    expectsLock: true,
+    lock: { id: `roleTarget.${r._type}.${r.date}`, rev: `lock-${r._id}`, state: "claimed", roleId: r._id, generation: 1 },
+    lockIssues: [],
+  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => init?.method === "POST" ? post(JSON.parse(String(init.body))) : ({
+      ok: true,
+      json: async () =>
+        url === SOURCE_ENDPOINTS.roles ? staffed
+        : url === SOURCE_ENDPOINTS.members ? [ana]
+        : url === SOURCE_ENDPOINTS.roleTargets ? { targets, recordIssues: [], lockIssues: [] }
+        : (PAYLOAD[url] ?? {}),
     })),
   );
 }
@@ -299,38 +335,7 @@ describe("the Servicios board", () => {
     // puedo esperar a tener las canciones para publicar los equipos»). Nothing
     // is READY, so the button is named after the commit the plan will offer.
     vi.unstubAllGlobals();
-    const ana = { _id: "m1", member_name: "Ana", _key: "k1" };
-    const staffed = ROLES.map((r) => ({ ...r, leads: [ana] }));
-    // A proven single canonical target per role: without its integrity record a
-    // draft is «Revisar datos», a HARD blocker no override may acknowledge.
-    const targets = staffed.map((r) => ({
-      targetKey: `${r._type}:${r.date}`,
-      type: r._type,
-      canonicalCount: 1,
-      canonicalIds: [r._id],
-      canonicalState: "single",
-      publicState: "single",
-      memberVisibleCount: 0,
-      draftIds: [],
-      records: [{
-        id: r._id, rev: r._rev, type: r._type, serviceDate: r.date, published: false,
-        assignedRefs: ["m1"], members: [], danglingRefs: [],
-      }],
-      expectsLock: true,
-      lock: { id: `roleTarget.${r._type}.${r.date}`, rev: `lock-${r._id}`, state: "claimed", roleId: r._id, generation: 1 },
-      lockIssues: [],
-    }));
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) => ({
-        ok: true,
-        json: async () =>
-          url === SOURCE_ENDPOINTS.roles ? staffed
-          : url === SOURCE_ENDPOINTS.members ? [ana]
-          : url === SOURCE_ENDPOINTS.roleTargets ? { targets, recordIssues: [], lockIssues: [] }
-          : (PAYLOAD[url] ?? {}),
-      })),
-    );
+    stubStaffedFetch();
     const { container } = mount();
     await waitFor(() => expect(container.querySelectorAll("[data-card-id]").length).toBe(2));
 
@@ -341,6 +346,49 @@ describe("the Servicios board", () => {
     // The plan: nothing ready, both drafts only through the override.
     expect(await screen.findByText("Solo con «Publicar todos» (2)")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Publicar todos (2)", hidden: false })).toBeTruthy();
+  });
+
+  async function openPublishAll(container: HTMLElement) {
+    await waitFor(() => expect(container.querySelectorAll("[data-card-id]").length).toBe(2));
+    fireEvent.click(screen.getByRole("button", { name: "Publicar todos (2)" }));
+    await screen.findByText("Solo con «Publicar todos» (2)");
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Publicar todos (2)" }));
+    return dialog;
+  }
+
+  it("ends a publish in its own dialog: progress in the pressed button, then what was published and who is told", async () => {
+    vi.unstubAllGlobals();
+    let land!: () => void;
+    stubStaffedFetch(() => new Promise((resolve) => { land = () => resolve(new Response("{}", { status: 200 })); }));
+    const { container } = mount();
+    const dialog = await openPublishAll(container);
+    expect(within(dialog).getByRole("button", { name: "Publicando…" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Publicar 0" })).toBeTruthy(); // the one not pressed keeps its word
+    expect(dialog.querySelector("[data-publish-result]")).toBeNull();
+
+    await act(async () => land());
+    expect(within(dialog).getByText("2 servicios publicados")).toBeTruthy();
+    expect(within(dialog).getByText("Se avisa a la persona asignada, según los avisos que tenga prendidos cada quien.")).toBeTruthy();
+    const done = within(dialog).getByRole("button", { name: "Listo" });
+    expect(document.activeElement).toBe(done);
+    fireEvent.click(done);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("claims nothing when the answer is lost, and a verified publish never invents who was told", async () => {
+    vi.unstubAllGlobals();
+    stubStaffedFetch(async ({ mode }) => {
+      if (mode !== "recover") throw new Error("lost");
+      return new Response("{}", { status: 200 });
+    });
+    const { container } = mount();
+    const dialog = await openPublishAll(container);
+    const verify = await within(dialog).findByRole("button", { name: "Verificar resultado" });
+    expect(dialog.querySelector("[data-publish-result]")).toBeNull();
+    fireEvent.click(verify);
+    expect(await within(dialog).findByText("Se confirmó que sí quedó publicado.")).toBeTruthy();
+    expect(dialog.textContent).not.toMatch(/avisa/i);
   });
 
   it("never offers a bulk publish for a past month, however publishable its drafts look", async () => {
@@ -495,8 +543,9 @@ describe("the «Integridad de datos» slot (bloque 4)", () => {
     fireEvent.click(open);
     await waitFor(() => expect(screen.queryByTestId("integrity-slot")).toBeNull());
     // The editor owns its page head (ADR-0070's Admin pass), so the h1 arrives with the
-    // dynamically imported `MonthGenerator` — awaited, not read synchronously.
-    expect(await screen.findByRole("heading", { level: 1, name: "Generar mes" })).toBeTruthy();
+    // dynamically imported `MonthGenerator` — awaited, not read synchronously, and with room for
+    // that import on a loaded machine.
+    expect(await screen.findByRole("heading", { level: 1, name: "Generar mes" }, { timeout: 5000 })).toBeTruthy();
   });
 });
 

@@ -159,6 +159,8 @@ import Checkbox from "@/app/components/ui/Checkbox";
 import DateField from "@/app/components/ui/DateField";
 import Menu, { MenuHeader, MenuItem } from "@/app/components/ui/Menu";
 import Switch from "@/app/components/ui/Switch";
+import ElapsedTime from "./ElapsedTime";
+import { useSeatFill } from "./useSeatFill";
 import { CLEAR_WHAT_LABEL, type ClearScope, type ClearWhat } from "./clearCells";
 
 // T4 of the drag-and-drop plan. `moveOccupant` composes the grid's single write
@@ -662,6 +664,9 @@ export default function PlannerGrid(props: PlannerGridProps) {
   const [pickedMove, setPickedMove] = useState<PickedMove | null>(null);
   const pickerRef = useRef<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
+  // Auto's answer fills the seats in place, in order.
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  useSeatFill(gridRef, autoState.pending);
   /**
    * Below `xl` there is no third column for the candidates, and a list stacked under
    * the whole month is a scroll away from the seat that was tapped — so the picker is
@@ -2201,7 +2206,7 @@ export default function PlannerGrid(props: PlannerGridProps) {
   // `xl:order-*` is the only thing that puts the chart on the left, and only
   // once there is width for it.
   const regions = (
-    <div className="flex flex-col gap-3 xl:flex-row xl:items-start">
+    <div ref={gridRef} className="flex flex-col gap-3 xl:flex-row xl:items-start">
       {centre}
       {pickerColumn}
       {pickerSheet}
@@ -2263,8 +2268,11 @@ export default function PlannerGrid(props: PlannerGridProps) {
           <Button variant="primary" size="lg"
             onClick={handleAutoClick}
             disabled={!!autoState.disabledReason || autoState.pending}
+            aria-busy={autoState.pending || undefined}
+            // The width of its longest label, so the row holds still when it starts and when it ends.
+            className="min-w-[13.5rem]"
           >
-            {autoState.pending ? "Calculando..." : "Auto-asignar con Solver"}
+            {autoState.pending ? <>Calculando... <ElapsedTime /></> : "Auto-asignar con Solver"}
           </Button>
         )}
         {mode === "create" && fillEmpty && (

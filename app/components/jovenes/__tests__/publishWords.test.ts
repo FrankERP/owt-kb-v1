@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { MinistryEventLine, MinistryEventSeat, MinistryEventView } from "@/app/utils/ministryEventReads";
 import { meetingNotices, snapshotOf } from "@/app/utils/ministryEventNotices";
 import { classNotices, classSnapOf } from "@/app/utils/ministryLessonNotices";
-import { publishAsk, publishNotifies, savedWords } from "../publishWords";
+import { publishAsk, publishedNotice, publishNotifies, publishTells, savedWords } from "../publishWords";
 
 const TODAY = "2026-12-23";
 const ME = "me";
@@ -17,8 +17,8 @@ const ev = (over: Partial<MinistryEventView>): MinistryEventView => ({
 const GROUP = { kind: "groups" as const, groups: ["otro-nivel"] };
 const LESSON = { series: "Libro", track: "libro" as const, done: false };
 
-/** Does the server's own code owe anybody a notice when this draft is published by ME? */
-function serverNotifies(e: MinistryEventView): boolean {
+/** Whom the server's own code owes a notice when this draft is published by ME. */
+function serverTells(e: MinistryEventView): Set<string> {
   const ref = (p: { memberId: string | null } | null | undefined) => (p?.memberId ? { member: { _ref: p.memberId } } : {});
   const row = (published: boolean) => ({
     ...e,
@@ -27,16 +27,17 @@ function serverNotifies(e: MinistryEventView): boolean {
     program: e.program.map((l) => ({ _key: l._key, label: l.label, ...ref(l) })),
   });
   const ctx = { actorId: ME, today: TODAY };
-  return (
-    meetingNotices(snapshotOf(row(false)), snapshotOf(row(true)), ctx).assigned.length > 0 ||
-    classNotices([classSnapOf(row(false))], [classSnapOf(row(true))], ctx).length > 0
-  );
+  return new Set([
+    ...meetingNotices(snapshotOf(row(false)), snapshotOf(row(true)), ctx).assigned.map((n) => n.memberId),
+    ...classNotices([classSnapOf(row(false))], [classSnapOf(row(true))], ctx).map((n) => n.memberId),
+  ]);
 }
 
 describe("publishNotifies", () => {
   it.each<[string, MinistryEventView, boolean]>([
     ["a meeting with somebody on it", ev({ seats: [seat("ana")] }), true],
     ["a meeting with somebody only in its program", ev({ program: [line("ana")] }), true],
+    ["a meeting where one person holds two things", ev({ seats: [seat("ana"), seat("beto", "predica"), seat(ME, "apoyo")], program: [line("ana")] }), true],
     ["a meeting nobody holds anything on", ev({}), false],
     ["a meeting where the only one is me", ev({ seats: [seat(ME)] }), false],
     ["a typed name", ev({ seats: [seat(null)] }), false],
@@ -45,9 +46,20 @@ describe("publishNotifies", () => {
     ["a class", ev({ audience: GROUP, kind: "group", lesson: LESSON, seats: [seat("ana")] }), true],
     ["a class with no responsable", ev({ audience: GROUP, kind: "group", lesson: LESSON }), false],
   ])("%s", (_name, e, expected) => {
-    expect(serverNotifies(e)).toBe(expected);
+    // The count the result shows is of these very people.
+    expect([...publishTells(e, TODAY)].sort()).toEqual([...serverTells(e)].sort());
+    expect(publishTells(e, TODAY).size > 0).toBe(expected);
     expect(publishNotifies(e, TODAY)).toBe(expected);
     expect(publishAsk(e, TODAY).includes("No se manda ningún aviso")).toBe(!expected);
+  });
+});
+
+describe("publishedNotice", () => {
+  it("counts people, not seats, and never promises a delivery", () => {
+    const two = ev({ seats: [seat("ana"), seat("beto", "predica")], program: [line("ana")] });
+    expect(publishedNotice(two, TODAY)).toBe("Se les avisa a las 2 personas asignadas, según los avisos que tenga prendidos cada quien.");
+    expect(publishedNotice(ev({ seats: [seat("ana")] }), TODAY)).toMatch(/^Se le avisa a la persona asignada,/);
+    expect(publishedNotice(ev({}), TODAY)).toBe("No se manda ningún aviso.");
   });
 });
 

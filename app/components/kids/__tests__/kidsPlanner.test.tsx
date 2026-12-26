@@ -863,6 +863,40 @@ describe("KidsPlanner — the board shows what a dropdown hid", () => {
   });
 });
 
+describe("KidsPlanner — publishing a Sunday ends in its own dialog", () => {
+  const draft = { date: "2099-09-06", published: false, seats: { chiquitos: "c1", medianos: "d1" } };
+  const openPublish = () => {
+    withProviders(
+      <KidsPlanner initialMonth="2099-09" initialPairs={PAIRS} initialMembers={MEMBERS} initialSchedules={[draft]} />,
+    );
+    fireEvent.click(within(screen.getByLabelText("Domingo, 6 de septiembre")).getByRole("button", { name: "Publicar" }));
+    const dialog = screen.getByRole("dialog", { name: "Publicar domingo" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Publicar" }));
+    return dialog;
+  };
+
+  it("says which Sunday and how many people are assigned, only once the server has it", async () => {
+    let land!: () => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => { land = () => resolve({ ok: true, json: async () => ({}) }); })));
+    const dialog = openPublish();
+    expect(within(dialog).getByRole("button", { name: "Publicando…" })).toBeTruthy();
+    expect(within(dialog).queryByText("Domingo publicado")).toBeNull();
+    land();
+    expect(await within(dialog).findByText("Domingo publicado")).toBeTruthy();
+    expect(within(dialog).getByText(/a las 4 personas asignadas/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Listo" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("a refusal stays in the dialog, and the Sunday stays a draft", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500 }));
+    const dialog = openPublish();
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(/No se pudo publicar/);
+    expect(within(dialog).getByRole("button", { name: "Publicar" })).toBeTruthy();
+    expect(within(dialog).queryByText("Domingo publicado")).toBeNull();
+  });
+});
+
 describe("KidsPlanner — a failed save never reads as success", () => {
   it("surfaces the failure, resets the loading flag and keeps the changes dirty", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 500 });

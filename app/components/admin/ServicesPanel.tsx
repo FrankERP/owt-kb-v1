@@ -82,7 +82,8 @@ import ServiceReadinessCard, {
   type CardGates,
 } from "./ServiceReadinessCard";
 import { overrideAcknowledgement, type PublishWorkflowBlocker } from "./publishSelection";
-import { deleteNoticeLine, publishNoticeLine, saveNoticeLine, seatsOfRole } from "./noticeForecast";
+import { deleteNoticeLine, publishedNoticeLine, publishNoticeLine, saveNoticeLine, seatsOfRole } from "./noticeForecast";
+import PublishResult, { type PublishOutcome } from "@/app/components/ui/PublishResult";
 import { buildProposalHandoff } from "./proposalHandoff";
 import { useServiceHandoff } from "./serviceHandoffContext";
 import type {
@@ -350,6 +351,8 @@ export default function ServicesPanel({
   const [unpublishCard, setUnpublishCard] = useState<ServiceCardModel | null>(null);
   const [unpublishOpen, setUnpublishOpen] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
+  /** What the server confirmed, drawn in the dialog that asked, until «Listo». Cleared by the next open. */
+  const [publishResult, setPublishResult] = useState<PublishOutcome | null>(null);
   /**
    * A lost/timed-out publish or unpublish response. Repeat submission is disabled
    * until the read-only `recover` mode says what actually committed.
@@ -648,6 +651,8 @@ export default function ServicesPanel({
     success: string;
     fallback: string;
     onDone: () => void;
+    /** A publish ends in its own dialog; an unpublish closes with a toast. */
+    result?: PublishOutcome;
   }): Promise<void> {
     if (pendingOutcome) {
       setPublishError("El resultado anterior es desconocido. Verifícalo antes de reintentar.");
@@ -663,7 +668,11 @@ export default function ServicesPanel({
         signal: abort.signal,
         body: JSON.stringify(input.body),
       });
-      if (res.ok) {
+      if (res.ok && input.result) {
+        setPublishResult(input.result);
+        // Not awaited: the result never waits for the board behind it.
+        void refreshAfterPublish();
+      } else if (res.ok) {
         input.onDone();
         showToast(mutationOutcomeMessage(input.success, await loadSources()));
       } else {
@@ -684,6 +693,12 @@ export default function ServicesPanel({
       abort.done();
       setSubmitting(false);
     }
+  }
+
+  /** Reload the board after a confirmed publish; only a failed reload has something to say. */
+  async function refreshAfterPublish() {
+    const failed = await loadSources();
+    if (failed.length > 0) showToast(mutationOutcomeMessage("", failed));
   }
 
   /** Read-only outcome verification. An observed commit is recovered success. */
@@ -709,6 +724,13 @@ export default function ServicesPanel({
       if (res.ok) {
         setPendingOutcome(null);
         setPublishError(null);
+        // Verified from the dialog that published: it ends there, with no word on who was told, which
+        // a lost answer never said. From any other dialog, as before.
+        if (pending.kind === "publish" && (publishPlanOpen || overrideOpen)) {
+          setPublishResult({ ...published(pending.ids), detail: "Se confirmó que sí quedó publicado." });
+          void refreshAfterPublish();
+          return;
+        }
         setPublishPlanOpen(false);
         setOverrideOpen(false);
         setUnpublishOpen(false);
@@ -747,6 +769,7 @@ export default function ServicesPanel({
       success: entries.length === 1 ? "Servicio publicado." : `${entries.length} servicios publicados.`,
       fallback: "Error al publicar.",
       onDone: () => { setPublishPlanOpen(false); setOverrideOpen(false); },
+      result: publishOutcome(entries.map(e => e.id)),
     });
   }
 
@@ -774,6 +797,7 @@ export default function ServicesPanel({
       success: entries.length === 1 ? "Servicio publicado." : `${entries.length} servicios publicados.`,
       fallback: "Error al publicar.",
       onDone: () => { setPublishPlanOpen(false); setOverrideOpen(false); },
+      result: publishOutcome(entries.map(e => e.id)),
     });
   }
 
@@ -791,6 +815,7 @@ export default function ServicesPanel({
       success: "Servicio publicado.",
       fallback: "Error al publicar.",
       onDone: () => { setOverrideOpen(false); setPublishPlanOpen(false); },
+      result: publishOutcome([card.role._id]),
     });
   }
 
@@ -816,6 +841,7 @@ export default function ServicesPanel({
     const guard = guardControl(sources, "publishReady");
     if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
     setPublishError(null);
+    setPublishResult(null);
     setPublishPlan(buildPublishConfirmation(cards));
     openDialog();
     setPublishPlanOpen(true);
@@ -825,6 +851,7 @@ export default function ServicesPanel({
     const guard = guardControl(sources, "publishReady");
     if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
     setPublishError(null);
+    setPublishResult(null);
     setOverrideCard(card);
     openDialog();
     setOverrideOpen(true);
@@ -942,6 +969,18 @@ export default function ServicesPanel({
       today,
     );
   }
+  /** «Servicio publicado / Domingo · dom 4 abr», «3 servicios publicados». */
+  function published(ids: readonly string[]): Pick<PublishOutcome, "title" | "what"> {
+    if (ids.length !== 1) return { title: `${ids.length} servicios publicados` };
+    const card = cards.find((c) => c.role._id === ids[0]);
+    return { title: "Servicio publicado", what: card && serviceCardLabel(card.role) };
+  }
+
+  /** What a publish of these says once it lands: read now, from the revision it sends. */
+  function publishOutcome(ids: readonly string[]): PublishOutcome {
+    return { ...published(ids), detail: publishedNoticeLine(publishNotice(ids)) };
+  }
+
   // MA1 D7: «Lo vieron N de M» on the PUBLISHED cards shown (a draft is not visible to members).
   const seenRoleIds = useMemo(
     () => visibleCards.filter((c) => c.readiness.publishState !== "draft").map((c) => c.role._id),
@@ -1664,12 +1703,14 @@ export default function ServicesPanel({
       {/* `Publicar listos` — the readiness-aware bulk confirmation */}
       <Modal
         open={publishPlanOpen && !!publishPlan}
-        title="Publicar listos"
+        title={publishResult ? "Publicado" : "Publicar listos"}
         onClose={() => { setPublishPlanOpen(false); setPublishError(null); }}
         status={publishError}
         busy={submitting}
       >
-        {publishPlan && (
+        {publishResult ? (
+          <PublishResult {...publishResult} onClose={() => setPublishPlanOpen(false)} />
+        ) : publishPlan && (
           <div key={`publish-${dialogSeq}`} className={CARD_STYLE.dialog}>
             <p className="font-body text-sm text-mono-400">
               «Publicar {publishPlan.selected.length}» envía solo los servicios que pasaron toda
@@ -1767,12 +1808,14 @@ export default function ServicesPanel({
         return (
           <Modal
             open={overrideOpen && !!overrideCard}
-            title="Publicar de todos modos"
+            title={publishResult ? "Publicado" : "Publicar de todos modos"}
             onClose={() => { setOverrideOpen(false); setPublishError(null); }}
             status={publishError}
             busy={submitting}
           >
-            {overrideCard && (
+            {publishResult ? (
+              <PublishResult {...publishResult} onClose={() => setOverrideOpen(false)} />
+            ) : overrideCard && (
             <div key={`override-${dialogSeq}`} className={CARD_STYLE.dialog}>
               <p className={`font-body text-sm text-mono-400 ${CARD_STYLE.longText}`}>
                 {serviceCardLabel(overrideCard.role)}
@@ -1842,6 +1885,7 @@ export default function ServicesPanel({
               onConfirm={() => unpublishService(unpublishCard)}
               onVerify={verifyPendingOutcome}
               confirmLabel="Ocultar"
+              progressLabel="Ocultando…"
               loading={submitting}
               disabled={!cardGates.unpublish.enabled}
               unknownOutcome={!!pendingOutcome}
@@ -1894,6 +1938,7 @@ function PublicationFooter({
   onConfirm,
   onVerify,
   confirmLabel,
+  progressLabel = "Publicando…",
   loading,
   disabled,
   unknownOutcome,
@@ -1904,6 +1949,7 @@ function PublicationFooter({
   onConfirm: () => void;
   onVerify: () => void;
   confirmLabel: string;
+  progressLabel?: string;
   loading: boolean;
   disabled?: boolean;
   unknownOutcome?: boolean;
@@ -1916,6 +1962,8 @@ function PublicationFooter({
    */
   secondary?: { label: string; onClick: () => void; disabled?: boolean };
 }) {
+  // The press advances inside the button that was pressed; the other one only waits.
+  const [pressed, setPressed] = useState<"confirm" | "secondary" | null>(null);
   return (
     <div className="flex flex-wrap gap-3">
       {/*
@@ -1946,25 +1994,27 @@ function PublicationFooter({
       ) : (
         <button
           type="button"
-          onClick={onConfirm}
+          onClick={() => { setPressed("confirm"); onConfirm(); }}
           disabled={loading || disabled}
+          aria-busy={(loading && pressed === "confirm") || undefined}
           className={`min-h-[44px] flex-1 rounded-lg px-3 font-body font-semibold leading-tight text-sm transition-colors disabled:opacity-50 ${
             danger
               ? "bg-availability-deep/70 hover:bg-availability-deep"
               : "bg-surface-accent-solid text-on-fill hover:bg-accent-deep/80 dark:hover:bg-accent/30"
           }`}
         >
-          {loading ? "Guardando..." : confirmLabel}
+          {loading && pressed === "confirm" ? progressLabel : confirmLabel}
         </button>
       )}
       {secondary && !unknownOutcome && (
         <button
           type="button"
-          onClick={secondary.onClick}
+          onClick={() => { setPressed("secondary"); secondary.onClick(); }}
           disabled={loading || secondary.disabled}
+          aria-busy={(loading && pressed === "secondary") || undefined}
           className="min-h-[44px] flex-1 rounded-lg border border-warning-fg/50 bg-warning-fg/10 px-3 font-body font-semibold leading-tight text-sm text-warning-faint transition-colors hover:bg-warning-fg/20 disabled:opacity-50"
         >
-          {loading ? "Guardando..." : secondary.label}
+          {loading && pressed === "secondary" ? progressLabel : secondary.label}
         </button>
       )}
     </div>
