@@ -201,7 +201,7 @@ final class SnapshotTests: XCTestCase {
                 },
                 scheme: scheme, to: "\(dir)/19-admin-sin-publicar-entrada-\(suffix).png"
             )
-            // The Admin tab as it opens: the drafts, the folded options, the queue (Frank,
+            // The Admin tab as it opens: the next step, the folded options, the queue (Frank,
             // 2026-12-10); then the fold opened, with its rows.
             for (open, name) in [(false, "19b-admin-opciones-plegadas"), (true, "19c-admin-opciones-abiertas")] {
                 try render(
@@ -209,7 +209,8 @@ final class SnapshotTests: XCTestCase {
                         TopBar(me: me) {}
                         AdminProposalList(proposals: .loaded(reviewList), filter: .constant(.pending), open: { _ in }, retry: {}) {
                             AdminNextStepCard(step: open ? .done : .publish(count: 3, months: ["enero"])) {}
-                            DraftServicesEntry(drafts: .loaded(drafts)) {}
+                            // The sentence stands for this row while it is about it.
+                            if open { DraftServicesEntry(drafts: .loaded([])) {} }
                             AdminOptionsFold(open: .constant(open), attention: nil) {
                                 GenerateMonthEntry(pending: false) {}
                                 EditMonthEntry {}
