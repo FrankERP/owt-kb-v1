@@ -17,13 +17,13 @@ import { isThreadOpen } from "@/app/utils/proposalThread";
 import CueDialog from "./ui/CueDialog";
 import { themeColour } from "@/app/utils/themeColour";
 import { paintsDayCard } from "@/app/utils/paintsDayCard";
-import { daysUntil, formatCountdown } from "@/app/utils/daysUntil";
+import { daysUntil } from "@/app/utils/daysUntil";
 import { serviceStartTime } from "@/app/utils/calendarFeed";
 import { myNameFromSession, mySeats, seatSectionOf, serviceTone, TONE_RAIL } from "@/app/utils/agenda";
 import { normalizeSeatName } from "./admin/seatModel";
 import { SEAT_TO_FAMILY } from "@/app/utils/rehearsalMixes";
 import { formatLeadNames } from "@/app/utils/songLeads";
-import NumberRoll from "./ui/NumberRoll";
+import ServiceCountdown from "./service/ServiceCountdown";
 import QuickActions, { type QuickAction } from "./ui/QuickActions";
 import useLongPress from "./ui/useLongPress";
 import { useToast } from "./ui/Toast";
@@ -489,7 +489,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
                       <div className="flex flex-wrap items-center gap-1.5">
                         {isNext && days !== null && (
                           <span className={COUNTDOWN_CHIP}>
-                            <NumberRoll value={formatCountdown(days)} />
+                            <ServiceCountdown date={date!} time={time || startTime} />
                           </span>
                         )}
                         {myServiceSeats.length > 0 && (
@@ -541,7 +541,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
             <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
               {isNext && days !== null && (
                 <span className="rounded-full border border-ink-dim/30 px-2.5 py-1 font-label text-[10px] uppercase tracking-widest text-ink-muted">
-                  <NumberRoll value={formatCountdown(days)} />
+                  <ServiceCountdown date={date!} time={time || startTime} />
                   {startTime && <span className="tabular-nums"> · {startTime}</span>}
                 </span>
               )}

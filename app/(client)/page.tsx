@@ -12,6 +12,9 @@ import { pickUnique } from "../utils/serviceReadSelect";
 import { requireWorshipPage } from "../utils/worshipPageGate";
 import { myNameFromSession } from "../utils/agenda";
 import { greetingService, homeGreeting } from "../utils/homeGreeting";
+import { HOME_NEXT_SEATS_GROQ, homeNextSeat, homeNextSeatWords, type HomeNextSeatRow } from "../utils/homeNextSeat";
+import { ChevronRightIcon } from "../components/ui/icons";
+import Link from "next/link";
 import { seatPhotos } from "../utils/teamSections";
 import { heroPhotoPosition, heroPhotoSrc, SHEET_TITLE, type HomeHero } from "../utils/homeHero";
 import { pastorMessageBodyOf } from "../utils/serviceThread";
@@ -84,6 +87,7 @@ const WEEKEND_QUERY = `{
     ${ROLE_FIELDS}
   },
   "viewer": *[_type == "teamMembers" && _id == $me][0]{ ${memberFields(["memberType"])} },
+  "nextSeats": ${HOME_NEXT_SEATS_GROQ},
   "pendingProposals": select($isAdmin => ${HOME_PENDING_PROPOSALS_GROQ}, []),
   "home": *[_id == "homeSettings"][0]{ "photo": heroPhoto.asset->url, "hotspot": heroPhoto.hotspot{ x, y }, "crop": heroPhoto.crop{ top, bottom, left, right }, heroAlt }
 }`;
@@ -121,6 +125,7 @@ export default async function Home() {
     viewer: { memberType?: string[] } | null;
     pendingProposals: unknown;
     home: HomeHero | null;
+    nextSeats: HomeNextSeatRow[] | null;
   }>(WEEKEND_QUERY, { sun, sat, today, me: session.user.sanityId, isAdmin: viewerIsAdmin }));
 
   // Fail closed on an ambiguous weekend target: a duplicate canonical document
@@ -273,7 +278,10 @@ export default async function Home() {
   // card says the seat, the hour and the countdown as chips — the line would repeat them
   // (ADR-0088). It stays when the two differ (a Sunday Lead on a week that opens on
   // Saturday) and when the member does not serve («Esta vez no te toca servir.»).
-  const greetingOnHero = !!hero && greetingService(services.map((s) => s.props), myName) === hero.props;
+  const mine = greetingService(services.map((s) => s.props), myName);
+  const greetingOnHero = !!hero && mine === hero.props;
+  // Nothing this week, but a date further on: the greeting says which one, on a quiet week too.
+  const nextSeat = mine ? null : homeNextSeat(weekend.nextSeats);
   // The team photo behind the greeting (ADR-0070): the ONE Studio document
   // (`_id` "homeSettings", a singleton pane in `sanity/structure.ts`), published
   // — this client reads the published perspective. Without it the band is just
@@ -328,6 +336,16 @@ export default async function Home() {
             {greeting.day && <span className="text-positive-fg">{greeting.day}</span>}
           </h2>
           {hero && !greetingOnHero && <p className="mt-3 font-body text-[17px] leading-snug text-ink md:text-xl">{greeting.sub}</p>}
+          {nextSeat && (
+            <Link
+              href={`/schedule?d=${nextSeat.dateKey}`}
+              className="-mb-2 mt-1 inline-flex min-h-[44px] max-w-full items-center gap-1.5 rounded-lg font-body text-[17px] leading-snug text-accent transition-colors duration-fast hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 md:text-xl"
+            >
+              <span className="min-w-0">{homeNextSeatWords(nextSeat)}</span>
+              <span className="sr-only">, ver en el calendario</span>
+              <ChevronRightIcon size={16} className="shrink-0" />
+            </Link>
+          )}
         </div>
       </section>
 

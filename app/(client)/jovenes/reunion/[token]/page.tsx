@@ -7,7 +7,7 @@ import { rolloutAllows } from "@/app/utils/rollout";
 import { addDaysIso, eventHeading } from "@/app/utils/jovenesEventView";
 import { jovenesDayEntry } from "@/app/utils/calendarMinistry";
 import { dayTitle, mySeats } from "@/app/utils/agenda";
-import { daysUntil, formatCountdown } from "@/app/utils/daysUntil";
+import ServiceCountdown from "@/app/components/service/ServiceCountdown";
 import { isMinistryManager, plansInMinistry } from "@/app/utils/ministryAccess";
 import { showsProgramEditor } from "@/app/utils/jovenesPlannerModel";
 import { readJovenesPeople } from "@/app/utils/jovenesPeople";
@@ -153,7 +153,7 @@ export default async function JovenesMeetingPage({ params }: { params: Promise<{
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 <AudienceChips audience={event.audience} />
                 {!event.published && <span className={COUNTDOWN_CHIP}>Borrador</span>}
-                {event.date >= today && <span className={COUNTDOWN_CHIP}>{formatCountdown(daysUntil(event.date))}</span>}
+                {event.date >= today && <span className={COUNTDOWN_CHIP}><ServiceCountdown date={event.date} time={event.time} /></span>}
                 {mine.length > 0 && (
                   <span className="rounded-full border border-positive-fg/35 bg-positive-fg/10 px-2.5 py-0.5 font-label text-[10px] uppercase tracking-widest text-positive-fg">
                     Tú · {mine.join(" · ")}
