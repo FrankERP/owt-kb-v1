@@ -20,20 +20,33 @@ struct SetRun: Hashable {
     init(alone seed: SongSeed) {
         var seed = seed
         seed.set = nil
+        seed.spot = nil
         songs = [seed]
     }
 
     /// Where a song stands here, by the song AND its key: the same song opened from another service, or from the
-    /// Biblioteca (no key), is not this set's.
-    func place(slug: String, key: String?) -> Int? {
-        songs.firstIndex { $0.slug == slug && Self.agree($0.playKey, key) }
+    /// Biblioteca (no key), is not this set's. A set may sing one song twice in one key, so the place it was opened
+    /// from (`spot`) wins while it still is that song.
+    func place(slug: String, key: String?, spot: Int? = nil) -> Int? {
+        if let spot, songs.indices.contains(spot), matches(songs[spot], slug, key) { return spot }
+        return songs.firstIndex { matches($0, slug, key) }
     }
 
-    /// The song at a place, still knowing its set.
+    private func matches(_ song: SongSeed, _ slug: String, _ key: String?) -> Bool {
+        song.slug == slug && Self.agree(song.playKey, key)
+    }
+
+    /// The place here of a setlist's row, which also counts the songs that point nowhere.
+    static func spot(ofRow row: Int, in songs: [AppSong]) -> Int {
+        SetRun(Array(songs.prefix(row))).songs.count
+    }
+
+    /// The song at a place, still knowing its set and its place there.
     func song(at place: Int) -> SongSeed? {
         guard songs.indices.contains(place) else { return nil }
         var seed = songs[place]
         seed.set = self
+        seed.spot = place
         return seed
     }
 
@@ -53,7 +66,7 @@ struct SetPlace: Hashable {
 extension SongSeed {
     /// Its place in the set it was opened from; nil from anywhere else.
     var place: SetPlace? {
-        guard let set, let index = set.place(slug: slug, key: playKey) else { return nil }
+        guard let set, let index = set.place(slug: slug, key: playKey, spot: spot) else { return nil }
         return SetPlace(run: set, index: index)
     }
 
@@ -123,6 +136,13 @@ enum StagePages {
         guard let end = lines.map(\.bottom).max() else { return atLeast }
         return max(atLeast, last(lines, height: height) + height - end)
     }
+
+    /// The line a page starts on, by its place: what stays on top when the letter grows or the screen turns, since both
+    /// move every line. Nil at the top, which stays the top.
+    static func line(at top: CGFloat, in lines: [StageLine]) -> Int? {
+        guard top > slack else { return nil }
+        return lines.firstIndex { $0.bottom > top + slack }
+    }
 }
 
 // MARK: The letter
@@ -132,7 +152,20 @@ enum StagePages {
 enum StageTextSize {
     static let storageKey = "song.stageScale"
     static let steps: [Double] = Array(SongTextSize.steps.dropFirst()) + [2.1, 2.5]
-    static let standard = 1.3
+
+    /// The letter before anybody chooses one: a tablet stands farther away and has the room.
+    static func standard(width: CGFloat) -> Double { width >= 600 ? 1.75 : 1.3 }
+}
+
+// MARK: The first times
+
+/// Where to tap, shown over the words the first two times Atril opens on a device.
+enum StageHint {
+    static let storageKey = "song.stageHints"
+    static let times = 2
+    static let seconds = 3.0
+
+    static func isDue(seen: Int) -> Bool { seen < times }
 }
 
 // MARK: Pedals

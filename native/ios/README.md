@@ -38,18 +38,30 @@ Backstage «B» mark, resized from `public/backstage-mark-v2.png`, the same mark
 
 ## A song's page and Atril ([ADR-0102](../../docs/adr/0102-atril-is-a-reading-mode-over-the-whole-set.md))
 
-- **The words first.** On a compact width the head is a small cover beside the title, then the pills with play at
-  their end; the words come before the mixes, under one row of controls: `KeyStepper` (− key +, the capo under it) and
-  «Atril». «Aa» holds the letter's size and the chords' switch. A regular width keeps the big cover and the two columns.
+- **The words first.** On a compact width the head is a small cover beside the title, then the pills with play on the
+  trailing edge; the words come before the mixes, under one row of controls: `KeyStepper` (− key +, always the capo under
+  it, an arrow back once moved: it never changes size) and «Atril». «Aa» holds the letter's size and the chords' switch;
+  with the chords off that row says «Acordes ocultos · Mostrar». A regular width keeps the big cover and the two columns,
+  or a middling cover beside the title when the page is under 900 pt tall (an iPad on its side).
+- **One key.** The head's pill, the stepper and Atril's head all ask `ChartOpening`: the key that sounds from the chart on
+  screen, «orig.» in the head only. Keys are shown by their usual name (`Transpose.shown`: a stored `C#` reads «D♭»);
+  the song's editor alone shows the spelling (`Transpose.typed`). Chords have a colour of their own (`BS.chord`).
+- **A bracket is chords only when all of it is** (`Transpose.isChords`): «[Coro]» or «[x2]» never moves, «[G D]» moves
+  whole.
 - **Only the chords move** when the key changes (`ChordName`), by the shorter way round (`Transpose.rises`).
 - **The set travels inside the seed** (`SongSeed.set`, a `SetRun`, `API/Stage.swift`): it lives as long as the page.
-  «Sigue» swaps the song inside `SongView`, so the stack keeps one page and Back returns to the service.
+  «Sigue» swaps the song inside `SongView`, so the stack keeps one page and Back returns to the service. The seed also
+  keeps its place there (`spot`), for a set that sings a song twice. A past day's «Set completo» gives its songs no set.
 - **Atril** (`Views/StageViews.swift`) measures every line it draws and `StagePages` cuts the pages on whole lines,
   leaving blank under the last one so its page starts on a line too. Going back past a song's first page opens the one
   before on its last. Pedals arrive as key presses of a view that holds the keyboard (`KeyCatcher`), once per press.
-  The key moved there and the page's are one (`SongKeyMemory`).
+  The key moved there and the page's are one (`SongKeyMemory`). The set is frozen when it opens, whatever the services
+  read underneath; a letter size or a turn of the screen keeps the line on top. It opens at 1.75 from 600 pt wide and at
+  1.3 below, until the person chooses, and shows where to tap the first two times on a device (`StageHint`). Opening it
+  stops the click and the autoscroll.
 - **Practising** (`Views/SongPracticeViews.swift`): the tempo pill starts the click; the autoscroll moves the page's
-  own `UIScrollView` (`ScrollHandle`, iOS 17 has no way to scroll by the point) and waits while a finger is on it.
+  own `UIScrollView` (`ScrollHandle`, iOS 17 has no way to scroll by the point) and waits while a finger is on it. It is not
+  offered in two columns. The click sounds over another app's music unless a mix is being heard (`SoundSession`).
 
 ## How the app answers
 

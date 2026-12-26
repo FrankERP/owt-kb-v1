@@ -187,7 +187,7 @@ struct PlayedSetSheet: View {
                         .padding(.trailing, 16)
                         .accessibilityElement(children: .combine)
                     Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
-                    SetlistSection(songs: play.songs)
+                    SetlistSection(songs: play.songs, live: false)
                         .padding(.vertical, 20)
                         .padding(.leading, 20)
                         .padding(.trailing, 16)

@@ -616,6 +616,22 @@ final class SnapshotTests: XCTestCase {
                     scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
                 )
             }
+            // The first two times: where to tap. And an iPad's width, which opens in a bigger letter.
+            try render(
+                StageScreen(
+                    place: SetPlace(run: set, index: 3), loads: [inSet.slug: .loaded(Fixture.played)], keys: SongKeyMemory(),
+                    hinting: true, retry: { _ in }
+                )
+                .frame(height: 852),
+                scheme: scheme, to: "\(dir)/75-atril-donde-tocar-\(suffix).png"
+            )
+            try render(
+                StageScreen(
+                    place: SetPlace(run: set, index: 3), loads: [inSet.slug: .loaded(Fixture.played)], keys: SongKeyMemory(), retry: { _ in }
+                )
+                .frame(height: 834),
+                scheme: scheme, width: 1_194, regular: true, to: "\(dir)/76-ipad-atril-\(suffix).png"
+            )
             // A mix slowed down, with a part marked to repeat.
             let practising = MixPlayer.fixture(
                 track: Fixture.playingTrack, status: .playing, elapsed: 42, duration: 251, speed: 0.75, loop: MixLoop(start: 36, end: 58)
@@ -629,6 +645,20 @@ final class SnapshotTests: XCTestCase {
                 SongPage(seed: inG, load: .loaded(Fixture.played), retry: {}).readableColumn(AdaptiveLayout.wide),
                 scheme: scheme, width: 1_180, regular: true, to: "\(dir)/65-ipad-cancion-\(suffix).png"
             )
+            // On its side the iPad is short: the cover goes beside the title.
+            try render(
+                SongPage(seed: inG, load: .loaded(Fixture.played), room: 760, retry: {}).readableColumn(AdaptiveLayout.wide),
+                scheme: scheme, width: 1_180, regular: true, to: "\(dir)/77-ipad-cancion-acostado-\(suffix).png"
+            )
+            // The chords switched off: the row where the key was says so.
+            do {
+                UserDefaults.standard.set(false, forKey: SongChordsSwitch.storageKey)
+                defer { UserDefaults.standard.removeObject(forKey: SongChordsSwitch.storageKey) }
+                try render(
+                    SongPage(seed: inG, load: .loaded(Fixture.played), retry: {}),
+                    scheme: scheme, to: "\(dir)/78-cancion-sin-acordes-\(suffix).png"
+                )
+            }
             // «Set completo», what a tap on a play opens (Frank 2026-12-24); then the plays and the set at the biggest text.
             let play = Fixture.played.history[0]
             try render(

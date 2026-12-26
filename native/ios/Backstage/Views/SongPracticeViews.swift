@@ -24,7 +24,7 @@ struct TempoPill: View {
                 Metronome.shared.stop(owner: id)
             }
         } label: {
-            FactPill(symbol: "metronome", text: "\(bpm) bpm", on: beat != nil)
+            FactPill(symbol: "metronome", text: "\(bpm) BPM", on: beat != nil)
                 .overlay {
                     if let beat, !reduceMotion { BeatRing(beat: beat) }
                 }
@@ -32,7 +32,7 @@ struct TempoPill: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(beat == nil ? "Marcar el tempo con clic, \(bpm) bpm" : "Detener el clic, \(bpm) bpm")
+        .accessibilityLabel(beat == nil ? "Marcar el tempo con clic, \(bpm) BPM" : "Detener el clic, \(bpm) BPM")
         .accessibilityAddTraits(beat == nil ? [] : .isSelected)
         .onDisappear { Metronome.shared.stop(owner: id) }
         .onChange(of: scenePhase) { _, phase in
@@ -135,6 +135,8 @@ final class Autoscroll {
     /// The words' height and the room they are read in, measured by the page.
     var wordsHeight: CGFloat = 0
     var roomHeight: CGFloat = 0
+    /// The words stand in two columns: scrolling down one would leave the other behind.
+    private(set) var inTwoColumns = false
 
     @ObservationIgnored let handle = ScrollHandle()
     @ObservationIgnored private var link: CADisplayLink?
@@ -150,7 +152,12 @@ final class Autoscroll {
     init() {}
 
     /// Words that already fit have nothing to scroll.
-    var isOffered: Bool { mode != .off || (roomHeight > 0 && wordsHeight > roomHeight) }
+    var isOffered: Bool { !inTwoColumns && (mode != .off || (roomHeight > 0 && wordsHeight > roomHeight)) }
+
+    func drawn(inTwoColumns two: Bool) {
+        inTwoColumns = two
+        if two { stop() }
+    }
 
     var slower: Double? { Practice.autoscrollRate(from: rate, by: -1) }
     var faster: Double? { Practice.autoscrollRate(from: rate, by: 1) }
@@ -222,7 +229,7 @@ private final class FrameTicker: NSObject {
     @objc func fire(_ link: CADisplayLink) { action(link.timestamp) }
 }
 
-/// Starts it, beside the words' title. Not there when the words already fit on the screen.
+/// Starts it, beside the words' title. Not there when the words already fit on the screen, or stand in two columns.
 struct AutoscrollButton: View {
     let autoscroll: Autoscroll
     let lines: Int
@@ -234,12 +241,16 @@ struct AutoscrollButton: View {
             Button {
                 if on { autoscroll.stop() } else { autoscroll.start(lines: lines, bpm: bpm) }
             } label: {
-                Image(systemName: "arrow.down.to.line")
-                    .font(.system(size: 15, weight: .semibold))
+                Text(on ? "Detener" : "Autoscroll")
+                    .font(.bsBody(15, .semibold))
                     .foregroundStyle(on ? BS.accent : BS.ink)
-                    .frame(width: 44, height: 44)
-                    .overlay(Circle().strokeBorder(on ? BS.accent.opacity(0.45) : BS.ink.opacity(0.16), lineWidth: 1))
-                    .contentShape(Circle())
+                    .lineLimit(1)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .overlay(Capsule().strokeBorder(on ? BS.accent.opacity(0.45) : BS.ink.opacity(0.16), lineWidth: 1))
+                    .contentShape(Capsule())
+                    // The title beside it gives way first.
+                    .fixedSize()
             }
             .buttonStyle(.plain)
             .accessibilityLabel(on ? "Detener el autoscroll" : "Autoscroll")
@@ -299,10 +310,22 @@ extension View {
     @ViewBuilder
     func scrolled(by autoscroll: Autoscroll?) -> some View {
         if let autoscroll {
-            background(ScrollAnchor(handle: autoscroll.handle))
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { autoscroll.wordsHeight = $0 }
+            modifier(ScrolledWords(autoscroll: autoscroll))
         } else {
             self
         }
+    }
+}
+
+private struct ScrolledWords: ViewModifier {
+    let autoscroll: Autoscroll
+    @State private var twoColumns = false
+
+    func body(content: Content) -> some View {
+        content
+            .background(ScrollAnchor(handle: autoscroll.handle))
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { autoscroll.wordsHeight = $0 }
+            .onPreferenceChange(SongInTwoColumns.self) { [drawn = $twoColumns] value in drawn.wrappedValue = value }
+            .onChange(of: twoColumns, initial: true) { _, two in autoscroll.drawn(inTwoColumns: two) }
     }
 }

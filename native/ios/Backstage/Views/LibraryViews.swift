@@ -29,6 +29,8 @@ struct SongSeed: Hashable {
     let origin: String?
     /// The set it was opened from (ADR-0102): what «Sigue» and Atril read. Nil from the Biblioteca.
     var set: SetRun?
+    /// Its place in that set, which the song and its key do not settle when it is sung twice.
+    var spot: Int?
 
     init(_ song: LibrarySong, origin: String? = nil) {
         self.origin = origin
@@ -59,6 +61,7 @@ struct SongSeed: Hashable {
         bpm = seed.bpm
         timeSig = seed.timeSig
         set = seed.set
+        spot = seed.spot
     }
 
     /// A song just created (N-S1): only what the editor knew; the page reads the rest.
@@ -76,10 +79,11 @@ struct SongSeed: Hashable {
     }
 
     /// A setlist's song, when it still points at a song of the catalogue.
-    init?(_ song: AppSong, origin: String? = nil, set: SetRun? = nil) {
+    init?(_ song: AppSong, origin: String? = nil, set: SetRun? = nil, spot: Int? = nil) {
         guard let slug = song.slug, !slug.isEmpty else { return nil }
         self.origin = origin
         self.set = set
+        self.spot = set == nil ? nil : spot
         self.slug = slug
         title = song.title
         byline = song.author
@@ -658,20 +662,20 @@ struct KeyPill: View {
     }
 }
 
-/// The key the team plays a setlist's song in, with the catalogue's beside it when it is another («G  orig. A», the
-/// setlist row's own words).
-struct ServiceKeyPill: View {
-    let playKey: String
+/// The key that sounds, in the song's head, with the song's own beside it when it is another («G  orig. A», the setlist
+/// row's own words).
+struct HeadKeyPill: View {
+    let key: String
     let songKey: String?
 
     private var original: String? {
-        guard let songKey, !Transpose.same(songKey, playKey) else { return nil }
+        guard let songKey, !Transpose.same(songKey, key) else { return nil }
         return songKey
     }
 
     var body: some View {
         HStack(spacing: 8) {
-            KeyPill(key: playKey, large: true)
+            KeyPill(key: key, large: true)
             if let original {
                 Text("orig. \(Transpose.shown(original))")
                     .font(.bsLabel(13))
@@ -680,7 +684,7 @@ struct ServiceKeyPill: View {
         }
         .fixedSize()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(original.map { "Tono \(Transpose.spoken(playKey)), original \(Transpose.spoken($0))" } ?? "Tono \(Transpose.spoken(playKey))")
+        .accessibilityLabel(original.map { "Tono \(Transpose.spoken(key)), original \(Transpose.spoken($0))" } ?? "Tono \(Transpose.spoken(key))")
     }
 }
 
@@ -778,6 +782,7 @@ private struct SongScreen: View {
                 load: load ?? model.openedSong(slug: currentSlug).map { .loaded($0) },
                 keys: model.songKeys,
                 autoscroll: autoscroll,
+                room: autoscroll.roomHeight,
                 openNext: openNext
             ) {
                 Task { await fetch() }
@@ -839,6 +844,8 @@ struct SongPage: View {
     var keys: SongKeyMemory?
     /// The page's own scroll, which only its screen has; nil in a test.
     var autoscroll: Autoscroll?
+    /// The height the page is read in; 0 until it is measured.
+    var room: CGFloat = 0
     /// Puts the set's next song in this one's place; nil where nothing navigates.
     var openNext: ((SongSeed) -> Void)?
     let retry: () -> Void
@@ -923,52 +930,88 @@ struct SongPage: View {
         }
     }
 
-    /// A phone's width: the head takes as little as it can, so the first chord shows without scrolling.
-    private var compact: Bool { sizeClass != .regular }
+    /// The head takes as little as the screen asks for, so the first chord shows without scrolling.
+    private enum Head {
+        /// A phone's width.
+        case compact
+        /// An iPad on its side: wide, and too short for a cover over the title.
+        case beside
+        case tall
+
+        var cover: CGFloat {
+            switch self {
+            case .compact: 72
+            case .beside: 120
+            case .tall: 168
+            }
+        }
+
+        var title: CGFloat {
+            switch self {
+            case .compact: 28
+            case .beside: 36
+            case .tall: 44
+            }
+        }
+    }
+
+    private var head: Head {
+        if sizeClass != .regular { return .compact }
+        return room > 0 && room < 900 ? .beside : .tall
+    }
+
+    private var compact: Bool { head == .compact }
 
     /// Where «Atril» opens: this song in its set, or alone.
     private var stage: SetPlace { seed.place ?? SetPlace(run: SetRun(alone: seed), index: 0) }
 
     private var hero: some View {
         let song = detail?.song
-        let key = song?.key ?? seed.key
+        // The key that sounds from the chart below: it moves with the chart's own − and +.
+        let heard = detail.map {
+            ChartOpening.head($0, playKey: seed.playKey, picked: keys?.choice(slug: seed.slug, playKey: seed.playKey))
+        } ?? (key: seed.playKey ?? seed.key, original: seed.key)
         let bpm = song?.bpm ?? seed.bpm
         let timeSig = song?.timeSig ?? seed.timeSig
-        return VStack(alignment: .leading, spacing: compact ? 10 : 18) {
-            if compact {
-                HStack(spacing: 14) {
-                    CoverView(url: seed.coverLarge ?? seed.cover, size: 72)
-                        .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
-                    titles(size: 28, leading: -2)
-                }
-            } else {
-                CoverView(url: seed.coverLarge ?? seed.cover, size: 168)
+        return VStack(alignment: .leading, spacing: head == .tall ? 18 : 10) {
+            if head == .tall {
+                CoverView(url: seed.coverLarge ?? seed.cover, size: head.cover)
                     .shadow(color: .black.opacity(0.28), radius: 18, y: 10)
-                titles(size: 44, leading: -4)
-            }
-            // They wrap instead of squeezing one another; each as tall as a touch, so a row lines up.
-            FlowLayout(spacing: 8, lineSpacing: 4) {
-                Group {
-                    if let playKey = seed.playKey {
-                        ServiceKeyPill(playKey: playKey, songKey: key)
-                    } else if let key {
-                        KeyPill(key: key, large: true)
-                    }
-                    if let bpm {
-                        TempoPill(bpm: bpm, timeSig: timeSig)
-                    }
-                    if let timeSig {
-                        FactPill(symbol: nil, text: timeSig)
-                    }
-                    if let detail {
-                        SongPlayButton(detail: detail, playKey: seed.playKey)
-                    }
+                titles
+            } else {
+                HStack(spacing: compact ? 14 : 20) {
+                    CoverView(url: seed.coverLarge ?? seed.cover, size: head.cover)
+                        .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
+                    titles
                 }
-                .frame(minHeight: 44)
+            }
+            HStack(alignment: .top, spacing: 8) {
+                // They wrap instead of squeezing one another; each as tall as a touch, so a row lines up.
+                FlowLayout(spacing: 8, lineSpacing: 4) {
+                    Group {
+                        if let key = heard.key {
+                            HeadKeyPill(key: key, songKey: heard.original)
+                        }
+                        if let bpm {
+                            TempoPill(bpm: bpm, timeSig: timeSig)
+                        }
+                        if let timeSig {
+                            FactPill(symbol: nil, text: timeSig)
+                        }
+                    }
+                    .frame(minHeight: 44)
+                }
+                // On a phone play keeps the trailing edge, wherever the pills wrap; on a wide page it closes their row.
+                .frame(maxWidth: compact ? .infinity : nil, alignment: .leading)
+                if let detail {
+                    SongPlayButton(detail: detail, playKey: seed.playKey)
+                        .fixedSize()
+                        .layoutPriority(1)
+                }
             }
         }
         .padding(.horizontal, 20)
-        .padding(.top, compact ? 4 : 20)
+        .padding(.top, head == .tall ? 20 : compact ? 4 : 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(alignment: .top) {
             // The record's own colours behind the head: the small tile, blurred past recognition
@@ -985,12 +1028,12 @@ struct SongPage: View {
         }
     }
 
-    private func titles(size: CGFloat, leading: CGFloat) -> some View {
+    private var titles: some View {
         VStack(alignment: .leading, spacing: compact ? 3 : 8) {
             Text(detail?.song.title ?? seed.title)
-                .font(.bsDisplay(size, relativeTo: .largeTitle))
+                .font(.bsDisplay(head.title, relativeTo: .largeTitle))
                 .foregroundStyle(BS.ink)
-                .lineSpacing(leading)
+                .lineSpacing(compact ? -2 : -4)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             if let byline = detail?.song.byline ?? seed.byline {
@@ -1073,9 +1116,10 @@ struct LyricSection: View {
                 if let autoscroll {
                     AutoscrollButton(autoscroll: autoscroll, lines: Practice.lyricLines(LyricsView.lines(lyrics)), bpm: bpm)
                 }
-                StageButton(place: stage)
             }
             .columnWide()
+            // On a row of its own, where a chart has its key: beside «Aa» and «Autoscroll» it left no room for the title.
+            StageButton(place: stage) { autoscroll?.stop() }
             LyricsView(text: lyrics, scale: SongTextSize.scale(textScale))
         }
         .scrolled(by: autoscroll)
@@ -1196,8 +1240,7 @@ struct ChartSection: View {
 
     /// Worked out again on every read of the song, until the person picks: a fresher chart may be written in the key.
     private var shown: ChartChoice {
-        if let choice = remembered ?? picked, ChartOpening.fits(choice, charts: charts, songKey: songKey) { return choice }
-        return ChartOpening.choice(charts: charts, songKey: songKey, playKey: playKey)
+        ChartOpening.shown(charts: charts, songKey: songKey, playKey: playKey, picked: remembered ?? picked)
     }
 
     private func pick(chart: Int, semitones: Int) {
@@ -1216,6 +1259,7 @@ struct ChartSection: View {
         let scale = SongTextSize.scale(textScale)
         // Only a key the transposer can read gets the stepper: «Do» would move the chords and leave the key still.
         let movable = chart.chordPro && showChords ? written.flatMap { Transpose.rootIndex($0) == nil ? nil : $0 } : nil
+        let hidden = !showChords && chart.chordPro && ChordPro.hasChords(chart.content)
         VStack(alignment: .leading, spacing: 14) {
             SongReadingHeader(title: "Acordes", symbol: "guitars", chords: chart.chordPro) {
                 if let autoscroll {
@@ -1249,20 +1293,22 @@ struct ChartSection: View {
                 }
                 .sensoryFeedback(.selection, trigger: selected)
             }
-            if movable != nil || stage != nil {
+            if movable != nil || hidden || stage != nil {
                 // Never a `ViewThatFits`: Atril hangs from its button, and a change of arrangement would close it.
                 FlowLayout(spacing: 12, lineSpacing: 4) {
                     if let movable {
                         KeyStepper(
                             written: movable,
                             semitones: semitones,
-                            songKey: playKey == nil ? nil : songKey,
                             step: { pick(chart: selected, semitones: semitones + $0) },
                             reset: { pick(chart: selected, semitones: 0) }
                         )
+                    } else if hidden {
+                        HiddenChords()
+                            .frame(minHeight: 52)
                     }
                     if let stage {
-                        StageButton(place: stage)
+                        StageButton(place: stage) { autoscroll?.stop() }
                             .frame(minHeight: 52)
                     }
                 }
