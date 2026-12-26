@@ -936,9 +936,13 @@ struct ProposalSongRow: View {
     ]
 
     private var options: [String] {
-        let own = [song.playKey, song.key ?? ""].filter { !$0.isEmpty && !Self.keys.contains($0) }
-        var seen = Set<String>()
-        return own.filter { seen.insert($0).inserted } + Self.keys
+        // One key, one row: a song stored in `C#` takes the list's `Db` row, still under its own spelling, which is what
+        // the menu marks as chosen.
+        let own = [song.playKey, song.key ?? ""].filter { !$0.isEmpty }
+        let listed = Self.keys.map { key in own.first { Transpose.same($0, key) } ?? key }
+        var odd: [String] = []
+        for key in own where !listed.contains(where: { Transpose.same($0, key) }) && !odd.contains(key) { odd.append(key) }
+        return odd + listed
     }
 
     var body: some View {
@@ -998,6 +1002,8 @@ struct ProposalSongRow: View {
         .contentShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
     }
 
+    private func isOriginal(_ key: String) -> Bool { song.key.map { Transpose.same($0, key) } ?? false }
+
     @ViewBuilder
     private var keyControl: some View {
         let label = HStack(spacing: 3) {
@@ -1019,7 +1025,7 @@ struct ProposalSongRow: View {
             Menu {
                 Picker("Tono", selection: Binding(get: { song.playKey }, set: setKey)) {
                     ForEach(options, id: \.self) { key in
-                        Text(key == song.key ? "\(Transpose.shown(key)) (original)" : Transpose.shown(key)).tag(key)
+                        Text(isOriginal(key) ? "\(Transpose.shown(key)) (original)" : Transpose.shown(key)).tag(key)
                     }
                 }
             } label: {

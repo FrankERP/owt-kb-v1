@@ -35,6 +35,9 @@ enum BS {
     /// `--negative-fg`: what a tap takes away («Quitar de Coro»), never a state.
     static let negative = role(dark: (248, 113, 113), light: (161, 27, 27))
     static let key = role(dark: (227, 155, 198), light: (163, 63, 117))
+    /// A chord over its word, and nothing else: in light the accent is a navy an eye takes for the words' own ink. At
+    /// least 5.1:1 on the page and on a card. The same value on the web and Android.
+    static let chord = role(dark: (0, 191, 255), light: (0, 110, 170))
     /// The web's `--availability-fg`: the one meaning «no puedo» (M-D1 D8). Never Saturday's `warning`.
     /// For fills, dots, borders and icons; WORDS in this colour take `availabilityInk`.
     static let availability = role(dark: (249, 115, 22), light: (234, 88, 12))

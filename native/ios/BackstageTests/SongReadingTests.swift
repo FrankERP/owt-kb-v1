@@ -59,6 +59,39 @@ final class ChartOpeningTests: XCTestCase {
         XCTAssertFalse(ChartOpening.fits(picked, charts: [chart("A")], songKey: "A"), "gone")
     }
 
+    private func detail(_ charts: [SongChart], key: String?) -> SongDetail {
+        let song = LibrarySong(
+            id: "s1", slug: "gracia", title: "Gracia", original: nil, artist: nil, key: key, bpm: nil, timeSig: nil,
+            cover: nil, coverLarge: nil, tags: [], addedAt: nil
+        )
+        return SongDetail(song: song, lyrics: nil, charts: charts, links: [])
+    }
+
+    /// The head of the page: the key that sounds, moving with the chart's own − and +.
+    func testTheHeadNamesTheKeyThatSounds() {
+        let song = detail([chart("A")], key: "A")
+        XCTAssertEqual(ChartOpening.head(song, playKey: nil, picked: nil).key, "A")
+        XCTAssertEqual(ChartOpening.head(song, playKey: "G", picked: nil).key, "G")
+        let up = ChartOpening.head(song, playKey: "G", picked: ChartChoice(chart: 0, written: "A", semitones: 11))
+        XCTAssertEqual(up.key, "Ab")
+        XCTAssertEqual(up.original, "A")
+        XCTAssertEqual(ChartOpening.head(detail([chart("A")], key: nil), playKey: nil, picked: ChartChoice(chart: 0, written: "A", semitones: 2)).original, "A")
+        let other = ChartOpening.head(detail([chart("G")], key: "A"), playKey: nil, picked: nil)
+        XCTAssertEqual(other.original, "G", "at rest in the Biblioteca: no «orig.», whatever the catalogue says")
+        // Nothing here moves: the head keeps what no other part of the page says, the key the team plays it in.
+        XCTAssertEqual(ChartOpening.head(detail([chart("A", chordPro: false)], key: "A"), playKey: "G", picked: nil).key, "G")
+        XCTAssertEqual(ChartOpening.head(detail([], key: "A"), playKey: "G", picked: nil).key, "G")
+    }
+
+    /// Atril's head: what is played from the chart on screen, so a plain-text one says the key it was written in.
+    func testAtrilNamesTheKeyOfTheChartOnScreen() {
+        XCTAssertEqual(ChartOpening.sounding(detail([chart("A")], key: "A"), playKey: "G", picked: nil), "G")
+        XCTAssertEqual(ChartOpening.sounding(detail([chart("A", chordPro: false)], key: "A"), playKey: "G", picked: nil), "A")
+        XCTAssertNil(ChartOpening.sounding(detail([], key: "A"), playKey: "G", picked: nil))
+        let stale = ChartChoice(chart: 3, written: "E", semitones: 1)
+        XCTAssertEqual(ChartOpening.sounding(detail([chart("A")], key: "A"), playKey: "G", picked: stale), "G", "a pick of a chart that is gone")
+    }
+
     @MainActor
     func testAPickIsRememberedForThatSongInThatKeyOnly() {
         let memory = SongKeyMemory()

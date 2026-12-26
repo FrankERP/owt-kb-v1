@@ -519,10 +519,11 @@ enum SongKeys {
     static let menu: [String] = roots + roots.map { $0 + "m" }
 
     /// The server's `parsesAsKey` (a root the transposer reads), narrowed: a root followed by a
-    /// lowercase letter other than «m» («Do», «Fa», «Sol») is solfège, not a key.
+    /// lowercase letter other than «m» («Do», «Fa», «Sol») is solfège, not a key. Stored with plain letters, as every
+    /// key is: the screen puts the symbols.
     static func accepts(_ raw: String) -> Bool {
         let key = raw.trimmingCharacters(in: .whitespaces)
-        guard Transpose.rootIndex(key) != nil else { return false }
+        guard Transpose.rootIndex(key) != nil, !key.contains("♭"), !key.contains("♯") else { return false }
         var rest = key.dropFirst()
         if let accidental = rest.first, accidental == "b" || accidental == "#" {
             // «Db» and «Do»: the second letter is an accidental only when it is «b» or «#».
@@ -658,7 +659,7 @@ struct LibraryFilters: Equatable, Sendable {
             if let tipo, !slugs.contains(tipo) { return false }
             if !themes.isEmpty, slugs.isDisjoint(with: themes) { return false }
             if let artist, !song.artistNames.contains(where: { Library.fold($0) == Library.fold(artist) }) { return false }
-            if let key, (song.key ?? "").trimmingCharacters(in: .whitespaces) != key { return false }
+            if let key, !Transpose.same((song.key ?? "").trimmingCharacters(in: .whitespaces), key) { return false }
             if withoutLyrics, !withoutLyricsIds.contains(song.id) { return false }
             return true
         }
@@ -699,12 +700,15 @@ struct LibraryFilters: Equatable, Sendable {
         }
     }
 
-    /// The keys present, in pitch order (an unreadable key last, as written).
+    /// The keys present, in pitch order (an unreadable key last, as written). One stored under two names is one key.
     static func keys(_ songs: [LibrarySong]) -> [String] {
         let all = Set(songs.compactMap { $0.key?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
-        return all.sorted { a, b in
+        let sorted = all.sorted { a, b in
             let (x, y) = (Transpose.rootIndex(a) ?? 99, Transpose.rootIndex(b) ?? 99)
             return x == y ? a < b : x < y
+        }
+        return sorted.reduce(into: []) { out, key in
+            if !out.contains(where: { Transpose.same($0, key) }) { out.append(key) }
         }
     }
 }

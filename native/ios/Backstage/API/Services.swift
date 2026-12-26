@@ -383,7 +383,7 @@ struct ServiceEvent: Equatable {
         notes.append("Canciones")
         notes += service.songs.isEmpty
             ? ["Setlist pendiente"]
-            : service.songs.map { song in (song.key ?? song.songKey).map { "\(song.title) (\($0))" } ?? song.title }
+            : service.songs.map { song in (song.key ?? song.songKey).map { "\(song.title) (\(Transpose.shown($0)))" } ?? song.title }
         return ServiceEvent(title: title, notes: notes.joined(separator: "\n"), start: start, end: end, allDay: !timed)
     }
 }
