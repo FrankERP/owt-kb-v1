@@ -116,3 +116,12 @@ None crosses a major and none reaches the proposal card's bundle. What stays, an
   super-admins paste. Two majors of the Studio to close that is a project of its own, with the Studio opened
   and used after it, not a line in a security sweep. An override across the major was rejected for `tar`:
   Sanity's export and import (the restore path, ADR-0098) depend on it.
+
+**2026-12-26 sweep, part 2 (the MCP SDK and `zod`, held back since 2026-11-19).** `@modelcontextprotocol/*`
+2.1.0 → 2.6.0, `mcp-handler` 2.2.0 → 2.6.0, `zod` 4.3.6 → 4.6.7, still exact pins; `ext-apps` stays at 2.0.3 (no
+advisory). `npm audit --omit=dev`: 14 → 12. The reasons they were not urgent still hold (nothing reaches the
+SDK before our own token check, `app/api/mcp/route.ts` steps 1 to 6), but holding them any longer only grows
+the jump. The feared cost did not come: the card is 725 064 characters, under the 800 000 guard. What did
+change: zod writes a nullable text as `type: ["string","null"]`, so four of the five tool-list digests
+moved (ADR-0069) and an open connection gets the refresh note once; the read-only list kept its digest.
+**After this release someone opens a month proposal card on claude.ai**, the one thing no test here sees.
