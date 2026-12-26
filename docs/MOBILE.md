@@ -168,20 +168,35 @@ iPad half; Catalyst follows in its own change.
   Slide Over or a narrow Split View) draws exactly as before; the size class is the one switch, never the device idiom.
 - **Navigation:** from iOS 18 each ministry's `TabView` uses the `Tab` API with `.sidebarAdaptable`: a tab bar on a
   phone, a tab bar the person can turn into a sidebar on an iPad (and a sidebar on the Mac). iOS 17 keeps `tabItem`.
-- **Width:** every tab keeps a centred column (`readableColumn`, 760 pt) instead of stretching; Inicio a wider one
-  (1 120 pt) whose «Próximo servicio» stays 760 pt wide (`columnWide`) and whose later services are a grid of
-  phone-width cards (`AdaptiveCardStack`). A pushed page reads at 760 pt on any stack (`RouteDestination`), except a
+- **One bar on top (2026-12-26):** where those tabs are at the top, `TopBar` draws nothing but the veil the page slides
+  behind, and the ministry switch, the bell and the profile sit at the end of the page's own title (`besidePageTools`), or
+  on a line over a narrow list (`PageToolsRow`: the Biblioteca, the Calendario, the Kids planner). `MainTabs` decides once
+  (`\.pageTools`); iOS 17 (tabs at the bottom) and someone with one screen and no tabs keep `TopBar`. The system's
+  navigation bar was left out on purpose: no page here shows it, and one that comes and goes with each push stayed behind.
+- **Width:** every tab keeps a centred column (`readableColumn`, 760 pt) instead of stretching; Inicio and the Calendario a
+  wider one (1 120 pt) for two sides. A pushed page reads at 760 pt on any stack (`RouteDestination`), except a
   song's: its page is 1 120 pt wide and its lyric or chart goes in two columns, cut at the section that evens them
   (`SongColumns`, `SongColumnRule`), when each column keeps a phone's width for the letter in use; the rest of the page
-  stays at 760 pt. A short song, a bigger «A+» or system text, or a narrower side keeps one column.
+  stays at 760 pt. A short song, a bigger «A+» or system text, or a narrower side keeps one column. A paragraph (the
+  pastor's message, an aviso) never passes 540 pt, about 70 characters.
+- **Inicio:** the next service on the left and «Después» with the rest on the right (`PageColumns`), from 760 pt of room:
+  an iPad of 11 inches standing up has it, a mini standing up keeps one column with its cards in a grid.
+- **Calendario:** the list (Agenda or Mes) on the left; on the right the chosen service's or meeting's own page, or the
+  chosen day when it holds several things; with nothing chosen, the next day that has any (`CalendarMath.beside`). What it
+  opens (a song, a proposal, «Mi disponibilidad») is pushed over both sides. When the width changes the choice becomes the
+  page under what it had opened, or the day's sheet, and back (`CalendarNavigation`, `CalendarTests`).
+- **Avisos:** a page-sized sheet, the list on the left and the aviso whole on the right, with the service it is about or
+  the button that opens it. A tap reads it there; on a phone it opens at once, as before. Narrowed, the aviso being read
+  becomes a page over the list.
 - **Biblioteca:** a `NavigationSplitView`, the list on the left and the chosen song on the right with its own stack
   (a song it links opens on top there). Both columns stay shown (the list's bar has no toggle); the song's own button
   (top left, `songAlone`) puts the list away and brings it back, and closing the song brings it back too. The chosen
   song's X clears the choice (`closePage`), and a song deleted from its editor does the same. When the width changes with the app open (Split View, Slide Over, Stage Manager)
   the song being read moves across: the phone stack's first song becomes the choice and the rest stays on top of it,
   and back (`LibraryNavigation`, `LibraryNavigationTests`). iPhones are portrait-only, so they never change width.
-- **Seen in CI:** `SnapshotTests` draws `60-ipad-inicio`, `61-ipad-biblioteca`, `62-ipad-biblioteca-vacia` and
-  `63-ipad-servicio` at 1 180 pt with the regular size class, `65-ipad-cancion` (the chart in two columns) and
+- **Seen in CI:** `SnapshotTests` draws `60-ipad-inicio`, `61-ipad-biblioteca`, `62-ipad-biblioteca-vacia`,
+  `63-ipad-servicio` and `79-ipad-calendario` at 1 180 pt with the regular size class, `80-ipad-avisos` at a sheet's
+  width, `65-ipad-cancion` (the chart in two columns) and
   `77-ipad-cancion-acostado` on its side. Atril is `72-atril` (a phone's width), `75-atril-donde-tocar` (the first two
   times) and `76-ipad-atril`.
 

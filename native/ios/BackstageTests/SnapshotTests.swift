@@ -468,7 +468,7 @@ final class SnapshotTests: XCTestCase {
                 try render(
                     VStack(spacing: 0) {
                         TopBar(me: me) {}
-                        CalendarScreen(controller: calendar, zoom: nil, lens: lens, open: { _ in }, openMeeting: { _ in })
+                        CalendarScreen(controller: calendar, zoom: nil, lens: .constant(lens), open: { _ in }, openMeeting: { _ in })
                     },
                     scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
                 )
@@ -552,40 +552,75 @@ final class SnapshotTests: XCTestCase {
                 AccountDeletionContent(state: AccountDeletionState(), ask: {}) { EmptyView() }.padding(20),
                 scheme: scheme, to: "\(dir)/55-eliminar-cuenta-\(suffix).png"
             )
-            // iPad (a regular width): Inicio in its wider screen with the later services in a grid, and the
-            // Biblioteca's list beside the chosen song, as `LibraryView`'s split view lays them out.
+            // iPad (a regular width): Inicio's two sides, and the Biblioteca's list beside the chosen song, as
+            // `LibraryView`'s split view lays them out. No bar of the app's own: the system's tabs are the one at the top.
             try render(
                 VStack(spacing: 0) {
-                    TopBar(me: me) {}
                     HomeScreen(me: me, banner: nil, services: .loaded(today: "2026-11-25", services: services), onlyMine: .constant(false), open: { _ in }, retry: {})
                 }
-                .readableColumn(AdaptiveLayout.wide),
+                .readableColumn(AdaptiveLayout.wide)
+                .environment(\.pageTools, PageTools(me: me) {})
+                .environment(\.ministrySwitch, MinistrySwitch(current: .worship, options: switchOptions) { _ in })
+                .environment(\.noticesBell, NoticesBell(unread: 2) {}),
                 scheme: scheme, width: 1_180, regular: true, to: "\(dir)/60-ipad-inicio-\(suffix).png"
             )
             try render(
                 HStack(alignment: .top, spacing: 0) {
                     VStack(spacing: 0) {
-                        TopBar(me: me) {}
+                        PageToolsRow()
                         LibraryScreen(catalogue: .loaded(Fixture.catalogue), query: .constant(""), open: { _ in }, retry: {})
                     }
                     .frame(width: 380)
                     Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
                     SongPage(seed: SongSeed(Fixture.detail.song), load: .loaded(Fixture.detail), retry: {})
                         .frame(maxWidth: .infinity)
-                },
+                }
+                .environment(\.pageTools, PageTools(me: me) {})
+                .environment(\.noticesBell, NoticesBell(unread: 2) {}),
                 scheme: scheme, width: 1_180, regular: true, to: "\(dir)/61-ipad-biblioteca-\(suffix).png"
             )
             try render(
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
-                        TopBar(me: me) {}
+                        PageToolsRow()
                         LibraryScreen(catalogue: .loaded(Fixture.catalogue), query: .constant(""), open: { _ in }, retry: {})
                     }
                     .frame(width: 380)
                     Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
                     LibraryEmptyDetail().frame(height: 700)
-                },
+                }
+                .environment(\.pageTools, PageTools(me: me) {})
+                .environment(\.noticesBell, NoticesBell(unread: 2) {}),
                 scheme: scheme, width: 1_180, regular: true, to: "\(dir)/62-ipad-biblioteca-vacia-\(suffix).png"
+            )
+            // The Calendario beside the day chosen on it, and «Avisos» beside the one being read.
+            let both: [CalendarEntry] = [.service(Fixture.services[1]), .kids(kidsMember.sundays[0])]
+            try render(
+                HStack(alignment: .top, spacing: 0) {
+                    VStack(spacing: 0) {
+                        PageToolsRow()
+                        CalendarScreen(
+                            controller: calendar, zoom: nil, lens: .constant(.month), open: { _ in }, openMeeting: { _ in },
+                            pick: .constant(.day(kidsMember.sundays[0].date)), wide: true
+                        )
+                    }
+                    .frame(width: 440)
+                    Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
+                    CalendarBesideContent(entries: both, today: "2026-12-10", pick: { _ in }, addPhoto: {})
+                }
+                .readableColumn(AdaptiveLayout.wide)
+                .environment(\.pageTools, PageTools(me: me) {})
+                .environment(\.noticesBell, NoticesBell(unread: 2) {}),
+                scheme: scheme, width: 1_180, regular: true, to: "\(dir)/79-ipad-calendario-\(suffix).png"
+            )
+            try render(
+                HStack(alignment: .top, spacing: 0) {
+                    NoticesScreen(items: avisos, loaded: true, line: nil, chosen: avisos[0].id, open: { _ in }, retry: {})
+                        .frame(width: 340)
+                    Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1)
+                    NoticeDetail(notice: avisos[0], service: services[1], today: "2026-11-25") {}
+                },
+                scheme: scheme, width: 760, regular: true, to: "\(dir)/80-ipad-avisos-\(suffix).png"
             )
             try render(
                 ServiceFullCard(service: services[1], today: "2026-11-25").padding(16).readableColumn(),

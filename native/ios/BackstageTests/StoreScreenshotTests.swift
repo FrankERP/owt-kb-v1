@@ -63,7 +63,7 @@ final class StoreScreenshotTests: XCTestCase {
                     // The iPad's Biblioteca: the list beside the chosen song (`LibraryView`'s split view).
                     HStack(alignment: .top, spacing: 0) {
                         VStack(spacing: 0) {
-                            TopBar(me: me) {}
+                            PageToolsRow()
                             ScrollView {
                                 LibraryScreen(catalogue: .loaded(StoreFixture.catalogue), query: .constant(""), open: { _ in }, retry: {})
                             }
@@ -107,6 +107,7 @@ final class StoreScreenshotTests: XCTestCase {
                             Text(NoticesCopy.title)
                                 .font(.bsDisplay(52, relativeTo: .largeTitle))
                                 .foregroundStyle(BS.ink)
+                                .besidePageTools()
                                 .padding(.horizontal, 20)
                                 .padding(.top, 28)
                             NoticesScreen(items: StoreFixture.notices(), loaded: true, line: nil, open: { _ in }, retry: {})
@@ -131,6 +132,8 @@ final class StoreScreenshotTests: XCTestCase {
                 .background(BS.base)
                 .environment(\.horizontalSizeClass, device.regular ? .regular : .compact)
                 .environment(\.noticesBell, NoticesBell(unread: 2) {})
+                // An iPad's one bar is the system's tabs, which `StoreFrame` draws.
+                .environment(\.pageTools, device.regular ? PageTools(me: StoreFixture.me) {} : nil)
         )
         host.overrideUserInterfaceStyle = .light
         host.safeAreaRegions = []

@@ -67,6 +67,7 @@ struct KidsPlannerScreen: View {
 
     var body: some View {
         ScrollView {
+            if root { PageToolsRow() }
             KidsPlannerContent(
                 phase: controller.phase,
                 board: controller.board,

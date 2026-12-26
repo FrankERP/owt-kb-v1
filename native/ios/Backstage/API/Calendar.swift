@@ -166,8 +166,31 @@ struct CalendarWindow: Equatable, Sendable {
     }
 }
 
+/// What was chosen on a wide Calendario, to show beside its list.
+enum CalendarPick: Equatable, Sendable {
+    case day(String)
+    /// One entry, by its id.
+    case entry(String)
+}
+
 enum CalendarMath {
     static let windowMonths = 3
+
+    /// The entries beside the list: the chosen one, the chosen day's, or, with nothing chosen (or nothing left of it in
+    /// this window and filter), the next day that has any; past the last one, that one. Never what the list does not hold.
+    static func beside(_ pick: CalendarPick?, in entries: [CalendarEntry], today: String) -> [CalendarEntry] {
+        switch pick {
+        case .entry(let id)?:
+            if let one = entries.first(where: { $0.id == id }) { return [one] }
+        case .day(let date)?:
+            let day = entries.filter { $0.date == date }
+            if !day.isEmpty { return day }
+        case nil:
+            break
+        }
+        guard let next = entries.first(where: { $0.date >= today }) ?? entries.last else { return [] }
+        return entries.filter { $0.date == next.date }
+    }
     static let minYear = 2000
     static let maxYear = 2100
 

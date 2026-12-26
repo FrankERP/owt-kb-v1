@@ -454,6 +454,7 @@ struct AdminProposalList<Accessory: View>: View {
                     .tracking(0.56)
                     .foregroundStyle(BS.ink)
             }
+            .besidePageTools()
             .padding(.top, 8)
             accessory()
             switch proposals {
