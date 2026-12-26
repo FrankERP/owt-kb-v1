@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { rootIndex, noteAt, semitonesBetween, transposeKey, transposeChord, capoSuggestion, isChordPro } from "../transpose";
+import { rootIndex, noteAt, semitonesBetween, transposeKey, transposeChord, capoSuggestion, isChordPro, keyRootAt, sameKey } from "../transpose";
 
 describe("rootIndex", () => {
   it("parses a known root", () => {
@@ -49,8 +49,7 @@ describe("transposeKey", () => {
   });
 
   it("keeps the written spelling at rest", () => {
-    // `DISPLAY_NOTES` picks one enharmonic per pitch, so a round trip through it
-    // would re-spell an untransposed song's key. At rest nothing moves.
+    // At rest nothing moves, so nothing is re-spelled: the author typed that name.
     expect(transposeKey("Db", 0)).toBe("Db");
     expect(transposeKey("Gb", 0)).toBe("Gb");
   });
@@ -113,5 +112,111 @@ describe("transposeChord", () => {
   it("leaves non-chord tokens untouched", () => {
     expect(transposeChord("N.C.", 2)).toBe("N.C.");
     expect(transposeChord("%", 2)).toBe("%");
+  });
+});
+
+describe("keys by the name they go by (ADR-0101)", () => {
+  it("names a major and a minor key each with fewer accidentals", () => {
+    expect(transposeKey("C", 1)).toBe("Db");
+    expect(transposeKey("Cm", 1)).toBe("C#m");
+    expect(transposeKey("G", 1)).toBe("Ab");
+    expect(transposeKey("Gm", 1)).toBe("G#m");
+    expect(transposeKey("F", 1)).toBe("F#");
+    expect(transposeKey("Dm", 1)).toBe("Ebm");
+    // «maj7» starts with an m and is not minor.
+    expect(transposeKey("Cmaj7", 1)).toBe("Dbmaj7");
+  });
+
+  it("keeps the written name a whole octave later", () => {
+    expect(transposeKey("Gb", 12)).toBe("Gb");
+    expect(transposeChord("Gb", -12, "Gb")).toBe("Gb");
+  });
+
+  it("answers a root for any index", () => {
+    expect(keyRootAt(-11)).toBe("Db");
+    expect(keyRootAt(13, true)).toBe("C#");
+  });
+
+  it("knows one key under two names", () => {
+    expect(sameKey("C#", "Db")).toBe(true);
+    expect(sameKey("C#m", "Dbm")).toBe(true);
+    expect(sameKey("A", "Am")).toBe(false);
+    expect(sameKey("Do", "Do")).toBe(true);
+    expect(sameKey("Do", "D")).toBe(false);
+  });
+});
+
+describe("a moved chord is written as its key writes it (ADR-0101)", () => {
+  // The seven chords of a major key and the same seven a chart in G carries.
+  const inG = ["G", "Am", "Bm", "C", "D", "Em", "F#dim"];
+  const moved = (by: number) => {
+    const key = transposeKey("G", by);
+    return [key, inG.map((c) => transposeChord(c, by, key)).join(" ")];
+  };
+
+  it.each([
+    [1, "Ab", "Ab Bbm Cm Db Eb Fm Gdim"],
+    [2, "A", "A Bm C#m D E F#m G#dim"],
+    [3, "Bb", "Bb Cm Dm Eb F Gm Adim"],
+    [4, "B", "B C#m D#m E F# G#m A#dim"],
+    [5, "C", "C Dm Em F G Am Bdim"],
+    [6, "Db", "Db Ebm Fm Gb Ab Bbm Cdim"],
+    [7, "D", "D Em F#m G A Bm C#dim"],
+    [8, "Eb", "Eb Fm Gm Ab Bb Cm Ddim"],
+    [9, "E", "E F#m G#m A B C#m D#dim"],
+    [10, "F", "F Gm Am Bb C Dm Edim"],
+    [11, "F#", "F# G#m A#m B C# D#m E#dim"],
+  ])("G moved %i is %s", (by, key, chords) => {
+    expect(moved(by)).toEqual([key, chords]);
+  });
+
+  it("writes the borrowed chords as flats of the scale and a leading chord as its raised note", () => {
+    const from = (key: string, by: number, chord: string) => transposeChord(chord, by, transposeKey(key, by));
+    // ♭VII, ♭III and ♭VI in C.
+    expect(from("D", -2, "C")).toBe("Bb");
+    expect(from("D", -2, "F")).toBe("Eb");
+    expect(from("D", -2, "Bb")).toBe("Ab");
+    // The diminished chord that walks up to the ii and to the vi.
+    expect(from("D", -2, "D#dim7")).toBe("C#dim7");
+    expect(from("D", -2, "A#dim")).toBe("G#dim");
+    expect(from("D", -2, "G#m7b5")).toBe("F#m7b5");
+    // A flat of D♭'s scale that is a white key keeps its plain name.
+    expect(from("C", 1, "Eb")).toBe("E");
+    expect(from("C", 1, "Bb")).toBe("B");
+    expect(from("C", 1, "Ab")).toBe("A");
+  });
+
+  it("spells the bass from the chord above it, in any key", () => {
+    // V of the vi, first inversion: the third of A is C♯, though F has no sharps.
+    expect(transposeChord("E/G#", 5, "F")).toBe("A/C#");
+    expect(transposeChord("G/B", 1, "Ab")).toBe("Ab/C");
+    expect(transposeChord("C/E", 11, "F#")).toBe("B/D#");
+    expect(transposeChord("D/F#", 11, "F#")).toBe("C#/E#");
+    expect(transposeChord("C/Bb", 2, "D")).toBe("D/C");
+    expect(transposeChord("Am/G", 4, "B")).toBe("C#m/B");
+    // A bass outside the chord takes its place in the key.
+    expect(transposeChord("F/G", 1, "Db")).toBe("Gb/Ab");
+    expect(transposeChord("Am/F#", 2, "A")).toBe("Bm/G#");
+    // Two sharps are nobody's bass.
+    expect(transposeChord("B/D#", 4, "B")).toBe("D#/G");
+  });
+
+  it("reads a minor key in its relative major", () => {
+    const am = (by: number) => ["Am", "F", "C", "G", "E/G#", "Dm"].map((c) => transposeChord(c, by, transposeKey("Am", by)));
+    expect(am(4)).toEqual(["C#m", "A", "E", "B", "G#/B#", "F#m"]);
+    expect(am(3)).toEqual(["Cm", "Ab", "Eb", "Bb", "G/B", "Fm"]);
+    expect(am(6)).toEqual(["Ebm", "Cb", "Gb", "Db", "Bb/D", "Abm"]);
+  });
+
+  it("corrects a chart typed with the other name, and leaves what is no chord alone", () => {
+    expect(transposeChord("Abm", 1, "F")).toBe("Am");
+    expect(transposeChord("Abm", 7, "B")).toBe("D#m");
+    expect(transposeChord("N.C.", 2, "A")).toBe("N.C.");
+    expect(transposeChord("/F#", 2, "A")).toBe("/G#");
+  });
+
+  it("falls back to one name per pitch with no key to go by", () => {
+    expect(transposeChord("G", 1)).toBe("Ab");
+    expect(transposeChord("C", 1, "—")).toBe("C#");
   });
 });

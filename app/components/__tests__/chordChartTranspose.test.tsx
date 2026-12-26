@@ -12,7 +12,7 @@ afterEach(() => cleanup());
 const CHARTS = [{ key: "G", content: "[G]Santo [D]Dios" }];
 
 const chords = (root: HTMLElement) =>
-  Array.from(root.querySelectorAll(".font-mono")).map((n) => n.textContent?.trim());
+  Array.from(root.querySelectorAll("[data-chord]")).map((n) => n.textContent?.trim());
 const readout = (root: HTMLElement) => root.querySelector(".brand-key-dial")?.textContent?.trim();
 const chart = (root: HTMLElement) => root.querySelector(".animate-fade-in") as HTMLElement;
 
@@ -31,7 +31,7 @@ describe("ChordChart transposition", () => {
 
     fireEvent.click(getByRole("button", { name: "Subir medio tono" }));
 
-    expect(chords(container)).toEqual(["Ab", "Eb"]);
+    expect(chords(container)).toEqual(["A♭", "E♭"]);
     expect(readout(container)).toBe("A♭");
     // The keyed container remounts, so the old node is detached rather than reused.
     expect(before.isConnected).toBe(false);
@@ -50,7 +50,7 @@ describe("ChordChart transposition", () => {
     );
 
     fireEvent.click(getByRole("button", { name: "Bajar medio tono" }));
-    expect(chords(container)).toEqual(["F#", "C#"]);
+    expect(chords(container)).toEqual(["F♯", "C♯"]);
     expect(readout(container)).toBe("F♯");
   });
 
@@ -103,6 +103,6 @@ describe("ChordChart transposition", () => {
     expect(readout(container)).toBe("G");
     fireEvent.click(getByRole("button", { name: "Subir medio tono" }));
     expect(getByTestId("hero").textContent).toBe("Ab");
-    expect(chords(container)).toEqual(["Ab", "Eb"]);
+    expect(chords(container)).toEqual(["A♭", "E♭"]);
   });
 });

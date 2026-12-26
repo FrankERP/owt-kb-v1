@@ -3,6 +3,7 @@
 import { AudioTrack } from "@/app/context/PlayerContext";
 import PlayPauseGlyph from "@/app/components/ui/PlayPauseGlyph";
 import { formatClock } from "@/app/utils/formatClock";
+import { formatKey } from "@/app/utils/formatKey";
 
 export default function AudioTransport({
   track,
@@ -66,7 +67,7 @@ export default function AudioTransport({
           <span className="truncate font-body text-xs font-semibold">{track.songTitle}</span>
           <span className="max-w-[8rem] shrink-0 truncate font-label text-[11px] uppercase tracking-widest text-mono-500">{track.title}</span>
           {track.tone && (
-            <span className="shrink-0 font-label text-[11px] text-accent/70">{track.tone}</span>
+            <span className="shrink-0 font-label text-[11px] text-accent/70">{formatKey(track.tone)}</span>
           )}
           <span role="status" className="shrink-0 font-body text-xs text-ink-muted">{loading ? "Cargando…" : ""}</span>
           {run && (

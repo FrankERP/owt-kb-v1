@@ -26,6 +26,7 @@ import { serviceTodayIso } from "./serviceReadiness";
 import { UNDER_NAVBAR_SCROLL_MT } from "@/app/utils/navbarHeight";
 import { useServiceHandoff } from "./serviceHandoffContext";
 import { PROPOSAL_STATUS_WORD, dayBlock, proposalSublineMiddle } from "./adminRowCopy";
+import { formatKey } from "@/app/utils/formatKey";
 
 /** The four stored statuses, from the shared handoff contract. */
 type ProposalStatus = ProposalReviewStatus;
@@ -263,7 +264,7 @@ function ProposalCard({
                     {song.author && <span className="text-ink-muted"> — {song.author}</span>}
                     {linkedPrev && <span className="ml-2 font-label text-[10px] uppercase tracking-widest text-accent/70">medley</span>}
                   </span>
-                  <span className="shrink-0 font-display text-base font-semibold text-ink">{song.play_key}</span>
+                  <span className="shrink-0 font-display text-base font-semibold text-ink">{formatKey(song.play_key)}</span>
                 </li>
               );
             })}

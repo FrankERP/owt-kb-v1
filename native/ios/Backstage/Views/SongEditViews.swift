@@ -640,13 +640,13 @@ struct SongKeyMenu: View {
     var body: some View {
         Menu {
             Menu("Mayor") {
-                ForEach(SongKeys.roots, id: \.self) { root in Button(root) { key = root } }
+                ForEach(SongKeys.roots, id: \.self) { root in Button(Transpose.shown(root)) { key = root } }
             }
             Menu("Menor") {
-                ForEach(SongKeys.roots, id: \.self) { root in Button(root + "m") { key = root + "m" } }
+                ForEach(SongKeys.roots, id: \.self) { root in Button(Transpose.shown(root + "m")) { key = root + "m" } }
             }
             if !stored.isEmpty, !SongKeys.menu.contains(stored) {
-                Button(stored) { key = stored }
+                Button(Transpose.shown(stored)) { key = stored }
             }
             if allowNone {
                 Button("Sin tono") { key = "" }
@@ -657,7 +657,7 @@ struct SongKeyMenu: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Text(key.isEmpty ? "Tono" : key)
+                Text(key.isEmpty ? "Tono" : Transpose.shown(key))
                     .font(.bsLabel(16))
                     .foregroundStyle(key.isEmpty ? BS.inkDim : BS.key)
                 Image(systemName: "chevron.up.chevron.down")
@@ -669,7 +669,7 @@ struct SongKeyMenu: View {
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.card))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
         }
-        .accessibilityLabel(key.isEmpty ? "Tono: sin tono" : "Tono: \(key)")
+        .accessibilityLabel(key.isEmpty ? "Tono: sin tono" : "Tono: \(Transpose.spoken(key))")
         .alert("Otro tono", isPresented: $typing) {
             TextField("Por ejemplo F#m7", text: $typed)
                 .textInputAutocapitalization(.never)

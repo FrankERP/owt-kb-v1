@@ -80,6 +80,7 @@ import com.owtbackstage.core.ProposalMessageOutcome
 import com.owtbackstage.core.ProposalReviewState
 import com.owtbackstage.core.ProposalStatus
 import com.owtbackstage.core.ThreadMessage
+import com.owtbackstage.core.Transpose
 
 // «Admin» → «Propuestas» (the iPhone's AdminViews.swift, ADR-0091 A-W1): the queue with its filters, «Aprobadas» with
 // the past months, a proposal's detail with its decision sheet, and the pieces the other admin screens share. The rules
@@ -859,7 +860,7 @@ fun ProposalSongCard(number: Int, song: AdminProposal.Song, cover: String?) {
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             val key = BS.key
             Text(
-                song.playKey.ifEmpty { "Tono" },
+                Transpose.shown(song.playKey).ifEmpty { "Tono" },
                 style = bsLabel(14, 0f),
                 color = key,
                 textAlign = TextAlign.Center,
@@ -871,8 +872,8 @@ fun ProposalSongCard(number: Int, song: AdminProposal.Song, cover: String?) {
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             )
             val original = song.key
-            if (!original.isNullOrEmpty() && original != song.playKey) {
-                Text("orig. $original", style = bsLabel(10, 0f), color = BS.inkDim)
+            if (!original.isNullOrEmpty() && !Transpose.same(original, song.playKey)) {
+                Text("orig. ${Transpose.shown(original)}", style = bsLabel(10, 0f), color = BS.inkDim)
             }
         }
     }

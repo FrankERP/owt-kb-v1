@@ -65,6 +65,7 @@ import com.owtbackstage.core.MinistryState
 import com.owtbackstage.core.NoticeUnread
 import com.owtbackstage.core.PartFormState
 import com.owtbackstage.core.ServiceDay
+import com.owtbackstage.core.Transpose
 import com.owtbackstage.core.jovenesCountdown
 
 // Part 5: the ministry switch, Oasis Kids and Jóvenes for a member (the iPhone's RootView ministry menu, KidsViews.swift
@@ -432,7 +433,7 @@ private fun StepRow(index: Int, step: JovenesStep, fill: (() -> Unit)?) {
                         songs.forEach { song ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(song.title, style = bsBody(15), color = BS.ink)
-                                song.key?.let { Text(it, style = bsLabel(11), color = BS.key) }
+                                song.key?.let { Text(Transpose.shown(it), style = bsLabel(11), color = BS.key) }
                             }
                         }
                     } else {

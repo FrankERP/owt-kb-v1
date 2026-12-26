@@ -57,7 +57,7 @@ struct SongHistorySection: View {
 extension SongPlay {
     /// The card in one breath for VoiceOver.
     var spoken: String {
-        [dayLine, leadersLine, key.map { "tono \($0)" }, songs.isEmpty ? nil : countLine].compactMap { $0 }.joined(separator: ", ")
+        [dayLine, leadersLine, key.map { "tono \(Transpose.spoken($0))" }, songs.isEmpty ? nil : countLine].compactMap { $0 }.joined(separator: ", ")
     }
 }
 

@@ -41,7 +41,7 @@ struct MixSection: View {
                 }
             } else if !selection.exact, let tone = selection.tone, let wanted = detail.song.key {
                 // One key only, and not the song's: say so, there is nothing to pick.
-                Text("No hay mezcla en \(wanted). Se muestra \(tone).")
+                Text("No hay mezcla en \(Transpose.shown(wanted)). Se muestra \(Transpose.shown(tone)).")
                     .font(.bsBody(14))
                     .foregroundStyle(BS.inkMuted)
             }
@@ -111,7 +111,7 @@ private struct TonePicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(missing.map { "No hay mezcla en \($0). Se muestra \(tone)." } ?? "Mezclas en")
+            Text(missing.map { "No hay mezcla en \(Transpose.shown($0)). Se muestra \(Transpose.shown(tone))." } ?? "Mezclas en")
                 .font(.bsBody(14))
                 .foregroundStyle(BS.inkMuted)
             HStack(spacing: 8) {
@@ -131,7 +131,7 @@ private struct TonePicker: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Tono \(option)")
+                    .accessibilityLabel("Tono \(Transpose.spoken(option))")
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
@@ -191,7 +191,7 @@ struct MixRow: View {
         } else if let player, status != nil {
             MixClock(tone: mix.tone, player: player)
         } else if let tone = mix.tone {
-            Text(tone)
+            Text(Transpose.shown(tone))
                 .font(.bsBody(14))
                 .foregroundStyle(BS.inkMuted)
         }
@@ -212,7 +212,7 @@ private struct MixClock: View {
         let clock = player.duration > 0
             ? "\(Mixes.clock(player.elapsed)) / \(Mixes.clock(player.duration))"
             : Mixes.clock(player.elapsed)
-        Text([tone, clock].compactMap { $0 }.joined(separator: " · "))
+        Text([tone.map { Transpose.shown($0) }, clock].compactMap { $0 }.joined(separator: " · "))
             .font(.bsBody(14))
             .monospacedDigit()
             .foregroundStyle(BS.inkMuted)

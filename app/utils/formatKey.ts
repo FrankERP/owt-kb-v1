@@ -15,18 +15,36 @@
 // key ("Gb/Bb") is two roots and both are spelled the same way. Anything that is
 // not a key ("—", "Modal", "") is returned untouched, apart from trimming.
 
+const SYMBOL: Record<string, string> = { b: "♭", "#": "♯" };
 const KEY_RE = /^([A-Ga-g])([b#])?(.*)$/;
 
 function formatRoot(part: string): string {
   const m = KEY_RE.exec(part);
   if (!m) return part;
   const [, root, accidental, rest] = m;
-  return `${root.toUpperCase()}${accidental === "b" ? "♭" : accidental === "#" ? "♯" : ""}${rest}`;
+  return `${root.toUpperCase()}${accidental ? SYMBOL[accidental] : ""}${rest}`;
 }
 
 export function formatKey(key: string | null | undefined): string {
   if (!key) return "";
   return key.trim().split("/").map(formatRoot).join("/");
+}
+
+/**
+ * A CHORD as a musician reads it: «C#m7b5» is «C♯m7♭5», «Bb/D» is «B♭/D». Its root and its bass like a
+ * key's, and an accidental before a number («b5», «#11») too: that one alters a note, and any other «b»
+ * or «#» in what an author typed is left alone. For the screen only; the chart keeps what was typed.
+ */
+export function formatChord(chord: string): string {
+  return chord
+    .split("/")
+    .map((part) => {
+      const m = /^([A-G])([b#])?(.*)$/.exec(part);
+      if (!m) return part;
+      const [, root, accidental, rest] = m;
+      return `${root}${accidental ? SYMBOL[accidental] : ""}${rest.replace(/[b#](?=\d)/g, (a) => SYMBOL[a])}`;
+    })
+    .join("/");
 }
 
 /** Several keys on one line, as a history reads: «B♭ · A♭». One separator, everywhere. */

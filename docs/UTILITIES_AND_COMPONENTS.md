@@ -134,14 +134,16 @@ wrong.** Utils live in [`app/utils/`](../app/utils/); **most** have a matching t
   (more than one), which `<section>`s render, and whether the "aún no tiene contenido" state
   does (none). **Count lengths, never truthiness** — `post.body` is an array, so `!![]` is
   true, and `[]` is exactly what clearing the "Letra" field stores.
-- **`rootIndex`, `noteAt`, `semitonesBetween`, `transposeKey`, `transposeChord`,
-  `capoSuggestion`, `isChordPro`** ([transpose.ts](../app/utils/transpose.ts)) — the chord/key
-  transposition maths, in a neutral module with no imports so any future server reader can call
-  it too. `transposeChord` moves both sides of a slash chord (e.g. `G/B` → `A/C#`) so the bass
-  note doesn't get left behind. Both `transposeChord` and `transposeKey` return their input
-  untouched at `semitones === 0`: `DISPLAY_NOTES` holds one enharmonic per pitch, so a round
-  trip would re-spell a song written in `Db` as `C#` without anything having been transposed. `ChordChart` imports these rather than owning local copies; it
-  no longer exports `transposeChord` itself. Tested in `app/utils/__tests__/transpose.test.ts`.
+- **`transposeKey`, `transposeChord(chord, semitones, soundingKey)`, `sameKey`, `keyRootAt`, `rootIndex`,
+  `semitonesBetween`, `capoSuggestion`, `isChordPro`** ([transpose.ts](../app/utils/transpose.ts)) — moving
+  chords and keys, in a neutral module with no imports. A moved chord is SPELLED by the key that sounds
+  (ADR-0101): `G♯m` in E, `D♭` in A♭, and the bass from the chord above it (`A/C♯`, also in F). Always pass
+  the sounding key; without one each pitch takes its single name from `DISPLAY_NOTES`. At rest nothing is
+  renamed. `sameKey` compares by pitch, so `C#` and `Db` are one key. The iPhone's `Transpose`
+  (`API/Songs.swift`) and Android's (`core/Songs.kt`) are copies: the table in `transpose.test.ts` is
+  repeated in theirs, so change the three together.
+- **`formatKey(key)`, `formatChord(chord)`** ([formatKey.ts](../app/utils/formatKey.ts)) — how a key and a
+  chord are SHOWN: `B♭`, `C♯m7♭5`. Display only; what is stored and compared stays `Bb`.
 - **`openingChart(charts, serviceKey)`, `songSeat({…})`, `parseKeyParam(raw)`, `songPageHref(slug, key?)`**
   ([songOpening.ts](../app/utils/songOpening.ts)) — which chart a song opens on, and in which key,
   when it is opened from a service: the version WRITTEN in that key (enharmonics equal), else the

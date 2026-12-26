@@ -620,7 +620,7 @@ struct LibraryRow: View {
         .padding(.vertical, 9)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([song.title, song.byline, song.key.map { "tono \($0)" }].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([song.title, song.byline, song.key.map { "tono \(Transpose.spoken($0))" }].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
     }
 }
@@ -631,7 +631,7 @@ struct KeyPill: View {
     var large = false
 
     var body: some View {
-        Text(key)
+        Text(Transpose.shown(key))
             .font(.bsLabel(large ? 16 : 13))
             .foregroundStyle(BS.key)
             .padding(.horizontal, large ? 14 : 9)
@@ -657,14 +657,14 @@ struct ServiceKeyPill: View {
         HStack(spacing: 8) {
             KeyPill(key: playKey, large: true)
             if let original {
-                Text("orig. \(original)")
+                Text("orig. \(Transpose.shown(original))")
                     .font(.bsLabel(13))
                     .foregroundStyle(BS.inkDim)
             }
         }
         .fixedSize()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(original.map { "Tono \(playKey), original \($0)" } ?? "Tono \(playKey)")
+        .accessibilityLabel(original.map { "Tono \(Transpose.spoken(playKey)), original \(Transpose.spoken($0))" } ?? "Tono \(Transpose.spoken(playKey))")
     }
 }
 
@@ -1095,7 +1095,8 @@ struct ChartSection: View {
                             Button {
                                 pick(chart: index, semitones: 0)
                             } label: {
-                                Text((option.key.map { "Tono \($0)" } ?? "Versión \(index + 1)").uppercased())
+                                // Never upper-cased whole: «F♯m» would read «F♯M», the other key.
+                                Text(option.key.map { "TONO \(Transpose.shown($0))" } ?? "VERSIÓN \(index + 1)")
                                     .font(.bsLabel(11))
                                     .tracking(1)
                                     .foregroundStyle(index == selected ? BS.accent : BS.inkDim)
@@ -1129,7 +1130,7 @@ struct ChartSection: View {
                         capoHint(capo)
                     }
                 }
-                ChordProView(content: chart.content, semitones: semitones, showChords: showChords, scale: scale)
+                ChordProView(content: chart.content, semitones: semitones, sounding: written.map { Transpose.key($0, by: semitones) }, showChords: showChords, scale: scale)
             } else {
                 // Plain text places its chords with spaces: one fixed-width block, scrolled sideways.
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -1163,8 +1164,8 @@ struct ChartSection: View {
             }
             .buttonStyle(.plain)
             .disabled(semitones % 12 == 0)
-            .accessibilityLabel("Tono \(Transpose.key(written, by: semitones))")
-            .accessibilityHint(semitones % 12 == 0 ? "" : "Toca para volver al tono original, \(written)")
+            .accessibilityLabel("Tono \(Transpose.spoken(Transpose.key(written, by: semitones)))")
+            .accessibilityHint(semitones % 12 == 0 ? "" : "Toca para volver al tono original, \(Transpose.spoken(written))")
             step("plus", label: "Subir medio tono") { pick(chart: chart, semitones: semitones + 1) }
             Spacer()
         }
@@ -1174,8 +1175,8 @@ struct ChartSection: View {
     /// «ORIGINAL» at rest, «ORIG. A» once moved. From a setlist, a chart written in the service's key is at rest
     /// without being the song's original key: it names that one.
     private func keyCaption(written: String, semitones: Int) -> String {
-        if semitones % 12 != 0 { return "ORIG. \(written)" }
-        if playKey != nil, let songKey, !Transpose.same(songKey, written) { return "ORIG. \(songKey)" }
+        if semitones % 12 != 0 { return "ORIG. \(Transpose.shown(written))" }
+        if playKey != nil, let songKey, !Transpose.same(songKey, written) { return "ORIG. \(Transpose.shown(songKey))" }
         return "ORIGINAL"
     }
 
@@ -1212,17 +1213,18 @@ struct ChartSection: View {
 struct ChordProView: View {
     let content: String
     let semitones: Int
+    /// The key it is heard in, which names every moved chord (ADR-0101).
+    let sounding: String?
     var showChords = true
     /// The person's «A−»/«A+» step.
     var scale: Double = 1
-    /// The system's monospaced face does not follow the text setting by itself, as the brand's faces do.
-    @ScaledMetric(relativeTo: .body) private var chordSize: CGFloat = 13
 
     var body: some View {
         SongColumns(lines: ChordPro.lines(content, chords: showChords), scale: scale) { column($0) }
     }
 
-    private var chordFont: Font { .system(size: chordSize * CGFloat(scale), weight: .semibold, design: .monospaced) }
+    /// The brand's own face: a fixed-width one is only for charts that place their chords with spaces.
+    private var chordFont: Font { .bsBody(15 * CGFloat(scale), .semibold) }
 
     private func column(_ lines: [ChartLine]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -1248,7 +1250,7 @@ struct ChordProView: View {
                                 // width of its own, or a short word («a», «y») would be pushed
                                 // away from the next one.
                                 if let chord = unit.chord {
-                                    Text(Transpose.chord(chord, by: semitones))
+                                    Text(Transpose.shownChord(Transpose.chord(chord, by: semitones, sounding: sounding)))
                                         .font(chordFont)
                                         .foregroundStyle(BS.accent)
                                         .padding(.trailing, 6)

@@ -2,6 +2,7 @@
 
 import type React from "react";
 import { formatKey } from "@/app/utils/formatKey";
+import { sameKey } from "@/app/utils/transpose";
 import { ExternalLinkIcon } from "./ui/icons";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -190,7 +191,7 @@ export default function SongSheet() {
               {(sheetPlayKey || sheet.key) && (
                 <span className="inline-flex min-h-[48px] items-baseline gap-2.5 rounded-full border border-ink/[0.28] px-[18px]">
                   <span className="font-display text-2xl font-semibold leading-[46px] text-key-fg">{formatKey(sheetPlayKey || sheet.key)}</span>
-                  {sheetPlayKey && sheet.key && sheetPlayKey !== sheet.key && (
+                  {sheetPlayKey && sheet.key && !sameKey(sheetPlayKey, sheet.key) && (
                     <span className="font-body text-[13px] text-ink-dim">orig. {formatKey(sheet.key)}</span>
                   )}
                 </span>

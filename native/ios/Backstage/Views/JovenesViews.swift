@@ -411,7 +411,7 @@ private struct StepView: View {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Text(song.title).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
                                 // Rose is the musical key, here as everywhere (ADR-0071).
-                                if let key = song.key { Text(key).font(.bsLabel(11)).foregroundStyle(BS.key) }
+                                if let key = song.key { Text(Transpose.shown(key)).font(.bsLabel(11)).foregroundStyle(BS.key) }
                             }
                         }
                     }

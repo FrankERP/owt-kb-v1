@@ -250,11 +250,68 @@ final class TransposeTests: XCTestCase {
         XCTAssertEqual(Transpose.key("G", by: 2), "A")
         XCTAssertEqual(Transpose.key("Bbm", by: 1), "Bm")
         XCTAssertEqual(Transpose.key("C", by: -1), "B")
-        XCTAssertEqual(Transpose.chord("G/B", by: 2), "A/C#")
-        XCTAssertEqual(Transpose.chord("F#m7", by: 3), "Am7")
-        XCTAssertEqual(Transpose.chord("Dsus4", by: -2), "Csus4")
-        XCTAssertEqual(Transpose.chord("N.C.", by: 2), "N.C.")
-        XCTAssertEqual(Transpose.chord("x", by: 2), "x")
+        XCTAssertEqual(Transpose.key("G", by: 1), "Ab")
+        XCTAssertEqual(Transpose.key("Gm", by: 1), "G#m")
+        XCTAssertEqual(Transpose.key("C", by: 1), "Db")
+        XCTAssertEqual(Transpose.key("Cm", by: 1), "C#m")
+        XCTAssertEqual(Transpose.chord("G/B", by: 2, sounding: "A"), "A/C#")
+        XCTAssertEqual(Transpose.chord("F#m7", by: 3, sounding: "C"), "Am7")
+        XCTAssertEqual(Transpose.chord("Dsus4", by: -2, sounding: "C"), "Csus4")
+        XCTAssertEqual(Transpose.chord("N.C.", by: 2, sounding: "A"), "N.C.")
+        XCTAssertEqual(Transpose.chord("x", by: 2, sounding: "A"), "x")
+    }
+
+    /// The same table as the web's `transpose.test.ts`: one song, one spelling on the three apps (ADR-0101).
+    func testAMovedChordIsWrittenAsItsKeyWritesIt() {
+        let inG = ["G", "Am", "Bm", "C", "D", "Em", "F#dim"]
+        let expected = [
+            ("Ab", "Ab Bbm Cm Db Eb Fm Gdim"),
+            ("A", "A Bm C#m D E F#m G#dim"),
+            ("Bb", "Bb Cm Dm Eb F Gm Adim"),
+            ("B", "B C#m D#m E F# G#m A#dim"),
+            ("C", "C Dm Em F G Am Bdim"),
+            ("Db", "Db Ebm Fm Gb Ab Bbm Cdim"),
+            ("D", "D Em F#m G A Bm C#dim"),
+            ("Eb", "Eb Fm Gm Ab Bb Cm Ddim"),
+            ("E", "E F#m G#m A B C#m D#dim"),
+            ("F", "F Gm Am Bb C Dm Edim"),
+            ("F#", "F# G#m A#m B C# D#m E#dim"),
+        ]
+        for (place, row) in expected.enumerated() {
+            XCTAssertEqual(Transpose.key("G", by: place + 1), row.0)
+            let moved = inG.map { Transpose.chord($0, by: place + 1, sounding: row.0) }.joined(separator: " ")
+            XCTAssertEqual(moved, row.1)
+        }
+    }
+
+    func testBorrowedLeadingAndBassNotesFollowTheChordTheyBelongTo() {
+        XCTAssertEqual(Transpose.chord("C", by: -2, sounding: "C"), "Bb")
+        XCTAssertEqual(Transpose.chord("Bb", by: -2, sounding: "C"), "Ab")
+        XCTAssertEqual(Transpose.chord("D#dim7", by: -2, sounding: "C"), "C#dim7")
+        XCTAssertEqual(Transpose.chord("G#m7b5", by: -2, sounding: "C"), "F#m7b5")
+        XCTAssertEqual(Transpose.chord("Eb", by: 1, sounding: "Db"), "E")
+        XCTAssertEqual(Transpose.chord("E/G#", by: 5, sounding: "F"), "A/C#")
+        XCTAssertEqual(Transpose.chord("D/F#", by: 11, sounding: "F#"), "C#/E#")
+        XCTAssertEqual(Transpose.chord("F/G", by: 1, sounding: "Db"), "Gb/Ab")
+        XCTAssertEqual(Transpose.chord("B/D#", by: 4, sounding: "B"), "D#/G")
+        XCTAssertEqual(Transpose.chord("E/G#", by: 4, sounding: "C#m"), "G#/B#")
+        XCTAssertEqual(Transpose.chord("F", by: 6, sounding: "Ebm"), "Cb")
+        XCTAssertEqual(Transpose.chord("G", by: 1, sounding: nil), "Ab")
+    }
+
+    func testKeysAndChordsAreShownWithRealSymbols() {
+        XCTAssertEqual(Transpose.shown("Bb"), "B♭")
+        XCTAssertEqual(Transpose.shown(" F#m "), "F♯m")
+        XCTAssertEqual(Transpose.shown("Gb/Bb"), "G♭/B♭")
+        XCTAssertEqual(Transpose.shown("bb"), "B♭")
+        XCTAssertEqual(Transpose.shown("Modal"), "Modal")
+        XCTAssertEqual(Transpose.shown(""), "")
+        XCTAssertEqual(Transpose.shownChord("C#m7b5"), "C♯m7♭5")
+        XCTAssertEqual(Transpose.shownChord("D/F#"), "D/F♯")
+        XCTAssertEqual(Transpose.shownChord("N.C."), "N.C.")
+        XCTAssertEqual(Transpose.spoken("Bb"), "B bemol")
+        XCTAssertEqual(Transpose.spoken("F#m"), "F sostenido menor")
+        XCTAssertEqual(Transpose.spoken("Am"), "A menor")
     }
 
     func testRootIndex() {

@@ -18,7 +18,7 @@ import { useId, useState } from "react";
 import { revealProps } from "@/app/utils/reveal";
 import Collapse from "../ui/Collapse";
 import SegmentedControl from "../ui/SegmentedControl";
-import { DISPLAY_NOTES, noteAt, rootIndex, semitonesBetween } from "@/app/utils/transpose";
+import { isMinorKey, keyRootAt, rootIndex, semitonesBetween } from "@/app/utils/transpose";
 import KeyDial from "./KeyDial";
 import TempoPill from "./TempoPill";
 import { useTransposeOptional } from "./TransposeProvider";
@@ -76,8 +76,9 @@ export default function SongHeroPills({
   // The ROOT of the sounding key, which is what the 12 pills are: `soundingKey`
   // carries the quality too ("Gm"), and a minor song would then match no option
   // and show no checked pill.
+  const minor = nativeKey ? isMinorKey(nativeKey) : false;
   const soundingRoot =
-    canTranspose && nativeKey ? noteAt(rootIndex(nativeKey) + (shared?.semitones ?? 0)) : null;
+    canTranspose && nativeKey ? keyRootAt(rootIndex(nativeKey) + (shared?.semitones ?? 0), minor) : null;
 
   return (
     <>
@@ -116,7 +117,9 @@ export default function SongHeroPills({
             label="Transponer a"
             value={soundingRoot}
             onChange={(k) => shared?.setSemitones(semitonesBetween(nativeKey!, k))}
-            options={DISPLAY_NOTES.map((n) => ({
+            // Each pitch by the name that key goes by, so the pill pressed and the key read out above are
+            // one word: D♭ for a major song, C♯ for a minor one (ADR-0101).
+            options={Array.from({ length: 12 }, (_, i) => keyRootAt(i, minor)).map((n) => ({
               value: n,
               // `normal-case` on the label, as a guard: `SegmentedControl` is
               // sentence case since 2026-10-27, but an uppercased option turns a

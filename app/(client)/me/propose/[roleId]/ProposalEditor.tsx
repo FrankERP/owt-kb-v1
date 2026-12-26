@@ -91,15 +91,17 @@ interface Props {
 
 // ─── Key options ─────────────────────────────────────────────────────────────
 
+// The names the transposer gives each key (`keyRootAt`, ADR-0101), so a key picked here and the chart
+// it moves read the same. A proposal saved with another spelling keeps it (`keyOptionsFor`).
 const KEY_OPTIONS = [
   "A", "Am", "Bb", "Bbm", "B", "Bm", "C", "Cm",
-  "C#", "C#m", "D", "Dm", "Eb", "Ebm", "E", "Em",
-  "F", "Fm", "F#", "F#m", "G", "Gm", "Ab", "Abm",
+  "Db", "C#m", "D", "Dm", "Eb", "Ebm", "E", "Em",
+  "F", "Fm", "F#", "F#m", "G", "Gm", "Ab", "G#m",
 ];
 
 /**
  * The picker's options for one row: the list above, plus the song's own
- * spellings when the catalogue stores one the list lacks («Db», «G#»). Without
+ * spellings when the catalogue stores one the list lacks («C#», «Abm»). Without
  * them the row's key would press no pill, and a lead who changed it by mistake
  * could not get back to the song's own key short of removing and re-adding it.
  */

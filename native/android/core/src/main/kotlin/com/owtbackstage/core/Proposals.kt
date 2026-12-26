@@ -519,7 +519,7 @@ object ProposalCopy {
 
     fun coLeads(names: List<String>): String = "También la editan ${joinNames(names)}"
 
-    fun original(key: String): String = "orig. $key"
+    fun original(key: String): String = "orig. ${Transpose.shown(key)}"
 
     /** The entry row's title on a service the caller leads. */
     fun entryTitle(status: ProposalStatus?): String = when (status) {
@@ -552,8 +552,8 @@ object ProposalCopy {
     /** The key picker's choices (the iPhone's `ProposalSongRow.keys`). */
     val keys: List<String> = listOf(
         "A", "Am", "Bb", "Bbm", "B", "Bm", "C", "Cm",
-        "C#", "C#m", "D", "Dm", "Eb", "Ebm", "E", "Em",
-        "F", "Fm", "F#", "F#m", "G", "Gm", "Ab", "Abm",
+        "Db", "C#m", "D", "Dm", "Eb", "Ebm", "E", "Em",
+        "F", "Fm", "F#", "F#m", "G", "Gm", "Ab", "G#m",
     )
 
     /** Song id → its album cover, from the Biblioteca (empty until it loads: the rows show notes). */

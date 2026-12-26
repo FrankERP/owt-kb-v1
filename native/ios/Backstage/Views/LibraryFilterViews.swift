@@ -168,10 +168,10 @@ struct LibraryFiltersSheet: View {
             SheetTitle(text: "Tonalidad", hairline: true)
             Menu {
                 Button("Cualquiera") { filters.key = nil }
-                ForEach(keys, id: \.self) { k in Button(k) { filters.key = k } }
+                ForEach(keys, id: \.self) { k in Button(Transpose.shown(k)) { filters.key = k } }
             } label: {
                 HStack {
-                    Text(filters.key ?? "Cualquiera")
+                    Text(filters.key.map { Transpose.shown($0) } ?? "Cualquiera")
                         .font(.bsLabel(16))
                         .foregroundStyle(filters.key == nil ? BS.inkMuted : BS.key)
                     Spacer()

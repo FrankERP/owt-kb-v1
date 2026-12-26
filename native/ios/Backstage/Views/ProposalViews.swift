@@ -800,8 +800,8 @@ struct ProposalSongRow: View {
     /// The web's `KEY_OPTIONS`, plus the song's own spellings when the list lacks them.
     static let keys = [
         "A", "Am", "Bb", "Bbm", "B", "Bm", "C", "Cm",
-        "C#", "C#m", "D", "Dm", "Eb", "Ebm", "E", "Em",
-        "F", "Fm", "F#", "F#m", "G", "Gm", "Ab", "Abm",
+        "Db", "C#m", "D", "Dm", "Eb", "Ebm", "E", "Em",
+        "F", "Fm", "F#", "F#m", "G", "Gm", "Ab", "G#m",
     ]
 
     private var options: [String] {
@@ -830,7 +830,7 @@ struct ProposalSongRow: View {
                             .font(.bsBody(11))
                             .foregroundStyle(BS.inkDim)
                         ForEach(song.previousKeys.prefix(4), id: \.self) { key in
-                            Text(key)
+                            Text(Transpose.shown(key))
                                 .font(.bsLabel(10))
                                 .foregroundStyle(BS.inkMuted)
                                 .padding(.horizontal, 5)
@@ -839,14 +839,14 @@ struct ProposalSongRow: View {
                         }
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Tonos anteriores: \(song.previousKeys.joined(separator: ", "))")
+                    .accessibilityLabel("Tonos anteriores: \(song.previousKeys.map { Transpose.spoken($0) }.joined(separator: ", "))")
                 }
             }
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 3) {
                 keyControl
-                if let original = song.key, !original.isEmpty, original != song.playKey {
-                    Text("orig. \(original)")
+                if let original = song.key, !original.isEmpty, !Transpose.same(original, song.playKey) {
+                    Text("orig. \(Transpose.shown(original))")
                         .font(.bsLabel(10))
                         .foregroundStyle(BS.inkDim)
                 }
@@ -870,7 +870,7 @@ struct ProposalSongRow: View {
     @ViewBuilder
     private var keyControl: some View {
         let label = HStack(spacing: 3) {
-            Text(song.playKey.isEmpty ? "Tono" : song.playKey)
+            Text(song.playKey.isEmpty ? "Tono" : Transpose.shown(song.playKey))
             if !approved {
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
             }
@@ -888,13 +888,13 @@ struct ProposalSongRow: View {
             Menu {
                 Picker("Tono", selection: Binding(get: { song.playKey }, set: setKey)) {
                     ForEach(options, id: \.self) { key in
-                        Text(key == song.key ? "\(key) (original)" : key).tag(key)
+                        Text(key == song.key ? "\(Transpose.shown(key)) (original)" : Transpose.shown(key)).tag(key)
                     }
                 }
             } label: {
                 label
             }
-            .accessibilityLabel("Tono: \(song.playKey)")
+            .accessibilityLabel("Tono: \(Transpose.spoken(song.playKey))")
         }
     }
 }

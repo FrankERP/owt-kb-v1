@@ -49,6 +49,7 @@ import com.owtbackstage.core.SongSeed
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.owtbackstage.core.ServiceDay
 import com.owtbackstage.core.SongRun
+import com.owtbackstage.core.Transpose
 import com.owtbackstage.core.joinNames
 import com.owtbackstage.core.uniqueFaces
 import java.text.Normalizer
@@ -305,9 +306,9 @@ fun SongRow(number: Int, song: AppSong) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val original = song.songKey
             val key = song.key
-            if (original != null && key != null && original != key) {
+            if (original != null && key != null && !Transpose.same(original, key)) {
                 Text(
-                    "orig. $original",
+                    "orig. ${Transpose.shown(original)}",
                     style = bsLabel(11, 0f),
                     color = BS.inkDim,
                     modifier = Modifier.border(1.dp, BS.ink.copy(alpha = 0.14f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),

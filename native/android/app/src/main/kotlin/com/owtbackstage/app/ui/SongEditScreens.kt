@@ -75,6 +75,7 @@ import com.owtbackstage.core.SongForm
 import com.owtbackstage.core.SongKeys
 import com.owtbackstage.core.SongTextEdit
 import com.owtbackstage.core.SongTextEdits
+import com.owtbackstage.core.Transpose
 
 // «Nueva canción» and «Editar canción» (the iPhone's SongEditViews.swift, N-S1 D9): a full-height sheet over the
 // Biblioteca or a song's page, in the web's order (Título, Artistas, Tono · BPM · Compás, Letra, Acordes, Tutoriales, Links
@@ -469,12 +470,12 @@ fun SongKeyField(key: String, stored: String, allowNone: Boolean = true, enabled
             .background(BS.card)
             .border(1.dp, BS.ink.copy(alpha = 0.10f), shape)
             .clickable(enabled = enabled, role = Role.DropdownList) { picking = true }
-            .semantics { contentDescription = if (key.isEmpty()) "Tono: sin tono" else "Tono: $key" }
+            .semantics { contentDescription = if (key.isEmpty()) "Tono: sin tono" else "Tono: ${Transpose.spoken(key)}" }
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(key.ifEmpty { "Tono" }, style = bsLabel(16), color = if (key.isEmpty()) BS.inkDim else BS.key)
+        Text(Transpose.shown(key).ifEmpty { "Tono" }, style = bsLabel(16), color = if (key.isEmpty()) BS.inkDim else BS.key)
         LineIcon(PeopleIcons.updown, 12.dp, BS.inkDim)
     }
     if (picking) {

@@ -63,6 +63,8 @@ import type { ServiceSourceStates } from "./serviceReadiness";
 import type { RevealProps } from "@/app/utils/reveal";
 import { themeColour } from "@/app/utils/themeColour";
 import { plural } from "@/app/utils/plural";
+import { formatKey } from "@/app/utils/formatKey";
+import { sameKey } from "@/app/utils/transpose";
 
 /** The medley spine's token: neutral, as on the member-facing `DayCard` (ADR-0059). */
 const NEUTRAL = "--ink-dim-rgb";
@@ -666,7 +668,7 @@ function SectionHead({ label }: { label: string }) {
  */
 function SongRow({ entry, n }: { entry: SetlistSong; n: number }) {
   const key = entry.play_key || entry.song.key;
-  const transposed = !!entry.play_key && !!entry.song.key && entry.play_key !== entry.song.key;
+  const transposed = !!entry.play_key && !!entry.song.key && !sameKey(entry.play_key, entry.song.key);
   return (
     <div className="flex min-w-0 items-baseline gap-2">
       <span className="w-4 shrink-0 text-right font-label text-[11px] tabular-nums text-ink-dim">{n}</span>
@@ -676,10 +678,10 @@ function SongRow({ entry, n }: { entry: SetlistSong; n: number }) {
       </span>
       {key && (
         <span className="flex shrink-0 items-center gap-1 font-label text-xs font-semibold text-ink">
-          {key}
+          {formatKey(key)}
           {transposed && (
             <span className="rounded border border-mono-700 bg-mono-800/60 px-1.5 py-0.5 font-label text-[10px] font-normal leading-tight text-mono-500">
-              orig. {entry.song.key}
+              orig. {formatKey(entry.song.key)}
             </span>
           )}
         </span>
