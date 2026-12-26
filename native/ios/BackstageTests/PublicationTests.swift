@@ -194,7 +194,8 @@ final class PublicationTests: XCTestCase {
         XCTAssertEqual(line(0), "No se avisa a nadie")
         XCTAssertNil(line(nil))
         XCTAssertNil(PublishedEnd(title: "", what: "", told: nil).toldNote)
-        XCTAssertNotNil(PublishedEnd(title: "", what: "", told: 0).toldNote)
+        XCTAssertNil(PublishedEnd(title: "", what: "", told: 0).toldNote, "nobody is told, so nobody's switches matter")
+        XCTAssertNotNil(PublishedEnd(title: "", what: "", told: 1).toldNote)
     }
 
     /// Only the save that makes a meeting visible ends in «publicada».
