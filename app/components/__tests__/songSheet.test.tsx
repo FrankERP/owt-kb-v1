@@ -315,14 +315,14 @@ describe("SongSheet tempo", () => {
       </CueDialogProvider>,
     );
 
-    const pill = screen.getByRole("button", { name: "Marcar tempo con clic, 120 BPM" });
+    const pill = screen.getByRole("button", { name: "Marcar tempo con clic, 120 BPM, compás 4/4" });
     expect(pill.className).toContain("brand-tempo-pill");
     expect(pill.className).toContain("rounded-full");
     expect(pill.style.getPropertyValue("--tempo-period")).toBe("500ms");
 
     fireEvent.click(pill);
     expect(pill.getAttribute("aria-pressed")).toBe("true");
-    expect(pill.getAttribute("aria-label")).toBe("Detener el clic, 120 BPM");
+    expect(pill.getAttribute("aria-label")).toBe("Detener el clic, 120 BPM, compás 4/4");
   });
 
   it("keeps the static span for a tempo nobody can beat", () => {
@@ -351,7 +351,7 @@ describe("SongSheet tempo", () => {
     // The open dialog keeps timers of its own (its reveal), so what is pinned is
     // the DELTA: the click adds a loop, and closing the sheet must give it back.
     const baseline = vi.getTimerCount();
-    fireEvent.click(screen.getByRole("button", { name: "Marcar tempo con clic, 120 BPM" }));
+    fireEvent.click(screen.getByRole("button", { name: "Marcar tempo con clic, 120 BPM, compás 4/4" }));
     expect(vi.getTimerCount()).toBe(baseline + 1);
 
     // The sheet shuts: `usePlayer` hands back no song at all.
