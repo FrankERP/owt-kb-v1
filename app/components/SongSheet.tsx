@@ -227,7 +227,7 @@ export default function SongSheet() {
               ) : sheet.bpm ? (
                 <span className={RING}>{sheet.bpm} BPM</span>
               ) : null}
-              {sheet.timeSig && <span className={RING}>{sheet.timeSig}</span>}
+              {sheet.timeSig && !bpm && <span className={RING}>{sheet.timeSig}</span>}
             </div>
           </div>
         )}

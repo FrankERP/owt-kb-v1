@@ -188,7 +188,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 606,
+      "line": 611,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -200,7 +200,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 1064,
+      "line": 1070,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -212,7 +212,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 1169,
+      "line": 1175,
       "disposition": "B",
       "reason": null
     },
@@ -224,7 +224,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 1178,
+      "line": 1184,
       "disposition": "B",
       "reason": null
     },
@@ -2804,7 +2804,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 1518,
+      "line": 1525,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2816,7 +2816,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 2139,
+      "line": 2146,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3176,7 +3176,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 463,
+      "line": 466,
       "disposition": "B",
       "reason": null
     },
@@ -3188,7 +3188,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 466,
+      "line": 469,
       "disposition": "B",
       "reason": null
     },

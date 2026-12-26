@@ -111,7 +111,7 @@ export default function SongHeroPills({
           ) : bpmText ? (
             <span className={STATIC_PILL}>{bpmText} BPM</span>
           ) : null}
-          {timeSig && <span className={STATIC_PILL}>{timeSig}</span>}
+          {timeSig && !bpm && <span className={STATIC_PILL}>{timeSig}</span>}
         </div>
         {trailing && <div className="shrink-0">{trailing}</div>}
       </div>
