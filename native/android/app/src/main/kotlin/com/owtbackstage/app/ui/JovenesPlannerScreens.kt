@@ -33,7 +33,6 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -492,7 +491,7 @@ internal fun PlannerDateField(label: String, date: String, onPick: (String) -> U
     if (open) {
         val state = rememberDatePickerState(initialSelectedDateMillis = isoMillis(date), initialDisplayedMonthMillis = isoMillis(date))
         val colors = DatePickerDefaults.colors(
-            containerColor = BS.base,
+            containerColor = BS.raised,
             selectedDayContainerColor = BS.brand,
             selectedDayContentColor = BS.onBrand,
             todayDateBorderColor = BS.accent,
@@ -645,7 +644,7 @@ internal fun PlannerSheetFrame(
 ) {
     val hide by rememberUpdatedState(canHide)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || hide })
-    ModalBottomSheet(onDismissRequest = { if (hide) onClose() }, sheetState = sheetState, containerColor = BS.base) {
+    BrandSheet(onDismissRequest = { if (hide) onClose() }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             PlannerSheetHeader(title, cancel, cancelEnabled, onClose)
             Column(
@@ -773,7 +772,7 @@ internal fun PersonPickerSheet(
 ) {
     var query by remember { mutableStateOf("") }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = close, sheetState = sheetState, containerColor = BS.base) {
+    BrandSheet(onDismissRequest = close, sheetState = sheetState) {
         PersonPickerContent(title, people, date, current, unknownName, allowsTyped, query, { query = it }, choose, close)
     }
 }

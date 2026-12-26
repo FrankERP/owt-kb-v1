@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -352,10 +351,9 @@ internal fun PublicationConfirmSheet(
             skipPartiallyExpanded = true,
             confirmValueChange = { it != SheetValue.Hidden || !busyNow },
         )
-        ModalBottomSheet(
+        BrandSheet(
             onDismissRequest = { if (result != null) done() else if (!busyNow) runner.act { controller.cancelConfirmation() } },
             sheetState = sheetState,
-            containerColor = BS.base,
         ) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
                 if (result != null) {
@@ -427,7 +425,7 @@ fun PublishedContent(result: PublishedResult, done: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PublishedSheet(result: PublishedResult, done: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = done, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = BS.base) {
+    BrandSheet(onDismissRequest = done, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) { PublishedContent(result, done) }
     }
 }

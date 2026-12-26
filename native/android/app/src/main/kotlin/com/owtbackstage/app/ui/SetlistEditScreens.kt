@@ -16,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -124,7 +123,7 @@ fun SetlistEditSheet(controller: SetlistEditController, library: LibraryStore?, 
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden || !holdsNow },
     )
-    ModalBottomSheet(onDismissRequest = { if (!holdsNow) close() else if (edit?.saving != true) confirmLeave = true }, sheetState = sheetState, containerColor = BS.base) {
+    BrandSheet(onDismissRequest = { if (!holdsNow) close() else if (edit?.saving != true) confirmLeave = true }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 AdminTextButton(SetlistEditCopy.CLOSE, tryClose, enabled = edit?.saving != true, strong = false)

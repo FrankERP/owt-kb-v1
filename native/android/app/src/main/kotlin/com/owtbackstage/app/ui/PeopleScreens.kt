@@ -34,7 +34,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -171,7 +170,7 @@ internal fun AdminSheet(
 ) {
     val hide by rememberUpdatedState(canHide)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = full, confirmValueChange = { it != SheetValue.Hidden || hide })
-    ModalBottomSheet(onDismissRequest = { if (hide) onDismiss() }, sheetState = sheetState, containerColor = BS.base) {
+    BrandSheet(onDismissRequest = { if (hide) onDismiss() }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().then(if (full) Modifier.fillMaxHeight() else Modifier).navigationBarsPadding().imePadding()) {
             bar()
             val body = Modifier.fillMaxWidth().weight(1f, fill = full)

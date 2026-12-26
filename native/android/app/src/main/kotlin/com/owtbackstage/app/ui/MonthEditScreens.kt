@@ -44,7 +44,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -1226,12 +1225,12 @@ private fun MonthSheetFrame(
     dismissible: Boolean,
     onDismiss: () -> Unit,
     scrolls: Boolean = true,
-    container: Color = BS.base,
+    container: Color = BS.sheet,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val hide by rememberUpdatedState(dismissible)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || hide })
-    ModalBottomSheet(onDismissRequest = { if (hide) onDismiss() }, sheetState = sheetState, containerColor = container) {
+    BrandSheet(onDismissRequest = { if (hide) onDismiss() }, sheetState = sheetState, container = container) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             if (scrolls) {
                 Column(

@@ -2,14 +2,20 @@ package com.owtbackstage.app.ui
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -29,6 +35,8 @@ data class BackstageColors(
     val base: Color,
     val card: Color,
     val raised: Color,
+    /** A bottom sheet ([BrandSheet]): a step above [base], so it never looks like the page it covers, and under [card]. */
+    val sheet: Color,
     val ink: Color,
     val inkMuted: Color,
     val inkDim: Color,
@@ -66,6 +74,7 @@ val DarkColors = BackstageColors(
     base = rgb(1, 11, 23),
     card = rgb(10, 25, 41),
     raised = rgb(13, 34, 52),
+    sheet = rgb(6, 18, 32),
     ink = rgb(215, 231, 246),
     inkMuted = rgb(200, 216, 235),
     inkDim = rgb(127, 148, 168),
@@ -92,6 +101,7 @@ val LightColors = BackstageColors(
     base = rgb(245, 247, 250),
     card = Color.White,
     raised = Color.White,
+    sheet = rgb(251, 252, 254),
     ink = rgb(10, 25, 41),
     inkMuted = rgb(31, 50, 71),
     inkDim = rgb(74, 92, 114),
@@ -166,16 +176,89 @@ fun toneColor(kind: ServiceKind?): Color = when (kind) {
 fun toneWash(kind: ServiceKind): Color =
     toneColor(kind).copy(alpha = if (kind == ServiceKind.Special || kind == ServiceKind.Unknown) 0.16f else 0.14f)
 
+/**
+ * Material's own roles in the app's colours, so what the system's components draw by themselves (a menu, a dialog, a date
+ * picker, a text field, a pull to refresh) looks like the rest. Material fills with `primary` AND writes with it, so here it
+ * is the [BackstageColors.accent] made for words; what should be the brand's cyan (`BrandButton`, `BrandSwitch`, the day
+ * picked in a calendar) says so itself.
+ */
+private fun materialColors(c: BackstageColors): ColorScheme {
+    fun wash(tone: Color, alpha: Float) = tone.copy(alpha = alpha).compositeOver(c.raised)
+    val onTone = if (c.isDark) c.onBrand else Color.White
+    return (if (c.isDark) darkColorScheme() else lightColorScheme()).copy(
+        primary = c.accent,
+        onPrimary = onTone,
+        primaryContainer = c.brand,
+        onPrimaryContainer = c.onBrand,
+        inversePrimary = (if (c.isDark) LightColors else DarkColors).accent,
+        secondary = c.inkMuted,
+        onSecondary = c.base,
+        secondaryContainer = wash(c.accent, 0.14f),
+        onSecondaryContainer = c.ink,
+        tertiary = c.info,
+        onTertiary = onTone,
+        tertiaryContainer = wash(c.info, 0.14f),
+        onTertiaryContainer = c.ink,
+        error = c.negative,
+        onError = onTone,
+        errorContainer = wash(c.negative, 0.14f),
+        onErrorContainer = c.ink,
+        background = c.base,
+        onBackground = c.ink,
+        surface = c.base,
+        onSurface = c.ink,
+        surfaceVariant = wash(c.ink, 0.08f),
+        onSurfaceVariant = c.inkMuted,
+        surfaceDim = c.base,
+        surfaceBright = c.raised,
+        surfaceContainerLowest = c.base,
+        surfaceContainerLow = c.sheet,
+        surfaceContainer = c.raised,
+        surfaceContainerHigh = c.raised,
+        surfaceContainerHighest = wash(c.ink, 0.08f),
+        // What Material mixes into a surface it lifts: the app lifts with [BackstageColors.raised] and never tints.
+        surfaceTint = c.raised,
+        inverseSurface = c.ink,
+        inverseOnSurface = c.base,
+        outline = wash(c.ink, 0.45f),
+        outlineVariant = wash(c.ink, 0.14f),
+        scrim = Color.Black,
+    )
+}
+
+/** The words Material writes by itself (a date picker's days, a menu's rows) in the app's own letters. */
+private val MaterialWords: Typography = Typography().run {
+    fun TextStyle.inBody() = copy(fontFamily = BackstageFonts.body)
+    fun TextStyle.inDisplay() = copy(fontFamily = BackstageFonts.display)
+    copy(
+        displayLarge = displayLarge.inDisplay(),
+        displayMedium = displayMedium.inDisplay(),
+        displaySmall = displaySmall.inDisplay(),
+        headlineLarge = headlineLarge.inDisplay(),
+        headlineMedium = headlineMedium.inDisplay(),
+        headlineSmall = headlineSmall.inDisplay(),
+        titleLarge = titleLarge.inBody(),
+        titleMedium = titleMedium.inBody(),
+        titleSmall = titleSmall.inBody(),
+        bodyLarge = bodyLarge.inBody(),
+        bodyMedium = bodyMedium.inBody(),
+        bodySmall = bodySmall.inBody(),
+        labelLarge = labelLarge.inBody(),
+        labelMedium = labelMedium.inBody(),
+        labelSmall = labelSmall.inBody(),
+    )
+}
+
 @Composable
 fun BackstageTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val colors = if (dark) DarkColors else LightColors
-    val scheme = if (dark) {
-        darkColorScheme(primary = colors.accent, background = colors.base, surface = colors.card, onBackground = colors.ink, onSurface = colors.ink)
-    } else {
-        lightColorScheme(primary = colors.accent, background = colors.base, surface = colors.card, onBackground = colors.ink, onSurface = colors.ink)
-    }
+    val scheme = remember(colors) { materialColors(colors) }
+    // Selected text on the brand's light, the same in both themes; its handles in the accent, which a light page shows.
+    val selection = remember(colors) { TextSelectionColors(handleColor = colors.accent, backgroundColor = colors.brand.copy(alpha = 0.30f)) }
     CompositionLocalProvider(LocalBackstageColors provides colors) {
-        // Inside: `MaterialTheme` puts its ripple there itself.
-        MaterialTheme(colorScheme = scheme) { CompositionLocalProvider(LocalIndication provides PressIndication, content = content) }
+        MaterialTheme(colorScheme = scheme, typography = MaterialWords) {
+            // Inside: `MaterialTheme` puts its ripple and its own selection there itself.
+            CompositionLocalProvider(LocalIndication provides PressIndication, LocalTextSelectionColors provides selection, content = content)
+        }
     }
 }

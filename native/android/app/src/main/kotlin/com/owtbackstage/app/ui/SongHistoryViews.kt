@@ -19,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -56,7 +55,7 @@ internal fun SongHistorySection(history: List<SongPlay>, slug: String?) {
         history.forEach { play -> SongPlayCard(play, if (play.songs.isEmpty()) null else ({ opened = play })) }
     }
     opened?.let { play ->
-        ModalBottomSheet(onDismissRequest = { opened = null }, containerColor = BS.base) {
+        BrandSheet(onDismissRequest = { opened = null }) {
             val pick: ((SongSeed) -> Unit)? = openSong?.let { open -> { seed -> opened = null; open(seed) } }
             CompositionLocalProvider(LocalOpenSong provides pick) { PlayedSet(play, slug) }
         }

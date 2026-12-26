@@ -49,22 +49,37 @@ class GrammarTest {
 
     @Test fun thereIsOneSwitch() = assertNone("""(?<!\w)Switch\(""", setOf("Components.kt"), "use BrandSwitch")
 
+    @Test fun thereIsOneSheet() = assertNone("""(?<!\w)ModalBottomSheet\(""", setOf("Controls.kt"), "use BrandSheet")
+
     /** Words on the brand's cyan at 4.5:1 or more, and its edge at 3:1 or more against the page and a card, in both themes. */
     @Test fun theBrandsFillCanBeReadAndSeen() {
-        val theme = files.single { it.name == "Theme.kt" }.readText()
         for (palette in listOf("DarkColors", "LightColors")) {
-            val block = theme.substringAfter("val $palette = BackstageColors(").substringBefore("\n)")
-            fun light(role: String): Double {
-                val value = Regex("""\b$role = (Color\.White|rgb\((\d+), (\d+), (\d+)\))""").find(block) ?: error("$palette $role")
-                val parts = if (value.groupValues[1] == "Color.White") listOf(255, 255, 255) else value.groupValues.drop(2).map { it.toInt() }
-                val (r, g, b) = parts.map { it / 255.0 }.map { if (it <= 0.03928) it / 12.92 else ((it + 0.055) / 1.055).pow(2.4) }
-                return 0.2126 * r + 0.7152 * g + 0.0722 * b
-            }
+            val block = roles(palette)
+            fun light(role: String) = light(block, role)
             fun contrast(a: String, b: String) = (maxOf(light(a), light(b)) + 0.05) / (minOf(light(a), light(b)) + 0.05)
             assertTrue("$palette words", contrast("onBrand", "brand") >= 4.5)
             assertTrue("$palette edge on the page", contrast("brandEdge", "base") >= 3)
             assertTrue("$palette edge on a card", contrast("brandEdge", "card") >= 3)
         }
+    }
+
+    /** A sheet never looks like the page it covers, and a card still stands on it. */
+    @Test fun aSheetStandsAboveThePage() {
+        for (palette in listOf("DarkColors", "LightColors")) {
+            val block = roles(palette)
+            assertTrue("$palette sheet over the page", light(block, "sheet") > light(block, "base"))
+            assertTrue("$palette card over the sheet", light(block, "card") > light(block, "sheet"))
+        }
+    }
+
+    private fun roles(name: String): String =
+        files.single { it.name == "Theme.kt" }.readText().substringAfter("val $name = BackstageColors(").substringBefore("\n)")
+
+    private fun light(block: String, role: String): Double {
+        val value = Regex("""\b$role = (Color\.White|rgb\((\d+), (\d+), (\d+)\))""").find(block) ?: error(role)
+        val parts = if (value.groupValues[1] == "Color.White") listOf(255, 255, 255) else value.groupValues.drop(2).map { it.toInt() }
+        val (r, g, b) = parts.map { it / 255.0 }.map { if (it <= 0.03928) it / 12.92 else ((it + 0.055) / 1.055).pow(2.4) }
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
     }
 
     /** The press moves what is written after `clickable`: with the card before it, only its words would sink. */

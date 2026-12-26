@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -27,11 +28,15 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +64,26 @@ import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.DayMath
 import java.time.LocalDate
 import java.time.ZoneOffset
+
+/**
+ * The app's one bottom sheet, a step above the page it covers ([BackstageColors.sheet]). Inside it `BS.base` is the sheet's
+ * own colour, so what is painted «as the page» (a bar that stays at the bottom, the leaf of a date) is painted as the sheet.
+ * Its drag, its size on a tablet and how it follows the finger going back are Material's. [container]: for a question that
+ * has to be answered, the card's colour.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BrandSheet(
+    onDismissRequest: () -> Unit,
+    sheetState: SheetState = rememberModalBottomSheetState(),
+    container: Color = BS.sheet,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = BS.copy(base = container)
+    ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState, containerColor = container, contentColor = BS.ink) {
+        CompositionLocalProvider(LocalBackstageColors provides colors) { content() }
+    }
+}
 
 /** One choice of [Segments]: its value, its words and an optional count. */
 data class Segment<T>(val value: T, val label: String, val count: Int? = null)
@@ -253,7 +278,7 @@ fun DateField(label: String, value: String, from: String, through: String, onPic
             },
         )
         val colors = DatePickerDefaults.colors(
-            containerColor = BS.base,
+            containerColor = BS.raised,
             selectedDayContainerColor = BS.brand,
             selectedDayContentColor = BS.onBrand,
             todayDateBorderColor = BS.accent,
