@@ -193,10 +193,12 @@ data class PlannerSheetStatus(
     val frozen: Boolean = false,
     /** An unknown edit or delete: «Guardar» stays off until the sheet is closed. */
     val settled: Boolean = false,
+    /** This save published the meeting: the sheet says so in the form's place, and «Listo» closes it. */
+    val published: PublishedResult? = null,
     /** The write ended in a way that closes the sheet (its toast already went). */
     val closed: Boolean = false,
 ) {
-    val locked: Boolean get() = saving || frozen || settled
+    val locked: Boolean get() = saving || frozen || settled || published != null
 }
 
 /** What «Cancelar» on a sheet does. */
@@ -236,27 +238,29 @@ abstract class PlannerMeetingSheet<F>(
     /** «Cancelar»: a create we could not confirm may have landed, so the month is read before closing. */
     fun close(): SheetClose {
         val s = _state.value
-        if (s.dirty && !s.status.frozen && !s.status.settled) return SheetClose.AskDiscard
+        if (s.dirty && !s.status.frozen && !s.status.settled && s.status.published == null) return SheetClose.AskDiscard
         if (s.status.frozen) launch { controller.reload() }
         return SheetClose.Close
     }
 
     protected fun refuse(line: String) = _state.update { it.copy(status = it.status.copy(message = line)) }
 
-    /** Sends, then acts on D5's table. */
-    protected suspend fun run(request: PlannerWriteRequest, created: Boolean, deleting: Boolean, date: String) {
+    /** Sends, then acts on D5's table. [publishes]: what the sheet says when this save makes the meeting public. */
+    protected suspend fun run(request: PlannerWriteRequest, created: Boolean, deleting: Boolean, date: String, publishes: PublishedResult? = null) {
         val s = _state.value.status
         val month = controller.body?.month ?: return
         if (s.saving) return
         _state.update { it.copy(status = it.status.copy(saving = true, message = null)) }
-        val end = PlannerSheetEnd.of(controller.write(request), created, deleting, date, month)
+        val write = controller.write(request)
+        val end = PlannerSheetEnd.of(write, created, deleting, date, month)
+        val published = publishes?.takeIf { write is PlannerWrite.Saved }
         _state.update { it.copy(status = it.status.copy(saving = false)) }
         when (end) {
             is PlannerSheetEnd.Close -> {
-                toast(end.toast)
+                if (published == null) toast(end.toast)
                 val moveTo = end.month
                 launch { if (moveTo != null) controller.show(moveTo) else controller.reload() }
-                _state.update { it.copy(status = it.status.copy(closed = true)) }
+                _state.update { it.copy(status = it.status.copy(published = published, closed = published == null)) }
             }
             is PlannerSheetEnd.Stay -> refuse(end.line)
             is PlannerSheetEnd.Frozen -> _state.update { it.copy(status = it.status.copy(frozen = true, message = end.line)) }
@@ -314,7 +318,8 @@ class PlannerSaturdaySheet(
         } else {
             PlannerWriteRequest.Create(PlannerCreateBody(token, PlannerForm.Saturday(trimmed)))
         }
-        run(request, created = stored == null, deleting = false, date = form.date)
+        val publishes = if (form.published && stored?.published != true) PublishedResult.meeting(form.title, "Reunión", form.date, PlannerCopy.SEEN_BY_ALL) else null
+        run(request, created = stored == null, deleting = false, date = form.date, publishes)
     }
 }
 
@@ -354,7 +359,8 @@ class PlannerGroupSheet(
         } else {
             PlannerWriteRequest.Create(PlannerCreateBody(token, PlannerForm.Group(sent)))
         }
-        run(request, created = stored == null, deleting = false, date = form.date)
+        val publishes = if (form.published && stored?.published != true) PublishedResult.meeting(form.title, "Reunión de grupo", form.date, PlannerCopy.SEEN_BY_GROUPS) else null
+        run(request, created = stored == null, deleting = false, date = form.date, publishes)
     }
 }
 

@@ -47,6 +47,8 @@ data class KidsPlannerState(
     val saving: Boolean = false,
     /** The Sunday whose «Publicar/Despublicar» is on its way. */
     val publishing: String? = null,
+    /** The Sunday just published, until its «Listo» ([KidsPlannerController.resultSeen]). */
+    val published: PublishedResult? = null,
     /** What the last save left to say, under the board («No se guardaron…», a door's words). */
     val message: String? = null,
     /** The month the board shows or is about to show. */
@@ -269,7 +271,12 @@ class KidsPlannerController(
             when (answer) {
                 is KidsWrite.Done -> {
                     setBoard(latest.landed(date, answer.value))
-                    calls.toast(KidsCopy.published(answer.value.published))
+                    // How many people are told is the server's to know (it skips who is not told): no number here.
+                    if (answer.value.published) {
+                        _state.update { it.copy(published = PublishedResult(PublicationCopy.TOAST_PUBLISHED, KidsCopy.sunday(date), KidsCopy.SEEN_BY)) }
+                    } else {
+                        calls.toast(KidsCopy.BACK_TO_DRAFT)
+                    }
                 }
                 is KidsWrite.Changed -> _state.update { it.copy(board = latest.changed(date, answer.current), message = KidsCopy.CHANGED) }
                 is KidsWrite.Refused -> _state.update { it.copy(message = answer.line) }
@@ -287,6 +294,8 @@ class KidsPlannerController(
             _state.update { it.copy(publishing = null) }
         }
     }
+
+    fun resultSeen() = _state.update { it.copy(published = null) }
 
     // Parejas and Disponibilidad
 

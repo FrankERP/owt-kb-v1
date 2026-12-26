@@ -1,6 +1,8 @@
 package com.owtbackstage.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,13 +28,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +56,7 @@ import com.owtbackstage.core.PublicationCopy
 import com.owtbackstage.core.PublicationRules
 import com.owtbackstage.core.PublicationState
 import com.owtbackstage.core.PublicationWrite
+import com.owtbackstage.core.PublishedResult
 
 // «Servicios sin publicar» and «Publicar / despublicar» (the iPhone's DraftServicesViews.swift and PublicationViews.swift,
 // ADR-0091 A-W3): the drafts list, a draft's page with the card that publishes it, the confirmation, and «Despublicar»
@@ -157,7 +166,8 @@ private fun SmallLabel(text: String, icon: ImageVector, tint: androidx.compose.u
  * A draft service, pushed from «Sin publicar»: its header and team from the publication read, the card that publishes
  * it, and [messages] under them (the caller passes `{ ServiceMessagesEntry(row.id, …) }`; it stays when the read
  * fails). [controller] is made once per page: `PublicationController(row.id, calls, PublicationController.Mode.DraftPage)`.
- * Back is held while a write is on its way; when a write lands the sheet closes and [leave] pops the page.
+ * Back is held while a write is on its way; when a publish lands its sheet says what was published, and closing it
+ * runs [leave], which pops the page.
  */
 @Composable
 fun DraftServicePage(
@@ -170,7 +180,7 @@ fun DraftServicePage(
     val state by controller.state.collectAsState()
     val publication = state.publication
     LaunchedEffect(controller) { runner.act { controller.read() } }
-    LaunchedEffect(state.left) { if (state.left != null) leave() }
+    LaunchedEffect(state.left) { if (state.left != null && state.result == null) leave() }
     // One write at a time, and the page stays while it is on its way.
     BackHandler(enabled = publication.busy) {}
 
@@ -205,7 +215,7 @@ fun DraftServicePage(
             }
         }
     }
-    PublicationConfirmSheet(publication, controller, runner)
+    PublicationConfirmSheet(publication, controller, runner, state.result, leave)
 }
 
 /** The draft page's content, apart from the controller so a test can draw it: header, card, team. */
@@ -283,14 +293,10 @@ fun PublicationCard(
 }
 
 @Composable
-private fun PublicationBusyLine(text: String, center: Boolean = false) {
-    Row(
-        Modifier.fillMaxWidth().defaultMinSize(minHeight = if (center) 50.dp else 0.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp, if (center) Alignment.CenterHorizontally else Alignment.Start),
-    ) {
+private fun PublicationBusyLine(text: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         CircularProgressIndicator(Modifier.size(18.dp), color = BS.inkMuted, strokeWidth = 2.dp)
-        Text(text, style = bsBody(if (center) 16 else 15), color = BS.inkMuted)
+        Text(text, style = bsBody(15), color = BS.inkMuted)
     }
 }
 
@@ -333,34 +339,96 @@ fun PublicationTeam(team: List<Publication.Seat>, setlist: String) {
 
 /**
  * The open confirmation in a bottom sheet over its page or row, drawn from the read it was opened from. It cannot be
- * swiped away while the write is on its way or being checked.
+ * swiped away while the write is on its way or being checked. Once a publish lands the same sheet shows [result], and
+ * closing it runs [done].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PublicationConfirmSheet(publication: PublicationState, controller: PublicationController, runner: AdminRunner) {
+internal fun PublicationConfirmSheet(
+    publication: PublicationState,
+    controller: PublicationController,
+    runner: AdminRunner,
+    result: PublishedResult? = null,
+    done: () -> Unit = {},
+) {
     val open = publication.confirming
-    if (open != null) {
+    if (open != null || result != null) {
         val busyNow by rememberUpdatedState(publication.busy)
         val sheetState = rememberModalBottomSheetState(
             skipPartiallyExpanded = true,
             confirmValueChange = { it != SheetValue.Hidden || !busyNow },
         )
         ModalBottomSheet(
-            onDismissRequest = { if (!busyNow) runner.act { controller.cancelConfirmation() } },
+            onDismissRequest = { if (result != null) done() else if (!busyNow) runner.act { controller.cancelConfirmation() } },
             sheetState = sheetState,
             containerColor = BS.base,
         ) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-                PublicationConfirmContent(
-                    confirmation = open,
-                    phase = publication.phase,
-                    notice = publication.notice,
-                    confirm = { runner.act { controller.run() } },
-                    cancel = { runner.act { controller.cancelConfirmation() } },
-                    recheck = { runner.act { controller.check(again = true) } },
-                )
+                if (result != null) {
+                    Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) { PublishedContent(result, done) }
+                } else if (open != null) {
+                    PublicationConfirmContent(
+                        confirmation = open,
+                        phase = publication.phase,
+                        notice = publication.notice,
+                        confirm = { runner.act { controller.run() } },
+                        cancel = { runner.act { controller.cancelConfirmation() } },
+                        recheck = { runner.act { controller.check(again = true) } },
+                    )
+                }
             }
         }
+    }
+}
+
+/**
+ * How publishing ends in the three ministries: the check, what was published and who sees it or is told, then «Listo».
+ * Shown only once the server has said yes, with the success tap.
+ */
+@Composable
+fun PublishedContent(result: PublishedResult, done: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    val arrived = remember { Animatable(0f) }
+    LaunchedEffect(result) {
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        arrived.animateTo(1f, tween(220))
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Box(
+            Modifier
+                .graphicsLayer {
+                    alpha = arrived.value
+                    scaleX = 0.8f + 0.2f * arrived.value
+                    scaleY = 0.8f + 0.2f * arrived.value
+                }
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(BS.positive.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) { LineIcon(LineIcons.check, 30.dp, BS.positive) }
+        Column(
+            Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(result.title, style = bsDisplay(28), color = BS.ink, textAlign = TextAlign.Center)
+            Text(result.what, style = bsBody(16), color = BS.ink, textAlign = TextAlign.Center)
+            result.told?.let { Text(it, style = bsBody(16), color = BS.inkMuted, textAlign = TextAlign.Center) }
+        }
+        BrandButton(PublicationCopy.DONE, done)
+    }
+}
+
+/** [PublishedContent] in its own sheet, where publishing is one press with no sheet of its own (Kids). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PublishedSheet(result: PublishedResult, done: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = done, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = BS.base) {
+        Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) { PublishedContent(result, done) }
     }
 }
 
@@ -394,11 +462,17 @@ fun PublicationConfirmContent(
         }
         Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (phase) {
-                PublicationState.Phase.Idle -> {
-                    PublicationActionButton(PublicationCopy.actionLabel(write), destructive = write == PublicationWrite.Unpublish, onClick = confirm)
-                    AdminTextButton(PublicationCopy.CANCEL, cancel, fill = true)
+                PublicationState.Phase.Idle, is PublicationState.Phase.Writing, is PublicationState.Phase.Checking -> {
+                    val busy = phase != PublicationState.Phase.Idle
+                    PublicationActionButton(
+                        if (busy) PublicationCopy.busyLabel(phase) else PublicationCopy.actionLabel(write),
+                        destructive = write == PublicationWrite.Unpublish,
+                        busy = busy,
+                        onClick = confirm,
+                    )
+                    // Its place stays while the write runs, so the button does not move under the finger.
+                    AdminTextButton(PublicationCopy.CANCEL, cancel, fill = true, enabled = !busy)
                 }
-                is PublicationState.Phase.Writing, is PublicationState.Phase.Checking -> PublicationBusyLine(PublicationCopy.busyLabel(phase), center = true)
                 is PublicationState.Phase.Unknown -> {
                     AdminLine(notice ?: PublicationRules.UNKNOWN_COPY, AdminIcons.help, BS.warning)
                     BrandButton(PublicationCopy.RECHECK, recheck)
@@ -409,19 +483,21 @@ fun PublicationConfirmContent(
     }
 }
 
-/** The confirmation's button: the house button, or the warning fill for «Despublicar». */
+/** The confirmation's button: the house button, or the warning fill for «Despublicar». [busy]: its words say how it goes. */
 @Composable
-private fun PublicationActionButton(text: String, destructive: Boolean, onClick: () -> Unit) {
-    Box(
+private fun PublicationActionButton(text: String, destructive: Boolean, busy: Boolean, onClick: () -> Unit) {
+    Row(
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 50.dp)
             .clip(CircleShape)
             .background(if (destructive) BS.warning else BS.accent)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
     ) {
+        if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = BS.base, strokeWidth = 2.dp)
         Text(text, style = bsBody(17, BodyWeight.Semibold), color = BS.base, textAlign = TextAlign.Center)
     }
 }

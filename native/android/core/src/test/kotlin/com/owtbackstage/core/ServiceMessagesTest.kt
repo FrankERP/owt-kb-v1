@@ -370,7 +370,7 @@ class ServiceMessagesControllerTest {
         assertEquals(AppController.NO_CONNECTION, store.state.value.banner)
         answers.add(AdminRead.Loaded(drafts.take(1)))
         store.publicationLanded(PublicationWrite.Publish)
-        assertEquals("Publicado", store.state.value.toast)
+        assertNull("a publish says it in its own sheet", store.state.value.toast)
         assertEquals(1, services)
         assertEquals(1, (store.state.value.load as AdminRead.Loaded).value.size)
         assertEquals(1, store.state.value.seenChanges)

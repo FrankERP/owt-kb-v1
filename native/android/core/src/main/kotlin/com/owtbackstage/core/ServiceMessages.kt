@@ -476,7 +476,7 @@ data class DraftServicesState(
     val publicationChanges: Int = 0,
     /** The changes count the list was last read after. */
     val seenChanges: Int = 0,
-    /** «Publicado» / «Despublicado» over the tabs for a moment; the screen clears it. */
+    /** «Despublicado», or an edit's line, over the tabs for a moment; the screen clears it. */
     val toast: String? = null,
 )
 
@@ -524,7 +524,7 @@ class DraftServicesStore(private val calls: Calls) {
         load()
     }
 
-    /** After a landed publish or unpublish: both lists read again, and the toast says so. */
+    /** After a landed publish or unpublish: both lists read again. An unpublish says so over the tabs. */
     suspend fun publicationLanded(write: PublicationWrite) {
         _state.value = _state.value.copy(toast = PublicationCopy.toast(write))
         publicationChanged()

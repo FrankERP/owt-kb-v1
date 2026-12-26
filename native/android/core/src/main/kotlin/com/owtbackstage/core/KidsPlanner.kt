@@ -309,7 +309,8 @@ object KidsCopy {
     /** «Diciembre 2026». */
     fun monthTitle(month: String): String = ServiceDay.monthHeader("$month-01")
 
-    fun published(next: Boolean): String = if (next) "Domingo publicado: ya lo ven los voluntarios." else "Domingo vuelto a borrador."
+    const val SEEN_BY = "Ya lo ven los voluntarios"
+    const val BACK_TO_DRAFT = "Domingo vuelto a borrador."
 
     fun saved(count: Int): String = "Borradores guardados ($count domingo(s))."
 

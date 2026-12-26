@@ -461,6 +461,9 @@ object ClassesCopy {
 
     fun booked(n: Int): String = if (n == 1) "1 clase creada" else "$n clases creadas"
 
+    fun bookPublished(n: Int): PublishedResult =
+        if (n == 1) PublishedResult("Publicada", booked(1), PUBLISHED) else PublishedResult("Publicadas", booked(n), "Las ven los pastores del grupo")
+
     fun stoppedAt(created: Int, of: Int, words: String): String = "Se crearon $created de $of. $words"
 
     fun willCreate(n: Int): String = "Se crearán $n ${if (n == 1) "clase" else "clases"} (máximo ${ClassesChecks.MAX_NEW_CLASSES})"

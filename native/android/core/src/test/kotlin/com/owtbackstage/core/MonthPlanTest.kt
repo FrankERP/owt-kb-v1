@@ -429,6 +429,37 @@ class MonthPlanTest {
         val s get() = controller.state.value
     }
 
+    @Test fun theSolvesClockStartsWithItAndEndsWithIt() = runBlocking {
+        var clock = 1_000L
+        var during: Long? = null
+        lateinit var controller: MonthPlanController
+        controller = MonthPlanController(
+            MonthPlanController.Calls(
+                solve = { during = controller.state.value.solvingSince; clock = 90_000L; MonthSolveOutcome.Failed },
+                apply = { MonthApplyOutcome.Unknown },
+                proposalSave = { MonthProposalSaveOutcome.Unknown },
+                changed = {},
+            ),
+            now = { clock },
+            currentMonth = { "2026-12" },
+        )
+        controller.open()
+        controller.generate()
+        assertEquals(1_000L, during)
+        assertNull(controller.state.value.solvingSince)
+        assertEquals("0:00", MonthPlanScreen.elapsed(1_000L, 900L))
+        assertEquals("0:09", MonthPlanScreen.elapsed(1_000L, 10_900L))
+        assertEquals("1:05", MonthPlanScreen.elapsed(0L, 65_000L))
+    }
+
+    @Test fun theSeatsFillInOrderInsideOneSequence() {
+        for (count in listOf(1, 7, 90)) {
+            assertEquals(0f, MonthPlanScreen.fill(count - 1, count, 0f), 0f)
+            assertEquals("all of them by its end", 1f, MonthPlanScreen.fill(count - 1, count, 1f), 0.0001f)
+            for (i in 1 until count) assertTrue(MonthPlanScreen.fill(i, count, 0.4f) <= MonthPlanScreen.fill(i - 1, count, 0.4f))
+        }
+    }
+
     @Test fun theControllerGeneratesCreatesAndContinuesByItself() = runBlocking {
         val r = Rig()
         assertNull(r.s.plan)

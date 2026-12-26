@@ -382,6 +382,30 @@ class JovenesPlannerControllerTest {
         assertEquals("2027-01", r.asked.last())
     }
 
+    @Test fun publishingAMeetingEndsOnWhatWasPublished() = runBlocking {
+        val r = Rig(write = { PlannerWrite.Saved("rev-1") })
+        r.controller.loadIfNeeded()
+        val body = r.controller.body!!
+        val sheet = PlannerSaturdaySheet(r.controller, body, body.newSaturday.copy(date = "2026-12-19", title = "Posada", published = false), null, "tok-1", { r.toasts.add(it) }, r.launch)
+        sheet.edit { it.copy(published = true) }
+        sheet.save()
+        val status = sheet.state.value.status
+        assertEquals(PublishedResult("Publicada", "Posada · sábado 19 de diciembre", PlannerCopy.SEEN_BY_ALL), status.published)
+        assertFalse("it stays until «Listo»", status.closed)
+        assertTrue(status.locked)
+        assertTrue("the sheet already says it", r.toasts.isEmpty())
+        assertEquals("the month is read again meanwhile", 1, r.launched.size)
+        assertEquals("nothing to discard", SheetClose.Close, sheet.close())
+        // One that was public already only saves.
+        val card = body.saturdays.flatMap { it.meetings }.first().copy(published = true)
+        val again = PlannerSaturdaySheet(r.controller, body, (card.form as PlannerForm.Saturday).form.copy(published = true), card, card.token, { r.toasts.add(it) }, r.launch)
+        again.edit { it.copy(notes = "Nueva") }
+        again.save()
+        assertNull(again.state.value.status.published)
+        assertTrue(again.state.value.status.closed)
+        assertEquals(1, r.toasts.size)
+    }
+
     @Test fun aSaturdayWithNoDateSaysSoAndSendsNothing() = runBlocking {
         val r = Rig()
         r.controller.loadIfNeeded()

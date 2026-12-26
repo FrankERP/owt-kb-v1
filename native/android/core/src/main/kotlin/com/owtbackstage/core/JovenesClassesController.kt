@@ -241,10 +241,12 @@ data class ClassSheetStatus(
     val frozen: Boolean = false,
     /** An unknown edit or delete: «Guardar» stays off until the sheet is closed. */
     val settled: Boolean = false,
+    /** This save published the class: the sheet says so in the form's place, and «Listo» closes it. */
+    val published: PublishedResult? = null,
     /** The sheet closes (its toast already went). */
     val closed: Boolean = false,
 ) {
-    val locked: Boolean get() = saving || frozen || settled
+    val locked: Boolean get() = saving || frozen || settled || published != null
 }
 
 /** The class sheet: Rol with the group's rosters as suggestions, Fecha, Hora, Título, Tipo, Responsable, Lugar, Notas. */
@@ -281,7 +283,7 @@ class ClassSheet(
     /** «Cancelar»: a create we could not confirm may have landed, so the roster is read before closing. */
     fun close(): SheetClose {
         val s = _state.value
-        if (s.dirty && !s.status.frozen && !s.status.settled) return SheetClose.AskDiscard
+        if (s.dirty && !s.status.frozen && !s.status.settled && s.status.published == null) return SheetClose.AskDiscard
         if (s.status.frozen) launch { controller.reload() }
         return SheetClose.Close
     }
@@ -289,12 +291,12 @@ class ClassSheet(
     private fun refuse(line: String) = _state.update { it.copy(status = it.status.copy(message = line)) }
 
     /** Acts on a sheet's end: close with a toast and a fresh read, stay with words, or the account lost Jóvenes. */
-    private suspend fun apply(end: PlannerSheetEnd) {
+    private suspend fun apply(end: PlannerSheetEnd, published: PublishedResult? = null) {
         when (end) {
             is PlannerSheetEnd.Close -> {
-                toast(end.toast)
+                if (published == null) toast(end.toast)
                 launch { controller.reload() }
-                _state.update { it.copy(status = it.status.copy(closed = true)) }
+                _state.update { it.copy(status = it.status.copy(published = published, closed = published == null)) }
             }
             is PlannerSheetEnd.Stay -> refuse(end.line)
             is PlannerSheetEnd.Frozen -> _state.update { it.copy(status = it.status.copy(frozen = true, message = end.line)) }
@@ -326,7 +328,8 @@ class ClassSheet(
         _state.update { it.copy(status = it.status.copy(saving = false)) }
         val end = ClassesEnd.sheet(write, created = stored == null, deleting = false)
         if (end is PlannerSheetEnd.Close && write is PlannerWrite.Saved) controller.showRoster(JovenesText.trim(sent.series))
-        apply(end)
+        val publishes = write is PlannerWrite.Saved && sent.published && stored?.published != true
+        apply(end, if (publishes) PublishedResult.meeting(sent.title, "Clase", sent.date, ClassesCopy.PUBLISHED) else null)
     }
 
     /** «Sí, borrar»: J2a's meeting DELETE. */
@@ -361,6 +364,8 @@ class BookSheet(
         val created: Int = 0,
         val message: String? = null,
         val sending: Boolean = false,
+        /** The whole book went out published: the sheet says so, and «Listo» closes it. */
+        val published: PublishedResult? = null,
         val closed: Boolean = false,
     ) {
         val dirty: Boolean get() = form != opened
@@ -406,6 +411,7 @@ class BookSheet(
      */
     fun close(): SheetClose {
         val s = _state.value
+        if (s.published != null) return SheetClose.Close
         val run = s.run
         if (run == null && s.dirty) return SheetClose.AskDiscard
         if (run != null && (run.created > 0 || run.sawUnknown)) {
@@ -439,10 +445,11 @@ class BookSheet(
                 when (step) {
                     is BookRun.Step.Next -> from = step.from
                     is BookRun.Step.Finished -> {
-                        toast(ClassesCopy.booked(step.count))
+                        val published = if (form.published) ClassesCopy.bookPublished(step.count) else null
+                        if (published == null) toast(ClassesCopy.booked(step.count))
                         controller.showRoster(JovenesText.trim(form.series))
                         launch { controller.reload() }
-                        _state.update { it.copy(closed = true) }
+                        _state.update { it.copy(published = published, closed = published == null) }
                         return
                     }
                     is BookRun.Step.Stopped -> {

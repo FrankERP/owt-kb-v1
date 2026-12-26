@@ -353,6 +353,18 @@ class PublicationTest {
         assertEquals("Comprobando…", PublicationCopy.busyLabel(PublicationState.Phase.Checking(PublicationWrite.Publish)))
         assertEquals("¿Publicar de todos modos?", PublicationCopy.question(PublicationWrite.Override))
         assertEquals("Despublicado", PublicationCopy.toast(PublicationWrite.Unpublish))
+        assertNull(PublicationCopy.toast(PublicationWrite.Publish))
+    }
+
+    @Test fun whatWasPublishedAndHowManyAreTold() {
+        val service = decode(PublicationJson.DRAFT_READY).service
+        assertEquals(PublishedResult("Publicado", "Domingo 6 de diciembre", "Se avisa a 12 personas"), PublishedResult.service(service, 12))
+        assertEquals("Se avisa a 1 persona", PublishedResult.service(service, 1).told)
+        assertEquals("Nadie asignado todavía.", PublishedResult.service(service, 0).told)
+        assertNull(PublishedResult.service(service, null).told)
+        val special = service.copy(kind = ServiceKind.Special, title = "Noche de oración", time = "19:00")
+        assertEquals("Noche de oración · domingo 6 de diciembre · 19:00", PublishedResult.service(special, null).what)
+        assertEquals("Reunión · sábado 2 de enero", PublishedResult.meeting("  ", "Reunión", "2027-01-02", "").what)
     }
 }
 
@@ -390,6 +402,8 @@ class PublicationControllerTest {
         assertEquals(PublicationWrite.Publish, r.s.left)
         assertEquals(listOf(PublicationWrite.Publish), r.landed)
         assertNull(r.s.publication.confirming)
+        val read = PublicationJson.decode(PublicationJson.DRAFT_READY)
+        assertEquals("the audience of the read it was confirmed on", PublishedResult.service(read.service, read.assignees), r.s.result)
     }
 
     @Test fun aLostAnswerIsCheckedByOneRead() = runBlocking {
@@ -418,6 +432,7 @@ class PublicationControllerTest {
         r.controller.run()
         assertEquals(PublicationWrite.Publish, r.s.left)
         assertNull(r.s.publication.notice)
+        assertNull("someone else's publish may be the one: no number", r.s.result!!.told)
     }
 
     @Test fun aFirstReadThatFailsIsTheProblemAndALaterMissingIsGone() = runBlocking {
@@ -447,6 +462,7 @@ class PublicationControllerTest {
         r.controller.run()
         assertEquals(listOf<Any>(UnpublishBody("r2")), r.sent)
         assertEquals(PublicationWrite.Unpublish, r.s.left)
+        assertNull(r.s.result)
     }
 
     @Test fun theRowSaysWhyItCannotUnpublish() = runBlocking {
