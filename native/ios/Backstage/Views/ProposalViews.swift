@@ -468,7 +468,8 @@ struct ProposalEditorContent: View {
     var body: some View {
         let review = ReviewComment.of(
             status: draft.status, conversation: messages,
-            service: editor.serviceThread.messages, adminNotes: editor.proposal?.adminNotes
+            service: editor.serviceThread.messages, reviewedAt: editor.proposal?.reviewedAt,
+            adminNotes: editor.proposal?.adminNotes
         )
         VStack(alignment: .leading, spacing: 20) {
             headCard

@@ -109,6 +109,7 @@ final class ProposalContractTests: XCTestCase {
                         "medley_tag": null, "previous_keys": ["B", "C"] }],
             "contributors": [{ "name": "Ana", "mine": true }],
             "teamNotes": "", "pastorMessage": "", "adminNotes": "Cambiar la segunda",
+            "reviewedAt": "2099-01-01T10:00:00.000Z",
             "messages": [{ "key": "k1", "authorName": "Beto", "authorRole": "admin", "kind": "admin_change_request",
                            "body": "Hola", "at": "2099-01-01T10:00:00Z", "editedAt": null, "mine": false }]
           },
@@ -117,6 +118,7 @@ final class ProposalContractTests: XCTestCase {
         """
         let answer = try JSONDecoder().decode(ProposalEditorResponse.self, from: Data(json.utf8))
         XCTAssertEqual(answer.observed, .single(id: "setlistProposal.sun-1", rev: "rev-7"))
+        XCTAssertEqual(answer.proposal?.reviewedAt, "2099-01-01T10:00:00.000Z")
         let state = ProposalDraftState(loaded: answer)
         XCTAssertEqual(state.status, .changesRequested)
         XCTAssertEqual(state.songs.first?.playKey, "A")
@@ -524,20 +526,23 @@ final class ProposalDraftStateTests: XCTestCase {
         XCTAssertEqual(ProposalMessageOutcome.from(status: 503, data: data("{}")), .failed)
     }
 
-    /// «Cambios solicitados» opens on what was asked: the admin's last words in the proposal's own thread.
-    func testTheReviewCommentIsTheLastAdminMessageOfTheProposal() {
-        func message(_ key: String, _ role: String, _ at: String?, _ body: String? = nil) -> ThreadMessage {
-            ThreadMessage(key: key, authorName: "Dani", authorRole: role, kind: nil, body: body ?? key, at: at, editedAt: nil, mine: false)
+    /// «Cambios solicitados» opens on what was asked: the last request of this review in the proposal's own thread.
+    func testTheReviewCommentIsTheLastRequestOfThisReview() {
+        func message(_ key: String, _ kind: String, _ at: String?, _ body: String? = nil) -> ThreadMessage {
+            ThreadMessage(key: key, authorName: "Dani", authorRole: "admin", kind: kind, body: body ?? key, at: at, editedAt: nil, mine: false)
         }
-        let service = [message("team", "admin", "2026-11-29T10:00:00Z")]
+        let request = "admin_change_request"
+        let service = [message("team", request, "2026-11-29T10:00:00Z")]
         let thread = service + [
-            message("old", "admin", "2026-11-26T10:00:00Z"),
-            message("new", "admin", "2026-11-27T10:00:00Z"),
-            message("lead", "lead", "2026-11-28T10:00:00Z"),
-            message("blank", "admin", "2026-11-28T11:00:00Z", "  "),
+            message("old", request, "2026-11-26T10:00:00Z"),
+            message("new", request, "2026-11-27T10:00:00Z"),
+            message("lead", "lead_note", "2026-11-28T10:00:00Z"),
+            message("blank", request, "2026-11-28T11:00:00Z", "  "),
         ]
-        func text(_ status: ProposalStatus?, _ conversation: [ThreadMessage], _ notes: String? = nil) -> String? {
-            ReviewComment.of(status: status, conversation: conversation, service: service, adminNotes: notes)?.text
+        func text(
+            _ status: ProposalStatus?, _ conversation: [ThreadMessage], since: String? = nil, _ notes: String? = nil
+        ) -> String? {
+            ReviewComment.of(status: status, conversation: conversation, service: service, reviewedAt: since, adminNotes: notes)?.text
         }
         XCTAssertEqual(text(.changesRequested, thread, "nota vieja"), "new")
         XCTAssertEqual(text(.changesRequested, service, "nota vieja"), "nota vieja")
@@ -545,6 +550,10 @@ final class ProposalDraftStateTests: XCTestCase {
         for status in [nil, .draft, .pending, .approved] as [ProposalStatus?] {
             XCTAssertNil(text(status, thread, "nota vieja"), "only while changes are asked")
         }
+        // The request and its review carry one instant; the server may write its milliseconds on one side only.
+        XCTAssertEqual(text(.changesRequested, thread, since: "2026-11-27T10:00:00.000Z"), "new")
+        XCTAssertNil(text(.changesRequested, thread, since: "2026-12-01T10:00:00Z", "nota vieja"), "reopened without a word")
+        XCTAssertEqual(text(.changesRequested, [message("undated", request, nil)], since: "2026-12-01T10:00:00Z"), "undated")
     }
 
     func testApprovedShinesOnceForEachService() throws {
