@@ -77,7 +77,7 @@ const ACTIVE: Record<string, ActiveDay[]> = {
   "2026-09-13": [
     sunday("2026-09-13", {
       leads: ["Ana", "Beto"],
-      instruments: [{ label: "Keys", person: "Sofi" }],
+      instruments: [{ label: "Keys", person: "Suri" }],
       setlist: { week: "2026-09-13", songs: [song("s1"), song("s2")] },
     }),
   ],
@@ -137,7 +137,7 @@ describe("AgendaView", () => {
     // label for a screen reader; the eye gets the sheet one tap away).
     expect(row.textContent).toContain("Lead Ana y Beto");
     expect(row.textContent).toContain("2 canciones");
-    expect(row.textContent).not.toContain("Keys Sofi");
+    expect(row.textContent).not.toContain("Keys Suri");
     // A Saturday card at the standing 18:00, its songs still to come.
     expect(within(rows()[1]).getByText("18:00")).toBeTruthy();
     expect(rows()[1].textContent).toContain("Setlist pendiente");
@@ -170,7 +170,7 @@ describe("AgendaView", () => {
     vi.setSystemTime(new Date(2026, 8, 10, 9, 0, 0)); // 2026-09-10 local
     mountAgenda();
     expect(rows()[0].getAttribute("aria-label")).toMatch(
-      /^Domingo, .*13.*septiembre, En 3 días, Lead Ana, Beto · Keys Sofi · 2 canciones$/i,
+      /^Domingo, .*13.*septiembre, En 3 días, Lead Ana, Beto · Keys Suri · 2 canciones$/i,
     );
   });
 
@@ -219,8 +219,8 @@ describe("AgendaView", () => {
         sunday("2026-09-13", {
           leads: ["Ana", "Ana"],
           instruments: [
-            { label: "Keys", person: "Sofi" },
-            { label: "Bajo", person: "Sofi" },
+            { label: "Keys", person: "Suri" },
+            { label: "Bajo", person: "Suri" },
           ],
         }),
       ],
@@ -262,20 +262,20 @@ describe("AgendaView", () => {
     // every PR gate after it.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 8, 10, 9, 0, 0)); // 2026-09-10 local
-    mockUser = { alias: "Sofi" };
+    mockUser = { alias: "Suri" };
     mountAgenda({
-      "2026-09-13": [sunday("2026-09-13", { leads: ["Ana"], instruments: [{ label: "Keys", person: "Sofi" }] })],
+      "2026-09-13": [sunday("2026-09-13", { leads: ["Ana"], instruments: [{ label: "Keys", person: "Suri" }] })],
     });
     expect(within(rows()[0]).getByText("Tú · Keys")).toBeTruthy();
     expect(rows()[0].getAttribute("aria-label")).toMatch(/, te toca: Keys$/);
   });
 
   it("F1 — says «te tocó», past tense, for a seated row the fetch already passed", () => {
-    mockUser = { alias: "Sofi" };
+    mockUser = { alias: "Suri" };
     render(
       <MotionProvider>
         <AgendaView
-          activeDays={{ "2026-09-06": [sunday("2026-09-06", { leads: ["Ana"], instruments: [{ label: "Keys", person: "Sofi" }] })] }}
+          activeDays={{ "2026-09-06": [sunday("2026-09-06", { leads: ["Ana"], instruments: [{ label: "Keys", person: "Suri" }] })] }}
           todayStr="2026-09-10"
           onSelect={vi.fn()}
           emptyMessage="vacío"
@@ -288,7 +288,7 @@ describe("AgendaView", () => {
   it("gives no pill to a member not seated in the row", () => {
     mockUser = { alias: "Beto" };
     mountAgenda({
-      "2026-09-13": [sunday("2026-09-13", { leads: ["Ana"], instruments: [{ label: "Keys", person: "Sofi" }] })],
+      "2026-09-13": [sunday("2026-09-13", { leads: ["Ana"], instruments: [{ label: "Keys", person: "Suri" }] })],
     });
     expect(within(rows()[0]).queryByText(/^Tú/)).toBeNull();
     expect(rows()[0].getAttribute("aria-label")).not.toMatch(/te toca/);
@@ -446,7 +446,7 @@ describe("CalendarView — ministry filter", () => {
     kids: {
       seats: [
         { seat: "ensenanza", label: "Enseñanza", pair: "Ana y Luis", mine: false },
-        { seat: "chiquitos", label: "RG Chiquitos", pair: "Beto y Sofi", mine },
+        { seat: "chiquitos", label: "RG Chiquitos", pair: "Beto y Suri", mine },
         { seat: "medianos", label: "RG Medianos", pair: null, mine: false },
         { seat: "grandes", label: "RG Grandes", pair: "Mau y Caro", mine: false },
       ],
@@ -546,7 +546,7 @@ describe("CalendarView — ministry filter", () => {
     const kids = within(sheet).getByRole("region", { name: "Oasis Kids" });
     expect(within(kids).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "EnseñanzaAna y Luis",
-      "RG ChiquitosTú · Beto y Sofi",
+      "RG ChiquitosTú · Beto y Suri",
       "RG MedianosSin asignar",
       "RG GrandesMau y Caro",
     ]);

@@ -136,9 +136,9 @@ describe("month + date helpers", () => {
 
 describe("the words a blocked row carries", () => {
   it("names WHO is away — one name, or both", () => {
-    expect(blockLabel({ kind: "unavailable", memberNames: ["Vale"] })).toBe("Vale no disponible");
-    expect(blockLabel({ kind: "unavailable", memberNames: ["Vale", "Luis"] })).toBe(
-      "Vale y Luis no disponibles",
+    expect(blockLabel({ kind: "unavailable", memberNames: ["Vero"] })).toBe("Vero no disponible");
+    expect(blockLabel({ kind: "unavailable", memberNames: ["Vero", "Luis"] })).toBe(
+      "Vero y Luis no disponibles",
     );
   });
 
@@ -150,7 +150,7 @@ describe("the words a blocked row carries", () => {
 
   it("says nothing when there is nothing to say", () => {
     expect(overlapLabel([])).toBeNull();
-    expect(overlapLabel(["Vale"])).toBe("También en alabanza: Vale");
+    expect(overlapLabel(["Vero"])).toBe("También en alabanza: Vero");
     expect(loadLabel(0)).toBeNull();
     expect(loadLabel(1)).toBe("1 domingo este mes");
     expect(loadLabel(2)).toBe("2 domingos este mes");

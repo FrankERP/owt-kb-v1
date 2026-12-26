@@ -42,7 +42,7 @@ object SampleData {
         listOf(
             AppPerson("Daniela", "Lead"),
             AppPerson("Marcos", "Lead"),
-            if (mine) AppPerson("Ana Torres", "BGV", mine = true) else AppPerson("Lucía", "BGV"),
+            if (mine) AppPerson("Ana Torres", "BGV", mine = true) else AppPerson("Lorena", "BGV"),
             AppPerson("Sofía", "BGV"),
             AppPerson("Iván", "BGV"),
         ),
@@ -102,7 +102,7 @@ object SampleData {
             date = "2026-12-20",
             mine = listOf("RG Medianos"),
             seats = listOf(
-                KidsMemberSeat("rg-medianos", "RG Medianos", "Ana Torres y Lucía", mine = true),
+                KidsMemberSeat("rg-medianos", "RG Medianos", "Ana Torres y Lorena", mine = true),
                 KidsMemberSeat("rg-grandes", "RG Grandes", "Pablo y Elena"),
             ),
         ),

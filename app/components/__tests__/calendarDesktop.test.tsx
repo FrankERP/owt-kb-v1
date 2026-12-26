@@ -33,7 +33,7 @@ const ACTIVE: Record<string, ActiveDay[]> = {
     { day: "Domingo", date: "2026-09-20", serviceId: "sun-20", leads: ["Beto"] },
     { day: "Noche de alabanza", date: "2026-09-20", serviceId: "sp-20", roleId: "sp-20", time: "19:00", leads: ["Ani"] },
   ],
-  "2026-09-27": [{ day: "Domingo", date: "2026-09-27", serviceId: "sun-27", leads: ["Sofi"] }],
+  "2026-09-27": [{ day: "Domingo", date: "2026-09-27", serviceId: "sun-27", leads: ["Suri"] }],
 };
 const EARLIER: Record<string, ActiveDay[]> = { "2026-09-06": [{ day: "Domingo", date: "2026-09-06", serviceId: "sun-06", leads: ["Ani"] }] };
 

@@ -78,7 +78,7 @@ const PLAIN: RankMember[] = [
  */
 const NON_VOICE: RankMember[] = [
   { _id: "bassist", member_name: "Rodrigo Lozano Paredes", alias: "Rodri", memberType: ["instrumento"] },
-  { _id: "sound", member_name: "Ismael Cordero Vega", alias: "Isma", memberType: ["foh"] },
+  { _id: "sound", member_name: "Ismael Cordero Vera", alias: "Isma", memberType: ["foh"] },
 ];
 
 const ALL = [...RULED, ...PLAIN, ...NON_VOICE];

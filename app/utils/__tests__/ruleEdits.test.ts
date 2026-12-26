@@ -32,7 +32,7 @@ const ROSTER: RuleRosterMember[] = [
   m("m-mau", "Marco Kuri", ["voz", "sunday_lead", "saturday_lead"], { alias: "Mau" }),
   m("m-gaby", "Gabriela Soto", ["voz", "support"], { alias: "Gaby" }),
   m("m-pau", "Paulina Ríos", ["voz", "support"], { alias: "Pau" }),
-  m("m-tony", "Antonio Paz", ["voz", "support"], { alias: "Tony" }),
+  m("m-iker", "Isidro Paz", ["voz", "support"], { alias: "Iker" }),
   m("m-sat", "Sara Lima", ["voz", "saturday_lead"]),
   m("m-drum", "Diego Bat", ["instrumento"]),
   m("m-notipo", "Prueba MCP", []),
@@ -44,7 +44,7 @@ const ROSTER: RuleRosterMember[] = [
 const base = (over: Partial<SolverConfig> = {}): SolverConfig => ({
   sundayLeads: ["m-mau"],
   saturdayLeads: [],
-  support: ["m-gaby", "m-pau", "m-tony"],
+  support: ["m-gaby", "m-pau", "m-iker"],
   restrictions: [],
   conflicts: [],
   presence: [],
@@ -246,10 +246,10 @@ describe("person edits (§4)", () => {
 
 describe("pairs and groups (§4, §9.3)", () => {
   it("notTogether adds once (order-free), refuses one member twice", () => {
-    const r = ok(base(), [{ op: "notTogether", a: "Pau", b: "Tony", pattern: SUN }]);
-    expect(r.config.conflicts).toEqual([{ id: "c-0-0", personA: "Pau", personB: "Tony", pattern: "Sun.*" }]);
-    expect(r.lines).toEqual(["Nueva regla: «Pau y Tony no coinciden en domingo»"]);
-    const again = ok(r.config, [{ op: "notTogether", a: "Tony", b: "Pau", pattern: SUN }]);
+    const r = ok(base(), [{ op: "notTogether", a: "Pau", b: "Iker", pattern: SUN }]);
+    expect(r.config.conflicts).toEqual([{ id: "c-0-0", personA: "Pau", personB: "Iker", pattern: "Sun.*" }]);
+    expect(r.lines).toEqual(["Nueva regla: «Pau y Iker no coinciden en domingo»"]);
+    const again = ok(r.config, [{ op: "notTogether", a: "Iker", b: "Pau", pattern: SUN }]);
     expect(again.config.conflicts).toHaveLength(1);
     expect(again.noops).toHaveLength(1);
     expect(refused(base(), [{ op: "notTogether", a: "Pau", b: "Paulina Ríos", pattern: SUN }])).toMatch(/misma persona/);
@@ -257,24 +257,24 @@ describe("pairs and groups (§4, §9.3)", () => {
 
   it("removeNotTogether removes the one pair; without a pattern, several are refused", () => {
     const config = base({ conflicts: [
-      { id: "c1", personA: "Pau", personB: "Tony", pattern: "Sun.*" },
-      { id: "c2", personA: "Tony", personB: "Pau", pattern: "Sat.*" },
+      { id: "c1", personA: "Pau", personB: "Iker", pattern: "Sun.*" },
+      { id: "c2", personA: "Iker", personB: "Pau", pattern: "Sat.*" },
     ] });
-    expect(ok(config, [{ op: "removeNotTogether", a: "Pau", b: "Tony", pattern: SUN }]).config.conflicts.map((c) => c.id)).toEqual(["c2"]);
-    expect(refused(config, [{ op: "removeNotTogether", a: "Pau", b: "Tony" }])).toMatch(/varias reglas/);
+    expect(ok(config, [{ op: "removeNotTogether", a: "Pau", b: "Iker", pattern: SUN }]).config.conflicts.map((c) => c.id)).toEqual(["c2"]);
+    expect(refused(config, [{ op: "removeNotTogether", a: "Pau", b: "Iker" }])).toMatch(/varias reglas/);
   });
 
   it("together adds a group of 2–12, never a duplicate; removeTogether matches set-equal persons", () => {
-    const r = ok(base(), [{ op: "together", persons: ["Pau", "Tony"], pattern: { day: "domingo", seat: "BGV" } }]);
-    expect(r.config.presence).toEqual([{ id: "p-0-0", persons: ["Pau", "Tony"], pattern: "Sun.BGV" }]);
-    expect(ok(r.config, [{ op: "together", persons: ["Tony", "Pau"], pattern: { day: "domingo", seat: "BGV" } }]).config.presence).toHaveLength(1);
-    expect(ok(r.config, [{ op: "removeTogether", persons: ["Tony", "Pau"] }]).config.presence).toEqual([]);
+    const r = ok(base(), [{ op: "together", persons: ["Pau", "Iker"], pattern: { day: "domingo", seat: "BGV" } }]);
+    expect(r.config.presence).toEqual([{ id: "p-0-0", persons: ["Pau", "Iker"], pattern: "Sun.BGV" }]);
+    expect(ok(r.config, [{ op: "together", persons: ["Iker", "Pau"], pattern: { day: "domingo", seat: "BGV" } }]).config.presence).toHaveLength(1);
+    expect(ok(r.config, [{ op: "removeTogether", persons: ["Iker", "Pau"] }]).config.presence).toEqual([]);
     expect(refused(base(), [{ op: "together", persons: ["Pau"], pattern: SUN }])).toMatch(/de 2 a 12/);
     expect(refused(base(), [{ op: "together", persons: ["Pau", "Paulina Ríos"], pattern: SUN }])).toMatch(/dos veces/);
   });
 
   it("removeTogether refuses a repeated person rather than matching a group it does not describe", () => {
-    const stored = base({ presence: [{ id: "p1", persons: ["Pau", "Tony"], pattern: "Sun.*" }] });
+    const stored = base({ presence: [{ id: "p1", persons: ["Pau", "Iker"], pattern: "Sun.*" }] });
     expect(refused(stored, [{ op: "removeTogether", persons: ["Pau", "Pau"] }])).toMatch(/dos veces/);
     expect(refused(stored, [{ op: "removeTogether", persons: ["Pau", "Paulina Ríos"] }])).toMatch(/dos veces/);
   });
@@ -325,7 +325,7 @@ describe("pools (R6, R13)", () => {
   });
 
   it("refuses adding and removing the same person in one pool edit", () => {
-    expect(refused(base(), [{ op: "pool", pool: "soporte", add: ["Tony"], remove: ["Antonio Paz"] }])).toMatch(/agregar y para quitar/);
+    expect(refused(base(), [{ op: "pool", pool: "soporte", add: ["Iker"], remove: ["Isidro Paz"] }])).toMatch(/agregar y para quitar/);
   });
 
   it("«ya estaba así» for an add already there or a remove not there", () => {
@@ -339,7 +339,7 @@ describe("R8 — the same edits on the same rules build the same document", () =
   it("is a pure function of (stored, edits, ids)", () => {
     const edits: RuleEdit[] = [
       { op: "count", person: "Gaby", pattern: SUN, limit: "al menos", value: 3 },
-      { op: "notTogether", a: "Pau", b: "Tony", pattern: SUN },
+      { op: "notTogether", a: "Pau", b: "Iker", pattern: SUN },
     ];
     expect(ok(base(), edits).config).toEqual(ok(base(), edits).config);
     expect(applyRuleEdits(base(), [], ROSTER, ids)).toEqual({ ok: false, message: "No hay cambios que revisar." });
@@ -379,7 +379,7 @@ describe("judgeRuleEdits (R9, R11)", () => {
   });
 
   it("refuses a 21st presence group", () => {
-    const presence = Array.from({ length: 20 }, (_, i) => ({ id: `g${i}`, persons: ["Pau", "Tony"], pattern: i % 2 ? "Sun.*" : "Sat.*" }));
+    const presence = Array.from({ length: 20 }, (_, i) => ({ id: `g${i}`, persons: ["Pau", "Iker"], pattern: i % 2 ? "Sun.*" : "Sat.*" }));
     const stored = base({ presence });
     const v = judge(stored, [{ op: "together", persons: ["Gaby", "Pau"], pattern: SUN }]);
     expect(v.ok).toBe(false);
@@ -397,21 +397,21 @@ describe("judgeRuleEdits (R9, R11)", () => {
 describe("typed line items (A-M4 D5a)", () => {
   it("types each line and words it byte for byte as before", () => {
     const stored = base({
-      restrictions: [card("Gaby", { excludedPatterns: ["Sat.*"] }), card("Tony", { excludedPatterns: ["Sun.*"] })],
-      conflicts: [{ id: "c-1", personA: "Gaby", personB: "Tony", pattern: "*.Lead" }],
+      restrictions: [card("Gaby", { excludedPatterns: ["Sat.*"] }), card("Iker", { excludedPatterns: ["Sun.*"] })],
+      conflicts: [{ id: "c-1", personA: "Gaby", personB: "Iker", pattern: "*.Lead" }],
     });
     const r = ok(stored, [
       { op: "pool", pool: "soporte", add: ["Valeria Ruiz"] },
       { op: "never", person: "Gaby", pattern: SUN_LEAD },
-      { op: "removePerson", person: "Tony" },
+      { op: "removePerson", person: "Iker" },
       { op: "never", person: "Pau", pattern: SUN },
-      { op: "removeNotTogether", a: "Gaby", b: "Tony", pattern: { day: "ambos", seat: "líder" } },
+      { op: "removeNotTogether", a: "Gaby", b: "Iker", pattern: { day: "ambos", seat: "líder" } },
     ]);
     expect(r.items.map((i) => i.kind)).toEqual(["pool", "changed", "removed", "new", "removed"]);
     expect(r.items[0]).toMatchObject({ kind: "pool", list: "Soporte", sign: "+", person: "Vale" });
     expect(r.items[1]).toMatchObject({ kind: "changed", person: "Gaby" });
     expect(r.lines[1]).toMatch(/^Regla: «Gaby: .*» → «Gaby: .*»$/);
-    expect(r.lines[2]).toMatch(/^Se quita: «Tony: /);
+    expect(r.lines[2]).toMatch(/^Se quita: «Iker: /);
     expect(r.lines[3]).toMatch(/^Nueva regla: «Pau: /);
   });
 });
@@ -443,8 +443,8 @@ describe("addableRulePerson / poolNameVerdict / cardsNamingSamePerson (A-M4 D4)"
   });
 
   it("counts the cards the server treats as one person's (alias and full name alike)", () => {
-    const config = base({ restrictions: [card("Gaby"), card("Gabriela Soto", { id: "r-2" }), card("Tony")] });
+    const config = base({ restrictions: [card("Gaby"), card("Gabriela Soto", { id: "r-2" }), card("Iker")] });
     expect(cardsNamingSamePerson(config, "Gaby", ROSTER).map((r) => r.id)).toEqual(["r-Gaby", "r-2"]);
-    expect(cardsNamingSamePerson(config, "Tony", ROSTER)).toHaveLength(1);
+    expect(cardsNamingSamePerson(config, "Iker", ROSTER)).toHaveLength(1);
   });
 });

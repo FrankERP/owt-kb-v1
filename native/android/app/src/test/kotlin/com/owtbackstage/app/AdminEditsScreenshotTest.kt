@@ -115,7 +115,7 @@ class AdminEditsScreenshotTest {
 
     // «Editar equipo»
 
-    /** A whole team, one change landed (Lucía comes in) and one warning. Made-up names. */
+    /** A whole team, one change landed (Lorena comes in) and one warning. Made-up names. */
     private val teamAnswer = """
         {
           "board": [{
@@ -123,7 +123,7 @@ class AdminEditsScreenshotTest {
             "seats": [
               {"row": "lead", "label": "Lead", "target": 2, "members": [{"token": "tD", "name": "Daniela"}, {"token": "tM", "name": "Marcos"}]},
               {"row": "bgv", "label": "BGV", "target": 3, "members": [
-                {"token": "tS", "name": "Sofía"}, {"token": "tI", "name": "Iván", "unavailable": true}, {"token": "tL", "name": "Lucía"}]},
+                {"token": "tS", "name": "Sofía"}, {"token": "tI", "name": "Iván", "unavailable": true}, {"token": "tL", "name": "Lorena"}]},
               {"row": "coro", "label": "Coro", "target": null, "members": []},
               {"row": "instrumento:keys", "label": "Keys", "target": 1, "members": [{"token": "tP", "name": "Pablo"}]},
               {"row": "instrumento:drums", "label": "Drums", "target": 1, "members": [{"token": "tU", "name": "Luis"}]},
@@ -132,7 +132,7 @@ class AdminEditsScreenshotTest {
               {"row": "foh:console", "label": "FOH: Console", "target": 1, "members": [{"token": "tR", "name": "Rafa"}]}
             ]
           }],
-          "changes": [{"service": "sun-1", "lines": ["domingo 13 dic · BGV: entra Lucía"], "diff": {"added": [{"row": "bgv", "member": "tL"}], "removed": []}}],
+          "changes": [{"service": "sun-1", "lines": ["domingo 13 dic · BGV: entra Lorena"], "diff": {"added": [{"row": "bgv", "member": "tL"}], "removed": []}}],
           "warnings": [{"service": "sun-1", "sentence": "domingo 13 dic · Iván marcó que no está disponible ese día."}],
           "monthCheck": {"checked": true, "rules": []}
         }

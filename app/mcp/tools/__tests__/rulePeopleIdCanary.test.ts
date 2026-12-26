@@ -45,7 +45,7 @@ const MEMBERS = vi.hoisted(() => [
   { _id: IDS.ana, member_name: "Ana Ruiz", alias: "Ana", memberType: ["voz", "sunday_lead"], ministries: ["worship"] },
   { _id: IDS.bruno, member_name: "Bruno Díaz", alias: "Bruno", memberType: ["voz", "sunday_lead"] },
   { _id: IDS.carla, member_name: "Carla Soto", alias: "Carla", memberType: ["voz", "saturday_lead"], ministries: ["worship"] },
-  { _id: IDS.dani, member_name: "Dani Vega", alias: "Dani", memberType: ["voz", "support"], ministries: ["worship"] },
+  { _id: IDS.dani, member_name: "Dani Vera", alias: "Dani", memberType: ["voz", "support"], ministries: ["worship"] },
   { _id: IDS.eva, member_name: "Eva Luna", alias: "Eva", memberType: [], ministries: ["worship"] },
   { _id: IDS.kim, member_name: "Kim Kids", alias: "Kim", ministries: ["kids"] },
 ]);

@@ -37,11 +37,11 @@ final class TeamEditTests: XCTestCase {
     [{"service":"sun-8","label":"domingo 11 ene","date":"2099-01-11","type":"sunday_role","editable":true,"seats":[
       {"row":"lead","label":"Lead","target":2,"members":[{"token":"tokC","name":"Carlos","unavailable":false},{"token":"tokR","name":"Rachel","unavailable":false}]},
       {"row":"bgv","label":"BGV","target":3,"members":[{"token":"tokL","name":"Lucía","unavailable":false},{"token":"tokA","name":"Ana","unavailable":false}]},
-      {"row":"coro","label":"Coro","target":3,"members":[{"token":"tokM","name":"Marisela","unavailable":true},{"token":"tokT","name":"Tony","unavailable":false},{"token":"tokI","name":"Luli","unavailable":false}]},
+      {"row":"coro","label":"Coro","target":3,"members":[{"token":"tokM","name":"Marisela","unavailable":true},{"token":"tokT","name":"Iker","unavailable":false},{"token":"tokI","name":"Luli","unavailable":false}]},
       {"row":"instrumento:Bass","label":"Bass","target":1,"members":[{"token":"tokK","name":"Mau","unavailable":false}]},
       {"row":"instrumento:Drums","label":"Drums","target":1,"members":[]},
       {"row":"instrumento:Keys","label":"Keys","target":1,"members":[{"token":"tokS","name":"Mely","unavailable":false}]},
-      {"row":"foh:Console","label":"Console","target":1,"members":[{"token":"tokV","name":"Vega","unavailable":false}]}
+      {"row":"foh:Console","label":"Console","target":1,"members":[{"token":"tokV","name":"Omar","unavailable":false}]}
     ]}]
     """
 

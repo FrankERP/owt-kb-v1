@@ -14,7 +14,7 @@ final class SnapshotTests: XCTestCase {
             throw XCTSkip("SNAPSHOT_DIR is not set")
         }
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        let me = Me(id: "me", name: "Francisco", alias: "Frank", photoUrl: nil, role: "super-admin", ministries: ["worship", "jovenes"])
+        let me = Me(id: "me", name: "Sergio", alias: "Sergio", photoUrl: nil, role: "super-admin", ministries: ["worship", "jovenes"])
         let services = Fixture.services
         for (scheme, suffix) in [(ColorScheme.dark, "dark"), (ColorScheme.light, "light")] {
             try render(
@@ -776,7 +776,7 @@ private enum Fixture {
       {"service":"Sábado 2 de enero","date":"2027-01-02","type":"saturday_role","planned":true,"lead":["Jaime"],"bgv":["Luli","Sara"],"coro":[],
        "instruments":[{"seat":"Keys","person":"Mau"},{"seat":"Drums","person":"Toño"},{"seat":"Bass","person":"Beto"}],"foh":[{"seat":"Console","person":"Dani"}],"id":"s2ene01"},
       {"service":"Domingo 3 de enero","date":"2027-01-03","type":"sunday_role","planned":false,"lead":[],"bgv":[],"coro":[],"instruments":[],"foh":[],"id":"d3ene02"},
-      {"service":"Noche de Reyes","date":"2027-01-06","type":"special_role","planned":true,"lead":["Frank","Ana"],"bgv":["Luli"],"coro":["Coro 1","Coro 2"],
+      {"service":"Noche de Reyes","date":"2027-01-06","type":"special_role","planned":true,"lead":["Sergio","Ana"],"bgv":["Luli"],"coro":["Coro 1","Coro 2"],
        "instruments":[{"seat":"Keys","person":"Mau"},{"seat":"EG","person":"Luis"}],"foh":[],"id":"r6ene03"},
       {"service":"Domingo 10 de enero","date":"2027-01-10","type":"sunday_role","planned":true,"lead":["Ana"],"bgv":["Sara"],"coro":[],
        "instruments":[{"seat":"Keys","person":"Mau"},{"seat":"Drums","person":"Toño"}],"foh":[{"seat":"Console","person":"Dani"}],"id":"d10ene04"}],
@@ -805,14 +805,14 @@ private enum Fixture {
     """
     static let serviceMessagesNoSetlistJSON = """
     {"service":{"id":"sun-13","kind":"sunday","date":"2026-12-13","title":"Domingo","published":true,"leads":["Luis"]},
-     "open":true,"pastorMessage":{"body":"Domingo de Santa Cena.","authorName":"Frank","at":"2026-11-28T10:00:00.000Z","editedAt":null,"stamp":"2026-11-28T10:00:00.000Z"},
+     "open":true,"pastorMessage":{"body":"Domingo de Santa Cena.","authorName":"Sergio","at":"2026-11-28T10:00:00.000Z","editedAt":null,"stamp":"2026-11-28T10:00:00.000Z"},
      "teamNotes":null,"proposal":null,"serviceMessages":[],"proposalMessages":[]}
     """
     static let serviceMessagesClosedJSON = """
     {"service":{"id":"spc-1","kind":"special","date":"2026-11-20","title":"Noche de alabanza","published":true,"leads":["Ana"]},
      "open":false,"pastorMessage":null,
      "teamNotes":{"text":"","observed":{"id":"spc-1","rev":"r3"}},"proposal":{"status":"approved","offeredPastorMessage":null},
-     "serviceMessages":[{"key":"k1","authorName":"Frank","authorRole":"admin","kind":"admin_change_request","body":"Gracias a todos por hoy.","at":"2026-11-20T22:00:00Z","editedAt":null,"mine":true,"editable":false}],
+     "serviceMessages":[{"key":"k1","authorName":"Sergio","authorRole":"admin","kind":"admin_change_request","body":"Gracias a todos por hoy.","at":"2026-11-20T22:00:00Z","editedAt":null,"mine":true,"editable":false}],
      "proposalMessages":[]}
     """
     static let adminProposalsJSON = """
@@ -828,7 +828,7 @@ private enum Fixture {
        "teamNotes":"Llegar a las 9:00 para prueba de sonido.",
        "messages":[
          {"key":"m1","authorName":"Luis Pérez","authorRole":"lead","kind":"lead_note","body":"Propongo cerrar con Tu Fidelidad.","at":"2026-11-26T18:00:00Z","editedAt":null,"mine":false},
-         {"key":"m2","authorName":"Frank","authorRole":"admin","kind":"admin_change_request","body":"¿Podemos bajar Way Maker a D?","at":"2026-11-26T19:00:00Z","editedAt":null,"mine":true}
+         {"key":"m2","authorName":"Sergio","authorRole":"admin","kind":"admin_change_request","body":"¿Podemos bajar Way Maker a D?","at":"2026-11-26T19:00:00Z","editedAt":null,"mine":true}
        ],
        "earlierMessages":[],"threadOpen":true},
       {"id":"setlistProposal.b","rev":"r1","status":"pending","service":{"kind":"special","date":"2026-12-05","title":"Noche de alabanza"},
@@ -849,10 +849,10 @@ private enum Fixture {
           { "songId": "c", "title": "Amor sin condición", "author": "Su Presencia", "key": "G", "play_key": "G", "medley_tag": "t1", "previous_keys": ["G"] },
           { "songId": "d", "title": "Dios de imposibles", "author": "Toque de Fe", "key": "G", "play_key": "A", "medley_tag": null, "previous_keys": [] }
         ],
-        "contributors": [{ "name": "Frank", "mine": true }, { "name": "Luli", "mine": false }],
+        "contributors": [{ "name": "Sergio", "mine": true }, { "name": "Luli", "mine": false }],
         "teamNotes": "Entramos con la banda completa desde el inicio.", "pastorMessage": "", "adminNotes": null,
         "messages": [
-          { "key": "k1", "authorName": "Frank", "authorRole": "lead", "kind": "lead_note", "body": "¿Podemos cerrar con Dios de imposibles?", "at": "2026-11-26T18:00:00Z", "editedAt": null, "mine": true },
+          { "key": "k1", "authorName": "Sergio", "authorRole": "lead", "kind": "lead_note", "body": "¿Podemos cerrar con Dios de imposibles?", "at": "2026-11-26T18:00:00Z", "editedAt": null, "mine": true },
           { "key": "k2", "authorName": "Ana", "authorRole": "admin", "kind": "admin_message", "body": "Sí, me parece bien.", "at": "2026-11-27T10:00:00Z", "editedAt": null, "mine": false }
         ]
       },
@@ -894,15 +894,15 @@ private enum Fixture {
         charts: [
             SongChart(key: "A", content: """
             # Verso 1
-            [A]Quién rompe el poder del pe[D]cado
-            Su a[F#m]mor es fuerte y pode[E]roso
+            [A]Tu gracia me en[E/G#]contró
+            cuando [F#m]nadie más me [D]vio
             
             # Coro
-            [A]Gracia sublime [D]es
-            [F#m]Amor sin condi[E]ción
+            [A]Gracia sin [E]fin, [F#m]gracia sin [D]fin
+            que me le[A]vanta y me hace vi[E]vir
             [A] [D] [E]
             """, chordPro: true),
-            SongChart(key: "G", content: "[G]Quién rompe el poder del pe[C]cado", chordPro: true),
+            SongChart(key: "G", content: "[G]Tu gracia me en[D/F#]contró", chordPro: true),
         ],
         links: [
             SongLink(kind: "reference", label: "Escuchar la referencia", url: "https://example.com/a"),
@@ -933,29 +933,33 @@ private enum Fixture {
         charts: [
             SongChart(key: "A", content: """
             # Verso 1
-            [A]Quién rompe el poder del pe[D]cado
-            Su a[F#m]mor es fuerte y pode[E]roso
-            El [A]Rey de gloria, el [D]Rey de reyes
+            [A]Tu gracia me en[E/G#]contró
+            cuando [F#m]nadie más me [D]vio
+            [A]Tu luz en la [E]noche
+            [F#m]me volvió a le[D]vantar
             
             # Verso 2
-            [A]Quién hace temblar la [D]tierra
-            Y [F#m]deja sin aliento al [E]mundo
-            El [A]Rey de gloria, el [D]Rey de reyes
+            [A]Yo no sabía a [E/G#]dónde ir
+            y [F#m]tú saliste al [D]camino
+            [A]Hoy tengo un [E]canto
+            [F#m]que no puedo ca[D]llar
             
             # Coro
-            [A]Gracia sublime [D]es
-            [F#m]Amor sin condi[E]ción
-            Que [A]llevaste mi [D]cruz
-            Tu [F#m]vida diste [E]tú por mí
+            [A]Gracia sin [E]fin, [F#m]gracia sin [D]fin
+            que me le[A]vanta y me hace vi[E]vir
+            [A]Gracia sin [E]fin, [F#m]gracia sin [D]fin
+            hoy [Bm]vengo a can[E]tar para [A]ti
             
             # Puente
-            [D]Digno es el Cor[A]dero
-            [E]Digno es el Rey que mu[F#m]rió y venció
+            [Bm]Nada me sepa[D]ra
+            [F#m]nada me hace [E]falta
+            [Bm]todo lo que [D]soy
+            [E]te lo doy a [E/G#]ti
             """, chordPro: true),
         ],
         links: [],
         history: [
-            SongPlay(date: "2026-11-22", key: "G", leaders: ["Gaby", "Hugo"], songs: playedSet),
+            SongPlay(date: "2026-11-22", key: "G", leaders: ["Elisa", "Ulises"], songs: playedSet),
             SongPlay(date: "2026-10-04", key: "A", leaders: ["Jaime"], songs: Array(playedSet.prefix(2))),
             SongPlay(date: "2026-08-15", key: "A", leaders: [], songs: playedSet),
             // Nothing stored but the day: the card says it and does not open.
@@ -1013,11 +1017,11 @@ private enum Fixture {
     static let team: [AppSection] = [
         AppSection(id: "voces", label: "Voces", people: [
             person("Jaime", "Lead"), person("Luli", "Lead"),
-            person("Noemí", "BGV"), person("Poncho", "BGV"), person("Gaby", "BGV"),
+            person("Nadia", "BGV"), person("Poncho", "BGV"), person("Elisa", "BGV"),
             person("Mely", "Coro"),
         ]),
         AppSection(id: "banda", label: "Banda", people: [
-            person("Mau", "Keys"), person("Tony", "Drums"), person("Frank", "EG", mine: true), person("Vega", "AG"), person("Toño", "Bass"),
+            person("Mau", "Keys"), person("Iker", "Drums"), person("Sergio", "EG", mine: true), person("Omar", "AG"), person("Toño", "Bass"),
         ]),
         AppSection(id: "cabina", label: "Cabina", people: [person("Pau", "Console")]),
     ]

@@ -400,7 +400,7 @@ The home page becomes the next service, and only the next service, above the fol
 │ 03  Anclado (Anchor)       E    73  ▍        │
 │ ──────────────────────────────────────────── │
 │ VOCES   ● Jaime ● Marisela  ◦ Lucía ◦ Hugo   │  ← avatar stack, lit ring = you
-│ INSTR   BASS│Mau  KEYS│Sofi  DRUMS│Tony …    │
+│ INSTR   BASS│Mau  KEYS│Suri  DRUMS│Iker …    │
 └──────────────────────────────────────────────┘
 │ ▍SÁBADO 19 SEP · en 11 días        (collapsed)│
 ```
@@ -448,7 +448,7 @@ The home page becomes the next service, and only the next service, above the fol
 │  7   8   9  10  11  12  ●13   ← week strip, swipeable, service days lit
 │ ──────────────────────────────────────────── │
 │ DOM 13 SEP · en 5 días                       │
-│   Lead Jaime, Marisela · Keys Sofi · 5 canc. │  ← agenda: service days ONLY
+│   Lead Jaime, Marisela · Keys Suri · 5 canc. │  ← agenda: service days ONLY
 │ SÁB 19 SEP · en 11 días        ⚠ 1 conflicto │
 │ DOM 20 SEP                                   │
 │ DOM 27 SEP                                   │
@@ -644,7 +644,7 @@ Motion vocabulary from §2.3; nothing here adds a colour or a face.
 | Element | T | P | Prim |
 |---|---|---|---|
 | DayCard header (`DOMINGO`, date, pills) | eyebrow + title + long date + 2 pills | `DOMINGO 13 SEP` display + countdown pill; long date dropped; header tint keeps its tone (accent / warning / info) | — |
-| Instrument chip `KEYS │ Sofi` | two-cell chip; "you" gets a positive ring | keep; press on tap opens the member's row in the sheet; "you" ring `pop`s on reveal | Button (pill) |
+| Instrument chip `KEYS │ Suri` | two-cell chip; "you" gets a positive ring | keep; press on tap opens the member's row in the sheet; "you" ring `pop`s on reveal | Button (pill) |
 | Voice list (`LEAD / BGVS / CORO`) | three text columns | keep; names become inline avatar+name chips on desktop, text on phone | — |
 | Setlist row (inside DayCard) | number · title · key | press, hover rail slides in, active-track equaliser | Button (ghost) |
 | Song card (library) | 230 px card with eyebrow, `VER`, BPM, sig, tags | 56–72 px row: key badge · title · artist · BPM · tags (`+N` on phone); press; long-press quick actions | Button (row) |

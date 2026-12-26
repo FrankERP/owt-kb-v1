@@ -45,7 +45,7 @@ const MANAGER: MemberAccess = { active: true, role: "member", ministries: ["kids
 const MEMBER: MemberAccess = { ...MANAGER, managesMinistries: [] };
 const session = (access: MemberAccess = MANAGER) => ({ sanityId: "m-me", access });
 
-const ROSTER = ["m-ana", "m-luis", "m-vale", "m-me"];
+const ROSTER = ["m-ana", "m-luis", "m-vero", "m-me"];
 
 function readDeps(over: Partial<KidsReadDeps> = {}): KidsReadDeps {
   return {
@@ -93,7 +93,7 @@ const MEMBER_ROWS: MemberSundayRow[] = [
     date: "2026-12-13",
     published: true,
     ensenanza: { _id: "p1", name: "Ana y Luis", memberIds: ["m-ana", "m-luis"] },
-    chiquitos: { _id: "p2", name: "Vale y Yo", memberIds: ["m-vale", "m-me"] },
+    chiquitos: { _id: "p2", name: "Vero y Yo", memberIds: ["m-vero", "m-me"] },
     medianos: null,
   },
   { date: "nope" },
@@ -107,7 +107,7 @@ describe("D1 the member read", () => {
     expect(body.canPlan).toBe(false);
     expect(body.sundays).toHaveLength(1);
     expect(body.sundays[0].mine).toEqual(["RG Chiquitos"]);
-    expect(body.sundays[0].seats.map((s: { pair: string | null }) => s.pair)).toEqual(["Ana y Luis", "Vale y Yo", null, null]);
+    expect(body.sundays[0].seats.map((s: { pair: string | null }) => s.pair)).toEqual(["Ana y Luis", "Vero y Yo", null, null]);
     noMemberId(body);
     expect(JSON.stringify(body)).not.toContain("p1");
     expect((await read(await getKids(session(MANAGER), deps))).body.canPlan).toBe(true);
@@ -133,13 +133,13 @@ describe("D1 the member read", () => {
 
 const ROWS: PlannerRows = {
   pairs: [
-    { id: "aB2", name: "Vale y Ana", room: "chiquitos", active: true, memberIds: ["m-vale", "m-ana"] },
+    { id: "aB2", name: "Vero y Ana", room: "chiquitos", active: true, memberIds: ["m-vero", "m-ana"] },
     { id: "Ab1", name: "Luis y Ex", room: "medianos", active: false, memberIds: ["m-luis", "m-gone"] },
   ],
   people: [
     { _id: "m-ana", member_name: "Ana Pérez", alias: "Anita", unavailableDates: ["2026-12-20", "bad", "2026-12-20"] },
     { _id: "m-luis", member_name: "Luis", alias: null, unavailableDates: [] },
-    { _id: "m-vale", member_name: "Vale", alias: " ", unavailableDates: null },
+    { _id: "m-vero", member_name: "Vero", alias: " ", unavailableDates: null },
   ],
   history: [
     { date: "2026-11-01", chiquitos: "aB2" },
@@ -170,14 +170,14 @@ describe("D2 the planner read", () => {
     expect(body.saved).toEqual([{ date: "2026-12-13", published: true, seats: { chiquitos: "aB2" } }]);
     expect(body.history.map((h: { date: string }) => h.date)).toEqual(["2026-09-06", "2026-11-01"]);
     const byId = Object.fromEntries(body.pairs.map((p: { id: string }) => [p.id, p]));
-    expect(byId.aB2.members).toEqual([tok("m-vale"), tok("m-ana")]);
+    expect(byId.aB2.members).toEqual([tok("m-vero"), tok("m-ana")]);
     expect(byId.Ab1.members).toEqual([tok("m-luis"), null]);
     expect(byId.Ab1.active).toBe(false);
     expect([byId.Ab1.order, byId.aB2.order]).toEqual([["Ab1", "aB2"].sort((a, b) => a.localeCompare(b)).indexOf("Ab1"), ["Ab1", "aB2"].sort((a, b) => a.localeCompare(b)).indexOf("aB2")]);
     expect(body.people).toEqual([
       { token: tok("m-ana"), name: "Anita", away: ["2026-12-20"] },
       { token: tok("m-luis"), name: "Luis", away: [] },
-      { token: tok("m-vale"), name: "Vale", away: [] },
+      { token: tok("m-vero"), name: "Vero", away: [] },
     ]);
     noMemberId(body);
     expect(JSON.stringify(body)).not.toContain("note");
@@ -328,8 +328,8 @@ describe("D4b/D4c pairs", () => {
     const deps = doorDeps();
     expect(await read(await editPair(session(), "aB2", json({ room: "grandes", active: false }), deps))).toEqual({ status: 200, body: { ok: true } });
     expect(deps.patch).toHaveBeenCalledWith("aB2", { room: "grandes", active: false });
-    await editPair(session(), "aB2", json({ members: [tok("m-vale"), tok("m-me")] }), deps);
-    expect(deps.patch).toHaveBeenLastCalledWith("aB2", { memberIds: ["m-vale", "m-me"] });
+    await editPair(session(), "aB2", json({ members: [tok("m-vero"), tok("m-me")] }), deps);
+    expect(deps.patch).toHaveBeenLastCalledWith("aB2", { memberIds: ["m-vero", "m-me"] });
     expect((await editPair(session(), "drafts.aB2", json({ name: "X" }), deps)).status).toBe(404);
     expect((await editPair(session(), "aB2", json({}), deps)).status).toBe(400);
     const gone = doorDeps({ patch: vi.fn(async () => ({ ok: false, status: 404, body: { error: KIDS_ERROR.notAPair } })) as unknown as KidsDoorDeps["patch"] });
@@ -425,7 +425,7 @@ describe("contract fixture", () => {
     const contract = {
       _about:
         "K spec D7. GET /api/app/v1/kids, GET …/kids/planner, POST …/kids/generate, PUT …/kids/sundays/{date}, POST …/kids/pairs, PATCH …/kids/pairs/{id}, POST …/kids/people/{token}/availability. Built by app/appAuth/__tests__/kidsDoors.test.ts from the real door functions with a fixed test key. Regenerate with UPDATE_KIDS_CONTRACT=1.",
-      tokens: { ana: tok("m-ana"), luis: tok("m-luis"), vale: tok("m-vale") },
+      tokens: { ana: tok("m-ana"), luis: tok("m-luis"), vale: tok("m-vero") },
       member,
       planner,
       proposal,

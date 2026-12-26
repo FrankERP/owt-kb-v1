@@ -67,7 +67,7 @@ const MEMBER_DOCS = [
   member("m-ana", "Ana Ruiz", "Ana", ["voz", "sunday_lead"]),
   member("m-bruno", "Bruno Díaz", "Bruno", ["voz", "sunday_lead"]),
   member("m-carla", "Carla Soto", "Carla", ["voz", "saturday_lead"]),
-  member("m-dani", "Dani Vega", "Dani", ["voz", "support"]),
+  member("m-dani", "Dani Vera", "Dani", ["voz", "support"]),
 ];
 const RULES_DOC = {
   _id: SOLVER_CONFIG_DOC_ID, _type: "solverConfig", _rev: "rules-rev-1",

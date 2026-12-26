@@ -89,7 +89,7 @@ chat. Why not the web's whole-document POST:
   version bump would break every installed phone until a TestFlight update, and a phone build that
   serialised the document would have to carry the panel's whole serializer in Swift — a second writer of
   a destructive full-document contract.
-- **By parts, the server owns the document.** The phone says «add Tony to Soporte»; the server applies it
+- **By parts, the server owns the document.** The phone says «add Iker to Soporte»; the server applies it
   to the rules as they are NOW, through the lossless gate, judges it the way the v3 solver will, and
   words the lines Frank confirms. Another admin's change to an unrelated rule is kept, not overwritten.
 - **The confirmation is the server's.** The token binds `{rev, edits, lines}`: what is saved is exactly

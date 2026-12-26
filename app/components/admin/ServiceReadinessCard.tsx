@@ -503,7 +503,7 @@ export default function ServiceReadinessCard(props: ServiceReadinessCardProps) {
                   )}
                   {(instrPills.length > 0 || fohPills.length > 0) && (
                     // Instruments and FOH share one running line («Bajo Mau ·
-                    // Batería Seba · Consola Vega»): the seat's label already says
+                    // Batería Seba · Consola Omar»): the seat's label already says
                     // which is which, and a line of text costs a third of the
                     // height a band of chips did (phase 5 of the «millones» pass).
                     <p className={`font-body text-sm leading-relaxed text-ink-dim ${CARD_STYLE.longText}`} data-card-band="">

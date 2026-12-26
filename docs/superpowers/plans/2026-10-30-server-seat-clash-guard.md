@@ -2,13 +2,13 @@
 
 **Status:** APPROVED (rounds 6 and 7 on digest `c232751d…5450`, log beside this file); Frank's OK
 2026-10-31 00:45Z; implemented on branch `claude/project-thread-bkkvpk`. §7 was added after that
-approval and is un-reviewed; §8 records where the build differs from the text. Owner thread: «Corregir a Tony en coro y batería».
+approval and is un-reviewed; §8 records where the build differs from the text. Owner thread: «Corregir a Iker en coro y batería».
 **Governs:** ADR-0078 (nobody sings and plays on one service unless marked) — this closes its
 "server writers check no seats" consequence.
 
 ## 1. Requirement (Frank, 2026-10-29 / 2026-10-30)
 
-> «revisa por qué este domingo … el solver puso a tony en coro y en batería al mismo tiempo,
+> «revisa por qué este domingo … el solver puso a iker en coro y en batería al mismo tiempo,
 > algo que no puede pasar» — then, on the decision card, «Nadie, salvo una lista».
 > On the follow-up "the server does not check this clash when a saved service is edited (for
 > example with a swap); fixing it needs its own plan": «Prepáralo».
@@ -50,7 +50,7 @@ gate (C2 in `rankCandidates`).
   `fairnessMonthCommit`, `serviceThreadCommit`, `kidsCommit`, `songSaveCommit`.
 - **Production data** (GROQ over every `sunday_role`/`saturday_role`/`special_role`,
   2026-10-30): 18 rosters hold one person in a voice AND an instrument; 17 are Frank or Mau
-  (both `singsAndPlays: true` since 2026-10-30), the 18th is 2026-11-29 (Tony Coro + Drums, plus
+  (both `singsAndPlays: true` since 2026-10-30), the 18th is 2026-11-29 (Iker Coro + Drums, plus
   Mau). No roster has a same-section duplicate (voice refs and instrument refs are each unique
   per roster), and no roster holds one person twice in FOH. The 2026-11-29 fix is a separate, consented write in this thread.
 
@@ -216,9 +216,9 @@ One Spanish sentence, built in ONE place — a new `seatClashSentence(name, clas
 by D3b's client pre-check. Its «para cantar y tocar…» clause is ONE exported constant
 (`SINGS_AND_PLAYS_HINT` in `seatModel.ts`) that `clashReason` (`candidateRanking.ts`) uses too,
 so the two wordings cannot drift:
-«Tony quedaría en Coro y Drums en el mismo servicio; para cantar y tocar en un servicio, marca
+«Iker quedaría en Coro y Drums en el mismo servicio; para cantar y tocar en un servicio, marca
 «Canta y toca a la vez» en Miembros.» (the second clause only for voz + instrumento, like
-`clashReason`). The same seat twice reads «Tony aparece dos veces en Lead en el mismo
+`clashReason`). The same seat twice reads «Iker aparece dos veces en Lead en el mismo
 servicio.», never «en Lead y Lead».
 
 **Every surface that renders one of the four writers' refusals shows the sentence** — not only

@@ -8,7 +8,7 @@ passed 2026-11-06 00:46Z; slice M already owns parent D6 (a rename renames its r
 **Requirement (Frank, 2026-10-21 15:48Z, verbatim):** «Quiero poder hacer todo lo que hago en la
 página como admin, pero desde el chat». Phase 4 of «Todo el admin desde el chat»: «Cambiar reglas y
 grupos del solver». Parent §1.1 examples: «Agrégale a Gaby mínimo 3 domingos al mes», «Quita a Mau de
-Líder Sábado», «Pau y Tony no juntos en domingo».
+Líder Sábado», «Pau e Iker no juntos en domingo».
 
 ---
 
