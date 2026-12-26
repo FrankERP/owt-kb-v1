@@ -274,7 +274,8 @@ describe("PlayerContext runs («Ensayar el setlist»)", () => {
 
 describe("practising a part: slower, and again", () => {
   const track = { url: "/api/audio/s1/k1", title: "Bajo", songTitle: "Santo", songSlug: "santo" };
-  const next = { ...track, url: "/api/audio/s2/k2" };
+  const next = { ...track, url: "/api/audio/s1/k2" };
+  const another = { ...track, url: "/api/audio/s2/k1", songTitle: "Digno", songSlug: "digno" };
   let audio!: MockAudio & { playbackRate: number; defaultPlaybackRate: number };
 
   beforeEach(() => {
@@ -295,6 +296,11 @@ describe("practising a part: slower, and again", () => {
       <div>
         <button onClick={() => p.playTrack(track)}>play</button>
         <button onClick={() => p.playTrack(next)}>other</button>
+        <button onClick={() => p.playTrack(another)}>song</button>
+        <button onClick={() => p.playQueue([track, another])}>run</button>
+        <button onClick={() => p.skip(1)}>skip</button>
+        <button onClick={() => p.skip(-1)}>back</button>
+        <button onClick={() => p.seek(0.05)}>early</button>
         <button onClick={() => p.setRate(0.75)}>slow</button>
         <button onClick={p.markLoop}>mark</button>
         <button onClick={() => p.seek(0.9)}>far</button>
@@ -341,6 +347,30 @@ describe("practising a part: slower, and again", () => {
     expect(loop()).toBe("12-20");
   });
 
+  it("keeps the first mark when the listener goes back to look for the other end", () => {
+    const { press, loop } = mount();
+    heard(20);
+    press("mark");
+    // The bar itself, dragged to second 5: with one end marked there is no part to leave.
+    press("early");
+    expect(audio.currentTime).toBe(5);
+    expect(loop()).toBe("20-null");
+    press("mark");
+    expect(loop()).toBe("5-20");
+  });
+
+  it("going back to the top of the song ends the part, and leaves a lone mark alone", () => {
+    const { press, loop } = mount();
+    heard(10); press("mark"); press("back");
+    expect(audio.currentTime).toBe(0);
+    expect(loop()).toBe("10-null");
+    heard(20); press("mark");
+    expect(loop()).toBe("10-20");
+    press("back");
+    expect(audio.currentTime).toBe(0);
+    expect(loop()).toBe("none");
+  });
+
   it("repeats a part that ends with the mix, instead of stopping", () => {
     const { press } = mount();
     heard(90);
@@ -365,7 +395,7 @@ describe("practising a part: slower, and again", () => {
     expect(loop()).toBe("none");
   });
 
-  it("keeps the speed across mixes and forgets it when the player closes", () => {
+  it("keeps the speed across the mixes of a song and forgets it when the player closes", () => {
     const { press, getByTestId } = mount();
     press("slow");
     press("other");
@@ -373,5 +403,18 @@ describe("practising a part: slower, and again", () => {
     press("close");
     expect(audio.playbackRate).toBe(1);
     expect(getByTestId("rate").textContent).toBe("1");
+  });
+
+  it("the next song starts at its own speed, tapped or reached by a run", () => {
+    const { press, getByTestId } = mount();
+    const speeds = () => [audio.playbackRate, audio.defaultPlaybackRate, Number(getByTestId("rate").textContent)];
+    press("slow");
+    press("song");
+    expect(speeds()).toEqual([1, 1, 1]);
+    press("run");
+    press("slow");
+    expect(speeds()).toEqual([0.75, 0.75, 0.75]);
+    press("skip");
+    expect(speeds()).toEqual([1, 1, 1]);
   });
 });

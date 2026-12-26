@@ -17,8 +17,8 @@ export default function PracticeControls() {
   const label = !loop
     ? "Repetir una parte"
     : loop.b === null
-      ? `Desde ${formatClock(loop.a)}: toca al final`
-      : `Repitiendo ${formatClock(loop.a)} a ${formatClock(loop.b)}`;
+      ? `Inicio ${formatClock(loop.a)} · marca el final`
+      : `Repite ${formatClock(loop.a)} a ${formatClock(loop.b)}`;
   return (
     <div className="flex flex-wrap items-center gap-2 pt-1.5">
       <Button
@@ -32,7 +32,7 @@ export default function PracticeControls() {
       </Button>
       <Button variant="pill" size="lg" active={!!loop} onClick={loop?.b != null ? clearLoop : markLoop}>
         {label}
-        {loop?.b != null && <CloseIcon size={12} />}
+        {loop?.b != null && <><CloseIcon size={12} /><span className="sr-only">, quitar</span></>}
       </Button>
       {loop?.b === null && (
         <Button variant="ghost" size="lg" onClick={clearLoop}>Cancelar</Button>
