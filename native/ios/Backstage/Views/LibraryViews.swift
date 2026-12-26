@@ -634,16 +634,27 @@ struct LibraryRow: View {
 struct KeyPill: View {
     let key: String
     var large = false
+    /// A tap on it goes back to another key.
+    var back = false
+    /// In the spelling it was typed in (the song's editor).
+    var typed = false
 
     var body: some View {
-        Text(Transpose.shown(key))
-            .font(.bsLabel(large ? 16 : 13))
-            .foregroundStyle(BS.key)
-            .padding(.horizontal, large ? 14 : 9)
-            .padding(.vertical, large ? 6 : 3)
-            .frame(minWidth: large ? 44 : 34)
-            .background(Capsule().fill(BS.key.opacity(0.10)))
-            .overlay(Capsule().strokeBorder(BS.key.opacity(0.35), lineWidth: 1))
+        HStack(spacing: 4) {
+            if back {
+                Image(systemName: "arrow.counterclockwise")
+                    .font(.system(size: 11, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+            Text(typed ? Transpose.typed(key) : Transpose.shown(key))
+                .font(.bsLabel(large ? 16 : 13))
+        }
+        .foregroundStyle(BS.key)
+        .padding(.horizontal, large ? 14 : 9)
+        .padding(.vertical, large ? 6 : 3)
+        .frame(minWidth: large ? 44 : 34)
+        .background(Capsule().fill(BS.key.opacity(0.10)))
+        .overlay(Capsule().strokeBorder(BS.key.opacity(0.35), lineWidth: 1))
     }
 }
 
@@ -1315,7 +1326,7 @@ struct ChartLines: View {
     let rising: Bool
 
     /// The brand's own face: a fixed-width one is only for charts that place their chords with spaces.
-    private var chordFont: Font { .bsBody(15 * CGFloat(scale), .semibold) }
+    private var chordFont: Font { .bsBody(16 * CGFloat(scale), .semibold) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -1443,7 +1454,7 @@ private struct ChordName: View {
     }
 
     private var words: some View {
-        Text(name).foregroundStyle(BS.accent)
+        Text(name).foregroundStyle(BS.chord)
     }
 }
 

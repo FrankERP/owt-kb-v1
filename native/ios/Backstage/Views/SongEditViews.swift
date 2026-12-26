@@ -275,7 +275,7 @@ struct SongEditorSheet: View {
                 ForEach(state.form.charts) { row in
                     Button { editingChart = row } label: {
                         HStack(spacing: 12) {
-                            KeyPill(key: row.key.isEmpty ? "—" : row.key)
+                            KeyPill(key: row.key.isEmpty ? "—" : row.key, typed: true)
                             Text(row.content.split(separator: "\n").first.map(String.init) ?? "Sin contenido")
                                 .font(.system(size: 14, design: .monospaced))
                                 .foregroundStyle(BS.inkMuted)
@@ -628,7 +628,8 @@ struct SongChip: View {
     }
 }
 
-/// The key picker (D9): every spelling in Mayor and Menor, the stored odd key, «Sin tono», «Otro…».
+/// The key picker (D9): every spelling in Mayor and Menor, the stored odd key, «Sin tono», «Otro…». Here the spelling is
+/// what is being chosen, so each shows as typed.
 struct SongKeyMenu: View {
     @Binding var key: String
     /// The key the song had: offered even when it is none of the menu's («E-A»).
@@ -640,13 +641,13 @@ struct SongKeyMenu: View {
     var body: some View {
         Menu {
             Menu("Mayor") {
-                ForEach(SongKeys.roots, id: \.self) { root in Button(Transpose.shown(root)) { key = root } }
+                ForEach(SongKeys.roots, id: \.self) { root in Button(Transpose.typed(root)) { key = root } }
             }
             Menu("Menor") {
-                ForEach(SongKeys.roots, id: \.self) { root in Button(Transpose.shown(root + "m")) { key = root + "m" } }
+                ForEach(SongKeys.roots, id: \.self) { root in Button(Transpose.typed(root + "m")) { key = root + "m" } }
             }
             if !stored.isEmpty, !SongKeys.menu.contains(stored) {
-                Button(Transpose.shown(stored)) { key = stored }
+                Button(Transpose.typed(stored)) { key = stored }
             }
             if allowNone {
                 Button("Sin tono") { key = "" }
@@ -657,7 +658,7 @@ struct SongKeyMenu: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Text(key.isEmpty ? "Tono" : Transpose.shown(key))
+                Text(key.isEmpty ? "Tono" : Transpose.typed(key))
                     .font(.bsLabel(16))
                     .foregroundStyle(key.isEmpty ? BS.inkDim : BS.key)
                 Image(systemName: "chevron.up.chevron.down")
