@@ -8,6 +8,21 @@ import Button, { buttonClass } from "../Button";
 afterEach(cleanup);
 
 describe("Button", () => {
+  it("ends the press it was given: «Guardado», still focused, and deaf to a second one", () => {
+    const onClick = vi.fn();
+    const { rerender } = render(<Button onClick={onClick} disabled busy busyLabel="Guardando…">Guardar</Button>);
+    rerender(<Button onClick={onClick} disabled done>Guardar</Button>);
+    const b = screen.getByRole("button", { name: "Guardado" });
+    expect(b.querySelector("svg")).toBeTruthy();
+    expect((b as HTMLButtonElement).disabled).toBe(false);
+    expect(b.getAttribute("aria-disabled")).toBe("true");
+    b.focus();
+    fireEvent.click(b);
+    expect(onClick).not.toHaveBeenCalled();
+    rerender(<Button onClick={onClick}>Guardar</Button>);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Guardar" }));
+  });
+
   it("defaults to a secondary, medium, type=button control with a visible focus ring", () => {
     render(<Button>Guardar</Button>);
     const b = screen.getByRole("button", { name: "Guardar" });

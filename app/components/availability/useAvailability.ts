@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { DONE_MS } from "@/app/components/ui/Button";
 import { useTransientValue } from "@/app/utils/useTransientValue";
 import { useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
 import { MUTATION_TIMEOUT_MS } from "@/app/components/admin/serviceMutationErrors";
@@ -23,15 +24,6 @@ interface Options {
    * renders over a dropped date.
    */
   onAdopt?: () => void;
-  /**
-   * Called once per save that the server ACCEPTED — the `/me` panel raises its
-   * "Guardado ✓" toast here.
-   *
-   * A consumer cannot infer this from the returned flags: `saved` is also false
-   * while a save is in flight and while a conflict is being adopted, so an effect
-   * on it reports success from a transition rather than from the 200 itself.
-   */
-  onSaved?: () => void;
 }
 
 /** What the PATCH reports as the member's stored state — on 200 and on 409 alike. */
@@ -94,6 +86,7 @@ export interface Availability {
   applyRange: (startIso: string, endIso: string, add: boolean) => void;
   save: () => Promise<void>;
   saving: boolean;
+  /** The server accepted the last save, and nothing was edited since: true for `DONE_MS`. */
   saved: boolean;
   dirty: boolean;
   saveError: string | null;
@@ -108,13 +101,13 @@ export interface Availability {
  * the same state without a calendar — the grid keeps only its own popover,
  * paging and recurring-panel state.
  */
-export function useAvailability({ initialRev, initialDates, initialNotes = [], onAdopt, onSaved }: Options): Availability {
+export function useAvailability({ initialRev, initialDates, initialNotes = [], onAdopt }: Options): Availability {
   const [dates, setDates] = useState<Set<string>>(new Set(initialDates));
   const [notes, setNotes] = useState<Map<string, string>>(
     () => new Map(initialNotes.map(n => [n.date, n.note]))
   );
   const [saving, setSaving] = useState(false);
-  const [saved, flashSaved, clearSaved] = useTransientValue(false, 2500);
+  const [saved, flashSaved, clearSaved] = useTransientValue(false, DONE_MS);
   const [saveError, setSaveError] = useState<string | null>(null);
   // The conflict notice is HELD, never flashed: it reports a write that did NOT
   // land, and it must outlive the seconds a toast gets.
@@ -291,7 +284,6 @@ export function useAvailability({ initialRev, initialDates, initialNotes = [], o
           if (server._rev) setRev(server._rev);
           setInitialSnap(snapshot(dates, notes));
           flashSaved(true);
-          onSaved?.();
           return;
         }
         if (res.status !== 409) throw new Error(SAVE_FAILED_COPY);
@@ -321,6 +313,6 @@ export function useAvailability({ initialRev, initialDates, initialNotes = [], o
   return {
     dates, notes, todayIso, upcomingCount, changeCount,
     mark, remove, toggle, setNote, applyRecurring, applyRange,
-    save, saving, saved, dirty, saveError, conflict,
+    save, saving, saved: saved && !dirty, dirty, saveError, conflict,
   };
 }

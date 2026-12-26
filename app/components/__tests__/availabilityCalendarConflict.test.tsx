@@ -186,8 +186,8 @@ describe("MyAvailabilityPanel — saving against a revision", () => {
       unavailabilityNotes: [],
     });
     // The bar's status line reads «Guardando…»'s state too, so it is null only
-    // once the second save has landed and nothing is dirty or held any more.
-    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    // once the second save has landed, said «Guardado», and nothing is dirty or held any more.
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull(), { timeout: 3000 });
   });
 
   it("rebases once — and keeps the edits — when only a sibling field changed", async () => {
@@ -220,12 +220,11 @@ describe("MyAvailabilityPanel — saving against a revision", () => {
     // The member's edit survived, the save is reported as done, and no alarming
     // message was shown for something they did themselves.
     expect(marked("Octubre 2026", 4)).toBe(true);
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("Guardado");
     expect(screen.queryByText("Cambios sin guardar")).toBeNull();
-    // "Guardado ✓" is a toast now, not a label swap on the button.
-    await waitFor(() =>
-      expect(toastMock).toHaveBeenCalledWith(expect.objectContaining({ message: "Guardado", tone: "ok" })),
-    );
+    // The button that was pressed says it, and no toast repeats it.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Guardado" })).toBeTruthy());
+    expect(toastMock).not.toHaveBeenCalled();
   });
 
   it("gives up after ONE rebase, discarding rather than looping", async () => {

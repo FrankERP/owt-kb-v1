@@ -8,10 +8,11 @@ import Navbar from "@/app/components/Navbar";
 import { DayCard, type DayCardProps } from "@/app/components/DayCard";
 import DayCardDisclosure from "@/app/components/DayCardDisclosure";
 import MeHeader from "@/app/components/MeHeader";
+import ApprovedStamp from "@/app/components/ApprovedStamp";
 import Button from "@/app/components/ui/Button";
 import AccountList, { AccountLinkRow } from "@/app/components/account/AccountList";
 import DownloadCalendarRow from "@/app/components/account/DownloadCalendarRow";
-import { ArrowRightIcon, CalendarIcon, CalendarOffIcon, CheckIcon, ClockIcon, GearIcon, MessageIcon, MusicNoteIcon, PlusIcon } from "@/app/components/ui/icons";
+import { ArrowRightIcon, CalendarIcon, CalendarOffIcon, ClockIcon, GearIcon, MessageIcon, MusicNoteIcon, PlusIcon, WarningIcon } from "@/app/components/ui/icons";
 import { rolloutAllows } from "@/app/utils/rollout";
 import { SHEET_TITLE } from "@/app/utils/homeHero";
 import { SONG_COVER_GROQ } from "@/app/utils/songCover";
@@ -463,22 +464,30 @@ export default async function MePage() {
       );
     }
 
-    // Approved is not an action — nothing to open — so it is a line, not a button.
+    // Approved is not an action — nothing to open — so it is a stamp, not a button.
     if (proposal.status === "approved") {
       return (
         <>
-          <p className="mt-3 flex items-center justify-center gap-1.5 py-1 font-label text-xs uppercase tracking-widest text-positive-strong">
-            <CheckIcon size={12} />
-            {STATUS_LABEL[proposal.status]}
+          <p className="mt-4 text-center">
+            <ApprovedStamp proposalId={proposal._id} label={STATUS_LABEL.approved} />
           </p>
           {contributorHint(proposal.hint)}
         </>
       );
     }
 
+    // The one state that waits on this member says so in its own colour; its editor opens on the
+    // reviewer's comment.
+    const waitsOnYou = proposal.status === "changes_requested";
     return (
       <>
-        <Button href={`/me/propose/${doc._id}`} variant="secondary" size="sm" className="mt-4 w-full md:max-w-md">
+        {waitsOnYou && (
+          <p className="mt-4 flex items-center gap-1.5 font-label text-xs uppercase tracking-widest text-warning-strong">
+            <WarningIcon size={12} />
+            Cambios solicitados
+          </p>
+        )}
+        <Button href={`/me/propose/${doc._id}`} variant="secondary" size="sm" className={`${waitsOnYou ? "mt-2" : "mt-4"} w-full md:max-w-md`}>
           {STATUS_LABEL[proposal.status]}
           {STATUS_ICON[proposal.status]}
         </Button>
