@@ -156,6 +156,18 @@ final class AvailabilityTests: XCTestCase {
         XCTAssertEqual(AvailabilityCopy.applied("Sábado 12 dic"), "Aplicado en el sábado 12 dic.")
     }
 
+    /// Nothing read is never «sin conflictos»: the reason, and that nobody can tell.
+    func testAFailedReadSaysThatConflictsAreUnknown() {
+        XCTAssertEqual(AvailabilityCopy.failed(nil), AvailabilityCopy.loadFailed)
+        XCTAssertEqual(AvailabilityCopy.failed(""), AvailabilityCopy.loadFailed)
+        XCTAssertEqual(
+            AvailabilityCopy.failed("No se pudieron leer los servicios o las reglas."),
+            "No se pudieron leer los servicios o las reglas. No podemos confirmar si hay conflictos."
+        )
+        XCTAssertEqual(AvailabilityCopy.failed(AvailabilityCopy.loadFailed), AvailabilityCopy.loadFailed)
+        XCTAssertEqual(AvailabilityCopy.failed(AvailabilityCopy.forbidden), AvailabilityCopy.forbidden)
+    }
+
     // MARK: The controller
 
     @MainActor

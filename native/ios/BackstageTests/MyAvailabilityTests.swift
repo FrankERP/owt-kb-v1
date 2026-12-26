@@ -590,6 +590,76 @@ final class MyAvailabilityTests: XCTestCase {
         XCTAssertEqual(store.shown("2026-12-13"), "Viaje")
     }
 
+    /// «Quitar», a tap on the same day and «Deshacer»: the day as it was before the first of them.
+    @MainActor
+    func testADayTappedTwiceGoesBackToBeforeTheFirst() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [day("2026-12-13", "Viaje")])
+        fake.saves = [saved([])]
+        store.tapRemove("2026-12-13")
+        await store.tapFlight?.value
+        fake.saves = [saved([day("2026-12-13")])]
+        store.tapMark("2026-12-13")
+        await store.tapFlight?.value
+        XCTAssertEqual(store.shown("2026-12-13"), "")
+        XCTAssertEqual(store.tapUndo, [MyAvailabilityTap(date: "2026-12-13", was: "Viaje", marked: true)])
+        XCTAssertEqual(MyAvailabilityCopy.taps(store.tapUndo, saving: false), "Marcaste el 13 de diciembre")
+        fake.saves = [saved([day("2026-12-13", "Viaje")])]
+        store.undoTaps()
+        await store.tapFlight?.value
+        XCTAssertEqual(fake.bodies.last, MyAvailabilityBody.of(["2026-12-13": .marked(.set("Viaje"))]))
+        XCTAssertEqual(store.shown("2026-12-13"), "Viaje")
+        XCTAssertTrue(store.pending.isEmpty)
+    }
+
+    /// The second tap made before the first one's answer.
+    @MainActor
+    func testADayTappedTwiceInOneFlightKeepsItsReasonToo() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [day("2026-12-13", "Viaje")])
+        fake.during = { store.tapMark("2026-12-13") }
+        fake.saves = [saved([]), saved([day("2026-12-13")])]
+        store.tapRemove("2026-12-13")
+        await store.tapFlight?.value
+        XCTAssertEqual(store.tapUndo.map(\.was), ["Viaje"])
+        fake.saves = [saved([day("2026-12-13", "Viaje")])]
+        store.undoTaps()
+        await store.tapFlight?.value
+        XCTAssertEqual(store.shown("2026-12-13"), "Viaje")
+    }
+
+    @MainActor
+    func testADayPutBackByHandHasNothingToUndo() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [])
+        fake.saves = [saved([day("2026-12-13")])]
+        store.tapMark("2026-12-13")
+        await store.tapFlight?.value
+        XCTAssertEqual(store.tapUndo.count, 1)
+        fake.saves = [saved([])]
+        store.tapRemove("2026-12-13")
+        await store.tapFlight?.value
+        XCTAssertFalse(store.isMarked("2026-12-13"))
+        XCTAssertTrue(store.tapUndo.isEmpty)
+    }
+
+    /// A day the person serves: taking the mark off saves, and putting it back would tell the admins again.
+    @MainActor
+    func testQuitarOnADayThatAsksSavesAndOffersNoUndo() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [day("2026-12-13", "Viaje"), day("2026-12-20")])
+        fake.saves = [saved([day("2026-12-13", "Viaje")]), saved([])]
+        store.tapRemove("2026-12-20")
+        await store.tapFlight?.value
+        XCTAssertTrue(store.tapRemove("2026-12-13", offersUndo: false))
+        await store.tapFlight?.value
+        XCTAssertEqual(fake.bodies.last, MyAvailabilityBody.of(["2026-12-13": .cleared]))
+        XCTAssertEqual(store.tapUndo.map(\.date), ["2026-12-20"], "only the day that does not ask")
+        store.undoTaps()
+        XCTAssertFalse(store.isMarked("2026-12-13"))
+        await store.tapFlight?.value
+    }
+
     /// The day was already marked elsewhere, with a reason: taking the mark back would erase it.
     @MainActor
     func testAnUndoNeverErasesAReasonWrittenElsewhere() async throws {

@@ -63,11 +63,20 @@ struct MyAvailabilityUndo: Equatable {
     let count: Int
 }
 
-/// How a day was just before its last tap, for the one «Deshacer» of every tap still on offer.
+/// How a day was before the taps still on offer, for the one «Deshacer» of them all: a day tapped twice goes back to how
+/// it was before the first.
 struct MyAvailabilityTap: Equatable {
     let date: String
     /// The reason it had (`""` = none); nil = it was not marked.
     let was: String?
+    /// What its last tap did: marked it, or took it off.
+    let marked: Bool
+
+    init(date: String, was: String?, marked: Bool? = nil) {
+        self.date = date
+        self.was = was
+        self.marked = marked ?? (was == nil)
+    }
 }
 
 @MainActor
@@ -317,16 +326,28 @@ final class MyAvailabilityStore {
     }
 
     /// «Quitar» on one saved day: off, and on its way to the server. False when the server has nothing to take off (a
-    /// mark that never left the phone, or one waiting for «Guardar», which `unmark` takes back).
+    /// mark that never left the phone, or one waiting for «Guardar», which `unmark` takes back). `offersUndo` false: the
+    /// person serves that day, and marking it again would tell the admins a second time.
     @discardableResult
-    func tapRemove(_ date: String) -> Bool {
+    func tapRemove(_ date: String, offersUndo: Bool = true) -> Bool {
         guard canEdit(date), let reason = shown(date), base[date] != nil || taps.contains(date) else { return false }
-        return offerUndo(date, was: reason, tapped(date, .cleared))
+        let sent = tapped(date, .cleared)
+        guard offersUndo else {
+            tapUndo.removeAll { $0.date == date }
+            return sent
+        }
+        return offerUndo(date, was: reason, sent)
     }
 
+    /// A day already on offer keeps how it was before its first tap: «Quitar», a tap and «Deshacer» bring its reason back.
     private func offerUndo(_ date: String, was: String?, _ sent: Bool) -> Bool {
+        let earlier = tapUndo.first { $0.date == date }
+        let first = earlier == nil ? was : earlier?.was
         tapUndo.removeAll { $0.date == date }
-        if sent { tapUndo.append(MyAvailabilityTap(date: date, was: was)) }
+        // Back to how it was by hand: there is nothing to take back.
+        if sent, shown(date) != first {
+            tapUndo.append(MyAvailabilityTap(date: date, was: first, marked: isMarked(date)))
+        }
         return sent
     }
 
@@ -335,7 +356,7 @@ final class MyAvailabilityStore {
         let taps = tapUndo
         tapUndo = []
         for tap in taps {
-            if let reason = tap.was { undoRemoval(tap.date, reason) } else { undoTap(tap.date) }
+            if let reason = tap.was { putBack(tap.date, reason) } else { undoTap(tap.date) }
         }
     }
 
@@ -353,9 +374,10 @@ final class MyAvailabilityStore {
         return sent
     }
 
-    private func undoRemoval(_ date: String, _ reason: String) {
-        guard canEdit(date), !isMarked(date) else { return }
-        _ = tapped(date, reason.isEmpty ? .marked(.keep) : .marked(.set(reason)))
+    /// Marked again with the reason it had, whether it is off now or was marked again without it.
+    private func putBack(_ date: String, _ reason: String) {
+        guard canEdit(date), shown(date) != reason else { return }
+        _ = tapped(date, reason.isEmpty && !isMarked(date) ? .marked(.keep) : .marked(.set(reason)))
     }
 
     /// «Deshacer» stays only while each day is still as its tap left it. A mark with a reason in it got it from another
@@ -363,7 +385,7 @@ final class MyAvailabilityStore {
     private func settleTapUndo() {
         tapUndo.removeAll { tap in
             guard !taps.contains(tap.date) else { return false }
-            return base[tap.date] != (tap.was == nil ? "" : nil)
+            return base[tap.date] != (tap.marked ? "" : nil)
         }
     }
 
