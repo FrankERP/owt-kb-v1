@@ -5,6 +5,7 @@ import { PAGE_LEDE, PAGE_TITLE } from "@/app/utils/homeHero";
 import { plural } from "@/app/utils/plural";
 import Collapse from "@/app/components/ui/Collapse";
 import Button from "@/app/components/ui/Button";
+import QuietState from "@/app/components/ui/QuietState";
 import NumberRoll from "@/app/components/ui/NumberRoll";
 import SegmentedControl from "@/app/components/ui/SegmentedControl";
 import Skeleton, { SkeletonGroup } from "@/app/components/ui/Skeleton";
@@ -206,7 +207,7 @@ export default function ActivityPanel({
   // — valid JSON, so `.catch` never fired, `activity` became that object, and
   // the unguarded `activity.filter(...)` two lines below threw during render.
   // That unmounts the whole /admin tree to the error boundary: a blank page
-  // instead of "Error al cargar actividad."
+  // instead of "No se pudo cargar la actividad."
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
@@ -218,7 +219,7 @@ export default function ActivityPanel({
         return body;
       })
       .then(setActivity)
-      .catch(() => setError("Error al cargar actividad."))
+      .catch(() => setError("No se pudo cargar la actividad."))
       .finally(() => setLoading(false));
   }, []);
 
@@ -249,11 +250,10 @@ export default function ActivityPanel({
 
   if (error) {
     return (
-      <div className="flex flex-wrap items-center gap-3 text-sm text-negative-fg bg-negative-surface-deep/20 border border-negative-surface rounded-xl px-4 py-3">
-        <span>{error}</span>
-        {/* A dead end is not a state: the retry calls the same loader the effect does. */}
-        <Button variant="ghost" size="sm" onClick={load}>Reintentar</Button>
-      </div>
+      // A dead end is not a state: the retry calls the same loader the effect does.
+      <QuietState failed text={error}>
+        <Button variant="primary" onClick={load}>Intentar de nuevo</Button>
+      </QuietState>
     );
   }
 

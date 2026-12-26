@@ -27,6 +27,8 @@ import MeetingMeta from "@/app/components/jovenes/MeetingMeta";
 import PartForm from "@/app/components/jovenes/PartForm";
 import ProgramEditor from "@/app/components/jovenes/ProgramEditor";
 import { revealProps } from "@/app/utils/reveal";
+import QuietState from "@/app/components/ui/QuietState";
+import RetryRead from "@/app/components/RetryRead";
 
 export const metadata: Metadata = {
   title: "Reunión de Jóvenes — Backstage",
@@ -98,9 +100,7 @@ export default async function JovenesMeetingPage({ params }: { params: Promise<{
         <Navbar title="Jóvenes" />
         <div className="mx-auto max-w-3xl px-5 pb-16 pt-8 sm:px-6">
           {back}
-          <p role="alert" className="mt-8 border-l-2 border-negative-strong/60 py-1 pl-4 font-body text-[15px] leading-snug text-negative-fg">
-            No pudimos leer esta reunión en este momento. Intenta de nuevo más tarde.
-          </p>
+          <QuietState failed role="alert" text="No pudimos leer esta reunión."><RetryRead /></QuietState>
         </div>
       </div>
     );

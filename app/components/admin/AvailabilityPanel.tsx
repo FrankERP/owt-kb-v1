@@ -5,10 +5,11 @@ import { useState, useEffect, useCallback, useRef } from "react";
 
 import Button from "@/app/components/ui/Button";
 import SegmentedControl from "@/app/components/ui/SegmentedControl";
-import { NoteIcon } from "@/app/components/ui/icons";
+import { NoteIcon, UsersIcon } from "@/app/components/ui/icons";
 import { dateRunParts } from "./adminRowCopy";
 import Skeleton, { SkeletonGroup } from "@/app/components/ui/Skeleton";
 import AvailabilityProposals from "./AvailabilityProposals";
+import QuietState from "@/app/components/ui/QuietState";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -192,13 +193,9 @@ export default function AvailabilityPanel() {
         <div>
           <h1 className={PAGE_TITLE}>Disponibilidad</h1>
         </div>
-        <div role="alert" className="rounded-xl border border-negative-strong/30 bg-negative-surface-deepest/35 px-5 py-8 text-center">
-          <p className="font-display text-lg uppercase text-negative-fg">Sin datos</p>
-          <p className="font-body text-sm text-mono-500 mt-1">{error}</p>
-          <Button variant="primary" size="lg" onClick={() => { void fetchData(); }} className="mt-4">
-            Reintentar
-          </Button>
-        </div>
+        <QuietState failed role="alert" text={error}>
+          <Button variant="primary" onClick={() => { void fetchData(); }}>Intentar de nuevo</Button>
+        </QuietState>
       </div>
     );
   }
@@ -339,7 +336,7 @@ export default function AvailabilityPanel() {
           {/* The sentinel, not a scroll handler: 1px at the scroller's left edge. */}
           <div ref={sentinelRef} aria-hidden="true" className="absolute left-0 top-0 h-px w-px" />
           {matrixMembers.length === 0 ? (
-            <p className="font-body text-sm text-mono-500 text-center py-12">Sin datos para mostrar.</p>
+            <QuietState text="No hay a quién mostrar con estos filtros." icon={<UsersIcon size={24} />} />
           ) : (
             <table className="w-full text-left border-separate border-spacing-0">
               <thead>

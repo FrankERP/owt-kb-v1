@@ -15,6 +15,8 @@ import { revealProps } from "@/app/utils/reveal";
 import { PAGE_TITLE } from "@/app/utils/homeHero";
 import type { Tone } from "@/app/utils/agenda";
 import { MEMBER_AVAILABILITY_QUERY, SERVICE_DATES_QUERY, horizon } from "../queries";
+import QuietState from "@/app/components/ui/QuietState";
+import RetryRead from "@/app/components/RetryRead";
 
 // The calendar, alone (R3 F3). `/me` used to hold four ways to say the same
 // thing — weekend pills, Desde/Hasta fields, a drag, a recurring pattern — three
@@ -139,16 +141,7 @@ export default async function DisponibilidadPage({ searchParams }: Props = {}) {
         ) : (
           // No live-region role: this is server-rendered and present at first
           // paint, so nothing is being INSERTED for a live region to announce.
-          <section
-            className="mt-8 rounded-xl border border-negative-strong/30 bg-negative-surface-deepest/35 px-5 py-8 text-center"
-            {...revealProps(1)}
-          >
-            <h2 className="font-display text-lg uppercase text-negative-fg">No pudimos cargar tu perfil</h2>
-            <p className="font-body text-sm text-mono-500 mt-1">
-              Tus días no disponibles no están disponibles ahora mismo.
-              Recarga la página; si sigue igual, avísale a un administrador.
-            </p>
-          </section>
+          <QuietState failed text="No pudimos cargar tu perfil." className="mt-8" {...revealProps(1)}><RetryRead /></QuietState>
         )}
       </div>
     </div>

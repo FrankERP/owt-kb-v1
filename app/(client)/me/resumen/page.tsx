@@ -14,6 +14,8 @@ import { memberYear, type MemberYear } from "@/app/utils/yearInReview";
 import { cdmxToday, readYearInput } from "@/app/utils/yearInReviewRead";
 import { MEMBER_PHOTO_VALUE, memberFields } from "@/app/utils/memberPrivateGroq";
 import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
+import QuietState from "@/app/components/ui/QuietState";
+import RetryRead from "@/app/components/RetryRead";
 
 // «Tu año en Alabanza»: the member's own year-end summary (spec
 // `docs/superpowers/specs/2026-12-14-year-in-review-design.md`). Worship members only, and only once
@@ -70,10 +72,7 @@ export default async function MemberYearPage() {
           {data ? (
             <MemberYearCards data={data} year={year} />
           ) : (
-            <section className="rounded-xl border border-negative-strong/30 bg-negative-surface-deepest/35 px-5 py-8 text-center">
-              <h2 className="font-display text-lg uppercase text-negative-fg">No pudimos cargar tu año</h2>
-              <p className="mt-1 font-body text-sm text-ink-muted">Recarga la página en un momento.</p>
-            </section>
+            <QuietState failed text="No pudimos cargar tu año."><RetryRead /></QuietState>
           )}
         </div>
       </div>
