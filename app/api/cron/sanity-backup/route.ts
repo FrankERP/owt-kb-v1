@@ -86,7 +86,7 @@ export async function handleSanityBackup(req: Request, deps: BackupRouteDeps = r
   } catch (err) {
     const reason = err instanceof BackupError ? err.reason : "internal";
     console.warn(JSON.stringify({ event: "sanity_backup_failed", reason, name: err instanceof Error ? err.name : "unknown" }));
-    await deps.alert({
+    const told = await deps.alert({
       event: "sanity_backup_failed",
       subject: "Alerta: falló el respaldo de Backstage",
       title: "No se pudo respaldar la base de datos",
@@ -96,6 +96,8 @@ export async function handleSanityBackup(req: Request, deps: BackupRouteDeps = r
       ],
       push: "No se pudo respaldar la base de datos. Revisa el correo.",
     });
+    // Nobody got the mail: as a logged error it is tried again every hour (ADR-0099).
+    if (!told) console.error(`[sanity-backup] failed: ${reason}`);
     return NextResponse.json({ ok: false, error: reason }, { status: 500 });
   }
 }

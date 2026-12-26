@@ -28,12 +28,12 @@ export interface ServerErrorRecord {
 /**
  * Take people and secrets out of a message: it is stored and mailed. Emails, long opaque strings
  * (member ids, tokens, hashes) and links go; words and short numbers stay. Best effort: a name, or an id
- * without a digit, is only kept out by not logging it. No link survives, so nobody can place one in the mail.
+ * without a digit, is only kept out by not logging it. Links go so that nobody can place one in the mail.
  */
 export function redact(text: string): string {
   return text
-    .replace(/[^\s"'<>(),;:]+@[^\s"'<>(),;:]+\.[^\s"'<>(),;:]+/g, "«correo»")
-    .replace(/\b(?:https?:\/\/|www\.)[^\s"'<>]+/gi, "«enlace»")
+    .replace(/[^\s"'<>(),;:@]+@[^\s"'<>(),;:@]+/g, "«correo»")
+    .replace(/\w+:\/\/[^\s"'<>]+|www\.[^\s"'<>]+/gi, "«enlace»")
     .replace(/\b(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{16,}\b/g, "«id»");
 }
 
@@ -73,16 +73,29 @@ export const QUIET_PREFIXES: readonly string[] = [
 /**
  * next-auth's own lines, `[next-auth][error][CODE]`. Only the CODE is ever used: what follows can be text a
  * visitor put in the address (`/api/auth/callback/google?error=…`, no session needed), and it must not reach
- * a mail. These codes are things any visitor can cause.
+ * a mail.
  */
 const NEXT_AUTH_LINE = /^\[next-auth\]\[error\]\[([A-Z_]{1,60})\]/;
 const QUIET_NEXT_AUTH: ReadonlySet<string> = new Set([
   // The person pressed «Cancelar», or came back to an old sign-in tab.
   "OAUTH_CALLBACK_ERROR",
-  "OAUTH_CALLBACK_HANDLER_ERROR",
-  // A broken or very old session cookie; the person just signs in again.
-  "JWT_SESSION_ERROR",
+  // An address with a made-up `callbackUrl`: scanners.
+  "INVALID_CALLBACK_URL_ERROR",
 ]);
+
+/**
+ * Two codes mean either «a visitor did something» or «our own sign-in code broke», and only the second must
+ * be heard. `details` is next-auth's fourth argument; nothing in it is ever stored.
+ */
+function visitorCaused(code: string, details: unknown): boolean {
+  if (QUIET_NEXT_AUTH.has(code)) return true;
+  const d = (typeof details === "object" && details !== null ? details : {}) as { providerId?: unknown; name?: unknown; message?: unknown };
+  // Google sent the person back with an `error` («Cancelar»). An error thrown by our callbacks has no provider.
+  if (code === "OAUTH_CALLBACK_HANDLER_ERROR") return d.providerId !== undefined;
+  // A broken, foreign or expired cookie. By message too: the build may shorten class names.
+  if (code === "JWT_SESSION_ERROR") return /^J(WE|WT|WS|OSE)/.test(String(d.name)) || /\bJW[EST]\b|decryption operation failed|"exp" claim/.test(String(d.message));
+  return false;
+}
 
 const isQuiet = (text: string): boolean => QUIET_PREFIXES.some((p) => text === p || text.startsWith(p + " ") || text.startsWith(p + ":"));
 
@@ -104,7 +117,7 @@ function eventText(line: string): string | null {
 export function fromConsole(args: readonly unknown[]): ServerErrorRecord | null {
   const first = args[0];
   const auth = typeof first === "string" ? NEXT_AUTH_LINE.exec(first) : null;
-  if (auth) return QUIET_NEXT_AUTH.has(auth[1]) ? null : makeRecord("", `[next-auth] ${auth[1]}`);
+  if (auth) return visitorCaused(auth[1], args[3]) ? null : makeRecord("", `[next-auth] ${auth[1]}`);
   // A lone Error is Next printing one it also gives to `onRequestError`. This app always logs a tag first.
   if (args.length === 1 && first instanceof Error) return null;
   const parts: string[] = [];

@@ -10,7 +10,7 @@ vi.mock("@/app/utils/opsAlert", () => ({ alertSuperAdmins: vi.fn() }));
 
 import { handleSanityBackup, type BackupRouteDeps } from "@/app/api/cron/sanity-backup/route";
 import { createHealth } from "@/app/api/health/route";
-import { handleBackupHealth, rememberFailure } from "@/app/api/health/backup/route";
+import { atMostEvery, handleBackupHealth } from "@/app/api/health/backup/route";
 import { BackupError, type BackupReport } from "@/app/utils/sanityBackup";
 import { middlewareRuns } from "@/app/utils/routeMatcher";
 
@@ -56,6 +56,14 @@ describe("GET /api/cron/sanity-backup", () => {
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ ok: false, error: reason });
     expect(d.alert).toHaveBeenCalledTimes(1);
+  });
+  it("a failure nobody could be told about becomes a logged error, which is retried", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fail = async (): Promise<BackupReport> => { throw new BackupError("no_store"); };
+    await handleSanityBackup(call("Bearer s3cret"), deps({ run: fail }));
+    expect(err).not.toHaveBeenCalled();
+    await handleSanityBackup(call("Bearer s3cret"), deps({ run: fail, alert: vi.fn(async () => false) }));
+    expect(err).toHaveBeenCalledTimes(1);
   });
   it("warns before the free space runs out", async () => {
     const d = deps({ run: async () => ({ ...REPORT, housekeeping: { ...REPORT.housekeeping!, nearLimit: true } }) });
@@ -112,14 +120,15 @@ describe("GET /api/health/backup", () => {
     expect((await at("2026-12-23T09:00:00Z")).status).toBe(503);
     expect((await handleBackupHealth(async () => { throw new Error("x"); }, now)).status).toBe(503);
   });
-  it("does not ask a failing store again for a minute", async () => {
-    let t = 0;
-    const store = vi.fn(async (): Promise<string> => { throw new Error("no backup yet"); });
-    const read = rememberFailure(store, 60_000, () => t);
-    for (let i = 0; i < 5; i++) await expect(read()).rejects.toThrow();
-    expect(store).toHaveBeenCalledTimes(1);
-    t = 60_000;
-    await expect(read()).rejects.toThrow();
-    expect(store).toHaveBeenCalledTimes(2);
+  it("asks the store once for many callers, whether it answers or fails", async () => {
+    for (const store of [vi.fn(async () => "{}"), vi.fn(async (): Promise<string> => { throw new Error("down"); })]) {
+      let t = 0;
+      const read = atMostEvery(1_000, store, () => t);
+      await Promise.allSettled(Array.from({ length: 20 }, () => read()));
+      expect(store).toHaveBeenCalledTimes(1);
+      t = 1_000;
+      await Promise.allSettled([read()]);
+      expect(store).toHaveBeenCalledTimes(2);
+    }
   });
 });
