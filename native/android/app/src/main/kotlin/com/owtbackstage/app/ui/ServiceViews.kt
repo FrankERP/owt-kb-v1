@@ -92,12 +92,10 @@ fun ServiceHead(service: AppService, today: String, trailing: (@Composable () ->
                     Text("Noche de alabanza", style = bsBody(15), color = BS.inkMuted)
                 }
             }
-            // On its own day the chip counts the hours, so only then does it follow a clock.
-            val clock = if (service.time != null && ServiceDay.daysBetween(today, service.date) == 0) rememberMinuteClock() else 0L
-            val countdown = ServiceDay.countdown(today, service.date, service.time, clock)
+            val countdown = rememberCountdown(today, service.date, service.time) { ServiceDay.countdown(today, service.date, service.time, it) }
             if (countdown != null || service.isMine) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    countdown?.let { CountdownChip(it.text, it.spoken) }
+                    countdown?.let { CountdownChip(it) }
                     if (service.isMine) MineChip(service.mySeats)
                 }
             }

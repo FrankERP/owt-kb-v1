@@ -147,6 +147,21 @@ class ServiceDayTest {
         assertEquals("Hoy", at("12:00:00", date = "2026-11-27", today = "2026-11-27"))
         val spoken = ServiceDay.countdown("2026-11-28", "2026-11-28", "18:00", java.time.OffsetDateTime.parse("2026-11-28T16:59:00-06:00").toInstant().toEpochMilli())
         assertEquals("Empieza en 1 hora y 1 minuto", spoken?.spoken)
+        assertEquals("empieza en 1 h 1 min", spoken?.inline)
+    }
+
+    @Test fun theLastHourAndTheServiceItselfStandOut() {
+        fun millis(clock: String) = java.time.OffsetDateTime.parse("2026-11-28T$clock-06:00").toInstant().toEpochMilli()
+        fun look(clock: String) = ServiceDay.countdown("2026-11-28", "2026-11-28", "18:00", millis(clock))?.look
+        assertEquals(ServiceDay.Look.Quiet, look("17:00:59"))
+        assertEquals(ServiceDay.Look.Soon, look("17:01:00"))
+        assertEquals(ServiceDay.Look.Soon, look("17:59:59"))
+        assertEquals(ServiceDay.Look.Running, look("18:00:00"))
+        assertEquals(ServiceDay.Look.Quiet, look("20:00:00"))
+        // A Jóvenes meeting's own day speaks like a service's; its other days count both ways.
+        assertEquals("Empieza en 2 h", jovenesCountdown("2026-11-28", "2026-11-28", "18:00", millis("16:00:00"))?.text)
+        assertEquals("Hoy", jovenesCountdown("2026-11-28", "2026-11-28", null, millis("16:00:00"))?.text)
+        assertEquals("Hace 1 día", jovenesCountdown("2026-11-28", "2026-11-27", "18:00", millis("16:00:00"))?.text)
     }
 
     @Test fun theTeamOpensWhereTheCallerServes() {

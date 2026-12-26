@@ -323,6 +323,20 @@ object DayMath {
     }
 }
 
+/** Whether a tap may save a day by itself. */
+object MyAvailabilityTapRule {
+    /**
+     * The server tells the admins (mail and push) the moment someone marks a day they are seated on, and undoing cannot
+     * call that back: such a day asks first, in its sheet. [services] is Inicio's list: where it reaches the day, only the
+     * days with a seat of the person's own ask; anywhere else, any day with a service.
+     */
+    fun asks(date: String, tones: List<String>, services: List<AppService>): Boolean {
+        if (tones.all { it == "jovenes" }) return false
+        val known = services.filter { it.date == date }
+        return known.isEmpty() || known.any { it.isMine }
+    }
+}
+
 /** The phone's own words, the iPhone's. */
 object MyAvailabilityCopy {
     const val TITLE = "Mi disponibilidad"
@@ -334,14 +348,25 @@ object MyAvailabilityCopy {
     const val SAVED = "Guardado"
     const val READ_FAILED = "No se pudo cargar tu disponibilidad. No sabemos qué días tienes marcados."
     const val JOVENES_NOTICE = "Quien planea en Jóvenes ve estos días, sin tu nota."
-    const val HINT = "Toca un día para marcarlo: se guarda solo. Tócalo otra vez para escribir la razón o quitarlo."
+    const val HINT = "Toca un día para marcar que no puedes; se guarda solo. Tócalo otra vez para escribir la razón o quitarlo."
     const val TOO_LONG = "Máximo 2 000 caracteres"
 
     fun days(n: Int) = if (n == 1) "1 día marcado" else "$n días marcados"
     fun changes(n: Int) = if (n == 1) "1 cambio sin guardar" else "$n cambios sin guardar"
-    /** The line of a day marked by a tap, while it is on its way and once it is saved. */
-    fun marking(date: String) = "Guardando el ${DayMath.shortLabel(date)}…"
-    fun marked(date: String) = "Marcaste el ${DayMath.shortLabel(date)}"
+    /** The line beside «Deshacer»: one tapped day by its date, several by how many; it says «marcado» only once saved. */
+    fun taps(taps: List<QuickTap>, saving: Boolean): String {
+        val one = taps.singleOrNull()
+        return when {
+            one != null -> {
+                val day = DayMath.shortLabel(one.date)
+                if (saving) "Guardando el $day…" else if (one.was == null) "Marcaste el $day" else "Quitaste el $day"
+            }
+            saving -> "Guardando ${taps.size} días…"
+            taps.all { it.was == null } -> "${taps.size} días marcados"
+            taps.all { it.was != null } -> "${taps.size} días quitados"
+            else -> "${taps.size} días cambiados"
+        }
+    }
 
     /** Tapped days (or their «Deshacer») that could not be saved, and what they went back to. */
     fun wentBack(marks: List<String>, removals: List<String>): String {

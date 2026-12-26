@@ -39,8 +39,14 @@ object ServiceDay {
         }
     }
 
+    /** How loud a countdown is: its last hour and the service itself stand out, any other moment is quiet. */
+    enum class Look { Quiet, Soon, Running }
+
     /** A countdown as its chip shows it, and as TalkBack says it («h» is read as a letter). */
-    data class Countdown(val text: String, val spoken: String = text)
+    data class Countdown(val text: String, val spoken: String = text, val look: Look = Look.Quiet) {
+        /** Inside a sentence: «11:00 · empieza en 2 h». */
+        val inline: String get() = text.take(1).lowercase() + text.drop(1)
+    }
 
     private val CDMX: ZoneId = ZoneId.of("America/Mexico_City")
     private val CLOCK = Regex("([01]\\d|2[0-3]):[0-5]\\d")
@@ -62,8 +68,8 @@ object ServiceDay {
             left >= 120 -> (left / 60).let { Countdown("Empieza en $it h", "Empieza en $it horas") }
             left == 60 -> Countdown("Empieza en 1 h", "Empieza en 1 hora")
             left > 60 -> Countdown("Empieza en 1 h ${left - 60} min", "Empieza en 1 hora y ${minutes(left - 60)}")
-            left > 0 -> Countdown("Empieza en $left min", "Empieza en ${minutes(left)}")
-            left > -120 -> Countdown("En curso")
+            left > 0 -> Countdown("Empieza en $left min", "Empieza en ${minutes(left)}", Look.Soon)
+            left > -120 -> Countdown("En curso", look = Look.Running)
             else -> plain
         }
     }

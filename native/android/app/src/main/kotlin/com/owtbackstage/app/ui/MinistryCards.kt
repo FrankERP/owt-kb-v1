@@ -109,8 +109,9 @@ fun JovenesMeetingCard(meeting: JovenesMeeting, today: String, countdown: Boolea
                     }
                 }
                 MeetingMeta(meeting)
+                val soon = if (countdown) rememberMeetingCountdown(meeting, today) else null
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (countdown) jovenesCountdown(today, meeting.date)?.let { CountdownChip(it) }
+                    soon?.let { CountdownChip(it) }
                     if (meeting.isMine) MineChip(meeting.mine)
                 }
             }
@@ -137,6 +138,11 @@ fun JovenesMeetingCard(meeting: JovenesMeeting, today: String, countdown: Boolea
         }
     }
 }
+
+/** How far away a Jóvenes meeting is; its own day by the hour, as a service's. */
+@Composable
+internal fun rememberMeetingCountdown(meeting: JovenesMeeting, today: String): ServiceDay.Countdown? =
+    rememberCountdown(today, meeting.date, meeting.time) { jovenesCountdown(today, meeting.date, meeting.time, it) }
 
 @Composable
 private fun MeetingMeta(meeting: JovenesMeeting) {

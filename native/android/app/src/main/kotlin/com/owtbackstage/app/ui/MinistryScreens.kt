@@ -66,7 +66,6 @@ import com.owtbackstage.core.NoticeUnread
 import com.owtbackstage.core.PartFormState
 import com.owtbackstage.core.ServiceDay
 import com.owtbackstage.core.Transpose
-import com.owtbackstage.core.jovenesCountdown
 
 // Part 5: the ministry switch, Oasis Kids and Jóvenes for a member (the iPhone's RootView ministry menu, KidsViews.swift
 // and JovenesViews.swift). The pages read their store's state; the actions run on the app's worker.
@@ -319,7 +318,7 @@ private fun TurnsCard(turns: List<JovenesMeeting>, today: String, open: (String)
                 ToneLeaf(m.date, BS.positive)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(m.heading, style = bsBody(16, BodyWeight.Semibold), color = BS.ink)
-                    Text(listOfNotNull(jovenesCountdown(today, m.date), m.time).joinToString(" · "), style = bsBody(14), color = BS.inkDim)
+                    Text(listOfNotNull(rememberMeetingCountdown(m, today)?.text, m.time).joinToString(" · "), style = bsBody(14), color = BS.inkDim)
                     if (m.isMine) MineChip(m.mine)
                 }
                 LineIcon(LineIcons.chevronRight, 13.dp, BS.inkDim)
@@ -339,9 +338,10 @@ private fun MeetingHeader(meeting: JovenesMeeting, today: String) {
             Text(meeting.heading.uppercase(), style = bsDisplay(24), color = BS.ink)
             Text(ServiceDay.longLabel(meeting.date), style = bsBody(15), color = BS.inkMuted)
             meetingMeta(meeting)?.let { Text(it, style = bsBody(15), color = BS.inkMuted) }
+            val countdown = rememberMeetingCountdown(meeting, today)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 meeting.audience.forEach { AudienceChip(it.label) }
-                jovenesCountdown(today, meeting.date)?.let { CountdownChip(it) }
+                countdown?.let { CountdownChip(it) }
                 if (meeting.isMine) MineChip(meeting.mine)
             }
         }

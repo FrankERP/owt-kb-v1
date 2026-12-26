@@ -41,6 +41,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -79,6 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.owtbackstage.core.AppService
 import com.owtbackstage.core.AvailabilityPhase
 import com.owtbackstage.core.AvailabilitySummary
 import com.owtbackstage.core.DayEnd
@@ -86,6 +88,7 @@ import com.owtbackstage.core.DayMath
 import com.owtbackstage.core.JSTrim
 import com.owtbackstage.core.MyAvailabilityCopy
 import com.owtbackstage.core.MyAvailabilityState
+import com.owtbackstage.core.MyAvailabilityTapRule
 import com.owtbackstage.core.MyAvailabilityUndo
 import com.owtbackstage.core.SaveLine
 import kotlinx.coroutines.delay
@@ -149,20 +152,30 @@ private sealed interface AvailabilitySheet {
     data object Legend : AvailabilitySheet
 }
 
-/** «49 días marcados · Deshacer», for six seconds. [day]: a day a tap marked, whose words follow its save. */
-private data class UndoToast(val text: String, val undo: MyAvailabilityUndo, val day: String? = null, val id: Long = System.nanoTime())
+/** «49 días marcados · Deshacer», for six seconds: edits not saved yet. The taps, saved by themselves, are the store's. */
+private data class UndoToast(val text: String, val undo: MyAvailabilityUndo, val id: Long = System.nanoTime())
 
 private val CDMX: ZoneId = ZoneId.of("America/Mexico_City")
 private val CLOCK = DateTimeFormatter.ofPattern("HH:mm")
 
+/** How long «Deshacer» stays. */
+private const val UNDO_MILLIS = 6_000L
+
 @Composable
-fun MyAvailabilityScreen(state: MyAvailabilityState, actions: AppActions, back: () -> Unit, initialLens: AvailabilityLens? = null) {
+fun MyAvailabilityScreen(
+    state: MyAvailabilityState,
+    actions: AppActions,
+    back: () -> Unit,
+    /** Inicio's list, to know the days the person serves ([MyAvailabilityTapRule]). */
+    services: List<AppService> = emptyList(),
+    initialLens: AvailabilityLens? = null,
+) {
     val store = actions.availability
     val large = LocalDensity.current.fontScale >= 1.5f
     var lens by rememberSaveable { mutableStateOf(initialLens ?: if (large) AvailabilityLens.List else AvailabilityLens.Calendar) }
     var sheet by remember { mutableStateOf<AvailabilitySheet?>(null) }
     var sheetLocked by remember { mutableStateOf(false) }
-    var undoToast by remember { mutableStateOf<UndoToast?>(null) }
+    var draftUndo by remember { mutableStateOf<UndoToast?>(null) }
     var plainToast by remember { mutableStateOf<String?>(null) }
     var leaving by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
@@ -181,23 +194,27 @@ fun MyAvailabilityScreen(state: MyAvailabilityState, actions: AppActions, back: 
         if (line != MyAvailabilityCopy.SAVED) plainToast = line
         actions.act { store.consumeToast() }
     }
-    // An undo of the draft offered before a save would restore nothing after it (review LOW 5). A tapped day's own
-    // «Deshacer» takes it off the server, so it holds.
-    LaunchedEffect(state.saving, state.auto) { if (state.saving && !state.auto && undoToast?.undo?.saved == false) undoToast = null }
-    // A tapped day that could not be saved went back by itself: nothing to undo, and the line below says why.
-    LaunchedEffect(state.failedCount) { undoToast?.day?.let { if (!state.isMarked(it)) undoToast = null } }
-    val undoWaits = undoToast?.day?.let { it in state.quick } == true
-    LaunchedEffect(undoToast?.id, undoWaits) {
-        if (undoToast == null || undoWaits) return@LaunchedEffect
-        delay(6_000)
-        undoToast = null
+    // An undo of the draft offered before a save would restore nothing after it (review LOW 5).
+    LaunchedEffect(state.saving, state.auto) { if (state.saving && !state.auto) draftUndo = null }
+    LaunchedEffect(draftUndo?.id) {
+        if (draftUndo == null) return@LaunchedEffect
+        delay(UNDO_MILLIS)
+        draftUndo = null
     }
+    // From the answer, not from the tap: a slow save must not spend the time to take it back.
+    LaunchedEffect(state.taps, state.tapsWait) {
+        if (state.taps.isEmpty() || state.tapsWait) return@LaunchedEffect
+        delay(UNDO_MILLIS)
+        actions.act { store.dropTaps() }
+    }
+    DisposableEffect(Unit) { onDispose { actions.act { store.dropTaps() } } }
     LaunchedEffect(plainToast) {
         val line = plainToast ?: return@LaunchedEffect
         delay(if (line.length > 40) 4_000 else 2_500)
         plainToast = null
     }
     HapticOn(state.savedCount) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
+    HapticOn(state.tapsSaved) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
     HapticOn(state.failedCount) { haptics.performHapticFeedback(HapticFeedbackType.Reject) }
     HapticOn(marks) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
 
@@ -206,7 +223,30 @@ fun MyAvailabilityScreen(state: MyAvailabilityState, actions: AppActions, back: 
     }
     BackHandler(enabled = state.pendingCount > 0) { leaving = true }
 
-    val showUndo: (String, MyAvailabilityUndo) -> Unit = { text, undo -> if (undo.count > 0) undoToast = UndoToast(text, undo) }
+    val showUndo: (String, MyAvailabilityUndo) -> Unit = { text, undo ->
+        if (undo.count > 0) {
+            // One «Deshacer» at a time: this one takes the taps' place.
+            actions.act { store.dropTaps() }
+            draftUndo = UndoToast(text, undo)
+        }
+    }
+    val markNow: (String) -> Unit = { date ->
+        draftUndo = null
+        actions.perform({ store.markNow(date) }) { marked -> if (marked) marks += 1 }
+    }
+    // One saved day comes off the server at once; several, or a day still waiting for «Guardar», only here.
+    val remove: (List<String>) -> Unit = { dates ->
+        val one = dates.singleOrNull()
+        if (one != null && state.removesNow(one)) {
+            draftUndo = null
+            actions.perform({ store.removeNow(one) }) { removed -> if (removed) marks += 1 }
+        } else {
+            actions.perform({ store.unmark(dates) }) { undo ->
+                marks += 1
+                showUndo(if (undo.count == 1) "1 día quitado" else "${undo.count} días quitados", undo)
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(BS.base)) {
         AvailabilityTopBar(
@@ -238,29 +278,15 @@ fun MyAvailabilityScreen(state: MyAvailabilityState, actions: AppActions, back: 
                             AvailabilityLens.Calendar -> AvailabilityCalendar(
                                 state = state,
                                 columns = if (wide) 2 else 1,
-                                open = {
-                                    // Its sheet edits the day by hand from here: the tap's «Deshacer» ends.
-                                    if (undoToast?.day == it) undoToast = null
-                                    sheet = AvailabilitySheet.Days(listOf(it))
-                                },
-                                mark = { date ->
-                                    actions.perform({ store.markNow(date) }) { undo ->
-                                        if (undo.count > 0) {
-                                            marks += 1
-                                            undoToast = UndoToast("", undo, day = date)
-                                        }
-                                    }
-                                },
-                                unmark = { date ->
-                                    actions.perform({ store.unmark(listOf(date)) }) { marks += 1 }
-                                },
+                                asks = { date -> MyAvailabilityTapRule.asks(date, state.services[date].orEmpty(), services) },
+                                open = { sheet = AvailabilitySheet.Days(listOf(it)) },
+                                mark = markNow,
+                                unmark = { date -> remove(listOf(date)) },
                             )
                             AvailabilityLens.List -> AvailabilityList(
                                 state = state,
                                 open = { sheet = AvailabilitySheet.Days(it) },
-                                remove = { dates ->
-                                    actions.perform({ store.unmark(dates) }) { undo -> showUndo("Quitado", undo) }
-                                },
+                                remove = remove,
                                 toCalendar = { lens = AvailabilityLens.Calendar },
                             )
                         }
@@ -269,20 +295,20 @@ fun MyAvailabilityScreen(state: MyAvailabilityState, actions: AppActions, back: 
             }
         }
         // The save bar makes its own room for the phone's buttons; a line with no bar under it needs the same.
-        val alone = !saveBarShows(state, justSaved) && (undoToast != null || plainToast != null)
+        val alone = !saveBarShows(state, justSaved) && (draftUndo != null || state.taps.isNotEmpty() || plainToast != null)
         Column(
             if (alone) Modifier.navigationBarsPadding().padding(bottom = 12.dp) else Modifier,
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            undoToast?.let { toast ->
-                val day = toast.day
-                val words = if (day == null) toast.text else if (undoWaits) MyAvailabilityCopy.marking(day) else MyAvailabilityCopy.marked(day)
-                ToastPill(words, action = "Deshacer", onAction = {
-                    val undo = toast.undo
-                    undoToast = null
-                    actions.act { store.undo(undo) }
+            val draft = draftUndo
+            if (draft != null) {
+                ToastPill(draft.text, action = "Deshacer", onAction = {
+                    draftUndo = null
+                    actions.act { store.restore(draft.undo) }
                 })
+            } else if (state.taps.isNotEmpty()) {
+                ToastPill(MyAvailabilityCopy.taps(state.taps, state.tapsWait), action = "Deshacer", onAction = { actions.act { store.undoTaps() } })
             }
             plainToast?.let { ToastPill(it) }
             SaveBar(
@@ -355,7 +381,10 @@ fun MyAvailabilityScreen(state: MyAvailabilityState, actions: AppActions, back: 
             containerColor = BS.base,
         ) {
             when (open) {
-                is AvailabilitySheet.Days -> DaySheet(state, actions, open.dates, lock = { sheetLocked = it }, close = close, marked = { marks += 1 })
+                is AvailabilitySheet.Days -> DaySheet(
+                    state, actions, open.dates,
+                    lock = { sheetLocked = it }, close = close, marked = { marks += 1 }, markNow = markNow, remove = remove,
+                )
                 AvailabilitySheet.Range -> RangeSheet(state, actions, lock = { sheetLocked = it }) { text, undo ->
                     close()
                     showUndo(text, undo)
@@ -532,6 +561,7 @@ private fun monthName(month: String): String {
 private fun AvailabilityCalendar(
     state: MyAvailabilityState,
     columns: Int,
+    asks: (String) -> Boolean,
     open: (String) -> Unit,
     mark: (String) -> Unit,
     unmark: (String) -> Unit,
@@ -585,7 +615,7 @@ private fun AvailabilityCalendar(
                     row.forEach { month ->
                         Column(Modifier.weight(1f)) {
                             if (columns > 1) WeekdayRow(Modifier.padding(vertical = 6.dp))
-                            MonthBlock(month, months.firstOrNull()?.take(4).orEmpty(), state, open, mark, unmark)
+                            MonthBlock(month, months.firstOrNull()?.take(4).orEmpty(), state, asks, open, mark, unmark)
                         }
                     }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -608,6 +638,7 @@ private fun MonthBlock(
     month: String,
     firstYear: String,
     state: MyAvailabilityState,
+    asks: (String) -> Boolean,
     open: (String) -> Unit,
     mark: (String) -> Unit,
     unmark: (String) -> Unit,
@@ -638,7 +669,7 @@ private fun MonthBlock(
                 Row {
                     week.forEach { iso ->
                         Box(Modifier.weight(1f)) {
-                            if (iso != null) DayCell(iso, state, open, mark, unmark) else Spacer(Modifier.height(52.dp))
+                            if (iso != null) DayCell(iso, state, asks(iso), open, mark, unmark) else Spacer(Modifier.height(52.dp))
                         }
                     }
                 }
@@ -647,8 +678,9 @@ private fun MonthBlock(
     }
 }
 
+/** One day. [asks]: marking it goes through its sheet, because the person serves that day. */
 @Composable
-private fun DayCell(iso: String, state: MyAvailabilityState, open: (String) -> Unit, mark: (String) -> Unit, unmark: (String) -> Unit) {
+private fun DayCell(iso: String, state: MyAvailabilityState, asks: Boolean, open: (String) -> Unit, mark: (String) -> Unit, unmark: (String) -> Unit) {
     val today = state.today
     val past = iso < today
     val isToday = iso == today
@@ -683,14 +715,14 @@ private fun DayCell(iso: String, state: MyAvailabilityState, open: (String) -> U
             .clickable(
                 enabled = tappable,
                 role = Role.Button,
-                onClickLabel = if (marked) "Ver el día" else "Marcar como no disponible",
-            ) { if (marked) open(iso) else mark(iso) }
+                onClickLabel = if (marked || asks) "Ver el día" else "Marcar como no disponible",
+            ) { if (marked || asks) open(iso) else mark(iso) }
             .semantics(mergeDescendants = true) {
                 contentDescription = spoken
                 if (editable) {
                     customActions = buildList {
                         if (!marked) {
-                            add(CustomAccessibilityAction("Marcar como no disponible") { mark(iso); true })
+                            add(CustomAccessibilityAction("Marcar como no disponible") { if (asks) open(iso) else mark(iso); true })
                         } else {
                             add(CustomAccessibilityAction("Quitar esta fecha") { unmark(iso); true })
                             add(CustomAccessibilityAction("Escribir la razón") { open(iso); true })
@@ -847,7 +879,7 @@ private fun SaveBar(state: MyAvailabilityState, busy: Boolean, justSaved: Boolea
                     color = BS.negative,
                     modifier = Modifier.weight(1f).announced(),
                 )
-                if (line != SaveLine.Invalid) BrandButton("Reintentar", retry, Modifier.width(150.dp))
+                if (line != SaveLine.Invalid) BrandButton("Reintentar", retry, wide = false)
             }
             waitsForConfirmation(state) -> BusyLine(MyAvailabilityCopy.CONFIRMING)
             state.pendingCount > 0 -> SaveRow(MyAvailabilityCopy.changes(state.pendingCount), save, enabled = state.canSave)
@@ -860,7 +892,7 @@ private fun SaveBar(state: MyAvailabilityState, busy: Boolean, justSaved: Boolea
 private fun SaveRow(text: String, save: () -> Unit, enabled: Boolean = true, busy: Boolean = false, done: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(text, style = bsBody(16, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.weight(1f))
-        BrandButton("Guardar", save, Modifier.width(150.dp), busy = busy, enabled = enabled, done = done)
+        BrandButton("Guardar", save, wide = false, busy = busy, enabled = enabled, done = done)
     }
 }
 
@@ -882,6 +914,8 @@ private fun DaySheet(
     lock: (Boolean) -> Unit,
     close: () -> Unit,
     marked: () -> Unit,
+    markNow: (String) -> Unit,
+    remove: (List<String>) -> Unit,
 ) {
     val store = actions.availability
     var dates by remember { mutableStateOf(initial) }
@@ -944,13 +978,19 @@ private fun DaySheet(
             !allMarked -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 BrandButton(if (single) "No puedo este día" else "No puedo estos ${dates.size} días", {
                     val chosen = dates
-                    actions.perform({ store.mark(chosen) }) { result ->
-                        marked()
-                        if (result.count > 0) undo = result
-                        val now = store.state.value
-                        val reasons = chosen.mapNotNull { now.shown(it) }.toSet()
-                        if (reasons.size == 1 && reasons.first() != reason) reason = reasons.first()
-                        mixed = reasons.size > 1
+                    if (single) {
+                        // Saved on the press, as a tap on the calendar does, with its «Deshacer» there.
+                        markNow(first)
+                        close()
+                    } else {
+                        actions.perform({ store.mark(chosen) }) { result ->
+                            marked()
+                            if (result.count > 0) undo = result
+                            val now = store.state.value
+                            val reasons = chosen.mapNotNull { now.shown(it) }.toSet()
+                            if (reasons.size == 1 && reasons.first() != reason) reason = reasons.first()
+                            mixed = reasons.size > 1
+                        }
                     }
                 })
                 if (single || extending) {
@@ -986,8 +1026,8 @@ private fun DaySheet(
                     )
                 }
                 DangerButton(if (single) "Quitar esta fecha" else "Quitar estas fechas", {
-                    val chosen = dates
-                    actions.perform({ store.unmark(chosen) }) { close() }
+                    remove(dates)
+                    close()
                 })
                 val done = undo
                 if (done != null && done.count > 0) {
