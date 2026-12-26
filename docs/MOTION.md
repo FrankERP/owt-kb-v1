@@ -1147,10 +1147,10 @@ a practice surface. See spec Part XIV for the full ledger; the motion-relevant p
 
 - **One transposition seat.** `TransposeProvider` (`app/components/song/`) owns the
   page's single `semitones` value; `KeyDial`, the hero drawer, `PracticeCluster` and
-  `ChordChart` all read it through `useTransposeOptional()`. `ChordChart` keeps its own
-  `useState` ONLY as the fallback for a chart rendered without a provider (its tests, a
-  future consumer) — never as a second live copy beside the hero, which is how the badge
-  and the chart would come to disagree. The provider is seated on the key of the chart the
+  `ChordChart` all read it through `useTransposeOptional()`. `ChordChart` takes a
+  seat of its own ONLY without a provider (the sheet from the library) — never as a second live copy
+  beside the hero, which is how the badge and the chart would come to disagree. Atril shares the same
+  seat through `songKeys.ts`. The provider is seated on the key of the chart the
   page OPENS on, not on `post.key` (`songSeat` in `songOpening.ts`): only the chart on screen
   transposes, so the dial, the «(original)» hint and the chart readout name one key. Opened
   from a service (`?tono=`, 2026-12-23) the seat starts in that service's key. The seat says
@@ -1169,6 +1169,9 @@ a practice surface. See spec Part XIV for the full ledger; the motion-relevant p
   2026-12-26 the whole chart faded in again on every half tone. No motion on the first paint.
 - **Atril turns the page with the scroller's own smooth scroll**, `auto` under reduced motion. The next
   page is measured from where a turn already under way is going, so two quick presses are two pages.
+  A change of letter size or a turn of the screen puts the top line back with no motion at all.
+- **Where to tap, the first two times Atril opens on a device**: two tinted zones fade in over the words
+  (`--motion-base`, none under reduced motion) and leave at the first tap or key, or after three seconds.
 - **The tempo pill is CSS-clocked by a custom property.** `TempoPill` publishes
   `--tempo-period: ${60000 / bpm}ms` inline and `.brand-tempo-pill[data-active="true"]::after`
   runs `@keyframes brand-tempo-pulse` on it — **no `setInterval`, no rAF loop**, so a
