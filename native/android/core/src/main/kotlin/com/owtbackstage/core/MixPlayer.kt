@@ -35,7 +35,22 @@ class MixPlayer(
     ) {
         /** The same mix of the same song, whatever words came with it. */
         fun isSameMix(other: Track?) = other != null && other.slug == slug && other.mixKey == mixKey
+
+        companion object {
+            fun of(song: SongDetail, mix: SongMix) = Track(
+                slug = song.song.slug,
+                mixKey = mix.key,
+                title = song.song.title,
+                label = mix.label,
+                artist = song.song.artist,
+                cover = song.song.coverLarge ?: song.song.cover,
+                bars = mix.bars,
+            )
+        }
     }
+
+    /** A part played over and over, in seconds. [end] is null while only its start is marked. */
+    data class Loop(val start: Double, val end: Double? = null)
 
     sealed interface Status {
         /** Asking for the address, or buffering. */
@@ -58,6 +73,10 @@ class MixPlayer(
         /** Seconds played and the mix's length (0 until the engine knows it). */
         val elapsed: Double = 0.0,
         val duration: Double = 0.0,
+        /** The speed, in the mix's own pitch. Kept from one mix to the next until the player closes. */
+        val rate: Float = 1f,
+        /** «Repetir una parte». */
+        val loop: Loop? = null,
     ) {
         val progress: Double get() = if (duration > 0) (elapsed / duration).coerceIn(0.0, 1.0) else 0.0
         val isFailure: Boolean get() = status is Status.Failed
@@ -69,6 +88,10 @@ class MixPlayer(
         fun play()
         fun pause()
         fun seekTo(seconds: Double)
+        /** The speed, keeping the pitch: for what is loaded and for what comes after. */
+        fun setRate(rate: Float)
+        /** The playhead this instant, finer than the last [EngineEvents.position]; null when it cannot say. */
+        fun position(): Double? = null
         /** Nothing loaded, nothing on the lock screen. */
         fun clear()
     }
@@ -127,8 +150,44 @@ class MixPlayer(
         val now = _state.value
         if (!hasItem || now.duration <= 0 || !seconds.isFinite()) return
         val target = seconds.coerceIn(0.0, now.duration)
-        _state.value = now.copy(elapsed = target)
+        // Going somewhere else on purpose ends the part; staying inside it does not.
+        val leaves = now.loop?.let { target < it.start - LOOP_MARGIN || (it.end != null && target >= it.end) } == true
+        _state.value = now.copy(elapsed = target, loop = if (leaves) null else now.loop)
         engine?.seekTo(target)
+    }
+
+    // Practising: slower, and again
+
+    /** The next of [RATES], round and round. */
+    fun nextRate() {
+        val now = _state.value
+        val rate = RATES[(RATES.indexOf(now.rate) + 1) % RATES.size]
+        _state.value = now.copy(rate = rate)
+        engine?.setRate(rate)
+    }
+
+    /**
+     * The first tap marks where the part starts, the second where it ends, and it starts repeating. Marked backwards,
+     * the two change places: what was heard between them is the part. Under a second it was a double tap, not a phrase.
+     */
+    fun markLoop() {
+        val now = _state.value
+        if (!hasItem) return
+        val at = engine?.position() ?: now.elapsed
+        val started = now.loop?.takeIf { it.end == null }
+        if (started == null) {
+            _state.value = now.copy(loop = Loop(at))
+            return
+        }
+        val from = minOf(at, started.start)
+        val to = maxOf(at, started.start)
+        if (to - from < MIN_LOOP_SECONDS) return
+        _state.value = now.copy(loop = Loop(from, to), elapsed = from)
+        engine?.seekTo(from)
+    }
+
+    fun clearLoop() {
+        _state.value = _state.value.copy(loop = null)
     }
 
     /** Ends the session: nothing loaded, nothing on the lock screen. */
@@ -136,6 +195,7 @@ class MixPlayer(
         generation += 1
         hasItem = false
         engine?.clear()
+        if (_state.value.rate != 1f) engine?.setRate(1f)
         _state.value = State()
     }
 
@@ -146,7 +206,8 @@ class MixPlayer(
         val mine = generation
         hasItem = false
         engine?.clear()
-        _state.value = State(track = wanted, status = Status.Loading)
+        // The speed stays; a part belongs to the mix it was marked in.
+        _state.value = State(track = wanted, status = Status.Loading, rate = _state.value.rate)
         scope.launch {
             val source = try {
                 resolve(wanted.slug, wanted.mixKey)
@@ -188,12 +249,26 @@ class MixPlayer(
         override fun position(seconds: Double) {
             val now = _state.value
             if (now.track == null || !hasItem || !seconds.isFinite() || seconds < 0 || now.isFailure) return
+            val part = now.loop
+            if (part?.end != null && seconds >= part.end) {
+                _state.value = now.copy(elapsed = part.start)
+                engine?.seekTo(part.start)
+                return
+            }
             _state.value = now.copy(elapsed = if (now.duration > 0) minOf(seconds, now.duration) else seconds)
         }
 
         /** The mix ran out: back to its start, paused, still loaded. */
         override fun ended() {
             if (!hasItem) return
+            // A part marked up to the very end never reaches the check in [position].
+            val part = _state.value.loop
+            if (part?.end != null) {
+                _state.value = _state.value.copy(elapsed = part.start)
+                engine?.seekTo(part.start)
+                engine?.play()
+                return
+            }
             engine?.pause()
             engine?.seekTo(0.0)
             _state.value = _state.value.copy(elapsed = 0.0, status = Status.Paused)
@@ -223,6 +298,12 @@ class MixPlayer(
     }
 
     companion object {
+        /** The speeds of a mix. Below half, a stretched voice stops being one. */
+        val RATES = listOf(1f, 0.75f, 0.5f)
+        private const val MIN_LOOP_SECONDS = 1.0
+        /** A seek this close before the part's start is still the part. */
+        private const val LOOP_MARGIN = 0.5
+
         const val COULD_NOT_PLAY = "No se pudo reproducir esta mezcla."
         const val CHECK_CONNECTION = "No se pudo reproducir esta mezcla. Revisa tu conexión."
 

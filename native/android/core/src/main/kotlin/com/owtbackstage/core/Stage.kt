@@ -1,0 +1,76 @@
+package com.owtbackstage.core
+
+import kotlinx.serialization.Serializable
+
+// Atril: the song on a music stand (ADR-0102, the web's app/utils/stage.ts). What opens, what comes next and where a
+// page starts, apart from Compose so a test can hold them.
+
+/** The songs on the stand, in their order, and the one it shows. */
+@Serializable
+data class Stage(val songs: List<AppSong>, val index: Int = 0)
+
+/** Two keys as the same place in a set: both missing, or one key under any of its names. */
+private fun keysAgree(a: String?, b: String?): Boolean =
+    if (a.isNullOrBlank() || b.isNullOrBlank()) a.isNullOrBlank() && b.isNullOrBlank() else Transpose.same(a, b)
+
+/**
+ * Where this song stands in the set it was opened from, or -1. By the song AND its key: the same song opened from the
+ * Biblioteca (no key), or in another key, is not this set's.
+ */
+val SongSeed.place: Int
+    get() = set.indexOfFirst { it.slug == slug && keysAgree(it.key, serviceKey) }
+
+/** «Sigue»: the set's next song, in its key. Null at the end, with no set, or when that song left the Biblioteca. */
+val SongSeed.following: SongSeed?
+    get() = place.takeIf { it >= 0 }?.let { set.getOrNull(it + 1) }?.let { SongSeed.of(it, set) }
+
+/** What «Atril» opens from a song's page: its whole set, standing on it, or the song alone. */
+fun SongSeed.stage(): Stage {
+    val at = place
+    if (at >= 0) return Stage(set, at)
+    return Stage(listOf(AppSong(slug = slug, title = title, author = byline, key = serviceKey, songKey = key, bpm = bpm, timeSig = timeSig, cover = cover, coverLarge = coverLarge)))
+}
+
+/** One line of the song as it was laid out, in pixels from the song's top. */
+data class StageLine(
+    val top: Int,
+    val bottom: Int,
+    /** «Coro»: never left alone at the foot of a page. */
+    val heading: Boolean = false,
+)
+
+/** Atril's pages: where each starts for a screen [height] tall, standing at a given offset. */
+object StagePages {
+    /** Rounding: a line a pixel under the edge was read. */
+    private const val SLACK = 2
+
+    /**
+     * The next page starts at the first line that did not fit whole, so no line is ever cut in two or skipped. Null when
+     * the song's last line is already on screen: the next step is the next song.
+     */
+    fun next(lines: List<StageLine>, top: Int, height: Int): Int? {
+        if (height <= 0) return null
+        val foot = top + height
+        val cut = lines.indexOfFirst { it.bottom > foot + SLACK }
+        if (cut < 0) return null
+        var start = cut
+        while (start > 0 && lines[start - 1].heading && lines[start - 1].top > top + SLACK) start -= 1
+        // A line taller than the screen has no whole page to start on: move by the screen.
+        return if (lines[start].top <= top + SLACK) foot else lines[start].top
+    }
+
+    /** Where the page before starts; null at the top, where back means the song before. */
+    fun previous(lines: List<StageLine>, top: Int, height: Int): Int? {
+        if (top <= SLACK) return null
+        val from = top - height
+        if (from <= 0) return 0
+        val first = lines.firstOrNull { it.top >= from - SLACK }
+        return if (first != null && first.top < top - SLACK) first.top else from
+    }
+
+    /** Where the song's last page starts, turning from its top: the song before opens there when it is reached backwards. */
+    fun last(lines: List<StageLine>, height: Int): Int {
+        var top = 0
+        while (true) top = next(lines, top, height) ?: return top
+    }
+}
