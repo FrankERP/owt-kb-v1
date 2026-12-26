@@ -75,6 +75,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -146,6 +147,8 @@ import kotlinx.coroutines.flow.StateFlow
 import com.owtbackstage.core.NoticesState
 import com.owtbackstage.core.NoticesStore
 import com.owtbackstage.core.SongSeed
+import com.owtbackstage.core.Stage
+import com.owtbackstage.core.following
 import com.owtbackstage.core.Connection
 import com.owtbackstage.core.HomeGreeting
 import com.owtbackstage.core.Me
@@ -432,6 +435,12 @@ private val SeedSaver = Saver<MutableState<SongSeed?>, String>(
     restore = { saved -> mutableStateOf(saved.takeIf { it.isNotEmpty() }?.let { runCatching { BackstageJson.decodeFromString(SongSeed.serializer(), it) }.getOrNull() }) },
 )
 
+/** Atril kept across a theme change: the set on the stand and the song it shows. */
+private val StageSaver = Saver<MutableState<Stage?>, String>(
+    save = { state -> state.value?.let { BackstageJson.encodeToString(Stage.serializer(), it) } ?: "" },
+    restore = { saved -> mutableStateOf(saved.takeIf { it.isNotEmpty() }?.let { runCatching { BackstageJson.decodeFromString(Stage.serializer(), it) }.getOrNull() }) },
+)
+
 private val FiltersSaver = Saver<MutableState<LibraryFilters>, String>(
     save = { BackstageJson.encodeToString(LibraryFilters.serializer(), it.value) },
     restore = { saved -> mutableStateOf(runCatching { BackstageJson.decodeFromString(LibraryFilters.serializer(), saved) }.getOrDefault(LibraryFilters())) },
@@ -511,6 +520,9 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var calendarSong by rememberSaveable(saver = SeedSaver) { mutableStateOf<SongSeed?>(null) }
     var librarySong by rememberSaveable(saver = SeedSaver) { mutableStateOf(if (initialTab == MainTab.Library) initialSong else null) }
     var ministrySong by rememberSaveable(saver = SeedSaver) { mutableStateOf<SongSeed?>(null) }
+    /** Atril, over everything while it is open. */
+    var stage by rememberSaveable(saver = StageSaver) { mutableStateOf<Stage?>(null) }
+    val stageOpener: (Stage) -> Unit = remember { { opened: Stage -> stage = opened } }
     var libraryQuery by rememberSaveable { mutableStateOf("") }
     var libraryFilters by rememberSaveable(saver = FiltersSaver) { mutableStateOf(LibraryFilters()) }
     var editingFilters by rememberSaveable { mutableStateOf(false) }
@@ -695,6 +707,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         openSong?.let { songTrails = songTrails + (tab.name to songTrails[tab.name].orEmpty() + it) }
         showSong(seed)
     }
+    /** «Sigue»: the set's next song takes this one's place, so Back still returns to the service. */
+    val songNext: (SongSeed) -> Unit = { seed -> showSong(seed) }
     fun select(t: MainTab) {
         if (t == tab) {
             // The tab already on screen: back to its root, as on the iPhone.
@@ -730,6 +744,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         showingNotices = false
         showingProfile = false
         showingPlayer = false
+        stage = null
         availabilityOn = false
         val ministry = route.ministry ?: fallback ?: AppMinistry.Worship
         if (ministry in ministries) chooseMinistry(ministry)
@@ -842,8 +857,10 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         LocalServiceOpened provides actions::serviceOpened,
         LocalServiceAdmin provides adminHost,
         LocalPropose provides proposeOpener,
+        LocalOpenStage provides stageOpener,
     ) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // Under Atril the app is still there and out of reach: TalkBack reads only the stand.
+    BoxWithConstraints(Modifier.fillMaxSize().then(if (stage != null) Modifier.clearAndSetSemantics { } else Modifier)) {
         val screenWidth = maxWidth
         val wide = screenWidth >= 600.dp
         val bar = tabs.size > 1 && !showingAvailability
@@ -920,7 +937,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                         transitionSpec = {
                             if (targetState.tab != initialState.tab) {
                                 fadeIn() togetherWith fadeOut()
-                            } else if (targetState.depth > initialState.depth) {
+                            } else if (targetState.depth > initialState.depth || targetState.follows(initialState)) {
                                 (slideInHorizontally { it / 3 } + fadeIn()) togetherWith fadeOut()
                             } else {
                                 fadeIn() togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
@@ -936,7 +953,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                             }
                             page.song != null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
                                 CompositionLocalProvider(LocalOpenSong provides songFromSong) {
-                                    ReadingColumn { SongScreen(page.song, actions, close = { closeSong() }) }
+                                    ReadingColumn { SongScreen(page.song, actions, close = { closeSong() }, next = songNext) }
                                 }
                             }
                             page.service != null -> CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
@@ -1315,6 +1332,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
 
     }
 
+    stage?.let { open -> StageScreen(open, actions, go = { stage = open.copy(index = it) }, close = { stage = null }) }
+
     if (showingPlayer && mixes != null && mix.track != null) {
         ModalBottomSheet(onDismissRequest = { showingPlayer = false }, containerColor = BS.base) { MixPlayerSheet(mix, mixes) }
     }
@@ -1528,6 +1547,8 @@ private data class Page(
             (if (meetingList) 1 else 0) + (if (meeting != null) 1 else 0) +
             (if (admin == null) 0 else if (admin.startsWith("draft:")) 2 else 1) + (if (propose != null) 1 else 0) +
             (if (planner == null) 0 else if (planner.startsWith("pm:")) 2 else 1)
+    /** The set's next song, opened by «Sigue» in the place of [other]: a step forward at the same depth. */
+    fun follows(other: Page): Boolean = song != null && other.song?.following == song
     val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}|${song?.serviceKey}|$meeting|$meetingList|$admin|$propose|$planner"
 }
 

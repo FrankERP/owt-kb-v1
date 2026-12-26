@@ -6,14 +6,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.owtbackstage.app.ui.AppActions
@@ -57,7 +62,11 @@ import kotlinx.coroutines.MainScope
 import com.owtbackstage.app.ui.LibraryFiltersSheet
 import com.owtbackstage.app.ui.LocalOpenSong
 import com.owtbackstage.app.ui.PlayedSet
+import com.owtbackstage.app.ui.LocalOpenStage
 import com.owtbackstage.app.ui.SongPage
+import com.owtbackstage.app.ui.StageView
+import com.owtbackstage.core.Stage
+import com.owtbackstage.core.following
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.owtbackstage.core.AppState
@@ -591,7 +600,9 @@ class ScreenshotTest {
     @Config(qualifiers = "+h2100dp")
     @Test fun songFromSetlist() = shot("54-cancion-desde-setlist") {
         Column(Modifier.fillMaxWidth().background(BS.base)) {
-            SongPage(SongSeed.of(SampleData.next.songs[0])!!, SongLoad.Loaded(SampleData.played), retry = {})
+            CompositionLocalProvider(LocalOpenStage provides {}) {
+                SongPage(SongSeed.of(SampleData.next.songs[0], SampleData.next.songs)!!, SongLoad.Loaded(SampleData.played), retry = {}, next = {})
+            }
         }
     }
 
@@ -658,5 +669,58 @@ class ScreenshotTest {
         val actions = remember { FakeActions(kids = MinistryStore<KidsMemberBody>({ CalendarRead.Loaded(body) }, { it.today })) }
         val me = SampleData.me.copy(ministries = listOf("kids"))
         BackstageApp(AppState(phase = Phase.SignedIn(me), services = ServicesState.NotInWorship), SampleData.NOW, actions, initialTab = MainTab.Kids)
+    }
+
+    // Atril (ADR-0102).
+
+    @Composable
+    private fun Stand(stage: Stage, load: SongLoad?, go: (Int) -> Unit = {}) = StageView(stage, load, retry = {}, go = go, close = {})
+
+    @Test fun atril() = shot("140-atril") { Stand(Stage(SampleData.next.songs), SongLoad.Loaded(SampleData.played)) }
+
+    @Test fun atrilLyricsLight() = shot("141-atril-letra-claro", dark = false) {
+        Stand(Stage(SampleData.next.songs, 1), SongLoad.Loaded(SampleData.lyrics))
+    }
+
+    /** One song that cannot be read: the words say so, and the way on stays. */
+    @Test fun atrilFailed() = shot("142-atril-sin-cargar") {
+        Stand(Stage(SampleData.next.songs, 2), SongLoad.Failed(AppController.NO_CONNECTION))
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun atrilTablet() = shot("143-atril-tablet") { Stand(Stage(SampleData.next.songs), SongLoad.Loaded(SampleData.played)) }
+
+    /** The right of the screen turns pages and then the song; the left, from the song's top, goes back to the one before. */
+    @Test fun aTapTurnsThePageAndThenTheSong() {
+        var stage by mutableStateOf(Stage(SampleData.next.songs))
+        compose.setContent {
+            BackstageTheme(dark = true) { Stand(stage, SongLoad.Loaded(SampleData.played)) { stage = stage.copy(index = it) } }
+        }
+        fun tap(across: Float) {
+            compose.onRoot().performTouchInput { click(Offset(width * across, height * 0.6f)) }
+            compose.waitForIdle()
+        }
+        var taps = 0
+        while (stage.index == 0 && taps < 20) { tap(0.8f); taps += 1 }
+        assertEquals(1, stage.index)
+        tap(0.1f)
+        assertEquals(0, stage.index)
+    }
+
+    /** «Sigue» at the end of a song opened from the set, in that song's own key; never from the Biblioteca. */
+    @Config(qualifiers = "+h2400dp")
+    @Test fun sigueOpensTheNextSongOfTheSet() {
+        var opened: SongSeed? = null
+        val songs = SampleData.next.songs
+        compose.setContent {
+            BackstageTheme(dark = true) {
+                Column(Modifier.fillMaxWidth().background(BS.base)) {
+                    SongPage(SongSeed.of(songs[0], songs)!!, SongLoad.Loaded(SampleData.played), retry = {}, next = { opened = it })
+                }
+            }
+        }
+        compose.onNode(hasContentDescription("Sigue: Ven a reinar, tono D")).performClick()
+        assertEquals("ven-a-reinar", opened?.slug)
+        assertEquals("fuego-nuevo", opened?.following?.slug)
     }
 }

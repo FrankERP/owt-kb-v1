@@ -107,6 +107,8 @@ which signs them out without that line (ADR-0096, P10).
 - Android, songs with no signal (2026-12-23): besides `me` and the services, the phone keeps the songs of
   three upcoming services with a setlist (the person's own first) and the last ones opened, 30 in all, under
   the launch copy's rules. `native/android/README.md`, «Songs with no signal».
+- Android, a song's page and Atril (2026-12-26, ADR-0102): the words first, «Sigue» at the end of a song opened from a
+  service, and the set full screen for a music stand. `native/android/README.md`, «A song's page and Atril».
 - Both: ignore any callback without a matching pending `state` and verifier; never retry the token
   POST automatically (OkHttp `retryOnConnectionFailure` off for that call; URLSession without
   automatic retry) — a silent retry of a refresh is a reuse, and a reuse revokes the session.

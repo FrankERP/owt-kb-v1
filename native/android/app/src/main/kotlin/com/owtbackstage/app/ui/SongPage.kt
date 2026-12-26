@@ -1,19 +1,25 @@
 package com.owtbackstage.app.ui
 
+import android.animation.ValueAnimator
 import android.net.Uri
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,8 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -45,12 +49,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
@@ -61,24 +69,33 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.owtbackstage.core.ChartLine
 import com.owtbackstage.core.ChordPro
+import com.owtbackstage.core.Mixes
 import com.owtbackstage.core.ServiceTone
 import com.owtbackstage.core.SongChart
+import com.owtbackstage.core.SongDetail
 import com.owtbackstage.core.SongLink
 import com.owtbackstage.core.SongLoad
 import com.owtbackstage.core.SongSeed
 import com.owtbackstage.core.SongEditFinish
 import com.owtbackstage.core.Transpose
+import com.owtbackstage.core.following
+import com.owtbackstage.core.stage
 
-// A song's page, as the iPhone draws it (LibraryViews.swift `SongPage`): the cover and the facts, then the chart
-// (with its transposer and capo) or the lyric, then the links to listen and learn, and the last times it was played.
+// A song's page, as the iPhone and the web draw it (ADR-0102): the cover and the facts with play at their end, then the
+// chart under its one row of controls, or the lyric, and «Sigue» when a service's set opened it; then the mixes, the
+// links to listen and learn, and the last times it was played.
 
-/** The page with its own read: what was read before shows at once, the fresh read replaces it. */
+/**
+ * The page with its own read: what was read before shows at once, the fresh read replaces it. [next] opens the set's next
+ * song in this one's place; null where the page has no set under it.
+ */
 @Composable
-fun SongScreen(seed: SongSeed, actions: AppActions, close: () -> Unit = {}) {
+fun SongScreen(seed: SongSeed, actions: AppActions, close: () -> Unit = {}, next: ((SongSeed) -> Unit)? = null) {
     var load by remember(seed.slug) { mutableStateOf(actions.library.openedSong(seed.slug)?.let { SongLoad.Loaded(it) } as SongLoad?) }
     var attempt by remember(seed.slug) { mutableIntStateOf(0) }
     LaunchedEffect(seed.slug, attempt) {
@@ -90,12 +107,13 @@ fun SongScreen(seed: SongSeed, actions: AppActions, close: () -> Unit = {}) {
     // A manager's «Editar», once the page has read its song: a fresh editor each time it opens.
     val songId = (load as? SongLoad.Loaded)?.detail?.song?.id
     var editing by remember(seed.slug) { mutableStateOf(false) }
-    if (actions.managesSongs && songId != null) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp), horizontalArrangement = Arrangement.End) {
-            SongEditButton { editing = true }
-        }
-    }
-    SongPage(seed, load, retry = { attempt += 1 })
+    SongPage(
+        seed,
+        load,
+        retry = { attempt += 1 },
+        next = next,
+        edit = if (actions.managesSongs && songId != null) ({ editing = true }) else null,
+    )
     if (editing && songId != null) {
         val runner = remember(actions) { actions.adminRunner() }
         val editor = remember(songId) { actions.songEditor(songId) }
@@ -112,7 +130,7 @@ fun SongScreen(seed: SongSeed, actions: AppActions, close: () -> Unit = {}) {
     }
 }
 
-/** How many song pages are on screen now; main thread only. */
+/** How many song pages (and Atril over them) are on screen now; main thread only. */
 private var screenOnHolders = 0
 
 /**
@@ -121,7 +139,7 @@ private var screenOnHolders = 0
  * two pages crossing in the page animation (or the tablet's split) never switch it off under the one that stays.
  */
 @Composable
-private fun KeepScreenOn() {
+internal fun KeepScreenOn() {
     val view = LocalView.current
     DisposableEffect(view) {
         screenOnHolders += 1
@@ -136,13 +154,14 @@ private fun KeepScreenOn() {
     }
 }
 
-/** The page itself; `load` null = still reading. */
+/** The page itself; `load` null = still reading. [edit]: a manager's «Editar». */
 @Composable
-fun SongPage(seed: SongSeed, load: SongLoad?, retry: () -> Unit) {
+fun SongPage(seed: SongSeed, load: SongLoad?, retry: () -> Unit, next: ((SongSeed) -> Unit)? = null, edit: (() -> Unit)? = null) {
     val detail = (load as? SongLoad.Loaded)?.detail
+    val stand = LocalOpenStage.current?.let { open -> { open(seed.stage()) } }
     Column(Modifier.fillMaxWidth()) {
-        Hero(seed, detail?.song)
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 56.dp), verticalArrangement = Arrangement.spacedBy(36.dp)) {
+        Hero(seed, detail, edit)
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 56.dp), verticalArrangement = Arrangement.spacedBy(36.dp)) {
             when (load) {
                 null -> Column(
                     Modifier.clearAndSetSemantics { contentDescription = "Cargando la canción" },
@@ -157,20 +176,28 @@ fun SongPage(seed: SongSeed, load: SongLoad?, retry: () -> Unit) {
                 }
                 is SongLoad.Loaded -> {
                     val song = load.detail
-                    // The mixes first, as on the web and the iPhone: a musician presses play, then reads.
-                    if (song.mixes.isNotEmpty()) MixSection(song, seed.serviceKey)
-                    // A filled chart replaces the lyric, as on the web (ADR-0018 keeps both stored).
-                    if (song.charts.isNotEmpty()) {
-                        ChartSection(song.charts, song.song.key, seed.serviceKey)
-                    } else if (song.lyrics != null) {
-                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            val reading = rememberSongReading()
-                            ReadingTitle("Letra", LineIcons.lyrics, reading)
-                            LyricsView(song.lyrics.orEmpty(), reading.textScale)
+                    val lyrics = song.lyrics
+                    val following = if (next != null) seed.following else null
+                    // The words first: play stands in the hero, and the first chord shows without scrolling.
+                    if (song.charts.isNotEmpty() || lyrics != null || song.mixes.isEmpty() || following != null) {
+                        Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                            // A filled chart replaces the lyric, as on the web (ADR-0018 keeps both stored).
+                            if (song.charts.isNotEmpty()) {
+                                ChartSection(song.charts, song.song.key, seed.serviceKey, stand)
+                            } else if (lyrics != null) {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    val reading = rememberSongReading()
+                                    ReadingHeader("Letra", LineIcons.lyrics, reading, chords = false)
+                                    stand?.let { StageButton(it) }
+                                    LyricsView(lyrics, reading.textScale)
+                                }
+                            } else if (song.mixes.isEmpty()) {
+                                PageQuiet("Esta canción todavía no tiene letra ni acordes.")
+                            }
+                            if (next != null && following != null) NextInSet(following) { next(following) }
                         }
-                    } else if (song.mixes.isEmpty()) {
-                        PageQuiet("Esta canción todavía no tiene letra ni acordes.")
                     }
+                    if (song.mixes.isNotEmpty()) MixSection(song, seed.serviceKey)
                     if (song.links.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             SongSectionTitle("Para escuchar y aprender", LineIcons.headphones, Modifier.padding(bottom = 6.dp))
@@ -184,16 +211,52 @@ fun SongPage(seed: SongSeed, load: SongLoad?, retry: () -> Unit) {
     }
 }
 
+/** «Atril»: this song on the whole screen, with the rest of its set behind it when it was opened from one. */
 @Composable
-private fun Hero(seed: SongSeed, song: com.owtbackstage.core.LibrarySong?) {
+private fun StageButton(onClick: () -> Unit) = SongPill("Atril", onClick, icon = LineIcons.expand)
+
+/** «Sigue: Casa de luz · G»: on Sunday there is one right answer to «what now», and it used to take three taps. */
+@Composable
+private fun NextInSet(song: SongSeed, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    val key = song.serviceKey
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .clip(shape)
+            .background(BS.accent.copy(alpha = 0.10f))
+            .border(1.dp, BS.accent.copy(alpha = 0.30f), shape)
+            .clickable(role = Role.Button, onClickLabel = "Abrir la canción que sigue", onClick = onClick)
+            .semantics { contentDescription = "Sigue: ${song.title}" + if (key != null) ", tono ${Transpose.spoken(key)}" else "" }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(color = BS.inkMuted, fontFamily = BackstageFonts.body)) { append("Sigue: ") }
+                append(song.title)
+            },
+            style = bsBody(17, BodyWeight.Semibold),
+            color = BS.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        key?.let { Text(Transpose.shown(it), style = bsLabel(17), color = BS.key, maxLines = 1) }
+        LineIcon(LineIcons.chevronRight, 16.dp, BS.accent)
+    }
+}
+
+/** On a phone one row, the sleeve beside the name, then the pills: it used to take half the screen before the first chord. */
+@Composable
+private fun Hero(seed: SongSeed, detail: SongDetail?, edit: (() -> Unit)?) {
+    val song = detail?.song
+    val title = song?.title ?: seed.title
     val byline = song?.byline ?: seed.byline
-    val written = song?.key ?: seed.key
-    // From a setlist the pill says the key the team plays it in, with the song's own beside it, as the setlist's row.
-    val key = seed.serviceKey ?: written
-    val original = ServiceTone.original(seed.serviceKey, written)
-    val bpm = song?.bpm ?: seed.bpm
-    val timeSig = song?.timeSig ?: seed.timeSig
-    Box(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 600.dp
         // The record's own colours behind the head: the small tile, blurred past recognition and faded into
         // the page (ADR-0088). An atmosphere, never a picture.
         if (!seed.cover.isNullOrBlank()) {
@@ -212,26 +275,57 @@ private fun Hero(seed: SongSeed, song: com.owtbackstage.core.LibrarySong?) {
                 RemoteImage(seed.cover, Modifier.matchParentSize().blur(60.dp).alpha(0.30f)) {}
             }
         }
-        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Box(Modifier.shadow(18.dp, RoundedCornerShape(10.dp)).background(BS.base, RoundedCornerShape(10.dp))) { Cover(seed.coverLarge ?: seed.cover, 168.dp) }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    song?.title ?: seed.title,
-                    style = bsDisplay(44).copy(lineHeight = 42.sp),
-                    color = BS.ink,
-                    modifier = Modifier.semantics { heading() },
-                )
-                byline?.let { Text(it, style = bsBody(17), color = BS.inkMuted) }
-            }
-            if (key != null || bpm != null || timeSig != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    key?.let { KeyPill(it, large = true) }
-                    original?.let { Text("orig. ${Transpose.shown(it)}", style = bsBody(14), color = BS.inkDim, maxLines = 1) }
-                    bpm?.let { FactPill("$it bpm", LineIcons.metronome) }
-                    timeSig?.let { FactPill(it, null) }
+        Column(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (compact) 12.dp else 20.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 18.dp),
+        ) {
+            Row(verticalAlignment = if (compact) Alignment.CenterVertically else Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.shadow(if (compact) 8.dp else 18.dp, RoundedCornerShape(10.dp)).background(BS.base, RoundedCornerShape(10.dp))) {
+                    Cover(seed.coverLarge ?: seed.cover, if (compact) 72.dp else 168.dp)
                 }
+                if (compact) HeroTitle(title, byline, 28, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+                edit?.let { SongEditButton(it) }
             }
+            if (!compact) HeroTitle(title, byline, 44)
+            HeroPills(seed, detail)
         }
+    }
+}
+
+@Composable
+private fun HeroTitle(title: String, byline: String?, size: Int, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (size > 30) 8.dp else 4.dp)) {
+        Text(title, style = bsDisplay(size).copy(lineHeight = (size * 0.96f).sp), color = BS.ink, modifier = Modifier.semantics { heading() })
+        byline?.let { Text(it, style = bsBody(if (size > 30) 17 else 15), color = BS.inkMuted) }
+    }
+}
+
+/** The key, the tempo and the bar, and play at their end. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HeroPills(seed: SongSeed, detail: SongDetail?) {
+    val song = detail?.song
+    val written = song?.key ?: seed.key
+    // From a setlist the pill says the key the team plays it in, with the song's own beside it, as the setlist's row.
+    val key = seed.serviceKey ?: written
+    val original = ServiceTone.original(seed.serviceKey, written)
+    val bpm = song?.bpm ?: seed.bpm
+    val timeSig = song?.timeSig ?: seed.timeSig
+    val mix = detail?.let { Mixes.first(it, seed.serviceKey) }
+    if (key == null && bpm == null && timeSig == null && mix == null) return
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            Modifier.weight(1f).heightIn(min = 48.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            key?.let { KeyPill(it, large = true) }
+            original?.let { Text("orig. ${Transpose.shown(it)}", style = bsBody(14), color = BS.inkDim, maxLines = 1) }
+            bpm?.let { FactPill("$it bpm", LineIcons.metronome) }
+            timeSig?.let { FactPill(it, null) }
+        }
+        if (detail != null && mix != null) SongPlayButton(detail, mix)
     }
 }
 
@@ -270,14 +364,18 @@ internal fun PageQuiet(text: String) {
 @Composable
 fun LyricsView(text: String, scale: Float = 1f) {
     SelectionContainer {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            text.replace("\r\n", "\n").split("\n").forEachIndexed { index, line ->
-                when {
-                    line.startsWith("# ") -> LyricEyebrow(line.drop(2), Modifier.padding(top = if (index == 0) 0.dp else 16.dp), scale)
-                    line.isBlank() -> Spacer(Modifier.height(8.dp))
-                    else -> Text(marked(line), style = bsBody(17).scaled(scale), color = BS.ink)
-                }
-            }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) { LyricLines(text, scale) }
+    }
+}
+
+/** The lyric's lines, one after another, for whatever holds them ([ChartLines]). */
+@Composable
+internal fun LyricLines(text: String, scale: Float) {
+    text.replace("\r\n", "\n").split("\n").forEachIndexed { index, line ->
+        when {
+            line.startsWith("# ") -> LyricEyebrow(line.drop(2), Modifier.layoutId(ReadingLine.Heading).padding(top = if (index == 0) 0.dp else 16.dp), scale)
+            line.isBlank() -> Spacer(Modifier.height(8.dp))
+            else -> Text(marked(line), style = bsBody(17).scaled(scale), color = BS.ink, modifier = Modifier.layoutId(ReadingLine.Words))
         }
     }
 }
@@ -310,11 +408,12 @@ private fun LyricEyebrow(text: String, modifier: Modifier = Modifier, scale: Flo
 // Chords
 
 /**
- * The chart, with the key it is shown in: − and + move every chord a semitone, and the pill in the middle
- * returns to the key it was written in. [serviceKey]: opened from a setlist, so it starts in that key ([ServiceTone]).
+ * The chart under ONE row of controls: − key + ([KeyStepper]) and [stand]'s «Atril». The rest of what can be set folds
+ * into «Aa». [serviceKey]: opened from a setlist, so it starts in that key ([ServiceTone]).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ChartSection(charts: List<SongChart>, songKey: String?, serviceKey: String? = null) {
+fun ChartSection(charts: List<SongChart>, songKey: String?, serviceKey: String? = null, stand: (() -> Unit)? = null) {
     // Started again when the charts themselves change (the fresh read after the kept copy): the same index and the
     // same semitones over another chart would be another key.
     val keys = charts.map { it.key }
@@ -325,49 +424,41 @@ fun ChartSection(charts: List<SongChart>, songKey: String?, serviceKey: String? 
     val showChords = reading.chordsOn
     val chart = charts[selected.coerceIn(0, charts.size - 1)]
     val written = chart.key ?: songKey
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        ReadingTitle("Acordes", LineIcons.guitar, reading)
+    // Only a key the transposer can read gets the dial: «Do» would move the chords and leave the key still.
+    val moves = chart.chordPro && showChords && written != null && Transpose.rootIndex(written) != null
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ReadingHeader("Acordes", LineIcons.guitar, reading, chords = chart.chordPro)
         if (charts.size > 1) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 charts.forEachIndexed { index, option ->
                     val on = index == selected
-                    Text(
-                        // Never upper-cased whole: «F♯m» would read «F♯M», the other key.
-                        option.key?.let { "TONO ${Transpose.shown(it)}" } ?: "VERSIÓN ${index + 1}",
-                        style = bsLabel(11, 0.09f),
-                        color = if (on) BS.accent else BS.inkDim,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (on) BS.accent.copy(alpha = 0.12f) else Color.Transparent)
-                            .border(1.dp, if (on) BS.accent.copy(alpha = 0.35f) else BS.ink.copy(alpha = 0.12f), CircleShape)
-                            .clickable(role = Role.Tab) {
-                                selected = index
-                                semitones = 0
-                            }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    SongPill(
+                        option.key?.let { "Tono ${Transpose.shown(it)}" } ?: "Versión ${index + 1}",
+                        onClick = {
+                            selected = index
+                            semitones = 0
+                        },
+                        modifier = Modifier.semantics { this.selected = on },
+                        active = on,
+                        label = (option.key?.let { "Tono ${Transpose.spoken(it)}, versión" } ?: "Versión") + " ${index + 1} de ${charts.size}",
                     )
                 }
             }
         }
-        if (chart.chordPro) {
-            // The switch first: what it hides sits below it, so it never moves under the finger.
-            Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Switch) { reading.turnChords(!showChords) },
-                verticalAlignment = Alignment.CenterVertically,
+        val fixed = if (chart.chordPro) null else written
+        if (moves || fixed != null || stand != null) {
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Acordes", style = bsBody(15, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.weight(1f))
-                Switch(
-                    checked = showChords,
-                    onCheckedChange = reading::turnChords,
-                    colors = SwitchDefaults.colors(checkedTrackColor = BS.accent, checkedThumbColor = BS.base),
-                )
+                if (moves) KeyStepper(written, semitones) { semitones = it }
+                // A chart in plain text cannot be moved; the key it is written in still stands here.
+                fixed?.let { Text("Tono ${Transpose.shown(it)}", style = bsBody(15), color = BS.inkMuted) }
+                stand?.let { StageButton(it) }
             }
-            // Only a key the transposer can read gets the dial: «Do» would move the chords and leave the pill still.
-            val root = written?.let(Transpose::rootIndex)
-            if (showChords && written != null && root != null) {
-                Transposer(written, semitones) { semitones = it }
-                Transpose.capo(root + semitones)?.let { CapoHint(it) }
-            }
+        }
+        if (chart.chordPro) {
             ChordProView(chart.content, semitones, written?.let { Transpose.key(it, semitones) }, showChords, reading.textScale)
         } else {
             // Plain text places its chords with spaces: one fixed-width block, scrolled sideways.
@@ -382,7 +473,7 @@ fun ChartSection(charts: List<SongChart>, songKey: String?, serviceKey: String? 
                 SelectionContainer {
                     Text(
                         chart.content,
-                        style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 20.sp).scaled(reading.textScale),
+                        style = plainChartStyle.scaled(reading.textScale),
                         color = BS.ink,
                         softWrap = false,
                         modifier = Modifier.padding(16.dp),
@@ -393,28 +484,44 @@ fun ChartSection(charts: List<SongChart>, songKey: String?, serviceKey: String? 
     }
 }
 
+/** A chart in plain text: its chords line up with the words only in a fixed width. */
+internal val plainChartStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 20.sp)
+
+/**
+ * The key a chart is read in, and the two half steps. Under the key, the capo that plays it with open chords; once moved,
+ * the key it was written in, and the key itself is the way back to it.
+ */
 @Composable
-private fun Transposer(written: String, semitones: Int, set: (Int) -> Unit) {
-    val atRest = semitones % 12 == 0
-    val shown = Transpose.key(written, semitones)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+internal fun KeyStepper(written: String, semitones: Int, set: (Int) -> Unit) {
+    val moved = semitones.mod(12) != 0
+    val sounding = Transpose.key(written, semitones)
+    val capo = Transpose.rootIndex(written)?.let { Transpose.capo(it + semitones) }
+    val capoText = capo?.let { (fret, shape) -> if (fret == 0) "sin capo" else "capo $fret · ${Transpose.shown(shape)}" }
+    val caption = if (moved) "orig. ${Transpose.shown(written)}" else capoText
+    val capoSpoken = capo?.let { (fret, shape) -> if (fret == 0) "sin capo" else "capo en el traste $fret con formas de $shape" }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Step(LineIcons.minus, "Bajar medio tono") { set(semitones - 1) }
         Column(
             Modifier
                 .clip(RoundedCornerShape(12.dp))
-                .clickable(enabled = !atRest, role = Role.Button) { set(0) }
+                .clickable(enabled = moved, role = Role.Button) { set(0) }
                 .semantics {
-                    contentDescription = "Tono ${Transpose.spoken(shown)}"
-                    if (!atRest) stateDescription = "Toca para volver al tono original, ${Transpose.spoken(written)}"
+                    contentDescription = listOfNotNull("Tono ${Transpose.spoken(sounding)}", capoSpoken).joinToString(", ")
+                    if (moved) stateDescription = "Toca para volver al tono original, ${Transpose.spoken(written)}"
+                    // The buttons beside it change it: TalkBack says the new key without leaving them.
+                    liveRegion = LiveRegionMode.Polite
                 }
-                .padding(4.dp),
+                .defaultMinSize(minWidth = 76.dp, minHeight = 48.dp)
+                .padding(horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(1.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
-            KeyPill(shown, large = true)
-            Text(if (atRest) "ORIGINAL" else "ORIG. ${Transpose.shown(written)}", style = bsLabel(9, 0.11f), color = BS.inkDim)
+            Text(Transpose.shown(sounding), style = bsLabel(19), color = BS.key, maxLines = 1)
+            caption?.let { Text(it, style = bsBody(12), color = BS.inkMuted, maxLines = 1) }
         }
         Step(LineIcons.plus, "Subir medio tono") { set(semitones + 1) }
+        // With the key moved its caption names the original, so the capo steps beside it.
+        if (moved && capoText != null) Text(capoText, style = bsBody(12), color = BS.inkMuted, maxLines = 1, modifier = Modifier.clearAndSetSemantics { })
     }
 }
 
@@ -422,68 +529,91 @@ private fun Transposer(written: String, semitones: Int, set: (Int) -> Unit) {
 private fun Step(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .border(1.dp, BS.ink.copy(alpha = 0.16f), CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
+            .semantics { contentDescription = label }
+            .padding(3.dp)
+            .border(1.dp, BS.ink.copy(alpha = 0.16f), CircleShape),
         contentAlignment = Alignment.Center,
     ) { LineIcon(icon, 15.dp, BS.ink) }
-}
-
-/** Where a guitar puts the capo to play this key with open chords. */
-@Composable
-private fun CapoHint(capo: Pair<Int, String>) {
-    val (fret, shape) = capo
-    val words = if (fret == 0) "Acordes abiertos ($shape)" else "Capo $fret · formas de $shape"
-    Text(
-        words.uppercase(),
-        style = bsLabel(11, 0.09f),
-        color = BS.accent,
-        modifier = Modifier
-            .border(1.dp, BS.accent.copy(alpha = 0.30f), CircleShape)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .semantics { contentDescription = if (fret == 0) "Acordes abiertos en $shape" else "Capo en el traste $fret, con formas de $shape" },
-    )
 }
 
 /**
  * A ChordPro chart: every chord sits over the word it falls on, and a long line wraps between words with its
  * chords still over them. [sounding]: the key it is heard in, which names every moved chord (ADR-0101).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChordProView(content: String, semitones: Int, sounding: String?, showChords: Boolean = true, scale: Float = 1f) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ChartLines(content, semitones, sounding, showChords, scale)
+    }
+}
+
+/** The step the chords take when the key changes: up from below for a higher key, down for a lower one, none at first. */
+private class ChordStep(val direction: Int) {
+    val shown = Animatable(if (direction == 0) 1f else 0f)
+}
+
+@Composable
+private fun rememberChordStep(content: String, semitones: Int): ChordStep {
+    val last = remember(content) { intArrayOf(semitones) }
+    val step = remember(content, semitones) {
+        // With the phone's animations off the new chords are simply there.
+        val still = !ValueAnimator.areAnimatorsEnabled()
+        ChordStep(if (still) 0 else Transpose.direction(last[0], semitones)).also { last[0] = semitones }
+    }
+    LaunchedEffect(step) { step.shown.animateTo(1f, tween(200)) }
+    return step
+}
+
+/** What a line is to Atril's pages, as its `layoutId` ([StageLines]): it starts on one, and a heading stays with its words. */
+internal enum class ReadingLine { Heading, Words }
+
+/** The chart's lines, one after another, for whatever holds them: the page's column or Atril's pages. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ChartLines(content: String, semitones: Int, sounding: String?, showChords: Boolean, scale: Float) {
     // The brand's own face: a fixed-width one is only for charts that place their chords with spaces.
     val chordStyle = bsBody(15, BodyWeight.Semibold).copy(lineHeight = 18.sp).scaled(scale)
     val wordStyle = bsBody(16).scaled(scale)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ChordPro.lines(content, showChords).forEachIndexed { index, line ->
-            when (line) {
-                is ChartLine.Heading -> LyricEyebrow(line.text, Modifier.padding(top = if (index == 0) 0.dp else 14.dp), scale)
-                ChartLine.Blank -> Spacer(Modifier.height(6.dp))
-                is ChartLine.Text -> Text(line.text, style = wordStyle, color = BS.ink)
-                is ChartLine.Chords -> {
-                    val units = ChordPro.units(line.segments)
-                    val wordless = units.all { it.words.isBlank() }
-                    FlowRow(
-                        Modifier.clearAndSetSemantics { contentDescription = line.segments.joinToString("") { it.lyric } },
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        units.forEach { unit ->
-                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                // A word with no chord keeps the row's height and takes no width of its own, or a
-                                // short word («a», «y») would be pushed away from the next one.
-                                val chord = unit.chord
-                                if (chord != null) {
-                                    Text(Transpose.shownChord(Transpose.chord(chord, semitones, sounding)), style = chordStyle, color = BS.accent, softWrap = false, modifier = Modifier.padding(end = 6.dp))
-                                } else {
-                                    Text(" ", style = chordStyle, modifier = Modifier.width(0.dp))
-                                }
-                                if (!wordless) {
-                                    // A plain space at a word's edge would be trimmed away and close the gap.
-                                    Text(unit.words.replace(' ', '\u00A0'), style = wordStyle, color = BS.ink, softWrap = false)
-                                }
+    // Only the chords move with the key; the words stay where the eye left them.
+    val step = rememberChordStep(content, semitones)
+    val stepping = Modifier.graphicsLayer {
+        alpha = step.shown.value
+        translationY = (1f - step.shown.value) * step.direction * 6.dp.toPx()
+    }
+    ChordPro.lines(content, showChords).forEachIndexed { index, line ->
+        when (line) {
+            is ChartLine.Heading -> LyricEyebrow(line.text, Modifier.layoutId(ReadingLine.Heading).padding(top = if (index == 0) 0.dp else 14.dp), scale)
+            ChartLine.Blank -> Spacer(Modifier.height(6.dp))
+            is ChartLine.Text -> Text(line.text, style = wordStyle, color = BS.ink, modifier = Modifier.layoutId(ReadingLine.Words))
+            is ChartLine.Chords -> {
+                val units = ChordPro.units(line.segments)
+                val wordless = units.all { it.words.isBlank() }
+                FlowRow(
+                    Modifier.layoutId(ReadingLine.Words).clearAndSetSemantics { contentDescription = line.segments.joinToString("") { it.lyric } },
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    units.forEach { unit ->
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            // A word with no chord keeps the row's height and takes no width of its own, or a
+                            // short word («a», «y») would be pushed away from the next one.
+                            val chord = unit.chord
+                            if (chord != null) {
+                                Text(
+                                    Transpose.shownChord(Transpose.chord(chord, semitones, sounding)),
+                                    style = chordStyle,
+                                    color = BS.accent,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(end = 6.dp).then(stepping),
+                                )
+                            } else {
+                                Text(" ", style = chordStyle, modifier = Modifier.width(0.dp))
+                            }
+                            if (!wordless) {
+                                // A plain space at a word's edge would be trimmed away and close the gap.
+                                Text(unit.words.replace(' ', '\u00A0'), style = wordStyle, color = BS.ink, softWrap = false)
                             }
                         }
                     }

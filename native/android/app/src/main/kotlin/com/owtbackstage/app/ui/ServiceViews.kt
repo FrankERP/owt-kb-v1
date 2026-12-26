@@ -49,6 +49,7 @@ import com.owtbackstage.core.SongSeed
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.owtbackstage.core.ServiceDay
 import com.owtbackstage.core.SongRun
+import com.owtbackstage.core.Stage
 import com.owtbackstage.core.Transpose
 import com.owtbackstage.core.joinNames
 import com.owtbackstage.core.uniqueFaces
@@ -163,7 +164,7 @@ fun ServiceFullCard(service: AppService, today: String) {
             service.pastorMessage?.let { NoteBox("Mensaje del pastor", it, LineIcons.megaphone, pastor = true) }
             service.teamNotes?.let { NoteBox("Notas para el equipo", it, LineIcons.message, pastor = false) }
             LocalPropose.current?.let { open -> ProposeEntry(service) { open(service) } }
-            Setlist(service.songs)
+            Setlist(service.songs, live = true)
             if (service.sections.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SheetTitle("Equipo", Modifier.padding(bottom = 4.dp))
@@ -211,16 +212,25 @@ fun NoteBox(title: String, text: String, icon: androidx.compose.ui.graphics.vect
     }
 }
 
+/** [live]: a service's own set, whose songs open with the rest behind them («Sigue», «Atril»); a past day's is only read. */
 @Composable
-internal fun Setlist(songs: List<AppSong>) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = BS.sheetTitle, letterSpacing = 0.22.em)) { append("SETLIST") }
-                if (songs.isNotEmpty()) withStyle(SpanStyle(color = BS.inkDim)) { append(" · ${songs.size}") }
-            },
-            style = bsLabel(12, 0f),
-        )
+internal fun Setlist(songs: List<AppSong>, live: Boolean = false) {
+    val set = if (live) songs else emptyList()
+    // Only where a tap on a song has a page to open: elsewhere (the calendar's day sheet) the set is a preview.
+    val openStage = if (LocalOpenSong.current != null && set.any { !it.slug.isNullOrEmpty() }) LocalOpenStage.current else null
+    Column(verticalArrangement = Arrangement.spacedBy(if (openStage != null) 2.dp else 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = BS.sheetTitle, letterSpacing = 0.22.em)) { append("SETLIST") }
+                    if (songs.isNotEmpty()) withStyle(SpanStyle(color = BS.inkDim)) { append(" · ${songs.size}") }
+                },
+                style = bsLabel(12, 0f),
+                modifier = Modifier.weight(1f),
+            )
+            // The whole set on a stand, from its first song (ADR-0102).
+            openStage?.let { open -> SongPill("Atril", { open(Stage(set)) }, icon = LineIcons.expand) }
+        }
         if (songs.isEmpty()) {
             Row(
                 Modifier.fillMaxWidth().dashedBorder(BS.ink.copy(alpha = 0.14f), 16.dp).padding(horizontal = 14.dp, vertical = 12.dp),
@@ -254,10 +264,10 @@ internal fun Setlist(songs: List<AppSong>) {
                                 LineIcon(LineIcons.link, 11.dp, BS.inkDim)
                                 Text("MEDLEY · ${run.songs.size} CANCIONES SEGUIDAS", style = bsLabel(10, 0.18f), color = BS.inkDim)
                             }
-                            run.songs.forEach { (number, song) -> SongRow(number, song) }
+                            run.songs.forEach { (number, song) -> SongRow(number, song, set) }
                         }
                     } else {
-                        run.songs.firstOrNull()?.let { (number, song) -> SongRow(number, song) }
+                        run.songs.firstOrNull()?.let { (number, song) -> SongRow(number, song, set) }
                     }
                 }
             }
@@ -271,14 +281,17 @@ internal fun Setlist(songs: List<AppSong>) {
  */
 val LocalOpenSong = staticCompositionLocalOf<((SongSeed) -> Unit)?> { null }
 
+/** Opens Atril over everything (`StageScreen.kt`); null in a drawing test, where there is no button for it. */
+val LocalOpenStage = staticCompositionLocalOf<((Stage) -> Unit)?> { null }
+
 /** The song whose page a set was opened from: its row in that set is marked and opens nothing. */
 val LocalCurrentSong = staticCompositionLocalOf<String?> { null }
 
-/** A song on the setlist: cover with its place, title, author and tempo, who leads it, and the key. */
+/** A song on the setlist: cover with its place, title, author and tempo, who leads it, and the key. Its page keeps [set]. */
 @Composable
-fun SongRow(number: Int, song: AppSong) {
+fun SongRow(number: Int, song: AppSong, set: List<AppSong> = emptyList()) {
     val openSong = LocalOpenSong.current
-    val seed = remember(song) { SongSeed.of(song) }
+    val seed = remember(song, set) { SongSeed.of(song, set) }
     val current = LocalCurrentSong.current?.let { it == song.slug } == true
     val tap = if (!current && openSong != null && seed != null) Modifier.clickable(role = Role.Button, onClickLabel = "Abrir la canción") { openSong(seed) } else Modifier
     Row(Modifier.fillMaxWidth().then(tap).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
