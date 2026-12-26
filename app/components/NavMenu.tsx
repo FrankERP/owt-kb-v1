@@ -11,6 +11,7 @@ import Presence from "@/app/components/ui/Presence";
 import Skeleton from "@/app/components/ui/Skeleton";
 import { useMediaQuery } from "@/app/components/ui/useMediaQuery";
 import { COMPUTER, SHORTCUTS_EVENT } from "@/app/utils/shortcuts";
+import { availableSections, navAccess } from "./navSections";
 
 // Cache the badge count briefly so it isn't refetched on every navigation.
 const NOTIF_KEY = "owt_notif_count";
@@ -128,7 +129,8 @@ export default function NavMenu() {
       <MenuItem href="/me">Mi semana</MenuItem>
       <MenuItem href="/me/disponibilidad">Disponibilidad</MenuItem>
       <MenuItem href="/me/ajustes">Ajustes</MenuItem>
-      {computer && <MenuItem onSelect={() => window.dispatchEvent(new Event(SHORTCUTS_EVENT))}>Atajos de teclado</MenuItem>}
+      {/* Its keys are all Alabanza's (`shortcutList`). */}
+      {computer && availableSections(navAccess(user)).includes("worship") && <MenuItem onSelect={() => window.dispatchEvent(new Event(SHORTCUTS_EVENT))}>Atajos de teclado</MenuItem>}
       {/* People across every ministry: no ministry's nav holds it (ADR-0075).
           The session role, so it is gone while impersonating. */}
       {user.role === "super-admin" && (

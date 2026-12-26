@@ -7,9 +7,10 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { usePlayer } from "@/app/context/PlayerContext";
 import { useStage } from "@/app/context/StageContext";
-import { COMPUTER, isPressableTarget, isTypingTarget, LIBRARY_SEARCH_ID, SHORTCUT_LIST, shortcutFor, SHORTCUTS_EVENT } from "@/app/utils/shortcuts";
+import { COMPUTER, hasCommandKey, isPressableTarget, isTypingTarget, LIBRARY_SEARCH_ID, shortcutFor, shortcutList, SHORTCUTS_EVENT } from "@/app/utils/shortcuts";
 import { availableSections, navAccess } from "./navSections";
 import CueDialog from "./ui/CueDialog";
+import Keycap from "./ui/Keycap";
 import { useMediaQuery } from "./ui/useMediaQuery";
 
 /** The dialog on top, if any: layers are appended in the order they open. */
@@ -65,6 +66,7 @@ export default function KeyboardShortcuts() {
         }
         return;
       }
+      if (asked === "help" && !worship) return;
       e.preventDefault();
       if (asked === "play") togglePlay();
       else setHelp(true);
@@ -78,17 +80,20 @@ export default function KeyboardShortcuts() {
     };
   }, [computer, inStage, mix, togglePlay, worship]);
 
+  // The sheet only opens in a browser, so the server's «no» never paints.
+  const command = typeof navigator !== "undefined" && hasCommandKey(navigator.platform);
+
   return (
     <>
       <Link ref={searchLink} href={`/biblioteca#${LIBRARY_SEARCH_ID}`} prefetch={false} hidden tabIndex={-1} aria-hidden="true" />
       <CueDialog open={help} title="Atajos de teclado" label="Atajos de teclado" size="sm" onDismiss={() => setHelp(false)}>
         <dl className="divide-y divide-ink/[0.10] px-5 pb-5">
-          {SHORTCUT_LIST.map(({ keys, does }) => (
+          {shortcutList(command).map(({ keys, does }) => (
             <div key={does} className="flex items-center justify-between gap-4 py-3">
               <dt className="min-w-0 font-body text-[15px] text-ink">{does}</dt>
               <dd className="flex shrink-0 flex-wrap justify-end gap-1.5">
                 {keys.map((k) => (
-                  <kbd key={k} className="rounded border border-ink/[0.18] px-1.5 py-0.5 font-label text-[13px] font-semibold text-ink">{k}</kbd>
+                  <Keycap key={k}>{k}</Keycap>
                 ))}
               </dd>
             </div>

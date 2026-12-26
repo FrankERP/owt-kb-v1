@@ -23,6 +23,7 @@ import { LIBRARY_SEARCH_ID } from "@/app/utils/shortcuts";
 import { plural } from "@/app/utils/plural";
 import AnimatedList from "./ui/AnimatedList";
 import Button from "./ui/Button";
+import Keycap from "./ui/Keycap";
 import LibraryFilters from "./LibraryFilters";
 import LibraryLetterRail from "./LibraryLetterRail";
 import LibraryRow from "./LibraryRow";
@@ -254,6 +255,8 @@ export default function LibraryIndex(props: LibraryIndexProps) {
             aria-label="Buscar canciones por título, artista o tonalidad"
             className="w-full min-w-0 bg-transparent py-3.5 font-body text-[16px] text-ink placeholder:text-ink-dim focus:outline-none sm:text-[17px]"
           />
+          {/* The key that lands here (`shortcuts.ts`), where there is a keyboard. It gives its place to what is typed. */}
+          {!filters.q && <Keycap aria-hidden="true" className="pointer-events-none hidden shrink-0 text-ink-dim [@media(pointer:fine)]:inline-block">/</Keycap>}
         </label>
         <LibraryFilters filters={filters} onChange={set} tags={tags} authors={authors} keys={keys} resultCount={filtered.length} />
       </div>

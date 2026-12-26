@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest";
-import { isPressableTarget, isTypingTarget, shortcutFor, type KeyPress, type ShortcutScene } from "../shortcuts";
+import { hasCommandKey, isPressableTarget, isTypingTarget, shortcutFor, shortcutList, type KeyPress, type ShortcutScene } from "../shortcuts";
 
-const press = (key: string, extra: Partial<KeyPress> = {}): KeyPress => ({ key, metaKey: false, ctrlKey: false, altKey: false, repeat: false, ...extra });
+const press = (key: string, extra: Partial<KeyPress> = {}): KeyPress => ({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, repeat: false, ...extra });
 const page: ShortcutScene = { typing: false, pressable: false, stage: false, dialog: false, dialogHasKey: false, mix: true };
 const ALL = [press("/"), press("k", { metaKey: true }), press(" "), press("+"), press("-"), press("?")];
 
@@ -16,7 +16,8 @@ describe("shortcutFor", () => {
     expect(ALL.map((e) => shortcutFor(e, { ...page, stage: true }))).toEqual(ALL.map(() => null));
   });
   it("leaves the browser's own: zoom, find, a held key", () => {
-    expect([press("+", { metaKey: true }), press("-", { ctrlKey: true }), press("/", { ctrlKey: true }), press("+", { repeat: true })].map((e) => shortcutFor(e, page))).toEqual([null, null, null, null]);
+    expect([press("+", { metaKey: true }), press("-", { ctrlKey: true }), press("/", { ctrlKey: true }), press("+", { repeat: true }), press("K", { ctrlKey: true, shiftKey: true }), press("k", { metaKey: true, shiftKey: true })].map((e) => shortcutFor(e, page))).toEqual(Array(6).fill(null));
+    expect(shortcutFor(press("?", { shiftKey: true }), page)).toBe("help");
   });
   it("Space needs a mix, and leaves a focused control its own press", () => {
     expect(shortcutFor(press(" "), { ...page, mix: false })).toBeNull();
@@ -28,6 +29,13 @@ describe("shortcutFor", () => {
     const confirm = { ...page, dialog: true };
     expect(ALL.map((e) => shortcutFor(e, confirm))).toEqual(ALL.map(() => null));
     expect(ALL.map((e) => shortcutFor(e, { ...confirm, dialogHasKey: true }))).toEqual([null, null, "play", "keyUp", "keyDown", null]);
+  });
+});
+
+describe("shortcutList", () => {
+  it("names the one key this computer has", () => {
+    expect(shortcutList(hasCommandKey("MacIntel"))[0].keys).toEqual(["/", "⌘ K"]);
+    expect(shortcutList(hasCommandKey("Win32"))[0].keys).toEqual(["/", "Ctrl K"]);
   });
 });
 
