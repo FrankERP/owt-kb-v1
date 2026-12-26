@@ -54,6 +54,20 @@ export interface PlayerQueue {
   index: number;
 }
 
+/** A part played over and over, in seconds. `b` is null while only its start is marked. */
+export interface PlayerLoop {
+  a: number;
+  b: number | null;
+}
+
+/** The speeds of a mix. Below half, a stretched voice stops being one. */
+export const PLAYER_RATES = [1, 0.75, 0.5] as const;
+export const nextRate = (rate: number): number =>
+  PLAYER_RATES[((PLAYER_RATES as readonly number[]).indexOf(rate) + 1) % PLAYER_RATES.length];
+
+/** Shorter than this a part is a double tap, not a phrase. */
+const MIN_LOOP_S = 1;
+
 interface PlayerContextValue {
   player: PlayerState;
   /** Counts the tracks that failed with nothing left to move on to. `AudioPlayer` says so in a
@@ -71,6 +85,13 @@ interface PlayerContextValue {
   closePlayer: (fallback?: HTMLElement | null) => void;
   seek: (fraction: number) => void;
   getAudio: () => HTMLAudioElement | null;
+  /** The speed, kept from one mix to the next until the player closes. */
+  rate: number;
+  setRate: (rate: number) => void;
+  loop: PlayerLoop | null;
+  /** The first call marks where the part starts, the second where it ends (and starts repeating it). */
+  markLoop: () => void;
+  clearLoop: () => void;
   audioReady: boolean;
   sheet: SongSheetData | null;
   sheetLoading: boolean;
@@ -101,6 +122,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // The `ended` listener is registered once, so it reads the run through a ref.
   const queueRef = useRef<PlayerQueue | null>(null);
   const [audioReady, setAudioReady] = useState(false);
+  const [rate, setRateState] = useState(1);
+  const [loop, setLoopState] = useState<PlayerLoop | null>(null);
+  // Read by the `timeupdate` listener, registered once.
+  const loopRef = useRef<PlayerLoop | null>(null);
+  const setLoop = useCallback((next: PlayerLoop | null) => {
+    loopRef.current = next;
+    setLoopState(next);
+  }, []);
   const [sheet, setSheet] = useState<SongSheetData | null>(null);
   const [sheetLoading, setSheetLoading] = useState(false);
   const [sheetError, setSheetError] = useState(false);
@@ -111,11 +140,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const load = useCallback((track: AudioTrack) => {
     const el = audioRef.current;
     if (!el) return;
+    // A part belongs to the song it was marked in.
+    setLoop(null);
     el.src = track.url;
     loadedRef.current = true;
     setPlayer({ track, isPlaying: true, loading: true });
     startPlayback(el, () => setPlayer(p => (p.track === track ? { ...p, isPlaying: false, loading: false } : p)));
-  }, []);
+  }, [setLoop]);
 
   const setRun = useCallback((next: PlayerQueue | null) => {
     queueRef.current = next;
@@ -139,6 +170,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     audioRef.current = el;
     setAudioReady(true);
     const onEnd = () => {
+      // A part marked up to the very end never reaches the check in `onTime`.
+      const part = loopRef.current;
+      if (part && part.b !== null) {
+        el.currentTime = part.a;
+        startPlayback(el, () => setPlayer(p => ({ ...p, isPlaying: false, loading: false })));
+        return;
+      }
       if (!advance(1)) setPlayer(p => ({ ...p, isPlaying: false, loading: false }));
     };
     // A mix that fails to load mid-run (a 404, a session that expired) moves on to
@@ -153,12 +191,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     };
     const onWaiting = () => setPlayer(p => (p.isPlaying && !p.loading ? { ...p, loading: true } : p));
     const onSound = () => setPlayer(p => (p.loading ? { ...p, loading: false } : p));
+    // About four times a second: a phrase comes back within a quarter of a beat or so, close enough
+    // to play along with, and a timer of its own would drain a phone on a music stand.
+    const onTime = () => {
+      const part = loopRef.current;
+      if (part && part.b !== null && el.currentTime >= part.b) el.currentTime = part.a;
+    };
+    el.addEventListener("timeupdate", onTime);
     el.addEventListener("ended", onEnd);
     el.addEventListener("error", onError);
     el.addEventListener("waiting", onWaiting);
     el.addEventListener("playing", onSound);
     el.addEventListener("canplay", onSound);
     return () => {
+      el.removeEventListener("timeupdate", onTime);
       el.removeEventListener("ended", onEnd);
       el.removeEventListener("error", onError);
       el.removeEventListener("waiting", onWaiting);
@@ -245,9 +291,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const closePlayer = useCallback((fallback?: HTMLElement | null) => {
     setRun(null);
+    setLoop(null);
+    setRateState(1);
     loadedRef.current = false;
     const el = audioRef.current;
-    if (el) { el.pause(); el.src = ""; }
+    if (el) { el.pause(); el.src = ""; el.defaultPlaybackRate = 1; el.playbackRate = 1; }
     setPlayer({ track: null, isPlaying: false, loading: false });
     if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
       try { navigator.mediaSession.metadata = null; } catch { /* unsupported */ }
@@ -259,13 +307,42 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       focusableTarget(fallback) ??
       focusableTarget(document.querySelector<HTMLElement>("main[data-route-main]"));
     target?.focus?.({ preventScroll: true });
-  }, [setRun]);
+  }, [setRun, setLoop]);
 
   const seek = useCallback((fraction: number) => {
     const el = audioRef.current;
     if (!el || !el.duration) return;
-    el.currentTime = fraction * el.duration;
+    const to = fraction * el.duration;
+    // Going somewhere else on purpose ends the part; staying inside it does not.
+    const part = loopRef.current;
+    if (part && (to < part.a - 0.5 || (part.b !== null && to >= part.b))) setLoop(null);
+    el.currentTime = to;
+  }, [setLoop]);
+
+  const setRate = useCallback((next: number) => {
+    const el = audioRef.current;
+    // Both: loading the next mix resets the speed to the element's default.
+    if (el) { el.defaultPlaybackRate = next; el.playbackRate = next; }
+    setRateState(next);
   }, []);
+
+  const markLoop = useCallback(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    const now = el.currentTime;
+    const part = loopRef.current;
+    if (!part || part.b !== null) {
+      setLoop({ a: now, b: null });
+      return;
+    }
+    // Marked backwards, the two ends change places: what was heard between them is the part.
+    const [a, b] = now < part.a ? [now, part.a] : [part.a, now];
+    if (b - a < MIN_LOOP_S) return;
+    setLoop({ a, b });
+    el.currentTime = a;
+  }, [setLoop]);
+
+  const clearLoop = useCallback(() => setLoop(null), [setLoop]);
 
   const openSheet = useCallback(async (songId: string, playKey?: string) => {
     sheetRequestRef.current.controller?.abort();
@@ -306,8 +383,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // every consumer (all ~140 song cards) re-renders on any parent render. The
   // callbacks are already stable (useCallback), so only the state values matter.
   const value = useMemo(
-    () => ({ player, loadFailures, playTrack, queue, playQueue, skip, togglePlay, closePlayer, seek, getAudio, audioReady, sheet, sheetLoading, sheetError, sheetPlayKey, openSheet, closeSheet }),
-    [player, loadFailures, playTrack, queue, playQueue, skip, togglePlay, closePlayer, seek, getAudio, audioReady, sheet, sheetLoading, sheetError, sheetPlayKey, openSheet, closeSheet],
+    () => ({ player, loadFailures, playTrack, queue, playQueue, skip, togglePlay, closePlayer, seek, getAudio, audioReady, rate, setRate, loop, markLoop, clearLoop, sheet, sheetLoading, sheetError, sheetPlayKey, openSheet, closeSheet }),
+    [player, loadFailures, playTrack, queue, playQueue, skip, togglePlay, closePlayer, seek, getAudio, audioReady, rate, setRate, loop, markLoop, clearLoop, sheet, sheetLoading, sheetError, sheetPlayKey, openSheet, closeSheet],
   );
 
   return (

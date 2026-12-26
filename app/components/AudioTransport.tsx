@@ -4,6 +4,7 @@ import { AudioTrack } from "@/app/context/PlayerContext";
 import PlayPauseGlyph from "@/app/components/ui/PlayPauseGlyph";
 import { formatClock } from "@/app/utils/formatClock";
 import { formatKey } from "@/app/utils/formatKey";
+import { useScrub } from "@/app/components/song/useScrub";
 
 export default function AudioTransport({
   track,
@@ -32,6 +33,8 @@ export default function AudioTransport({
   queue?: { index: number; total: number } | null;
   onSkip?: (delta: 1 | -1) => void;
 }) {
+  const { scrub, handlers, swallowClick } = useScrub(duration > 0 ? onSeek : undefined);
+  const shownTime = scrub === null ? currentTime : scrub * duration;
   const run = queue && queue.total > 1 && onSkip ? queue : null;
   return (
     <div className="max-w-7xl mx-auto flex items-center gap-3 px-4 py-3">
@@ -83,7 +86,7 @@ export default function AudioTransport({
               «Máximo», where the same string is ~48px. A minimum keeps the two
               readouts aligned without capping them. */}
           <span className="min-w-8 shrink-0 text-right font-label text-[11px] tabular-nums text-mono-600">
-            {formatClock(currentTime)}
+            {formatClock(shownTime)}
           </span>
           <div
             role="slider"
@@ -91,10 +94,14 @@ export default function AudioTransport({
             aria-label={`Barra de progreso de ${track.songTitle} — ${track.title}`}
             aria-valuemin={0}
             aria-valuemax={Math.round(duration)}
-            aria-valuenow={Math.round(currentTime)}
-            aria-valuetext={formatClock(currentTime)}
-            className="group relative h-1.5 flex-1 cursor-pointer rounded-full bg-accent-deep/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised-alt"
+            aria-valuenow={Math.round(shownTime)}
+            aria-valuetext={formatClock(shownTime)}
+            // 32 px to grab, 6 px to see: a finger drags the box, and the negative margin gives the row
+            // back the height it had.
+            className="group -my-3 flex h-8 flex-1 cursor-pointer touch-pan-y items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised-alt"
+            {...handlers}
             onClick={(e) => {
+              if (swallowClick()) return;
               const rect = e.currentTarget.getBoundingClientRect();
               onSeek((e.clientX - rect.left) / rect.width);
             }}
@@ -111,19 +118,14 @@ export default function AudioTransport({
               }
             }}
           >
-            {/* Clips the fill only — the hit overlay below stays a direct child of
-                the track, unclipped, so its `-top-1/-bottom-1` reach past the
-                1.5px track still lands (an `overflow-hidden` on the track itself
-                shrank the seek zone from ~14px to 6px). The track keeps its own
-                `rounded-full` for the visible edge. */}
-            <div className="absolute inset-0 rounded-full overflow-hidden">
+            <div className={`relative w-full overflow-hidden rounded-full bg-accent-deep/60 transition-transform duration-fast ease-out-brand ${scrub === null ? "" : "scale-y-150"} h-1.5`}>
               <div
                 data-progress-fill
-                className="h-full w-full origin-left bg-accent transition-transform duration-fast ease-out-brand group-hover:bg-accent/80"
-                style={{ transform: `scaleX(${progress})` }}
+                // Under a finger the fill is the finger; the easing is for the audio's own ticks.
+                className={`h-full w-full origin-left bg-accent group-hover:bg-accent/80 ${scrub === null ? "transition-transform duration-fast ease-out-brand" : ""}`}
+                style={{ transform: `scaleX(${scrub ?? progress})` }}
               />
             </div>
-            <div className="absolute inset-y-0 -bottom-1 -top-1 left-0 right-0 opacity-0 group-hover:opacity-100" style={{ cursor: "pointer" }} />
           </div>
           <span className="min-w-8 shrink-0 font-label text-[11px] tabular-nums text-mono-600">
             {formatClock(duration)}

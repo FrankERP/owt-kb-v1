@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Setlist, SetlistSong } from "../utils/interface";
 import { buildRuns } from "../utils/medley";
 import { ChainLinkIcon } from "./ChainLinkIcon";
 import PracticePlaylistButton from "./PracticePlaylistButton";
 import Button from "./ui/Button";
 import { usePlayer } from "@/app/context/PlayerContext";
+import { useStage } from "@/app/context/StageContext";
+import type { SetRun } from "@/app/utils/stage";
 import { useSession } from "next-auth/react";
 import { SetlistEditor } from "./admin/SetlistEditor";
 import ServiceMessagesDialog from "./admin/ServiceMessagesDialog";
@@ -42,7 +44,7 @@ import SongCover from "./service/SongCover";
 import SeatIcon from "./service/SeatIcon";
 import Link from "next/link";
 import { pendingProposalDetail, type HomePendingProposal } from "@/app/utils/homePendingProposal";
-import { ChevronRightIcon, ClockIcon, MegaphoneIcon, MessageIcon, MetronomeIcon, MusicNoteIcon } from "./ui/icons";
+import { ChevronRightIcon, ClockIcon, ExpandIcon, MegaphoneIcon, MessageIcon, MetronomeIcon, MusicNoteIcon } from "./ui/icons";
 
 export interface DayCardProps {
   day: string;
@@ -139,6 +141,22 @@ const NEUTRAL = "--ink-dim-rgb";
 
 export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLeadSongs, instruments, fohTeam, bgvs, chorus, roleId, serviceId, isNext, layout = "card", hero = false, sheet: sheetProp = false, identity = true, lit = false, photos, viewerTypes, viewerName, viewerIsAdmin, pendingProposal }: DayCardProps) {
   const { openSheet } = usePlayer();
+  const { rememberRun, openStage } = useStage();
+  // The set as a song opened from it needs it: what comes next, and Atril (`utils/stage.ts`).
+  const songs = setlist?.songs;
+  const dayRun = useMemo<SetRun>(
+    () => ({
+      songs: (songs ?? []).map((s) => ({ id: s._id, slug: s.slug?.current ?? null, title: s.title, key: s.play_key || null })),
+    }),
+    [songs],
+  );
+  const openFromSet = useCallback(
+    (songId: string, playKey?: string) => {
+      rememberRun(dayRun);
+      openSheet(songId, playKey);
+    },
+    [dayRun, openSheet, rememberRun],
+  );
   const { data: session } = useSession();
   const { toast } = useToast();
   const [editSetlist, setEditSetlist] = useState(false);
@@ -235,7 +253,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
   const actionSlug = actionsFor?.slug?.current;
   const quickActions: QuickAction[] = actionsFor
     ? [
-        { label: "Abrir", onSelect: () => openSheet(actionsFor._id, actionsFor.play_key || undefined) },
+        { label: "Abrir", onSelect: () => openFromSet(actionsFor._id, actionsFor.play_key || undefined) },
         ...(actionSlug
           ? [
               {
@@ -274,6 +292,15 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
               Setlist{sheet && <span className="text-ink-dim"> · {setlist!.songs.length}</span>}
             </h4>
             <div className="flex items-center gap-3">
+              {/* The whole set on a stand, from its first song (Atril). */}
+              <button
+                type="button"
+                onClick={() => { rememberRun(dayRun); openStage(dayRun); }}
+                className="flex items-center gap-1 font-body font-semibold leading-tight text-xs text-mono-500 hover:text-accent transition-colors"
+              >
+                <ExpandIcon size={11} />
+                Atril
+              </button>
               {!hero && <PracticePlaylistButton songs={setlist!.songs} mySeat={mySeat} accentVar="--accent-rgb" />}
               {canEdit && date && (
                 <button
@@ -293,7 +320,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
                 const { song, n } = run.kind === "single" ? run : run.songs[0];
                 return (
                   <li key={song._id}>
-                    <SongRow song={song} n={n} onOpen={openSheet} onQuickActions={onQuickActions} sheet={sheet} />
+                    <SongRow song={song} n={n} onOpen={openFromSet} onQuickActions={onQuickActions} sheet={sheet} />
                   </li>
                 );
               }
@@ -307,7 +334,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
                       <span className="font-label text-[10px] uppercase tracking-[0.18em]">Medley · {run.songs.length} canciones seguidas</span>
                     </div>
                     {run.songs.map(({ song, n }) => (
-                      <SongRow key={song._id} song={song} n={n} onOpen={openSheet} onQuickActions={onQuickActions} dense sheet inset />
+                      <SongRow key={song._id} song={song} n={n} onOpen={openFromSet} onQuickActions={onQuickActions} dense sheet inset />
                     ))}
                   </li>
                 );
@@ -335,7 +362,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
                       {si > 0 && (
                         <span className="block w-4 text-center font-label text-[11px] leading-none -my-0.5" style={{ color: `${themeColour(NEUTRAL, 0.6)}` }}>+</span>
                       )}
-                      <SongRow song={song} n={n} onOpen={openSheet} onQuickActions={onQuickActions} dense />
+                      <SongRow song={song} n={n} onOpen={openFromSet} onQuickActions={onQuickActions} dense />
                     </div>
                   ))}
                 </li>

@@ -9,6 +9,7 @@ import ActivityPing from "../components/ActivityPing";
 import ImpersonationBanner from "../components/ImpersonationBanner";
 import AudioPlayer from "../components/AudioPlayer";
 import SongSheet from "../components/SongSheet";
+import StageMode from "@/app/components/song/StageMode";
 import BottomNav from "../components/BottomNav";
 import TextScaleBootstrap from "../components/TextScaleBootstrap";
 import PullToRefresh from "../components/ui/PullToRefresh";
@@ -101,6 +102,7 @@ export default function RootLayout({
           <TextScaleBootstrap />
           <AudioPlayer />
           <SongSheet />
+          <StageMode />
           <BottomNav />
           <AssistantBubble />
         </Provider>

@@ -1157,11 +1157,18 @@ a practice surface. See spec Part XIV for the full ledger; the motion-relevant p
   which key SOUNDS: `ChordChart` counts its own offset from the key its version is written in.
 - **The hero drawer is the page's ONE 12-key picker.** `SongHeroPills` discloses a
   `SegmentedControl` of the twelve notes inside a `Collapse`; `ChordChart`'s old 12-button
-  strip is now a ± pair with a `NumberRoll` readout and an «Original» reset. Two 12-key
+  strip is now `KeyStepper` (− key +, the capo under the key, the key itself the way back to the
+  written one). Two 12-key
   strips on one page is the "too many buttons" smell R3 F3 removed. The radiogroup's value
   is the sounding ROOT (a "Gm" song sounds "Am", which matches no option), and each option's
   visible label carries `normal-case` — the control uppercases its options for
   CALENDARIO / LISTA, and a flat left alone reads "EB", which is not a note.
+- **Only the chords move when the key changes** (ADR-0102). `ChartLines` keys each chord's span on its
+  own text, so a new name replays `animate-chord-up` or `animate-chord-down` (transform and opacity,
+  `--motion-base`) by the direction of the change. The chart and its words are never remounted; until
+  2026-12-26 the whole chart faded in again on every half tone. No motion on the first paint.
+- **Atril turns the page with the scroller's own smooth scroll**, `auto` under reduced motion. The next
+  page is measured from where a turn already under way is going, so two quick presses are two pages.
 - **The tempo pill is CSS-clocked by a custom property.** `TempoPill` publishes
   `--tempo-period: ${60000 / bpm}ms` inline and `.brand-tempo-pill[data-active="true"]::after`
   runs `@keyframes brand-tempo-pulse` on it — **no `setInterval`, no rAF loop**, so a

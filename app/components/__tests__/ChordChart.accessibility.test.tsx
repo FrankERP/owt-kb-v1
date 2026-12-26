@@ -2,8 +2,9 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import ChordChart from "../ChordChart";
+import SongReadingHeader from "../song/SongReadingHeader";
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); localStorage.clear(); });
 
 describe("ChordChart accessibility", () => {
   it("names duplicate chart selectors and exposes pressed state", () => {
@@ -34,8 +35,9 @@ describe("ChordChart accessibility", () => {
   });
 
   it("names the chord visibility switch while preserving checked state", () => {
-    const { getByRole } = render(<ChordChart charts={[{ key: "C", content: "[C]Gloria" }]} />);
+    const { getByRole } = render(<SongReadingHeader title={<h2>Letra</h2>} chords />);
 
+    fireEvent.click(getByRole("button", { name: "Tamaño de letra y acordes" }));
     const toggle = getByRole("switch", { name: "Mostrar acordes" });
     expect(toggle.getAttribute("aria-checked")).toBe("true");
 

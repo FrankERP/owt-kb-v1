@@ -58,11 +58,13 @@ export function songSections(
     !!post?.musicalReferenceUrl || !!post?.lyricsVideoUrl || filled(post?.referenceLinks);
 
   return [
+    // The words first (2026-12-26): they are what a song is opened for, and on a phone the chart sat
+    // under the mixes and the videos. What it sounds like is one tap away in the hero.
+    { id: "letra" as const,      label: "Letra",      show: hasLyrics },
     { id: "ensayo" as const,     label: "Ensayo",     show: filled(post?.rehearsalMixes) },
     { id: "audio" as const,      label: "Audio",      show: filled(post?.audioTracks) },
     { id: "tutoriales" as const, label: "Tutoriales", show: filled(post?.tutorials2) },
     { id: "referencia" as const, label: "Referencia", show: hasRefLinks },
-    { id: "letra" as const,      label: "Letra",      show: hasLyrics },
     { id: "historial" as const,  label: "Historial",  show: historyCount > 0 },
   ].filter((s) => s.show);
 }
