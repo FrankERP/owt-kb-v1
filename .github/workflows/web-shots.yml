@@ -1,0 +1,30 @@
+name: Web shots
+on:
+  push:
+    branches: [claude/premium-design-shots]
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_SANITY_PROJECT_ID: gallery0
+      NEXT_PUBLIC_SANITY_DATASET: gallery
+      NEXTAUTH_SECRET: only-for-the-gallery
+      NEXTAUTH_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Build, or fall back to dev
+        run: |
+          if npm run build > build.log 2>&1; then echo ok; (npx next start -p 3000 > server.log 2>&1 &); else tail -40 build.log; (npx next dev -p 3000 > server.log 2>&1 &); fi
+          for i in $(seq 1 60); do curl -sf -o /dev/null http://localhost:3000/theme-gallery/dark/nav && break; sleep 2; done
+      - run: node e2e/shots.mjs
+      - if: always()
+        run: |
+          tail -20 server.log || true
+          echo "BEGIN-WEB-SHOTS"; tar -czf - shots-out | base64 -w 120; echo "END-WEB-SHOTS"
