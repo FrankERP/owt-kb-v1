@@ -2,6 +2,8 @@ package com.owtbackstage.core
 
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
@@ -104,6 +106,20 @@ class AppControllerTest {
         val state = r.controller.state.value
         assertEquals(Phase.Offline, state.phase)
         assertEquals(AppController.NO_CONNECTION, state.banner)
+    }
+
+    /** A session with nothing kept waits over the page's skeleton, never on a blank screen; with a copy, it shows at once. */
+    @Test fun aSessionWithNothingKeptEntersOverTheSkeleton() = runBlocking {
+        val r = rig()
+        r.transport.enqueue(ME, ScriptedTransport.Reply(200, meJson))
+        r.transport.enqueue(SERVICES, ScriptedTransport.Reply(200, servicesJson))
+        val phases = mutableListOf<Phase>()
+        val watching = launch(Dispatchers.Unconfined) { r.controller.state.collect { if (phases.lastOrNull() != it.phase) phases.add(it.phase) } }
+        r.controller.start()
+        watching.cancel()
+        assertEquals(listOf(Phase.Starting, Phase.Entering), phases.take(2))
+        assertTrue(phases[2] is Phase.SignedIn)
+        assertEquals(3, phases.size)
     }
 
     @Test fun lockedStoreIsNotSignedOut() = runBlocking {

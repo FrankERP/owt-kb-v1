@@ -32,11 +32,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
 import com.owtbackstage.core.BackstageJson
 import com.owtbackstage.core.Catalogue
 import com.owtbackstage.core.LibraryFilters
 import androidx.compose.runtime.collectAsState
+import com.owtbackstage.core.PushOpen
+import com.owtbackstage.core.ServicePart
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -182,8 +185,8 @@ interface AppActions {
     /** Push: this install's registration; none in a drawing test, where no push row shows. */
     val push: PushRegistrar? get() = null
 
-    /** A tapped push's path, waiting to open; none in a drawing test. */
-    val pushOpens: StateFlow<String?>? get() = null
+    /** A tapped push, waiting to open; none in a drawing test. */
+    val pushOpens: StateFlow<PushOpen?>? get() = null
 
     /** The tapped push has opened. */
     fun pushOpened() {}
@@ -335,11 +338,40 @@ fun BackstageApp(state: AppState, now: Long, actions: AppActions, initialTab: Ma
             UpgradeScreen(line)
         } else {
             when (val phase = state.phase) {
+                // Under the phone's own launch screen (MainActivity holds it), or a frame of the page's background.
                 Phase.Starting -> Unit
+                Phase.Entering -> LaunchSkeleton()
                 is Phase.SignedOut -> SignInScreen(phase.notice, busy = false, onSignIn = actions::signIn)
                 Phase.SigningIn -> SignInScreen(null, busy = true, onSignIn = {})
                 Phase.Offline -> OfflineScreen(state.banner, actions::reconnect)
                 is Phase.SignedIn -> SignedIn(phase.me, state, now, actions, initialTab, initialSong)
+            }
+        }
+    }
+}
+
+/** Inicio before anything is known: its bar, its greeting and its cards as blocks, where they will be. */
+@Composable
+fun LaunchSkeleton() {
+    Column(Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = "Abriendo Backstage" }) {
+        Column(Modifier.background(BS.base).statusBarsPadding()) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+                Image(
+                    painterResource(R.drawable.backstage_mark),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)),
+                )
+                Text("BACKSTAGE", style = bsLabel(15, 0.2f), color = BS.ink, modifier = Modifier.align(Alignment.Center))
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.08f)))
+        }
+        ReadingColumn(max = 1000.dp) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 28.dp)) {
+                SkeletonBlock(110.dp, 16.dp)
+                Spacer(Modifier.height(12.dp))
+                SkeletonBlock(260.dp, 40.dp, 10.dp)
+                ServicesSkeleton()
             }
         }
     }
@@ -548,7 +580,9 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var showingNotices by rememberSaveable { mutableStateOf(false) }
     val pushStore = actions.push
     val push by (pushStore?.state ?: NoPush).collectAsState()
-    val pushPath by (actions.pushOpens ?: NoPushPath).collectAsState()
+    val pushOpen by (actions.pushOpens ?: NoPushOpen).collectAsState()
+    // The part of a service a tapped push or aviso is about, for the one page it opened.
+    var landing by remember { mutableStateOf<ServiceLanding?>(null) }
     val profileStore = actions.profile
     val profileState by (profileStore?.state ?: NoProfile).collectAsState()
     // «Activa las notificaciones» on Inicio (only for the people the app asks), under «Mi disponibilidad».
@@ -602,8 +636,10 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         }
     }
     LaunchedEffect(appToast) {
-        if (appToast != null) {
-            delay(2_500)
+        val line = appToast
+        if (line != null) {
+            // A line that explains something needs longer than «Guardado».
+            delay(if (line.length > 40) 4_000 else 2_500)
             appToast = null
         }
     }
@@ -740,7 +776,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
      * A tapped push or aviso opens what it is about: its ministry first (when the person has it), then its service on
      * Inicio, its Jóvenes meeting, or that ministry's page.
      */
-    fun openRoute(route: NoticeRoute, fallback: AppMinistry?) {
+    fun openRoute(route: NoticeRoute, fallback: AppMinistry?, part: ServicePart? = null) {
+        landing = null
         showingNotices = false
         showingProfile = false
         showingPlayer = false
@@ -799,6 +836,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 AppMinistry.Worship -> {
                     homeSong = null
                     homeOpenId = route.serviceId(loaded?.services.orEmpty())
+                    val opened = homeOpenId
+                    if (opened != null && part != null) landing = ServiceLanding(opened, part)
                     tabName = MainTab.Home.name
                 }
             }
@@ -817,10 +856,10 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
 
     // A tapped push opens what it is about, like a tapped notice: its service on Inicio when it is listed, else
     // Inicio. It waits while the services are still loading, so a push that launched the app still finds its service.
-    LaunchedEffect(pushPath, state.services is ServicesState.Loading) {
-        val path = pushPath ?: return@LaunchedEffect
+    LaunchedEffect(pushOpen, state.services is ServicesState.Loading) {
+        val open = pushOpen ?: return@LaunchedEffect
         if (state.services is ServicesState.Loading) return@LaunchedEffect
-        openRoute(NoticeRoute.from(path), null)
+        openRoute(NoticeRoute.from(open.path), null, ServicePart.of(open.kind, open.title))
         actions.pushOpened()
     }
 
@@ -959,6 +998,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                     page.service,
                                     if (page.tab == MainTab.Calendar) calendarState.window?.today ?: loaded?.today.orEmpty() else loaded?.today.orEmpty(),
                                     leave = { closeService() },
+                                    landing = landing?.takeIf { page.tab == MainTab.Home && it.roleId == page.service.id },
                                 )
                             }
                             page.propose != null -> {
@@ -1359,7 +1399,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                     // Read at once (the dot goes, back if the door does not answer), then open what it is about,
                     // as a tapped push does: its service on Inicio when it is listed, else Inicio itself.
                     actions.act { noticesStore.markRead(notice.id) }
-                    openRoute(NoticeRoute.from(notice.path), notice.ministry)
+                    openRoute(NoticeRoute.from(notice.path), notice.ministry, ServicePart.of(notice.kind, notice.title))
                 },
                 retry = { actions.act { noticesStore.load() } },
                 markAll = { actions.act { noticesStore.markAllRead() } },
@@ -1798,21 +1838,24 @@ private fun SkeletonCard(lines: Int) {
     }
 }
 
-/** A service's own page: the full card. */
+/** A service's own page: the full card. [landing]: what the push or aviso that opened it is about. */
 @Composable
-fun ServicePage(service: AppService, today: String, leave: () -> Unit = {}) {
+fun ServicePage(service: AppService, today: String, leave: () -> Unit = {}, landing: ServiceLanding? = null) {
     val opened = LocalServiceOpened.current
     LaunchedEffect(service.id) { opened(service.id) }
+    val scroll = rememberScrollState()
+    LandOn(landing, scroll)
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
+            .onGloballyPositioned { landing?.content = it }
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         ReadingColumn {
             Column {
-                ServiceFullCard(service, today)
+                CompositionLocalProvider(LocalServiceLanding provides landing) { ServiceFullCard(service, today) }
                 LocalServiceAdmin.current?.let { host -> Box(Modifier.padding(top = 18.dp)) { ServicePageAdmin(service, host.tools, leave) } }
             }
         }

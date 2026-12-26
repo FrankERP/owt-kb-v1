@@ -37,6 +37,9 @@ object PushPlatform {
 
     /** The notification's link inside the app (the web path the server sends as `data.path`). */
     const val PATH_EXTRA = "path"
+    /** What the push is about, when the server says it (`data.kind`, `data.title`): its page opens on that part. */
+    const val KIND_EXTRA = "kind"
+    const val TITLE_EXTRA = "title"
 
     private const val PREFS = "push"
     private const val ASKED_KEY = "push.asked"
@@ -123,7 +126,7 @@ object PushPlatform {
      * A push that arrived while the app is open (closed, the system draws it from the manifest's defaults). Tapping
      * it brings the app forward with [PATH_EXTRA], as the system's own notification does with `data.path`.
      */
-    fun show(context: Context, title: String?, body: String?, path: String?) {
+    fun show(context: Context, title: String?, body: String?, path: String?, kind: String? = null) {
         if (title.isNullOrEmpty() && body.isNullOrEmpty()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -131,6 +134,8 @@ object PushPlatform {
         val open = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             path?.let { putExtra(PATH_EXTRA, it) }
+            kind?.let { putExtra(KIND_EXTRA, it) }
+            title?.let { putExtra(TITLE_EXTRA, it) }
         }
         val id = (System.currentTimeMillis() and 0x7fffffff).toInt()
         val tap = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

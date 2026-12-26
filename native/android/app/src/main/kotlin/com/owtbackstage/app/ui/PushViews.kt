@@ -143,4 +143,4 @@ private fun PushIcon(icon: ImageVector) {
 internal val NoPush = kotlinx.coroutines.flow.MutableStateFlow(PushState())
 
 /** What a tapped push's path reads when there is no app around (a drawing test). */
-internal val NoPushPath = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+internal val NoPushOpen = kotlinx.coroutines.flow.MutableStateFlow<com.owtbackstage.core.PushOpen?>(null)

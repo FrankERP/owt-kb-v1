@@ -122,6 +122,47 @@ class ServiceDayTest {
         assertNull(ServiceDay.countdown("2026-11-28", "2026-11-27"))
     }
 
+    /** The day itself by the hour (package «Los momentos», A). 18:00 in Mexico City is 00:00 UTC of the next day. */
+    @Test fun theDayOfTheServiceCountsTheHours() {
+        fun at(clock: String, time: String? = "18:00", date: String = "2026-11-28", today: String = "2026-11-28") =
+            ServiceDay.countdown(today, date, time, java.time.OffsetDateTime.parse("2026-11-28T$clock-06:00").toInstant().toEpochMilli())?.text
+        assertEquals("Empieza en 9 h", at("08:59:59"))
+        assertEquals("Empieza en 2 h", at("15:01:00"))
+        assertEquals("Empieza en 2 h", at("16:00:00"))
+        assertEquals("Empieza en 1 h 59 min", at("16:01:00"))
+        assertEquals("Empieza en 1 h 1 min", at("16:59:00"))
+        assertEquals("Empieza en 1 h", at("17:00:59"))
+        assertEquals("Empieza en 59 min", at("17:01:00"))
+        assertEquals("Empieza en 1 min", at("17:59:59"))
+        assertEquals("En curso", at("18:00:00"))
+        assertEquals("En curso", at("19:59:59"))
+        assertEquals("Hoy", at("20:00:00"))
+        assertEquals("Hoy", at("23:59:00"))
+        // An unknown time, one that is not a time, and another day keep the day's word.
+        assertEquals("Hoy", at("12:00:00", time = null))
+        assertEquals("Hoy", at("12:00:00", time = "6 pm"))
+        assertEquals("Mañana", at("12:00:00", date = "2026-11-29"))
+        assertNull(at("12:00:00", date = "2026-11-27"))
+        // A list kept from another day: the clock in Mexico City says it is not today.
+        assertEquals("Hoy", at("12:00:00", date = "2026-11-27", today = "2026-11-27"))
+        val spoken = ServiceDay.countdown("2026-11-28", "2026-11-28", "18:00", java.time.OffsetDateTime.parse("2026-11-28T16:59:00-06:00").toInstant().toEpochMilli())
+        assertEquals("Empieza en 1 hora y 1 minuto", spoken?.spoken)
+    }
+
+    @Test fun theTeamOpensWhereTheCallerServes() {
+        fun section(id: String, vararg people: AppPerson) = AppSection(id, id, people.toList())
+        val service = AppService(
+            id = "s", date = "2026-11-28", title = "Domingo",
+            sections = listOf(
+                section("voces", AppPerson("Ana", "Lead"), AppPerson("Beto", "BGV")),
+                section("banda", AppPerson("Tú", "Keys", mine = true)),
+                section("cabina", AppPerson("Caro", "Console"), AppPerson("caro ", "Slides")),
+            ),
+        )
+        assertEquals("mine, and a person seated twice", setOf("banda", "cabina"), service.openSections(all = false))
+        assertEquals(setOf("voces", "banda", "cabina"), service.openSections(all = true))
+    }
+
     @Test fun labelsAreSpanish() {
         assertEquals("domingo 29 de noviembre", ServiceDay.longLabel("2026-11-29"))
         assertEquals("Domingo 29 de noviembre", ServiceDay.longLabel("2026-11-29").capitalizedFirst())

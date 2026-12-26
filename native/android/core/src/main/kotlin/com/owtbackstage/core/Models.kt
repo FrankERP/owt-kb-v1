@@ -159,6 +159,14 @@ data class AppService(
     /** Who leads, for the folded card's «Lead Jaime y Luli». */
     val leads: List<AppPerson> get() = sections.firstOrNull { it.id == "voces" }?.people?.filter { it.seat == "Lead" }.orEmpty()
 
+    /**
+     * The team sections that start open (the web's `defaultOpenSections`): the ones where the caller serves, and any that
+     * seats one person twice, so the double booking is never folded away. An admin ([all]) starts with every one.
+     */
+    fun openSections(all: Boolean): Set<String> = sections.filter { section ->
+        all || section.people.any { it.mine } || uniqueFaces(section.people).size < section.people.size
+    }.map { it.id }.toSet()
+
     /** Everyone on the service, in section order, for the face stack. */
     val people: List<AppPerson> get() = sections.flatMap { it.people }
 

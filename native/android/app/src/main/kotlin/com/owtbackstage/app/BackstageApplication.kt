@@ -18,6 +18,7 @@ import com.owtbackstage.core.OkHttpTransport
 import com.owtbackstage.core.MemberActivity
 import com.owtbackstage.core.MemberActivityOutcome
 import com.owtbackstage.core.ProfileStore
+import com.owtbackstage.core.PushOpen
 import com.owtbackstage.core.Reentry
 import com.owtbackstage.core.CalendarRead
 import com.owtbackstage.core.AdminProposalsStore
@@ -223,7 +224,7 @@ class BackstageApplication : Application() {
     }
 
     /** A tapped push's path, held until the signed-in screens can open it (the iPhone's `pushTapped`). */
-    val pushOpens = MutableStateFlow<String?>(null)
+    val pushOpens = MutableStateFlow<PushOpen?>(null)
 
     /** The Biblioteca: the catalogue and the songs opened in this run, kept while the app lives, over the songs kept on the phone. */
     val library: LibraryStore by lazy { LibraryStore(LibraryStore.Calls.live(api, controller, keptSongs)) }

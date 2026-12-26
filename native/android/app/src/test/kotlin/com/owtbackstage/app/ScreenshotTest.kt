@@ -200,6 +200,9 @@ class ScreenshotTest {
         BackstageApp(AppState(phase = Phase.SignedOut(AppController.ACCOUNT_DISABLED)), SampleData.NOW, NoActions)
     }
 
+    /** Signed in with nothing kept on the phone yet: the first frame. */
+    @Test fun launchSkeleton() = shot("145-abriendo") { BackstageApp(AppState(phase = Phase.Entering), SampleData.NOW, NoActions) }
+
     @Test fun home() = shot("03-inicio") { BackstageApp(signedIn, SampleData.NOW, NoActions) }
 
     @Test fun homeLight() = shot("04-inicio-claro", dark = false) { BackstageApp(signedIn, SampleData.NOW, NoActions) }
