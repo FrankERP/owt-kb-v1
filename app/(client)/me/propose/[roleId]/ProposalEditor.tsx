@@ -13,6 +13,8 @@ import ApprovedStamp from "@/app/components/ApprovedStamp";
 import { useTransientValue } from "@/app/utils/useTransientValue";
 import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, MusicNoteIcon, PlusIcon, UndoIcon } from "@/app/components/ui/icons";
 import { formatKey, formatKeys } from "@/app/utils/formatKey";
+import { pageLinkOf } from "@/app/utils/useUnsavedGuard";
+import { useReorder } from "@/app/components/ui/useReorder";
 import { reviewComment } from "@/app/utils/proposalThread";
 import { PROPOSAL_NOTES_MAX } from "@/app/utils/proposalNotesLimit";
 
@@ -252,29 +254,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
     .map(c => c.name)
     .filter(Boolean);
 
-  // Drag-and-drop
-  const dragIdx    = useRef<number | null>(null);
-  const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
-  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
-
-  const onDragStart = (idx: number) => { dragIdx.current = idx; setDraggingIdx(idx); };
-  const onDragOver  = (e: React.DragEvent, idx: number) => { e.preventDefault(); setDragOverIdx(idx); };
-  const onDrop      = (targetIdx: number) => {
-    const from = dragIdx.current;
-    if (from === null || from === targetIdx) { setDragOverIdx(null); return; }
-    setSongs(prev => {
-      const next = [...prev];
-      const [item] = next.splice(from, 1);
-      next.splice(targetIdx, 0, item);
-      // Reordering can break a medley apart or interleave two — re-derive tags.
-      return normalizeMedleyTags(next, uid);
-    });
-    dragIdx.current = null;
-    setDraggingIdx(null);
-    setDragOverIdx(null);
-  };
-  const onDragEnd = () => { dragIdx.current = null; setDraggingIdx(null); setDragOverIdx(null); };
-
+  // Reordering can break a medley apart or interleave two, so the tags are re-derived.
   const moveSong = (from: number, to: number) => {
     setSongs(prev => {
       if (to < 0 || to >= prev.length) return prev;
@@ -284,6 +264,9 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
       return normalizeMedleyTags(next, uid);
     });
   };
+
+  // The grip drags with a mouse or a finger; the arrows stay for who cannot drag.
+  const { list: rowsRef, handle: grip } = useReorder(moveSong);
 
   // Precondition: idxB === idxA + 1 (the toggle sits between consecutive rows).
   const toggleMedleyLink = (idxA: number, idxB: number) => {
@@ -553,19 +536,31 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
     !isApproved &&
     proposalSnapshot(songs, teamNotes, leadNotes, proposalId, pastorDraft) !== initialSnap;
 
-  // Tab close / refresh / navigation out of the app. Client-side navigation
-  // inside the app does not fire this — "Volver" is guarded below, and the
-  // navbar links are a known gap the App Router gives no clean hook for.
+  // Leaving with unsaved work asks first, in the page's own dialog: «Volver», or any link of the app
+  // (cancelled before the router sees it, and opened from the dialog). Closing the tab or reloading
+  // only allows the browser's own question.
+  const [leave, setLeave] = useState({ open: false, to: "/me" });
   useEffect(() => {
     if (!dirty) return;
-    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
-    window.addEventListener("beforeunload", h);
-    return () => window.removeEventListener("beforeunload", h);
+    const onUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    const onClick = (e: MouseEvent) => {
+      const to = pageLinkOf(e);
+      if (to === null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setLeave({ open: true, to });
+    };
+    window.addEventListener("beforeunload", onUnload);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", onUnload);
+      document.removeEventListener("click", onClick, true);
+    };
   }, [dirty]);
 
   const leaveEditor = () => {
-    if (dirty && !window.confirm("Tienes cambios sin guardar en esta propuesta. ¿Salir y descartarlos?")) return;
-    router.push("/me");
+    if (dirty) setLeave({ open: true, to: "/me" });
+    else router.push("/me");
   };
 
   const serviceLabel =
@@ -598,7 +593,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
           {status === "approved" ? (
             <ApprovedStamp proposalId={proposalId} label={STATUS_LABEL.approved} />
           ) : (
-            <span className={`font-label text-xs uppercase tracking-widest px-3 py-1.5 rounded-full shrink-0 ${STATUS_STYLE[status]}`}>
+            <span className={`font-label text-[12px] px-3 py-1.5 rounded-full shrink-0 ${STATUS_STYLE[status]}`}>
               {STATUS_LABEL[status]}
             </span>
           )}
@@ -645,7 +640,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
           was approved). Non-destructive — the editor keeps the lead's unsaved work. */}
       {staleReload && (
         <div className="rounded-xl border border-recency-fg/40 bg-recency-fg/10 p-4 space-y-2">
-          <p className="font-label text-xs uppercase tracking-widest text-recency-strong">Propuesta actualizada</p>
+          <p className="font-body text-sm font-semibold text-recency-strong">Propuesta actualizada</p>
           <p className="font-body text-sm text-recency-faint/90">
             Otro líder actualizó esta propuesta compartida (o ya fue aprobada). Recarga para ver
             los cambios antes de volver a guardar.
@@ -706,7 +701,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
         )}
 
         {songs.length > 0 && (
-        <div>
+        <div ref={rowsRef}>
         {songs.map((song, idx) => {
           const nextSong = songs[idx + 1];
           const linked = !!song.medley_tag && !!nextSong?.medley_tag && song.medley_tag === nextSong.medley_tag;
@@ -715,36 +710,27 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
           return (
           <Fragment key={song.songId}>
           <div
-            draggable={!isApproved}
-            onDragStart={() => onDragStart(idx)}
-            onDragOver={e => onDragOver(e, idx)}
-            onDrop={() => onDrop(idx)}
-            onDragEnd={onDragEnd}
-            className={`flex items-center gap-2 pl-3 pr-2 py-2.5 md:gap-3 md:px-4 md:py-3 rounded-xl border transition-all ${idx > 0 ? "mt-1.5" : ""} ${
-              dragOverIdx === idx && draggingIdx !== idx
-                ? "border-accent/60 bg-accent/10 scale-[1.01]"
-                : draggingIdx === idx
-                ? "opacity-30"
-                : inMedley
-                ? "border-accent/30 bg-accent/[0.07]"
-                : "border-edge-accent-subtle bg-accent/5"
-            } ${!isApproved ? "cursor-grab active:cursor-grabbing" : ""}`}
+            data-reorder-row=""
+            className={`flex items-center gap-2 pl-1 pr-2 py-2.5 md:gap-3 md:pr-4 md:py-3 rounded-xl border data-[reorder-held]:border-accent/40 data-[reorder-held]:bg-surface-raised data-[reorder-held]:shadow-xl ${idx > 0 ? "mt-1.5" : ""} ${
+              inMedley ? "border-accent/30 bg-accent/[0.07]" : "border-edge-accent-subtle bg-accent/5"
+            }`}
           >
-            {/* Drag handle (desktop) */}
-            {!isApproved && (
-              <span className="text-mono-400 shrink-0 select-none hidden md:inline-flex">
-                <GripIcon />
-              </span>
-            )}
+            {/* The position, and under it the grip that drags the row: one column for both. */}
+            <div
+              {...(isApproved ? {} : grip(idx))}
+              className={`-my-2.5 flex w-9 shrink-0 select-none flex-col items-center justify-center gap-0.5 self-stretch text-mono-400 ${isApproved ? "" : "cursor-grab active:cursor-grabbing"}`}
+            >
+              <span className="font-label text-xs text-mono-500 tabular-nums">{idx + 1}</span>
+              {!isApproved && <GripIcon />}
+            </div>
 
-            {/* Up / down (the phone's reorder — drag needs a pointer). Icon
-                buttons keep a 36 px target each; the pair overlaps the row's
-                padding so the row stays as tall as its three lines of text. */}
+            {/* Up / down, for who cannot drag. Icon buttons keep a 36 px target each; the
+                pair overlaps the row's padding so the row stays as tall as its three lines of text. */}
             {!isApproved && (
-              <div className="flex flex-col -my-2 shrink-0 md:hidden">
+              <div className="flex flex-col -my-2 shrink-0">
                 <Button
                   variant="icon"
-                  onClick={(e) => { e.stopPropagation(); moveSong(idx, idx - 1); }}
+                  onClick={() => moveSong(idx, idx - 1)}
                   disabled={idx === 0}
                   aria-label={`Mover arriba: ${song.title}`}
                 >
@@ -752,7 +738,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
                 </Button>
                 <Button
                   variant="icon"
-                  onClick={(e) => { e.stopPropagation(); moveSong(idx, idx + 1); }}
+                  onClick={() => moveSong(idx, idx + 1)}
                   disabled={idx === songs.length - 1}
                   aria-label={`Mover abajo: ${song.title}`}
                 >
@@ -760,9 +746,6 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
                 </Button>
               </div>
             )}
-
-            {/* Position */}
-            <span className="font-label text-xs text-mono-500 w-5 text-center shrink-0 tabular-nums">{idx + 1}</span>
 
             {/* Song info */}
             <div className="flex-1 min-w-0">
@@ -839,20 +822,20 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
 
           {/* Medley link toggle between consecutive songs */}
           {idx < songs.length - 1 && !isApproved && (
-            <div className="-my-0.5 flex items-center justify-center relative z-10">
+            <div data-reorder-gap="" className="-my-0.5 flex items-center justify-center relative z-10">
               <button
                 type="button"
                 onClick={() => toggleMedleyLink(idx, idx + 1)}
                 title={linked ? "Desagrupar medley" : "Agrupar en medley"}
                 aria-label={linked ? "Desagrupar medley" : "Agrupar en medley"}
-                className={`flex items-center gap-1 px-2 py-0.5 rounded-full border transition-all ${
+                className={`brand-hit flex items-center gap-1 px-2.5 py-1 rounded-full border transition-colors duration-fast ${
                   linked
                     ? "border-accent/30 bg-surface-base text-accent/70"
                     : "border-dashed border-mono-700/40 bg-surface-base text-mono-600/50 hover:border-accent/30 hover:text-accent/50"
                 }`}
               >
                 <ChainLinkIcon strokeWidth={linked ? 2.5 : 1.5} />
-                {linked && <span className="font-label text-[10px] uppercase tracking-widest ml-0.5">medley</span>}
+                {linked && <span className="ml-0.5 font-label text-[12px]">Medley</span>}
               </button>
             </div>
           )}
@@ -862,7 +845,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
             <div className="-my-0.5 flex items-center justify-center relative z-10">
               <span className="flex items-center gap-1 px-2 py-0.5 rounded-full border border-accent/30 bg-surface-base text-accent/70">
                 <ChainLinkIcon strokeWidth={2.5} />
-                <span className="font-label text-[10px] uppercase tracking-widest ml-0.5">medley</span>
+                <span className="ml-0.5 font-label text-[12px]">Medley</span>
               </span>
             </div>
           )}
@@ -979,7 +962,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
       {isApproved && (
         <div className="flex items-center gap-2 px-4 py-3 rounded-xl border border-positive-deep/20 bg-positive-deep/5 text-positive-strong">
           <CheckIcon size={16} className="shrink-0" />
-          <p className="font-label text-xs uppercase tracking-widest">
+          <p className="font-body text-sm font-semibold">
             Propuesta aprobada — el setlist ha sido publicado
           </p>
         </div>
@@ -989,7 +972,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
       {!isApproved && (
         <div className="sticky bottom-0 -mx-6 px-6 py-4 bg-surface-base/95 backdrop-blur-sm border-t border-surface-accent-faint z-10">
           {dirty && !saving && (
-            <p className="mb-2 font-label text-[11px] uppercase tracking-widest text-warning-strong">
+            <p className="mb-2 font-body text-sm font-semibold text-warning-strong">
               Cambios sin guardar
             </p>
           )}
@@ -1129,6 +1112,16 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
             <Button className="flex-1" variant="primary" disabled={saving} onClick={() => { setConfirmSubmit(false); save("pending"); }}>
               Confirmar
             </Button>
+          </div>
+        </div>
+      </CueDialog>
+
+      <CueDialog open={leave.open} title="¿Salir sin guardar?" size="sm" onDismiss={() => setLeave((l) => ({ ...l, open: false }))}>
+        <div className="space-y-5 p-6">
+          <p className="font-body text-[15px] leading-snug text-ink">Se pierden los cambios que hiciste en esta propuesta.</p>
+          <div className="flex gap-3">
+            <Button size="lg" variant="primary" className="flex-1" onClick={() => setLeave((l) => ({ ...l, open: false }))}>Seguir editando</Button>
+            <Button size="lg" variant="danger" className="flex-1" onClick={() => router.push(leave.to)}>Salir</Button>
           </div>
         </div>
       </CueDialog>
