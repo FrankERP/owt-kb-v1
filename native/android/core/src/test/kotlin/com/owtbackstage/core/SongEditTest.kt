@@ -321,7 +321,7 @@ class SongEditorControllerTest {
         assertEquals("rev-1", rig.saved.single().rev)
         assertEquals(listOf<String?>("way-maker"), rig.changed)
         assertEquals(SongEditFinish.Saved("way-maker-en-vivo"), s.finish)
-        assertEquals(SongEditCopy.SAVED, s.toast)
+        assertEquals(AppToast.good(SongEditCopy.SAVED), s.toast)
         assertEquals(1, s.saves)
         assertFalse(s.editor.saving)
     }
@@ -335,7 +335,7 @@ class SongEditorControllerTest {
         rig.controller.save()
         assertEquals(1, rig.saved.size)
         val s = rig.controller.state.value
-        assertEquals(SongEditCopy.ALREADY_SAVED, s.toast)
+        assertEquals(AppToast.good(SongEditCopy.ALREADY_SAVED), s.toast)
         assertEquals(SongEditFinish.Saved("way-maker"), s.finish)
     }
 
@@ -366,7 +366,7 @@ class SongEditorControllerTest {
         rig.controller.save()
         assertEquals(listOf("key-1", "key-1"), rig.created.map { it.createKey })
         assertEquals(SongEditFinish.Created("cancion-nueva", "Canción Nueva"), rig.controller.state.value.finish)
-        assertEquals(SongEditCopy.ALREADY, rig.controller.state.value.toast)
+        assertEquals(AppToast.info(SongEditCopy.ALREADY), rig.controller.state.value.toast)
         assertEquals(listOf<String?>(null), rig.changed)
     }
 
@@ -390,7 +390,7 @@ class SongEditorControllerTest {
         assertTrue(rig.controller.state.value.canDelete)
         rig.controller.delete()
         assertEquals(SongEditFinish.Deleted, rig.controller.state.value.finish)
-        assertEquals(SongEditCopy.DELETED, rig.controller.state.value.toast)
+        assertEquals(AppToast.good(SongEditCopy.DELETED), rig.controller.state.value.toast)
     }
 
     @Test fun aStaleDeleteAsksAgain() = runBlocking {

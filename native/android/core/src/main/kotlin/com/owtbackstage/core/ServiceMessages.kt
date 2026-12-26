@@ -477,7 +477,7 @@ data class DraftServicesState(
     /** The changes count the list was last read after. */
     val seenChanges: Int = 0,
     /** «Despublicado», or an edit's line, over the tabs for a moment; the screen clears it. */
-    val toast: String? = null,
+    val toast: AppToast? = null,
 )
 
 /**
@@ -534,7 +534,7 @@ class DraftServicesStore(private val calls: Calls) {
      * After an admin edit of a service landed («Editar equipo», «Editar setlist», «Copiar la banda»): the toast says
      * so and both lists read again (the iPhone's `teamSaved`, `setlistSaved`, `bandCopied`).
      */
-    suspend fun edited(toast: String) {
+    suspend fun edited(toast: AppToast) {
         _state.value = _state.value.copy(toast = toast)
         publicationChanged()
     }

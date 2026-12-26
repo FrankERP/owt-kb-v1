@@ -10,7 +10,6 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import android.view.ViewTreeObserver
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -28,6 +27,7 @@ import com.owtbackstage.app.ui.OpenPartForm
 import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.PushOpen
 import com.owtbackstage.core.ThemePref
 import com.owtbackstage.core.ReauthOutcome
@@ -67,6 +67,7 @@ import com.owtbackstage.core.PushAuthorization
 import com.owtbackstage.core.SignInRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -100,9 +101,10 @@ class MainActivity : ComponentActivity() {
      * A «Volver a entrar» was under way when this activity was recreated (Fable review 2026-12-23): Chrome rotated, the
      * theme changed or Android ended the activity while the Auth Tab was open. The card's callback cannot be saved, so
      * this flag is (the activity's own rememberSaveable), and the answer that arrives with no card waiting is still
-     * shown, as a toast, instead of vanishing. The profile store already knows a renewed sign-in either way.
+     * shown, as the app's toast, instead of vanishing. The profile store already knows a renewed sign-in either way.
      */
     private var reentryWasPending = false
+    private val lateReentry = MutableStateFlow<ReauthOutcome?>(null)
 
     // A second Auth Tab for «Volver a entrar»: its answer never touches the sign-in under way, nor the screen.
     private val reentryTab = AuthTabIntent.registerActivityResultLauncher(this) { result ->
@@ -114,7 +116,7 @@ class MainActivity : ComponentActivity() {
                 if (done != null) {
                     done(outcome)
                 } else if (reentryWasPending) {
-                    Toast.makeText(this@MainActivity, outcome.line, Toast.LENGTH_LONG).show()
+                    lateReentry.value = outcome
                 }
                 reentryDone = null
                 reentryWasPending = false
@@ -192,6 +194,8 @@ class MainActivity : ComponentActivity() {
         override val profile get() = app.profile
         override val origin get() = BuildConfig.BACKSTAGE_ORIGIN
         override fun reenter(done: (ReauthOutcome) -> Unit) = openReentry(done)
+        override val lateReentry get() = this@MainActivity.lateReentry
+        override fun reentrySaid() { this@MainActivity.lateReentry.value = null }
         override val adminProposals get() = app.adminProposals
         override val draftServices get() = app.draftServices
         override val serviceAdminTools: ServiceAdminTools by lazy {
@@ -214,11 +218,11 @@ class MainActivity : ComponentActivity() {
         override val proposes get() = true
         override fun proposalComposer(roleId: String) = ProposalComposer(roleId, ProposalComposer.Calls.live(app.api, app.controller))
         override val planners get() = true
-        override fun kidsPlanner(toast: (String) -> Unit) = KidsPlannerController(KidsPlannerController.Calls.live(app.api, app.controller, toast))
+        override fun kidsPlanner(toast: (AppToast) -> Unit) = KidsPlannerController(KidsPlannerController.Calls.live(app.api, app.controller, toast))
         override fun jovenesPlanner() = JovenesPlannerController(JovenesPlannerController.Calls.live(app.api, app.controller))
         override fun jovenesClasses() = JovenesClassesController(JovenesClassesController.Calls.live(app.api, app.controller))
         override fun plannedMeeting(token: String, date: String) = PlannedMeeting.live(app.api, app.controller, token, date)
-        override fun programEditor(token: String, date: String, toast: (String) -> Unit, launch: (suspend () -> Unit) -> Unit) =
+        override fun programEditor(token: String, date: String, toast: (AppToast) -> Unit, launch: (suspend () -> Unit) -> Unit) =
             ProgramEditor(ProgramEditor.Calls.meeting(app.api, app.controller, app.jovenes), token, date, toast, launch)
         override fun partFormOver(store: MinistryStore<JovenesBody>, token: String, form: JovenesForm, words: JovenesPartWords, rev: String?) =
             PartForm(token, form, words, rev, store, app::saveJovenesPart)

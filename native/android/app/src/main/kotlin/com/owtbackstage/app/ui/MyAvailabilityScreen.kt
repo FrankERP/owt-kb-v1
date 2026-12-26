@@ -79,6 +79,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.owtbackstage.core.AppService
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.AvailabilityPhase
 import com.owtbackstage.core.AvailabilitySummary
 import com.owtbackstage.core.DayEnd
@@ -156,9 +157,6 @@ private data class UndoToast(val text: String, val undo: MyAvailabilityUndo, val
 private val CDMX: ZoneId = ZoneId.of("America/Mexico_City")
 private val CLOCK = DateTimeFormatter.ofPattern("HH:mm")
 
-/** How long «Deshacer» stays. */
-private const val UNDO_MILLIS = 6_000L
-
 @Composable
 fun MyAvailabilityScreen(
     state: MyAvailabilityState,
@@ -174,7 +172,7 @@ fun MyAvailabilityScreen(
     var sheet by remember { mutableStateOf<AvailabilitySheet?>(null) }
     var sheetLocked by remember { mutableStateOf(false) }
     var draftUndo by remember { mutableStateOf<UndoToast?>(null) }
-    var plainToast by remember { mutableStateOf<String?>(null) }
+    var plainToast by remember { mutableStateOf<AppToast?>(null) }
     var leaving by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var marks by remember { mutableIntStateOf(0) }
@@ -188,26 +186,26 @@ fun MyAvailabilityScreen(
         val line = state.toast ?: return@LaunchedEffect
         if (savingToLeave) return@LaunchedEffect
         // «Guardado» is in the button that was pressed.
-        if (line != MyAvailabilityCopy.SAVED) plainToast = line
+        if (line.text != MyAvailabilityCopy.SAVED) plainToast = line
         actions.act { store.consumeToast() }
     }
     // An undo of the draft offered before a save would restore nothing after it (review LOW 5).
     LaunchedEffect(state.saving, state.auto) { if (state.saving && !state.auto) draftUndo = null }
     LaunchedEffect(draftUndo?.id) {
         if (draftUndo == null) return@LaunchedEffect
-        delay(UNDO_MILLIS)
+        delay(AppToast.ACTION_MILLIS)
         draftUndo = null
     }
     // From the answer, not from the tap: a slow save must not spend the time to take it back.
     LaunchedEffect(state.taps, state.tapsWait) {
         if (state.taps.isEmpty() || state.tapsWait) return@LaunchedEffect
-        delay(UNDO_MILLIS)
+        delay(AppToast.ACTION_MILLIS)
         actions.act { store.dropTaps() }
     }
     DisposableEffect(Unit) { onDispose { actions.act { store.dropTaps() } } }
     LaunchedEffect(plainToast) {
-        val line = plainToast ?: return@LaunchedEffect
-        delay(if (line.length > 40) 4_000 else 2_500)
+        if (plainToast == null) return@LaunchedEffect
+        delay(AppToast.MILLIS)
         plainToast = null
     }
     HapticOn(state.savedCount, Haptic.Done)
@@ -294,20 +292,21 @@ fun MyAvailabilityScreen(
         // The save bar makes its own room for the phone's buttons; a line with no bar under it needs the same.
         val alone = !saveBarShows(state, justSaved) && (draftUndo != null || state.taps.isNotEmpty() || plainToast != null)
         Column(
-            if (alone) Modifier.navigationBarsPadding().padding(bottom = 12.dp) else Modifier,
+            if (alone) Modifier.navigationBarsPadding().padding(bottom = 16.dp) else Modifier,
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val draft = draftUndo
             if (draft != null) {
-                ToastPill(draft.text, action = "Deshacer", onAction = {
+                ToastCard(AppToast.info(draft.text), action = "Deshacer", onAction = {
                     draftUndo = null
                     actions.act { store.restore(draft.undo) }
                 })
             } else if (state.taps.isNotEmpty()) {
-                ToastPill(MyAvailabilityCopy.taps(state.taps, state.tapsWait), action = "Deshacer", onAction = { actions.act { store.undoTaps() } })
+                val text = MyAvailabilityCopy.taps(state.taps, state.tapsWait)
+                ToastCard(if (state.tapsWait) AppToast.info(text) else AppToast.good(text), action = "Deshacer", onAction = { actions.act { store.undoTaps() } })
             }
-            plainToast?.let { ToastPill(it) }
+            plainToast?.let { ToastCard(it) }
             SaveBar(
                 state = state,
                 busy = asked || state.saving && !state.auto,

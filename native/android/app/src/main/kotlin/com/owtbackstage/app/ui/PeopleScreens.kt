@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.PeopleChoice
 import com.owtbackstage.core.PeopleController
 import com.owtbackstage.core.PeopleCopy
@@ -419,7 +420,7 @@ private enum class PersonAsk { Disable, Delete, Revoke }
 fun PeopleScreen(
     controller: PeopleController,
     runner: AdminRunner,
-    toast: (String) -> Unit,
+    toast: (AppToast) -> Unit,
     pickPhoto: ((ByteArray) -> Unit) -> Unit,
     leave: () -> Unit,
     reenter: ((ReauthOutcome) -> Unit) -> Unit = { it(ReauthOutcome.NotCompleted) },

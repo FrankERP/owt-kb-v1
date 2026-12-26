@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.Library
 import com.owtbackstage.core.LibraryLede
 import com.owtbackstage.core.LibrarySong
@@ -115,7 +116,7 @@ class SongEditorHandlers(
 fun SongEditorSheet(
     controller: SongEditorController,
     runner: AdminRunner,
-    toast: (String) -> Unit,
+    toast: (AppToast) -> Unit,
     close: () -> Unit,
     finished: (SongEditFinish) -> Unit = {},
 ) {

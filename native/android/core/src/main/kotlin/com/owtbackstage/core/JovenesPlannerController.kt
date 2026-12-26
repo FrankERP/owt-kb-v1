@@ -218,7 +218,7 @@ abstract class PlannerMeetingSheet<F>(
     form: F,
     val stored: PlannerCard?,
     val token: String,
-    private val toast: (String) -> Unit,
+    private val toast: (AppToast) -> Unit,
     private val launch: (suspend () -> Unit) -> Unit,
 ) {
     data class State<F>(val form: F, val opened: F, val status: PlannerSheetStatus = PlannerSheetStatus()) {
@@ -292,7 +292,7 @@ class PlannerSaturdaySheet(
     form: PlannerSaturdayForm,
     stored: PlannerCard?,
     token: String,
-    toast: (String) -> Unit,
+    toast: (AppToast) -> Unit,
     launch: (suspend () -> Unit) -> Unit,
 ) : PlannerMeetingSheet<PlannerSaturdayForm>(controller, body, form, stored, token, toast, launch) {
     /** «Ya hay una reunión ese día» under a new meeting's date. */
@@ -331,7 +331,7 @@ class PlannerGroupSheet(
     form: PlannerGroupForm,
     stored: PlannerCard?,
     token: String,
-    toast: (String) -> Unit,
+    toast: (AppToast) -> Unit,
     launch: (suspend () -> Unit) -> Unit,
 ) : PlannerMeetingSheet<PlannerGroupForm>(controller, body, form, stored, token, toast, launch) {
     /** [PlannerCopy.LOSES_ACCESS] shows while this is true. */
@@ -374,7 +374,7 @@ class ProgramEditor(
     private val calls: Calls,
     private val token: String,
     private val date: String,
-    private val toast: (String) -> Unit,
+    private val toast: (AppToast) -> Unit,
     private val launch: (suspend () -> Unit) -> Unit,
 ) {
     /** Where the editor reads and writes, and what it reads again after. */
@@ -447,7 +447,7 @@ class ProgramEditor(
                 it.copy(phase = Phase.Loaded, program = answer.body, lines = answer.body.lines, opened = answer.body.lines)
             }
             PlannerRead.Gone -> {
-                toast(PlannerCopy.GONE)
+                toast(AppToast.bad(PlannerCopy.GONE))
                 calls.after()
                 _state.update { it.copy(closed = true) }
             }
@@ -508,15 +508,15 @@ class ProgramEditor(
         _state.update { it.copy(saving = true, message = null) }
         val write = calls.write(PlannerWriteRequest.Program(token, PlannerProgramBody(rev, program.date, s.lines)))
         _state.update { it.copy(saving = false) }
-        fun closeWith(line: String) {
+        fun closeWith(line: AppToast) {
             toast(line)
             _state.update { it.copy(closed = true) }
             launch { calls.after() }
         }
         when (write) {
-            is PlannerWrite.Saved -> closeWith(PlannerCopy.PROGRAM_SAVED)
-            PlannerWrite.Stale, PlannerWrite.AlreadyCreated -> closeWith(PlannerCopy.STALE)
-            PlannerWrite.Gone -> closeWith(PlannerCopy.GONE)
+            is PlannerWrite.Saved -> closeWith(AppToast.good(PlannerCopy.PROGRAM_SAVED))
+            PlannerWrite.Stale, PlannerWrite.AlreadyCreated -> closeWith(AppToast.bad(PlannerCopy.STALE))
+            PlannerWrite.Gone -> closeWith(AppToast.bad(PlannerCopy.GONE))
             is PlannerWrite.NotAllowed -> _state.update { it.copy(message = write.line) }
             is PlannerWrite.Refused -> _state.update { it.copy(message = write.line) }
             PlannerWrite.NotRun -> _state.update { it.copy(message = PlannerCopy.NOT_RUN) }

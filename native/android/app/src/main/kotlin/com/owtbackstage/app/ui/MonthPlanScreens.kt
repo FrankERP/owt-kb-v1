@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.MonthCalendar
 import com.owtbackstage.core.MonthPlanAnswer
 import com.owtbackstage.core.MonthPlanController
@@ -149,7 +150,7 @@ sealed interface MonthPlanAction {
 fun MonthPlanScreen(
     controller: MonthPlanController,
     runner: AdminRunner,
-    toast: (String) -> Unit,
+    toast: (AppToast) -> Unit,
     storedDates: Set<String>,
     photos: Map<String, String>,
     seeRules: () -> Unit,

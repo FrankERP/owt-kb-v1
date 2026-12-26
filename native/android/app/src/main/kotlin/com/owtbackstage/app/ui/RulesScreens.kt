@@ -66,6 +66,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.RuleBalance
 import com.owtbackstage.core.RuleKey
 import com.owtbackstage.core.RulePattern
@@ -132,7 +133,7 @@ internal sealed interface RulesAction {
  * the stale line) go out through [toast].
  */
 @Composable
-fun RulesScreen(controller: RulesController, runner: AdminRunner, toast: (String) -> Unit, leave: () -> Unit, leaveRequests: Int = 0) {
+fun RulesScreen(controller: RulesController, runner: AdminRunner, toast: (AppToast) -> Unit, leave: () -> Unit, leaveRequests: Int = 0) {
     val state by controller.state.collectAsState()
     var query by rememberSaveable(controller) { mutableStateOf("") }
     var onlyChanged by rememberSaveable(controller) { mutableStateOf(false) }

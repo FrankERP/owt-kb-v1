@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.LifecycleStartEffect
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.DayMath
 import com.owtbackstage.core.JovenesAudience
 import com.owtbackstage.core.JovenesBody
@@ -870,7 +871,7 @@ fun JovenesPlannerScreen(
     planner: JovenesPlannerController,
     classes: JovenesClassesController,
     runner: AdminRunner,
-    toast: (String) -> Unit,
+    toast: (AppToast) -> Unit,
     openMeeting: (token: String, date: String) -> Unit,
     lostAccess: () -> Unit,
     leave: () -> Unit,
@@ -895,7 +896,7 @@ fun JovenesPlannerScreen(
         if (left) return
         left = true
         sheet = null
-        toast(PlannerCopy.LOST_PLANNING)
+        toast(AppToast.bad(PlannerCopy.LOST_PLANNING))
         lostAccess()
         leave()
     }
@@ -920,7 +921,7 @@ fun JovenesPlannerScreen(
         when (action) {
             PlannerAction.Copy -> {
                 clipboard.setText(AnnotatedString(body.whatsapp))
-                toast(PlannerCopy.COPIED)
+                toast(AppToast.good(PlannerCopy.COPIED))
             }
             is PlannerAction.NewSaturday -> sheet = PlannerSheet.newSaturday(body, action.date)
             PlannerAction.NewGroup -> sheet = PlannerSheet.newGroup(body)
@@ -1743,7 +1744,7 @@ internal fun LineButton(icon: ImageVector, label: String, enabled: Boolean, tone
  * store is `meeting.store`); when the meeting is not there for this reader any more the page says so and [gone]s back.
  */
 @Composable
-fun PlannedMeetingPage(meeting: PlannedMeeting, token: String, runner: AdminRunner, toast: (String) -> Unit, fill: (JovenesForm, JovenesBody) -> Unit, gone: () -> Unit) {
+fun PlannedMeetingPage(meeting: PlannedMeeting, token: String, runner: AdminRunner, toast: (AppToast) -> Unit, fill: (JovenesForm, JovenesBody) -> Unit, gone: () -> Unit) {
     val state by meeting.store.state.collectAsState()
     val isGone by meeting.gone.collectAsState()
     var seen by remember(meeting) { mutableStateOf(false) }
@@ -1754,7 +1755,7 @@ fun PlannedMeetingPage(meeting: PlannedMeeting, token: String, runner: AdminRunn
         if (shown != null) seen = true
         // The by-token read says the meeting is gone, or a re-read no longer has it: back, saying so.
         if (seen && (isGone || (body != null && shown == null))) {
-            toast(JovenesCopy.GONE)
+            toast(AppToast.bad(JovenesCopy.GONE))
             gone()
         }
     }

@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.BookForm
 import com.owtbackstage.core.BookSheet
 import com.owtbackstage.core.ClassCard
@@ -102,7 +103,7 @@ sealed interface ClassesAction {
  * [toast] may be called from the runner's worker.
  */
 @Composable
-fun JovenesClassesSection(controller: JovenesClassesController, runner: AdminRunner, toast: (String) -> Unit) {
+fun JovenesClassesSection(controller: JovenesClassesController, runner: AdminRunner, toast: (AppToast) -> Unit) {
     val state by controller.state.collectAsState()
     var sheet by remember(controller) { mutableStateOf<ClassesSheet?>(null) }
     LaunchedEffect(controller) { runner.act { controller.loadIfNeeded() } }

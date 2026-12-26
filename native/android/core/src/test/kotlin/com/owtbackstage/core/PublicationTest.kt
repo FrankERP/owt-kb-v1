@@ -352,7 +352,7 @@ class PublicationTest {
         assertEquals("Despublicando…", PublicationCopy.busyLabel(PublicationState.Phase.Writing(PublicationWrite.Unpublish)))
         assertEquals("Comprobando…", PublicationCopy.busyLabel(PublicationState.Phase.Checking(PublicationWrite.Publish)))
         assertEquals("¿Publicar de todos modos?", PublicationCopy.question(PublicationWrite.Override))
-        assertEquals("Despublicado", PublicationCopy.toast(PublicationWrite.Unpublish))
+        assertEquals(AppToast.good("Despublicado"), PublicationCopy.toast(PublicationWrite.Unpublish))
         assertNull(PublicationCopy.toast(PublicationWrite.Publish))
     }
 

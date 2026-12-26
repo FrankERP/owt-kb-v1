@@ -705,7 +705,7 @@ class PeopleController(private val calls: Calls) {
         /** A refresh that failed over a list already shown: the list stays, with this line. */
         val banner: String? = null,
         /** A toast the screen hands to the app once ([consumeToast]). */
-        val toast: String? = null,
+        val toast: AppToast? = null,
     ) {
         val read: PeopleRead? get() = (load as? PeopleLoad.Loaded)?.read
 
@@ -824,7 +824,7 @@ class PeopleController(private val calls: Calls) {
             is PeopleWrite.Saved -> Unit
             PeopleWrite.ReauthRequired -> panel(token) { it.copy(needsReauth = true, line = Line(PeopleCopy.REAUTH, false)) }
             PeopleWrite.Gone -> {
-                _state.update { s -> s.copy(toast = PeopleCopy.GONE, panel = s.panel?.takeIf { it.token != token }) }
+                _state.update { s -> s.copy(toast = AppToast.bad(PeopleCopy.GONE), panel = s.panel?.takeIf { it.token != token }) }
                 reload()
             }
             is PeopleWrite.Refused -> panel(token) { it.copy(line = Line(outcome.refusal.text, false), refusal = outcome.refusal) }
@@ -869,7 +869,7 @@ class PeopleController(private val calls: Calls) {
         end(token)
         when (outcome) {
             is PeopleWrite.Saved, PeopleWrite.Gone -> {
-                _state.update { s -> s.copy(toast = PeopleCopy.DELETED, panel = s.panel?.takeIf { it.token != token }) }
+                _state.update { s -> s.copy(toast = AppToast.good(PeopleCopy.DELETED), panel = s.panel?.takeIf { it.token != token }) }
                 drop(token)
                 reload()
             }
@@ -939,7 +939,7 @@ class PeopleController(private val calls: Calls) {
             form { it.copy(saving = false) }
             if (outcome is PeopleWrite.Saved) {
                 outcome.answer.person?.let(::adopt)
-                _state.update { it.copy(form = null, toast = PeopleCopy.ADDED) }
+                _state.update { it.copy(form = null, toast = AppToast.good(PeopleCopy.ADDED)) }
                 reload()
                 return
             }
@@ -954,7 +954,7 @@ class PeopleController(private val calls: Calls) {
             PeopleWrite.ReauthRequired -> form { it.copy(needsReauth = true, line = Line(PeopleCopy.REAUTH, false)) }
             PeopleWrite.Gone -> {
                 // The person no longer exists: nothing here can be saved. The sheet below says so.
-                _state.update { it.copy(form = null, toast = PeopleCopy.GONE) }
+                _state.update { it.copy(form = null, toast = AppToast.bad(PeopleCopy.GONE)) }
                 reload()
             }
             is PeopleWrite.Refused -> form { it.copy(line = Line(outcome.refusal.text, false)) }

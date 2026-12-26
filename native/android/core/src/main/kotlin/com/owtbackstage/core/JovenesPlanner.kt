@@ -652,7 +652,7 @@ object PlannerPeople {
 /** What one save or delete of a meeting sheet ended as, for the sheet to act on. */
 sealed interface PlannerSheetEnd {
     /** Close, toast, read the month (or move to the meeting's month). */
-    data class Close(val toast: String, val month: String?) : PlannerSheetEnd
+    data class Close(val toast: AppToast, val month: String?) : PlannerSheetEnd
     /** Stay open with a message. */
     data class Stay(val line: String) : PlannerSheetEnd
     /** Stay open, frozen: an unknown create offers «Intentar de nuevo» with the same token and form. */
@@ -666,14 +666,14 @@ sealed interface PlannerSheetEnd {
         /** D5's table for a meeting write. `created`: a create; `date`: the form's date; `month`: the month on screen. */
         fun of(write: PlannerWrite, created: Boolean, deleting: Boolean, date: String, month: String): PlannerSheetEnd = when (write) {
             is PlannerWrite.Saved -> if (deleting) {
-                Close(PlannerCopy.DELETED, null)
+                Close(AppToast.good(PlannerCopy.DELETED), null)
             } else {
-                Close(PlannerCopy.savedToast(created, date, month), if (!date.startsWith(month)) date.take(7) else null)
+                Close(AppToast.good(PlannerCopy.savedToast(created, date, month)), if (!date.startsWith(month)) date.take(7) else null)
             }
             // A repeat of a create that landed: show the meeting's month, as a fresh «saved» would.
-            PlannerWrite.AlreadyCreated -> Close(PlannerCopy.ALREADY_CREATED, if (date.startsWith(month)) null else date.take(7))
-            PlannerWrite.Stale -> Close(PlannerCopy.STALE, null)
-            PlannerWrite.Gone -> Close(PlannerCopy.GONE, null)
+            PlannerWrite.AlreadyCreated -> Close(AppToast.info(PlannerCopy.ALREADY_CREATED), if (date.startsWith(month)) null else date.take(7))
+            PlannerWrite.Stale -> Close(AppToast.bad(PlannerCopy.STALE), null)
+            PlannerWrite.Gone -> Close(AppToast.bad(PlannerCopy.GONE), null)
             is PlannerWrite.NotAllowed -> Stay(write.line)
             is PlannerWrite.Refused -> Stay(write.line)
             PlannerWrite.NotRun -> Stay(PlannerCopy.NOT_RUN)

@@ -140,7 +140,7 @@ data class MyAvailabilityState(
     val tapsSaved: Int = 0,
     val failedCount: Int = 0,
     /** «Guardado», or that a tapped day could not be saved: shown once by the screen. */
-    val toast: String? = null,
+    val toast: AppToast? = null,
     /** CDMX today by the phone's clock when this snapshot was made. */
     val phoneToday: String = "",
 ) {
@@ -550,7 +550,7 @@ class MyAvailabilityStore(private val calls: MyAvailabilityCalls) {
             it.locked -> ended.copy(saveLine = line, taps = it.taps.filter { tap -> tap.date !in it.sent })
             // A tapped day has no «Guardar» to try again with: it goes back, and the line says why.
             it.auto -> backAsItWas(ended).let { st ->
-                st.copy(sent = emptyMap(), auto = false, toast = if (line == SaveLine.Invalid) MyAvailabilityCopy.INVALID else st.toast)
+                st.copy(sent = emptyMap(), auto = false, toast = if (line == SaveLine.Invalid) AppToast.bad(MyAvailabilityCopy.INVALID) else st.toast)
             }
             else -> ended.copy(saveLine = line, sent = emptyMap())
         }
@@ -564,7 +564,7 @@ class MyAvailabilityStore(private val calls: MyAvailabilityCalls) {
             pending = st.pending - lost.keys,
             quick = st.quick - lost.keys,
             taps = st.taps.filter { it.date !in lost },
-            toast = MyAvailabilityCopy.wentBack(marks = lost.keys.filter { lost[it] != DayEnd.Cleared }, removals = lost.keys.filter { lost[it] == DayEnd.Cleared }),
+            toast = AppToast.bad(MyAvailabilityCopy.wentBack(marks = lost.keys.filter { lost[it] != DayEnd.Cleared }, removals = lost.keys.filter { lost[it] == DayEnd.Cleared })),
         )
     }
 
@@ -592,7 +592,7 @@ class MyAvailabilityStore(private val calls: MyAvailabilityCalls) {
         val differing = (expected.keys + st.base.keys).filter { it >= t && expected[it] != st.base[it] }.sorted()
         st = if (differing.isEmpty()) {
             // A tapped day's own line already says it.
-            st.copy(mergeNotice = null, toast = if (st.auto) st.toast else MyAvailabilityCopy.SAVED)
+            st.copy(mergeNotice = null, toast = if (st.auto) st.toast else AppToast.good(MyAvailabilityCopy.SAVED))
         } else {
             st.copy(mergeNotice = MyAvailabilityCopy.merged(differing, afterSave = true), mergePulse = differing.toSet())
         }
