@@ -17,6 +17,7 @@ import { groupMixes, mixLabel, mixTones, mixesForKey, preselectMix } from "@/app
 import { useTransposeOptional } from "./TransposeProvider";
 import Waveform from "./Waveform";
 import SeekBar from "./SeekBar";
+import PracticeControls from "./PracticeControls";
 import { formatKey } from "@/app/utils/formatKey";
 import { semitonesBetween } from "@/app/utils/transpose";
 import SegmentedControl from "@/app/components/ui/SegmentedControl";
@@ -31,7 +32,7 @@ export default function RehearsalPlayer({
   songSlug: string;
   preselect?: string[] | null;
 }) {
-  const { player, playTrack, togglePlay, seek, getAudio } = usePlayer();
+  const { player, playTrack, togglePlay, seek, getAudio, loop } = usePlayer();
   // The KEY is the hero dial's (`SongHeroPills` is the one 12-key picker): the
   // rows are the mixes rendered in the sounding key, or the nearest key when
   // that one was never rendered — the caption says which. Outside a provider
@@ -232,10 +233,12 @@ export default function RehearsalPlayer({
                           progress={progress}
                           label={`Onda ${label}`}
                           onSeek={seek}
+                          loop={loop}
                         />
                       ) : (
-                        <SeekBar progress={progress} label={`Posición ${label}`} onSeek={seek} />
+                        <SeekBar progress={progress} label={`Posición ${label}`} onSeek={seek} duration={time.duration} loop={loop} />
                       )}
+                      <PracticeControls />
                     </div>
                   )}
                 </li>

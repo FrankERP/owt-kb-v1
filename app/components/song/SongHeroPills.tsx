@@ -40,6 +40,7 @@ export default function SongHeroPills({
   transposable,
   mixTones = [],
   revealIndex,
+  trailing,
 }: {
   keyLabel: string | null;
   /** The song's own key, for a song opened in a service's: said beside the sounding key while the
@@ -59,6 +60,8 @@ export default function SongHeroPills({
    * `revealProps` is neutral and legal to call from a client module too, but the wrapper it
    * spreads onto is this component's own root. */
   revealIndex?: number;
+  /** What stands at the end of the row: play. */
+  trailing?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   // Per INSTANCE, not a module constant: the gallery fixture and any future page
@@ -106,6 +109,7 @@ export default function SongHeroPills({
           <span className={STATIC_PILL}>{bpmText} BPM</span>
         ) : null}
         {timeSig && <span className={STATIC_PILL}>{timeSig}</span>}
+        {trailing}
       </div>
 
       {canTranspose && (

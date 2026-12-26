@@ -271,3 +271,107 @@ describe("PlayerContext runs («Ensayar el setlist»)", () => {
     expect(getByTestId("state").textContent).toBe("Song 1|1/3|paused");
   });
 });
+
+describe("practising a part: slower, and again", () => {
+  const track = { url: "/api/audio/s1/k1", title: "Bajo", songTitle: "Santo", songSlug: "santo" };
+  const next = { ...track, url: "/api/audio/s2/k2" };
+  let audio!: MockAudio & { playbackRate: number; defaultPlaybackRate: number };
+
+  beforeEach(() => {
+    vi.stubGlobal("Audio", class extends MockAudio {
+      playbackRate = 1;
+      defaultPlaybackRate = 1;
+      constructor() {
+        super();
+        // eslint-disable-next-line @typescript-eslint/no-this-alias -- the test holds the provider's one element
+        audio = this;
+      }
+    });
+  });
+
+  function Practice() {
+    const p = usePlayer();
+    return (
+      <div>
+        <button onClick={() => p.playTrack(track)}>play</button>
+        <button onClick={() => p.playTrack(next)}>other</button>
+        <button onClick={() => p.setRate(0.75)}>slow</button>
+        <button onClick={p.markLoop}>mark</button>
+        <button onClick={() => p.seek(0.9)}>far</button>
+        <button onClick={() => p.seek(0.15)}>inside</button>
+        <button onClick={() => p.closePlayer()}>close</button>
+        <span data-testid="loop">{p.loop ? `${p.loop.a}-${p.loop.b}` : "none"}</span>
+        <span data-testid="rate">{p.rate}</span>
+      </div>
+    );
+  }
+  const mount = () => {
+    const view = render(<PlayerProvider><Practice /></PlayerProvider>);
+    const press = (name: string) => fireEvent.click(view.getByRole("button", { name }));
+    const loop = () => view.getByTestId("loop").textContent;
+    press("play");
+    audio.duration = 100;
+    return { ...view, press, loop };
+  };
+  const heard = (seconds: number) => act(() => { audio.currentTime = seconds; audio.dispatchEvent(new Event("timeupdate")); });
+
+  it("marks where the part starts and ends, goes back to its start and repeats it", () => {
+    const { press, loop } = mount();
+    heard(10);
+    press("mark");
+    expect(loop()).toBe("10-null");
+    heard(20);
+    press("mark");
+    expect(loop()).toBe("10-20");
+    expect(audio.currentTime).toBe(10);
+    heard(19);
+    expect(audio.currentTime).toBe(19);
+    heard(20.2);
+    expect(audio.currentTime).toBe(10);
+  });
+
+  it("takes the two marks in either order, and a double tap marks no part", () => {
+    const { press, loop } = mount();
+    heard(20);
+    press("mark");
+    press("mark");
+    expect(loop()).toBe("20-null");
+    heard(12);
+    press("mark");
+    expect(loop()).toBe("12-20");
+  });
+
+  it("repeats a part that ends with the mix, instead of stopping", () => {
+    const { press } = mount();
+    heard(90);
+    press("mark");
+    heard(100);
+    press("mark");
+    audio.play.mockClear();
+    act(() => { audio.dispatchEvent(new Event("ended")); });
+    expect(audio.currentTime).toBe(90);
+    expect(audio.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends the part when the listener goes elsewhere or changes mix, not when they move inside it", () => {
+    const { press, loop } = mount();
+    heard(10); press("mark"); heard(20); press("mark");
+    press("inside");
+    expect(loop()).toBe("10-20");
+    press("far");
+    expect(loop()).toBe("none");
+    heard(10); press("mark");
+    press("other");
+    expect(loop()).toBe("none");
+  });
+
+  it("keeps the speed across mixes and forgets it when the player closes", () => {
+    const { press, getByTestId } = mount();
+    press("slow");
+    press("other");
+    expect([audio.playbackRate, audio.defaultPlaybackRate]).toEqual([0.75, 0.75]);
+    press("close");
+    expect(audio.playbackRate).toBe(1);
+    expect(getByTestId("rate").textContent).toBe("1");
+  });
+});

@@ -12,7 +12,10 @@ import { usePlayer, AudioTrack, SongHistoryEntry } from "@/app/context/PlayerCon
 import AudioTransport from "./AudioTransport";
 import ChordChart from "./ChordChart";
 import RehearsalPlayer from "./song/RehearsalPlayer";
-import SongTextSize from "./song/SongTextSize";
+import SongReadingHeader from "./song/SongReadingHeader";
+import StageButton from "./song/StageButton";
+import NextInSet from "./song/NextInSet";
+import KeepAwake from "./song/KeepAwake";
 import TempoPill from "./song/TempoPill";
 import { TransposeProvider } from "./song/TransposeProvider";
 import CueDialog from "./ui/CueDialog";
@@ -145,6 +148,7 @@ export default function SongSheet() {
     ) : (
       <>{content}</>
     );
+  const stageSong = { id: sheet?._id ?? "", slug: sheet?.slug ?? null, title: sheet?.title ?? "", key: sheetPlayKey };
   const activeSetEntry = openSetIdx !== null ? sheet?.history?.[openSetIdx] : undefined;
 
   return (
@@ -221,11 +225,12 @@ export default function SongSheet() {
               {/* Lyrics / Chords — primary content */}
               {hasContent && (
                 <div>
-                  <div className="mb-3 flex justify-end">
-                    <SongTextSize />
-                  </div>
+                  <KeepAwake />
+                  <SongReadingHeader title={<p className={SHEET_TITLE}>Letra</p>} chords={hasChords}>
+                    {!hasChords && <StageButton song={stageSong} />}
+                  </SongReadingHeader>
                   {hasChords ? (
-                    <ChordChart charts={sheet.chords!} defaultKey={sheetPlayKey ?? undefined} songKey={sheet.key ?? undefined} />
+                    <ChordChart charts={sheet.chords!} defaultKey={sheetPlayKey ?? undefined} songKey={sheet.key ?? undefined} toolbarEnd={<StageButton song={stageSong} />} />
                   ) : (
                     <div className="columns-1 sm:columns-2 gap-8">
                       {groupBySections(sheet.body!).map((group, i) => (
@@ -235,6 +240,9 @@ export default function SongSheet() {
                       ))}
                     </div>
                   )}
+                  <div className="mt-5">
+                    <NextInSet song={{ id: sheet._id, key: sheetPlayKey }} onPick={(next) => openSheet(next.id, next.key ?? undefined)} />
+                  </div>
                 </div>
               )}
 

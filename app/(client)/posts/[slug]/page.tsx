@@ -26,12 +26,17 @@ import SongAudioSection from "@/app/components/SongAudioSection";
 import RehearsalPlayer from "@/app/components/song/RehearsalPlayer";
 import SongHeroPills from "@/app/components/song/SongHeroPills";
 import { TransposeProvider } from "@/app/components/song/TransposeProvider";
-import SongTextSize from "@/app/components/song/SongTextSize";
+import KeepAwake from "@/app/components/song/KeepAwake";
+import NextInSet from "@/app/components/song/NextInSet";
+import SongHeroPlay from "@/app/components/song/SongHeroPlay";
+import SongReadingHeader from "@/app/components/song/SongReadingHeader";
+import StageButton from "@/app/components/song/StageButton";
 import LyricsAutoscroll from "@/app/components/song/LyricsAutoscroll";
 import TutorialPoster from "@/app/components/song/TutorialPoster";
 import { dimRepeatMarkers, LYRIC_EYEBROW_BLOCK } from "@/app/utils/lyricMarkers";
 import { parseKeyParam, songPageHref, songSeat } from "@/app/utils/songOpening";
 import { mixTones } from "@/app/utils/rehearsalMixes";
+import type { SongAudio } from "@/app/components/song/useSongAudio";
 import { countLyricLines } from "@/app/utils/practice";
 import { requireWorshipPage } from "@/app/utils/worshipPageGate";
 import { revealProps } from "@/app/utils/reveal";
@@ -189,23 +194,50 @@ export const revalidate = 3600;
 
 // Every section's title is the run sheet's small caps (`SHEET_TITLE`, ADR-0070):
 // the song's title is the one big line on the page, so a section needs no
-// display-size heading or rail of its own. `action` sits on the title's line.
+// display-size heading or rail of its own.
 //
 // Each section wears an icon tile and a hairline (ADR-0088), as Inicio's sections do:
 // six small-caps words down a long page were six identical marks, and a reader scrolling
 // for «Letra» found it by reading every one. The tile is the accent's own wash — navigation,
 // like the bar above — and decoration only: the heading's text is the name.
-function SectionHeader({ children, action, icon }: { children: React.ReactNode; action?: React.ReactNode; icon?: React.ReactNode }) {
+function SectionHeader({ children, icon }: { children: React.ReactNode; icon?: React.ReactNode }) {
   return (
     <div className="mb-4 flex min-h-[1.75rem] items-center gap-3">
+      <SectionTitle icon={icon}>{children}</SectionTitle>
+      <span aria-hidden="true" className="h-px flex-1 bg-ink/[0.10]" />
+    </div>
+  );
+}
+
+/** The tile and the small caps, apart from the hairline: «Letra» wears them inside its own header. */
+function SectionTitle({ children, icon }: { children: React.ReactNode; icon?: React.ReactNode }) {
+  return (
+    <>
       {icon && (
         <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent/[0.12] text-accent">
           {icon}
         </span>
       )}
       <h2 className={SHEET_TITLE}>{children}</h2>
-      <span aria-hidden="true" className="h-px flex-1 bg-ink/[0.10]" />
-      {action}
+    </>
+  );
+}
+
+// The tags as quiet lowercase links (design pass E, 2026-10-22): a reader opens a song for its words
+// and its key, and reaches the tags only to browse sideways.
+function SongTags({ tags, className }: { tags: Post["tags"] | null | undefined; className: string }) {
+  if (!tags?.length) return null;
+  return (
+    <div {...revealProps(3)} className={`flex-wrap gap-x-3.5 gap-y-1.5 ${className}`}>
+      {tags.map((tag) => (
+        <Link
+          key={tag._id}
+          href={`/biblioteca?tag=${encodeURIComponent(tag.slug.current)}`}
+          className="py-1 font-label text-[13px] font-semibold lowercase text-accent/70 transition-colors duration-fast ease-out-brand hover:text-accent"
+        >
+          #{tag.name}
+        </Link>
+      ))}
     </div>
   );
 }
@@ -296,19 +328,26 @@ const Page = async ({ params, searchParams }: PageProps) => {
     : (post?.body?.length ?? 0);
   const hasHistory      = shows("historial");
   const hasRefLinks     = shows("referencia");
-  // The sticky bar's practice cluster takes over the hero's play control, so it
-  // offers what the audio section offers first: the first track that actually
-  // has a file. Plain data — the page is a Server Component (ADR-0028).
+  // What «play» means on this page, for the hero and the bar that takes over from it
+  // (`useSongAudio`): a mix, else the first track that actually has a file. Plain data — the page is a Server Component (ADR-0028).
   const firstAudio      = (post?.audioTracks ?? []).find((t) => t.audioFileURL);
-  const firstTrack      = firstAudio
+  const songAudio: SongAudio | null = hasRehearsal || firstAudio
     ? {
+        songId: post._id,
+        songTitle: post.title,
+        songSlug: post.slug.current,
+        mixes: post.rehearsalMixes ?? [],
+        preselect: myInstruments,
+        track: firstAudio ? {
         url: firstAudio.audioFileURL,
         title: firstAudio.title,
         tone: firstAudio.tone,
         songTitle: post.title,
         songSlug: post.slug.current,
+        } : null,
       }
     : null;
+  const stageSong = { id: post._id, slug: post.slug.current, title: post.title, key: serviceKey };
 
   return (
     <div>
@@ -340,31 +379,38 @@ const Page = async ({ params, searchParams }: PageProps) => {
         <div className="absolute right-4 top-4 z-10 md:right-6 md:top-6">
           <EditSongButton post={post} inline />
         </div>
-        <div className="relative mx-auto flex max-w-7xl flex-col gap-6 px-6 pb-10 pt-8 md:flex-row md:items-end md:gap-10 md:pb-12 md:pt-12">
-          {coverHero && <SongHeroCover src={coverHero} songSlug={post.slug.current} />}
-          <div className="flex min-w-0 flex-col">
-          <h1 {...revealProps(0)} className="max-w-4xl text-balance break-words pr-14 font-display text-[2.875rem] font-semibold leading-[0.98] tracking-tight text-ink md:pr-0 md:text-[4.75rem]">
-            {title.main}
-          </h1>
-
-          {(title.original || (post?.authors && post.authors.length > 0) || post?.author) && (
-            <p {...revealProps(1)} className="mt-4 font-body text-[17px] leading-snug text-ink-muted md:text-xl">
-              {title.original}
-              {title.original && ((post?.authors && post.authors.length > 0) || post?.author) ? " · " : ""}
-              {post?.authors && post.authors.length > 0
-                ? post.authors.map((a, i) => (
-                    <Fragment key={a._id}>
-                      {i > 0 && ", "}
-                      <Link href={`/biblioteca?author=${encodeURIComponent(a.slug.current)}`} className="transition-colors hover:text-accent">
-                        {a.name}
-                      </Link>
-                    </Fragment>
-                  ))
-                : post?.author}
-            </p>
+        {/* On a phone the head is one row: the sleeve beside the name, then the pills. It used to
+            take half the screen before the first chord. A larger screen has the room, and keeps it. */}
+        <div className={`relative mx-auto grid max-w-7xl items-center gap-x-4 gap-y-4 px-6 pb-5 pt-5 md:gap-x-10 md:gap-y-6 md:pb-12 md:pt-12 ${coverHero ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-1"}`}>
+          {coverHero && (
+            <div className="md:row-span-2 md:self-end">
+              <SongHeroCover src={coverHero} songSlug={post.slug.current} />
+            </div>
           )}
+          <div className={`min-w-0 md:self-end ${coverHero ? "col-start-2" : ""}`}>
+            <h1 {...revealProps(0)} className="max-w-4xl text-balance break-words pr-14 font-display text-[1.75rem] font-semibold leading-[1.02] tracking-tight text-ink md:pr-0 md:text-[4.75rem] md:leading-[0.98]">
+              {title.main}
+            </h1>
 
-          <div className="mt-6">
+            {(title.original || (post?.authors && post.authors.length > 0) || post?.author) && (
+              <p {...revealProps(1)} className="mt-1.5 font-body text-[15px] leading-snug text-ink-muted md:mt-4 md:text-xl">
+                {title.original}
+                {title.original && ((post?.authors && post.authors.length > 0) || post?.author) ? " · " : ""}
+                {post?.authors && post.authors.length > 0
+                  ? post.authors.map((a, i) => (
+                      <Fragment key={a._id}>
+                        {i > 0 && ", "}
+                        <Link href={`/biblioteca?author=${encodeURIComponent(a.slug.current)}`} className="transition-colors hover:text-accent">
+                          {a.name}
+                        </Link>
+                      </Fragment>
+                    ))
+                  : post?.author}
+              </p>
+            )}
+          </div>
+
+          <div className={coverHero ? "col-span-2 md:col-span-1 md:col-start-2 md:self-end" : ""}>
             <SongHeroPills
               keyLabel={heroKey}
               originalKey={serviceKey ? post.key : null}
@@ -374,39 +420,23 @@ const Page = async ({ params, searchParams }: PageProps) => {
               transposable={transposable}
               mixTones={mixTones(post?.rehearsalMixes ?? [])}
               revealIndex={2}
+              trailing={songAudio && <SongHeroPlay audio={songAudio} />}
             />
-          </div>
-
-          {/* The tags, after the pills and as quiet lowercase links (design pass
-              E, 2026-10-22): a reader opens a song for its title, key and tempo,
-              and reaches the tags only to browse sideways. */}
-          {post?.tags && post.tags.length > 0 && (
-            <div {...revealProps(3)} className="mt-5 flex flex-wrap gap-x-3.5 gap-y-1.5">
-              {post.tags.map((tag) => (
-                <Link
-                  key={tag._id}
-                  href={`/biblioteca?tag=${encodeURIComponent(tag.slug.current)}`}
-                  className="py-1 font-label text-[13px] font-semibold lowercase text-accent/70 transition-colors duration-fast ease-out-brand hover:text-accent"
-                >
-                  #{tag.name}
-                </Link>
-              ))}
-            </div>
-          )}
+            <SongTags tags={post.tags} className="mt-5 hidden md:flex" />
           </div>
         </div>
       </div>
 
       {/* ── Section nav ──────────────────────────────────────────────────── */}
       {sections.length > 1 && (
-        <SectionNav sections={sections} practice={{ title: post.title, bpm, track: firstTrack }} />
+        <SectionNav sections={sections} practice={{ title: post.title, bpm, audio: songAudio }} />
       )}
 
       {/* ── Content ──────────────────────────────────────────────────────── */}
       <div
         className={
           hasLyrics
-            ? "mx-auto max-w-7xl px-6 pb-8 pt-10 lg:grid lg:grid-cols-[minmax(0,34rem)_minmax(0,1fr)] lg:items-start lg:gap-x-24"
+            ? "mx-auto max-w-7xl px-6 pb-8 pt-5 md:pt-10 lg:grid lg:grid-cols-[minmax(0,34rem)_minmax(0,1fr)] lg:items-start lg:gap-x-24"
             : "mx-auto max-w-7xl px-6 pb-8 pt-10 lg:[&>*]:max-w-3xl"
         }
       >
@@ -427,6 +457,33 @@ const Page = async ({ params, searchParams }: PageProps) => {
               Todavía no hay audio, tutoriales, referencias, letra ni historial para mostrar.
             </p>
           </div>
+        )}
+
+        {/* Letra / Body — 17 px on the page itself, no panel: it is what a
+            member reads mid-rehearsal with one hand busy. */}
+        {hasLyrics && (
+          <section id="letra" className={LYRIC}>
+            <KeepAwake />
+            <SongReadingHeader title={<SectionTitle icon={<LyricsIcon size={15} />}>Letra</SectionTitle>} chords={hasInlineChords}>
+              {!hasInlineChords && <StageButton song={stageSong} />}
+              <LyricsAutoscroll targetId="letra" bpm={bpm} lines={lyricLines} />
+            </SongReadingHeader>
+            {hasInlineChords ? (
+              <ChordChart charts={post.chords!} defaultKey={serviceKey ?? undefined} songKey={post.key ?? undefined} toolbarEnd={<StageButton song={stageSong} />} />
+            ) : (
+              <div className="max-w-[62ch] font-body text-[length:calc(17px*var(--song-text,1))] leading-relaxed text-ink [&>div:first-child>div:first-child]:!mt-0">
+                {groupBySections(post.body).map((group, i) => (
+                  <div key={i}>
+                    <PortableText value={group} components={myPortableTextComponents} />
+                  </div>
+                ))}
+              </div>
+            )}
+            {/* Opened from a service, the song of the set that comes after this one. */}
+            <div className="mt-6">
+              <NextInSet song={{ slug: post.slug.current, key: serviceKey }} />
+            </div>
+          </section>
         )}
 
         {/* Ensayo */}
@@ -515,30 +572,6 @@ const Page = async ({ params, searchParams }: PageProps) => {
           </section>
         )}
 
-        {/* Letra / Body — 17 px on the page itself, no panel: it is what a
-            member reads mid-rehearsal with one hand busy. */}
-        {hasLyrics && (
-          <section id="letra" className={LYRIC}>
-            <SectionHeader icon={<LyricsIcon size={15} />} action={
-              <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-1.5">
-                <SongTextSize />
-                <LyricsAutoscroll targetId="letra" bpm={bpm} lines={lyricLines} />
-              </div>
-            }>Letra</SectionHeader>
-            {hasInlineChords ? (
-              <ChordChart charts={post.chords!} defaultKey={serviceKey ?? undefined} songKey={post.key ?? undefined} />
-            ) : (
-              <div className="max-w-[62ch] font-body text-[length:calc(17px*var(--song-text,1))] leading-relaxed text-ink [&>div:first-child>div:first-child]:!mt-0">
-                {groupBySections(post.body).map((group, i) => (
-                  <div key={i}>
-                    <PortableText value={group} components={myPortableTextComponents} />
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
         {/* Historial — one row per play: the day, the set it shared, the key. */}
         {hasHistory && (
           <section id="historial" className={side}>
@@ -585,6 +618,9 @@ const Page = async ({ params, searchParams }: PageProps) => {
             </ol>
           </section>
         )}
+
+        {/* On a phone the tags close the page instead of standing before the first chord. */}
+        <SongTags tags={post.tags} className="mb-10 flex md:hidden" />
 
       </div>
 

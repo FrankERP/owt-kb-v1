@@ -8,31 +8,31 @@
     "An unrecognised disposition is an error, not a silent inclusion."
   ],
   "summary": {
-    "literalRows": 332,
-    "filesScanned": 915,
+    "literalRows": 329,
+    "filesScanned": 941,
     "filesWithColour": 73,
     "byCategory": {
       "2": 2,
       "4": 66,
       "5": 2,
-      "8": 86,
+      "8": 83,
       "9": 10,
       "11": 20,
       "12": 146
     },
     "byDisposition": {
       "exempt": 60,
-      "B": 123,
-      "keep": 244,
+      "B": 120,
+      "keep": 243,
       "C": 5,
       "D": 13
     },
     "compositingClasses": 22,
     "compositingSelectorOccurrences": 60,
-    "compositingClassNameOccurrences": 43,
+    "compositingClassNameOccurrences": 42,
     "compositingRuleBodies": 52,
     "lightCounterpartClasses": 13,
-    "pairs": 3,
+    "pairs": 2,
     "pairsDifferingInAlpha": 0
   },
   "literalRows": [
@@ -164,7 +164,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 52,
+      "line": 53,
       "disposition": "exempt",
       "reason": "Static viewport themeColor. Child E makes it theme-responsive under parent invariant 17."
     },
@@ -200,7 +200,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 561,
+      "line": 563,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -212,7 +212,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 1002,
+      "line": 1004,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -224,7 +224,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 1093,
+      "line": 1095,
       "disposition": "B",
       "reason": null
     },
@@ -236,7 +236,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 1102,
+      "line": 1104,
       "disposition": "B",
       "reason": null
     },
@@ -284,7 +284,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 421,
+      "line": 451,
       "disposition": "B",
       "reason": null
     },
@@ -296,7 +296,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 488,
+      "line": 545,
       "disposition": "B",
       "reason": null
     },
@@ -308,7 +308,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 504,
+      "line": 561,
       "disposition": "B",
       "reason": null
     },
@@ -2576,7 +2576,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 203,
+      "line": 204,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2588,7 +2588,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 241,
+      "line": 242,
       "disposition": "B",
       "reason": null
     },
@@ -2648,7 +2648,7 @@
       "alpha": null,
       "utility": "disabled:hover:bg",
       "carrier": null,
-      "line": 819,
+      "line": 821,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2660,7 +2660,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "fill",
-      "line": 838,
+      "line": 840,
       "disposition": "B",
       "reason": null
     },
@@ -2672,7 +2672,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 828,
+      "line": 830,
       "disposition": "B",
       "reason": null
     },
@@ -2684,7 +2684,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 848,
+      "line": 850,
       "disposition": "B",
       "reason": null
     },
@@ -2696,7 +2696,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 858,
+      "line": 860,
       "disposition": "B",
       "reason": null
     },
@@ -2708,7 +2708,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 869,
+      "line": 871,
       "disposition": "B",
       "reason": null
     },
@@ -2720,7 +2720,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 952,
+      "line": 954,
       "disposition": "B",
       "reason": null
     },
@@ -2732,7 +2732,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 961,
+      "line": 963,
       "disposition": "B",
       "reason": null
     },
@@ -2768,7 +2768,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 625,
+      "line": 626,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2780,7 +2780,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 691,
+      "line": 692,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2792,7 +2792,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 698,
+      "line": 699,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2804,7 +2804,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "fill",
-      "line": 122,
+      "line": 123,
       "disposition": "B",
       "reason": null
     },
@@ -2912,7 +2912,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "fill",
-      "line": 149,
+      "line": 152,
       "disposition": "B",
       "reason": null
     },
@@ -2924,7 +2924,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 149,
+      "line": 152,
       "disposition": "B",
       "reason": null
     },
@@ -2936,7 +2936,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 159,
+      "line": 162,
       "disposition": "B",
       "reason": null
     },
@@ -3073,50 +3073,14 @@
       "reason": "Already theme-agnostic"
     },
     {
-      "file": "app/components/ChordChart.tsx",
-      "category": 8,
-      "categoryName": "svg-attribute",
-      "value": "fill=\"currentColor\"",
+      "file": "app/components/DayCard.tsx",
+      "category": 11,
+      "categoryName": "arbitrary-value-var-brand",
+      "value": "[var(--brand-radius-panel)]",
       "alpha": null,
       "utility": null,
-      "carrier": "fill",
-      "line": 267,
-      "disposition": "B",
-      "reason": null
-    },
-    {
-      "file": "app/components/ChordChart.tsx",
-      "category": 8,
-      "categoryName": "svg-attribute",
-      "value": "stroke=\"currentColor\"",
-      "alpha": null,
-      "utility": null,
-      "carrier": "stroke",
-      "line": 249,
-      "disposition": "B",
-      "reason": null
-    },
-    {
-      "file": "app/components/ChordChart.tsx",
-      "category": 8,
-      "categoryName": "svg-attribute",
-      "value": "stroke=\"currentColor\"",
-      "alpha": null,
-      "utility": null,
-      "carrier": "stroke",
-      "line": 257,
-      "disposition": "B",
-      "reason": null
-    },
-    {
-      "file": "app/components/ChordChart.tsx",
-      "category": 8,
-      "categoryName": "svg-attribute",
-      "value": "stroke=\"currentColor\"",
-      "alpha": null,
-      "utility": null,
-      "carrier": "stroke",
-      "line": 265,
+      "carrier": null,
+      "line": 464,
       "disposition": "B",
       "reason": null
     },
@@ -3128,19 +3092,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 436,
-      "disposition": "B",
-      "reason": null
-    },
-    {
-      "file": "app/components/DayCard.tsx",
-      "category": 11,
-      "categoryName": "arbitrary-value-var-brand",
-      "value": "[var(--brand-radius-panel)]",
-      "alpha": null,
-      "utility": null,
-      "carrier": null,
-      "line": 490,
+      "line": 518,
       "disposition": "B",
       "reason": null
     },
@@ -3152,7 +3104,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 843,
+      "line": 871,
       "disposition": "B",
       "reason": null
     },
@@ -3164,7 +3116,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 852,
+      "line": 880,
       "disposition": "B",
       "reason": null
     },
@@ -3176,7 +3128,7 @@
       "alpha": null,
       "utility": "to",
       "carrier": null,
-      "line": 446,
+      "line": 474,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3577,14 +3529,14 @@
       "reason": null
     },
     {
-      "file": "app/components/SongSheet.tsx",
+      "file": "app/components/song/KeyStepper.tsx",
       "category": 8,
       "categoryName": "svg-attribute",
       "value": "stroke=\"currentColor\"",
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 404,
+      "line": 57,
       "disposition": "B",
       "reason": null
     },
@@ -3596,7 +3548,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 412,
+      "line": 413,
       "disposition": "B",
       "reason": null
     },
@@ -3608,7 +3560,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 516,
+      "line": 421,
       "disposition": "B",
       "reason": null
     },
@@ -3620,7 +3572,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 524,
+      "line": 525,
       "disposition": "B",
       "reason": null
     },
@@ -3633,6 +3585,18 @@
       "utility": null,
       "carrier": "stroke",
       "line": 533,
+      "disposition": "B",
+      "reason": null
+    },
+    {
+      "file": "app/components/SongSheet.tsx",
+      "category": 8,
+      "categoryName": "svg-attribute",
+      "value": "stroke=\"currentColor\"",
+      "alpha": null,
+      "utility": null,
+      "carrier": "stroke",
+      "line": 542,
       "disposition": "B",
       "reason": null
     },
@@ -3704,7 +3668,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 525,
+      "line": 530,
       "disposition": "B",
       "reason": null
     },
@@ -4274,14 +4238,6 @@
       "file": "app/components/AgendaView.tsx",
       "kind": "className",
       "class": "surface",
-      "count": 1,
-      "disposition": "keep",
-      "reason": "Usage site of a compositing class"
-    },
-    {
-      "file": "app/components/ChordChart.tsx",
-      "kind": "className",
-      "class": "key-dial",
       "count": 1,
       "disposition": "keep",
       "reason": "Usage site of a compositing class"
@@ -5039,15 +4995,6 @@
     }
   ],
   "pairs": [
-    {
-      "file": "app/components/ChordChart.tsx",
-      "utility": "text",
-      "light": "mono-500",
-      "lightAlpha": null,
-      "dark": "mono-400",
-      "darkAlpha": null,
-      "alphaDiffers": false
-    },
     {
       "file": "app/components/SectionNav.tsx",
       "utility": "text",

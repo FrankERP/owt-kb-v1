@@ -1,0 +1,62 @@
+"use client";
+
+// The key a chart is read in, and the two half steps: − B♭ +. The capo that plays it with open shapes
+// reads under the key, where a guitarist looks for it. Once moved, the key itself is the way back to
+// the written one (the iPhone's and Android's own gesture), so «Original» needs no button of its own.
+
+import Button from "@/app/components/ui/Button";
+import NumberRoll from "@/app/components/ui/NumberRoll";
+import { formatKey } from "@/app/utils/formatKey";
+import { sameKey } from "@/app/utils/transpose";
+
+export default function KeyStepper({
+  soundingKey,
+  writtenKey,
+  capo,
+  onStep,
+  onReset,
+}: {
+  soundingKey: string;
+  writtenKey: string;
+  capo: { fret: number; shapeKey: string } | null;
+  onStep: (by: 1 | -1) => void;
+  onReset: () => void;
+}) {
+  const moved = !sameKey(soundingKey, writtenKey);
+  const capoText = !capo ? null : capo.fret === 0 ? "sin capo" : `capo ${capo.fret} · ${formatKey(capo.shapeKey)}`;
+  return (
+    <div className="flex items-center gap-1">
+      <Button variant="icon" size="lg" aria-label="Bajar medio tono" onClick={() => onStep(-1)}>
+        <Sign />
+      </Button>
+      <button
+        type="button"
+        data-key-readout=""
+        disabled={!moved}
+        onClick={onReset}
+        aria-label={moved ? `Tono ${formatKey(soundingKey)}. Volver al original, ${formatKey(writtenKey)}` : `Tono ${formatKey(soundingKey)}, el original`}
+        className="flex min-h-[44px] min-w-[4.75rem] select-none flex-col items-center justify-center rounded-xl px-2 text-key-fg transition-transform duration-fast ease-out-brand enabled:active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+      >
+        <span className="font-display text-xl font-semibold leading-none"><NumberRoll value={formatKey(soundingKey)} /></span>
+        <span className="mt-1 whitespace-nowrap font-body text-xs leading-none text-ink-muted">
+          {moved ? `orig. ${formatKey(writtenKey)}` : capoText}
+        </span>
+      </button>
+      <Button variant="icon" size="lg" aria-label="Subir medio tono" onClick={() => onStep(1)}>
+        <Sign plus />
+      </Button>
+      {/* With the key moved its caption names the original, so the capo steps beside it. */}
+      {moved && capoText && <span className="whitespace-nowrap font-body text-xs text-ink-muted">{capoText}</span>}
+      <span className="sr-only" aria-live="polite">{moved ? `Tono ${formatKey(soundingKey)}` : ""}</span>
+    </div>
+  );
+}
+
+function Sign({ plus = false }: { plus?: boolean }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden>
+      <line x1="1" y1="6" x2="11" y2="6" />
+      {plus && <line x1="6" y1="1" x2="6" y2="11" />}
+    </svg>
+  );
+}

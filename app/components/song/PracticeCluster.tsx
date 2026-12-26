@@ -9,25 +9,23 @@
 // dial and `ChordChart` write: the bar can never show a key the chart disagrees
 // with. Rendered outside a provider (nothing does today) it simply drops the key.
 
-import { usePlayer, type AudioTrack } from "@/app/context/PlayerContext";
 import Button from "@/app/components/ui/Button";
 import NumberRoll from "@/app/components/ui/NumberRoll";
 import PlayPauseGlyph from "@/app/components/ui/PlayPauseGlyph";
 import { useTransposeOptional } from "./TransposeProvider";
+import { useSongAudio, type SongAudio } from "./useSongAudio";
 import { formatKey } from "@/app/utils/formatKey";
 
 export interface PracticeInfo {
   title: string;
   bpm: number | null;
-  track: AudioTrack | null;
+  /** What the play control plays (`useSongAudio`), or null when the song has no sound. */
+  audio: SongAudio | null;
 }
 
-export default function PracticeCluster({ title, bpm, track }: PracticeInfo) {
-  const { player, playTrack, togglePlay } = usePlayer();
+export default function PracticeCluster({ title, bpm, audio }: PracticeInfo) {
+  const sound = useSongAudio(audio);
   const soundingKey = useTransposeOptional()?.soundingKey ?? null;
-
-  const isCurrent = !!track && player.track?.url === track.url;
-  const playing = isCurrent && player.isPlaying;
 
   return (
     <>
@@ -43,14 +41,14 @@ export default function PracticeCluster({ title, bpm, track }: PracticeInfo) {
         <span className="font-label text-[10px] uppercase tracking-widest text-ink-dim">{bpm} BPM</span>
       )}
 
-      {track && (
+      {sound && (
         <Button
           variant="icon"
           size="lg"
-          aria-label={`${playing ? "Pausar" : "Reproducir"} ${track.title}`}
-          onClick={() => (isCurrent ? togglePlay() : playTrack(track))}
+          aria-label={`${sound.playing ? "Pausar" : "Reproducir"} ${sound.title}`}
+          onClick={sound.toggle}
         >
-          <PlayPauseGlyph playing={playing} />
+          <PlayPauseGlyph playing={sound.playing} />
         </Button>
       )}
     </>
