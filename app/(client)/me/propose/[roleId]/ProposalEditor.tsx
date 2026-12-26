@@ -8,7 +8,9 @@ import { ChainLinkIcon } from "@/app/components/ChainLinkIcon";
 import { useToast } from "@/app/components/ui/Toast";
 import ProposalThread, { type ThreadMessage } from "@/app/components/ProposalThread";
 import CueDialog from "@/app/components/ui/CueDialog";
-import Button from "@/app/components/ui/Button";
+import Button, { DONE_MS } from "@/app/components/ui/Button";
+import ApprovedStamp from "@/app/components/ApprovedStamp";
+import { useTransientValue } from "@/app/utils/useTransientValue";
 import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, MusicNoteIcon, PlusIcon } from "@/app/components/ui/icons";
 import { formatKey, formatKeys } from "@/app/utils/formatKey";
 import { PROPOSAL_NOTES_MAX } from "@/app/utils/proposalNotesLimit";
@@ -21,7 +23,7 @@ import { PROPOSAL_NOTES_MAX } from "@/app/utils/proposalNotesLimit";
 // search, which was a 256 px box floating over the list with its results
 // clipped inside, is a `CueDialog` sheet: the results get the screen, and the
 // sheet stays open after an add so a lead can pick the whole set in one go —
-// the row the lead just added reads «En lista».
+// the + of the row the lead just added becomes a ✓ in its place.
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -119,11 +121,12 @@ const STATUS_LABEL: Record<ProposalStatus, string> = {
   changes_requested: "Cambios solicitados",
 };
 
-const STATUS_STYLE: Record<ProposalStatus, string> = {
+// Three hues a glance tells apart («Los momentos» E): amber is the one that waits on the lead, violet the
+// one that waits on the admins (it was a yellow, one step from this amber). «Aprobada» is `ApprovedStamp`.
+const STATUS_STYLE: Record<Exclude<ProposalStatus, "approved">, string> = {
   draft: "bg-mono-500/15 text-mono-400 border border-mono-500/30",
-  pending: "bg-recency-fg/15 text-recency-strong border border-recency-fg/30",
-  approved: "bg-positive-deep/15 text-positive-strong border border-positive-deep/30",
-  changes_requested: "bg-negative-strong/15 text-negative-fg border border-negative-strong/30",
+  pending: "bg-info-fg/15 text-info-fg border border-info-fg/30",
+  changes_requested: "bg-warning-fg/15 text-warning-strong border border-warning-fg/40",
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -191,9 +194,14 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
   const [teamNotes, setTeamNotes] = useState(proposal?.team_notes ?? "");
   const [pastorDraft, setPastorDraft] = useState(proposal?.pastor_message ?? "");
   const [status, setStatus]       = useState<ProposalStatus>(proposal?.status ?? "draft");
+  // Opened with changes requested, the page lands on what the reviewer wrote. Read once: a
+  // proposal that changes under an open editor never moves the page.
+  const [landOnReview] = useState(proposal?.status === "changes_requested");
   // Which save is in flight — the bar's two buttons each swap their own label.
   const [savingAs, setSavingAs]   = useState<"draft" | "pending" | null>(null);
   const saving = savingAs !== null;
+  // The save the server just confirmed: its button says so for `DONE_MS`.
+  const [savedAs, flashSavedAs] = useTransientValue<"draft" | "pending" | null>(null, DONE_MS);
   const { toast } = useToast();
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [staleReload, setStaleReload] = useState(false);
@@ -333,6 +341,8 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
   const [searching, setSearching]       = useState(false);
   const [searchFailed, setSearchFailed] = useState(false);
   const [sheetOpen, setSheetOpen]       = useState(false);
+  // The one row whose ✓ pops: the rows already in the set are drawn at rest.
+  const [lastAdded, setLastAdded]       = useState<string | null>(null);
   const debounceRef  = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The newest request wins: a slower, earlier answer must not replace the
   // list the lead is looking at, nor flip `searching` off while the newer
@@ -382,11 +392,12 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
   // The catalogue is fetched on mount by the effect above (an empty query), so
   // the sheet opens on songs, not on «Buscando…». Closing resets the query,
   // which fetches the full list again for the next opening.
-  const openSheet = () => { setKeyPickerIdx(null); setSheetOpen(true); };
+  const openSheet = () => { setKeyPickerIdx(null); setLastAdded(null); setSheetOpen(true); };
   const closeSheet = () => { setSheetOpen(false); setSearchQuery(""); };
 
   const addSong = (song: SongResult) => {
     if (songs.some(s => s.songId === song._id)) return;
+    setLastAdded(song._id);
     setSongs(prev => [...prev, {
       songId: song._id,
       title: song.title,
@@ -471,7 +482,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
       // instead of "Aún no hay mensajes." — `null` means the read-back failed,
       // so keep what is on screen.
       if (data.messages) setMessages(data.messages);
-      showToast(submitStatus === "pending" ? "Propuesta enviada" : "Borrador guardado");
+      flashSavedAs(submitStatus);
       router.refresh();
     } catch {
       showToast("Error al guardar", false);
@@ -579,9 +590,13 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
               {serviceLabel} · {capitalize(formatServiceDate(roleDoc.service_date))}
             </p>
           </div>
-          <span className={`font-label text-xs uppercase tracking-widest px-3 py-1.5 rounded-full shrink-0 ${STATUS_STYLE[status]}`}>
-            {STATUS_LABEL[status]}
-          </span>
+          {status === "approved" ? (
+            <ApprovedStamp proposalId={proposalId} label={STATUS_LABEL.approved} />
+          ) : (
+            <span className={`font-label text-xs uppercase tracking-widest px-3 py-1.5 rounded-full shrink-0 ${STATUS_STYLE[status]}`}>
+              {STATUS_LABEL[status]}
+            </span>
+          )}
         </div>
       </div>
 
@@ -637,6 +652,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
           viewerRole="lead"
           serviceDate={roleDoc.service_date}
           onPost={postMessage}
+          landOnReview={landOnReview && status === "changes_requested"}
         />
       )}
 
@@ -956,6 +972,10 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
               Cambios sin guardar
             </p>
           )}
+          {/* The pressed button says it to the eye; this region, to a screen reader. */}
+          <p role="status" className="sr-only">
+            {savedAs === "pending" ? "Propuesta enviada" : savedAs === "draft" ? "Borrador guardado" : ""}
+          </p>
           <div className="flex gap-3">
             <Button
               variant="secondary"
@@ -964,6 +984,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
               disabled={saving}
               busy={savingAs === "draft"}
               busyLabel="Guardando…"
+              done={savedAs === "draft" && !dirty}
               onClick={() => save("draft")}
             >
               Guardar borrador
@@ -975,6 +996,8 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
               disabled={saving || songs.length === 0}
               busy={savingAs === "pending"}
               busyLabel="Enviando…"
+              done={savedAs === "pending" && !dirty}
+              doneLabel="Enviada"
               onClick={() => setConfirmSubmit(true)}
             >
               Enviar propuesta
@@ -986,7 +1009,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
       {/* Song search sheet. A sheet on a phone and a modal from `sm` up, so the
           results get the whole screen instead of a 256 px box over the list. It
           stays open after an add: picking four songs is one trip, and the row
-          just added reads «En lista». */}
+          just added turns its + into a ✓. */}
       <CueDialog open={sheetOpen} mode="sheet" size="md" title="Agregar canción" label="Agregar canción" onDismiss={closeSheet}>
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="px-5 pt-5 pb-3">
@@ -1026,10 +1049,11 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
                       <button
                         type="button"
                         onClick={() => !already && addSong(song)}
-                        disabled={already}
+                        // Not `disabled`: the row that was just pressed keeps the focus, and says «en lista».
+                        aria-disabled={already || undefined}
                         aria-label={already ? `${song.title} — en lista` : `Agregar ${song.title}`}
                         className={`w-full flex items-center gap-3 px-2 py-3 text-left rounded-lg transition-colors duration-fast ease-out-brand ${
-                          already ? "opacity-40 cursor-not-allowed" : "hover:bg-accent/5"
+                          already ? "cursor-default" : "hover:bg-accent/5"
                         }`}
                       >
                         <div className="flex-1 min-w-0">
@@ -1042,9 +1066,12 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
                           </p>
                         </div>
                         <span className="font-label text-xs text-mono-500 shrink-0">{formatKey(song.key)}</span>
-                        {already
-                          ? <span className="font-label text-[11px] uppercase tracking-widest text-mono-500 shrink-0">En lista</span>
-                          : <span className="text-accent shrink-0" aria-hidden="true"><PlusIcon /></span>}
+                        {/* One box for both glyphs, so the row holds still when the + becomes the ✓. */}
+                        <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center">
+                          {already
+                            ? <span className={`flex h-6 w-6 items-center justify-center rounded-full bg-positive-fg/15 text-positive-strong ${lastAdded === song._id ? "animate-pop" : ""}`}><CheckIcon size={14} /></span>
+                            : <span className="text-accent"><PlusIcon /></span>}
+                        </span>
                       </button>
                     </li>
                   );
@@ -1053,7 +1080,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
             )}
           </div>
           <div className="flex items-center justify-between gap-3 border-t border-surface-accent-faint px-5 py-3">
-            <p className="font-label text-xs text-mono-500 tabular-nums">
+            <p role="status" className="font-label text-xs text-mono-500 tabular-nums">
               {songs.length} en la lista
             </p>
             <Button variant="primary" onClick={closeSheet}>Listo</Button>

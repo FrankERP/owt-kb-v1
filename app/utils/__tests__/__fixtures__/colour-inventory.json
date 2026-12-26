@@ -8,12 +8,12 @@
     "An unrecognised disposition is an error, not a silent inclusion."
   ],
   "summary": {
-    "literalRows": 329,
-    "filesScanned": 941,
-    "filesWithColour": 73,
+    "literalRows": 331,
+    "filesScanned": 945,
+    "filesWithColour": 74,
     "byCategory": {
       "2": 2,
-      "4": 66,
+      "4": 68,
       "5": 2,
       "8": 83,
       "9": 10,
@@ -23,7 +23,7 @@
     "byDisposition": {
       "exempt": 60,
       "B": 120,
-      "keep": 243,
+      "keep": 245,
       "C": 5,
       "D": 13
     },
@@ -188,7 +188,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 443,
+      "line": 444,
       "disposition": "B",
       "reason": null
     },
@@ -200,7 +200,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 563,
+      "line": 574,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -212,7 +212,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 1004,
+      "line": 1027,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -224,7 +224,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 1095,
+      "line": 1122,
       "disposition": "B",
       "reason": null
     },
@@ -236,7 +236,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 1104,
+      "line": 1131,
       "disposition": "B",
       "reason": null
     },
@@ -260,7 +260,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 338,
+      "line": 356,
       "disposition": "B",
       "reason": null
     },
@@ -272,7 +272,7 @@
       "alpha": null,
       "utility": "to",
       "carrier": null,
-      "line": 321,
+      "line": 329,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2845,6 +2845,30 @@
       "reason": null
     },
     {
+      "file": "app/components/ApprovedStamp.tsx",
+      "category": 4,
+      "categoryName": "colour-keyword",
+      "value": "from-transparent",
+      "alpha": null,
+      "utility": "from",
+      "carrier": null,
+      "line": 32,
+      "disposition": "keep",
+      "reason": "Already theme-agnostic"
+    },
+    {
+      "file": "app/components/ApprovedStamp.tsx",
+      "category": 4,
+      "categoryName": "colour-keyword",
+      "value": "to-transparent",
+      "alpha": null,
+      "utility": "to",
+      "carrier": null,
+      "line": 32,
+      "disposition": "keep",
+      "reason": "Already theme-agnostic"
+    },
+    {
       "file": "app/components/assistant/AssistantBubble.tsx",
       "category": 4,
       "categoryName": "colour-keyword",
@@ -3140,7 +3164,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 109,
+      "line": 110,
       "disposition": "B",
       "reason": null
     },
@@ -3296,7 +3320,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 83,
+      "line": 84,
       "disposition": "B",
       "reason": null
     },
@@ -3500,7 +3524,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 239,
+      "line": 263,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3512,7 +3536,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 331,
+      "line": 355,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },

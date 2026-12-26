@@ -256,6 +256,8 @@ const config: Config = {
 				"scale-in": "scale-in var(--motion-slow) var(--ease-out) both",
 				shimmer: "shimmer var(--motion-shimmer) linear infinite",
 				pop: "pop var(--motion-slow) var(--ease-out) both",
+				// «Aprobada», once per device (`ApprovedStamp`): the skeleton's sweep, a single pass.
+				"stamp-shine": "shimmer var(--motion-reveal) var(--ease-in-out) both",
 				"chord-up": "chord-up var(--motion-base) var(--ease-out) both",
 				"chord-down": "chord-down var(--motion-base) var(--ease-out) both",
 				"rail-draw": "rail-draw var(--motion-reveal) var(--ease-out) both",

@@ -17,6 +17,12 @@
 // `busy` is the ONLY loading affordance: aria-busy + disabled + a label swap. Never
 // a spinner beside a label that says nothing.
 //
+// `done` is the end of the same press («Los momentos» D): the button that was pressed says «Guardado» with a
+// check, for as long as the caller holds it (`useTransientValue`, `DONE_MS`), and only after the server
+// confirmed. It takes no press while it says so, and it is not `disabled`: the focus stays where it was
+// and the words read at full strength. Who draws it also keeps a live region with the words, because a
+// button's name that changes is not announced everywhere.
+//
 // `className` is for additive utilities only — never to override padding, radius, or
 // colour. Pick a variant or size instead.
 //
@@ -42,6 +48,10 @@
 
 import Link from "next/link";
 import type { ComponentPropsWithoutRef, ReactNode, Ref } from "react";
+import { CheckIcon } from "./icons";
+
+/** How long a button says `doneLabel` before it goes back or its surface closes. */
+export const DONE_MS = 1500;
 
 export type ButtonVariant = "primary" | "cta" | "secondary" | "ghost" | "danger" | "icon" | "pill" | "round" | "roundCta" | "disclosure";
 export type ButtonSize = "sm" | "md" | "lg";
@@ -140,6 +150,9 @@ type Common = {
   size?: ButtonSize;
   busy?: boolean;
   busyLabel?: string;
+  /** The write landed: a check and `doneLabel`, inert while it shows. */
+  done?: boolean;
+  doneLabel?: string;
   active?: boolean;
   /** The pill's pressed colour, or `"danger"` for the icon variant's destructive hover. */
   tone?: PillTone | IconTone;
@@ -154,6 +167,8 @@ type LinkOnlyProps = Common &
     href: string;
     busy?: never;
     busyLabel?: never;
+    done?: never;
+    doneLabel?: never;
     ref?: Ref<HTMLAnchorElement>;
   };
 
@@ -162,9 +177,14 @@ export type ButtonProps = ButtonOnlyProps | LinkOnlyProps;
 // React 19 delivers `ref` as an ordinary prop to function components — no
 // `forwardRef` wrapper needed to accept and pass it on.
 export default function Button(props: ButtonProps) {
-  const { variant = "secondary", size = "md", busy = false, busyLabel, active, tone = "accent", className = "", children } = props;
+  const { variant = "secondary", size = "md", busy = false, busyLabel, done = false, doneLabel = "Guardado", active, tone = "accent", className = "", children } = props;
   const cls = buttonClass(variant, size, className, tone, typeof props.title === "string" && props.title.length > 0);
-  const label = busy && busyLabel ? busyLabel : children;
+  const label = done ? (
+    <>
+      <CheckIcon size={16} className="shrink-0 animate-pop" />
+      {doneLabel}
+    </>
+  ) : busy && busyLabel ? busyLabel : children;
 
   if ("href" in props && typeof props.href === "string") {
     const { href, variant: _v, size: _s, active: _a, tone: _t, className: _c, children: _ch, ref, ...rest } =
@@ -181,6 +201,8 @@ export default function Button(props: ButtonProps) {
     size: _s,
     busy: _b,
     busyLabel: _bl,
+    done: _d,
+    doneLabel: _dl,
     active: _a,
     tone: _t,
     className: _c,
@@ -188,17 +210,20 @@ export default function Button(props: ButtonProps) {
     ref,
     type = "button",
     disabled,
+    onClick,
     ...rest
   } = props as ButtonOnlyProps;
   return (
     <button
       ref={ref}
       type={type}
-      className={cls}
+      className={done ? `${cls} pointer-events-none` : cls}
+      onClick={done ? undefined : onClick}
       aria-busy={busy || undefined}
+      aria-disabled={done || undefined}
       aria-pressed={variant === "pill" ? active : undefined}
       data-active={variant === "disclosure" && active ? "true" : undefined}
-      disabled={disabled || busy}
+      disabled={!done && (disabled || busy)}
       {...rest}
     >
       {label}
