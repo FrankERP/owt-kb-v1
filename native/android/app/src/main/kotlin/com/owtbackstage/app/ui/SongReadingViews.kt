@@ -185,11 +185,12 @@ private fun SizeStep(text: String, label: String, to: Float?, resize: (Float) ->
     Box(
         Modifier
             .size(48.dp)
+            .enabledLook(to != null)
             .clip(CircleShape)
             .clickable(enabled = to != null, role = Role.Button, onClick = felt(Haptic.Pick) { if (to != null) resize(to) })
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { RoundLabel(text, BS.ink.copy(alpha = if (to != null) 1f else 0.35f)) }
+    ) { RoundLabel(text, BS.ink) }
 }
 
 /** The letters of a round button, in its ring; the button says its own name. */

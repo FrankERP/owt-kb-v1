@@ -31,7 +31,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.Role
@@ -173,17 +172,16 @@ fun BandCopyContent(
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Text(BandCopyCopy.LEDE, style = bsBody(14), color = BS.inkMuted)
-        Box(Modifier.alpha(if (band.busy) 0.5f else 1f)) {
-            Segments(
-                listOf(
-                    Segment(BandCopyState.Direction.Take, BandCopyCopy.TAKE),
-                    Segment(BandCopyState.Direction.Bring, BandCopyCopy.BRING),
-                ),
-                selected = band.direction,
-                onSelect = { if (!band.busy) setDirection(it) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        Segments(
+            listOf(
+                Segment(BandCopyState.Direction.Take, BandCopyCopy.TAKE),
+                Segment(BandCopyState.Direction.Bring, BandCopyCopy.BRING),
+            ),
+            selected = band.direction,
+            onSelect = setDirection,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !band.busy,
+        )
         band.message?.let { BandCopyBanner(it, retry.takeIf { band.unsettled }) }
         BandHereCard(band.direction, read.here)
         band.hereProblem(read)?.let { BandCopyBanner(BandCopyState.Message(it, BandCopyState.Tone.Warning), null) }
@@ -272,7 +270,6 @@ fun BandCopyRow(row: BandSide, reason: String?, sending: Boolean, enabled: Boole
     Row(
         Modifier
             .fillMaxWidth()
-            .alpha(if (reason == null) 1f else 0.6f)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(shape)
             .background(BS.card)
@@ -281,19 +278,21 @@ fun BandCopyRow(row: BandSide, reason: String?, sending: Boolean, enabled: Boole
             .padding(start = 12.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        DateLeaf(row.date, row.kind)
+        Box(Modifier.enabledLook(reason == null)) { DateLeaf(row.date, row.kind) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(row.title.uppercase(), style = bsDisplay(17, tracking = 0.02.em), color = BS.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (!row.published) DraftBadge()
-            }
-            row.time?.let { time ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    LineIcon(LineIcons.clock, 11.dp, BS.inkDim)
-                    Text(time, style = bsLabel(12, 0f), color = BS.inkDim)
+            Column(Modifier.enabledLook(reason == null), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(row.title.uppercase(), style = bsDisplay(17, tracking = 0.02.em), color = BS.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (!row.published) DraftBadge()
                 }
+                row.time?.let { time ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        LineIcon(LineIcons.clock, 11.dp, BS.inkDim)
+                        Text(time, style = bsLabel(12, 0f), color = BS.inkDim)
+                    }
+                }
+                Text(row.bandLine, style = bsBody(14), color = BS.inkMuted)
             }
-            Text(row.bandLine, style = bsBody(14), color = BS.inkMuted)
             reason?.let { Text(it, style = bsBody(13), color = BS.inkDim) }
         }
         when {

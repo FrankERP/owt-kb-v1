@@ -41,7 +41,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -274,7 +273,7 @@ fun KidsPlannerScreen(
 /** «Guardar (2)» at the foot while Sundays have unsaved seats. */
 @Composable
 fun KidsSaveBar(count: Int, saving: Boolean, enabled: Boolean, save: () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(BS.base).navigationBarsPadding()) {
+    Column(Modifier.footBar().fillMaxWidth().background(BS.base).navigationBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.08f)))
         BrandButton("Guardar ($count)", save, Modifier.padding(horizontal = 20.dp, vertical = 10.dp), busy = saving, enabled = enabled)
     }
@@ -580,7 +579,6 @@ fun ColumnScope.KidsSeatPickerContent(seatView: KidsSeatView, monthLoad: Map<Str
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 44.dp)
-                .alpha(if (blocked) 0.75f else 1f)
                 .clickable(enabled = !blocked, role = Role.Button) { choose(option.pairId) }
                 .clip(shape)
                 .background(if (blocked) BS.ink.copy(alpha = 0.03f) else if (assigned) BS.accent.copy(alpha = 0.12f) else BS.card)
@@ -590,12 +588,12 @@ fun ColumnScope.KidsSeatPickerContent(seatView: KidsSeatView, monthLoad: Map<Str
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text((if (assigned) "✓ " else "") + option.name, style = bsBody(16, BodyWeight.Semibold), color = if (blocked) BS.inkDim else BS.ink)
+                Text((if (assigned) "✓ " else "") + option.name, style = bsBody(16, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.enabledLook(!blocked))
                 option.block?.let { Text(KidsLabels.block(it), style = bsBody(13), color = BS.negative) }
                 if (!blocked) KidsLabels.overlap(option.worshipOverlap)?.let { Text(it, style = bsBody(13), color = BS.warning) }
                 if (!blocked) KidsLabels.load(monthLoad[option.pairId] ?: 0)?.let { Text(it, style = bsBody(13), color = BS.inkDim) }
             }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.enabledLook(!blocked), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(option.weeksSinceLabel, style = bsLabel(12, 0f), color = BS.inkDim)
                 if (option.pairId == nextUp) Text("Le toca", style = bsLabel(12, 0f), color = BS.accent)
             }
@@ -680,7 +678,7 @@ fun <T> KidsMenuField(label: String, current: String, options: List<KidsMenuOpti
             DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = BS.raised) {
                 options.forEach { option ->
                     DropdownMenuItem(
-                        text = { Text(option.label, style = bsBody(16), color = if (option.enabled) BS.ink else BS.inkDim) },
+                        text = { Text(option.label, style = bsBody(16), color = BS.ink, modifier = Modifier.enabledLook(option.enabled)) },
                         enabled = option.enabled,
                         onClick = {
                             open = false

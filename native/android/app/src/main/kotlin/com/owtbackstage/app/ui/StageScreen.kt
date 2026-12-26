@@ -47,7 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -517,7 +516,7 @@ private fun StageStep(icon: ImageVector, label: String, enabled: Boolean = true,
         Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .alpha(if (enabled) 1f else 0.35f)
+            .enabledLook(enabled)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,

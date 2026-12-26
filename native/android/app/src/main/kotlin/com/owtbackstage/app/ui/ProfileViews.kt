@@ -299,7 +299,7 @@ private fun FormDialog(title: String, saving: Boolean, canSave: Boolean, save: (
         confirmButton = {
             TextButton(onClick = save, enabled = canSave && !saving) {
                 if (saving) CircularProgressIndicator(Modifier.size(16.dp), color = BS.accent, strokeWidth = 2.dp)
-                else Text("Guardar", style = bsBody(16, BodyWeight.Semibold), color = if (canSave) BS.accent else BS.inkDim)
+                else Text("Guardar", style = bsBody(16, BodyWeight.Semibold), color = BS.accent, modifier = Modifier.enabledLook(canSave))
             }
         },
         dismissButton = { TextButton(onClick = close, enabled = !saving) { Text("Cancelar", style = bsBody(16), color = BS.inkMuted) } },

@@ -125,7 +125,8 @@ The web, the iPhone and Android answer the same way (the web's side is in [`docs
 |---|---|---|
 | A press | sinks to 0.97, a card or a wide row to 0.985; 120 ms in, 200 out; no fade | it was touched |
 | A colour, a focus | 120 ms | the same thing, in another state |
-| A small reveal, a toast, a row that makes room | 200 ms | something came, went or moved over |
+| A small reveal, a toast (up 8 dp), a row that makes room | 200 ms, 120 to leave | something came, went or moved over |
+| What is chosen among several (`settling`) | its colours cross in 320 ms | the choice went from one to the other |
 | A panel, a sheet, a fold | 320 ms | another part of the same screen |
 | Going back by the gesture | the page shrinks to 0.9 with the finger over the one it uncovers, and fades once let go | this is where it leads |
 | A song held to be moved | grows to 1.02 with a shadow, leans 2° at most, settles in 200 ms with no bounce | it is in your hand |
@@ -143,14 +144,19 @@ without the Android SDK) reads the screens' sources to keep it so.
 One way for each, so a new screen reuses it:
 
 - **The press** is the theme's `LocalIndication`: a `clickable` has it with nothing to write. It moves what comes after it
-  in the chain, so `clickable` goes before `clip`, `background` and `border`.
+  in the chain, so `clickable` goes before `clip`, `background` and `border`, `brandFill` and `chosen` too.
+- **Something that cannot be pressed now** has `Modifier.enabledLook`: all of it at half, never a number of its own. In a row
+  that says why it cannot, that line stays whole and the look goes on the rest.
+- **A segment** is 44 dp to the finger whatever is drawn in it (`SegmentSpot`), and ticks.
 - **A primary button, a chosen value, a switch that is on** are filled with the brand's cyan in both themes (`BS.brand`,
   words in `BS.onBrand`, `BS.brandEdge` around it, which is what shows it on a light page): `BrandButton`, `Segments`,
   `Modifier.chosen`, `BrandSwitch`. `BS.accent` is for words and icons: in light it is a navy.
 - **A toast** (`ToastHost`) is an `AppToast`, and whoever says it names its tone: only `good` wears the check. Bad news is
-  `bad`; «ya estaba así» or a part still unknown is `info`. Just over the tab bar, 4 s, 6 with something to press.
+  `bad`; «ya estaba así» or a part still unknown is `info`. 4 s, 6 with something to press. It stands 16 dp over whatever is
+  at the foot of the page: a bar that stays there says so with `Modifier.footBar()`.
 - **Nothing to show** (nothing yet, a failed read, no connection, no permission) is a `QuietState`: a small icon, one
-  sentence, one action. A line inside a screen that does show something stays a line (`QuietLine`).
+  sentence, one action in a `QuietButton` (an outline, so it never outshouts the page's own). A line inside a screen that
+  does show something stays a line (`QuietLine`).
 - **Loading** a list is `SkeletonCard`s or `SkeletonBlock`s in the shape of what comes.
 - **A bottom sheet** is a `BrandSheet`: a step above the page (`BS.sheet`), and inside it `BS.base` is the sheet's own colour,
   so a bar painted «as the page» is painted as the sheet.

@@ -56,7 +56,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -611,7 +610,7 @@ fun ProposalActionBar(draft: ProposalDraftState, saved: ProposalStatus?, canSend
     val saving = draft.saving
     // While one button shows its result the other waits too: a press there would cut it short.
     val enabled = draft.canSave && saved == null
-    Column(Modifier.fillMaxWidth().background(BS.base).navigationBarsPadding()) {
+    Column(Modifier.footBar().fillMaxWidth().background(BS.base).navigationBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.08f)))
         Column(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 8.dp),
@@ -630,7 +629,7 @@ fun ProposalActionBar(draft: ProposalDraftState, saved: ProposalStatus?, canSend
                 Row(
                     Modifier
                         .weight(1f)
-                        .alpha(if (enabled || drafting || drafted) 1f else 0.5f)
+                        .enabledLook(enabled || drafting || drafted)
                         .defaultMinSize(minHeight = 50.dp)
                         .clickable(enabled = enabled, role = Role.Button, onClick = saveDraft)
                         .clip(CircleShape)
@@ -807,7 +806,7 @@ internal fun AddSongsButton(onClick: () -> Unit, enabled: Boolean = true) {
     Row(
         Modifier
             .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.5f)
+            .enabledLook(enabled)
             .defaultMinSize(minHeight = 52.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(RoundedCornerShape(PanelRadius))

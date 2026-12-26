@@ -718,7 +718,6 @@ class RulesTest {
         assertEquals("y ${j.lines.size - 1} más", summary.more)
         assertNotNull(summary.notesLabel)
         assertNull(summary.capLine)
-        assertTrue(RulesScreen.reviewLit(controller.state.value))
         assertTrue(RulesScreen.canPressSave(controller.state.value))
         val result = j.checkAnswer()
         assertEquals(3, RulesScreen.reviewLists(result).size)

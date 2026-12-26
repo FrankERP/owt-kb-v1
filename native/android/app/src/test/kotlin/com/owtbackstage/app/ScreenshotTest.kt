@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -24,12 +25,18 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.owtbackstage.app.ui.AppActions
 import com.owtbackstage.app.ui.BS
 import com.owtbackstage.app.ui.BackstageApp
 import com.owtbackstage.app.ui.BackstageTheme
+import com.owtbackstage.app.ui.BrandButton
 import com.owtbackstage.app.ui.HomeScreen
+import com.owtbackstage.app.ui.QuietIcon
+import com.owtbackstage.app.ui.QuietState
+import com.owtbackstage.app.ui.Segment
+import com.owtbackstage.app.ui.Segments
 import com.owtbackstage.app.ui.ServicePage
 import com.owtbackstage.app.ui.AvailabilityLens
 import com.owtbackstage.app.ui.CalendarLens
@@ -323,6 +330,18 @@ class ScreenshotTest {
         val actions = remember { FakeActions().also { it.availability.mark(listOf("2026-12-31")) } }
         val state by actions.availability.state.collectAsState()
         MyAvailabilityScreen(state, actions, back = {}, initialLens = lens)
+    }
+
+    /** The largest text: the buttons wrap instead of being cut, and one that is off is dimmed whole. */
+    @Test fun buttonsAtTheLargestText() = shot("155-botones-letra-grande") {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+            Column(Modifier.fillMaxWidth().background(BS.base).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                QuietState("No pudimos cargar las canciones de esta semana.", QuietIcon.Failed, action = "Intentar de nuevo en un momento") {}
+                BrandButton("Generar otra vez los servicios", {}, wide = false)
+                BrandButton("Generar otra vez los servicios", {}, wide = false, enabled = false)
+                Segments(listOf(Segment(0, "Todas", 3), Segment(1, "Pendientes")), 0, {})
+            }
+        }
     }
 
     // Part 2: the Biblioteca.

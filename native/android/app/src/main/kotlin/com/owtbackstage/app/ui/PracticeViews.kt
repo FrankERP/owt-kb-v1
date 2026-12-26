@@ -29,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -187,7 +186,9 @@ internal fun AutoscrollBar(auto: Autoscroll, bpm: Int?, modifier: Modifier = Mod
     val slower = Practice.stepAutoscroll(auto.rate, -1)
     val faster = Practice.stepAutoscroll(auto.rate, 1)
     Row(
-        modifier
+        Modifier
+            .footBar()
+            .then(modifier)
             .shadow(12.dp, CircleShape)
             .clip(CircleShape)
             .background(BS.raised)
@@ -222,7 +223,7 @@ private fun BarButton(label: String, enabled: Boolean = true, onClick: () -> Uni
         Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .alpha(if (enabled) 1f else 0.35f)
+            .enabledLook(enabled)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,

@@ -374,7 +374,7 @@ internal fun TeamCapsuleButton(text: String, onClick: () -> Unit, enabled: Boole
         style = bsBody(15, BodyWeight.Semibold),
         color = BS.ink,
         modifier = Modifier
-            .alpha(if (enabled) 1f else 0.4f)
+            .enabledLook(enabled)
             .defaultMinSize(minHeight = 44.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
@@ -549,7 +549,7 @@ private fun TeamVoiceRow(
             Spacer(Modifier.weight(1f))
             Row(
                 Modifier
-                    .alpha(if (enabled) 1f else 0.4f)
+                    .enabledLook(enabled)
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(enabled = enabled, role = Role.Button, onClick = add)
                     .clearAndSetSemantics { contentDescription = "${TeamEditCopy.PICKER_ADD} ${seat.label}" }
@@ -634,7 +634,7 @@ private fun TeamEmptyCell(label: String, enabled: Boolean, add: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.5f)
+            .enabledLook(enabled)
             .clip(RoundedCornerShape(12.dp))
             .clickable(enabled = enabled, role = Role.Button, onClick = add)
             .clearAndSetSemantics { contentDescription = "${TeamEditCopy.PICKER_ADD} $label, vacío" }
@@ -699,7 +699,7 @@ fun TeamSaveBar(edit: TeamEditState, undo: () -> Unit, save: () -> Unit) {
                 if (edit.edits.isNotEmpty()) {
                     Box(
                         Modifier
-                            .alpha(if (canUndo) 1f else 0.4f)
+                            .enabledLook(canUndo)
                             .size(48.dp)
                             .clickable(enabled = canUndo, role = Role.Button, onClick = undo)
                             .clip(CircleShape)
@@ -1015,11 +1015,11 @@ private fun CandidateLine(candidate: TeamCheckAnswer.Candidate, kind: TeamCandid
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.alpha(if (blocked) 0.5f else 1f)) {
+        Box(Modifier.enabledLook(!blocked)) {
             TeamFace(candidate.name, candidate.photo, 44.dp, unavailable = kind == TeamCandidateKind.Warned)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(candidate.name, style = bsBody(17, BodyWeight.Semibold), color = if (blocked) BS.inkDim else BS.ink)
+            Text(candidate.name, style = bsBody(17, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.enabledLook(!blocked))
             notes.forEach { note ->
                 val tone = if (note.tone == TeamCandidateKind.Note.Tone.Warning) BS.warning else BS.inkDim
                 val icon = when {
@@ -1034,7 +1034,7 @@ private fun CandidateLine(candidate: TeamCheckAnswer.Candidate, kind: TeamCandid
             }
             if (candidate.rule != null && !blocked) Text(TeamEditCopy.PICKER_ASKS, style = bsBody(13), color = BS.inkDim)
         }
-        Text("${candidate.load}", style = bsDisplay(22), color = if (blocked) BS.inkDim else BS.ink)
+        Text("${candidate.load}", style = bsDisplay(22), color = BS.ink, modifier = Modifier.enabledLook(!blocked))
     }
 }
 

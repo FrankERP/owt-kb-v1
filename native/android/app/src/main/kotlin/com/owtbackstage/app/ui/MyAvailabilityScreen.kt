@@ -154,6 +154,8 @@ private sealed interface AvailabilitySheet {
 private data class UndoToast(val text: String, val undo: MyAvailabilityUndo, val id: Long = System.nanoTime())
 
 private val CDMX: ZoneId = ZoneId.of("America/Mexico_City")
+/** What each view leaves free at its end, so a toast never stays over the last thing to press. */
+private val TOAST_ROOM = 120.dp
 private val CLOCK = DateTimeFormatter.ofPattern("HH:mm")
 
 @Composable
@@ -255,6 +257,8 @@ fun MyAvailabilityScreen(
             onDiscard = { confirmDiscard = true },
             onReload = { actions.act { store.reread() } },
         )
+        // With no save bar the page reaches under the phone's buttons, and a line over its foot makes its own room.
+        val barShows = saveBarShows(state, justSaved)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (state.phase) {
                 AvailabilityPhase.Idle, AvailabilityPhase.Loading -> AvailabilitySkeleton()
@@ -290,25 +294,33 @@ fun MyAvailabilityScreen(
                     }
                 }
             }
-        }
-        // The save bar makes its own room for the phone's buttons; a line with no bar under it needs the same.
-        val alone = !saveBarShows(state, justSaved) && (draftUndo != null || state.taps.isNotEmpty() || plainToast != null)
-        Column(
-            if (alone) Modifier.navigationBarsPadding().padding(bottom = 16.dp) else Modifier,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            val draft = draftUndo
-            if (draft != null) {
-                ToastCard(AppToast.info(draft.text), action = "Deshacer", onAction = {
-                    draftUndo = null
-                    actions.act { store.restore(draft.undo) }
-                })
-            } else if (state.taps.isNotEmpty()) {
-                val text = MyAvailabilityCopy.taps(state.taps, state.tapsWait)
-                ToastCard(if (state.tapsWait) AppToast.info(text) else AppToast.good(text), action = "Deshacer", onAction = { actions.act { store.undoTaps() } })
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .then(if (barShows) Modifier else Modifier.navigationBarsPadding())
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val draft = draftUndo
+                val undoable = when {
+                    draft != null -> AppToast.info(draft.text)
+                    state.taps.isEmpty() -> null
+                    state.tapsWait -> AppToast.info(MyAvailabilityCopy.taps(state.taps, saving = true))
+                    else -> AppToast.good(MyAvailabilityCopy.taps(state.taps, saving = false))
+                }
+                ToastHost(undoable, action = "Deshacer") {
+                    if (draft != null) {
+                        draftUndo = null
+                        actions.act { store.restore(draft.undo) }
+                    } else {
+                        actions.act { store.undoTaps() }
+                    }
+                }
+                ToastHost(plainToast)
             }
-            plainToast?.let { ToastCard(it) }
+        }
+        if (barShows) {
             SaveBar(
                 state = state,
                 busy = asked || state.saving && !state.auto,
@@ -446,8 +458,8 @@ private fun AvailabilityTopBar(
 @Composable
 private fun MenuItem(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, tint: Color = BS.ink, onClick: () -> Unit) {
     DropdownMenuItem(
-        text = { Text(text, style = bsBody(16), color = tint.copy(alpha = if (enabled) 1f else 0.4f)) },
-        leadingIcon = { LineIcon(icon, 18.dp, tint.copy(alpha = if (enabled) 1f else 0.4f)) },
+        text = { Text(text, style = bsBody(16), color = tint, modifier = Modifier.enabledLook(enabled)) },
+        leadingIcon = { LineIcon(icon, 18.dp, tint, Modifier.enabledLook(enabled)) },
         enabled = enabled,
         onClick = onClick,
     )
@@ -590,7 +602,7 @@ private fun AvailabilityCalendar(
             }
         }
         if (columns == 1) WeekdayRow(Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
-        LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 8.dp, end = 8.dp, bottom = 24.dp)) {
+        LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 8.dp, end = 8.dp, bottom = TOAST_ROOM)) {
             itemsIndexed(rows) { _, row ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     row.forEach { month ->
@@ -824,9 +836,9 @@ private fun waitsForConfirmation(state: MyAvailabilityState): Boolean =
 /** [busy]: a save its button asked for is on its way. [justSaved]: it landed, and the button says so for a moment. */
 @Composable
 private fun SaveBar(state: MyAvailabilityState, busy: Boolean, justSaved: Boolean, save: () -> Unit, retry: () -> Unit, dismissNotes: () -> Unit) {
-    if (!saveBarShows(state, justSaved)) return
     Column(
         Modifier
+            .footBar()
             .fillMaxWidth()
             .background(BS.base.copy(alpha = 0.97f))
             .navigationBarsPadding()
@@ -1263,7 +1275,7 @@ private fun AvailabilityList(state: MyAvailabilityState, open: (List<String>) ->
     val pastThisMonth = state.markedDays.filter { it < today && it.startsWith(today.take(7)) }
     var showPast by rememberSaveable { mutableStateOf(false) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = TOAST_ROOM)) {
         groups.forEach { (month, monthRuns) ->
             item(key = "m$month") { SheetTitle(monthName(month), Modifier.padding(top = 18.dp, bottom = 6.dp), hairline = true) }
             monthRuns.forEach { run ->

@@ -120,9 +120,10 @@ fun NoticesSheet(
         Text(
             NoticesCopy.MARK_ALL,
             style = bsBody(16, BodyWeight.Semibold),
-            color = BS.accent.copy(alpha = if (enabled) 1f else 0.4f),
+            color = BS.accent,
             modifier = Modifier
                 .fillMaxWidth()
+                .enabledLook(enabled)
                 .clickable(enabled = enabled, role = Role.Button, onClick = markAll)
                 .defaultMinSize(minHeight = 52.dp)
                 .padding(horizontal = 20.dp, vertical = 15.dp),

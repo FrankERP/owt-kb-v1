@@ -8,7 +8,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
@@ -570,6 +569,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var showingProfile by rememberSaveable { mutableStateOf(false) }
     var onlyMine by rememberSaveable { mutableStateOf(false) }
     var appToast by remember { mutableStateOf<AppToast?>(null) }
+    val footBars = remember { FootBars() }
     val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     val postToast: (AppToast) -> Unit = remember { { said -> mainHandler.post { appToast = said } } }
     val calendarState by actions.calendar.state.collectAsState()
@@ -925,6 +925,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         LocalPropose provides proposeOpener,
         LocalOpenStage provides stageOpener,
         LocalSongReading provides songReading,
+        LocalFootBars provides footBars,
     ) {
     // Under Atril the app is still there and out of reach: TalkBack reads only the stand.
     BoxWithConstraints(Modifier.fillMaxSize().then(if (stage != null) Modifier.clearAndSetSemantics { } else Modifier)) {
@@ -1406,7 +1407,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                         }
                         } }
                     }
-                    ToastHost(appToast, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (playerBar) 92.dp else 16.dp))
+                    PageToast(appToast, footBars, playerBar, Modifier.align(Alignment.BottomCenter))
                     if (playerBar && mixes != null) {
                         Box(
                             Modifier
@@ -1446,7 +1447,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var lastStage by remember { mutableStateOf(stage) }
     stage?.let { lastStage = it }
     CompositionLocalProvider(LocalSongReading provides songReading) {
-        AnimatedVisibility(stage != null, enter = Motion.Appear + slideInVertically(Motion.enter()) { stageRise }, exit = Motion.Vanish) {
+        AnimatedVisibility(stage != null, enter = Motion.rise(stageRise), exit = Motion.Vanish) {
             // A pedal pressed while it fades turns nothing.
             lastStage?.let { open -> StageScreen(open, actions, go = { if (stage != null) stage = open.copy(index = it) }, close = { stage = null }) }
         }
@@ -1549,7 +1550,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     if (showingProfile) {
         // Read again each time it opens, as on the iPhone: the devices, the calendar, whether the last sign-in is recent.
         if (profileStore != null) LaunchedEffect(Unit) { actions.act { profileStore.load() } }
-        BrandSheet(onDismissRequest = { showingProfile = false }) {
+        // Opened whole: half open, its foot and the toast on it would be under the screen's edge.
+        BrandSheet(onDismissRequest = { showingProfile = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Box {
                 ProfileSheet(
                     me,
@@ -1584,6 +1586,19 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             }
         }
     }
+}
+
+/** The app's toast 16 dp above whatever is at the foot: the page's own bar, the mix's ([playerBar]), or the phone's buttons. */
+@Composable
+private fun PageToast(toast: AppToast?, bars: FootBars, playerBar: Boolean, modifier: Modifier) {
+    val bar = with(LocalDensity.current) { bars.height.toDp() }
+    ToastHost(
+        toast,
+        modifier
+            // A page's bar already makes room for the phone's buttons, unless the mix's bar stands under it and does.
+            .then(if (bar == 0.dp || playerBar) Modifier.navigationBarsPadding() else Modifier)
+            .padding(bottom = bar + if (playerBar) 92.dp else 16.dp),
+    )
 }
 
 /** «Mi parte»'s form for one part, or null when this build has no store (a drawing test). */
@@ -1918,16 +1933,14 @@ private fun MineFilter(onlyMine: Boolean, set: (Boolean) -> Unit) {
 
 @Composable
 private fun Pill(title: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        title,
-        style = bsBody(13, if (selected) BodyWeight.Semibold else BodyWeight.Regular),
-        color = chosenInk(selected),
-        modifier = Modifier
-            .clickable(role = Role.Tab, onClick = felt(Haptic.Pick, onClick))
-            .chosen(selected)
-            .semantics { this.selected = selected }
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    )
+    SegmentSpot(selected, onClick) {
+        Text(
+            title,
+            style = bsBody(13, if (selected) BodyWeight.Semibold else BodyWeight.Regular),
+            color = chosenInk(selected),
+            modifier = Modifier.chosen(selected).padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+    }
 }
 
 @Composable
@@ -2003,7 +2016,8 @@ fun ProfileSheet(
         Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, bottom = 32.dp)
+            // Room under «Cerrar sesión» for the toast.
+            .padding(start = 20.dp, end = 20.dp, bottom = 88.dp)
             .navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(26.dp),
     ) {

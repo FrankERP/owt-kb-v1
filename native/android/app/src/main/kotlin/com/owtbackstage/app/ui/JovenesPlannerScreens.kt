@@ -283,7 +283,7 @@ internal fun PlannerQuiet(
         modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier)
             .defaultMinSize(minHeight = 44.dp)
-            .alpha(if (enabled || busy) 1f else 0.45f)
+            .enabledLook(enabled || busy)
             .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(BS.ink.copy(alpha = 0.05f))
@@ -309,13 +309,14 @@ internal fun PlannerRoundButton(icon: ImageVector, label: String, enabled: Boole
     Box(
         modifier
             .size(size)
+            .enabledLook(enabled)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(BS.ink.copy(alpha = 0.05f))
             .border(1.dp, BS.ink.copy(alpha = 0.14f), CircleShape)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { LineIcon(icon, 16.dp, BS.ink.copy(alpha = if (enabled) 1f else 0.4f)) }
+    ) { LineIcon(icon, 16.dp, BS.ink) }
 }
 
 /** «Diciembre 2026» with ‹ › (and a spinner while a month is on its way). */
@@ -388,11 +389,11 @@ internal fun PlannerAudienceChips(audience: List<JovenesAudience>) {
 internal fun PlannerPickPill(on: Boolean, tone: Color, enabled: Boolean, onClick: () -> Unit, description: String? = null, content: @Composable () -> Unit) {
     Row(
         Modifier
-            .defaultMinSize(minHeight = 40.dp)
+            .defaultMinSize(minHeight = 44.dp)
             .clickable(enabled = enabled, role = Role.Checkbox, onClick = felt(Haptic.Pick, onClick))
             .clip(CircleShape)
-            .background(if (on) tone.copy(alpha = 0.16f) else BS.ink.copy(alpha = 0.04f))
-            .border(if (on) 1.5.dp else 1.dp, if (on) tone else BS.ink.copy(alpha = 0.14f), CircleShape)
+            .background(settling(if (on) tone.copy(alpha = 0.16f) else BS.ink.copy(alpha = 0.04f)))
+            .border(if (on) 1.5.dp else 1.dp, settling(if (on) tone else BS.ink.copy(alpha = 0.14f)), CircleShape)
             .semantics {
                 selected = on
                 if (description != null) contentDescription = description
@@ -524,8 +525,9 @@ internal fun PlannerClockField(label: String, value: String, fallback: String, o
             Text(
                 "Agregar",
                 style = bsBody(15, BodyWeight.Semibold),
-                color = BS.accent.copy(alpha = if (disabled) 0.45f else 1f),
+                color = BS.accent,
                 modifier = Modifier
+                    .enabledLook(!disabled)
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(enabled = !disabled, role = Role.Button) { onChange(fallback) }
                     .semantics { contentDescription = "Agregar ${label.lowercase()}" }
@@ -1453,8 +1455,8 @@ fun ColumnScope.GroupMeetingContent(
             groups.forEach { g ->
                 val on = g.id in form.groups
                 PlannerPickPill(on, PlannerTone.color(g.id), enabled = !locked, onClick = { handlers.toggleGroup(g.id) }, description = g.name) {
-                    Text(g.monogram, style = bsLabel(11, 0.1f), color = if (on) BS.ink else BS.inkMuted)
-                    Text(g.name, style = bsBody(15, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = if (on) BS.ink else BS.inkMuted)
+                    Text(g.monogram, style = bsLabel(11, 0.1f), color = settling(if (on) BS.ink else BS.inkMuted))
+                    Text(g.name, style = bsBody(15, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = settling(if (on) BS.ink else BS.inkMuted))
                 }
             }
         }
@@ -1709,7 +1711,7 @@ internal fun LineButton(icon: ImageVector, label: String, enabled: Boolean, tone
     Box(
         Modifier
             .size(44.dp)
-            .alpha(if (enabled) 1f else 0.35f)
+            .enabledLook(enabled)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },

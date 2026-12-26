@@ -25,6 +25,7 @@ import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -32,7 +33,7 @@ import kotlinx.coroutines.launch
 /**
  * The one press of the app, in place of the system's ripple ([BackstageTheme] hands it to every `clickable`): what is
  * touched sinks a little, in [Motion.FAST] and back in [Motion.BASE], and never fades. A button by 3 %, a card or a wide
- * row by half of that, which moves its edges about the same. With the phone's animations off it dims a little instead.
+ * row by half of that (a [BrandButton] across the screen too), which moves its edges about the same. With the phone's animations off it dims a little instead.
  * Keyboard and switch users keep a ring on what has the focus, and a mouse its wash.
  *
  * It moves only what is written after `clickable`, so that goes BEFORE `clip`, `background` and `border` (`GrammarTest`).
@@ -102,7 +103,9 @@ private class PressNode(private val interactions: InteractionSource) :
         if (!focused && !hovered) return
         val colors = currentValueOf(LocalBackstageColors)
         val line = 2.dp.toPx()
-        val corner = CornerRadius(minOf(PanelRadius.toPx(), size.height / 2))
+        // A round button of one icon has a round ring; a row or a card, the panel's corner.
+        val round = size.maxDimension <= ROUND.toPx() && abs(size.width - size.height) <= 4.dp.toPx()
+        val corner = CornerRadius(if (round) size.minDimension / 2 else minOf(PanelRadius.toPx(), size.height / 2))
         if (hovered) drawRoundRect(colors.ink.copy(alpha = 0.05f), cornerRadius = corner)
         if (focused) {
             drawRoundRect(colors.accent, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), corner, Stroke(line))
@@ -116,5 +119,8 @@ private class PressNode(private val interactions: InteractionSource) :
 
         /** Wider than this is a row or a card: no small button of the app gets there. */
         val WIDE = 240.dp
+
+        /** As tall as wide and no bigger than this is a round button: a cover or a card is larger. */
+        val ROUND = 72.dp
     }
 }

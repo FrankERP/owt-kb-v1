@@ -187,10 +187,10 @@ internal fun AdminTextButton(
     color: Color = BS.accent,
     fill: Boolean = false,
 ) {
-    val tint = if (strong) color else BS.inkMuted
     Box(
         modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier)
+            .enabledLook(enabled)
             .clip(RoundedCornerShape(10.dp))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
@@ -200,7 +200,7 @@ internal fun AdminTextButton(
         Text(
             text,
             style = bsBody(size, if (strong) BodyWeight.Semibold else BodyWeight.Regular),
-            color = tint.copy(alpha = if (enabled) 1f else 0.45f),
+            color = if (strong) color else BS.inkMuted,
         )
     }
 }
