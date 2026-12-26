@@ -357,7 +357,7 @@ fun BackstageApp(state: AppState, now: Long, actions: AppActions, initialTab: Ma
             when (val phase = state.phase) {
                 // Under the phone's own launch screen (MainActivity holds it), or a frame of the page's background.
                 Phase.Starting -> Unit
-                Phase.Entering -> LaunchSkeleton()
+                Phase.Entering -> BoxWithConstraints { LaunchSkeleton(Panes.two(maxWidth.value, maxHeight.value)) }
                 is Phase.SignedOut -> SignInScreen(phase.notice, busy = false, onSignIn = actions::signIn)
                 Phase.SigningIn -> SignInScreen(null, busy = true, onSignIn = {})
                 Phase.Offline -> OfflineScreen(state.banner, actions::reconnect)
@@ -367,9 +367,9 @@ fun BackstageApp(state: AppState, now: Long, actions: AppActions, initialTab: Ma
     }
 }
 
-/** Inicio before anything is known: its bar, its greeting and its cards as blocks, where they will be. */
+/** Inicio before anything is known: its bar, its greeting and its cards as blocks, where they will be ([two]: a tablet's). */
 @Composable
-fun LaunchSkeleton() {
+fun LaunchSkeleton(two: Boolean = false) {
     Column(Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = "Abriendo Backstage" }) {
         Column(Modifier.background(BS.base).statusBarsPadding()) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
@@ -383,12 +383,12 @@ fun LaunchSkeleton() {
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.08f)))
         }
-        ReadingColumn(max = 1000.dp) {
+        ReadingColumn(max = if (two) 1200.dp else 1000.dp) {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 28.dp)) {
                 SkeletonBlock(110.dp, 16.dp)
                 Spacer(Modifier.height(12.dp))
                 SkeletonBlock(260.dp, 40.dp, 10.dp)
-                ServicesSkeleton()
+                ServicesSkeleton(two)
             }
         }
     }
@@ -944,7 +944,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         val two = Panes.two(maxWidth.value, maxHeight.value)
         val bar = tabs.size > 1 && !showingAvailability
         // A tablet's Biblioteca and Calendario keep the list on the left and what was chosen in it on the right.
-        val libraryTwo = Panes.library(maxWidth.value, maxHeight.value)
+        val libraryTwo = Panes.library(maxWidth.value)
         val librarySplit = tab == MainTab.Library && libraryTwo
         val calendarSplit = tab == MainTab.Calendar && two
         val pageSong = if (librarySplit) null else openSong
@@ -1154,7 +1154,6 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                         runner,
                                         postToast,
                                         pickPhoto = { done -> actions.pickPersonPhoto(done) },
-                                        leave = { adminSection = null },
                                         reenter = actions::reenter,
                                     )
                                 }

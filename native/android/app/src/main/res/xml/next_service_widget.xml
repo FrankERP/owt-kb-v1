@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- «Tu próximo servicio» (NextServiceWidget): three cells by two, down to one row. Half an hour is the least Android allows. -->
+<!-- «Tu próximo servicio» (NextServiceWidget): three cells by two, and never lower, where its lines would be cut. Half an hour is the least Android allows. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/next_service_widget_description"
     android:initialLayout="@layout/next_service_widget"
     android:minWidth="180dp"
     android:minHeight="110dp"
     android:minResizeWidth="160dp"
-    android:minResizeHeight="72dp"
+    android:minResizeHeight="110dp"
     android:previewLayout="@layout/next_service_widget_preview"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="3"

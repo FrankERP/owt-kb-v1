@@ -30,8 +30,8 @@
         <LinearLayout style="@style/NextService.Words">
 
             <TextView
-                android:id="@+id/next_title"
-                style="@style/NextService.Title" />
+                android:id="@+id/next_countdown"
+                style="@style/NextService.Countdown" />
 
             <TextView
                 android:id="@+id/next_time"

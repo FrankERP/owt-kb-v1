@@ -13,8 +13,8 @@ import com.owtbackstage.core.ServiceDay
 import kotlinx.coroutines.launch
 
 /**
- * «Tu próximo servicio» on the home screen: the day, when, the seat; a tap opens it. What it says is [NextUp], read from the
- * copy the phone keeps for a launch with no signal, so it asks nothing of the network and a sign-out empties it.
+ * «Tu próximo servicio» on the home screen: how long until it, when, the seat; a tap opens it. What it says is [NextUp],
+ * read from the copy the phone keeps for a launch with no signal, so it asks nothing of the network and a sign-out empties it.
  *
  * Redrawn when the app reads the services or the session changes ([BackstageApplication]), and by Android every half hour
  * (`next_service_widget.xml`, the least it allows), so the days go on with the app closed. Its colours are the phone's light
@@ -56,7 +56,7 @@ class NextServiceWidget : AppWidgetProvider() {
                     setTextViewText(R.id.next_weekday, weekday)
                     setTextViewText(R.id.next_day, day)
                     setTextViewText(R.id.next_month, month)
-                    setTextViewText(R.id.next_title, next.title)
+                    setTextViewText(R.id.next_countdown, next.countdown)
                     setTextViewText(R.id.next_time, next.time)
                     setTextViewText(R.id.next_seat, next.seat)
                     setTextViewText(R.id.next_note, next.note.orEmpty())
@@ -67,13 +67,16 @@ class NextServiceWidget : AppWidgetProvider() {
             setOnClickPendingIntent(android.R.id.background, tap(context, service?.path))
         }
 
-        /** The way of a tapped push: the app comes forward and opens [path], once its services are read. */
+        /**
+         * The way of a tapped push: the app comes forward and opens [path], once its services are read. Its 1 is its own:
+         * Android tells two of these apart by the number and not by the path, and the mix's notification has 0.
+         */
         private fun tap(context: Context, path: String?): PendingIntent {
             val open = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 path?.let { putExtra(PushPlatform.PATH_EXTRA, it) }
             }
-            return PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            return PendingIntent.getActivity(context, 1, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
     }
 }

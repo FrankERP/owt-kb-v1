@@ -51,6 +51,15 @@ class GrammarTest {
 
     @Test fun thereIsOneSheet() = assertNone("""(?<!\w)ModalBottomSheet\(""", setOf("Controls.kt"), "use BrandSheet")
 
+    /**
+     * Android gives the same tap to two with one number, whatever each one opens: the widget's went to the mix's notification.
+     */
+    @Test fun everyTapFromOutsideHasItsOwnNumber() {
+        val numbers = files.flatMap { file -> Regex("""PendingIntent\.getActivity\(\s*\w+,\s*(\w+),""").findAll(file.readText()).map { it.groupValues[1] } }
+        assertEquals("the widget's, the mix's and a push's", 3, numbers.size)
+        assertEquals("each its own", numbers.distinct(), numbers)
+    }
+
     /** Words on the brand's cyan at 4.5:1 or more, and its edge at 3:1 or more against the page and a card, in both themes. */
     @Test fun theBrandsFillCanBeReadAndSeen() {
         for (palette in listOf("DarkColors", "LightColors")) {

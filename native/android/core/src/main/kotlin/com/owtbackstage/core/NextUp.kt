@@ -12,17 +12,18 @@ sealed interface NextUp {
     data class Service(
         val id: String,
         val date: String,
-        val title: String,
-        /** «Mañana · 11:00». By days and never by the hour: the widget is redrawn every half hour at most. */
+        /** «Mañana». By days and never by the hour: the widget is redrawn every half hour at most. */
+        val countdown: String,
+        /** «11:00», after its name only when that is not the day over again: «Nochebuena · 20:00». */
         val time: String,
-        /** «BGV», or «Te toca» for a seat with no name. */
+        /** «Tú · BGV», or «Te toca» for a seat with no name. */
         val seat: String,
         /** Said when the copy is old enough for the team to have changed without this phone knowing. */
         val note: String?,
     ) : NextUp {
         /** Where a tap opens: the address a push for this service carries ([NoticeRoute]). */
         val path: String get() = "/?service=" + URLEncoder.encode(id, "UTF-8")
-        val spoken: String get() = listOfNotNull("Tu próximo servicio", title, ServiceDay.longLabel(date), time, seat, note).joinToString(", ")
+        val spoken: String get() = listOfNotNull("Tu próximo servicio", countdown, ServiceDay.longLabel(date), time, seat, note).joinToString(", ")
     }
 
     data class Words(val text: String) : NextUp
@@ -42,12 +43,13 @@ sealed interface NextUp {
             val (today, services) = kept.shownServices(AppController.cdmxDay(now)) ?: return Words(NOT_READ)
             val next = services.firstOrNull { it.isMine } ?: return Words(NONE)
             val age = kept.servicesSavedAt?.let { TimeUnit.MILLISECONDS.toDays(now - it) } ?: 0
+            val weekend = next.kind == ServiceKind.Sunday || next.kind == ServiceKind.Saturday
             return Service(
                 id = next.id,
                 date = next.date,
-                title = next.title,
-                time = listOfNotNull(ServiceDay.countdown(today, next.date), next.time).joinToString(" · "),
-                seat = next.mySeats.joinToString(", ").ifEmpty { "Te toca" },
+                countdown = ServiceDay.countdown(today, next.date).orEmpty(),
+                time = next.time?.takeIf { weekend } ?: next.headline,
+                seat = if (next.mySeats.isEmpty()) "Te toca" else "Tú · " + next.mySeats.joinToString(", "),
                 note = if (age >= OLD_DAYS) "Actualizado hace $age días" else null,
             )
         }
