@@ -6,7 +6,7 @@
 // Monday to Thursday). One component for Inicio's «Después» cards, `/me` and the Calendario's
 // agenda, so the three can never describe one service three ways.
 //
-// It replaced «Lead Lia, Jaime · Keys Mely · Drums Tony · EG Frank · EG Poncho · AG Vega · 5
+// It replaced «Lead Lia, Jaime · Keys Mely · Drums Iker · EG Frank · EG Poncho · AG Omar · 5
 // canciones»: every seat spelled out on every row, which is what made the agenda a wall of
 // text. The rest of the team is one tap away, on the card's own sheet.
 

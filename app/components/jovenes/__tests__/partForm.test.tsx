@@ -55,13 +55,13 @@ describe("PartForm — what it sends", () => {
   it("a dinámica sends its description and helpers to the part route, under the loaded revision, and no music", async () => {
     render(form());
     fireEvent.change(screen.getByLabelText("Descripción de la dinámica"), { target: { value: "  Sillas musicales con preguntas  " } });
-    fireEvent.change(screen.getByLabelText("Jóvenes que apoyan (opcional)"), { target: { value: "Dani y Sofi" } });
+    fireEvent.change(screen.getByLabelText("Jóvenes que apoyan (opcional)"), { target: { value: "Dani y Suri" } });
     fireEvent.click(save());
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toEqual({
       url: `/api/ministries/jovenes/events/${TOKEN}/parts/dinamica1`,
       method: "PATCH",
-      body: { _rev: "rev-1", note: "Sillas musicales con preguntas", helpers: "Dani y Sofi" },
+      body: { _rev: "rev-1", note: "Sillas musicales con preguntas", helpers: "Dani y Suri" },
     });
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
   });

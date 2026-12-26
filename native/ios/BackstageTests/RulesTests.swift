@@ -155,7 +155,7 @@ final class RulesTests: XCTestCase {
     func testDecodesUnchangedRefusalsAndSaves() throws {
         XCTAssertEqual(
             RulesCheckOutcome.from(status: 200, data: try data(try object("unchangedAnswer"))),
-            .unchanged(rev: "rev-1", noops: ["Tony Ruiz ya estaba en la lista líder sábado."], notes: [], existing: [])
+            .unchanged(rev: "rev-1", noops: ["Iker Ruiz ya estaba en la lista líder sábado."], notes: [], existing: [])
         )
         XCTAssertEqual(
             RulesCheckOutcome.from(status: 422, data: try data(try object("refusalAnswer"))),

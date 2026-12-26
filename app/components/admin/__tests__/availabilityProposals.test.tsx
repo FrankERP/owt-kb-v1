@@ -19,12 +19,12 @@ const CONFLICT: PanelConflict = {
   recordRev: null,
   roleId: "role-nov29",
   roleRev: "rev-7",
-  memberId: "tony",
+  memberId: "iker",
   date: "2026-11-29",
   serviceKind: "sunday_role",
   published: true,
   service: "dom 29 nov",
-  person: "Tony",
+  person: "Iker",
   options: [
     { seats: [{ rowId: "chorus", seat: "Coro", to: "ana", toName: "Ana" }] },
     { seats: [{ rowId: "chorus", seat: "Coro", to: "vale", toName: "Vale" }] },
@@ -66,7 +66,7 @@ describe("AvailabilityProposals", () => {
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]).toEqual({
       path: "/api/admin/availability-conflicts/apply",
-      body: { roleId: "role-nov29", rev: "rev-7", memberId: "tony", replacements: [{ rowId: "chorus", to: "ana" }] },
+      body: { roleId: "role-nov29", rev: "rev-7", memberId: "iker", replacements: [{ rowId: "chorus", to: "ana" }] },
     });
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Aplicado: Coro → Ana/));
     expect(onChanged).toHaveBeenCalledTimes(1);
@@ -111,7 +111,7 @@ describe("AvailabilityProposals", () => {
   });
 
   it("a seat clash the save would add shows the guard's sentence", async () => {
-    const sentence = "Tony no puede estar en Coro y Drums el mismo servicio.";
+    const sentence = "Iker no puede estar en Coro y Drums el mismo servicio.";
     serve(() => read({ open: [CONFLICT] }), () => ok({ error: "invalid_request", details: { seatClashes: [{ sentence }] } }, 400));
     render(<AvailabilityProposals fallback={FALLBACK} onChanged={vi.fn()} />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Aplicar" })).not.toBeNull());
@@ -148,7 +148,7 @@ describe("AvailabilityProposals", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Aplicar de todos modos" })[1]);
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0].body).toEqual({
-      roleId: "role-nov29", rev: "rev-7", memberId: "tony",
+      roleId: "role-nov29", rev: "rev-7", memberId: "iker",
       replacements: [{ rowId: "lead", to: "luli" }, { rowId: "coro", to: "pau" }],
       waive: ["m:cap|luli", "s:x"],
     });

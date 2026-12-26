@@ -28,7 +28,7 @@ describe("mutationErrorMessage", () => {
 
 describe("a seat-clash refusal (ADR-0078)", () => {
   it("says who and which seats instead of the generic invalid_request line", () => {
-    const sentence = "Tony quedaría en Coro y Drums en el mismo servicio.";
+    const sentence = "Iker quedaría en Coro y Drums en el mismo servicio.";
     expect(mutationErrorMessage({ code: "invalid_request", status: 400, seatClashSentences: [sentence], fallback: "x" })).toBe(
       `${sentence} No se modificó nada.`,
     );

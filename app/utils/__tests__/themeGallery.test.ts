@@ -247,7 +247,7 @@ describe("theme gallery — the fixtures are hermetic", () => {
     // anonymous internet with nothing to stop it.
     const PLACEHOLDERS = new Set([
       "Bere", "Tania", "Iván", "Rocío", "Nadia", "Beto", "Pili", "Quique",
-      "Rosa", "Julio", "Tere", "Uri", "Mafer", "Hugo", "Gaby", "Otto",
+      "Rosa", "Julio", "Tere", "Uri", "Mafer", "Ulises", "Elisa", "Otto",
       "Vero", "Santi", "Wendy", "Nico", "Lupe", "Darío", "Zaira", "Lalo",
     ]);
     const src = read(`${GALLERY}/[fixture]/fixtures/KidsPlannerFixture.tsx`);

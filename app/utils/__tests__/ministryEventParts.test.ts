@@ -129,7 +129,7 @@ const PEOPLE: Record<string, Record<string, unknown>> = {
   pau: J("member", ["otro-nivel"]),
   mau: J("member", ["invencibles"]),
   luli: J("member", ["emprendedores"]),
-  goma: J("member", ["otro-nivel"]),
+  galo: J("member", ["otro-nivel"]),
   leaderON: J("leader", ["otro-nivel"]),
   // Leads Otro Nivel, is only IN Invencibles.
   jacob: JL(["otro-nivel", "invencibles"], ["otro-nivel"]),
@@ -189,7 +189,7 @@ const saturday = (over: Record<string, unknown> = {}) =>
     place: "Oasis Tlalpan",
     seats: [
       { role: "encargado", member: "enc" },
-      { role: "comparte", member: "goma" },
+      { role: "comparte", member: "galo" },
     ],
     program: [
       { part: "oracion", member: "pau" },
@@ -237,7 +237,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
       const t = await eventBy("admin", {
         audience: MINISTRY,
         program: [
-          { part: "dinamica1", label: "Lo que sea", member: "mau", member2: "luli", note: "  Sillas  ", helpers: " Dani y Sofi " },
+          { part: "dinamica1", label: "Lo que sea", member: "mau", member2: "luli", note: "  Sillas  ", helpers: " Dani y Suri " },
           { part: "oracion", member: "pau", music: "track" },
           { part: "platica", note: "La fe", music: "alabanza" },
         ],
@@ -251,7 +251,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
         member: ref("mau"),
         member2: ref("luli"),
         note: "Sillas",
-        helpers: "Dani y Sofi",
+        helpers: "Dani y Suri",
       });
       expect(oracion).toEqual({ _key: oracion._key, _type: "ministryEventProgramLine", label: "Oración", part: "oracion", member: ref("pau"), music: "track" });
       expect(platica).toEqual({ _key: platica._key, _type: "ministryEventProgramLine", label: "Plática", part: "platica", note: "La fe", music: "alabanza" });
@@ -272,7 +272,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
       ["a part that is an inherited key", [{ part: "constructor" }]],
       ["a part that is not a string", [{ part: 1, label: "x" }]],
       ["the same part twice", [{ part: "oracion" }, { part: "oracion" }]],
-      ["a person on Plática", [{ part: "platica", member: "goma" }]],
+      ["a person on Plática", [{ part: "platica", member: "galo" }]],
       ["two people on Oración", [{ part: "oracion", member: "pau", member2: "mau" }]],
       ["the same person twice on a dinámica", [{ part: "dinamica1", member: "mau", member2: "mau" }]],
       ["music on a dinámica", [{ part: "dinamica1", music: "track" }]],
@@ -348,14 +348,14 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
     async function filled() {
       const t = await saturday();
       expect((await part("pau", t, "oracion", { music: "alabanza", note: "Algo suave" })).status).toBe(200);
-      expect((await part("mau", t, "dinamica1", { note: "Sillas musicales", helpers: "Dani y Sofi" })).status).toBe(200);
-      expect((await part("goma", t, "platica", { note: "Daniel 3", music: "track" })).status).toBe(200);
+      expect((await part("mau", t, "dinamica1", { note: "Sillas musicales", helpers: "Dani y Suri" })).status).toBe(200);
+      expect((await part("galo", t, "platica", { note: "Daniel 3", music: "track" })).status).toBe(200);
       return t;
     }
     const filledOf = (t: string) => lines(t).filter((l) => l.part).map((l) => [l.part, l.note ?? null, l.music ?? null, l.helpers ?? null]);
     const FILLED = [
       ["oracion", "Algo suave", "alabanza", null],
-      ["dinamica1", "Sillas musicales", null, "Dani y Sofi"],
+      ["dinamica1", "Sillas musicales", null, "Dani y Suri"],
       ["platica", "Daniel 3", "track", null],
     ];
     /** The body an editor sends for the stored program: every line by its key, people as stored. */
@@ -396,14 +396,14 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
       const out = await program("enc", t, [
         { _key: platica._key, part: "platica" },
         { _key: d1._key, part: "dinamica1", member: "luli" },
-        { _key: o._key, part: "oracion", member: "goma" },
+        { _key: o._key, part: "oracion", member: "galo" },
       ]);
       expect(out.status, JSON.stringify(out.body)).toBe(200);
       expect(anuncios.label).toBe("Anuncios");
       expect(lines(t).map((l) => [l.part, l.member ?? null, l.member2 ?? null, l.note])).toEqual([
         ["platica", null, null, "Daniel 3"],
         ["dinamica1", ref("luli"), null, "Sillas musicales"],
-        ["oracion", ref("goma"), null, "Algo suave"],
+        ["oracion", ref("galo"), null, "Algo suave"],
       ]);
     });
 
@@ -445,8 +445,8 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
     });
 
     it("any kind of meeting round-trips its part lines byte for byte", async () => {
-      const t = await eventBy("admin", { audience: MINISTRY, kind: "ministry", published: true, date: "2026-11-20", seats: [{ role: "comparte", member: "goma" }, { role: "encargado", member: "enc" }] });
-      expect((await part("goma", t, "platica", { note: "Daniel 3", music: "alabanza" })).status).toBe(200);
+      const t = await eventBy("admin", { audience: MINISTRY, kind: "ministry", published: true, date: "2026-11-20", seats: [{ role: "comparte", member: "galo" }, { role: "encargado", member: "enc" }] });
+      expect((await part("galo", t, "platica", { note: "Daniel 3", music: "alabanza" })).status).toBe(200);
       const before = JSON.stringify(lines(t));
       const out = await program("enc", t, echo(t));
       expect(out.status, JSON.stringify(out.body)).toBe(200);
@@ -466,7 +466,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
       expect((await program("enc", t, echo(t))).status).toBe(200);
       expect(filledOf(t)).toEqual([
         ["oracion", "Algo suave", null, null],
-        ["dinamica1", "Sillas musicales", null, "Dani y Sofi"],
+        ["dinamica1", "Sillas musicales", null, "Dani y Suri"],
         ["platica", "Daniel 3", "track", null],
       ]);
     });
@@ -531,7 +531,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
       expect((await part("pau", t, "oracion", { music: "track", note: "Breve" })).status).toBe(200);
       expect((await part("mau", t, "dinamica1", { note: "Sillas" })).status).toBe(200);
       expect((await part("luli", t, "dinamica1", { helpers: "Dani" })).status).toBe(200);
-      expect((await part("goma", t, "platica", { note: "La fe", music: "alabanza" })).status).toBe(200);
+      expect((await part("galo", t, "platica", { note: "La fe", music: "alabanza" })).status).toBe(200);
       expect(lineOf(t, "oracion")).toMatchObject({ member: ref("pau"), music: "track", note: "Breve" });
       expect(lineOf(t, "dinamica1")).toMatchObject({ member: ref("mau"), member2: ref("luli"), note: "Sillas", helpers: "Dani" });
       expect(lineOf(t, "platica")).toMatchObject({ label: "Plática", note: "La fe", music: "alabanza" });
@@ -543,7 +543,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
         ["pau", "dinamica1"], // responsable of ANOTHER part
         ["mau", "oracion"],
         ["pau", "platica"],
-        ["goma", "oracion"], // shares, so Plática is theirs and nothing else
+        ["galo", "oracion"], // shares, so Plática is theirs and nothing else
         ["jacob", "dinamica2"], // a leader holds no right on the whole ministry's meeting
         ["mau", "dinamica2"], // nobody is on Dinámica 2 yet
       ] as const) {
@@ -553,8 +553,8 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
     });
 
     it("a typed name is no person: it grants nothing", async () => {
-      const t = await saturday({ seats: [{ role: "comparte", name: "goma" }] });
-      expect((await part("goma", t, "platica", { note: "x" })).status).toBe(403);
+      const t = await saturday({ seats: [{ role: "comparte", name: "galo" }] });
+      expect((await part("galo", t, "platica", { note: "x" })).status).toBe(403);
     });
 
     it("the encargado, the apoyo and an admin fill any part, also one with no line yet", async () => {
@@ -569,7 +569,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
     it("a seat is a reason to write, never to read: a DRAFT answers 404 to its responsable", async () => {
       const t = await saturday({ published: false });
       expect((await part("pau", t, "oracion", { note: "x" })).status).toBe(404);
-      expect((await part("goma", t, "platica", { note: "x" })).status).toBe(404);
+      expect((await part("galo", t, "platica", { note: "x" })).status).toBe(404);
       // The admin reads drafts, so they still write it.
       expect((await part("admin", t, "oracion", { note: "x" })).status).toBe(200);
     });
@@ -610,7 +610,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
       const out = await part("pau", t, "oracion", { music: "alabanza", note: "x" });
       expect(out.status).toBe(200);
       expect(noticesOf(out)).toBeNull();
-      expect((await part("goma", t, "oracion", { note: "y" })).status).toBe(403);
+      expect((await part("galo", t, "oracion", { note: "y" })).status).toBe(403);
     });
 
     it("a moved revision is a 409, after the 404 and the 403", async () => {
@@ -674,7 +674,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
     it("with no line and nothing to store it writes nothing and answers the current revision", async () => {
       const t = await saturday();
       const before = stored(t);
-      const out = await part("goma", t, "platica", { note: null, music: "" });
+      const out = await part("galo", t, "platica", { note: null, music: "" });
       expect([out.status, out.body]).toEqual([200, { ok: true, id: idOf(t), rev: rev(t) }]);
       expect(stored(t)).toBe(before);
       expect(noticesOf(out)).toBeNull();
@@ -683,7 +683,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
     it("appends the Plática line with a fresh key, the table's label and no person", async () => {
       const t = await saturday();
       const keys = lines(t).map((l) => l._key);
-      await part("goma", t, "platica", { note: "La fe" });
+      await part("galo", t, "platica", { note: "La fe" });
       const added = lines(t)[3];
       expect(lines(t).slice(0, 3).map((l) => l._key)).toEqual(keys);
       expect(added).toEqual({ _key: added._key, _type: "ministryEventProgramLine", label: "Plática", part: "platica", note: "La fe" });
@@ -694,10 +694,10 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
       const t = await eventBy("admin", {
         audience: MINISTRY,
         published: true,
-        seats: [{ role: "comparte", member: "goma" }],
+        seats: [{ role: "comparte", member: "galo" }],
         program: Array.from({ length: LIMITS.lines }, (_, i) => ({ label: `Línea ${i + 1}` })),
       });
-      const out = await part("goma", t, "platica", { note: "La fe" });
+      const out = await part("galo", t, "platica", { note: "La fe" });
       expect([out.status, out.body]).toEqual([400, { error: EVENT_ERROR.invalidProgram }]);
       expect(lines(t)).toHaveLength(LIMITS.lines);
     });
@@ -724,11 +724,11 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
         arrival: "17:30",
         place: "Oasis Tlalpan",
         title: "Noche especial",
-        seats: [{ role: "encargado", member: "admin" }, { role: "comparte", member: "goma" }, { role: "comparte", name: "Invitado" }],
+        seats: [{ role: "encargado", member: "admin" }, { role: "comparte", member: "galo" }, { role: "comparte", name: "Invitado" }],
         program: [{ part: "dinamica1", member: "mau", member2: "luli" }],
       });
       const n = noticesOf(out)!;
-      expect(n.assigned.map((a) => a.memberId).sort()).toEqual(["goma", "luli", "mau"]);
+      expect(n.assigned.map((a) => a.memberId).sort()).toEqual(["galo", "luli", "mau"]);
       expect(n.assigned.find((a) => a.memberId === "mau")!.roles).toEqual([{ kind: "part", id: "dinamica1", label: "Dinámica 1", partners: ["luli"] }]);
       expect(n).toMatchObject({ moved: false, music: [], ministry: "jovenes", actorId: "admin" });
       expect(n.meeting).toEqual({ id: idOf(t), date: SATURDAY, time: "18:10", arrival: "17:30", place: "Oasis Tlalpan", title: "Noche especial", kind: "saturday" });
@@ -753,10 +753,10 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
       const out = await program("enc", t, [
         { _key: o._key, part: "oracion", member: "pau" },
         { _key: d1._key, part: "dinamica1", member: "mau", member2: "luli" },
-        { part: "dinamica2", member: "goma" },
+        { part: "dinamica2", member: "galo" },
       ]);
       const n = noticesOf(out)!;
-      expect(n.assigned).toEqual([{ memberId: "goma", roles: [{ kind: "part", id: "dinamica2", label: "Dinámica 2", partners: [] }] }]);
+      expect(n.assigned).toEqual([{ memberId: "galo", roles: [{ kind: "part", id: "dinamica2", label: "Dinámica 2", partners: [] }] }]);
       expect(n.meeting).toMatchObject({ arrival: "17:30", title: "Noche especial", time: "18:10", place: "Oasis Tlalpan", kind: "saturday" });
       expect(n.actorId).toBe("enc");
     });
@@ -764,7 +764,7 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
     it("publishing announces everyone; saving it again announces nobody", async () => {
       const t = await saturday({ published: false });
       const out = await update("admin", t, { published: true });
-      expect(noticesOf(out)!.assigned.map((a) => a.memberId).sort()).toEqual(["enc", "goma", "luli", "mau", "pau"]);
+      expect(noticesOf(out)!.assigned.map((a) => a.memberId).sort()).toEqual(["enc", "galo", "luli", "mau", "pau"]);
       expect(noticesOf(await update("admin", t, { notes: "Traer Biblia" }))).toBeNull();
     });
 
@@ -788,9 +788,9 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
     });
 
     it("Plática's request names whoever shares, members and typed names", async () => {
-      const t = await saturday({ seats: [{ role: "comparte", member: "goma" }, { role: "comparte", name: "Pastor invitado" }] });
-      const n = noticesOf(await part("goma", t, "platica", { music: "alabanza" }))!;
-      expect(n.music).toEqual([{ part: "platica", asks: true, note: null, members: ["goma"], names: ["Pastor invitado"] }]);
+      const t = await saturday({ seats: [{ role: "comparte", member: "galo" }, { role: "comparte", name: "Pastor invitado" }] });
+      const n = noticesOf(await part("galo", t, "platica", { music: "alabanza" }))!;
+      expect(n.music).toEqual([{ part: "platica", asks: true, note: null, members: ["galo"], names: ["Pastor invitado"] }]);
     });
 
     it("unpublishing a meeting with a request withdraws it; deleting announces nothing", async () => {
@@ -832,10 +832,10 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
 
     it("everyone on the line is told they are assigned", async () => {
       const t = await juego();
-      const out = await program("admin", t, [...lines(t).map((l) => ({ _key: l._key, label: l.label })), { label: "Piñatas", member: "luli", others: ["goma"] }]);
+      const out = await program("admin", t, [...lines(t).map((l) => ({ _key: l._key, label: l.label })), { label: "Piñatas", member: "luli", others: ["galo"] }]);
       expect(out.status, JSON.stringify(out.body)).toBe(200);
       const told = noticesOf(out)!.assigned.map((a) => a.memberId).sort();
-      expect(told).toEqual(["goma", "luli"]);
+      expect(told).toEqual(["galo", "luli"]);
     });
 
     it("a body that leaves `others` out keeps the stored ones, on both program writers", async () => {

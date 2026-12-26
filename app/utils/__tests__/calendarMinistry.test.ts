@@ -9,7 +9,7 @@ const saturday: ActiveDay = { day: "Sábado", date: "2026-10-31", leads: ["Beto"
 const kids = kidsActiveDay({
   date: "2026-11-01",
   ensenanza: { name: " Ana y Luis ", mine: false },
-  chiquitos: { name: "Beto y Sofi", mine: true },
+  chiquitos: { name: "Beto y Suri", mine: true },
   medianos: null,
   grandes: { name: "Mau y Caro", mine: null },
 })!;
@@ -39,7 +39,7 @@ describe("kidsActiveDay", () => {
     expect(kids.date).toBe("2026-11-01");
     expect(kids.kids?.seats).toEqual([
       { seat: "ensenanza", label: "Enseñanza", pair: "Ana y Luis", mine: false },
-      { seat: "chiquitos", label: "RG Chiquitos", pair: "Beto y Sofi", mine: true },
+      { seat: "chiquitos", label: "RG Chiquitos", pair: "Beto y Suri", mine: true },
       { seat: "medianos", label: "RG Medianos", pair: null, mine: false },
       { seat: "grandes", label: "RG Grandes", pair: "Mau y Caro", mine: false },
     ]);
@@ -74,11 +74,11 @@ describe("agenda helpers on a Kids Sunday", () => {
     expect(new Set(rows.map((r) => r.key)).size).toBe(2);
   });
   it("seats the reader by the server's flag, never by name", () => {
-    expect(mySeats(kids, "beto y sofi")).toEqual(["RG Chiquitos"]);
+    expect(mySeats(kids, "beto y suri")).toEqual(["RG Chiquitos"]);
     expect(mySeats({ ...kids, kids: { seats: kids.kids!.seats.map((s) => ({ ...s, mine: false })) } }, "ana")).toEqual([]);
   });
   it("summarizes the filled seats and runs at the Sunday hour", () => {
-    expect(summarizeService(kids)).toBe("Enseñanza: Ana y Luis · RG Chiquitos: Beto y Sofi · RG Grandes: Mau y Caro");
+    expect(summarizeService(kids)).toBe("Enseñanza: Ana y Luis · RG Chiquitos: Beto y Suri · RG Grandes: Mau y Caro");
     expect(summarizeService({ ...kids, kids: { seats: [] } })).toBe("Sin asignaciones");
     expect(serviceClock(kids)).toBe("11:00");
   });

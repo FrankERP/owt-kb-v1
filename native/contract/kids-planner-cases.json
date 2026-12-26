@@ -24,10 +24,10 @@
           },
           {
             "id": "aB2",
-            "name": "Vale y Leonela",
+            "name": "Vero y Leonela",
             "room": "chiquitos",
             "memberIds": [
-              "t-vale",
+              "t-vero",
               "t-lin"
             ],
             "active": true,
@@ -134,7 +134,7 @@
         "memberNames": {
           "t-ana": "Ana",
           "t-luis": "Luis",
-          "t-vale": "Vale",
+          "t-vero": "Vero",
           "t-lin": "Leonela",
           "t-pau": "Pau",
           "t-max": "Max",
@@ -194,10 +194,10 @@
             "options": [
               {
                 "pairId": "aB2",
-                "name": "Vale y Leonela",
+                "name": "Vero y Leonela",
                 "room": "chiquitos",
                 "memberIds": [
-                  "t-vale",
+                  "t-vero",
                   "t-lin"
                 ],
                 "weeksSince": null,
@@ -308,10 +308,10 @@
             "options": [
               {
                 "pairId": "aB2",
-                "name": "Vale y Leonela",
+                "name": "Vero y Leonela",
                 "room": "chiquitos",
                 "memberIds": [
-                  "t-vale",
+                  "t-vero",
                   "t-lin"
                 ],
                 "weeksSince": 9,
@@ -492,10 +492,10 @@
               },
               {
                 "pairId": "aB2",
-                "name": "Vale y Leonela",
+                "name": "Vero y Leonela",
                 "room": "chiquitos",
                 "memberIds": [
-                  "t-vale",
+                  "t-vero",
                   "t-lin"
                 ],
                 "weeksSince": null,
@@ -549,10 +549,10 @@
             "options": [
               {
                 "pairId": "aB2",
-                "name": "Vale y Leonela",
+                "name": "Vero y Leonela",
                 "room": "chiquitos",
                 "memberIds": [
-                  "t-vale",
+                  "t-vero",
                   "t-lin"
                 ],
                 "weeksSince": 10,
@@ -689,10 +689,10 @@
               },
               {
                 "pairId": "aB2",
-                "name": "Vale y Leonela",
+                "name": "Vero y Leonela",
                 "room": "chiquitos",
                 "memberIds": [
-                  "t-vale",
+                  "t-vero",
                   "t-lin"
                 ],
                 "weeksSince": null,
@@ -804,10 +804,10 @@
               },
               {
                 "pairId": "aB2",
-                "name": "Vale y Leonela",
+                "name": "Vero y Leonela",
                 "room": "chiquitos",
                 "memberIds": [
-                  "t-vale",
+                  "t-vero",
                   "t-lin"
                 ],
                 "weeksSince": 1,
@@ -935,10 +935,10 @@
               },
               {
                 "pairId": "aB2",
-                "name": "Vale y Leonela",
+                "name": "Vero y Leonela",
                 "room": "chiquitos",
                 "memberIds": [
-                  "t-vale",
+                  "t-vero",
                   "t-lin"
                 ],
                 "weeksSince": null,
@@ -1049,10 +1049,10 @@
               },
               {
                 "pairId": "aB2",
-                "name": "Vale y Leonela",
+                "name": "Vero y Leonela",
                 "room": "chiquitos",
                 "memberIds": [
-                  "t-vale",
+                  "t-vero",
                   "t-lin"
                 ],
                 "weeksSince": 2,
@@ -1163,10 +1163,10 @@
             "colocadas": [
               {
                 "pairId": "aB2",
-                "name": "Vale y Leonela",
+                "name": "Vero y Leonela",
                 "room": "chiquitos",
                 "memberIds": [
-                  "t-vale",
+                  "t-vero",
                   "t-lin"
                 ],
                 "weeksSince": 9,
@@ -1637,7 +1637,7 @@
             "name": "B uno",
             "room": "chiquitos",
             "memberIds": [
-              "t-vale",
+              "t-vero",
               "t-lin"
             ],
             "active": true,
@@ -1680,7 +1680,7 @@
         "memberNames": {
           "t-ana": "Ana",
           "t-luis": "Luis",
-          "t-vale": "Vale",
+          "t-vero": "Vero",
           "t-lin": "Leonela",
           "t-pau": "Pau",
           "t-max": "Max",
@@ -1736,7 +1736,7 @@
                 "name": "B uno",
                 "room": "chiquitos",
                 "memberIds": [
-                  "t-vale",
+                  "t-vero",
                   "t-lin"
                 ],
                 "weeksSince": null,
@@ -1783,7 +1783,7 @@
                 "name": "B uno",
                 "room": "chiquitos",
                 "memberIds": [
-                  "t-vale",
+                  "t-vero",
                   "t-lin"
                 ],
                 "weeksSince": null,
@@ -1871,7 +1871,7 @@
                 "name": "B uno",
                 "room": "chiquitos",
                 "memberIds": [
-                  "t-vale",
+                  "t-vero",
                   "t-lin"
                 ],
                 "weeksSince": null,
@@ -1918,7 +1918,7 @@
                 "name": "B uno",
                 "room": "chiquitos",
                 "memberIds": [
-                  "t-vale",
+                  "t-vero",
                   "t-lin"
                 ],
                 "weeksSince": null,
@@ -1995,7 +1995,7 @@
                 "name": "B uno",
                 "room": "chiquitos",
                 "memberIds": [
-                  "t-vale",
+                  "t-vero",
                   "t-lin"
                 ],
                 "weeksSince": null,
@@ -2243,7 +2243,7 @@
         "memberNames": {
           "t-ana": "Ana",
           "t-luis": "Luis",
-          "t-vale": "Vale",
+          "t-vero": "Vero",
           "t-lin": "Leonela",
           "t-pau": "Pau",
           "t-max": "Max",
@@ -2529,10 +2529,10 @@
           },
           {
             "id": "aB2",
-            "name": "Vale y Leonela",
+            "name": "Vero y Leonela",
             "room": "chiquitos",
             "memberIds": [
-              "t-vale",
+              "t-vero",
               "t-lin"
             ],
             "active": true,
@@ -2544,7 +2544,7 @@
         "memberNames": {
           "t-ana": "Ana",
           "t-luis": "Luis",
-          "t-vale": "Vale",
+          "t-vero": "Vero",
           "t-lin": "Leonela",
           "t-pau": "Pau",
           "t-max": "Max",

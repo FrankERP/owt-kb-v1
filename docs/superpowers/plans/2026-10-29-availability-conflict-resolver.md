@@ -37,7 +37,7 @@ availability save — a mutation trust boundary) and a new admin write path into
 writer slice (§4–§6) owns the contract; the UI (§7) consumes it.
 
 **Out of scope:** any automatic role write (deferred, see above); re-running the v3 solver over a
-month (§3 D1); the Tony «Coro + Batería on 2026-11-01» question (another thread); a dedicated email
+month (§3 D1); the Iker «Coro + Batería on 2026-11-01» question (another thread); a dedicated email
 switch for this alert (§6.3).
 
 ---
@@ -46,7 +46,7 @@ switch for this alert (§6.3).
 
 1. Someone marks a day they already serve on. Within seconds (the member's save), or within about
    15 minutes (the scheduled check, which rides the email flush's 5-minute Cloud Scheduler tick), or
-   whenever Frank presses «Revisar ahora» (all three: §5.4), the app records a proposal («Tony no
+   whenever Frank presses «Revisar ahora» (all three: §5.4), the app records a proposal («Iker no
    puede el dom 29 nov (Coro). Propuesta: Ana») — or «sin reemplazo» when nobody passes — and emails
    Frank once. The service is NOT changed, draft or published.
 2. In `/admin` › Disponibilidad › Conflictos, each conflict shows its proposal (recomputed on a fresh

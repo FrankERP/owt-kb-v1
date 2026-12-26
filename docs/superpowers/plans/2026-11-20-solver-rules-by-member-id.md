@@ -36,7 +36,7 @@
    the same transaction (`memberRuleRename.planRuleRename`, called from `memberCommit.ts`; ADR-0082).
    A rename in **Studio** does not. A member DELETE cleans pools only; rules keep the orphan text.
 6. **Production data (read-only query, 2026-11-20):** 11 restrictions, 7 conflicts, 1 presence; 13
-   distinct names (Frank, Mau, Gaby, Rex, Tony, Andy, «Vale 𑣲», Tavo, Lia, Lucía, Naye, Hugo, Jaime).
+   distinct names (Frank, Mau, Gaby, Rex, Iker, Andy, «Vale 𑣲», Tavo, Lia, Lucía, Naye, Hugo, Jaime).
    **Every one resolves to exactly one worship member.** One conflict is stored twice (Jaime–Hugo);
    this plan does not touch it (told to Frank separately).
 7. **Exceptions that compare raw text:** `v3SolveRequest.ts` `exactLeadLabel` (`r.person !== person`),

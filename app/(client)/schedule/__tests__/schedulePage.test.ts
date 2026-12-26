@@ -64,7 +64,7 @@ const KIDS_ROW = {
   date: "2026-11-01",
   ensenanza: { name: "Ana y Luis", mine: true },
   chiquitos: null,
-  medianos: { name: "Beto y Sofi", mine: false },
+  medianos: { name: "Beto y Suri", mine: false },
   grandes: { name: "Mau y Caro", mine: false },
 };
 

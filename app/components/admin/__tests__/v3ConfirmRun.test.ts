@@ -205,24 +205,24 @@ describe("the guard runs on EVERY attempt (CF-1, A40, HZ-9)", () => {
 });
 
 describe("a seat clash in a draft still to create (ADR-0078)", () => {
-  // Tony was hand-placed on Drums and the solver put him in Coro: the pre-check refuses before the records.
+  // Iker was hand-placed on Drums and the solver put him in Coro: the pre-check refuses before the records.
   const clashDraft = (localId: string, date: string): CreatableDraft => ({
-    ...draft(localId, date), chorus: ["m-tony"], instruments: [{ instrument: "Drums", personId: "m-tony" }, { instrument: "", personId: "m-ana" }],
+    ...draft(localId, date), chorus: ["m-iker"], instruments: [{ instrument: "Drums", personId: "m-iker" }, { instrument: "", personId: "m-ana" }],
   });
-  const TONY = new Map([["m-tony", { name: "Tony", singsAndPlays: false }]]);
+  const IKER = new Map([["m-iker", { name: "Iker", singsAndPlays: false }]]);
 
   it("refuses before any PUT or POST, naming the date, the person and both seats", async () => {
-    const { run, tracedPut, tracedPost } = attempt({ drafts: [draft("n1", "2026-11-01"), clashDraft("n2", "2026-11-29")], members: TONY });
+    const { run, tracedPut, tracedPost } = attempt({ drafts: [draft("n1", "2026-11-01"), clashDraft("n2", "2026-11-29")], members: IKER });
     const out = await run;
     expect(tracedPut).not.toHaveBeenCalled();
     expect(tracedPost).not.toHaveBeenCalled();
     expect(out).toMatchObject({ kind: "refused_guard", reason: "seat_clash", retry: false });
     expect(out.lines).toHaveLength(1);
-    expect(out.lines[0]).toMatch(/^29 nov: Tony quedaría en Coro y Drums en el mismo servicio; para cantar y tocar/);
+    expect(out.lines[0]).toMatch(/^29 nov: Iker quedaría en Coro y Drums en el mismo servicio; para cantar y tocar/);
   });
 
   it("proceeds when the member is marked «Canta y toca a la vez»", async () => {
-    const marked = new Map([["m-tony", { name: "Tony", singsAndPlays: true }]]);
+    const marked = new Map([["m-iker", { name: "Iker", singsAndPlays: true }]]);
     const { run, tracedPost } = attempt({ drafts: [clashDraft("n1", "2026-11-01")], months: ["2026-11"], members: marked });
     expect((await run).kind).toBe("drafts");
     expect(tracedPost).toHaveBeenCalledOnce();
@@ -231,12 +231,12 @@ describe("a seat clash in a draft still to create (ADR-0078)", () => {
   it("names a member missing from the map with the fallback, never by id", async () => {
     const out = await attempt({ drafts: [clashDraft("n1", "2026-11-01")], months: ["2026-11"] }).run;
     expect(out.lines[0]).toContain("alguien que ya no está en Personas");
-    expect(out.lines.join(" ")).not.toContain("m-tony");
+    expect(out.lines.join(" ")).not.toContain("m-iker");
   });
 
   it("refuses a retry after the records landed, before posting, with CF-6's per-month lines", async () => {
     const recordsOnly: V3ConfirmState = { recordsDone: true, createdLocalIds: new Set() };
-    const { run, tracedPut, tracedPost } = attempt({ drafts: [clashDraft("n1", "2026-11-01")], months: ["2026-11"], state: recordsOnly, members: TONY });
+    const { run, tracedPut, tracedPost } = attempt({ drafts: [clashDraft("n1", "2026-11-01")], months: ["2026-11"], state: recordsOnly, members: IKER });
     const out = await run;
     expect(tracedPut).not.toHaveBeenCalled();
     expect(tracedPost).not.toHaveBeenCalled();
@@ -245,7 +245,7 @@ describe("a seat clash in a draft still to create (ADR-0078)", () => {
   });
 
   it("a clash only the server saw (a flag unticked after the page loaded) still names who and where", async () => {
-    const sentence = "Tony quedaría en Coro y Drums en el mismo servicio; para cantar y tocar en un servicio, marca «Canta y toca a la vez» en Personas (super admin).";
+    const sentence = "Iker quedaría en Coro y Drums en el mismo servicio; para cantar y tocar en un servicio, marca «Canta y toca a la vez» en Personas (super admin).";
     const post = vi.fn(async (): Promise<DraftPostOutcome> => ({ ok: false, status: 400, error: "invalid_request", seatClashes: [sentence] }));
     const out = await attempt({ drafts: [draft("n1", "2026-11-01")], months: ["2026-11"], postDraft: post as never }).run;
     expect(out).toMatchObject({ kind: "drafts", complete: false });
@@ -254,7 +254,7 @@ describe("a seat clash in a draft still to create (ADR-0078)", () => {
 
   it("skips a clash in a draft this confirm already created", async () => {
     const created: V3ConfirmState = { recordsDone: true, createdLocalIds: new Set(["n1"]) };
-    const { run, tracedPost } = attempt({ drafts: [clashDraft("n1", "2026-11-01"), draft("n2", "2026-11-08")], months: ["2026-11"], state: created, members: TONY });
+    const { run, tracedPost } = attempt({ drafts: [clashDraft("n1", "2026-11-01"), draft("n2", "2026-11-08")], months: ["2026-11"], state: created, members: IKER });
     expect((await run).kind).toBe("drafts");
     expect(tracedPost).toHaveBeenCalledOnce();
   });

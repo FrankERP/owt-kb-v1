@@ -81,10 +81,10 @@ describe("runDraftCreateBatch", () => {
   });
 
   it("carries a seat-clash refusal's sentences onto the failed draft", async () => {
-    const post = vi.fn(async () => ({ ok: false, status: 400, error: "invalid_request", seatClashes: ["Tony aparece dos veces en Lead en el mismo servicio."] }) as DraftPostOutcome);
+    const post = vi.fn(async () => ({ ok: false, status: 400, error: "invalid_request", seatClashes: ["Iker aparece dos veces en Lead en el mismo servicio."] }) as DraftPostOutcome);
     const result = await runDraftCreateBatch({ drafts: [drafts[0]], published: false, post });
     expect(result.failed).toEqual([
-      { localId: "l1", status: 400, error: "invalid_request", seatClashes: ["Tony aparece dos veces en Lead en el mismo servicio."] },
+      { localId: "l1", status: 400, error: "invalid_request", seatClashes: ["Iker aparece dos veces en Lead en el mismo servicio."] },
     ]);
   });
 
